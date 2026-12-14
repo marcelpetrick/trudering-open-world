@@ -30,6 +30,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 | [docs/tech.md](docs/tech.md) | How the Kudowa-Zdrój game was built, and the technical plan for Trudering |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
+| [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 

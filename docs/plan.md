@@ -1,0 +1,53 @@
+# MVP plan
+
+**Goal of the MVP:** walk and drive a red car through the real 1 km circle around Turnerstraße 46 in a desktop browser, on GitHub Pages.
+
+The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to D-004) and the setup in [tech.md B15](tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice). The motorbike is out (D-003). The cats come right after the MVP.
+
+## How the work runs
+- Each milestone is split into tasks.
+- Each task runs as a **subagent** in its own git worktree and gets a written brief: outcome, files it may touch, checks that must pass. One task runs at a time.
+- Subagents never commit. The coordinator then does three things:
+  1. reviews the diff in a fresh context;
+  2. re-runs `./localPipeline.sh`;
+  3. commits on `main` with a Conventional Commit that names the requirement ID.
+- After each milestone, a review in a fresh context checks the result against this plan and [requirements.md](requirements.md). Findings go to [reviews/](reviews/2026-12-14.md).
+- **You can see that a milestone is done when** its acceptance check below passes in `./localPipeline.sh` and in GitHub Actions.
+
+## Decisions made in this plan
+- **D-005: MVP world data in git.**
+  - The pipeline builds the slice locally from the LDBV and OSM downloads. The output (target under 20 MB) is committed under `web/public/world/` with its licence notice.
+  - Reason: Pages deploys without large downloads in CI. Tests use small fixtures.
+  - Release-asset hosting ([tech.md B11](tech.md#b11-hosting-and-cicd-github)) comes when the area grows.
+- **D-006: One linter or formatter per language.**
+
+  | Language | Tools |
+  |---|---|
+  | Python | Ruff + Black |
+  | TypeScript, JSON, YAML, CSS, HTML | ESLint + Prettier |
+  | Markdown | markdownlint-cli2 |
+  | Shell | ShellCheck |
+  | YAML | yamllint |
+  | Workflows | actionlint |
+
+  All versions are pinned. Node 24 LTS and Python 3.14.
+- **D-007: Coverage scope.**
+  - 99 % line coverage applies to Python pipeline code and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
+  - Thin Three.js scene-glue files are excluded. They are listed by name in `vitest.config.ts` with the reason "needs a GPU". The end-to-end test covers them instead.
+
+## Milestones
+
+| # | Milestone | Content | Requirements | Acceptance check |
+|---|---|---|---|---|
+| M0 | Skeleton and pipeline | `localPipeline.sh` (installs pinned deps, lints every language, checks SPDX headers and the version, runs unit, integration and e2e tests, coverage gate); Vite + TypeScript + Three.js app that shows an empty scene and sets `window.__ready`; Playwright smoke test; `ci.yml` calls the script; `pages.yml` deploys `dist/` | REQ-001, REQ-010–REQ-014 | Clean clone + `./localPipeline.sh` exits 0; CI green; Pages URL shows the scene |
+| M1 | World data pipeline | Python package `pipeline/`: terrain grid from DGM1, ground texture from DOP40 (0.8 m, graded), LoD2 buildings to GLB (walls + roofs, roof colour from DOP), trees to a compact binary, collision footprints, manifest with counts and licences; fixtures for tests | REQ-002, REQ-003, REQ-004, REQ-009 | Counts equal the measured 7,343 buildings and 12,062 trees; 20 sampled heights within 0.1 m; output under 20 MB |
+| M2 | World rendering | Load the manifest; terrain with the orthophoto drape; buildings; instanced trees (conifer and broadleaf, LOD by distance); sky, sun, fog, AgX tone mapping (D-004) | REQ-001, REQ-003, REQ-004 | e2e screenshot of the start view; `renderer.info` draw calls ≤ 150 and triangles ≤ 1.5 M |
+| M3 | Walking | Third-person camera, WASD + mouse, capsule vs. footprints, ground height from the terrain grid, CC0 character with idle and walk | REQ-005 | Unit: 10 sampled walls stop the player within 0.35 m; e2e: a scripted walk moves the player and never enters a footprint |
+| M4 | Red car | CC0 sedan tinted red, bicycle-model physics from a vehicle spec, oriented box vs. footprints, chase camera, **F** to enter and leave | REQ-006 | Unit: top speed and braking distance within ±5 % of the spec; e2e: enter, drive 100 m, hit a wall and stop |
+| M5 | MVP release | In-game sources page (REQ-009), README screenshot, tag `v0.2.0` released by the pipeline with artifacts, SHA-256 sums, SBOM and changelog | REQ-009, REQ-001 | Release page has all four attachments; the Pages URL plays the MVP |
+| M6 | After the MVP | Two cats (REQ-008), mutation testing (Stryker for TS, mutmut for Python), phone tier | REQ-008 | per requirement |
+
+## Risks
+- **Python 3.14 wheels for GDAL-based libraries.** Fallback: read GeoTIFF with `tifffile`.
+- **SwiftShader speed in CI.** CI checks only the counts and the ready flag; fps is measured by hand.
+- **LoD2 polygons that fail to triangulate.** Fallback: extrude the footprint to the measured height.
