@@ -60,10 +60,34 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M1 | World data pipeline | Python package `pipeline/`: terrain grid from DGM1, ground texture from DOP40 (0.8 m, graded), LoD2 buildings to GLB (walls + roofs, roof colour from DOP), trees to a compact binary, collision footprints, manifest with counts and licences; fixtures for tests | REQ-002, REQ-003, REQ-004, REQ-009 | Counts equal the measured 7,343 buildings and 12,062 trees; 20 sampled heights within 0.1 m; output under 20 MB |
 | M2 | World rendering | Load the manifest; terrain with the orthophoto drape; buildings; instanced trees (conifer and broadleaf, LOD by distance); sky, sun, fog, AgX tone mapping (D-004) | REQ-001, REQ-003, REQ-004 | e2e screenshot of the start view; `renderer.info` draw calls ≤ 150 and triangles ≤ 1.5 M |
 | M3 | Walking | Third-person camera, WASD + mouse, capsule vs. footprints, ground height from the terrain grid, CC0 character with idle and walk | REQ-005 | Unit: 10 sampled walls stop the player within 0.35 m; e2e: a scripted walk moves the player and never enters a footprint |
+| M2b | Look polish and fast fly | Nicer trees (spruce, broadleaf, pine archetypes, colour variation, wind sway); sky with sun and soft fill light; shadows that follow the player; facade shader with windows by storey; graded orthophoto; fly speed 25 m/s with Shift ×4 boost, faster when high | REQ-001, D-004 | Before/after screenshots in the timeline; 60 fps on Iris Xe at 1080p (manual); draw calls ≤ 150 |
 | M3b | Touch controls | Virtual joystick (left), drag to look (right), buttons run / car / fly; Pointer Events; shown only on coarse pointers; safe-area insets; best practices researched first | REQ-015 | e2e with touch emulation: joystick moves the player; buttons work; hidden on desktop |
 | M4 | Red car | CC0 sedan tinted red, bicycle-model physics from a vehicle spec, oriented box vs. footprints, chase camera, **F** to enter and leave | REQ-006 | Unit: top speed and braking distance within ±5 % of the spec; e2e: enter, drive 100 m, hit a wall and stop |
 | M5 | MVP release | In-game sources page (REQ-009), README screenshot, tag `v0.5.0` released by the pipeline (from M0 on, every release attaches the build, SHA-256 sums, an SBOM and a changelog) | REQ-009, REQ-001 | Release page has all four attachments; the Pages URL plays the MVP |
 | M6 | After the MVP | Two cats (REQ-008), mutation testing (Stryker for TS, mutmut for Python), phone tier | REQ-008 | per requirement |
+
+## Status (updated with each step)
+
+| Step | State |
+|---|---|
+| Rough preview, M0, M1 | done, deployed (v0.1.41) |
+| M3 walking + fly mode | in progress |
+| Nicer trees (part of M2b) | in progress |
+| M2b look polish + fast fly | next |
+| M3b touch controls | best practices being researched, then implement |
+| M4 red car | after M3 |
+
+## Owner feedback log
+
+| Date | Feedback | Where it goes |
+|---|---|---|
+| 2026-12-14 | Get a rough Pages deploy first, to see it | done: v0.1.41 |
+| 2026-12-14 | Allow moving and flying on the map | M3 (walk default, V = fly) |
+| 2026-12-14 | Trees are ugly | M2b trees |
+| 2026-12-14 | A pedestrian or a car | M3 pedestrian, M4 car |
+| 2026-12-14 | Touch controls for phones and tablets | M3b, REQ-015 |
+| 2026-12-14 | Make it nicer and shinier | M2b look polish |
+| 2026-12-14 | Fly mode is too slow | M2b fast fly |
 
 ## Risks
 
