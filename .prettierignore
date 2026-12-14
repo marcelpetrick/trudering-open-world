@@ -1,0 +1,11 @@
+# Markdown is checked by markdownlint-cli2 only (D-006).
+*.md
+package-lock.json
+dist/
+coverage/
+playwright-report/
+test-results/
+.venv/
+data/
+# generated world data (pipeline output)
+web/public/world/

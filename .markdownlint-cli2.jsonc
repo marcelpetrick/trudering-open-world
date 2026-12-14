@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Markdown lint settings (D-006). The pipeline passes the file list from git.
+{
+  "config": {
+    "default": true,
+    // Docs keep one sentence or table row per line; long lines are fine.
+    "MD013": false,
+    // GitHub renders bare URLs as links (GFM autolinks), and licence attribution text
+    // such as "www.geodaten.bayern.de" must stay word for word.
+    "MD034": false,
+    // Bold lead-in labels inside a section are used on purpose; they are not headings.
+    "MD036": false,
+    // Tables use the compact "|---|" delimiter row; column alignment is not enforced.
+    "MD060": false,
+  },
+}

@@ -5,3 +5,12 @@ node_modules/
 __pycache__/
 *.pyc
 .DS_Store
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage/
+dist/
+playwright-report/
+test-results/
+release/
