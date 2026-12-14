@@ -3,7 +3,7 @@
 [![CI](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases/latest)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
-[![Status](https://img.shields.io/badge/status-research%20%E2%86%92%20MVP-orange)](visions.md)
+[![Status](https://img.shields.io/badge/status-research%20%E2%86%92%20MVP-orange)](docs/visions.md)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
 [![Commit activity](https://img.shields.io/github/commit-activity/w/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/pulse)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -28,7 +28,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 
 | Document | Content |
 |---|---|
-| [visions.md](visions.md) | The product vision and working rules |
+| [docs/visions.md](docs/visions.md) | The product vision and working rules |
 | [docs/research.md](docs/research.md) | Public data sources (OSM, Bavarian LoD2 buildings, terrain, orthophotos, single trees, GTFS) |
 | [docs/tech.md](docs/tech.md) | How the Kudowa-Zdrój game was built, and the technical plan for Trudering |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |

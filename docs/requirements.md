@@ -3,7 +3,7 @@
 Each requirement has:
 
 - a unique ID;
-- its source (a `visions.md` item or a rule file);
+- its source (a [visions.md](visions.md) item or a rule file);
 - a priority (**M** = must for the first prototype, **S** = should, **L** = later);
 - a testable acceptance criterion.
 

@@ -4,13 +4,13 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 
 **Project exceptions:**
 
-- **No Docker image or GHCR publishing unless it is really needed.** The game is a static site on GitHub Pages, so a container is not needed right now (see [visions.md](../visions.md) W-06).
-- The vision file of this project is [visions.md](../visions.md).
+- **No Docker image or GHCR publishing unless it is really needed.** The game is a static site on GitHub Pages, so a container is not needed right now (see [visions.md](visions.md) W-06).
+- The vision file of this project is [docs/visions.md](visions.md).
 - Phase 1 is research only (W-01). The implementation steps below start in phase 2.
 
 ## Rules
 
-1. Read `visions.md` and understand the goal. Make a plan and implement everything described there. Make routine decisions yourself, and keep working until the whole vision is done and the product works.
+1. Read [docs/visions.md](visions.md) and understand the goal. Make a plan and implement everything described there. Make routine decisions yourself, and keep working until the whole vision is done and the product works.
 2. Work directly on `main`. Use git properly:
    - atomic commits with Conventional Commit messages;
    - semantic versioning: every commit bumps the patch version, and major features bump the minor version;
@@ -28,6 +28,6 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 9. Before finishing a phase:
    - review the branch and fix all issues;
    - update the GitHub "About" text and topics;
-   - check every item in `visions.md`;
+   - check every item in [docs/visions.md](visions.md);
    - run the full local pipeline;
    - make sure GitHub Actions are green, everything is pushed, and the working tree is clean.
