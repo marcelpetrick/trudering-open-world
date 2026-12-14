@@ -14,6 +14,23 @@ Statements about the code are verified by reading the modules unless they are ma
 
 ## Part A: How the Kudowa-Zdrój game was made
 
+### A0. Is the source code public? What is its licence?
+Checked on 2026-12-14:
+
+| Question | Finding |
+|---|---|
+| Public repository? | **No.** The author's GitHub account has no repository for the game (only unrelated "advent-of-slop" repos, none of them licensed). The game site serves no `LICENSE` and no source maps (`/LICENSE` and `app.js.map` return 404). |
+| Licence of the game code | **None stated, so all rights are reserved by default.** The code can be *read* in the browser because it is served unbundled, but it may not be copied. |
+| Site policy | `robots.txt` has `Content-Signal: search=yes, ai-train=no, use=reference`. |
+| Third-party parts the game uses | Three.js r182 (**MIT**); the "Car Concept" model by Eric Chadwick / Darmstadt Graphics Group, © 2024, **CC BY 4.0** (a Khronos glTF sample); Poly Haven textures (**CC0**); freesound recordings (CC0 / CC BY); Kevin MacLeod music (CC BY 4.0). |
+| Similar open project | `starrandy123/kudowa-spa-town` (**MIT**, created 2026-12-14). It is a 600 × 600 m walkable OSM slice of Kudowa in Three.js r185 with "blocky buildings", and states "Not his code". Useful as a minimal OSM-to-Three.js example; MIT is compatible with GPL-3.0-or-later. |
+
+**Consequence for us:**
+- Use the Kudowa game **only as a reference for ideas and architecture.** Ideas, algorithms and formulas are not protected; code text is.
+- **Copy no code and no data files from it.**
+- Write everything ourselves under GPL-3.0-or-later.
+- We may use the same *third-party* assets under their own licences, for example the CC BY 4.0 Car Concept model with attribution.
+
 ### A1. Process (from the blog)
 - **Author:** a hobbyist who rarely plays games and had never built a game or a 3D model before.
   - About **3 weeks of spare time**.
@@ -82,13 +99,26 @@ Statements about the code are verified by reading the modules unless they are ma
 ### B2. Stack decisions
 | Concern | Decision | Why |
 |---|---|---|
-| Rendering | **Three.js** (pin the exact version; current npm release is **r187**), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
-| Language / modules | Plain **ES modules, no bundler** for the game; optional JSDoc types and `// @ts-check` | Static Pages hosting, zero build step, easy debugging |
-| Offline pipeline | **Python 3** (numpy, shapely, pyproj, lxml for CityGML, rasterio/GDAL for GeoTIFF, mapbox-earcut, pygltflib or trimesh) | Geodata tooling lives in Python; Kudowa did the same |
+| Rendering | **Three.js** (pin the exact version; current npm release is **r187**, MIT), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
+| Language / modules | Plain **ES modules, no bundler** for the game; JSDoc types checked with `tsc --checkJs` | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see AGENTS.md).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
+| Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely, pyproj, lxml for CityGML and rasterio for GeoTIFF (all verified on this slice), plus mapbox-earcut and pygltflib | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | `node:test` for pure modules (physics, packing, math); `pytest` for the pipeline; **Playwright** (headless Chromium + SwiftShader) for smoke and screenshot playtests | Runs in Actions; mirrors Kudowa's agent playtests |
-| Lint / format | ESLint (flat config) + Prettier for JS, ruff for Python | Cheap guard rails |
+| Lint / format | Python: **Ruff** (lint) + **Black** (format). JS: ESLint (lint) + Prettier (format). Markdown: pymarkdownlnt. YAML: yamllint. Shell: shellcheck + shfmt. Workflows: actionlint. | One formatter per language, as AGENTS.md requires. The Python-based tools are pinned in a requirements file; the JS tools in `package-lock.json`. |
+| Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
+
+**Licence compatibility with GPL-3.0-or-later** (checked before adding any dependency):
+
+| Dependency type | Licence | Compatible? |
+|---|---|---|
+| Three.js, EZ-Tree, cannon-es | MIT | yes |
+| Rapier (`@dimforge/rapier3d-compat`) | Apache-2.0 | yes (GPLv3 accepts Apache-2.0) |
+| Kenney, Quaternius, Poly Haven, ambientCG, Vuena cat | CC0 | yes |
+| Car Concept model | CC BY 4.0 | yes for assets, with attribution |
+| OSM-derived data | ODbL | data, not code. The shipped database stays ODbL and is credited. |
+| LDBV data | CC BY 4.0 | data, credited |
+| Mixamo characters (incl. three.js `Soldier.glb`, `Xbot.glb`) | Adobe terms: raw files may not be redistributed | **no, do not use** |
 
 WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
@@ -241,6 +271,47 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 
 **Branching:** `main` deploys. Feature branches carry **atomic commits with Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`).
 
+### B11a. Architecture (C4)
+**System context.** Level 1; scope: the whole game and its outside world. Purpose: show who uses the system and which external systems it depends on.
+
+```mermaid
+C4Context
+  title System context: Trudering open world
+  Person(player, "Player", "Plays in a desktop browser")
+  Person(dev, "Developer", "Runs the pipeline, reviews, releases")
+  System(game, "Trudering open world", "Static browser game plus offline data pipeline")
+  System_Ext(ldbv, "LDBV OpenData", "LoD2, DGM1, DOP40, single trees (CC BY 4.0)")
+  System_Ext(osm, "OpenStreetMap / Geofabrik", "Roads, POIs, forest outlines (ODbL)")
+  System_Ext(gh, "GitHub", "Repo, Actions, Pages, Releases")
+  Rel(player, game, "plays via HTTPS")
+  Rel(dev, gh, "pushes commits to")
+  Rel(game, ldbv, "pipeline downloads tiles from")
+  Rel(game, osm, "pipeline downloads extract from")
+  Rel(gh, game, "builds and hosts")
+```
+
+**Containers.** Level 2; scope: inside the system boundary. Purpose: show the deployable parts and data stores.
+
+```mermaid
+C4Container
+  title Containers: Trudering open world
+  Person(player, "Player")
+  System_Boundary(sys, "Trudering open world") {
+    Container(pipeline, "Data pipeline", "Python 3.14", "Turns raw geodata into compact world files")
+    ContainerDb(world, "World files", "GLB, WebP, packed binaries", "Buildings, ground, trees, collision, roads")
+    Container(web, "Game client", "ES modules, Three.js, GLSL", "Renders the world; walking and car control")
+    Container(ci, "Pipeline scripts", "localPipeline.sh, GitHub Actions", "Lint, test, build, deploy")
+  }
+  System_Ext(pages, "GitHub Pages", "Static hosting")
+  Rel(pipeline, world, "writes")
+  Rel(ci, pipeline, "runs")
+  Rel(ci, pages, "deploys web client and world files to")
+  Rel(pages, player, "serves files to")
+  Rel(web, world, "loads over HTTP")
+```
+
+Both diagrams use Mermaid C4 syntax. To check: they must render on GitHub's Markdown viewer once pushed (open docs/tech.md on GitHub). Update them whenever the architecture changes.
+
 ### B12. Development loop (adapted from Kudowa)
 - **Markdown as project memory:** `docs/` holds decisions (`docs/decisions/NNN-*.md`), landmark briefs with reference photo links, and a backlog.
 - **Walk, notice, fix:** every bug or wish is tied to a deep link (`?place=…&mode=…`) so it can be reproduced and screenshotted.
@@ -257,12 +328,65 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **1. Investigation** (now) | research.md, tech.md, OSM inventory | docs reviewed and accepted |
-| 2. Vertical slice | 1 km² around S+U Trudering: terrain, ortho ground, OSM roads, LoD2 buildings, trees, car driving, Pages deploy via Actions | playable link on GitHub Pages, CI green |
-| 3. Full area + forest | whole area incl. Truderinger Wald, streaming/LOD, motorbike, on-foot mode, both cats | 60 fps target met, playtest script passes |
+| 2. First prototype | **1 km radius around the Turnerschule** (V-07): terrain, ortho ground, LoD2 buildings, trees, walking mode and one car (V-08), Pages deploy via Actions | playable link on GitHub Pages, `localPipeline.sh` and CI green |
+| 3. Companions + area | both cats, motorbike, then the whole area incl. Truderinger Wald with streaming/LOD | 60 fps target met, playtest script passes |
 | 4. Polish | landmarks (Blender), facades, audio, minimap, places panel, day time and seasons, sources page | local "recognisability" check against photos |
 | 5. Life | more cars (blueprints), AI traffic, parked cars, S-Bahn trains from GTFS (S4/S6), pedestrians | |
 
-### B15. Risks
+### B15. Feasibility of the first prototype: walking mode + one car on the Turnerschule slice
+**Verdict: feasible with the simplest setup.** Evidence: research.md §14 (measured data) and the asset research below.
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Is there building geometry with roofs? | Yes: 7,343 LoD2 buildings with roof surfaces, about 0.3 M triangles estimated | research.md §14.2 |
+| Is the terrain hard? | No: 532–541 m within the slice, slope p95 7.5° | §14.3 |
+| Does a forest exist in the data? | Yes: 12,062 trees with heights; 122 trees/ha in the forest lobe | §14.5 |
+| Does the ground look real? | Yes: DOP40 at 0.4 m, 5.9 MB WebP for 2 × 2 km | §14.4 |
+| Drivable network? | Yes: 30.7 km residential, 3.9 km tertiary, 3.8 km primary, 14.4 km service | §14.6 |
+| Will it fit GitHub Pages? | Yes: estimated under 15 MB for the slice against the 1 GB limit | §14.7, B11 |
+| Do we need streaming / LOD? | **No, not for 1 km.** Everything fits in memory; merge per material. | triangle and size estimates |
+| Do we need a physics engine? | **No.** Kinematic controllers suffice, as in Kudowa: a capsule versus 2D footprints for walking, a bicycle model versus 2D footprints for the car. Rapier (Apache-2.0) is the fallback if we later want real suspension or crashes. | A2, asset research |
+| Are free assets available? | Yes, all CC0 (table below) | asset research, 2026-12-14 |
+
+**Simplest setup** (proposal; to be approved before implementation):
+1. **Pipeline (Python 3.14):** produce, for the slice:
+   - one buildings GLB, triangulated LoD2 with walls and roofs as two materials, roof colour sampled from DOP40;
+   - one ground mesh with the DOP40 WebP drape (0.8 m to start);
+   - one tree file, packed `[x, y, h, type]`;
+   - one collision file (building footprints and tree trunks);
+   - one roads JSON (for spawn points and the minimap only; the roads are already visible in the orthophoto).
+2. **Runtime (plain ES modules + Three.js r187):** one scene, sky, sun with shadows, fog, and `InstancedMesh` trees (two species: conifer and broadleaf).
+3. **Walking mode:**
+   - third-person camera, WASD and mouse;
+   - capsule (radius 0.3 m) pushed out of building footprints;
+   - height from the DGM grid;
+   - character: Kenney Mini Characters or Quaternius base character with an idle/walk/run clip cross-fade.
+4. **One car:**
+   - Kenney Car Kit sedan, which has separate `wheel-*` nodes;
+   - Kudowa-style bicycle model (top speed, acceleration, lock, grip, brakes);
+   - oriented box against building footprints;
+   - chase camera;
+   - press **F** near the car to enter or leave it.
+5. **Sounds:** footsteps (Kenney Impact Sounds), engine loop pitched by speed (freesound CC0), car door. Optional for the prototype.
+6. **Cats:** not in the first prototype (vision V-06 comes next). The asset exists: the Vuena low-poly cat, CC0, with 12 clips including walk, run and sit. It can be tinted ginger or white and scaled chubby or slim.
+
+**Minimal asset set** (all CC0; licences verified on the source pages on 2026-12-14):
+
+| Role | Asset | Source |
+|---|---|---|
+| Player | Kenney Mini Characters (or Quaternius Universal Base Characters + Universal Animation Library) | kenney.nl / quaternius.com |
+| Car | Kenney Car Kit (`sedan`), separate wheel nodes | https://kenney.nl/assets/car-kit |
+| Cats (next) | Vuena low-poly cat (GitHub copy is CC0; the Sketchfab copy is CC BY) | https://github.com/Vuena/free-low-poly-animals-cc0 |
+| Trees | Kenney Nature Kit pine and deciduous; EZ-Tree (MIT) as an upgrade | kenney.nl / github.com/dgreenheck/ez-tree |
+| Textures | Poly Haven `asphalt_02`, `brick_pavement_02`, `plastered_wall_02`, `clay_roof_tiles`, `forest_floor` | polyhaven.com (CC0) |
+| Sounds | Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | kenney.nl / freesound.org (CC0) |
+
+**Open points to check during phase 2** (unverified until then):
+- the clip names inside the chosen character and car GLBs;
+- the real gzipped size of the buildings GLB;
+- LoD2 polygons that fail to triangulate (fallback: extrude the footprint to `measuredHeight`).
+
+### B16. Risks
 - **LoD2 conversion complexity:** CityGML variants, broken polygons. Start with a robust triangulator plus a fallback to OSM extrusion per building.
 - **Data size versus Pages limits:** orthophoto resolution is the main lever.
 - **Licences:**
@@ -273,7 +397,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 - **Asset quality:** characters and cats are the hardest part to make look natural (the Kudowa author said the same). Budget time for animation.
 - **Browser differences:** Safari WebGL2 quirks; `DecompressionStream` is supported in all current engines.
 
-### B16. Decisions needed before phase 2
+### B17. Decisions needed before phase 2
 1. Final play-area bounds: Riemer Park / See in or out? See research.md §13.
 2. Ground look: real orthophoto drape (photo-realistic, Kudowa style) or stylised procedural ground?
 3. Car style: generic original hatchback (recommended), or a local touch such as a taxi or a typical Munich model look?
