@@ -11,7 +11,7 @@ set in Munich **Trudering / Waldtrudering**.
 - **V-01** Runs in the browser.
 - **V-02** Real buildings, from public geodata.
 - **V-03** Nice forests (Truderinger Wald).
-- **V-04** Cars: start with **one car** and **one motorbike**. More cars later.
+- **V-04** Cars: start with **one car** and **one motorbike**. More cars later. *(2026-12-14, D-003: the motorbike is left out for now; walking and a simple car first.)*
 - **V-05** A walking (pedestrian) mode.
 - **V-06** Walking companions: a **red, chubby cat** and a **skinny, white cat**.
 - **V-07** First focus area: Trudering, **1 km radius around the Turnerschule** (Grundschule an der Turnerstraße 46, Waldtrudering).
