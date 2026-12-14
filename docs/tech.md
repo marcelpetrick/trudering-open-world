@@ -14,10 +14,10 @@ Checked on 2026-12-14:
 
 | Question | Finding |
 |---|---|
-| Public repository? | **No** (re-checked 2026-12-14). The author's GitHub account `bkotrys` (Quesma, links to kotrys.dev) has 36 public repos: 12 unlicensed "advent-of-slop" demos and forks of curated lists, none of them the game. GitHub code search for unique identifiers from the game (`softenAerialShadows`, `selectableRoadVehicles`, `kudowa.graphics-quality`) finds nothing, and a web search finds no source link. The site serves no `LICENSE` and no source maps (`/LICENSE` and `app.js.map` return 404). |
+| Public repository? | **No** (re-checked 2026-12-14). The author's GitHub account `bkotrys` (Quesma, links to kotrys.dev) has 36 public repos: 12 unlicensed "advent-of-slop" demos and forks of curated lists, none of them the game. GitHub code search for three unique identifiers from the served modules finds nothing, and a web search finds no source link. The site serves no `LICENSE` and no source maps (`/LICENSE` and `app.js.map` return 404). |
 | Licence of the game code | **None stated, so all rights are reserved by default.** The code can be *read* in the browser because it is served unbundled, but it may not be copied. |
 | Site policy | `robots.txt` has `Content-Signal: search=yes, ai-train=no, use=reference`. |
-| Third-party parts the game uses | Three.js r182 (**MIT**); the "Car Concept" model by Eric Chadwick / Darmstadt Graphics Group, © 2024, **CC BY 4.0** (a Khronos glTF sample); Poly Haven textures (**CC0**); freesound recordings (CC0 / CC BY); Kevin MacLeod music (CC BY 4.0). |
+| Third-party parts the game uses | Three.js r182 (**MIT**); the "Car Concept" Khronos glTF sample model, © 2024 Darmstadt Graphics Group GmbH (model: Eric Chadwick), **CC BY 4.0**, whose Khronos logos are separate trademarks (`LicenseRef-LegalMark-Khronos`) and must be removed before any reuse; Poly Haven textures (**CC0**); freesound recordings (CC0 / CC BY); Kevin MacLeod music (CC BY 4.0). |
 | Similar open project | `starrandy123/kudowa-spa-town` (**MIT**, created 2026-12-14). It is a 600 × 600 m walkable OSM slice of Kudowa in Three.js r185 with "blocky buildings", and states "Not his code". Useful as a minimal OSM-to-Three.js example; MIT is compatible with GPL-3.0-or-later. |
 
 **Consequence for us (clean room, visions W-13):**
@@ -25,7 +25,8 @@ Checked on 2026-12-14:
 - **Copy no code, no data files, no models or textures, and no tuning values from it.**
 - No local copies of its files are kept. The analysis copies used for reading were deleted on 2026-12-14.
 - Write everything ourselves under GPL-3.0-or-later.
-- We may use the same *third-party* assets under their own licences, for example the CC BY 4.0 Car Concept model with attribution.
+- We may use the same *third-party* assets under their own licences, for example the CC BY 4.0 Car Concept model with attribution and with the Khronos logos removed.
+- Whoever writes runtime code does not consult the game's code. Our names, data formats and parameters are chosen independently.
 
 ### A1. How it was made (from the public blog post)
 - One person built it, a hobbyist with no game or 3D background. It took about three weeks of spare time and cost about $100 for an AI coding-agent subscription.
@@ -61,7 +62,7 @@ These are general, well-known techniques. We observed them in the public game an
 - Browser with WebGL2. Desktop Chrome and Firefox first; Safari and mid-range phones are best effort for now (see the performance research in B18).
 - **Real buildings** from LDBV LoD2, with real roof shapes and heights, real roof colours from the orthophoto, and plausible procedural facades.
 - **Nice forests:** the Truderinger Wald from LDBV single-tree positions, mostly spruce, with mixed edges, wind sway and a forest-floor ground texture.
-- Vehicles: **one car** in the first prototype (V-08), then **one motorbike** (V-04; phase 3, REQ-007). Both are data-driven, so more cars later only need new blueprint entries.
+- Vehicles: **one car** in the first prototype (V-08), then **one motorbike** (V-04; phase 3, REQ-007). Both are data-driven, so more cars later only need a new vehicle spec entry.
 - On foot, with two **walking companions: a chubby red (ginger) cat and a skinny white cat.**
 - Hosting: **GitHub repo + GitHub Pages**, built and deployed by **GitHub Actions**.
 
@@ -84,8 +85,8 @@ These are general, well-known techniques. We observed them in the public game an
 | Three.js, EZ-Tree, cannon-es | MIT | yes |
 | Rapier (`@dimforge/rapier3d-compat`) | Apache-2.0 | yes (GPLv3 accepts Apache-2.0) |
 | Kenney, Quaternius, Poly Haven, ambientCG, Vuena cat | CC0 | yes |
-| Car Concept model | CC BY 4.0 | yes for assets, with attribution |
-| OSM-derived data | ODbL | data, not code. The shipped database stays ODbL and is credited. |
+| Car Concept model | CC BY 4.0 (logos excluded: Khronos trademarks) | yes for assets, with attribution and logos removed. Not needed for now: the prototype uses the CC0 Kenney sedan. |
+| OSM-derived data | ODbL | data, not code. Keep OSM-derived outputs (roads, features, places, hedges) in **separate files** from LDBV-only outputs, because a file mixing both falls under ODbL as a whole. Ship an ODbL notice and point to the pipeline that rebuilds the derived database. |
 | LDBV data | CC BY 4.0 | data, credited |
 | Mixamo characters (incl. three.js `Soldier.glb`, `Xbot.glb`) | Adobe terms: raw files may not be redistributed | **no, do not use** |
 
@@ -132,7 +133,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Determinism:** pin input versions (OSM date, LDBV tile dates, GTFS version) in `world.lock.json`, so CI builds are reproducible.
 
 ### B6. Runtime modules (first cut)
-- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (`?quality=low|high`), URL deep links (`?place=&mode=&vehicle=`), profiler (`?profile=1`).
+- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (`?gfx=low|mid|high`), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
 - **world/:**
   - `streamer.js`: priority queue, concurrency 2–3, hysteresis, backoff, dispose.
   - `terrain.js`: grid meshes; `heightAt(x, y)` uses the same triangle split.
@@ -142,9 +143,9 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - `collision.js`: spatial hash.
   - `sky.js`: sun, sky, fog, day time.
 - **vehicles/:**
-  - vehicle spec tables (data only);
+  - vehicle specs (data only; fields such as `maxSpeed`, `maxSteerAngle`, `wheelBase`, `brakeDecel`, from textbook vehicle dynamics);
   - car and bike physics;
-  - a procedural car builder from profile tables (our own format);
+  - optional later: a procedural car generator (our own design, see a decision note first);
   - motorbike;
   - chase camera.
 - **actors/:** `player.js` (walk, run, enter and exit vehicle), `cats.js` (companions), later `traffic.js` and `pedestrians.js`.
@@ -181,7 +182,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - Longitudinal force: engine force that tapers near top speed, minus aerodynamic drag (∝ v²), rolling resistance and grade.
   - A per-surface grip factor (asphalt, paving, gravel, grass), with our own values found by playtesting.
 - **Car (v1):** one generic car, no real brand. First prototype: the Kenney Car Kit sedan (CC0).
-  - Later, possibly built procedurally from our own profile tables, so more cars are data only.
+  - More cars later are new models plus a vehicle spec entry.
   - Visual suspension from 4 tyre contacts; virtual-gearbox engine sound.
 - **Motorbike (v1):** new compared with Kudowa (they had bicycles).
   - Same longitudinal model.
@@ -190,8 +191,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - Optional wheelie when the throttle is pressed hard at low speed.
   - Single-track collision: a capsule.
   - Rider and bike are Blender GLBs (or procedural first, Blender later).
-- **More cars later:** add blueprint entries, colours and a garage menu; AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
-- **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?mode=drive&vehicle=hatchback`).
+- **More cars later:** add vehicle spec entries, colours and a garage menu; AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
+- **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?as=car&car=sedan`).
 
 ### B10. The cats (walking companions)
 | | Red cat | White cat |
@@ -203,7 +204,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Behaviour:** steering behaviours (follow with offset slots left and right behind the player, arrive, separation, avoidance via the same 2D collision grid), plus a small state machine (follow, explore, idle, sit, catch-up teleport when too far or stuck).
 - **In vehicles:** the cats hop into the car's back seat (visible). For the motorbike, they wait at the parking spot and run to you when you return. *(Proposal; to confirm.)*
 - **Models and animation:** low-poly cats from Blender with a small skeleton (walk, trot, run, sit, jump, groom). Procedural tail and head look-at on top. Purr and meow sounds (CC0).
-- **Deep link:** `?cats=0` to hide them for performance tests.
+- **Deep link:** `?cats=off` to hide them for performance tests.
 
 ### B11. Hosting and CI/CD (GitHub)
 **GitHub Pages limits** (from GitHub's docs):
@@ -228,7 +229,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
    - lint;
    - `node --test`;
    - `pytest`;
-   - Playwright smoke test: serve `web/` with a tiny world fixture, open `?place=trudering-station&mode=drive`, wait for `window.__ready`, fail on console errors, upload screenshots as artifacts.
+   - Playwright smoke test: serve `web/` with a tiny world fixture, open `?at=trudering-station&as=car`, wait for `window.__ready`, fail on console errors, upload screenshots as artifacts.
 2. **`world-data.yml`** (`workflow_dispatch` + monthly schedule):
    - download inputs (cached with `actions/cache` keyed by `world.lock.json`);
    - run the pipeline;
@@ -285,9 +286,9 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 
 ### B12. Development loop (adapted from Kudowa)
 - **Markdown as project memory:** `docs/` holds decisions (`docs/decisions/NNN-*.md`), landmark briefs with reference photo links, and a backlog.
-- **Walk, notice, fix:** every bug or wish is tied to a deep link (`?place=…&mode=…`) so it can be reproduced and screenshotted.
+- **Walk, notice, fix:** every bug or wish is tied to a deep link (`?at=…&as=…`) so it can be reproduced and screenshotted.
 - **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car and the motorbike, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
-- **Profiling:** `?profile=1` overlay with frame-time percentiles, draw calls, triangles and memory.
+- **Profiling:** `?perf=1` overlay with frame-time percentiles, draw calls, triangles and memory.
 
 ### B13. Performance targets
 - 60 fps on a mid-range laptop iGPU at 1080p, quality "high"; 30+ fps on "low".
@@ -302,7 +303,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 | 2. First prototype | **1 km radius around the Turnerschule** (V-07): terrain, ortho ground, LoD2 buildings, trees, walking mode and one car (V-08), Pages deploy via Actions | playable link on GitHub Pages, `localPipeline.sh` and CI green |
 | 3. Companions + area | both cats, motorbike, then the whole area incl. Truderinger Wald with streaming/LOD | 60 fps target met, playtest script passes |
 | 4. Polish | landmarks (Blender), facades, audio, minimap, places panel, day time and seasons, sources page | local "recognisability" check against photos |
-| 5. Life | more cars (blueprints), AI traffic, parked cars, S-Bahn trains from GTFS (S4/S6), pedestrians | |
+| 5. Life | more cars (vehicle specs), AI traffic, parked cars, S-Bahn trains from GTFS (S4/S6), pedestrians | |
 
 ### B15. Feasibility of the first prototype: walking mode + one car on the Turnerschule slice
 **Verdict: feasible with the simplest setup.** Evidence: [research.md §14](research.md#14-focus-slice-turnerschule-1-km-radius-measured) (measured data) and the asset research below.
@@ -334,7 +335,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
    - character: Kenney Mini Characters or Quaternius base character with an idle/walk/run clip cross-fade.
 4. **One car:**
    - Kenney Car Kit sedan, which has separate `wheel-*` nodes;
-   - our own bicycle model (top speed, acceleration, lock, grip and brakes tuned by playtesting);
+   - our own bicycle model (`maxSpeed`, `engineAccel`, `maxSteerAngle`, grip and `brakeDecel`, tuned by playtesting);
    - oriented box against building footprints;
    - chase camera;
    - press **F** near the car to enter or leave it.
