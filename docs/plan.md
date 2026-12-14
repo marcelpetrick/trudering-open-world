@@ -35,6 +35,17 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
   - 99 % line coverage applies to Python pipeline code and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
   - Thin Three.js scene-glue files are excluded. They are listed by name in `vitest.config.ts` with the reason "needs a GPU". The end-to-end test covers them instead.
 
+## Iterations and releases
+Each iteration ends with a release: `main` deploys to GitHub Pages (<https://marcelpetrick.github.io/trudering-open-world/>), and a version tag `v0.N.0` triggers the release workflow.
+
+| Release | Content | What you can see on Pages |
+|---|---|---|
+| v0.2.0 | M0 | a lit 3D test scene, "ready" in the corner |
+| v0.3.0 | M1 + M2 | the real Turnerschule area: orthophoto ground, buildings, forest; free-fly camera |
+| v0.4.0 | M3 | walking through the area |
+| v0.5.0 | M4 + M5 = **MVP** | walking and the red car, sources page |
+| v0.6.0 | M6 | two cats follow you |
+
 ## Milestones
 
 | # | Milestone | Content | Requirements | Acceptance check |
@@ -44,7 +55,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 | M2 | World rendering | Load the manifest; terrain with the orthophoto drape; buildings; instanced trees (conifer and broadleaf, LOD by distance); sky, sun, fog, AgX tone mapping (D-004) | REQ-001, REQ-003, REQ-004 | e2e screenshot of the start view; `renderer.info` draw calls ≤ 150 and triangles ≤ 1.5 M |
 | M3 | Walking | Third-person camera, WASD + mouse, capsule vs. footprints, ground height from the terrain grid, CC0 character with idle and walk | REQ-005 | Unit: 10 sampled walls stop the player within 0.35 m; e2e: a scripted walk moves the player and never enters a footprint |
 | M4 | Red car | CC0 sedan tinted red, bicycle-model physics from a vehicle spec, oriented box vs. footprints, chase camera, **F** to enter and leave | REQ-006 | Unit: top speed and braking distance within ±5 % of the spec; e2e: enter, drive 100 m, hit a wall and stop |
-| M5 | MVP release | In-game sources page (REQ-009), README screenshot, tag `v0.2.0` released by the pipeline with artifacts, SHA-256 sums, SBOM and changelog | REQ-009, REQ-001 | Release page has all four attachments; the Pages URL plays the MVP |
+| M5 | MVP release | In-game sources page (REQ-009), README screenshot, tag `v0.5.0` released by the pipeline (from M0 on, every release attaches the build, SHA-256 sums, an SBOM and a changelog) | REQ-009, REQ-001 | Release page has all four attachments; the Pages URL plays the MVP |
 | M6 | After the MVP | Two cats (REQ-008), mutation testing (Stryker for TS, mutmut for Python), phone tier | REQ-008 | per requirement |
 
 ## Risks
