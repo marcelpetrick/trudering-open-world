@@ -78,6 +78,8 @@ Run implementation and review tasks as subagents, one at a time:
 4. **Check.** The coordinator reads the report and the diff, re-runs `./localPipeline.sh`, and has the change reviewed in a fresh context.
 5. **Commit.** The coordinator commits on `main` (Conventional Commit, requirement ID, patch bump), pushes, and removes the worktree.
 6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
+7. **Parallel work.** Two subagents may run at the same time only when their file scopes do not overlap. Each brief lists the files it may touch.
+8. **Owner feedback.** Every new owner wish goes into the feedback log in [docs/plan.md](docs/plan.md) with the step that handles it. The coordinator updates the status table after each merge.
 
 Project files, commits and release notes describe this only as "subagents" or "reviewed in a fresh context". They never name a specific tool or model. Silence all sound output during runs.
 The current plan is in [docs/plan.md](docs/plan.md).
