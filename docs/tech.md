@@ -110,6 +110,8 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
 ### B4. Repository layout (proposal)
 
+**Layout today:** `index.html` and the TypeScript client in `src/` sit in the repository root, with Vite settings in `vite.config.ts`. The world files are committed under `web/public/world/` (D-005 in [plan.md](plan.md)). The Python pipeline is in `pipeline/`, the helper scripts are in `tools/`, and the tests are in `tests/` (`unit/`, `e2e/`, `pipeline/`, `tools/`). The workflows are `ci.yml`, `pages.yml` and `release.yml`. The block below is the original proposal for the larger map.
+
 ```text
 web/                     Vite project, built to static files
   index.html             Vite entry point
@@ -243,7 +245,14 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 - first view under 25 MB;
 - per 250 m cell: buildings under 400 KB, trees under 30 KB, roads under 100 KB gzipped.
 
-**Workflows:**
+**Workflows today:**
+
+- `ci.yml` runs `./localPipeline.sh` on every push and pull request.
+- `pages.yml` builds the client with Vite and deploys `dist/` (with the committed world files) to GitHub Pages on every push to `main`.
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs `./localPipeline.sh` and publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog.
+- `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
+
+**Workflows planned for the larger map:**
 
 1. **`ci.yml`** (push and PR):
    - lint;
@@ -282,7 +291,7 @@ C4Context
   Rel(game, osm, "pipeline downloads extract from")
   Rel(gh, game, "builds and hosts")
   UpdateRelStyle(dev, gh, $offsetX="5", $offsetY="75")
-  UpdateRelStyle(game, ldbv, $offsetX="-40", $offsetY="-20")
+  UpdateRelStyle(game, ldbv, $offsetX="-60", $offsetY="-20")
   UpdateRelStyle(game, osm, $offsetX="-110")
   UpdateRelStyle(gh, game, $offsetX="10", $offsetY="10")
 ```
@@ -313,7 +322,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 
 ### B12. Development loop (adapted from Kudowa)
 
-- **Markdown as project memory:** `docs/` holds decisions (`docs/decisions/NNN-*.md`), landmark briefs with reference photo links, and a backlog.
+- **Markdown as project memory:** `docs/` holds decisions ([decisions.md](decisions.md)), landmark briefs with reference photo links, and a backlog.
 - **Walk, notice, fix:** every bug or wish is tied to a deep link (`?at=…&as=…`) so it can be reproduced and screenshotted.
 - **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
 - **Profiling:** `?perf=1` overlay with frame-time percentiles, draw calls, triangles and memory.
