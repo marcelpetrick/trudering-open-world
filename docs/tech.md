@@ -281,6 +281,10 @@ C4Context
   Rel(game, ldbv, "pipeline downloads tiles from")
   Rel(game, osm, "pipeline downloads extract from")
   Rel(gh, game, "builds and hosts")
+  UpdateRelStyle(dev, gh, $offsetX="5", $offsetY="75")
+  UpdateRelStyle(game, ldbv, $offsetX="-40", $offsetY="-20")
+  UpdateRelStyle(game, osm, $offsetX="-110")
+  UpdateRelStyle(gh, game, $offsetX="10", $offsetY="10")
 ```
 
 **Containers.** Level 2; scope: inside the system boundary. Purpose: show the deployable parts and data stores.
@@ -301,9 +305,11 @@ C4Container
   Rel(ci, pages, "deploys web client and world files to")
   Rel(pages, player, "serves files to")
   Rel(web, world, "loads over HTTP")
+  UpdateRelStyle(ci, pipeline, $offsetX="10", $offsetY="-30")
+  UpdateRelStyle(web, world, $offsetX="-60", $offsetY="10")
 ```
 
-Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. Update them whenever the architecture changes.
+Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14 and again in the maintenance check on the same day. The `UpdateRelStyle` offsets keep the relationship labels from overlapping. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. Update them whenever the architecture changes.
 
 ### B12. Development loop (adapted from Kudowa)
 
