@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import math
+import struct
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from itertools import pairwise
+
+import numpy as np
+from shapely import constrained_delaunay_triangles, make_valid, orient_polygons, union_all
+from shapely.errors import GEOSException
+from shapely.geometry import MultiPoint, Polygon
+
+from . import RADIUS, E, N
+
+GML = "{http://www.opengis.net/gml}"
+BLDG = "{http://www.opengis.net/citygml/building/1.0}"
+
+
+def ring_coords(ring):
+    values = ring.findtext(f"{GML}posList")
+    if values is None:
+        values = " ".join(pos.text for pos in ring.findall(f"{GML}pos"))
+    coordinates = list(zip(*[iter(map(float, values.split()))] * 3, strict=True))
+    return list(dict.fromkeys(coordinates))
+
+
+def surface_polygons(feature, kind):
+    for surface in feature.iter(f"{BLDG}{kind}Surface"):
+        for polygon in surface.iter(f"{GML}Polygon"):
+            yield [
+                ring_coords(boundary.find(f"{GML}LinearRing"))
+                for boundary in polygon
+                if boundary.tag in (f"{GML}exterior", f"{GML}interior")
+            ]
+
+
+def polygon_parts(shape):
+    if shape.geom_type == "Polygon":
+        if not shape.is_empty:
+            yield shape
+    elif hasattr(shape, "geoms"):
+        for part in shape.geoms:
+            yield from polygon_parts(part)
+
+
+def horizontal_polygon(rings):
+    shell, *holes = [[(e, n) for e, n, _ in ring] for ring in rings]
+    return Polygon(shell, holes)
+
+
+@dataclass
+class Building:
+    identifier: str
+    footprint: object
+    base: float
+    height: float
+    walls: list
+    roofs: list
+
+
+def read_building(feature):
+    ground = list(surface_polygons(feature, "Ground"))
+    if ground:
+        parts = [
+            part
+            for rings in ground
+            for part in polygon_parts(make_valid(horizontal_polygon(rings)))
+        ]
+        footprint = union_all(parts)
+    else:
+        footprint = Polygon()
+    walls = list(surface_polygons(feature, "Wall"))
+    roofs = list(surface_polygons(feature, "Roof"))
+    if footprint.is_empty:
+        # Some objects have no usable GroundSurface. Recover the plan from their shell.
+        points = [point for rings in [*walls, *roofs] for ring in rings for point in ring]
+        footprint = MultiPoint([(e, n) for e, n, _ in points]).convex_hull
+        if footprint.geom_type != "Polygon":
+            raise ValueError(f"Building {feature.get(f'{GML}id')} has no polygonal footprint")
+        ground = [[points]]
+    centre = footprint.centroid
+    if math.hypot(centre.x - E, centre.y - N) > RADIUS:
+        return None
+    base = min(h for rings in ground for ring in rings for _, _, h in ring)
+    measured = feature.findtext(f"{BLDG}measuredHeight")
+    if measured is None:
+        measured = max(h for rings in roofs for ring in rings for _, _, h in ring) - base
+    return Building(feature.get(f"{GML}id"), footprint, base, float(measured), walls, roofs)
+
+
+def read_buildings(folder):
+    paths = sorted(folder.glob("*.gml"))
+    if not paths:
+        raise ValueError(f"No CityGML tiles in {folder}")
+    seen = set()
+    for path in paths:
+        with path.open("rb") as stream:
+            events = ET.iterparse(stream, events=("start", "end"))
+            _, root = next(events)
+            for event, member in events:
+                if event == "end" and member.tag.rsplit("}", 1)[-1] == "cityObjectMember":
+                    feature = member.find(f"{BLDG}Building")
+                    if feature is not None:
+                        building = read_building(feature)
+                        if building is not None and building.identifier not in seen:
+                            seen.add(building.identifier)
+                            yield building
+                    root.remove(member)
+
+
+def triangles(rings, roof):
+    # Project onto the plane that retains the most area, including vertical walls.
+    vertices = np.asarray([point for ring in rings for point in ring], dtype="float64")
+    shell = vertices[: len(rings[0])]
+    if len(shell) < 3:
+        raise ValueError("Polygon has fewer than three vertices")
+    shifted = shell - shell[0]
+    normal = np.cross(shifted, np.roll(shifted, -1, axis=0)).sum(axis=0)
+    axis = int(np.argmax(np.abs(normal)))
+    if abs(normal[axis]) < 1e-8:
+        raise ValueError("Polygon has no area")
+
+    axes = [(axis + 1) % 3, (axis + 2) % 3]
+    projected = vertices[:, axes] - vertices[0, axes]
+    bounds = np.cumsum([len(ring) for ring in rings[:-1]])
+    exterior, *holes = np.split(projected, bounds)
+    projected_polygon = Polygon(exterior, holes)
+    if not projected_polygon.is_valid:
+        raise ValueError("Invalid projected polygon")
+
+    # Convex polygons can be split into a fan. Keep CDT for concave and holed rings.
+    vectors = np.roll(exterior, -1, axis=0) - exterior
+    next_vectors = np.roll(vectors, -1, axis=0)
+    turns = vectors[:, 0] * next_vectors[:, 1] - vectors[:, 1] * next_vectors[:, 0]
+    sign = np.sign(normal[axis])
+    if not holes and np.all(sign * turns > 1e-10):
+        faces = [(0, i, i + 1) for i in range(1, len(exterior) - 1)]
+    else:
+        lookup = {tuple(point): index for index, point in enumerate(projected)}
+        faces = []
+        for face in constrained_delaunay_triangles(projected_polygon).geoms:
+            a, b, c = (lookup[point] for point in list(face.exterior.coords)[:3])
+            faces.append((a, b, c) if face.exterior.is_ccw == (sign > 0) else (a, c, b))
+        if not faces:
+            raise ValueError("Triangulation returned no faces")
+    if roof and normal[2] < 0:
+        faces = [(a, c, b) for a, b, c in faces]
+    return vertices, faces
+
+
+def extrude(building):
+    walls, roofs = [], []
+    bottom, top = building.base, building.base + building.height
+    for polygon in polygon_parts(orient_polygons(building.footprint)):
+        roof = []
+        for ring in [polygon.exterior, *polygon.interiors]:
+            points = list(ring.coords)
+            roof.append([(e, n, top) for e, n in points[:-1]])
+            for (e, n), (f, m) in pairwise(points):
+                walls.append([[(e, n, bottom), (f, m, bottom), (f, m, top), (e, n, top)]])
+        roofs.append(roof)
+    return walls, roofs
+
+
+def mesh_surfaces(building):
+    try:
+        if not building.walls or not building.roofs:
+            raise ValueError("Incomplete building shell")
+        return triangulate_shell(building.walls, building.roofs), False
+    except ValueError, GEOSException:
+        walls, roofs = extrude(building)
+        return triangulate_shell(walls, roofs), True
+
+
+def triangulate_shell(walls, roofs):
+    return (
+        [(triangles(rings, False), None) for rings in walls],
+        [(triangles(rings, True), horizontal_polygon(rings)) for rings in roofs],
+    )
+
+
+def collision(buildings):
+    rings = []
+    for building in buildings:
+        # Reflecting northing flips winding. Store CCW outer rings and CW holes in (x,z).
+        for polygon in polygon_parts(orient_polygons(building.footprint, exterior_cw=True)):
+            for ring in [polygon.exterior, *polygon.interiors]:
+                points = [(e - E, N - n) for e, n in list(ring.coords)[:-1]]
+                rings.append(struct.pack("<H", len(points)))
+                rings.append(np.asarray(points, dtype="<f4").tobytes())
+    return struct.pack("<I", len(rings) // 2) + b"".join(rings)

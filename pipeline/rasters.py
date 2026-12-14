@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import io
+import math
+from contextlib import ExitStack
+from dataclasses import dataclass
+
+import numpy as np
+import rasterio
+from PIL import Image, ImageEnhance
+from rasterio.features import geometry_mask
+from rasterio.merge import merge
+from rasterio.transform import from_bounds
+from rasterio.warp import Resampling, reproject
+
+from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
+
+GROUND_SIZE = 4096
+
+
+def mosaic(folder, bands, dtype, nodata):
+    paths = sorted(folder.glob("*.tif"))
+    if not paths:
+        raise ValueError(f"No GeoTIFF tiles in {folder}")
+    with ExitStack() as stack:
+        tiles = [stack.enter_context(rasterio.open(path)) for path in paths]
+        if any(tile.crs != CRS or tile.count != bands for tile in tiles):
+            raise ValueError(f"Expected {bands} band(s) in {CRS} in {folder}")
+        # Keep native pixels and a border for the filters at the slice edges.
+        x_res, y_res = tiles[0].res
+        col0, row0 = (~tiles[0].transform) @ (BOUNDS[0], BOUNDS[3])
+        col1, row1 = (~tiles[0].transform) @ (BOUNDS[2], BOUNDS[1])
+        left, top = tiles[0].transform @ (math.floor(col0) - 2, math.floor(row0) - 2)
+        right, bottom = tiles[0].transform @ (math.ceil(col1) + 2, math.ceil(row1) + 2)
+        return merge(
+            tiles,
+            bounds=(left, bottom, right, top),
+            res=(x_res, y_res),
+            dtype=dtype,
+            nodata=nodata,
+        )
+
+
+def resample(source, transform, bounds, size, nodata, method):
+    destination = np.empty((len(source), size, size), dtype=source.dtype)
+    reproject(
+        source,
+        destination,
+        src_transform=transform,
+        src_crs=CRS,
+        src_nodata=nodata,
+        dst_transform=from_bounds(*bounds, size, size),
+        dst_crs=CRS,
+        dst_nodata=nodata,
+        resampling=method,
+    )
+    if np.any(destination == nodata) or not np.isfinite(destination).all():
+        raise ValueError("GeoTIFF tiles do not cover the world grid")
+    return destination
+
+
+@dataclass
+class Terrain:
+    base: int
+    grid: np.ndarray
+
+    def height(self, x, z):
+        col, row = (x + EXTENT) / STEP, (z + EXTENT) / STEP
+        i = min(int(col), GRID_SIZE - 2)
+        j = min(int(row), GRID_SIZE - 2)
+        u, v = col - i, row - j
+        nw, ne = self.grid[j, i : i + 2].astype(float)
+        sw, se = self.grid[j + 1, i : i + 2].astype(float)
+        return ((nw * (1 - u) + ne * u) * (1 - v) + (sw * (1 - u) + se * u) * v) / 100
+
+
+def terrain(folder):
+    nodata = -9999
+    source, transform = mosaic(folder, 1, "float32", nodata)
+    # The vertices include both endpoints. Move the raster edges half a cell out.
+    half_step = STEP / 2
+    bounds = (
+        E - EXTENT - half_step,
+        N - EXTENT - half_step,
+        E + EXTENT + half_step,
+        N + EXTENT + half_step,
+    )
+    (heights,) = resample(source, transform, bounds, GRID_SIZE, nodata, Resampling.bilinear)
+    base = math.floor(float(heights.min()))
+    values = np.rint((heights.astype("float64") - base) * 100)
+    if values.max() > 65535:
+        raise ValueError("Terrain elevation range exceeds Uint16 centimetres")
+    return Terrain(base, values.astype("<u2"))
+
+
+@dataclass
+class Orthophoto:
+    pixels: np.ndarray
+    transform: rasterio.Affine
+
+    def webp(self):
+        pixels = resample(self.pixels, self.transform, BOUNDS, GROUND_SIZE, -1, Resampling.average)
+        image = Image.fromarray(pixels.transpose(1, 2, 0).astype("uint8"))
+        # Lift the darkest tones and taper the adjustment to zero in the highlights.
+        curve = [round(c + 10 * (1 - c / 255) ** 3) for c in range(256)]
+        graded = ImageEnhance.Color(image.point(curve * 3)).enhance(0.85)
+        output = io.BytesIO()
+        graded.save(output, "WEBP", quality=80)
+        return output.getvalue()
+
+    def roof_color(self, polygon):
+        left, bottom, right, top = polygon.bounds
+        inverse = ~self.transform
+        x0, y0 = inverse @ (left, top)
+        x1, y1 = inverse @ (right, bottom)
+        col, row = max(0, math.floor(x0)), max(0, math.floor(y0))
+        end_col = min(self.pixels.shape[2], math.ceil(x1))
+        end_row = min(self.pixels.shape[1], math.ceil(y1))
+        if col < end_col and row < end_row:
+            tile = self.pixels[:, row:end_row, col:end_col]
+            window = self.transform @ rasterio.Affine.translation(col, row)
+            mask = geometry_mask([polygon], tile.shape[1:], window, invert=True)
+            valid = np.all(tile >= 0, axis=0)
+            choices = tile[:, mask & valid]
+            if choices.size == 0:
+                # A narrow roof can miss every pixel centre.
+                mask = geometry_mask(
+                    [polygon], tile.shape[1:], window, all_touched=True, invert=True
+                )
+                choices = tile[:, mask & valid]
+            if choices.size:
+                return linear_rgba(np.median(choices, axis=1))
+        return linear_rgba([128, 128, 128])
+
+
+def linear_rgba(rgb):
+    srgb = np.asarray(rgb) / 255
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    return bytes([*np.rint(linear * 255).astype("uint8"), 255])
