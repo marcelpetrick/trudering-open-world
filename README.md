@@ -1,5 +1,7 @@
 # Trudering open world
 
+[![CI](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases/latest)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
 [![Status](https://img.shields.io/badge/status-research%20%E2%86%92%20MVP-orange)](visions.md)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
@@ -13,7 +15,8 @@
 A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, a simple car and two cat companions.
 
 ## Current state
-**Phase 1: investigation.** There is no game code yet.
+
+**Phase 1: investigation.** The build skeleton shows a lit 3D test scene; there is no gameplay yet.
 
 - First focus: a 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering).
 - Measured there: 7,343 LoD2 buildings and 12,062 trees with heights. The terrain is flat.
@@ -34,26 +37,59 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
+## Build and test
+
+You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), npm, Git and [ShellCheck](https://www.shellcheck.net/).
+
+1. Run the full pipeline:
+
+   ```sh
+   ./localPipeline.sh
+   ```
+
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the type check, the unit tests with coverage, the build and the end-to-end test in headless Chromium.
+   It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
+2. Start the development server:
+
+   ```sh
+   npm ci
+   npm run dev
+   ```
+
+   Open the address it prints, for example <http://localhost:5173/>. It works when you see the test scene and the label in the top left corner ends with "· ready".
+3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
+
+GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
+A push to `main` deploys the build to GitHub Pages ([pages.yml](.github/workflows/pages.yml)).
+A tag `vX.Y.Z` that matches [VERSION](VERSION) publishes a release with the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog ([release.yml](.github/workflows/release.yml)).
+
 ## Research tools
+
 These scripts need **Python 3.14** and `requests`.
 
 1. Download the OpenStreetMap extract:
+
    ```sh
    python3 tools/fetch_osm.py
    ```
+
    It is done when `data/raw/osm.json` exists.
 2. Print the tag coverage and feature counts:
+
    ```sh
    python3 tools/osm_inventory.py
    ```
+
    It prints a building, road, landuse and tree summary.
 
 ## Version
+
 The current version is in [VERSION](VERSION). Every commit bumps the patch number, and the major number stays 0 for now.
 
 ## License
+
 The code and documentation text are GPL-3.0-or-later; see [LICENSE](LICENSE).
 
-The images in `docs/img/` contain third-party data. LDBV data: Datenquelle Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, changed. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL. Pipeline and release badges will be added once CI and releases exist.
+The images in `docs/img/` contain third-party data. LDBV data: Datenquelle Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, changed. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL.
 
 Data licences are listed in [docs/research.md](docs/research.md). Map data © OpenStreetMap contributors, available under the ODbL. Geobasisdaten: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0.
