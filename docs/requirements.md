@@ -24,12 +24,13 @@ Status on 2026-12-14: **research only. Nothing is implemented, so no test exists
 | REQ-011 | Tooling uses Python 3.14. | W-09 | M | `localPipeline.sh` fails if `python3 --version` is older than 3.14. | pipeline check |
 | REQ-012 | `localPipeline.sh` runs all checks, and GitHub Actions run the same script. | [AGENTS.md](../AGENTS.md), [workflow.md](workflow.md) | M | A clean clone plus `./localPipeline.sh` exits 0; the CI job calls the same script. | pipeline |
 | REQ-013 | No container image unless needed. | W-06 | M | The repo has no Dockerfile, and no workflow publishes images. | review |
+| REQ-015 | Touch controls on phones and tablets: a virtual joystick to move, drag to look, and buttons for run, enter/leave the car and fly. | Owner 2026-12-14 | M | On a touch device (Playwright with touch emulation), the on-screen controls show; dragging the left joystick moves the player; tapping the car button within 3 m of the car enters it. On a desktop with a mouse they stay hidden. | unit (touch input mapping) + e2e (touch emulation) |
 | REQ-014 | Versions stay below 1.0.0; every commit bumps the patch version. | W-04, W-10 | M | `VERSION` changes in every commit, and the major number stays 0. | pipeline check (commit hook or CI) |
 
 ## Assumptions (to confirm)
 
 - **A-1** "Turnerschule" means the school at **Turnerstraße 46** in Waldtrudering. In OSM it is 7 unnamed `building=school` ways with that address. The name "Grundschule an der Turnerstraße" is assumed and not yet confirmed from data.
-- **A-2** The MVP targets desktop browsers only. Phone support and performance targets are [post-MVP work](tech.md#b18-performance-devices-and-look-research-2026-12-14).
+- **A-2** The MVP is tuned for desktop browsers, but it must be playable on phones and tablets with touch controls (REQ-015, owner 2026-12-14). Phone performance tiers are [post-MVP work](tech.md#b18-performance-devices-and-look-research-2026-12-14).
 - **A-3** The car is a generic, original-looking model (Kenney Car Kit), not a real brand.
 - **A-4** Gardens are walkable. There is no fence data in LoD2, and hedges come from OSM only.
 
