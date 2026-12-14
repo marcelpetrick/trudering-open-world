@@ -43,11 +43,10 @@ Each iteration ends with a release. A version tag `v0.N.0` triggers the [release
 
 | Release | Content | What you can see on Pages |
 |---|---|---|
-| v0.1.x | **Rough preview** (first, owner request 2026-12-14) | the real Turnerschule area (orthophoto ground, LoD2 buildings, trees) with a free camera; deployed by GitHub Actions to Pages before the quality gates are complete |
-| v0.2.0 | M0 | a lit 3D test scene, "ready" in the corner |
-| v0.3.0 | M1 + M2 | the real Turnerschule area: orthophoto ground, buildings, forest; free-fly camera |
-| v0.4.0 | M3 | walking through the area |
-| v0.5.0 | M4 + M5 = **MVP** | walking and the red car, sources page |
+| v0.2.0 (released 2026-12-14) | Rough preview, M0, M1 | the real Turnerschule area with a free camera |
+| v0.3.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay** | walk, fly (V), drive the red car (F), sources dialog |
+| v0.4.0 | M2b look polish + pipeline data for it | plaster facades with windows, roof overhangs, textures, sky, shadows, sharper ground |
+| v0.5.0 | M3b touch controls | playable on phones and tablets |
 | v0.6.0 | M6 | two cats follow you |
 
 Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
@@ -70,12 +69,16 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 | Step | State |
 |---|---|
-| Rough preview, M0, M1 | done, deployed (v0.1.41) |
-| M3 walking + fly mode | in progress |
-| Nicer trees (part of M2b) | in progress |
-| M2b look polish + fast fly | next |
-| M3b touch controls | best practices being researched, then implement |
-| M4 red car | after M3 |
+| Rough preview, M0, M1 | done, released as v0.2.0 |
+| M3 walking + fly mode | done (0.2.5) |
+| Maintenance cycle (deps, docs, badges, Dependabot) | done (0.2.18); deferrals in [maintenance-deferrals.md](maintenance-deferrals.md) |
+| Release-triggered Pages deploy | done (0.2.20) |
+| Nicer trees, car module, sources module | built and tested; wiring in progress (M4) |
+| M4 wire car, trees, sources | in progress |
+| M2b pipeline data for the look | in progress |
+| M2b look polish + fast fly | next, after M4 |
+| M3b touch controls | spec ready (D-008), after M2b |
+| Fresh-context review of pipeline, trees, car, sources | to be repeated (the first run was lost) |
 
 ## Owner feedback log
 
@@ -88,6 +91,9 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | 2026-12-14 | Touch controls for phones and tablets | M3b, REQ-015 |
 | 2026-12-14 | Make it nicer and shinier | M2b look polish |
 | 2026-12-14 | Fly mode is too slow | M2b fast fly |
+| 2026-12-14 | Run the maintenance cycle, without mutation testing and coverage work, no Docker image | done (0.2.18) |
+| 2026-12-14 | About text in English only, with a tree emoji | done (GitHub settings) |
+| 2026-12-14 | Pretty like the Kudowa game, not naked polygons | M2b pipeline data + look polish (v0.4.0) |
 | 2026-12-14 | Trigger the deployment via the release pipeline | M0, [release and deploy](workflow.md#release-and-deploy) |
 
 ## Risks
