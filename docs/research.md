@@ -279,7 +279,7 @@ Key quarter and station positions from OSM (lat, lon):
 |---|---|---|---|
 | LfU noise maps, Munich agglomeration ✅ | https://www.lfu.bayern.de/gdi/wms/laerm/ballungsraeume?service=WMS&request=GetCapabilities (layers `aggroadlden2022`, `aggraillden2022`, …) | CC BY 4.0 | ambient audio volume, traffic density heuristic |
 | BLfD listed monuments (WMS) | https://geoservices.bayern.de/od/wms/gdi/v1/denkmal? | **CC BY-ND 4.0** | internal reference only: which buildings deserve hand modelling. Do not ship derived data. |
-| Copernicus DEM GLO-30 | `s3://copernicus-dem-30m/` | free, attribution | distant horizon (Alps backdrop) |
+| Copernicus DEM GLO-30 | `s3://copernicus-dem-30m/` | free; requires its own copyright notice (DLR/Airbus, provided under COPERNICUS by the EU and ESA) if used | distant horizon (Alps backdrop) |
 
 ---
 
@@ -338,11 +338,11 @@ Geobasisdaten: © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, C
   (LoD2, DGM1, DOM20, Laserdaten, DOP20/DOP40, Einzelbäume, ALKIS)
 Map data © OpenStreetMap contributors, ODbL – https://www.openstreetmap.org/copyright
 Landeshauptstadt München – GeodatenService, dl-de/by-2-0
-Fahrplandaten: Münchner Verkehrs- und Tarifverbund GmbH (MVV), CC BY, abgerufen <Datum>, Feed <Version>
+Fahrplandaten: Münchner Verkehrs- und Tarifverbund GmbH (MVV), CC BY (version to confirm), abgerufen <Datum>, Feed <Version>
 Fahrplandaten: Münchner Verkehrsgesellschaft (MVG), CC BY 4.0
 Lärmkarten: © Bayerisches Landesamt für Umwelt, CC BY 4.0
 © European Union, Copernicus Land Monitoring Service <Jahr>, EEA
-Photos: Wikimedia Commons / Panoramax contributors, individual licences
+Photos: one line per file (author, licence, source URL, "changed"), generated from the asset manifest (REQ-009)
 ```
 
 **Licence traps:**
@@ -375,7 +375,7 @@ Photos: Wikimedia Commons / Panoramax contributors, individual licences
 
 ![Slice map: orthophoto, OSM roads (dark = drivable, orange = foot/path), LDBV single trees (green), 1 km circle](img/turnerschule-slice-map.png)
 
-*Map: orthophoto and trees © Bayerische Vermessungsverwaltung, CC BY 4.0 (changed). Roads © OpenStreetMap contributors, ODbL.*
+*Map: Datenquelle: [Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), verändert (orthophoto, trees). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL (roads).*
 
 ![Orthophoto DOP40 of the 2 × 2 km box](img/turnerschule-slice-ortho.jpg)
 
