@@ -5,4 +5,6 @@ declare const __APP_VERSION__: string;
 interface Window {
   /** Set to true after the first frame is rendered; the end-to-end test waits for it. */
   __ready?: boolean;
+  /** Read-only view of the game state for the end-to-end tests; set once the world is loaded. */
+  readonly __game?: { readonly player: { readonly x: number; readonly z: number } };
 }
