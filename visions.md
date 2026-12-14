@@ -28,4 +28,6 @@ set in Munich **Trudering / Waldtrudering**.
 - **W-08** Never mention the names of AI assistants in the project.
 - **W-09** Tooling uses **Python 3.14**, not earlier.
 - **W-10** Versions stay below 1.0.0: only bump minor and patch, until the owner says otherwise.
+- **W-12** For the game runtime, use whatever technology is best suited for a high-performance browser game; Python is not required there. The final choice needs owner approval ([AGENTS.md](AGENTS.md)).
+- **W-13** Clean room: take nothing from the Kudowa game, whose code has no licence. That means no code, data files, models, textures or tuning values. Only public facts and general ideas may be used; everything is written from scratch.
 - **W-11** Push the current state to GitHub (<https://github.com/marcelpetrick/Munich_GTA>) with a minimal README.
