@@ -82,4 +82,13 @@ Run implementation and review tasks as subagents, one at a time:
 Project files, commits and release notes describe this only as "subagents" or "reviewed in a fresh context". They never name a specific tool or model. Silence all sound output during runs.
 The current plan is in [docs/plan.md](docs/plan.md).
 
+## Progress timeline (this project)
+
+After every GitHub Pages deploy or visible step, add an entry to [docs/timeline.md](docs/timeline.md):
+1. Take a screenshot of the deployed game and save it as `docs/img/timeline/v<version>.png`.
+2. Add a section with the version, the UTC timestamp and the screenshot.
+3. Commit it with `docs(timeline): ...`.
+
+The entry is complete when the screenshot shows in the rendered Markdown on GitHub.
+
 Made with AgentsTemplateMaker v0.7.3 from https://github.com/marcelpetrick/AgentsTemplateMaker
