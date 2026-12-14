@@ -1,15 +1,81 @@
-<!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#172327" />
+    <title>Trudering open world – early preview</title>
     <link rel="icon" href="data:," />
-    <title>Trudering open world</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        color: #f5f4ed;
+        background: #172327;
+      }
+      body {
+        margin: 0;
+      }
+      canvas {
+        display: block;
+      }
+      .hud {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: clamp(0.75rem, 3vw, 1.75rem);
+        pointer-events: none;
+      }
+      header,
+      footer {
+        background: rgb(18 27 30 / 88%);
+        border: 1px solid rgb(255 255 255 / 24%);
+        border-radius: 0.5rem;
+        padding: 0.65rem 0.85rem;
+      }
+      h1 {
+        font-size: 1.05rem;
+        font-weight: 650;
+        margin: 0;
+      }
+      .details {
+        margin: 0.3rem 0 0;
+        font-size: 0.8rem;
+        color: #d3ddd8;
+      }
+      #status {
+        margin-bottom: auto;
+      }
+      footer {
+        font-size: 0.75rem;
+      }
+      a {
+        color: inherit;
+        pointer-events: auto;
+      }
+    </style>
   </head>
   <body>
-    <canvas id="scene"></canvas>
-    <div id="hud">Trudering open world</div>
+    <div class="hud">
+      <header>
+        <h1>Trudering open world – early preview</h1>
+        <p class="details">
+          <span id="version"></span> · WASD to fly · Drag to orbit · Scroll to zoom
+        </p>
+      </header>
+      <p id="status" role="status">Loading Turnerschule…</p>
+      <footer id="credit" lang="de">
+        Datenquelle: Bayerische Vermessungsverwaltung –
+        <a href="https://www.geodaten.bayern.de/">www.geodaten.bayern.de</a>,
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, verändert ·
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a>
+      </footer>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

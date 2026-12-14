@@ -2,7 +2,7 @@
 // REQ-001: the built page loads, renders the scene and logs no console errors.
 import { expect, test } from "@playwright/test";
 
-test("the test scene renders and reports ready", async ({ page }, testInfo) => {
+test("the Turnerschule preview loads the world and reports ready", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -14,7 +14,8 @@ test("the test scene renders and reports ready", async ({ page }, testInfo) => {
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
 
-  await expect(page.locator("#hud")).toHaveText(/^Trudering open world v\d+\.\d+\.\d+ · ready$/);
+  await expect(page.locator("#version")).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(page.locator("#credit")).toContainText("Bayerische Vermessungsverwaltung");
   const screenshot = await page.screenshot({ path: testInfo.outputPath("scene.png") });
   await testInfo.attach("scene", { body: screenshot, contentType: "image/png" });
   expect(errors).toEqual([]);

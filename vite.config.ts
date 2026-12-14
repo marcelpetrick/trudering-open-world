@@ -7,6 +7,8 @@ const version = readFileSync(new URL("./VERSION", import.meta.url), "utf8").trim
 export default defineConfig({
   // Relative asset paths, so the build works under /trudering-open-world/ on GitHub Pages.
   base: "./",
+  // World data from the pipeline (D-005) is served at ./world/...
+  publicDir: "web/public",
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },
