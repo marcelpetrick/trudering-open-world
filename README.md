@@ -22,6 +22,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 | [docs/research.md](docs/research.md) | Public data sources (OSM, Bavarian LoD2 buildings, terrain, orthophotos, single trees, GTFS) |
 | [docs/tech.md](docs/tech.md) | How the Kudowa-Zdrój game was built, and the technical plan for Trudering |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
+| [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
 ## Research tools
