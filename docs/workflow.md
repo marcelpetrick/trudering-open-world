@@ -31,3 +31,19 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    - check every item in [docs/visions.md](visions.md);
    - run the full local pipeline;
    - make sure GitHub Actions are green, everything is pushed, and the working tree is clean.
+
+## Release and deploy
+
+1. Check that the [`github-pages` environment](https://github.com/marcelpetrick/trudering-open-world/settings/environments) allows the tag pattern `v*`.
+2. On `main`, bump [VERSION](../VERSION) to the next minor version with patch zero. Run `./localPipeline.sh` and wait for `localPipeline: PASS`. Commit the version change and push `main`.
+3. From the release commit, create and push the tag `vX.Y.Z` using the exact value in `VERSION`.
+
+   ```sh
+   tag="v$(cat VERSION)"
+   git tag -a "$tag" -m "Release $tag" && git push origin "refs/tags/$tag"
+   ```
+
+4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Wait for the build and deploy jobs to pass. The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog.
+5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag. Record the screenshot in the [deployment timeline](timeline.md).
+
+The [release workflow](../.github/workflows/release.yml) packages and uploads the same `dist/` in its build job. The deploy job publishes that artifact after the release is created. The separate Pages workflow was removed so the site follows release tags. Branch pushes still run CI.

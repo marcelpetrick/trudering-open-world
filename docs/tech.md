@@ -110,7 +110,7 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
 ### B4. Repository layout (proposal)
 
-**Layout today:** `index.html` and the TypeScript client in `src/` sit in the repository root, with Vite settings in `vite.config.ts`. The world files are committed under `web/public/world/` (D-005 in [plan.md](plan.md)). The Python pipeline is in `pipeline/`, the helper scripts are in `tools/`, and the tests are in `tests/` (`unit/`, `e2e/`, `pipeline/`, `tools/`). The workflows are `ci.yml`, `pages.yml` and `release.yml`. The block below is the original proposal for the larger map.
+**Layout today:** `index.html` and the TypeScript client in `src/` sit in the repository root, with Vite settings in `vite.config.ts`. The world files are committed under `web/public/world/` (D-005 in [plan.md](plan.md)). The Python pipeline is in `pipeline/`, the helper scripts are in `tools/`, and the tests are in `tests/` (`unit/`, `e2e/`, `pipeline/`, `tools/`). The workflows are `ci.yml` and `release.yml`. The block below shows the proposed layout for the larger map.
 
 ```text
 web/                     Vite project, built to static files
@@ -124,7 +124,7 @@ data/raw/                downloads (gitignored)
 data/build/              pipeline output (gitignored; shipped via release asset)
 tests/                   TypeScript (Vitest), Python (pytest), e2e (Playwright)
 docs/                    research.md, tech.md, requirements.md, workflow.md, reviews/, img/
-.github/workflows/       ci.yml, world-data.yml, pages.yml
+.github/workflows/       ci.yml, world-data.yml, release.yml
 ```
 
 ### B5. Data pipeline (offline, Python)
@@ -248,8 +248,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **Workflows today:**
 
 - `ci.yml` runs `./localPipeline.sh` on every push and pull request.
-- `pages.yml` builds the client with Vite and deploys `dist/` (with the committed world files) to GitHub Pages on every push to `main`.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs `./localPipeline.sh` and publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog.
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs `./localPipeline.sh`, publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
 
 **Workflows planned for the larger map:**
@@ -264,13 +263,13 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
    - run the pipeline;
    - publish `data/build` as a **GitHub Release asset** (`world-YYYYMMDD.tar`) to keep the git history small.
    - Keep raw inputs small enough for hosted runners: skip the LAZ point clouds and DOP20. Use DOP40 (0.4 m) as the finest orthophoto source for every tier.
-3. **`pages.yml`** (push to `main`):
+3. **`release.yml`** (push a version tag):
    - build the client with Vite and add the pinned world release;
    - add the build hash;
    - `actions/upload-pages-artifact` and `actions/deploy-pages`.
    - PR builds can upload a preview artifact.
 
-**Branching:** work directly on `main` ([docs/workflow.md](workflow.md)), with **atomic commits and Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`). Every commit must pass `localPipeline.sh` before it is pushed. `main` deploys.
+**Branching:** work directly on `main` ([docs/workflow.md](workflow.md)), with **atomic commits and Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`). Every commit must pass `localPipeline.sh` before it is pushed.
 
 ### B11a. Architecture (C4)
 

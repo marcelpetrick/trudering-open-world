@@ -1,7 +1,7 @@
 # Trudering open world
 
 [![CI](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml)
-[![Pages](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/pages.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/pages.yml)
+[![Release and Pages](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
 [![Status](https://img.shields.io/badge/status-preview%20%E2%86%92%20MVP-orange)](docs/visions.md)
@@ -67,8 +67,10 @@ You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), np
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
-A push to `main` deploys the build to GitHub Pages ([pages.yml](.github/workflows/pages.yml)).
-A tag `vX.Y.Z` that matches [VERSION](VERSION) publishes a release with the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog ([release.yml](.github/workflows/release.yml)).
+
+### Release and deploy
+
+Bump [VERSION](VERSION) to the next minor version, commit the change, then tag that commit `vX.Y.Z` and push the tag. The [release workflow](.github/workflows/release.yml) builds once from the tag, publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases), and deploys the same build to the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/). Follow the [release checklist](docs/workflow.md#release-and-deploy) to verify both outcomes.
 
 ## World data
 

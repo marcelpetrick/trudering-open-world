@@ -39,7 +39,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 
 ## Iterations and releases
 
-Each iteration ends with a release: `main` deploys to GitHub Pages (<https://marcelpetrick.github.io/trudering-open-world/>), and a version tag `v0.N.0` triggers the release workflow.
+Each iteration ends with a release. A version tag `v0.N.0` triggers the [release workflow](../.github/workflows/release.yml) to publish the release and deploy it to [GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/).
 
 | Release | Content | What you can see on Pages |
 |---|---|---|
@@ -56,7 +56,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 | # | Milestone | Content | Requirements | Acceptance check |
 |---|---|---|---|---|
-| M0 | Skeleton and pipeline | `localPipeline.sh` (installs pinned deps, lints every language, checks SPDX headers and the version, runs unit, integration and e2e tests, coverage gate); Vite + TypeScript + Three.js app that shows an empty scene and sets `window.__ready`; Playwright smoke test; `ci.yml` calls the script; `pages.yml` deploys `dist/` | REQ-001, REQ-010–REQ-014 | Clean clone + `./localPipeline.sh` exits 0; CI green; Pages URL shows the scene |
+| M0 | Skeleton and pipeline | `localPipeline.sh` (installs pinned deps, lints every language, checks SPDX headers and the version, runs unit, integration and e2e tests, coverage gate); Vite + TypeScript + Three.js app that shows an empty scene and sets `window.__ready`; Playwright smoke test; `ci.yml` calls the script; `release.yml` deploys the tagged build | REQ-001, REQ-010–REQ-014 | Clean clone + `./localPipeline.sh` exits 0; CI green; Pages URL shows the scene |
 | M1 | World data pipeline | Python package `pipeline/`: terrain grid from DGM1, ground texture from DOP40 (0.8 m, graded), LoD2 buildings to GLB (walls + roofs, roof colour from DOP), trees to a compact binary, collision footprints, manifest with counts and licences; fixtures for tests | REQ-002, REQ-003, REQ-004, REQ-009 | Counts equal the measured 7,343 buildings and 12,062 trees; 20 sampled heights within 0.1 m; output under 20 MB |
 | M2 | World rendering | Load the manifest; terrain with the orthophoto drape; buildings; instanced trees (conifer and broadleaf, LOD by distance); sky, sun, fog, AgX tone mapping (D-004) | REQ-001, REQ-003, REQ-004 | e2e screenshot of the start view; `renderer.info` draw calls ≤ 150 and triangles ≤ 1.5 M |
 | M3 | Walking | Third-person camera, WASD + mouse, capsule vs. footprints, ground height from the terrain grid, CC0 character with idle and walk | REQ-005 | Unit: 10 sampled walls stop the player within 0.35 m; e2e: a scripted walk moves the player and never enters a footprint |
@@ -88,6 +88,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | 2026-12-14 | Touch controls for phones and tablets | M3b, REQ-015 |
 | 2026-12-14 | Make it nicer and shinier | M2b look polish |
 | 2026-12-14 | Fly mode is too slow | M2b fast fly |
+| 2026-12-14 | Trigger the deployment via the release pipeline | M0, [release and deploy](workflow.md#release-and-deploy) |
 
 ## Risks
 

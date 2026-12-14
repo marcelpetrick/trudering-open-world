@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds a version tag and publishes the GitHub release with the build zip,
-# SHA256SUMS, a CycloneDX SBOM and a changelog from the Conventional Commits.
+# Builds a version tag, publishes the GitHub release and deploys the build to Pages.
 name: Release
 
 on:
@@ -11,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -60,6 +59,10 @@ jobs:
           python3 tools/changelog.py "$TAG" > "release/CHANGELOG-$TAG.md"
           (cd release && sha256sum -- *.zip *.json *.md > SHA256SUMS)
           cat release/SHA256SUMS
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,3 +70,18 @@ jobs:
           gh release create "$TAG" --verify-tag --title "$TAG"
           --notes-file "release/CHANGELOG-$TAG.md"
           release/*.zip release/*.json release/*.md release/SHA256SUMS
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
