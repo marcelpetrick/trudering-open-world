@@ -84,6 +84,17 @@ Run implementation and review tasks as subagents, one at a time:
 Project files, commits and release notes describe this only as "subagents" or "reviewed in a fresh context". They never name a specific tool or model. Silence all sound output during runs.
 The current plan is in [docs/plan.md](docs/plan.md).
 
+## Releases and deploys (this project)
+
+GitHub Pages deploys only from a release. To release and deploy:
+
+1. Set `VERSION` to the next minor version (for example `0.3.0`) and commit it as `chore(release): ...`.
+2. Run `./localPipeline.sh` and push `main`.
+3. Tag the commit `v<version>` and push the tag.
+4. The release workflow builds once, publishes the GitHub release with its assets, and deploys the same build to Pages.
+
+The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the HUD.
+
 ## Progress timeline (this project)
 
 After every GitHub Pages deploy or visible step, add an entry to [docs/timeline.md](docs/timeline.md):
