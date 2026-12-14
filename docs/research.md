@@ -354,3 +354,130 @@ Photos: Wikimedia Commons / Panoramax contributors, individual licences
 2. **Ground texture:** ship real DOP orthophoto draping (a realistic but "photo" look, like Kudowa) or a stylised procedural ground (smaller, cleaner)?
 3. **Re-run the OSM extract** for the agreed bounds; the current extract misses the southern Truderinger Wald.
 4. **Which landmarks get hand-made models first** (station, St. Peter und Paul, Christi Himmelfahrt, Waldwirtschaft, Mariengrotte)?
+
+---
+
+## 14. Focus slice: Turnerschule, 1 km radius (measured)
+
+**Scope (vision V-07):** a 1 km circle around the Grundschule an der Turnerstraße 46, Waldtrudering.
+
+| | Value |
+|---|---|
+| School location | OSM `building=school` ways 27597502, 220680648 and others, address Turnerstraße 46 |
+| Centre (WGS84) | 48.1121 N, 11.6952 E |
+| Centre (EPSG:25832) | **E 700606, N 5332274** |
+| Circle bounding box | E 699606–701606, N 5331274–5333274 |
+| Inside the circle | Graf-Spee-Platz, Christi Himmelfahrt, Utabrunnen, the S-Bahn line and S Gronsdorf (north), Wasserburger Landstraße, and a lobe of the Truderinger Wald (south-west) |
+
+![Slice map: orthophoto, OSM roads (dark = drivable, orange = foot/path), LDBV single trees (green), 1 km circle](img/turnerschule-slice-map.png)
+
+*Map: orthophoto and trees © Bayerische Vermessungsverwaltung, CC BY 4.0 (changed). Roads © OpenStreetMap contributors, ODbL.*
+
+![Orthophoto DOP40 of the 2 × 2 km box](img/turnerschule-slice-ortho.jpg)
+
+*DOP40 orthophoto, 2 × 2 km around the school, downscaled. © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (changed).*
+
+### 14.1 Input files for the slice (downloaded and measured 2026-12-14)
+| Data | Tiles | Raw size |
+|---|---|---|
+| LoD2 CityGML (2 km tiles) | 698_5330, 698_5332, 700_5330, 700_5332 | 329 MB (57–127 MB per tile) |
+| DGM1 (1 km GeoTIFF) | E 699–701 × N 5331–5333 (9 tiles) | 22 MB |
+| DOP40 (1 km GeoTIFF, 2500 × 2500 px, RGB, 0.4 m) | the same 9 tiles | 162 MB |
+| Einzelbäume, Munich lot 124028 (GeoPackage) | whole of Munich, one table per 1 km northing row, R-tree index | 471 MB |
+| OSM | the existing extract (§3.2) | 27 MB |
+
+How to repeat it:
+1. Download the tile list with `aria2c -i urls.txt`, using the URL patterns in §4.
+2. Run the analysis script. It is kept outside the repo for now and will become a pipeline step in phase 2.
+3. It is complete when the numbers below come out again.
+
+### 14.2 Buildings (LDBV LoD2)
+- **7,343 buildings** have their centroid inside the circle. OSM has 3,728 buildings in the same circle, so LoD2 also contains garages, sheds and carports.
+- **Attributes per building:**
+  - `function` (ALKIS code), `roofType`, `measuredHeight`;
+  - `storeysAboveGround` (3,948 of 7,343);
+  - address (3,329);
+  - ground, eave and roof heights as generic attributes (`HoeheGrund`, `NiedrigsteTraufeDesGebaeudes`, `HoeheDach`).
+- **Geometry:** one `lod2Solid` per building, plus semantic surfaces. In total there are 16,036 roof polygons, 57,062 wall polygons and 7,343 ground polygons, with 485,043 posList vertices (closing points counted twice).
+  - **Estimate:** about 0.25–0.35 million triangles after triangulation. That is small enough to keep the whole slice in GPU memory.
+- **Roof types** (ALKIS `roofType` codes; the meanings are the usual AdV list and still need checking against the code list):
+
+  | Code | Meaning | Count |
+  |---|---|---|
+  | 1000 | flat | 3,445 (mostly garages and sheds) |
+  | 3100 | gabled | 2,618 |
+  | 2100 | mono-pitch | 532 |
+  | 3200 | hipped | 525 |
+  | 3400 | mansard | 101 |
+  | 3300 | half-hipped | 60 |
+  | 3500 | pyramid | 31 |
+  | others | | 31 |
+
+- **Functions:**
+  - `31001_1000`: 3,237 buildings, median height 9.5 m (residential houses);
+  - `31001_2000`: 2,893, median height **2.7 m**, so small outbuildings;
+  - `51009_1610`: 638, median 3.0 m (roofs and carports);
+  - `31001_2463`: 427, median 2.7 m (garages);
+  - `31001_9998`: 115.
+  - Medians were measured on tile 700_5332; the code meanings still need checking against the ALKIS code list.
+- **Heights:** median 4.6 m, p90 10.5 m, maximum 30.8 m. Footprints total 55.5 ha, median 48 m².
+- **Turnerstraße alone** has 85 addressed LoD2 buildings.
+
+### 14.3 Terrain (DGM1)
+- Heights 528.9–542.7 m, mean 536.8 m; the 1–99 % range is only **532.4–541.0 m**. The area is effectively flat.
+- Slope p95 is 7.5°. The steepest cells (up to 74°) are embankments and the cutting along the railway and the A94 edge.
+- **Consequence:** a 2–4 m height grid is plenty. Walking and driving need no special slope handling apart from clamping.
+
+### 14.4 Orthophoto (DOP40)
+- 0.4 m per pixel, 3 × uint8, EPSG:25832, 2,500 px per km.
+- The 2 × 2 km box, re-encoded as **WebP at quality 80**:
+
+  | Resolution | Size |
+  |---|---|
+  | 0.4 m | **5.9 MB** |
+  | 0.8 m | 1.9 MB |
+  | 1.6 m | 0.6 MB |
+
+- **Consequence:** a full-resolution photo ground for the whole slice fits easily into a GitHub Pages site and a first download.
+
+### 14.5 Trees (LDBV Einzelbäume)
+- Fields per tree: point geometry (EPSG:25832), `ID`, `dgmhoehe` (ground height) and `baumhoehe` (**tree height**).
+- **12,062 trees** in the circle. OSM has only 501 `natural=tree` nodes there.
+- Heights: minimum 5.5 m (detection threshold), median 13.4 m, p90 21.5 m, maximum 38.1 m.
+- Density in a 12 ha box inside the forest: **122 trees/ha**, median 18.8 m. In a 16 ha garden-city box: 37.5 trees/ha, median 12.6 m.
+  - These are detected crowns, not every stem. That is enough for a dense-looking canopy, and undergrowth can be added procedurally.
+- Packed as `[x, y, h, type]` Uint16 (8 bytes per tree), the slice needs **about 96 KB**.
+- Species are not included and must be assigned by rule (§6.2).
+
+### 14.6 Streets and paths (OSM, clipped to the circle)
+| Class | Length |
+|---|---|
+| footway | 76.2 km (mostly sidewalks) |
+| residential | 30.7 km |
+| service | 14.4 km |
+| path | 9.6 km |
+| tertiary | 3.9 km |
+| primary (Wasserburger Landstraße) | 3.8 km |
+| track | 1.2 km |
+| other | < 1 km |
+
+- 102 named streets.
+- Width and lane tags are mostly missing (§3.4), so use class defaults.
+- Forest: OSM maps most of it as **multipolygon relations** (for example relation 148091), not simple ways. Use relations in the pipeline; the quick slice script counted ways only and reported just 4.8 ha.
+
+### 14.7 Verdict for the data side
+All data needed for **walking mode plus one car** exists, is open (CC BY 4.0 / ODbL) and has been tested on the real slice:
+- real building shapes with roofs;
+- a flat terrain;
+- a photo ground;
+- 12k real tree positions with heights;
+- a street network with names.
+
+Estimated shipped size for the slice: **under 15 MB**. That is an estimate:
+
+| Part | Size |
+|---|---|
+| Ortho | 2–6 MB |
+| Buildings | about 4–6 MB gzipped (to be measured in phase 2) |
+| Trees | 0.1 MB |
+| Roads and terrain | under 1 MB |
