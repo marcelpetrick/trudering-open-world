@@ -1,9 +1,10 @@
 # Trudering open world
 
 [![CI](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases/latest)
+[![Pages](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/pages.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/pages.yml)
+[![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
-[![Status](https://img.shields.io/badge/status-research%20%E2%86%92%20MVP-orange)](docs/visions.md)
+[![Status](https://img.shields.io/badge/status-preview%20%E2%86%92%20MVP-orange)](docs/visions.md)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
 [![Commit activity](https://img.shields.io/github/commit-activity/w/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/pulse)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
