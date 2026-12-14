@@ -1,7 +1,7 @@
 # Munich_GTA: Trudering open world
 
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%20or%20later-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.6-informational.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-0.1.7-informational.svg)](VERSION)
 [![Status: research](https://img.shields.io/badge/status-phase%201%20research-orange.svg)](visions.md)
 
 A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, one car (a motorbike later) and two cat companions.

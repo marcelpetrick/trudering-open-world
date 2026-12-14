@@ -26,3 +26,6 @@ set in Munich **Trudering / Waldtrudering**.
 - **W-06** No container or Docker image unless it is really needed.
 - **W-07** No voice assistant hardware (the original used an Echo Dot).
 - **W-08** Never mention the names of AI assistants in the project.
+- **W-09** Tooling uses **Python 3.14**, not earlier.
+- **W-10** Versions stay below 1.0.0: only bump minor and patch, until the owner says otherwise.
+- **W-11** Push the current state to GitHub (<https://github.com/marcelpetrick/Munich_GTA>) with a minimal README.
