@@ -16,11 +16,15 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 
 ## Current state
 
-**Phase 1: investigation.** The build skeleton shows a lit 3D test scene; there is no gameplay yet.
+**First world preview.** The web client shows the real Turnerschule slice: terrain, orthophoto ground, LoD2 buildings and trees, seen from a free camera. Walking and driving are not playable yet; [docs/plan.md](docs/plan.md) lists the next milestones.
 
 - First focus: a 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering).
 - Measured there: 7,343 LoD2 buildings and 12,062 trees with heights. The terrain is flat.
 - A first prototype with a walking mode and one car is judged feasible; see [docs/tech.md, B15](docs/tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice).
+
+![The world preview in the browser, v0.1.41](docs/img/timeline/v0.1.41.png)
+
+*The world preview in the browser (v0.1.41). Newer snapshots are in [docs/timeline.md](docs/timeline.md).*
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
@@ -34,7 +38,9 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
+| [docs/timeline.md](docs/timeline.md) | Screenshots of each deployed version |
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
+| [docs/maintenance-deferrals.md](docs/maintenance-deferrals.md) | Dependency updates and warnings that wait for a fix or a decision |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
 ## Build and test
@@ -47,7 +53,7 @@ You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), np
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the type check, the unit tests with coverage, the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the type check, the TypeScript unit tests (Vitest) and the Python tests (pytest), each with a 99 % line coverage gate, the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
 2. Start the development server:
 
@@ -56,12 +62,30 @@ You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), np
    npm run dev
    ```
 
-   Open the address it prints, for example <http://localhost:5173/>. It works when you see the test scene and the label in the top left corner ends with "· ready".
+   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.1.48`) shows in the corner.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
 A push to `main` deploys the build to GitHub Pages ([pages.yml](.github/workflows/pages.yml)).
 A tag `vX.Y.Z` that matches [VERSION](VERSION) publishes a release with the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog ([release.yml](.github/workflows/release.yml)).
+
+## World data
+
+The files in `web/public/world/turnerschule/` are built offline by the Python pipeline in `pipeline/` and committed (decision D-005 in [docs/plan.md](docs/plan.md)).
+
+1. Put the raw downloads into `data/raw/` (git ignores it). [docs/research.md](docs/research.md) lists the sources.
+   - `dgm1/`: DGM1 terrain tiles (GeoTIFF)
+   - `dop40/`: DOP40 orthophoto tiles (GeoTIFF)
+   - `lod2/`: LoD2 building tiles (CityGML)
+   - `trees/124028_baeume.gpkg`: single trees
+   - `osm.json`: the OpenStreetMap extract from `tools/fetch_osm.py`
+2. Build the world (`./localPipeline.sh` installs the packages into `.venv` first):
+
+   ```sh
+   .venv/bin/python -m pipeline build --raw data/raw --out web/public/world/turnerschule
+   ```
+
+   It is done when it prints the size of each file and the building and tree counts.
 
 ## Research tools
 

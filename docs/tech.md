@@ -1,6 +1,6 @@
 # Tech: inspiration from Kudowa-Zdrój, and how we build Trudering
 
-Status: phase 1 (investigation), 2026-12-14. **Nothing here is implemented yet.**
+Status: written in phase 1 (investigation), 2026-12-14. Part B is now partly built: the data pipeline in `pipeline/` and a first web client preview in `src/`. The [README](../README.md#current-state) says what works today.
 Data sources are in [research.md](research.md).
 
 **Sources for part A:** the public blog post (Quesma blog, 2026-12-10), the public game page and its sources page. **Part A is a high-level summary for inspiration only (clean-room rule, visions W-13).**
@@ -79,11 +79,11 @@ These are general, well-known techniques. We observed them in the public game an
 |---|---|---|
 | Rendering | Pin **Three.js r187** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
 | Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). | TypeScript checks types before runtime. Vite serves the client during development and builds static files with hashed names for GitHub Pages. GLSL supplies WebGL shaders. |
-| Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely, pyproj, lxml for CityGML and rasterio for GeoTIFF (all verified on this slice), plus mapbox-earcut and pygltflib | Declared project language; geodata tooling lives in Python; Kudowa did the same |
+| Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely (polygons and roof triangulation), rasterio (GeoTIFF and CRS transforms) and Pillow (WebP). CityGML is read with the standard library XML parser, and the GLB writer is our own code. Exact versions are in `requirements-pipeline.txt`. | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
-| Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: shellcheck + shfmt. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
+| Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
 | Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
 
 **Licence compatibility with GPL-3.0-or-later** (checked before adding any dependency):
@@ -105,7 +105,7 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 - Source CRS is **EPSG:25832 (UTM 32N)**, which is already metric. No projection math is needed at runtime.
 - Game frame: `x = E − 698000`, `y = N − 5332000` (metres). Height is `h` = DHHN2016 − 520 m, so the ground sits near h ≈ 9–23 m (measured 528.9–542.7 m in the slice).
 - Three.js mapping: `(x, h, −y)` (Y-up, north = −z).
-- OSM (WGS84) is projected to EPSG:25832 **in the pipeline** with pyproj.
+- OSM (WGS84) is projected to EPSG:25832 **in the pipeline** with `rasterio.warp.transform`.
 - Constants live in one shared `world.json` that both the pipeline and the runtime read.
 
 ### B4. Repository layout (proposal)
