@@ -13,7 +13,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
   },
   build: {
-    // three.js makes the bundle about 530 kB minified; one chunk is fine for the test scene.
+    // three.js makes the bundle about 650 kB minified (163 kB gzip); one chunk is fine for now.
     chunkSizeWarningLimit: 1000,
   },
   preview: {
