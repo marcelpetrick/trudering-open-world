@@ -68,4 +68,18 @@ Document the architecture with C4. Start with a system context view showing user
 
 Keep editable Mermaid blocks in version-controlled Markdown. State each diagram’s purpose and label its relationships. For C4 views, state the view level and scope. Verify the diagram renders in the intended viewer and update it when the architecture changes.
 
+## Subagent workflow (this project)
+
+Run implementation and review tasks as subagents, one at a time:
+
+1. **Prepare.** Create a git worktree on a `wip/<task>` branch from `main`.
+2. **Brief.** Write a brief with the outcome, the files the subagent may touch, the checks that must pass, and a report format (result, files, evidence, open points).
+3. **Run.** The subagent works only in its worktree. It never commits, pushes or tags.
+4. **Check.** The coordinator reads the report and the diff, re-runs `./localPipeline.sh`, and has the change reviewed in a fresh context.
+5. **Commit.** The coordinator commits on `main` (Conventional Commit, requirement ID, patch bump), pushes, and removes the worktree.
+6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
+
+Project files, commits and release notes describe this only as "subagents" or "reviewed in a fresh context". They never name a specific tool or model. Silence all sound output during runs.
+The current plan is in [docs/plan.md](docs/plan.md).
+
 Made with AgentsTemplateMaker v0.7.3 from https://github.com/marcelpetrick/AgentsTemplateMaker
