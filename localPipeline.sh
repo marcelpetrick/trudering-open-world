@@ -12,6 +12,10 @@ cd "$(dirname "$0")"
 # Keep browsers of other projects in the shared Playwright cache.
 export PLAYWRIGHT_SKIP_BROWSER_GC=1
 
+# npm 12 prints an "npm notice run ..." line for every npm and npx call.
+# Show warnings and errors only, so real warnings stand out.
+export npm_config_loglevel=warn
+
 step() {
   printf '\n==> %s\n' "$1"
 }
