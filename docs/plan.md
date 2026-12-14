@@ -73,9 +73,9 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M3 walking + fly mode | done (0.2.5) |
 | Maintenance cycle (deps, docs, badges, Dependabot) | done (0.2.18); deferrals in [maintenance-deferrals.md](maintenance-deferrals.md) |
 | Release-triggered Pages deploy | done (0.2.20) |
-| Nicer trees, car module, sources module | built and tested; wiring in progress (M4) |
-| M4 wire car, trees, sources | in progress |
-| M2b pipeline data for the look | in progress |
+| Nicer trees, car module, sources module | built and tested; not yet wired into the game |
+| M4 wire car, trees, sources | **paused 2026-12-14** (partial work kept locally) |
+| M2b pipeline data for the look | **paused 2026-12-14** (partial work kept locally) |
 | M2b look polish + fast fly | next, after M4 |
 | M3b touch controls | spec ready (D-008), after M2b |
 | Fresh-context review of pipeline, trees, car, sources | to be repeated (the first run was lost) |
