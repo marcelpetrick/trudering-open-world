@@ -363,9 +363,13 @@ Sources are linked in each row. "Est." marks our own engineering estimates.
 
 **Reference devices**
 
+On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on this laptop: `nvidia-smi` reported "Unable to determine the device handle", and the kernel log showed repeated GSP `rpcSendMessage` errors. So browsers fell back to the Iris Xe. Measure on the NVIDIA GPU once the driver works again (see the fix steps in the review notes of this date).
+
+
 | Tier | Device class | Target |
 |---|---|---|
-| Desktop | This development laptop: Intel i9-12900H, 32 GB RAM, **Intel Iris Xe iGPU** (the GPU Chromium uses here; the RTX A2000 is inactive under this driver setup), Chromium 158 | 60 fps at 1080p |
+| Desktop high | This development laptop (Dell Precision 5570): Intel i9-12900H, 32 GB RAM, **NVIDIA RTX A2000 8 GB Laptop GPU** (Ampere GA107, roughly RTX 3050 laptop class), run with `prime-run` | 60+ fps at 1080p/1440p with every desktop effect |
+| Desktop floor | The same laptop's **Intel Iris Xe iGPU**: what browsers use when the NVIDIA GPU is not selected, and typical of office laptops | 60 fps at 1080p on the desktop tier without post-processing |
 | Mid phone | Adreno 6xx/7xx, Mali-G68/G615, iPhone 12–14, 4–8 GB RAM | steady **30 fps** (60 optional) |
 | Low phone | Mali-G57 class, 4 GB RAM | 30 fps |
 
