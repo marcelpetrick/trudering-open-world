@@ -363,7 +363,7 @@ Sources are linked in each row. "Est." marks our own engineering estimates.
 
 **Reference devices**
 
-On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on this laptop: `nvidia-smi` reported "Unable to determine the device handle", and the kernel log showed repeated GSP `rpcSendMessage` errors. So browsers fell back to the Iris Xe. Measure on the NVIDIA GPU once the driver works again (see the fix steps in the review notes of this date).
+On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on this laptop: `nvidia-smi` reported "Unable to determine the device handle", and the kernel log showed repeated GSP `rpcSendMessage` errors. So browsers fell back to the Iris Xe. Measure on the NVIDIA GPU once the driver works again; a reboot usually clears this GSP error state. Then start the browser with `prime-run chromium` and check `chrome://gpu`, which must name the RTX A2000.
 
 
 | Tier | Device class | Target |
