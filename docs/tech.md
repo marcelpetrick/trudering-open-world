@@ -59,14 +59,14 @@ These are general, well-known techniques. We observed them in the public game an
 
 - Our own code under GPL-3.0-or-later, with tests and a pipeline from day one ([AGENTS.md](../AGENTS.md)).
 - Bavarian open data (LDBV LoD2 buildings with real roofs, single trees with heights) instead of the Polish and Czech sources.
-- Mid-range phones are a target, not redirected to a trailer (see the performance research).
-- Two cat companions, and a motorbike.
+- Phone support is later work. See the [post-MVP targets in B18](#b18-performance-devices-and-look-research-2026-12-14).
+- Two cat companions are planned. The motorbike is deferred (D-003).
 
 ## Part B: Trudering, the derived technical plan
 
 ### B1. Goals for v1
 
-- Browser with WebGL2. Desktop Chrome and Firefox first; Safari and mid-range phones are best effort for now (see the performance research in B18).
+- The MVP targets desktop Chrome and Firefox with WebGL2. See [A-2](requirements.md#assumptions-to-confirm) for scope and [B18](#b18-performance-devices-and-look-research-2026-12-14) for performance targets.
 - **Real buildings** from LDBV LoD2, with real roof shapes and heights, real roof colours from the orthophoto, and plausible procedural facades.
 - **Nice forests:** the Truderinger Wald from LDBV single-tree positions, mostly spruce, with mixed edges, wind sway and a forest-floor ground texture.
 - Vehicles: **one simple car** in the first prototype (V-08). The motorbike is left out for now (owner decision D-003, REQ-007 deferred). Vehicles are data-driven, so more cars later only need a new vehicle spec entry.
@@ -77,13 +77,13 @@ These are general, well-known techniques. We observed them in the public game an
 
 | Concern | Decision | Why |
 |---|---|---|
-| Rendering | **Three.js** (pin the exact version; current npm release is **r187**, MIT), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
-| Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). This replaces the earlier idea of plain ES modules with no bundler. | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see [AGENTS.md](../AGENTS.md)).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
+| Rendering | Pin **Three.js r187** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
+| Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). | TypeScript checks types before runtime. Vite serves the client during development and builds static files with hashed names for GitHub Pages. GLSL supplies WebGL shaders. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely, pyproj, lxml for CityGML and rasterio for GeoTIFF (all verified on this slice), plus mapbox-earcut and pygltflib | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
-| Tests | `node:test` for pure modules (physics, packing, math); `pytest` for the pipeline; **Playwright** (headless Chromium + SwiftShader) for smoke and screenshot playtests | Runs in Actions; mirrors Kudowa's agent playtests |
-| Lint / format | Python: **Ruff** (lint) + **Black** (format). JS: ESLint (lint) + Prettier (format). Markdown: pymarkdownlnt. YAML: yamllint. Shell: shellcheck + shfmt. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the JS tools in `package-lock.json`. |
+| Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
+| Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: shellcheck + shfmt. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
 | Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
 
 **Licence compatibility with GPL-3.0-or-later** (checked before adding any dependency):
@@ -111,16 +111,16 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 ### B4. Repository layout (proposal)
 
 ```text
-web/                     static game, deployed as-is
-  index.html             import map, boot
-  src/                   ES modules (world/, vehicles/, actors/, ui/, audio/, core/)
-  vendor/three/          pinned Three.js build (copied by a script, not hand-edited)
+web/                     Vite project, built to static files
+  index.html             Vite entry point
+  src/                   TypeScript (world/, vehicles/, actors/, ui/, audio/, core/)
+  package-lock.json      pinned browser and build dependencies
   assets/                small authored GLBs, textures, sounds (CC0/CC BY)
 pipeline/                Python package: fetch, buildings, terrain, trees, roads, pack
 tools/                   research helpers (fetch_osm.py, osm_inventory.py)
 data/raw/                downloads (gitignored)
 data/build/              pipeline output (gitignored; shipped via release asset)
-tests/                   js (node:test), py (pytest), e2e (Playwright)
+tests/                   TypeScript (Vitest), Python (pytest), e2e (Playwright)
 docs/                    research.md, tech.md, requirements.md, workflow.md, reviews/, img/
 .github/workflows/       ci.yml, world-data.yml, pages.yml
 ```
@@ -131,36 +131,35 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 |---|---|---|
 | 1. fetch | LDBV tiles (LoD2, DGM1, DOP40, Einzelbäume), Geofabrik PBF or Overpass, GTFS | `data/raw/`, checksums recorded in `data/raw/manifest.json` |
 | 2. terrain | DGM1 mosaic → 2 m grid (flat area; 1 m along cuttings optional) | `terrain/<i>_<j>.bin.gz` (Uint16, cm or dm) per 512 m tile |
-| 3. ground | DOP40 resampled to 0.5 m, colour-graded, WebP | `ortho/<i>_<j>.webp` (+ low-res overview for the minimap) |
+| 3. ground | DOP40, colour-graded and resampled per [B18](#b18-performance-devices-and-look-research-2026-12-14) | `ortho/<i>_<j>.ktx2` (+ low-res WebP overview for the minimap) |
 | 4. roads | OSM highways → widths by class (OSM `width` where tagged) → **shapely buffer + union** into clean carriageway and sidewalk polygons → triangulated, plus centre-line graph for AI and minimap | `roads/<cell>.glb.gz`, `network.json.gz` |
-| 5. buildings | LoD2 CityGML: Wall/Roof/GroundSurface polygons → triangulate → per-vertex roof colour sampled from DOP → facade UVs (u = distance along wall, v = height; one window tile per storey) → material by function code (house, apartment, garage, commercial, church) | `buildings/<cell>.glb.gz` per 256 m cell, plus `buildings-low/<sector>.glb.gz` per 1 km |
+| 5. buildings | LoD2 CityGML: Wall/Roof/GroundSurface polygons → triangulate → per-vertex roof colour sampled from DOP → facade UVs (u = distance along wall, v = height; one window tile per storey) → material by function code (house, apartment, garage, commercial, church) | `buildings/<cell>.glb.gz` per 250 m cell, plus `buildings-low/<sector>.glb.gz` per 1 km |
 | 6. collision | building ground polygons, walls and fences (OSM `barrier`), tree trunks | `collision/<cell>.bin.gz` (packed rings) |
 | 7. trees | Einzelbäume points clipped to area → height (attribute or nDSM) → species class by rule (forest core = spruce/pine; edges = beech/oak/birch; streets = lime/maple; gardens = fruit/birch) | `trees/<tile>.bin.gz` (our own compact binary format: position, height, species) |
 | 8. features | OSM landuse/leisure (grass, gardens, pitches), water, hedges, POIs, place names, landmarks | `features.json.gz`, `places.json` |
 | 9. pack | index of all cells with byte sizes and content hashes | `world/index.json` |
 
-- **Cells:** 256 m for detail and 1024 m sectors for low LOD. The area is about 6 × 5 km, so roughly 24 × 20 detail cells.
+- **Cells:** 250 m for detail and 1 km sectors for low LOD. The area is about 6 × 5 km, so roughly 24 × 20 detail cells.
 - **Precompress** binaries as `.gz` and decompress with the standard `DecompressionStream` API. This works on GitHub Pages, which cannot be configured to send `Content-Encoding` for custom files.
 - **Determinism:** pin input versions (OSM date, LDBV tile dates, GTFS version) in `world.lock.json`, so CI builds are reproducible.
 
 ### B6. Runtime modules (first cut)
 
-- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (`?gfx=low|mid|high`), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
+- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (see [B18](#b18-performance-devices-and-look-research-2026-12-14)), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
 - **world/:**
-  - `streamer.js`: priority queue, concurrency 2–3, hysteresis, backoff, dispose.
-  - `terrain.js`: grid meshes; `heightAt(x, y)` uses the same triangle split.
-  - `ground.js`: orthophoto drape plus detail textures.
-  - `roads.js`, `buildings.js`: material swap by name, facade shader.
-  - `trees.js`: instanced near meshes plus billboard far field, cross-fade, wind.
-  - `collision.js`: spatial hash.
-  - `sky.js`: sun, sky, fog, day time.
+  - `streamer.ts`: priority queue, concurrency 2–3, hysteresis, backoff, dispose.
+  - `terrain.ts`: grid meshes; `heightAt(x, y)` uses the same triangle split.
+  - `ground.ts`: orthophoto drape plus detail textures.
+  - `roads.ts`, `buildings.ts`: material swap by name, facade shader.
+  - `trees.ts`: instanced near meshes plus billboard far field, cross-fade, wind.
+  - `collision.ts`: spatial hash.
+  - `sky.ts`: sun, sky, fog, day time.
 - **vehicles/:**
   - vehicle specs (data only; fields such as `maxSpeed`, `maxSteerAngle`, `wheelBase`, `brakeDecel`, from textbook vehicle dynamics);
-  - car and bike physics;
+  - car physics;
   - optional later: a procedural car generator (our own design, see a decision note first);
-  - motorbike;
   - chase camera.
-- **actors/:** `player.js` (walk, run, enter and exit vehicle), `cats.js` (companions), later `traffic.js` and `pedestrians.js`.
+- **actors/:** `player.ts` (walk, run, enter and exit vehicle), `cats.ts` (companions), later `traffic.ts` and `pedestrians.ts`.
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
 - **audio/:** Web Audio engine (synth layer plus CC0 loops with virtual gearbox), wind, footsteps, cat sounds, radio later.
 
@@ -199,7 +198,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Car (v1):** one generic car, no real brand. First prototype: the Kenney Car Kit sedan (CC0).
   - More cars later are new models plus a vehicle spec entry.
   - Visual suspension from 4 tyre contacts; virtual-gearbox engine sound.
-- **Motorbike (v1):** new compared with Kudowa (they had bicycles).
+- **Motorbike (deferred, D-003):** proposed design for later.
   - Same longitudinal model.
   - Lateral dynamics as a **lean model**: target lean = atan(v·ω / g), clamped at about 45°, smoothed. The steering input sets the target yaw rate, and the rider and bike roll to the lean.
   - Low-speed balance assist below about 3 m/s.
@@ -242,22 +241,22 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 
 - total site under 400 MB (target);
 - first view under 25 MB;
-- per 256 m cell: buildings under 400 KB, trees under 30 KB, roads under 100 KB gzipped.
+- per 250 m cell: buildings under 400 KB, trees under 30 KB, roads under 100 KB gzipped.
 
 **Workflows:**
 
 1. **`ci.yml`** (push and PR):
    - lint;
-   - `node --test`;
+   - Vitest and `tsc --noEmit`;
    - `pytest`;
-   - Playwright smoke test: serve `web/` with a tiny world fixture, open `?at=trudering-station&as=car`, wait for `window.__ready`, fail on console errors, upload screenshots as artifacts.
+   - Playwright smoke test: serve the Vite build with a tiny world fixture, open `?at=trudering-station&as=car`, wait for `window.__ready`, fail on console errors, upload screenshots as artifacts.
 2. **`world-data.yml`** (`workflow_dispatch` + monthly schedule):
    - download inputs (cached with `actions/cache` keyed by `world.lock.json`);
    - run the pipeline;
    - publish `data/build` as a **GitHub Release asset** (`world-YYYYMMDD.tar`) to keep the git history small.
-   - Keep raw inputs small enough for hosted runners: skip the LAZ point clouds and DOP20 and use DOP40.
+   - Keep raw inputs small enough for hosted runners: skip the LAZ point clouds and DOP20. Use DOP40 (0.4 m) as the finest orthophoto source for every tier.
 3. **`pages.yml`** (push to `main`):
-   - assemble `web/` plus the pinned world release;
+   - build the client with Vite and add the pinned world release;
    - add the build hash;
    - `actions/upload-pages-artifact` and `actions/deploy-pages`.
    - PR builds can upload a preview artifact.
@@ -292,8 +291,8 @@ C4Container
   Person(player, "Player")
   System_Boundary(sys, "Trudering open world") {
     Container(pipeline, "Data pipeline", "Python 3.14", "Turns raw geodata into compact world files")
-    ContainerDb(world, "World files", "GLB, WebP, packed binaries", "Buildings, ground, trees, collision, roads")
-    Container(web, "Game client", "ES modules, Three.js, GLSL", "Renders the world; walking and car control")
+    ContainerDb(world, "World files", "GLB, KTX2, WebP, packed binaries", "Buildings, ground, trees, collision, roads")
+    Container(web, "Game client", "TypeScript, Three.js, Vite, GLSL", "Renders the world; walking and car control")
     Container(ci, "Pipeline scripts", "localPipeline.sh, GitHub Actions", "Lint, test, build, deploy")
   }
   System_Ext(pages, "GitHub Pages", "Static hosting")
@@ -315,10 +314,9 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 
 ### B13. Performance targets
 
-- 60 fps on a mid-range laptop iGPU at 1080p, quality "high"; 30+ fps on "low".
-- Draw calls under 400: merged building cells (one draw per material per cell), instanced trees and cars, one ground mesh per tile.
-- One shadow-casting directional light, with a texel-snapped shadow camera following the player and a throttled update. Trees and buildings cast; the ground receives.
-- Decode with `createImageBitmap`; at most one texture upload per frame; `compileAsync` before the first frame.
+See [B18](#b18-performance-devices-and-look-research-2026-12-14) for frame rates, draw calls, shadows and quality settings.
+
+Decode with `createImageBitmap`. Upload at most one texture per frame. Run `compileAsync` before the first frame.
 
 ### B14. Roadmap
 
@@ -350,11 +348,11 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 
 1. **Pipeline (Python 3.14):** produce, for the slice:
    - one buildings GLB, triangulated LoD2 with walls and roofs as two materials, roof colour sampled from DOP40;
-   - one ground mesh with the DOP40 WebP drape (0.8 m to start);
+   - one ground mesh with a tiled DOP40 KTX2 drape (0.4 m for desktop);
    - one tree file in our own compact binary format;
    - one collision file (building footprints and tree trunks);
    - one roads JSON (for spawn points and the minimap only; the roads are already visible in the orthophoto).
-2. **Runtime (plain ES modules + Three.js r187):** one scene, sky, sun with shadows, fog, and `InstancedMesh` trees (two species: conifer and broadleaf).
+2. **Runtime (TypeScript + Three.js r187, built by Vite):** one scene, sky, sun with shadows, fog, and `InstancedMesh` trees (two species: conifer and broadleaf).
 3. **Walking mode:**
    - third-person camera, WASD and mouse;
    - capsule (radius 0.3 m) pushed out of building footprints;
@@ -373,12 +371,12 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 
 | Role | Asset | Source |
 |---|---|---|
-| Player | Kenney Mini Characters (or Quaternius Universal Base Characters + Universal Animation Library) | kenney.nl / quaternius.com |
-| Car | Kenney Car Kit (`sedan`), separate wheel nodes | https://kenney.nl/assets/car-kit |
-| Cats (next) | Vuena low-poly cat (GitHub copy is CC0; the Sketchfab copy is CC BY) | https://github.com/Vuena/free-low-poly-animals-cc0 |
-| Trees | Kenney Nature Kit pine and deciduous; EZ-Tree (MIT) as an upgrade | kenney.nl / github.com/dgreenheck/ez-tree |
-| Textures | Poly Haven `asphalt_02`, `brick_pavement_02`, `plastered_wall_02`, `clay_roof_tiles`, `forest_floor` | polyhaven.com (CC0) |
-| Sounds | Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | kenney.nl / freesound.org (CC0) |
+| Player | Kenney Mini Characters (or Quaternius Universal Base Characters + Universal Animation Library) | [Kenney](https://kenney.nl/) / [Quaternius](https://quaternius.com/) |
+| Car | Kenney Car Kit (`sedan`), separate wheel nodes | [Kenney Car Kit](https://kenney.nl/assets/car-kit) |
+| Cats (next) | Vuena low-poly cat (GitHub copy is CC0; the Sketchfab copy is CC BY) | [Vuena animal models](https://github.com/Vuena/free-low-poly-animals-cc0) |
+| Trees | Kenney Nature Kit pine and deciduous; EZ-Tree (MIT) as an upgrade | [Kenney](https://kenney.nl/) / [EZ-Tree](https://github.com/dgreenheck/ez-tree) |
+| Textures | Poly Haven `asphalt_02`, `brick_pavement_02`, `plastered_wall_02`, `clay_roof_tiles`, `forest_floor` | [Poly Haven](https://polyhaven.com/) (CC0) |
+| Sounds | Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | [Kenney](https://kenney.nl/) / [Freesound](https://freesound.org/) (CC0) |
 
 **Open points to check during phase 2** (unverified until then):
 
@@ -386,20 +384,44 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 - the real gzipped size of the buildings GLB;
 - LoD2 polygons that fail to triangulate (fallback: extrude the footprint to `measuredHeight`).
 
+### B16. Risks
+
+- **LoD2 conversion complexity:** CityGML variants, broken polygons. Start with a robust triangulator plus a fallback to OSM extrusion per building.
+- **Data size versus Pages limits:** orthophoto resolution is the main lever.
+- **Licences:**
+  - ODbL share-alike for OSM-derived tiles;
+  - CC BY-SA for photo-derived textures;
+  - BLfD CC BY-ND for monument data (reference only);
+  - city historical aerials unconfirmed.
+- **Asset quality:** characters and cats are the hardest part to make look natural (the Kudowa author said the same). Budget time for animation.
+- **Browser differences:** Safari WebGL2 quirks; `DecompressionStream` is supported in all current engines.
+
+### B17. Decisions before phase 2
+
+**Open questions**
+
+1. Final play-area bounds. Include Riemer Park and Riemer See? See [research.md §13](research.md#13-open-questions).
+2. Car style. Use a generic hatchback or a local taxi design?
+3. Cat companions. Should the cats ride in the car's back seat?
+4. Languages. Start with German and English?
+
+**Decided**
+
+1. D-001. Use TypeScript, Three.js and Vite. Test with Vitest and Playwright. See [B19](#b19-runtime-technology-decision-d-001-w-12).
+2. [D-002](decisions.md). The full history moved to [trudering-open-world](https://github.com/marcelpetrick/trudering-open-world). Use its [GitHub Pages URL](https://marcelpetrick.github.io/trudering-open-world/).
+3. [D-003](decisions.md#d-003-motorbike-left-out-for-now). Start with walking and one simple car. Defer the motorbike.
+4. [D-004](decisions.md). Use colour-graded orthophotos and stylised buildings. See [B18](#b18-performance-devices-and-look-research-2026-12-14).
+
 ### B18. Performance, devices and look (research 2026-12-14)
 
-Sources are linked in each row. "Est." marks our own engineering estimates.
+The MVP targets desktop browsers. All phone budgets, settings and tests below are post-MVP targets. “Est.” marks engineering estimates.
 
 **Reference devices**
 
-On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on this laptop: `nvidia-smi` reported "Unable to determine the device handle", and the kernel log showed repeated GSP `rpcSendMessage` errors. So browsers fell back to the Iris Xe. Measure on the NVIDIA GPU once the driver works again; a reboot usually clears this GSP error state. Then start the browser with `prime-run chromium` and check `chrome://gpu`, which must name the RTX A2000.
-
 | Tier | Device class | Target |
 |---|---|---|
-| Desktop high | This development laptop (Dell Precision 5570): Intel i9-12900H, 32 GB RAM, **NVIDIA RTX A2000 8 GB Laptop GPU** (Ampere GA107, roughly RTX 3050 laptop class), run with `prime-run` | 60+ fps at 1080p/1440p with every desktop effect |
-| Desktop floor | The same laptop's **Intel Iris Xe iGPU**: what browsers use when the NVIDIA GPU is not selected, and typical of office laptops | 60 fps at 1080p on the desktop tier without post-processing |
-| Mid phone | Adreno 6xx/7xx, Mali-G68/G615, iPhone 12–14, 4–8 GB RAM | steady **30 fps** (60 optional) |
-| Low phone | Mali-G57 class, 4 GB RAM | 30 fps |
+| Desktop high | This development laptop (Dell Precision 5570): Intel i9-12900H, 32 GB RAM, **NVIDIA RTX A2000 8 GB Laptop GPU** | 60+ fps at 1080p/1440p with every desktop effect |
+| Desktop floor | The same laptop's **Intel Iris Xe iGPU** | 60 fps at 1080p on the desktop tier without post-processing |
 
 **Graphics API**
 
@@ -410,48 +432,53 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 
 **Budgets** (est., from [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices) and the device surveys at [web3dsurvey](https://web3dsurvey.com))
 
-| | Phone | Desktop |
+| | Phone (post-MVP) | Desktop |
 |---|---|---|
 | Draw calls | ≤ 150 | ≤ 500 |
 | Visible triangles | ≤ 0.5 M | a few M |
 | Texture memory | ≤ 150 MB | — |
-| Whole tab | ≤ 350 MB (iOS kills tabs at about 300–500 MB, often without a context-lost event) | — |
+| Whole tab | ≤ 300 MB | — |
 | Pixel ratio | ≤ 1.5 | ≤ 2 |
 | Texture tiles | ≤ 2048² | — |
 
 **Biggest wins for our scene, in order**
 
-1. **Merge buildings per 250 m cell:** about 50 draws instead of 7,343.
-2. **Trees:** one `InstancedMesh` per cell and LOD, with impostors (crossed cards or octahedral) beyond about 40 / 80 / 150 m (low / mid / desktop). 12k full trees would be about 6 M triangles, too many for a phone.
-3. **Fog and far plane:** 250–500 m on phones, 1–1.5 km on desktop.
+1. **Merge buildings per 250 m cell:** about 50 draws (est.) for 7,343 buildings.
+2. **Trees:** one `InstancedMesh` per cell and LOD, with impostors (crossed cards or octahedral) beyond about 40 / 80 / 150 m (low / mid / desktop). 12k full trees would be about 6 M triangles (est.).
+3. **Fog and far plane:** 250–500 m on phones, 1.2–1.5 km on desktop.
 4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
-5. **Shadows:** static building and tree shadows baked into the ground at load; one small dynamic map (1024²) only for player, car and cats. Desktop can use the r186+ `SunLight` (2 cascades).
+5. **Shadows:** static building and tree shadows baked into the ground at load; one small dynamic map (1024²) only for player, car and cats. Desktop can use two `SunLight` cascades for movers.
 6. **MSAA, not post-processing, on phones:** tile-based GPUs resolve MSAA cheaply; full-screen passes cost bandwidth. Use `alphaTest` and `alphaToCoverage` for foliage.
-7. **Textures as KTX2** (ETC1S for colour, UASTC for normals). The orthophoto at 0.5 m for 2 × 2 km needs about **89 MB** of GPU memory as JPEG/WebP (decoded to RGBA8) but about **11 MB** as KTX2/ETC1S. Geometry as **Meshopt** glTF via `gltf-transform` (MIT).
+7. **Textures as KTX2** (ETC1S for colour, UASTC for normals). At 0.5 m, a 2 × 2 km orthophoto has 4000² pixels. A single 4096² texture with mipmaps would use about **89 MB** as decoded RGBA8 or **11 MB** with ETC1S transcoded to a 4-bit-per-pixel GPU format (est., decimal MB). Geometry as **Meshopt** glTF via `gltf-transform` (MIT).
 8. **Adaptive resolution:** step the pixel ratio down when the 2 s average frame time is over budget.
 
-**Hosting facts measured during research**
+**GitHub Pages response headers**
 
-- GitHub Pages served **gzip, never brotli**, and a fixed `max-age=600` (checked on a Pages-hosted site).
-- So we add a service worker (Workbox, MIT) with cache-first for versioned world files.
+On 2026-12-14, the project’s GitHub Pages homepage returned `Content-Encoding: gzip` and `Cache-Control: max-age=600` when asked for Brotli or gzip. Repeat the check with:
 
-**Phone UX**
+```sh
+curl -fsSI -H 'Accept-Encoding: br, gzip' https://marcelpetrick.github.io/trudering-open-world/
+```
+
+Use a service worker (Workbox, MIT) with cache-first for versioned world files.
+
+**Phone UX (post-MVP)**
 
 - Touch joystick: nipplejs (MIT).
 - A tap-to-start screen: audio unlock on iOS, fullscreen on Android.
 - iPhone has no Fullscreen API; installing to the home screen as a PWA is the workaround.
 - A "rotate device" hint, `touch-action: none`, and handling of WebGL context loss.
 
-**Quality tiers** (proposal)
+**Quality tiers** (proposal). Use `high` for the desktop MVP. When phone tiers are added, select a tier with `?gfx=low|mid|high`. All tiers use DOP40, with 0.4 m as the finest resolution.
 
-| Setting | Low phone | Mid phone | Desktop |
+| Setting | `low`: phone (post-MVP) | `mid`: phone (post-MVP) | `high`: desktop |
 |---|---|---|---|
 | fps target | 30 | 30 | 60 |
 | Pixel ratio | 1.0 (adaptive to 0.75) | 1.5 | min(dpr, 2) |
-| Shadows | baked + blob shadows | baked + 1 × 1024² for movers | `SunLight` 2 × 2048² |
+| Shadows | baked + blob shadows | baked + 1 × 1024² for movers | baked + `SunLight` 2 × 2048² for movers |
 | Tree mesh → impostor | 40 m | 80 m | 150 m |
 | Fog / far | 250–300 m | 400–500 m | 1.2–1.5 km |
-| Ortho (KTX2) | 0.5 m | 0.25 m | 0.2 m, per tile |
+| Ortho (KTX2) | 0.5 m | 0.4 m | 0.4 m per tile |
 | Post-processing | none | none | optional bloom, LUT, AO |
 
 **Tier detection**
@@ -462,10 +489,10 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 
 **Measuring**
 
-- `renderer.info`, stats-gl (MIT), Spector.js (MIT).
+- `renderer.info`, [stats-gl (MIT)](https://github.com/RenaudRohlinger/stats-gl/blob/main/package.json), Spector.js (MIT).
 - Remote debugging: `chrome://inspect` for Android, Safari Web Inspector for iOS.
 - GPU timer queries are not available on phones.
-- In CI (headless SwiftShader), check only **counts and byte budgets** (draw calls, triangles, texture bytes, heap). Measure fps by hand on one Mali, one Adreno and one iPhone, including a 15-minute thermal run.
+- In CI (headless SwiftShader), check only **counts and byte budgets** (draw calls, triangles, texture bytes, heap). Measure MVP fps on the two desktop reference devices. For post-MVP phone testing, use one Mali, one Adreno and one iPhone, with a 15-minute thermal run on each.
 
 **Look: "pretty but cheap"**
 
@@ -473,7 +500,7 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 
 - Real orthophoto on the ground, but colour-graded offline. Baked shadows are lifted, and areas under 3D tree crowns and buildings are blurred.
 - Tileable detail textures by land class.
-- Clean, slightly stylised buildings: LoD2 shells with roof colour sampled from the orthophoto, a procedural plaster and window facade shader, and **eave overhangs and plinths** added in the pipeline (about +15–25 % triangles).
+- Clean, slightly stylised buildings: LoD2 shells with roof colour sampled from the orthophoto, a procedural plaster and window facade shader, and **eave overhangs and plinths** added in the pipeline (est. +15–25 % triangles).
 - The Bavarian DOP is a true orthophoto since 2018, so roofs do not lean ([AdV metadata](https://advmis.geodatenzentrum.de/trefferanzeige?docuuid=db29ff8e-b9ac-43a9-86f5-7a22eb5b05b1)).
 
 *Light:*
@@ -503,10 +530,10 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 
 | Engine | Verdict |
 |---|---|
-| Three.js r187 (MIT) | **Recommended.** About 195 KB gzip engine; the best glTF, Meshopt, KTX2 and instancing tooling; both renderers in one ecosystem; best testability. |
+| Three.js r187 (MIT) | **Selected (D-001).** About 195 KB gzip (est.); the best glTF, Meshopt, KTX2 and instancing tooling; both renderers in one ecosystem; best testability. |
 | Babylon.js 9.39 (Apache-2.0) | **Fallback.** More built-in engine; first-class TypeScript; larger bundle. |
 | PlayCanvas 2.24 (MIT engine) | Close alternative, but Meshopt support is not merged and its workflow is built around a SaaS editor. |
-| Godot 4.8 web export | Ruled out: WebGL2 only, no WebGPU, no C# on web, no Meshopt import, 5 MB+ of wasm. |
+| Godot 4.8 web export | Ruled out: WebGL2 only, no WebGPU, no C# on web, no Meshopt import, 5 MB+ of wasm (est.). |
 | Bevy 0.20 (Rust/wasm) | Ruled out: large wasm, 0.x churn, renderer fixed at compile time. |
 | Unity Web | Ruled out: proprietary runtime, not compatible with GPL-3.0-or-later. |
 
@@ -516,34 +543,12 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 
 | Area | Choice |
 |---|---|
-| Game client | **TypeScript + Three.js r187 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). This replaces the earlier "plain JS, no bundler" idea: TypeScript adds compile-time checks at no runtime cost, and Vite gives fast reloads and hashed file names. |
-| Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip, no threads needed) only if real collisions or suspension are wanted. |
+| Game client | **TypeScript + Three.js r187 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). TypeScript checks types at build time. Vite gives fast reloads and hashed file names. |
+| Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip (est.), no threads needed) only if real collisions or suspension are wanted. |
 | Assets | Meshopt and KTX2 through `gltf-transform` (MIT) in the pipeline. |
 | Pipeline | **Python 3.14** (unchanged). |
 | Performance hot paths | No custom WebAssembly at first. JS over typed arrays is fast enough for culling 12k instances; the wasm we need (Meshopt decoder, KTX2 transcoder, optionally Rapier) comes with the libraries. Workers for loading and decoding. |
 | Tests | Vitest (unit, coverage), `tsc --noEmit` (types), Playwright (e2e, SwiftShader). |
 | Licences | MIT and Apache-2.0, all compatible with GPL-3.0-or-later. |
 
-**Next step after approval:** a benchmark page on the Turnerschule slice comparing `WebGLRenderer` and `WebGPURenderer` on the Iris Xe laptop, one mid-range Android phone and one iPhone. Record the result as a decision.
-
-### B16. Risks
-
-- **LoD2 conversion complexity:** CityGML variants, broken polygons. Start with a robust triangulator plus a fallback to OSM extrusion per building.
-- **Data size versus Pages limits:** orthophoto resolution is the main lever.
-- **Licences:**
-  - ODbL share-alike for OSM-derived tiles;
-  - CC BY-SA for photo-derived textures;
-  - BLfD CC BY-ND for monument data (reference only);
-  - city historical aerials unconfirmed.
-- **Asset quality:** characters and cats are the hardest part to make look natural (the Kudowa author said the same). Budget time for animation.
-- **Browser differences:** Safari WebGL2 quirks; `DecompressionStream` is supported in all current engines.
-
-### B17. Decisions needed before phase 2
-
-1. Final play-area bounds: Riemer Park / See in or out? See [research.md §13](research.md#13-open-questions).
-2. Ground look: real orthophoto drape (photo-realistic, Kudowa style) or stylised procedural ground?
-3. Car style: generic original hatchback (recommended), or a local touch such as a taxi or a typical Munich model look?
-4. Cats in vehicles: back seat in the car, waiting with the motorbike, OK?
-5. Language(s): German and English from the start?
-6. The GitHub Pages URL. The repo is decided: <https://github.com/marcelpetrick/trudering-open-world> (public, W-11). The Pages URL will be <https://marcelpetrick.github.io/trudering-open-world/>.
-7. ~~Motorbike timing~~ Decided (D-003): the motorbike is left out for now; walking and a simple car come first.
+Benchmark `WebGLRenderer` and `WebGPURenderer` on the Turnerschule slice using the desktop reference devices. Compare them on one mid-range Android phone and one iPhone during post-MVP phone work. Record the results in [decisions.md](decisions.md).

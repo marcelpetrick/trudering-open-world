@@ -29,7 +29,7 @@ Status on 2026-12-14: **research only. Nothing is implemented, so no test exists
 ## Assumptions (to confirm)
 
 - **A-1** "Turnerschule" means the school at **Turnerstraße 46** in Waldtrudering. In OSM it is 7 unnamed `building=school` ways with that address. The name "Grundschule an der Turnerstraße" is assumed and not yet confirmed from data.
-- **A-2** Desktop browsers only for the prototype, as in Kudowa, which sends phones to a trailer page.
+- **A-2** The MVP targets desktop browsers only. Phone support and performance targets are [post-MVP work](tech.md#b18-performance-devices-and-look-research-2026-12-14).
 - **A-3** The car is a generic, original-looking model (Kenney Car Kit), not a real brand.
 - **A-4** Gardens are walkable. There is no fence data in LoD2, and hedges come from OSM only.
 

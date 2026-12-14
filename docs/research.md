@@ -352,7 +352,7 @@ Key quarter and station positions from OSM (lat, lon):
 ## 12. Attribution block (draft for the in-game sources page)
 
 ```text
-Geobasisdaten: © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert
+Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert
   (LoD2, DGM1, DOM20, Laserdaten, DOP20/DOP40, Einzelbäume, ALKIS)
 Map data © OpenStreetMap contributors, ODbL – https://www.openstreetmap.org/copyright
 Landeshauptstadt München – GeodatenService, dl-de/by-2-0
@@ -399,7 +399,7 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 
 ![Orthophoto DOP40 of the 2 × 2 km box](img/turnerschule-slice-ortho.jpg)
 
-*DOP40 orthophoto, 2 × 2 km around the school, downscaled. © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (changed).*
+*DOP40 orthophoto, 2 × 2 km around the school, downscaled. Datenquelle: [Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), verändert.*
 
 ### 14.1 Input files for the slice (downloaded and measured 2026-12-14)
 
