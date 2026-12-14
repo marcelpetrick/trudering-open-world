@@ -14,7 +14,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
-*Map: orthophoto and trees © [Bayerische Vermessungsverwaltung](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (changed). Roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.*
+*Map: Datenquelle: [Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), verändert (orthophoto, trees). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL (roads).*
 
 | Document | Content |
 |---|---|
@@ -44,6 +44,6 @@ The current version is in [VERSION](VERSION). Every commit bumps the patch numbe
 ## License
 The code and documentation text are GPL-3.0-or-later; see [LICENSE](LICENSE).
 
-The images in `docs/img/` contain third-party data and keep its licences: CC BY 4.0 (Bayerische Vermessungsverwaltung) and ODbL (OpenStreetMap). Pipeline and release badges will be added once CI and releases exist.
+The images in `docs/img/` contain third-party data. LDBV data: Datenquelle Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, changed. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL. Pipeline and release badges will be added once CI and releases exist.
 
-Data licences are listed in [docs/research.md](docs/research.md). Map data is © OpenStreetMap contributors (ODbL). Geobasisdaten © Bayerische Vermessungsverwaltung (CC BY 4.0).
+Data licences are listed in [docs/research.md](docs/research.md). Map data © OpenStreetMap contributors, available under the ODbL. Geobasisdaten: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0.

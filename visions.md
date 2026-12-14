@@ -3,7 +3,7 @@
 This file records the product vision from the project owner's own words, as given on 2026-12-14. Git history gives the timestamps.
 
 ## Goal
-Build a browser game like the Kudowa-Zdrój open world
+Build a browser game inspired by the Kudowa-Zdrój open world
 (<https://quesma.com/blog/i-talked-my-hometown-into-a-3d-game-with-an-old-echo-dot/>),
 set in Munich **Trudering / Waldtrudering**.
 
