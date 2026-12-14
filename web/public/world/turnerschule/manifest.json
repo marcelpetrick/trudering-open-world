@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "crs": "EPSG:25832",
+  "origin": {
+    "e": 700606,
+    "n": 5332274,
+    "h": 523
+  },
+  "radius": 1000,
+  "extent": 1100,
+  "counts": {
+    "buildings": 7343,
+    "trees": 12062
+  },
+  "terrain": {
+    "width": 1101,
+    "height": 1101,
+    "step": 2,
+    "xMin": -1100,
+    "zMin": -1100,
+    "heightUnit": 0.01
+  },
+  "spawn": {
+    "player": [
+      -80.01977188079285,
+      13.403801121769108,
+      -91.36709781989984,
+      -0.8515105130793572
+    ],
+    "car": [
+      -83.16047013745579,
+      13.409367184937919,
+      -88.89093815658724,
+      -0.9087856784207163
+    ]
+  },
+  "files": {
+    "terrain": "terrain.bin",
+    "ground": "ground.webp",
+    "buildings": "buildings.glb",
+    "trees": "trees.bin",
+    "collision": "collision.bin"
+  },
+  "attribution": [
+    {
+      "what": "LoD2 buildings",
+      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "licence": "CC BY 4.0",
+      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+    },
+    {
+      "what": "DGM1 terrain",
+      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "licence": "CC BY 4.0",
+      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+    },
+    {
+      "what": "DOP40 ground and roof colours",
+      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "licence": "CC BY 4.0",
+      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+    },
+    {
+      "what": "Einzelbäume",
+      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "licence": "CC BY 4.0",
+      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+    },
+    {
+      "what": "Street spawn points and forest extent",
+      "text": "© OpenStreetMap contributors",
+      "licence": "ODbL 1.0",
+      "url": "https://www.openstreetmap.org/copyright"
+    }
+  ]
+}
