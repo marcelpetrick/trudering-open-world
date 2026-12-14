@@ -6,6 +6,7 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 from contextlib import closing
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -19,7 +20,7 @@ GML = "http://www.opengis.net/gml"
 BLDG = "http://www.opengis.net/citygml/building/1.0"
 
 
-def raster(path, pixels, dtype):
+def raster(path, pixels, dtype, **tags):
     with rasterio.open(
         path,
         "w",
@@ -32,6 +33,7 @@ def raster(path, pixels, dtype):
         transform=from_origin(E - 1200, N + 1200, 100, 100),
     ) as dataset:
         dataset.write(np.asarray(pixels, dtype=dtype))
+        dataset.update_tags(**tags)
 
 
 def building(parent, offset):
@@ -102,15 +104,26 @@ def way(coordinates, **tags):
 
 
 @pytest.fixture
-def raw(tmp_path):
+def raw(tmp_path, request):
+    with_dates = getattr(request, "param", True)
     raw = tmp_path / "raw"
     for folder in ("dgm1", "dop40", "lod2", "trees"):
         (raw / folder).mkdir(parents=True)
     ones = np.ones((24, 24))
-    raster(raw / "dgm1" / "tile.tif", [530 * ones + np.arange(24)[:, None]], "float32")
+    raster(
+        raw / "dgm1" / "tile.tif",
+        [530 * ones + np.arange(24)[:, None]],
+        "float32",
+        **({"TIFFTAG_DATETIME": "2022:02:23 00:00:00"} if with_dates else {}),
+    )
     rgb = np.array([64 * ones, 128 * ones, 192 * ones])
     rgb[:, :4] = 0
-    raster(raw / "dop40" / "tile.tif", rgb, "uint8")
+    raster(
+        raw / "dop40" / "tile.tif",
+        rgb,
+        "uint8",
+        **({"BILDFLUG_DATUM": "24.08.2024"} if with_dates else {}),
+    )
     root = ET.Element("CityModel")
     building(root, 0)
     building(root, 1100)
@@ -118,7 +131,10 @@ def raw(tmp_path):
     tree_database(raw / "trees" / "124028_baeume.gpkg")
     street = way([(-50, 5), (50, 5)], highway="residential", name="Turnerstraße")
     forest = way([(-100, -100), (0, -100), (0, 0), (-100, 0), (-100, -100)], natural="wood")
-    (raw / "osm.json").write_text(json.dumps({"elements": [street, forest]}), encoding="utf-8")
+    osm = {"elements": [street, forest], "osm3s": None}
+    if with_dates:
+        osm["osm3s"] = {"timestamp_osm_base": "2026-12-14T13:24:36Z"}
+    (raw / "osm.json").write_text(json.dumps(osm), encoding="utf-8")
     return raw
 
 
@@ -137,6 +153,7 @@ def accessor(document, binary, index, dtype):
     return np.frombuffer(binary, dtype=dtype, count=access["count"], offset=view["byteOffset"])
 
 
+@pytest.mark.parametrize("raw", [False], indirect=True)
 def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     out = tmp_path / "world"
     monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
@@ -147,6 +164,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["origin"] == {"e": E, "n": N, "h": 530}
     assert (manifest["radius"], manifest["extent"]) == (1000, 1100)
     assert manifest["counts"] == {"buildings": 1, "trees": 2}
+    assert "sourceDates" not in manifest
     sizes = capsys.readouterr().out
     assert "1 buildings, 2 trees" in sizes
     assert manifest["files"] == {
@@ -193,7 +211,6 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["spawn"]["player"][:3] == pytest.approx([0, 11.45, -5], abs=1e-6)
     assert manifest["spawn"]["car"][:3] == pytest.approx([4, 11.45, -5], abs=1e-6)
     assert manifest["spawn"]["car"][3] == pytest.approx(np.pi / 2)
-    assert {item["licence"] for item in manifest["attribution"]} == {"CC BY 4.0", "ODbL 1.0"}
 
     document, binary = glb(out / "buildings.glb")
     (mesh,) = document["meshes"]
@@ -207,3 +224,93 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert len(roof) == 8
     color = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
     assert set(map(tuple, color)) == {(13, 55, 134, 255)}
+
+
+def test_manifest_credits_every_input_dataset(raw, tmp_path):
+    from pipeline.__main__ import build
+
+    out = tmp_path / "world"
+    build(raw, out)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["attribution"] == [
+        {
+            "what": dataset,
+            "text": (
+                "Datenquelle: Bayerische Vermessungsverwaltung – "
+                "www.geodaten.bayern.de, CC BY 4.0, verändert"
+            ),
+            "licence": "CC BY 4.0",
+            "url": "https://www.geodaten.bayern.de",
+        }
+        for dataset in (
+            "LoD2 buildings",
+            "DGM1 terrain",
+            "DOP40 ground and roof colours",
+            "Einzelbäume",
+        )
+    ] + [
+        {
+            "what": "Street spawn points and forest extent",
+            "text": "© OpenStreetMap contributors, available under the ODbL",
+            "licence": "ODbL 1.0",
+            "url": "https://www.openstreetmap.org/copyright",
+        }
+    ]
+    assert (
+        manifest["pipelineVersion"]
+        == (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()
+    )
+    assert manifest["sourceDates"] == {
+        "dgm1": "2022-02-23",
+        "dop40": "2024-08-24",
+    }
+
+
+def test_manifest_reads_lod2_tile_tree_layer_and_osm_download_dates(raw, tmp_path):
+    from pipeline.__main__ import build
+
+    lod2 = raw / "lod2" / "tile.gml"
+    model = ET.parse(lod2)
+    ET.SubElement(model.getroot(), "creationDate").text = "2026-01-03"
+    model.write(lod2, encoding="utf-8")
+    with closing(sqlite3.connect(raw / "trees" / "124028_baeume.gpkg")) as con, con:
+        con.execute("CREATE TABLE gpkg_contents (table_name, data_type, last_change)")
+        con.executemany(
+            "INSERT INTO gpkg_contents VALUES (?, ?, ?)",
+            [
+                ("5332_trees", "features", "2025-02-13T08:00:32.900Z"),
+                ("5333_trees", "features", "2025-02-13T17:52:27.630Z"),
+                ("unrelated", "features", "2024-06-15T00:00:00Z"),
+            ],
+        )
+    osm_path = raw / "osm.json"
+    osm = json.loads(osm_path.read_text(encoding="utf-8"))
+    osm["downloaded_at"] = "2026-12-15T00:01:00Z"
+    osm_path.write_text(json.dumps(osm), encoding="utf-8")
+    out = tmp_path / "world"
+    build(raw, out)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["sourceDates"] == {
+        "lod2": "2026-01-03",
+        "dgm1": "2022-02-23",
+        "dop40": "2024-08-24",
+        "trees": "2025-02-13",
+        "osm": "2026-12-15",
+    }
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        ([], None),
+        (["2024-08-24", None], None),
+        ([123], None),
+        (["2024-02-30"], None),
+        (["2024-08-24", "2024-08-25"], None),
+        (["2024-08-24", "2024-08-24"], "2024-08-24"),
+    ],
+)
+def test_common_date_requires_matching_valid_dates(values, expected):
+    from pipeline.source_dates import common_date
+
+    assert common_date(values, "%Y-%m-%d") == expected

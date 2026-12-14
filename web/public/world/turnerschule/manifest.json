@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "pipelineVersion": "0.2.1",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -44,33 +45,38 @@
   "attribution": [
     {
       "what": "LoD2 buildings",
-      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "text": "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert",
       "licence": "CC BY 4.0",
-      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+      "url": "https://www.geodaten.bayern.de"
     },
     {
       "what": "DGM1 terrain",
-      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "text": "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert",
       "licence": "CC BY 4.0",
-      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+      "url": "https://www.geodaten.bayern.de"
     },
     {
       "what": "DOP40 ground and roof colours",
-      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "text": "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert",
       "licence": "CC BY 4.0",
-      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+      "url": "https://www.geodaten.bayern.de"
     },
     {
       "what": "Einzelbäume",
-      "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+      "text": "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert",
       "licence": "CC BY 4.0",
-      "url": "https://geodaten.bayern.de/opengeodata/index.html"
+      "url": "https://www.geodaten.bayern.de"
     },
     {
       "what": "Street spawn points and forest extent",
-      "text": "© OpenStreetMap contributors",
+      "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"
     }
-  ]
+  ],
+  "sourceDates": {
+    "dgm1": "2022-02-23",
+    "dop40": "2024-08-24",
+    "trees": "2025-02-13"
+  }
 }

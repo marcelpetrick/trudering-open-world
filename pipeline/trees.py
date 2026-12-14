@@ -18,17 +18,19 @@ def geopackage_point(blob):
     return from_wkb(blob[offset:])
 
 
+def tree_tables(con):
+    tables = con.execute(
+        "SELECT table_name FROM gpkg_geometry_columns WHERE column_name = 'geom' "
+        "ORDER BY table_name"
+    )
+    return [table for (table,) in tables if re.fullmatch(r"[0-9]+_trees", table)]
+
+
 def read_trees(path, forest):
     records = bytearray()
     bounds = (E - RADIUS, E + RADIUS, N - RADIUS, N + RADIUS)
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
-        tables = con.execute(
-            "SELECT table_name FROM gpkg_geometry_columns WHERE column_name = 'geom' "
-            "ORDER BY table_name"
-        )
-        for (table,) in tables:
-            if not re.fullmatch(r"[0-9]+_trees", table):
-                continue
+        for table in tree_tables(con):
             query = f"""
                 SELECT t.geom, t.baumhoehe
                 FROM "rtree_{table}_geom" AS r JOIN "{table}" AS t ON t.fid = r.id

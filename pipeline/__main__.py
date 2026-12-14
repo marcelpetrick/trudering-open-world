@@ -8,20 +8,24 @@ from .buildings import collision, read_buildings
 from .glb import glb
 from .osm import read_osm, spawn
 from .rasters import Orthophoto, mosaic, terrain
+from .source_dates import source_dates
 from .trees import read_trees
 
 ATTRIBUTION = [
     {
         "what": source,
-        "text": "Geobasisdaten: Bayerische Vermessungsverwaltung (Daten verändert)",
+        "text": (
+            "Datenquelle: Bayerische Vermessungsverwaltung – "
+            "www.geodaten.bayern.de, CC BY 4.0, verändert"
+        ),
         "licence": "CC BY 4.0",
-        "url": "https://geodaten.bayern.de/opengeodata/index.html",
+        "url": "https://www.geodaten.bayern.de",
     }
     for source in ("LoD2 buildings", "DGM1 terrain", "DOP40 ground and roof colours", "Einzelbäume")
 ] + [
     {
         "what": "Street spawn points and forest extent",
-        "text": "© OpenStreetMap contributors",
+        "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
         "url": "https://www.openstreetmap.org/copyright",
     }
@@ -33,9 +37,12 @@ def build(raw, out):
         raise ValueError("Output must be outside the raw input directory")
     ground = terrain(raw / "dgm1")
     photo = Orthophoto(*mosaic(raw / "dop40", 3, "int16", -1))
-    buildings = list(read_buildings(raw / "lod2"))
-    roads, forest = read_osm(raw / "osm.json")
-    trees = read_trees(raw / "trees" / "124028_baeume.gpkg", forest)
+    lod2_dates = []
+    buildings = list(read_buildings(raw / "lod2", tile_dates=lod2_dates))
+    osm_path = raw / "osm.json"
+    tree_path = raw / "trees" / "124028_baeume.gpkg"
+    roads, forest = read_osm(osm_path)
+    trees = read_trees(tree_path, forest)
     starts = spawn(roads, buildings, ground)
     model, fallbacks = glb(buildings, ground.base, photo)
     products = {
@@ -47,6 +54,9 @@ def build(raw, out):
     }
     manifest = {
         "format": 1,
+        "pipelineVersion": (Path(__file__).resolve().parents[1] / "VERSION")
+        .read_text(encoding="utf-8")
+        .strip(),
         "crs": CRS,
         "origin": {"e": E, "n": N, "h": ground.base},
         "radius": RADIUS,
@@ -64,6 +74,8 @@ def build(raw, out):
         "files": {key: filename for key, (filename, _) in products.items()},
         "attribution": ATTRIBUTION,
     }
+    if dates := source_dates(raw, lod2_dates, osm_path, tree_path):
+        manifest["sourceDates"] = dates
     out.mkdir(parents=True, exist_ok=True)
     for filename, data in products.values():
         (out / filename).write_bytes(data)

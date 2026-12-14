@@ -88,7 +88,7 @@ def read_building(feature):
     return Building(feature.get(f"{GML}id"), footprint, base, float(measured), walls, roofs)
 
 
-def read_buildings(folder):
+def read_buildings(folder, *, tile_dates=None):
     paths = sorted(folder.glob("*.gml"))
     if not paths:
         raise ValueError(f"No CityGML tiles in {folder}")
@@ -106,6 +106,8 @@ def read_buildings(folder):
                             seen.add(building.identifier)
                             yield building
                     root.remove(member)
+        if tile_dates is not None:
+            tile_dates.append(root.findtext("{*}creationDate"))
 
 
 def triangles(rings, roof):
