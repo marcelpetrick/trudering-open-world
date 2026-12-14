@@ -40,11 +40,14 @@ Each iteration ends with a release: `main` deploys to GitHub Pages (<https://mar
 
 | Release | Content | What you can see on Pages |
 |---|---|---|
+| v0.1.x | **Rough preview** (first, owner request 2026-12-14) | the real Turnerschule area (orthophoto ground, LoD2 buildings, trees) with a free camera; deployed by GitHub Actions to Pages before the quality gates are complete |
 | v0.2.0 | M0 | a lit 3D test scene, "ready" in the corner |
 | v0.3.0 | M1 + M2 | the real Turnerschule area: orthophoto ground, buildings, forest; free-fly camera |
 | v0.4.0 | M3 | walking through the area |
 | v0.5.0 | M4 + M5 = **MVP** | walking and the red car, sources page |
 | v0.6.0 | M6 | two cats follow you |
+
+Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
 
 ## Milestones
 
