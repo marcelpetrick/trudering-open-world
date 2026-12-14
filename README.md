@@ -1,7 +1,14 @@
 # Trudering open world
 
-[![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%20or%20later-blue.svg)](LICENSE)
-[![Status: research](https://img.shields.io/badge/status-phase%201%20research-orange.svg)](visions.md)
+[![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
+[![Status](https://img.shields.io/badge/status-research%20%E2%86%92%20MVP-orange)](visions.md)
+[![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
+[![Commit activity](https://img.shields.io/github/commit-activity/w/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/pulse)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Code style: Black](https://img.shields.io/badge/code%20style-black-000000)](https://github.com/psf/black)
+[![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
+[![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
 A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, a simple car and two cat companions.
 
