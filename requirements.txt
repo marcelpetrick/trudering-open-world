@@ -1,0 +1,2 @@
+# Runtime dependencies of the research tools (exact versions, Python 3.14).
+requests==2.34.2

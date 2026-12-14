@@ -1,0 +1,5 @@
+# Development tools (exact versions, Python 3.14).
+-r requirements.txt
+ruff==0.17.7
+black==26.12.0
+pytest==9.2.0

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[project]
+name = "munich-gta-tools"
+version = "0.1.0"
+requires-python = ">=3.14"
+license = "GPL-3.0-or-later"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B"]
+
+[tool.black]
+line-length = 100
+target-version = ["py314"]

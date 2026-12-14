@@ -2,11 +2,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Marcel Petrick
 """Download the raw OpenStreetMap extract for Trudering / Waldtrudering via Overpass."""
-import json, pathlib, sys, time, requests
+
+import json
+import pathlib
+import sys
+import time
+
+import requests
 
 BBOX = (48.098, 11.630, 48.140, 11.715)  # south, west, north, east
 OUT = pathlib.Path(__file__).resolve().parent.parent / "data" / "raw" / "osm.json"
-ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter"]
+# Mirrors are tried in order; the main instance is often overloaded (HTTP 502/504).
+ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
+HEADERS = {
+    "User-Agent": "trudering-open-world-map-builder/0.1",
+    "Accept": "application/json",
+}
 
 QUERY = f"""
 [out:json][timeout:180][bbox:{BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]}];
@@ -16,6 +31,7 @@ QUERY = f"""
   way["building:part"];
   way["highway"];
   way["railway"];
+  way["amenity"];
   way["landuse"];
   relation["landuse"];
   way["natural"];
@@ -34,13 +50,13 @@ QUERY = f"""
 out body geom qt;
 """
 
+
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     for url in ENDPOINTS:
         try:
             print("querying", url, file=sys.stderr)
-            r = requests.post(url, data={"data": QUERY}, timeout=300,
-                              headers={"User-Agent": "trudering-open-world-map-builder/0.1"})
+            r = requests.post(url, data={"data": QUERY}, timeout=300, headers=HEADERS)
             r.raise_for_status()
             data = r.json()
             OUT.write_text(json.dumps(data))
@@ -50,6 +66,7 @@ def main():
             print("failed:", e, file=sys.stderr)
             time.sleep(5)
     sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
