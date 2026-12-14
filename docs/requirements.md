@@ -37,5 +37,5 @@ Status on 2026-12-14: a first preview of the Turnerschule world is built. The "V
 ## Challenged points
 
 - **REQ-001:** "within 15 s" depends on the hardware. The CI check runs headless with SwiftShader, which is slow, so CI measures only "no errors and a scene ready flag", and the timing is a manual check.
-- **[AGENTS.md](../AGENTS.md) vs [workflow.md](workflow.md):** [AGENTS.md](../AGENTS.md) requires 99 % line coverage; the workflow asks for 95 %. The stricter **99 %** applies. Pure WebGL rendering code may need a documented exclusion; to be decided before the coverage gate is enabled.
-- **[AGENTS.md](../AGENTS.md) declares Shell and Python only.** The browser client must be JavaScript (and GLSL for shaders). This is recorded in [tech.md B2](tech.md#b2-stack-decisions).
+- **[AGENTS.md](../AGENTS.md) vs [workflow.md](workflow.md):** [AGENTS.md](../AGENTS.md) requires 99 % line coverage; the workflow asks for 95 %. The stricter **99 %** applies. Decided in D-007 ([plan.md](plan.md)): files that are excluded from coverage are listed by name, each with its reason, in `vitest.config.ts`. The 99 % gate runs in `localPipeline.sh` for TypeScript and Python.
+- **[AGENTS.md](../AGENTS.md) declares Shell and Python only.** The browser client runs as JavaScript in the browser: it is written in TypeScript (D-001) and uses GLSL for shaders. This is recorded in [tech.md B2](tech.md#b2-stack-decisions).
