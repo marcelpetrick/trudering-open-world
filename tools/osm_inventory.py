@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Marcel Petrick
 """Summarise data/raw/osm.json: tag coverage and feature counts relevant for the game world."""
 import collections, json, math, pathlib, sys
 

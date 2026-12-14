@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Marcel Petrick
 """Download the raw OpenStreetMap extract for Trudering / Waldtrudering via Overpass."""
 import json, pathlib, sys, time, requests
 
