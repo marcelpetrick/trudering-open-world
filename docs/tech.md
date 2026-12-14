@@ -62,7 +62,7 @@ These are general, well-known techniques. We observed them in the public game an
 - Browser with WebGL2. Desktop Chrome and Firefox first; Safari and mid-range phones are best effort for now (see the performance research in B18).
 - **Real buildings** from LDBV LoD2, with real roof shapes and heights, real roof colours from the orthophoto, and plausible procedural facades.
 - **Nice forests:** the Truderinger Wald from LDBV single-tree positions, mostly spruce, with mixed edges, wind sway and a forest-floor ground texture.
-- Vehicles: **one car** in the first prototype (V-08), then **one motorbike** (V-04; phase 3, REQ-007). Both are data-driven, so more cars later only need a new vehicle spec entry.
+- Vehicles: **one simple car** in the first prototype (V-08). The motorbike is left out for now (owner decision D-003, REQ-007 deferred). Vehicles are data-driven, so more cars later only need a new vehicle spec entry.
 - On foot, with two **walking companions: a chubby red (ginger) cat and a skinny white cat.**
 - Hosting: **GitHub repo + GitHub Pages**, built and deployed by **GitHub Actions**.
 
@@ -70,7 +70,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Concern | Decision | Why |
 |---|---|---|
 | Rendering | **Three.js** (pin the exact version; current npm release is **r187**, MIT), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
-| Language / modules | **Pending decision D-001 ([B19](#b19-runtime-technology-recommendation-awaiting-approval-w-12))**: TypeScript + Three.js built by Vite is recommended. The earlier idea was plain ES modules with no bundler. | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see [AGENTS.md](../AGENTS.md)).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
+| Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). This replaces the earlier idea of plain ES modules with no bundler. | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see [AGENTS.md](../AGENTS.md)).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely, pyproj, lxml for CityGML and rasterio for GeoTIFF (all verified on this slice), plus mapbox-earcut and pygltflib | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
@@ -287,7 +287,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 ### B12. Development loop (adapted from Kudowa)
 - **Markdown as project memory:** `docs/` holds decisions (`docs/decisions/NNN-*.md`), landmark briefs with reference photo links, and a backlog.
 - **Walk, notice, fix:** every bug or wish is tied to a deep link (`?at=…&as=…`) so it can be reproduced and screenshotted.
-- **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car and the motorbike, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
+- **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
 - **Profiling:** `?perf=1` overlay with frame-time percentiles, draw calls, triangles and memory.
 
 ### B13. Performance targets
@@ -301,7 +301,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 |---|---|---|
 | **1. Investigation** (now) | [research.md](research.md), tech.md, OSM inventory | docs reviewed and accepted |
 | 2. First prototype | **1 km radius around the Turnerschule** (V-07): terrain, ortho ground, LoD2 buildings, trees, walking mode and one car (V-08), Pages deploy via Actions | playable link on GitHub Pages, `localPipeline.sh` and CI green |
-| 3. Companions + area | both cats, motorbike, then the whole area incl. Truderinger Wald with streaming/LOD | 60 fps target met, playtest script passes |
+| 3. Companions + area | both cats, then the whole area incl. Truderinger Wald with streaming/LOD | 60 fps target met, playtest script passes |
 | 4. Polish | landmarks (Blender), facades, audio, minimap, places panel, day time and seasons, sources page | local "recognisability" check against photos |
 | 5. Life | more cars (vehicle specs), AI traffic, parked cars, S-Bahn trains from GTFS (S4/S6), pedestrians | |
 
@@ -459,7 +459,7 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 - [Coastal World](https://www.awwwards.com/coastal-world-by-merci-michel-wins-site-of-the-month-august-2022.html): baked static shadow map plus a small dynamic one, no post-processing on mobile.
 - Not usable: Google Photorealistic 3D Tiles. Their terms forbid caching and deriving models ([policies](https://developers.google.com/maps/documentation/tile/policies)).
 
-### B19. Runtime technology: recommendation, awaiting approval (W-12)
+### B19. Runtime technology: decision D-001 (W-12)
 **Engines compared** (versions and licences checked 2026-12-14):
 
 | Engine | Verdict |
@@ -473,7 +473,7 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 
 Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [Babylon.js](https://github.com/BabylonJS/Babylon.js/releases), [PlayCanvas](https://github.com/playcanvas/engine/releases), [Godot](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html) and [Bevy](https://bevy.org/news/bevy-0-20/) release pages and docs.
 
-**Proposed decision D-001** (needs owner approval before implementation):
+**Decision D-001** (approved by the owner on 2026-12-14, see [decisions.md](decisions.md)):
 
 | Area | Choice |
 |---|---|
@@ -503,6 +503,6 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 2. Ground look: real orthophoto drape (photo-realistic, Kudowa style) or stylised procedural ground?
 3. Car style: generic original hatchback (recommended), or a local touch such as a taxi or a typical Munich model look?
 4. Cats in vehicles: back seat in the car, waiting with the motorbike, OK?
-7. Motorbike timing: V-04 says "start with one car and a motorbike", but V-08 says the simplest first setup is walking plus one car. Proposal: the motorbike comes right after the first prototype (phase 3). Please confirm.
+7. ~~Motorbike timing~~ Decided (D-003): the motorbike is left out for now; walking and a simple car come first.
 5. Language(s): German and English from the start?
 6. The GitHub Pages URL. The repo is decided: <https://github.com/marcelpetrick/trudering-open-world> (public, W-11). The Pages URL will be <https://marcelpetrick.github.io/trudering-open-world/>.

@@ -3,7 +3,7 @@
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%20or%20later-blue.svg)](LICENSE)
 [![Status: research](https://img.shields.io/badge/status-phase%201%20research-orange.svg)](visions.md)
 
-A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, one car, then a motorbike and two cat companions.
+A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, a simple car and two cat companions.
 
 ## Current state
 **Phase 1: investigation.** There is no game code yet.
@@ -22,6 +22,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 | [docs/research.md](docs/research.md) | Public data sources (OSM, Bavarian LoD2 buildings, terrain, orthophotos, single trees, GTFS) |
 | [docs/tech.md](docs/tech.md) | How the Kudowa-Zdrój game was built, and the technical plan for Trudering |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
+| [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
