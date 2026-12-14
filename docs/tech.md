@@ -69,7 +69,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Concern | Decision | Why |
 |---|---|---|
 | Rendering | **Three.js** (pin the exact version; current npm release is **r187**, MIT), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
-| Language / modules | Plain **ES modules, no bundler** for the game; JSDoc types checked with `tsc --checkJs` | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see [AGENTS.md](../AGENTS.md)).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
+| Language / modules | **Pending decision D-001 ([B19](#b19-runtime-technology-recommendation-awaiting-approval-w-12))**: TypeScript + Three.js built by Vite is recommended. The earlier idea was plain ES modules with no bundler. | Static Pages hosting, zero build step, easy debugging. **JavaScript is not one of the declared project languages (Shell, Python; see [AGENTS.md](../AGENTS.md)).** It is used because browsers run only JavaScript/WebAssembly. GLSL is used for shaders because WebGL requires it. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely, pyproj, lxml for CityGML and rasterio for GeoTIFF (all verified on this slice), plus mapbox-earcut and pygltflib | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
@@ -356,6 +356,131 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 - the clip names inside the chosen character and car GLBs;
 - the real gzipped size of the buildings GLB;
 - LoD2 polygons that fail to triangulate (fallback: extrude the footprint to `measuredHeight`).
+
+### B18. Performance, devices and look (research 2026-12-14)
+Sources are linked in each row. "Est." marks our own engineering estimates.
+
+**Reference devices**
+
+| Tier | Device class | Target |
+|---|---|---|
+| Desktop | This development laptop: Intel i9-12900H, 32 GB RAM, **Intel Iris Xe iGPU** (the GPU Chromium uses here; the RTX A2000 is inactive under this driver setup), Chromium 158 | 60 fps at 1080p |
+| Mid phone | Adreno 6xx/7xx, Mali-G68/G615, iPhone 12–14, 4–8 GB RAM | steady **30 fps** (60 optional) |
+| Low phone | Mali-G57 class, 4 GB RAM | 30 fps |
+
+**Graphics API**
+- Ship **WebGL2 via Three.js `WebGLRenderer`** first.
+- WebGPU is now in Chrome Android 121+ (Android 12+, Qualcomm/Arm GPUs) and in Safari 26 on iOS and macOS; on Firefox only Windows and Apple-silicon macOS ([Chrome](https://developer.chrome.com/blog/new-in-webgpu-121), [WebKit](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/), [status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status)).
+- Three.js' `WebGPURenderer` still has an open CPU-overhead problem with many draw calls ([three.js #30560](https://github.com/mrdoob/three.js/issues/30560)).
+- So WebGPU stays an opt-in experiment behind a URL flag until our own benchmark shows a gain.
+
+**Budgets** (est., from [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices) and the device surveys at [web3dsurvey](https://web3dsurvey.com))
+
+| | Phone | Desktop |
+|---|---|---|
+| Draw calls | ≤ 150 | ≤ 500 |
+| Visible triangles | ≤ 0.5 M | a few M |
+| Texture memory | ≤ 150 MB | — |
+| Whole tab | ≤ 350 MB (iOS kills tabs at about 300–500 MB, often without a context-lost event) | — |
+| Pixel ratio | ≤ 1.5 | ≤ 2 |
+| Texture tiles | ≤ 2048² | — |
+
+**Biggest wins for our scene, in order**
+1. **Merge buildings per 250 m cell:** about 50 draws instead of 7,343.
+2. **Trees:** one `InstancedMesh` per cell and LOD, with impostors (crossed cards or octahedral) beyond about 40 / 80 / 150 m (low / mid / desktop). 12k full trees would be about 6 M triangles, too many for a phone.
+3. **Fog and far plane:** 250–500 m on phones, 1–1.5 km on desktop.
+4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
+5. **Shadows:** static building and tree shadows baked into the ground at load; one small dynamic map (1024²) only for player, car and cats. Desktop can use the r186+ `SunLight` (2 cascades).
+6. **MSAA, not post-processing, on phones:** tile-based GPUs resolve MSAA cheaply; full-screen passes cost bandwidth. Use `alphaTest` and `alphaToCoverage` for foliage.
+7. **Textures as KTX2** (ETC1S for colour, UASTC for normals). The orthophoto at 0.5 m for 2 × 2 km needs about **89 MB** of GPU memory as JPEG/WebP (decoded to RGBA8) but about **11 MB** as KTX2/ETC1S. Geometry as **Meshopt** glTF via `gltf-transform` (MIT).
+8. **Adaptive resolution:** step the pixel ratio down when the 2 s average frame time is over budget.
+
+**Hosting facts measured during research**
+- GitHub Pages served **gzip, never brotli**, and a fixed `max-age=600` (checked on a Pages-hosted site).
+- So we add a service worker (Workbox, MIT) with cache-first for versioned world files.
+
+**Phone UX**
+- Touch joystick: nipplejs (MIT).
+- A tap-to-start screen: audio unlock on iOS, fullscreen on Android.
+- iPhone has no Fullscreen API; installing to the home screen as a PWA is the workaround.
+- A "rotate device" hint, `touch-action: none`, and handling of WebGL context loss.
+
+**Quality tiers** (proposal)
+
+| Setting | Low phone | Mid phone | Desktop |
+|---|---|---|---|
+| fps target | 30 | 30 | 60 |
+| Pixel ratio | 1.0 (adaptive to 0.75) | 1.5 | min(dpr, 2) |
+| Shadows | baked + blob shadows | baked + 1 × 1024² for movers | `SunLight` 2 × 2048² |
+| Tree mesh → impostor | 40 m | 80 m | 150 m |
+| Fog / far | 250–300 m | 400–500 m | 1.2–1.5 km |
+| Ortho (KTX2) | 0.5 m | 0.25 m | 0.2 m, per tile |
+| Post-processing | none | none | optional bloom, LUT, AO |
+
+**Tier detection**
+- Start from coarse hints: `deviceMemory` (Chromium only), `hardwareConcurrency` (clamped by Safari), and the GPU string (deprecated in Firefox, generic on Safari).
+- **Decide with a 2 s benchmark** of the start cell.
+- Store the result locally, offer a manual override, and **never send these values anywhere** (they can be used for fingerprinting).
+
+**Measuring**
+- `renderer.info`, stats-gl (MIT), Spector.js (MIT).
+- Remote debugging: `chrome://inspect` for Android, Safari Web Inspector for iOS.
+- GPU timer queries are not available on phones.
+- In CI (headless SwiftShader), check only **counts and byte budgets** (draw calls, triangles, texture bytes, heap). Measure fps by hand on one Mali, one Adreno and one iPhone, including a 15-minute thermal run.
+
+**Look: "pretty but cheap"**
+
+*Art direction:* **hybrid**.
+- Real orthophoto on the ground, but colour-graded offline. Baked shadows are lifted, and areas under 3D tree crowns and buildings are blurred.
+- Tileable detail textures by land class.
+- Clean, slightly stylised buildings: LoD2 shells with roof colour sampled from the orthophoto, a procedural plaster and window facade shader, and **eave overhangs and plinths** added in the pipeline (about +15–25 % triangles).
+- The Bavarian DOP is a true orthophoto since 2018, so roofs do not lean ([AdV metadata](https://advmis.geodatenzentrum.de/trefferanzeige?docuuid=db29ff8e-b9ac-43a9-86f5-7a22eb5b05b1)).
+
+*Light:*
+- One sun plus a sky-derived fill: `SkyMesh` baked to PMREM on desktop, hemisphere light on phones.
+- **AgX** (or Neutral) tone mapping, because ACES shifts red-brown roof tiles towards yellow.
+- sRGB output; vertex colours converted to linear in the pipeline.
+
+*Vegetation:*
+- EZ-Tree (MIT) variants baked offline (spruce, pine, beech, birch, lime, fruit tree), scaled to the measured heights.
+- Vertex-shader wind.
+- A small grass ring around the player on mid and desktop tiers only.
+- Hedges as extruded prisms.
+
+*Atmosphere:* exp2 and height fog. Bloom only on desktop (night windows). The colour grade is folded into the materials on phones.
+
+*References that look good on cheap budgets:*
+- [Bruno Simon folio-2025](https://github.com/brunosimon/folio-2025) (MIT): Lambert-based custom shading, 2 quality levels, KTX2.
+- [Coastal World](https://www.awwwards.com/coastal-world-by-merci-michel-wins-site-of-the-month-august-2022.html): baked static shadow map plus a small dynamic one, no post-processing on mobile.
+- Not usable: Google Photorealistic 3D Tiles. Their terms forbid caching and deriving models ([policies](https://developers.google.com/maps/documentation/tile/policies)).
+
+### B19. Runtime technology: recommendation, awaiting approval (W-12)
+**Engines compared** (versions and licences checked 2026-12-14):
+
+| Engine | Verdict |
+|---|---|
+| Three.js r187 (MIT) | **Recommended.** About 195 KB gzip engine; the best glTF, Meshopt, KTX2 and instancing tooling; both renderers in one ecosystem; best testability. |
+| Babylon.js 9.39 (Apache-2.0) | **Fallback.** More built-in engine; first-class TypeScript; larger bundle. |
+| PlayCanvas 2.24 (MIT engine) | Close alternative, but Meshopt support is not merged and its workflow is built around a SaaS editor. |
+| Godot 4.8 web export | Ruled out: WebGL2 only, no WebGPU, no C# on web, no Meshopt import, 5 MB+ of wasm. |
+| Bevy 0.20 (Rust/wasm) | Ruled out: large wasm, 0.x churn, renderer fixed at compile time. |
+| Unity Web | Ruled out: proprietary runtime, not compatible with GPL-3.0-or-later. |
+
+Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [Babylon.js](https://github.com/BabylonJS/Babylon.js/releases), [PlayCanvas](https://github.com/playcanvas/engine/releases), [Godot](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html) and [Bevy](https://bevy.org/news/bevy-0-20/) release pages and docs.
+
+**Proposed decision D-001** (needs owner approval before implementation):
+
+| Area | Choice |
+|---|---|
+| Game client | **TypeScript + Three.js r187 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). This replaces the earlier "plain JS, no bundler" idea: TypeScript adds compile-time checks at no runtime cost, and Vite gives fast reloads and hashed file names. |
+| Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip, no threads needed) only if real collisions or suspension are wanted. |
+| Assets | Meshopt and KTX2 through `gltf-transform` (MIT) in the pipeline. |
+| Pipeline | **Python 3.14** (unchanged). |
+| Performance hot paths | No custom WebAssembly at first. JS over typed arrays is fast enough for culling 12k instances; the wasm we need (Meshopt decoder, KTX2 transcoder, optionally Rapier) comes with the libraries. Workers for loading and decoding. |
+| Tests | Vitest (unit, coverage), `tsc --noEmit` (types), Playwright (e2e, SwiftShader). |
+| Licences | MIT and Apache-2.0, all compatible with GPL-3.0-or-later. |
+
+**Next step after approval:** a benchmark page on the Turnerschule slice comparing `WebGLRenderer` and `WebGPURenderer` on the Iris Xe laptop, one mid-range Android phone and one iPhone. Record the result as a decision.
 
 ### B16. Risks
 - **LoD2 conversion complexity:** CityGML variants, broken polygons. Start with a robust triangulator plus a fallback to OSM extrusion per building.
