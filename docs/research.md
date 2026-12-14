@@ -58,6 +58,7 @@ Key quarter and station positions from OSM (lat, lon):
 ## 3. OpenStreetMap
 
 ### 3.1 Access
+
 - **Overpass API** (live queries): https://overpass-api.de/api/interpreter.
   - On 2026-12-14 the main instance returned 502 and `overpass.private.coffee` returned an empty answer.
   - <https://maps.mail.ru/osm/tools/overpass/api/interpreter> delivered the extract. The script `tools/fetch_osm.py` tries mirrors in order.
@@ -72,9 +73,11 @@ Key quarter and station positions from OSM (lat, lon):
 - **Licence:** ODbL 1.0. Attribution: "© OpenStreetMap contributors" with a link to https://www.openstreetmap.org/copyright. Any derived database we ship, such as our processed tiles, must also be ODbL.
 
 ### 3.2 Our extract (verified)
+
 `tools/fetch_osm.py` downloaded bbox **48.098–48.140 N, 11.630–11.715 E** on 2026-12-14. That is slightly west and north of the proposed game area: it includes Berg am Laim and Neuperlach edges and misses the southern forest. It returned 53,002 elements: 10,751 nodes, 42,163 ways and 88 relations. Run `python3 tools/osm_inventory.py` to reproduce the numbers below.
 
 ### 3.3 Buildings (20,183 ways + 34 relations)
+
 | Tag | Coverage |
 |---|---|
 | `building:levels` | 46.0% (2 levels: 5,195; 1 level: 2,586; 3 levels: 548; up to 11 levels) |
@@ -91,6 +94,7 @@ Key quarter and station positions from OSM (lat, lon):
 **Conclusion:** OSM is good enough for a first pass. Gabled two-storey houses dominate, which is typical for Waldtrudering. But heights are missing, so **LoD2 should be the authority for building geometry.**
 
 ### 3.4 Roads and paths (16,724 ways, 1,270 km, 648 named streets)
+
 - **Drivable:**
   - residential 167 km, service 174 km, secondary 37 km, tertiary 33 km, primary 14 km
   - motorway 9.5 km (A94 along the northern edge)
@@ -100,6 +104,7 @@ Key quarter and station positions from OSM (lat, lon):
 - **Rail:** S-Bahn line Munich–Rosenheim (rail 113 km in bbox incl. yards), U2/U7 (subway 25 km, mostly tunnel).
 
 ### 3.5 Land use, nature, trees
+
 - **Landuse (ha):** residential 1,759; **forest 736**; commercial 220; farmland 203; industrial 82; grass 76; meadow 40; railway 39; quarry 26.
 - **Natural:** grassland 75 ha, wood 69 ha, scrub 27 ha, water 14 ha. **Leisure:** park 203 ha, pitches 32 ha, playgrounds 9 ha.
 - **Forest polygons, `leaf_type`:** broadleaved 109, mixed 71, unknown 37, needleleaved 2.
@@ -107,6 +112,7 @@ Key quarter and station positions from OSM (lat, lon):
 - **Single trees** (`natural=tree`): 9,364. 74% have `leaf_type`; under 2% have genus (Malus, Acer, Tilia, Quercus, Betula). Hedges: 1,521 ways, 44 km. Typical of garden-city plots.
 
 ### 3.6 Named POIs in the extract (selection)
+
 - **Churches (32 places of worship):** St. Peter und Paul (Kirchtrudering), Christi Himmelfahrt (Waldtrudering), Friedenskirche, Heilig Kreuz (Gronsdorf), Kriegergedächtniskapelle.
 - **Stations:** Trudering, Gronsdorf (halt), Moosfeld, Kreillerstraße, Messestadt West/Ost, Michaelibad, Quiddestraße, Neuperlach Zentrum.
 - **Parks:** Bajuwarenpark, Feldbergpark, Anne-Frank-Anger, Grünanlage an der Wasserburger Landstraße, and others.
@@ -129,6 +135,7 @@ Key quarter and station positions from OSM (lat, lon):
   - Polygon selection: `https://geoservices.bayern.de/services/poly2metalink/metalink/<product>?data=<product>&service=polygon`.
 
 ### 4.1 LoD2 3D building models (CityGML 1.0) ✅
+
 - **What:** every building with standard roof shapes (gable, hip, flat, ...), ridge and eave heights, function code, and address attributes.
   - Accuracy: footprint as ALKIS; ridge and eave typically ±20–30 cm; complex roofs generalised (can exceed 1 m).
   - Updated weekly per municipality.
@@ -138,21 +145,25 @@ Key quarter and station positions from OSM (lat, lon):
 - **Use:** the backbone of "real buildings". Convert to triangulated meshes in the pipeline, then add procedural facades by function code, storeys and roof type.
 
 ### 4.2 DGM1 digital terrain model, 1 m ✅
+
 - 1 × 1 km GeoTIFF (also XYZ). Pattern: `https://download1.bayernwolke.de/a/dgm/dgm1/{E}_{N}.tif`, e.g. `698_5333.tif` ✅ (about 2.6 MB).
 - About 30 tiles cover the area.
 - **Use:** terrain heightfield. Downsample to 2–4 m for the game and keep 1 m along roads and railway cuttings if needed.
 - **Related:** DGM5, hillshade WMS (<https://geoservices.bayern.de/od/wms/dgm/v1/relief?>), REST height service.
 
 ### 4.3 DOM20 digital surface model, 20 cm ✅
+
 - Pattern: `https://download1.bayernwolke.de/a/dom20/DOM/32{E}_{N}_20_DOM.tif`, e.g. `32698_5334_20_DOM.tif` ✅ (30–50 MB per km²).
 - **Use:** nDSM = DOM − DGM gives tree-crown heights and diameters, hedge heights, and a check on LoD2 heights.
 
 ### 4.4 Airborne LiDAR point clouds (LAZ) ✅
+
 - Pattern: `https://geodaten.bayern.de/odd_data/laser/{E}_{N}.laz`, e.g. `698_5333.laz` ✅ (about 105 MB, flown 2023).
 - Class description: https://www.ldbv.bayern.de/mam/ldbv/dateien/laserdaten_punktklassenbeschreibung.pdf
 - **Use:** optional. Use it for precise tree crowns , walls and fences. Heavy, so process offline only.
 
 ### 4.5 Orthophotos DOP20 / DOP40 ✅
+
 - **DOP20 RGB, 20 cm:** `https://download1.bayernwolke.de/a/dop20/data/32{E}_{N}.tif`, e.g. `32698_5333.tif` ✅ (about 74 MB per km²).
   - The slice tiles were **flown on 2024-08-24** (flight 124028, from the TIFF tags `BILDFLUG_DATUM` and `BILDFLUG_NUMMER` of DOP40 tile `32700_5332`).
 - **DOP40 RGB:** `.../a/dop40/data/32{E}_{N}.tif`.
@@ -165,15 +176,18 @@ Key quarter and station positions from OSM (lat, lon):
   - NDVI from CIR for grass and garden masks.
 
 ### 4.6 DOM-Mesh (textured 2.5D mesh, SLPK)
+
 - Munich lot `124028_0` is about **119 GB**: https://download1.bayernwolke.de/p/dom-mesh-slpk/124028_0/DSM_Mesh.slpk
 - Too heavy, and too "melted" for close-up play. Possibly useful for the far horizon or as a visual reference. Not needed for v1.
 
 ### 4.7 Einzelbäume (individual tree positions) ✅
+
 - Automatically derived from DOM20, DOP20 and DGM1. Munich lot 124028 (2024, **493 MB** GeoPackage): https://geodaten.bayern.de/odd/m/8/baeume3d/data/124028_baeume.gpkg ✅
 - Notes: https://www.geodaten.bayern.de/odd/m/3/html/datenhinweise/datenhinweise_einzelbaeume.html
 - **Use:** **the best open source for "nice forests"**. It gives every tree in the Truderinger Wald, the gardens and the streets. Clip to the area and pack into a compact binary list of tree positions, heights and species.
 
 ### 4.8 Other LDBV products
+
 | Product | Access | Use |
 |---|---|---|
 | Hausumringe (footprints, Oberbayern SHP, 174 MB) | https://geodaten.bayern.de/odd/m/3/daten/hausumringe/bezirk/data/091_Oberbayern_Hausumringe.zip | collision, 2D map (LoD2 already contains them) |
@@ -212,17 +226,19 @@ Key quarter and station positions from OSM (lat, lon):
 ## 6. Forest and vegetation
 
 ### 6.1 Truderinger Wald
+
 - OSM relation 19586599 "Truderinger Wald". Official name: "Waldgebiet bei Trudering einschl. der Friedenspromenade". Landscape protection area LSG-00120.11, Wikidata Q59643617.
 - About **397 ha** (de.wikipedia "Liste Münchner Waldgebiete"). Bannwald. Largest contiguous forest within Munich. It spans Trudering-Riem and Ramersdorf-Perlach (Waldperlach), so most of it lies **south of the Bezirk 15 boundary**.
 - **Character** (muenchenwiki): mostly **spruce monoculture**, mixed edges, an unfilled gravel pit in the south, the **Mariengrotte** (1933), the Kardinal-Faulhaber recreation area (1932), and the forest chapels Josefskapelle and St.-Anna-Kapelle.
 - **Friedenspromenade:** a tree-lined avenue from Wasserburger Landstraße south-west into the forest. It is part of the protected area. It makes a great "nice forest" entry route.
 
 ### 6.2 Other forest data
+
 - **Waldfunktionskarte** (Bavarian Forest Administration) WMS ✅: https://fov-web.bayern.de/server/services/fov/waldfunktionskarte/MapServer/WMSServer?service=WMS&request=GetCapabilities
   - Recreation forest, climate and noise protection forest, and more.
   - The licence is given as CC BY 4.0 in one place and CC BY-SA 4.0 in another, so **treat it as CC BY-SA 4.0**.
 - **LWF "Regionale natürliche Waldzusammensetzung":** CC BY 4.0, a natural species-composition reference.
-- **Copernicus HRL:** Tree Cover Density (10 m, yearly) and Dominant Leaf Type (10 m, 2018). Free account (WEkEO or CDSE). Attribution: "© European Union, Copernicus Land Monitoring Service <year>, EEA". Use it as a coarse conifer/broadleaf mask.
+- **Copernicus HRL:** Tree Cover Density (10 m, yearly) and Dominant Leaf Type (10 m, 2018). Free account (WEkEO or CDSE). Attribution: "© European Union, Copernicus Land Monitoring Service \<year>, EEA". Use it as a coarse conifer/broadleaf mask.
 - **No open species map** at tree level was found. Species must be assigned by rule:
   - spruce-dominated forest core with pine, beech, oak and birch at the edges;
   - lime, maple and chestnut on streets;
@@ -275,6 +291,7 @@ Key quarter and station positions from OSM (lat, lon):
 ---
 
 ## 9. Environment and optional layers
+
 | Layer | Access | Licence | Use |
 |---|---|---|---|
 | LfU noise maps, Munich agglomeration ✅ | https://www.lfu.bayern.de/gdi/wms/laerm/ballungsraeume?service=WMS&request=GetCapabilities (layers `aggroadlden2022`, `aggraillden2022`, …) | CC BY 4.0 | ambient audio volume, traffic density heuristic |
@@ -333,7 +350,8 @@ Key quarter and station positions from OSM (lat, lon):
 ---
 
 ## 12. Attribution block (draft for the in-game sources page)
-```
+
+```text
 Geobasisdaten: © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert
   (LoD2, DGM1, DOM20, Laserdaten, DOP20/DOP40, Einzelbäume, ALKIS)
 Map data © OpenStreetMap contributors, ODbL – https://www.openstreetmap.org/copyright
@@ -346,6 +364,7 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 ```
 
 **Licence traps:**
+
 - **ODbL:** our processed OSM-derived tiles must be ODbL.
 - **CC BY-SA photos:** derived textures must be CC BY-SA.
 - **BLfD:** CC BY-ND, no derived data.
@@ -354,6 +373,7 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 ---
 
 ## 13. Open questions
+
 1. **Final play-area bounds:** include Riemer Park / Riemer See and Messestadt in the north? Include the A94?
 2. **Ground texture:** ship real DOP orthophoto draping (a realistic but "photo" look, like Kudowa) or a stylised procedural ground (smaller, cleaner)?
 3. **Re-run the OSM extract** for the agreed bounds; the current extract misses the southern Truderinger Wald.
@@ -382,6 +402,7 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 *DOP40 orthophoto, 2 × 2 km around the school, downscaled. © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (changed).*
 
 ### 14.1 Input files for the slice (downloaded and measured 2026-12-14)
+
 | Data | Tiles | Raw size |
 |---|---|---|
 | LoD2 CityGML (2 km tiles) | 698_5330, 698_5332, 700_5330, 700_5332 | 344 MB (57–127 MB per tile) |
@@ -391,11 +412,13 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 | OSM | the existing extract ([§3.2](#32-our-extract-verified)) | 27 MB |
 
 How to repeat it:
+
 1. Download the tile list with `aria2c -i urls.txt`, using the URL patterns in [§4](#4-bavarian-surveying-administration-ldbv--bvv-opendata-the-main-source).
 2. Run the analysis script. It is kept outside the repo for now and will become a pipeline step in phase 2.
 3. It is complete when the numbers below come out again.
 
 ### 14.2 Buildings (LDBV LoD2)
+
 - **7,343 buildings** have their centroid inside the circle. OSM has 3,728 buildings in the same circle, so LoD2 also contains garages, sheds and carports.
 - **Attributes per building:**
   - `function` (ALKIS code), `roofType`, `measuredHeight`;
@@ -428,11 +451,13 @@ How to repeat it:
 - **Turnerstraße alone** has 85 addressed LoD2 buildings.
 
 ### 14.3 Terrain (DGM1)
+
 - Heights 528.9–542.7 m, mean 536.8 m; the 1–99 % range is only **532.4–541.0 m**. The area is effectively flat.
 - Slope p95 is 7.5°. The steepest 1 m cells (up to 74°) are local breaks such as the railway cutting (about 730 m north of the school) and embankments. The A94 is about 3 km away, outside the slice.
 - **Consequence:** a 2–4 m height grid is plenty. Walking and driving need no special slope handling apart from clamping.
 
 ### 14.4 Orthophoto (DOP40)
+
 - 0.4 m per pixel, 3 × uint8, EPSG:25832, 2,500 px per km.
 - The 2 × 2 km box, re-encoded as **WebP at quality 80**:
 
@@ -445,6 +470,7 @@ How to repeat it:
 - **Consequence:** a full-resolution photo ground for the whole slice fits easily into a GitHub Pages site and a first download.
 
 ### 14.5 Trees (LDBV Einzelbäume)
+
 - Fields per tree: point geometry (EPSG:25832), `ID`, `dgmhoehe` (ground height) and `baumhoehe` (**tree height**).
 - **12,062 trees** in the circle. OSM has only 501 `natural=tree` nodes there.
 - Heights: minimum 5.5 m (detection threshold), median 13.4 m, p90 21.5 m, maximum 38.1 m.
@@ -454,6 +480,7 @@ How to repeat it:
 - Species are not included and must be assigned by rule ([§6.2](#62-other-forest-data)).
 
 ### 14.6 Streets and paths (OSM, clipped to the circle)
+
 | Class | Length |
 |---|---|
 | footway | 76.2 km (mostly sidewalks) |
@@ -470,7 +497,9 @@ How to repeat it:
 - Forest: OSM maps most of it as **multipolygon relations** (for example relation 148091), not simple ways. Use relations in the pipeline; the quick slice script counted ways only and reported just 4.8 ha.
 
 ### 14.7 Verdict for the data side
+
 All data needed for **walking mode plus one car** exists, is open (CC BY 4.0 / ODbL) and has been tested on the real slice:
+
 - real building shapes with roofs;
 - a flat terrain;
 - a photo ground;

@@ -85,6 +85,7 @@ The current plan is in [docs/plan.md](docs/plan.md).
 ## Progress timeline (this project)
 
 After every GitHub Pages deploy or visible step, add an entry to [docs/timeline.md](docs/timeline.md):
+
 1. Take a screenshot of the deployed game and save it as `docs/img/timeline/v<version>.png`.
 2. Add a section with the version, the UTC timestamp and the screenshot.
 3. Commit it with `docs(timeline): ...`.

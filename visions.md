@@ -3,11 +3,13 @@
 This file records the product vision from the project owner's own words, as given on 2026-12-14. Git history gives the timestamps.
 
 ## Goal
+
 Build a browser game inspired by the Kudowa-Zdrój open world
 (<https://quesma.com/blog/i-talked-my-hometown-into-a-3d-game-with-an-old-echo-dot/>),
 set in Munich **Trudering / Waldtrudering**.
 
 ## Wanted
+
 - **V-01** Runs in the browser.
 - **V-02** Real buildings, from public geodata.
 - **V-03** Nice forests (Truderinger Wald).
@@ -18,6 +20,7 @@ set in Munich **Trudering / Waldtrudering**.
 - **V-08** Simplest first setup: walking mode plus one car.
 
 ## How we work
+
 - **W-01** Phase 1 is investigation only: find out how the original was built and which public data exists. Implementation comes later.
 - **W-02** Data research goes in [docs/research.md](docs/research.md). Technical research and the plan go in [docs/tech.md](docs/tech.md).
 - **W-03** Hosting on GitHub, GitHub Pages and GitHub Actions.

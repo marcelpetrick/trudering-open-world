@@ -1,6 +1,7 @@
 # Requirements
 
 Each requirement has:
+
 - a unique ID;
 - its source (a `visions.md` item or a rule file);
 - a priority (**M** = must for the first prototype, **S** = should, **L** = later);
@@ -26,12 +27,14 @@ Status on 2026-12-14: **research only. Nothing is implemented, so no test exists
 | REQ-014 | Versions stay below 1.0.0; every commit bumps the patch version. | W-04, W-10 | M | `VERSION` changes in every commit, and the major number stays 0. | pipeline check (commit hook or CI) |
 
 ## Assumptions (to confirm)
+
 - **A-1** "Turnerschule" means the school at **Turnerstraße 46** in Waldtrudering. In OSM it is 7 unnamed `building=school` ways with that address. The name "Grundschule an der Turnerstraße" is assumed and not yet confirmed from data.
 - **A-2** Desktop browsers only for the prototype, as in Kudowa, which sends phones to a trailer page.
 - **A-3** The car is a generic, original-looking model (Kenney Car Kit), not a real brand.
 - **A-4** Gardens are walkable. There is no fence data in LoD2, and hedges come from OSM only.
 
 ## Challenged points
+
 - **REQ-001:** "within 15 s" depends on the hardware. The CI check runs headless with SwiftShader, which is slow, so CI measures only "no errors and a scene ready flag", and the timing is a manual check.
 - **[AGENTS.md](../AGENTS.md) vs [workflow.md](workflow.md):** [AGENTS.md](../AGENTS.md) requires 99 % line coverage; the workflow asks for 95 %. The stricter **99 %** applies. Pure WebGL rendering code may need a documented exclusion; to be decided before the coverage gate is enabled.
 - **[AGENTS.md](../AGENTS.md) declares Shell and Python only.** The browser client must be JavaScript (and GLSL for shaders). This is recorded in [tech.md B2](tech.md#b2-stack-decisions).

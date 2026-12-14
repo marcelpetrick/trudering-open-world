@@ -10,6 +10,7 @@ Data sources are in [research.md](research.md).
 ## Part A: Inspiration from the Kudowa-Zdrój game
 
 ### A0. Is the source code public? What is its licence?
+
 Checked on 2026-12-14:
 
 | Question | Finding |
@@ -21,6 +22,7 @@ Checked on 2026-12-14:
 | Similar open project | `starrandy123/kudowa-spa-town` (**MIT**, created 2026-12-14). It is a 600 × 600 m walkable OSM slice of Kudowa in Three.js r185 with "blocky buildings", and states "Not his code". Useful as a minimal OSM-to-Three.js example; MIT is compatible with GPL-3.0-or-later. |
 
 **Consequence for us (clean room, visions W-13):**
+
 - Use the Kudowa game **only as a reference for general ideas and architecture.** General ideas and well-known techniques are not protected; code text, data files and specific tuning are.
 - **Copy no code, no data files, no models or textures, and no tuning values from it.**
 - No local copies of its files are kept. The analysis copies used for reading were deleted on 2026-12-14.
@@ -29,6 +31,7 @@ Checked on 2026-12-14:
 - Whoever writes runtime code does not consult the game's code. Our names, data formats and parameters are chosen independently.
 
 ### A1. How it was made (from the public blog post)
+
 - One person built it, a hobbyist with no game or 3D background. It took about three weeks of spare time and cost about $100 for an AI coding-agent subscription.
 - Voice workflow: an old smart speaker drove an assistant on a desktop computer. The assistant kept the project notes in Markdown and handed small tasks to coding-agent sessions. *We drop the voice part.*
 - Iteration: walk around the game, notice what is wrong or missing, and ask for a fix. Buildings were checked against photos. Missing features were found in unusual public sources, such as public tender documents.
@@ -38,7 +41,9 @@ Checked on 2026-12-14:
 - Reception: about 1,000 players in the first week, and local press coverage.
 
 ### A2. Ideas we take as inspiration (general techniques, not code)
+
 These are general, well-known techniques. We observed them in the public game and will implement them ourselves, from scratch:
+
 1. A **static web app**: ES modules and Three.js from a plain web host, with versioned asset paths.
 2. **Offline data pipeline** for the heavy geodata work; the browser only loads compact, pre-built files.
 3. **One local metric coordinate frame** and one ground-height function shared by rendering, movement and camera.
@@ -51,6 +56,7 @@ These are general, well-known techniques. We observed them in the public game an
 10. A **sources and credits page** listing every dataset, photo, model and sound with its licence.
 
 ### A3. What we do differently
+
 - Our own code under GPL-3.0-or-later, with tests and a pipeline from day one ([AGENTS.md](../AGENTS.md)).
 - Bavarian open data (LDBV LoD2 buildings with real roofs, single trees with heights) instead of the Polish and Czech sources.
 - Mid-range phones are a target, not redirected to a trailer (see the performance research).
@@ -59,6 +65,7 @@ These are general, well-known techniques. We observed them in the public game an
 ## Part B: Trudering, the derived technical plan
 
 ### B1. Goals for v1
+
 - Browser with WebGL2. Desktop Chrome and Firefox first; Safari and mid-range phones are best effort for now (see the performance research in B18).
 - **Real buildings** from LDBV LoD2, with real roof shapes and heights, real roof colours from the orthophoto, and plausible procedural facades.
 - **Nice forests:** the Truderinger Wald from LDBV single-tree positions, mostly spruce, with mixed edges, wind sway and a forest-floor ground texture.
@@ -67,6 +74,7 @@ These are general, well-known techniques. We observed them in the public game an
 - Hosting: **GitHub repo + GitHub Pages**, built and deployed by **GitHub Actions**.
 
 ### B2. Stack decisions
+
 | Concern | Decision | Why |
 |---|---|---|
 | Rendering | **Three.js** (pin the exact version; current npm release is **r187**, MIT), vendored and mapped with an import map | Same as Kudowa: mature, small, huge ecosystem |
@@ -93,6 +101,7 @@ These are general, well-known techniques. We observed them in the public game an
 WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
 ### B3. Coordinate system
+
 - Source CRS is **EPSG:25832 (UTM 32N)**, which is already metric. No projection math is needed at runtime.
 - Game frame: `x = E − 698000`, `y = N − 5332000` (metres). Height is `h` = DHHN2016 − 520 m, so the ground sits near h ≈ 9–23 m (measured 528.9–542.7 m in the slice).
 - Three.js mapping: `(x, h, −y)` (Y-up, north = −z).
@@ -100,7 +109,8 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 - Constants live in one shared `world.json` that both the pipeline and the runtime read.
 
 ### B4. Repository layout (proposal)
-```
+
+```text
 web/                     static game, deployed as-is
   index.html             import map, boot
   src/                   ES modules (world/, vehicles/, actors/, ui/, audio/, core/)
@@ -116,6 +126,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 ```
 
 ### B5. Data pipeline (offline, Python)
+
 | Stage | Input | Output |
 |---|---|---|
 | 1. fetch | LDBV tiles (LoD2, DGM1, DOP40, Einzelbäume), Geofabrik PBF or Overpass, GTFS | `data/raw/`, checksums recorded in `data/raw/manifest.json` |
@@ -133,6 +144,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Determinism:** pin input versions (OSM date, LDBV tile dates, GTFS version) in `world.lock.json`, so CI builds are reproducible.
 
 ### B6. Runtime modules (first cut)
+
 - **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (`?gfx=low|mid|high`), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
 - **world/:**
   - `streamer.js`: priority queue, concurrency 2–3, hysteresis, backoff, dispose.
@@ -153,6 +165,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **audio/:** Web Audio engine (synth layer plus CC0 loops with virtual gearbox), wind, footsteps, cat sounds, radio later.
 
 ### B7. Buildings: making them look "real"
+
 1. **Geometry:** LoD2 gives correct footprints, eave and ridge heights and roof types (gabled, hipped, half-hipped, flat), which is exactly the Waldtrudering look.
 2. **Roof colour:** sample the DOP orthophoto inside each roof polygon (median colour) and bake it into vertex colours. Red, brown and grey roofs then match reality. Tiled roof normal and roughness detail comes from a small texture.
 3. **Facades:** a procedural shader with a texture atlas, chosen by LoD2 function code and storey count:
@@ -165,6 +178,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 5. **Garden-city feel:** hedges (OSM, 44 km), fences along parcel lines (ALKIS Parzellarkarte), garden trees, parked cars in driveways.
 
 ### B8. Forests and greenery
+
 - **Truderinger Wald:** about **48k detected crowns**. Estimate: the measured 122 crowns/ha ([research.md §14.5](research.md#145-trees-ldbv-einzelbäume)) × 397 ha. The real stem count is higher (often quoted at 400–600 stems/ha), but the game only needs the visible crowns.
 - **Near (< 150 m):** instanced low-poly meshes per species, 4–6 types:
   - spruce: stacked cones and branch cards;
@@ -176,6 +190,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Light:** denser fog and darker ambient under the canopy for atmosphere. Optional sunbeams later.
 
 ### B9. Vehicles
+
 - **Shared core:** a textbook kinematic bicycle model, written and tuned by us.
   - Yaw rate = v·tan(δ)/L, where δ is the steering angle and L the wheelbase.
   - The steering angle is limited by speed and by a lateral-acceleration cap: v²·tan(δ)/L ≤ a_max.
@@ -195,6 +210,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?as=car&car=sedan`).
 
 ### B10. The cats (walking companions)
+
 | | Red cat | White cat |
 |---|---|---|
 | Look | chubby ginger tabby, round body, short legs, fluffy tail | skinny, long-legged, white, pink nose and ears |
@@ -207,7 +223,9 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Deep link:** `?cats=off` to hide them for performance tests.
 
 ### B11. Hosting and CI/CD (GitHub)
+
 **GitHub Pages limits** (from GitHub's docs):
+
 - published site at most **1 GB**;
 - soft bandwidth **100 GB per month**;
 - deployment timeout 10 min;
@@ -215,16 +233,19 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - files over 100 MB are rejected by git.
 
 Pages sets a short cache lifetime and allows no custom headers. Mitigations:
+
 - content-hashed file names under `/world/<hash>/`;
 - a small **service worker** that caches world cells in Cache Storage for repeat visits;
 - keep the initial download small.
 
 **Budget:**
+
 - total site under 400 MB (target);
 - first view under 25 MB;
 - per 256 m cell: buildings under 400 KB, trees under 30 KB, roads under 100 KB gzipped.
 
 **Workflows:**
+
 1. **`ci.yml`** (push and PR):
    - lint;
    - `node --test`;
@@ -244,6 +265,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **Branching:** work directly on `main` ([docs/workflow.md](workflow.md)), with **atomic commits and Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`). Every commit must pass `localPipeline.sh` before it is pushed. `main` deploys.
 
 ### B11a. Architecture (C4)
+
 **System context.** Level 1; scope: the whole game and its outside world. Purpose: show who uses the system and which external systems it depends on.
 
 ```mermaid
@@ -285,18 +307,21 @@ C4Container
 Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. Update them whenever the architecture changes.
 
 ### B12. Development loop (adapted from Kudowa)
+
 - **Markdown as project memory:** `docs/` holds decisions (`docs/decisions/NNN-*.md`), landmark briefs with reference photo links, and a backlog.
 - **Walk, notice, fix:** every bug or wish is tied to a deep link (`?at=…&as=…`) so it can be reproduced and screenshotted.
 - **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
 - **Profiling:** `?perf=1` overlay with frame-time percentiles, draw calls, triangles and memory.
 
 ### B13. Performance targets
+
 - 60 fps on a mid-range laptop iGPU at 1080p, quality "high"; 30+ fps on "low".
 - Draw calls under 400: merged building cells (one draw per material per cell), instanced trees and cars, one ground mesh per tile.
 - One shadow-casting directional light, with a texel-snapped shadow camera following the player and a throttled update. Trees and buildings cast; the ground receives.
 - Decode with `createImageBitmap`; at most one texture upload per frame; `compileAsync` before the first frame.
 
 ### B14. Roadmap
+
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **1. Investigation** (now) | [research.md](research.md), tech.md, OSM inventory | docs reviewed and accepted |
@@ -306,6 +331,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 | 5. Life | more cars (vehicle specs), AI traffic, parked cars, S-Bahn trains from GTFS (S4/S6), pedestrians | |
 
 ### B15. Feasibility of the first prototype: walking mode + one car on the Turnerschule slice
+
 **Verdict: feasible with the simplest setup.** Evidence: [research.md §14](research.md#14-focus-slice-turnerschule-1-km-radius-measured) (measured data) and the asset research below.
 
 | Question | Answer | Evidence |
@@ -321,6 +347,7 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 | Are free assets available? | Yes, all CC0 (table below) | asset research, 2026-12-14 |
 
 **Simplest setup** (proposal; to be approved before implementation):
+
 1. **Pipeline (Python 3.14):** produce, for the slice:
    - one buildings GLB, triangulated LoD2 with walls and roofs as two materials, roof colour sampled from DOP40;
    - one ground mesh with the DOP40 WebP drape (0.8 m to start);
@@ -354,17 +381,18 @@ Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-j
 | Sounds | Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | kenney.nl / freesound.org (CC0) |
 
 **Open points to check during phase 2** (unverified until then):
+
 - the clip names inside the chosen character and car GLBs;
 - the real gzipped size of the buildings GLB;
 - LoD2 polygons that fail to triangulate (fallback: extrude the footprint to `measuredHeight`).
 
 ### B18. Performance, devices and look (research 2026-12-14)
+
 Sources are linked in each row. "Est." marks our own engineering estimates.
 
 **Reference devices**
 
 On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on this laptop: `nvidia-smi` reported "Unable to determine the device handle", and the kernel log showed repeated GSP `rpcSendMessage` errors. So browsers fell back to the Iris Xe. Measure on the NVIDIA GPU once the driver works again; a reboot usually clears this GSP error state. Then start the browser with `prime-run chromium` and check `chrome://gpu`, which must name the RTX A2000.
-
 
 | Tier | Device class | Target |
 |---|---|---|
@@ -374,6 +402,7 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 | Low phone | Mali-G57 class, 4 GB RAM | 30 fps |
 
 **Graphics API**
+
 - Ship **WebGL2 via Three.js `WebGLRenderer`** first.
 - WebGPU is now in Chrome Android 121+ (Android 12+, Qualcomm/Arm GPUs) and in Safari 26 on iOS and macOS; on Firefox only Windows and Apple-silicon macOS ([Chrome](https://developer.chrome.com/blog/new-in-webgpu-121), [WebKit](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/), [status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status)).
 - Three.js' `WebGPURenderer` still has an open CPU-overhead problem with many draw calls ([three.js #30560](https://github.com/mrdoob/three.js/issues/30560)).
@@ -391,6 +420,7 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 | Texture tiles | ≤ 2048² | — |
 
 **Biggest wins for our scene, in order**
+
 1. **Merge buildings per 250 m cell:** about 50 draws instead of 7,343.
 2. **Trees:** one `InstancedMesh` per cell and LOD, with impostors (crossed cards or octahedral) beyond about 40 / 80 / 150 m (low / mid / desktop). 12k full trees would be about 6 M triangles, too many for a phone.
 3. **Fog and far plane:** 250–500 m on phones, 1–1.5 km on desktop.
@@ -401,10 +431,12 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 8. **Adaptive resolution:** step the pixel ratio down when the 2 s average frame time is over budget.
 
 **Hosting facts measured during research**
+
 - GitHub Pages served **gzip, never brotli**, and a fixed `max-age=600` (checked on a Pages-hosted site).
 - So we add a service worker (Workbox, MIT) with cache-first for versioned world files.
 
 **Phone UX**
+
 - Touch joystick: nipplejs (MIT).
 - A tap-to-start screen: audio unlock on iOS, fullscreen on Android.
 - iPhone has no Fullscreen API; installing to the home screen as a PWA is the workaround.
@@ -423,11 +455,13 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 | Post-processing | none | none | optional bloom, LUT, AO |
 
 **Tier detection**
+
 - Start from coarse hints: `deviceMemory` (Chromium only), `hardwareConcurrency` (clamped by Safari), and the GPU string (deprecated in Firefox, generic on Safari).
 - **Decide with a 2 s benchmark** of the start cell.
 - Store the result locally, offer a manual override, and **never send these values anywhere** (they can be used for fingerprinting).
 
 **Measuring**
+
 - `renderer.info`, stats-gl (MIT), Spector.js (MIT).
 - Remote debugging: `chrome://inspect` for Android, Safari Web Inspector for iOS.
 - GPU timer queries are not available on phones.
@@ -436,17 +470,20 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 **Look: "pretty but cheap"**
 
 *Art direction:* **hybrid**.
+
 - Real orthophoto on the ground, but colour-graded offline. Baked shadows are lifted, and areas under 3D tree crowns and buildings are blurred.
 - Tileable detail textures by land class.
 - Clean, slightly stylised buildings: LoD2 shells with roof colour sampled from the orthophoto, a procedural plaster and window facade shader, and **eave overhangs and plinths** added in the pipeline (about +15–25 % triangles).
 - The Bavarian DOP is a true orthophoto since 2018, so roofs do not lean ([AdV metadata](https://advmis.geodatenzentrum.de/trefferanzeige?docuuid=db29ff8e-b9ac-43a9-86f5-7a22eb5b05b1)).
 
 *Light:*
+
 - One sun plus a sky-derived fill: `SkyMesh` baked to PMREM on desktop, hemisphere light on phones.
 - **AgX** (or Neutral) tone mapping, because ACES shifts red-brown roof tiles towards yellow.
 - sRGB output; vertex colours converted to linear in the pipeline.
 
 *Vegetation:*
+
 - EZ-Tree (MIT) variants baked offline (spruce, pine, beech, birch, lime, fruit tree), scaled to the measured heights.
 - Vertex-shader wind.
 - A small grass ring around the player on mid and desktop tiers only.
@@ -455,11 +492,13 @@ On 2026-12-14 the NVIDIA driver (open kernel module 620.70.06) was failing on th
 *Atmosphere:* exp2 and height fog. Bloom only on desktop (night windows). The colour grade is folded into the materials on phones.
 
 *References that look good on cheap budgets:*
+
 - [Bruno Simon folio-2025](https://github.com/brunosimon/folio-2025) (MIT): Lambert-based custom shading, 2 quality levels, KTX2.
 - [Coastal World](https://www.awwwards.com/coastal-world-by-merci-michel-wins-site-of-the-month-august-2022.html): baked static shadow map plus a small dynamic one, no post-processing on mobile.
 - Not usable: Google Photorealistic 3D Tiles. Their terms forbid caching and deriving models ([policies](https://developers.google.com/maps/documentation/tile/policies)).
 
 ### B19. Runtime technology: decision D-001 (W-12)
+
 **Engines compared** (versions and licences checked 2026-12-14):
 
 | Engine | Verdict |
@@ -488,6 +527,7 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 **Next step after approval:** a benchmark page on the Turnerschule slice comparing `WebGLRenderer` and `WebGPURenderer` on the Iris Xe laptop, one mid-range Android phone and one iPhone. Record the result as a decision.
 
 ### B16. Risks
+
 - **LoD2 conversion complexity:** CityGML variants, broken polygons. Start with a robust triangulator plus a fallback to OSM extrusion per building.
 - **Data size versus Pages limits:** orthophoto resolution is the main lever.
 - **Licences:**
@@ -499,10 +539,11 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 - **Browser differences:** Safari WebGL2 quirks; `DecompressionStream` is supported in all current engines.
 
 ### B17. Decisions needed before phase 2
+
 1. Final play-area bounds: Riemer Park / See in or out? See [research.md §13](research.md#13-open-questions).
 2. Ground look: real orthophoto drape (photo-realistic, Kudowa style) or stylised procedural ground?
 3. Car style: generic original hatchback (recommended), or a local touch such as a taxi or a typical Munich model look?
 4. Cats in vehicles: back seat in the car, waiting with the motorbike, OK?
-7. ~~Motorbike timing~~ Decided (D-003): the motorbike is left out for now; walking and a simple car come first.
 5. Language(s): German and English from the start?
 6. The GitHub Pages URL. The repo is decided: <https://github.com/marcelpetrick/trudering-open-world> (public, W-11). The Pages URL will be <https://marcelpetrick.github.io/trudering-open-world/>.
+7. ~~Motorbike timing~~ Decided (D-003): the motorbike is left out for now; walking and a simple car come first.

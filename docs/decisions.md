@@ -10,4 +10,5 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-004 | 2026-12-14 | **Hybrid look:** the real orthophoto on the ground, colour-graded; clean, slightly stylised buildings with roof colours from the orthophoto and procedural facades. | Recognisable, cheap on phones, and hides orthophoto artefacts. Recipe in [tech.md B18](tech.md#b18-performance-devices-and-look-research-2026-12-14). | REQ-001 |
 
 ## D-003: Motorbike left out for now
+
 REQ-007 stays in the list with priority C (deferred). It comes back only when the owner asks for it.

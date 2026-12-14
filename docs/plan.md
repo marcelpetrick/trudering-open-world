@@ -5,6 +5,7 @@
 The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to D-004) and the setup in [tech.md B15](tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice). The motorbike is out (D-003). The cats come right after the MVP.
 
 ## How the work runs
+
 - Each milestone is split into tasks.
 - Each task runs as a **subagent** in its own git worktree and gets a written brief: outcome, files it may touch, checks that must pass. One task runs at a time.
 - Subagents never commit. The coordinator then does three things:
@@ -15,6 +16,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 - **You can see that a milestone is done when** its acceptance check below passes in `./localPipeline.sh` and in GitHub Actions.
 
 ## Decisions made in this plan
+
 - **D-005: MVP world data in git.**
   - The pipeline builds the slice locally from the LDBV and OSM downloads. The output (target under 20 MB) is committed under `web/public/world/` with its licence notice.
   - Reason: Pages deploys without large downloads in CI. Tests use small fixtures.
@@ -36,6 +38,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
   - Thin Three.js scene-glue files are excluded. They are listed by name in `vitest.config.ts` with the reason "needs a GPU". The end-to-end test covers them instead.
 
 ## Iterations and releases
+
 Each iteration ends with a release: `main` deploys to GitHub Pages (<https://marcelpetrick.github.io/trudering-open-world/>), and a version tag `v0.N.0` triggers the release workflow.
 
 | Release | Content | What you can see on Pages |
@@ -62,6 +65,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M6 | After the MVP | Two cats (REQ-008), mutation testing (Stryker for TS, mutmut for Python), phone tier | REQ-008 | per requirement |
 
 ## Risks
+
 - **Python 3.14 wheels for GDAL-based libraries.** Fallback: read GeoTIFF with `tifffile`.
 - **SwiftShader speed in CI.** CI checks only the counts and the ready flag; fps is measured by hand.
 - **LoD2 polygons that fail to triangulate.** Fallback: extrude the footprint to the measured height.
