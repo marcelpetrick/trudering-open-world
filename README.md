@@ -1,4 +1,4 @@
-# Munich_GTA: Trudering open world
+# Trudering open world
 
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%20or%20later-blue.svg)](LICENSE)
 [![Status: research](https://img.shields.io/badge/status-phase%201%20research-orange.svg)](visions.md)

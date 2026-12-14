@@ -505,4 +505,4 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 4. Cats in vehicles: back seat in the car, waiting with the motorbike, OK?
 7. Motorbike timing: V-04 says "start with one car and a motorbike", but V-08 says the simplest first setup is walking plus one car. Proposal: the motorbike comes right after the first prototype (phase 3). Please confirm.
 5. Language(s): German and English from the start?
-6. The GitHub Pages URL. The repo is decided: <https://github.com/marcelpetrick/Munich_GTA> (public, W-11).
+6. The GitHub Pages URL. The repo is decided: <https://github.com/marcelpetrick/trudering-open-world> (public, W-11). The Pages URL will be <https://marcelpetrick.github.io/trudering-open-world/>.

@@ -30,4 +30,4 @@ set in Munich **Trudering / Waldtrudering**.
 - **W-10** Versions stay below 1.0.0: only bump minor and patch, until the owner says otherwise.
 - **W-12** For the game runtime, use whatever technology is best suited for a high-performance browser game; Python is not required there. The final choice needs owner approval ([AGENTS.md](AGENTS.md)).
 - **W-13** Clean room: take nothing from the Kudowa game, whose code has no licence. That means no code, data files, models, textures or tuning values. Only public facts and general ideas may be used; everything is written from scratch.
-- **W-11** Push the current state to GitHub (<https://github.com/marcelpetrick/Munich_GTA>) with a minimal README.
+- **W-11** Push the current state to GitHub (<https://github.com/marcelpetrick/trudering-open-world>) with a minimal README. Owner decision 2026-12-14: the project moved here from the first repo name, which contained the "GTA" trademark. The full history moved with it.

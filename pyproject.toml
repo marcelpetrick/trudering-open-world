@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [project]
-name = "munich-gta-tools"
+name = "trudering-open-world-tools"
 version = "0.1.0"
 requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
