@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.2.18 – 2026-12-14 15:25 UTC
+
+Walking mode: a third-person pedestrian walks through the real streets and collides with buildings and tree trunks. Press V to fly. First release v0.2.0 was published before this. The red car and the nicer trees are built and get wired in next.
+
+![v0.2.18: walking along the street near the Turnerschule](img/timeline/v0.2.18.png)
+
 ## v0.1.41 – 2026-12-14 14:43 UTC
 
 First deploy of the real world as a rough preview. It shows the Turnerschule area with the orthophoto ground, 7,343 LoD2 buildings with roof colours from the orthophoto, and 12,062 trees. The camera flies freely.
