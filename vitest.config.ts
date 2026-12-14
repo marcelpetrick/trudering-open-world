@@ -11,9 +11,9 @@ export default defineConfig({
       exclude: [
         // Scene glue: needs a GPU (WebGL), so the e2e test covers it (D-007).
         "src/main.ts",
-        // Rough preview (plan v0.1.x): unit tests for the loaders follow in M2, then these lines go.
-        "src/terrain.ts",
-        "src/world.ts",
+        // Browser glue: fetch, document.baseURI and the image and glTF loaders need a page.
+        // The e2e tests load the real slice through it; buildWorld (world.ts) is unit-tested.
+        "src/loadWorld.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
       ],

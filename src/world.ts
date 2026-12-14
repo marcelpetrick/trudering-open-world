@@ -12,23 +12,29 @@ import {
   Object3D,
   SphereGeometry,
   SRGBColorSpace,
-  TextureLoader,
+  type Texture,
 } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { createTerrain, type TerrainGrid } from "./terrain";
+import { createCollider, parseCollision } from "./game/collision";
+import { heightAt, parseTerrain, type TerrainGrid } from "./game/terrainHeight";
+import { parseTrees, type Tree } from "./game/trees";
+import { createTerrain } from "./terrain";
 
-interface Manifest {
+export interface Manifest {
   extent: number;
   terrain: TerrainGrid;
+  /** x, y, z, heading */
   spawn: { player: [number, number, number, number] };
   files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string>;
 }
 
-async function fetchFile(url: URL) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
-  return response;
+/** The loaded files of the slice, named as in Manifest.files. */
+export interface WorldAssets {
+  terrain: ArrayBuffer;
+  ground: Texture;
+  buildings: Group;
+  trees: ArrayBuffer;
+  collision: ArrayBuffer;
 }
 
 function prepareBuildings(scene: Group) {
@@ -58,17 +64,7 @@ function paintGeometry(geometry: BufferGeometry, color: Color) {
   return geometry;
 }
 
-function createTrees(bytes: ArrayBuffer, heightAt: (x: number, z: number) => number) {
-  const stride = 8;
-  if (bytes.byteLength % stride !== 0) throw new Error("Tree data has a partial record.");
-  const data = new DataView(bytes);
-  const counts: [number, number] = [0, 0];
-  for (let offset = 0; offset < data.byteLength; offset += stride) {
-    const kind = data.getUint8(offset + 6);
-    if (kind !== 0 && kind !== 1) throw new Error(`Unknown tree kind ${kind}.`);
-    counts[kind]++;
-  }
-
+function createTrees(trees: readonly Tree[], groundAt: (x: number, z: number) => number) {
   const cone = new ConeGeometry(0.23, 1, 7).translate(0, 0.5, 0);
   const crown = new SphereGeometry(1, 7, 5).scale(0.33, 0.36, 0.33).translate(0, 0.64, 0);
   const trunk = new CylinderGeometry(0.025, 0.045, 0.55, 5).translate(0, 0.275, 0);
@@ -76,7 +72,9 @@ function createTrees(bytes: ArrayBuffer, heightAt: (x: number, z: number) => num
     paintGeometry(crown, new Color(0x577848)),
     paintGeometry(trunk, new Color(0x6a5240)),
   ]);
-  const trees: [InstancedMesh, InstancedMesh] = [
+  const counts: [number, number] = [0, 0];
+  for (const tree of trees) counts[tree.kind]++;
+  const meshes: [InstancedMesh, InstancedMesh] = [
     new InstancedMesh(
       cone,
       new MeshStandardMaterial({ color: 0x34563d, flatShading: true }),
@@ -90,48 +88,39 @@ function createTrees(bytes: ArrayBuffer, heightAt: (x: number, z: number) => num
   ];
   const next: [number, number] = [0, 0];
   const pose = new Object3D();
-  for (let offset = 0; offset < data.byteLength; offset += stride) {
-    const x = data.getInt16(offset, true) / 10;
-    const z = data.getInt16(offset + 2, true) / 10;
-    const height = data.getUint16(offset + 4, true) / 100;
-    const kind = data.getUint8(offset + 6) === 0 ? 0 : 1;
-    pose.position.set(x, heightAt(x, z), z);
-    pose.scale.setScalar(height);
-    pose.rotation.y = offset * 0.3;
+  trees.forEach((tree, index) => {
+    pose.position.set(tree.x, groundAt(tree.x, tree.z), tree.z);
+    pose.scale.setScalar(tree.height);
+    pose.rotation.y = index * 2.4;
     pose.updateMatrix();
-    trees[kind].setMatrixAt(next[kind]++, pose.matrix);
-  }
-  for (const mesh of trees) {
+    meshes[tree.kind].setMatrixAt(next[tree.kind]++, pose.matrix);
+  });
+  for (const mesh of meshes) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   }
-  return trees;
+  return meshes;
 }
 
-export async function loadWorld() {
-  const manifestUrl = new URL(
-    `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
-    document.baseURI,
-  );
-  const manifest: Manifest = await (await fetchFile(manifestUrl)).json();
-  const url = (file: keyof Manifest["files"]) => new URL(manifest.files[file], manifestUrl);
-  const buffer = async (file: keyof Manifest["files"]) =>
-    (await fetchFile(url(file))).arrayBuffer();
-  const [heightBytes, ground, buildings, treeBytes] = await Promise.all([
-    buffer("terrain"),
-    new TextureLoader().loadAsync(url("ground").href),
-    new GLTFLoader().loadAsync(url("buildings").href),
-    buffer("trees"),
-    // The fly camera has no collision response; load the asset with the rest of the slice.
-    buffer("collision"),
-  ]);
-
-  ground.colorSpace = SRGBColorSpace;
-  ground.anisotropy = 4;
-  const terrain = createTerrain(manifest.terrain, heightBytes, ground, manifest.extent);
-  prepareBuildings(buildings.scene);
+/** Builds the scene group, the height lookup and the collider from the loaded slice. */
+export function buildWorld(manifest: Manifest, assets: WorldAssets) {
+  const field = parseTerrain(manifest.terrain, assets.terrain);
+  const groundAt = (x: number, z: number) => heightAt(field, x, z);
+  const trees = parseTrees(assets.trees);
+  assets.ground.colorSpace = SRGBColorSpace;
+  assets.ground.anisotropy = 4;
+  prepareBuildings(assets.buildings);
   const group = new Group();
-  group.add(terrain.mesh, buildings.scene, ...createTrees(treeBytes, terrain.heightAt));
-  return { group, spawn: manifest.spawn.player, schoolY: terrain.heightAt(0, 0) };
+  group.add(
+    createTerrain(field, assets.ground, manifest.extent),
+    assets.buildings,
+    ...createTrees(trees, groundAt),
+  );
+  return {
+    group,
+    heightAt: groundAt,
+    collider: createCollider(parseCollision(assets.collision), trees),
+    spawn: manifest.spawn.player,
+  };
 }
