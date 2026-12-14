@@ -1,5 +1,6 @@
 # raw downloads (regenerate with tools/fetch_osm.py)
 data/raw/
+data/build/
 node_modules/
 __pycache__/
 *.pyc
