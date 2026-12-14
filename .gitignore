@@ -1,0 +1,6 @@
+# raw downloads (regenerate with tools/fetch_osm.py)
+data/raw/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
