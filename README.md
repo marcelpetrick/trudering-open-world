@@ -1,19 +1,20 @@
 # Munich_GTA: Trudering open world
 
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%20or%20later-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.8-informational.svg)](VERSION)
 [![Status: research](https://img.shields.io/badge/status-phase%201%20research-orange.svg)](visions.md)
 
-A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, one car (a motorbike later) and two cat companions.
+A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, one car, then a motorbike and two cat companions.
 
 ## Current state
 **Phase 1: investigation.** There is no game code yet.
 
 - First focus: a 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering).
 - Measured there: 7,343 LoD2 buildings and 12,062 trees with heights. The terrain is flat.
-- A first prototype with a walking mode and one car is judged feasible (see docs/tech.md B15).
+- A first prototype with a walking mode and one car is judged feasible; see [docs/tech.md, B15](docs/tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
+
+*Map: orthophoto and trees © [Bayerische Vermessungsverwaltung](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (changed). Roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.*
 
 | Document | Content |
 |---|---|
@@ -37,7 +38,12 @@ These scripts need **Python 3.14** and `requests`.
    ```
    It prints a building, road, landuse and tree summary.
 
+## Version
+The current version is in [VERSION](VERSION). Every commit bumps the patch number, and the major number stays 0 for now.
+
 ## License
-GPL-3.0-or-later; see [LICENSE](LICENSE).
+The code and documentation text are GPL-3.0-or-later; see [LICENSE](LICENSE).
+
+The images in `docs/img/` contain third-party data and keep its licences: CC BY 4.0 (Bayerische Vermessungsverwaltung) and ODbL (OpenStreetMap). Pipeline and release badges will be added once CI and releases exist.
 
 Data licences are listed in [docs/research.md](docs/research.md). Map data is © OpenStreetMap contributors (ODbL). Geobasisdaten © Bayerische Vermessungsverwaltung (CC BY 4.0).
