@@ -46,7 +46,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 
 ## Build and test
 
-You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), npm, Git and [ShellCheck](https://www.shellcheck.net/).
+You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), npm, Git and [ShellCheck](https://www.shellcheck.net/).
 
 1. Run the full pipeline:
 
@@ -56,6 +56,7 @@ You need Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), np
 
    It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the type check, the TypeScript unit tests (Vitest) and the Python tests (pytest), each with a 99 % line coverage gate, the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
+   Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:
 
    ```sh

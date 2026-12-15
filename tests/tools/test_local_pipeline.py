@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Run the pipeline with stubbed toolchain commands."""
+
+import os
+import shutil
+import signal
+import subprocess
+import time
+from contextlib import suppress
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+INSTALL_CALLS = [
+    "venv --clear .venv",
+    "pip requirements-dev.txt",
+    "pip requirements-pipeline.txt",
+    "npm ci --include=dev --no-audit --no-fund",
+]
+
+LINTS = [
+    "ruff",
+    "black",
+    "eslint",
+    "prettier",
+    "markdownlint-cli2",
+    "shellcheck",
+    "yamllint",
+    "actionlint",
+]
+
+TOOL = """#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+case "${0##*/}:$*" in
+  python3:--version) echo "Python 3.14.10" ;;
+  python3:*sys.exit*) ;;
+  python3:"-m venv "*)
+    printf 'venv %s\\n' "${*:3}" >> calls
+    mkdir -p .venv/bin
+    cp "$0" .venv/bin/python
+    ;;
+  python:"-m pip "*)
+    printf 'pip %s\\n' "${@: -1}" >> calls
+    [[ "${FAIL_PIP:-}" != "${@: -1}" ]]
+    ;;
+  node:-p*) echo 24 ;;
+  node:--version) echo "v24.0.0" ;;
+  npm:"ci "*) printf 'npm %s\\n' "$*" >> calls ;;
+  python:*|npm:run*|npm:test|npx:playwright*)
+    printf 'later %s %s\\n' "${0##*/}" "$*" >> calls
+    ;;
+  ruff:*)
+    echo "lint ruff"
+    if [[ -n "${BLACK_FAILURE:-}${RUFF_STALL:-}" ]]; then
+      sleep 30 &
+      printf '%s\\n' "$!" > stalled-pid
+      wait
+    fi
+    ;;
+  black:*)
+    echo "lint black"
+    if [[ -n "${BLACK_FAILURE:-}" ]]; then
+      until [[ -s stalled-pid ]]; do sleep 0.01; done
+      if [[ "$BLACK_FAILURE" == killed ]]; then
+        echo "black wrapper killed" >&2
+        kill -KILL "$PPID"
+        exit
+      fi
+      sleep 30 &
+      printf '%s\\n' "$!" > failed-child-pid
+      echo "black exited 23" >&2
+      exit 23
+    fi
+    ;;
+  npx:*) echo "lint $1" ;;
+  shellcheck:--version) printf 'ShellCheck\\nversion: stub\\n' ;;
+  *) echo "lint ${0##*/}" ;;
+esac
+"""
+
+
+@pytest.fixture
+def pipeline(tmp_path):
+    shutil.copy2(ROOT / "localPipeline.sh", tmp_path)
+    for filename in ("requirements-dev.txt", "requirements-pipeline.txt"):
+        (tmp_path / filename).write_text("tool==1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".venv/\nbin/\n", encoding="utf-8")
+    bin_path = tmp_path / "bin"
+    bin_path.mkdir()
+    stub = bin_path / "stub"
+    stub.write_text(TOOL, encoding="utf-8")
+    stub.chmod(0o755)
+    for name in (
+        "python3",
+        "node",
+        "npm",
+        "npx",
+        "ruff",
+        "black",
+        "shellcheck",
+        "yamllint",
+        "actionlint",
+    ):
+        (bin_path / name).symlink_to(stub.name)
+
+    def run(on_start=None, **settings):
+        env = dict(os.environ, PATH=f"{bin_path}:{os.environ['PATH']}", TMPDIR=str(tmp_path))
+        env.update(settings)
+        with subprocess.Popen(
+            ["./localPipeline.sh"],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+            encoding="utf-8",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        ) as process:
+            try:
+                if on_start:
+                    on_start(process)
+                output, _ = process.communicate(timeout=4)
+            except subprocess.TimeoutExpired:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                for name in ("stalled-pid", "failed-child-pid"):
+                    child = tmp_path / name
+                    if child.is_file():
+                        with suppress(ProcessLookupError):
+                            os.kill(int(child.read_text(encoding="utf-8")), signal.SIGKILL)
+                process.communicate(timeout=4)
+                pytest.fail("The pipeline did not stop its lints within 4 seconds")
+        calls = tmp_path / "calls"
+        return (
+            process.returncode,
+            output,
+            calls.read_text(encoding="utf-8").splitlines() if calls.is_file() else [],
+        )
+
+    return run
+
+
+def lint_logs(output):
+    return [line for line in output.splitlines() if line.startswith("lint ")]
+
+
+def assert_job_stopped(pid_file):
+    pid = pid_file.read_text(encoding="utf-8").strip()
+    result = subprocess.run(
+        ["ps", "-o", "stat=", "-p", pid],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        timeout=4,
+    )
+    assert result.stderr == ""
+    if result.returncode == 0:
+        assert result.stdout.strip().startswith("Z"), result.stdout
+    else:
+        assert result.returncode == 1
+        assert result.stdout == ""
+
+
+def test_pipeline_rejects_bash_5_0_before_setup(pipeline, tmp_path):
+    startup = tmp_path / "bash-env"
+    startup.write_text("BASH_VERSION='5.0.18(1)-release'\n", encoding="utf-8")
+
+    code, output, calls = pipeline(BASH_ENV=str(startup))
+    assert output == (
+        "localPipeline: FAIL: Bash 5.1 or later is required (found 5.0.18(1)-release)\n"
+    )
+    assert code == 1
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("ci", "version_flag", "browser_flag", "coverage_scope"),
+    [
+        ("false", "", "", ""),
+        ("true", " --against-parent", " --with-deps", " --cov=pipeline"),
+    ],
+)
+def test_installs_run_on_every_invocation(
+    pipeline, tmp_path, ci, version_flag, browser_flag, coverage_scope
+):
+    if coverage_scope:
+        (tmp_path / "pipeline").mkdir()
+
+    code, output, first = pipeline(NODE_ENV="production", CI=ci)
+    assert code == 0, output
+    assert first == INSTALL_CALLS + [
+        "later python tools/check_spdx.py",
+        f"later python tools/check_version.py{version_flag}",
+        "later npm run typecheck",
+        "later npm test",
+        f"later python -m pytest -q --cov=tools{coverage_scope}"
+        " --cov-report=term-missing --cov-fail-under=99",
+        "later npm run build",
+        f"later npx playwright install{browser_flag} chromium",
+        "later npx playwright test",
+    ]
+    assert lint_logs(output) == [f"lint {name}" for name in LINTS]
+
+    code, output, second = pipeline(NODE_ENV="production", CI=ci)
+    assert code == 0, output
+    assert second == first * 2
+    assert output.splitlines()[-1] == "localPipeline: PASS"
+
+
+def test_failed_pip_install_stops_pipeline(pipeline):
+    code, output, calls = pipeline(FAIL_PIP="requirements-pipeline.txt")
+    assert code == 1, output
+    assert calls == INSTALL_CALLS[:3]
+    assert lint_logs(output) == []
+
+
+def test_pipeline_rejects_symlinked_venv(pipeline, tmp_path):
+    target = tmp_path / "external"
+    target.mkdir()
+    sentinel = target / "keep"
+    sentinel.write_text("external file\n", encoding="utf-8")
+    venv = tmp_path / ".venv"
+    venv.symlink_to(target, target_is_directory=True)
+
+    code, output, calls = pipeline()
+    assert code == 1, output
+    assert "localPipeline: FAIL: .venv is a symlink" in output
+    assert calls == []
+    assert venv.resolve() == target
+    assert sentinel.read_text(encoding="utf-8") == "external file\n"
+
+
+def test_first_failed_lint_cancels_stalled_job_and_skips_later_steps(pipeline, tmp_path):
+    code, output, calls = pipeline(BLACK_FAILURE="exit")
+    assert code == 1, output
+    assert "black exited 23" in output
+    assert "localPipeline: FAIL: black --check" in output
+    assert lint_logs(output) == ["lint black"]
+    assert calls == INSTALL_CALLS
+    assert_job_stopped(tmp_path / "stalled-pid")
+    assert_job_stopped(tmp_path / "failed-child-pid")
+
+
+def test_killed_lint_wrapper_cancels_stalled_job_and_reports_its_log(pipeline, tmp_path):
+    code, output, calls = pipeline(BLACK_FAILURE="killed")
+    assert code == 1, output
+    assert "black wrapper killed" in output
+    assert "localPipeline: FAIL: black --check" in output
+    assert lint_logs(output) == ["lint black"]
+    assert calls == INSTALL_CALLS
+    assert_job_stopped(tmp_path / "stalled-pid")
+
+
+def session_processes(session):
+    """Return the PIDs of live (not zombie) processes in the session."""
+    result = subprocess.run(
+        ["ps", "-e", "-o", "pid=,sid=,stat="],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=4,
+    )
+    rows = (line.split() for line in result.stdout.splitlines())
+    return [int(pid) for pid, sid, stat in rows if int(sid) == session and stat[0] != "Z"]
+
+
+def wait_for_session_end(session):
+    deadline = time.monotonic() + 1
+    while (alive := session_processes(session)) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return alive
+
+
+@pytest.mark.parametrize(
+    ("signum", "expected_code"),
+    [(signal.SIGTERM, 143), (signal.SIGINT, 130)],
+)
+def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum, expected_code):
+    stalled = tmp_path / "stalled-pid"
+    survivors = []
+    leftovers = []
+
+    def interrupt(process):
+        deadline = time.monotonic() + 4
+        while not (stalled.is_file() and stalled.read_text(encoding="utf-8").strip()):
+            assert time.monotonic() < deadline, "the stalled lint did not start"
+            time.sleep(0.01)
+        process.send_signal(signum)
+        process.wait(timeout=4)
+        # The lint job removes its mktemp results directory last, in its EXIT trap.
+        leftovers.extend(path.name for path in tmp_path.glob("tmp.*"))
+        survivors.extend(wait_for_session_end(process.pid))
+        for pid in survivors:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
+    code, output, calls = pipeline(on_start=interrupt, RUFF_STALL="1")
+    assert leftovers == []
+    assert survivors == []
+    assert code == expected_code, output
+    assert calls == INSTALL_CALLS
+    assert "localPipeline: PASS" not in output

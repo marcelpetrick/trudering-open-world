@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
-    "test": "vitest run --coverage",
+    "test": "vitest run --coverage --pool=threads",
     "e2e": "playwright test",
     "sbom": "cyclonedx-npm --omit dev --output-format JSON --output-reproducible"
   },

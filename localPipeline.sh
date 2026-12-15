@@ -3,9 +3,20 @@
 #
 # Runs every install, lint, test and build step of the project (REQ-012).
 # Usage: ./localPipeline.sh
-# It stops at the first failure with a nonzero exit code.
+# It stops at the first failed step with a nonzero exit code.
 # It is done when the last line reads "localPipeline: PASS".
 set -euo pipefail
+
+fail() {
+  printf 'localPipeline: FAIL: %s\n' "$1" >&2
+  exit 1
+}
+
+# The parallel lint runner uses wait -p, which requires Bash 5.1.
+IFS=. read -r bash_major bash_minor _ <<< "$BASH_VERSION"
+if (( bash_major < 5 || (bash_major == 5 && bash_minor < 1) )); then
+  fail "Bash 5.1 or later is required (found $BASH_VERSION)"
+fi
 
 cd "$(dirname "$0")"
 
@@ -20,9 +31,63 @@ step() {
   printf '\n==> %s\n' "$1"
 }
 
-fail() {
-  printf 'localPipeline: FAIL: %s\n' "$1" >&2
-  exit 1
+start_lint() {
+  local name="$1" index="${#lint_names[@]}"
+  shift
+  lint_names+=("$name")
+  (
+    set +m
+    local TIMEFORMAT="    $name: %3Rs"
+    time "$@" || exit "$?"
+  ) >"$results_dir/$index" 2>&1 &
+  lint_pids[$!]="$index"
+}
+
+cancel_lints() {
+  local pid
+  for pid in "${!lint_pids[@]}"; do
+    # Each lint has a process group so cancellation reaches its child commands.
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  done
+  for pid in "${!lint_pids[@]}"; do
+    wait "$pid" 2>/dev/null || true
+  done
+  lint_pids=()
+}
+
+# Start it only as a background job: its traps and exits stay in that job.
+run_lints() {
+  local results_dir pid index
+  results_dir="$(mktemp -d)"
+  declare -A lint_pids=()
+  declare -a lint_names=()
+  trap 'cancel_lints; rm -rf -- "$results_dir"' EXIT
+  trap 'exit 1' INT TERM
+  set -m
+  start_lint "ruff check" ruff check .
+  start_lint "black --check" black --check --workers 1 .
+  start_lint "eslint" npx eslint .
+  start_lint "prettier --check" npx prettier --check --ignore-unknown "${prettier_files[@]}"
+  start_lint "markdownlint-cli2" npx markdownlint-cli2 "${md_files[@]}"
+  start_lint "shellcheck" shellcheck "${sh_files[@]}"
+  start_lint "yamllint" yamllint --strict "${yaml_files[@]}"
+  start_lint "actionlint" actionlint
+
+  while (( ${#lint_pids[@]} )); do
+    if wait -n -p pid 2>/dev/null; then
+      unset 'lint_pids[$pid]'
+    else
+      [[ -n "${pid:-}" ]] || fail "could not wait for lint jobs"
+      index="${lint_pids[$pid]}"
+      cancel_lints
+      cat -- "$results_dir/$index"
+      fail "${lint_names[$index]}"
+    fi
+  done
+
+  for index in "${!lint_names[@]}"; do
+    cat -- "$results_dir/$index"
+  done
 }
 
 # List regular files known to git (tracked or untracked, not ignored) that match the
@@ -45,7 +110,8 @@ command -v shellcheck >/dev/null || fail "shellcheck is not installed"
 echo "python3 $(python3 --version | cut -d' ' -f2), node $(node --version), $(shellcheck --version | sed -n 2p)"
 
 step "Python dependencies (.venv)"
-[[ -x .venv/bin/python ]] || python3 -m venv .venv
+[[ ! -L .venv ]] || fail ".venv is a symlink"
+python3 -m venv --clear .venv
 .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt
 if [[ -f requirements-pipeline.txt ]]; then
   .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-pipeline.txt
@@ -53,35 +119,27 @@ fi
 export PATH="$PWD/.venv/bin:$PATH"
 
 step "Node dependencies (npm ci)"
-npm ci --no-audit --no-fund
+npm ci --include=dev --no-audit --no-fund
 
-step "Python lint: ruff check"
-ruff check .
-
-step "Python format: black --check"
-black --check --workers 1 .
-
-step "TypeScript, JSON, YAML, CSS, HTML lint: eslint"
-npx eslint .
-
-step "Format: prettier --check"
+step "Lint and format checks (parallel)"
 mapfile -t prettier_files < <(git_files)
-npx prettier --check --ignore-unknown "${prettier_files[@]}"
-
-step "Markdown lint: markdownlint-cli2"
 mapfile -t md_files < <(git_files '*.md')
-npx markdownlint-cli2 "${md_files[@]}"
-
-step "Shell lint: shellcheck"
 mapfile -t sh_files < <(git_files '*.sh')
-shellcheck "${sh_files[@]}"
-
-step "YAML lint: yamllint"
 mapfile -t yaml_files < <(git_files '*.yml' '*.yaml')
-yamllint --strict "${yaml_files[@]}"
 
-step "Workflow lint: actionlint"
-actionlint
+# Run the lints as a background job, so a signal to this shell runs the trap at once.
+# Forward it as TERM (a background job ignores INT) and wait until the lints are cleaned up.
+stop_lints() {
+  kill -TERM "$lints_pid" 2>/dev/null || true
+  wait "$lints_pid" 2>/dev/null || true
+  exit "$1"
+}
+run_lints &
+lints_pid=$!
+trap 'stop_lints 143' TERM
+trap 'stop_lints 130' INT
+wait "$lints_pid"
+trap - TERM INT
 
 step "Licence headers: tools/check_spdx.py (REQ-010)"
 python tools/check_spdx.py
@@ -97,7 +155,7 @@ step "Type check: tsc --noEmit"
 npm run typecheck
 
 step "TypeScript unit tests with coverage >= 99 % lines: vitest"
-npx vitest run --coverage
+npm test
 
 step "Python tests with coverage >= 99 %: pytest"
 cov_args=(--cov=tools)
