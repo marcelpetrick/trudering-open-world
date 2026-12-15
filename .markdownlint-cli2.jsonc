@@ -13,4 +13,6 @@
     // Tables use the compact "|---|" delimiter row; column alignment is not enforced.
     "MD060": false,
   },
+  // Social media post texts are kept word for word as published; they are not docs.
+  "ignores": ["docs/LI_post*.md"],
 }
