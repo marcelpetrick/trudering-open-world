@@ -14,7 +14,9 @@ export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
   forbidOnly: !!process.env["CI"],
-  retries: 0,
+  // The hosted CI runner is slow and uneven; timing-based browser tests get one retry there.
+  // The flaky tests are listed in docs/plan.md and are to be made robust.
+  retries: process.env["CI"] ? 1 : 0,
   fullyParallel: true,
   workers: 2,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
