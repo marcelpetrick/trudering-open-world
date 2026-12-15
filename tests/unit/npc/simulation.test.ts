@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { pedestrianPose } from "../../../src/npc/pedestrians";
+import { createNpcSimulation, type NpcView } from "../../../src/npc/simulation";
+import {
+  CAR_RING,
+  PEDESTRIAN_RING,
+  chooseSlot,
+  createSlotGrid,
+  laneSlots,
+  slotsInRing,
+  walkSlots,
+} from "../../../src/npc/spawn";
+import { carPose, halfLength as carHalfLength } from "../../../src/npc/traffic";
+import { graphOf, lane, town } from "./fixtures";
+
+const graph = town();
+/** Longer than the spawn period, so the ring is checked in one step. */
+const SPAWN_TICK = 1.5;
+const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, ...change });
+
+describe("spawn slots", () => {
+  it("lie on approach lanes and on walking paths that are not crossings", () => {
+    const junctionGraph = graphOf([
+      lane(
+        [
+          [0, 0],
+          [0, -40],
+        ],
+        30,
+        [1],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [0, -40],
+          [0, -45],
+        ],
+        30,
+        [],
+        { j: 0 },
+      ),
+    ]);
+    expect(laneSlots(junctionGraph, 15).map(({ ref, at }) => [ref, at])).toEqual([
+      [0, 0],
+      [0, 15],
+      [0, 30],
+    ]);
+    const walkOnly = graphOf([], { xz: [0, 0, 200, 0, 200, 100], e: [0, 1, 0, 1, 2, 1] });
+    expect(walkSlots(walkOnly.walk, 8).map(({ x, at }) => [x, at])).toEqual([
+      [0, 0],
+      [8, 8],
+      [16, 16],
+    ]);
+  });
+
+  it("are found in the ring and the nearest of a few random picks wins", () => {
+    const grid = createSlotGrid(laneSlots(graph, 15));
+    const found = slotsInRing(grid, 0, 0, CAR_RING);
+    expect(found.length).toBeGreaterThan(50);
+    for (const { x, z } of found) {
+      expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(CAR_RING.min);
+      expect(Math.hypot(x, z)).toBeLessThanOrEqual(CAR_RING.max);
+    }
+    const picks = [5, 1, 9];
+    const chosen = chooseSlot(found, 0, 0, () => picks.shift() ?? 0);
+    const nearest = [5, 1, 9]
+      .map((i) => found[i])
+      .sort((a, b) => Math.hypot(a?.x ?? 0, a?.z ?? 0) - Math.hypot(b?.x ?? 0, b?.z ?? 0))[0];
+    expect(chosen).toBe(nearest);
+    expect(chooseSlot([], 0, 0, () => 0)).toBeUndefined();
+  });
+});
+
+describe("NPC simulation", () => {
+  it("fills the ring around the player at once (cars may have moved for one step)", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    expect(npc.cars).toHaveLength(CAR_RING.target);
+    expect(npc.pedestrians).toHaveLength(PEDESTRIAN_RING.target);
+    for (const car of npc.cars) {
+      const { x, z } = carPose(graph, car);
+      expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(CAR_RING.min - 1);
+      expect(Math.hypot(x, z)).toBeLessThanOrEqual(CAR_RING.max + 1);
+    }
+    for (const person of npc.pedestrians) {
+      const { x, z } = pedestrianPose(graph.walk, person);
+      expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(PEDESTRIAN_RING.min - 1);
+      expect(Math.hypot(x, z)).toBeLessThanOrEqual(PEDESTRIAN_RING.max + 1);
+    }
+  });
+
+  it("drops what is left behind and refills the ring where the player went", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    for (let i = 0; i < 600; i++) npc.step(1 / 60, view(500, 500));
+    for (const car of npc.cars) {
+      const { x, z } = carPose(graph, car);
+      expect(Math.hypot(x - 500, z - 500)).toBeLessThanOrEqual(CAR_RING.despawn);
+    }
+    expect(npc.cars.length).toBeGreaterThanOrEqual(6);
+    expect(npc.pedestrians.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("keeps the REQ-026 ring: new ones appear 60 to 180 m away, removal beyond 200 m", () => {
+    for (const ring of [CAR_RING, PEDESTRIAN_RING]) {
+      expect(ring.min).toBe(60);
+      expect(ring.max).toBe(180);
+      expect(ring.despawn).toBe(200);
+    }
+  });
+
+  it("tops up the ring only out of the camera's view", () => {
+    const npc = createNpcSimulation(graph, { seed: 3 });
+    npc.step(0.1, view());
+    const known = new Set([...npc.cars, ...npc.pedestrians].map(({ id }) => id));
+    const seen: number[] = [];
+    // The camera sees everything east of x = 0.
+    const watching = view(0, 0, { canSee: (x: number) => x > 0 });
+    for (let k = 0; k < 600; k++) {
+      // Make room: some of the first cars are removed so new ones must come.
+      if (k % 60 === 0) {
+        const first = npc.cars.find(({ id }) => known.has(id));
+        if (first) npc.removeCar(first.id);
+      }
+      npc.step(0.1, watching);
+      for (const car of npc.cars) {
+        if (known.has(car.id)) continue;
+        known.add(car.id);
+        seen.push(carPose(graph, car).x);
+      }
+      for (const person of npc.pedestrians) {
+        if (known.has(person.id)) continue;
+        known.add(person.id);
+        seen.push(pedestrianPose(graph.walk, person).x);
+      }
+    }
+    expect(seen.length).toBeGreaterThan(3);
+    // One step of driving at most (14 m/s for 0.1 s) past the edge of the view.
+    expect(Math.max(...seen)).toBeLessThan(2);
+  });
+
+  it("removes what is out of view beyond 200 m but keeps what the camera still sees", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(0.1, view());
+    const ids = npc.cars.map(({ id }) => id);
+    // The player jumps 230 m; the camera still sees the west half of the old ring.
+    npc.step(SPAWN_TICK, view(230, 0, { canSee: (x: number) => x < 0 }));
+    for (const car of npc.cars) {
+      if (!ids.includes(car.id)) continue;
+      const { x, z } = carPose(graph, car);
+      const distance = Math.hypot(x - 230, z);
+      expect(distance <= 200 || x < 0).toBe(true);
+    }
+    expect(npc.cars.some((car) => ids.includes(car.id) && carPose(graph, car).x < 0)).toBe(true);
+  });
+
+  it("spawns nobody where the ring holds no slots", () => {
+    const simulation = createNpcSimulation(graph, { seed: 3 });
+    simulation.step(1, view(50_000, 50_000));
+    expect([simulation.cars.length, simulation.pedestrians.length]).toEqual([0, 0]);
+  });
+
+  it("is deterministic for a seed", () => {
+    const states = [4, 4, 5].map((seed) => {
+      const npc = createNpcSimulation(graph, { seed });
+      for (let i = 0; i < 300; i++) npc.step(1 / 60, view(i, 0));
+      return JSON.stringify([npc.cars, npc.pedestrians]);
+    });
+    expect(states[0]).toBe(states[1]);
+    expect(states[0]).not.toBe(states[2]);
+  });
+
+  it("does not spawn people inside buildings", () => {
+    const npc = createNpcSimulation(graph, { seed: 4, insideFootprint: (x) => x > 0 });
+    npc.step(1 / 60, view());
+    expect(npc.pedestrians.length).toBeGreaterThan(0);
+    for (const person of npc.pedestrians) {
+      expect(pedestrianPose(graph.walk, person).x).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("makes NPC cars an obstacle for the player's car and reports a crash", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const [target] = npc.cars;
+    if (!target) throw new Error("no car");
+    const pose = carPose(graph, target);
+    // Head-on: the player's car stands 3.5 m in front of the NPC car and drives at it.
+    const x = pose.x + 3.5 * Math.sin(pose.heading);
+    const z = pose.z + 3.5 * Math.cos(pose.heading);
+    const player = { x, z, heading: pose.heading + Math.PI, speed: 8, steerAngle: 0 };
+    const { car, impact, hit, point, normal } = npc.collideCar(player);
+    expect(Math.hypot(car.x - pose.x, car.z - pose.z)).toBeGreaterThan(3.5);
+    expect(impact).toBeGreaterThan(8);
+    expect(hit).toBe(target);
+    expect(target.stalled).toBe(3);
+    // The impact point is on the front of the NPC car, the normal points to the player.
+    const half = carHalfLength(target);
+    expect(point[0]).toBeCloseTo(pose.x + half * Math.sin(pose.heading), 9);
+    expect(point[1]).toBeCloseTo(pose.z + half * Math.cos(pose.heading), 9);
+    expect(normal[0]).toBeCloseTo(Math.sin(pose.heading), 9);
+    expect(normal[1]).toBeCloseTo(Math.cos(pose.heading), 9);
+    // A wreck (stalled for good) stays stalled when it is hit again.
+    target.stalled = Infinity;
+    npc.collideCar(player);
+    expect(target.stalled).toBe(Infinity);
+    const miss = npc.collideCar({ ...player, x: 9999 });
+    expect([miss.hit, miss.impact, miss.point, miss.normal]).toEqual([
+      undefined,
+      0,
+      [9999, player.z],
+      [0, 0],
+    ]);
+    const box = npc.carBoxes()[0];
+    expect(box).toMatchObject({ x: pose.x, z: pose.z, heading: pose.heading });
+  });
+
+  it("keeps the walker out of NPC cars", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const [target] = npc.cars;
+    if (!target) throw new Error("no car");
+    const pose = carPose(graph, target);
+    const moved = npc.blockWalker(pose.x, pose.z, 0.3);
+    expect(Math.hypot(moved.x - pose.x, moved.z - pose.z)).toBeGreaterThan(0.9);
+    expect(npc.blockWalker(9999, 9999, 0.3)).toEqual({ x: 9999, z: 9999 });
+  });
+
+  it("lets cars brake for the walker and the player's car", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const [target] = npc.cars;
+    if (!target) throw new Error("no car");
+    // Stand 12 m ahead of the first car, on its lane, for 10 s.
+    const ahead = carPose(graph, { ...target, s: target.s + 12 });
+    for (let i = 0; i < 600; i++) {
+      npc.step(1 / 60, view(ahead.x, ahead.z, { walker: { x: ahead.x, z: ahead.z } }));
+    }
+    const after = carPose(graph, target);
+    expect(Math.hypot(after.x - ahead.x, after.z - ahead.z)).toBeGreaterThan(2);
+    const car = { x: ahead.x, z: ahead.z, heading: 0, speed: 0 };
+    for (let i = 0; i < 60; i++) npc.step(1 / 60, view(ahead.x, ahead.z, { car }));
+    expect(target.speed).toBeLessThan(0.1);
+  });
+
+  it("splits a long frame into short steps", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const [target] = npc.cars;
+    const s = target?.s ?? 0;
+    npc.step(0.5, view());
+    expect(target?.s).toBeGreaterThan(s);
+  });
+
+  it("removes a car by its id", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const [first, second] = npc.cars;
+    const count = npc.cars.length;
+    npc.removeCar(first?.id ?? -1);
+    expect(npc.cars).toHaveLength(count - 1);
+    expect(npc.cars[0]).toBe(second);
+    npc.removeCar(-5);
+    expect(npc.cars).toHaveLength(count - 1);
+  });
+});

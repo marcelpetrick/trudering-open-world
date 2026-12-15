@@ -17,6 +17,8 @@ from .glb import compress, glb
 from .landclass import landclass_png
 from .osm import read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
+from .roadgraph import build_graph
+from .roadgraph import encode as encode_graph
 from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
@@ -40,7 +42,7 @@ ATTRIBUTION = [
     {
         "what": (
             "Street spawn points, tree forest classes, land-class mask, "
-            "street names and sign positions"
+            "street names and sign positions, lane and footpath graph for traffic and pedestrians"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
@@ -81,6 +83,8 @@ def build(raw, out):
     appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
     sign_count, signs = street_signs(osm_path, buildings)
+    elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
+    graph = build_graph(elements, [building.footprint for building in buildings])
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),
@@ -92,6 +96,7 @@ def build(raw, out):
         "treeClasses": ("tree-landclass.bin", tree_classes),
         "collision": ("collision.bin", collision(buildings)),
         "signs": ("signs.json", signs),
+        "roadgraph": ("roadgraph.json", encode_graph(graph)),
     }
     manifest = {
         "format": 2,
@@ -102,7 +107,12 @@ def build(raw, out):
         "origin": {"e": E, "n": N, "h": ground.base},
         "radius": RADIUS,
         "extent": EXTENT,
-        "counts": {"buildings": len(buildings), "trees": len(tree_classes), "signs": sign_count},
+        "counts": {
+            "buildings": len(buildings),
+            "trees": len(tree_classes),
+            "signs": sign_count,
+            "lanes": len(graph["lanes"]),
+        },
         "terrain": {
             "width": GRID_SIZE,
             "height": GRID_SIZE,

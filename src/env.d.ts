@@ -100,6 +100,17 @@ interface Window {
           readonly renderer: string;
         }
       | undefined;
+    /** Traffic cars and pedestrians (REQ-026); undefined when they are off. */
+    readonly npc?:
+      | {
+          readonly cars: number;
+          readonly pedestrians: number;
+          readonly drawnCars: number;
+          readonly drawnPedestrians: number;
+          readonly wrecks: number;
+          readonly stepMs: number;
+        }
+      | undefined;
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
     /**

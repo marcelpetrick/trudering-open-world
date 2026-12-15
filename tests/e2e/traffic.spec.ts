@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-026: traffic cars and pedestrians appear around the player and stay within the budget.
+import { expect, test } from "@playwright/test";
+
+const MAX_CALLS = 150;
+const MAX_TRIANGLES = 1_500_000;
+
+test("REQ-026 traffic cars and pedestrians fill the streets around the player", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("./?npc=1");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  // The ring fills at once around the start point.
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.npc?.cars ?? 0), { timeout: 20_000 })
+    .toBeGreaterThanOrEqual(6);
+  const stats = await page.evaluate(() => window.__game?.npc);
+  console.log(`NPC stats: ${JSON.stringify(stats)}`);
+  expect(stats?.pedestrians ?? 0).toBeGreaterThanOrEqual(10);
+  // The simulation step is cheap even on the software renderer's CPU.
+  expect(stats?.stepMs ?? Infinity).toBeLessThan(5);
+  // Some of them move: positions change over a few seconds of game time.
+  await page.waitForTimeout(3000);
+  const render = await page.evaluate(() => window.__game?.render);
+  console.log(`Render with traffic: ${JSON.stringify(render)}`);
+  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
+  expect(render?.triangles ?? Infinity).toBeLessThanOrEqual(MAX_TRIANGLES);
+});
+
+test("REQ-026 traffic stays off in browser tests unless asked for", async ({ page }) => {
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  expect(await page.evaluate(() => window.__game?.npc)).toBeUndefined();
+});

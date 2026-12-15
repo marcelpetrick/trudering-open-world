@@ -63,6 +63,7 @@ import {
   type WalkerWorld,
 } from "./game/walker";
 import { loadWorld } from "./loadWorld";
+import { createNpcLayer, loadRoadGraph } from "./npc";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
@@ -172,7 +173,33 @@ async function start() {
     ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
         contacts.push({ actor: "car", obstacle, incomingSpeedMps })
     : undefined;
-  const resolveWalker = () => walkerCollision(world.collider, car, RADIUS, recordPlayer);
+  // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1, so
+  // the other tests keep a street without traffic; the scene tests never have them.
+  const npcWanted =
+    !manual && (!navigator.webdriver || new URLSearchParams(location.search).get("npc") === "1");
+  const npc = npcWanted
+    ? createNpcLayer(
+        await loadRoadGraph(new URL(String(world.files["roadgraph"]), world.manifestUrl)),
+        {
+          seed: 1,
+          heightAt: world.heightAt,
+          insideFootprint: world.collider.insideFootprint,
+          // The player's car takes 5 % per crash (REQ-020); see the "traffic-crash" listener.
+          onCrash: (crash) =>
+            window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
+        },
+      )
+    : undefined;
+  if (npc) scene.add(npc.object3d);
+  const resolveWalker = () => {
+    const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer);
+    if (!npc) return resolve;
+    // The walker cannot walk through traffic cars either.
+    return (prevX: number, prevZ: number, x: number, z: number) => {
+      const free = resolve(prevX, prevZ, x, z);
+      return npc.blockWalker(free.x, free.z, RADIUS);
+    };
+  };
   const walkerWorld: WalkerWorld = {
     resolve: resolveWalker(),
     heightAt: world.heightAt,
@@ -254,6 +281,9 @@ async function start() {
           explosions,
           respawns,
         };
+      },
+      get npc() {
+        return npc?.stats;
       },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
@@ -481,6 +511,14 @@ async function start() {
             observe: recordCar,
           }),
         );
+        // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
+        if (npc && session.wreck === undefined) {
+          const freed = npc.collideCar(car);
+          if (freed !== car) {
+            session = { ...session, car: freed };
+            car = freed;
+          }
+        }
       }
       if (!driving) walkerWorld.resolve = resolveWalker();
     } else if (session.damage.contacts.size > 0) {
@@ -548,6 +586,11 @@ async function start() {
           ? carModel.root.position
           : character.group.position;
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
+    if (npc) {
+      camera.updateMatrixWorld();
+      const walking = mode.ground === "walk" ? walker : undefined;
+      npc.update(seconds, { x: focus.x, z: focus.z, walker: walking, car }, camera);
+    }
   }
 
   function ready() {

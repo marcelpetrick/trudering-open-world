@@ -278,7 +278,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["crs"] == "EPSG:25832"
     assert manifest["origin"] == {"e": E, "n": N, "h": 530}
     assert (manifest["radius"], manifest["extent"]) == (1000, 1100)
-    assert manifest["counts"] == {"buildings": 1, "trees": 2, "signs": 0}
+    assert manifest["counts"] == {"buildings": 1, "trees": 2, "signs": 0, "lanes": 0}
     assert manifest["groundTiles"] == {
         "size": 512,
         "px": 1280,
@@ -300,6 +300,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "treeClasses": "tree-landclass.bin",
         "collision": "collision.bin",
         "signs": "signs.json",
+        "roadgraph": "roadgraph.json",
     }
     assert manifest["terrain"] == {
         "width": 1101,
@@ -542,7 +543,8 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
         {
             "what": (
                 "Street spawn points, tree forest classes, land-class mask, "
-                "street names and sign positions"
+                "street names and sign positions, "
+                "lane and footpath graph for traffic and pedestrians"
             ),
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",

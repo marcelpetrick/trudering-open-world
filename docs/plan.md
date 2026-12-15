@@ -104,7 +104,7 @@ State on 2026-12-15 at about 23:20 local time. **v0.6.0** is the current release
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
 | M2b look client (REQ-023) | built and merged locally; **blocked**: start view needs 157–162 draw calls, budget is 150. Waits for M11. |
 | M8 roads (REQ-017) | built; second review open. The world limit is now 50 MB (D-019). |
-| M16 traffic cars and pedestrians (REQ-026) | built; review found 2 blocking findings (junction reservation, spawn rules). Fix open. |
+| M16 traffic cars and pedestrians (REQ-026) | done (0.6.2): junction claim, spawn out of view, removal at 200 m, wired into the game; differences in D-020 |
 | M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
 | M3b touch controls | phase A built and reviewed; wiring open |
 | M11 performance and streaming | research done; decision record first |
@@ -113,7 +113,7 @@ State on 2026-12-15 at about 23:20 local time. **v0.6.0** is the current release
 ### Next steps
 
 1. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
-2. Merge the look, wire audio and street life, fix and merge traffic and trees: **v0.7.0**.
+2. Merge the look, wire audio and street life, fix and merge the trees: **v0.7.0**.
 3. Touch controls, rich city, cats.
 
 ## Owner feedback log
@@ -128,6 +128,11 @@ State on 2026-12-15 at about 23:20 local time. **v0.6.0** is the current release
 | 2026-12-14 | Make it nicer and shinier | M2b look polish |
 | 2026-12-14 | Fly mode is too slow | M2b fast fly |
 | 2026-12-14 | Run the maintenance cycle, without mutation testing and coverage work, no Docker image | done (0.2.18) |
+| 2026-12-15 | Random pedestrians and traffic cars, procedural, so you always meet some | done: M16 (0.6.2), REQ-026, D-020 |
+| 2026-12-15 | Crashes into other cars dent them and cost us 5 % | done: car (0.5.5) and M16 (0.6.2), REQ-020 |
+| 2026-12-15 | Teaser clips for LinkedIn, named with the version | done: media/ (0.5.3) |
+| 2026-12-15 | At most two subagents at once; a release about every five commits | AGENTS.md, done |
+| 2026-12-15 | Raise the 20 MB limit | done: 50 MB, D-019 (0.6.1) |
 | 2026-12-14 | About text in English only, with a tree emoji | done (GitHub settings) |
 | 2026-12-14 | Pretty like the Kudowa game, not naked polygons | M2b pipeline data + look polish (v0.5.0) |
 | 2026-12-14 | Trigger the deployment via the release pipeline | M0, [release and deploy](workflow.md#release-and-deploy) |

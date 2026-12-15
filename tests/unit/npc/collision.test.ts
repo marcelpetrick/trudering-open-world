@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import {
+  boxContact,
+  circleOutOfBox,
+  nearestOnBox,
+  resolveCarAgainstBoxes,
+} from "../../../src/npc/collision";
+
+const box = (x: number, z: number, heading = 0) => ({ x, z, heading, halfLength: 2, halfWidth: 1 });
+
+describe("NPC car collision", () => {
+  it("finds the smallest push between two overlapping boxes", () => {
+    // Side by side along x: the overlap is 0.5 m on the x axis, pushing a to -x.
+    const contact = boxContact(box(0, 0), box(1.5, 0));
+    expect(contact?.depth).toBeCloseTo(0.5, 12);
+    expect(contact?.nx).toBeCloseTo(-1, 12);
+    expect(contact?.nz).toBeCloseTo(0, 12);
+    expect(boxContact(box(0, 0), box(2.5, 0))).toBeUndefined();
+    // A turned box: its long side lies along x.
+    expect(boxContact(box(0, 0), box(3.1, 0, Math.PI / 2))).toBeUndefined();
+    expect(boxContact(box(0, 0), box(0, 2.5, Math.PI / 2))?.nz).toBeCloseTo(-1, 12);
+  });
+
+  it("stops the player's car at a parked NPC car and reports the impact", () => {
+    // The player drives north (+z) at 10 m/s into a car standing 3.5 m ahead.
+    const player = { x: 0, z: 0, heading: 0, speed: 10, steerAngle: 0 };
+    const result = resolveCarAgainstBoxes(player, [{ ...box(0, 3.5), speed: 0 }], 2, 1);
+    expect(result.hit).toBe(0);
+    expect(result.impact).toBeCloseTo(10, 12);
+    // The normal points from the NPC car to the player's car.
+    expect(result.normal[0]).toBeCloseTo(0, 12);
+    expect(result.normal[1]).toBeCloseTo(-1, 12);
+    expect(result.car.z).toBeCloseTo(-0.5 - 1e-6, 9);
+    expect(result.car.speed).toBeCloseTo(-0.8, 12);
+    expect(result.car.steerAngle).toBe(0);
+  });
+
+  it("only slows a gentle touch to a stop and leaves free cars alone", () => {
+    const slow = { x: 0, z: 0, heading: 0, speed: 1 };
+    const touched = resolveCarAgainstBoxes(slow, [{ ...box(0, 3.9), speed: 0 }], 2, 1);
+    expect([touched.car.speed, touched.hit]).toEqual([0, 0]);
+    const away = { x: 0, z: 0, heading: Math.PI, speed: 2 };
+    expect(resolveCarAgainstBoxes(away, [{ ...box(0, 3.9), speed: 0 }], 2, 1).car.speed).toBe(2);
+    const free = resolveCarAgainstBoxes(slow, [{ ...box(0, 9), speed: 0 }], 2, 1);
+    expect(free).toEqual({ car: slow, impact: 0, hit: -1, normal: [0, 0] });
+  });
+
+  it("counts the NPC car's own speed in the impact", () => {
+    const standing = { x: 0, z: 0, heading: 0, speed: 0 };
+    // An NPC car reversing into the player at 3 m/s from the north.
+    const result = resolveCarAgainstBoxes(standing, [{ ...box(0, 3.9, Math.PI), speed: 3 }], 2, 1);
+    expect(result.impact).toBeCloseTo(3, 12);
+  });
+
+  it("keeps the first car as the hit one when no contact closes in", () => {
+    const standing = { x: 0, z: 0, heading: 0, speed: 0 };
+    const left = { ...box(1.5, 0), speed: 0 };
+    const right = { ...box(-2.4, 0), speed: 0 };
+    const result = resolveCarAgainstBoxes(standing, [left, right], 2, 1);
+    expect(result.hit).toBe(0);
+    expect(result.impact).toBe(0);
+    expect(result.normal[0]).toBeCloseTo(-1, 12);
+    // Pushed 0.5 m to -x by the first box, then 0.1 m back by the second.
+    expect(result.car.x).toBeCloseTo(-0.4, 5);
+    expect(result.car.speed).toBe(0);
+  });
+
+  it("pushes a circle out of a box, also from inside", () => {
+    const out = circleOutOfBox(1.2, 0, 0.3, box(0, 0));
+    expect(out?.x).toBeCloseTo(1.3, 12);
+    expect(out?.z).toBeCloseTo(0, 12);
+    const inside = circleOutOfBox(0.5, 1.9, 0.3, box(0, 0));
+    expect(inside?.x).toBeCloseTo(0.5, 12);
+    expect(inside?.z).toBeCloseTo(2.3, 12);
+    const rear = circleOutOfBox(0.5, -1.9, 0.3, box(0, 0));
+    expect(rear?.x).toBeCloseTo(0.5, 12);
+    expect(rear?.z).toBeCloseTo(-2.3, 12);
+    const side = circleOutOfBox(-0.8, 0, 0.3, box(0, 0));
+    expect(side?.x).toBeCloseTo(-1.3, 12);
+    expect(circleOutOfBox(3, 3, 0.3, box(0, 0))).toBeUndefined();
+  });
+
+  it("finds the nearest point on a box outline, also from inside", () => {
+    expect(nearestOnBox(box(0, 0), 3, 0)).toEqual({ x: 1, z: 0 });
+    expect(nearestOnBox(box(0, 0), 5, 9)).toEqual({ x: 1, z: 2 });
+    // Inside, nearer to the front than to a side: onto the front.
+    expect(nearestOnBox(box(0, 0), 0.2, 1.8)).toEqual({ x: 0.2, z: 2 });
+    // Inside, nearer to a side.
+    expect(nearestOnBox(box(0, 0), -0.7, 0.5)).toEqual({ x: -1, z: 0.5 });
+    // A box turned to face +x: its front is at x = 12.
+    const turned = nearestOnBox(box(10, 0, Math.PI / 2), 20, 0);
+    expect(turned.x).toBeCloseTo(12, 12);
+    expect(turned.z).toBeCloseTo(0, 12);
+  });
+});

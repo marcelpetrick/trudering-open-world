@@ -1,0 +1,664 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build the lane graph for traffic and the walking paths for pedestrians from OSM highways.
+
+Usage: python -m pipeline.roadgraph --raw RAW --out OUT
+It writes OUT/roadgraph.json: compact UTF-8 JSON in the local frame (x = E - origin E,
+z = origin N - N), with coordinates in whole decimetres.
+"""
+
+import argparse
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
+
+from shapely import STRtree
+from shapely.affinity import affine_transform
+from shapely.geometry import LineString
+
+from . import EXTENT, E, N
+from .buildings import read_buildings
+from .osm import way_line
+from .roadwidth import carriageway_width, lane_count, road_class
+
+FORMAT = 1
+# Coordinates are stored in decimetres.
+SCALE = 10
+# Road classes that carry cars, with their priority rank at junctions.
+RANK = {
+    "motorway": 5,
+    "trunk": 5,
+    "primary": 4,
+    "secondary": 3,
+    "tertiary": 2,
+    "unclassified": 1,
+    "residential": 1,
+    "living_street": 0,
+    "service": 0,
+}
+# km/h where no usable maxspeed is tagged: 30 in residential streets, 50 on main roads.
+DEFAULT_SPEED = {
+    "motorway": 100,
+    "trunk": 50,
+    "primary": 50,
+    "secondary": 50,
+    "tertiary": 50,
+    "unclassified": 30,
+    "residential": 30,
+    "living_street": 7,
+    "service": 20,
+}
+SPEED_WORDS = {
+    "DE:urban": 50,
+    "DE:rural": 100,
+    "DE:motorway": 130,
+    "none": 130,
+    "walk": 7,
+    "DE:walk": 7,
+    "DE:living_street": 7,
+}
+ZONE = re.compile(r"DE:zone:?(\d+)")
+MPH = 1.609344
+ACCESS_ROADS = {"driveway", "parking_aisle", "drive-through", "emergency_access"}
+NO_ACCESS = {"no", "private"}
+FORWARD = {"yes", "true", "1"}
+BACKWARD = {"-1", "reverse"}
+ROUNDABOUTS = {"roundabout", "circular"}
+
+# Lanes stop this far beyond the widest half carriageway at a junction node.
+JUNCTION_MARGIN = 1.0
+# Lanes of two ways that simply continue each other stop this short of the shared node.
+CONTINUATION_TRIM = 1.0
+# Each end of a lane gives up at most this share of its length.
+MAX_TRIM_SHARE = 0.4
+# Turn curves: Bezier handles at this share of the chord; U-turns at least this long.
+HANDLE_SHARE = 0.4
+UTURN_REACH = 2.0
+CURVE_SAMPLES = 5
+# Lateral acceleration for the turn speed in m/s², and the slowest turn in km/h.
+LATERAL = 2.0
+MIN_TURN_SPEED = 5
+STRAIGHT = 0.2
+# Mitre joins are at most this many times the offset distance.
+MITRE_LIMIT = 2
+
+# Walking paths. Sidewalk widths per research.md §15.3; centres lie half a sidewalk
+# beyond the carriageway edge. Untagged sides get a path at the roadside.
+SIDEWALK_WIDTHS = {
+    "primary": 2.5,
+    "secondary": 2.5,
+    "tertiary": 2.0,
+    "unclassified": 1.8,
+    "residential": 1.8,
+    "living_street": 1.8,
+}
+ROADSIDE = 0.8
+ROADSIDE_CLASSES = set(SIDEWALK_WIDTHS) - {"living_street"}
+WALKWAYS = {"footway", "pedestrian"}
+# A roadside path is left out where a mapped footway runs this close along it.
+MAPPED_NEAR = 4
+WALK_STEP = 10
+BUILDING_CLEARANCE = 0.3
+# Loose path ends join a vertex of another line within this distance (in decimetres).
+SNAP = 30
+CORNER_REACH = 20
+MIN_COMPONENT = 30
+WALK, CROSSING = 0, 1
+
+
+def speed_limit(value, kind):
+    """Return the speed limit in km/h from a maxspeed value, else the class default."""
+    default = DEFAULT_SPEED[kind]
+    if value is None:
+        return default
+    value = value.strip()
+    if value.isdecimal():
+        return int(value) or default
+    if value.endswith("mph") and value[:-3].strip().isdecimal():
+        return round(int(value[:-3]) * MPH)
+    if match := ZONE.fullmatch(value):
+        return int(match[1])
+    return SPEED_WORDS.get(value, default)
+
+
+def dedupe(points):
+    result = []
+    for point in points:
+        if not result or point != result[-1]:
+            result.append(point)
+    return result
+
+
+def offset_line(points, distance):
+    """Shift a polyline sideways. A positive distance is right of the direction of travel.
+
+    In the local frame x points east and z south, so the right-hand normal of a
+    direction (dx, dz) is (-dz, dx). Joins are mitred up to MITRE_LIMIT times the distance.
+    """
+    points = dedupe(points)
+    if distance == 0:
+        return points
+    normals = []
+    for (ax, az), (bx, bz) in pairwise(points):
+        length = math.hypot(bx - ax, bz - az)
+        normals.append((-(bz - az) / length, (bx - ax) / length))
+    result = []
+    for i, (x, z) in enumerate(points):
+        before = normals[max(i - 1, 0)]
+        after = normals[min(i, len(normals) - 1)]
+        sx, sz = before[0] + after[0], before[1] + after[1]
+        square = sx * sx + sz * sz
+        if square * MITRE_LIMIT**2 >= 4:
+            scale = 2 * distance / square
+        elif square:
+            scale = MITRE_LIMIT * distance / math.sqrt(square)
+        else:
+            (sx, sz), scale = before, distance
+        result.append((x + sx * scale, z + sz * scale))
+    return result
+
+
+def line_length(points):
+    return sum(math.dist(a, b) for a, b in pairwise(points))
+
+
+def point_along(points, distance):
+    """Return the index of the segment holding 'distance' and the point there."""
+    travelled = 0.0
+    for i, (a, b) in enumerate(pairwise(points)):
+        length = math.dist(a, b)
+        if distance <= travelled + length or i == len(points) - 2:
+            t = min(max((distance - travelled) / length, 0), 1)
+            return i, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        travelled += length
+
+
+def substring(points, start, end):
+    """Return the part of a polyline from 'start' to 'end' metres along it."""
+    first, head = point_along(points, start)
+    last, tail = point_along(points, end)
+    return dedupe([head, *points[first + 1 : last + 1], tail])
+
+
+def trimmed(points, start, end):
+    length = line_length(points)
+    start = min(start, MAX_TRIM_SHARE * length)
+    end = min(end, MAX_TRIM_SHARE * length)
+    return substring(points, start, length - end)
+
+
+def heading(a, b):
+    return math.atan2(b[1] - a[1], b[0] - a[0])
+
+
+def quantise(points):
+    return [round(value * SCALE) for point in points for value in point]
+
+
+def drivable(tags):
+    kind = road_class(tags.get("highway", ""))
+    if kind not in RANK or tags.get("area") == "yes":
+        return False
+    if kind == "service" and tags.get("service") in ACCESS_ROADS:
+        return False
+    return tags.get("access") not in NO_ACCESS and tags.get("motor_vehicle") not in NO_ACCESS
+
+
+def directions(tags):
+    """Return (forward, backward): which way along the OSM way cars may drive."""
+    oneway = tags.get("oneway")
+    if oneway in BACKWARD:
+        return False, True
+    implied = tags.get("junction") in ROUNDABOUTS or road_class(tags["highway"]) == "motorway"
+    if oneway in FORWARD or (implied and oneway != "no"):
+        return True, False
+    return True, True
+
+
+def lane_offset(tags, width, both):
+    """Return the distance from the centreline to the centre of the right-hand lane."""
+    lanes = lane_count(tags.get("lanes")) or 0
+    total = max(lanes, 2 if both else 1)
+    return width / 2 - width / total / 2
+
+
+def runs(item, radius):
+    """Yield the parts of a way whose vertices lie within 'radius', as (nodes, points)."""
+    nodes = item.get("nodes", [])
+    geometry = item.get("geometry", [])
+    if len(nodes) != len(geometry) or len(nodes) < 2:
+        return
+    points = list(way_line(geometry).coords)
+    run = []
+    for node, point in zip(nodes, points, strict=True):
+        if math.hypot(*point) <= radius:
+            run.append((node, point))
+            continue
+        if len(run) >= 2:
+            yield [n for n, _ in run], [p for _, p in run]
+        run = []
+    if len(run) >= 2:
+        yield [n for n, _ in run], [p for _, p in run]
+
+
+@dataclass
+class Edge:
+    tags: dict
+    kind: str
+    start: int
+    end: int
+    points: list
+
+
+@dataclass
+class Lane:
+    points: list
+    speed: int
+    start: int
+    end: int
+    edge: int
+    forward: bool
+
+
+@dataclass
+class Arm:
+    edge: int
+    at_start: bool
+    angle: float
+    rank: int
+
+
+def split_edges(pieces):
+    """Split the drivable way parts at shared and end nodes into graph edges."""
+    count = Counter(node for _, nodes, _ in pieces for node in nodes)
+    ends = {node for _, nodes, _ in pieces for node in (nodes[0], nodes[-1])}
+    for tags, nodes, points in pieces:
+        first = 0
+        for i in range(1, len(nodes)):
+            if i == len(nodes) - 1 or count[nodes[i]] >= 2 or nodes[i] in ends:
+                part = dedupe(points[first : i + 1])
+                if len(part) >= 2:
+                    yield Edge(tags, road_class(tags["highway"]), nodes[first], nodes[i], part)
+                first = i
+
+
+def arms_of(edges):
+    arms = defaultdict(list)
+    for index, edge in enumerate(edges):
+        rank = RANK[edge.kind]
+        points = edge.points
+        arms[edge.start].append(Arm(index, True, heading(points[0], points[1]), rank))
+        arms[edge.end].append(Arm(index, False, heading(points[-1], points[-2]), rank))
+    return arms
+
+
+def node_trims(edges, arms):
+    trims = {}
+    for node, node_arms in arms.items():
+        if len(node_arms) == 1:
+            trims[node] = 0.0
+        elif len(node_arms) == 2:
+            trims[node] = CONTINUATION_TRIM
+        else:
+            widest = max(carriageway_width(edges[arm.edge].tags) for arm in node_arms)
+            trims[node] = widest / 2 + JUNCTION_MARGIN
+    return trims
+
+
+def build_lanes(edges, trims):
+    lanes = []
+    for index, edge in enumerate(edges):
+        forward, backward = directions(edge.tags)
+        width = carriageway_width(edge.tags)
+        offset = lane_offset(edge.tags, width, forward and backward)
+        maxspeed = edge.tags.get("maxspeed")
+        for allowed, ahead, points, start, end in (
+            (forward, "forward", edge.points, edge.start, edge.end),
+            (backward, "backward", edge.points[::-1], edge.end, edge.start),
+        ):
+            if not allowed:
+                continue
+            line = trimmed(offset_line(points, offset), trims[start], trims[end])
+            speed = speed_limit(edge.tags.get(f"maxspeed:{ahead}", maxspeed), edge.kind)
+            lanes.append(Lane(line, speed, start, end, index, ahead == "forward"))
+    return lanes
+
+
+def bezier(a, a_dir, b, b_dir, reach):
+    handles = (
+        a,
+        (a[0] + a_dir[0] * reach, a[1] + a_dir[1] * reach),
+        (b[0] - b_dir[0] * reach, b[1] - b_dir[1] * reach),
+        b,
+    )
+    points = []
+    for step in range(CURVE_SAMPLES + 1):
+        t = step / CURVE_SAMPLES
+        weights = ((1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t**2, t**3)
+        points.append(
+            (
+                sum(w * p[0] for w, p in zip(weights, handles, strict=True)),
+                sum(w * p[1] for w, p in zip(weights, handles, strict=True)),
+            )
+        )
+    return points
+
+
+def unit(a, b):
+    length = math.dist(a, b)
+    return (b[0] - a[0]) / length, (b[1] - a[1]) / length
+
+
+def connector(incoming, outgoing, uturn):
+    """Return the turn curve from the end of one lane to the start of the next, and its speed."""
+    a, b = incoming.points[-1], outgoing.points[0]
+    a_dir = unit(incoming.points[-2], a)
+    b_dir = unit(b, outgoing.points[1])
+    chord = math.dist(a, b)
+    reach = max(HANDLE_SHARE * chord, UTURN_REACH) if uturn else HANDLE_SHARE * chord
+    turn = abs(math.remainder(heading((0, 0), b_dir) - heading((0, 0), a_dir), math.tau))
+    speed = min(incoming.speed, outgoing.speed)
+    if turn >= STRAIGHT:
+        radius = chord / (2 * math.sin(turn / 2))
+        speed = max(MIN_TURN_SPEED, round(min(speed, math.sqrt(LATERAL * radius) * 3.6)))
+    return bezier(a, a_dir, b, b_dir, reach), speed
+
+
+def gives_way(arm, other, top, bottom):
+    """True if traffic from 'arm' gives way to traffic from 'other' at a junction.
+
+    The higher road class goes first. Between equal classes, the arm on the right goes
+    first, except between arms of the top class where lower classes also meet.
+    """
+    if other.rank != arm.rank:
+        return other.rank > arm.rank
+    relative = (other.angle - arm.angle) % math.tau
+    on_right = math.pi + STRAIGHT < relative < math.tau - STRAIGHT
+    return on_right and (arm.rank < top or top == bottom)
+
+
+def build_graph(elements, footprints=(), *, radius=EXTENT):
+    """Return the lane graph and walking paths as a JSON-ready dict.
+
+    Footprints are building polygons in EPSG:25832; walking paths keep clear of them.
+    """
+    elements = sorted(
+        (item for item in elements if item.get("type") == "way"), key=lambda item: item.get("id", 0)
+    )
+    pieces = [
+        (item["tags"], nodes, points)
+        for item in elements
+        if drivable(item.get("tags", {}))
+        for nodes, points in runs(item, radius)
+    ]
+    edges = list(split_edges(pieces))
+    arms = arms_of(edges)
+    trims = node_trims(edges, arms)
+    node_ids = sorted(arms)
+    node_index = {node: i for i, node in enumerate(node_ids)}
+    positions = {}
+    for edge in edges:
+        positions.setdefault(edge.start, edge.points[0])
+        positions.setdefault(edge.end, edge.points[-1])
+
+    lanes = build_lanes(edges, trims)
+    records = [
+        {"p": quantise(lane.points), "v": lane.speed, "to": node_index[lane.end], "next": []}
+        for lane in lanes
+    ]
+    arriving, leaving = defaultdict(list), defaultdict(list)
+    for i, lane in enumerate(lanes):
+        arriving[lane.end].append(i)
+        leaving[lane.start].append(i)
+
+    def arm_of(lane):
+        (arm,) = [
+            arm for arm in arms[lane.end] if arm.edge == lane.edge and arm.at_start != lane.forward
+        ]
+        return arm
+
+    for node in node_ids:
+        dead_end = len(arms[node]) == 1
+        for i in arriving[node]:
+            for j in leaving[node]:
+                uturn = lanes[j].edge == lanes[i].edge and lanes[j].forward != lanes[i].forward
+                if uturn and not dead_end:
+                    continue
+                points, speed = connector(lanes[i], lanes[j], uturn)
+                records[i]["next"].append(len(records))
+                records.append(
+                    {"p": quantise(points), "v": speed, "j": node_index[node], "next": [j]}
+                )
+        if len(arms[node]) >= 3:
+            ranks = [arm.rank for arm in arms[node]]
+            for i in arriving[node]:
+                arm = arm_of(lanes[i])
+                yields = [
+                    j
+                    for j in arriving[node]
+                    if arm_of(lanes[j]) is not arm
+                    and gives_way(arm, arm_of(lanes[j]), max(ranks), min(ranks))
+                ]
+                if yields:
+                    records[i]["y"] = yields
+
+    return {
+        "format": FORMAT,
+        "unit": 1 / SCALE,
+        "nodes": {"id": node_ids, "xz": quantise(positions[node] for node in node_ids)},
+        "lanes": records,
+        "walk": build_walk(elements, edges, arms, trims, footprints, radius),
+    }
+
+
+def sidewalk(tags, side):
+    """Return True, False or None (untagged) for a sidewalk on 'side' of a way."""
+    for key in (f"sidewalk:{side}", "sidewalk:both"):
+        if key in tags:
+            return tags[key] == "yes"
+    value = tags.get("sidewalk")
+    if value is not None:
+        return value in {"both", "yes", side}
+    return False if any(key.startswith("sidewalk") for key in tags) else None
+
+
+def densify(points, step):
+    result = [points[0]]
+    for a, b in pairwise(points):
+        parts = max(1, math.ceil(math.dist(a, b) / step - 1e-9))
+        for k in range(1, parts + 1):
+            result.append((a[0] + (b[0] - a[0]) * k / parts, a[1] + (b[1] - a[1]) * k / parts))
+    return result
+
+
+def mapped_paths(elements, radius):
+    for item in elements:
+        tags = item.get("tags", {})
+        if tags.get("highway") not in WALKWAYS or tags.get("area") == "yes":
+            continue
+        kind = CROSSING if tags.get("footway") == "crossing" else WALK
+        for _, points in runs(item, radius):
+            points = dedupe(points)
+            if len(points) >= 2:
+                yield points, kind
+
+
+def side_paths(edges, arms, trims, mapped_index):
+    """Return the generated paths as (points, kind) and their ends at each junction arm."""
+    ends = defaultdict(dict)
+    paths = []
+    for index, edge in enumerate(edges):
+        highway = edge.tags["highway"]
+        if highway not in SIDEWALK_WIDTHS:
+            continue
+        half = carriageway_width(edge.tags) / 2
+        for side, sign in (("right", 1), ("left", -1)):
+            present = sidewalk(edge.tags, side)
+            if present:
+                offset = half + SIDEWALK_WIDTHS[highway] / 2
+            elif present is None and highway in ROADSIDE_CLASSES:
+                offset = half + ROADSIDE
+            else:
+                continue
+            start = trims[edge.start] if len(arms[edge.start]) >= 3 else 0
+            end = trims[edge.end] if len(arms[edge.end]) >= 3 else 0
+            line = trimmed(offset_line(edge.points, sign * offset), start, end)
+            if present is None and near_mapped(line, mapped_index):
+                continue
+            paths.append((line, WALK))
+            # Seen from the junction, the way's right side is the arm's right at its
+            # start node and the arm's left at its end node.
+            ends[(index, True)]["right" if sign > 0 else "left"] = line[0]
+            ends[(index, False)]["left" if sign > 0 else "right"] = line[-1]
+    return paths, ends
+
+
+def near_mapped(line, mapped_index):
+    if mapped_index is None:
+        return False
+    shape = LineString(line)
+    samples = [shape.interpolate(share, normalized=True) for share in (0.25, 0.5, 0.75)]
+    return all(
+        mapped_index.query(sample, predicate="dwithin", distance=MAPPED_NEAR).size
+        for sample in samples
+    )
+
+
+def junction_links(arms, ends):
+    """Yield corner links between neighbouring arms and crossings over each arm."""
+    for node in sorted(arms):
+        if len(arms[node]) < 3:
+            continue
+        order = sorted(arms[node], key=lambda arm: (arm.angle, arm.edge, arm.at_start))
+        keys = [(arm.edge, arm.at_start) for arm in order]
+        sided = [ends[key] for key in keys if key in ends]
+        for i, own in enumerate(sided):
+            following = sided[(i + 1) % len(sided)]
+            if following is not own and "right" in own and "left" in following:
+                if math.dist(own["right"], following["left"]) <= CORNER_REACH:
+                    yield [own["right"], following["left"]], WALK
+            if "right" in own and "left" in own:
+                yield [own["left"], own["right"]], CROSSING
+
+
+def clear_parts(points, kind, blocked):
+    """Split a path where it touches a building; yield the free parts."""
+    part = [points[0]]
+    for a, b in pairwise(points):
+        if blocked is not None and blocked.query(LineString([a, b]), predicate="intersects").size:
+            if len(part) >= 2:
+                yield part, kind
+            part = [b]
+        else:
+            part.append(b)
+    if len(part) >= 2:
+        yield part, kind
+
+
+def build_walk(elements, edges, arms, trims, footprints, radius):
+    mapped = list(mapped_paths(elements, radius))
+    mapped_index = STRtree([LineString(points) for points, _ in mapped]) if mapped else None
+    generated, ends = side_paths(edges, arms, trims, mapped_index)
+    links = list(junction_links(arms, ends))
+    local = [
+        affine_transform(footprint, [1, 0, 0, -1, -E, N]).buffer(BUILDING_CLEARANCE)
+        for footprint in footprints
+    ]
+    blocked = STRtree(local) if local else None
+    lines = mapped + [(densify(points, WALK_STEP), kind) for points, kind in generated + links]
+    parts = [part for points, kind in lines for part in clear_parts(points, kind, blocked)]
+    return walk_document(parts)
+
+
+def walk_document(parts):
+    owners = defaultdict(set)
+    edges = {}
+    for line, (points, kind) in enumerate(parts):
+        keys = [(round(x * SCALE), round(z * SCALE)) for x, z in points]
+        for key in keys:
+            owners[key].add(line)
+        for a, b in pairwise(keys):
+            if a != b:
+                edges.setdefault((min(a, b), max(a, b)), kind)
+    snap(owners, edges)
+    kept = keep_large_components(edges)
+    vertices = sorted({key for edge in kept for key in edge})
+    index = {key: i for i, key in enumerate(vertices)}
+    flat = []
+    for (a, b), kind in sorted(kept.items()):
+        flat += [index[a], index[b], kind]
+    return {"xz": [value for key in vertices for value in key], "e": flat}
+
+
+def snap(owners, edges):
+    """Join each loose end to the nearest vertex of another line within SNAP."""
+    degree = Counter(key for edge in edges for key in edge)
+    grid = defaultdict(list)
+    for key in sorted(degree):
+        grid[(key[0] // SNAP, key[1] // SNAP)].append(key)
+    for end in sorted(key for key, count in degree.items() if count == 1):
+        if degree[end] != 1:
+            continue
+        cx, cz = end[0] // SNAP, end[1] // SNAP
+        candidates = [
+            (math.dist(end, key), key)
+            for gx in (cx - 1, cx, cx + 1)
+            for gz in (cz - 1, cz, cz + 1)
+            for key in grid[(gx, gz)]
+            if not owners[key] & owners[end] and math.dist(end, key) <= SNAP
+        ]
+        if candidates:
+            _, nearest = min(candidates)
+            edges.setdefault((min(end, nearest), max(end, nearest)), WALK)
+            degree[end] += 1
+            degree[nearest] += 1
+
+
+def keep_large_components(edges):
+    parent = {}
+
+    def root(key):
+        parent.setdefault(key, key)
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for a, b in edges:
+        parent[root(a)] = root(b)
+    length = Counter()
+    for a, b in edges:
+        length[root(a)] += math.dist(a, b) / SCALE
+    return {edge: kind for edge, kind in edges.items() if length[root(edge[0])] >= MIN_COMPONENT}
+
+
+def encode(document):
+    """Return the compact, deterministic UTF-8 JSON of roadgraph.json."""
+    return json.dumps(document, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Build the lane graph and walking paths.")
+    parser.add_argument("--raw", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    elements = json.loads((args.raw / "osm.json").read_text(encoding="utf-8"))["elements"]
+    lod2 = args.raw / "lod2"
+    footprints = [building.footprint for building in read_buildings(lod2)] if lod2.is_dir() else []
+    document = build_graph(elements, footprints)
+    data = encode(document)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "roadgraph.json").write_bytes(data)
+    print(
+        f"roadgraph.json: {len(data):,} bytes, {len(document['lanes']):,} lanes, "
+        f"{len(document['walk']['e']) // 3:,} walking edges"
+    )
+
+
+if __name__ == "__main__":
+    main()

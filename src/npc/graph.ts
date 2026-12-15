@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The lane graph and walking paths of roadgraph.json (pipeline/roadgraph.py), in the local
+ * frame: x east, z south, metres.
+ */
+export interface LaneRecord {
+  /** Points as x, z pairs in units of `unit` metres. */
+  p: number[];
+  /** Speed limit in km/h. */
+  v: number;
+  /** Lanes that can follow this one. */
+  next: number[];
+  /** Node at the end of an approach lane. */
+  to?: number;
+  /** Junction node of a turn link. */
+  j?: number;
+  /** Approach lanes this one gives way to at its end. */
+  y?: number[];
+}
+
+export interface RoadGraphData {
+  format: number;
+  unit: number;
+  nodes: { id: number[]; xz: number[] };
+  lanes: LaneRecord[];
+  walk: { xz: number[]; e: number[] };
+}
+
+export interface Lane {
+  readonly xs: Float64Array;
+  readonly zs: Float64Array;
+  /** Distance along the lane at each point. */
+  readonly along: Float64Array;
+  readonly length: number;
+  /** Speed limit in m/s. */
+  readonly speed: number;
+  readonly next: readonly number[];
+  /** The node at the end of an approach lane, or the junction node of a turn link. */
+  readonly node: number;
+  /** True for a turn link inside a junction. */
+  readonly junction: boolean;
+  readonly yieldTo: readonly number[];
+  /** For a turn link: the approach lane before it; otherwise -1. */
+  readonly from: number;
+}
+
+export interface WalkEdge {
+  readonly a: number;
+  readonly b: number;
+  readonly crossing: boolean;
+  readonly length: number;
+}
+
+export interface WalkGraph {
+  readonly xs: Float64Array;
+  readonly zs: Float64Array;
+  readonly edges: readonly WalkEdge[];
+  /** The edges at each vertex. */
+  readonly links: readonly (readonly number[])[];
+}
+
+export interface RoadGraph {
+  readonly lanes: readonly Lane[];
+  /** OSM node ID of each node, for the traffic light lookup. */
+  readonly nodeIds: readonly number[];
+  readonly walk: WalkGraph;
+}
+
+/** A position with a heading: 0 faces +z, positive angles turn towards +x (as the car). */
+export interface Pose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+const KMH = 1 / 3.6;
+
+function fail(part: string): never {
+  throw new Error(`Road graph: bad ${part}`);
+}
+
+function integers(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => Number.isInteger(item));
+}
+
+function indices(value: unknown, count: number): value is number[] {
+  return integers(value) && value.every((item) => item >= 0 && item < count);
+}
+
+function parseLane(
+  record: unknown,
+  index: number,
+  laneCount: number,
+  nodeCount: number,
+  unit: number,
+) {
+  const lane = record as Partial<LaneRecord> | null;
+  const part = `lane ${index}`;
+  if (typeof lane !== "object" || lane === null) fail(part);
+  const { p, v, next, to, j, y } = lane;
+  if (!integers(p) || p.length < 4 || p.length % 2 !== 0) fail(part);
+  if (typeof v !== "number" || !(v > 0)) fail(part);
+  if (!indices(next, laneCount) || !indices(y ?? [], laneCount)) fail(part);
+  const ends = [to, j].filter((value) => value !== undefined);
+  if (ends.length !== 1 || !indices(ends, nodeCount)) fail(part);
+  const xs: number[] = [];
+  const zs: number[] = [];
+  for (let k = 0; k < p.length; k += 2) {
+    const x = (p[k] ?? 0) * unit;
+    const z = (p[k + 1] ?? 0) * unit;
+    if (xs.length > 0 && xs.at(-1) === x && zs.at(-1) === z) continue;
+    xs.push(x);
+    zs.push(z);
+  }
+  if (xs.length === 1) {
+    xs.push(xs[0] ?? 0);
+    zs.push(zs[0] ?? 0);
+  }
+  const along = new Float64Array(xs.length);
+  for (let k = 1; k < xs.length; k++) {
+    along[k] =
+      (along[k - 1] ?? 0) +
+      Math.hypot((xs[k] ?? 0) - (xs[k - 1] ?? 0), (zs[k] ?? 0) - (zs[k - 1] ?? 0));
+  }
+  return {
+    xs: Float64Array.from(xs),
+    zs: Float64Array.from(zs),
+    along,
+    length: along[along.length - 1] ?? 0,
+    speed: v * KMH,
+    next,
+    node: ends[0] ?? 0,
+    junction: j !== undefined,
+    yieldTo: y ?? [],
+    from: -1,
+  };
+}
+
+function parseWalk(walk: unknown, unit: number): WalkGraph {
+  const data = walk as Partial<RoadGraphData["walk"]> | null;
+  if (typeof data !== "object" || data === null) fail("walk");
+  const { xz, e } = data;
+  if (!integers(xz) || xz.length % 2 !== 0 || !integers(e) || e.length % 3 !== 0) fail("walk");
+  const count = xz.length / 2;
+  const xs = Float64Array.from({ length: count }, (_, i) => (xz[2 * i] ?? 0) * unit);
+  const zs = Float64Array.from({ length: count }, (_, i) => (xz[2 * i + 1] ?? 0) * unit);
+  const edges: WalkEdge[] = [];
+  const links: number[][] = Array.from({ length: count }, () => []);
+  for (let k = 0; k < e.length; k += 3) {
+    const a = e[k] ?? -1;
+    const b = e[k + 1] ?? -1;
+    const kind = e[k + 2];
+    if (!indices([a, b], count) || (kind !== 0 && kind !== 1)) fail("walk");
+    const length = Math.hypot((xs[b] ?? 0) - (xs[a] ?? 0), (zs[b] ?? 0) - (zs[a] ?? 0));
+    links[a]?.push(edges.length);
+    links[b]?.push(edges.length);
+    edges.push({ a, b, crossing: kind === 1, length });
+  }
+  return { xs, zs, edges, links };
+}
+
+/** Checks and converts roadgraph.json. Throws "Road graph: bad <part>" on bad data. */
+export function parseRoadGraph(data: unknown): RoadGraph {
+  const document = (
+    typeof data === "object" && data !== null ? data : {}
+  ) as Partial<RoadGraphData>;
+  if (document.format !== 1) fail("format");
+  const { unit, nodes, lanes: records } = document;
+  if (typeof unit !== "number" || !(unit > 0)) fail("unit");
+  if (
+    !nodes ||
+    !integers(nodes.id) ||
+    !integers(nodes.xz) ||
+    nodes.xz.length !== 2 * nodes.id.length
+  ) {
+    fail("nodes");
+  }
+  if (!Array.isArray(records)) fail("lanes");
+  const lanes = records.map((record, index) =>
+    parseLane(record, index, records.length, nodes.id.length, unit),
+  );
+  lanes.forEach((lane, index) => {
+    for (const next of lane.next) {
+      const target = lanes[next];
+      if (target?.junction) target.from = index;
+    }
+  });
+  return { lanes, nodeIds: nodes.id, walk: parseWalk(document.walk, unit) };
+}
+
+/** The point at distance s along a lane (clamped to its ends) with the lane's heading there. */
+export function lanePose(lane: Lane, s: number): Pose {
+  const { xs, zs, along } = lane;
+  let k = 0;
+  while (k < xs.length - 2 && (along[k + 1] ?? 0) < s) k++;
+  const ax = xs[k] ?? 0;
+  const az = zs[k] ?? 0;
+  const dx = (xs[k + 1] ?? 0) - ax;
+  const dz = (zs[k + 1] ?? 0) - az;
+  const span = (along[k + 1] ?? 0) - (along[k] ?? 0);
+  const t = span > 0 ? Math.min(Math.max((s - (along[k] ?? 0)) / span, 0), 1) : 0;
+  return { x: ax + dx * t, z: az + dz * t, heading: Math.atan2(dx, dz) };
+}
+
+/** The distance along a lane of the nearest lane point, and the side offset (+ is right). */
+export function nearestOnLane(lane: Lane, x: number, z: number): { s: number; offset: number } {
+  const { xs, zs, along } = lane;
+  let best = { s: 0, offset: 0 };
+  let bestDistance = Infinity;
+  for (let k = 0; k < xs.length - 1; k++) {
+    const ax = xs[k] ?? 0;
+    const az = zs[k] ?? 0;
+    const dx = (xs[k + 1] ?? 0) - ax;
+    const dz = (zs[k + 1] ?? 0) - az;
+    const span = Math.hypot(dx, dz);
+    if (span === 0) continue;
+    const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (span * span), 0), 1);
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      // The right-hand normal of (dx, dz) is (-dz, dx).
+      best = { s: (along[k] ?? 0) + t * span, offset: ((x - px) * -dz + (z - pz) * dx) / span };
+    }
+  }
+  return best;
+}
