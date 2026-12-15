@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.8.0 – 2026-12-15 23:06 UTC
+
+Traffic and crashes: procedural traffic cars and pedestrians fill the streets around the player, take turns at junctions and never appear in front of the camera. The red car reaches 200 km/h with six gears; crashes cost health, dent the car, and at 0 % it explodes and respawns. v0.6.0 and v0.7.0 were tagged but not published, because two browser tests failed only on the hosted CI runner. Next: performance work, then the textured look, roads and street life.
+
+![v0.8.0: the walker next to the red car on Turnerstraße, with the street-name post](img/timeline/v0.8.0.png)
+
 ## v0.4.0 – 2026-12-15 10:14 UTC
 
 MVP gameplay: press F near the red car to get in, drive with W/S and A/D, and leave with F. Walls and tree trunks stop the car. The trees are new, with three detail levels, and a Sources button lists all data credits. Next: real streets and street-name signs.
