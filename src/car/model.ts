@@ -1,26 +1,63 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
   CylinderGeometry,
+  DoubleSide,
   ExtrudeGeometry,
   Group,
+  LatheGeometry,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Shape,
+  TorusGeometry,
+  Vector2,
+  Vector3,
 } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { BufferGeometry } from "three";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Material } from "three";
+import { restingBody, stepBodyMotion, type BodyMotion } from "./bodyMotion";
+import type { PointXZ } from "./collision";
+import { DENT_DEPTH, dentPositions } from "./dents";
 import type { CarState } from "./physics";
+import { createReflectionMap } from "./reflections";
+import { CAR_LENGTH, CAR_WIDTH } from "./spec";
 
 const TIRE_RADIUS = 0.32;
 const HALF_TRACK = 0.78;
 const HALF_WHEELBASE = 1.3;
+/** Height of the point about which the body pitches and rolls. */
+const PIVOT_HEIGHT = 0.45;
+/** The painted body is a little narrower than the collision box; mirrors and lips fill the rest. */
+const BODY_WIDTH = CAR_WIDTH - 0.04;
+/** Wheel arch: radius about the axle, the sill height there and the matching angle and reach. */
+const ARCH_RADIUS = 0.42;
+const SILL_HEIGHT = 0.27;
+const ARCH_ANGLE = Math.asin((SILL_HEIGHT - TIRE_RADIUS) / ARCH_RADIUS);
+const ARCH_REACH = ARCH_RADIUS * Math.cos(ARCH_ANGLE);
+const TAIL_GLOW = 0.3;
+/**
+ * Longest inner edge (m) of the flat painted flanks, and of the straight runs of their outline.
+ * A dent (radius 0.45 m, see dents.ts) anywhere on a door or wing moves the paint around it.
+ */
+const PANEL_EDGE = 0.2;
+const BRAKE_GLOW = 4;
 
 /** Parts that cast a shadow: the mover shadow map is redrawn every frame, one call each. */
 const SHADOW_CASTERS = new Set(["paint", "glass", "tire"]);
 
-/** A part of a merged mesh: geometry, then x, y, z and a turn about x in radians. */
-type Part = [geometry: BufferGeometry, x?: number, y?: number, z?: number, turn?: number];
+/** A part of a merged mesh: geometry, x, y, z, a turn about x and a lean about z in radians. */
+type Part = [
+  geometry: BufferGeometry,
+  x?: number,
+  y?: number,
+  z?: number,
+  turn?: number,
+  lean?: number,
+];
 
 export interface CarWheel {
   readonly steering: Group;
@@ -28,97 +65,408 @@ export interface CarWheel {
   readonly front: boolean;
 }
 
-export interface CarModel {
-  readonly root: Group;
-  readonly wheels: readonly CarWheel[];
+/** What updateCarModel remembers between frames to derive accelerations from the car state. */
+interface Motion {
+  body: BodyMotion;
+  speed: number;
+  heading: number;
+  ready: boolean;
 }
 
-function extrudeProfile(profile: Shape, width: number, bevel: number): ExtrudeGeometry {
+/** Crash wear: the dentable body meshes with their first shape, and every material's look. */
+interface Wear {
+  readonly shell: readonly Mesh[];
+  readonly originals: Map<Mesh, { position: Float32Array; normal: Float32Array }>;
+  readonly looks: readonly {
+    material: MeshStandardMaterial;
+    color: Color;
+    emissive: Color;
+    roughness: number;
+    metalness: number;
+    clearcoat: number;
+  }[];
+}
+
+export interface CarModel {
+  readonly root: Group;
+  /** Pitches and rolls on its springs. The four wheels are not part of it. */
+  readonly body: Group;
+  readonly wheels: readonly CarWheel[];
+  /** Glows brighter while the brake pedal is pressed. */
+  readonly taillight: MeshStandardMaterial;
+  readonly motion: Motion;
+  readonly wear: Wear;
+}
+
+/** Fraction of the widest body width at a height and a distance along the car. */
+function bodyFit(y: number, z: number): number {
+  const shoulder = Math.max(0, (y - 0.55) / 0.45);
+  const end = Math.max(0, (Math.abs(z) - 1.15) / 0.9);
+  return 1 - 0.085 * shoulder ** 2 - 0.1 * end ** 2;
+}
+
+/** Fraction of the glasshouse width at a height: the sides lean in towards the roof. */
+function cabinFit(y: number): number {
+  return 1 - 0.28 * (Math.max(0, y - 0.9) / 0.55) ** 1.3;
+}
+
+/** Move every vertex, then shade smooth curves and keep creases sharp. */
+function shape(
+  geometry: BufferGeometry,
+  move: (point: Vector3) => void,
+  size?: { length: number; width: number },
+): BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const position = flat.getAttribute("position");
+  const point = new Vector3();
+  for (let index = 0; index < position.count; index++) {
+    point.fromBufferAttribute(position, index);
+    move(point);
+    position.setXYZ(index, point.x, point.y, point.z);
+  }
+  if (size) {
+    flat.computeBoundingBox();
+    const box = flat.boundingBox;
+    if (box)
+      flat.scale(size.width / (box.max.x - box.min.x), 1, size.length / (box.max.z - box.min.z));
+  }
+  return toCreasedNormals(flat, 0.6);
+}
+
+function extrudeProfile(
+  profile: Shape,
+  width: number,
+  bevel: number,
+  steps = 4,
+  slices = 1,
+): ExtrudeGeometry {
   const geometry = new ExtrudeGeometry(profile, {
     depth: width,
+    // Slices across the width give the panels vertices to dent (see dents.ts).
+    steps: slices,
     bevelSize: bevel,
     bevelThickness: bevel,
-    bevelSegments: 2,
-    curveSegments: 4,
+    bevelSegments: steps,
+    curveSegments: 8,
   });
   return geometry.translate(0, 0, -width / 2).rotateY(-Math.PI / 2);
 }
 
-function bodyGeometry(): ExtrudeGeometry {
+/** Straight outline from the current point, in pieces of at most PANEL_EDGE. */
+function lineInPieces(outline: Shape, x: number, y: number): void {
+  const { x: fromX, y: fromY } = outline.currentPoint;
+  const pieces = Math.ceil(Math.hypot(x - fromX, y - fromY) / PANEL_EDGE);
+  for (let piece = 1; piece <= pieces; piece++) {
+    outline.lineTo(fromX + ((x - fromX) * piece) / pieces, fromY + ((y - fromY) * piece) / pieces);
+  }
+}
+
+/** Vertices with all their attribute values in a row (position first) and index triangles. */
+interface IndexedPart {
+  readonly vertices: number[][];
+  readonly triangles: number[][];
+}
+
+/** One group of a non-indexed geometry, with vertices at the same position shared. */
+function indexGroup(geometry: BufferGeometry, start: number, count: number): IndexedPart {
+  const attributes = Object.values(geometry.attributes);
+  const vertices: number[][] = [];
+  const indexOf = new Map<string, number>();
+  const triangles: number[][] = [];
+  for (let vertex = start; vertex < start + count; vertex++) {
+    const values = attributes.flatMap((attribute) =>
+      Array.from({ length: attribute.itemSize }, (_, axis) => attribute.getComponent(vertex, axis)),
+    );
+    const key = values.slice(0, 3).join();
+    if (!indexOf.has(key)) indexOf.set(key, vertices.push(values) - 1);
+    if ((vertex - start) % 3 === 0) triangles.push([]);
+    triangles.at(-1)?.push(indexOf.get(key) ?? 0);
+  }
+  return { vertices, triangles };
+}
+
+/**
+ * Cuts every inner edge longer than PANEL_EDGE in its middle, in both triangles that share it,
+ * longest first. Outline edges (one triangle) stay whole, so the part stays joined to its
+ * neighbours. Each pass cuts a triangle at most once, then counts the edges again.
+ */
+function splitInnerEdges({ vertices, triangles }: IndexedPart): void {
+  const size = (a: number, b: number) =>
+    Math.hypot(...[0, 1, 2].map((axis) => (vertices[a]?.[axis] ?? 0) - (vertices[b]?.[axis] ?? 0)));
+  for (;;) {
+    const users = new Map<string, number[]>();
+    triangles.forEach((triangle, index) => {
+      triangle.forEach((a, corner) => {
+        const b = triangle[(corner + 1) % 3] ?? 0;
+        const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+        users.set(key, [...(users.get(key) ?? []), index]);
+      });
+    });
+    const long = [...users]
+      .map(([key, sharing]) => {
+        const [a = 0, b = 0] = key.split(",").map(Number);
+        return { a, b, sharing, length: size(a, b) };
+      })
+      .filter(({ sharing, length }) => sharing.length === 2 && length > PANEL_EDGE)
+      .sort((first, second) => second.length - first.length);
+    if (long.length === 0) return;
+    const cut = new Set<number>();
+    for (const { a, b, sharing } of long) {
+      if (sharing.some((index) => cut.has(index))) continue;
+      const ends = [vertices[a] ?? [], vertices[b] ?? []] as const;
+      const middle =
+        vertices.push(ends[0].map((value, at) => (value + (ends[1][at] ?? 0)) / 2)) - 1;
+      for (const index of sharing) {
+        const triangle = triangles[index] ?? [];
+        // Turn the triangle so the cut edge comes first; that keeps its winding.
+        const first = triangle.findIndex((vertex) => vertex !== a && vertex !== b) + 1;
+        const [p = 0, q = 0, r = 0] = [0, 1, 2].map((step) => triangle[(first + step) % 3] ?? 0);
+        triangles[index] = [p, middle, r];
+        cut.add(index).add(triangles.push([middle, q, r]) - 1);
+      }
+    }
+  }
+}
+
+/** Builds a non-indexed geometry with the given attributes from an indexed part. */
+function partGeometry(like: BufferGeometry, { vertices, triangles }: IndexedPart): BufferGeometry {
+  const geometry = new BufferGeometry();
+  let offset = 0;
+  for (const [name, { itemSize }] of Object.entries(like.attributes)) {
+    const values = triangles.flat().flatMap((vertex) => {
+      return (vertices[vertex] ?? []).slice(offset, offset + itemSize);
+    });
+    geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), itemSize));
+    offset += itemSize;
+  }
+  return geometry;
+}
+
+/**
+ * Gives the two flat side faces of an extrusion (its first group) inner vertices at most
+ * PANEL_EDGE apart; its rounded edges (second group) stay as they are.
+ */
+function subdivideFlanks(geometry: ExtrudeGeometry): BufferGeometry {
+  const [flanks, edges] = geometry.groups;
+  const part = indexGroup(geometry, flanks?.start ?? 0, flanks?.count ?? 0);
+  splitInnerEdges(part);
+  const rounded = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    const start = (edges?.start ?? 0) * attribute.itemSize;
+    const values = attribute.array.slice(start, start + (edges?.count ?? 0) * attribute.itemSize);
+    rounded.setAttribute(name, new BufferAttribute(values, attribute.itemSize));
+  }
+  return mergeGeometries([partGeometry(geometry, part), rounded]);
+}
+
+function bodyGeometry(): BufferGeometry {
   // Profile coordinates are forward distance and height above the road.
   const profile = new Shape();
-  profile.moveTo(-2, 0.35);
-  profile.lineTo(-1.66, 0.25);
-  profile.quadraticCurveTo(-1.7, 0.71, -1.3, 0.71);
-  profile.quadraticCurveTo(-0.9, 0.71, -0.94, 0.25);
-  profile.lineTo(0.94, 0.25);
-  profile.quadraticCurveTo(0.9, 0.71, 1.3, 0.71);
-  profile.quadraticCurveTo(1.7, 0.71, 1.66, 0.25);
-  profile.lineTo(1.96, 0.31);
-  profile.lineTo(2, 0.4);
-  profile.lineTo(2, 0.65);
-  profile.lineTo(1.86, 0.79);
-  profile.lineTo(0.8, 0.92);
-  profile.lineTo(-1.84, 0.92);
-  profile.lineTo(-2, 0.79);
-  profile.closePath();
-  return extrudeProfile(profile, 1.62, 0.04);
+  profile.moveTo(-1.95, 0.36);
+  for (const axle of [-1, 1]) {
+    // A round wheel arch, wide enough for the tyre inside the bevel that rounds its edge.
+    lineInPieces(profile, axle * HALF_WHEELBASE - ARCH_REACH, 0.27);
+    profile.absarc(
+      axle * HALF_WHEELBASE,
+      TIRE_RADIUS,
+      ARCH_RADIUS,
+      Math.PI - ARCH_ANGLE,
+      ARCH_ANGLE,
+      true,
+    );
+  }
+  lineInPieces(profile, 1.92, 0.33);
+  profile.lineTo(1.96, 0.42);
+  profile.lineTo(1.96, 0.56);
+  profile.quadraticCurveTo(1.94, 0.74, 1.6, 0.8);
+  lineInPieces(profile, 0.8, 0.88);
+  lineInPieces(profile, -1.8, 0.88);
+  profile.quadraticCurveTo(-1.95, 0.8, -1.96, 0.66);
+  lineInPieces(profile, -1.95, 0.36);
+  return shape(
+    subdivideFlanks(extrudeProfile(profile, 1.62, 0.09, 5, 8)),
+    (point) => {
+      point.x *= bodyFit(point.y, point.z);
+    },
+    { length: CAR_LENGTH - 0.02, width: BODY_WIDTH },
+  );
 }
 
-function cabinGeometry(): ExtrudeGeometry {
+function cabinGeometry(): BufferGeometry {
   const profile = new Shape();
-  profile.moveTo(-1.83, 0.91);
-  profile.lineTo(0.86, 0.91);
-  profile.lineTo(0.22, 1.41);
-  profile.lineTo(-1.35, 1.44);
-  profile.lineTo(-1.71, 1.33);
+  profile.moveTo(-1.84, 0.9);
+  profile.lineTo(0.86, 0.9);
+  profile.lineTo(0.22, 1.4);
+  profile.lineTo(-1.15, 1.43);
+  profile.quadraticCurveTo(-1.5, 1.4, -1.84, 0.9);
   profile.closePath();
-  return extrudeProfile(profile, 1.35, 0.04);
+  return shape(extrudeProfile(profile, 1.3, 0.04), (point) => {
+    point.x *= cabinFit(point.y);
+  });
 }
 
-function roofGeometry(): ExtrudeGeometry {
+function roofGeometry(): BufferGeometry {
   const profile = new Shape();
-  profile.moveTo(-1.71, 1.33);
-  profile.lineTo(-1.35, 1.44);
-  profile.lineTo(0.22, 1.41);
-  profile.lineTo(0.3, 1.36);
-  profile.lineTo(-1.4, 1.39);
+  profile.moveTo(-1.24, 1.4);
+  profile.lineTo(-1.12, 1.45);
+  profile.lineTo(0.14, 1.45);
+  profile.lineTo(0.2, 1.4);
   profile.closePath();
-  return extrudeProfile(profile, 1.45, 0.025);
+  return shape(extrudeProfile(profile, 1.3, 0.03), (point) => {
+    point.x *= cabinFit(point.y);
+  });
+}
+
+/** A rounded rectangle in the x-y plane, extruded along z. */
+function lampGeometry(width: number, height: number, depth: number): BufferGeometry {
+  const [w, h, r] = [width / 2, height / 2, Math.min(width, height) * 0.3];
+  const outline = new Shape();
+  outline.moveTo(-w + r, -h);
+  outline.lineTo(w - r, -h);
+  outline.quadraticCurveTo(w, -h, w, -h + r);
+  outline.lineTo(w, h - r);
+  outline.quadraticCurveTo(w, h, w - r, h);
+  outline.lineTo(-w + r, h);
+  outline.quadraticCurveTo(-w, h, -w, h - r);
+  outline.lineTo(-w, -h + r);
+  outline.quadraticCurveTo(-w, -h, -w + r, -h);
+  const geometry = new ExtrudeGeometry(outline, {
+    depth,
+    bevelSize: 0.012,
+    bevelThickness: 0.012,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  return toCreasedNormals(geometry.translate(0, 0, -depth / 2), 0.6);
+}
+
+/** A tyre with round shoulders, built as a surface of revolution about the x axis. */
+function tireGeometry(): BufferGeometry {
+  const profile: [number, number][] = [
+    [0.2, -0.085],
+    [0.238, -0.092],
+    [0.292, -0.09],
+    [0.315, -0.07],
+    [0.32, -0.045],
+    [0.32, 0.045],
+    [0.315, 0.07],
+    [0.292, 0.09],
+    [0.238, 0.092],
+    [0.2, 0.085],
+    [0.2, -0.085],
+  ];
+  return new LatheGeometry(
+    profile.map(([radius, along]) => new Vector2(radius, along)),
+    32,
+  ).rotateZ(-Math.PI / 2);
+}
+
+/** The outer face of a rim, facing +x: a dished disc with five spokes and a centre cap. */
+function rimParts(): Part[] {
+  const dish: [number, number][] = [
+    [0, 0.093],
+    [0.05, 0.097],
+    [0.062, 0.09],
+    [0.07, 0.062],
+    [0.17, 0.062],
+    [0.2, 0.075],
+    [0.2, 0.0],
+  ];
+  const face = new LatheGeometry(
+    dish.map(([radius, along]) => new Vector2(radius, along)),
+    24,
+  ).rotateZ(-Math.PI / 2);
+  const spoke = new BoxGeometry(0.03, 0.15, 0.045);
+  const spokes = [0, 1, 2, 3, 4].map((index): Part => {
+    const angle = (index * Math.PI * 2) / 5;
+    return [spoke, 0.075, Math.cos(angle) * 0.12, Math.sin(angle) * 0.12, angle];
+  });
+  const lip: Part = [new TorusGeometry(0.2, 0.012, 6, 28).rotateY(Math.PI / 2), 0.083];
+  return [[face], lip, ...spokes];
+}
+
+/** The dark brake disc behind the spokes, facing +x. */
+function brakeDisc(): BufferGeometry {
+  return new CylinderGeometry(0.17, 0.17, 0.02, 24).rotateZ(-Math.PI / 2).translate(0.045, 0, 0);
 }
 
 /** Builds the hatchback facing local +Z, with the origin at ground level. */
 export function createCarModel(): CarModel {
   const root = new Group();
   root.name = "red-hatchback";
+  const body = new Group();
+  body.name = "body";
+  body.position.y = PIVOT_HEIGHT;
+  const shell = new Group();
+  shell.position.y = -PIVOT_HEIGHT;
+  body.add(shell);
+  root.add(body);
 
-  const paint = new MeshStandardMaterial({ color: 0xc71930, roughness: 0.36, metalness: 0.16 });
-  const glass = new MeshStandardMaterial({ color: 0x202c38, roughness: 0.22, metalness: 0.23 });
-  const trim = new MeshStandardMaterial({ color: 0x252731, roughness: 0.68 });
-  const rubber = new MeshStandardMaterial({ color: 0x181a21, roughness: 0.88 });
-  const alloy = new MeshStandardMaterial({ color: 0xadb7c1, roughness: 0.4, metalness: 0.36 });
+  // The scene has no environment map: give the shiny parts a small sky to reflect.
+  const envMap = createReflectionMap();
+  const paint = new MeshPhysicalMaterial({
+    color: 0xb8142c,
+    roughness: 0.4,
+    metalness: 0.45,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.08,
+    envMap,
+    envMapIntensity: 0.6,
+  });
+  const glass = new MeshPhysicalMaterial({
+    color: 0x1a242e,
+    roughness: 0.05,
+    metalness: 0.5,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    envMap,
+    envMapIntensity: 1.4,
+  });
+  const chrome = new MeshStandardMaterial({
+    color: 0xf3f5f8,
+    roughness: 0.12,
+    metalness: 1,
+    envMap,
+    envMapIntensity: 1.1,
+  });
+  // Double-sided: the wheel-arch liners are seen from inside.
+  const trim = new MeshStandardMaterial({ color: 0x1c1e25, roughness: 0.7, side: DoubleSide });
+  const rubber = new MeshStandardMaterial({ color: 0x15171c, roughness: 0.9 });
+  const alloy = new MeshStandardMaterial({
+    side: DoubleSide,
+    color: 0xa9b1bb,
+    roughness: 0.3,
+    metalness: 0.9,
+    envMap,
+    envMapIntensity: 1,
+  });
   const headlight = new MeshStandardMaterial({
-    color: 0xfff0cf,
-    emissive: 0xffd69a,
-    emissiveIntensity: 0.32,
+    color: 0xdfe6ee,
+    emissive: 0xffe2a8,
+    emissiveIntensity: 0.3,
+    roughness: 0.15,
   });
   const taillight = new MeshStandardMaterial({
-    color: 0xff2342,
-    emissive: 0xff082d,
-    emissiveIntensity: 0.35,
+    color: 0xa5101f,
+    emissive: 0xff1030,
+    emissiveIntensity: TAIL_GLOW,
+    roughness: 0.25,
   });
 
-  /** One mesh per material: each part is rotated about x, then moved to (x, y, z). */
+  /** One mesh per material: each part is leaned, turned about x, then moved to (x, y, z). */
   function addMerged(
     parent: Group,
     name: string,
-    material: MeshStandardMaterial,
+    material: Material,
     parts: readonly Part[],
     x = 0,
   ): void {
     const geometry = mergeGeometries(
-      parts.map(([part, px = 0, py = 0, pz = 0, turn = 0]) =>
-        (part.index ? part.toNonIndexed() : part.clone()).rotateX(turn).translate(px, py, pz),
+      parts.map(([part, px = 0, py = 0, pz = 0, turn = 0, lean = 0]) =>
+        (part.index ? part.toNonIndexed() : part.clone())
+          .rotateZ(lean)
+          .rotateX(turn)
+          .translate(px, py, pz),
       ),
     );
     const mesh = new Mesh(geometry, material);
@@ -129,49 +477,68 @@ export function createCarModel(): CarModel {
     parent.add(mesh);
   }
 
-  const lamp = new BoxGeometry(0.31, 0.12, 0.04);
-  const marker = new BoxGeometry(0.12, 0.08, 0.16);
-  const mirrorMount = new BoxGeometry(0.14, 0.036, 0.055);
-  const pillar = new BoxGeometry(0.036, 0.47, 0.075);
-  const sill = new BoxGeometry(0.042, 0.06, 1.65);
   const sides = [-1, 1];
-  addMerged(root, "paint", paint, [
+  /** The x of the body surface on the given side, at a height and distance along the car. */
+  const flank = (side: number, y: number, z = 0) => (side * BODY_WIDTH * bodyFit(y, z)) / 2;
+  const mirrorCap = lampGeometry(0.1, 0.1, 0.18);
+  const handle = new BoxGeometry(0.02, 0.022, 0.16);
+  const archLip = new TorusGeometry(ARCH_RADIUS + 0.004, 0.016, 8, 28, Math.PI).rotateY(
+    Math.PI / 2,
+  );
+  const archLiner = new CylinderGeometry(
+    ARCH_RADIUS - 0.01,
+    ARCH_RADIUS - 0.01,
+    0.46,
+    28,
+    1,
+    true,
+    0,
+    Math.PI,
+  ).rotateZ(Math.PI / 2);
+
+  addMerged(shell, "paint", paint, [
     [bodyGeometry()],
     [roofGeometry(), 0, 0.03],
-    ...sides.map((side): Part => [pillar, side * 0.715, 1.17, -0.53]),
+    ...sides.map((side): Part => [mirrorCap, side * 0.83, 1.0, 0.62]),
   ]);
-  addMerged(root, "glass", glass, [[cabinGeometry()]]);
-  addMerged(root, "trim", trim, [
-    [new BoxGeometry(0.73, 0.12, 0.03), 0, 0.56, 2.035],
-    [new BoxGeometry(1.43, 0.12, 0.03), 0, 0.42, -2.035],
+  addMerged(shell, "glass", glass, [[cabinGeometry()]]);
+  addMerged(shell, "trim", trim, [
+    [lampGeometry(1.0, 0.11, 0.05), 0, 0.57, 2.005],
+    [lampGeometry(1.5, 0.1, 0.05), 0, 0.4, -2.005],
+    [lampGeometry(1.3, 0.1, 0.06), 0, 0.34, 2.0],
     ...sides.flatMap((side): Part[] => [
-      [marker, side * 0.84, 1.04, 0.46],
-      [mirrorMount, side * 0.75, 1.021, 0.46],
-      [sill, side * 0.843, 0.3, 0],
+      [new BoxGeometry(0.1, 0.03, 0.03), side * 0.78, 0.96, 0.62],
+      ...[1, -1].flatMap((end): Part[] => [
+        [archLip, flank(side, 0.45, end * 1.3) - side * 0.012, 0.32, end * HALF_WHEELBASE],
+        [archLiner, side * 0.65, 0.32, end * HALF_WHEELBASE],
+      ]),
+    ]),
+  ]);
+  addMerged(shell, "chrome", chrome, [
+    ...[0.525, 0.57, 0.615].map((y): Part => [new BoxGeometry(0.9, 0.012, 0.012), 0, y, 2.04]),
+    [new CylinderGeometry(0.03, 0.03, 0.09, 12).rotateX(Math.PI / 2), -0.52, 0.27, -2.0],
+    ...sides.flatMap((side): Part[] => [
+      [new BoxGeometry(0.012, 0.016, 2.6), flank(side, 0.86) + side * 0.004, 0.86, 0],
+      [handle, flank(side, 0.76) + side * 0.008, 0.76, -0.1],
+      [handle, flank(side, 0.76) + side * 0.008, 0.76, -1.0],
     ]),
   ]);
   addMerged(
-    root,
+    shell,
     "headlight",
     headlight,
-    sides.map((side): Part => [lamp, side * 0.57, 0.662, 2.03]),
+    sides.map((side): Part => [lampGeometry(0.36, 0.08, 0.06), side * 0.6, 0.66, 2.0]),
   );
   addMerged(
-    root,
+    shell,
     "taillight",
     taillight,
-    sides.map((side): Part => [lamp, side * 0.57, 0.71, -2.03]),
+    sides.map((side): Part => [lampGeometry(0.34, 0.13, 0.06), side * 0.6, 0.7, -2.0]),
   );
 
-  const tire = new CylinderGeometry(TIRE_RADIUS, TIRE_RADIUS, 0.19, 24).rotateZ(Math.PI / 2);
-  const rim = new CylinderGeometry(0.194, 0.194, 0.022, 20).rotateZ(Math.PI / 2);
-  const center = new CylinderGeometry(0.066, 0.066, 0.032, 14).rotateZ(Math.PI / 2);
-  const slot = new BoxGeometry(0.015, 0.079, 0.031);
-  const slots = [0, 1, 2, 3, 4].map((index): Part => {
-    const angle = (index * Math.PI * 2) / 5;
-    return [slot, 0, Math.cos(angle) * 0.125, Math.sin(angle) * 0.125, angle];
-  });
-
+  const tire = tireGeometry();
+  const disc = brakeDisc();
+  const rim = rimParts();
   const wheels: CarWheel[] = [];
   for (const axle of [-1, 1]) {
     for (const side of sides) {
@@ -183,21 +550,129 @@ export function createCarModel(): CarModel {
       const rolling = new Group();
       steering.add(rolling);
       root.add(steering);
-      addMerged(rolling, "tire", rubber, [[tire]]);
-      addMerged(rolling, "rim", alloy, [
-        [rim, side * 0.095],
-        [center, side * 0.104],
-      ]);
-      addMerged(rolling, "hub-slots", trim, slots, side * 0.107);
+      const outward = side > 0 ? 0 : Math.PI;
+      addMerged(rolling, "tire", rubber, [[tire], [disc, 0, 0, 0, 0, outward]]);
+      addMerged(
+        rolling,
+        "rim",
+        alloy,
+        rim.map(([part, px = 0, py = 0, pz = 0, turn = 0]): Part =>
+          side > 0 ? [part, px, py, pz, turn] : [part.clone().rotateY(Math.PI), -px, py, -pz, turn],
+        ),
+      );
 
       wheels.push({ steering, rolling, front });
     }
   }
 
-  return { root, wheels };
+  const looks = [paint, glass, chrome, trim, rubber, alloy, headlight, taillight].map(
+    (material) => ({
+      material,
+      color: material.color.clone(),
+      emissive: material.emissive.clone(),
+      roughness: material.roughness,
+      metalness: material.metalness,
+      clearcoat: material instanceof MeshPhysicalMaterial ? material.clearcoat : 0,
+    }),
+  );
+  return {
+    root,
+    body,
+    wheels,
+    taillight,
+    motion: { body: restingBody, speed: 0, heading: 0, ready: false },
+    wear: { shell: shell.children as Mesh[], originals: new Map(), looks },
+  };
 }
 
-/** Applies planar motion. Set root.position.y to the road height separately. */
+/** Height (m) of the dent centre above the road: about bumper and wing height. */
+const DENT_HEIGHT = 0.6;
+/** The colour of burnt paint and trim. */
+const CHAR = new Color(0x0d0b0a);
+const BLACK = new Color(0);
+
+/**
+ * Dents the body panels at a crash. The point and normal are world [x, z] (the normal points
+ * from the obstacle to the car); the car is the pose at the crash. Returns the moved vertices.
+ */
+export function dentCarModel(
+  model: CarModel,
+  car: Pick<CarState, "x" | "z" | "heading">,
+  crash: { point: PointXZ; normal: PointXZ },
+): number {
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
+  const dx = crash.point[0] - car.x;
+  const dz = crash.point[1] - car.z;
+  const [nx, nz] = crash.normal;
+  const centre = [dx * cos - dz * sin, DENT_HEIGHT, dx * sin + dz * cos] as const;
+  const direction = [nx * cos - nz * sin, 0, nx * sin + nz * cos] as const;
+  let moved = 0;
+  for (const mesh of model.wear.shell) {
+    const position = mesh.geometry.getAttribute("position");
+    const normal = mesh.geometry.getAttribute("normal");
+    let original = model.wear.originals.get(mesh);
+    if (!original) {
+      original = {
+        position: (position.array as Float32Array).slice(),
+        normal: (normal.array as Float32Array).slice(),
+      };
+      model.wear.originals.set(mesh, original);
+    }
+    const count = dentPositions(
+      position.array as Float32Array,
+      normal.array as Float32Array,
+      original.position,
+      centre,
+      direction,
+      DENT_DEPTH,
+    );
+    if (count === 0) continue;
+    moved += count;
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    mesh.geometry.computeBoundingSphere();
+  }
+  return moved;
+}
+
+/** Darkens every material towards burnt black: 0 is new, 1 is a burnt-out wreck. */
+export function setCarBurn(model: CarModel, amount: number): void {
+  for (const look of model.wear.looks) {
+    const { material } = look;
+    material.color.lerpColors(look.color, CHAR, amount);
+    material.emissive.lerpColors(look.emissive, BLACK, amount);
+    material.roughness = look.roughness + (1 - look.roughness) * amount;
+    material.metalness = look.metalness * (1 - amount);
+    if (material instanceof MeshPhysicalMaterial)
+      material.clearcoat = look.clearcoat * (1 - amount);
+  }
+}
+
+/** Undoes every dent and the burn: the respawned car is new. */
+export function repairCarModel(model: CarModel): void {
+  for (const [mesh, original] of model.wear.originals) {
+    const position = mesh.geometry.getAttribute("position");
+    const normal = mesh.geometry.getAttribute("normal");
+    (position.array as Float32Array).set(original.position);
+    (normal.array as Float32Array).set(original.normal);
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    mesh.geometry.computeBoundingSphere();
+  }
+  model.wear.originals.clear();
+  setCarBurn(model, 0);
+}
+
+/** The shortest signed angle from one heading to another. */
+function turnBetween(from: number, to: number): number {
+  return ((((to - from + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+}
+
+/**
+ * Applies planar motion and the body motion of the last dt seconds. Set root.position.y to
+ * the road height separately.
+ */
 export function updateCarModel(model: CarModel, state: CarState, dt: number): void {
   model.root.position.x = state.x;
   model.root.position.z = state.z;
@@ -207,4 +682,18 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
     steering.rotation.y = front ? state.steerAngle : 0;
     rolling.rotation.x = (rolling.rotation.x + (state.speed * dt) / TIRE_RADIUS) % (2 * Math.PI);
   }
+
+  const { motion } = model;
+  if (motion.ready && dt > 0) {
+    const longAccel = (state.speed - motion.speed) / dt;
+    const yawRate = turnBetween(motion.heading, state.heading) / dt;
+    motion.body = stepBodyMotion(motion.body, longAccel, state.speed * yawRate, dt);
+  }
+  motion.speed = state.speed;
+  motion.heading = state.heading;
+  motion.ready = true;
+  // Nose up is a negative turn about x (the car faces +z). 0 - n avoids a negative zero.
+  model.body.rotation.x = 0 - motion.body.pitch;
+  model.body.rotation.z = motion.body.roll;
+  model.taillight.emissiveIntensity = state.drive?.braking ? BRAKE_GLOW : TAIL_GLOW;
 }

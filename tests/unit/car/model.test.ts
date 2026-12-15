@@ -1,15 +1,70 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Box3, Mesh, Raycaster, Vector3 } from "three";
+import {
+  Box3,
+  BufferAttribute,
+  Color,
+  EquirectangularReflectionMapping,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  Raycaster,
+  Vector3,
+} from "three";
 import { describe, expect, it } from "vitest";
-import { createCarModel, updateCarModel } from "../../../src/car/model";
+import { DENT_CAP, DENT_DEPTH } from "../../../src/car/dents";
+import {
+  createCarModel,
+  dentCarModel,
+  repairCarModel,
+  setCarBurn,
+  updateCarModel,
+} from "../../../src/car/model";
+import type { CarState } from "../../../src/car/physics";
+
+const parked: CarState = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+
+function meshesOf(model: ReturnType<typeof createCarModel>): Mesh[] {
+  const meshes: Mesh[] = [];
+  model.root.traverse((object) => {
+    if (object instanceof Mesh) meshes.push(object);
+  });
+  return meshes;
+}
+
+function firstHit(
+  root: ReturnType<typeof createCarModel>["root"],
+  origin: number[],
+  direction: number[],
+) {
+  const ray = new Raycaster(new Vector3(...origin), new Vector3(...direction));
+  return ray.intersectObject(root)[0];
+}
+
+/** Run the model at 60 Hz through a motion and return the body angles at the end. */
+function drive(frames: number, next: (frame: number, previous: CarState) => CarState) {
+  const model = createCarModel();
+  let state = { ...parked, speed: 10 };
+  updateCarModel(model, state, 0);
+  for (let frame = 0; frame < frames; frame++) {
+    state = next(frame, state);
+    updateCarModel(model, state, 1 / 60);
+  }
+  return model;
+}
 
 describe("red hatchback model", () => {
   it("builds a 4.1 m hatchback with four separate wheels within the triangle budget", () => {
     const { root, wheels } = createCarModel();
+    root.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(root, true);
     const size = bounds.getSize(new Vector3());
-    expect(size.z).toBeCloseTo(4.1, 5);
-    expect(size.x).toBeCloseTo(1.8, 5);
+    // Within the 4.1 m by 1.8 m collision box, and filling most of it.
+    expect(size.z).toBeLessThanOrEqual(4.1);
+    expect(size.z).toBeGreaterThan(4.07);
+    expect(size.x).toBeLessThanOrEqual(1.8);
+    expect(size.x).toBeGreaterThan(1.76);
+    expect(size.y).toBeGreaterThan(1.4);
+    expect(size.y).toBeLessThan(1.6);
     expect(bounds.min.y).toBeCloseTo(0, 5);
     expect(wheels.map(({ steering }) => steering.position.x)).toEqual([-0.78, 0.78, -0.78, 0.78]);
     expect(wheels.map(({ steering }) => steering.position.z)).toEqual([-1.3, -1.3, 1.3, 1.3]);
@@ -27,21 +82,24 @@ describe("red hatchback model", () => {
         triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
       }
     });
-    expect(triangles).toBeGreaterThanOrEqual(1_000);
-    expect(triangles).toBeLessThanOrEqual(2_000);
+    expect(triangles).toBeGreaterThanOrEqual(5_000);
+    expect(triangles).toBeLessThan(20_000);
   });
 
-  it("draws in 17 meshes: one per body material and three per wheel", () => {
-    const { root, wheels } = createCarModel();
-    const meshes: Mesh[] = [];
-    root.traverse((object) => {
-      if (object instanceof Mesh) meshes.push(object);
-    });
-    expect(meshes).toHaveLength(17);
-    const body = root.children.filter((child) => child instanceof Mesh).map(({ name }) => name);
-    expect(body).toEqual(["paint", "glass", "trim", "headlight", "taillight"]);
-    for (const { rolling } of wheels) {
-      expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim", "hub-slots"]);
+  it("draws in 14 meshes: one per body material and two per wheel", () => {
+    const model = createCarModel();
+    const meshes = meshesOf(model);
+    expect(meshes).toHaveLength(14);
+    expect(model.body.children[0]?.children.map(({ name }) => name)).toEqual([
+      "paint",
+      "glass",
+      "trim",
+      "chrome",
+      "headlight",
+      "taillight",
+    ]);
+    for (const { rolling } of model.wheels) {
+      expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim"]);
     }
     // Six draw calls per frame in the mover shadow map: body, windows and tyres.
     expect(meshes.filter((mesh) => mesh.castShadow).map(({ name }) => name)).toEqual([
@@ -55,29 +113,84 @@ describe("red hatchback model", () => {
     expect(meshes.every((mesh) => mesh.receiveShadow)).toBe(true);
   });
 
-  it("shows the lights, grille, and painted roof above the surrounding panels", () => {
+  it("paints the body with red clearcoat and gives the shiny parts a sky to reflect", () => {
+    const meshes = meshesOf(createCarModel());
+    const material = (name: string) => meshes.find((mesh) => mesh.name === name)?.material;
+    const paint = material("paint");
+    expect(paint).toBeInstanceOf(MeshPhysicalMaterial);
+    if (!(paint instanceof MeshPhysicalMaterial)) throw new Error("paint is not physical");
+    expect(paint.clearcoat).toBeGreaterThan(0.5);
+    expect(paint.clearcoatRoughness).toBeLessThan(0.15);
+    const hsl = paint.color.getHSL({ h: 0, s: 0, l: 0 });
+    expect(Math.min(hsl.h, 1 - hsl.h)).toBeLessThan(0.03);
+    expect(hsl.s).toBeGreaterThan(0.7);
+    expect(new Color(0xffffff).equals(paint.color)).toBe(false);
+    for (const name of ["paint", "glass", "chrome", "rim"]) {
+      const shiny = material(name);
+      if (!(shiny instanceof MeshStandardMaterial)) throw new Error(`${name} is not standard`);
+      expect(shiny.envMap?.mapping, name).toBe(EquirectangularReflectionMapping);
+    }
+    const glass = material("glass");
+    expect(glass).toBeInstanceOf(MeshPhysicalMaterial);
+    expect((material("chrome") as MeshStandardMaterial).metalness).toBe(1);
+    expect((material("trim") as MeshStandardMaterial).envMap).toBeNull();
+    // One shared sky texture, not one per material.
+    expect(
+      new Set(
+        ["paint", "glass", "chrome", "rim"].map(
+          (name) => (material(name) as MeshStandardMaterial).envMap,
+        ),
+      ).size,
+    ).toBe(1);
+  });
+
+  it("shows the lights, grille, chrome bars, and painted roof above the surrounding panels", () => {
     const { root } = createCarModel();
     root.updateMatrixWorld(true);
     const views = [
-      { origin: [0, 0.56, 3], direction: [0, 0, -1], part: "trim" },
-      { origin: [0.57, 0.662, 3], direction: [0, 0, -1], part: "headlight" },
-      { origin: [-0.57, 0.71, -3], direction: [0, 0, 1], part: "taillight" },
+      { origin: [0, 0.5475, 3], direction: [0, 0, -1], part: "trim" },
+      { origin: [0, 0.57, 3], direction: [0, 0, -1], part: "chrome" },
+      { origin: [0.6, 0.66, 3], direction: [0, 0, -1], part: "headlight" },
+      { origin: [-0.6, 0.7, -3], direction: [0, 0, 1], part: "taillight" },
       { origin: [0, 3, -0.6], direction: [0, -1, 0], part: "paint" },
+      { origin: [3, 0.86, 0], direction: [-1, 0, 0], part: "chrome" },
+      { origin: [3, 0.55, 0.2], direction: [-1, 0, 0], part: "paint" },
     ] as const;
     for (const { origin, direction, part } of views) {
-      const ray = new Raycaster(new Vector3(...origin), new Vector3(...direction));
-      expect(ray.intersectObject(root)[0]?.object.name).toBe(part);
+      expect(firstHit(root, [...origin], [...direction])?.object.name, part).toBe(part);
     }
     // The grille sits in front of the body, and the painted roof panel above the cabin glass.
-    const ahead = new Raycaster(new Vector3(0, 0.56, 3), new Vector3(0, 0, -1)).intersectObject(
-      root,
-    );
-    expect(ahead[0]?.point.z).toBeCloseTo(2.05, 5);
+    const ahead = firstHit(root, [0, 0.5475, 3], [0, 0, -1]);
+    expect(ahead?.point.z).toBeGreaterThan(2.0);
+    expect(ahead?.point.z).toBeLessThanOrEqual(2.05);
     const above = new Raycaster(new Vector3(0, 3, -0.6), new Vector3(0, -1, 0)).intersectObject(
       root,
     );
     const glassTop = above.find(({ object }) => object.name === "glass")?.point.y ?? Infinity;
     expect(above[0]?.point.y).toBeGreaterThan(glassTop);
+  });
+
+  it("sets each wheel in a round arch with a black lip, and the rim shows at axle height", () => {
+    const { root } = createCarModel();
+    root.updateMatrixWorld(true);
+    for (const z of [-1.3, 1.3]) {
+      // The arch has a 0.42 m radius about the axle, the tyre 0.32 m: the rim shows at axle height.
+      const rim = firstHit(root, [3, 0.32, z], [-1, 0, 0]);
+      expect(rim?.object.name).toBe("rim");
+      expect(rim?.point.x).toBeGreaterThan(0.85);
+      // 0.38 m above the axle the ray meets the body inside the arch, still inside the car's width.
+      const inside = firstHit(root, [3, 0.32 + 0.38, z], [-1, 0, 0]);
+      expect(inside?.object.name, `z ${z}`).toBe("paint");
+      expect(inside?.point.x).toBeGreaterThan(0.8);
+      expect(inside?.point.x).toBeLessThan(0.9);
+      // 0.43 m above the axle it meets the black lip along the arch edge.
+      expect(firstHit(root, [3, 0.32 + 0.43, z], [-1, 0, 0])?.object.name).toBe("trim");
+      // Both sides are alike.
+      expect(firstHit(root, [-3, 0.32 + 0.38, z], [1, 0, 0])?.point.x).toBeCloseTo(
+        -(inside?.point.x ?? 0),
+        3,
+      );
+    }
   });
 
   it("poses the chassis and independently steers and rolls the wheels", () => {
@@ -94,5 +207,236 @@ describe("red hatchback model", () => {
     updateCarModel(model, { ...state, speed: -3.2, steerAngle: 0.15 }, 0.25);
     expect(model.wheels.map(({ steering }) => steering.rotation.y)).toEqual([0, 0, 0.15, 0.15]);
     expect(model.wheels.map(({ rolling }) => rolling.rotation.x)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("body motion in the model", () => {
+  it("stays level on the first frame and while no time passes", () => {
+    const model = createCarModel();
+    updateCarModel(model, { ...parked, speed: 10 }, 0.5);
+    expect(model.body.rotation.x).toBe(0);
+    updateCarModel(model, { ...parked, speed: 30 }, 0);
+    expect(model.body.rotation.x).toBe(0);
+    expect(model.body.rotation.z).toBe(0);
+  });
+
+  it("lifts the nose when accelerating and dips it when braking", () => {
+    const up = drive(90, (_, car) => ({ ...car, speed: car.speed + 0.05 }));
+    expect(up.body.rotation.x).toBeCloseTo(-3 * 0.009, 3);
+    const down = drive(90, (_, car) => ({ ...car, speed: car.speed - 0.1 }));
+    expect(down.body.rotation.x).toBeCloseTo(6 * 0.009, 3);
+    expect(down.body.rotation.z).toBe(0);
+  });
+
+  it("lifts the left side in a left turn and the right side in a right turn", () => {
+    const left = drive(90, (_, car) => ({ ...car, heading: car.heading + 0.01 }));
+    // 10 m/s at 0.6 rad/s is 6 m/s².
+    expect(left.body.rotation.z).toBeCloseTo(6 * 0.012, 3);
+    const right = drive(90, (_, car) => ({ ...car, heading: car.heading - 0.01 }));
+    expect(right.body.rotation.z).toBeCloseTo(-6 * 0.012, 3);
+    expect(left.body.rotation.x).toBe(0);
+  });
+
+  it("feels the same turn across the wrap from +π to -π", () => {
+    /** Roll after one 60 Hz frame that turns the car from one heading to the next. */
+    const rollAfter = (from: number, to: number) => {
+      const model = createCarModel();
+      updateCarModel(model, { ...parked, speed: 10, heading: from }, 0);
+      updateCarModel(model, { ...parked, speed: 10, heading: to }, 1 / 60);
+      return model.body.rotation.z;
+    };
+    const left = rollAfter(0, 0.01);
+    expect(left).toBeGreaterThan(0);
+    expect(rollAfter(Math.PI - 0.005, -Math.PI + 0.005)).toBeCloseTo(left, 12);
+    expect(rollAfter(-Math.PI + 0.005, Math.PI - 0.005)).toBeCloseTo(-left, 12);
+  });
+
+  it("keeps the wheels on the road while the body moves", () => {
+    const model = drive(90, (_, car) => ({ ...car, speed: car.speed + 0.05 }));
+    expect(model.body.rotation.x).not.toBe(0);
+    expect(model.root.rotation.x).toBe(0);
+    for (const { steering } of model.wheels) expect(steering.parent).toBe(model.root);
+  });
+
+  it("springs back to level when the car stands still, as it does after it is left rolling", () => {
+    const model = drive(90, (_, car) => ({ ...car, speed: car.speed - 0.125 }));
+    expect(model.body.rotation.x).toBeGreaterThan(0.06);
+    const standing = { ...parked, speed: 0 };
+    updateCarModel(model, standing, 1 / 60);
+    for (let frame = 0; frame < 120; frame++) updateCarModel(model, standing, 1 / 60);
+    expect(Math.abs(model.body.rotation.x)).toBeLessThan(0.001);
+    expect(Math.abs(model.body.rotation.z)).toBeLessThan(0.001);
+  });
+
+  it("glows the brake lights only while the brake pedal is pressed", () => {
+    const model = createCarModel();
+    const rest = model.taillight.emissiveIntensity;
+    updateCarModel(model, parked, 0);
+    expect(model.taillight.emissiveIntensity).toBe(rest);
+    const drive = { gear: 1, gearTime: 0, shiftTime: 0, rpm: 900 };
+    updateCarModel(model, { ...parked, drive: { ...drive, braking: true } }, 1 / 60);
+    expect(model.taillight.emissiveIntensity).toBe(4);
+    expect(model.taillight.emissiveIntensity).toBeGreaterThan(3 * rest);
+    updateCarModel(model, { ...parked, drive: { ...drive, braking: false } }, 1 / 60);
+    expect(model.taillight.emissiveIntensity).toBe(rest);
+  });
+});
+
+describe("crash wear", () => {
+  const paintOf = (model: ReturnType<typeof createCarModel>) => {
+    const paint = meshesOf(model).find(({ name }) => name === "paint");
+    if (!paint) throw new Error("no paint mesh");
+    return paint;
+  };
+  const positionsOf = (model: ReturnType<typeof createCarModel>) =>
+    paintOf(model).geometry.getAttribute("position").array as Float32Array;
+
+  it("dents the body at the impact point, in car space, and leaves the rest", () => {
+    const model = createCarModel();
+    const fresh = positionsOf(createCarModel()).slice();
+    const moved = dentCarModel(model, parked, { point: [0, 2.05], normal: [0, -1] });
+    expect(moved).toBeGreaterThan(20);
+    const positions = positionsOf(model);
+    let deepest = 0;
+    for (let index = 0; index < positions.length; index += 3) {
+      const shift = (fresh[index + 2] ?? 0) - (positions[index + 2] ?? 0);
+      deepest = Math.max(deepest, shift);
+      // The rear half of the car keeps its shape.
+      if ((fresh[index + 2] ?? 0) < 0) expect(positions[index + 2]).toBe(fresh[index + 2]);
+    }
+    expect(deepest).toBeGreaterThan(0.5 * DENT_DEPTH);
+    expect(deepest).toBeLessThanOrEqual(DENT_DEPTH + 1e-6);
+    expect(
+      (paintOf(model).geometry.getAttribute("position") as BufferAttribute).version,
+    ).toBeGreaterThan(0);
+
+    // The same crash on a car turned to face +x dents the same panel.
+    const turned = createCarModel();
+    dentCarModel(
+      turned,
+      { ...parked, heading: Math.PI / 2 },
+      { point: [2.05, 0], normal: [-1, 0] },
+    );
+    const turnedPositions = positionsOf(turned);
+    for (let index = 0; index < positions.length; index++) {
+      expect(turnedPositions[index]).toBeCloseTo(positions[index] ?? NaN, 5);
+    }
+  });
+
+  it("dents the painted door at a side impact, within the cap", () => {
+    // The middle of the door is 0.9 m from the centre line; a dent there must move the paint.
+    const model = createCarModel();
+    const fresh = positionsOf(createCarModel()).slice();
+    const crash = { point: [0.9, 0] as const, normal: [-1, 0] as const };
+    dentCarModel(model, parked, crash);
+    const positions = positionsOf(model);
+    let moved = 0;
+    let deepest = 0;
+    let nearest = Infinity;
+    for (let index = 0; index < positions.length; index += 3) {
+      const shift = (fresh[index] ?? 0) - (positions[index] ?? 0);
+      if (shift > 0) moved++;
+      deepest = Math.max(deepest, shift);
+      const y = fresh[index + 1] ?? 0;
+      const z = fresh[index + 2] ?? 0;
+      if ((fresh[index] ?? 0) > 0.8) nearest = Math.min(nearest, Math.hypot(y - 0.6, z));
+    }
+    expect(nearest).toBeLessThan(0.15);
+    expect(moved).toBeGreaterThan(20);
+    expect(deepest).toBeGreaterThan(0.6 * DENT_DEPTH);
+    expect(deepest).toBeLessThanOrEqual(DENT_DEPTH + 1e-6);
+    for (let crashes = 0; crashes < 20; crashes++) dentCarModel(model, parked, crash);
+    let largest = 0;
+    for (let index = 0; index < positions.length; index += 3) {
+      largest = Math.max(
+        largest,
+        Math.hypot(
+          (positions[index] ?? 0) - (fresh[index] ?? 0),
+          (positions[index + 1] ?? 0) - (fresh[index + 1] ?? 0),
+          (positions[index + 2] ?? 0) - (fresh[index + 2] ?? 0),
+        ),
+      );
+    }
+    expect(largest).toBeCloseTo(DENT_CAP, 5);
+  });
+
+  it("keeps the painted body closed, also after a dent at the shoulder", () => {
+    /** Edges used by one triangle only: a seam or a hole in the paint. */
+    const openEdges = (positions: Float32Array) => {
+      const key = (vertex: number) =>
+        [0, 1, 2].map((axis) => Math.round((positions[vertex * 3 + axis] ?? 0) * 1e4)).join();
+      const uses = new Map<string, number>();
+      for (let first = 0; first < positions.length / 3; first += 3) {
+        for (const [a, b] of [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ] as const) {
+          const edge = [key(first + a), key(first + b)].sort().join("|");
+          uses.set(edge, (uses.get(edge) ?? 0) + 1);
+        }
+      }
+      return [...uses.values()].filter((count) => count === 1).length;
+    };
+    const model = createCarModel();
+    expect(openEdges(positionsOf(model))).toBe(0);
+    dentCarModel(model, parked, { point: [0.9, -1.2], normal: [-1, 0] });
+    expect(openEdges(positionsOf(model))).toBe(0);
+  });
+
+  it("adds dents up to the cap", () => {
+    const model = createCarModel();
+    const fresh = positionsOf(createCarModel()).slice();
+    for (let crash = 0; crash < 20; crash++) {
+      dentCarModel(model, parked, { point: [0.5, 2.05], normal: [0, -1] });
+    }
+    const positions = positionsOf(model);
+    let largest = 0;
+    for (let index = 0; index < positions.length; index += 3) {
+      largest = Math.max(
+        largest,
+        Math.hypot(
+          (positions[index] ?? 0) - (fresh[index] ?? 0),
+          (positions[index + 1] ?? 0) - (fresh[index + 1] ?? 0),
+          (positions[index + 2] ?? 0) - (fresh[index + 2] ?? 0),
+        ),
+      );
+    }
+    expect(largest).toBeCloseTo(DENT_CAP, 5);
+  });
+
+  it("burns the paint and lights dark, and the repair restores shape and colours", () => {
+    const model = createCarModel();
+    const fresh = createCarModel();
+    dentCarModel(model, parked, { point: [0, -2.05], normal: [0, 1] });
+    setCarBurn(model, 1);
+    const paint = paintOf(model).material as MeshPhysicalMaterial;
+    expect(paint.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(0.06);
+    expect(paint.clearcoat).toBe(0);
+    expect(model.taillight.emissive.getHex()).toBe(0);
+    const headlight = meshesOf(model).find(({ name }) => name === "headlight");
+    expect((headlight?.material as MeshStandardMaterial).emissive.getHex()).toBe(0);
+
+    setCarBurn(model, 0.5);
+    expect(paint.color.r).toBeGreaterThan(0.05);
+    expect(paint.color.r).toBeLessThan((paintOf(fresh).material as MeshPhysicalMaterial).color.r);
+
+    repairCarModel(model);
+    expect(positionsOf(model)).toEqual(positionsOf(fresh));
+    expect(paintOf(model).geometry.getAttribute("normal").array).toEqual(
+      paintOf(fresh).geometry.getAttribute("normal").array,
+    );
+    meshesOf(model).forEach((mesh, index) => {
+      const material = mesh.material as MeshStandardMaterial;
+      const original = meshesOf(fresh)[index]?.material as MeshStandardMaterial;
+      expect(material.color.getHex()).toBe(original.color.getHex());
+      expect(material.emissive.getHex()).toBe(original.emissive.getHex());
+      expect(material.roughness).toBe(original.roughness);
+      expect(material.metalness).toBe(original.metalness);
+    });
+    expect(paint.clearcoat).toBe(0.8);
+    // A repair without wear is harmless.
+    repairCarModel(fresh);
+    expect(positionsOf(fresh)).toEqual(positionsOf(createCarModel()));
   });
 });

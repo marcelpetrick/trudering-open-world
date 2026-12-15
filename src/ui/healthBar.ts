@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/** The car's health in the HUD: a small bar with the percent (owner 2026-12-15). */
+
+/** Green while healthy, amber from the smoke threshold (50 %), red when it burns (below 20 %). */
+export function healthColour(health: number): string {
+  if (health >= 50) return "#4caf50";
+  if (health >= 20) return "#f0a830";
+  return "#e53935";
+}
+
+export interface HealthBar {
+  /** Shows the health in percent, or hides the bar (visible false). */
+  set(health: number, visible: boolean): void;
+}
+
+/** Appends a hidden meter to the container (the HUD header). */
+export function createHealthBar(container: HTMLElement): HealthBar {
+  const document = container.ownerDocument;
+  const meter = document.createElement("div");
+  meter.setAttribute("id", "car-health");
+  meter.setAttribute("role", "meter");
+  meter.setAttribute("aria-label", "Car health");
+  meter.setAttribute("aria-valuemin", "0");
+  meter.setAttribute("aria-valuemax", "100");
+  // Shown and hidden by its display style: an inline display would override the hidden attribute.
+  Object.assign(meter.style, {
+    display: "none",
+    alignItems: "center",
+    gap: "0.5rem",
+    marginTop: "0.45rem",
+    fontSize: "0.8rem",
+  });
+  const track = document.createElement("div");
+  Object.assign(track.style, {
+    width: "8rem",
+    height: "0.55rem",
+    background: "rgb(255 255 255 / 18%)",
+    border: "1px solid rgb(255 255 255 / 35%)",
+    borderRadius: "0.3rem",
+    overflow: "hidden",
+  });
+  const fill = document.createElement("div");
+  Object.assign(fill.style, { height: "100%" });
+  const label = document.createElement("span");
+  track.append(fill);
+  meter.append(track, label);
+  container.append(meter);
+
+  let shown: number | undefined;
+  return {
+    set(health, visible) {
+      meter.style.display = visible ? "flex" : "none";
+      if (health === shown) return;
+      shown = health;
+      meter.setAttribute("aria-valuenow", String(health));
+      fill.style.width = `${health}%`;
+      fill.style.background = healthColour(health);
+      label.textContent = `Health ${health} %`;
+    },
+  };
+}

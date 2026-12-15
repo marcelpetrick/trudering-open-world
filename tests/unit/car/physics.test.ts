@@ -1,52 +1,329 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "vitest";
-import { CAR_STEP_SECONDS, stepCar } from "../../../src/car/physics";
+import { describe, expect, test } from "vitest";
+import {
+  CAR_STEP_SECONDS,
+  carTelemetry,
+  engineTorque,
+  gearLabel,
+  stepCar,
+  type CarInput,
+  type CarState,
+} from "../../../src/car/physics";
 import { redHatchback } from "../../../src/car/spec";
 
-const parked = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
-const idle = { throttle: 0, steer: 0, brake: false, handbrake: false };
+const parked: CarState = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
+const KMH = 1 / 3.6;
 
-test("full throttle reaches the town speed and service braking matches the spec distance", () => {
-  let car = parked;
-  for (let frame = 0; frame < 60 * 15; frame++) {
-    car = stepCar(car, { ...idle, throttle: 1 });
-  }
-  expect(car.speed / redHatchback.maxSpeed).toBeCloseTo(1, 2);
+function run(start: CarState, input: CarInput, frames: number, spec = redHatchback): CarState {
+  let car = start;
+  for (let frame = 0; frame < frames; frame++) car = stepCar(car, input, spec);
+  return car;
+}
+
+/** Position of the rear axle: the footprint centre moved back along the heading. */
+function rearAxle(car: CarState) {
+  const back = redHatchback.rearAxleOffset;
+  return { x: car.x - back * Math.sin(car.heading), z: car.z - back * Math.cos(car.heading) };
+}
+
+test("full throttle reaches 200 km/h and service braking matches the spec distance", () => {
+  expect(redHatchback.maxSpeed).toBe(200 / 3.6);
+  let car = run(parked, { ...idle, throttle: 1 }, 60 * 45);
+  expect(car.speed).toBe(redHatchback.maxSpeed);
   const { z, speed } = car;
-  for (let frame = 0; frame < 60 * 3; frame++) {
-    car = stepCar(car, { ...idle, brake: true });
-  }
+  car = run(car, { ...idle, brake: true }, 60 * 9);
   expect(car.speed).toBe(0);
   expect((car.z - z) / (speed ** 2 / (2 * redHatchback.brakeDecel))).toBeCloseTo(1, 2);
 });
 
-test("low-speed steering follows the bicycle turning radius", () => {
-  const spec = { ...redHatchback, drag: 0, rollingResistance: 0 };
-  const entry = { ...parked, speed: 2, steerAngle: spec.maxSteerAngle };
-  let car = entry;
-  for (let frame = 0; frame < 90; frame++) {
-    car = stepCar(car, { ...idle, steer: 1 }, spec);
-  }
-  const radius = spec.wheelBase / Math.tan(car.steerAngle);
-  expect(car.x).toBeCloseTo(radius * (1 - Math.cos(car.heading)), 5);
-  expect(car.z).toBeCloseTo(radius * Math.sin(car.heading), 5);
-  expect(car.heading).toBeCloseTo((90 * CAR_STEP_SECONDS * entry.speed) / radius, 10);
+describe("engine torque curve", () => {
+  const { torqueCurve } = redHatchback;
+  test("hits each point of the curve and is linear in between", () => {
+    for (const [rpm, torque] of torqueCurve) expect(engineTorque(rpm, torqueCurve)).toBe(torque);
+    expect(engineTorque(1500, torqueCurve)).toBe(112.5);
+    expect(engineTorque(4500, torqueCurve)).toBe(206.5);
+  });
+
+  test("stays flat below the first and above the last point, and is zero without a curve", () => {
+    expect(engineTorque(0, torqueCurve)).toBe(95);
+    expect(engineTorque(9000, torqueCurve)).toBe(210);
+    expect(engineTorque(3000, [])).toBe(0);
+  });
 });
 
-test("uses configurable top speeds and clamps controls to their supported ranges", () => {
-  const spec = { ...redHatchback, maxSpeed: 6, reverseMaxSpeed: 2 };
+/** Seconds of full throttle from rest until the speed first reaches the target. */
+function secondsTo(target: number): number {
   let car = parked;
-  for (let frame = 0; frame < 300; frame++) {
-    car = stepCar(car, { ...idle, throttle: -2 }, spec);
+  let frames = 0;
+  while (car.speed < target && frames < 60 * 60) {
+    car = stepCar(car, { ...idle, throttle: 1 });
+    frames++;
   }
-  expect(car.speed).toBe(-2);
-  expect(car.z).toBeLessThan(0);
-  for (let frame = 0; frame < 400; frame++) {
-    car = stepCar(car, { ...idle, throttle: 2 }, spec);
+  return frames * CAR_STEP_SECONDS;
+}
+
+describe("acceleration feel", () => {
+  // REQ-006 (owner 2026-12-15): real acceleration and a top speed of 200 km/h. With 0 to
+  // 100 km/h in about 8 s, a real hatchback reaches 50 km/h in 3 to 4 s.
+  test("0 to 50 km/h takes 3 to 4 s", () => {
+    const seconds = secondsTo(50 * KMH);
+    expect(seconds).toBeGreaterThanOrEqual(3);
+    expect(seconds).toBeLessThanOrEqual(4);
+  });
+
+  test("0 to 100 km/h takes about 8 s (7.5 to 8.5 s)", () => {
+    const seconds = secondsTo(100 * KMH);
+    expect(seconds).toBeGreaterThanOrEqual(7.5);
+    expect(seconds).toBeLessThanOrEqual(8.5);
+  });
+
+  test("0 to 200 km/h takes about 30 s (28 to 32 s)", () => {
+    const seconds = secondsTo(200 * KMH);
+    expect(seconds).toBeGreaterThanOrEqual(28);
+    expect(seconds).toBeLessThanOrEqual(32);
+  });
+
+  test("the speed rises at every tick that has drive force and ends at the limit", () => {
+    let car = parked;
+    const speeds = [car.speed];
+    for (let frame = 0; frame < 60 * 40; frame++) {
+      const next = stepCar(car, { ...idle, throttle: 1 });
+      const shifting = (car.drive?.shiftTime ?? 0) > 0 || (next.drive?.shiftTime ?? 0) > 0;
+      if (!shifting) expect(next.speed).toBeGreaterThanOrEqual(car.speed);
+      car = next;
+      speeds.push(car.speed);
+    }
+    expect(speeds[60]).toBeGreaterThan(3);
+    expect(speeds[60]).toBeLessThan(6);
+    expect(speeds.at(-1)).toBe(redHatchback.maxSpeed);
+  });
+
+  test("an automatic gearbox shifts up through six gears in order and never down", () => {
+    expect(redHatchback.gearRatios).toHaveLength(6);
+    let car = parked;
+    const gears: number[] = [];
+    for (let frame = 0; frame < 60 * 40; frame++) {
+      car = stepCar(car, { ...idle, throttle: 1 });
+      gears.push(car.drive?.gear ?? NaN);
+    }
+    expect(gears[0]).toBe(1);
+    expect([...new Set(gears)]).toEqual([1, 2, 3, 4, 5, 6]);
+    for (let gear = 1; gear < 6; gear++) {
+      expect(gears.lastIndexOf(gear)).toBe(gears.indexOf(gear + 1) - 1);
+    }
+    expect(gearLabel(car)).toBe("6");
+  });
+
+  test("the engine speed stays between idle and the redline", () => {
+    let car = parked;
+    for (let frame = 0; frame < 60 * 40; frame++) {
+      car = stepCar(car, { ...idle, throttle: 1 });
+      expect(car.drive?.rpm).toBeGreaterThanOrEqual(redHatchback.idleRpm);
+      expect(car.drive?.rpm).toBeLessThanOrEqual(redHatchback.redlineRpm);
+    }
+  });
+
+  test("beyond the redline in a held gear the engine speed is capped and the drive is cut", () => {
+    // 20 m/s in first gear turns the wheels at 6983 rpm; the gear is too new to shift up.
+    const drive = { gear: 1, gearTime: 0, shiftTime: 0, rpm: 6800, braking: false };
+    const revving: CarState = { ...parked, speed: 20, drive };
+    const next = stepCar(revving, { ...idle, throttle: 1 });
+    expect(next.drive?.gear).toBe(1);
+    expect(next.drive?.rpm).toBe(redHatchback.redlineRpm);
+    // Only drag and rolling resistance act: 320.13 N on 1250 kg for one tick.
+    const resistance = 0.5 * 1.225 * redHatchback.dragArea * 20 ** 2 + 0.013 * 1250 * 9.81;
+    expect(next.speed).toBeCloseTo(20 - resistance / 1250 / 60, 12);
+  });
+
+  test("there is no drive force while the gears change", () => {
+    let car = parked;
+    let paused = 0;
+    for (let frame = 0; frame < 60 * 9; frame++) {
+      const next = stepCar(car, { ...idle, throttle: 1 });
+      if (next.drive && next.drive.shiftTime > 0 && next.drive.shiftTime < 0.2) {
+        paused++;
+        expect(next.speed).toBeLessThan(car.speed);
+      }
+      car = next;
+    }
+    expect(paused).toBeGreaterThan(5);
+  });
+
+  test("lifting off brakes with the engine, more than rolling resistance alone", () => {
+    const cruising = run(parked, { ...idle, throttle: 1 }, 60 * 9);
+    const coast = run(cruising, idle, 60);
+    const rolling = redHatchback.rollingCoeff * 9.81;
+    expect(cruising.speed - coast.speed).toBeGreaterThan(2 * rolling);
+    expect(cruising.speed - coast.speed).toBeLessThan(1.5);
+    expect(coast.speed).toBeGreaterThan(0);
+    // The same coast without engine braking loses about 0.43 m/s, the engine adds about 0.47.
+    const free = run(cruising, idle, 60, { ...redHatchback, engineBrakeTorquePerRpm: 0 });
+    expect(free.speed - coast.speed).toBeGreaterThan(0.4);
+    expect(free.speed - coast.speed).toBeLessThan(0.55);
+  });
+
+  test("lifting off and pulsing the throttle does not hunt between gears", () => {
+    const cruising = run(parked, { ...idle, throttle: 1 }, 60 * 9);
+    let car = cruising;
+    let shifts = 0;
+    for (let frame = 0; frame < 60 * 5; frame++) {
+      const next = stepCar(car, { ...idle, throttle: Math.floor(frame / 60) % 2 });
+      if (next.drive?.gear !== car.drive?.gear) shifts++;
+      car = next;
+    }
+    expect(shifts).toBeLessThanOrEqual(1);
+  });
+
+  test("braking downshifts one gear at a time while moving and ends in first gear at rest", () => {
+    let car = run(parked, { ...idle, throttle: 1 }, 60 * 9);
+    expect(car.drive?.gear).toBe(3);
+    const shifts: { gear: number; speed: number }[] = [];
+    for (let frame = 0; frame < 60 * 6; frame++) {
+      const next = stepCar(car, { ...idle, brake: true });
+      if (next.drive?.gear !== car.drive?.gear) {
+        shifts.push({ gear: next.drive?.gear ?? NaN, speed: car.speed });
+      }
+      car = next;
+    }
+    expect(car.speed).toBe(0);
+    expect(car.drive?.gear).toBe(1);
+    // Third to second near 8.5 m/s (1500 rpm in third), second to first well before the stop.
+    expect(shifts.map(({ gear }) => gear)).toEqual([2, 1]);
+    expect(shifts[0]?.speed).toBeGreaterThan(8);
+    expect(shifts[1]?.speed).toBeGreaterThan(2);
+  });
+
+  test("the brake lights are on while the brake slows the car, not at rest or with the handbrake", () => {
+    const cruising = run(parked, { ...idle, throttle: 1 }, 60 * 9);
+    expect(cruising.drive?.braking).toBe(false);
+    const slowing = stepCar(cruising, { ...idle, brake: true });
+    expect(slowing.drive?.braking).toBe(true);
+    expect(slowing.speed).toBeLessThan(cruising.speed);
+    expect(stepCar(cruising, { ...idle, handbrake: true }).drive?.braking).toBe(false);
+    // The last tick of a stop leaves the car at rest with the lights off, so a parked car is dark.
+    const stopped = run(cruising, { ...idle, brake: true }, 60 * 6);
+    expect(stopped.speed).toBe(0);
+    expect(stopped.drive?.braking).toBe(false);
+    expect(stepCar(stopped, { ...idle, brake: true }).drive?.braking).toBe(false);
+  });
+
+  test("reverse gear drives backwards up to the reverse limit and is shown as R", () => {
+    const slow = run(parked, { ...idle, throttle: -1 }, 60);
+    expect(slow.speed).toBeLessThan(0);
+    expect(slow.drive?.gear).toBe(-1);
+    expect(gearLabel(slow)).toBe("R");
+    const fast = run(slow, { ...idle, throttle: -1 }, 60 * 10);
+    expect(fast.speed).toBe(-redHatchback.reverseMaxSpeed);
+    expect(fast.z).toBeLessThan(0);
+    const stopped = run(fast, { ...idle, brake: true }, 60);
+    expect(stopped.speed).toBe(0);
+    expect(gearLabel(stopped)).toBe("R");
+    expect(run(stopped, { ...idle, throttle: 1 }, 5).drive?.gear).toBe(1);
+  });
+
+  test("a car without drive state starts in first gear", () => {
+    expect(gearLabel(parked)).toBe("1");
+    expect(stepCar(parked, { ...idle, throttle: 1 }).drive?.gear).toBe(1);
+  });
+});
+
+test("low-speed steering turns the rear axle on the bicycle circle without sideways slip", () => {
+  const spec = redHatchback;
+  const entry = { ...parked, z: spec.rearAxleOffset, speed: 2, steerAngle: spec.maxSteerAngle };
+  const rolling = { ...spec, maxSpeed: 2, rollingCoeff: 0, dragArea: 0 };
+  let car = entry;
+  const radius = spec.wheelBase / Math.tan(spec.maxSteerAngle);
+  for (let frame = 0; frame < 90; frame++) {
+    const before = rearAxle(car);
+    const headingBefore = car.heading;
+    car = stepCar(car, { ...idle, steer: 1, brake: false }, rolling);
+    const after = rearAxle(car);
+    // The rear wheels roll along the heading: no displacement across the mean heading.
+    const mean = (headingBefore + car.heading) / 2;
+    const across = (after.x - before.x) * Math.cos(mean) - (after.z - before.z) * Math.sin(mean);
+    expect(across).toBeCloseTo(0, 9);
   }
-  expect(car.speed).toBe(6);
-  expect(car.x).toBe(0);
-  expect(stepCar(parked, { ...idle, steer: 2 })).toEqual(stepCar(parked, { ...idle, steer: 1 }));
+  // Rear axle: circle of the turning radius about (radius, 0); centre: radius of the hypotenuse.
+  const rear = rearAxle(car);
+  expect(Math.hypot(rear.x - radius, rear.z)).toBeCloseTo(radius, 8);
+  expect(Math.hypot(car.x - radius, car.z)).toBeCloseTo(Math.hypot(radius, spec.rearAxleOffset), 8);
+  expect(car.heading).toBeGreaterThan(0);
+});
+
+test("with the wheels straight the car rolls along its heading", () => {
+  const car = run({ ...parked, heading: 0.7, speed: 3 }, idle, 30);
+  expect(car.heading).toBe(0.7);
+  expect(car.x * Math.cos(0.7) - car.z * Math.sin(0.7)).toBeCloseTo(0, 12);
+  expect(car.x * Math.sin(0.7) + car.z * Math.cos(0.7)).toBeGreaterThan(1);
+});
+
+describe("controls are clamped to their supported ranges", () => {
+  test("throttle beyond the pedal range acts as full throttle on the very first tick", () => {
+    expect(stepCar(parked, { ...idle, throttle: 7 })).toEqual(
+      stepCar(parked, { ...idle, throttle: 1 }),
+    );
+    expect(stepCar(parked, { ...idle, throttle: -7 })).toEqual(
+      stepCar(parked, { ...idle, throttle: -1 }),
+    );
+    expect(stepCar(parked, { ...idle, throttle: 1 }).speed).toBeGreaterThan(0);
+  });
+
+  test("steering beyond the wheel range follows the normal command at every tick", () => {
+    const entry = { ...parked, speed: 3 };
+    for (const sign of [1, -1]) {
+      let wild = entry;
+      let normal = entry;
+      for (let frame = 0; frame < 90; frame++) {
+        wild = stepCar(wild, { ...idle, steer: 9 * sign });
+        normal = stepCar(normal, { ...idle, steer: sign });
+        expect(wild).toEqual(normal);
+      }
+      expect(Math.abs(normal.steerAngle)).toBe(redHatchback.maxSteerAngle);
+    }
+  });
+
+  test("the steering angle never exceeds the lock allowed by lateral grip", () => {
+    let car: CarState = { ...parked, speed: 3, steerAngle: redHatchback.maxSteerAngle };
+    for (let frame = 0; frame < 60; frame++) {
+      car = stepCar({ ...car, speed: 12 }, { ...idle, steer: 1 });
+      expect(
+        (car.speed ** 2 * Math.tan(car.steerAngle)) / redHatchback.wheelBase,
+      ).toBeLessThanOrEqual(redHatchback.gripLimit + 1e-9);
+    }
+    expect(car.steerAngle).toBeLessThan(redHatchback.maxSteerAngle);
+  });
+});
+
+describe("steering", () => {
+  test("eases towards the target without overshoot and settles exactly", () => {
+    let car = parked;
+    const angles: number[] = [];
+    for (let frame = 0; frame < 60; frame++) {
+      car = stepCar(car, { ...idle, steer: 1 });
+      angles.push(car.steerAngle);
+    }
+    expect(angles[0]).toBe(redHatchback.steerSpeed * CAR_STEP_SECONDS);
+    expect(angles[5]).toBeLessThan(redHatchback.maxSteerAngle);
+    const steps = angles.slice(1).map((angle, index) => angle - (angles[index] as number));
+    expect(steps.every((step) => step >= 0)).toBe(true);
+    const moving = steps.filter((step) => step > 0);
+    expect(moving.at(-1)).toBeLessThan(moving[0] as number);
+    expect(moving.length).toBeGreaterThan(12);
+    expect(Math.max(...angles)).toBe(redHatchback.maxSteerAngle);
+    expect(angles.at(-1)).toBe(redHatchback.maxSteerAngle);
+  });
+
+  test("returns to centre by itself and turns the other way", () => {
+    const turned = run(parked, { ...idle, steer: -1 }, 60);
+    expect(turned.steerAngle).toBe(-redHatchback.maxSteerAngle);
+    expect(run(turned, idle, 60).steerAngle).toBe(0);
+    expect(stepCar(turned, { ...idle, steer: 1 }).steerAngle).toBeGreaterThan(turned.steerAngle);
+  });
+
+  test("a stationary car turns the wheels but not its heading", () => {
+    expect(stepCar(parked, { ...idle, steer: -1 }).heading).toBe(0);
+  });
 });
 
 test("handbrake overrides propulsion and stops reverse travel without overshoot", () => {
@@ -58,27 +335,89 @@ test("handbrake overrides propulsion and stops reverse travel without overshoot"
   const stopped = stepCar({ ...parked, speed: -0.02 }, { ...idle, handbrake: true });
   expect(stopped.speed).toBe(0);
   expect(stopped.z).toBeCloseTo(-(0.02 ** 2) / (2 * redHatchback.handbrakeDecel), 12);
-  expect(stepCar(parked, course)).toEqual(parked);
+  expect(stepCar(parked, course).speed).toBe(0);
+  expect(stepCar(parked, course).z).toBe(0);
 });
 
-test("coasting loses speed through drag and rolling resistance", () => {
+test("coasting without engine braking loses speed by exactly drag and rolling resistance", () => {
+  const spec = { ...redHatchback, engineBrakeTorquePerRpm: 0 };
   const moving = { ...parked, speed: 5 };
-  const resistance = redHatchback.rollingResistance + redHatchback.drag * moving.speed ** 2;
-  expect(stepCar(moving, idle).speed).toBe(moving.speed - resistance * CAR_STEP_SECONDS);
-  expect(stepCar({ ...parked, speed: 0.001 }, idle).speed).toBe(0);
+  const resistance =
+    0.5 * 1.225 * spec.dragArea * moving.speed ** 2 + spec.rollingCoeff * spec.mass * 9.81;
+  expect(stepCar(moving, idle, spec).speed).toBeCloseTo(
+    moving.speed - (resistance / spec.mass) * CAR_STEP_SECONDS,
+    12,
+  );
+  const reversing = { ...parked, speed: -3.5 };
+  const backResistance =
+    0.5 * 1.225 * spec.dragArea * reversing.speed ** 2 + spec.rollingCoeff * spec.mass * 9.81;
+  expect(stepCar(reversing, idle, spec).speed).toBeCloseTo(
+    reversing.speed + (backResistance / spec.mass) * CAR_STEP_SECONDS,
+    12,
+  );
 });
 
-test("steering slews at rest, recentres, and respects lateral grip at speed", () => {
-  const turn = stepCar(parked, { ...idle, steer: -1 });
-  expect(turn.steerAngle).toBe(-redHatchback.steerSpeed * CAR_STEP_SECONDS);
-  expect(turn.heading).toBe(0);
-  expect(stepCar(turn, idle).steerAngle).toBe(0);
+test("at the top speed the lock is cut so that the lateral acceleration equals the grip limit", () => {
   const entry = { ...parked, speed: redHatchback.maxSpeed, steerAngle: redHatchback.maxSteerAngle };
   const fast = stepCar(entry, { ...idle, throttle: 1, steer: 1 });
   expect(fast.steerAngle).toBeLessThan(redHatchback.maxSteerAngle);
-  expect((fast.speed ** 2 * Math.tan(fast.steerAngle)) / redHatchback.wheelBase).toBeCloseTo(
+  // The lock follows the larger of the speeds before and after the tick: here the entry speed.
+  expect((entry.speed ** 2 * Math.tan(fast.steerAngle)) / redHatchback.wheelBase).toBeCloseTo(
     redHatchback.gripLimit,
     12,
   );
   expect(fast.heading).toBeGreaterThan(0);
+});
+
+test("coasting at a crawl stops without crossing zero", () => {
+  expect(stepCar({ ...parked, speed: 0.001 }, idle).speed).toBe(0);
+  expect(stepCar({ ...parked, speed: -0.001 }, idle).speed).toBe(0);
+  expect(run({ ...parked, speed: 1 }, idle, 60 * 30).speed).toBe(0);
+});
+
+describe("telemetry for the engine sound", () => {
+  const cruising = run(parked, { ...idle, throttle: 1 }, 60 * 9);
+
+  test("reports the engine speed, gear, pedals and speed of the car", () => {
+    expect(carTelemetry(cruising, { ...idle, throttle: 0.4 })).toEqual({
+      rpm: cruising.drive?.rpm,
+      gear: cruising.drive?.gear,
+      throttle: 0.4,
+      brake: 0,
+      speed: cruising.speed,
+      slip: 0,
+    });
+    expect(carTelemetry(parked, { ...idle, throttle: -3, brake: true })).toMatchObject({
+      rpm: redHatchback.idleRpm,
+      gear: 1,
+      throttle: -1,
+      brake: 1,
+    });
+    expect(carTelemetry(parked, { ...idle, handbrake: true }).brake).toBe(1);
+  });
+
+  test("slip is the share of the steering request beyond the grip, from 0 to 1", () => {
+    const fast = { ...parked, speed: 30 };
+    const demand = (30 ** 2 * Math.tan(redHatchback.maxSteerAngle)) / redHatchback.wheelBase;
+    expect(carTelemetry(fast, { ...idle, steer: 1 }).slip).toBeCloseTo(
+      1 - redHatchback.gripLimit / demand,
+      12,
+    );
+    expect(carTelemetry(fast, { ...idle, steer: -1 }).slip).toBeCloseTo(
+      1 - redHatchback.gripLimit / demand,
+      12,
+    );
+    // A gentle turn within the grip, and a parked car with full lock, do not slide.
+    expect(carTelemetry({ ...parked, speed: 5 }, { ...idle, steer: 0.2 }).slip).toBe(0);
+    expect(carTelemetry(parked, { ...idle, steer: 1 }).slip).toBe(0);
+  });
+
+  test("the handbrake skids a moving car (slip 0.6) but not a parked one", () => {
+    expect(carTelemetry({ ...parked, speed: 3 }, { ...idle, handbrake: true }).slip).toBe(0.6);
+    expect(carTelemetry({ ...parked, speed: -3 }, { ...idle, handbrake: true }).slip).toBe(0.6);
+    expect(carTelemetry({ ...parked, speed: 0.4 }, { ...idle, handbrake: true }).slip).toBe(0);
+    // Steering past the grip still counts when it is the larger slip.
+    const fast = { ...parked, speed: 50 };
+    expect(carTelemetry(fast, { ...idle, steer: 1, handbrake: true }).slip).toBeGreaterThan(0.9);
+  });
 });

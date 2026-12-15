@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ShapeUtils, Vector2 } from "three";
 import { TRUNK_RADIUS, type Point } from "../game/collision";
-import type { CarState } from "./physics";
-import { CAR_LENGTH, CAR_WIDTH } from "./spec";
+import { CAR_STEP_SECONDS, type CarState } from "./physics";
+import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./spec";
 
 export type PointXZ = readonly [x: number, z: number];
 export type CollisionRing = readonly PointXZ[];
@@ -13,7 +13,7 @@ export interface TrunkCircle {
 }
 
 type Bounds = { minX: number; minZ: number; maxX: number; maxZ: number };
-type Footprint = { bounds: Bounds; triangles: CollisionRing[] };
+type Footprint = { bounds: Bounds; triangles: CollisionRing[]; rings: CollisionRing[] };
 type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds });
 
 export interface CarCollisionGrid {
@@ -72,14 +72,24 @@ function encloses(outer: Bounds, inner: Bounds): boolean {
   );
 }
 
-function contains(ring: CollisionRing, [x, z]: PointXZ): boolean {
+/** 1 inside, -1 outside, 0 on the boundary of the ring (the ray test alone is unreliable there). */
+function locate(ring: CollisionRing, [x, z]: PointXZ): -1 | 0 | 1 {
   let inside = false;
   for (const [[ax, az], [bx, bz]] of ringEdges(ring)) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length;
+    const offset = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / length;
+    if (Math.abs(offset) <= epsilon && along >= -epsilon && along <= length + epsilon) return 0;
     if (az > z !== bz > z && x < ax + ((bx - ax) * (z - az)) / (bz - az)) {
       inside = !inside;
     }
   }
-  return inside;
+  return inside ? 1 : -1;
+}
+
+/** A ring is within a shell when its first vertex off the shell boundary is inside. */
+function within(shell: CollisionRing, ring: CollisionRing): boolean {
+  return ring.map((point) => locate(shell, point)).find((side) => side !== 0) === 1;
 }
 
 function triangulateRings(rings: readonly CollisionRing[]): Footprint[] {
@@ -97,7 +107,7 @@ function triangulateRings(rings: readonly CollisionRing[]): Footprint[] {
     if (!first || Math.abs(area) <= epsilon) continue;
     const bounds = boundsOf(ring);
     // The packed data stores each CCW shell immediately before its CW holes.
-    if (area < 0 && shell && encloses(shell.bounds, bounds) && contains(shell.ring, first)) {
+    if (area < 0 && shell && encloses(shell.bounds, bounds) && within(shell.ring, ring)) {
       shell.holes.push(ring);
     } else {
       const footprint = { ring, bounds, holes: [] };
@@ -113,7 +123,7 @@ function triangulateRings(rings: readonly CollisionRing[]): Footprint[] {
     const triangles = ShapeUtils.triangulateShape(vectors(ring), holes.map(vectors)).map(
       (indices) => indices.map((index) => vertices[index] as PointXZ),
     );
-    return { bounds, triangles };
+    return { bounds, triangles, rings: [ring, ...holes] };
   });
 }
 
@@ -302,20 +312,34 @@ function circleTranslation(
   return [local[0] * right[0] + local[1] * forward[0], local[0] * right[1] + local[1] * forward[1]];
 }
 
-function overlap(
-  grid: CarCollisionGrid,
-  car: CarState,
-  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
-): PointXZ | undefined {
+interface Overlap {
+  readonly translation: PointXZ;
+  readonly obstacle: Obstacle;
+}
+
+/** The four box corners relative to the car centre, in order around the box. */
+function cornerOffsets(heading: number): PointXZ[] {
+  const right: PointXZ = [Math.cos(heading), -Math.sin(heading)];
+  const forward: PointXZ = [Math.sin(heading), Math.cos(heading)];
+  return (
+    [
+      [-halfWidth, -halfLength],
+      [halfWidth, -halfLength],
+      [halfWidth, halfLength],
+      [-halfWidth, halfLength],
+    ] as const
+  ).map(([x, z]): PointXZ => [x * right[0] + z * forward[0], x * right[1] + z * forward[1]]);
+}
+
+function corners(car: CarState): PointXZ[] {
+  return cornerOffsets(car.heading).map(([x, z]): PointXZ => [car.x + x, car.z + z]);
+}
+
+function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   const right: PointXZ = [Math.cos(car.heading), -Math.sin(car.heading)];
   const forward: PointXZ = [Math.sin(car.heading), Math.cos(car.heading)];
   const centre: PointXZ = [car.x, car.z];
-  const offsets: PointXZ[] = [-halfWidth, halfWidth].flatMap((x) =>
-    [-halfLength, halfLength].map((z): PointXZ => [
-      x * right[0] + z * forward[0],
-      x * right[1] + z * forward[1],
-    ]),
-  );
+  const offsets = cornerOffsets(car.heading);
   const bounds = boundsOf(offsets.map(([x, z]) => [x + car.x, z + car.z]));
   const candidates = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
@@ -334,11 +358,358 @@ function overlap(
       "triangles" in obstacle
         ? polygonTranslation(obstacle.triangles, offsets, centre)
         : circleTranslation(obstacle, centre, right, forward);
-    if (translation) {
-      observe?.("triangles" in obstacle ? "wall" : "trunk", Math.abs(car.speed));
-      return translation;
+    if (translation) return { translation, obstacle };
+  }
+}
+
+export type CrashKind = "tree" | "building" | "car";
+
+/** One contact of the car with an obstacle; the traffic module reports car hits in this form. */
+export interface CrashContact {
+  readonly kind: CrashKind;
+  /** World [x, z] where the car touches the obstacle. */
+  readonly point: PointXZ;
+  /** Unit [x, z] that points from the obstacle towards the car. */
+  readonly normal: PointXZ;
+  /** Speed into the obstacle along the normal before the contact, in m/s (0 or more). */
+  readonly impactSpeed: number;
+}
+
+/** The obstacle object identifies the same surface across ticks without leaking into crash events. */
+export type CollisionResult =
+  | { readonly car: CarState; readonly contact?: undefined; readonly obstacle?: undefined }
+  | { readonly car: CarState; readonly contact: CrashContact; readonly obstacle: object };
+
+/**
+ * Longest move of any box corner between two tested poses, in m. It is below the usual trunk
+ * radius (0.25 m). At 200 km/h a straight step is split into four samples.
+ */
+const MAX_SUBSTEP = 0.24;
+/** Refines the first overlap to within about one micrometre of the entry point. */
+const ENTRY_REFINEMENTS = 18;
+/**
+ * Corners within this distance (m) of the deepest one count as the touching face. At the entry
+ * pose only the leading corner touches, unless the face meets the obstacle within about 0.16°.
+ */
+const FACE_TOLERANCE = 0.005;
+/**
+ * Shortest sweep advance (m of box motion) near an obstacle. A feature that enters and leaves
+ * the box within one such advance is missed; it reaches less than this deep.
+ */
+const MIN_ADVANCE = 0.001;
+/**
+ * A box this close (m) to an obstacle at the start of a tick rests against it (a push-out
+ * leaves 1 µm). Its move is resolved from fixed samples, so a pushing car stays in place.
+ */
+const RESTING_GAP = 1e-5;
+/** Most clearance advances in one tick; after them the sweep tests fixed samples. */
+const MAX_ADVANCES = 64;
+/** Largest distance (m) of a box point from the car centre. */
+const CORNER_REACH = Math.hypot(halfWidth, halfLength);
+
+/** Snap the car's support point to a real outline, including the walls around courtyards. */
+function nearestBoundary(point: PointXZ, rings: CollisionRing[]): PointXZ {
+  let nearest = point;
+  let distance = Infinity;
+  for (const ring of rings) {
+    for (const [start, end] of ringEdges(ring)) {
+      const edge = subtract(end, start);
+      const t = Math.max(0, Math.min(1, dot(subtract(point, start), edge) / dot(edge, edge)));
+      const candidate: PointXZ = [start[0] + t * edge[0], start[1] + t * edge[1]];
+      const offset = subtract(candidate, point);
+      const squared = dot(offset, offset);
+      if (squared < distance) {
+        nearest = candidate;
+        distance = squared;
+      }
     }
   }
+  return nearest;
+}
+
+/** The touching point of the box: the corner deepest along -normal, or the face between two. */
+function contactPoint(car: CarState, normal: PointXZ, obstacle: Obstacle): PointXZ {
+  if (!("triangles" in obstacle)) {
+    return [obstacle.x + normal[0] * obstacle.radius, obstacle.z + normal[1] * obstacle.radius];
+  }
+  const box = corners(car);
+  const depth = (corner: PointXZ) => -dot(corner, normal);
+  const deepest = Math.max(...box.map(depth));
+  const face = box.filter((corner) => depth(corner) >= deepest - FACE_TOLERANCE);
+  return nearestBoundary(
+    [
+      face.reduce((sum, [x]) => sum + x, 0) / face.length,
+      face.reduce((sum, [, z]) => sum + z, 0) / face.length,
+    ],
+    obstacle.rings,
+  );
+}
+
+/** Push one pose out of the obstacles; no car when they trap the box. */
+function pushOut(
+  grid: CarCollisionGrid,
+  proposed: CarState,
+  initial: Overlap,
+  yawRate: number,
+): { car?: CarState | undefined; contact: CrashContact } {
+  let car = proposed;
+  let contact: CrashContact | undefined;
+  let found: Overlap | undefined = initial;
+  let remaining = 8;
+  do {
+    const { translation, obstacle } = found;
+    const distance = Math.hypot(...translation);
+    const normal: PointXZ = [translation[0] / distance, translation[1] / distance];
+    const forward: PointXZ = [Math.sin(car.heading), Math.cos(car.heading)];
+    car = {
+      ...car,
+      x: car.x + translation[0] + slop * normal[0],
+      z: car.z + translation[1] + slop * normal[1],
+    };
+    const point = contactPoint(car, normal, obstacle);
+    const rear = redHatchback.rearAxleOffset;
+    const offsetX = point[0] - car.x + rear * forward[0];
+    const offsetZ = point[1] - car.z + rear * forward[1];
+    const intoWall = car.speed * dot(normal, forward) + yawRate * dot(normal, [offsetZ, -offsetX]);
+    // Speed is along the heading. At an oblique impact only stopping or reversing
+    // can remove the inward component without adding a sideways velocity.
+    const speed = intoWall < -3 ? -0.08 * car.speed : intoWall < -epsilon ? 0 : car.speed;
+    car = { ...car, speed };
+    contact ??= {
+      kind: "triangles" in obstacle ? "building" : "tree",
+      point,
+      normal,
+      impactSpeed: Math.max(0, -intoWall),
+    };
+    found = overlap(grid, car);
+  } while (--remaining > 0 && found);
+  return { car: found ? undefined : car, contact };
+}
+
+/** A convex part of an obstacle for the clearance test: a footprint triangle or a trunk. */
+type Piece = CollisionRing | TrunkCircle;
+
+/** The trunks and footprint triangles near the straight path of the car centre. */
+function nearbyPieces(grid: CarCollisionGrid, from: CarState, to: CarState): Piece[] {
+  const reach = boundsOf([
+    [from.x, from.z],
+    [to.x, to.z],
+  ]);
+  const bounds = {
+    minX: reach.minX - CORNER_REACH,
+    minZ: reach.minZ - CORNER_REACH,
+    maxX: reach.maxX + CORNER_REACH,
+    maxZ: reach.maxZ + CORNER_REACH,
+  };
+  const obstacles = new Set<Obstacle>();
+  for (const key of cellKeys(bounds, grid.cellSize)) {
+    for (const obstacle of grid.cells.get(key) ?? []) obstacles.add(obstacle);
+  }
+  return [...obstacles].flatMap((obstacle): Piece[] =>
+    "triangles" in obstacle ? obstacle.triangles : [obstacle],
+  );
+}
+
+function closestOnSegment(point: PointXZ, start: PointXZ, end: PointXZ): PointXZ {
+  const edge = subtract(end, start);
+  // A zero-length edge (a repeated vertex) gives NaN, which gap() skips; its point is a vertex
+  // of the neighbouring edges too.
+  const share = dot(subtract(point, start), edge) / dot(edge, edge);
+  const t = Math.max(0, Math.min(1, share));
+  return [start[0] + t * edge[0], start[1] + t * edge[1]];
+}
+
+/** True when an edge normal of either convex ring strictly separates the two rings. */
+function separated(a: CollisionRing, b: CollisionRing): boolean {
+  return [a, b].some((ring) =>
+    Array.from(ringEdges(ring)).some(([start, end]) => {
+      const axis: PointXZ = [end[1] - start[1], start[0] - end[0]];
+      const onA = a.map((point) => dot(point, axis));
+      const onB = b.map((point) => dot(point, axis));
+      return Math.max(...onA) < Math.min(...onB) || Math.max(...onB) < Math.min(...onA);
+    }),
+  );
+}
+
+/**
+ * Distance from the box to a piece, and the unit direction from the piece to the box. A
+ * triangle that touches the box is at distance 0. The box is free, so no trunk centre is in it.
+ */
+function gap(box: CollisionRing, piece: Piece): { distance: number; normal: PointXZ } {
+  if ("radius" in piece) {
+    const centre: PointXZ = [piece.x, piece.z];
+    const [first, second, third] = box as [PointXZ, PointXZ, PointXZ];
+    const across = subtract(second, first);
+    const along = subtract(third, second);
+    const local = subtract(centre, first);
+    const u = Math.max(0, Math.min(1, dot(local, across) / dot(across, across)));
+    const v = Math.max(0, Math.min(1, dot(local, along) / dot(along, along)));
+    const offset = subtract(
+      [first[0] + u * across[0] + v * along[0], first[1] + u * across[1] + v * along[1]],
+      centre,
+    );
+    const distance = Math.hypot(...offset);
+    return {
+      distance: distance - piece.radius,
+      normal: [offset[0] / distance, offset[1] / distance],
+    };
+  }
+  if (!separated(box, piece)) return { distance: 0, normal: [0, 0] };
+  // Two separate convex polygons are closest at a vertex of one and an edge of the other.
+  let best = { distance: Infinity, normal: [0, 0] as PointXZ };
+  const consider = (from: PointXZ, to: PointXZ) => {
+    const offset = subtract(to, from);
+    const distance = Math.hypot(...offset);
+    if (distance < best.distance) {
+      best = { distance, normal: [offset[0] / distance, offset[1] / distance] };
+    }
+  };
+  for (const corner of box) {
+    for (const [a, b] of ringEdges(piece)) consider(closestOnSegment(corner, a, b), corner);
+  }
+  for (const vertex of piece) {
+    for (const [a, b] of ringEdges(box)) consider(vertex, closestOnSegment(vertex, a, b));
+  }
+  return best;
+}
+
+interface Motion {
+  /** Movement of the car centre and change of heading over the whole tick. */
+  readonly shift: PointXZ;
+  readonly turn: number;
+  /** Longest path of any box point over the tick, in m. */
+  readonly travel: number;
+}
+
+/**
+ * The share of the tick the box can move from this pose without touching any piece. Along the
+ * direction to the nearest point of a piece, no box point closes faster than the centre does
+ * plus the turn times the corner reach.
+ */
+function clearShare(pieces: readonly Piece[], car: CarState, motion: Motion): number {
+  const box = corners(car);
+  let share = Infinity;
+  for (const piece of pieces) {
+    const { distance, normal } = gap(box, piece);
+    if (distance <= 0) return 0;
+    const closing = -dot(motion.shift, normal) + Math.abs(motion.turn) * CORNER_REACH;
+    if (closing > 0) share = Math.min(share, distance / closing);
+  }
+  return share;
+}
+
+/** The first overlapping pose of a sweep, after the free share low of the tick. */
+interface Entry {
+  readonly low: number;
+  readonly high: number;
+  readonly found: Overlap;
+  /** The pose at low is free, so the entry lies between low and high. */
+  readonly refine: boolean;
+}
+
+/** Test poses at most MAX_SUBSTEP apart from the share start of the tick to its end. */
+function sampleFrom(
+  grid: CarCollisionGrid,
+  poseAt: (share: number) => CarState,
+  start: number,
+  travel: number,
+  startFree: boolean,
+): Entry | undefined {
+  const steps = Math.max(1, Math.ceil(((1 - start) * travel) / MAX_SUBSTEP));
+  let low = start;
+  for (let step = 1; step <= steps; step++) {
+    const high = step === steps ? 1 : start + ((1 - start) * step) / steps;
+    const found = overlap(grid, poseAt(high));
+    if (found) return { low, high, found, refine: steps > 1 && (startFree || step > 1) };
+    low = high;
+  }
+}
+
+/**
+ * Sweep the box along the tick. From a free pose it advances by the clearance to the nearby
+ * pieces, so a corner that touches an obstacle only between two fixed samples still hits it.
+ */
+function sweep(
+  grid: CarCollisionGrid,
+  previous: CarState,
+  proposed: CarState,
+  poseAt: (share: number) => CarState,
+  motion: Motion,
+): Entry | undefined {
+  if (motion.travel === 0) {
+    const found = overlap(grid, proposed);
+    return found && { low: 0, high: 1, found, refine: false };
+  }
+  const pieces = nearbyPieces(grid, previous, proposed);
+  const start = corners(previous);
+  if (pieces.some((piece) => gap(start, piece).distance <= RESTING_GAP)) {
+    return sampleFrom(grid, poseAt, 0, motion.travel, !overlap(grid, previous));
+  }
+  let low = 0;
+  for (let advance = 0; advance < MAX_ADVANCES; advance++) {
+    const share = Math.max(clearShare(pieces, poseAt(low), motion), MIN_ADVANCE / motion.travel);
+    const high = Math.min(1, low + share);
+    const found = overlap(grid, poseAt(high));
+    if (found) return { low, high, found, refine: true };
+    if (high === 1) return;
+    low = high;
+  }
+  return sampleFrom(grid, poseAt, low, motion.travel, true);
+}
+
+/**
+ * Resolve one fixed-step move and report its first contact. A free previous pose is the
+ * fallback when obstacles trap the box. The contact uses the pose and the speed at the entry.
+ */
+export function collideCar(
+  grid: CarCollisionGrid,
+  previous: CarState,
+  proposed: CarState,
+  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
+): CollisionResult {
+  const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
+  const turn = proposed.heading - previous.heading;
+  const motion: Motion = {
+    shift,
+    turn,
+    travel: Math.hypot(...shift) + Math.abs(turn) * CORNER_REACH,
+  };
+  const poseAt = (share: number): CarState =>
+    share === 1
+      ? proposed
+      : {
+          ...proposed,
+          x: previous.x + shift[0] * share,
+          z: previous.z + shift[1] * share,
+          heading: previous.heading + turn * share,
+          speed: previous.speed + (proposed.speed - previous.speed) * share,
+        };
+  const entry = sweep(grid, previous, proposed, poseAt, motion);
+  if (!entry) return { car: proposed };
+  let { low, high, found } = entry;
+  let pose = poseAt(high);
+  let free = low === 0 ? previous : poseAt(low);
+  if (entry.refine) {
+    // Find the entry so the normal describes the impact instead of the nearest way out farther in.
+    for (let i = 0; i < ENTRY_REFINEMENTS; i++) {
+      const mid = (low + high) / 2;
+      const candidate = poseAt(mid);
+      const hit = overlap(grid, candidate);
+      if (hit) {
+        high = mid;
+        pose = candidate;
+        found = hit;
+      } else {
+        low = mid;
+        free = candidate;
+      }
+    }
+  }
+  const { car, contact } = pushOut(grid, pose, found, turn / CAR_STEP_SECONDS);
+  // Scene tests record each contact; a trapped box that falls back to the free pose is blocked.
+  observe?.("triangles" in found.obstacle ? "wall" : "trunk", Math.abs(pose.speed));
+  if (!car) observe?.("blocked", Math.abs(proposed.speed));
+  return { car: car ?? { ...free, speed: 0 }, contact, obstacle: found.obstacle };
 }
 
 /** Resolve one fixed-step move. A free previous pose is the fallback when obstacles trap the box. */
@@ -346,27 +717,6 @@ export function resolveCarCollision(
   grid: CarCollisionGrid,
   previous: CarState,
   proposed: CarState,
-  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
 ): CarState {
-  let car = proposed;
-  for (let remaining = 8; remaining >= 0; remaining--) {
-    const translation = overlap(grid, car, observe);
-    if (!translation) return car;
-    if (remaining === 0) break;
-    const distance = Math.hypot(...translation);
-    const normal: PointXZ = [translation[0] / distance, translation[1] / distance];
-    const alignment = dot(normal, [Math.sin(car.heading), Math.cos(car.heading)]);
-    const intoWall = car.speed * alignment;
-    // Speed is along the heading. At an oblique impact only stopping or reversing
-    // can remove the inward component without adding a sideways velocity.
-    const speed = intoWall < -3 ? -0.08 * car.speed : intoWall < -epsilon ? 0 : car.speed;
-    car = {
-      ...car,
-      x: car.x + translation[0] + slop * normal[0],
-      z: car.z + translation[1] + slop * normal[1],
-      speed,
-    };
-  }
-  observe?.("blocked", Math.abs(proposed.speed));
-  return { ...previous, speed: 0 };
+  return collideCar(grid, previous, proposed).car;
 }

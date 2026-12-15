@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Owner 2026-12-15: smoke below 50 %, fire below 20 %, and at 0 % an explosion with a flash, a
+// fireball, a smoke column, debris and camera shake, in at most 3 extra draw calls.
+import { InstancedMesh, Mesh, Points, ShaderMaterial, type Object3D } from "three";
+import { describe, expect, test } from "vitest";
+import { DEBRIS_COUNT } from "../../../src/fx/explosion";
+import { PARTICLE_CAPACITY, createCarEffects } from "../../../src/fx/index";
+import { SHAKE_SECONDS } from "../../../src/fx/shake";
+
+const engine = { x: 10, y: 1, z: -4 };
+
+function drawables(root: Object3D): Object3D[] {
+  const found: Object3D[] = [];
+  root.traverse((object) => {
+    if (object instanceof Mesh || object instanceof Points) found.push(object);
+  });
+  return found;
+}
+
+function points(effects: ReturnType<typeof createCarEffects>): Points {
+  const found = drawables(effects.group).find((object) => object instanceof Points);
+  if (!(found instanceof Points)) throw new Error("no particle points");
+  return found;
+}
+
+function debris(effects: ReturnType<typeof createCarEffects>): InstancedMesh {
+  const found = drawables(effects.group).find((object) => object instanceof InstancedMesh);
+  if (!(found instanceof InstancedMesh)) throw new Error("no debris mesh");
+  return found;
+}
+
+describe("car effects", () => {
+  test("draw in two calls: one points cloud and one instanced debris mesh", () => {
+    const effects = createCarEffects(7);
+    const parts = drawables(effects.group);
+    expect(parts).toHaveLength(2);
+    expect(points(effects).material).toBeInstanceOf(ShaderMaterial);
+    expect(debris(effects).count).toBe(0);
+    expect(points(effects).geometry.drawRange.count).toBe(0);
+    expect(points(effects).frustumCulled).toBe(false);
+    expect(debris(effects).frustumCulled).toBe(false);
+  });
+
+  test("a healthy car neither smokes nor burns", () => {
+    const effects = createCarEffects(7);
+    effects.update(1, { ...engine, health: 100, wreck: false });
+    effects.update(1, { ...engine, health: 50, wreck: false });
+    expect(effects.particleCount).toBe(0);
+  });
+
+  test("below 50 % the engine smokes, below 20 % it also burns", () => {
+    const smoking = createCarEffects(7);
+    smoking.update(1, { ...engine, health: 40, wreck: false });
+    expect(smoking.particleCount).toBe(6);
+    expect(smoking.glowCount).toBe(0);
+    const burning = createCarEffects(7);
+    burning.update(1, { ...engine, health: 10, wreck: false });
+    expect(burning.particleCount - burning.glowCount).toBe(15);
+    expect(burning.glowCount).toBeGreaterThan(0);
+    expect(points(burning).geometry.drawRange.count).toBe(burning.particleCount);
+  });
+
+  test("the explosion adds a flash, a fireball, a smoke column, debris and a camera shake", () => {
+    const effects = createCarEffects(7);
+    expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+    effects.explode(engine);
+    expect(effects.particleCount).toBe(1 + 48 + 40);
+    expect(debris(effects).count).toBe(DEBRIS_COUNT);
+    effects.update(0.1, undefined);
+    const shake = effects.shake();
+    expect(Math.hypot(shake.x, shake.y, shake.z)).toBeGreaterThan(0);
+    // The debris flies up first.
+    const matrix = debris(effects).instanceMatrix.array;
+    expect(matrix[13]).toBeGreaterThan(engine.y);
+  });
+
+  test("after the shake has faded and the debris has landed, only smoke from the wreck is left", () => {
+    const effects = createCarEffects(7);
+    effects.explode(engine);
+    for (let tick = 0; tick < 600; tick++) effects.update(1 / 60, undefined);
+    expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+    expect(SHAKE_SECONDS).toBeLessThan(10);
+    const matrix = debris(effects).instanceMatrix.array;
+    for (let piece = 0; piece < DEBRIS_COUNT; piece++) {
+      expect(matrix[piece * 16 + 13]).toBe(engine.y);
+    }
+    expect(effects.particleCount).toBe(0);
+  });
+
+  test("the debris settles on the ground it comes down on, on a slope too", () => {
+    const effects = createCarEffects(7);
+    const slope = (x: number, z: number) => engine.y + 0.2 * (x - engine.x) - 0.1 * (z - engine.z);
+    effects.explode(engine, slope);
+    for (let tick = 0; tick < 600; tick++) effects.update(1 / 60, undefined);
+    const matrix = debris(effects).instanceMatrix.array;
+    for (let piece = 0; piece < DEBRIS_COUNT; piece++) {
+      const [x, y, z] = [12, 13, 14].map((offset) => matrix[piece * 16 + offset] ?? NaN);
+      expect(Math.abs((x ?? 0) - engine.x)).toBeGreaterThan(0.1);
+      expect(y).toBeCloseTo(slope(x ?? NaN, z ?? NaN), 5);
+    }
+  });
+
+  test("the burning wreck smokes and burns until it is cleared, and clear removes the debris", () => {
+    const effects = createCarEffects(7);
+    effects.explode(engine);
+    effects.update(1, { ...engine, health: 0, wreck: true });
+    expect(effects.glowCount).toBeGreaterThan(0);
+    effects.clear();
+    expect(effects.particleCount).toBe(0);
+    expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+    expect(debris(effects).count).toBe(0);
+    expect(points(effects).geometry.drawRange.count).toBe(0);
+  });
+
+  test("the pool never holds more than its capacity", () => {
+    const effects = createCarEffects(7);
+    for (let blast = 0; blast < 10; blast++) effects.explode(engine);
+    expect(effects.particleCount).toBe(PARTICLE_CAPACITY);
+  });
+
+  test("the point size follows the viewport height and the field of view", () => {
+    const effects = createCarEffects(7);
+    effects.setViewport(1000, 90);
+    const material = points(effects).material as ShaderMaterial;
+    expect(material.uniforms["scale"]?.value).toBeCloseTo(500, 9);
+    expect(effects.pointScale).toBe(material.uniforms["scale"]?.value);
+  });
+});

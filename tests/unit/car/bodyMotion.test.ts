@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { restingBody, stepBodyMotion, type BodyMotion } from "../../../src/car/bodyMotion";
+
+const DEG = Math.PI / 180;
+
+function settle(longAccel: number, latAccel: number, seconds: number, dt = 1 / 60): BodyMotion {
+  let motion = restingBody;
+  for (let time = 0; time < seconds - 1e-9; time += dt) {
+    motion = stepBodyMotion(motion, longAccel, latAccel, dt);
+  }
+  return motion;
+}
+
+describe("body pitch and roll spring", () => {
+  it("rests level and does not move without time or force", () => {
+    expect(restingBody).toEqual({ pitch: 0, pitchRate: 0, roll: 0, rollRate: 0 });
+    expect(stepBodyMotion(restingBody, 5, 5, 0)).toBe(restingBody);
+    expect(settle(0, 0, 2)).toEqual(restingBody);
+  });
+
+  it("lifts the nose when accelerating and dips it when braking", () => {
+    expect(settle(3, 0, 2).pitch).toBeCloseTo(3 * 0.009, 3);
+    expect(settle(-6, 0, 2).pitch).toBeCloseTo(-6 * 0.009, 3);
+    expect(settle(3, 0, 2).roll).toBe(0);
+  });
+
+  it("leans the left side up in a left turn and the right side up in a right turn", () => {
+    expect(settle(0, 4, 2).roll).toBeCloseTo(4 * 0.012, 3);
+    expect(settle(0, -4, 2).roll).toBeCloseTo(-4 * 0.012, 3);
+    expect(settle(0, 4, 2).pitch).toBe(0);
+  });
+
+  it("settles within 0.1 degrees of a constant target in 1.5 s", () => {
+    expect(Math.abs(settle(3, 0, 1.5).pitch - 3 * 0.009)).toBeLessThan(0.1 * DEG);
+    expect(Math.abs(settle(0, 4, 1.5).roll - 4 * 0.012)).toBeLessThan(0.1 * DEG);
+  });
+
+  it("overshoots a little, as a damped spring does, but not by much", () => {
+    let motion = restingBody;
+    let peak = 0;
+    for (let tick = 0; tick < 120; tick++) {
+      motion = stepBodyMotion(motion, 3, 0, 1 / 60);
+      peak = Math.max(peak, motion.pitch);
+    }
+    expect(peak).toBeGreaterThan(3 * 0.009);
+    expect(peak).toBeLessThan(3 * 0.009 * 1.15);
+  });
+
+  it("limits the angles to 5 degrees of pitch and 7 degrees of roll", () => {
+    expect(settle(1000, 0, 4).pitch).toBeCloseTo(5 * DEG, 4);
+    expect(settle(-1000, 0, 4).pitch).toBeCloseTo(-5 * DEG, 4);
+    expect(settle(0, 1000, 4).roll).toBeCloseTo(7 * DEG, 4);
+    expect(settle(0, -1000, 4).roll).toBeCloseTo(-7 * DEG, 4);
+  });
+
+  it("drives the spring of a one-tick crash spike towards the angle limit, not beyond it", () => {
+    // One 60 Hz spring step moves the angle by (2π · 1.5 Hz / 60 Hz)² of the way to the target.
+    const share = ((2 * Math.PI * 1.5) / 60) ** 2;
+    const braking = stepBodyMotion(restingBody, -400, 0, 1 / 60);
+    expect(braking.pitch).toBeCloseTo(-5 * DEG * share, 12);
+    const turning = stepBodyMotion(restingBody, 0, 400, 1 / 60);
+    expect(turning.roll).toBeCloseTo(7 * DEG * share, 12);
+    // Below the limit the response follows the input: -6 m/s² asks for -0.054 rad.
+    expect(stepBodyMotion(restingBody, -6, 0, 1 / 60).pitch).toBeCloseTo(-0.054 * share, 12);
+  });
+
+  it("stays stable for a long frame by taking small steps inside it", () => {
+    for (const dt of [1 / 60, 5 / 60, 0.25, 1]) {
+      const motion = settle(3, 4, 30, dt);
+      expect(motion.pitch).toBeCloseTo(3 * 0.009, 3);
+      expect(motion.roll).toBeCloseTo(4 * 0.012, 3);
+    }
+  });
+});

@@ -10,16 +10,33 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
-import { updateChaseCamera, type ChaseCameraState } from "./car/camera";
-import { resolveCarCollision } from "./car/collision";
-import { createCarModel, updateCarModel } from "./car/model";
-import { stepCar, type CarState } from "./car/physics";
+import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
+import { stepDamage } from "./car/damage";
+import {
+  createCarModel,
+  dentCarModel,
+  repairCarModel,
+  setCarBurn,
+  updateCarModel,
+} from "./car/model";
+import { gearLabel, type CarState } from "./car/physics";
+import {
+  ejectSpot,
+  newCarSession,
+  reportCarCrash,
+  stepCarSession,
+  type CarEvent,
+  type CarPose,
+  type CarSession,
+} from "./car/session";
 import { createCharacter, poseCharacter } from "./character";
+import { createCarEffects } from "./fx/index";
 import { FLY_KEY, carInput, isGameKey, isUseKey, moveInput, routeKey } from "./game/input";
 import {
   DRIVERLESS,
@@ -27,6 +44,7 @@ import {
   canEnterCar,
   controlsText,
   currentMode,
+  distanceToCar,
   exitPlacement,
   hudText,
   isStandable,
@@ -49,6 +67,7 @@ import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadow
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
 import { update as updateTrees } from "./trees";
+import { createHealthBar } from "./ui/healthBar";
 import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
@@ -63,6 +82,9 @@ const FLY_SPEED = 30;
  * frames (software WebGL draws a few per second) still move the player at real speed.
  */
 const MAX_FRAME = 0.5;
+/** Height (m) above the road and distance (m) ahead of the car centre of the engine smoke. */
+const ENGINE_HEIGHT = 0.9;
+const ENGINE_AHEAD = 1.3;
 
 function requireElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
@@ -78,6 +100,7 @@ const modeLabel = requireElement("#mode");
 const controlsLabel = requireElement("#controls");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
+const hudHeader = requireElement("header");
 versionLabel.textContent = `v${version.trim()}`;
 
 async function start() {
@@ -105,13 +128,18 @@ async function start() {
   const { sun } = sunShadows;
   scene.add(...sunShadows.objects);
 
-  const camera = new PerspectiveCamera(55, 1, 0.2, FAR);
+  const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
   function resize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    effects.setViewport(renderer.getDrawingBufferSize(drawingBuffer).y, camera.fov);
   }
+  const drawingBuffer = new Vector2();
+  // Smoke and fire of a damaged car, and the explosion at 0 % (two draw calls).
+  const effects = createCarEffects();
+  scene.add(effects.group);
   window.addEventListener("resize", resize);
   resize();
 
@@ -125,9 +153,16 @@ async function start() {
     url: signsUrl(world.files, world.manifestUrl),
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
-  // The red car waits at its spawn; it keeps its pose while the player walks.
+  // The red car waits at its spawn; it keeps its pose while the player walks. Crashes cost
+  // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
   const [carX, , carZ, carHeading] = world.carSpawn;
-  let car: CarState = { x: carX, z: carZ, heading: carHeading, speed: 0, steerAngle: 0 };
+  const carSpawn: CarPose = { x: carX, z: carZ, heading: carHeading };
+  let session: CarSession = newCarSession(carSpawn);
+  let car: CarState = session.car;
+  let explosions = 0;
+  let respawns = 0;
+  let blastQueued = false;
+  const healthBar = createHealthBar(hudHeader);
   let contacts: SceneContact[] = [];
   const recordPlayer = manual
     ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
@@ -162,6 +197,19 @@ async function start() {
   }
   placeCar(0);
   let chase: ChaseCameraState | undefined;
+  /** Sets the field of view of the projection, and the particle size that depends on it. */
+  function setFov(fov: number) {
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    effects.setViewport(renderer.getDrawingBufferSize(drawingBuffer).y, fov);
+  }
+  /** Puts a fresh car at a pose, with full health (test hooks). */
+  function resetCar(pose: CarPose, speed = 0) {
+    session = newCarSession(pose);
+    session = { ...session, car: { ...session.car, speed } };
+    car = session.car;
+  }
 
   let mode = START_MODE;
   let shadow: NonNullable<Window["__game"]>["shadow"];
@@ -194,7 +242,30 @@ async function start() {
         return staticShadowUpdates;
       },
       get car() {
-        return { x: car.x, z: car.z, heading: car.heading, speed: car.speed };
+        return {
+          x: car.x,
+          z: car.z,
+          heading: car.heading,
+          speed: car.speed,
+          gear: gearLabel(car),
+          rpm: car.drive?.rpm ?? 0,
+          health: session.damage.health,
+          wreck: session.wreck !== undefined,
+          explosions,
+          respawns,
+        };
+      },
+      get effects() {
+        return { particles: effects.particleCount, glow: effects.glowCount };
+      },
+      get camera() {
+        // The field of view of the projection drawn, not only the camera's setting.
+        const focal = camera.projectionMatrix.elements[5] ?? NaN;
+        return {
+          fov: (360 / Math.PI) * Math.atan(1 / focal),
+          height: renderer.getDrawingBufferSize(drawingBuffer).y,
+          pointScale: effects.pointScale,
+        };
       },
       get runScene() {
         return sceneHook?.runScene;
@@ -213,7 +284,7 @@ async function start() {
   if (new URLSearchParams(window.location.search).has("teleport")) {
     Object.defineProperty(window, "__teleport", {
       value(who: "walker" | "car", x: number, z: number, heading: number) {
-        if (who === "car") car = { ...car, x, z, heading, speed: 0, steerAngle: 0 };
+        if (who === "car") resetCar({ x, z, heading });
         else {
           walker = spawnWalker(x, z, heading, walkerWorld);
           previousWalker = walker;
@@ -252,7 +323,8 @@ async function start() {
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
     if (mode.ground === "walk") {
-      setMode(pressUse(mode, canEnterCar(walker, car), false));
+      // A wreck cannot be driven.
+      setMode(pressUse(mode, canEnterCar(walker, car) && session.wreck === undefined, false));
       return;
     }
     const spot = exitPlacement(car, RADIUS, (x, z) => isStandable(world.collider, x, z, RADIUS));
@@ -265,6 +337,53 @@ async function start() {
     }
     setMode(next);
   }
+
+  // Crash, explosion and respawn: dents, the wreck, the ejected player and the new car. Each
+  // event is also sent as a "car-event" on window, for the engine sound.
+  function onCarEvents(events: readonly CarEvent[]) {
+    for (const event of events) {
+      if (event.type === "crash") {
+        dentCarModel(carModel, car, event.crash);
+      } else if (event.type === "explode") {
+        explosions += 1;
+        setCarBurn(carModel, 1);
+        effects.explode({ x: car.x, y: world.heightAt(car.x, car.z), z: car.z }, world.heightAt);
+        blastQueued = true;
+        if (mode.ground === "car") {
+          const free = (x: number, z: number) =>
+            isStandable(world.collider, x, z, RADIUS) && distanceToCar({ x, z }, car) > RADIUS;
+          const spot =
+            ejectSpot(car, free) ?? (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
+          walkerWorld.resolve = resolveWalker();
+          walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
+          previousWalker = walker;
+          blendWalker(walker, walker, 0, walkerFrame);
+          orbit = {
+            ...orbit,
+            yaw: Math.atan2(car.x - walker.x, car.z - walker.z) + Math.PI / 6,
+          };
+          setMode(START_MODE);
+        }
+      } else {
+        respawns += 1;
+        repairCarModel(carModel);
+        effects.clear();
+        blastQueued = false;
+        walkerWorld.resolve = resolveWalker();
+      }
+      window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
+    }
+  }
+
+  function applySession(step: ReturnType<typeof stepCarSession>) {
+    session = step.session;
+    car = session.car;
+    onCarEvents(step.events);
+  }
+
+  window.addEventListener("traffic-crash", ({ detail }) => {
+    applySession(reportCarCrash(session, detail));
+  });
 
   // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
   const sources = renderSources(sourcesContainer, collectSources(world));
@@ -347,16 +466,37 @@ async function start() {
   const right = new Vector3();
   const movement = new Vector3();
   const lookAt = new Vector3();
+  let effectSeconds = 0;
+  // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
+  // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, driving: boolean) {
-    for (let step = 0; step < steps; step++) {
-      const input = driving ? carInput(keys, car.speed) : DRIVERLESS;
-      car = resolveCarCollision(world.carGrid, car, stepCar(car, input), recordCar);
+    if (driving || car.speed !== 0 || session.wreck !== undefined) {
+      for (let step = 0; step < steps; step++) {
+        const input = driving ? carInput(keys, car.speed) : DRIVERLESS;
+        applySession(
+          stepCarSession(session, input, world.carGrid, {
+            spawn: carSpawn,
+            // The new car appears only when the player does not stand on its spot.
+            canRespawn: distanceToCar(walker, carSpawn) > RADIUS,
+            observe: recordCar,
+          }),
+        );
+      }
+      if (!driving) walkerWorld.resolve = resolveWalker();
+    } else if (session.damage.contacts.size > 0) {
+      session = {
+        ...session,
+        damage: stepDamage(session.damage, undefined, steps * STEP).state,
+      };
     }
     placeCar(steps * STEP);
   }
 
   function advance(seconds: number, steps: number) {
     const view = currentMode(mode);
+    effectSeconds += seconds;
+    // The chase view widens with speed; the walk and fly views use the base view.
+    if (view !== "car") setFov(CHASE_BASE_FOV);
     if (view === "fly") {
       const input = moveInput(keys);
       if (input.forward !== 0 || input.strafe !== 0) {
@@ -369,19 +509,18 @@ async function start() {
       }
       controls.update();
       lookAt.copy(controls.target);
+      // A car left rolling still brakes, and a wreck burns out while the camera flies.
+      moveCar(steps, false);
     } else {
       if (view === "car") {
         moveCar(steps, true);
         chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
+        setFov(chase.fov);
         camera.position.set(chase.position.x, chase.position.y, chase.position.z);
         lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
         camera.lookAt(lookAt);
       } else {
-        if (car.speed !== 0) {
-          // A car left while moving brakes to a stop by itself, the handbrake on.
-          moveCar(steps, false);
-          walkerWorld.resolve = resolveWalker();
-        }
+        moveCar(steps, false);
         const input = moveInput(keys);
         for (let step = 0; step < steps; step++) {
           previousWalker = walker;
@@ -396,6 +535,7 @@ async function start() {
     }
     const hud = hudText(view, car.speed);
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
+    healthBar.set(session.damage.health, view === "car");
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
 
@@ -417,6 +557,22 @@ async function start() {
   }
 
   function draw() {
+    const engineX = car.x + ENGINE_AHEAD * Math.sin(car.heading);
+    const engineZ = car.z + ENGINE_AHEAD * Math.cos(car.heading);
+    // Keep the flash alive for the first drawn frame, even when the GPU skips frames.
+    effects.update(blastQueued ? 0 : effectSeconds, {
+      x: engineX,
+      y: world.heightAt(engineX, engineZ) + ENGINE_HEIGHT,
+      z: engineZ,
+      health: session.damage.health,
+      wreck: session.wreck !== undefined,
+    });
+    blastQueued = false;
+    effectSeconds = 0;
+    const view = currentMode(mode);
+    const shake = view === "fly" ? undefined : effects.shake();
+    // The free fly camera keeps its place; the others are set anew each frame.
+    if (shake) camera.position.add(shake);
     world.updateTreeLod(camera.position);
     const updateStatic = sun.shadow.needsUpdate;
     poseCharacter(character, walkerFrame.pose);
@@ -424,6 +580,7 @@ async function start() {
     if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
     // The mover map is redrawn in every frame.
     shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
+    if (shake) camera.position.sub(shake);
   }
 
   if (testBuild) {
@@ -503,8 +660,8 @@ async function start() {
       walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
       previousWalker = walker;
       blendWalker(walker, walker, 0, walkerFrame);
-      const parked = spec.car ?? { x: carX, z: carZ, heading: carHeading };
-      car = { ...parked, speed: spec.car?.speedMps ?? 0, steerAngle: 0 };
+      const parked = spec.car ?? carSpawn;
+      resetCar(parked, spec.car?.speedMps ?? 0);
       placeCar(0);
       walkerWorld.resolve = resolveWalker();
       orbit = { yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 };
@@ -577,13 +734,9 @@ async function start() {
     const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
     previous = now;
     updateTrees(now / 1000);
-    let steps = 0;
-    if (currentMode(mode) !== "fly") {
-      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
-      rest = frame.rest;
-      steps = frame.steps;
-    }
-    advance(seconds, steps);
+    const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
+    rest = frame.rest;
+    advance(seconds, frame.steps);
     if (gpuBusy()) return;
     if (drawn === 1) ready();
     draw();

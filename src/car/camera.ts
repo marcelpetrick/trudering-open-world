@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CarState } from "./physics";
+import { redHatchback } from "./spec";
 
 interface CameraPoint {
   x: number;
@@ -10,13 +11,26 @@ interface CameraPoint {
 export interface ChaseCameraState {
   position: CameraPoint;
   lookAt: CameraPoint;
+  /** Vertical field of view in degrees. It widens with the speed. */
+  fov: number;
 }
+
+/** The walking field of view, and the widest one, at the top speed. */
+export const CHASE_BASE_FOV = 55;
+export const CHASE_MAX_FOV = 65;
 
 const followDistance = 6;
 const cameraHeight = 3;
 const targetHeight = 1;
 const lookAheadSeconds = 0.35;
 const smoothingRate = 7;
+const fovRate = 3;
+
+/** The field of view for a speed: smoothstep from rest to the top speed. */
+function targetFov(speed: number): number {
+  const fraction = Math.min(1, Math.abs(speed) / redHatchback.maxSpeed);
+  return CHASE_BASE_FOV + (CHASE_MAX_FOV - CHASE_BASE_FOV) * fraction ** 2 * (3 - 2 * fraction);
+}
 
 function interpolate(from: CameraPoint, to: CameraPoint, amount: number): CameraPoint {
   return {
@@ -48,12 +62,14 @@ export function updateChaseCamera(
   };
 
   if (previous === undefined) {
-    return { position, lookAt };
+    return { position, lookAt, fov: targetFov(car.speed) };
   }
 
   const amount = -Math.expm1(-smoothingRate * dt);
+  const fovAmount = -Math.expm1(-fovRate * dt);
   return {
     position: interpolate(previous.position, position, amount),
     lookAt: interpolate(previous.lookAt, lookAt, amount),
+    fov: previous.fov + (targetFov(car.speed) - previous.fov) * fovAmount,
   };
 }

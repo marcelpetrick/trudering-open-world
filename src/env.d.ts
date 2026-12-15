@@ -47,6 +47,12 @@ type SceneCapture = Readonly<{
   /** Draws a frame, from the camera pose if given; fog density and far plane for this frame. */
   frame(view: Readonly<{ camera?: SceneCamera; fogDensity?: number; far?: number }>): Promise<void>;
 }>;
+interface WindowEventMap {
+  /** A contact event from the traffic system, emitted once when the crash starts. */
+  "traffic-crash": CustomEvent<import("./car/collision").CrashContact & { kind: "car" }>;
+  /** Crash damage, explosion or respawn of the player's vehicle. */
+  "car-event": CustomEvent<import("./car/session").CarEvent>;
+}
 
 interface Window {
   /** Set to true after the first frame is rendered; the end-to-end test waits for it. */
@@ -76,6 +82,15 @@ interface Window {
       readonly z: number;
       readonly heading: number;
       readonly speed: number;
+      /** "R" or the forward gear, and the engine speed in rpm. */
+      readonly gear: string;
+      readonly rpm: number;
+      /** Percent from 100 to 0; at 0 the car explodes and is a wreck until the respawn. */
+      readonly health: number;
+      readonly wreck: boolean;
+      /** Explosions and new cars since the page loaded. */
+      readonly explosions: number;
+      readonly respawns: number;
     };
     readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
     readonly capture?: SceneCapture | undefined;
@@ -85,5 +100,12 @@ interface Window {
           readonly renderer: string;
         }
       | undefined;
+    /** Live smoke, fire and explosion particles. */
+    readonly effects: { readonly particles: number; readonly glow: number };
+    /**
+     * Vertical field of view (degrees) of the live projection, the drawing-buffer height in
+     * pixels, and the particle point scale (pixels per metre at 1 m).
+     */
+    readonly camera: { readonly fov: number; readonly height: number; readonly pointScale: number };
   };
 }

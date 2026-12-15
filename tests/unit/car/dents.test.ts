@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Owner 2026-12-15: dent the car at the impact point; dents add up, to a cap.
+import { describe, expect, test } from "vitest";
+import { DENT_CAP, DENT_DEPTH, DENT_RADIUS, dentPositions } from "../../../src/car/dents";
+
+/** One triangle in the x-y plane at z = 0 plus one far triangle, non-indexed. */
+function mesh() {
+  const positions = new Float32Array([0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 5, 5, 5, 6, 5, 5, 5, 6, 5]);
+  const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0]);
+  return { positions, normals, original: positions.slice() };
+}
+
+describe("dents", () => {
+  test("push vertices along the direction, full depth at the centre and none at the radius", () => {
+    expect([DENT_RADIUS, DENT_DEPTH, DENT_CAP]).toEqual([0.45, 0.06, 0.15]);
+    const { positions, normals, original } = mesh();
+    const moved = dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);
+    expect(moved).toBe(3);
+    // Vertex 0 at the centre: the full depth. Vertices 1 and 2 at 0.2 m: (1 - 0.2/0.45)^2.
+    const falloff = (1 - 0.2 / DENT_RADIUS) ** 2;
+    expect(positions[2]).toBeCloseTo(-DENT_DEPTH, 6);
+    expect(positions[5]).toBeCloseTo(-DENT_DEPTH * falloff, 6);
+    expect(positions[8]).toBeCloseTo(-DENT_DEPTH * falloff, 6);
+    // The far triangle keeps its place and its normals.
+    expect([...positions.slice(9)]).toEqual([...original.slice(9)]);
+    expect([...normals.slice(9)]).toEqual([1, 0, 0, 1, 0, 0, 1, 0, 0]);
+  });
+
+  test("gives a dented triangle its new face normal", () => {
+    const { positions, normals, original } = mesh();
+    dentPositions(positions, normals, original, [0.2, 0, 0], [0, 0, -1], DENT_DEPTH);
+    // Vertex 1 sank most: the face now leans towards +x.
+    const [nx = 0, ny = 0, nz = 0] = normals;
+    expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 6);
+    expect(nx).toBeGreaterThan(0.1);
+    expect(nz).toBeGreaterThan(0.9);
+    expect([...normals.slice(0, 3)]).toEqual([...normals.slice(3, 6)]);
+  });
+
+  test("add up over crashes but never move a vertex more than the cap", () => {
+    const { positions, normals, original } = mesh();
+    dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);
+    dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);
+    expect(positions[2]).toBeCloseTo(-2 * DENT_DEPTH, 6);
+    for (let crash = 0; crash < 10; crash++) {
+      dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);
+    }
+    expect(positions[2]).toBeCloseTo(-DENT_CAP, 6);
+    // Sideways dents are capped by the total distance from the original place, too.
+    dentPositions(positions, normals, original, [0, 0, 0], [1, 0, 0], DENT_DEPTH);
+    const offset = Math.hypot(positions[0] ?? 0, positions[1] ?? 0, positions[2] ?? 0);
+    expect(offset).toBeCloseTo(DENT_CAP, 6);
+  });
+
+  test("a dent away from every vertex changes nothing", () => {
+    const { positions, normals, original } = mesh();
+    const before = positions.slice();
+    expect(dentPositions(positions, normals, original, [2, 2, 2], [0, 0, -1], DENT_DEPTH)).toBe(0);
+    expect(positions).toEqual(before);
+  });
+});
