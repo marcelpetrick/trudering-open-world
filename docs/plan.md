@@ -82,9 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-15 at about 16:10 local time. `main` is at 0.4.7 and pushed. The live game on GitHub Pages is still **v0.4.0**. The owner asked to slow down: no new tasks start; the running ones finish and are then reviewed and merged one at a time.
-
-**Merged today:** world data format 2 in the pipeline (0.4.4), the owner wishes of the afternoon in the plan and requirements (0.4.5), street-name signs with the Munich look and the HUD street name (0.4.6).
+State on 2026-12-15 at about 22:30 local time. **v0.5.0 is released and live on GitHub Pages.** It has the Munich-style street-name signs with the street name in the HUD, the new walking animation and the short browser scene tests. At most two subagents run at the same time (owner rule of 2026-12-15).
 
 | Step | State |
 |---|---|
@@ -96,27 +94,28 @@ State on 2026-12-15 at about 16:10 local time. `main` is at 0.4.7 and pushed. Th
 | Requirements REQ-016 to REQ-018, road and facade research, D-010 | done (0.3.3) |
 | M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as **v0.4.0** |
 | M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4); the client for format 2 comes with the look step |
-| M7 street signs (REQ-016) | done (0.4.6): posts at junctions, plates in Munich style, street name in the HUD, e2e test |
-| M8 roads (REQ-017) | built and reviewed; fix round running (fewer draw calls, visible paving, gaps closed) |
-| M12 street life and speed trap (REQ-021, REQ-022) | built (lights, lamps, markings, speed camera); review fixes running |
-| M2b look polish (REQ-023) | running (sky, lighting, textured ground, facades and roofs) |
-| Facade attributes from OSM | built and reviewed; fix round running |
-| M13 car (REQ-006, REQ-020) | car look and driving feel built; 200 km/h, damage and explosion running |
-| M14 audio (REQ-019) | built and reviewed; fix round running |
-| M15 walking animation (REQ-025) | built and reviewed; fix round running |
-| M15 realistic trees (REQ-024) | built; review running |
-| M16 traffic cars and pedestrians (REQ-026) | running |
-| M10 scene tests | 20 scenes built; finishing |
-| M11 performance and streaming | research done; plan: merge near roads, bake far roads into the ground, rings of detail, cell streaming (also keeps the download under 20 MB) |
-| M3b touch controls | phase A built and reviewed; wiring open (v0.7.0) |
+| M7 street signs (REQ-016) | done (0.4.6), released in **v0.5.0** |
+| M14 audio module (REQ-019) | done (0.4.8); wiring into the game open |
+| Facade attributes from OSM (REQ-018) | done (0.4.9); the client shaders come with the look step |
+| M10 scene tests | done (0.4.10), released in v0.5.0 |
+| M15 walking animation (REQ-025) | done (0.4.11), released in v0.5.0 |
+| M8 roads (REQ-017) | fixes done; review running |
+| M2b look polish (REQ-023) | built; review running |
+| M12 street life and speed trap (REQ-021, REQ-022) | second fix round running |
+| M13 car 200 km/h, damage, explosion (REQ-006, REQ-020) | fix round running |
+| M16 traffic cars and pedestrians (REQ-026) | built; review running |
+| M15 realistic trees (REQ-024) | fix round open |
+| README history chart, README review, badges | running |
+| Teaser clips for social media (4:5 and 9:16) | running |
+| M11 performance and streaming | research done; decision record first |
+| M3b touch controls | phase A built and reviewed; wiring open |
 | M9 rich city, M6 cats | open |
 
 ### Next steps
 
-1. Review and merge each running result, one at a time.
-2. Integrate roads, street life and the look into the game, then release **v0.5.0** with a timeline entry.
-3. Integrate car, damage, audio, walking animation, trees and traffic: **v0.6.0**.
-4. Performance and streaming (a decision record first), then touch controls and scene tests: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
+1. Review and merge roads, look, street life, car, traffic and trees.
+2. Wire roads, street life, look, car damage, audio, trees and traffic into the game, then release **v0.6.0** with a timeline entry.
+3. Performance and streaming (a decision record first), touch controls: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
 
 ## Owner feedback log
 
