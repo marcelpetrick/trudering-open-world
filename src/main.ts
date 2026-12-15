@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Scene glue: renderer, lights, input events and the frame loop. The logic it calls
-// (walker, collision, camera, input) lives in tested modules under src/game/.
+// (walker, car, modes, collision, cameras, input) lives in tested modules under src/game/
+// and src/car/.
 import {
   AgXToneMapping,
   Color,
-  DirectionalLight,
   FogExp2,
   HemisphereLight,
   PCFShadowMap,
@@ -15,8 +15,25 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
+import { updateChaseCamera, type ChaseCameraState } from "./car/camera";
+import { resolveCarCollision } from "./car/collision";
+import { createCarModel, updateCarModel } from "./car/model";
+import { stepCar, type CarState } from "./car/physics";
 import { createCharacter, poseCharacter } from "./character";
-import { FLY_KEY, isGameKey, moveInput } from "./game/input";
+import { FLY_KEY, carInput, isGameKey, isUseKey, moveInput, routeKey } from "./game/input";
+import {
+  DRIVERLESS,
+  START_MODE,
+  canEnterCar,
+  controlsText,
+  currentMode,
+  exitPlacement,
+  hudText,
+  isStandable,
+  pressFly,
+  pressUse,
+  walkerCollision,
+} from "./game/mode";
 import { cameraPosition, orbitDrag, orbitZoom, type Orbit } from "./game/orbitCamera";
 import {
   RADIUS,
@@ -28,6 +45,9 @@ import {
   type WalkerWorld,
 } from "./game/walker";
 import { loadWorld } from "./loadWorld";
+import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
+import { update as updateTrees } from "./trees";
+import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
@@ -49,9 +69,14 @@ function requireElement(selector: string): HTMLElement {
 
 const versionLabel = requireElement("#version");
 const status = requireElement("#status");
+const modeLabel = requireElement("#mode");
+const controlsLabel = requireElement("#controls");
+const sourcesButton = requireElement("#sources-button");
+const sourcesContainer = requireElement("#sources");
 versionLabel.textContent = `v${version.trim()}`;
 
 async function start() {
+  installShadowPatch();
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.toneMapping = AgXToneMapping;
@@ -67,27 +92,14 @@ async function start() {
   scene.fog = new FogExp2(sky, 0.00165);
   scene.add(new HemisphereLight(0xdce9ff, 0xa39a81, 1.65));
 
-  const sun = new DirectionalLight(0xffefd7, 2.1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, {
-    left: -100,
-    right: 100,
-    top: 100,
-    bottom: -100,
-    near: 1,
-    far: 350,
-  });
-  sun.shadow.normalBias = 0.3;
-  sun.shadow.bias = -0.00015;
-  sun.shadow.autoUpdate = false;
-  scene.add(sun, sun.target);
+  // Buildings and trees shadow into a cached map, the car and the walker into one per frame.
+  const sunShadows = createSun();
+  const { sun } = sunShadows;
+  scene.add(...sunShadows.objects);
 
   const camera = new PerspectiveCamera(55, 1, 0.2, 1400);
-  // Draw only when something changed, so an idle page costs no GPU time.
-  let needsRender = true;
+  camera.layers.enable(MOVER_LAYER);
   function resize() {
-    needsRender = true;
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -97,65 +109,146 @@ async function start() {
 
   const world = await loadWorld();
   scene.add(world.group);
+  // The red car waits at its spawn; it keeps its pose while the player walks.
+  const [carX, , carZ, carHeading] = world.carSpawn;
+  let car: CarState = { x: carX, z: carZ, heading: carHeading, speed: 0, steerAngle: 0 };
   const walkerWorld: WalkerWorld = {
-    resolve: (px, pz, x, z) => world.collider.resolve(px, pz, x, z, RADIUS),
+    resolve: walkerCollision(world.collider, car, RADIUS),
     heightAt: world.heightAt,
   };
   const [spawnX, , spawnZ, heading] = world.spawn;
   let walker = spawnWalker(spawnX, spawnZ, heading, walkerWorld);
   let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
   const character = createCharacter();
+  markMovers(character.group);
   scene.add(character.group);
+
+  const carModel = createCarModel();
+  markMovers(carModel.root);
+  scene.add(carModel.root);
+  function placeCar(seconds: number) {
+    updateCarModel(carModel, car, seconds);
+    carModel.root.position.y = world.heightAt(car.x, car.z);
+  }
+  placeCar(0);
+  let chase: ChaseCameraState | undefined;
+
+  let mode = START_MODE;
+  let shadow: NonNullable<Window["__game"]>["shadow"];
+  let staticShadowUpdates = 0;
   Object.defineProperty(window, "__game", {
     value: Object.freeze({
+      get mode() {
+        return currentMode(mode);
+      },
       get player() {
         return { x: walker.x, z: walker.z };
+      },
+      get render() {
+        const { calls, triangles } = renderer.info.render;
+        return { calls, triangles };
+      },
+      get shadow() {
+        return shadow;
+      },
+      get staticShadowUpdates() {
+        return staticShadowUpdates;
+      },
+      get car() {
+        return { x: car.x, z: car.z, heading: car.heading, speed: car.speed };
       },
     }),
   });
 
   // Fly mode (V): the free camera of the preview, for looking around the slice.
-  let flying = false;
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.minDistance = 2;
   controls.maxDistance = 500;
   controls.enabled = false;
-  controls.addEventListener("change", () => {
-    needsRender = true;
-  });
-  function toggleFly() {
-    flying = !flying;
-    controls.enabled = flying;
-    needsRender = true;
-    if (flying) controls.target.set(walker.x, walker.y + EYE_HEIGHT, walker.z);
-  }
 
   const keys = new Set<string>();
+  function setMode(next: typeof mode) {
+    if (next === mode) return;
+    mode = next;
+    const view = currentMode(mode);
+    controls.enabled = view === "fly";
+    if (view === "fly") {
+      const focus = mode.ground === "car" ? car : walker;
+      controls.target.set(focus.x, world.heightAt(focus.x, focus.z) + EYE_HEIGHT, focus.z);
+    }
+    character.group.visible = mode.ground === "walk";
+    chase = undefined;
+    controlsLabel.textContent = controlsText(view);
+  }
+  controlsLabel.textContent = controlsText(currentMode(mode));
+
+  // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
+  // then brakes to a stop by itself (see the walk branch of the frame loop).
+  function useCar() {
+    if (mode.ground === "walk") {
+      setMode(pressUse(mode, canEnterCar(walker, car), false));
+      return;
+    }
+    const spot = exitPlacement(car, RADIUS, (x, z) => isStandable(world.collider, x, z, RADIUS));
+    const next = pressUse(mode, false, spot !== undefined);
+    if (spot && next !== mode) {
+      walkerWorld.resolve = walkerCollision(world.collider, car, RADIUS);
+      walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
+      orbit = { ...orbit, yaw: car.heading };
+    }
+    setMode(next);
+  }
+
+  // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
+  const sources = renderSources(sourcesContainer, collectSources(world));
+  sourcesButton.addEventListener("click", () => {
+    keys.clear();
+    // showModal remembers this focus and restores it when the dialog closes.
+    sourcesButton.focus();
+    sources.showModal();
+  });
+  sourcesButton.hidden = false;
+
+  // Enter and Space press a focused button only after Tab; any other game key ends that.
+  let navigating = false;
+  const onControl = (event: KeyboardEvent) =>
+    event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
+    if (sources.open) return;
+    const route = routeKey(navigating, event.code, onControl(event));
+    navigating = route.navigating;
+    if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (event.code === FLY_KEY) {
-      if (!event.repeat) toggleFly();
+    if (event.code === FLY_KEY || isUseKey(event.code)) {
+      if (event.repeat) return;
+      if (event.code === FLY_KEY) setMode(pressFly(mode));
+      else useCar();
       return;
     }
     keys.add(event.code);
   });
-  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+    // A button can also be pressed by the Space keyup; keep it for the handbrake.
+    if (!sources.open && !navigating && event.code === "Space" && onControl(event)) {
+      event.preventDefault();
+    }
+  });
   window.addEventListener("blur", () => keys.clear());
 
   // Walk mode: drag to look around the player, wheel to zoom.
   let drag: { id: number; x: number; y: number } | undefined;
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (event) => {
-    if (flying || event.button !== 0) return;
+    if (currentMode(mode) !== "walk" || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!drag || drag.id !== event.pointerId) return;
     orbit = orbitDrag(orbit, event.clientX - drag.x, event.clientY - drag.y);
-    needsRender = true;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
   const endDrag = () => {
@@ -166,10 +259,9 @@ async function start() {
   canvas.addEventListener(
     "wheel",
     (event) => {
-      if (flying) return;
+      if (currentMode(mode) !== "walk") return;
       event.preventDefault();
       orbit = orbitZoom(orbit, event.deltaY);
-      needsRender = true;
     },
     { passive: false },
   );
@@ -189,16 +281,19 @@ async function start() {
   const right = new Vector3();
   const movement = new Vector3();
   const lookAt = new Vector3();
-  const shadowCenter = new Vector3(Infinity, 0, Infinity);
-  const sunOffset = new Vector3(-85, 145, -55);
   let rest = 0;
   let previous = performance.now();
-  let firstFrame = true;
+  // Frames drawn so far, counted up to 2. The page is ready once the GPU has finished
+  // the first frame: software WebGL can take seconds for it, and the tests start then.
+  let drawn = 0;
   renderer.setAnimationLoop((now) => {
     const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
     previous = now;
-    const input = moveInput(keys);
-    if (flying) {
+    // The trees sway in the wind, so every frame is drawn (when the GPU is free).
+    updateTrees(now / 1000);
+    const view = currentMode(mode);
+    if (view === "fly") {
+      const input = moveInput(keys);
       if (input.forward !== 0 || input.strafe !== 0) {
         camera.getWorldDirection(forward);
         right.crossVectors(forward, camera.up).normalize();
@@ -206,51 +301,65 @@ async function start() {
         movement.normalize().multiplyScalar(FLY_SPEED * seconds);
         camera.position.add(movement);
         controls.target.add(movement);
-        needsRender = true;
       }
       controls.update();
     } else {
       const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
       rest = frame.rest;
-      const before = walker;
-      for (let step = 0; step < frame.steps; step++) {
-        walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
+      if (view === "car") {
+        for (let step = 0; step < frame.steps; step++) {
+          car = resolveCarCollision(world.carGrid, car, stepCar(car, carInput(keys, car.speed)));
+        }
+        placeCar(frame.steps * STEP);
+        chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
+        camera.position.set(chase.position.x, chase.position.y, chase.position.z);
+        camera.lookAt(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
+      } else {
+        if (car.speed !== 0) {
+          // A car left while moving brakes to a stop by itself, the handbrake on.
+          for (let step = 0; step < frame.steps; step++) {
+            car = resolveCarCollision(world.carGrid, car, stepCar(car, DRIVERLESS));
+          }
+          placeCar(frame.steps * STEP);
+          walkerWorld.resolve = walkerCollision(world.collider, car, RADIUS);
+        }
+        const input = moveInput(keys);
+        for (let step = 0; step < frame.steps; step++) {
+          walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
+        }
+        lookAt.set(walker.x, walker.y + EYE_HEIGHT, walker.z);
+        const eye = cameraPosition(orbit, lookAt, world.heightAt);
+        camera.position.set(eye.x, eye.y, eye.z);
+        camera.lookAt(lookAt);
       }
-      const changed = (["x", "z", "heading", "speed"] as const).some(
-        (name) => walker[name] !== before[name],
-      );
-      if (changed) {
-        needsRender = true;
-      }
-      lookAt.set(walker.x, walker.y + EYE_HEIGHT, walker.z);
-      const eye = cameraPosition(orbit, lookAt, world.heightAt);
-      camera.position.set(eye.x, eye.y, eye.z);
-      camera.lookAt(lookAt);
     }
+    const hud = hudText(view, car.speed);
+    if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
     character.group.position.set(walker.x, walker.y, walker.z);
     character.group.rotation.y = walker.heading;
     poseCharacter(character, gaitSwing(walker.stride, walker.speed));
 
-    const focus = flying ? camera.position : character.group.position;
-    if (Math.hypot(focus.x - shadowCenter.x, focus.z - shadowCenter.z) >= 12) {
-      shadowCenter.set(focus.x, walker.y, focus.z);
-      sun.target.position.copy(shadowCenter);
-      sun.position.copy(shadowCenter).add(sunOffset);
-      sun.shadow.needsUpdate = true;
-      needsRender = true;
-    }
-    if (!needsRender || gpuBusy()) return;
-    needsRender = false;
-    renderer.render(scene, camera);
-    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (firstFrame) {
-      firstFrame = false;
+    const focus =
+      view === "fly"
+        ? camera.position
+        : mode.ground === "car"
+          ? carModel.root.position
+          : character.group.position;
+    sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
+    if (gpuBusy()) return;
+    if (drawn === 1) {
       status.hidden = true;
-      requestAnimationFrame(() => {
-        performance.mark("world-ready");
-        window.__ready = true;
-      });
+      performance.mark("world-ready");
+      window.__ready = true;
     }
+    world.updateTreeLod(camera.position);
+    const updateStatic = sun.shadow.needsUpdate;
+    renderer.render(scene, camera);
+    if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
+    // The mover map is redrawn in every frame.
+    shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
+    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    drawn = Math.min(drawn + 1, 2);
   });
 }
 

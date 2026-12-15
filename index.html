@@ -58,6 +58,42 @@
         color: inherit;
         pointer-events: auto;
       }
+      #mode {
+        font-weight: 650;
+      }
+      #sources-button {
+        pointer-events: auto;
+        margin-top: 0.45rem;
+        font: inherit;
+        font-size: 0.8rem;
+        color: inherit;
+        background: rgb(255 255 255 / 12%);
+        border: 1px solid rgb(255 255 255 / 30%);
+        border-radius: 0.35rem;
+        padding: 0.2rem 0.6rem;
+        cursor: pointer;
+      }
+      dialog {
+        max-width: min(40rem, 90vw);
+        color: #f5f4ed;
+        background: #1d2b30;
+        border: 1px solid rgb(255 255 255 / 24%);
+        border-radius: 0.5rem;
+        font-size: 0.85rem;
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 45%);
+      }
+      dialog h2 {
+        font-size: 1rem;
+        margin: 0 0 0.5rem;
+      }
+      dialog ul {
+        padding-left: 1.2rem;
+      }
+      dialog li {
+        margin: 0.35rem 0;
+      }
     </style>
   </head>
   <body>
@@ -65,9 +101,10 @@
       <header>
         <h1>Trudering open world – early preview</h1>
         <p class="details">
-          <span id="version"></span> ·
-          <span id="controls">WASD walk · Shift run · drag to look · V fly</span>
+          <span id="version"></span> · <span id="mode">Walk</span> ·
+          <span id="controls">WASD walk · Shift run · drag to look · F car · V fly</span>
         </p>
+        <button id="sources-button" type="button" hidden>Sources</button>
       </header>
       <p id="status" role="status">Loading Turnerschule…</p>
       <footer id="credit" lang="de">
@@ -77,6 +114,7 @@
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a>
       </footer>
     </div>
+    <div id="sources"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -20,13 +20,14 @@ export interface Character {
 
 const ARM_SWING = 0.8;
 
-function part(geometry: BufferGeometry, color: number, x: number, y: number, z = 0) {
+/** A mesh of the figure; small parts cast no shadow, to keep the mover shadow pass short. */
+function part(geometry: BufferGeometry, color: number, x: number, y: number, z = 0, casts = true) {
   const mesh = new Mesh(
     geometry,
     new MeshStandardMaterial({ color, roughness: 0.85, flatShading: true }),
   );
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
+  mesh.castShadow = casts;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -55,14 +56,14 @@ export function createCharacter(): Character {
       x,
       0.92,
       part(new CapsuleGeometry(0.075, 0.68, 3, 8), trousers, x, 0.52),
-      part(new BoxGeometry(0.12, 0.08, 0.24), shoes, x, 0.04, 0.04),
+      part(new BoxGeometry(0.12, 0.08, 0.24), shoes, x, 0.04, 0.04, false),
     );
   const arm = (x: number) =>
     limb(
       x,
       1.42,
       part(new CapsuleGeometry(0.055, 0.5, 3, 8), shirt, x, 1.1),
-      part(new IcosahedronGeometry(0.06, 1), skin, x, 0.8),
+      part(new IcosahedronGeometry(0.06, 1), skin, x, 0.8, 0, false),
     );
 
   const leftLeg = leg(0.1);
@@ -76,9 +77,9 @@ export function createCharacter(): Character {
     leftArm,
     rightArm,
     part(new CapsuleGeometry(0.17, 0.38, 4, 10), shirt, 0, 1.2),
-    part(new CapsuleGeometry(0.16, 0.06, 3, 10), trousers, 0, 0.94),
+    part(new CapsuleGeometry(0.16, 0.06, 3, 10), trousers, 0, 0.94, 0, false),
     part(new IcosahedronGeometry(0.12, 2), skin, 0, 1.62),
-    part(new IcosahedronGeometry(0.12, 1), 0x3b2a20, 0, 1.66, -0.03),
+    part(new IcosahedronGeometry(0.12, 1), 0x3b2a20, 0, 1.66, -0.03, false),
   );
   return { group, leftLeg, rightLeg, leftArm, rightArm };
 }

@@ -1,6 +1,55 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-001: the built page loads, renders the scene and logs no console errors.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Draw calls and triangles per frame (plan budget for the start view and for driving). */
+const MAX_CALLS = 150;
+const MAX_TRIANGLES = 1_500_000;
+
+interface Sample {
+  mode: string;
+  calls: number;
+  triangles: number;
+  staticShadowUpdates: number;
+}
+
+/** Records the renderer statistics of every animation frame, from the first frame on. */
+async function recordFrames(page: Page) {
+  await page.addInitScript(() => {
+    const samples: Sample[] = [];
+    Object.defineProperty(window, "__samples", { value: samples });
+    const sample = () => {
+      const game = window.__game;
+      if (game) {
+        const { calls, triangles } = game.render;
+        samples.push({
+          mode: game.mode,
+          calls,
+          triangles,
+          staticShadowUpdates: game.staticShadowUpdates,
+        });
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  return () => page.evaluate(() => [...(window as unknown as { __samples: Sample[] }).__samples]);
+}
+
+/**
+ * Samples taken while driving. A sample shows the statistics of the frame before it, so a
+ * sample counts only if the one before it was taken in the car too.
+ */
+function drivingFrames(samples: Sample[]) {
+  return samples.filter(({ mode }, index) => mode === "car" && samples[index - 1]?.mode === "car");
+}
+
+function peak(samples: Sample[]) {
+  return {
+    calls: Math.max(...samples.map(({ calls }) => calls)),
+    triangles: Math.max(...samples.map(({ triangles }) => triangles)),
+  };
+}
 
 test("the Turnerschule preview loads the world and reports ready", async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -14,9 +63,57 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
 
+  const render = await page.evaluate(() => window.__game?.render);
+  if (!render) throw new Error("Missing renderer statistics");
+  console.log(`Start view: ${render.triangles} triangles, ${render.calls} draw calls`);
+  expect(render.triangles).toBeGreaterThan(0);
+  expect(render.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+  expect(render.calls).toBeGreaterThan(0);
+  expect(render.calls).toBeLessThanOrEqual(MAX_CALLS);
+
   await expect(page.locator("#version")).toHaveText(/^v\d+\.\d+\.\d+$/);
   await expect(page.locator("#credit")).toContainText("Bayerische Vermessungsverwaltung");
   const screenshot = await page.screenshot({ path: testInfo.outputPath("scene.png") });
   await testInfo.attach("scene", { body: screenshot, contentType: "image/png" });
   expect(errors).toEqual([]);
+});
+
+test("every frame stays within the budget, from the start view through 2 s of driving", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const samples = await recordFrames(page);
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  const start = await samples();
+  console.log(`Start frames: ${JSON.stringify(peak(start))}`);
+  expect(peak(start).calls).toBeLessThanOrEqual(MAX_CALLS);
+  expect(peak(start).triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+
+  await page.keyboard.press("KeyF");
+  await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+  await page.keyboard.down("KeyW");
+  try {
+    // Every driving frame redraws the car's shadow.
+    await page.waitForTimeout(2000);
+    const driving = drivingFrames(await samples());
+    console.log(`2 s of driving: ${driving.length} samples, ${JSON.stringify(peak(driving))}`);
+    expect(driving.length).toBeGreaterThan(1);
+    expect(peak(driving).calls).toBeLessThanOrEqual(MAX_CALLS);
+    expect(peak(driving).triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+
+    // Keep driving until the static shadows were redrawn at least once, then check again.
+    const entered = driving[0]?.staticShadowUpdates ?? 0;
+    await expect
+      .poll(async () => (await samples()).at(-1)?.staticShadowUpdates, { timeout: 20_000 })
+      .toBeGreaterThan(entered);
+  } finally {
+    await page.keyboard.up("KeyW");
+  }
+  const driving = drivingFrames(await samples());
+  console.log(
+    `Drive with a static shadow update: ${driving.length} samples, ${JSON.stringify(peak(driving))}`,
+  );
+  expect(peak(driving).calls).toBeLessThanOrEqual(MAX_CALLS);
+  expect(peak(driving).triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
 });

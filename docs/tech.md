@@ -458,10 +458,14 @@ The MVP targets desktop browsers. All phone budgets, settings and tests below ar
 **Biggest wins for our scene, in order**
 
 1. **Merge buildings per 250 m cell:** about 50 draws (est.) for 7,343 buildings.
-2. **Trees:** one `InstancedMesh` per cell and LOD, with impostors (crossed cards or octahedral) beyond about 40 / 80 / 150 m (low / mid / desktop). 12k full trees would be about 6 M triangles (est.).
+2. **Trees** (built, [D-011](decisions.md)): one `InstancedMesh` per 200 m cell and tree type. Each batch switches to a simpler mesh when the nearest point of its cell is 120 m away, and to the simplest mesh at 400 m (full / simpler / simplest: 192–352 / 48 / 22–26 triangles per tree). All 12,062 trees at full detail would be 2.3–4.2 M triangles. Flat stand-in images (impostors) stay an option for phones.
 3. **Fog and far plane:** 250–500 m on phones, 1.2–1.5 km on desktop.
 4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
-5. **Shadows:** static building and tree shadows baked into the ground at load; one small dynamic map (1024²) only for player, car and cats. Desktop can use two `SunLight` cascades for movers.
+5. **Shadows** (built, [D-012](decisions.md)): two sun shadow maps of 1024² that cover 200 × 200 m around the player or the car.
+   - **Static map:** buildings and trees. It is kept and redrawn only when the player or the car has moved more than 12 m. It draws shadow-only copies: building triangles per 200 m cell and each tree at its simplest mesh. A redraw adds about 15 draw calls and 50 k triangles (measured at the start view).
+   - **Mover map:** the car and the walker, redrawn in every frame. Only the body, windows and tyres of the car and the legs, arms, torso and head of the walker cast shadows: at most 12 draw calls.
+   - A second light without brightness holds the mover map. A small patch of the three.js light shader darkens the sunlight by both maps. A unit test fails when a three.js update changes the patched shader line.
+   - Later options for phones: shadows baked into the ground, and blob shadows for movers.
 6. **MSAA, not post-processing, on phones:** tile-based GPUs resolve MSAA cheaply; full-screen passes cost bandwidth. Use `alphaTest` and `alphaToCoverage` for foliage.
 7. **Textures as KTX2** (ETC1S for colour, UASTC for normals). At 0.5 m, a 2 × 2 km orthophoto has 4000² pixels. A single 4096² texture with mipmaps would use about **89 MB** as decoded RGBA8 or **11 MB** with ETC1S transcoded to a 4-bit-per-pixel GPU format (est., decimal MB). Geometry as **Meshopt** glTF via `gltf-transform` (MIT).
 8. **Adaptive resolution:** step the pixel ratio down when the 2 s average frame time is over budget.
@@ -490,7 +494,7 @@ Use a service worker (Workbox, MIT) with cache-first for versioned world files.
 | fps target | 30 | 30 | 60 |
 | Pixel ratio | 1.0 (adaptive to 0.75) | 1.5 | min(dpr, 2) |
 | Shadows | baked + blob shadows | baked + 1 × 1024² for movers | baked + `SunLight` 2 × 2048² for movers |
-| Tree mesh → impostor | 40 m | 80 m | 150 m |
+| Simpler trees from | impostors from 40 m | impostors from 80 m | simpler meshes from 120 m and 400 m |
 | Fog / far | 250–300 m | 400–500 m | 1.2–1.5 km |
 | Ortho (KTX2) | 0.5 m | 0.4 m | 0.4 m per tile |
 | Post-processing | none | none | optional bloom, LUT, AO |

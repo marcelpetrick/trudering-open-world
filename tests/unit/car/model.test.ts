@@ -31,19 +31,53 @@ describe("red hatchback model", () => {
     expect(triangles).toBeLessThanOrEqual(2_000);
   });
 
+  it("draws in 17 meshes: one per body material and three per wheel", () => {
+    const { root, wheels } = createCarModel();
+    const meshes: Mesh[] = [];
+    root.traverse((object) => {
+      if (object instanceof Mesh) meshes.push(object);
+    });
+    expect(meshes).toHaveLength(17);
+    const body = root.children.filter((child) => child instanceof Mesh).map(({ name }) => name);
+    expect(body).toEqual(["paint", "glass", "trim", "headlight", "taillight"]);
+    for (const { rolling } of wheels) {
+      expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim", "hub-slots"]);
+    }
+    // Six draw calls per frame in the mover shadow map: body, windows and tyres.
+    expect(meshes.filter((mesh) => mesh.castShadow).map(({ name }) => name)).toEqual([
+      "paint",
+      "glass",
+      "tire",
+      "tire",
+      "tire",
+      "tire",
+    ]);
+    expect(meshes.every((mesh) => mesh.receiveShadow)).toBe(true);
+  });
+
   it("shows the lights, grille, and painted roof above the surrounding panels", () => {
     const { root } = createCarModel();
     root.updateMatrixWorld(true);
     const views = [
-      { origin: [0, 0.56, 3], direction: [0, 0, -1], part: "front-grille" },
+      { origin: [0, 0.56, 3], direction: [0, 0, -1], part: "trim" },
       { origin: [0.57, 0.662, 3], direction: [0, 0, -1], part: "headlight" },
       { origin: [-0.57, 0.71, -3], direction: [0, 0, 1], part: "taillight" },
-      { origin: [0, 3, -0.6], direction: [0, -1, 0], part: "roof" },
+      { origin: [0, 3, -0.6], direction: [0, -1, 0], part: "paint" },
     ] as const;
     for (const { origin, direction, part } of views) {
       const ray = new Raycaster(new Vector3(...origin), new Vector3(...direction));
       expect(ray.intersectObject(root)[0]?.object.name).toBe(part);
     }
+    // The grille sits in front of the body, and the painted roof panel above the cabin glass.
+    const ahead = new Raycaster(new Vector3(0, 0.56, 3), new Vector3(0, 0, -1)).intersectObject(
+      root,
+    );
+    expect(ahead[0]?.point.z).toBeCloseTo(2.05, 5);
+    const above = new Raycaster(new Vector3(0, 3, -0.6), new Vector3(0, -1, 0)).intersectObject(
+      root,
+    );
+    const glassTop = above.find(({ object }) => object.name === "glass")?.point.y ?? Infinity;
+    expect(above[0]?.point.y).toBeGreaterThan(glassTop);
   });
 
   it("poses the chassis and independently steers and rolls the wheels", () => {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ShapeUtils, Vector2 } from "three";
+import { TRUNK_RADIUS, type Point } from "../game/collision";
 import type { CarState } from "./physics";
 import { CAR_LENGTH, CAR_WIDTH } from "./spec";
 
@@ -156,6 +157,17 @@ export function createCarCollisionGrid(
     }
   }
   return { cells, cellSize };
+}
+
+/** The car grid of the world: the walker's footprint rings and trunk circles, one source of data. */
+export function createWorldCarGrid(
+  rings: readonly (readonly Point[])[],
+  trunks: readonly Point[],
+): CarCollisionGrid {
+  return createCarCollisionGrid(
+    rings.map((ring) => ring.map(({ x, z }): PointXZ => [x, z])),
+    trunks.map(({ x, z }) => ({ x, z, radius: TRUNK_RADIUS })),
+  );
 }
 
 function hull(points: PointXZ[]): CollisionRing {

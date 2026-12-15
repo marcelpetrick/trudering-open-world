@@ -16,13 +16,23 @@ describe("createCharacter", () => {
     expect(box.max.x - box.min.x).toBeLessThan(0.6);
     expect(box.max.z - box.min.z).toBeLessThan(0.6);
   });
-  it("casts shadows from every part", () => {
+  it("casts shadows from the body, head and limbs only, and receives them everywhere", () => {
     const meshes: Mesh[] = [];
     character.group.traverse((part) => {
       if (part instanceof Mesh) meshes.push(part);
     });
-    expect(meshes.length).toBeGreaterThanOrEqual(8);
-    expect(meshes.every((mesh) => mesh.castShadow)).toBe(true);
+    expect(meshes).toHaveLength(12);
+    // Six draw calls per frame in the mover shadow map: legs, arms, torso and head.
+    const casters = meshes.filter((mesh) => mesh.castShadow);
+    expect(casters.map((mesh) => mesh.geometry.type)).toEqual([
+      "CapsuleGeometry",
+      "CapsuleGeometry",
+      "CapsuleGeometry",
+      "CapsuleGeometry",
+      "CapsuleGeometry",
+      "IcosahedronGeometry",
+    ]);
+    expect(meshes.every((mesh) => mesh.receiveShadow)).toBe(true);
   });
 });
 

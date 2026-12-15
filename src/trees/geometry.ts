@@ -14,6 +14,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const treeArchetypes = ["spruce", "broadleaf", "pine"] as const;
 export type TreeArchetype = (typeof treeArchetypes)[number];
+export type TreeDetail = "near" | "middle" | "far";
 
 function wood(
   start: Vector3,
@@ -42,14 +43,19 @@ function wood(
   return geometry;
 }
 
-function needleTier(base: number, tip: number, radius: number, turn: number): BufferGeometry {
+function needleTier(
+  base: number,
+  tip: number,
+  radius: number,
+  turn: number,
+  sides = 9,
+): BufferGeometry {
   const positions: number[] = [];
   const colours: number[] = [];
   const offsetX = 0.022 * Math.cos(turn * 5);
   const offsetZ = 0.018 * Math.sin(turn * 5);
   const upper = new Vector3(offsetX, tip, offsetZ);
   const underside = new Vector3(0, base + 0.015, 0);
-  const sides = 9;
   const point = (side: number, shoulder: boolean) => {
     const angle = turn + (side * Math.PI * 2) / sides;
     const spread = 0.9 + 0.12 * Math.cos(angle * 4 + turn);
@@ -90,8 +96,9 @@ function crown(
   turn: number,
   topColour: number,
   bottomColour: number,
+  detail = 1,
 ): BufferGeometry {
-  const geometry = new IcosahedronGeometry(1, 1).rotateY(turn);
+  const geometry = new IcosahedronGeometry(1, detail).rotateY(turn);
   geometry.deleteAttribute("uv");
   const positions = geometry.getAttribute("position");
   const top = new Color(topColour);
@@ -183,10 +190,53 @@ function pine(): BufferGeometry[] {
   ];
 }
 
-const parts = { spruce, broadleaf, pine };
+const parts = {
+  near: { spruce, broadleaf, pine },
+  middle: {
+    spruce: () => [
+      wood(new Vector3(), new Vector3(0, 0.8, 0), 0.023, 0.007, 4),
+      needleTier(0.21, 0.72, 0.194, 0.2, 5),
+      needleTier(0.52, 1, 0.141, 0.64, 5),
+    ],
+    broadleaf: () => [
+      wood(new Vector3(), new Vector3(0.025, 0.73, 0.015), 0.036, 0.012, 4),
+      crown(new Vector3(-0.15, 0.65, 0), new Vector3(0.21, 0.22, 0.18), 0.2, 0x7d9e47, 0x476237, 0),
+      crown(new Vector3(0.12, 0.76, 0), new Vector3(0.21, 0.24, 0.21), 0.9, 0x8aa653, 0x4c683c, 0),
+    ],
+    pine: () => [
+      wood(new Vector3(), new Vector3(0, 0.87, 0), 0.023, 0.011, 4),
+      crown(
+        new Vector3(-0.065, 0.81, 0),
+        new Vector3(0.16, 0.11, 0.13),
+        0.4,
+        0x638653,
+        0x354e3a,
+        0,
+      ),
+      crown(new Vector3(0.075, 0.89, 0), new Vector3(0.16, 0.11, 0.13), 1.7, 0x6f9158, 0x3e5941, 0),
+    ],
+  },
+  far: {
+    spruce: () => [
+      wood(new Vector3(), new Vector3(0, 0.55, 0), 0.023, 0.007, 3),
+      needleTier(0.23, 1, 0.19, 0.2, 4),
+    ],
+    broadleaf: () => [
+      wood(new Vector3(), new Vector3(0, 0.74, 0), 0.036, 0.012, 3),
+      crown(new Vector3(0, 0.7, 0), new Vector3(0.3, 0.3, 0.24), 0.2, 0x7d9e47, 0x476237, 0),
+    ],
+    pine: () => [
+      wood(new Vector3(), new Vector3(0, 0.88, 0), 0.023, 0.011, 3),
+      crown(new Vector3(0, 0.86, 0), new Vector3(0.2, 0.14, 0.15), 0.4, 0x638653, 0x354e3a, 0),
+    ],
+  },
+};
 
-export function createTreeGeometry(archetype: TreeArchetype): BufferGeometry {
-  const geometry = mergeGeometries(parts[archetype]());
+export function createTreeGeometry(
+  archetype: TreeArchetype,
+  detail: TreeDetail = "near",
+): BufferGeometry {
+  const geometry = mergeGeometries(parts[detail][archetype]());
   const { min, max } = new Box3().setFromArray(geometry.getAttribute("position").array);
   // Apply the same scale to crown and trunk, with the lowest point on the ground.
   const scale = 1 / (max.y - min.y);

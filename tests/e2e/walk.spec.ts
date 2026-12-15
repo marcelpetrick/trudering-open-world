@@ -3,6 +3,8 @@
 // The second test drives the walk-mode controls of the scene glue (drag, V, wheel).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
+import { RADIUS } from "../../src/game/walker";
 import { createCollider, parseCollision } from "../../src/game/collision";
 
 function footprints() {
@@ -24,7 +26,7 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
   await expect(page.locator("#controls")).toHaveText(
-    "WASD walk · Shift run · drag to look · V fly",
+    "WASD walk · Shift run · drag to look · F car · V fly",
   );
 
   const player = () => page.evaluate(() => ({ ...window.__game?.player }));
@@ -49,6 +51,25 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
   const moved = Math.hypot((last.x ?? NaN) - (start.x ?? NaN), (last.z ?? NaN) - (start.z ?? NaN));
   // 2 s at 1.4 m/s is 2.8 m; slow software WebGL must not slow the simulation down much.
   expect(moved).toBeGreaterThan(1);
+
+  // The straight walk from the manifest spawn meets the rear bumper.
+  const car = await page.evaluate(() => window.__game?.car);
+  if (!car) throw new Error("Missing parked car");
+  for (const { x = NaN, z = NaN } of samples) {
+    const dx = x - car.x;
+    const dz = z - car.z;
+    const along = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
+    expect(along).toBeLessThanOrEqual(-CAR_LENGTH / 2 - RADIUS + 1e-6);
+  }
+  const dx = (last.x ?? NaN) - car.x;
+  const dz = (last.z ?? NaN) - car.z;
+  expect(dx * Math.sin(car.heading) + dz * Math.cos(car.heading)).toBeCloseTo(
+    -CAR_LENGTH / 2 - RADIUS,
+    4,
+  );
+  expect(Math.abs(dx * Math.cos(car.heading) - dz * Math.sin(car.heading))).toBeLessThan(
+    CAR_WIDTH / 2,
+  );
 
   const screenshot = await page.screenshot({ path: testInfo.outputPath("walk.png") });
   await testInfo.attach("walk", { body: screenshot, contentType: "image/png" });
