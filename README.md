@@ -4,28 +4,48 @@
 [![Release and Pages](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml/badge.svg)](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
-[![Status](https://img.shields.io/badge/status-preview%20%E2%86%92%20MVP-orange)](docs/visions.md)
+[![Play in the browser](https://img.shields.io/badge/play-in%20the%20browser-e4002b?logo=googlechrome&logoColor=white)](https://marcelpetrick.github.io/trudering-open-world/)
+[![Coverage gate: 99 % lines](https://img.shields.io/badge/coverage%20gate-99%25%20lines%20(TS%20%2B%20Python)-brightgreen)](localPipeline.sh)
+[![Tests: Vitest, pytest, Playwright](https://img.shields.io/badge/tests-Vitest%20%C2%B7%20pytest%20%C2%B7%20Playwright-6E9F18)](tests/)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
-[![Commit activity](https://img.shields.io/github/commit-activity/w/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/pulse)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Code style: Black](https://img.shields.io/badge/code%20style-black-000000)](https://github.com/psf/black)
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It will have real buildings from public geodata, the Truderinger Wald, a walking mode, a simple car and two cat companions.
+A browser 3D open world of Munich **Trudering / Waldtrudering**, built from open geodata. Walk the real streets, get into the red car and drive. 🚗
+
+**[▶ Play it in your browser](https://marcelpetrick.github.io/trudering-open-world/)**. No install. A desktop browser with WebGL 2 works best.
+
+![Walking on Turnerstraße next to the red car, with the blue-white street-name post](docs/img/readme-walk.png)
+
+![Driving the red car down Turnerstraße with the health bar in the HUD](docs/img/readme-car.png)
+
+*v0.7 in the browser: walking on Turnerstraße, and driving. Older snapshots are in [docs/timeline.md](docs/timeline.md). Teaser clips are in [media/](media/README.md).*
+
+## What you can do
+
+- **Walk** the 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering): 7,343 real buildings (LoD2) and 12,062 real trees on the real terrain and orthophoto ground.
+- **Drive** the red car: up to 200 km/h with six gears. Crashes cost health: 10 % for a tree, 5 % for another car. At 0 % the car explodes, and a new one stands at the start after a few seconds.
+- **Meet traffic:** procedural cars drive on a lane graph built from OpenStreetMap, follow each other, and take turns at junctions. Pedestrians walk the sidewalks.
+- **Read the streets:** Munich-style blue-white street-name posts stand at the junction corners, and the HUD names the street you are on.
+- **Fly** over the whole area with the free camera.
+
+| Key | Walking | Driving |
+|---|---|---|
+| W A S D | walk | accelerate, brake and reverse, steer |
+| Shift | run | |
+| Space | | handbrake |
+| F or Enter | get in (within 3 m of the car) | get out |
+| V | fly camera on and off | fly camera on and off |
+| Mouse drag, wheel | look around, zoom | |
+
+The **Sources** button lists every dataset and code credit.
 
 ## Current state
 
-**First world preview.** The web client shows the real Turnerschule slice: terrain, orthophoto ground, LoD2 buildings and trees, seen from a free camera. Walking and driving are not playable yet; [docs/plan.md](docs/plan.md) lists the next milestones.
-
-- First focus: a 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering).
-- Measured there: 7,343 LoD2 buildings and 12,062 trees with heights. The terrain is flat.
-- A first prototype with a walking mode and one car is judged feasible; see [docs/tech.md, B15](docs/tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice).
-
-![The world preview in the browser, v0.1.41](docs/img/timeline/v0.1.41.png)
-
-*The world preview in the browser (v0.1.41). Newer snapshots are in [docs/timeline.md](docs/timeline.md).*
+**v0.7: playable preview.** What comes next is in [docs/plan.md](docs/plan.md): the performance work (merged geometry and streaming), then the textured look, roads with pavements and kerbs, street life with traffic lights and a speed trap, sound, and touch controls.
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
@@ -35,7 +55,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 |---|---|
 | [docs/visions.md](docs/visions.md) | The product vision and working rules |
 | [docs/research.md](docs/research.md) | Public data sources (OSM, Bavarian LoD2 buildings, terrain, orthophotos, single trees, GTFS) |
-| [docs/tech.md](docs/tech.md) | How the Kudowa-Zdrój game was built, and the technical plan for Trudering |
+| [docs/tech.md](docs/tech.md) | The technical plan: stack, data pipeline, rendering and performance |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
@@ -64,7 +84,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    npm run dev
    ```
 
-   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.1.48`) shows in the corner.
+   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.8.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
@@ -116,7 +136,7 @@ The current version is in [VERSION](VERSION). Every commit bumps the patch numbe
 
 ## History
 
-Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to release v0.5.0.
+Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to release v0.7.
 
 ![Lines per area and line coverage over the commits on main, with release flags](docs/img/history.png)
 
