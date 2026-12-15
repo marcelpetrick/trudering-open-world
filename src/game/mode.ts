@@ -3,6 +3,7 @@
 import type { CarInput, CarState } from "../car/physics";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
 import { createCollider, type Collider, type Point } from "./collision";
+import { STEP } from "./walker";
 
 export type Mode = "walk" | "car" | "fly";
 
@@ -65,7 +66,12 @@ export function canEnterCar(point: Point, car: CarPose): boolean {
 }
 
 /** Resolve walking against the parked car and the static world. Rebuild when the car parks. */
-export function walkerCollision(collider: Collider, car: CarPose, radius: number) {
+export function walkerCollision(
+  collider: Collider,
+  car: CarPose,
+  radius: number,
+  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
+) {
   const halfWidth = CAR_WIDTH / 2;
   const halfLength = CAR_LENGTH / 2;
   const parked = createCollider(
@@ -81,9 +87,15 @@ export function walkerCollision(collider: Collider, car: CarPose, radius: number
   );
   return (prevX: number, prevZ: number, x: number, z: number): Point => {
     const clearOfCar = parked.resolve(prevX, prevZ, x, z, radius);
-    const position = collider.resolve(prevX, prevZ, clearOfCar.x, clearOfCar.z, radius);
+    const contact = observe
+      ? (obstacle: SceneObstacle) => observe(obstacle, Math.hypot(x - prevX, z - prevZ) / STEP)
+      : undefined;
+    if (contact && (clearOfCar.x !== x || clearOfCar.z !== z)) contact("blocked");
+    const position = collider.resolve(prevX, prevZ, clearOfCar.x, clearOfCar.z, radius, contact);
     // A nearby wall or trunk can push the capsule back into the car.
-    return distanceToCar(position, car) >= radius - 1e-6 ? position : { x: prevX, z: prevZ };
+    if (distanceToCar(position, car) >= radius - 1e-6) return position;
+    contact?.("blocked");
+    return { x: prevX, z: prevZ };
   };
 }
 

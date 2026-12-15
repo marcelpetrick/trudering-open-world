@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import type { Page } from "@playwright/test";
+
+type Probe = Readonly<{
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  colour: "sky" | "ground" | "car";
+}>;
+
+export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
+  return page.evaluate(
+    async ({ base64, regions }) => {
+      const image = await createImageBitmap(
+        await (await fetch(`data:image/png;base64,${base64}`)).blob(),
+      );
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Missing 2D context for screenshot probes.");
+      context.drawImage(image, 0, 0);
+      image.close();
+
+      return regions.map(({ left, top, width, height, colour }) => {
+        const { data } = context.getImageData(left, top, width, height);
+        let matching = 0;
+        for (let offset = 0; offset < data.length; offset += 4) {
+          const red = data[offset] ?? 0;
+          const green = data[offset + 1] ?? 0;
+          const blue = data[offset + 2] ?? 0;
+          const skyBlue = blue > red + 12 && blue > green + 4;
+          const match =
+            colour === "sky"
+              ? skyBlue
+              : colour === "ground"
+                ? !skyBlue && Math.max(red, green, blue) > 24
+                : red > green + 25 && red > blue + 25;
+          if (match) matching++;
+        }
+        return matching / (width * height);
+      });
+    },
+    { base64: png.toString("base64"), regions: probes },
+  );
+}

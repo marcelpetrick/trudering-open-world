@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { expect, test } from "@playwright/test";
+import { CAR_LENGTH } from "../../../src/car/spec";
+import { captureSceneFailure, down, runScene, tap, up } from "../helpers/scene";
+import { bodyDistance, carCorners, distance, insideFootprint, wall } from "../helpers/sceneWorld";
+
+test.afterEach(({ page }, info) => captureSceneFailure(page, info));
+
+// Zero-based collision.bin ring and edge indices and wall midpoints, in metres.
+// The samples come from the stride-97 unit test.
+const walkWalls = [
+  [0, 0, -740.574, 328.04],
+  [97, 0, -678.146, -198.027],
+  [194, 3, -718.562, -250.151],
+  [291, 0, -722.025, 101.795],
+  [582, 1, -756.104, -221.64],
+  [776, 2, -629.47, 6.452],
+  [873, 6, -602.7, -508.048],
+  [1164, 2, -823.27, 130.25],
+  [1455, 16, 74.795, 757.197],
+  [1552, 4, 162.579, 610.326],
+] as const;
+
+for (const [index, [ring, edge, x, z]] of walkWalls.entries()) {
+  test(`REQ-005 walker stops at wall ${index + 1} (ring ${ring}, edge ${edge})`, async ({
+    page,
+  }, info) => {
+    const target = wall(ring, edge);
+    expect(distance(target.midpoint, { x, z })).toBeLessThan(0.001);
+    const { trace, last, atTick } = await runScene(page, info, {
+      mode: "walk",
+      player: target.start(2),
+      ticks: 180,
+      inputs: [down("KeyW"), down("ShiftLeft")],
+    });
+    const contact = trace.find(({ contacts }) =>
+      contacts.some(
+        ({ actor, obstacle, incomingSpeedMps }) =>
+          actor === "player" && obstacle === "wall" && incomingSpeedMps > 0,
+      ),
+    );
+    expect(contact).toBeDefined();
+    if (!contact) throw new Error("Expected walker contact.");
+    expect(target.segmentDistance(contact.player)).toBeCloseTo(0.3, 3);
+    expect(trace.filter(({ player }) => insideFootprint(player))).toEqual([]);
+    expect(
+      Math.min(...trace.map(({ player }) => target.normalDistance(player))),
+    ).toBeGreaterThanOrEqual(0.299);
+    expect(target.segmentDistance(last.player)).toBeLessThanOrEqual(0.35);
+    expect(
+      Math.abs(target.normalDistance(last.player) - target.normalDistance(atTick(179).player)),
+    ).toBeLessThan(0.001);
+  });
+}
+
+test("REQ-005 walks clear with the camera following behind", async ({ page }, info) => {
+  const { first, last, trace } = await runScene(page, info, {
+    mode: "walk",
+    // The spawn's original heading leads into the parked car.
+    player: { x: -80.01977188079285, z: -91.36709781989984, heading: -0.1015105130793572 },
+    ticks: 120,
+    inputs: [down("KeyW")],
+  });
+  expect(distance(first.player, last.player)).toBeGreaterThanOrEqual(2.5);
+  expect(trace.every(({ mode, contacts }) => mode === "walk" && contacts.length === 0)).toBe(true);
+  for (const { player, camera } of [first, last]) {
+    const along =
+      (camera.eye.x - player.x) * Math.sin(player.heading) +
+      (camera.eye.z - player.z) * Math.cos(player.heading);
+    expect(along).toBeLessThan(-5);
+    expect(camera.eye.y - player.y).toBeGreaterThan(2);
+  }
+});
+
+test("REQ-005 keeps the walker grounded uphill and downhill", async ({ page }, info) => {
+  const { first, last, trace } = await runScene(page, info, {
+    mode: "walk",
+    player: { x: -60, z: -143, heading: (3 * Math.PI) / 2 },
+    ticks: 180,
+    inputs: [down("KeyW"), up("KeyW", 90), down("KeyS", 90)],
+  });
+  const peak = Math.max(...trace.map(({ player }) => player.y));
+  expect(peak - first.player.y).toBeGreaterThanOrEqual(0.2);
+  expect(peak - last.player.y).toBeGreaterThanOrEqual(0.2);
+  expect(trace.flatMap(({ contacts }) => contacts)).toEqual([]);
+});
+
+test("REQ-006 car stops or rebounds when it hits a wall at 30 km/h", async ({ page }, info) => {
+  const target = wall(7241, 56);
+  expect(distance(target.midpoint, { x: 32.334, z: 9.69 })).toBeLessThan(0.001);
+  const { trace, first } = await runScene(page, info, {
+    mode: "car",
+    car: { ...target.start(CAR_LENGTH / 2 + 0.6), speedMps: 30 / 3.6 },
+    ticks: 90,
+    inputs: [],
+  });
+  expect(first.car.speed).toBe(30 / 3.6);
+  const impact = trace.find(({ contacts }) =>
+    contacts.some(({ actor, obstacle }) => actor === "car" && obstacle === "wall"),
+  );
+  if (!impact) throw new Error("Expected car contact at the sampled wall.");
+  const incoming =
+    (impact.contacts.find(({ obstacle }) => obstacle === "wall")?.incomingSpeedMps ?? NaN) * 3.6;
+  expect(incoming).toBeGreaterThanOrEqual(29);
+  expect(incoming).toBeLessThanOrEqual(31);
+  expect(impact.car.speed).toBeLessThanOrEqual(0);
+  expect(impact.car.speed).toBeGreaterThanOrEqual(-0.75);
+  const corners = trace.flatMap(({ car }) => carCorners(car));
+  expect(
+    corners.filter((point) => target.normalDistance(point) < -1e-6 || insideFootprint(point)),
+  ).toEqual([]);
+  expect(Math.min(...carCorners(impact.car).map(target.normalDistance))).toBeCloseTo(0, 5);
+});
+
+test("REQ-006 car stops at a tree trunk", async ({ page }, info) => {
+  // Zero-based trees.bin row 8037. The nearest neighbouring trunk is over 3 m away.
+  const trunk = { x: -85.5, z: -80.1 };
+  const { trace } = await runScene(page, info, {
+    mode: "car",
+    car: { x: -85.5, z: -86.1, heading: 0 },
+    ticks: 120,
+    inputs: [down("KeyW")],
+  });
+  const impact = trace.find(({ contacts }) =>
+    contacts.some(({ actor, obstacle }) => actor === "car" && obstacle === "trunk"),
+  );
+  if (!impact) throw new Error("Expected car contact at the sampled trunk.");
+  expect(
+    impact.contacts.find(({ obstacle }) => obstacle === "trunk")?.incomingSpeedMps,
+  ).toBeGreaterThan(4);
+  expect(impact.car.speed).toBeLessThanOrEqual(0);
+  expect(bodyDistance(impact.car, trunk)).toBeCloseTo(0.25, 5);
+  expect(Math.min(...trace.map(({ car }) => bodyDistance(car, trunk)))).toBeGreaterThanOrEqual(
+    0.25 - 1e-6,
+  );
+});
+
+test("REQ-006 enters with F, drives on Turnerstraße and gets out with F", async ({
+  page,
+}, info) => {
+  const { first, last, trace, atTick } = await runScene(page, info, {
+    mode: "walk",
+    ticks: 210,
+    inputs: [...tap("KeyF"), down("KeyW"), up("KeyW", 150), ...tap("KeyF", 150)],
+  });
+  expect(first.mode).toBe("walk");
+  expect(trace.slice(1, 151).every(({ mode }) => mode === "car")).toBe(true);
+  expect(trace.slice(151).every(({ mode }) => mode === "walk")).toBe(true);
+  expect(distance(first.car, last.car)).toBeGreaterThan(3);
+  expect(last.car.speed).toBe(0);
+  const exit = atTick(151);
+  expect(bodyDistance(exit.car, exit.player)).toBeCloseTo(0.5, 1);
+  expect(insideFootprint(exit.player)).toBe(false);
+  // Surveyed orthophoto corridor along the manifest spawn heading, before the next junction.
+  const origin = { x: -83.16047013745579, z: -88.89093815658724 };
+  const heading = -0.9087856784207163;
+  const road = trace
+    .flatMap(({ car }) => carCorners(car))
+    .map(({ x, z }) => {
+      const dx = x - origin.x;
+      const dz = z - origin.z;
+      return {
+        side: dx * Math.cos(heading) - dz * Math.sin(heading),
+        along: dx * Math.sin(heading) + dz * Math.cos(heading),
+      };
+    });
+  expect(
+    road.filter(({ side, along }) => Math.abs(side) > 1.5 || along < -2.1 || along > 20),
+  ).toEqual([]);
+});
+
+test("REQ-006 F leaves the car parked when the player is 3.10 m away", async ({ page }, info) => {
+  const { first, trace } = await runScene(page, info, {
+    mode: "walk",
+    player: { x: -79.09836709112778, z: -92.05666379868144, heading: -0.9087856784207163 },
+    ticks: 30,
+    inputs: tap("KeyF"),
+  });
+  expect(bodyDistance(first.car, first.player)).toBeCloseTo(3.1, 6);
+  expect(insideFootprint(first.player)).toBe(false);
+  expect(trace.map(({ mode }) => mode)).toEqual(Array(31).fill("walk"));
+  expect(trace.map(({ car }) => car)).toEqual(Array(31).fill(first.car));
+});
+
+test("REQ-005 flies up and returns to a grounded walker with V", async ({ page }, info) => {
+  const { first, last, trace, atTick } = await runScene(page, info, {
+    mode: "walk",
+    player: { x: -60, z: -143, heading: (3 * Math.PI) / 2 },
+    walkPitch: -0.35,
+    ticks: 120,
+    inputs: [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
+  });
+  const fly = trace.slice(1, 46);
+  expect(fly.every(({ mode }) => mode === "fly")).toBe(true);
+  expect(fly.map(({ player }) => player)).toEqual(Array(45).fill(first.player));
+  expect(atTick(45).camera.eye.y - first.camera.eye.y).toBeGreaterThanOrEqual(3);
+  expect(trace.slice(46).every(({ mode }) => mode === "walk")).toBe(true);
+  expect(last.camera.target.y - last.player.y).toBeCloseTo(1.5, 6);
+  expect(last.camera.eye.y).toBeGreaterThan(last.player.y);
+});
+
+test("REQ-006 flies up and resumes the parked car with V", async ({ page }, info) => {
+  const { first, last, trace, atTick } = await runScene(page, info, {
+    mode: "fly",
+    returnTo: "car",
+    camera: { eye: { x: -83, y: 19, z: -95 }, target: { x: -83, y: 22, z: -89 } },
+    ticks: 120,
+    inputs: [down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
+  });
+  expect(trace.slice(0, 46).every(({ mode }) => mode === "fly")).toBe(true);
+  expect(atTick(45).camera.eye.y - first.camera.eye.y).toBeGreaterThanOrEqual(3);
+  expect(trace.slice(46).every(({ mode }) => mode === "car")).toBe(true);
+  expect(last.camera.target.y).toBeGreaterThan(last.car.y);
+  expect(trace.map(({ car }) => car)).toEqual(Array(121).fill(first.car));
+});

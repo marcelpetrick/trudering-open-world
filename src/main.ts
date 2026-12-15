@@ -78,6 +78,8 @@ const sourcesContainer = requireElement("#sources");
 versionLabel.textContent = `v${version.trim()}`;
 
 async function start() {
+  const testBuild = import.meta.env.MODE === "scene-test";
+  const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -122,8 +124,18 @@ async function start() {
   // The red car waits at its spawn; it keeps its pose while the player walks.
   const [carX, , carZ, carHeading] = world.carSpawn;
   let car: CarState = { x: carX, z: carZ, heading: carHeading, speed: 0, steerAngle: 0 };
+  let contacts: SceneContact[] = [];
+  const recordPlayer = manual
+    ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
+        contacts.push({ actor: "player", obstacle, incomingSpeedMps })
+    : undefined;
+  const recordCar = manual
+    ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
+        contacts.push({ actor: "car", obstacle, incomingSpeedMps })
+    : undefined;
+  const resolveWalker = () => walkerCollision(world.collider, car, RADIUS, recordPlayer);
   const walkerWorld: WalkerWorld = {
-    resolve: walkerCollision(world.collider, car, RADIUS),
+    resolve: resolveWalker(),
     heightAt: world.heightAt,
   };
   const [spawnX, , spawnZ, heading] = world.spawn;
@@ -146,6 +158,8 @@ async function start() {
   let mode = START_MODE;
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
+  // The scene-test build fills this in; it stays undefined in the production build.
+  let sceneHook: Pick<NonNullable<Window["__game"]>, "runScene" | "graphics"> | undefined;
   Object.defineProperty(window, "__game", {
     value: Object.freeze({
       get mode() {
@@ -166,6 +180,12 @@ async function start() {
       },
       get car() {
         return { x: car.x, z: car.z, heading: car.heading, speed: car.speed };
+      },
+      get runScene() {
+        return sceneHook?.runScene;
+      },
+      get graphics() {
+        return sceneHook?.graphics;
       },
     }),
   });
@@ -217,7 +237,7 @@ async function start() {
     const spot = exitPlacement(car, RADIUS, (x, z) => isStandable(world.collider, x, z, RADIUS));
     const next = pressUse(mode, false, spot !== undefined);
     if (spot && next !== mode) {
-      walkerWorld.resolve = walkerCollision(world.collider, car, RADIUS);
+      walkerWorld.resolve = resolveWalker();
       walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
       orbit = { ...orbit, yaw: car.heading };
     }
@@ -305,16 +325,15 @@ async function start() {
   const right = new Vector3();
   const movement = new Vector3();
   const lookAt = new Vector3();
-  let rest = 0;
-  let previous = performance.now();
-  // Frames drawn so far, counted up to 2. The page is ready once the GPU has finished
-  // the first frame: software WebGL can take seconds for it, and the tests start then.
-  let drawn = 0;
-  renderer.setAnimationLoop((now) => {
-    const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
-    previous = now;
-    // The trees sway in the wind, so every frame is drawn (when the GPU is free).
-    updateTrees(now / 1000);
+  function moveCar(steps: number, driving: boolean) {
+    for (let step = 0; step < steps; step++) {
+      const input = driving ? carInput(keys, car.speed) : DRIVERLESS;
+      car = resolveCarCollision(world.carGrid, car, stepCar(car, input), recordCar);
+    }
+    placeCar(steps * STEP);
+  }
+
+  function advance(seconds: number, steps: number) {
     const view = currentMode(mode);
     if (view === "fly") {
       const input = moveInput(keys);
@@ -327,28 +346,22 @@ async function start() {
         controls.target.add(movement);
       }
       controls.update();
+      lookAt.copy(controls.target);
     } else {
-      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
-      rest = frame.rest;
       if (view === "car") {
-        for (let step = 0; step < frame.steps; step++) {
-          car = resolveCarCollision(world.carGrid, car, stepCar(car, carInput(keys, car.speed)));
-        }
-        placeCar(frame.steps * STEP);
+        moveCar(steps, true);
         chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
         camera.position.set(chase.position.x, chase.position.y, chase.position.z);
-        camera.lookAt(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
+        lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
+        camera.lookAt(lookAt);
       } else {
         if (car.speed !== 0) {
           // A car left while moving brakes to a stop by itself, the handbrake on.
-          for (let step = 0; step < frame.steps; step++) {
-            car = resolveCarCollision(world.carGrid, car, stepCar(car, DRIVERLESS));
-          }
-          placeCar(frame.steps * STEP);
-          walkerWorld.resolve = walkerCollision(world.collider, car, RADIUS);
+          moveCar(steps, false);
+          walkerWorld.resolve = resolveWalker();
         }
         const input = moveInput(keys);
-        for (let step = 0; step < frame.steps; step++) {
+        for (let step = 0; step < steps; step++) {
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
         }
         lookAt.set(walker.x, walker.y + EYE_HEIGHT, walker.z);
@@ -363,7 +376,7 @@ async function start() {
     character.group.rotation.y = walker.heading;
     poseCharacter(character, gaitSwing(walker.stride, walker.speed));
 
-    streets.update(camera.position, mode.ground, walker, car, now);
+    streets.update(camera.position, mode.ground, walker, car, performance.now());
 
     const focus =
       view === "fly"
@@ -372,18 +385,156 @@ async function start() {
           ? carModel.root.position
           : character.group.position;
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
-    if (gpuBusy()) return;
-    if (drawn === 1) {
-      status.hidden = true;
-      performance.mark("world-ready");
-      window.__ready = true;
-    }
+  }
+
+  function ready() {
+    status.hidden = true;
+    performance.mark("world-ready");
+    window.__ready = true;
+  }
+
+  function draw() {
     world.updateTreeLod(camera.position);
     const updateStatic = sun.shadow.needsUpdate;
     renderer.render(scene, camera);
     if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
     // The mover map is redrawn in every frame.
     shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
+  }
+
+  if (testBuild) {
+    const errors: number[] = [];
+    async function present() {
+      draw();
+      gl.finish();
+      for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) {
+        errors.push(error);
+      }
+      await new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      );
+    }
+
+    function snapshot(tick: number): SceneState {
+      return {
+        tick,
+        mode: currentMode(mode),
+        player: {
+          x: walker.x,
+          y: walker.y,
+          z: walker.z,
+          heading: walker.heading,
+          speed: walker.speed,
+          groundY: world.heightAt(walker.x, walker.z),
+        },
+        car: {
+          x: car.x,
+          y: carModel.root.position.y,
+          z: car.z,
+          heading: car.heading,
+          speed: car.speed,
+          groundY: world.heightAt(car.x, car.z),
+        },
+        camera: {
+          eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+          target: { x: lookAt.x, y: lookAt.y, z: lookAt.z },
+        },
+        contacts,
+      };
+    }
+
+    function placeCamera(pose: SceneCamera) {
+      camera.position.set(pose.eye.x, pose.eye.y, pose.eye.z);
+      lookAt.set(pose.target.x, pose.target.y, pose.target.z);
+      camera.lookAt(lookAt);
+    }
+
+    let ran = false;
+    async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
+      if (ran) throw new Error("Open a fresh scene page for each spec.");
+      if (spec.hz !== 60 || !Number.isInteger(spec.ticks) || spec.ticks < 1 || spec.ticks > 300) {
+        throw new RangeError("A scene needs 1–300 ticks at 60 Hz.");
+      }
+      if (!Number.isSafeInteger(spec.seed)) throw new RangeError("A scene needs an integer seed.");
+      const events: SceneInput[][] = Array.from({ length: spec.ticks }, () => []);
+      for (const event of spec.inputs) {
+        const bucket = events[event.atTick];
+        if (!bucket) throw new RangeError("Scene input is outside the tick range.");
+        bucket.push(event);
+      }
+      ran = true;
+      keys.clear();
+      const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
+      walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
+      const parked = spec.car ?? { x: carX, z: carZ, heading: carHeading };
+      car = { ...parked, speed: spec.car?.speedMps ?? 0, steerAngle: 0 };
+      placeCar(0);
+      walkerWorld.resolve = resolveWalker();
+      orbit = { yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 };
+      setMode(
+        spec.mode === "fly"
+          ? { ground: spec.returnTo, flying: true }
+          : { ground: spec.mode, flying: false },
+      );
+      if (spec.mode === "fly") {
+        placeCamera(spec.camera);
+        controls.target.copy(lookAt);
+      }
+      advance(0, 0);
+      contacts = [];
+      const states = [snapshot(0)];
+      const pressed = new Set<string>();
+      for (const [atTick, tickEvents] of events.entries()) {
+        contacts = [];
+        for (const { type, code } of tickEvents) {
+          const repeat = type === "down" && pressed.has(code);
+          if (type === "down") pressed.add(code);
+          else pressed.delete(code);
+          window.dispatchEvent(new KeyboardEvent(`key${type}`, { code, repeat, cancelable: true }));
+        }
+        advance(STEP, 1);
+        states.push(snapshot(atTick + 1));
+      }
+      if (spec.screenshotCamera) placeCamera(spec.screenshotCamera);
+      await present();
+      ready();
+      return states;
+    }
+
+    if (manual) {
+      updateTrees(0);
+      sceneHook = {
+        runScene,
+        get graphics() {
+          const debug = gl.getExtension("WEBGL_debug_renderer_info");
+          const rendererName: unknown = gl.getParameter(
+            debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER,
+          );
+          return { errors: [...errors], renderer: String(rendererName) };
+        },
+      };
+      return;
+    }
+  }
+
+  let rest = 0;
+  let previous = performance.now();
+  // The page is ready once the GPU has finished the first frame.
+  let drawn = 0;
+  renderer.setAnimationLoop((now) => {
+    const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
+    previous = now;
+    updateTrees(now / 1000);
+    let steps = 0;
+    if (currentMode(mode) !== "fly") {
+      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
+      rest = frame.rest;
+      steps = frame.steps;
+    }
+    advance(seconds, steps);
+    if (gpuBusy()) return;
+    if (drawn === 1) ready();
+    draw();
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     drawn = Math.min(drawn + 1, 2);
   });

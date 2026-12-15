@@ -87,7 +87,14 @@ export interface Collider {
    * trunks, and keeps prev if no free place is found (for example a gap narrower than
    * the circle).
    */
-  resolve(prevX: number, prevZ: number, x: number, z: number, radius: number): Point;
+  resolve(
+    prevX: number,
+    prevZ: number,
+    x: number,
+    z: number,
+    radius: number,
+    observe?: (obstacle: SceneObstacle) => void,
+  ): Point;
 }
 
 /** The walls of a closed ring, from each point to the next; zero-length walls are dropped. */
@@ -242,7 +249,7 @@ export function createCollider(rings: readonly Point[][], trunks: readonly Point
   return {
     insideFootprint,
     clearance: (x, z, range) => nearest(gather(x, z, range), x, z, range),
-    resolve(prevX, prevZ, x, z, radius) {
+    resolve(prevX, prevZ, x, z, radius, observe) {
       const near = gather(x, z, 2 * radius + TRUNK_RADIUS);
       let px = x;
       let pz = z;
@@ -251,6 +258,7 @@ export function createCollider(rings: readonly Point[][], trunks: readonly Point
           const point = closestOnWall(wall, px, pz);
           const distance = Math.hypot(px - point.x, pz - point.z);
           if (distance >= radius) continue;
+          observe?.("wall");
           const ux = distance > 0 ? (px - point.x) / distance : wall.nx;
           const uz = distance > 0 ? (pz - point.z) / distance : wall.nz;
           px += ux * (radius - distance);
@@ -260,6 +268,7 @@ export function createCollider(rings: readonly Point[][], trunks: readonly Point
           const distance = Math.hypot(px - trunk.x, pz - trunk.z);
           const free = radius + TRUNK_RADIUS;
           if (distance >= free) continue;
+          observe?.("trunk");
           const ux = distance > 0 ? (px - trunk.x) / distance : 1;
           const uz = distance > 0 ? (pz - trunk.z) / distance : 0;
           px += ux * (free - distance);
@@ -267,7 +276,9 @@ export function createCollider(rings: readonly Point[][], trunks: readonly Point
         }
       }
       const clear = nearest(near, px, pz, radius) >= radius - TOLERANCE;
-      return clear && !insideFootprint(px, pz) ? { x: px, z: pz } : { x: prevX, z: prevZ };
+      if (clear && !insideFootprint(px, pz)) return { x: px, z: pz };
+      observe?.("blocked");
+      return { x: prevX, z: prevZ };
     },
   };
 }

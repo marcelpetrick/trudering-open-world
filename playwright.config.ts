@@ -6,6 +6,9 @@ const port = Number(configuredPort);
 if (!/^\d+$/.test(configuredPort) || port < 1 || port > 65_535) {
   throw new Error("PW_PORT must be an integer from 1 to 65535");
 }
+// Other worktrees use adjacent PW_PORT values. Keep their production ports free.
+const scenePort = ((port + 32_767) % 65_535) + 1;
+const sceneURL = `http://127.0.0.1:${scenePort}/`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -21,11 +24,56 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "scene-build",
+      testMatch: [],
+      webServer: {
+        command: `npx vite build --mode scene-test --outDir node_modules/.cache/scenes-dist --emptyOutDir && npm run preview -- --mode scene-test --outDir node_modules/.cache/scenes-dist --port ${scenePort} --strictPort`,
+        url: sceneURL,
+        // A full build plus the server start; slow on a loaded machine.
+        timeout: 240_000,
+      },
+    },
+    {
       name: "chromium",
+      testIgnore: /tests[\\/]e2e[\\/]scenes[\\/]/,
       use: {
         ...devices["Desktop Chrome"],
         // Software WebGL, so the test runs on machines without a GPU (CI).
-        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+        launchOptions: {
+          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+        },
+      },
+    },
+    {
+      name: "scenes",
+      testMatch: "**/scenes/*.spec.ts",
+      testIgnore: "**/scenes/production.spec.ts",
+      workers: 1,
+      // Generous limits for a loaded machine; a scene still stops after 5 s of game time.
+      timeout: 120_000,
+      expect: { timeout: 30_000 },
+      dependencies: ["scene-build"],
+      snapshotPathTemplate: "{testDir}/golden/{arg}{ext}",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 960, height: 540 },
+        deviceScaleFactor: 1,
+        // The scene hooks save screenshots only when a test fails.
+        screenshot: "off",
+        launchOptions: {
+          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+        },
+        baseURL: sceneURL,
+      },
+    },
+    {
+      name: "production",
+      testMatch: "**/scenes/production.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: {
+          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+        },
       },
     },
   ],

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { existsSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { captureSceneFailure, runScene } from "../helpers/scene";
+import { pixelRatios } from "../helpers/scenePixels";
+
+test.afterEach(({ page }, info) => captureSceneFailure(page, info));
+
+test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ page }, info) => {
+  const { first, last } = await runScene(
+    page,
+    info,
+    {
+      mode: "car",
+      ticks: 1,
+      inputs: [],
+      screenshotCamera: {
+        eye: { x: -78.3, y: 15.1, z: -92.3 },
+        target: { x: -83.16, y: 14.15, z: -88.89 },
+      },
+    },
+    { calls: 150, triangles: 1_500_000 },
+  );
+  expect(last.car).toEqual(first.car);
+  expect(last.car.speed).toBe(0);
+  await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
+  const canvas = page.locator("canvas");
+  const capture = { animations: "disabled", scale: "css" } as const;
+  const png = await canvas.screenshot(capture);
+  await info.attach("street", { body: png, contentType: "image/png" });
+  const [sky = 0, ground = 0, car = 0] = await pixelRatios(page, png, [
+    { colour: "sky", left: 525, top: 8, width: 70, height: 28 },
+    { colour: "ground", left: 600, top: 460, width: 100, height: 45 },
+    { colour: "car", left: 380, top: 194, width: 200, height: 165 },
+  ]);
+  console.log(
+    `Street pixel fractions: sky ${sky.toFixed(3)}, ground ${ground.toFixed(3)}, car ${car.toFixed(3)}`,
+  );
+  expect(sky, "blue sky").toBeGreaterThanOrEqual(0.8);
+  expect(ground, "visible ground").toBeGreaterThanOrEqual(0.95);
+  expect(car, "red car in the centre").toBeGreaterThanOrEqual(0.02);
+  const filename = "street.png";
+  if (info.config.updateSnapshots !== "all") {
+    expect(
+      existsSync(info.snapshotPath(filename, { kind: "screenshot" })),
+      "Create the golden explicitly with --update-snapshots=all",
+    ).toBe(true);
+  }
+  await expect(canvas).toHaveScreenshot(filename, {
+    ...capture,
+    threshold: 0.15,
+    maxDiffPixelRatio: 0.002,
+  });
+});

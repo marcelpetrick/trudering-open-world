@@ -2,13 +2,50 @@
 /** Contents of the VERSION file, injected by vite.config.ts at build time. */
 declare const __APP_VERSION__: string;
 
+type SceneVector = Readonly<{ x: number; y: number; z: number }>;
+type SceneCamera = Readonly<{ eye: SceneVector; target: SceneVector }>;
+type SceneGroundStart = Readonly<{ x: number; z: number; heading: number }>;
+type SceneStart =
+  { mode: "walk" | "car" } | { mode: "fly"; returnTo: "walk" | "car"; camera: SceneCamera };
+type SceneInput = Readonly<{
+  atTick: number;
+  type: "down" | "up";
+  code: "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyV" | "Space";
+}>;
+type SceneSpec = SceneStart &
+  Readonly<{
+    player?: SceneGroundStart;
+    walkPitch?: number;
+    car?: SceneGroundStart & { speedMps?: number };
+    seed: number;
+    hz: 60;
+    ticks: number;
+    inputs: readonly SceneInput[];
+    screenshotCamera?: SceneCamera;
+  }>;
+type ScenePose = SceneVector & Readonly<{ heading: number; speed: number; groundY: number }>;
+type SceneObstacle = "wall" | "trunk" | "blocked";
+type SceneContact = Readonly<{
+  actor: "player" | "car";
+  obstacle: SceneObstacle;
+  incomingSpeedMps: number;
+}>;
+type SceneState = Readonly<{
+  tick: number;
+  mode: import("./game/mode").Mode;
+  player: ScenePose;
+  car: ScenePose;
+  camera: SceneCamera;
+  contacts: readonly SceneContact[];
+}>;
+
 interface Window {
   /** Set to true after the first frame is rendered; the end-to-end test waits for it. */
   __ready?: boolean;
   /** Read-only view of the game state for the end-to-end tests; set once the world is loaded. */
   readonly __game?: {
     /** "walk", "car" or "fly". */
-    readonly mode: string;
+    readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };
     readonly render: { readonly calls: number; readonly triangles: number };
     /** Redraws of the cached shadow map of buildings and trees so far. */
@@ -29,5 +66,12 @@ interface Window {
       readonly heading: number;
       readonly speed: number;
     };
+    readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
+    readonly graphics?:
+      | {
+          readonly errors: readonly number[];
+          readonly renderer: string;
+        }
+      | undefined;
   };
 }

@@ -302,7 +302,11 @@ function circleTranslation(
   return [local[0] * right[0] + local[1] * forward[0], local[0] * right[1] + local[1] * forward[1]];
 }
 
-function overlap(grid: CarCollisionGrid, car: CarState): PointXZ | undefined {
+function overlap(
+  grid: CarCollisionGrid,
+  car: CarState,
+  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
+): PointXZ | undefined {
   const right: PointXZ = [Math.cos(car.heading), -Math.sin(car.heading)];
   const forward: PointXZ = [Math.sin(car.heading), Math.cos(car.heading)];
   const centre: PointXZ = [car.x, car.z];
@@ -330,7 +334,10 @@ function overlap(grid: CarCollisionGrid, car: CarState): PointXZ | undefined {
       "triangles" in obstacle
         ? polygonTranslation(obstacle.triangles, offsets, centre)
         : circleTranslation(obstacle, centre, right, forward);
-    if (translation) return translation;
+    if (translation) {
+      observe?.("triangles" in obstacle ? "wall" : "trunk", Math.abs(car.speed));
+      return translation;
+    }
   }
 }
 
@@ -339,10 +346,11 @@ export function resolveCarCollision(
   grid: CarCollisionGrid,
   previous: CarState,
   proposed: CarState,
+  observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
 ): CarState {
   let car = proposed;
   for (let remaining = 8; remaining >= 0; remaining--) {
-    const translation = overlap(grid, car);
+    const translation = overlap(grid, car, observe);
     if (!translation) return car;
     if (remaining === 0) break;
     const distance = Math.hypot(...translation);
@@ -359,5 +367,6 @@ export function resolveCarCollision(
       speed,
     };
   }
+  observe?.("blocked", Math.abs(proposed.speed));
   return { ...previous, speed: 0 };
 }

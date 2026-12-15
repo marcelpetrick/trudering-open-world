@@ -604,3 +604,31 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 - The engine sound covers 1st to 6th gear up to 200 km/h. The default engine has 4 cylinders, idles at 850 rpm and has its redline at 6500 rpm.
 - Autoplay rules: the audio starts on the first key or pointer press.
 - Mute: **M** toggles the sound. `?mute=1` mutes and `?mute=0` plays. A browser under automation (`navigator.webdriver`) starts muted and opens no audio device, so test runs stay silent. `?volume=0.5` sets the master volume.
+
+### B21. Short browser scene tests
+
+| Option | Version and licence | Fit |
+|---|---|---|
+| Playwright `toHaveScreenshot` | 1.66.0, Apache-2.0. npm metadata updated 2026-12-15. | The locked test runner captures the Vite canvas, compares the golden and saves the diff. The same browser runs the physics and input checks. [Playwright screenshot API](https://playwright.dev/docs/api/class-locatorassertions#locator-assertions-to-have-screenshot) |
+| pixelmatch or odiff | pixelmatch 8.0.0, ISC. npm metadata updated 2026-10-06. odiff-bin 4.5.1, MIT. npm metadata updated 2026-12-08. | Both compare decoded images independently. Either adds a package and needs code to manage captures and baselines. [pixelmatch registry](https://www.npmjs.com/package/pixelmatch) · [odiff registry](https://www.npmjs.com/package/odiff-bin) |
+| Browser colour probes | `createImageBitmap` and Canvas 2D in Playwright's pinned Chromium. | A short TypeScript helper measures colour in selected regions of the PNG. This is a targeted check for sky, ground and the red car. [Canvas pixel API](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) |
+
+[D-015](decisions.md) selects Playwright for whole-image comparison and Canvas for colour probes. Both run on the existing toolchain with no new package. The comparison allows a per-pixel threshold of 0.15 and a differing-pixel ratio of 0.002. Chromium renders with SwiftShader, a 960 × 540 viewport and DPR 1.
+
+Each scene starts on a fresh page and advances the game at 60 Hz with wind time held at zero. The test build validates the seed. Current scenes use seed 1 and the game draws its existing coordinate-seeded tree variation. The test hook opens after assets load, and `window.__ready` follows the single final render. The hook exists only in a `scene-test` build (`vite build --mode scene-test`), and only on a page opened with `?scene=1`. The scenes project builds it by itself. The production build drops that code, and `?scene=1` does nothing there ([production.spec.ts](../tests/e2e/scenes/production.spec.ts) checks this).
+
+Time rule: a scene is at most 300 ticks (5 s of game time). The hook steps the game tick by tick and never waits on the wall clock, so a loaded machine makes a scene slower but not different. No scene asserts a wall-clock time. Only timeouts bound a hung run: 240 s for the scene build, 120 s per scene and 30 s per expectation (the golden compare included). Each run attaches `loadMs` and `playAndRenderMs` to the report.
+
+Run the scene suite after installing the locked browser:
+
+```sh
+npx playwright test --project=scenes
+```
+
+Update the reference on the CI browser and OS after an intentional visual change. Inspect [street.png](../tests/e2e/golden/street.png) before committing it.
+
+```sh
+npx playwright test --project=scenes --update-snapshots=all
+```
+
+[Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view uses the start-view budget of 150 calls and 1.5 million triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The road scene checks the orthophoto corridor. Add the facade close-up with the M2b facade shader and test the rendered road mesh with M8.
