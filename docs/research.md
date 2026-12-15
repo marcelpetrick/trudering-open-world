@@ -493,7 +493,7 @@ How to repeat it:
 | other | < 1 km |
 
 - 102 named streets.
-- Width and lane tags are mostly missing ([§3.4](#34-roads-and-paths-16724-ways-1270-km-648-named-streets)), so use class defaults.
+- Width and lane tags are mostly missing ([§3.4](#34-roads-and-paths-16724-ways-1270-km-648-named-streets)), so use class defaults. The default widths are in [§15.3](#153-width-defaults-for-the-first-build).
 - Forest: OSM maps most of it as **multipolygon relations** (for example relation 148091), not simple ways. Use relations in the pipeline; the quick slice script counted ways only and reported just 4.8 ha.
 
 ### 14.7 Verdict for the data side
@@ -514,3 +514,233 @@ Estimated shipped size for the slice: **under 15 MB**. That is an estimate:
 | Buildings | about 4–6 MB gzipped (to be measured in phase 2) |
 | Trees | 0.1 MB |
 | Roads and terrain | under 1 MB |
+
+---
+
+## 15. Roads, kerbs and sidewalks from data (REQ-017)
+
+Researched on 2026-12-15 for the slice in [§14](#14-focus-slice-turnerschule-1-km-radius-measured). Counts come from the existing OSM extract ([§3.2](#32-our-extract-verified)), snapshot 2026-12-14 13:24:36 UTC, unless a line says otherwise.
+
+**Short answer:**
+
+- Use OSM to place streets, sidewalks and crossings.
+- Estimate missing widths from `lanes` and the road class ([§15.3](#153-width-defaults-for-the-first-build)).
+- Use the official ALKIS street-use polygons to check the road corridor and to align the ground mask.
+- Which source gives the true carriageway edge at a given spot still needs a check against the orthophoto (**not verified**).
+
+### 15.1 OSM road tags in the slice
+
+How it was counted:
+
+1. Project the way vertices to EPSG:25832 and intersect each way with the 1,000 m circle.
+2. Count a way once if any linear part has a positive length inside the circle. Area boundaries are left out of the line totals.
+3. Tag shares count ways. `sidewalk*` means `sidewalk` or any `sidewalk:` key, including the values `no` and `separate`.
+
+[OSM highway tagging](https://wiki.openstreetmap.org/wiki/Key:highway) · [OSM licence](https://www.openstreetmap.org/copyright)
+
+| `highway` | Ways | km in circle | `width` | `lanes` | `sidewalk*` | `surface` |
+|---|---:|---:|---:|---:|---:|---:|
+| footway | 1,006 | 76.224 | 0% | 0% | 0% | 49.1% |
+| residential | 132 | 30.704 | 35.6% | 31.8% | 99.2% | 100% |
+| service | 384 | 14.436 | 0% | 0.5% | 0% | 35.9% |
+| path | 116 | 9.603 | 4.3% | 0% | 0% | 87.1% |
+| tertiary | 25 | 3.855 | 8.0% | 76.0% | 100% | 100% |
+| primary | 35 | 3.826 | 0% | 100% | 100% | 100% |
+| track | 6 | 1.166 | 0% | 0% | 0% | 100% |
+| unclassified | 1 | 0.147 | 0% | 0% | 0% | 100% |
+| living_street | 2 | 0.129 | 0% | 0% | 0% | 100% |
+| bus_stop | 3 | 0.126 | 33.3% | 0% | 0% | 33.3% |
+| steps | 19 | 0.076 | 5.3% | 0% | 0% | 73.7% |
+| cycleway | 6 | 0.066 | 0% | 0% | 0% | 100% |
+| **Total** | **1,735** | **140.357** | **3.2%** | **5.6%** | **11.0%** | **55.0%** |
+
+- **Weighted by length,** the tag coverage in the same column order is **8.1%, 13.3%, 27.2% and 69.3%**.
+- **Roads for cars** (primary, tertiary, unclassified, residential, living_street, service): **579 ways, 53.096 km**.
+  - `width` or `lanes` is set on **147 ways, 29.178 km** (55.0% of their length).
+  - The 47 tagged residential widths have a median of **5.4 m** (range 4.0–6.9 m).
+  - **324 of 384** service ways are `service=driveway`.
+- **Sidewalks:** `footway=sidewalk` gives **391 ways, 62.105 km**.
+  - Surfaces: 209 asphalt, 31 paving stones, 10 unspecified paved, 141 without a surface tag. Keep tagged asphalt; use paving stones as the fallback.
+  - On 113 road ways, `sidewalk:both=separate` points to a separately mapped sidewalk. [OSM sidewalk tagging](https://wiki.openstreetmap.org/wiki/Key:sidewalk)
+- **Crossings:** **193** `footway=crossing` ways, **4.171 km**; **147** of them have `crossing:markings=no`.
+  - A live Overpass query (2026-12-15 08:50:54 UTC) gives **395** `highway=crossing` nodes.
+  - One crossing can be mapped both as a way and as a node. Match them before counting distinct crossings or painting stripes. [OSM crossing markings](https://wiki.openstreetmap.org/wiki/Key:crossing:markings)
+- **Kerbs and road areas** (same live query):
+  - **50** kerb nodes, all tagged `kerb=*`; **28** of them also `barrier=kerb`.
+  - **0** `area:highway` polygons.
+  - Four direct OSM API map queries gave the same kerb, area and crossing-node counts.
+  - Our download query does not fetch kerb or crossing nodes and has no `area:highway` selector. It holds two other `highway` areas with `area=yes` (one pedestrian area, one bus stop).
+  - The kerb and crossing-node counts for the 2026-12-14 snapshot itself are **not verified**.
+  - [OSM kerb tagging](https://wiki.openstreetmap.org/wiki/Key:kerb) · [OSM road areas](https://wiki.openstreetmap.org/wiki/Key:area:highway) · [Overpass query service](https://maps.mail.ru/osm/tools/overpass/api/interpreter) · [OSM map API](https://wiki.openstreetmap.org/wiki/API_v0.6#Retrieving_map_data_by_bounding_box:_GET_/api/0.6/map)
+
+How to repeat the live count:
+
+1. Query nodes with `highway=crossing`, `kerb=*` or `barrier=kerb`, and ways and relations with `area:highway`.
+2. Use the bbox south/west/north/east 48.1030, 11.6816, 48.1212, 11.7088, with geometry output.
+3. Clip to the circle and remove duplicates by OSM element type and ID.
+4. It is complete when the counts above come out again.
+
+### 15.2 Official street areas (ALKIS Tatsächliche Nutzung)
+
+- **Yes, Bavaria publishes them.** LDBV ships ALKIS Tatsächliche Nutzung (TN) as monthly district Shapefile ZIPs in EPSG:25832, and as a statewide GeoPackage of about 5 GB ([§4.8](#48-other-ldbv-products)).
+- The open WMS gives map pictures only. The ALKIS WFS vector service is for eligible customers only.
+- **What to select:** in each ZIP, the polygons in `Nutzung.shp` with `nutzart=Straßenverkehr` (ALKIS class 42001). `Weg` and `Platz` are separate classes.
+- **Licence:** CC BY 4.0. Credit the Bayerische Vermessungsverwaltung, link the source and the licence, and say what was changed.
+- [Bavaria OpenData product](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung) · [Format description](https://geodaten.bayern.de/odd/m/3/pdf/hinweise_daten_tn_download.pdf) · [Usage and attribution](https://www.geodaten.bayern.de/odd/m/3/html/faq.html) · [WFS access](https://geodatenonline.bayern.de/geodatenonline/seiten/wfs_alkis)
+
+| Official ZIP | Measured download | Share of circle | `Straßenverkehr` polygons in the circle |
+|---|---:|---:|---:|
+| [Kreisfreie Stadt München](https://download1.bayernwolke.de/a/tn/lkr/tn_09162.zip) | 12,567,806 B | 93.47% | 128 |
+| [Landkreis München](https://download1.bayernwolke.de/a/tn/lkr/tn_09184.zip) | 12,392,490 B | 6.53% | 6 |
+| **Total** | **24,960,296 B (24.96 MB)** | **100%** | **134** |
+
+- Download both ZIPs and clip locally.
+- The clipped `Straßenverkehr` union is **380,665 m²**, which is **12.12%** of the circle.
+- It is the land assigned to street use, so it can include verges and other roadside parts. A site-by-site match to asphalt edges or kerbs is **not verified**.
+- Spot-check edges and the look of key streets on DOP40. Its 0.4 m pixels cannot show a 0.12 m kerb height.
+- [Official district index](https://geodaten.bayern.de/odd/m/4/tn/lkr/kml/kreis.kml) · [LDBV product description](https://ldbv.bayern.de/produkte/liegenschaftsinformationen/tat_nutzung.html) · [Bavaria DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40)
+
+### 15.3 Width defaults for the first build
+
+Pick the carriageway width in this order:
+
+1. an explicit carriageway polygon, where one is mapped and fits;
+2. a valid metric `width` tag;
+3. `lanes` × the lane width below;
+4. the class default below.
+
+Keep one-way geometry, and use one lane where the tags say so. Let an ALKIS edge refine a stretch only after a check shows that it matches the intended edge. [OSM width semantics](https://wiki.openstreetmap.org/wiki/Key:width#Width_of_streets) · [Munich sidewalk width reference, p. 24](https://stadt.muenchen.de/dam/jcr%3A2cd6e283-3978-414c-875b-5e18bdab9ec3/VTU-2024-12-17-Abschlussbericht.pdf#page=24)
+
+Prototype estimates in metres. The sidewalk width is per mapped side.
+
+| `highway` | Carriageway or path | Per lane | Sidewalk, if present |
+|---|---:|---:|---:|
+| primary / secondary | 6.5 | 3.25 | 2.5 |
+| tertiary | 6.0 | 3.0 | 2.0 |
+| unclassified / residential | 5.4 | 2.7 | 1.8 |
+| living_street | 4.5 shared | 2.7 | 1.8 if explicitly mapped |
+| service | 3.5 | 3.0 | 1.5 if explicitly mapped |
+| service=driveway | 3.0, optional | 3.0 | 1.5 if explicitly mapped |
+| track | 3.0 | — | — |
+| path / footway / steps | 1.5 / 1.8 / 1.5 | — | — |
+| cycleway | 2.0 | — | — |
+| bus_stop / pedestrian area | the mapped footprint | — | — |
+
+### 15.4 Build recipe (first version)
+
+The approach follows open road builders: OSM2World builds roads from lane and width tags, adds separate kerb and sidewalk strips, and cuts junctions from the adjacent road edges. Streets GL sorts the arms of a junction, intersects neighbouring side edges and trims the arms against a junction polygon. [OSM2World road module](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/modules/RoadModule.java#L1042) · [OSM2World junctions](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/network/NetworkCalculator.java#L229) · [Streets GL intersection builder](https://github.com/StrandedKitty/streets-gl/blob/2412c8ea85ea221356f0fe103e7a412743224120/src/lib/road-graph/IntersectionPolygonBuilder.ts#L128)
+
+**Tooling:** Python 3.14 with Shapely 2.2.0, which the project already pins (BSD-3-Clause). It has every operation needed for offline GLB building. Clipper2 would add a native library and PostGIS a database, so neither is needed. [Shapely](https://pypi.org/project/shapely/) · [Clipper2 2.0.1](https://github.com/AngusJohnson/Clipper2/releases/tag/Clipper2_2.0.1) · [PostGIS 3.7.0](https://postgis.net/2026/10/PostGIS-3.7.0/)
+
+1. **Sidewalks and kerbs.**
+   - Keep a separately mapped sidewalk where it is, even when it runs behind a verge.
+   - Add attached strips only on sides where `sidewalk:left/right/both` is positive. Respect `no` and `separate`. Resolve left and right in the original way direction.
+   - Put a **0.12 m** grey concrete kerb where a raised sidewalk meets the road. Use tagged kerb heights where they exist and lower the kerb at mapped lowered or flush crossings.
+   - Paint crossing stripes only where the markings tags say so.
+2. **Junctions.**
+   - Build same-level junctions at shared OSM nodes. Buffer each arm by half its width with flat caps.
+   - Sort the arms by bearing, join neighbouring offsets into a local fill, and bevel sharp corners above a mitre limit of **2**.
+   - Union the arm and junction polygons per level on a **0.01 m** grid. Handle bridges and tunnels separately.
+   - Subtract the carriageway from the sidewalk strips. Make kerb faces only along shared edges.
+   - Keep valid polygon holes and triangulate with constrained Delaunay. Build across a tile margin and clip last, so that seams share vertices.
+   - [Shapely buffer](https://shapely.readthedocs.io/en/stable/reference/shapely.buffer.html) · [Precision-grid union](https://shapely.readthedocs.io/en/stable/reference/shapely.union_all.html) · [Constrained triangulation](https://shapely.readthedocs.io/en/2.2.0/reference/shapely.constrained_delaunay_triangles.html)
+3. **Terrain, materials and physics.**
+   - Use the existing local coordinates and terrain heights. Split long road triangles so they follow the terrain.
+   - Use the road and sidewalk polygons for the ground mask, so ground materials and verge edges agree.
+   - Lift the road mesh slightly and use polygon offset against z-fighting.
+   - Share one surface height for drawing, walking and car contact, including the raised sidewalk. Test slow kerb mounting.
+   - Use world-space UVs in metres with CC0 asphalt, paving and concrete textures. [Asphalt](https://polyhaven.com/a/clean_asphalt) · [Paving](https://polyhaven.com/a/concrete_pavement) · [Concrete](https://polyhaven.com/a/concrete_floor_02) · [CC0 licence](https://polyhaven.com/license)
+   - Keep OSM-derived files (ODbL) apart from LDBV-only files (CC BY 4.0), each with its own credit.
+4. **Check scenes.** Compare each with the source map and DOP40: a residential T-junction, a skew junction, a width change, a mapped crossing, a detached sidewalk and a tile seam.
+   - It is done when the asphalt is continuous, no sidewalk appears twice, all triangles are valid and the collision heights match the drawn heights.
+
+### 15.5 Street objects in the download query
+
+Read from [tools/fetch_osm.py](../tools/fetch_osm.py) on 2026-12-15. It is the input for REQ-018.
+
+What the query fetches today:
+
+- all ways with `highway`, so the **3** bus-stop ways in [§15.1](#151-osm-road-tags-in-the-slice) are in the extract;
+- all ways with `amenity`;
+- ways with `barrier=hedge` only;
+- nodes with `amenity` **only when they have a `name`**, so most benches, bins, bicycle parking and post boxes are missing.
+
+What REQ-018 adds:
+
+| Selector | Element types |
+|---|---|
+| `highway=street_lamp` | nodes |
+| `highway=bus_stop` | nodes (ways are already fetched) |
+| `amenity=bench`, `amenity=waste_basket`, `amenity=bicycle_parking`, `amenity=post_box` | nodes, with or without a name |
+| `barrier=*` | nodes and ways |
+
+- The count of each type in the circle is **to be measured** (not verified) with a live Overpass query, independent of our download query, the same way as in [§15.1](#151-osm-road-tags-in-the-slice). Record it here; REQ-018 uses it to decide which types must have a count above 0.
+- It is done when a fresh download holds each type and the REQ-018 count check passes.
+
+**Not verified in this research:** site-specific dimensions, real junction shapes, texture look and vehicle behaviour.
+
+---
+
+## 16. Facade imagery and data for houses (D-010)
+
+Researched on 2026-12-15 for the slice in [§14](#14-focus-slice-turnerschule-1-km-radius-measured). The decision is [D-010](decisions.md#d-010-procedural-facades-with-cc0-materials-and-per-building-data).
+
+**Short answer:**
+
+- Use procedural facades with CC0 materials on the real LoD2 geometry, plus measured roof colours.
+- Open street photos may fill gaps for selected buildings, with the licence recorded per photo.
+- **Google Street View, Apple Look Around and Bing Streetside are not allowed.** Their terms forbid the reuse this game needs.
+
+### 16.1 Commercial street imagery: not allowed
+
+| Source | Reuse or derived game data? |
+|---|---|
+| Google Street View / Maps Platform | **No.** The Street View rules forbid screenshots, offline copies and "Creating data from Street View images, such as digitizing or tracing information from the imagery". Maps Platform EEA §3.3.2(c): "Customer will not create content based on Google Maps Content", which expressly includes tracing building outlines from Street View. [Maps end-user terms](https://www.google.com/help/terms_maps/) · [Street View permissions](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) · [Maps Platform EEA terms](https://cloud.google.com/terms/maps-platform/eea) |
+| Apple Look Around | **No.** Apple Maps §1.3(iii) forbids to "create derivative works, copy, or modify any portion of the Service". §1.3(vi) forbids to "copy, extract, scrape or reutilize any portion of the Service", including building databases from it. [Apple Maps terms](https://www.apple.com/legal/internet-services/maps/terms-en.html) |
+| Bing Streetside | **No** under the standard terms. Bing Maps API §2(c) forbids "tracing or extracting features from Microsoft's maps, including imagery, to create a new work". End-user §3(b) needs prior written approval to copy, distribute or make derivatives. [Bing Maps API terms](https://www.bingmapsportal.com/terms) · [Bing Maps end-user terms](https://www.bingmapsportal.com/terms/EndUserTerms) |
+
+### 16.2 Open street photos
+
+| Source | Photo textures and building attributes |
+|---|---|
+| Mapillary | Most contributor images are CC BY-SA 4.0 (§3b). Check per-image exceptions and the §11 branding and credit rules. Mapillary expressly allows publishing extracted building descriptions through OSM, or under ODbL in a public dataset. The Graph API needs a token: an unauthenticated search around 48.1121 N, 11.6952 E returned HTTP 500 (OAuth error 190). The image count in the 1 km circle is **not verified**. [Terms](https://www.mapillary.com/terms) · [API authentication](https://www.mapillary.com/developer/api-documentation#authentication) · [Derived metadata terms](https://help.mapillary.com/hc/en-us/articles/115001777705-OpenStreetMap-compatibility) |
+| Panoramax | Licences vary by instance and image. IGN uses Licence Ouverte 2.0 (adaptation allowed with credit and the source update date). OSM France photos are CC BY-SA 4.0; extracted non-photo data may be published under Licence Ouverte 2.0, CC BY 4.0 or ODbL 1.0. The public federated STAC search returned nearby photos. Full coverage and usable facade views are **not verified**. [Federated licence rules](https://docs.panoramax.fr/federated-catalog/) · [IGN terms](https://panoramax.ign.fr/terms-of-service) · [Licence Ouverte terms](https://www.data.gouv.fr/pages/legal/licences/etalab-2-0) · [Search API](https://docs.panoramax.fr/federated-catalog/overview/) |
+| KartaView | Street photos and 3D data are CC BY-SA 4.0 (§4). Credit Grab and the contributors. The public API supports location searches. Apply the source terms to any bulk attribute extraction. [KartaView terms](https://kartaview.org/terms) · [API FAQ](https://kartaview.org/doc/faq) |
+| Wikimedia Commons | Check the licence of each file ([§8](#8-photos-street-level-imagery-lore)). Prefer CC0 or public domain for textures, or CC BY with credit. For BY-SA, follow the version on the file. Bulk attribute extraction needs separate licence and database checks. [Commons reuse terms](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) |
+
+### 16.3 Licence rules for photo textures
+
+- A crop, a rectified photo or a baked photo texture keeps the obligations of the source licence.
+- Ship a BY-SA texture under its own asset licence, with source, author and changes.
+- Creative Commons approves a one-way route from BY-SA 4.0 adaptations to GPLv3. GPL-3.0-or-later can cover the game code on its own.
+- A storey count observed by hand, or one representative wall colour, generally records a fact. Systematic extraction can still trigger platform terms and database rights.
+- [CC compatible licences](https://creativecommons.org/compatible-licenses/) · [CC BY-SA 4.0 §§3–4](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en) · [German Copyright Act §87b](https://www.gesetze-im-internet.de/urhg/__87b.html)
+
+### 16.4 Official geodata for facades
+
+| Dataset | Access, licence and format |
+|---|---|
+| LDBV LoD2 and orthophotos | Open, CC BY 4.0. LoD2 is CityGML in 2 km tiles ([§4.1](#41-lod2-3d-building-models-citygml-10-)). All four slice tiles have **zero** appearance or texture elements. LDBV lists LoD2 only; its leaflet puts LoD3 outside the Bavarian survey products. DOP40 and DOP20 are RGB GeoTIFF at 40 and 20 cm per pixel ([§4.5](#45-orthophotos-dop20--dop40-)). [LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) · [LoD3 product note](https://www.ldbv.bayern.de/mam/ldbv/dateien/faltblatt_geb%C3%A4udemodelle.pdf#page=1) · [DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) · [DOP20](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb) · [Bavaria terms](https://geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html) |
+| LDBV DOM-Mesh | Open, CC BY 4.0. A textured 2.5D surface mesh in SLPK/I3S from straight-down photos ([§4.6](#46-dom-mesh-textured-25d-mesh-slpk)). LDBV documents smeared facades and 50–200 GB per flight lot. [DOM-Mesh product](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dommesh) · [Technical notes](https://www.geodaten.bayern.de/odd/m/3/html/datenhinweise/datenhinweise_dommesh.html) |
+| Munich oblique photos and 3D mesh | The city flight report lists 5 cm oblique RGB photos (TIFF + TFW) and a textured mesh (Cesium, SLPK, OBJ). A public download, an open reuse licence and a public textured LoD2/LoD3 are **not verified**. Ordered city data needs a separate agreement for external use beyond the listed allowances (§3.4). The city's 20 cm orthophoto is a separate open WMS under dl-de/by-2-0. [Flight report §§3.1 and 3.6](https://www.connectedurbantwins.de/app/uploads/2025/12/CUT_Befliegung_Endbericht_1.0.pdf#page=8) · [Municipal terms](https://stadt.muenchen.de/dam/jcr:f522585c-757e-4f6c-a434-08acbd49d01b/20240416_Nutzungsbedingungen.pdf#page=1) · [Open WMS licence record](https://opendata.muenchen.de/ne/dataset/luftbild) |
+
+### 16.5 OSM appearance tags in the slice
+
+Counted in the existing OSM extract ([§3.2](#32-our-extract-verified)), snapshot 2026-12-14. A feature counts if its centroid lies within 1,000 m of E 700606, N 5332274 (EPSG:25832). A building has `building=*` other than `no`. The last column adds 26 features that are tagged only as building parts. These are OSM features **before** matching to LoD2.
+
+| Tag | 3,728 OSM buildings | With parts, 3,754 features |
+|---|---:|---:|
+| `building:colour` | 340 | 340 |
+| `roof:colour` | 626 | 627 |
+| `roof:material` | 11 | 11 |
+| `building:material` | 6 | 6 |
+| `building:levels` | 1,920 | 1,941 |
+| `roof:shape` | 1,987 | 2,002 |
+
+### 16.6 Facade recipe
+
+1. **Shape and height** come from LoD2.
+2. **Walls:** generate plaster, windows and trim with deterministic variation and tileable CC0 materials. Use OSM facade colour, material and storeys where a footprint matches reliably. Keep OSM `roof:shape` as a fallback for missing geometry, and use a tagged roof material where one exists. [CC0 legal code](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [Poly Haven asset licence](https://polyhaven.com/license)
+3. **Roof colour:** take the median DOP40 colour inside each roof polygon, away from the edges. If the sample is poor, fall back to a valid OSM `roof:colour`, then to the procedural palette. Credit the Bayerische Vermessungsverwaltung, link CC BY 4.0 and mark the change. [Bavaria terms](https://geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html)
+4. **Open photos (optional):** add a flat colour or a storey count from a licensed open photo only where it makes a landmark recognisable. Record the photo, the credit and the licence with each observation.
+5. **Publishing:** publish OSM-derived data under ODbL, with credit and a link to the derived database or the full changes. Keep independently sourced appearance data on its own terms. List all asset and data licences on the sources page (REQ-009). [OSM licence and attribution](https://www.openstreetmap.org/copyright) · [ODbL §§4.3–4.6](https://opendatacommons.org/licenses/odbl/1-0/)

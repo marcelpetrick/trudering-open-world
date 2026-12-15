@@ -9,7 +9,39 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-003 | 2026-12-14 | **Motorbike left out for now.** Walking and a simple car come first. | Simplest first setup (V-08). | V-04, REQ-007 |
 | D-004 | 2026-12-14 | **Hybrid look:** the real orthophoto on the ground, colour-graded; clean, slightly stylised buildings with roof colours from the orthophoto and procedural facades. | Recognisable, cheap on phones, and hides orthophoto artefacts. Recipe in [tech.md B18](tech.md#b18-performance-devices-and-look-research-2026-12-14). | REQ-001 |
 | D-008 | 2026-12-14 | **Touch controls are our own small Pointer Events module** (floating left stick, right-side look drag, mode-specific buttons). nipplejs 1.0.4 (MIT) is the fallback. | Small, dependency-free, pure core that can be unit-tested to 99 %; covers the look area and buttons, which nipplejs does not. Best-practice research 2026-12-14 (layout, safe areas, Pointer Events, iOS quirks). | REQ-015 |
+| D-010 | 2026-12-15 | **Procedural facades with CC0 materials and per-building data.** Walls get procedural plaster, windows and trim from tileable CC0 materials. OSM facade colour, material and storeys are used where a footprint matches. The roof colour is the median DOP40 colour of each roof. Google, Apple and Bing street imagery is **not** used. | Owner wish for house textures that reuse public imagery. LoD2 has no textures, and the big commercial imagery terms forbid derived data. Details and licence notes in [D-010](#d-010-procedural-facades-with-cc0-materials-and-per-building-data) and [research.md §16](research.md#16-facade-imagery-and-data-for-houses-d-010). Refines D-004. | M2b facade attributes, REQ-001, REQ-009 |
 
 ## D-003: Motorbike left out for now
 
 REQ-007 stays in the list with priority C (deferred). It comes back only when the owner asks for it.
+
+## D-010: Procedural facades with CC0 materials and per-building data
+
+Decided on 2026-12-15 after the owner asked for house textures, reuse of public imagery and Creative Commons material. It refines the "procedural facades" part of D-004.
+
+The owner asked on 2026-12-15 to research this first and then implement it. The decision follows that research.
+
+**What is used:**
+
+1. **Shape and height:** LDBV LoD2. It has no facade textures ([research.md §16.4](research.md#164-official-geodata-for-facades)).
+2. **Walls:** procedural plaster, windows and trim with deterministic variation, built from tileable **CC0** materials (for example [Poly Haven](https://polyhaven.com/license)).
+3. **Per-building attributes:** OSM `building:colour`, `building:material`, `building:levels`, `roof:material` and `roof:shape`, where the OSM footprint matches the LoD2 building reliably ([research.md §16.5](research.md#165-osm-appearance-tags-in-the-slice)).
+4. **Roof colour:** the median DOP40 orthophoto colour inside each roof polygon, away from the edges. Fall back to OSM `roof:colour`, then to the procedural palette.
+5. **Open photos:** only as an exception for a landmark, as a flat colour or a storey count. Record the photo, the author and the licence with each value.
+
+**What is not used:**
+
+- Google Street View, Apple Look Around and Bing Streetside. Their terms forbid copying and deriving data from the imagery ([research.md §16.1](research.md#161-commercial-street-imagery-not-allowed)).
+
+**Not planned (not part of the owner decision):** the LDBV DOM-Mesh and the city's oblique photos as textures. Reasons: smeared facades, very large files, and an open licence for the city data is not verified ([research.md §16.4](research.md#164-official-geodata-for-facades)).
+
+**Licence notes:**
+
+| Input | Licence | What to do |
+|---|---|---|
+| CC0 materials | CC0 1.0 | No duty. Still list them on the sources page (REQ-009). |
+| OSM attributes | ODbL 1.0 | Credit "© OpenStreetMap contributors". Publish the derived data under ODbL with a link to it. |
+| DOP40 roof colour, LoD2 | CC BY 4.0 | Credit "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert". |
+| Open photo exceptions (Mapillary, Panoramax, KartaView, Commons) | per photo, often CC BY-SA 4.0 | Ship a photo texture under its own licence with source, author and changes. CC BY-SA 4.0 adaptations may go one way to GPLv3. Prefer recording a fact (colour, storeys) over shipping pixels. |
+
+**You can see that it is applied when** the facade build uses only CC0 materials, OSM and LDBV inputs, plus recorded open-photo exceptions, and the sources page lists each of them.
