@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-15 at about 22:30 local time. **v0.5.0 is released and live on GitHub Pages.** It has the Munich-style street-name signs with the street name in the HUD, the new walking animation and the short browser scene tests. At most two subagents run at the same time (owner rule of 2026-12-15).
+State on 2026-12-15 at about 23:15 local time. **v0.6.0** is the current release. At most two subagents run at the same time (owner rule of 2026-12-15). Releases come about every five commits.
 
 | Step | State |
 |---|---|
@@ -92,30 +92,29 @@ State on 2026-12-15 at about 22:30 local time. **v0.5.0 is released and live on 
 | Release-triggered Pages deploy | done (0.2.20), first used for v0.3.0 |
 | Pipeline speed (parallel lint, configurable e2e port) | done (0.3.2) |
 | Requirements REQ-016 to REQ-018, road and facade research, D-010 | done (0.3.3) |
-| M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as **v0.4.0** |
-| M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4); the client for format 2 comes with the look step |
-| M7 street signs (REQ-016) | done (0.4.6), released in **v0.5.0** |
+| M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as v0.4.0 |
+| M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4) |
+| M7 street signs (REQ-016) | done (0.4.6), released in v0.5.0 |
 | M14 audio module (REQ-019) | done (0.4.8); wiring into the game open |
-| Facade attributes from OSM (REQ-018) | done (0.4.9); the client shaders come with the look step |
-| M10 scene tests | done (0.4.10), released in v0.5.0 |
-| M15 walking animation (REQ-025) | done (0.4.11), released in v0.5.0 |
-| M8 roads (REQ-017) | fixes done; review running |
-| M2b look polish (REQ-023) | built; review running |
-| M12 street life and speed trap (REQ-021, REQ-022) | second fix round running |
-| M13 car 200 km/h, damage, explosion (REQ-006, REQ-020) | fix round running |
-| M16 traffic cars and pedestrians (REQ-026) | built; review running |
-| M15 realistic trees (REQ-024) | fix round open |
-| README history chart, README review, badges | running |
-| Teaser clips for social media (4:5 and 9:16) | running |
-| M11 performance and streaming | research done; decision record first |
+| Facade attributes from OSM (REQ-018) | done (0.4.9) |
+| M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
+| M12 street life and speed trap modules (REQ-021, REQ-022) | done (0.5.2); wiring and world data open (size limit) |
+| Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
+| README history chart, English only | done (0.5.4) |
+| M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
+| M2b look client (REQ-023) | built and merged locally; **blocked**: start view needs 157–162 draw calls, budget is 150. Waits for M11. |
+| M8 roads (REQ-017) | built; second review open; world data would pass the 20 MB limit (D-005). Waits for M11. |
+| M16 traffic cars and pedestrians (REQ-026) | built; review found 2 blocking findings (junction reservation, spawn rules). Fix open. |
+| M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
 | M3b touch controls | phase A built and reviewed; wiring open |
+| M11 performance and streaming | research done; decision record first |
 | M9 rich city, M6 cats | open |
 
 ### Next steps
 
-1. Review and merge roads, look, street life, car, traffic and trees.
-2. Wire roads, street life, look, car damage, audio, trees and traffic into the game, then release **v0.6.0** with a timeline entry.
-3. Performance and streaming (a decision record first), touch controls: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
+1. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
+2. Merge the look, wire audio and street life, fix and merge traffic and trees: **v0.7.0**.
+3. Touch controls, rich city, cats.
 
 ## Owner feedback log
 
