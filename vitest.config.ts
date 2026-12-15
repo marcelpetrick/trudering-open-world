@@ -23,6 +23,10 @@ export default defineConfig({
         "src/signs/wire.ts",
         // Browser glue: fetch and document.baseURI need a page; parseSigns (data.ts) is tested.
         "src/signs/load.ts",
+        // Web Audio glue: needs a real AudioContext (oscillators, filters, the audio clock).
+        // Its numbers come from the unit-tested pure modules in src/audio/ (temporary until
+        // wired: the offline render in Chromium was run by hand on 2026-12-15).
+        "src/audio/webAudio.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
       ],

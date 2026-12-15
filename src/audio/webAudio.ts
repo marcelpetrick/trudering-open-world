@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * Web Audio glue: builds the node graph and plays what the pure modules compute
+ * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
+ * in an OfflineAudioContext. No sound files: every sound is synthesised here.
+ */
+import { SILENT, driveCurve, harmonics, hitEnvelope, whiteNoise } from "./buffers";
+import { QUIET, startEngine, stepCarSound, stopEngine, type AudioCarState } from "./car";
+import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
+import {
+  createGameAudio,
+  type AudioApi,
+  type AudioMode,
+  type GameAudio,
+  type StartedAudio,
+} from "./facade";
+import { stepRecipe, type Surface } from "./footsteps";
+import { createRandom } from "./random";
+import { MASTER_VOLUME, initialMuted, isMuteToggle, volumeFromSearch } from "./settings";
+
+export interface AudioOptions {
+  /** Master volume 0..1. */
+  readonly volume?: number;
+  /** Seed of the random variation (footsteps, pops, noise). */
+  readonly seed?: number;
+  readonly engine?: EngineSpec;
+  /** Strongest braking of the car in m/s²; squeal and ABS scale with it. */
+  readonly brakeDecel?: number;
+}
+
+/** Time constant of parameter changes, in seconds. */
+const SMOOTH = 0.03;
+const PITCH_SMOOTH = 0.04;
+/** The engine spins down with this time constant after the key is off, in seconds. */
+const SPIN_DOWN = 0.35;
+const NOISE_SECONDS = 2;
+/** Corner of the low-pass that rounds the edges of the square pulse LFOs (no clicks), in Hz. */
+const LFO_EDGE_HZ = 90;
+/** The context is suspended this long after the output fades to silence, in milliseconds. */
+const SUSPEND_AFTER_MS = 150;
+/** The door closes this long after the engine stops, in seconds. */
+const DOOR_AFTER_STOP = 0.3;
+
+export function createAudio(ctx: BaseAudioContext, options: AudioOptions = {}): AudioApi {
+  const volume = options.volume ?? MASTER_VOLUME;
+  const spec = options.engine ?? DEFAULT_ENGINE;
+  const random = createRandom(options.seed ?? 1);
+  const noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * NOISE_SECONDS), ctx.sampleRate);
+  noise.copyToChannel(whiteNoise(noise.length, random), 0);
+
+  const now = () => ctx.currentTime;
+  // A NaN or infinite value would make setTargetAtTime throw; skip it and keep the last value.
+  const set = (param: AudioParam, value: number, smooth = SMOOTH) => {
+    if (Number.isFinite(value)) param.setTargetAtTime(value, now(), smooth);
+  };
+  const gain = (value: number, to: AudioNode) => {
+    const node = ctx.createGain();
+    node.gain.value = value;
+    node.connect(to);
+    return node;
+  };
+  /** A gain that feeds a modulation signal into an AudioParam. */
+  const depth = (value: number, to: AudioParam) => {
+    const node = ctx.createGain();
+    node.gain.value = value;
+    node.connect(to);
+    return node;
+  };
+  const filter = (type: BiquadFilterType, hz: number, q: number, to: AudioNode) => {
+    const node = ctx.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = hz;
+    node.Q.value = q;
+    node.connect(to);
+    return node;
+  };
+  const oscillator = (type: OscillatorType, hz: number, to: AudioNode) => {
+    const node = ctx.createOscillator();
+    node.type = type;
+    node.frequency.value = hz;
+    node.connect(to);
+    node.start();
+    return node;
+  };
+  const wave = (kind: "growl" | "light", to: AudioNode) => {
+    const node = ctx.createOscillator();
+    const { real, imag } = harmonics(kind);
+    node.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+    node.connect(to);
+    node.start();
+    return node;
+  };
+  const noiseLoop = (offset: number, to: AudioNode) => {
+    const node = ctx.createBufferSource();
+    node.buffer = noise;
+    node.loop = true;
+    node.connect(to);
+    node.start(0, offset);
+    return node;
+  };
+
+  // Output: master volume, then a fast compressor as a safety limiter against clipping.
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.15;
+  limiter.connect(ctx.destination);
+  // Cut sub-bass that small speakers cannot play; it would only use up headroom.
+  const master = gain(volume, filter("highpass", 30, 0.7, limiter));
+
+  // Engine: two harmonic voices and a crank rumble into a soft clipper, plus intake and
+  // exhaust noise. A square LFO cuts the level for the rev-limiter bounce.
+  // A presence lift near 300 Hz keeps a low idle audible on laptop and phone speakers.
+  const presence = filter("peaking", 300, 0.8, master);
+  presence.gain.value = 6;
+  const engineOut = gain(0, presence);
+  const limiterMod = gain(1, engineOut);
+  const limiterDepth = depth(0, limiterMod.gain);
+  // The square wave goes through a low-pass so the gain bounces without clicking at the edges.
+  oscillator("square", 16, filter("lowpass", LFO_EDGE_HZ, 0.7, limiterDepth));
+  const post = gain(0.45, limiterMod);
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = driveCurve();
+  shaper.oversample = "2x";
+  shaper.connect(post);
+  const drive = gain(1, shaper);
+  const growlGain = gain(0, drive);
+  const lightGain = gain(0, drive);
+  const rumbleGain = gain(0, drive);
+  const growl = wave("growl", growlGain);
+  const light = wave("light", lightGain);
+  const rumble = oscillator("triangle", 0, rumbleGain);
+  // Idle wobble: two slow LFOs detune all three voices by up to wobbleCents.
+  const wobble = depth(0, growl.detune);
+  wobble.connect(light.detune);
+  wobble.connect(rumble.detune);
+  oscillator("sine", 2.3, wobble);
+  oscillator("sine", 0.7, wobble);
+  // Intake roar: band-passed noise that follows the rpm.
+  const intakeGain = gain(0, limiterMod);
+  const intake = filter("bandpass", 500, 1.5, intakeGain);
+  noiseLoop(0, intake);
+  // Exhaust: low-passed noise, pulsed by the crank rumble so it chuffs with each firing.
+  const exhaustGain = gain(0, drive);
+  const exhaustPulse = gain(0.6, exhaustGain);
+  rumble.connect(depth(0.4, exhaustPulse.gain));
+  const exhaust = filter("lowpass", 300, 0.7, exhaustPulse);
+  noiseLoop(0.5, exhaust);
+
+  // Starter motor: a chugging, low-passed saw.
+  const starterGain = gain(0, master);
+  const starterChug = gain(0.5, filter("lowpass", 900, 0.8, starterGain));
+  oscillator("square", 9, depth(0.5, starterChug.gain));
+  oscillator("sawtooth", 120, starterChug);
+
+  // Brakes: a squealing tone with vibrato, and a low chatter; a square LFO pulses both (ABS).
+  const absMod = gain(1, master);
+  const absDepth = depth(0, absMod.gain);
+  oscillator("square", 12, filter("lowpass", LFO_EDGE_HZ, 0.7, absDepth));
+  const squealGain = gain(0, absMod);
+  const squeal = oscillator("sine", 2600, squealGain);
+  oscillator("sine", 6, depth(25, squeal.frequency));
+  const chatterGain = gain(0, absMod);
+  noiseLoop(0.8, filter("bandpass", 120, 2, chatterGain));
+
+  // Tyre skid: band-passed noise plus a wavering squeal tone.
+  const skidNoise = gain(0, master);
+  noiseLoop(1.0, filter("bandpass", 1100, 3, skidNoise));
+  const skidTone = gain(0, master);
+  const skidOsc = oscillator("sine", 900, skidTone);
+  oscillator("sine", 7, depth(40, skidOsc.frequency));
+
+  // Wind: low-passed noise that opens up with speed.
+  const windGain = gain(0, master);
+  const windFilter = filter("lowpass", 300, 0.5, windGain);
+  noiseLoop(1.5, windFilter);
+
+  // Reverse gear whine.
+  const whineGain = gain(0, master);
+  const whine = oscillator("sine", 0, whineGain);
+
+  /** A percussive envelope on a gain, starting at the time at. */
+  const hit = (param: AudioParam, at: number, peak: number, attack: number, decay: number) => {
+    const [[t0, v0], [t1, v1], [t2, v2]] = hitEnvelope(peak, attack, decay);
+    param.setValueAtTime(v0, at + t0);
+    param.exponentialRampToValueAtTime(v1, at + t1);
+    param.exponentialRampToValueAtTime(v2, at + t2);
+    return at + t2;
+  };
+  /** A filtered noise burst. */
+  const burst = (
+    at: number,
+    type: BiquadFilterType,
+    hz: number,
+    q: number,
+    peak: number,
+    attack: number,
+    decay: number,
+  ) => {
+    const envelope = gain(SILENT, master);
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    source.connect(filter(type, hz, q, envelope));
+    source.start(at, random() * (NOISE_SECONDS - 0.5));
+    source.stop(hit(envelope.gain, at, peak, attack, decay) + 0.02);
+    source.onended = () => envelope.disconnect();
+  };
+  /** A sine thump whose pitch falls from hz to endHz. */
+  const thump = (at: number, hz: number, endHz: number, peak: number, decay: number) => {
+    const envelope = gain(SILENT, master);
+    const source = ctx.createOscillator();
+    source.frequency.setValueAtTime(hz, at);
+    source.frequency.exponentialRampToValueAtTime(endHz, at + decay);
+    source.connect(envelope);
+    source.start(at);
+    source.stop(hit(envelope.gain, at, peak, 0.003, decay) + 0.02);
+    source.onended = () => envelope.disconnect();
+  };
+
+  const door = (at: number) => {
+    burst(at, "lowpass", 180, 0.7, 0.6, 0.005, 0.25);
+    thump(at, 55, 38, 0.5, 0.2);
+    burst(at + 0.04, "bandpass", 3500, 2, 0.12, 0.001, 0.025);
+  };
+  const clutch = (at: number, reverse: boolean) => {
+    burst(at, "lowpass", 220, 0.8, 0.35, 0.004, 0.09);
+    thump(at, 70, 45, 0.3, 0.08);
+    if (reverse) burst(at + 0.02, "bandpass", 1800, 4, 0.1, 0.002, 0.12);
+    else burst(at + 0.03, "highpass", 2500, 0.7, 0.05, 0.001, 0.02);
+  };
+  const pop = (at: number) => {
+    burst(at, "bandpass", 900 + random() * 900, 1, 0.25 + 0.35 * random(), 0.002, 0.03);
+    thump(at, 90, 60, 0.2, 0.04);
+  };
+
+  let mode: AudioMode = "walk";
+  let memory = QUIET;
+
+  const silenceCar = () => {
+    set(engineOut.gain, 0, SPIN_DOWN);
+    for (const voice of [growl, light, rumble]) set(voice.frequency, 0, SPIN_DOWN);
+    for (const node of [
+      starterGain,
+      squealGain,
+      chatterGain,
+      skidNoise,
+      skidTone,
+      windGain,
+      whineGain,
+    ]) {
+      set(node.gain, 0);
+    }
+  };
+
+  return {
+    update(state: AudioCarState, dt: number) {
+      if (mode !== "car") return;
+      const frame = stepCarSound(memory, state, dt, spec, random, options.brakeDecel);
+      memory = frame.memory;
+      const voice = frame.voice;
+      set(growl.frequency, voice.fundamentalHz, PITCH_SMOOTH);
+      set(light.frequency, voice.fundamentalHz, PITCH_SMOOTH);
+      set(rumble.frequency, voice.rumbleHz, PITCH_SMOOTH);
+      set(growlGain.gain, voice.growlGain);
+      set(lightGain.gain, voice.lightGain);
+      set(rumbleGain.gain, voice.rumbleGain);
+      set(intake.frequency, voice.intakeHz);
+      set(intakeGain.gain, voice.intakeGain);
+      set(exhaust.frequency, voice.exhaustCutoffHz);
+      set(exhaustGain.gain, voice.exhaustGain);
+      set(drive.gain, voice.drive);
+      set(wobble.gain, voice.wobbleCents);
+      set(limiterDepth.gain, 0.5 * voice.limiterDepth);
+      set(limiterMod.gain, 1 - 0.5 * voice.limiterDepth);
+      set(engineOut.gain, frame.engineLevel);
+      set(starterGain.gain, 0.25 * frame.starter);
+      set(squeal.frequency, frame.brake.squealHz);
+      set(squealGain.gain, frame.brake.squealGain);
+      set(absDepth.gain, 0.5 * frame.brake.absDepth);
+      set(absMod.gain, 1 - 0.5 * frame.brake.absDepth);
+      set(chatterGain.gain, 0.15 * frame.brake.absDepth);
+      set(skidNoise.gain, frame.skid);
+      set(skidTone.gain, 0.3 * frame.skid);
+      set(windFilter.frequency, frame.wind.cutoffHz);
+      set(windGain.gain, frame.wind.gain);
+      set(whine.frequency, frame.whine.hz, PITCH_SMOOTH);
+      set(whineGain.gain, frame.whine.gain);
+      if (frame.event) clutch(now(), frame.event === "reverse");
+      for (const offset of frame.crackles) pop(now() + offset);
+    },
+    footstep(surface: Surface, intensity: number) {
+      const step = stepRecipe(surface, intensity, random);
+      const at = now();
+      burst(at, "bandpass", step.noiseHz, step.noiseQ, step.noiseGain, 0.003, step.noiseDecay);
+      thump(at, step.thumpHz, step.thumpHz * 0.6, step.thumpGain, step.thumpDecay);
+      for (const grain of step.grains) {
+        burst(at + grain.at, "bandpass", 4000, 1.5, grain.gain, 0.001, 0.012);
+      }
+    },
+    setMode(next: AudioMode) {
+      if (next === mode) return;
+      mode = next;
+      if (next === "car") {
+        door(now());
+        memory = startEngine(memory);
+      } else {
+        memory = stopEngine(memory);
+        silenceCar();
+        door(now() + DOOR_AFTER_STOP);
+      }
+    },
+    mute(muted: boolean) {
+      set(master.gain, muted ? 0 : volume, 0.02);
+    },
+  };
+}
+
+/**
+ * The game's sound in a page: muted by default under automation or with ?mute=1, volume
+ * from ?volume=, M toggles mute, and the first key or pointer press starts the audio.
+ */
+export function browserAudio(win: Window, options: AudioOptions = {}): GameAudio {
+  const search = win.location.search;
+  const audio = createGameAudio(
+    (): StartedAudio => {
+      const scope = win as Window &
+        typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+      const Context = scope.AudioContext ?? scope.webkitAudioContext;
+      // Throws without Web Audio; the facade then keeps the game silent.
+      const ctx = new Context();
+      // iOS mutes Web Audio with the ring/silent switch unless the page asks for playback.
+      const session = (win.navigator as Navigator & { audioSession?: { type: string } })
+        .audioSession;
+      if (session) session.type = "playback";
+      let timer: number | undefined;
+      const wake = () => {
+        win.clearTimeout(timer);
+        // A context made by a press that is not an activation (or paused by the system) waits.
+        if (ctx.state !== "running") ctx.resume().catch(() => undefined);
+      };
+      // Stop the audio clock (no CPU or battery use) once the output has faded to silence.
+      const suspend = () => {
+        win.clearTimeout(timer);
+        timer = win.setTimeout(() => ctx.suspend().catch(() => undefined), SUSPEND_AFTER_MS);
+      };
+      wake();
+      const volume = options.volume ?? volumeFromSearch(search);
+      return { ...createAudio(ctx, { ...options, volume }), wake, suspend };
+    },
+    initialMuted(search, win.navigator.webdriver === true),
+  );
+  // A hidden tab draws no frames, so no updates come and the last sound would go on.
+  audio.setHidden(win.document.hidden);
+  win.document.addEventListener("visibilitychange", () => audio.setHidden(win.document.hidden));
+  win.addEventListener("pagehide", () => audio.setHidden(true));
+  win.addEventListener("pageshow", () => audio.setHidden(win.document.hidden));
+  const unlock = () => audio.unlock();
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (isMuteToggle(event)) audio.toggleMute();
+      audio.unlock();
+    },
+    true,
+  );
+  // A mouse press counts as activation on pointerdown, a touch only on pointerup or touchend.
+  win.addEventListener("pointerdown", unlock, true);
+  win.addEventListener("pointerup", unlock, true);
+  win.addEventListener("touchend", unlock, true);
+  return audio;
+}

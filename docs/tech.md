@@ -172,7 +172,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - chase camera.
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), `cats.ts` (companions), later `traffic.ts` and `pedestrians.ts`.
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** Web Audio engine (synth layer plus CC0 loops with virtual gearbox), wind, footsteps, cat sounds, radio later.
+- **audio/:** sound made in the browser with the Web Audio API, with no sound files: engine, gear shifts, brakes, skid, wind and footsteps ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -208,7 +208,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - A per-surface grip factor (asphalt, paving, gravel, grass), with our own values found by playtesting.
 - **Car (v1):** one generic car, no real brand. First prototype: the Kenney Car Kit sedan (CC0).
   - More cars later are new models plus a vehicle spec entry.
-  - Visual suspension from 4 tyre contacts; virtual-gearbox engine sound.
+  - Visual suspension from 4 tyre contacts. The engine sound follows the car's rpm and gear ([B20](#b20-sound-procedural-web-audio-2026-12-15)).
 - **Motorbike (deferred, D-003):** proposed design for later.
   - Same longitudinal model.
   - Lateral dynamics as a **lean model**: target lean = atan(v·ω / g), clamped at about 45°, smoothed. The steering input sets the target yaw rate, and the rider and bike roll to the lean.
@@ -387,7 +387,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
    - oriented box against building footprints;
    - chase camera;
    - press **F** near the car to enter or leave it.
-5. **Sounds:** footsteps (Kenney Impact Sounds), engine loop pitched by speed (freesound CC0), car door. Optional for the prototype.
+5. **Sounds:** engine, car door and footsteps, made in the browser ([B20](#b20-sound-procedural-web-audio-2026-12-15)). No sound files.
 6. **Cats:** not in the first prototype (vision V-06 comes next). The asset exists: the Vuena low-poly cat, CC0, with 12 clips including walk, run and sit. It can be tinted ginger or white and scaled chubby or slim.
 
 **Minimal asset set** (CC0, except EZ-Tree, which is MIT; licences verified on the source pages on 2026-12-14):
@@ -399,7 +399,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
 | Cats (next) | Vuena low-poly cat (GitHub copy is CC0; the Sketchfab copy is CC BY) | [Vuena animal models](https://github.com/Vuena/free-low-poly-animals-cc0) |
 | Trees | Kenney Nature Kit pine and deciduous; EZ-Tree (MIT) as an upgrade | [Kenney](https://kenney.nl/) / [EZ-Tree](https://github.com/dgreenheck/ez-tree) |
 | Textures | Poly Haven `asphalt_02`, `brick_pavement_02`, `plastered_wall_02`, `clay_roof_tiles`, `forest_floor` | [Poly Haven](https://polyhaven.com/) (CC0) |
-| Sounds | Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | [Kenney](https://kenney.nl/) / [Freesound](https://freesound.org/) (CC0) |
+| Sounds | None needed: made with the Web Audio API ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Fallback: Kenney Impact Sounds (footsteps); freesound 349171 (engine idle), 208695 (car door), 723913 (forest birds) | [Kenney](https://kenney.nl/) / [Freesound](https://freesound.org/) (CC0) |
 
 **Open points to check during phase 2** (unverified until then):
 
@@ -579,3 +579,28 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 | Licences | MIT and Apache-2.0, all compatible with GPL-3.0-or-later. |
 
 Benchmark `WebGLRenderer` and `WebGPURenderer` on the Turnerschule slice using the desktop reference devices. Compare them on one mid-range Android phone and one iPhone during post-MVP phone work. Record the results in [decisions.md](decisions.md).
+
+### B20. Sound: procedural Web Audio (2026-12-15)
+
+The owner asked for engine sounds when you speed up, brake and shift gears, and for footsteps when you walk (2026-12-15).
+
+**Options compared** (versions and licences checked 2026-12-15):
+
+| Option | Verdict |
+|---|---|
+| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency and no sound files, and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
+| [Tone.js](https://github.com/Tonejs/Tone.js) 15.1.22 (MIT, maintained) | Good synth and scheduling toolkit, but built for music. It would add a dependency for a few oscillators, filters and gains that the API already has. |
+| [howler.js](https://github.com/goldfire/howler.js) 2.2.4 (MIT, last release 2023) with CC0 samples | Plays sound files well, but an engine made from loops needs many recordings to cover idle to redline under load and off load. No release since 2023. |
+| three.js `Audio` / `PositionalAudio` (already a dependency) | Only a thin wrapper around the same API. Useful later for 3D position (other cars, the cats). |
+
+**How it works** (code in `src/audio/`):
+
+- The pure modules hold all the numbers and are unit-tested to 99 % or more of lines:
+  - `engine.ts`: rpm to firing frequency (rpm / 60 × cylinders / 2), voice gains under load and off load, idle wobble, rev-limiter bounce, start flare.
+  - `car.ts`: shift events, the downshift blip, the upshift cut, overrun pops, brake squeal with an ABS pulse, tyre skid, wind and the reverse whine.
+  - `footsteps.ts`: foot plants from the gait phase, step intensity, one sound recipe per surface.
+  - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings and the start on the first user gesture.
+- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context.
+- The engine sound covers 1st to 6th gear up to 200 km/h. The default engine has 4 cylinders, idles at 850 rpm and has its redline at 6500 rpm.
+- Autoplay rules: the audio starts on the first key or pointer press.
+- Mute: **M** toggles the sound. `?mute=1` mutes and `?mute=0` plays. A browser under automation (`navigator.webdriver`) starts muted and opens no audio device, so test runs stay silent. `?volume=0.5` sets the master volume.
