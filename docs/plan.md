@@ -7,6 +7,8 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 ## How the work runs
 
 - Each milestone is split into tasks.
+- **Branch review (owner 2026-12-15, "review yourself"):** before each merge, the coordinator also runs a risk-based branch review of the branch against `main`. It ranks up to ten findings (severity, file, line) for code and architecture. This comes in addition to the fresh-context review below. You can see it is done when the findings and their fixes or reasons are written in [reviews/](reviews/2026-12-14.md) before the merge commit.
+- **Clean up after each merge (owner 2026-12-15, "clean up temporary files in between"):** the coordinator removes the task worktree, the packages installed in it (`node_modules`, Python virtual environment, browser caches made for the task) and the scratch downloads of the task. You can see it is done when `git worktree list` shows no `wip/` entry, the worktree folder is gone, and the scratch folder holds no download of that task. If the sandbox blocks `git worktree remove`, the coordinator tells the owner the command to run.
 - Each task runs as a **subagent** in its own git worktree and gets a written brief: outcome, files it may touch, checks that must pass. One task runs at a time.
 - Subagents never commit. The coordinator then does three things:
   1. reviews the diff in a fresh context;
@@ -46,10 +48,10 @@ Each iteration ends with a release. A version tag `v0.N.0` triggers the [release
 | v0.2.0 (released 2026-12-14) | Rough preview, M0, M1 | the real Turnerschule area with a free camera |
 | v0.3.0 (owner request 2026-12-15) | current main: release-triggered Pages deploy | walking and fly mode, same as v0.2.18 |
 | v0.4.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay** | walk, fly (V), drive the red car (F), sources dialog |
-| v0.5.0 (first priority, owner 2026-12-15) | M8 roads (REQ-017) + M7 street signs (REQ-016) | carriageways, kerbs and sidewalks; street-name signs and the street name in the HUD |
-| v0.6.0 | M2b look polish + pipeline data + facade attributes (D-010) + realistic trees and bushes + pretty car with acceleration + new walking animation + M11 performance | plaster facades with windows, roof overhangs, textures, sky, shadows, realistic trees, a detailed red car, natural walking, smooth frame rate |
+| v0.5.0 (first priority, owner 2026-12-15) | M8 roads (REQ-017) + M7 signs wired in (REQ-016) + M12 street life and speed trap (REQ-021, REQ-022) + look first pass (REQ-023, with facade attributes) | real streets with asphalt, kerbs, sidewalks and markings; fancy street-name sign posts; traffic lights that cycle; street lamps; speed trap that flashes red above 50 km/h; sky, fog, textured ground, facades and roofs |
+| v0.6.0 | M13 car 200 km/h, 6 gears and damage with car crashes and dents (REQ-006, REQ-020) + M16 traffic cars and pedestrians (REQ-026) + M14 audio (REQ-019) + M15 realistic trees and bushes, new walking animation (REQ-024, REQ-025) + M11 performance | fast car with engine sounds, tree crashes (10 %), car crashes (5 %) with dents and explosion, traffic cars and pedestrians that stop at red lights, footsteps, natural walking, smooth frame rate |
 | v0.7.0 | M3b touch controls + M10 scene tests | playable on phones and tablets |
-| v0.8.0 | M9 rich city (REQ-018) | street lamps, benches, bins, bus stops, fences, hedges and parked cars |
+| v0.8.0 | M9 rich city (REQ-018) | benches, bins, fences, hedges and parked cars (street lamps and bus stops already come with M12) |
 | v0.9.0 | M6 | two cats follow you |
 
 Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
@@ -62,20 +64,27 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M1 | World data pipeline | Python package `pipeline/`: terrain grid from DGM1, ground texture from DOP40 (0.8 m, graded), LoD2 buildings to GLB (walls + roofs, roof colour from DOP), trees to a compact binary, collision footprints, manifest with counts and licences; fixtures for tests | REQ-002, REQ-003, REQ-004, REQ-009 | Counts equal the measured 7,343 buildings and 12,062 trees; 20 sampled heights within 0.1 m; output under 20 MB |
 | M2 | World rendering | Load the manifest; terrain with the orthophoto drape; buildings; instanced trees (conifer and broadleaf, LOD by distance); sky, sun, fog, AgX tone mapping (D-004) | REQ-001, REQ-003, REQ-004 | e2e screenshot of the start view; `renderer.info` draw calls ≤ 150 and triangles ≤ 1.5 M |
 | M3 | Walking | Third-person camera, WASD + mouse, capsule vs. footprints, ground height from the terrain grid, CC0 character with idle and walk | REQ-005 | Unit: 10 sampled walls stop the player within 0.35 m; e2e: a scripted walk moves the player and never enters a footprint |
-| M2b | Look polish and fast fly | Nicer trees (spruce, broadleaf, pine archetypes, colour variation, wind sway); sky with sun and soft fill light; shadows that follow the player; facade shader with windows by storey; **facade attributes** (D-010: CC0 materials, per-building OSM colour, material and storeys, roof colour from the orthophoto); graded orthophoto; fly speed 25 m/s with Shift ×4 boost, faster when high | REQ-001, D-004 | Before/after screenshots in the timeline; 60 fps on Iris Xe at 1080p (manual); draw calls ≤ 150 |
+| M2b | Look polish and fast fly (first pass in v0.5.0: sky, image-based lighting, tone mapping, fog, ambient occlusion, textured ground, facades with windows and roofs) | Nicer trees (spruce, broadleaf, pine archetypes, colour variation, wind sway); sky with sun and soft fill light; shadows that follow the player; facade shader with windows by storey; **facade attributes** (D-010: CC0 materials, per-building OSM colour, material and storeys, roof colour from the orthophoto); graded orthophoto; fly speed 25 m/s with Shift ×4 boost, faster when high | REQ-001, REQ-023, D-004 | Before/after screenshots in the timeline; 60 fps on Iris Xe at 1080p (manual); draw calls ≤ 150 |
 | M3b | Touch controls | Virtual joystick (left), drag to look (right), buttons run / car / fly; Pointer Events; shown only on coarse pointers; safe-area insets; best practices researched first | REQ-015 | e2e with touch emulation: joystick moves the player; buttons work; hidden on desktop |
 | M4 | Red car | CC0 sedan tinted red, bicycle-model physics from a vehicle spec, oriented box vs. footprints, chase camera, **F** to enter and leave | REQ-006 | Unit: top speed and braking distance within ±5 % of the spec; e2e: enter, drive 100 m, hit a wall and stop |
 | M5 | MVP release | In-game sources page (REQ-009), README screenshot, tag `v0.4.0` released by the pipeline (from M0 on, every release attaches the build, SHA-256 sums, an SBOM and a changelog) | REQ-009, REQ-001 | Release page has all four attachments; the Pages URL plays the MVP |
 | M6 | After the MVP | Two cats (REQ-008), mutation testing (Stryker for TS, mutmut for Python), phone tier | REQ-008 | per requirement |
-| M7 | Signs | Blue-and-white street-name signs at corners of named streets (pipeline `signs.json`, instanced posts and plates); name of the nearest named road in the HUD | REQ-016 | Unit: the three placement rules of REQ-016 (merge under 8 m, 1-plate post at an unnamed road, the 2 facing streets where 3+ names meet), no post at an unnamed driveway or a footway, at most 2 plates, no posts closer than 8 m, posts outside the road edge; e2e: the HUD shows "Turnerstraße" at a fixed test point, no name more than 25 m from every named road, and the street name while driving |
+| M7 | Signs | Fancy Munich-style blue-and-white street-name sign posts at corners of named streets (pipeline `signs.json`, instanced posts and plates); name of the nearest named road in the HUD | REQ-016 | Unit: the three placement rules of REQ-016 (merge under 8 m, 1-plate post at an unnamed road, the 2 facing streets where 3+ names meet), no post at an unnamed driveway or a footway, at most 2 plates, no posts closer than 8 m, posts outside the road edge; e2e: the HUD shows "Turnerstraße" at a fixed test point, no name more than 25 m from every named road, and the street name while driving |
 | M8 | Roads | Carriageway, kerbs and sidewalks from OSM widths and class defaults; junction polygons; shared surface heights for walking and driving ([research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017)) | REQ-017 | Unit and integration on the six check scenes with the expected results in REQ-017; e2e screenshot of a junction |
 | M9 | Rich city | Extend the OSM download query ([research.md §15.5](research.md#155-street-objects-in-the-download-query)); street lamps, benches, bins, bicycle parking, post boxes, bus stops, fences and hedges where mapped; parked cars on mapped parking lanes and along residential kerbs without a parking ban | REQ-018 | Count above 0 for each of the 8 types that the independent live count finds in the circle; nodes in footprints dropped; nodes on the carriageway moved to the sidewalk edge within 3 m or dropped; parked cars never in junctions or crossings; on a fixture, at least one parked car on a residential side without a parking ban and none on a side with a ban (A-10); draw calls ≤ 150 (assumption A-8) |
+| M12 | Street life and speed trap | Road markings; traffic lights with a working cycle (28 s); street lamps with glowing heads; street furniture and bus stops from the REQ-018 data; speed trap with red flash and HUD message | REQ-021, REQ-022 | Unit: marking rules, light cycle at the listed clock values, trap trigger at 49.9, 50.0 and 50.1 km/h; e2e [streetlife.spec.ts](../tests/e2e/streetlife.spec.ts) |
+| M13 | Car feel and damage | Top speed 200 km/h, 6 gears, rpm and load model, spec table; tree crash damage (10 % each), car crash damage (5 % each) and body dents, health bar, explosion, respawn | REQ-006, REQ-020 | Unit: spec table within ±5 %, 10 tree crashes or 20 car crashes end at 0 %, dent depth by distance and the 0.4 m cap; e2e [car_feel.spec.ts](../tests/e2e/car_feel.spec.ts) and [car_damage.spec.ts](../tests/e2e/car_damage.spec.ts) |
+| M14 | Audio | Procedural Web Audio: engine by rpm and load, gear shifts, brakes and skid, wind, footsteps by surface; key M mutes; muted in tests | REQ-019 | Unit tests in tests/unit/audio/ (parameter functions, mute); e2e: M toggles the muted flag |
+| M15 | Trees and walking | Realistic trees and bushes; new walk and run cycles | REQ-024, REQ-025 | e2e [trees.spec.ts](../tests/e2e/trees.spec.ts) and [walk_anim.spec.ts](../tests/e2e/walk_anim.spec.ts) |
+| M16 | Traffic and pedestrians | Task `npc`. Lane graph from the REQ-016 and REQ-017 road data; traffic cars with IDM car following and stops at the REQ-021 lights; one car at a time through unsignalled junctions; pedestrians on sidewalks and crossings; seeded spawn and removal (at most 20 cars and 30 pedestrians); instanced meshes; contact with the player's car (feeds the car crash of M13). Needs M8 roads and M12 lights, so it merges after them | REQ-026 | Unit: the 10 checks of REQ-026 in tests/unit/traffic/; e2e [traffic.spec.ts](../tests/e2e/traffic.spec.ts); draw calls ≤ 150 |
 | M10 | Scene tests | Short end-to-end scenes (up to 5 s each) that check the picture and the behaviour, such as collisions | REQ-001, REQ-005, REQ-006 | Each scene runs in `./localPipeline.sh`; the picture is compared with a reference image by Playwright `toHaveScreenshot` with `maxDiffPixelRatio: 0.01` under SwiftShader; a missed collision fails the scene |
 | M11 | Performance | Profile the game; cut draw calls, triangles and frame time; keep it pretty | REQ-001 | p95 frame time ≤ 16.7 ms at 1080p on the reference laptop (Iris Xe, manual), before and after in the timeline; CI checks draw calls ≤ 150 and triangles ≤ 1.5 M |
 
 ## Status (updated with each step)
 
-Work paused by the owner on 2026-12-15 at 10:22 UTC. `main` is clean at 0.4.2. Unfinished steps keep their work outside `main` and resume from there.
+Work resumed on 2026-12-15 at about 14:50 local time. `main` is clean at 0.4.2. The owner asked for the new wishes of the afternoon first (see the feedback log): releases **v0.5.0** and **v0.6.0**, then the earlier queue. Unfinished steps keep their work outside `main` and resume from there.
+
+**Tasks running now (subagents):** roads fix, look, signs wiring, street life, car, damage, audio, trees, walking animation, scene tests, facade attributes. Queued: `npc` (traffic and pedestrians), after roads and street life.
 
 | Step | State |
 |---|---|
@@ -86,21 +95,25 @@ Work paused by the owner on 2026-12-15 at 10:22 UTC. `main` is clean at 0.4.2. U
 | Pipeline speed (parallel lint, configurable e2e port) | done (0.3.2) |
 | Requirements REQ-016 to REQ-018, road and facade research, D-010 | done (0.3.3) |
 | M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as **v0.4.0** |
-| M7 street signs (REQ-016): pipeline and renderer modules | done (0.4.2); game wiring and HUD street name open |
-| M2b pretty pipeline data (format 2, Meshopt D-009) | reviewed and accepted; merge paused: `tests/tools/test_local_pipeline.py` must learn the new `node --test` step and the Node 24.2 check |
-| M8 roads (REQ-017) | first priority; implementation stopped part-way, work kept |
-| M2b look polish | phase A built and reviewed; wiring open (needs format 2) |
-| M3b touch controls | phase A built and reviewed; wiring open |
-| Realistic trees and bushes, walking animation, car look and acceleration | research done; implementation open |
-| M10 scene tests | design done; implementation open |
+| M7 street signs (REQ-016): pipeline and renderer modules | done (0.4.2); wiring and HUD street name running, fancy look added |
+| M2b pretty pipeline data (format 2, Meshopt D-009) | merged (0.4.3 line) with its pipeline-script test; see git log |
+| M8 roads (REQ-017) | first priority; roads fix running (surfaces: asphalt, kerb, sidewalk) |
+| M12 street life and speed trap (REQ-021, REQ-022) | running (v0.5.0) |
+| M2b look polish (REQ-023) and facade attributes | running (v0.5.0 first pass) |
+| M13 car 200 km/h and damage, car crashes 5 % and dents (REQ-006, REQ-020) | running (v0.6.0); car crash and dent added to the task on 2026-12-15 |
+| M16 traffic cars and pedestrians (REQ-026) | queued, task `npc` (v0.6.0); starts when M8 and M12 are merged |
+| M14 audio (REQ-019) | running (v0.6.0) |
+| M15 realistic trees, walking animation (REQ-024, REQ-025) | running (v0.6.0) |
+| M10 scene tests | running |
+| M3b touch controls | phase A built and reviewed; wiring open (v0.7.0) |
 | M11 performance, M9 rich city, M6 cats | open |
 
-### Next steps when work resumes
+### Next steps
 
-1. Finish the merge of the pretty pipeline data and its pipeline-script test.
-2. Finish M8 roads, wire roads and street signs into the game, then release **v0.5.0**.
-3. Look polish with facade attributes, realistic trees, the new character and the car look, plus performance: **v0.6.0**.
-4. Touch controls and scene tests: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
+1. Finish M8 roads, M7 sign wiring, M12 street life and speed trap and the look first pass, then release **v0.5.0**.
+2. Finish the car (200 km/h, damage), traffic and pedestrians, audio, trees and walking animation, plus performance: **v0.6.0**.
+3. Touch controls and scene tests: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
+4. After each release, add a timeline entry ([timeline.md](timeline.md)).
 
 ## Owner feedback log
 
@@ -133,6 +146,19 @@ Work paused by the owner on 2026-12-15 at 10:22 UTC. `main` is clean at 0.4.2. U
 | 2026-12-15 | Real streets with carriageway, kerbs and sidewalks from data | M8 roads (v0.6.0), REQ-017, [research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017) |
 | 2026-12-15 | A more detailed and rich city (street lamps, benches, bins, bus stops, fences and hedges, parked cars) | M9 rich city (v0.7.0), REQ-018 |
 | 2026-12-15 | Textures for the houses; reuse public imagery and Creative Commons material | M2b facade attributes, [D-010](decisions.md#d-010-procedural-facades-with-cc0-materials-and-per-building-data), [research.md §16](research.md#16-facade-imagery-and-data-for-houses-d-010) |
+| 2026-12-15 (afternoon) | "The result is currently quite ugly. Make it pretty with textures and shaders, and stuff." | M2b look polish first pass, REQ-023 (v0.5.0): sky, image-based lighting, tone mapping, fog, ambient occlusion, textured ground, facades with windows, roofs |
+| 2026-12-15 (afternoon) | "We need the car, which can drive faster." and "The car can drive to 200 km/h." | M13, REQ-006 (200 km/h, 6 gears, acceleration feel), [D-013](decisions.md#decisions) (v0.6.0) |
+| 2026-12-15 (afternoon) | "I want to see the street signs. Where are the street names? Why not as sign posts at the corner of street crossings like in Germany. Add this. Make them fancy and nice." | M7 signs wiring, REQ-016 in force with the Munich-style look (v0.5.0) |
+| 2026-12-15 (afternoon) | "The car needs motor sounds, for acceleration and braking, be creative. Also for shifting gears. And the walking shall make sounds as well." | M14 audio, REQ-019 (v0.6.0) |
+| 2026-12-15 (afternoon) | "The car shall have a collision model. One crash with a tree: 10 % damage, each time. When at zero, let the car explode." | M13, REQ-020 (v0.6.0) |
+| 2026-12-15 (afternoon) | "Make it real streets, with pavement and stuff, this does not look like real streets." | M8 roads surfaces, REQ-017 (v0.5.0) |
+| 2026-12-15 (afternoon) | "Think and plan for making the streets more lively, with traffic lights and the street name signs and so on. Get this done." | M12 street life, REQ-021 (v0.5.0) |
+| 2026-12-15 (afternoon) | "Also a speed trap (Blitzer): when you drive more than 50 km/h it flashes red for a short moment." | M12, REQ-022 (v0.5.0) |
+| 2026-12-15 (afternoon) | Random pedestrians and traffic cars: procedural, with a lane graph, IDM car following and traffic lights | M16 traffic and pedestrians, task `npc`, REQ-026, [D-014](decisions.md#decisions) (v0.6.0; v0.5.0 is full with roads, signs and street life, and the lane graph needs them) |
+| 2026-12-15 (afternoon) | Collisions with other cars dent the car model; 5 % damage to the player per car crash (a tree crash stays 10 %) | M13, REQ-020 (car crash 5 %, dents; A-22, A-23) (v0.6.0) |
+| 2026-12-15 (afternoon) | "Review yourself": the coordinator reviews each branch too | process: branch review before each merge, see [How the work runs](#how-the-work-runs) |
+| 2026-12-15 (afternoon) | "Clean up temporary files in between" | process: clean up after each merge, see [How the work runs](#how-the-work-runs) |
+| 2026-12-15 (afternoon) | "Note this all down, get this done first now, then do the rest of the tasks. Use subagents." | release mapping: v0.5.0 and v0.6.0 first, then the earlier queue; status section above |
 
 ## Risks
 
