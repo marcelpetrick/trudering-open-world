@@ -44,10 +44,11 @@ Each iteration ends with a release. A version tag `v0.N.0` triggers the [release
 | Release | Content | What you can see on Pages |
 |---|---|---|
 | v0.2.0 (released 2026-12-14) | Rough preview, M0, M1 | the real Turnerschule area with a free camera |
-| v0.3.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay** | walk, fly (V), drive the red car (F), sources dialog |
-| v0.4.0 | M2b look polish + pipeline data for it | plaster facades with windows, roof overhangs, textures, sky, shadows, sharper ground |
-| v0.5.0 | M3b touch controls | playable on phones and tablets |
-| v0.6.0 | M6 | two cats follow you |
+| v0.3.0 (owner request 2026-12-15) | current main: release-triggered Pages deploy | walking and fly mode, same as v0.2.18 |
+| v0.4.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay** | walk, fly (V), drive the red car (F), sources dialog |
+| v0.5.0 | M2b look polish + pipeline data + performance | plaster facades with windows, roof overhangs, textures, sky, shadows, sharper ground, smooth frame rate |
+| v0.6.0 | M3b touch controls | playable on phones and tablets |
+| v0.7.0 | M6 | two cats follow you |
 
 Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
 
@@ -95,6 +96,12 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | 2026-12-14 | About text in English only, with a tree emoji | done (GitHub settings) |
 | 2026-12-14 | Pretty like the Kudowa game, not naked polygons | M2b pipeline data + look polish (v0.4.0) |
 | 2026-12-14 | Trigger the deployment via the release pipeline | M0, [release and deploy](workflow.md#release-and-deploy) |
+| 2026-12-15 | Resume and get all open work done; run independent tasks in parallel | status table below |
+| 2026-12-15 | Profile the game and make it as smooth as possible, and pretty | performance step after M2b (v0.5.0) |
+| 2026-12-15 | Short end-to-end scene tests (up to 5 s) that check the picture and the behaviour, such as collisions | scene-test step after M4 |
+| 2026-12-15 | Pick frameworks and tools by current best practice | every step; choices go to [decisions.md](decisions.md) |
+| 2026-12-15 | Make the local pipeline faster | pipeline speed step |
+| 2026-12-15 | Cut a release now to see the latest state on Pages | v0.3.0 |
 
 ## Risks
 
