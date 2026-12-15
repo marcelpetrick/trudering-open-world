@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import gzip
 import json
 import math
 import runpy
@@ -17,22 +18,24 @@ from PIL import Image
 from rasterio.transform import from_origin
 from rasterio.warp import transform
 
+from pipeline.appearance import seed
+
 E, N = 700606, 5332274
 GML = "http://www.opengis.net/gml"
 BLDG = "http://www.opengis.net/citygml/building/1.0"
 
 
-def raster(path, pixels, dtype, **tags):
+def raster(path, pixels, dtype, *, size=24, res=100, **tags):
     with rasterio.open(
         path,
         "w",
         driver="GTiff",
-        width=24,
-        height=24,
+        width=size,
+        height=size,
         count=len(pixels),
         dtype=dtype,
         crs="EPSG:25832",
-        transform=from_origin(E - 1200, N + 1200, 100, 100),
+        transform=from_origin(E - 1200, N + 1200, res, res),
     ) as dataset:
         dataset.write(np.asarray(pixels, dtype=dtype))
         dataset.update_tags(**tags)
@@ -291,6 +294,8 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "ground": "ground.webp",
         "landclass": "landclass.png",
         "buildings": "buildings.glb",
+        "buildingShape": "building-shape.json.gz",
+        "buildingAppearance": "building-appearance-osm.json.gz",
         "trees": "trees.bin",
         "treeClasses": "tree-landclass.bin",
         "collision": "collision.bin",
@@ -398,10 +403,10 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     walls, roofs, plinths = mesh["primitives"]
     names = [document["materials"][p["material"]]["name"] for p in mesh["primitives"]]
     assert names == ["Walls", "Roofs", "Plinths"]
-    shading = {"POSITION", "TEXCOORD_0", "COLOR_0", "_BUILDING", "_STOREYS"}
+    shading = {"POSITION", "TEXCOORD_0", "COLOR_0", "_BUILDING"}
     assert set(walls["attributes"]) == shading
     assert set(plinths["attributes"]) == {"POSITION", "COLOR_0"}
-    assert set(roofs["attributes"]) == {"POSITION", "COLOR_0"}
+    assert set(roofs["attributes"]) == {"POSITION", "COLOR_0", "_BUILDING"}
     # Walls are cut into height bands; the roof gains eave and verge trim.
     for primitive, count in [(walls, 42), (roofs, 120), (plinths, 48)]:
         assert document["accessors"][primitive["indices"]]["count"] == count
@@ -410,9 +415,105 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert ridge == {(25, 8, -19.6), (25, 8, -20), (25, 8, -30), (25, 8, -30.4)}
     assert len(roof) == 32
     color = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
-    assert set(map(tuple, color)) == {(13, 55, 134, 255)}
-    storeys = accessor(document, binary, walls["attributes"]["_STOREYS"], "<f4")
-    assert set(storeys) == {2}
+    assert set(map(tuple, color)) == {(55, 55, 55, 254)}
+    shape = json.loads(gzip.decompress((out / "building-shape.json.gz").read_bytes()))
+    assert shape == {"fields": ["eaveCm", "storeys"], "rows": {"14409505": [500, 2]}}
+    keys = accessor(document, binary, walls["attributes"]["_BUILDING"], "<f4")
+    assert set(keys) == {14409505}
+
+
+def test_build_writes_osm_appearance_separately(raw, tmp_path):
+    from pipeline.__main__ import build
+
+    path = raw / "osm.json"
+    plain = path.read_text(encoding="utf-8")
+    osm = json.loads(plain)
+    tagged_house = way(
+        [(20, 20), (30, 20), (30, 30), (20, 30), (20, 20)],
+        building="house",
+        **{
+            "building:colour": "Beige",
+            "building:levels": "2",
+            "building:material": "Brick",
+            "roof:colour": "#a30",
+            "roof:material": "roof_tiles",
+        },
+    )
+    osm["elements"].append(dict(tagged_house, id=1))
+    path.write_text(json.dumps(osm), encoding="utf-8")
+    out = tmp_path / "world"
+    build(raw, out)
+
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["files"].get("buildingAppearance") == "building-appearance-osm.json.gz"
+    compressed = (out / manifest["files"]["buildingAppearance"]).read_bytes()
+    assert int.from_bytes(compressed[4:8], "little") == 0
+    table = json.loads(gzip.decompress(compressed))
+    assert table["rows"] == {"14409505": ["house", "#f5f5dc", 2, "brick", "#aa3300", "roof_tiles"]}
+    assert table["fields"] == [
+        "building",
+        "building:colour",
+        "building:levels",
+        "building:material",
+        "roof:colour",
+        "roof:material",
+    ]
+    assert table["notice"] == {
+        "what": "Building appearance tags",
+        "text": "© OpenStreetMap contributors, available under the ODbL",
+        "licence": "ODbL 1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "data": "building-appearance-osm.json.gz",
+        "licenceUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    }
+    # ODbL separation (D-010): no OSM value may reach the LoD2 and DOP40 products.
+    untagged = tmp_path / "untagged"
+    (raw / "osm.json").write_text(plain, encoding="utf-8")
+    build(raw, untagged)
+    assert (
+        json.loads(
+            gzip.decompress((untagged / manifest["files"]["buildingAppearance"]).read_bytes())
+        )["rows"]
+        == {}
+    )
+    for name in ("buildings.glb", "collision.bin", manifest["files"]["buildingShape"]):
+        assert (out / name).read_bytes() == (untagged / name).read_bytes()
+    defaults = manifest["buildingAppearance"]
+    assert defaults["profileByType"]["house"] == "residential"
+    assert defaults["profiles"]["residential"] == {
+        "wallColour": "#ebdfcb",
+        "wallMaterial": "plaster",
+        "roofColour": "#935f50",
+        "roofMaterial": "roof_tiles",
+    }
+
+
+def test_build_writes_sampled_and_fallback_roof_colours_per_building(raw, tmp_path, monkeypatch):
+    from pipeline.__main__ import build
+
+    root = ET.Element("CityModel")
+    building(root, 0)
+    building(root, 12.5)
+    ET.ElementTree(root).write(raw / "lod2" / "tile.gml", encoding="utf-8")
+    # 5 m pixels with centres at 2.5 m (mod 5). Each inset roof face of the first house holds a
+    # centre. The inset faces of the second house, 12.5 m east, lie between the centres.
+    sky = np.array([64, 128, 192])[:, None, None] * np.ones((3, 480, 480))
+    raster(raw / "dop40" / "tile.tif", sky, "uint8", size=480, res=5)
+    monkeypatch.setattr("pipeline.__main__.compress", lambda model: model)
+    build(raw, tmp_path / "world")
+
+    document, binary = glb(tmp_path / "world" / "buildings.glb")
+    roofs = document["meshes"][0]["primitives"][1]
+    assert document["materials"][roofs["material"]]["name"] == "Roofs"
+    keys = accessor(document, binary, roofs["attributes"]["_BUILDING"], "<f4")
+    colours = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
+    seen = {}
+    for key, colour in zip(keys, colours, strict=True):
+        seen.setdefault(int(key), set()).add(tuple(colour))
+    assert seen == {
+        seed("0"): {(13, 55, 134, 255)},
+        seed("12.5"): {(55, 55, 55, 254)},
+    }
 
 
 def test_manifest_credits_every_input_dataset(raw, tmp_path):
@@ -446,7 +547,14 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",
             "url": "https://www.openstreetmap.org/copyright",
-        }
+        },
+        {
+            "what": "Building appearance tags",
+            "text": "© OpenStreetMap contributors, available under the ODbL",
+            "licence": "ODbL 1.0",
+            "url": "https://www.openstreetmap.org/copyright",
+            "data": "building-appearance-osm.json.gz",
+        },
     ]
     assert (
         manifest["pipelineVersion"]

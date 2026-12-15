@@ -2,14 +2,18 @@
 import json
 import math
 import unicodedata
+from dataclasses import dataclass
 
 from rasterio.warp import transform
-from shapely import contains_xy, line_merge, union_all
+from shapely import contains_xy, line_merge, make_valid, union_all
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize
 
 from . import CRS, RADIUS, E, N
+from .appearance import tag_text
+from .buildings import polygon_parts
 
 STREET = "Turnerstraße"
 FOREST_EDGE = 25
@@ -38,6 +42,40 @@ def relation_polygon(element, ways):
     outer = union_all(list(polygonize(boundaries["outer"])))
     inner = union_all(list(polygonize(boundaries["inner"])))
     return outer.difference(inner)
+
+
+@dataclass(frozen=True)
+class BuildingFeature:
+    identifier: tuple[str, int]
+    footprint: BaseGeometry
+    tags: dict[str, str]
+
+
+def building_footprint(item, tags, ways):
+    if item["type"] == "relation" and tags.get("type") == "multipolygon":
+        return relation_polygon(item, ways)
+    if item["type"] == "way" and len(geometry := item.get("geometry", ())) >= 4:
+        if geometry[0] == geometry[-1]:
+            return union_all(list(polygon_parts(make_valid(Polygon(way_line(geometry))))))
+    return Polygon()
+
+
+def read_building_features(path):
+    elements = json.loads(path.read_text(encoding="utf-8"))["elements"]
+    ways = {
+        item["id"]: item["geometry"]
+        for item in elements
+        if item["type"] == "way" and "id" in item and item.get("geometry")
+    }
+    features = []
+    for item in elements:
+        tags = item.get("tags", {})
+        if "id" not in item or tag_text(tags.get("building", "")) in {None, "no"}:
+            continue
+        footprint = building_footprint(item, tags, ways)
+        if not footprint.is_empty:
+            features.append(BuildingFeature((item["type"], item["id"]), footprint, tags))
+    return features
 
 
 def read_osm(path):

@@ -2,8 +2,6 @@
 """Roof overhangs, parapets, plinths and wall shading data for buildings.glb."""
 
 import math
-import unicodedata
-import zlib
 from collections import Counter
 
 import numpy as np
@@ -11,6 +9,7 @@ from shapely import orient_polygons
 from shapely.geometry import Point
 
 from .buildings import horizontal_polygon, polygon_parts
+from .rasters import linear_rgba
 
 OVERHANG = 0.4
 FASCIA = 0.12
@@ -31,12 +30,27 @@ PROBE = 0.2
 MITER_LIMIT = 3
 UP = np.array([0.0, 0.0, 1.0])
 QUAD = [(0, 1, 2), (0, 2, 3)]
+# The roof material is opaque. Its alpha carries the DOP40 sample status.
+ROOF_FALLBACK = (*linear_rgba([128, 128, 128])[:3], 254)
 
 
-def seed(identifier):
-    """A per-building number below 2**24, so float32 stores it exactly."""
-    text = unicodedata.normalize("NFC", identifier).encode("utf-8")
-    return float(zlib.crc32(text) & 0xFFFFFF)
+def weighted_median(values, weights):
+    """Return the lowest value that reaches half of the total weight."""
+    order = np.argsort(values, kind="stable")
+    reached = np.cumsum(np.asarray(weights, dtype="float64")[order]) * 2 >= np.sum(weights)
+    return int(np.asarray(values)[order][np.argmax(reached)])
+
+
+def building_roof_color(samples, areas):
+    """Colour for roof faces without a DOP sample: the area-weighted median of the sampled faces."""
+    sampled = [
+        (sample, area) for sample, area in zip(samples, areas, strict=True) if sample is not None
+    ]
+    if not sampled:
+        return ROOF_FALLBACK
+    colours = np.array([list(sample[:3]) for sample, _ in sampled])
+    weights = [area for _, area in sampled]
+    return (*(weighted_median(colours[:, c], weights) for c in range(3)), 255)
 
 
 def storey_count(eave, height):
@@ -294,14 +308,12 @@ def plinth(footprint, base, footprints):
     return mesh
 
 
-def decorate(building, surfaces, photo, footprints, walls, roofs, plinths):
-    """Add one building's walls, roofs, trim and plinths to the meshes."""
+def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plinths):
+    """Add one building's walls, roofs, trim and plinths; return its eave (cm) and storeys."""
     wall_faces, roof_faces = surfaces
     boundary = building.footprint.boundary
-    floors = storey_count(
-        eave_height(building, [rings for _, rings in roof_faces]), building.height
-    )
-    identity = seed(building.identifier)
+    eave = eave_height(building, [rings for _, rings in roof_faces])
+    floors = storey_count(eave, building.height)
 
     def add_wall(points, faces, uv, ao):
         count = len(points)
@@ -311,8 +323,11 @@ def decorate(building, surfaces, photo, footprints, walls, roofs, plinths):
             TEXCOORD_0=uv,
             COLOR_0=grey(ao),
             _BUILDING=[identity] * count,
-            _STOREYS=[floors] * count,
         )
+
+    def add_roof(points, faces, color):
+        count = len(points)
+        roofs.add(points, faces, COLOR_0=[color] * count, _BUILDING=[identity] * count)
 
     # Flat faces, each with its parapet trims or None; edges two lowered faces share stay open.
     flat = {}
@@ -324,12 +339,15 @@ def decorate(building, surfaces, photo, footprints, walls, roofs, plinths):
     )
     shared = {edge for edge, count in counts.items() if count > 1}
     sheltered = False
+    polygons = [horizontal_polygon(rings) for _, rings in roof_faces]
+    samples = [photo.roof_color(polygon) for polygon in polygons]
+    shared_color = building_roof_color(samples, [polygon.area for polygon in polygons])
     for k, ((vertices, faces), rings) in enumerate(roof_faces):
-        color = tuple(photo.roof_color(horizontal_polygon(rings)))
+        color = tuple(samples[k]) if samples[k] is not None else shared_color
         if k in flat:
             trims = flat[k]
             drop = UP * PARAPET_HEIGHT if trims else 0
-            roofs.add(vertices - drop, faces, COLOR_0=[color] * len(vertices))
+            add_roof(vertices - drop, faces, color)
             if trims:
                 mesh = parapet(trims, shared)
                 points = mesh.array()
@@ -339,7 +357,7 @@ def decorate(building, surfaces, photo, footprints, walls, roofs, plinths):
         else:
             mesh = overhang(vertices, faces, rings, boundary, footprints)
             sheltered |= len(mesh.faces) > len(faces)
-            roofs.add(mesh.array(), mesh.faces, COLOR_0=[color] * len(mesh.points))
+            add_roof(mesh.array(), mesh.faces, color)
     for (vertices, faces), rings in wall_faces:
         add_wall(*wall_shading(vertices, faces, rings, building.base, sheltered))
     mesh = plinth(building.footprint, building.base, footprints)
@@ -348,3 +366,4 @@ def decorate(building, surfaces, photo, footprints, walls, roofs, plinths):
         v = np.maximum(points[:, 2] - building.base, 0)
         ao = (1 - GROUND_AO * np.exp(-v / GROUND_FALLOFF)) * PLINTH_SHADE
         plinths.add(points, mesh.faces, COLOR_0=grey(ao))
+    return round(eave * 100), floors

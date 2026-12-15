@@ -9,6 +9,7 @@ import numpy as np
 from shapely import STRtree
 
 from . import E, N
+from .appearance import building_keys
 from .buildings import mesh_surfaces
 from .details import decorate
 
@@ -25,7 +26,6 @@ ATTRIBUTES = {
     "TEXCOORD_0": ("<f4", GL_FLOAT, "VEC2", {}),
     "COLOR_0": ("u1", GL_UNSIGNED_BYTE, "VEC4", {"normalized": True}),
     "_BUILDING": ("<f4", GL_FLOAT, "SCALAR", {}),
-    "_STOREYS": ("<f4", GL_FLOAT, "SCALAR", {}),
 }
 MATERIALS = ("Walls", "Roofs", "Plinths")
 # Start a new primitive before a part outgrows 16-bit indices.
@@ -115,14 +115,18 @@ def primitive(part, buffer, base, material):
     return {"attributes": attributes, "indices": indices, "material": material}
 
 
-def glb(buildings, base, photo):
+def glb(buildings, base, photo, *, keys=None):
     meshes = Mesh(), Mesh(), Mesh()
     footprints = STRtree([building.footprint for building in buildings])
+    if keys is None:
+        keys = building_keys(buildings)
     fallbacks = 0
+    shapes = {}
     for building in buildings:
         surfaces, fallback = mesh_surfaces(building)
         fallbacks += fallback
-        decorate(building, surfaces, photo, footprints, *meshes)
+        key = keys[building.identifier]
+        shapes[key] = decorate(building, surfaces, photo, footprints, key, *meshes)
     buffer = Buffer()
     if not meshes[0].parts[0].indices or not meshes[1].parts[0].indices:
         raise ValueError("No complete building geometry inside the slice")
@@ -155,6 +159,7 @@ def glb(buildings, base, photo):
     return (
         header + encoded + struct.pack("<I4s", len(buffer.data), b"BIN\0") + buffer.data,
         fallbacks,
+        shapes,
     )
 
 

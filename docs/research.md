@@ -744,3 +744,24 @@ Counted in the existing OSM extract ([§3.2](#32-our-extract-verified)), snapsho
 3. **Roof colour:** take the median DOP40 colour inside each roof polygon, away from the edges. If the sample is poor, fall back to a valid OSM `roof:colour`, then to the procedural palette. Credit the Bayerische Vermessungsverwaltung, link CC BY 4.0 and mark the change. [Bavaria terms](https://geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html)
 4. **Open photos (optional):** add a flat colour or a storey count from a licensed open photo only where it makes a landmark recognisable. Record the photo, the credit and the licence with each observation.
 5. **Publishing:** publish OSM-derived data under ODbL, with credit and a link to the derived database or the full changes. Keep independently sourced appearance data on its own terms. List all asset and data licences on the sources page (REQ-009). [OSM licence and attribution](https://www.openstreetmap.org/copyright) · [ODbL §§4.3–4.6](https://opendatacommons.org/licenses/odbl/1-0/)
+
+## 17. Source facts for per-building appearance
+
+The 14 December 2026 OSM extract contains 3,728 building features in the
+Turnerschule circle before alignment with LoD2. Of these, 340 have
+`building:colour`, 1,920 have `building:levels`, 6 have
+`building:material`, 626 have `roof:colour` and 11 have `roof:material`.
+See [the count method and building-part totals](#165-osm-appearance-tags-in-the-slice)
+and the [OSM building tag reference](https://wiki.openstreetmap.org/wiki/Key:building).
+
+The four local LoD2 tiles contain geometry and have no appearance elements.
+DOP40 provides georeferenced RGB pixels at 0.4 m resolution. The Bavarian
+Surveying Administration publishes both datasets under CC BY 4.0.
+[LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) ·
+[DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) ·
+[Bavarian open-data terms](https://geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html)
+
+The OSM extract is covered by ODbL 1.0. OSM's attribution guidelines require a
+credit and licence link in a distributed derivative database.
+[OSM attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) ·
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)

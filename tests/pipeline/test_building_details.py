@@ -11,8 +11,9 @@ from shapely.geometry import Polygon, box
 
 from pipeline import E, N, details
 from pipeline import glb as glb_module
+from pipeline.appearance import seed
 from pipeline.buildings import Building
-from pipeline.details import miter, seed, storey_count, wall_shading
+from pipeline.details import miter, storey_count, wall_shading
 from pipeline.glb import glb
 
 PHOTO = SimpleNamespace(roof_color=lambda _: bytes((100, 120, 140, 255)))
@@ -107,12 +108,13 @@ def test_miter_corners():
 
 
 def test_gabled_roof_gets_overhang_fascia_and_soffit():
-    encoded, fallbacks = glb([house()], 530, PHOTO)
+    encoded, fallbacks, shapes = glb([house()], 530, PHOTO)
     assert fallbacks == 0
+    assert shapes == {14860195: (600, 2)}
     meshes, doc, binary = unpack(encoded)
     assert list(meshes) == ["Walls", "Roofs", "Plinths"]
     roofs = meshes["Roofs"]
-    assert set(roofs["attributes"]) == {"POSITION", "COLOR_0"}
+    assert set(roofs["attributes"]) == {"POSITION", "COLOR_0", "_BUILDING"}
     roof = attribute(roofs, doc, binary, "POSITION", "<3f")
     # 4 roof triangles + 6 open edges (2 eaves, 4 verges) x (strip, fascia, soffit).
     assert doc["accessors"][roofs["indices"]]["count"] == 120
@@ -143,7 +145,9 @@ def test_adjoining_houses_skip_party_wall_trim():
 
 
 def test_flat_roof_gets_parapet_instead_of_overhang():
-    meshes, doc, binary = unpack(glb([house(flat=True)], 530, PHOTO)[0])
+    encoded, _, shapes = glb([house(flat=True)], 530, PHOTO)
+    assert shapes == {14860195: (300, 0)}
+    meshes, doc, binary = unpack(encoded)
     roofs = meshes["Roofs"]
     assert doc["accessors"][roofs["indices"]]["count"] == 6
     # The parapet replaces the top 0.3 m of wall: the roof drops, the cap stays at 3 m (REQ-003).
@@ -163,7 +167,6 @@ def test_flat_roof_gets_parapet_instead_of_overhang():
     ao = attribute(walls, doc, binary, "COLOR_0", "4u1")[:, 0]
     # No overhang: no darker band under the roof edge.
     assert set(ao[np.isclose(position[:, 1], 3)]) == {255}
-    assert set(attribute(walls, doc, binary, "_STOREYS", "<f4")) == {0}
 
 
 def test_adjoining_flat_roofs_close_the_party_edge_without_a_cap():
@@ -220,7 +223,7 @@ def test_indices_introduce_vertices_in_order():
 def test_walls_carry_facade_coordinates_ids_and_ambient_occlusion():
     meshes, doc, binary = unpack(glb([house(base=531, dormer=True)], 530, PHOTO)[0])
     walls = meshes["Walls"]
-    shading = {"POSITION", "TEXCOORD_0", "_BUILDING", "_STOREYS", "COLOR_0"}
+    shading = {"POSITION", "TEXCOORD_0", "_BUILDING", "COLOR_0"}
     assert set(walls["attributes"]) == shading
     position = attribute(walls, doc, binary, "POSITION", "<3f")
     uv = attribute(walls, doc, binary, "TEXCOORD_0", "<2f")
@@ -242,7 +245,6 @@ def test_walls_carry_facade_coordinates_ids_and_ambient_occlusion():
     apex = np.all(np.isclose(position, [5, 10.75, 0]), axis=1)
     assert set(rgba[apex, 0]) == {255}
     assert set(attribute(walls, doc, binary, "_BUILDING", "<f4")) == {14860195.0}
-    assert set(attribute(walls, doc, binary, "_STOREYS", "<f4")) == {2}
     plinths = meshes["Plinths"]
     assert set(plinths["attributes"]) == {"POSITION", "COLOR_0"}
     # Four footprint edges, mitred at the corners; the dormer front is not on the footprint.
@@ -267,7 +269,7 @@ def test_no_open_edges_means_no_trim_and_no_plinths(monkeypatch):
 
 def test_large_meshes_split_into_16_bit_primitives(monkeypatch):
     monkeypatch.setattr(glb_module, "CHUNK", 40)
-    encoded, _ = glb([house(), house(north=20, identifier="b")], 530, PHOTO)
+    encoded, _, _ = glb([house(), house(north=20, identifier="b")], 530, PHOTO)
     _, doc, _ = unpack(encoded)
     materials = [p["material"] for p in doc["meshes"][0]["primitives"]]
     assert materials == [0, 0, 1, 1, 2]
@@ -279,8 +281,8 @@ def test_large_meshes_split_into_16_bit_primitives(monkeypatch):
 def test_extruded_courtyard_gets_parapets_and_plinths_on_both_rings():
     footprint = box(E, N, E + 8, N + 8).difference(box(E + 2, N + 2, E + 6, N + 6))
     model = Building("courtyard", footprint, 530, 5, [], [])
-    encoded, fallbacks = glb([model], 530, PHOTO)
-    assert fallbacks == 1
+    encoded, fallbacks, shapes = glb([model], 530, PHOTO)
+    assert (fallbacks, shapes) == (1, {seed("courtyard"): (500, 2)})
     meshes, doc, binary = unpack(encoded)
     walls = np.round(attribute(meshes["Walls"], doc, binary, "POSITION", "<3f"), 4).tolist()
     assert max(y for _, y, _ in walls) == pytest.approx(5)

@@ -4,11 +4,20 @@ import json
 from pathlib import Path
 
 from . import CRS, EXTENT, GRID_SIZE, RADIUS, STEP, E, N
+from .appearance import (
+    APPEARANCE_DEFAULTS,
+    OSM_CREDIT,
+    OSM_TABLE_FILENAME,
+    building_keys,
+    match_appearance,
+    osm_table,
+)
 from .buildings import collision, read_buildings
 from .glb import compress, glb
 from .landclass import landclass_png
-from .osm import read_osm, spawn
+from .osm import read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
+from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .trees import read_trees
@@ -35,7 +44,8 @@ ATTRIBUTION = [
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
         "url": "https://www.openstreetmap.org/copyright",
-    }
+    },
+    OSM_CREDIT,
 ]
 
 
@@ -64,7 +74,10 @@ def build(raw, out):
     roads, forest = read_osm(osm_path)
     trees, tree_classes = read_trees(tree_path, forest)
     starts = spawn(roads, buildings, ground)
-    model, fallbacks = glb(buildings, ground.base, photo)
+    keys = building_keys(buildings)
+    model, fallbacks, shapes = glb(buildings, ground.base, photo, keys=keys)
+    eaves = {key: eave_cm for key, (eave_cm, _) in shapes.items()}
+    appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
     sign_count, signs = street_signs(osm_path, buildings)
     products = {
@@ -72,6 +85,8 @@ def build(raw, out):
         "ground": ("ground.webp", photo.webp()),
         "landclass": ("landclass.png", landclass_png(osm_path)),
         "buildings": ("buildings.glb", compress(model)),
+        "buildingShape": (SHAPE_TABLE_FILENAME, shape_table(shapes)),
+        "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance)),
         "trees": ("trees.bin", trees),
         "treeClasses": ("tree-landclass.bin", tree_classes),
         "collision": ("collision.bin", collision(buildings)),
@@ -97,6 +112,7 @@ def build(raw, out):
         },
         "spawn": starts,
         "files": {key: filename for key, (filename, _) in products.items()},
+        "buildingAppearance": APPEARANCE_DEFAULTS,
         "groundTiles": {
             "size": GROUND_TILE_SIZE,
             "px": GROUND_TILE_PX,
@@ -121,6 +137,9 @@ def build(raw, out):
     print(
         f"{len(buildings):,} buildings, {len(tree_classes):,} trees, "
         f"{fallbacks:,} extruded buildings"
+    )
+    print(
+        f"{len(appearance):,} OSM matches, {len(buildings) - len(appearance):,} unmatched buildings"
     )
 
 

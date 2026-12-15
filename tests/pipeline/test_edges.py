@@ -312,9 +312,10 @@ def test_raster_errors_and_color():
     photo = Orthophoto(pixels, rasterio.transform.from_origin(0, 2, 1, 1))
     with pytest.raises(ValueError, match="do not cover"):
         photo.webp()
-    assert photo.roof_color(box(4, 4, 5, 5)) == bytes([55, 55, 55, 255])
-    assert photo.roof_color(box(0, 0, 2, 1)) == bytes([255, 55, 55, 255])
-    assert photo.roof_color(Polygon([(0, 2), (3, 2), (0, 0)])) == bytes([0, 0, 1, 255])
+    assert photo.roof_color(box(4, 4, 6, 6)) is None
+    assert photo.roof_color(box(0, 0, 2, 1)) is None
+    assert photo.roof_color(box(0, 0, 2, 2)) is None
+    assert photo.roof_color(box(-0.2, -0.2, 2.2, 2.2)) == bytes([55, 0, 1, 255])
     assert linear_rgba([0, 10, 255]) == bytes([0, 1, 255, 255])
 
 

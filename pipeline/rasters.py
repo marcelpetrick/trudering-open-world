@@ -7,16 +7,17 @@ from dataclasses import dataclass
 import numpy as np
 import rasterio
 from PIL import Image, ImageEnhance
-from rasterio.features import geometry_mask
 from rasterio.merge import merge
 from rasterio.transform import from_bounds
 from rasterio.warp import Resampling, reproject
+from shapely import contains_xy
 
 from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
 
 GROUND_SIZE = 1024
 GROUND_TILE_SIZE = 512
 GROUND_TILE_PX = 1280
+ROOF_INSET = 0.5
 
 
 def mosaic(folder, bands, dtype, nodata):
@@ -136,7 +137,11 @@ class Orthophoto:
         return resample(self.pixels, self.transform, bounds, size, -1, Resampling.average)
 
     def roof_color(self, polygon):
-        left, bottom, right, top = polygon.bounds
+        """Return the median interior colour, or None when no valid pixel centre fits."""
+        interior = polygon.buffer(-ROOF_INSET)
+        if interior.is_empty:
+            return None
+        left, bottom, right, top = interior.bounds
         inverse = ~self.transform
         x0, y0 = inverse @ (left, top)
         x1, y1 = inverse @ (right, bottom)
@@ -145,19 +150,17 @@ class Orthophoto:
         end_row = min(self.pixels.shape[1], math.ceil(y1))
         if col < end_col and row < end_row:
             tile = self.pixels[:, row:end_row, col:end_col]
-            window = self.transform @ rasterio.Affine.translation(col, row)
-            mask = geometry_mask([polygon], tile.shape[1:], window, invert=True)
+            # The raster mosaic is north-up. Test the actual centres, including at the inset edge.
+            cols = np.arange(col, end_col) + 0.5
+            rows = np.arange(row, end_row) + 0.5
+            x = self.transform.c + self.transform.a * cols
+            y = self.transform.f + self.transform.e * rows
+            mask = contains_xy(interior, x[None, :], y[:, None])
             valid = np.all(tile >= 0, axis=0)
             choices = tile[:, mask & valid]
-            if choices.size == 0:
-                # A narrow roof can miss every pixel centre.
-                mask = geometry_mask(
-                    [polygon], tile.shape[1:], window, all_touched=True, invert=True
-                )
-                choices = tile[:, mask & valid]
             if choices.size:
                 return linear_rgba(np.median(choices, axis=1))
-        return linear_rgba([128, 128, 128])
+        return None
 
 
 def _graded_webp(pixels, quality):
