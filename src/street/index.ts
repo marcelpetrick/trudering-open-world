@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Street life: markings, lights, lamps, signs, bus stops, hedges, fences, bins and speed traps.
+import {
+  CanvasTexture,
+  CircleGeometry,
+  Color,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+} from "three";
+import type { BufferGeometry, Material, Object3D } from "three";
+import { buildFurniture, emptyStreetLife } from "./furniture";
+import type { StreetLifeData } from "./furniture";
+import { lensColor, lensMatrix, lightState } from "./lights";
+import { groundHeight, markingGeometry } from "./markings";
+import type { StreetGround } from "./markings";
+import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
+import type { Painter } from "./signFaces";
+import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
+import type { Point2, SpeedTrapHit } from "./speedTrap";
+
+export type { StreetLifeData } from "./furniture";
+export type { SpeedTrapHit } from "./speedTrap";
+export type { RoadHeight, StreetGround } from "./markings";
+export { createSpeedOverlay } from "./overlay";
+
+export interface CanvasLike {
+  width: number;
+  height: number;
+  getContext(type: "2d"): Painter | null;
+}
+
+/** Each lens is a flat polygon with this many sides (and triangles). */
+const LENS_SIDES = 6;
+
+/** Fills missing lists, so an older or partial file still loads. */
+export function parseStreetLife(json: unknown): StreetLifeData {
+  if (typeof json !== "object" || json === null)
+    throw new Error("streetlife.json must hold an object");
+  return { ...emptyStreetLife(), ...(json as Partial<StreetLifeData>) };
+}
+
+function mesh(
+  name: string,
+  geometry: BufferGeometry,
+  material: Material,
+  triangles: number,
+): Mesh | null {
+  if (triangles === 0) return null;
+  const part = new Mesh(geometry, material);
+  part.name = name;
+  return part;
+}
+
+/**
+ * Builds the street life in at most four draw calls. `ground.road` is the drawn road surface
+ * (the roads' RoadHeight), so markings sit on the asphalt; off the road `ground.terrain` counts.
+ */
+export function createStreetLife(data: StreetLifeData, ground: StreetGround, canvas: CanvasLike) {
+  const heightAt = groundHeight(ground);
+  canvas.width = SIGN_ATLAS_SIZE.width;
+  canvas.height = SIGN_ATLAS_SIZE.height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Street life needs a 2D canvas.");
+  drawSignAtlas(context);
+  const atlas = new CanvasTexture(canvas as unknown as HTMLCanvasElement);
+  atlas.colorSpace = SRGBColorSpace;
+
+  const furniture = buildFurniture(data, heightAt);
+  const lines = markingGeometry(data.markings, data.manholes, heightAt);
+  const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
+  const parts: (Object3D | null)[] = [
+    mesh(
+      "Road markings",
+      lines,
+      new MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.85,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+      lineTriangles,
+    ),
+    mesh(
+      "Street furniture",
+      furniture.solid.geometry(),
+      new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+      furniture.solid.triangles,
+    ),
+    mesh(
+      "Traffic signs",
+      furniture.faces.geometry(),
+      new MeshBasicMaterial({ map: atlas, alphaTest: 0.5 }),
+      furniture.faces.triangles,
+    ),
+  ];
+
+  const lenses = furniture.lenses;
+  const lights = new InstancedMesh(
+    new CircleGeometry(1, LENS_SIDES),
+    new MeshBasicMaterial({ toneMapped: false }),
+    lenses.length,
+  );
+  lights.name = "Lights";
+  const colors = new InstancedBufferAttribute(new Float32Array(lenses.length * 3), 3);
+  lights.instanceColor = colors;
+  lenses.forEach((lens, i) => lights.setMatrixAt(i, lensMatrix(lens)));
+  if (lenses.length) parts.push(lights);
+
+  const group = new Group();
+  group.name = "Street life";
+  for (const part of parts) if (part) group.add(part);
+
+  const watch = createSpeedTrapWatch(data.speedTraps);
+  const flashedAt = data.speedTraps.map(() => -Infinity);
+  const color = new Color();
+  let shownKey = "";
+  const flashes = (now: number) => flashedAt.map((time) => flashOpacity(now - time));
+
+  return {
+    group,
+    drawCalls: group.children.length,
+    triangles:
+      lineTriangles +
+      furniture.solid.triangles +
+      furniture.faces.triangles +
+      lenses.length * LENS_SIDES,
+    /** Runs the light cycle (`seconds` of game time) and the camera flashes (`now` in ms). */
+    update(seconds: number, now: number) {
+      const state = lightState(seconds, flashes(now));
+      if (state.key === shownKey) return;
+      shownKey = state.key;
+      lenses.forEach((lens, i) => lights.setColorAt(i, color.setRGB(...lensColor(lens, state))));
+      colors.needsUpdate = true;
+    },
+    /** Checks one car tick against the cameras; returns the hit to show in the HUD. */
+    observeCar(previous: Point2, next: Point2, speed: number, now: number): SpeedTrapHit | null {
+      const hit = watch.observe(previous, next, speed);
+      if (hit) flashedAt[hit.index] = now;
+      return hit;
+    },
+    /** Opacity of the red full-screen flash at `now` (ms). */
+    flashOpacity(now: number): number {
+      return Math.max(0, ...flashes(now));
+    },
+  };
+}
+
+export type StreetLife = ReturnType<typeof createStreetLife>;
+
+export async function loadStreetLife(url: string | URL, ground: StreetGround, canvas: CanvasLike) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Could not load ${String(url)} (HTTP ${response.status})`);
+  return createStreetLife(parseStreetLife(await response.json()), ground, canvas);
+}

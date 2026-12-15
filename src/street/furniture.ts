@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { MeshBuilder, yawFor } from "./geometry";
+import type { Rgb, Vec3 } from "./geometry";
+import type { LensKind, LensRecord } from "./lights";
+import type { HeightAt, MarkingRecord, XZ } from "./markings";
+import { signSize, signUv } from "./signFaces";
+import type { SpeedTrapRecord } from "./speedTrap";
+
+export interface SignalRecord {
+  readonly x: number;
+  readonly z: number;
+  /** The direction the lenses face, radians from +x toward +z. */
+  readonly heading: number;
+  readonly kind: "car" | "ped";
+  readonly group: number;
+}
+
+export interface BusStopRecord {
+  readonly x: number;
+  readonly z: number;
+  /** Points away from the road. */
+  readonly heading: number;
+  readonly shelter: boolean;
+  readonly bench: boolean;
+  readonly bin: boolean;
+}
+
+/** The content of streetlife.json (see pipeline/streetlife.py). */
+export interface StreetLifeData {
+  markings: MarkingRecord[];
+  manholes: XZ[];
+  signals: SignalRecord[];
+  /** x, z and the heading of the arm toward the road. */
+  lamps: (readonly [number, number, number])[];
+  /** x, z, the heading the face points to, and the sign code. */
+  signs: (readonly [number, number, number, string])[];
+  busStops: BusStopRecord[];
+  hedges: BarrierRecord[];
+  fences: BarrierRecord[];
+  bollards: XZ[];
+  bins: XZ[];
+  speedTraps: SpeedTrapRecord[];
+}
+
+/** A mapped hedge or fence: its line and height in metres. */
+export interface BarrierRecord {
+  readonly p: readonly XZ[];
+  readonly h: number;
+}
+
+export function emptyStreetLife(): StreetLifeData {
+  return {
+    markings: [],
+    manholes: [],
+    signals: [],
+    lamps: [],
+    signs: [],
+    busStops: [],
+    hedges: [],
+    fences: [],
+    bollards: [],
+    bins: [],
+    speedTraps: [],
+  };
+}
+
+const POLE: Rgb = [0.42, 0.44, 0.46];
+const SIGNAL_POLE: Rgb = [0.3, 0.31, 0.32];
+const HOUSING: Rgb = [0.05, 0.05, 0.05];
+const BUTTON: Rgb = [0.95, 0.75, 0.1];
+const FRAME: Rgb = [0.25, 0.27, 0.3];
+const GLASS: Rgb = [0.62, 0.72, 0.78];
+const WOOD: Rgb = [0.55, 0.38, 0.22];
+const BIN: Rgb = [0.3, 0.33, 0.3];
+const HEDGE: Rgb = [0.18, 0.34, 0.14];
+const FENCE: Rgb = [0.42, 0.37, 0.3];
+const BOLLARD_WHITE: Rgb = [0.85, 0.85, 0.83];
+const CAMERA: Rgb = [0.6, 0.62, 0.63];
+
+const LAMP = { height: 6.5, radius: 0.07, reach: 1.35, lensDrop: 0.205, lensRadius: 0.22 };
+const SIGN_BOTTOM = 2.2;
+const HEDGE_WIDTH = 0.8;
+const FENCE_WIDTH = 0.05;
+const BOLLARD = { radius: 0.08, height: 0.9 };
+const LITTER_BIN = { radius: 0.2, height: 0.8 };
+
+/** Point `distance` along a heading from (x, z), at height y. */
+const ahead = (x: number, z: number, heading: number, distance: number, y: number): Vec3 => [
+  x + Math.cos(heading) * distance,
+  y,
+  z + Math.sin(heading) * distance,
+];
+
+class Furniture {
+  readonly solid = new MeshBuilder();
+  readonly faces = new MeshBuilder();
+  readonly lenses: LensRecord[] = [];
+
+  constructor(private readonly heightAt: HeightAt) {}
+
+  private lens(
+    at: Vec3,
+    heading: number,
+    radius: number,
+    kind: LensKind,
+    group: number,
+    down = false,
+  ) {
+    this.lenses.push({ x: at[0], y: at[1], z: at[2], heading, down, radius, kind, group });
+  }
+
+  lamp([x, z, heading]: readonly [number, number, number]) {
+    const y = this.heightAt(x, z);
+    const top = y + LAMP.height;
+    this.solid.cylinder([x, y, z], LAMP.radius, LAMP.height, POLE, 4);
+    this.solid.box(
+      ahead(x, z, heading, LAMP.reach / 2, top - 0.08),
+      [0.07, 0.07, LAMP.reach],
+      yawFor(heading),
+      POLE,
+      ["front", "back"],
+    );
+    this.solid.box(
+      ahead(x, z, heading, LAMP.reach, top - 0.14),
+      [0.32, 0.12, 0.6],
+      yawFor(heading),
+      FRAME,
+    );
+    this.lens(
+      ahead(x, z, heading, LAMP.reach, top - LAMP.lensDrop),
+      heading,
+      LAMP.lensRadius,
+      "lamp",
+      0,
+      true,
+    );
+  }
+
+  signal({ x, z, heading, kind, group }: SignalRecord) {
+    const y = this.heightAt(x, z);
+    const car = kind === "car";
+    const [height, middle, size, pitch, radius] = car
+      ? [3.5, 2.9, [0.3, 0.9, 0.2] as Vec3, 0.27, 0.1]
+      : [2.9, 2.35, [0.24, 0.52, 0.18] as Vec3, 0.13, 0.09];
+    const forward = car ? 0.16 : 0.14;
+    this.solid.cylinder([x, y, z], 0.06, height, SIGNAL_POLE);
+    this.solid.box(ahead(x, z, heading, forward, y + middle), size, yawFor(heading), HOUSING);
+    const front = forward + size[2] / 2 + 0.005;
+    const kinds: LensKind[] = car ? ["red", "amber", "green"] : ["pedRed", "pedGreen"];
+    kinds.forEach((lens, i) => {
+      const offset = car ? (1 - i) * pitch : (0.5 - i) * 2 * pitch;
+      this.lens(ahead(x, z, heading, front, y + middle + offset), heading, radius, lens, group);
+    });
+    if (!car)
+      this.solid.box(
+        ahead(x, z, heading, 0.08, y + 1.1),
+        [0.13, 0.26, 0.1],
+        yawFor(heading),
+        BUTTON,
+      );
+  }
+
+  sign([x, z, heading, code]: readonly [number, number, number, string]) {
+    const y = this.heightAt(x, z);
+    const size = signSize(code);
+    const centre = y + SIGN_BOTTOM + size / 2;
+    this.solid.cylinder([x, y, z], 0.03, SIGN_BOTTOM + size, POLE, 4);
+    this.faces.quad(
+      ahead(x, z, heading, 0.045, centre),
+      heading,
+      [size, size],
+      signUv(code, false),
+    );
+    this.faces.quad(
+      ahead(x, z, heading, 0.035, centre),
+      heading + Math.PI,
+      [size, size],
+      signUv(code, true),
+    );
+  }
+
+  busStop(stop: BusStopRecord) {
+    const { x, z, heading } = stop;
+    const y = this.heightAt(x, z);
+    const yaw = yawFor(heading);
+    const side = heading - Math.PI / 2;
+    const at = (forward: number, sideways: number, height: number): Vec3 => {
+      const [px, , pz] = ahead(x, z, heading, forward, 0);
+      return ahead(px, pz, side, sideways, y + height);
+    };
+    if (stop.shelter) {
+      this.solid.box(at(0.2, 0, 2.45), [3.2, 0.08, 1.6], yaw, FRAME);
+      this.solid.box(at(0.9, 0, 1.25), [3, 2.2, 0.04], yaw, GLASS);
+      for (const end of [-1.5, 1.5])
+        this.solid.box(at(0.25, end, 1.25), [0.04, 2.2, 1.3], yaw, GLASS);
+    }
+    if (stop.bench) this.solid.box(at(0.65, 0, 0.45), [1.8, 0.08, 0.4], yaw, WOOD);
+    if (stop.bin) this.solid.cylinder(at(0, 2.2, 0), 0.22, 0.85, BIN);
+  }
+
+  /** One box per segment of a hedge or fence; the bottom stays open. */
+  barrier({ p, h }: BarrierRecord, width: number, color: Rgb) {
+    for (let i = 1; i < p.length; i++) {
+      const [ax, az] = p[i - 1] as XZ;
+      const [bx, bz] = p[i] as XZ;
+      const length = Math.hypot(bx - ax, bz - az);
+      if (length === 0) continue;
+      const [ya, yb] = [this.heightAt(ax, az), this.heightAt(bx, bz)];
+      const height = h + Math.abs(ya - yb);
+      const centre: Vec3 = [(ax + bx) / 2, Math.min(ya, yb) + height / 2, (az + bz) / 2];
+      const yaw = yawFor(Math.atan2(bz - az, bx - ax));
+      this.solid.box(centre, [width, height, length], yaw, color, ["bottom"]);
+    }
+  }
+
+  post([x, z]: XZ, { radius, height }: { radius: number; height: number }, color: Rgb) {
+    this.solid.cylinder([x, this.heightAt(x, z), z], radius, height, color, 6);
+  }
+
+  camera({ heading, camera: [x, z] }: SpeedTrapRecord, index: number) {
+    const y = this.heightAt(x, z);
+    const facing = heading + Math.PI;
+    this.solid.cylinder([x, y, z], 0.08, 2.2, POLE);
+    this.solid.box([x, y + 2.6, z], [0.45, 0.8, 0.45], yawFor(facing), CAMERA);
+    this.lens(ahead(x, z, facing, 0.23, y + 2.75), facing, 0.09, "flash", index);
+  }
+}
+
+/** Poles, housings, shelters and hedges (one mesh), sign faces (one mesh) and the lenses. */
+export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
+  const furniture = new Furniture(heightAt);
+  data.signals.forEach((signal) => furniture.signal(signal));
+  data.lamps.forEach((lamp) => furniture.lamp(lamp));
+  data.signs.forEach((sign) => furniture.sign(sign));
+  data.busStops.forEach((stop) => furniture.busStop(stop));
+  data.hedges.forEach((hedge) => furniture.barrier(hedge, HEDGE_WIDTH, HEDGE));
+  data.fences.forEach((fence) => furniture.barrier(fence, FENCE_WIDTH, FENCE));
+  data.bollards.forEach((bollard) => furniture.post(bollard, BOLLARD, BOLLARD_WHITE));
+  data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));
+  data.speedTraps.forEach((trap, index) => furniture.camera(trap, index));
+  return { solid: furniture.solid, faces: furniture.faces, lenses: furniture.lenses };
+}
