@@ -166,6 +166,7 @@ node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.
 step "Python tests with coverage >= 99 %: pytest"
 cov_args=(--cov=tools)
 [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
+[[ -d scripts ]] && cov_args+=(--cov=scripts)
 python -m pytest -q "${cov_args[@]}" --cov-report=term-missing --cov-fail-under=99
 
 step "Build: vite build"

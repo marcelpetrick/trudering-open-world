@@ -184,7 +184,7 @@ def test_pipeline_rejects_bash_5_0_before_setup(pipeline, tmp_path):
     ("ci", "version_flag", "browser_flag", "coverage_scope"),
     [
         ("false", "", "", ""),
-        ("true", " --against-parent", " --with-deps", " --cov=pipeline"),
+        ("true", " --against-parent", " --with-deps", " --cov=pipeline --cov=scripts"),
     ],
 )
 def test_installs_run_on_every_invocation(
@@ -192,6 +192,7 @@ def test_installs_run_on_every_invocation(
 ):
     if coverage_scope:
         (tmp_path / "pipeline").mkdir()
+        (tmp_path / "scripts").mkdir()
 
     code, output, first = pipeline(NODE_ENV="production", CI=ci)
     assert code == 0, output

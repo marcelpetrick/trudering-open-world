@@ -84,6 +84,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
 | Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
+| Charts | **Matplotlib 3.11.2** draws the history chart in the README (`scripts/history_chart.py`). See [B22](#b22-history-chart-matplotlib-2026-12-15). | Writes a static PNG without a browser. Pinned in `requirements-pipeline.txt`. |
 | Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
 
 **Licence compatibility with GPL-3.0-or-later** (checked before adding any dependency):
@@ -96,6 +97,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Car Concept model | CC BY 4.0 (logos excluded: Khronos trademarks) | yes for assets, with attribution and logos removed. Not needed for now: the prototype uses the CC0 Kenney sedan. |
 | OSM-derived data | ODbL | data, not code. Keep OSM-derived outputs (roads, features, places, hedges) in **separate files** from LDBV-only outputs, because a file mixing both falls under ODbL as a whole. Ship an ODbL notice and point to the pipeline that rebuilds the derived database. |
 | LDBV data | CC BY 4.0 | data, credited |
+| Matplotlib and its dependencies (contourpy, cycler, fonttools, kiwisolver, python-dateutil, tzdata) | Matplotlib License (PSF-based), BSD-3-Clause, MIT, Apache-2.0 | yes. The Matplotlib License is a permissive PSF-style licence and GPL-compatible. |
 | Mixamo characters (incl. three.js `Soldier.glb`, `Xbot.glb`) | Adobe terms: raw files may not be redistributed | **no, do not use** |
 
 Format 2 includes `tree-landclass.bin` (manifest key `treeClasses`) and
@@ -632,3 +634,21 @@ npx playwright test --project=scenes --update-snapshots=all
 ```
 
 [Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view uses the start-view budget of 150 calls and 1.5 million triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The road scene checks the orthophoto corridor. Add the facade close-up with the M2b facade shader and test the rendered road mesh with M8.
+
+### B22. History chart: Matplotlib (2026-12-15)
+
+The owner asked for a "History" chart in the README, in the style of the owner's AlliumAssault project. `scripts/history_chart.py` draws it as `docs/img/history.png`. A static PNG is needed, so the library must write PNG files without a browser.
+
+| Option | Version and licence (PyPI, checked 2026-12-15) | Fit |
+|---|---|---|
+| Matplotlib | 3.11.2, released 2026-09-11. Matplotlib License (PSF-based). | Writes PNG directly with its Agg renderer. Stacked areas, annotations and rounded boxes are built in. Widely used and maintained. [PyPI](https://pypi.org/project/matplotlib/) |
+| Plotly | 7.2.0, released 2026-11-24. MIT. | Interactive HTML first. A PNG needs Kaleido 1.5.2 (MIT), which drives a Chrome browser. [PyPI](https://pypi.org/project/plotly/) |
+| Vega-Altair | 6.4.0, released 2026-12-07. BSD-3-Clause. | Declarative charts. A PNG needs vl-convert-python 1.9.0.post1 (BSD-3-Clause), a separate native renderer. [PyPI](https://pypi.org/project/altair/) |
+
+**Choice:** Matplotlib 3.11.2 ([D-017](decisions.md)). It needs no browser and no second renderer, and it runs on Python 3.14. Its new transitive packages are contourpy 1.4.0, cycler 0.12.1, fonttools 4.69.1, kiwisolver 1.5.1, python-dateutil 4.0.0 and tzdata 2026.6. All licences are listed in [B2](#b2-stack-decisions) and are compatible with GPL-3.0-or-later.
+
+**How the chart is made:**
+
+- Line counts come from git (`git ls-tree` and `git cat-file`) for every first-parent commit of `main`. Nothing is checked out.
+- Coverage comes from `docs/img/history-coverage.json`. `--measure` exports each sampled commit with `git archive` into a temporary folder and runs pytest and Vitest there with coverage. It reuses `.venv` and `node_modules`, so old commits run with today's packages.
+- The dashed line is the enforced minimum, read from `vitest.config.ts` (Vitest) and `localPipeline.sh` (`--cov-fail-under`, pytest).

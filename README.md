@@ -29,7 +29,7 @@ A planned browser 3D open-world game of Munich **Trudering / Waldtrudering**. It
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
-*Map: Datenquelle: [Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), verändert (orthophoto, trees). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL (roads).*
+*Map: Data source: Bavarian Surveying Administration ([Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified (orthophoto, trees). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL (roads).*
 
 | Document | Content |
 |---|---|
@@ -114,10 +114,44 @@ These scripts need **Python 3.14** and `requests`.
 
 The current version is in [VERSION](VERSION). Every commit bumps the patch number, and the major number stays 0 for now.
 
+## History
+
+Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to release v0.5.0.
+
+![Lines per area and line coverage over the commits on main, with release flags](docs/img/history.png)
+
+- **The bands** count lines in git at every commit on `main` (`git log --first-parent`). Nothing is checked out.
+  - data pipeline: `pipeline/` (Python and the Node encoder script)
+  - game client: `src/**/*.ts` without tests
+  - unit tests: `tests/unit/`, `tests/pipeline/` and `tests/tools/`
+  - browser tests: the code in `tests/e2e/`
+  - docs: `docs/**/*.md` and `README.md`
+- **The dark line** is the total. Its label shows the newest count.
+- **Coverage** is line coverage: Python from pytest-cov (`tools/`, `pipeline/` and `scripts/`), TypeScript from Vitest (`src/`). The points are dated measurements, cached in [docs/img/history-coverage.json](docs/img/history-coverage.json). For each point, the commit was exported with `git archive` and its own tests were run with the packages pinned today. A gap means that the test run failed at that commit.
+- **The dashed line** is the enforced minimum. It is read from `vitest.config.ts` and `localPipeline.sh`.
+- **The orange flags** mark the release tags.
+
+Redraw the chart from git and the cache (`./localPipeline.sh` installs `.venv` first):
+
+```sh
+.venv/bin/python scripts/history_chart.py
+```
+
+It is done when it prints `wrote docs/img/history.png`. It walks `main`; add `--ref <branch>` for another branch.
+
+To add coverage points, measure the commits that are not in the cache yet. This is slow: a few minutes per commit. It needs `.venv` and `node_modules` from `./localPipeline.sh`.
+
+```sh
+.venv/bin/python scripts/history_chart.py --measure             # release tags and the newest commit
+.venv/bin/python scripts/history_chart.py --measure --every 10  # also every tenth commit
+```
+
+Commit `docs/img/history.png` and `docs/img/history-coverage.json` together.
+
 ## License
 
 The code and documentation text are GPL-3.0-or-later; see [LICENSE](LICENSE).
 
-The images in `docs/img/` contain third-party data. LDBV data: Datenquelle Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, changed. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL.
+The map and screenshot images in `docs/img/` contain third-party data. LDBV data: Data source: Bavarian Surveying Administration (Bayerische Vermessungsverwaltung), www.geodaten.bayern.de, CC BY 4.0, modified. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL.
 
-Data licences are listed in [docs/research.md](docs/research.md). Map data © OpenStreetMap contributors, available under the ODbL. Geobasisdaten: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0.
+Data licences are listed in [docs/research.md](docs/research.md). Map data © OpenStreetMap contributors, available under the ODbL. Base geodata: Bavarian Surveying Administration (Bayerische Vermessungsverwaltung), www.geodaten.bayern.de, CC BY 4.0.
