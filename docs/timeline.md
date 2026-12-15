@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.4.0 – 2026-12-15 10:14 UTC
+
+MVP gameplay: press F near the red car to get in, drive with W/S and A/D, and leave with F. Walls and tree trunks stop the car. The trees are new, with three detail levels, and a Sources button lists all data credits. Next: real streets and street-name signs.
+
+![v0.4.0: driving the red car down the street](img/timeline/v0.4.0.png)
+
 ## v0.3.0 – 2026-12-15 08:39 UTC
 
 Release v0.3.0, the first Pages deploy built by the release workflow from the version tag. The game is the same as v0.2.18: walking and fly mode. The red car, nicer trees, touch controls and the new look are in progress for the next releases.
