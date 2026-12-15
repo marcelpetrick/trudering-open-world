@@ -22,7 +22,8 @@ from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .trees import read_trees
 
-WORLD_MAX_BYTES = 20_000_000
+# D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
+WORLD_MAX_BYTES = 50_000_000
 
 ATTRIBUTION = [
     {

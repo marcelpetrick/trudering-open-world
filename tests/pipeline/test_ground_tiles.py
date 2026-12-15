@@ -17,9 +17,10 @@ def test_overview_uses_a_smaller_texture_than_detail_tiles():
 def test_size_budget_rejects_an_equal_or_larger_output():
     from pipeline.__main__ import check_world_size
 
-    check_world_size(19_999_999)
-    with pytest.raises(ValueError, match="20,000,000 bytes"):
-        check_world_size(20_000_000)
+    # D-019: the world limit is 50 MB, well inside the GitHub Pages limits.
+    check_world_size(49_999_999)
+    with pytest.raises(ValueError, match="50,000,000 bytes"):
+        check_world_size(50_000_000)
 
 
 def test_ground_tiles_keep_native_resolution_and_overview_grade(monkeypatch):

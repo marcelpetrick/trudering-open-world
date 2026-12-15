@@ -20,7 +20,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 ## Decisions made in this plan
 
 - **D-005: MVP world data in git.**
-  - The pipeline builds the slice locally from the LDBV and OSM downloads. The output (target under 20 MB) is committed under `web/public/world/` with its licence notice.
+  - The pipeline builds the slice locally from the LDBV and OSM downloads. The output (under 50 MB since [D-019](decisions.md); first 20 MB) is committed under `web/public/world/` with its licence notice.
   - Reason: Pages deploys without large downloads in CI. Tests use small fixtures.
   - Release-asset hosting ([tech.md B11](tech.md#b11-hosting-and-cicd-github)) comes when the area grows.
 - **D-006: One linter or formatter per language.**
@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-15 at about 23:15 local time. **v0.6.0** is the current release. At most two subagents run at the same time (owner rule of 2026-12-15). Releases come about every five commits.
+State on 2026-12-15 at about 23:20 local time. **v0.6.0** is the current release. At most two subagents run at the same time (owner rule of 2026-12-15). Releases come about every five commits.
 
 | Step | State |
 |---|---|
@@ -103,7 +103,7 @@ State on 2026-12-15 at about 23:15 local time. **v0.6.0** is the current release
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
 | M2b look client (REQ-023) | built and merged locally; **blocked**: start view needs 157–162 draw calls, budget is 150. Waits for M11. |
-| M8 roads (REQ-017) | built; second review open; world data would pass the 20 MB limit (D-005). Waits for M11. |
+| M8 roads (REQ-017) | built; second review open. The world limit is now 50 MB (D-019). |
 | M16 traffic cars and pedestrians (REQ-026) | built; review found 2 blocking findings (junction reservation, spawn rules). Fix open. |
 | M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
 | M3b touch controls | phase A built and reviewed; wiring open |
