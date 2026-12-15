@@ -45,11 +45,12 @@ Each iteration ends with a release. A version tag `v0.N.0` triggers the [release
 |---|---|---|
 | v0.2.0 (released 2026-12-14) | Rough preview, M0, M1 | the real Turnerschule area with a free camera |
 | v0.3.0 (owner request 2026-12-15) | current main: release-triggered Pages deploy | walking and fly mode, same as v0.2.18 |
-| v0.4.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay**; M7 street signs (REQ-016) | walk, fly (V), drive the red car (F), sources dialog, street-name signs and the street name in the HUD |
-| v0.5.0 | M2b look polish + pipeline data + facade attributes (D-010) + M11 performance | plaster facades with windows, roof overhangs, textures, sky, shadows, sharper ground, smooth frame rate |
-| v0.6.0 | M3b touch controls + M8 roads (REQ-017) + M10 scene tests | playable on phones and tablets; carriageways, kerbs and sidewalks |
-| v0.7.0 | M9 rich city (REQ-018) | street lamps, benches, bins, bus stops, fences, hedges and parked cars |
-| v0.8.0 | M6 | two cats follow you |
+| v0.4.0 | M3 + M4 + nicer trees + sources dialog = **MVP gameplay** | walk, fly (V), drive the red car (F), sources dialog |
+| v0.5.0 (first priority, owner 2026-12-15) | M8 roads (REQ-017) + M7 street signs (REQ-016) | carriageways, kerbs and sidewalks; street-name signs and the street name in the HUD |
+| v0.6.0 | M2b look polish + pipeline data + facade attributes (D-010) + realistic trees and bushes + pretty car with acceleration + new walking animation + M11 performance | plaster facades with windows, roof overhangs, textures, sky, shadows, realistic trees, a detailed red car, natural walking, smooth frame rate |
+| v0.7.0 | M3b touch controls + M10 scene tests | playable on phones and tablets |
+| v0.8.0 | M9 rich city (REQ-018) | street lamps, benches, bins, bus stops, fences, hedges and parked cars |
+| v0.9.0 | M6 | two cats follow you |
 
 Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
 
@@ -110,6 +111,10 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | 2026-12-15 | Pick frameworks and tools by current best practice | every step; choices go to [decisions.md](decisions.md) |
 | 2026-12-15 | Make the local pipeline faster | done (0.3.2) |
 | 2026-12-15 | Cut a release now to see the latest state on Pages | v0.3.0 |
+| 2026-12-15 | Make the trees and bushes pretty and realistic | v0.6.0 (trees and bushes step) |
+| 2026-12-15 | The walking animation is ugly | v0.6.0 (character step) |
+| 2026-12-15 | A pretty car, with real acceleration | v0.6.0 (car look and feel step) |
+| 2026-12-15 | Streets shall be real streets: first priority | v0.5.0 (M8 roads) |
 | 2026-12-15 | Blue-and-white street-name signs at the corners, as common in German cities | M7 signs, REQ-016 (v0.4.0) |
 | 2026-12-15 | Show the current street name in the HUD, so we know where we are | M7 signs, REQ-016 (v0.4.0) |
 | 2026-12-15 | Real streets with carriageway, kerbs and sidewalks from data | M8 roads (v0.6.0), REQ-017, [research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017) |
