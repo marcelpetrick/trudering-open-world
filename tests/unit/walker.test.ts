@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import { gaitPose, spawnGait } from "../../src/character/gait";
 import {
   RADIUS,
   RUN_SPEED,
   STEP,
   WALK_SPEED,
+  blendWalker,
   desiredVelocity,
   fixedSteps,
   gaitSwing,
@@ -61,7 +63,8 @@ describe("spawnWalker", () => {
       vx: 0,
       vz: 0,
       speed: 0,
-      stride: 0,
+      yawRate: 0,
+      stride: spawnGait(),
     });
   });
 });
@@ -88,18 +91,29 @@ describe("stepWalker", () => {
     for (let i = 0; i < 30; i++) state = stepWalker(state, idle, 0, open);
     expect([state.vx, state.vz, state.speed]).toEqual([0, 0, 0]);
   });
-  it("turns toward the movement direction at a limited rate", () => {
+  it("turns toward the movement direction along the critically damped spring", () => {
     const state = stepWalker(spawnWalker(0, 0, 0, open), ahead, -Math.PI / 2, open);
-    expect(state.heading).toBeCloseTo(-10 * STEP, 10);
+    const t = 14 * STEP;
+    expect(state.heading).toBeCloseTo((-Math.PI / 2) * (1 - (1 + t) * Math.exp(-t)), 12);
+    expect(state.yawRate).toBeCloseTo((-Math.PI / 2) * 14 * t * Math.exp(-t), 12);
   });
   it("turns the short way across ±π", () => {
     const left = stepWalker(spawnWalker(0, 0, 3, open), ahead, -3, open);
-    expect(left.heading).toBeCloseTo(3 + 10 * STEP, 10);
+    expect(left.heading).toBeGreaterThan(3);
     const right = stepWalker(spawnWalker(0, 0, -3, open), ahead, 3, open);
-    expect(right.heading).toBeCloseTo(-3 - 10 * STEP, 10);
+    expect(right.heading).toBeLessThan(-3);
+    expect(left.heading - 3).toBeCloseTo(-3 - right.heading, 12);
+  });
+  it("keeps turning a little after the keys are released, then stops", () => {
+    let state = walk(3, ahead, 1);
+    const turning = state.heading;
+    state = stepWalker(state, idle, 1, open);
+    expect(state.heading).toBeGreaterThan(turning);
+    for (let i = 0; i < 120; i++) state = stepWalker(state, idle, 1, open);
+    expect(Math.abs(state.yawRate)).toBeLessThan(1e-6);
   });
   it("faces the movement direction once the turn is done", () => {
-    expect(walk(60, ahead, 0.5).heading).toBeCloseTo(0.5, 10);
+    expect(walk(120, ahead, 0.5).heading).toBeCloseTo(0.5, 6);
   });
   it("keeps the heading while standing still", () => {
     expect(walk(30, idle).heading).toBe(0);
@@ -109,21 +123,61 @@ describe("stepWalker", () => {
     const state = walk(30, ahead, 0, wall);
     expect([state.x, state.z, state.vx, state.vz, state.speed]).toEqual([0, 0, 0, 0, 0]);
   });
-  it("advances the stride with the distance walked", () => {
-    const state = walk(60);
-    expect(state.stride).toBeCloseTo((state.z * 2 * Math.PI) / 1.5, 6);
+  it("advances the gait phase by the distance walked over the cycle length", () => {
+    const before = walk(119);
+    const after = stepWalker(before, ahead, 0, open);
+    expect(after.stride.phase - before.stride.phase).toBeCloseTo((after.z - before.z) / 1.5, 10);
+  });
+  it("does not step while pushing against a wall", () => {
+    const wall: WalkerWorld = { resolve: (px, pz) => ({ x: px, z: pz }), heightAt: () => 0 };
+    const state = walk(60, ahead, 0, wall);
+    expect(state.stride.phase).toBe(spawnWalker(0, 0, 0, wall).stride.phase);
+    expect(state.stride.move).toBe(0);
   });
 });
 
 describe("gaitSwing", () => {
-  it("is zero at rest", () => {
-    expect(gaitSwing(1, 0)).toBe(0);
+  it("is the figure pose of the gait", () => {
+    const state = walk(40);
+    expect(gaitSwing(state.stride, state.speed)).toEqual(gaitPose(state.stride, state.speed));
   });
-  it("swings with the stride, wider when running", () => {
-    expect(gaitSwing(Math.PI / 2, WALK_SPEED / 2)).toBeCloseTo(0.25, 10);
-    expect(gaitSwing(Math.PI / 2, WALK_SPEED)).toBeCloseTo(0.5, 10);
-    expect(gaitSwing(Math.PI / 2, RUN_SPEED)).toBeCloseTo(0.8, 10);
-    expect(gaitSwing(-Math.PI / 2, 10)).toBeCloseTo(-0.8, 10);
+});
+
+describe("blendWalker", () => {
+  const a = walk(30, ahead, 0.4);
+  const b = stepWalker(a, ahead, 0.4, open);
+  it("draws the earlier step at 0 and the later step at 1", () => {
+    const start = blendWalker(a, b, 0);
+    expect([start.x, start.y, start.z, start.heading]).toEqual([a.x, a.y, a.z, a.heading]);
+    expect(JSON.stringify(start.pose)).toBe(JSON.stringify(gaitSwing(a.stride, a.speed)));
+    const end = blendWalker(a, b, 1);
+    expect(end.x).toBeCloseTo(b.x, 12);
+    expect(end.z).toBeCloseTo(b.z, 12);
+    expect(end.heading).toBeCloseTo(b.heading, 12);
+    expect(end.pose.pelvis.y).toBeCloseTo(gaitSwing(b.stride, b.speed).pelvis.y, 12);
+  });
+  it("blends position and heading in between", () => {
+    const half = blendWalker(a, b, 0.5);
+    expect(half.z).toBeCloseTo((a.z + b.z) / 2, 12);
+    expect(half.heading).toBeCloseTo((a.heading + b.heading) / 2, 12);
+  });
+  it("reuses a render buffer without changing a previous snapshot", () => {
+    const snapshot = blendWalker(a, b, 0.25);
+    const out = blendWalker(a, b, 0);
+    const pose = out.pose;
+    const feet = pose.feet;
+    const firstFoot = feet[0];
+    expect(blendWalker(a, b, 0.5, out)).toBe(out);
+    expect(out.pose).toBe(pose);
+    expect(out.pose.feet).toBe(feet);
+    expect(out.pose.feet[0]).toBe(firstFoot);
+    expect(out).toEqual(blendWalker(a, b, 0.5));
+    expect(snapshot).toEqual(blendWalker(a, b, 0.25));
+  });
+  it("blends the heading the short way across ±π", () => {
+    const left = { ...a, heading: 3.1 };
+    const right = { ...b, heading: -3.1 };
+    expect(blendWalker(left, right, 0.5).heading).toBeCloseTo(Math.PI, 12);
   });
 });
 
@@ -138,5 +192,60 @@ describe("fixedSteps", () => {
   });
   it("drops time beyond the step limit after a stall", () => {
     expect(fixedSteps(0, 2, 6)).toEqual({ steps: 6, rest: 0 });
+  });
+});
+
+describe("turn easing (owner 2026-12-15)", () => {
+  it("ends a 180° turn within 2° in 0.5 s, without overshoot", () => {
+    let state = spawnWalker(0, 0, 0, open);
+    let fastest = 0;
+    let previous = state.heading;
+    let settled = Infinity;
+    let overshoot = 0;
+    for (let i = 1; i <= 60; i++) {
+      state = stepWalker(state, ahead, Math.PI - 1e-9, open);
+      fastest = Math.max(fastest, Math.abs(state.heading - previous) / STEP);
+      previous = state.heading;
+      overshoot = Math.max(overshoot, state.heading - Math.PI);
+      if (settled === Infinity && Math.abs(Math.PI - state.heading) < (2 * Math.PI) / 180) {
+        settled = i * STEP;
+      }
+    }
+    console.log(
+      `180° turn: within 2° after ${settled.toFixed(3)} s, peak ${fastest.toFixed(1)} rad/s`,
+    );
+    expect(settled).toBe(28 * STEP);
+    // Owner 2026-12-15: keep the researched spring; its 180° peak is about 16.1 rad/s (922°/s).
+    expect(fastest).toBeGreaterThan(15.9);
+    expect(fastest).toBeLessThan(16.3);
+    expect(overshoot).toBeLessThan((0.5 * Math.PI) / 180);
+  });
+  it("turns 90° at a peak of about 8 rad/s (460°/s), below the old constant 10 rad/s", () => {
+    let state = spawnWalker(0, 0, 0, open);
+    let fastest = 0;
+    for (let i = 0; i < 60; i++) {
+      const next = stepWalker(state, ahead, Math.PI / 2, open);
+      fastest = Math.max(fastest, (next.heading - state.heading) / STEP);
+      state = next;
+    }
+    console.log(`90° turn: peak ${fastest.toFixed(2)} rad/s`);
+    expect(fastest).toBeGreaterThan(7.5);
+    expect(fastest).toBeLessThan(8.5);
+  });
+  it("starts the turn slowly: the first step of a 90° turn turns less than 3°", () => {
+    const state = stepWalker(spawnWalker(0, 0, 0, open), ahead, Math.PI / 2, open);
+    expect(state.heading).toBeGreaterThan(0);
+    expect(state.heading).toBeLessThan((3 * Math.PI) / 180);
+  });
+  it("ends the turn softly: the last 10° of a 90° turn take at least 4 steps", () => {
+    let state = spawnWalker(0, 0, 0, open);
+    let steps = 0;
+    const target = Math.PI / 2 - (0.01 * Math.PI) / 180;
+    for (let i = 0; i < 120 && state.heading < target; i++) {
+      state = stepWalker(state, ahead, Math.PI / 2, open);
+      if (state.heading > ((90 - 10) * Math.PI) / 180) steps += 1;
+    }
+    expect(state.heading).toBeGreaterThanOrEqual(target);
+    expect(steps).toBeGreaterThanOrEqual(4);
   });
 });

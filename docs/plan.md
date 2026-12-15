@@ -141,6 +141,7 @@ State on 2026-12-15 at about 16:10 local time. `main` is at 0.4.7 and pushed. Th
 | 2026-12-15 | Cut a release now to see the latest state on Pages | v0.3.0 |
 | 2026-12-15 | Make the trees and bushes pretty and realistic | v0.6.0 (trees and bushes step) |
 | 2026-12-15 | The walking animation is ugly | v0.6.0 (character step) |
+| 2026-12-15 | Keep the researched walking turn. A 180° turn settles within 2° after 28 steps (0.47 s at 60 Hz). | v0.6.0 (character step, REQ-005), [walker turn tests](../tests/unit/walker.test.ts) |
 | 2026-12-15 | A pretty car, with real acceleration | v0.6.0 (car look and feel step) |
 | 2026-12-15 | Streets shall be real streets: first priority | v0.5.0 (M8 roads) |
 | 2026-12-15 | Pause the work, document the state, and reclaim disk space | status above (10:22 UTC) |

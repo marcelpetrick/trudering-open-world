@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { gaitPose, spawnGait, stepGait, type GaitState } from "../character/gait";
+import { createFigurePose, lerpPose, type FigurePose } from "../character/pose";
+
 /** Movement request from the keys: forward and strafe are -1, 0 or 1. */
 export interface MoveInput {
   forward: number;
@@ -22,8 +25,10 @@ export interface WalkerState {
   vz: number;
   /** Actual ground speed in m/s after collision. */
   speed: number;
-  /** Gait phase in radians; one full cycle is two steps. */
-  stride: number;
+  /** Turn rate of the heading in rad/s. */
+  yawRate: number;
+  /** Gait of the figure: step phase, blend weights and planted feet. */
+  stride: GaitState;
 }
 
 export const WALK_SPEED = 1.4;
@@ -36,12 +41,11 @@ export const RADIUS = 0.3;
 const ACCELERATION = 10;
 /** Below this speed without input the walker stops dead (m/s). */
 const STOP_SPEED = 0.05;
-/** Fastest turn of the body in rad/s. */
-const TURN_RATE = 10;
-/** Metres per full gait cycle. */
-const STRIDE_LENGTH = 1.5;
-const WALK_SWING = 0.5;
-const RUN_SWING = 0.3;
+/**
+ * Stiffness of the turn spring in rad/s. The heading follows the move direction critically
+ * damped: it eases in and out without overshoot, and a 180° turn ends within 2° in 0.47 s.
+ */
+const TURN_STIFFNESS = 14;
 
 /** World velocity requested by the input, relative to the camera yaw. */
 export function desiredVelocity(input: MoveInput, yaw: number): { x: number; z: number } {
@@ -62,7 +66,17 @@ export function spawnWalker(
   heading: number,
   world: WalkerWorld,
 ): WalkerState {
-  return { x, y: world.heightAt(x, z), z, heading, vx: 0, vz: 0, speed: 0, stride: 0 };
+  return {
+    x,
+    y: world.heightAt(x, z),
+    z,
+    heading,
+    vx: 0,
+    vz: 0,
+    speed: 0,
+    yawRate: 0,
+    stride: spawnGait(),
+  };
 }
 
 /** Angle from a to b in (-π, π]. */
@@ -73,7 +87,7 @@ function turnAngle(a: number, b: number) {
   return turn;
 }
 
-/** One fixed 60 Hz step: accelerate, move, collide, snap to the ground, turn. */
+/** One fixed 60 Hz step: accelerate, move, collide, snap to the ground, turn, step the gait. */
 export function stepWalker(
   state: WalkerState,
   input: MoveInput,
@@ -89,11 +103,12 @@ export function stepWalker(
   const { x, z } = world.resolve(state.x, state.z, state.x + vx * STEP, state.z + vz * STEP);
   const moved = Math.hypot(x - state.x, z - state.z);
 
-  let heading = state.heading;
-  if (!idle) {
-    const turn = turnAngle(heading, Math.atan2(target.x, target.z));
-    heading += Math.max(-TURN_RATE * STEP, Math.min(TURN_RATE * STEP, turn));
-  }
+  // Exact step of the critically damped spring: offset from the target heading and turn rate.
+  const offset = idle ? 0 : -turnAngle(state.heading, Math.atan2(target.x, target.z));
+  const decay = Math.exp(-TURN_STIFFNESS * STEP);
+  const pull = (state.yawRate + TURN_STIFFNESS * offset) * STEP;
+  const yawRate = (state.yawRate - TURN_STIFFNESS * pull) * decay;
+  const heading = state.heading + (offset + pull) * decay - offset;
   return {
     x,
     y: world.heightAt(x, z),
@@ -102,15 +117,55 @@ export function stepWalker(
     vx: (x - state.x) / STEP,
     vz: (z - state.z) / STEP,
     speed: moved / STEP,
-    stride: state.stride + (moved * 2 * Math.PI) / STRIDE_LENGTH,
+    yawRate,
+    stride: stepGait(
+      state.stride,
+      { x: state.x, z: state.z, heading: state.heading, turnRate: state.yawRate },
+      { x, z, heading, turnRate: yawRate },
+      STEP,
+    ),
   };
 }
 
-/** Leg swing angle in radians for the gait phase and speed: 0.5 when walking, up to 0.8 when running. */
-export function gaitSwing(stride: number, speed: number): number {
-  const walk = Math.min(speed / WALK_SPEED, 1) * WALK_SWING;
-  const run = Math.min(Math.max((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0), 1) * RUN_SWING;
-  return Math.sin(stride) * (walk + run);
+/** Pose of the figure for the walker's gait; the ground speed sets the bank into turns. */
+export function gaitSwing(stride: GaitState, speed: number): FigurePose {
+  return gaitPose(stride, speed);
+}
+
+/** Shortest-way blend of two headings. */
+function blendHeading(a: number, b: number, t: number) {
+  return a + turnAngle(a, b) * t;
+}
+
+interface WalkerFrame {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  pose: FigurePose;
+}
+
+const previousPose = createFigurePose();
+const nextPose = createFigurePose();
+
+/**
+ * Walker drawn between two fixed steps: t = rest / STEP of the frame. Position and heading are
+ * blended; the pose blends the two step poses. Pass out to reuse a frame.
+ */
+export function blendWalker(
+  previous: WalkerState,
+  next: WalkerState,
+  t: number,
+  out: WalkerFrame = { x: 0, y: 0, z: 0, heading: 0, pose: createFigurePose() },
+): WalkerFrame {
+  out.x = previous.x + (next.x - previous.x) * t;
+  out.y = previous.y + (next.y - previous.y) * t;
+  out.z = previous.z + (next.z - previous.z) * t;
+  out.heading = blendHeading(previous.heading, next.heading, t);
+  gaitPose(previous.stride, previous.speed, previousPose);
+  gaitPose(next.stride, next.speed, nextPose);
+  lerpPose(previousPose, nextPose, t, out.pose);
+  return out;
 }
 
 /** Splits frame time into whole fixed steps; after a stall, time beyond maxSteps is dropped. */

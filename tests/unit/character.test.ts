@@ -1,55 +1,77 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Box3, Mesh } from "three";
+import { Box3, Mesh, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createCharacter, poseCharacter } from "../../src/character";
+import { gaitPose, spawnGait } from "../../src/character/gait";
 
 describe("createCharacter", () => {
   const character = createCharacter();
+  const box = () => {
+    character.group.updateMatrixWorld(true);
+    character.rig.mesh.computeBoundingBox();
+    return new Box3().setFromObject(character.group);
+  };
   it("stands on its feet at y = 0 and is about 1.75 m tall", () => {
-    const box = new Box3().setFromObject(character.group);
-    expect(box.min.y).toBeCloseTo(0, 6);
-    expect(box.max.y).toBeGreaterThan(1.65);
-    expect(box.max.y).toBeLessThan(1.85);
+    expect(box().min.y).toBeCloseTo(0, 6);
+    expect(box().max.y).toBeGreaterThan(1.7);
+    expect(box().max.y).toBeLessThan(1.8);
   });
   it("is narrower than the 0.6 m collision capsule", () => {
-    const box = new Box3().setFromObject(character.group);
-    expect(box.max.x - box.min.x).toBeLessThan(0.6);
-    expect(box.max.z - box.min.z).toBeLessThan(0.6);
+    expect(box().max.x - box().min.x).toBeLessThan(0.6);
+    expect(box().max.z - box().min.z).toBeLessThan(0.6);
   });
-  it("casts shadows from the body, head and limbs only, and receives them everywhere", () => {
+  it("is one skinned mesh with one material, under 5000 triangles, that casts and receives shadows", () => {
     const meshes: Mesh[] = [];
     character.group.traverse((part) => {
       if (part instanceof Mesh) meshes.push(part);
     });
-    expect(meshes).toHaveLength(12);
-    // Six draw calls per frame in the mover shadow map: legs, arms, torso and head.
-    const casters = meshes.filter((mesh) => mesh.castShadow);
-    expect(casters.map((mesh) => mesh.geometry.type)).toEqual([
-      "CapsuleGeometry",
-      "CapsuleGeometry",
-      "CapsuleGeometry",
-      "CapsuleGeometry",
-      "CapsuleGeometry",
-      "IcosahedronGeometry",
+    expect(meshes).toEqual([character.rig.mesh]);
+    const mesh = character.rig.mesh;
+    expect(mesh).toBeInstanceOf(SkinnedMesh);
+    expect(Array.isArray(mesh.material)).toBe(false);
+    const triangles = mesh.geometry.getAttribute("position").count / 3;
+    console.log(`figure: ${triangles} triangles, ${mesh.skeleton.bones.length} bones`);
+    expect(triangles).toBeLessThan(5000);
+    expect([mesh.castShadow, mesh.receiveShadow]).toEqual([true, true]);
+  });
+  it("has knees, elbows, feet, a spine and a head: 14 bones", () => {
+    expect(character.rig.mesh.skeleton.bones.map((bone) => bone.name)).toEqual([
+      "pelvis",
+      "spine",
+      "chest",
+      "head",
+      "upperArmL",
+      "forearmL",
+      "upperArmR",
+      "forearmR",
+      "thighL",
+      "shinL",
+      "footL",
+      "thighR",
+      "shinR",
+      "footR",
     ]);
-    expect(meshes.every((mesh) => mesh.receiveShadow)).toBe(true);
+  });
+  it("binds every vertex to exactly one bone", () => {
+    const weights = character.rig.mesh.geometry.getAttribute("skinWeight");
+    for (let i = 0; i < weights.count; i++) {
+      expect([weights.getX(i), weights.getY(i), weights.getZ(i), weights.getW(i)]).toEqual([
+        1, 0, 0, 0,
+      ]);
+    }
   });
 });
 
 describe("poseCharacter", () => {
-  it("swings the legs in opposition and the arms against the legs", () => {
+  it("puts the ankles on the targets of the pose", () => {
     const character = createCharacter();
-    poseCharacter(character, 0.4);
-    expect(character.leftLeg.rotation.x).toBeCloseTo(0.4, 10);
-    expect(character.rightLeg.rotation.x).toBeCloseTo(-0.4, 10);
-    expect(character.leftArm.rotation.x).toBeCloseTo(-0.32, 10);
-    expect(character.rightArm.rotation.x).toBeCloseTo(0.32, 10);
-  });
-  it("stands straight with no swing", () => {
-    const character = createCharacter();
-    poseCharacter(character, 0.4);
-    poseCharacter(character, 0);
-    expect(character.leftLeg.rotation.x).toBe(0);
-    expect(character.rightArm.rotation.x).toBeCloseTo(0, 10);
+    const pose = gaitPose(spawnGait(), 0);
+    pose.feet[0] = { x: 0.12, y: 0.1, z: 0.2, pitch: 0.2, yaw: 0.1 };
+    poseCharacter(character, pose);
+    character.group.updateMatrixWorld(true);
+    const ankle = character.rig.legs[0].foot.getWorldPosition(new Vector3());
+    expect(ankle.x).toBeCloseTo(0.12, 9);
+    expect(ankle.y).toBeCloseTo(0.1, 9);
+    expect(ankle.z).toBeCloseTo(0.2, 9);
   });
 });

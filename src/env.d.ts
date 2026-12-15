@@ -47,6 +47,8 @@ interface Window {
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };
+    /** Pelvis height (m) and left elbow flex (rad) on the posed skeleton. */
+    readonly figure: { readonly pelvis: number; readonly elbow: number };
     readonly render: { readonly calls: number; readonly triangles: number };
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;

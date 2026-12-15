@@ -38,8 +38,8 @@ import { cameraPosition, orbitDrag, orbitZoom, type Orbit } from "./game/orbitCa
 import {
   RADIUS,
   STEP,
+  blendWalker,
   fixedSteps,
-  gaitSwing,
   spawnWalker,
   stepWalker,
   type WalkerWorld,
@@ -140,6 +140,10 @@ async function start() {
   };
   const [spawnX, , spawnZ, heading] = world.spawn;
   let walker = spawnWalker(spawnX, spawnZ, heading, walkerWorld);
+  let previousWalker = walker;
+  // Time left over after the last fixed step; the walker is drawn between steps by it.
+  let rest = 0;
+  const walkerFrame = blendWalker(walker, walker, 0);
   let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
   const character = createCharacter();
   markMovers(character.group);
@@ -167,6 +171,12 @@ async function start() {
       },
       get player() {
         return { x: walker.x, z: walker.z };
+      },
+      get figure() {
+        return {
+          pelvis: character.rig.pelvis.position.y,
+          elbow: -character.rig.arms[0].fore.rotation.x,
+        };
       },
       get render() {
         const { calls, triangles } = renderer.info.render;
@@ -198,6 +208,9 @@ async function start() {
         if (who === "car") car = { ...car, x, z, heading, speed: 0, steerAngle: 0 };
         else {
           walker = spawnWalker(x, z, heading, walkerWorld);
+          previousWalker = walker;
+          blendWalker(walker, walker, 0, walkerFrame);
+          blendWalker(walker, walker, 0, walkerFrame);
           orbit = { ...orbit, yaw: heading };
         }
       },
@@ -239,6 +252,7 @@ async function start() {
     if (spot && next !== mode) {
       walkerWorld.resolve = resolveWalker();
       walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
+      previousWalker = walker;
       orbit = { ...orbit, yaw: car.heading };
     }
     setMode(next);
@@ -362,9 +376,11 @@ async function start() {
         }
         const input = moveInput(keys);
         for (let step = 0; step < steps; step++) {
+          previousWalker = walker;
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
         }
-        lookAt.set(walker.x, walker.y + EYE_HEIGHT, walker.z);
+        blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
+        lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT, walkerFrame.z);
         const eye = cameraPosition(orbit, lookAt, world.heightAt);
         camera.position.set(eye.x, eye.y, eye.z);
         camera.lookAt(lookAt);
@@ -372,9 +388,8 @@ async function start() {
     }
     const hud = hudText(view, car.speed);
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
-    character.group.position.set(walker.x, walker.y, walker.z);
-    character.group.rotation.y = walker.heading;
-    poseCharacter(character, gaitSwing(walker.stride, walker.speed));
+    character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
+    character.group.rotation.y = walkerFrame.heading;
 
     streets.update(camera.position, mode.ground, walker, car, performance.now());
 
@@ -396,6 +411,7 @@ async function start() {
   function draw() {
     world.updateTreeLod(camera.position);
     const updateStatic = sun.shadow.needsUpdate;
+    poseCharacter(character, walkerFrame.pose);
     renderer.render(scene, camera);
     if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
     // The mover map is redrawn in every frame.
@@ -466,6 +482,8 @@ async function start() {
       keys.clear();
       const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
       walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
+      previousWalker = walker;
+      blendWalker(walker, walker, 0, walkerFrame);
       const parked = spec.car ?? { x: carX, z: carZ, heading: carHeading };
       car = { ...parked, speed: spec.car?.speedMps ?? 0, steerAngle: 0 };
       placeCar(0);
@@ -517,7 +535,6 @@ async function start() {
     }
   }
 
-  let rest = 0;
   let previous = performance.now();
   // The page is ready once the GPU has finished the first frame.
   let drawn = 0;
