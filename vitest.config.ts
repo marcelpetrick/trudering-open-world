@@ -14,6 +14,9 @@ export default defineConfig({
         // Browser glue: fetch, document.baseURI and the image and glTF loaders need a page.
         // The e2e tests load the real slice through it; buildWorld (world.ts) is unit-tested.
         "src/loadWorld.ts",
+        // Street-sign scene glue: needs a GPU (WebGL) and a canvas; the e2e test covers it after
+        // wiring (temporary until then). Its maths is unit-tested in layout.ts and instances.ts.
+        "src/signs/index.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
       ],
