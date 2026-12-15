@@ -53,6 +53,9 @@ import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
+/** Fog density and far clip plane of the game view; the clip capture can change both. */
+const FOG_DENSITY = 0.00165;
+const FAR = 1400;
 /** Fly camera speed in m/s (debug view). */
 const FLY_SPEED = 30;
 /**
@@ -93,7 +96,8 @@ async function start() {
   const scene = new Scene();
   const sky = new Color(0xadc9df);
   scene.background = sky;
-  scene.fog = new FogExp2(sky, 0.00165);
+  const fog = new FogExp2(sky, FOG_DENSITY);
+  scene.fog = fog;
   scene.add(new HemisphereLight(0xdce9ff, 0xa39a81, 1.65));
 
   // Buildings and trees shadow into a cached map, the car and the walker into one per frame.
@@ -101,7 +105,7 @@ async function start() {
   const { sun } = sunShadows;
   scene.add(...sunShadows.objects);
 
-  const camera = new PerspectiveCamera(55, 1, 0.2, 1400);
+  const camera = new PerspectiveCamera(55, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
   function resize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -163,7 +167,8 @@ async function start() {
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
   // The scene-test build fills this in; it stays undefined in the production build.
-  let sceneHook: Pick<NonNullable<Window["__game"]>, "runScene" | "graphics"> | undefined;
+  let sceneHook:
+    Pick<NonNullable<Window["__game"]>, "runScene" | "graphics" | "capture"> | undefined;
   Object.defineProperty(window, "__game", {
     value: Object.freeze({
       get mode() {
@@ -196,6 +201,9 @@ async function start() {
       },
       get graphics() {
         return sceneHook?.graphics;
+      },
+      get capture() {
+        return sceneHook?.capture;
       },
     }),
   });
@@ -465,7 +473,18 @@ async function start() {
       camera.lookAt(lookAt);
     }
 
+    const pressed = new Set<string>();
+    function press(keyEvents: readonly SceneKey[]) {
+      for (const { type, code } of keyEvents) {
+        const repeat = type === "down" && pressed.has(code);
+        if (type === "down") pressed.add(code);
+        else pressed.delete(code);
+        window.dispatchEvent(new KeyboardEvent(`key${type}`, { code, repeat, cancelable: true }));
+      }
+    }
+
     let ran = false;
+    let tick = 0;
     async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
       if (ran) throw new Error("Open a fresh scene page for each spec.");
       if (spec.hz !== 60 || !Number.isInteger(spec.ticks) || spec.ticks < 1 || spec.ticks > 300) {
@@ -501,28 +520,44 @@ async function start() {
       advance(0, 0);
       contacts = [];
       const states = [snapshot(0)];
-      const pressed = new Set<string>();
       for (const [atTick, tickEvents] of events.entries()) {
         contacts = [];
-        for (const { type, code } of tickEvents) {
-          const repeat = type === "down" && pressed.has(code);
-          if (type === "down") pressed.add(code);
-          else pressed.delete(code);
-          window.dispatchEvent(new KeyboardEvent(`key${type}`, { code, repeat, cancelable: true }));
-        }
+        press(tickEvents);
         advance(STEP, 1);
         states.push(snapshot(atTick + 1));
       }
       if (spec.screenshotCamera) placeCamera(spec.screenshotCamera);
       await present();
       ready();
+      tick = spec.ticks;
       return states;
     }
+
+    // Frame capture for the teaser clips (tools/capture_clip.ts): after runScene, it plays
+    // the scene on one tick at a time and draws a frame from any camera pose.
+    const capture: SceneCapture = {
+      tick(keyEvents) {
+        if (!ran) throw new Error("Run a scene before stepping it.");
+        contacts = [];
+        press(keyEvents);
+        advance(STEP, 1);
+        tick += 1;
+        return snapshot(tick);
+      },
+      async frame(view) {
+        if (view.camera) placeCamera(view.camera);
+        fog.density = view.fogDensity ?? FOG_DENSITY;
+        camera.far = view.far ?? FAR;
+        camera.updateProjectionMatrix();
+        await present();
+      },
+    };
 
     if (manual) {
       updateTrees(0);
       sceneHook = {
         runScene,
+        capture,
         get graphics() {
           const debug = gl.getExtension("WEBGL_debug_renderer_info");
           const rendererName: unknown = gl.getParameter(

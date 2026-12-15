@@ -14,3 +14,5 @@ dist/
 playwright-report/
 test-results/
 release/
+# teaser clip previews (npm run clip -- --every N)
+media/preview/

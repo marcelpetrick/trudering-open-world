@@ -12,6 +12,7 @@ type SceneInput = Readonly<{
   type: "down" | "up";
   code: "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyV" | "Space";
 }>;
+type SceneKey = Pick<SceneInput, "code" | "type">;
 type SceneSpec = SceneStart &
   Readonly<{
     player?: SceneGroundStart;
@@ -37,6 +38,14 @@ type SceneState = Readonly<{
   car: ScenePose;
   camera: SceneCamera;
   contacts: readonly SceneContact[];
+}>;
+
+/** Frame capture for the teaser clips, after runScene (scene-test build only). */
+type SceneCapture = Readonly<{
+  /** Presses the keys, runs one 60 Hz tick and returns the state after it. */
+  tick(keys: readonly SceneKey[]): SceneState;
+  /** Draws a frame, from the camera pose if given; fog density and far plane for this frame. */
+  frame(view: Readonly<{ camera?: SceneCamera; fogDensity?: number; far?: number }>): Promise<void>;
 }>;
 
 interface Window {
@@ -69,6 +78,7 @@ interface Window {
       readonly speed: number;
     };
     readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
+    readonly capture?: SceneCapture | undefined;
     readonly graphics?:
       | {
           readonly errors: readonly number[];

@@ -11,7 +11,8 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "vite.config.ts",
@@ -19,6 +20,7 @@
     "playwright.config.ts",
     "tests/e2e",
     "src/env.d.ts",
+    "tools/*.ts",
     "eslint.config.js"
   ]
 }
