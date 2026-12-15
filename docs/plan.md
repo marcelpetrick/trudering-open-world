@@ -75,20 +75,32 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
+Work paused by the owner on 2026-12-15 at 10:22 UTC. `main` is clean at 0.4.2. Unfinished steps keep their work outside `main` and resume from there.
+
 | Step | State |
 |---|---|
 | Rough preview, M0, M1 | done, released as v0.2.0 |
 | M3 walking + fly mode | done (0.2.5) |
 | Maintenance cycle (deps, docs, badges, Dependabot) | done (0.2.18); deferrals in [maintenance-deferrals.md](maintenance-deferrals.md) |
-| Release-triggered Pages deploy | done (0.2.20) |
-| Nicer trees, car module, sources module | built and tested; wired into the game by M4 |
-| M4 wire car, trees, sources | done, in final review |
-| M2b pipeline data for the look ("pretty pipeline data") | in progress |
-| M2b look polish + fast fly | look phase A built; awaits wiring |
-| M3b touch controls | touch phase A built (D-008); awaits wiring |
-| Pipeline speed | done (0.3.2) |
-| M7 signs (REQ-016) | in progress |
-| Fresh-context review of pipeline, trees, car, sources | to be repeated (the first run was lost) |
+| Release-triggered Pages deploy | done (0.2.20), first used for v0.3.0 |
+| Pipeline speed (parallel lint, configurable e2e port) | done (0.3.2) |
+| Requirements REQ-016 to REQ-018, road and facade research, D-010 | done (0.3.3) |
+| M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as **v0.4.0** |
+| M7 street signs (REQ-016): pipeline and renderer modules | done (0.4.2); game wiring and HUD street name open |
+| M2b pretty pipeline data (format 2, Meshopt D-009) | reviewed and accepted; merge paused: `tests/tools/test_local_pipeline.py` must learn the new `node --test` step and the Node 24.2 check |
+| M8 roads (REQ-017) | first priority; implementation stopped part-way, work kept |
+| M2b look polish | phase A built and reviewed; wiring open (needs format 2) |
+| M3b touch controls | phase A built and reviewed; wiring open |
+| Realistic trees and bushes, walking animation, car look and acceleration | research done; implementation open |
+| M10 scene tests | design done; implementation open |
+| M11 performance, M9 rich city, M6 cats | open |
+
+### Next steps when work resumes
+
+1. Finish the merge of the pretty pipeline data and its pipeline-script test.
+2. Finish M8 roads, wire roads and street signs into the game, then release **v0.5.0**.
+3. Look polish with facade attributes, realistic trees, the new character and the car look, plus performance: **v0.6.0**.
+4. Touch controls and scene tests: **v0.7.0**. Rich city: **v0.8.0**. Cats: **v0.9.0**.
 
 ## Owner feedback log
 
@@ -115,6 +127,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | 2026-12-15 | The walking animation is ugly | v0.6.0 (character step) |
 | 2026-12-15 | A pretty car, with real acceleration | v0.6.0 (car look and feel step) |
 | 2026-12-15 | Streets shall be real streets: first priority | v0.5.0 (M8 roads) |
+| 2026-12-15 | Pause the work, document the state, and reclaim disk space | status above (10:22 UTC) |
 | 2026-12-15 | Blue-and-white street-name signs at the corners, as common in German cities | M7 signs, REQ-016 (v0.4.0) |
 | 2026-12-15 | Show the current street name in the HUD, so we know where we are | M7 signs, REQ-016 (v0.4.0) |
 | 2026-12-15 | Real streets with carriageway, kerbs and sidewalks from data | M8 roads (v0.6.0), REQ-017, [research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017) |
