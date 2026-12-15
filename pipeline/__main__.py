@@ -9,6 +9,7 @@ from .glb import compress, glb
 from .landclass import landclass_png
 from .osm import read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
+from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .trees import read_trees
 
@@ -27,7 +28,10 @@ ATTRIBUTION = [
     for source in ("LoD2 buildings", "DGM1 terrain", "DOP40 ground and roof colours", "Einzelbäume")
 ] + [
     {
-        "what": "Street spawn points, tree forest classes and land-class mask",
+        "what": (
+            "Street spawn points, tree forest classes, land-class mask, "
+            "street names and sign positions"
+        ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
         "url": "https://www.openstreetmap.org/copyright",
@@ -40,6 +44,12 @@ def check_world_size(size):
         raise ValueError(
             f"World output is {size:,} bytes. Keep it under {WORLD_MAX_BYTES:,} bytes."
         )
+
+
+def street_signs(osm_path, buildings):
+    """Return the number of sign posts and the bytes of signs.json (posts and street lines)."""
+    posts = build_signs(osm_path, [building.footprint for building in buildings])
+    return len(posts), encode(posts, street_lines(osm_path))
 
 
 def build(raw, out):
@@ -56,6 +66,7 @@ def build(raw, out):
     starts = spawn(roads, buildings, ground)
     model, fallbacks = glb(buildings, ground.base, photo)
     tiles = dict(photo.tiles())
+    sign_count, signs = street_signs(osm_path, buildings)
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),
@@ -64,6 +75,7 @@ def build(raw, out):
         "trees": ("trees.bin", trees),
         "treeClasses": ("tree-landclass.bin", tree_classes),
         "collision": ("collision.bin", collision(buildings)),
+        "signs": ("signs.json", signs),
     }
     manifest = {
         "format": 2,
@@ -74,7 +86,7 @@ def build(raw, out):
         "origin": {"e": E, "n": N, "h": ground.base},
         "radius": RADIUS,
         "extent": EXTENT,
-        "counts": {"buildings": len(buildings), "trees": len(tree_classes)},
+        "counts": {"buildings": len(buildings), "trees": len(tree_classes), "signs": sign_count},
         "terrain": {
             "width": GRID_SIZE,
             "height": GRID_SIZE,

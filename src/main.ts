@@ -46,6 +46,8 @@ import {
 } from "./game/walker";
 import { loadWorld } from "./loadWorld";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
+import { signsUrl } from "./signs/data";
+import { installStreetSigns } from "./signs/wire";
 import { update as updateTrees } from "./trees";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -109,6 +111,14 @@ async function start() {
 
   const world = await loadWorld();
   scene.add(world.group);
+  const streets = await installStreetSigns({
+    scene,
+    camera,
+    heightAt: world.heightAt,
+    anchor: requireElement(".details"),
+    url: signsUrl(world.files, world.manifestUrl),
+    anisotropy: renderer.capabilities.getMaxAnisotropy(),
+  });
   // The red car waits at its spawn; it keeps its pose while the player walks.
   const [carX, , carZ, carHeading] = world.carSpawn;
   let car: CarState = { x: carX, z: carZ, heading: carHeading, speed: 0, steerAngle: 0 };
@@ -159,6 +169,20 @@ async function start() {
       },
     }),
   });
+
+  // Test hook (REQ-016 e2e), only with ?teleport in the URL: puts the walker (facing heading,
+  // the camera behind it) or the car at x, z, as if it had walked or driven there.
+  if (new URLSearchParams(window.location.search).has("teleport")) {
+    Object.defineProperty(window, "__teleport", {
+      value(who: "walker" | "car", x: number, z: number, heading: number) {
+        if (who === "car") car = { ...car, x, z, heading, speed: 0, steerAngle: 0 };
+        else {
+          walker = spawnWalker(x, z, heading, walkerWorld);
+          orbit = { ...orbit, yaw: heading };
+        }
+      },
+    });
+  }
 
   // Fly mode (V): the free camera of the preview, for looking around the slice.
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -338,6 +362,8 @@ async function start() {
     character.group.position.set(walker.x, walker.y, walker.z);
     character.group.rotation.y = walker.heading;
     poseCharacter(character, gaitSwing(walker.stride, walker.speed));
+
+    streets.update(camera.position, mode.ground, walker, car, now);
 
     const focus =
       view === "fly"

@@ -50,6 +50,29 @@ describe("nearest street lookup", () => {
     expect(nearest(-60, -29, 40)).toBe("Turnerstraße");
   });
 
+  it("keeps the first listed street where two are equally near", () => {
+    const junction = createStreetLookup([
+      {
+        name: "Erste",
+        points: [
+          [0, 0],
+          [0, 50],
+        ],
+      },
+      // Zweite also lies in the grid cells west of the junction, which are searched first.
+      {
+        name: "Zweite",
+        points: [
+          [-50, 0],
+          [0, 0],
+        ],
+      },
+    ]);
+    expect(junction(0, 0)).toBe("Erste");
+    expect(junction(3, -3)).toBe("Erste");
+    expect(junction(-1, 0.5)).toBe("Zweite");
+  });
+
   it("returns null without streets", () => {
     expect(createStreetLookup([])(0, 0)).toBeNull();
   });

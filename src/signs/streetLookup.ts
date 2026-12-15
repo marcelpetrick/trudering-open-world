@@ -6,12 +6,19 @@ export interface StreetLine {
   points: readonly (readonly [number, number])[];
 }
 
-type Segment = readonly [name: string, ax: number, az: number, bx: number, bz: number];
+type Segment = readonly [
+  name: string,
+  order: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+];
 
 const REACH = 25;
 const CELL = 25;
 
-function segmentDistance([, ax, az, bx, bz]: Segment, x: number, z: number): number {
+function segmentDistance([, , ax, az, bx, bz]: Segment, x: number, z: number): number {
   const dx = bx - ax;
   const dz = bz - az;
   const lengthSquared = dx * dx + dz * dz;
@@ -26,11 +33,11 @@ function segmentDistance([, ax, az, bx, bz]: Segment, x: number, z: number): num
 export function createStreetLookup(streets: readonly StreetLine[]) {
   const grid = new Map<string, Segment[]>();
   const cell = (value: number) => Math.floor(value / CELL);
-  for (const { name, points } of streets) {
+  for (const [order, { name, points }] of streets.entries()) {
     for (let i = 1; i < points.length; i++) {
       const [ax, az] = points[i - 1] as readonly [number, number];
       const [bx, bz] = points[i] as readonly [number, number];
-      const segment: Segment = [name, ax, az, bx, bz];
+      const segment: Segment = [name, order, ax, az, bx, bz];
       for (let cx = cell(Math.min(ax, bx)); cx <= cell(Math.max(ax, bx)); cx++) {
         for (let cz = cell(Math.min(az, bz)); cz <= cell(Math.max(az, bz)); cz++) {
           const key = `${cx},${cz}`;
@@ -44,13 +51,16 @@ export function createStreetLookup(streets: readonly StreetLine[]) {
 
   return (x: number, z: number, maxDistance = REACH): string | null => {
     let best: string | null = null;
-    let bestDistance = maxDistance;
+    let bestDistance = Infinity;
+    let bestOrder = Infinity;
     for (let cx = cell(x - maxDistance); cx <= cell(x + maxDistance); cx++) {
       for (let cz = cell(z - maxDistance); cz <= cell(z + maxDistance); cz++) {
         for (const segment of grid.get(`${cx},${cz}`) ?? []) {
           const distance = segmentDistance(segment, x, z);
-          if (distance <= bestDistance) {
-            best = segment[0];
+          // On a tie the first listed street wins, whatever cell is searched first.
+          const tie = distance === bestDistance && segment[1] < bestOrder;
+          if (distance <= maxDistance && (distance < bestDistance || tie)) {
+            [best, bestOrder] = segment;
             bestDistance = distance;
           }
         }

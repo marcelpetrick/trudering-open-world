@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
+import math
 import runpy
 import sqlite3
 import struct
@@ -212,6 +213,48 @@ def test_landclass_priorities_and_road_widths(tmp_path):
     assert not landclass(path).any()
 
 
+def junction_elements():
+    cross = [
+        {**way([(-50, 0), (0, 0), (50, 0)], highway="residential", name="Turnerstraße")},
+        {**way([(0, 0), (0, -50)], highway="residential", name="Reiherweg")},
+        {**way([(300, 300), (350, 300)], highway="footway", name="Fußweg")},
+    ]
+    node_lists = ([1, 2, 3], [2, 4], [5, 6])
+    for identifier, (item, nodes) in enumerate(zip(cross, node_lists, strict=True), start=1):
+        item.update(id=identifier, nodes=nodes)
+    return cross
+
+
+def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch):
+    osm_path = raw / "osm.json"
+    osm = json.loads(osm_path.read_text(encoding="utf-8"))
+    osm["elements"] += junction_elements()
+    osm_path.write_text(json.dumps(osm), encoding="utf-8")
+    first, second = tmp_path / "first", tmp_path / "second"
+    for out in (first, second):
+        arguments = ["pipeline", "build", "--raw", str(raw), "--out", str(out)]
+        monkeypatch.setattr(sys, "argv", arguments)
+        runpy.run_module("pipeline", run_name="__main__")
+
+    data = (first / "signs.json").read_bytes()
+    assert data == (second / "signs.json").read_bytes()
+    assert data.startswith(b'{"signs":[{"x":')
+    document = json.loads(data)
+    (sign,) = document["signs"]
+    assert (sign["x"], sign["z"]) == pytest.approx((-3.3, 3.3), abs=0.01)
+    assert sorted((plate["name"], plate["heading"]) for plate in sign["plates"]) == [
+        ("Reiherweg", pytest.approx(math.pi / 2, abs=1e-4)),
+        ("Turnerstraße", pytest.approx(0, abs=1e-4)),
+    ]
+    assert sorted(street["name"] for street in document["streets"]) == [
+        "Reiherweg",
+        "Turnerstraße",
+    ]
+    manifest = json.loads((first / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["files"]["signs"] == "signs.json"
+    assert manifest["counts"]["signs"] == 1
+
+
 @pytest.mark.parametrize("raw", [False], indirect=True)
 def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     from pipeline import glb as writer
@@ -232,7 +275,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["crs"] == "EPSG:25832"
     assert manifest["origin"] == {"e": E, "n": N, "h": 530}
     assert (manifest["radius"], manifest["extent"]) == (1000, 1100)
-    assert manifest["counts"] == {"buildings": 1, "trees": 2}
+    assert manifest["counts"] == {"buildings": 1, "trees": 2, "signs": 0}
     assert manifest["groundTiles"] == {
         "size": 512,
         "px": 1280,
@@ -251,6 +294,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "trees": "trees.bin",
         "treeClasses": "tree-landclass.bin",
         "collision": "collision.bin",
+        "signs": "signs.json",
     }
     assert manifest["terrain"] == {
         "width": 1101,
@@ -395,7 +439,10 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
         )
     ] + [
         {
-            "what": "Street spawn points, tree forest classes and land-class mask",
+            "what": (
+                "Street spawn points, tree forest classes, land-class mask, "
+                "street names and sign positions"
+            ),
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",
             "url": "https://www.openstreetmap.org/copyright",

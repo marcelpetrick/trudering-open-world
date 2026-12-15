@@ -98,6 +98,30 @@ describe("street-name plate layout", () => {
   });
 });
 
+describe("plates of the longest real street names", () => {
+  // A proportional face: narrow letters, 0.52 em per other character.
+  const narrow = new Set("iltrfj.-, ");
+  const proportional = (text: string) =>
+    streetNameGraphemes(text).reduce((sum, mark) => sum + (narrow.has(mark) ? 0.3 : 0.52), 0);
+
+  it.each([
+    ["Großfriedrichsburger Straße", "Großfriedrichsburger Str."],
+    ["Wasserburger Landstraße", "Wasserburger Landstr."],
+    ["Waldtruderinger Straße", "Waldtruderinger Str."],
+    ["Dar-es-Salaam-Straße", "Dar-es-Salaam-Str."],
+    ["Von-Erckert-Straße", "Von-Erckert-Str."],
+    ["Friedrich-Wilhelm-Jägerhausstraße", "Friedrich-Wilhelm-Jägerhausstr."],
+  ])("never cuts %s: the lines read as the name or its Str. form", (name, short) => {
+    const { lines, width, fontSize } = layoutPlate(name, proportional);
+    const joined = lines.join(lines[0]?.endsWith("-") ? "" : " ");
+    expect([name, short]).toContain(joined);
+    expect(width).toBeLessThanOrEqual(1);
+    expect(fontSize).toBeGreaterThanOrEqual(0.06);
+    for (const line of lines)
+      expect(proportional(line) * fontSize).toBeLessThanOrEqual(0.92 + 1e-9);
+  });
+});
+
 describe("street-sign culling", () => {
   it("includes the 150 m boundary in three dimensions", () => {
     const sign = { x: 1, y: 2, z: 3 };

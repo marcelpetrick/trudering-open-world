@@ -130,6 +130,7 @@ def junctions(roads, radius):
 
 
 def offsets(centre, arms):
+    """Yield (dx, dz, bounding) per usable corner; bounding holds the angles of its two arms."""
     widths = {}
     for arm in arms:
         reach = arm.road.half_width_at(centre) + SETBACK
@@ -145,7 +146,7 @@ def offsets(centre, arms):
                 # Stand on the bisector, clear of the wider road on both sides.
                 bisector = angle + gap / 2
                 distance = max(widths.values()) / math.sin(gap / 2)
-                yield math.cos(bisector) * distance, math.sin(bisector) * distance
+                yield math.cos(bisector) * distance, math.sin(bisector) * distance, (angle, other)
             continue
         if gap > math.pi:
             continue
@@ -161,15 +162,15 @@ def offsets(centre, arms):
         bisector = angle + gap / 2
         distance = max(widths[angle], widths[other]) / math.sin(gap / 2)
         if distance < math.hypot(*corner):
-            yield math.cos(bisector) * distance, math.sin(bisector) * distance
+            yield math.cos(bisector) * distance, math.sin(bisector) * distance, (angle, other)
         else:
-            yield corner
+            yield *corner, (angle, other)
 
 
 def free_corners(centre, arms, road_index, building_index, radius):
-    """Yield each usable corner as (position, direction), in corner order."""
+    """Yield each usable corner as (position, direction, bounding), in corner order."""
     x, z = centre
-    for dx, dz in offsets(centre, arms):
+    for dx, dz, bounding in offsets(centre, arms):
         if math.hypot(dx, dz) > MAX_CORNER_DISTANCE:
             continue
         px, pz = round(x + dx, 3), round(z + dz, 3)
@@ -181,14 +182,18 @@ def free_corners(centre, arms, road_index, building_index, radius):
             Point(E + px, N - pz), predicate="dwithin", distance=PLATE_CLEARANCE
         ).size:
             continue
-        yield (px, pz), math.atan2(dz, dx)
+        yield (px, pz), math.atan2(dz, dx), bounding
 
 
-def plates(arms, direction):
-    # The arms bounding the corner face the post most, so their streets come
-    # first. Each `name` value is one street and gets at most one plate.
+def plates(arms, direction, bounding):
+    # The streets of the two arms bounding the corner come first, then the arms that
+    # face the post most. Each `name` value is one street and gets at most one plate.
     def facing(arm):
-        return -round(math.cos(arm.angle - direction), 9), arm.road.identifier
+        return (
+            arm.angle not in bounding,
+            -round(math.cos(arm.angle - direction), 9),
+            arm.road.identifier,
+        )
 
     headings = {}
     for arm in sorted(arms, key=facing):
@@ -211,8 +216,8 @@ def build_signs(osm_path, footprints, *, radius=RADIUS):
     sites = []
     for node, centre, arms in junctions(roads, radius):
         corners = [
-            (position, plates(arms, direction))
-            for position, direction in free_corners(
+            (position, plates(arms, direction, bounding))
+            for position, direction, bounding in free_corners(
                 centre, arms, road_index, building_index, radius
             )
         ]
@@ -221,22 +226,49 @@ def build_signs(osm_path, footprints, *, radius=RADIUS):
     return [{"x": x, "z": z, "plates": labels} for _, _, (x, z), labels in space_out(sites)]
 
 
+def clear(position, posts):
+    return all(math.dist(position, post) >= MIN_SPACING for post in posts)
+
+
+def make_room(accepted, position):
+    """Move the accepted posts closer than MIN_SPACING to `position` to other free corners.
+
+    Return the moved list, or None when one of them has no corner left.
+    """
+    moved = list(accepted)
+    for index, (node, centre, post, _, corners) in enumerate(accepted):
+        if clear(post, [position]):
+            continue
+        others = [entry[2] for entry in moved[:index] + moved[index + 1 :]] + [position]
+        spot = next(((spot, labels) for spot, labels in corners if clear(spot, others)), None)
+        if spot is None:
+            return None
+        moved[index] = (node, centre, *spot, corners)
+    return moved
+
+
 def space_out(sites):
     """Keep junctions and posts at least MIN_SPACING apart, in node order.
 
     Junctions whose first post has more plates go first. A junction near an
     accepted one shares its post; otherwise it takes its first corner that keeps
-    clear of every accepted post.
+    clear of every accepted post. When no corner is clear, it takes its first corner
+    for which the nearby accepted posts can move to other free corners.
     """
     accepted = []
     for node, centre, corners in sorted(sites, key=lambda site: (-len(site[2][0][1]), site[0])):
-        if any(math.dist(centre, other) < MIN_SPACING for _, other, _, _ in accepted):
+        if any(math.dist(centre, other) < MIN_SPACING for _, other, _, _, _ in accepted):
             continue
-        for position, labels in corners:
-            if all(math.dist(position, post) >= MIN_SPACING for _, _, post, _ in accepted):
-                accepted.append((node, centre, position, labels))
+        posts = [entry[2] for entry in accepted]
+        free = [(spot, labels) for spot, labels in corners if clear(spot, posts)]
+        if free:
+            accepted.append((node, centre, *free[0], corners))
+            continue
+        for spot, labels in corners:
+            if (moved := make_room(accepted, spot)) is not None:
+                accepted = [*moved, (node, centre, spot, labels, corners)]
                 break
-    return sorted(accepted)
+    return [entry[:4] for entry in sorted(accepted, key=lambda entry: entry[0])]
 
 
 def street_lines(osm_path, *, radius=RADIUS):
@@ -245,7 +277,8 @@ def street_lines(osm_path, *, radius=RADIUS):
     return [
         {
             "name": road.name,
-            "points": [[round(x, 1), round(z, 1)] for x, z in road.line.coords],
+            # Centimetres keep the 25 m HUD reach exact to within 1 cm.
+            "points": [[round(x, 2), round(z, 2)] for x, z in road.line.coords],
         }
         for road in read_network(osm_path)[0]
         if road.name and road.line.distance(centre) <= radius + STREET_REACH

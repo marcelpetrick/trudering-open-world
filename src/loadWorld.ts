@@ -26,5 +26,14 @@ export async function loadWorld() {
     buffer("trees"),
     buffer("collision"),
   ]);
-  return buildWorld(manifest, { terrain, ground, buildings: buildings.scene, trees, collision });
+  const world = buildWorld(manifest, {
+    terrain,
+    ground,
+    buildings: buildings.scene,
+    trees,
+    collision,
+  });
+  // The manifest location and its file list, for files that buildWorld does not read (signs.json).
+  const files: Readonly<Record<string, unknown>> = manifest.files;
+  return { ...world, manifestUrl, files };
 }

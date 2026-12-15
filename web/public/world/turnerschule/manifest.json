@@ -11,7 +11,8 @@
   "extent": 1100,
   "counts": {
     "buildings": 7343,
-    "trees": 12062
+    "trees": 12062,
+    "signs": 203
   },
   "terrain": {
     "width": 1101,
@@ -40,7 +41,8 @@
     "ground": "ground.webp",
     "buildings": "buildings.glb",
     "trees": "trees.bin",
-    "collision": "collision.bin"
+    "collision": "collision.bin",
+    "signs": "signs.json"
   },
   "attribution": [
     {
@@ -68,7 +70,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Street spawn points and forest extent",
+      "what": "Street spawn points, forest extent, street names and sign positions",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"

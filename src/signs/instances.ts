@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Matrix4, Object3D } from "three";
-import { MAX_PLATE_WIDTH, TWO_LINE_HEIGHT } from "./layout";
-import type { PlateLayout, SignPosition } from "./layout";
+// Where the parts of each street-name post go (REQ-016): a galvanised pole with a cap, and per
+// street a pair of plates, one on each side of the pole with its text outward, held by two
+// clamps with a strap to each plate. So the pole never stands in front of the text.
+import { Matrix4, Object3D, Vector3 } from "three";
+import type { UvRect } from "./atlas";
+import { PLATE_THICKNESS } from "./geometry";
+import { isSignVisible, type SignPosition } from "./layout";
 
-const FIRST_PLATE_HEIGHT = 2.5;
-const PLATE_GAP = 0.04;
-export const POLE_RADIUS = 0.03;
-const FACE_OFFSET = POLE_RADIUS + 0.002;
-const PIXELS_PER_METRE = 256;
-const GUTTER = 2;
-// Cells hold the widest plate and the two-line plate height plus gutters.
-const CELL_WIDTH = Math.round(MAX_PLATE_WIDTH * PIXELS_PER_METRE) + 2 * GUTTER;
-const CELL_HEIGHT = Math.round(TWO_LINE_HEIGHT * PIXELS_PER_METRE) + 2 * GUTTER;
-const LINE_PITCH = 1.2;
-const TEXT_MARGIN = 16;
+/** Top edge of the upper plate above the ground. */
+const PLATE_TOP = 2.75;
+const PLATE_GAP = 0.06;
+/** A 60 mm pole from 15 cm below the ground (no gap on a slope) to 2.8 m. */
+const POLE_RADIUS = 0.03;
+const POLE_FOOT = -0.15;
+const POLE_TOP = 2.8;
+const CAP_RADIUS = 0.035;
+const CAP_HEIGHT = 0.03;
+const CLAMP_RADIUS = 0.037;
+const CLAMP_HEIGHT = 0.03;
+/** Distance of each clamp from the upper and lower plate edge. */
+const CLAMP_INSET = 0.035;
+const STRAP_RADIUS = 0.007;
+/** Each plate centre lies this far from the pole axis: pole, an 8 mm clamp gap, half a plate. */
+const PLATE_DEPTH = POLE_RADIUS + 0.008 + PLATE_THICKNESS / 2;
+const STRAP_LENGTH = PLATE_DEPTH - PLATE_THICKNESS / 2;
+const UP = new Vector3(0, 1, 0);
 
 export interface StreetSignRecord {
   readonly x: number;
@@ -23,128 +34,108 @@ export interface StreetSignRecord {
 }
 
 export type HeightAt = (x: number, z: number) => number;
-export type UvRect = readonly [number, number, number, number];
 
-export interface AtlasGrid {
-  columns: number;
+/** Plate size in metres and its place in the atlas. */
+export interface PlateLabel {
   width: number;
   height: number;
-}
-
-export interface AtlasSlot {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
   uv: UvRect;
 }
 
-export interface AtlasLabel extends PlateLayout {
+export interface PlateInstance {
+  /** Position and turn only; the shader sizes the plate. */
+  matrix: Matrix4;
+  size: readonly [number, number];
   uv: UvRect;
-}
-
-export interface TextLine {
-  text: string;
-  x: number;
-  y: number;
-  maxWidth: number;
-  fontPixels: number;
 }
 
 export interface SignInstance {
   position: SignPosition;
-  pole: Matrix4;
-  faces: { matrix: Matrix4; uv: UvRect }[];
+  /** Unit cylinders (radius 1, height 1) placed as pole, cap, clamps and straps. */
+  metal: Matrix4[];
+  /** Two plates per street, one on each side of the pole. */
+  plates: PlateInstance[];
 }
 
-/** A near-square grid of cells, one per label, in canvas pixels. */
-export function atlasGrid(labelCount: number): AtlasGrid {
-  const columns = Math.max(1, Math.ceil(Math.sqrt((labelCount * CELL_HEIGHT) / CELL_WIDTH)));
-  return {
-    columns,
-    width: columns * CELL_WIDTH,
-    height: Math.ceil(labelCount / columns) * CELL_HEIGHT,
-  };
-}
-
-/** The pixel rectangle of label index and its texture coordinates, half a pixel inside. */
-export function atlasSlot(index: number, grid: AtlasGrid, layout: PlateLayout): AtlasSlot {
-  const x = (index % grid.columns) * CELL_WIDTH + GUTTER;
-  const y = Math.floor(index / grid.columns) * CELL_HEIGHT + GUTTER;
-  const w = Math.round(layout.width * PIXELS_PER_METRE);
-  const h = Math.round(layout.height * PIXELS_PER_METRE);
-  return {
-    x,
-    y,
-    w,
-    h,
-    uv: [
-      (x + 0.5) / grid.width,
-      1 - (y + h - 0.5) / grid.height,
-      (w - 1) / grid.width,
-      (h - 1) / grid.height,
-    ],
-  };
-}
-
-/** Centre points of the text lines on a plate, in canvas pixels. */
-export function plateText(slot: AtlasSlot, layout: PlateLayout): TextLine[] {
-  const fontPixels = layout.fontSize * PIXELS_PER_METRE;
-  const pitch = LINE_PITCH * fontPixels;
-  const middle = (layout.lines.length - 1) / 2;
-  return layout.lines.map((text, line) => ({
-    text,
-    x: slot.x + slot.w / 2,
-    y: slot.y + slot.h / 2 + (line - middle) * pitch,
-    maxWidth: slot.w - TEXT_MARGIN,
-    fontPixels,
-  }));
-}
-
-/** Plate centres above the ground, lowest first, and the pole height that reaches the top plate. */
+/** Plate centres above the ground: the first plate on top, each next one below it. */
 export function stackPlates<T extends { height: number }>(
   plates: readonly T[],
-): { plates: (T & { centre: number })[]; poleHeight: number } {
-  let top = FIRST_PLATE_HEIGHT;
-  const stacked = plates.map((plate, level) => {
-    const centre = level === 0 ? FIRST_PLATE_HEIGHT : top + PLATE_GAP + plate.height / 2;
-    top = centre + plate.height / 2;
+): (T & { centre: number })[] {
+  let top = PLATE_TOP;
+  return plates.map((plate) => {
+    const centre = top - plate.height / 2;
+    top -= plate.height + PLATE_GAP;
     return { ...plate, centre };
   });
-  return { plates: stacked, poleHeight: top };
+}
+
+/** Places a unit cylinder: centre, radius and length along the axis direction. */
+function cylinder(part: Object3D, centre: Vector3, radius: number, length: number, axis: Vector3) {
+  part.position.copy(centre);
+  part.quaternion.setFromUnitVectors(UP, axis);
+  part.scale.set(radius, length, radius);
+  part.updateMatrix();
+  return part.matrix.clone();
 }
 
 export function createSignInstances(
   signs: readonly StreetSignRecord[],
   heightAt: HeightAt,
-  labelFor: (name: string) => AtlasLabel,
+  labelFor: (name: string) => PlateLabel,
 ): SignInstance[] {
-  const local = new Object3D();
+  const part = new Object3D();
   return signs.map(({ x, z, plates }) => {
     const y = heightAt(x, z);
-    const stack = stackPlates(
+    const at = (dy: number, out = new Vector3(), reach = 0) =>
+      new Vector3(x + out.x * reach, y + dy, z + out.z * reach);
+    const metal = [
+      cylinder(part, at((POLE_FOOT + POLE_TOP) / 2), POLE_RADIUS, POLE_TOP - POLE_FOOT, UP),
+      cylinder(part, at(POLE_TOP + CAP_HEIGHT / 2), CAP_RADIUS, CAP_HEIGHT, UP),
+    ];
+    const stacked = stackPlates(
       plates.map(({ name, heading }) => {
         const label = labelFor(name);
         return { heading, label, height: label.height };
       }),
     );
-    const faces = stack.plates.flatMap(({ heading, label, centre }) =>
-      [-heading, Math.PI - heading].map((yaw) => {
-        local.position.set(
-          x + Math.sin(yaw) * FACE_OFFSET,
-          y + centre,
-          z + Math.cos(yaw) * FACE_OFFSET,
-        );
-        local.rotation.y = yaw;
-        local.scale.set(label.width, label.height, 1);
-        local.updateMatrix();
-        return { matrix: local.matrix.clone(), uv: label.uv };
-      }),
-    );
-    local.position.set(x, y + stack.poleHeight / 2, z);
-    local.rotation.y = 0;
-    local.scale.set(1, stack.poleHeight, 1);
-    local.updateMatrix();
-    return { position: { x, y, z }, pole: local.matrix.clone(), faces };
+    const placed = stacked.flatMap(({ heading, label, centre }) => {
+      // Both plates run along their street; the front of each faces away from the pole.
+      const sides = [0, Math.PI].map((turn) => ({
+        yaw: turn - heading,
+        out: new Vector3(-Math.sin(heading + turn), 0, Math.cos(heading + turn)),
+      }));
+      const edge = label.height / 2 - CLAMP_INSET;
+      for (const level of [centre + edge, centre - edge]) {
+        metal.push(cylinder(part, at(level), CLAMP_RADIUS, CLAMP_HEIGHT, UP));
+        for (const { out } of sides) {
+          const strap = at(level, out, STRAP_LENGTH / 2);
+          metal.push(cylinder(part, strap, STRAP_RADIUS, STRAP_LENGTH, out));
+        }
+      }
+      return sides.map(({ yaw, out }) => {
+        part.position.copy(at(centre, out, PLATE_DEPTH));
+        part.rotation.set(0, yaw, 0);
+        part.scale.set(1, 1, 1);
+        part.updateMatrix();
+        return {
+          matrix: part.matrix.clone(),
+          size: [label.width, label.height] as const,
+          uv: label.uv,
+        };
+      });
+    });
+    return { position: { x, y, z }, metal, plates: placed };
   });
+}
+
+/** Indices of the signs within the draw distance of the camera. */
+export function visibleSigns(
+  signs: readonly { position: SignPosition }[],
+  camera: SignPosition,
+): number[] {
+  return signs.flatMap(({ position }, i) => (isSignVisible(position, camera) ? [i] : []));
+}
+
+export function sameIndices(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
 }

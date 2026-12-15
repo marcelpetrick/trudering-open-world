@@ -217,11 +217,23 @@ def test_posts_keep_8_m_apart_at_staggered_side_streets(build):
             "plates": [{"name": "A", "heading": 0.0}, {"name": "C", "heading": 1.570796}],
         },
     ]
-    # With its far corner built over, the south junction has no corner left and gets no post.
+    # With its far corner built over, the south junction keeps only (4.7, -3.3). The north post
+    # moves to its other free corner, 10.37 m away, so both junctions keep a post. The post of
+    # a distant junction stays where it is.
     far_corner = box(E + 10, N + 2, E + 13, N + 5)
-    assert [(sign["x"], sign["z"]) for sign in build([main, north, south], [far_corner])] == [
-        (3.3, 3.3)
+    distant = [
+        road(4, [8, 0, 9], [(80, 0), (100, 0), (120, 0)], "D"),
+        road(5, [0, 7], [(100, 0), (100, 20)], "E"),
     ]
+    assert [
+        (sign["x"], sign["z"]) for sign in build([main, north, south, *distant], [far_corner])
+    ] == [(103.3, 3.3), (-3.3, 3.3), (4.7, -3.3)]
+    # With the other north corner built over too, the north post cannot move and the south
+    # junction gets no post.
+    west_corner = box(E - 5, N - 5, E - 2, N - 2)
+    assert [
+        (sign["x"], sign["z"]) for sign in build([main, north, south], [far_corner, west_corner])
+    ] == [(3.3, 3.3)]
 
 
 def test_skips_disconnected_continuations_and_blocked_sites(build):
@@ -309,6 +321,22 @@ def test_right_angle_with_unequal_widths_uses_the_inner_corner(build):
     wide = road(1, [1, 2], [(0, 0), (20, 0)], "A", width="9")
     narrow = road(2, [1, 3], [(0, 0), (0, 20)], "B", width="3")
     assert [(sign["x"], sign["z"]) for sign in build([wide, narrow])] == [(2.1, 5.1)]
+
+
+def test_plates_name_the_two_arms_bounding_a_skewed_corner(build):
+    # Arms at 0°, 90° and 355° with widths of 3 m, 9 m and 3 m: the wide 90° arm pulls the
+    # corner towards the 0° arm, so the 355° arm faces the post more than the 90° arm does.
+    east = road(1, [1, 2], [(0, 0), (20, 0)], "A", width="3")
+    south = road(2, [1, 3], [(0, 0), (0, 20)], "B", width="9")
+    skew = math.radians(355)
+    slant = road(3, [1, 4], [(0, 0), (20 * math.cos(skew), 20 * math.sin(skew))], "C", width="3")
+    assert build([east, south, slant]) == [
+        {
+            "x": 5.1,
+            "z": 2.1,
+            "plates": [{"name": "A", "heading": 0.0}, {"name": "B", "heading": 1.570796}],
+        }
+    ]
 
 
 @pytest.mark.parametrize(("gap", "x"), [(0.3, -2.35), (0.65, 2.35)])
@@ -451,7 +479,7 @@ def test_street_lines_keep_named_roads_near_the_slice(monkeypatch, tmp_path):
     osm.write_text(json.dumps({"elements": elements}), encoding="utf-8")
     assert signs.street_lines(osm, radius=100) == [
         {"name": "Rand", "points": [[124.9, 0.0], [200.0, 0.0]]},
-        {"name": "Ökostraße;B-Weg", "points": [[0.0, 0.0], [10.0, 0.1], [10.1, -20.0]]},
+        {"name": "Ökostraße;B-Weg", "points": [[0.0, 0.0], [10.04, 0.05], [10.06, -20.0]]},
     ]
 
 
