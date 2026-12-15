@@ -5,7 +5,8 @@ import unicodedata
 
 from rasterio.warp import transform
 from shapely import contains_xy, line_merge, union_all
-from shapely.geometry import LineString, Point, Polygon
+from shapely.affinity import affine_transform
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize
 
 from . import CRS, RADIUS, E, N
@@ -13,6 +14,11 @@ from . import CRS, RADIUS, E, N
 STREET = "Turnerstraße"
 FOREST_EDGE = 25
 CAR_DISTANCE = 4
+# Match the collision footprint in src/car/spec.ts.
+CAR_HALF_LENGTH = 2.05
+CAR_HALF_WIDTH = 0.9
+CAR_RADIUS = math.hypot(CAR_HALF_LENGTH, CAR_HALF_WIDTH)
+CLEARANCE = 0.01
 
 
 def way_line(geometry):
@@ -21,7 +27,7 @@ def way_line(geometry):
     return LineString([(e - E, N - n) for e, n in zip(easting, northing, strict=True)])
 
 
-def forest_relation(element, ways):
+def relation_polygon(element, ways):
     boundaries = {"outer": [], "inner": []}
     for member in element["members"]:
         role = member["role"] or "outer"
@@ -44,7 +50,7 @@ def read_osm(path):
         tags = item.get("tags", {})
         forest = tags.get("natural") == "wood" or tags.get("landuse") == "forest"
         if item["type"] == "relation" and forest and tags.get("type") == "multipolygon":
-            woods.append(forest_relation(item, ways))
+            woods.append(relation_polygon(item, ways))
         elif item["type"] == "way" and item.get("geometry"):
             if forest:
                 line = way_line(item["geometry"])
@@ -64,43 +70,67 @@ def line_parts(shape):
             yield from line_parts(member)
 
 
-def spawn(roads, buildings, terrain):
-    # A small buffer keeps the endpoints of clipped road sections off the walls.
-    search_area = roads.buffer(1).envelope
-    obstacles = union_all(
-        [
-            building.footprint
-            for building in buildings
-            if search_area.intersects(building.footprint.envelope)
-        ]
-    ).buffer(0.01)
-    circle = Point(0, 0).buffer(RADIUS)
-    free = roads.intersection(circle).difference(obstacles)
+def road_pose(road, distance, direction):
+    point = road.interpolate(distance)
+    before = road.interpolate(max(0, distance - 0.01))
+    after = road.interpolate(min(road.length, distance + 0.01))
+    heading = math.atan2(direction * (after.x - before.x), direction * (after.y - before.y))
+    return point.x, point.y, heading
+
+
+def car_footprint(x, z, heading):
+    c, s = math.cos(heading), math.sin(heading)
+    rectangle = box(-CAR_HALF_WIDTH, -CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HALF_LENGTH)
+    return affine_transform(rectangle, [c, s, -s, c, x, z])
+
+
+def spawn_candidates(free, obstacles):
     centre = Point(0, 0)
-    candidates = []
     for road in line_parts(free):
         nearest = road.project(centre)
-        for direction in (1, -1):
-            start = (
-                min(nearest, road.length - CAR_DISTANCE)
-                if direction > 0
-                else max(nearest, CAR_DISTANCE)
-            )
-            end = start + direction * CAR_DISTANCE
-            candidates.append((road.interpolate(start).distance(centre), road, start, end))
+        for direction, low, high in (
+            (1, 0, road.length - CAR_DISTANCE),
+            (-1, CAR_DISTANCE, road.length),
+        ):
+            closest = max(low, min(nearest, high))
+            for start in dict.fromkeys((closest, low, high)):
+                car = road_pose(road, start + direction * CAR_DISTANCE, direction)
+                if not car_footprint(*car).intersects(obstacles):
+                    yield (
+                        road.interpolate(start).distance(centre),
+                        road_pose(road, start, direction),
+                        car,
+                    )
+
+
+def spawn(roads, buildings, terrain):
+    # Filter in UTM before reflecting north to local south.
+    left, top, right, bottom = (
+        roads.envelope.union(Point(0, 0)).buffer(CAR_RADIUS + CLEARANCE).bounds
+    )
+    search = box(E + left, N - bottom, E + right, N - top)
+    obstacles = union_all(
+        [
+            affine_transform(building.footprint, [1, 0, 0, -1, -E, N])
+            for building in buildings
+            if search.intersects(building.footprint.envelope)
+        ]
+    ).buffer(CLEARANCE)
+    free = roads.intersection(Point(0, 0).buffer(RADIUS)).difference(obstacles)
+    candidates = [
+        *spawn_candidates(free, obstacles),
+        # Consider further points on segments where the nearest pose may hit a wall.
+        *spawn_candidates(free.difference(obstacles.buffer(CAR_RADIUS + CLEARANCE)), obstacles),
+    ]
     if not candidates:
         raise ValueError(f"No {CAR_DISTANCE} m of clear roadway on {STREET}")
-    _, road, start, end = min(candidates, key=lambda candidate: candidate[0])
-    direction = math.copysign(1, end - start)
+    _, player, car = min(candidates, key=lambda candidate: candidate[0])
 
-    def pose(distance):
-        point = road.interpolate(distance)
-        before = road.interpolate(max(0, distance - 0.01))
-        after = road.interpolate(min(road.length, distance + 0.01))
-        heading = math.atan2(direction * (after.x - before.x), direction * (after.y - before.y))
-        return [point.x, terrain.height(point.x, point.y), point.y, heading]
+    def pose(point):
+        x, z, heading = point
+        return [x, terrain.height(x, z), z, heading]
 
-    return {"player": pose(start), "car": pose(end)}
+    return {"player": pose(player), "car": pose(car)}
 
 
 def tree_kind(forest, x, z):

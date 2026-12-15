@@ -98,6 +98,15 @@ These are general, well-known techniques. We observed them in the public game an
 | LDBV data | CC BY 4.0 | data, credited |
 | Mixamo characters (incl. three.js `Soldier.glb`, `Xbot.glb`) | Adobe terms: raw files may not be redistributed | **no, do not use** |
 
+Format 2 includes `tree-landclass.bin` (manifest key `treeClasses`) and
+`landclass.png` under the [ODbL notice for OpenStreetMap](https://www.openstreetmap.org/copyright).
+Run `python -m pipeline build --raw <raw-directory> --out <output-directory>`
+to reconstruct them. [pipeline/osm.py](../pipeline/osm.py) extracts the forest
+extent from `osm.json`; [pipeline/trees.py](../pipeline/trees.py) classifies each
+tree in the same order as the LDBV-only `trees.bin`. The class file stores one
+byte per tree (0 inside the forest interior, 1 outside).
+[pipeline/landclass.py](../pipeline/landclass.py) rebuilds the land-class mask.
+
 WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
 ### B3. Coordinate system

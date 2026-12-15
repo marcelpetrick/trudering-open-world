@@ -5,11 +5,14 @@ from pathlib import Path
 
 from . import CRS, EXTENT, GRID_SIZE, RADIUS, STEP, E, N
 from .buildings import collision, read_buildings
-from .glb import glb
+from .glb import compress, glb
+from .landclass import landclass_png
 from .osm import read_osm, spawn
-from .rasters import Orthophoto, mosaic, terrain
+from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
 from .source_dates import source_dates
 from .trees import read_trees
+
+WORLD_MAX_BYTES = 20_000_000
 
 ATTRIBUTION = [
     {
@@ -24,12 +27,19 @@ ATTRIBUTION = [
     for source in ("LoD2 buildings", "DGM1 terrain", "DOP40 ground and roof colours", "Einzelbäume")
 ] + [
     {
-        "what": "Street spawn points and forest extent",
+        "what": "Street spawn points, tree forest classes and land-class mask",
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
         "url": "https://www.openstreetmap.org/copyright",
     }
 ]
+
+
+def check_world_size(size):
+    if size >= WORLD_MAX_BYTES:
+        raise ValueError(
+            f"World output is {size:,} bytes. Keep it under {WORLD_MAX_BYTES:,} bytes."
+        )
 
 
 def build(raw, out):
@@ -42,18 +52,21 @@ def build(raw, out):
     osm_path = raw / "osm.json"
     tree_path = raw / "trees" / "124028_baeume.gpkg"
     roads, forest = read_osm(osm_path)
-    trees = read_trees(tree_path, forest)
+    trees, tree_classes = read_trees(tree_path, forest)
     starts = spawn(roads, buildings, ground)
     model, fallbacks = glb(buildings, ground.base, photo)
+    tiles = dict(photo.tiles())
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),
-        "buildings": ("buildings.glb", model),
+        "landclass": ("landclass.png", landclass_png(osm_path)),
+        "buildings": ("buildings.glb", compress(model)),
         "trees": ("trees.bin", trees),
+        "treeClasses": ("tree-landclass.bin", tree_classes),
         "collision": ("collision.bin", collision(buildings)),
     }
     manifest = {
-        "format": 1,
+        "format": 2,
         "pipelineVersion": (Path(__file__).resolve().parents[1] / "VERSION")
         .read_text(encoding="utf-8")
         .strip(),
@@ -61,7 +74,7 @@ def build(raw, out):
         "origin": {"e": E, "n": N, "h": ground.base},
         "radius": RADIUS,
         "extent": EXTENT,
-        "counts": {"buildings": len(buildings), "trees": len(trees) // 8},
+        "counts": {"buildings": len(buildings), "trees": len(tree_classes)},
         "terrain": {
             "width": GRID_SIZE,
             "height": GRID_SIZE,
@@ -72,21 +85,30 @@ def build(raw, out):
         },
         "spawn": starts,
         "files": {key: filename for key, (filename, _) in products.items()},
+        "groundTiles": {
+            "size": GROUND_TILE_SIZE,
+            "px": GROUND_TILE_PX,
+            "xMin": -EXTENT,
+            "zMin": -EXTENT,
+            "files": list(tiles),
+        },
         "attribution": ATTRIBUTION,
     }
     if dates := source_dates(raw, lod2_dates, osm_path, tree_path):
         manifest["sourceDates"] = dates
-    out.mkdir(parents=True, exist_ok=True)
-    for filename, data in products.values():
-        (out / filename).write_bytes(data)
-        print(f"{filename}: {len(data):,} bytes")
     data = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode(
         "utf-8"
     )
-    (out / "manifest.json").write_bytes(data)
-    print(f"manifest.json: {len(data):,} bytes")
+    files = (*products.values(), *tiles.items(), ("manifest.json", data))
+    check_world_size(sum(len(content) for _, content in files))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "ground").mkdir(exist_ok=True)
+    for filename, content in files:
+        (out / filename).write_bytes(content)
+        print(f"{filename}: {len(content):,} bytes")
     print(
-        f"{len(buildings):,} buildings, {len(trees) // 8:,} trees, {fallbacks:,} extruded buildings"
+        f"{len(buildings):,} buildings, {len(tree_classes):,} trees, "
+        f"{fallbacks:,} extruded buildings"
     )
 
 

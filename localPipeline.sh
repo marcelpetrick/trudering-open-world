@@ -101,11 +101,13 @@ git_files() {
   done < <(git ls-files -co --exclude-standard -z -- "$@")
 }
 
-step "Toolchain: python3 >= 3.14 (REQ-011), node >= 24, shellcheck"
+step "Toolchain: python3 >= 3.14 (REQ-011), node >= 24.2, shellcheck"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 14) else 1)' ||
   fail "python3 $(python3 --version 2>&1) is older than 3.14"
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$node_major" -ge 24 ]] || fail "node $(node --version) is older than 24"
+node_minor="$(node -p 'process.versions.node.split(".")[1]')"
+[[ "$node_major" -gt 24 || ( "$node_major" -eq 24 && "$node_minor" -ge 2 ) ]] ||
+  fail "node $(node --version) is older than 24.2 (the mesh encoder needs it)"
 command -v shellcheck >/dev/null || fail "shellcheck is not installed"
 echo "python3 $(python3 --version | cut -d' ' -f2), node $(node --version), $(shellcheck --version | sed -n 2p)"
 
@@ -156,6 +158,10 @@ npm run typecheck
 
 step "TypeScript unit tests with coverage >= 99 % lines: vitest"
 npm test
+
+step "Pipeline script tests with coverage >= 99 % lines: node --test"
+node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
+  --test-coverage-lines=99 tests/pipeline/*.test.mjs
 
 step "Python tests with coverage >= 99 %: pytest"
 cov_args=(--cov=tools)

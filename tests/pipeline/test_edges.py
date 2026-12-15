@@ -16,10 +16,19 @@ from shapely.geometry import LineString, MultiLineString, box
 from test_build import BLDG, building, raster, way
 
 from pipeline import CRS, E, N, buildings
-from pipeline.buildings import GML, Building, read_building, read_buildings, triangles
+from pipeline import glb as writer
+from pipeline.buildings import (
+    GML,
+    Building,
+    horizontal_polygon,
+    mesh_surfaces,
+    read_building,
+    read_buildings,
+    triangles,
+)
 from pipeline.glb import Buffer, MeshPart, glb, primitive
 from pipeline.osm import read_osm, spawn, tree_kind
-from pipeline.rasters import Orthophoto, linear_rgba, mosaic, terrain
+from pipeline.rasters import Orthophoto, Terrain, linear_rgba, mosaic, terrain
 from pipeline.trees import read_trees
 
 
@@ -70,7 +79,7 @@ def test_failed_triangulation_extrudes_measured_height(monkeypatch, raise_error)
     assert len(walls) == 4
     [(roof, plan)] = roofs
     vertices, faces = roof
-    assert plan.equals(footprint)
+    assert horizontal_polygon(plan).equals(footprint)
     assert set(vertices[:, 2]) == {537.25}
     assert len(faces) == 2
 
@@ -83,7 +92,7 @@ def test_missing_wall_extrudes_courtyard():
     (walls, roofs), fallback = buildings.mesh_surfaces(model)
     assert fallback is True
     assert len(walls) == 8
-    assert roofs[0][1].area == 48
+    assert horizontal_polygon(roofs[0][1]).area == 48
     data = buildings.collision([model])
     assert len(data) == 72
     assert struct.unpack_from("<IH", data) == (2, 4)
@@ -156,7 +165,7 @@ def test_forest_multipolygon_outer_segments_and_inner_ring(tmp_path):
 def test_spawn_clips_footprints_and_short_sections():
     terrain_grid = SimpleNamespace(height=lambda x, z: 1.5)
     roads = MultiLineString([[(-2, 0), (20, 0)], [(0, 1), (2, 1)]])
-    footprint = box(-1, -0.5, 1, 0.5)
+    footprint = box(E - 1, N - 0.5, E + 1, N + 0.5)
     model = SimpleNamespace(footprint=footprint)
     starts = spawn(roads, [model], terrain_grid)
     assert starts["player"] == pytest.approx([1.01, 1.5, 0, math.pi / 2])
@@ -167,12 +176,132 @@ def test_spawn_clips_footprints_and_short_sections():
         spawn(LineString([(0, 0), (2, 0)]), [], terrain_grid)
 
 
+def test_spawn_checks_full_car_footprint():
+    terrain_grid = SimpleNamespace(height=lambda x, z: 1.5)
+    roads = MultiLineString([[(-2, 0), (12, 0)], [(-2, 8), (12, 8)]])
+    # The first car centre is clear. The nose and its right side touch this wall.
+    model = SimpleNamespace(footprint=box(E + 5.5, N - 1, E + 6, N - 0.8))
+    starts = spawn(roads, [model], terrain_grid)
+    assert starts["player"] == pytest.approx([-0.610671, 1.5, 0, math.pi / 2])
+    assert starts["car"] == pytest.approx([3.389329, 1.5, 0, math.pi / 2])
+    assert starts["car"][0] + 2.05 < 5.5
+
+
+def test_spawn_mirrors_footprints_from_north_to_local_south():
+    terrain_grid = SimpleNamespace(height=lambda x, z: 1.5)
+    # The road runs 3 m south of the origin (local z = 3). The wall stands 3 m south in UTM,
+    # so only the start next to it is blocked; a footprint left unmirrored would block nothing.
+    road = LineString([(-10, 3), (20, 3)])
+    model = SimpleNamespace(footprint=box(E - 1, N - 3.5, E + 1, N - 2.5))
+    starts = spawn(road, [model], terrain_grid)
+    assert starts["player"] == pytest.approx([-1.01, 1.5, 3, -math.pi / 2])
+    assert starts["car"] == pytest.approx([-5.01, 1.5, 3, -math.pi / 2])
+
+
+def test_spawn_uses_clear_end_of_a_short_road():
+    terrain_grid = SimpleNamespace(height=lambda x, z: 1.5)
+    road = LineString([(0, 0), (5, 0)])
+    model = SimpleNamespace(footprint=box(E + 2, N - 0.95, E + 2.01, N - 0.85))
+    starts = spawn(road, [model], terrain_grid)
+    assert starts == {
+        "player": [1, 1.5, 0, math.pi / 2],
+        "car": [5, 1.5, 0, math.pi / 2],
+    }
+
+
+def test_measured_height_reconciles_a_valid_gabled_shell():
+    root = ET.Element("root")
+    building(root, 0)
+    feature = root[0].find(f"{{{BLDG}}}Building")
+    feature.find(f"{{{BLDG}}}measuredHeight").text = "10"
+    model = read_building(feature)
+    (walls, roofs), fallback = mesh_surfaces(model)
+    assert fallback is False
+    assert sorted({float(y) - model.base for (points, _), _ in roofs for _, _, y in points}) == [
+        7,
+        10,
+    ]
+    assert sorted({float(y) - model.base for (points, _), _ in walls for _, _, y in points}) == [
+        0,
+        7,
+        10,
+    ]
+
+
+def gabled(height):
+    root = ET.Element("root")
+    building(root, 0)
+    feature = root[0].find(f"{{{BLDG}}}Building")
+    feature.find(f"{{{BLDG}}}measuredHeight").text = height
+    return read_building(feature)
+
+
+def tent(height):
+    a, b, c, d = (20, 20, 530), (30, 20, 530), (30, 30, 530), (20, 30, 530)
+    j, k = (25, 20, 533), (25, 30, 533)
+    walls = [[[a, b, j]], [[c, d, k]]]
+    roofs = [[[a, j, k, d]], [[j, b, c, k]]]
+    return Building("0", box(20, 20, 30, 30), 530.0, float(height), walls, roofs)
+
+
+# The gabled eave is 5 m above its base and its ridge 3 m higher, so 3 m leaves no wall.
+# The tent roof starts at its base, so it has no wall to stretch to 5 m.
+@pytest.mark.parametrize(("shape", "height"), [(gabled, "2"), (gabled, "3"), (tent, "5")])
+def test_measured_height_error_names_building_when_roof_cannot_fit(shape, height):
+    model = shape(height)
+    with pytest.raises(ValueError, match="^Building 0: roof cannot fit measuredHeight$"):
+        mesh_surfaces(model)
+
+
+def test_measured_height_error_names_building_if_adjusted_shell_cannot_triangulate(monkeypatch):
+    root = ET.Element("root")
+    building(root, 0)
+    feature = root[0].find(f"{{{BLDG}}}Building")
+    feature.find(f"{{{BLDG}}}measuredHeight").text = "10"
+    model = read_building(feature)
+    triangulate = buildings.triangulate_shell
+
+    def reject_adjusted_geometry(walls, roofs):
+        if roofs is not model.roofs:
+            raise GEOSException("adjusted roof")
+        return triangulate(walls, roofs)
+
+    monkeypatch.setattr(buildings, "triangulate_shell", reject_adjusted_geometry)
+    with pytest.raises(ValueError, match="Building 0: cannot reconcile measuredHeight"):
+        mesh_surfaces(model)
+
+
+@pytest.mark.parametrize("output", [b"", b"glTX"])
+def test_compress_rejects_encoder_output_that_is_not_a_glb(monkeypatch, output):
+    def encoder(command, **options):
+        return SimpleNamespace(stdout=output)
+
+    monkeypatch.setattr(writer.subprocess, "run", encoder)
+    with pytest.raises(ValueError, match="^Mesh encoder wrote no GLB$"):
+        writer.compress(b"glTF source")
+
+
+def test_height_query_uses_the_rendered_triangles():
+    grid = np.zeros((2, 2), dtype="uint16")
+    grid[1, 1] = 400
+    field = Terrain(530, grid)
+    assert [
+        field.height(x, z) for x, z in [(-1099.5, -1099.5), (-1099, -1099), (-1098.5, -1098.5)]
+    ] == [0, 0, 2]
+
+
+def test_height_query_clamps_at_world_edges():
+    field = Terrain(530, np.array([[0, 100], [200, 400]], dtype="uint16"))
+    assert field.height(-1101, -1101) == 0
+    assert field.height(-1097, -1097) == 4
+
+
 def test_missing_tree_layer_ignored(tmp_path):
     path = tmp_path / "trees.gpkg"
     with closing(sqlite3.connect(path)) as con, con:
         con.execute("CREATE TABLE gpkg_geometry_columns (table_name, column_name)")
         con.execute("INSERT INTO gpkg_geometry_columns VALUES ('roads', 'geom')")
-    assert read_trees(path, Polygon()) == b""
+    assert read_trees(path, Polygon()) == (b"", b"")
 
 
 def test_raster_errors_and_color():

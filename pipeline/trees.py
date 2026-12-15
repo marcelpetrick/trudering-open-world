@@ -9,6 +9,8 @@ from shapely import from_wkb
 from . import RADIUS, E, N
 from .osm import tree_kind
 
+TREE_RECORD = struct.Struct("<hhH")
+
 ENVELOPE_BYTES = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
 
 
@@ -27,7 +29,7 @@ def tree_tables(con):
 
 
 def read_trees(path, forest):
-    records = bytearray()
+    records, kinds = bytearray(), bytearray()
     bounds = (E - RADIUS, E + RADIUS, N - RADIUS, N + RADIUS)
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
         for table in tree_tables(con):
@@ -42,13 +44,11 @@ def read_trees(path, forest):
                 x, z = point.x - E, N - point.y
                 if x * x + z * z <= RADIUS**2:
                     records.extend(
-                        struct.pack(
-                            "<hhHBB",
+                        TREE_RECORD.pack(
                             round(x * 10),
                             round(z * 10),
                             round(height * 100),
-                            tree_kind(forest, x, z),
-                            0,
                         )
                     )
-    return bytes(records)
+                    kinds.append(tree_kind(forest, x, z))
+    return bytes(records), bytes(kinds)

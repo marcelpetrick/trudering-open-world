@@ -9,6 +9,7 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-003 | 2026-12-14 | **Motorbike left out for now.** Walking and a simple car come first. | Simplest first setup (V-08). | V-04, REQ-007 |
 | D-004 | 2026-12-14 | **Hybrid look:** the real orthophoto on the ground, colour-graded; clean, slightly stylised buildings with roof colours from the orthophoto and procedural facades. | Recognisable, cheap on phones, and hides orthophoto artefacts. Recipe in [tech.md B18](tech.md#b18-performance-devices-and-look-research-2026-12-14). | REQ-001 |
 | D-008 | 2026-12-14 | **Touch controls are our own small Pointer Events module** (floating left stick, right-side look drag, mode-specific buttons). nipplejs 1.0.4 (MIT) is the fallback. | Small, dependency-free, pure core that can be unit-tested to 99 %; covers the look area and buttons, which nipplejs does not. Best-practice research 2026-12-14 (layout, safe areas, Pointer Events, iOS quirks). | REQ-015 |
+| D-009 | 2026-12-15 | **Buildings use `EXT_meshopt_compression`** (meshoptimizer 1.3.0, MIT), written by the pipeline; Three.js decodes it. | Keeps the world output under 20 MB (D-005) with lossless vertex data. Comparison in [D-009](#d-009-meshopt-compression-for-the-turnerschule-slice). | REQ-001, REQ-003 |
 | D-010 | 2026-12-15 | **Procedural facades with CC0 materials and per-building data.** Walls get procedural plaster, windows and trim from tileable CC0 materials. OSM facade colour, material and storeys are used where a footprint matches. The roof colour is the median DOP40 colour of each roof. Google, Apple and Bing street imagery is **not** used. | Owner wish for house textures that reuse public imagery. LoD2 has no textures, and the big commercial imagery terms forbid derived data. Details and licence notes in [D-010](#d-010-procedural-facades-with-cc0-materials-and-per-building-data) and [research.md §16](research.md#16-facade-imagery-and-data-for-houses-d-010). Refines D-004. | M2b facade attributes, REQ-001, REQ-009 |
 | D-011 | 2026-12-15 | **Trees are drawn as one `InstancedMesh` per 200 m cell and tree type**, with three meshes per type that get simpler at 120 m and 400 m. Not one `BatchedMesh`. | The camera culls and simplifies whole cells, with no work per tree in each frame (12,062 trees). The start view takes 119 draw calls without the shadow passes with 200 m cells, 174 with 120 m cells (limit 150). The wind shader and the shadow material work unchanged. `BatchedMesh` culls and sorts each tree on the CPU in every frame, and without the `WEBGL_multi_draw` extension three.js 0.187 draws each tree in its own call. | REQ-004, [tech.md B18](tech.md#b18-performance-devices-and-look-research-2026-12-14) item 2 |
 | D-012 | 2026-12-15 | **Sun shadows use two maps:** a cached map for buildings and trees, redrawn only after 12 m of movement, and a map for the car and the walker, redrawn in every frame. A small shader patch combines them. | Redrawing one map with the whole scene in every driving frame took up to 158 draw calls and 1.85 M triangles (limit 150 and 1.5 M). With two maps, the measured driving frames took up to 131 calls and 1.44 M triangles (1.49 M on the 112 m wall route including start frames), and a frame with a static redraw up to 146 calls (measured in headless Chromium on a few routes only). Baking shadows for the whole 2.2 km slice into one map would give about 0.5 m per pixel at 4096². | REQ-001, [tech.md B18](tech.md#b18-performance-devices-and-look-research-2026-12-14) item 5 |
@@ -16,6 +17,43 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 ## D-003: Motorbike left out for now
 
 REQ-007 stays in the list with priority C (deferred). It comes back only when the owner asks for it.
+
+## D-009: Meshopt compression for the Turnerschule slice
+
+On 2026-12-15, the owner requested that the full world stay below 20 MB in git
+([D-005](plan.md#decisions-made-in-this-plan)). Use
+[`EXT_meshopt_compression`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_meshopt_compression)
+with [meshoptimizer 1.3.0](https://www.npmjs.com/package/meshoptimizer/v/1.3.0)
+(MIT, released 2026-09-25). The Python 3.14 build calls the pinned Node encoder.
+Encode vertex attributes losslessly to retain façade UVs, building seeds,
+storey counts, colours and positions. Use the triangle index codec to preserve
+face winding with fewer bytes. Keep the 0.4 m/px ground tiles at WebP quality 78
+and use a 1024 px overview for users waiting on the detail tiles.
+Three.js supplies the decoder for Vite to bundle. The build fixture decodes the
+output using that decoder. Build the real slice twice and check the file hashes
+and total bytes before handing it to the client. The build rejects output at
+or above 20,000,000 bytes before it writes the files.
+
+The encoder script `pipeline/meshopt.mjs` has its own 99 % line coverage gate
+(D-007). `localPipeline.sh` runs `tests/pipeline/*.test.mjs` with the built-in
+Node.js test runner and its coverage options (`--experimental-test-coverage`,
+`--test-coverage-lines=99`), so no new package is needed. The test imports
+`compressGlb` to measure it and also runs the command line once, as the build
+does. Vitest is not used for it: its coverage covers `src/`, and a script run
+as a separate process is not measured.
+
+- [KHR_mesh_quantization](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_mesh_quantization)
+  replaces floats with smaller integers for supported attributes. Three.js reads
+  it without an extra decoder. It reduces precision and leaves some attributes,
+  such as the exact 24-bit seed, to a separate encoding decision.
+- [gltfpack 1.3.0](https://www.npmjs.com/package/gltfpack/v/1.3.0) (MIT,
+  2026-09-25) also emits Meshopt. Use the same release's buffer encoder directly
+  to retain primitive layout and every custom attribute byte.
+- [Draco 1.5.9](https://www.npmjs.com/package/draco3d/v/1.5.9) (Apache-2.0,
+  2026-10-16) integrates through Three.js's DRACOLoader. It adds a separately
+  configured decoder and calls for attribute quantization settings.
+- HTTP gzip on Pages can reduce transfer size. The byte count of the files
+  checked into git stays the same.
 
 ## D-010: Procedural facades with CC0 materials and per-building data
 

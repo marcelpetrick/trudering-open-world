@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import struct
+import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
+from shapely import STRtree
 
 from . import E, N
 from .buildings import mesh_surfaces
+from .details import decorate
 
 VERTEX_BUFFER = 34962
 INDEX_BUFFER = 34963
@@ -16,18 +20,42 @@ GL_UNSIGNED_SHORT = 5123
 GL_UNSIGNED_INT = 5125
 
 
+# glTF name: (numpy type, component type, accessor type, extra accessor fields)
+ATTRIBUTES = {
+    "TEXCOORD_0": ("<f4", GL_FLOAT, "VEC2", {}),
+    "COLOR_0": ("u1", GL_UNSIGNED_BYTE, "VEC4", {"normalized": True}),
+    "_BUILDING": ("<f4", GL_FLOAT, "SCALAR", {}),
+    "_STOREYS": ("<f4", GL_FLOAT, "SCALAR", {}),
+}
+MATERIALS = ("Walls", "Roofs", "Plinths")
+# Start a new primitive before a part outgrows 16-bit indices.
+CHUNK = 65535
+
+
 @dataclass
 class MeshPart:
     vertices: list = field(default_factory=list)
     indices: list = field(default_factory=list)
-    colors: bytearray = field(default_factory=bytearray)
+    attributes: dict = field(default_factory=dict)
 
-    def add(self, vertices, faces, color):
+    def add(self, vertices, faces, **attributes):
         offset = len(self.vertices)
         self.vertices.extend(vertices)
         self.indices.extend(offset + i for face in faces for i in face)
-        if color is not None:
-            self.colors.extend(color * len(vertices))
+        for name, values in attributes.items():
+            self.attributes.setdefault(name, []).extend(values)
+
+
+@dataclass
+class Mesh:
+    parts: list = field(default_factory=lambda: [MeshPart()])
+
+    def add(self, vertices, faces, **attributes):
+        last = self.parts[-1]
+        if last.vertices and len(last.vertices) + len(vertices) > CHUNK:
+            last = MeshPart()
+            self.parts.append(last)
+        last.add(vertices, faces, **attributes)
 
 
 @dataclass
@@ -78,27 +106,32 @@ def primitive(part, buffer, base, material):
     )
     indices = buffer.add(idx.tobytes(), INDEX_BUFFER, component, len(idx), "SCALAR")
     attributes = {"POSITION": position}
-    if part.colors:
-        attributes["COLOR_0"] = buffer.add(
-            part.colors, VERTEX_BUFFER, GL_UNSIGNED_BYTE, len(positions), "VEC4", normalized=True
+    for name, values in part.attributes.items():
+        dtype, component, shape, extra = ATTRIBUTES[name]
+        data = np.asarray(values, dtype=dtype)
+        attributes[name] = buffer.add(
+            data.tobytes(), VERTEX_BUFFER, component, len(positions), shape, **extra
         )
     return {"attributes": attributes, "indices": indices, "material": material}
 
 
 def glb(buildings, base, photo):
-    walls, roofs = MeshPart(), MeshPart()
+    meshes = Mesh(), Mesh(), Mesh()
+    footprints = STRtree([building.footprint for building in buildings])
     fallbacks = 0
     for building in buildings:
-        (wall_faces, roof_faces), fallback = mesh_surfaces(building)
+        surfaces, fallback = mesh_surfaces(building)
         fallbacks += fallback
-        for (vertices, faces), _ in wall_faces:
-            walls.add(vertices, faces, None)
-        for (vertices, faces), polygon in roof_faces:
-            roofs.add(vertices, faces, photo.roof_color(polygon))
+        decorate(building, surfaces, photo, footprints, *meshes)
     buffer = Buffer()
-    if not walls.indices or not roofs.indices:
+    if not meshes[0].parts[0].indices or not meshes[1].parts[0].indices:
         raise ValueError("No complete building geometry inside the slice")
-    primitives = [primitive(walls, buffer, base, 0), primitive(roofs, buffer, base, 1)]
+    primitives = [
+        primitive(part, buffer, base, material)
+        for material, mesh in enumerate(meshes)
+        for part in mesh.parts
+        if part.indices
+    ]
     document = {
         "asset": {"version": "2.0"},
         "scene": 0,
@@ -107,7 +140,7 @@ def glb(buildings, base, photo):
         "meshes": [{"primitives": primitives}],
         "materials": [
             {"name": name, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}
-            for name in ("Walls", "Roofs")
+            for name in MATERIALS
         ],
         "accessors": buffer.accessors,
         "bufferViews": buffer.views,
@@ -123,3 +156,13 @@ def glb(buildings, base, photo):
         header + encoded + struct.pack("<I4s", len(buffer.data), b"BIN\0") + buffer.data,
         fallbacks,
     )
+
+
+def compress(model):
+    encoder = Path(__file__).with_name("meshopt.mjs")
+    output = subprocess.run(
+        ["node", str(encoder)], input=model, stdout=subprocess.PIPE, check=True
+    ).stdout
+    if not output.startswith(b"glTF"):
+        raise ValueError("Mesh encoder wrote no GLB")
+    return output

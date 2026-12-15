@@ -34,7 +34,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 
   All versions are pinned. Node 24 LTS and Python 3.14.
 - **D-007: Coverage scope.**
-  - 99 % line coverage applies to Python pipeline code and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
+  - 99 % line coverage applies to Python pipeline code, to the pipeline `.mjs` scripts (`node --test`, [D-009](decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
   - Thin Three.js scene-glue files are excluded. They are listed by name in `vitest.config.ts` with the reason "needs a GPU". The end-to-end test covers them instead.
 
 ## Iterations and releases

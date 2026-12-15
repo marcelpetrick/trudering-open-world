@@ -3,6 +3,7 @@ import json
 import runpy
 import sqlite3
 import struct
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from contextlib import closing
@@ -153,25 +154,102 @@ def accessor(document, binary, index, dtype):
     return np.frombuffer(binary, dtype=dtype, count=access["count"], offset=view["byteOffset"])
 
 
+def test_landclass_priorities_and_road_widths(tmp_path):
+    from pipeline.landclass import landclass
+
+    def area(x1, y1, x2, y2, **tags):
+        return way([(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)], **tags)
+
+    wood = area(-10, -10, 10, 10)
+    clearing = area(-6, -6, -3, -3)
+    elements = [
+        area(-20, -20, 20, 20, leisure="garden"),
+        {
+            "type": "relation",
+            "tags": {"type": "multipolygon", "landuse": "forest"},
+            "members": [
+                {"type": "way", "role": role, "geometry": ring["geometry"]}
+                for role, ring in [("outer", wood), ("inner", clearing)]
+            ],
+        },
+        area(-7, 4, -2, 8, highway="pedestrian", area="yes"),
+        area(-2, -2, 2, 2, natural="water"),
+        way([(-18, 0), (18, 0)], highway="residential", width="8 m"),
+        way([(-18, 10), (18, 10)], highway="footway", width="invalid"),
+        way([(-18, 13), (18, 13)], highway="footway", width="0"),
+        way([(-18, -13), (18, -13)], highway="path", surface="gravel"),
+        way([(-18, -16), (18, -16)], highway="residential", tunnel="yes"),
+        way([(-18, -18), (18, -18)], highway="pedestrian", area="yes"),
+        area(12, -8, 16, -4, amenity="parking", surface="asphalt"),
+        way([(-18, 16), (18, 16)], highway="track", surface="asphalt"),
+        {"type": "node", "tags": {"landuse": "grass"}},
+        {"type": "way", "tags": {"highway": "service"}},
+    ]
+    path = tmp_path / "osm.json"
+    path.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+    mask = landclass(path)
+    points = [(-23, 0), (-16, 5), (3, 5), (-5, -5), (-4, 6), (0, 0), (-16, 3)]
+    points += [(-16, 4), (-16, 10), (-16, 13), (-16, -13), (-16, -16), (-16, -18)]
+    points += [(14, -6), (-16, 16)]
+    assert [int(mask[1099 - y, 1100 + x]) for x, y in points] == [
+        0,
+        1,
+        2,
+        1,
+        3,
+        4,
+        3,
+        1,
+        3,
+        3,
+        1,
+        1,
+        1,
+        3,
+        3,
+    ]
+    path.write_text('{"elements": []}', encoding="utf-8")
+    assert not landclass(path).any()
+
+
 @pytest.mark.parametrize("raw", [False], indirect=True)
 def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
+    from pipeline import glb as writer
+
+    original_path = tmp_path / "before-meshopt.glb"
+    compress = writer.compress
+
+    def capture_source(model):
+        original_path.write_bytes(model)
+        return compress(model)
+
+    monkeypatch.setattr(writer, "compress", capture_source)
     out = tmp_path / "world"
     monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
     runpy.run_module("pipeline", run_name="__main__")
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["format"] == 1
+    assert manifest["format"] == 2
     assert manifest["crs"] == "EPSG:25832"
     assert manifest["origin"] == {"e": E, "n": N, "h": 530}
     assert (manifest["radius"], manifest["extent"]) == (1000, 1100)
     assert manifest["counts"] == {"buildings": 1, "trees": 2}
+    assert manifest["groundTiles"] == {
+        "size": 512,
+        "px": 1280,
+        "xMin": -1100,
+        "zMin": -1100,
+        "files": [f"ground/{i}_{j}.webp" for j in range(5) for i in range(5)],
+    }
     assert "sourceDates" not in manifest
     sizes = capsys.readouterr().out
     assert "1 buildings, 2 trees" in sizes
     assert manifest["files"] == {
         "terrain": "terrain.bin",
         "ground": "ground.webp",
+        "landclass": "landclass.png",
         "buildings": "buildings.glb",
         "trees": "trees.bin",
+        "treeClasses": "tree-landclass.bin",
         "collision": "collision.bin",
     }
     assert manifest["terrain"] == {
@@ -182,19 +260,30 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "zMin": -1100,
         "heightUnit": 0.01,
     }
-    for path in out.iterdir():
-        assert f"{path.name}: {path.stat().st_size:,} bytes" in sizes
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert f"{path.relative_to(out)}: {path.stat().st_size:,} bytes" in sizes
 
     terrain = np.fromfile(out / "terrain.bin", dtype="<u2").reshape(1101, 1101)
     assert (terrain[0, 0], terrain[550, 550], terrain[-1, -1]) == (50, 1150, 2250)
     with Image.open(out / "ground.webp") as ground:
-        assert (ground.format, ground.size) == ("WEBP", (4096, 4096))
+        assert (ground.format, ground.size) == ("WEBP", (1024, 1024))
         assert ground.getpixel((100, 100)) == (10, 10, 10)
-        assert ground.getpixel((4095, 4095)) == pytest.approx((74, 128, 179), abs=2)
+        assert ground.getpixel((1023, 1023)) == pytest.approx((74, 128, 179), abs=2)
+    with Image.open(out / "ground/4_4.webp") as tile:
+        assert (tile.format, tile.size) == ("WEBP", (1280, 1280))
+    with Image.open(out / "landclass.png") as mask:
+        assert (mask.format, mask.mode, mask.size) == ("PNG", "L", (2200, 2200))
+        assert [mask.getpixel(point) for point in [(1050, 1150), (1100, 1095), (1100, 1085)]] == [
+            2,
+            3,
+            0,
+        ]
 
-    assert list(struct.iter_unpack("<hhHBB", (out / "trees.bin").read_bytes())) == [
-        (412, -490, 1234, 1, 0),
-        (-440, 300, 800, 0, 0),
+    assert (out / "tree-landclass.bin").read_bytes() == bytes([1, 0])
+    assert list(struct.iter_unpack("<hhH", (out / "trees.bin").read_bytes())) == [
+        (412, -490, 1234),
+        (-440, 300, 800),
     ]
     assert struct.unpack("<IH8f", (out / "collision.bin").read_bytes()) == (
         1,
@@ -213,17 +302,73 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["spawn"]["car"][3] == pytest.approx(np.pi / 2)
 
     document, binary = glb(out / "buildings.glb")
+    assert document.get("extensionsRequired") == ["EXT_meshopt_compression"]
+    assert {
+        view["extensions"]["EXT_meshopt_compression"]["mode"] for view in document["bufferViews"]
+    } == {"ATTRIBUTES", "TRIANGLES"}
+    binary = subprocess.run(
+        [
+            "node",
+            "--input-type=module",
+            "-e",
+            """
+            import { readFileSync } from "node:fs";
+            import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+            const glb = readFileSync(process.argv[1]);
+            const jsonEnd = 20 + glb.readUInt32LE(12);
+            const doc = JSON.parse(glb.toString("utf8", 20, jsonEnd));
+            const input = glb.subarray(jsonEnd + 8);
+            const output = Buffer.alloc(doc.buffers[1].byteLength);
+            await MeshoptDecoder.ready;
+            for (const view of doc.bufferViews) {
+              const ext = view.extensions.EXT_meshopt_compression;
+              MeshoptDecoder.decodeGltfBuffer(
+                output.subarray(view.byteOffset, view.byteOffset + view.byteLength),
+                ext.count, ext.byteStride,
+                input.subarray(ext.byteOffset, ext.byteOffset + ext.byteLength),
+                ext.mode, "NONE",
+              );
+            }
+            process.stdout.write(output);
+            """,
+            str(out / "buildings.glb"),
+        ],
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+    source_document, source_binary = glb(original_path)
+    assert document["accessors"] == source_document["accessors"]
+    for view in document["bufferViews"]:
+        offset, length = view["byteOffset"], view["byteLength"]
+        source = source_binary[offset : offset + length]
+        decoded = binary[offset : offset + length]
+        if view["target"] == 34963:
+            before = np.frombuffer(source, dtype="<u2").reshape(-1, 3)
+            after = np.frombuffer(decoded, dtype="<u2").reshape(-1, 3)
+            rotations = [np.all(after == np.roll(before, i, axis=1), axis=1) for i in range(3)]
+            assert np.any(rotations, axis=0).all()
+        else:
+            assert decoded == source
     (mesh,) = document["meshes"]
-    walls, roofs = mesh["primitives"]
-    assert set(walls["attributes"]) == {"POSITION"}
+    walls, roofs, plinths = mesh["primitives"]
+    names = [document["materials"][p["material"]]["name"] for p in mesh["primitives"]]
+    assert names == ["Walls", "Roofs", "Plinths"]
+    shading = {"POSITION", "TEXCOORD_0", "COLOR_0", "_BUILDING", "_STOREYS"}
+    assert set(walls["attributes"]) == shading
+    assert set(plinths["attributes"]) == {"POSITION", "COLOR_0"}
     assert set(roofs["attributes"]) == {"POSITION", "COLOR_0"}
-    for primitive, count in [(walls, 30), (roofs, 12)]:
+    # Walls are cut into height bands; the roof gains eave and verge trim.
+    for primitive, count in [(walls, 42), (roofs, 120), (plinths, 48)]:
         assert document["accessors"][primitive["indices"]]["count"] == count
-    roof = accessor(document, binary, roofs["attributes"]["POSITION"], "<3f")
-    assert set(map(tuple, roof[roof[:, 1] == 8])) == {(25, 8, -20), (25, 8, -30)}
-    assert len(roof) == 8
+    roof = accessor(document, binary, roofs["attributes"]["POSITION"], "<3f").astype("float64")
+    ridge = {tuple(point) for point in np.round(roof[np.isclose(roof[:, 1], 8)], 3)}
+    assert ridge == {(25, 8, -19.6), (25, 8, -20), (25, 8, -30), (25, 8, -30.4)}
+    assert len(roof) == 32
     color = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
     assert set(map(tuple, color)) == {(13, 55, 134, 255)}
+    storeys = accessor(document, binary, walls["attributes"]["_STOREYS"], "<f4")
+    assert set(storeys) == {2}
 
 
 def test_manifest_credits_every_input_dataset(raw, tmp_path):
@@ -250,7 +395,7 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
         )
     ] + [
         {
-            "what": "Street spawn points and forest extent",
+            "what": "Street spawn points, tree forest classes and land-class mask",
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",
             "url": "https://www.openstreetmap.org/copyright",
@@ -264,6 +409,19 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
         "dgm1": "2022-02-23",
         "dop40": "2024-08-24",
     }
+
+
+def test_build_rejects_a_world_at_the_size_limit_before_writing(raw, tmp_path, monkeypatch):
+    from pipeline import __main__ as main
+
+    fits = tmp_path / "fits"
+    main.build(raw, fits)
+    size = sum(path.stat().st_size for path in fits.rglob("*") if path.is_file())
+    monkeypatch.setattr(main, "WORLD_MAX_BYTES", size)
+    out = tmp_path / "world"
+    with pytest.raises(ValueError, match=f"^World output is {size:,} bytes. Keep it under"):
+        main.build(raw, out)
+    assert not out.exists()
 
 
 def test_manifest_reads_lod2_tile_tree_layer_and_osm_download_dates(raw, tmp_path):

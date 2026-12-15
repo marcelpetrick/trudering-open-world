@@ -14,7 +14,9 @@ from rasterio.warp import Resampling, reproject
 
 from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
 
-GROUND_SIZE = 4096
+GROUND_SIZE = 1024
+GROUND_TILE_SIZE = 512
+GROUND_TILE_PX = 1280
 
 
 def mosaic(folder, bands, dtype, nodata):
@@ -41,14 +43,15 @@ def mosaic(folder, bands, dtype, nodata):
 
 
 def resample(source, transform, bounds, size, nodata, method):
-    destination = np.empty((len(source), size, size), dtype=source.dtype)
+    width, height = size
+    destination = np.empty((len(source), height, width), dtype=source.dtype)
     reproject(
         source,
         destination,
         src_transform=transform,
         src_crs=CRS,
         src_nodata=nodata,
-        dst_transform=from_bounds(*bounds, size, size),
+        dst_transform=from_bounds(*bounds, width, height),
         dst_crs=CRS,
         dst_nodata=nodata,
         resampling=method,
@@ -64,13 +67,18 @@ class Terrain:
     grid: np.ndarray
 
     def height(self, x, z):
-        col, row = (x + EXTENT) / STEP, (z + EXTENT) / STEP
-        i = min(int(col), GRID_SIZE - 2)
-        j = min(int(row), GRID_SIZE - 2)
+        rows, cols = self.grid.shape
+        col = min(max((x + EXTENT) / STEP, 0), cols - 1)
+        row = min(max((z + EXTENT) / STEP, 0), rows - 1)
+        i = min(int(col), cols - 2)
+        j = min(int(row), rows - 2)
         u, v = col - i, row - j
         nw, ne = self.grid[j, i : i + 2].astype(float)
         sw, se = self.grid[j + 1, i : i + 2].astype(float)
-        return ((nw * (1 - u) + ne * u) * (1 - v) + (sw * (1 - u) + se * u) * v) / 100
+        # PlaneGeometry splits the cell along the north-east to south-west diagonal.
+        if u + v <= 1:
+            return (nw + (ne - nw) * u + (sw - nw) * v) / 100
+        return (se + (sw - se) * (1 - u) + (ne - se) * (1 - v)) / 100
 
 
 def terrain(folder):
@@ -84,7 +92,9 @@ def terrain(folder):
         E + EXTENT + half_step,
         N + EXTENT + half_step,
     )
-    (heights,) = resample(source, transform, bounds, GRID_SIZE, nodata, Resampling.bilinear)
+    (heights,) = resample(
+        source, transform, bounds, (GRID_SIZE, GRID_SIZE), nodata, Resampling.bilinear
+    )
     base = math.floor(float(heights.min()))
     values = np.rint((heights.astype("float64") - base) * 100)
     if values.max() > 65535:
@@ -98,14 +108,32 @@ class Orthophoto:
     transform: rasterio.Affine
 
     def webp(self):
-        pixels = resample(self.pixels, self.transform, BOUNDS, GROUND_SIZE, -1, Resampling.average)
-        image = Image.fromarray(pixels.transpose(1, 2, 0).astype("uint8"))
-        # Lift the darkest tones and taper the adjustment to zero in the highlights.
-        curve = [round(c + 10 * (1 - c / 255) ** 3) for c in range(256)]
-        graded = ImageEnhance.Color(image.point(curve * 3)).enhance(0.85)
-        output = io.BytesIO()
-        graded.save(output, "WEBP", quality=80)
-        return output.getvalue()
+        pixels = self._ground_pixels(BOUNDS, (GROUND_SIZE, GROUND_SIZE))
+        return _graded_webp(pixels, 80)
+
+    def tiles(self):
+        """Yield tile paths and WebP bytes in row order from the north-west corner."""
+        west, south, east, north = BOUNDS
+        size, px = GROUND_TILE_SIZE, GROUND_TILE_PX
+        resolution = size / px
+        for j in range(math.ceil((north - south) / size)):
+            top = north - j * size
+            bottom = max(top - size, south)
+            height = round((top - bottom) / resolution)
+            for i in range(math.ceil((east - west) / size)):
+                left = west + i * size
+                right = min(left + size, east)
+                width = round((right - left) / resolution)
+                pixels = self._ground_pixels((left, bottom, right, top), (width, height))
+                if width != px or height != px:
+                    # Preserve the tile scale at the edge without requiring source data beyond it.
+                    pixels = np.pad(
+                        pixels, ((0, 0), (0, px - height), (0, px - width)), mode="edge"
+                    )
+                yield f"ground/{i}_{j}.webp", _graded_webp(pixels, 78)
+
+    def _ground_pixels(self, bounds, size):
+        return resample(self.pixels, self.transform, bounds, size, -1, Resampling.average)
 
     def roof_color(self, polygon):
         left, bottom, right, top = polygon.bounds
@@ -130,6 +158,16 @@ class Orthophoto:
             if choices.size:
                 return linear_rgba(np.median(choices, axis=1))
         return linear_rgba([128, 128, 128])
+
+
+def _graded_webp(pixels, quality):
+    image = Image.fromarray(pixels.transpose(1, 2, 0).astype("uint8"))
+    # Lift the darkest tones and taper the adjustment to zero in the highlights.
+    curve = [round(c + 10 * (1 - c / 255) ** 3) for c in range(256)]
+    graded = ImageEnhance.Color(image.point(curve * 3)).enhance(0.85)
+    output = io.BytesIO()
+    graded.save(output, "WEBP", quality=quality)
+    return output.getvalue()
 
 
 def linear_rgba(rgb):

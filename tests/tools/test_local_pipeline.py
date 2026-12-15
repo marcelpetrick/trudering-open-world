@@ -34,6 +34,7 @@ LINTS = [
 TOOL = """#!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -eu
+NODE_VERSION="${NODE_VERSION:-24.5.0}"
 case "${0##*/}:$*" in
   python3:--version) echo "Python 3.14.10" ;;
   python3:*sys.exit*) ;;
@@ -46,10 +47,11 @@ case "${0##*/}:$*" in
     printf 'pip %s\\n' "${@: -1}" >> calls
     [[ "${FAIL_PIP:-}" != "${@: -1}" ]]
     ;;
-  node:-p*) echo 24 ;;
-  node:--version) echo "v24.0.0" ;;
+  node:-p*"[0]"*) echo "${NODE_VERSION%%.*}" ;;
+  node:-p*"[1]"*) minor="${NODE_VERSION#*.}"; echo "${minor%%.*}" ;;
+  node:--version) echo "v$NODE_VERSION" ;;
   npm:"ci "*) printf 'npm %s\\n' "$*" >> calls ;;
-  python:*|npm:run*|npm:test|npx:playwright*)
+  python:*|node:--test*|npm:run*|npm:test|npx:playwright*)
     printf 'later %s %s\\n' "${0##*/}" "$*" >> calls
     ;;
   ruff:*)
@@ -198,6 +200,9 @@ def test_installs_run_on_every_invocation(
         f"later python tools/check_version.py{version_flag}",
         "later npm run typecheck",
         "later npm test",
+        "later node --test --experimental-test-coverage"
+        " --test-coverage-include=pipeline/**/*.mjs --test-coverage-lines=99"
+        " tests/pipeline/*.test.mjs",
         f"later python -m pytest -q --cov=tools{coverage_scope}"
         " --cov-report=term-missing --cov-fail-under=99",
         "later npm run build",
@@ -210,6 +215,35 @@ def test_installs_run_on_every_invocation(
     assert code == 0, output
     assert second == first * 2
     assert output.splitlines()[-1] == "localPipeline: PASS"
+
+
+@pytest.mark.parametrize("version", ["24.2.0", "24.11.3", "25.0.0", "26.1.0"])
+def test_pipeline_accepts_node_24_2_or_later(pipeline, version):
+    code, output, calls = pipeline(NODE_VERSION=version)
+    assert code == 0, output
+    assert f"node v{version}," in output
+    assert calls[: len(INSTALL_CALLS)] == INSTALL_CALLS
+
+
+@pytest.mark.parametrize("version", ["24.1.0", "24.0.9", "23.11.0", "22.20.1"])
+def test_pipeline_rejects_node_older_than_24_2_before_setup(pipeline, version):
+    code, output, calls = pipeline(NODE_VERSION=version)
+    assert code == 1
+    assert (
+        f"localPipeline: FAIL: node v{version} is older than 24.2 (the mesh encoder needs it)\n"
+        in output
+    )
+    assert calls == []
+    assert lint_logs(output) == []
+
+
+def test_node_test_step_runs_after_vitest_and_before_pytest(pipeline):
+    code, output, calls = pipeline()
+    assert code == 0, output
+    later = [line.removeprefix("later ") for line in calls if line.startswith("later")]
+    steps = [line.split(" ")[:2] for line in later]
+    vitest = steps.index(["npm", "test"])
+    assert steps[vitest : vitest + 3] == [["npm", "test"], ["node", "--test"], ["python", "-m"]]
 
 
 def test_failed_pip_install_stops_pipeline(pipeline):

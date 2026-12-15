@@ -14,6 +14,7 @@ from . import RADIUS, E, N
 
 GML = "{http://www.opengis.net/gml}"
 BLDG = "{http://www.opengis.net/citygml/building/1.0}"
+HEIGHT_TOLERANCE = 0.1
 
 
 def ring_coords(ring):
@@ -168,16 +169,45 @@ def mesh_surfaces(building):
     try:
         if not building.walls or not building.roofs:
             raise ValueError("Incomplete building shell")
-        return triangulate_shell(building.walls, building.roofs), False
+        shell = triangulate_shell(building.walls, building.roofs)
     except ValueError, GEOSException:
         walls, roofs = extrude(building)
         return triangulate_shell(walls, roofs), True
 
+    elevations = [points[:, 2] for group in shell for (points, _), _ in group]
+    bottom = min(z.min() for z in elevations)
+    top = max(z.max() for z in elevations)
+    correction = building.height - (top - bottom)
+    if abs(correction) <= HEIGHT_TOLERANCE:
+        return shell, False
+
+    eave = min(points[:, 2].min() for (points, _), _ in shell[1])
+    rise = eave - bottom
+    if not math.isfinite(correction) or rise <= 0 or rise + correction <= 0:
+        raise ValueError(f"Building {building.identifier}: roof cannot fit measuredHeight")
+
+    # Translate the roof intact. Taper the shift to zero at the bottom of the walls.
+    def adjusted(group):
+        return [
+            [
+                [(x, y, z + correction * min(1.0, (z - bottom) / rise)) for x, y, z in ring]
+                for ring in rings
+            ]
+            for rings in group
+        ]
+
+    try:
+        return triangulate_shell(adjusted(building.walls), adjusted(building.roofs)), False
+    except (ValueError, GEOSException) as error:
+        raise ValueError(
+            f"Building {building.identifier}: cannot reconcile measuredHeight"
+        ) from error
+
 
 def triangulate_shell(walls, roofs):
     return (
-        [(triangles(rings, False), None) for rings in walls],
-        [(triangles(rings, True), horizontal_polygon(rings)) for rings in roofs],
+        [(triangles(rings, False), rings) for rings in walls],
+        [(triangles(rings, True), rings) for rings in roofs],
     )
 
 
