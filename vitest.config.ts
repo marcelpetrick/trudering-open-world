@@ -34,6 +34,9 @@ export default defineConfig({
         "src/roads/roadViewWorker.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
+        // Touch DOM adapter: Pointer Events, layout and pointer capture need a page.
+        // The pure maths is in src/touch/core.ts (unit-tested); the e2e touch tests cover this file.
+        "src/touch/dom.ts",
       ],
       reporter: ["text", "json-summary"],
       thresholds: {

@@ -1,0 +1,11 @@
+{
+  "name": "Trudering open world – early preview",
+  "short_name": "Trudering",
+  "description": "Walk, drive and fly through Munich Trudering in the browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#172327",
+  "theme_color": "#172327"
+}

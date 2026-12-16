@@ -10,6 +10,8 @@ if (!/^\d+$/.test(configuredPort) || port < 1 || port > 65_535) {
 const scenePort = ((port + 32_767) % 65_535) + 1;
 const sceneURL = `http://127.0.0.1:${scenePort}/`;
 
+const TOUCH_DEVICES = ["iPhone 14", "iPhone 14 landscape", "Pixel 7", "iPad Pro 11"] as const;
+
 export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
@@ -37,7 +39,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /tests[\\/]e2e[\\/]scenes[\\/]/,
+      testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts"],
       use: {
         ...devices["Desktop Chrome"],
         // Software WebGL, so the test runs on machines without a GPU (CI).
@@ -46,6 +48,20 @@ export default defineConfig({
         },
       },
     },
+    // Touch emulation (REQ-015) on phones and a tablet, in Chromium for every device.
+    ...TOUCH_DEVICES.map((device) => ({
+      name: device.toLowerCase().replaceAll(" ", "-"),
+      testMatch: "**/touch.spec.ts",
+      timeout: 120_000,
+      use: {
+        ...devices[device],
+        defaultBrowserType: "chromium" as const,
+        browserName: "chromium" as const,
+        launchOptions: {
+          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+        },
+      },
+    })),
     {
       name: "scenes",
       testMatch: "**/scenes/*.spec.ts",

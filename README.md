@@ -43,6 +43,11 @@ A browser 3D open world of Munich **Trudering / Waldtrudering**, built from open
 | F or Enter | get in (within 3 m of the car) | get out |
 | V | fly camera on and off | fly camera on and off |
 | Mouse drag, wheel | look around, zoom | |
+| Touch (phone, tablet) | stick on the left: walk, push it far to run; drag on the right: look; pinch: zoom; buttons: Car, Fly | stick: steer; buttons: Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
+
+On a phone, hold it either way; landscape shows more of the street.
+
+![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
 
 The **Sources** button lists every dataset and code credit.
 

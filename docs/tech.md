@@ -502,12 +502,44 @@ curl -fsSI -H 'Accept-Encoding: br, gzip' https://marcelpetrick.github.io/truder
 
 Use a service worker (Workbox, MIT) with cache-first for versioned world files.
 
-**Phone UX (post-MVP)**
+#### Touch controls
 
-- Touch joystick: nipplejs (MIT).
-- A tap-to-start screen: audio unlock on iOS, fullscreen on Android.
-- iPhone has no Fullscreen API; installing to the home screen as a PWA is the workaround.
-- A "rotate device" hint, `touch-action: none`, and handling of WebGL context loss.
+[REQ-015](requirements.md#requirements) and [D-008](decisions.md#decisions) use our own Pointer Events module, with no new dependency. nipplejs 1.0.4 (MIT) stays the fallback for the stick only.
+
+| File | Job |
+|---|---|
+| [src/touch/core.ts](../src/touch/core.ts) | Pure rules: stick clamp, dead zone and curve, run past 90 %, look delta, pinch zoom, stick origin, layout, landscape hint, pointer ownership. Unit-tested in [core.test.ts](../tests/unit/touch/core.test.ts). |
+| [src/touch/dom.ts](../src/touch/dom.ts) | The overlay: listens to touch pointers on the page, draws the stick and buttons, and calls the game's sink. |
+| [src/touch/touch.css](../src/touch/touch.css) | The look: semi-transparent, rounded, blurred buttons; 48 CSS px or more; safe-area margins. |
+| [src/game/input.ts](../src/game/input.ts) | Adds the stick and the held buttons to the key input: walk, steer, gas, brake, handbrake, fly up and down. |
+| [src/main.ts](../src/main.ts) | Mounts the overlay on `document.body` and turns look and pinch into the walk orbit or the fly camera. |
+
+How the controls behave:
+
+- **Who sees them.** A device with a coarse pointer (touch screen) shows the controls. The last input wins: a mouse click or a game key hides them, a touch shows them again. On a desktop with a mouse nothing changes.
+- **Stick.** A touch on the left 45 % of the screen places a floating stick (radius 56 CSS px). The stick centre is moved into a zone below the HUD text, inside the safe area and left of the buttons. Walking is analog: the walker speed scales with the stick length. Past 90 % of the radius the player runs. In the car the stick steers only (left and right, linear).
+- **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
+- **Buttons.** Walk: Car (gets in within 3 m, as F) and Fly. Car: Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
+- **Top row.** Settings (look sensitivity, button opacity, vibration) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
+- **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
+- **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
+- **Install.** [manifest.webmanifest](../web/public/manifest.webmanifest) opens the game fullscreen in landscape when it is added to the home screen.
+
+How it is checked:
+
+- **Unit:** [touch core](../tests/unit/touch/core.test.ts), [touch input mapping](../tests/unit/input.test.ts), [analog walk speed](../tests/unit/walker.test.ts), [touch look on the orbit](../tests/unit/orbitCamera.test.ts).
+- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
+- **Screenshots:** run the touch tests with `TOUCH_SCREENSHOTS=<folder>` to save `touch-portrait.png` and `touch-landscape.png`, for example for [docs/img](img/).
+- **Coverage:** [vitest.config.ts](../vitest.config.ts) excludes `src/touch/dom.ts` from the unit coverage gate, as it needs a page (pointer capture, layout, media queries). The end-to-end touch tests run it on every pipeline run. Merging its browser coverage into the gate needs a coverage converter, which is not a project dependency yet.
+
+Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot show the browser chrome, the hardware feedback or the native zoom.
+
+| Check | What to see |
+|---|---|
+| Rotate, and switch the Safari address bar between large and small. | The controls follow the viewport and stay clear of the notch and the home bar. Portrait stays playable. |
+| Press a button with vibration on. | No vibration on iOS. The button still works. |
+| Double-tap and pinch the game surface. | The page stays at the same zoom; the pinch zooms the game camera. |
+| Add the game to the home screen and open it. | It opens without the browser bars. |
 
 **Quality tiers** (proposal). Use `high` for the desktop MVP. When phone tiers are added, select a tier with `?gfx=low|mid|high`. All tiers use DOP40, with 0.4 m as the finest resolution.
 

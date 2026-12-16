@@ -111,6 +111,17 @@ interface Window {
     };
     /** Fixed 60 Hz simulation steps since the world loaded. */
     readonly ticks: number;
+    /** Walk camera around the player: yaw and pitch in radians, distance in metres. */
+    readonly orbit: { readonly yaw: number; readonly pitch: number; readonly distance: number };
+    /**
+     * Touch controls (REQ-015): whether they show, the latest stick vector (x right, y down,
+     * length up to 1) and the held buttons, sorted.
+     */
+    readonly touch: {
+      readonly shown: boolean;
+      readonly stick: { readonly x: number; readonly y: number };
+      readonly held: readonly string[];
+    };
     readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
     readonly capture?: SceneCapture | undefined;
     readonly graphics?:

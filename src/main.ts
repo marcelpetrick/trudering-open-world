@@ -10,6 +10,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
+  Spherical,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -43,12 +44,14 @@ import { createCharacter, poseCharacter } from "./character";
 import { createCarEffects } from "./fx/index";
 import {
   FLY_KEY,
-  REPAIR_KEY,
+  repairPressed,
   carInput,
+  flyRise,
   isGameKey,
   isUseKey,
   moveInput,
   routeKey,
+  type TouchInput,
 } from "./game/input";
 import { canRepair, stepRepair } from "./car/repair";
 import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
@@ -66,7 +69,7 @@ import {
   pressUse,
   walkerCollision,
 } from "./game/mode";
-import { cameraPosition, orbitDrag, orbitZoom, type Orbit } from "./game/orbitCamera";
+import { cameraPosition, orbitDrag, orbitTurn, orbitZoom, type Orbit } from "./game/orbitCamera";
 import {
   RADIUS,
   STEP,
@@ -83,6 +86,8 @@ import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
+import { clampPitch } from "./touch/core";
+import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { collectSources, renderSources } from "./ui/sources";
@@ -119,6 +124,7 @@ const controlsLabel = requireElement("#controls");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
 const hudHeader = requireElement("header");
+const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
 
 async function start() {
@@ -153,12 +159,14 @@ async function start() {
   const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
   function resize() {
+    if (renderer.getSize(drawingBuffer).equals(viewportSize.set(innerWidth, innerHeight))) return;
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     effects.setViewport(renderer.getDrawingBufferSize(drawingBuffer).y, camera.fov);
   }
   const drawingBuffer = new Vector2();
+  const viewportSize = new Vector2();
   // Smoke and fire of a damaged car, and the explosion at 0 % (two draw calls).
   const effects = createCarEffects();
   scene.add(effects.group);
@@ -326,6 +334,16 @@ async function start() {
       get ticks() {
         return ticks;
       },
+      get orbit() {
+        return { ...orbit };
+      },
+      get touch() {
+        return {
+          shown: document.body.classList.contains("touch-active"),
+          stick: { ...touch.stick },
+          held: [...touch.held].sort(),
+        };
+      },
       get npc() {
         return npc?.stats;
       },
@@ -392,7 +410,53 @@ async function start() {
   controls.enabled = false;
 
   const keys = new Set<string>();
+  // Touch controls (REQ-015): the stick walks and steers, a drag on the right looks, a pinch
+  // zooms. `touch` keeps the latest stick vector and the held buttons.
+  const touch: { stick: TouchInput["stick"]; held: Set<string> } = {
+    stick: { x: 0, y: 0 },
+    held: new Set(),
+  };
+  const flyOffset = new Vector3();
+  const flyAngles = new Spherical();
+  /** Turns the fly camera around its target (radians) and zooms it like the wheel. */
+  function turnFly(yaw: number, pitch: number, zoom: number) {
+    flyAngles.setFromVector3(flyOffset.subVectors(camera.position, controls.target));
+    flyAngles.theta += yaw;
+    flyAngles.phi = Math.PI / 2 - clampPitch(Math.PI / 2 - flyAngles.phi + pitch);
+    const radius = flyAngles.radius * Math.exp(zoom / 1000);
+    flyAngles.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, radius));
+    camera.position.copy(controls.target).add(flyOffset.setFromSpherical(flyAngles));
+  }
+  const touchControls: TouchControls = mountTouchControls(
+    document.body,
+    {
+      move(vector) {
+        touch.stick = vector;
+      },
+      look({ yaw, pitch }) {
+        const view = currentMode(mode);
+        if (view === "walk") orbit = orbitTurn(orbit, yaw, pitch);
+        else if (view === "fly") turnFly(yaw, pitch, 0);
+      },
+      zoom(delta) {
+        const view = currentMode(mode);
+        if (view === "walk") orbit = orbitZoom(orbit, delta);
+        else if (view === "fly") turnFly(0, 0, delta);
+      },
+      button(action, pressed) {
+        if (action === "fly" || action === "enterCar" || action === "exitCar") {
+          if (!pressed) return;
+          if (action === "fly") setMode(pressFly(mode));
+          else useCar();
+        } else if (pressed) touch.held.add(action);
+        else touch.held.delete(action);
+      },
+      hasCar: () => session.wreck === undefined,
+    },
+    { hud: () => [hudHeader, hudFooter] },
+  );
   function setMode(next: typeof mode) {
+    touchControls.setMode(currentMode(next));
     if (next === mode) return;
     mode = next;
     const view = currentMode(mode);
@@ -459,6 +523,8 @@ async function start() {
         blastQueued = false;
         walkerWorld.resolve = resolveWalker();
       }
+      // The car button shows only while a car can be driven.
+      touchControls.setMode(currentMode(mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
     }
   }
@@ -561,7 +627,7 @@ async function start() {
     profile?.begin("car");
     if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
-        const input = driving ? carInput(keys, car.speed) : DRIVERLESS;
+        const input = driving ? carInput(keys, car.speed, touch) : DRIVERLESS;
         applySession(
           stepCarSession(session, input, world.carGrid, {
             spawn: carSpawn,
@@ -599,12 +665,16 @@ async function start() {
     // The chase view widens with speed; the walk and fly views use the base view.
     if (view !== "car") setFov(CHASE_BASE_FOV);
     if (view === "fly") {
-      const input = moveInput(keys);
-      if (input.forward !== 0 || input.strafe !== 0) {
+      const input = moveInput(keys, touch);
+      const rise = flyRise(touch);
+      if (input.forward !== 0 || input.strafe !== 0 || rise !== 0) {
         camera.getWorldDirection(forward);
         right.crossVectors(forward, camera.up).normalize();
         movement.copy(forward).multiplyScalar(input.forward).addScaledVector(right, input.strafe);
-        movement.normalize().multiplyScalar(FLY_SPEED * seconds);
+        // A touch stick short of full deflection flies slower.
+        const share = Math.min(1, Math.hypot(input.forward, input.strafe));
+        movement.normalize().multiplyScalar(FLY_SPEED * seconds * share);
+        movement.y += rise * FLY_SPEED * seconds;
         camera.position.add(movement);
         controls.target.add(movement);
       }
@@ -623,7 +693,7 @@ async function start() {
       } else {
         moveCar(steps, false);
         profile?.begin("walker");
-        const input = moveInput(keys);
+        const input = moveInput(keys, touch);
         for (let step = 0; step < steps; step++) {
           previousWalker = walker;
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
@@ -640,7 +710,7 @@ async function start() {
     profile?.end("walker");
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
-      keys.has(REPAIR_KEY) &&
+      repairPressed(keys, touch) &&
       canRepair(view, distanceToCar(walker, car), session.wreck !== undefined);
     const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
     repairCarry = repair.carry;
@@ -980,6 +1050,8 @@ async function start() {
         fps = reading;
         fpsLabel.textContent = fpsText(reading);
       }
+      // A phone can turn or settle its viewport without a resize event (REQ-015).
+      resize();
       const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
       previous = now;
       profile?.begin("update");

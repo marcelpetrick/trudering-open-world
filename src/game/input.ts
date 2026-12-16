@@ -31,6 +31,19 @@ const GAME_KEYS = new Set([
   REPAIR_KEY,
 ]);
 
+/** Touch controls (REQ-015): the stick (x right, y down, length up to 1) and held buttons. */
+export interface TouchInput {
+  readonly stick: Readonly<{ x: number; y: number }>;
+  readonly held: ReadonlySet<string>;
+}
+
+export const NO_TOUCH: TouchInput = Object.freeze({
+  stick: Object.freeze({ x: 0, y: 0 }),
+  held: new Set<string>(),
+});
+
+const clampUnit = (value: number) => Math.min(1, Math.max(-1, value));
+
 const any = (pressed: ReadonlySet<string>, codes: string[]) =>
   codes.some((code) => pressed.has(code));
 
@@ -39,13 +52,26 @@ export function isGameKey(code: string): boolean {
   return GAME_KEYS.has(code);
 }
 
-/** Turns the pressed key codes (KeyboardEvent.code) into a movement request. */
-export function moveInput(pressed: ReadonlySet<string>): MoveInput {
+/**
+ * Turns the pressed key codes (KeyboardEvent.code) and the touch stick into a movement
+ * request. The stick is analog; the walker caps a sum longer than 1 at full speed.
+ */
+export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): MoveInput {
   return {
-    forward: Number(any(pressed, FORWARD)) - Number(any(pressed, BACK)),
-    strafe: Number(any(pressed, RIGHT)) - Number(any(pressed, LEFT)),
-    run: any(pressed, RUN),
+    forward: Number(any(pressed, FORWARD)) - Number(any(pressed, BACK)) - touch.stick.y,
+    strafe: Number(any(pressed, RIGHT)) - Number(any(pressed, LEFT)) + touch.stick.x,
+    run: any(pressed, RUN) || touch.held.has("run"),
   };
+}
+
+/** True while R or the touch repair button is held (REQ-030). */
+export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
+  return pressed.has(REPAIR_KEY) || touch.held.has("repair");
+}
+
+/** Fly camera: 1 rises, -1 sinks (touch up and down buttons). */
+export function flyRise(touch: TouchInput): number {
+  return Number(touch.held.has("ascend")) - Number(touch.held.has("descend"));
 }
 
 /**
@@ -69,16 +95,24 @@ export function isUseKey(code: string): boolean {
 }
 
 /**
- * Turns the pressed keys into car input. A steers left (positive steer turns towards +x).
- * A key against the direction of travel brakes; at a standstill it drives that way.
+ * Turns the pressed keys and the touch controls into car input. A or the stick to the left
+ * steers left (positive steer turns towards +x). A key or pedal against the direction of
+ * travel brakes; at a standstill it drives that way. The gas pedal counts as W, the brake
+ * pedal as S.
  */
-export function carInput(pressed: ReadonlySet<string>, speed: number): CarInput {
-  const pedal = Number(any(pressed, FORWARD)) - Number(any(pressed, BACK));
+export function carInput(
+  pressed: ReadonlySet<string>,
+  speed: number,
+  touch: TouchInput = NO_TOUCH,
+): CarInput {
+  const pedal =
+    Number(any(pressed, FORWARD) || touch.held.has("accelerate")) -
+    Number(any(pressed, BACK) || touch.held.has("brake"));
   const brake = pedal * speed < 0 && Math.abs(speed) > STANDSTILL;
   return {
     throttle: brake ? 0 : pedal,
-    steer: Number(any(pressed, LEFT)) - Number(any(pressed, RIGHT)),
+    steer: clampUnit(Number(any(pressed, LEFT)) - Number(any(pressed, RIGHT)) - touch.stick.x),
     brake,
-    handbrake: any(pressed, HANDBRAKE),
+    handbrake: any(pressed, HANDBRAKE) || touch.held.has("handbrake"),
   };
 }

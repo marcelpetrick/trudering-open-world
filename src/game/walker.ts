@@ -2,7 +2,10 @@
 import { gaitPose, spawnGait, stepGait, type GaitState } from "../character/gait";
 import { createFigurePose, lerpPose, type FigurePose } from "../character/pose";
 
-/** Movement request from the keys: forward and strafe are -1, 0 or 1. */
+/**
+ * Movement request: forward and strafe are -1, 0 or 1 from the keys, analog from the touch
+ * stick (REQ-015). A request shorter than 1 walks slower; a longer one is capped at full speed.
+ */
 export interface MoveInput {
   forward: number;
   strafe: number;
@@ -51,7 +54,7 @@ const TURN_STIFFNESS = 14;
 export function desiredVelocity(input: MoveInput, yaw: number): { x: number; z: number } {
   const length = Math.hypot(input.forward, input.strafe);
   if (length === 0) return { x: 0, z: 0 };
-  const speed = (input.run ? RUN_SPEED : WALK_SPEED) / length;
+  const speed = ((input.run ? RUN_SPEED : WALK_SPEED) * Math.min(1, length)) / length;
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   return {

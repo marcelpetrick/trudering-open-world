@@ -3,10 +3,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#172327" />
     <title>Trudering open world – early preview</title>
     <link rel="icon" href="data:," />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <style>
       :root {
         color-scheme: dark;
@@ -16,9 +17,15 @@
       }
       body {
         margin: 0;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
       }
       canvas {
         display: block;
+        /* Fixed to the viewport, so the canvas never widens the page on a phone (REQ-015). */
+        position: fixed;
+        inset: 0;
       }
       .hud {
         position: fixed;
@@ -73,6 +80,31 @@
         padding: 0.2rem 0.6rem;
         cursor: pointer;
       }
+      /* Touch controls (REQ-015): no key help, and the credit moves up under the header, so
+         the stick and the buttons never cover HUD text. */
+      body.touch-active .key-help {
+        display: none;
+      }
+      body.touch-active .hud {
+        justify-content: flex-start;
+        padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+          max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+      }
+      body.touch-active #status {
+        margin-bottom: 0;
+      }
+      body.touch-active footer {
+        font-size: 0.65rem;
+      }
+      /* A phone held sideways is short: the credit stands beside the header. */
+      @media (orientation: landscape) {
+        body.touch-active .hud {
+          flex-direction: row;
+        }
+        body.touch-active footer {
+          max-width: 34vw;
+        }
+      }
       dialog {
         max-width: min(40rem, 90vw);
         color: #f5f4ed;
@@ -101,8 +133,10 @@
       <header>
         <h1>Trudering open world – early preview</h1>
         <p class="details">
-          <span id="version"></span> · <span id="mode">Walk</span> ·
-          <span id="controls">WASD walk · Shift run · drag to look · F car · V fly</span>
+          <span id="version"></span> · <span id="mode">Walk</span
+          ><span class="key-help">
+            · <span id="controls">WASD walk · Shift run · drag to look · F car · V fly</span></span
+          >
           · <span id="fps" aria-label="Frames per second">– fps</span>
         </p>
         <button id="sources-button" type="button" hidden>Sources</button>

@@ -27,10 +27,15 @@ const clamp = (value: number, low: number, high: number) => Math.min(Math.max(va
 
 /** Dragging right turns the view right; dragging down raises the camera. */
 export function orbitDrag(orbit: Orbit, dx: number, dy: number): Orbit {
+  return orbitTurn(orbit, -dx * DRAG_RATE, dy * DRAG_RATE);
+}
+
+/** Turns the orbit by yaw and pitch in radians (touch look, REQ-015), within the pitch limits. */
+export function orbitTurn(orbit: Orbit, yaw: number, pitch: number): Orbit {
   return {
     ...orbit,
-    yaw: orbit.yaw - dx * DRAG_RATE,
-    pitch: clamp(orbit.pitch + dy * DRAG_RATE, MIN_PITCH, MAX_PITCH),
+    yaw: orbit.yaw + yaw,
+    pitch: clamp(orbit.pitch + pitch, MIN_PITCH, MAX_PITCH),
   };
 }
 

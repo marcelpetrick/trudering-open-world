@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Touch controls (REQ-015): the floating stick, the look drag with pinch zoom and the buttons,
+// as an overlay over the game. The maths and layout rules live in core.ts (unit-tested).
+import { isGameKey } from "../game/input";
+import {
+  MOVE_SHARE,
+  PointerRegistry,
+  STICK_RADIUS,
+  ZERO_STICK,
+  applyCurve,
+  applyDeadZone,
+  clampStick,
+  layoutTouch,
+  lookDelta,
+  pinchZoom,
+  rotateHint,
+  stickOrigin,
+  stickRuns,
+  switchesToKeyboard,
+  touchEnabled,
+  type Box,
+  type InputMode,
+  type LookDelta,
+  type StickVector,
+  type TouchDisplayMode,
+  type TouchMode,
+} from "./core";
+import "./touch.css";
+
+export type TouchButton =
+  | "run"
+  | "fly"
+  | "ascend"
+  | "descend"
+  | "enterCar"
+  | "exitCar"
+  | "accelerate"
+  | "brake"
+  | "handbrake"
+  | "repair";
+
+export interface TouchSink {
+  /** Full stick state. Positive x is right and negative y is forward. */
+  move(vector: StickVector): void;
+  look(delta: LookDelta): void;
+  /** Pinch zoom in wheel units: negative zooms in. */
+  zoom(delta: number): void;
+  button(action: TouchButton, pressed: boolean): void;
+  hasCar?(): boolean;
+}
+
+export interface TouchOptions {
+  /** The HUD text boxes the controls must not cover. */
+  hud(): readonly Element[];
+}
+
+export interface TouchControls {
+  setMode(mode: TouchMode): void;
+  /** Apply the control preference from the game's settings. */
+  setDisplayMode(mode: TouchDisplayMode): void;
+  dispose(): void;
+}
+
+type Control = "move" | "look" | "pinch" | TouchButton;
+type Pointer = { target: Element; x: number; y: number };
+
+/** How long the landscape hint stays after the first touch, in ms. */
+const HINT_MS = 8000;
+
+const LABELS = {
+  run: ["Run", "Run"],
+  fly: ["Fly", "Fly camera"],
+  ascend: ["▲", "Fly up"],
+  descend: ["▼", "Fly down"],
+  enterCar: ["Car", "Get in the car"],
+  exitCar: ["Exit", "Get out of the car"],
+  accelerate: ["Gas", "Gas pedal"],
+  brake: ["Brake", "Brake pedal"],
+  handbrake: ["Hand&shy;brake", "Handbrake"],
+  repair: ["Fix", "Hold to repair the car"],
+} satisfies Record<TouchButton, [string, string]>;
+
+function button(action: TouchButton, extra = "", [text, label] = LABELS[action]): string {
+  return `<button type="button" class="touch-button ${extra}" data-touch-button="${action}"
+    aria-label="${label}">${text}</button>`;
+}
+
+const MARKUP = `
+  <div class="touch-stick" hidden aria-hidden="true"><span></span></div>
+  <div class="touch-top">
+    <button type="button" class="touch-button touch-small" data-fullscreen aria-label="Fullscreen">⛶</button>
+    <details class="touch-settings">
+      <summary class="touch-small" aria-label="Touch settings">⚙</summary>
+      <div class="touch-settings-panel">
+        <label>Look sensitivity <input name="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+        <label>Button opacity <input name="opacity" type="range" min="0.4" max="1" step="0.05" value="0.85"></label>
+        <label><input name="haptics" type="checkbox" checked> Vibration</label>
+        <p data-install>For fullscreen, add the game to the Home Screen from the browser menu.</p>
+      </div>
+    </details>
+  </div>
+  <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
+    ${button("fly")}${button("enterCar", "touch-primary")}
+  </div>
+  <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
+    ${button("fly", "", ["Walk", "Leave the fly camera"])}${button("ascend")}${button("descend")}
+  </div>
+  <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" aria-label="Car controls">
+    ${button("repair", "touch-wide")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(
+      "accelerate",
+      "touch-primary",
+    )}
+  </div>
+  <p class="touch-rotate" role="status">Turn the phone for a wider view</p>
+  <div class="touch-safe" aria-hidden="true"></div>`;
+
+function required<T extends Element>(root: Element, selector: string): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing touch control: ${selector}`);
+  return element;
+}
+
+/** Synthetic pointer events used by browser tests have no native capture target. */
+function capture(target: Element, id: number): void {
+  try {
+    target.setPointerCapture(id);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+  }
+}
+
+function box(element: Element): Box {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  return { left, top, right, bottom };
+}
+
+/** Android Chrome can lock the orientation in fullscreen; other browsers reject or lack it. */
+function lockLandscape(): void {
+  const orientation = screen.orientation as
+    (ScreenOrientation & { lock?: (orientation: string) => Promise<void> }) | undefined;
+  orientation?.lock?.("landscape").catch(() => undefined);
+}
+
+export function mountTouchControls(
+  root: HTMLElement,
+  sink: TouchSink,
+  options: TouchOptions,
+): TouchControls {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const panel = document.createElement("div");
+  panel.className = "touch-controls";
+  panel.innerHTML = MARKUP;
+  root.classList.add("touch-game");
+  root.append(panel);
+
+  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-touch-button]");
+  const groups = panel.querySelectorAll<HTMLElement>("[data-touch-mode]");
+  const enterCar = required<HTMLButtonElement>(panel, '[data-touch-button="enterCar"]');
+  const stick = required<HTMLElement>(panel, ".touch-stick");
+  const knob = required<HTMLElement>(stick, "span");
+  const top = required<HTMLElement>(panel, ".touch-top");
+  const rotate = required<HTMLElement>(panel, ".touch-rotate");
+  const safeProbe = required<HTMLElement>(panel, ".touch-safe");
+  const fullscreen = required<HTMLButtonElement>(panel, "[data-fullscreen]");
+  const install = required<HTMLElement>(panel, "[data-install]");
+  const sensitivity = required<HTMLInputElement>(panel, '[name="sensitivity"]');
+  const opacity = required<HTMLInputElement>(panel, '[name="opacity"]');
+  const haptics = required<HTMLInputElement>(panel, '[name="haptics"]');
+  const pointers = new PointerRegistry<Control, Pointer>();
+  const coarse = window.matchMedia("(any-pointer: coarse)");
+  const iphone = /iPhone|iPod/.test(navigator.userAgent);
+  let lastInput: InputMode | undefined;
+  let displayMode: TouchDisplayMode = "Auto";
+  let enabled = false;
+  let mode: TouchMode = "walk";
+  let rotateDismissed = false;
+  let running = false;
+  let pinchDistance = 0;
+  let stickZone: Box = { left: 0, top: 0, right: 0, bottom: 0 };
+
+  function layout(): void {
+    const arc = [...groups].find((group) => !group.hidden);
+    const safe = getComputedStyle(safeProbe);
+    const result = layoutTouch({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      safe: {
+        top: parseFloat(safe.paddingTop),
+        right: parseFloat(safe.paddingRight),
+        bottom: parseFloat(safe.paddingBottom),
+        left: parseFloat(safe.paddingLeft),
+      },
+      hud: options.hud().map(box),
+      column: top.getBoundingClientRect().width,
+      arc: arc ? box(arc) : { left: window.innerWidth, top: 0, right: 0, bottom: 0 },
+    });
+    stickZone = result.stickZone;
+    panel.style.setProperty("--touch-column-top", `${result.columnTop}px`);
+    rotate.hidden = !rotateHint(result.portrait, iphone, rotateDismissed);
+  }
+
+  function updateDisplay(): void {
+    if (signal.aborted) return;
+    const nextEnabled = touchEnabled(displayMode, lastInput, coarse.matches);
+    const disabling = enabled && !nextEnabled;
+    enabled = nextEnabled;
+    panel.hidden = !enabled;
+    root.classList.toggle("touch-active", enabled);
+    for (const group of groups) group.hidden = group.dataset.touchMode !== mode;
+    enterCar.hidden = !sink.hasCar?.();
+    if (enabled) layout();
+    if (disabling) reset();
+  }
+
+  function vibrate(): void {
+    if (haptics.checked) navigator.vibrate?.(15);
+  }
+
+  function setRunning(next: boolean): void {
+    if (next === running) return;
+    running = next;
+    sink.button("run", next);
+  }
+
+  function release(id: number): void {
+    const pointer = pointers.release(id);
+    if (!pointer) return;
+    const {
+      control,
+      value: { target },
+    } = pointer;
+    if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+    if (control === "move") {
+      stick.hidden = true;
+      sink.move(ZERO_STICK);
+      setRunning(false);
+    } else if (control !== "look" && control !== "pinch") {
+      target.removeAttribute("data-pressed");
+      sink.button(control, false);
+    }
+  }
+
+  function reset(): void {
+    for (const id of pointers.ids()) release(id);
+  }
+
+  function gameTarget(target: EventTarget | null): target is HTMLElement {
+    return target instanceof HTMLCanvasElement || target === root;
+  }
+
+  /** The look finger and the second finger of a pinch, while both are down. */
+  function pinchPair(): [Pointer, Pointer] | undefined {
+    let look: Pointer | undefined;
+    let pinch: Pointer | undefined;
+    for (const id of pointers.ids()) {
+      const pointer = pointers.get(id);
+      if (pointer?.control === "look") look = pointer.value;
+      if (pointer?.control === "pinch") pinch = pointer.value;
+    }
+    return look && pinch ? [look, pinch] : undefined;
+  }
+
+  function spread(): number {
+    const pair = pinchPair();
+    return pair ? Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) : 0;
+  }
+
+  function pointerDown(event: PointerEvent): void {
+    const { pointerId, clientX: x, clientY: y, target } = event;
+    if (!enabled || event.pointerType !== "touch" || !gameTarget(target)) return;
+    event.stopPropagation();
+    const ratio = x / window.innerWidth;
+    const value = { target, x, y };
+    if (ratio < MOVE_SHARE) {
+      if (!pointers.claim(pointerId, "move", value)) return;
+      const origin = stickOrigin({ x, y }, stickZone);
+      stick.style.left = `${origin.x}px`;
+      stick.style.top = `${origin.y}px`;
+      knob.style.transform = "translate(0px, 0px)";
+      stick.hidden = false;
+      sink.move(ZERO_STICK);
+    } else if (!pointers.claim(pointerId, "look", value)) {
+      if (!pointers.claim(pointerId, "pinch", value)) return;
+      pinchDistance = spread();
+    }
+    capture(target, pointerId);
+  }
+
+  function pointerMove(event: PointerEvent): void {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer) return;
+    event.stopPropagation();
+    const { control, value } = pointer;
+    const offset = { x: event.clientX - value.x, y: event.clientY - value.y };
+    if (control === "move") {
+      const raw = clampStick(offset);
+      knob.style.transform = `translate(${raw.x * STICK_RADIUS}px, ${raw.y * STICK_RADIUS}px)`;
+      sink.move(applyCurve(applyDeadZone(raw), mode));
+      setRunning(mode === "walk" && stickRuns(raw));
+      return;
+    }
+    if (control !== "look" && control !== "pinch") return;
+    value.x = event.clientX;
+    value.y = event.clientY;
+    const distance = spread();
+    if (distance > 0) {
+      sink.zoom(pinchZoom(pinchDistance, distance));
+      pinchDistance = distance;
+    } else if (control === "look") {
+      sink.look(lookDelta(offset, sensitivity.valueAsNumber));
+    }
+  }
+
+  function pointerEnd(event: PointerEvent): void {
+    if (!pointers.get(event.pointerId)) return;
+    event.stopPropagation();
+    release(event.pointerId);
+  }
+
+  for (const target of buttons) {
+    const action = target.dataset.touchButton as TouchButton;
+    target.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (
+          !enabled ||
+          event.button !== 0 ||
+          !pointers.claim(event.pointerId, action, { target, x: 0, y: 0 })
+        )
+          return;
+        capture(target, event.pointerId);
+        target.setAttribute("data-pressed", "");
+        vibrate();
+        sink.button(action, true);
+      },
+      { signal },
+    );
+    target.addEventListener(
+      "click",
+      (event) => {
+        // Keyboard and assistive activation have no preceding pointer press.
+        if (!enabled || event.detail !== 0) return;
+        vibrate();
+        sink.button(action, true);
+        sink.button(action, false);
+      },
+      { signal },
+    );
+  }
+
+  const syncDisplay = () => updateDisplay();
+  coarse.addEventListener("change", syncDisplay, { signal });
+  window.addEventListener("resize", syncDisplay, { signal });
+  window.addEventListener("orientationchange", syncDisplay, { signal });
+  const hudObserver = new ResizeObserver(syncDisplay);
+  for (const element of options.hud()) hudObserver.observe(element);
+  signal.addEventListener("abort", () => hudObserver.disconnect());
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.pointerType === "touch") lastInput = "touch";
+      else if (
+        event.pointerType === "mouse" &&
+        !(event.target instanceof Node && panel.contains(event.target))
+      ) {
+        lastInput = "keyboard";
+      }
+      updateDisplay();
+    },
+    { capture: true, signal },
+  );
+  panel.addEventListener(
+    "keydown",
+    (event) => {
+      if (isGameKey(event.code)) event.stopPropagation();
+    },
+    { signal },
+  );
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      const { target } = event;
+      const inInterface =
+        target instanceof Element &&
+        (panel.contains(target) ||
+          target.closest("button, summary, select, input, textarea, [contenteditable]") !== null);
+      if (!switchesToKeyboard(event, inInterface)) return;
+      lastInput = "keyboard";
+      updateDisplay();
+    },
+    { signal },
+  );
+  window.addEventListener("blur", reset, { signal });
+  document.addEventListener("visibilitychange", reset, { signal });
+
+  root.addEventListener("pointerdown", pointerDown, { capture: true, signal });
+  root.addEventListener("pointermove", pointerMove, { capture: true, signal });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    root.addEventListener(name, pointerEnd, { capture: true, signal });
+  }
+  const preventGameGesture = (event: Event) => {
+    if (
+      enabled &&
+      (gameTarget(event.target) || (event.target instanceof Node && panel.contains(event.target)))
+    ) {
+      event.preventDefault();
+    }
+  };
+  for (const name of ["contextmenu", "dblclick"]) {
+    root.addEventListener(name, preventGameGesture, { signal });
+  }
+  for (const name of ["gesturestart", "gesturechange"]) {
+    root.addEventListener(name, preventGameGesture, { passive: false, signal });
+  }
+
+  opacity.addEventListener(
+    "input",
+    () => panel.style.setProperty("--touch-opacity", opacity.value),
+    { signal },
+  );
+  // The hint lets touches through and goes away a few seconds after the first touch.
+  let hintTimer: number | undefined;
+  const dismissHint = () => {
+    rotateDismissed = true;
+    updateDisplay();
+  };
+  root.addEventListener(
+    "pointerdown",
+    () => (hintTimer ??= window.setTimeout(dismissHint, HINT_MS)),
+    {
+      signal,
+    },
+  );
+  signal.addEventListener("abort", () => window.clearTimeout(hintTimer));
+  fullscreen.hidden = !document.fullscreenEnabled;
+  install.hidden = !fullscreen.hidden;
+  fullscreen.addEventListener(
+    "click",
+    () => {
+      const request = document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen().then(lockLandscape);
+      void request.catch(() => {
+        fullscreen.hidden = true;
+        install.hidden = false;
+      });
+    },
+    { signal },
+  );
+
+  updateDisplay();
+
+  return {
+    setMode(next) {
+      if (next !== mode) {
+        mode = next;
+        reset();
+        if (mode === "car") vibrate();
+      }
+      updateDisplay();
+    },
+    setDisplayMode(next) {
+      displayMode = next;
+      updateDisplay();
+    },
+    dispose() {
+      listeners.abort();
+      reset();
+      panel.remove();
+      root.classList.remove("touch-game", "touch-active");
+    },
+  };
+}

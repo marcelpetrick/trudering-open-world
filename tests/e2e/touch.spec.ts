@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-015: touch controls on phones and tablets (Playwright touch emulation per device).
+// Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
+import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function load(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
+  return errors;
+}
+
+async function game(page: Page) {
+  const state = await page.evaluate(() => {
+    const view = window.__game;
+    return (
+      view && {
+        mode: view.mode,
+        player: { ...view.player },
+        car: { ...view.car },
+        orbit: { ...view.orbit },
+        touch: { ...view.touch, stick: { ...view.touch.stick }, held: [...view.touch.held] },
+      }
+    );
+  });
+  if (!state) throw new Error("window.__game is not set");
+  return state;
+}
+
+/** Multi-touch fingers by id; each call sends the full set of fingers down. */
+function fingers(cdp: CDPSession) {
+  const down = new Map<number, { x: number; y: number }>();
+  const send = (type: "touchStart" | "touchMove") =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [...down].map(([id, { x, y }]) => ({ id, x, y })),
+    });
+  return {
+    async start(id: number, x: number, y: number) {
+      down.set(id, { x, y });
+      await send("touchStart");
+    },
+    async move(id: number, x: number, y: number) {
+      down.set(id, { x, y });
+      await send("touchMove");
+    },
+    /** Lifts every finger. */
+    async end() {
+      down.clear();
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    },
+  };
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("element is not visible");
+  return box;
+}
+
+async function centre(locator: Locator) {
+  const box = await boxOf(locator);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Every visible control is at least 48 CSS px, inside the viewport and clear of the HUD. */
+async function expectCleanLayout(page: Page) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("no viewport");
+  const hud = [await boxOf(page.locator("header")), await boxOf(page.locator("footer"))];
+  const controls = page.locator(
+    ".touch-controls :is(button, summary):visible, .touch-stick:visible",
+  );
+  const count = await controls.count();
+  expect(count).toBeGreaterThan(2);
+  for (let index = 0; index < count; index++) {
+    const box = await boxOf(controls.nth(index));
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    for (const text of hud) expect(overlaps(box, text)).toBe(false);
+  }
+}
+
+/** Saves a screenshot for the README when TOUCH_SCREENSHOTS names a folder. */
+async function shoot(page: Page, name: string) {
+  const folder = process.env["TOUCH_SCREENSHOTS"];
+  if (!folder) return;
+  // Let the game draw frames at the current size first; software WebGL is slow at it.
+  const ticks = await page.evaluate(() => window.__game?.ticks ?? 0);
+  await page.waitForFunction((after) => (window.__game?.ticks ?? 0) > after + 180, ticks);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `${folder}/${name}` });
+}
+
+test("walk with the stick, look, pinch, drive with the pedals and fly by touch", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const cdp = await page.context().newCDPSession(page);
+  const touch = fingers(cdp);
+
+  // The controls show on a touch device, and the key help is gone from the HUD.
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  await expect(page.locator(".touch-controls")).toBeVisible();
+  await expect(page.locator(".key-help")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Get in the car" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fly camera" })).toBeVisible();
+  for (const element of ["body", "canvas"]) {
+    expect(await page.locator(element).evaluate((node) => getComputedStyle(node).touchAction)).toBe(
+      "none",
+    );
+  }
+
+  // Walk: the thumb lands over the HUD; the stick appears below it and pushes forward.
+  const start = await game(page);
+  await touch.start(1, width * 0.1, 30);
+  await expect(page.locator(".touch-stick")).toBeVisible();
+  await expectCleanLayout(page);
+  await touch.move(1, width * 0.1, 30 - 14);
+  // A quarter deflection walks slowly: analog, below the run threshold.
+  const slow = (await game(page)).touch;
+  expect(Math.hypot(slow.stick.x, slow.stick.y)).toBeGreaterThan(0);
+  expect(Math.hypot(slow.stick.x, slow.stick.y)).toBeLessThan(0.5);
+  expect(slow.held).toEqual([]);
+  await touch.move(1, width * 0.1, 30 - 80);
+  const full = (await game(page)).touch;
+  expect(full.stick.y).toBeCloseTo(-1, 6);
+  expect(full.held).toEqual(["run"]);
+  await page.waitForTimeout(1500);
+  await touch.end();
+  const walked = await game(page);
+  expect(walked.touch.stick).toEqual({ x: 0, y: 0 });
+  expect(walked.touch.held).toEqual([]);
+  // The player spawns 2 m behind the car and runs into its rear bumper.
+  expect(
+    Math.hypot(walked.player.x - start.player.x, walked.player.z - start.player.z),
+  ).toBeGreaterThan(1);
+
+  // Look: a 100 px drag to the right on the right half turns the view by 0.5 rad. The
+  // fingers land on free ground between the top buttons and the bottom buttons.
+  const topRow = await boxOf(page.locator(".touch-top"));
+  const arc = await boxOf(page.locator(".touch-arc:visible"));
+  const middle = (topRow.y + topRow.height + arc.y) / 2;
+  const before = (await game(page)).orbit;
+  await touch.start(1, width * 0.6, middle);
+  await touch.move(1, width * 0.6 + 50, middle);
+  await touch.move(1, width * 0.6 + 100, middle);
+  await touch.end();
+  const turned = (await game(page)).orbit;
+  expect(turned.yaw).toBeCloseTo(before.yaw - 0.5, 6);
+
+  // Pinch: spreading two fingers from 80 px to 160 px halves the camera distance.
+  await touch.start(1, width * 0.7, middle - 40);
+  await touch.start(2, width * 0.7, middle + 40);
+  await touch.move(1, width * 0.7, middle - 80);
+  await touch.move(2, width * 0.7, middle + 80);
+  await touch.end();
+  const zoomed = (await game(page)).orbit;
+  expect(zoomed.distance).toBeCloseTo(turned.distance / 2, 6);
+  expect(zoomed.yaw).toBe(turned.yaw);
+
+  // Car: the car button gets in within 3 m; gas and the stick to the right drive a curve.
+  await page.getByRole("button", { name: "Get in the car" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("car");
+  await expect(page.getByRole("button", { name: "Gas pedal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Handbrake" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hold to repair the car" })).toBeVisible();
+  await expectCleanLayout(page);
+  const parked = (await game(page)).car;
+  const gas = await centre(page.getByRole("button", { name: "Gas pedal" }));
+  await touch.start(1, gas.x, gas.y);
+  await touch.start(2, width * 0.15, height * 0.8);
+  await touch.move(2, width * 0.15 + 30, height * 0.8);
+  const driving = (await game(page)).touch;
+  expect(driving.held).toEqual(["accelerate"]);
+  expect(driving.stick.x).toBeGreaterThan(0.3);
+  expect(driving.stick.y).toBe(0);
+  await expect
+    .poll(async () => (await game(page)).car.speed, { timeout: 20_000 })
+    .toBeGreaterThan(2);
+  await touch.end();
+  const drove = (await game(page)).car;
+  expect(Math.hypot(drove.x - parked.x, drove.z - parked.z)).toBeGreaterThan(0.5);
+  // Steering right turns the car towards -x: the heading goes down.
+  expect(Math.sin(drove.heading - parked.heading)).toBeLessThan(0);
+  expect((await game(page)).touch.held).toEqual([]);
+  await shoot(page, `touch-car-${test.info().project.name}.png`);
+  await page.getByRole("button", { name: "Get out of the car" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("walk");
+
+  // Fly: up and down show only in fly; holding up is a held button.
+  await page.getByRole("button", { name: "Fly camera" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("fly");
+  const up = await centre(page.getByRole("button", { name: "Fly up" }));
+  await expect(page.getByRole("button", { name: "Fly down" })).toBeVisible();
+  await touch.start(1, up.x, up.y);
+  expect((await game(page)).touch.held).toEqual(["ascend"]);
+  await touch.end();
+  expect((await game(page)).touch.held).toEqual([]);
+  await page.getByRole("button", { name: "Leave the fly camera" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("walk");
+
+  // The page never scrolls.
+  expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+  expect(errors).toEqual([]);
+});
+
+test("turning the device re-lays out the controls and resizes the canvas", async ({ page }) => {
+  const errors = await load(page);
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const first = page.viewportSize();
+  if (!first) throw new Error("no viewport");
+  const iphone = /iPhone/.test(await page.evaluate(() => navigator.userAgent));
+  const portrait = first.height > first.width;
+  // The landscape hint shows on an iPhone held upright only.
+  await expect(page.locator(".touch-rotate")).toBeVisible({ visible: iphone && portrait });
+  await expectCleanLayout(page);
+  await shoot(page, `touch-${portrait ? "portrait" : "landscape"}.png`);
+
+  const turned = { width: first.height, height: first.width };
+  await page.setViewportSize(turned);
+  // Within one frame: the canvas fills the new viewport and the controls follow.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+  const canvas = await boxOf(page.locator("canvas"));
+  expect([canvas.width, canvas.height]).toEqual([turned.width, turned.height]);
+  await expect(page.locator(".touch-rotate")).toBeVisible({ visible: iphone && !portrait });
+  await expectCleanLayout(page);
+  const arc = await boxOf(page.locator(".touch-arc:visible"));
+  expect(arc.x + arc.width).toBeLessThanOrEqual(turned.width);
+  expect(arc.y + arc.height).toBeLessThanOrEqual(turned.height);
+  await shoot(page, `touch-${portrait ? "landscape" : "portrait"}.png`);
+  expect(errors).toEqual([]);
+});

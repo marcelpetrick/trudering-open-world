@@ -249,3 +249,17 @@ describe("turn easing (owner 2026-12-15)", () => {
     expect(steps).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("desiredVelocity with analog input (REQ-015)", () => {
+  it("scales the speed with a stick deflection below 1", () => {
+    const half = desiredVelocity({ forward: 0.5, strafe: 0, run: false }, 0);
+    expect(half.x).toBeCloseTo(0, 10);
+    expect(half.z).toBeCloseTo(0.7, 10);
+    const run = desiredVelocity({ forward: 0, strafe: -0.3, run: true }, 0);
+    expect(run.x).toBeCloseTo(1.2, 10);
+  });
+  it("caps a combined input longer than 1 at full speed", () => {
+    const velocity = desiredVelocity({ forward: 2, strafe: 0, run: false }, 0);
+    expect(velocity.z).toBeCloseTo(1.4, 10);
+  });
+});

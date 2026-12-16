@@ -5,6 +5,7 @@ import {
   MIN_DISTANCE,
   cameraPosition,
   orbitDrag,
+  orbitTurn,
   orbitZoom,
   type Orbit,
 } from "../../src/game/orbitCamera";
@@ -65,5 +66,19 @@ describe("cameraPosition", () => {
       () => 2,
     );
     expect(camera.y).toBe(2.4);
+  });
+});
+
+describe("orbitTurn (REQ-015 touch look)", () => {
+  it("adds the yaw and pitch in radians, like a drag", () => {
+    const next = orbitTurn(orbit, -0.5, 0.2);
+    expect(next.yaw).toBeCloseTo(-0.5, 10);
+    expect(next.pitch).toBeCloseTo(0.5, 10);
+    expect(next.distance).toBe(6);
+    expect(orbitTurn(orbit, -0.5, 0.2)).toEqual(orbitDrag(orbit, 100, 40));
+  });
+  it("keeps the pitch between the limits", () => {
+    expect(orbitTurn(orbit, 0, 2).pitch).toBe(1.35);
+    expect(orbitTurn(orbit, 0, -2).pitch).toBe(-0.35);
   });
 });
