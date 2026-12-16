@@ -102,7 +102,7 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
-| M2b look client (REQ-023) | built in a worktree; was blocked by the draw-call budget (157–162 of 150). M11 and the new trees freed about 35 draw calls, so it can be merged next. |
+| M2b look client (REQ-023) | done (0.11.5): sky, sky light, fog, streamed ground tiles, facades with windows, roof textures; quality setting (low on phones and software renderers); start view 93 calls, 1.34 M triangles ([perf.md](perf.md)) |
 | M8 roads (REQ-017) | done (0.8.9): carriageway, kerbs, sidewalks and crossings from data, wheels on the road surface; crossing links over short asphalt stretches (A-26) |
 | M17 NPC AI (REQ-028) | done (0.8.8): cars pass, wait and honk; people flee, look and greet; the honk is silent until audio is wired |
 | REQ-027 street acceleration | done (0.9.1): full drive force on the carriageway, half elsewhere; 0–50 km/h takes 2.08 times as long off the road |
@@ -122,7 +122,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 |---|---|---|
 | Sound (REQ-019) | wired (0.10.7) | in v0.11.0 |
 | Street life and speed trap (REQ-021, REQ-022) | modules since 0.5.2, never wired, no world data | wiring and data in progress (v0.11.0) |
-| Look: sky, light, fog, textures, facades (REQ-023) | built in a worktree, blocked by the draw-call budget | after M11 frees draw calls |
+| Look: sky, light, fog, textures, facades (REQ-023) | merged (0.11.5) | in v0.12.0 |
 | Realistic trees and bushes (REQ-024) | fix round done | merge, v0.11.0 |
 | Touch controls (REQ-015) | wired (0.10.6) | in v0.11.0 |
 | Performance and streaming (M11) | first round done (0.10.5) | streaming later |
@@ -135,13 +135,12 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 ### Next steps
 
-1. **v0.11.0**: touch controls (REQ-015), first performance round (M11), sound (REQ-019), FPS counter (REQ-029), repair with R or Fix (REQ-030), realistic trees (REQ-024), README with a TL;DR and fresh screenshots. Street life (REQ-021, REQ-022) joins if it is ready, else v0.12.0.
+1. v0.11.0 is released (touch, sound, trees, FPS counter, repair). **v0.12.0**: the look (REQ-023, merged), pedestrians who dodge and shout (REQ-031, merged), the sound toggle on touch, and street life with traffic lights and the speed trap (REQ-021, REQ-022); new README screenshots.
 2. The timing tests now wait on the game clock and on drawn frames instead of wall time (`walk_anim`, `car` shadow, `car_feel`, `car_surface`, `walk`); the CI skips are gone and they pass 30 of 30 runs under heavy load. Root cause: on a loaded machine the game draws a frame only every second or so while the simulation runs at 60 steps per second. Check the next hosted CI run; if it is green, drop the CI retry in `playwright.config.ts`.
-3. Merge the look (M2b, REQ-023): sky, light, fog, textures, facades. The draw-call budget now has room.
-4. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
-5. Sound toggle in the touch settings (phones have no M key).
-6. M11 streaming: load the world in tiles around the player.
-7. Rich city (M9, REQ-018).
+3. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
+4. Sound toggle in the touch settings (phones have no M key).
+5. M11 streaming: load the world in tiles around the player.
+6. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
