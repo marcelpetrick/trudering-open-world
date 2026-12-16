@@ -80,7 +80,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Rendering | Pin **Three.js r187** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
 | Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). | TypeScript checks types before runtime. Vite serves the client during development and builds static files with hashed names for GitHub Pages. GLSL supplies WebGL shaders. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely (polygons and roof triangulation), rasterio (GeoTIFF and CRS transforms) and Pillow (WebP). CityGML is read with the standard library XML parser, and the GLB writer is our own code. Exact versions are in `requirements-pipeline.txt`. | Declared project language; geodata tooling lives in Python; Kudowa did the same |
-| Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details, cats |
+| Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
 | Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
@@ -172,7 +172,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
   - car physics;
   - optional later: a procedural car generator (our own design, see a decision note first);
   - chase camera.
-- **actors/:** `player.ts` (walk, run, enter and exit vehicle), `cats.ts` (companions), later `traffic.ts` and `pedestrians.ts`.
+- **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
+- **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
 - **audio/:** sound made in the browser with the Web Audio API, with no sound files: engine, gear shifts, brakes, skid, wind and footsteps ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
@@ -223,16 +224,26 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 ### B10. The cats (walking companions)
 
-| | Red cat | White cat |
-|---|---|---|
-| Look | chubby ginger tabby, round body, short legs, fluffy tail | skinny, long-legged, white, pink nose and ears |
-| Movement | slower trot, waddle, catches up with little bursts | fast and agile, darts ahead, jumps on walls, fences and benches |
-| Idle | sits and grooms, naps in sunny spots, begs at the beer garden | explores, chases butterflies and leaves, sits on car roofs |
+[REQ-008](requirements.md) covers two companions in walk mode.
 
-- **Behaviour:** steering behaviours (follow with offset slots left and right behind the player, arrive, separation, avoidance via the same 2D collision grid), plus a small state machine (follow, explore, idle, sit, catch-up teleport when too far or stuck).
-- **In vehicles:** the cats hop into the car's back seat (visible). For the motorbike, they wait at the parking spot and run to you when you return. *(Proposal; to confirm.)*
-- **Models and animation:** low-poly cats from Blender with a small skeleton (walk, trot, run, sit, jump, groom). Procedural tail and head look-at on top. Purr and meow sounds (CC0).
-- **Deep link:** `?cats=off` to hide them for performance tests.
+- [Steering](../src/cats/steering.ts) looks for distinct slots behind the
+  player, then beside and in front. Each 60 Hz step slows the cat as it approaches its
+  slot and uses the world collider to slide along walls. Clearance covers both coats in
+  walking and sitting poses. The cat sits within 4.5 cm of its slot. At more than 15 m
+  from the player or after 120 blocked ticks, it moves directly to a clear slot if one
+  is available.
+- [Models](../src/cats/model.ts) use one vertex-coloured skinned mesh per cat.
+  The red cat's torso is 1.5 times as wide as the white cat's. The legs and tail swing
+  as the cat moves and fold into a sit pose when it arrives.
+- Create the [companion group](../src/cats/index.ts) with `createCats(scene, world.collider,
+  world.heightAt, MAX_FRAME)`. Call `update(seconds, walkerFrame, view)` once per frame
+  with the elapsed frame time in seconds, the current walker frame and the current mode.
+  The internal accumulator runs whole 60 Hz steps and keeps the remaining fraction
+  for the next frame. It caps catch-up at the same 0.5 s as the walker (30 steps).
+  The group hides in car and fly modes and clears the accumulator. It looks for clear
+  slots again when walking resumes.
+- Run `npx vitest run tests/unit/cats` to check spacing, recovery, appearance and mode changes.
+  Browse the [tests](../tests/unit/cats/) for fixtures and exact assertions.
 
 ### B11. Hosting and CI/CD (GitHub)
 

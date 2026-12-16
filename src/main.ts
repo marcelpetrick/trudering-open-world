@@ -35,6 +35,7 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
+import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createCarEffects } from "./fx/index";
 import { FLY_KEY, carInput, isGameKey, isUseKey, moveInput, routeKey } from "./game/input";
@@ -214,6 +215,8 @@ async function start() {
   const character = createCharacter();
   markMovers(character.group);
   scene.add(character.group);
+  const cats = createCats(scene, world.collider, world.heightAt, MAX_FRAME);
+  markMovers(cats.group);
 
   const carModel = createCarModel();
   markMovers(carModel.root);
@@ -251,6 +254,9 @@ async function start() {
       },
       get player() {
         return { x: walker.x, z: walker.z };
+      },
+      get cats() {
+        return cats.state();
       },
       get figure() {
         return {
@@ -576,6 +582,7 @@ async function start() {
     healthBar.set(session.damage.health, view === "car");
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
+    cats.update(seconds, walkerFrame, view);
 
     streets.update(camera.position, mode.ground, walker, car, performance.now());
 

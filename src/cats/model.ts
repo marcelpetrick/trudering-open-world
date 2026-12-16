@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import {
+  Bone,
+  BufferAttribute,
+  type BufferGeometry,
+  Color,
+  ConeGeometry,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Sphere,
+  SphereGeometry,
+  Vector3,
+} from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true });
+type Coat = "red" | "white";
+
+// Horizontal envelope in metres for both coats, through the full gait and sit pose.
+export const CAT_RADIUS = 0.68;
+
+export function createCatModel(coat: Coat) {
+  const red = coat === "red";
+  const fur = red ? 0xd86b32 : 0xffffff;
+  const accent = red ? 0xa64627 : 0xdad7d5;
+  const pink = red ? 0xea9b7f : 0xf3b5bd;
+  const width = red ? 0.36 : 0.24;
+  const legHeight = red ? 0.25 : 0.3;
+  const parts: BufferGeometry[] = [];
+  const bones: Bone[] = [];
+
+  const body = new Bone();
+  bones.push(body);
+  function joint(x: number, y: number, z: number) {
+    const bone = new Bone();
+    bone.position.set(x, y, z);
+    body.add(bone);
+    bones.push(bone);
+    return bone;
+  }
+
+  function part(geometry: BufferGeometry, color: number, bone: Bone) {
+    const vertexCount = geometry.getAttribute("position").count;
+    const tint = new Color(color);
+    const colors = new Float32Array(vertexCount * 3);
+    const weights = new Float32Array(vertexCount * 4);
+    const indices = new Uint16Array(vertexCount * 4);
+    const index = bones.indexOf(bone);
+    for (let i = 0; i < vertexCount; i++) {
+      tint.toArray(colors, i * 3);
+      weights[i * 4] = 1;
+      indices[i * 4] = index;
+    }
+    geometry.setAttribute("color", new BufferAttribute(colors, 3));
+    geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
+    geometry.setAttribute("skinWeight", new BufferAttribute(weights, 4));
+    parts.push(geometry);
+  }
+
+  function oval(
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    color: number,
+    bone = body,
+  ) {
+    part(new SphereGeometry(1, 8, 5).scale(sx, sy, sz).translate(x, y, z), color, bone);
+  }
+
+  oval(0, legHeight + 0.07, 0, width / 2, red ? 0.17 : 0.12, 0.29, fur);
+  oval(0, legHeight + 0.15, 0.25, 0.126, 0.12, 0.112, fur);
+  oval(0, legHeight + 0.112, 0.337, 0.073, 0.046, 0.039, red ? 0xffc28d : fur);
+  oval(0, legHeight + 0.136, 0.37, 0.026, 0.016, 0.014, pink);
+  for (const side of [-1, 1]) {
+    const ear = new ConeGeometry(0.064, 0.134, 3).scale(1, 1, 0.68).rotateZ(-side * 0.24);
+    part(ear.translate(side * 0.087, legHeight + 0.267, 0.239), fur, body);
+    const inset = new ConeGeometry(0.039, 0.088, 3).scale(1, 1, 0.5).rotateZ(-side * 0.24);
+    part(inset.translate(side * 0.087, legHeight + 0.264, 0.273), pink, body);
+    oval(side * 0.065, legHeight + 0.176, 0.337, 0.016, 0.021, 0.01, 0x343032);
+  }
+
+  const tail = joint(0, legHeight + 0.09, -0.26);
+  const brush = red ? 0.055 : 0.032;
+  const stem = new SphereGeometry(1, 8, 5).scale(brush, brush, 0.19).rotateX(0.57);
+  part(stem.translate(0, legHeight + 0.167, -0.384), fur, tail);
+  oval(0, legHeight + 0.24, -0.505, brush * 0.8, brush, 0.056, accent, tail);
+
+  function leg(side: number, z: number) {
+    const x = (side * width) / 3;
+    const bone = joint(x, legHeight, z);
+    oval(x, legHeight * 0.53, z, red ? 0.049 : 0.035, legHeight * 0.51, 0.044, fur, bone);
+    oval(x, 0.031, z + 0.024, red ? 0.053 : 0.036, 0.031, 0.06, accent, bone);
+    return bone;
+  }
+
+  const frontLeft = leg(-1, 0.19);
+  const frontRight = leg(1, 0.19);
+  const rearLeft = leg(-1, -0.19);
+  const rearRight = leg(1, -0.19);
+  // Each indexed primitive has the same attributes and skinning layout.
+  const geometry = mergeGeometries(parts) as BufferGeometry;
+  for (const source of parts) source.dispose();
+
+  const mesh = new SkinnedMesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.add(body);
+  mesh.bind(new Skeleton(bones));
+  // Bound both coats across the full leg and tail swing.
+  mesh.boundingSphere = new Sphere(new Vector3(0, 0.25, 0), 0.8);
+
+  function pose(phase: number, sitting: boolean) {
+    const swing = 0.36 * Math.sin(phase);
+    body.position.y = sitting ? -0.06 : 0;
+    body.rotation.x = sitting ? -0.32 : 0;
+    frontLeft.rotation.x = sitting ? -0.12 : swing;
+    frontRight.rotation.x = sitting ? -0.12 : -swing;
+    rearLeft.rotation.x = sitting ? -1 : -swing;
+    rearRight.rotation.x = sitting ? -1 : swing;
+    tail.rotation.y = sitting ? 0.6 : 0.3 * Math.sin(phase);
+  }
+
+  return { mesh, pose };
+}

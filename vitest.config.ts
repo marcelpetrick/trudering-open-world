@@ -31,7 +31,10 @@ export default defineConfig({
         "src/env.d.ts",
       ],
       reporter: ["text", "json-summary"],
-      thresholds: { lines: 99 },
+      thresholds: {
+        lines: 99,
+        "src/cats/**": { lines: 100, branches: 100, functions: 100, statements: 100 },
+      },
     },
   },
 });

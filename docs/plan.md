@@ -108,17 +108,17 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 | M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
 | M3b touch controls | phase A built and reviewed; wiring open |
 | M11 performance and streaming | research done; decision record first |
-| M9 rich city, M6 cats | open |
+| M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
+| M9 rich city | open |
 
 ### Next steps
 
 1. M8 roads: move the built roads onto the current main, finish the second review, merge. Then REQ-027 surface acceleration.
-2. M6 cats (REQ-008): cat module and tests next to the roads, then wire it into the game.
-3. M17 NPC AI (REQ-028): reactive states for traffic cars and pedestrians, after the roads merge.
-4. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
-5. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
-6. Merge the look, wire audio and street life, fix and merge the trees.
-7. Touch controls, rich city.
+2. M17 NPC AI (REQ-028): reactive states for traffic cars and pedestrians, built next to the roads fix round.
+3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
+4. M11: profile the game and fix the bottlenecks; write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
+5. Merge the look, wire audio and street life, fix and merge the trees.
+6. Touch controls, rich city.
 
 ## Owner feedback log
 
@@ -174,6 +174,8 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 | 2026-12-16 | "Where are my cat companions, if I walk as human?" | M6 cats, REQ-008, built next to the roads |
 | 2026-12-16 | "Plan ahead and delegate work"; use subagents again, at most two at once | process: next steps below |
 | 2026-12-16 | "The other NPC cars and pedestrians shall have some rudimentary AI, to interact and drive." | M17 NPC AI, REQ-028 (A-25), after the roads merge |
+| 2026-12-16 | "Consider a profiling run to see performance bottlenecks and fix them. Always improve graphical quality, never decrease it until I say so." | M11 (profiling first); owner rule for every step: no drop in graphics quality without owner approval |
+| 2026-12-16 | "Make me a new playable release for the browser" | v0.9.0 with cats, roads and NPC AI |
 
 ## Risks
 
