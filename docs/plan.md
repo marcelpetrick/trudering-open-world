@@ -206,7 +206,8 @@ The owner asked: "Check what was investigated and started but not followed throu
 | 2026-12-16 | "Check what was investigated and started but not followed through; list it, then get them ALL done." | inventory table above |
 | 2026-12-16 | "If we ram pedestrians, they jump aside and yell at us. No real human car accidents; only car versus obstacles, other cars and items." | REQ-031 (A-29), next steps |
 | 2026-12-16 | "We really need streets from the Landesvermessungsamt data, which look like real streets, not some grey thing; junctions good as well. Paint the middle line like usual in Germany. Can this be extracted from the data?" | Answer: street area and junctions yes (ALKIS), markings by rule. Owner chose ALKIS + rules: D-022, REQ-032 |
-| 2026-12-16 | "Clean up temporary files from fixed and merged work to reclaim disk space." | cleanup after each merge (AGENTS.md step 8), done 2026-12-16 |
+| 2026-12-16 | "Clean up temporary files from fixed and merged work to reclaim disk space." | cleanup after each merge (AGENTS.md step 8), done 2026-12-16: about 1 GB freed |
+| 2026-12-16 | "Make a Markdown file improvement_ideas.md, without typos, where you store the ideas where we could gather more data." | [improvement_ideas.md](improvement_ideas.md) |
 
 ## Risks
 
