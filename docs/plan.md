@@ -114,10 +114,11 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 
 1. M8 roads: move the built roads onto the current main, finish the second review, merge. Then REQ-027 surface acceleration.
 2. M6 cats (REQ-008): cat module and tests next to the roads, then wire it into the game.
-3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
-4. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
-5. Merge the look, wire audio and street life, fix and merge the trees.
-6. Touch controls, rich city.
+3. M17 NPC AI (REQ-028): reactive states for traffic cars and pedestrians, after the roads merge.
+4. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
+5. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
+6. Merge the look, wire audio and street life, fix and merge the trees.
+7. Touch controls, rich city.
 
 ## Owner feedback log
 
@@ -172,6 +173,7 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 | 2026-12-16 | "Do we have proper streets now, where the car accelerates twice as fast as on other grounds?" | M8 roads first (rebase and finish), then REQ-027 (surface acceleration, A-24) |
 | 2026-12-16 | "Where are my cat companions, if I walk as human?" | M6 cats, REQ-008, built next to the roads |
 | 2026-12-16 | "Plan ahead and delegate work"; use subagents again, at most two at once | process: next steps below |
+| 2026-12-16 | "The other NPC cars and pedestrians shall have some rudimentary AI, to interact and drive." | M17 NPC AI, REQ-028 (A-25), after the roads merge |
 
 ## Risks
 
