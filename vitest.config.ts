@@ -40,6 +40,15 @@ export default defineConfig({
         // Touch DOM adapter: Pointer Events, layout and pointer capture need a page.
         // The pure maths is in src/touch/core.ts (unit-tested); the e2e touch tests cover this file.
         "src/touch/dom.ts",
+        // Look glue: WebGL shaders and PMREM need a GPU (D-007).
+        // The pure maths is in the other src/look modules (unit-tested); the e2e tests cover these files.
+        "src/look/facadeMaterial.ts",
+        "src/look/groundMaterial.ts",
+        "src/look/sky.ts",
+        // Look glue: renderer capability checks and sky setup need WebGL (D-007, D-023).
+        "src/look/install.ts",
+        // Look browser glue: fetch and the texture loader need a page, as src/loadWorld.ts.
+        "src/look/load.ts",
       ],
       reporter: ["text", "json-summary"],
       thresholds: {

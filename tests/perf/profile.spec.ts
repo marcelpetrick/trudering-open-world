@@ -4,6 +4,8 @@ import { join, resolve } from "node:path";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
 const OUT = resolve(process.env["PERF_OUT"] ?? "test-results/perf");
+// Extra page parameters, for example PERF_QUERY="&quality=high" for the high look (D-023).
+const QUERY = process.env["PERF_QUERY"] ?? "";
 const WINDOW_MS = 20_000;
 const POSES = ["start", "drive", "junction", "fly"] as const;
 const RUNTIME_SAMPLES = new Set(["(idle)", "(program)", "(garbage collector)"]);
@@ -74,7 +76,7 @@ for (const pose of POSES) {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    await page.goto("./?npc=1&teleport&profile");
+    await page.goto(`./?npc=1&teleport&profile${QUERY}`);
     await page.waitForFunction(() => window.__game?.profile !== undefined, null, {
       timeout: 90_000,
     });

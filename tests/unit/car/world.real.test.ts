@@ -7,6 +7,7 @@ import { createWorldCarGrid, resolveCarCollision } from "../../../src/car/collis
 import { stepCar } from "../../../src/car/physics";
 import { parseCollision } from "../../../src/game/collision";
 import { parseTrees } from "../../../src/game/trees";
+import { repackTrees } from "../../../src/look/format2";
 
 function worldFile(name: string) {
   const bytes = readFileSync(
@@ -26,7 +27,8 @@ describe("car grid of the real slice", () => {
   const started = performance.now();
   const grid = createWorldCarGrid(
     parseCollision(worldFile("collision.bin")),
-    parseTrees(worldFile("trees.bin")),
+    // World format 2 keeps the tree classes in their own file.
+    parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin"))),
   );
   const buildSeconds = (performance.now() - started) / 1000;
   const [x = NaN, , z = NaN, heading = NaN] = manifest.spawn.car;

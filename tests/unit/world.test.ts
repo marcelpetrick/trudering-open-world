@@ -12,12 +12,15 @@ import {
   SRGBColorSpace,
   Texture,
   Vector3,
+  type LOD,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain } from "../../src/game/terrainHeight";
 import { parseTrees } from "../../src/game/trees";
+import { repackTrees } from "../../src/look/format2";
 import { parseRoads } from "../../src/roads/format";
 import { createRoadQueries } from "../../src/roads/height";
+import type { LookAssets } from "../../src/look/world";
 import { buildWorld, type Manifest } from "../../src/world";
 import slice from "../../web/public/world/turnerschule/manifest.json";
 
@@ -171,6 +174,10 @@ describe("buildWorld", () => {
     expect(world.attribution).toBe(manifest.attribution);
   });
 
+  it("has no look streaming for format 1 data", () => {
+    expect(world.look).toBeUndefined();
+  });
+
   it("builds the car grid from the same rings and trunks as the collider", () => {
     const keys = [...world.carGrid.cells.keys()].sort();
     // Footprint (-3..-2) and the trunks at x = 0, 1, 2 (z = 0) in 12 m cells.
@@ -213,7 +220,8 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     return Uint8Array.from(data).buffer;
   }
   const terrain = bytes(slice.files.terrain);
-  const trees = bytes(slice.files.trees);
+  // World format 2 keeps the forest class of each tree in its own file.
+  const trees = repackTrees(bytes(slice.files.trees), bytes(slice.files.treeClasses));
   const field = parseTerrain(slice.terrain, terrain);
   const road = createRoadQueries(parseRoads(bytes(slice.files.roads)).meshes, field);
   const realSlice = slice as unknown as Manifest;
@@ -251,3 +259,87 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     .map(({ name }) => name);
   expect(visible).toEqual(["beech lod0", "oak lod0", "lime lod0", "bush lod0"]);
 }, 30_000);
+describe("buildWorld with the format 2 look assets", () => {
+  const scene = new Group();
+  const walls = new Mesh(new BoxGeometry(1, 4, 1), new MeshStandardMaterial({ name: "Walls" }));
+  const count = walls.geometry.getAttribute("position").count;
+  walls.geometry.setAttribute("color", new Float32BufferAttribute(new Float32Array(count * 4), 4));
+  scene.add(walls);
+  const look: LookAssets = {
+    quality: "high",
+    rects: [],
+    treeClasses: new ArrayBuffer(0),
+    plaster: new Texture(),
+    roofTiles: new Texture(),
+    groundDetail: {
+      mask: new Texture(),
+      asphalt: new Texture(),
+      grass: new Texture(),
+      forestFloor: new Texture(),
+    },
+    loadTile: () => Promise.resolve(new Texture()),
+  };
+  const world = buildWorld(manifest, {
+    terrain: terrainBytes(),
+    ground: new Texture(),
+    buildings: scene,
+    trees: treeBytes([]),
+    collision: collisionBytes(),
+    look,
+  });
+
+  it("uses the look ground patches and facade materials, and returns the tile streaming", () => {
+    const [ground] = world.group.children;
+    expect(ground?.children.map((child) => child.type)).toEqual(["LOD"]);
+    expect(walls.geometry.hasAttribute("lookFacadeLayout")).toBe(true);
+    expect((walls.material as MeshStandardMaterial).vertexColors).toBe(true);
+    expect(typeof world.look?.update).toBe("function");
+    expect(() => world.look?.update(0, 0)).not.toThrow();
+  });
+
+  it("adds the CC0 texture credits to the sources (REQ-009)", () => {
+    expect(world.attribution.map(({ what }) => what)).toEqual([
+      "DGM1 terrain",
+      "Plastered Wall 02",
+      "Clay Roof Tiles",
+      "Asphalt 02",
+      "Leafy Grass",
+      "Forest Floor",
+    ]);
+  });
+
+  it("streams a ground tile near the camera onto the patch below it", async () => {
+    const tile = new Texture();
+    const streaming = buildWorld(manifest, {
+      terrain: terrainBytes(),
+      ground: new Texture(),
+      buildings: new Group(),
+      trees: treeBytes([]),
+      collision: collisionBytes(),
+      look: {
+        ...look,
+        rects: [{ file: "ground/0_0.webp", i: 0, j: 0, x0: -4, z0: -4, size: 8 }],
+        loadTile: () => Promise.resolve(tile),
+      },
+    });
+    streaming.look?.update(0, 0);
+    await vi.waitFor(() => expect(streaming.look?.loaded()).toEqual(["ground/0_0.webp"]));
+    const patch = streaming.group.children[0]?.children[0]?.children[0] as Mesh;
+    expect((patch.material as MeshStandardMaterial).map).toBe(tile);
+  });
+
+  it("uses simpler ground materials and switches terrain detail closer on low", () => {
+    const low = buildWorld(manifest, {
+      terrain: terrainBytes(),
+      ground: new Texture(),
+      buildings: new Group(),
+      trees: treeBytes([]),
+      collision: collisionBytes(),
+      look: { ...look, quality: "low", groundDetail: undefined },
+    });
+    const patch = low.group.children[0]?.children[0] as LOD;
+    expect(patch.levels.map(({ distance }) => distance)).toEqual([0, 250, 550]);
+    const mesh = patch.levels[0]?.object as Mesh;
+    expect((mesh.material as MeshStandardMaterial).customProgramCacheKey()).toBe("look-ground");
+  });
+});

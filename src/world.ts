@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Group, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from "three";
+import {
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  type Camera,
+  type Texture,
+} from "three";
 import { createWorldCarGrid } from "./car/collision";
 import { createCollider, parseCollision } from "./game/collision";
 import { heightAt, parseTerrain, type TerrainGrid } from "./game/terrainHeight";
 import { parseTrees } from "./game/trees";
+import { lookTextureCredits } from "./look/credits";
+import type { GroundTiles } from "./look/format2";
+import { buildLook, type LookAssets } from "./look/world";
 import { shadowCells } from "./shadows";
 import { createTerrain } from "./terrain";
 import { createTreeMeshes } from "./trees";
@@ -15,12 +25,14 @@ import type { SourceEntry } from "./ui/sources";
 export type Pose = [number, number, number, number];
 
 export interface Manifest {
+  /** 2 adds ground tiles, the land-class mask and split tree classes (src/look/format2.ts). */
+  format?: number;
+  groundTiles?: GroundTiles;
   extent: number;
   terrain: TerrainGrid;
   spawn: { player: Pose; car: Pose };
-  files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> & {
-    roads?: string;
-  };
+  files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> &
+    Partial<Record<"landclass" | "treeClasses" | "roads", string>>;
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */
   attribution: SourceEntry[];
 }
@@ -32,6 +44,8 @@ export interface WorldAssets {
   buildings: Group;
   trees: ArrayBuffer;
   collision: ArrayBuffer;
+  /** Format 2 extras for the look; without them the format 1 ground and plaster are used. */
+  look?: LookAssets | undefined;
 }
 
 /** Sets the materials and returns the building meshes. Their shadows come from shadowCells. */
@@ -86,10 +100,16 @@ export function buildWorld(
   });
   assets.ground.colorSpace = SRGBColorSpace;
   assets.ground.anisotropy = 4;
-  const buildings = prepareBuildings(assets.buildings);
+  const look = assets.look
+    ? buildLook(field, manifest.extent, assets.ground, assets.buildings, assets.look)
+    : undefined;
+  const buildings = look ? look.buildings : prepareBuildings(assets.buildings);
   const group = new Group();
   const forest = createTreeMeshes([...trees, ...bushes], groundAt, treeTextures);
-  const terrain = createTerrain(field, assets.ground, manifest.extent);
+  // Format 1 culls its terrain tiles by hand (D-021); the look's patches cull per level.
+  const terrain: Group & { updateVisibility?: (camera: Camera) => void } = look
+    ? look.ground
+    : createTerrain(field, assets.ground, manifest.extent);
   group.add(terrain, assets.buildings, ...forest.meshes, ...shadowCells(buildings));
   return {
     group,
@@ -100,7 +120,8 @@ export function buildWorld(
     carGrid: createWorldCarGrid(rings, trees),
     spawn: manifest.spawn.player,
     carSpawn: manifest.spawn.car,
-    attribution: manifest.attribution,
+    attribution: look ? [...manifest.attribution, ...lookTextureCredits] : manifest.attribution,
+    look,
     /** The drawn parts by kind, for the profiling run (tests/perf). */
     layers: { terrain, buildings: assets.buildings, trees: forest.meshes },
   };

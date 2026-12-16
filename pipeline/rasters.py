@@ -14,7 +14,7 @@ from shapely import contains_xy
 
 from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
 
-GROUND_SIZE = 1024
+GROUND_SIZE = 4096
 GROUND_TILE_SIZE = 512
 GROUND_TILE_PX = 1280
 ROOF_INSET = 0.5

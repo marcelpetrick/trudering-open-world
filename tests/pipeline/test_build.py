@@ -326,9 +326,9 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     terrain = np.fromfile(out / "terrain.bin", dtype="<u2").reshape(1101, 1101)
     assert (terrain[0, 0], terrain[550, 550], terrain[-1, -1]) == (50, 1150, 2250)
     with Image.open(out / "ground.webp") as ground:
-        assert (ground.format, ground.size) == ("WEBP", (1024, 1024))
+        assert (ground.format, ground.size) == ("WEBP", (4096, 4096))
         assert ground.getpixel((100, 100)) == (10, 10, 10)
-        assert ground.getpixel((1023, 1023)) == pytest.approx((74, 128, 179), abs=2)
+        assert ground.getpixel((4095, 4095)) == pytest.approx((74, 128, 179), abs=2)
     with Image.open(out / "ground/4_4.webp") as tile:
         assert (tile.format, tile.size) == ("WEBP", (1280, 1280))
     with Image.open(out / "landclass.png") as mask:

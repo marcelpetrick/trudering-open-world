@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
+import { expect, it } from "vitest";
+import { facadeColor } from "../../../src/look/facade";
+import { prepareFacadeGeometry } from "../../../src/look/facadeGeometry";
+
+function wall(height: number) {
+  const mesh = new Mesh(new PlaneGeometry(6, height).translate(3, height / 2, 0));
+  mesh.position.set(1, 0, 0);
+  mesh.updateMatrixWorld();
+  return mesh;
+}
+
+it("keeps authored UVs and storeys when a pitched roof rises above a short wall", () => {
+  const mesh = wall(3.25);
+  mesh.geometry.setAttribute("uv", new Float32BufferAttribute([2, 4, 7, 4, 2, 0.75, 7, 0.75], 2));
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+  mesh.geometry.setAttribute("_storeys", new Float32BufferAttribute([1, 1, 1, 1], 1));
+  prepareFacadeGeometry(mesh);
+  expect([...mesh.geometry.getAttribute("lookFacadeLayout").array]).toEqual([
+    0, 4, 2.5, 1, 5, 4, 2.5, 1, 0, 0.75, 2.5, 1, 5, 0.75, 2.5, 1,
+  ]);
+  const color = new Color(facadeColor(7, 0));
+  expect([...mesh.geometry.getAttribute("lookFacadeColor").array.slice(0, 3)]).toEqual([
+    Math.fround(color.r),
+    Math.fround(color.g),
+    Math.fround(color.b),
+  ]);
+});
+
+it("uses the same plaster colour for one building across glTF primitives", () => {
+  function colorAt(x: number, building: number) {
+    const mesh = wall(6);
+    mesh.position.x = x;
+    mesh.updateMatrixWorld();
+    mesh.geometry.setAttribute("_building", new Float32BufferAttribute(Array(4).fill(building), 1));
+    mesh.geometry.setAttribute("_storeys", new Float32BufferAttribute([0, 0, 0, 0], 1));
+    prepareFacadeGeometry(mesh);
+    expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(0);
+    return [...mesh.geometry.getAttribute("lookFacadeColor").array.slice(0, 3)];
+  }
+  expect(colorAt(1, 1)).toEqual(colorAt(2, 1));
+  expect(colorAt(1, 2)).toEqual(new Color(facadeColor(2, 0)).toArray().map(Math.fround));
+  expect(colorAt(1, 1)).not.toEqual(colorAt(1, 2));
+});
+
+it("projects legacy position onto the wall in metres and counts two storeys", () => {
+  const mesh = wall(6);
+  mesh.geometry.deleteAttribute("uv");
+  prepareFacadeGeometry(mesh);
+  expect([...mesh.geometry.getAttribute("lookFacadeLayout").array]).toEqual([
+    0, 6, 3, 2, 6, 6, 3, 2, 0, 0, 3, 2, 6, 0, 3, 2,
+  ]);
+});
+
+it("uses the authored storey count on a tall format 2 wall", () => {
+  const mesh = wall(6);
+  mesh.geometry.setAttribute("uv", new Float32BufferAttribute([1, 7, 8, 7, 1, 1, 8, 1], 2));
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+  mesh.geometry.setAttribute("_storeys", new Float32BufferAttribute([1, 1, 1, 1], 1));
+  prepareFacadeGeometry(mesh);
+  expect([...mesh.geometry.getAttribute("lookFacadeLayout").array]).toEqual([
+    0, 7, 3.5, 1, 7, 7, 3.5, 1, 0, 1, 3.5, 1, 7, 1, 3.5, 1,
+  ]);
+});
+
+it.each([
+  { grouping: "legacy walls", shortBuilding: undefined, shortStoreys: 0 },
+  { grouping: "different building IDs", shortBuilding: 8, shortStoreys: 0 },
+  { grouping: "the same building ID", shortBuilding: 7, shortStoreys: 2 },
+])(
+  "sets the cutoff for corner-touching walls with $grouping",
+  ({ shortBuilding, shortStoreys }) => {
+    const mesh = wall(6);
+    mesh.geometry.deleteAttribute("uv");
+    mesh.geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [0, 6, 0, 6, 6, 0, 0, 0, 0, 6, 0, 0, 6, 3.25, 0, 6, 3.25, 6, 6, 0, 0, 6, 0, 6],
+        3,
+      ),
+    );
+    mesh.geometry.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
+    if (shortBuilding !== undefined) {
+      mesh.geometry.setAttribute(
+        "_building",
+        new Float32BufferAttribute(
+          [7, 7, 7, 7, shortBuilding, shortBuilding, shortBuilding, shortBuilding],
+          1,
+        ),
+      );
+    }
+    prepareFacadeGeometry(mesh);
+    const layout = mesh.geometry.getAttribute("lookFacadeLayout");
+    expect([layout.getW(0), layout.getW(1), layout.getW(2), layout.getW(3)]).toEqual([2, 2, 2, 2]);
+    expect([layout.getW(4), layout.getW(5), layout.getW(6), layout.getW(7)]).toEqual([
+      shortStoreys,
+      shortStoreys,
+      shortStoreys,
+      shortStoreys,
+    ]);
+  },
+);
+
+it("starts the legacy window grid at the base of a raised wall", () => {
+  const mesh = wall(6);
+  mesh.geometry.deleteAttribute("uv");
+  mesh.geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      [0, 6, 0, 6, 6, 0, 0, 0, 0, 6, 0, 0, 6, 12, 0, 6, 12, 6, 6, 6, 0, 6, 6, 6],
+      3,
+    ),
+  );
+  mesh.geometry.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
+  prepareFacadeGeometry(mesh);
+  expect([...mesh.geometry.getAttribute("lookFacadeLayout").array.slice(16)]).toEqual([
+    0, 6, 3, 2, 6, 6, 3, 2, 0, 0, 3, 2, 6, 0, 3, 2,
+  ]);
+});
+
+it("assigns one colour to connected legacy walls and a separate colour to a disconnected shell", () => {
+  const mesh = wall(6);
+  mesh.geometry.deleteAttribute("uv");
+  mesh.geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      [
+        0, 6, 0, 5, 6, 0, 0, 0, 0, 5, 0, 0, 5, 6, 0, 5, 6, 6, 5, 0, 0, 5, 0, 6, 0, 6, 11, 6, 6, 11,
+        0, 0, 11, 6, 0, 11,
+      ],
+      3,
+    ),
+  );
+  mesh.geometry.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5, 8, 10, 9, 10, 11, 9]);
+  prepareFacadeGeometry(mesh);
+  const colors = mesh.geometry.getAttribute("lookFacadeColor").array;
+  const first = new Color(facadeColor(1, 0)).toArray().map(Math.fround);
+  const second = new Color(facadeColor(1, 11)).toArray().map(Math.fround);
+  expect(facadeColor(1, 0)).not.toBe(facadeColor(6, 0));
+  expect(first).not.toEqual(second);
+  expect([...colors]).toEqual([
+    ...first,
+    ...first,
+    ...first,
+    ...first,
+    ...first,
+    ...first,
+    ...first,
+    ...first,
+    ...second,
+    ...second,
+    ...second,
+    ...second,
+  ]);
+});
+
+it("rejects a wall whose original index was removed", () => {
+  const mesh = wall(6);
+  mesh.geometry.setIndex(null);
+  expect(() => prepareFacadeGeometry(mesh)).toThrow(
+    "Prepare facade coordinates before removing wall indices.",
+  );
+});

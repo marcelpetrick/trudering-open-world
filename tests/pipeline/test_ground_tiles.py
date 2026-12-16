@@ -9,8 +9,9 @@ from rasterio.transform import from_origin
 from pipeline import rasters
 
 
-def test_overview_uses_a_smaller_texture_than_detail_tiles():
-    assert rasters.GROUND_SIZE == 1024
+def test_overview_keeps_the_4096_px_texture_and_detail_tiles_stay_1280_px():
+    # Never below the 4096 px overview of world format 1: far ground keeps 0.54 m per pixel.
+    assert rasters.GROUND_SIZE == 4096
     assert rasters.GROUND_TILE_PX == 1280
 
 

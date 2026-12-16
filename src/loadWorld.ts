@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { TextureLoader } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { parseTerrain } from "./game/terrainHeight";
+import { repackTrees } from "./look/format2";
+import { loadLookAssets } from "./look/load";
+import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
 import { loadTreeTextures } from "./trees/textures";
@@ -13,17 +17,20 @@ async function fetchFile(url: URL) {
   return response;
 }
 
-/** Fetches the Turnerschule slice next to the page and builds the world from it. */
-export async function loadWorld() {
+/**
+ * Fetches the Turnerschule slice next to the page and builds the world from it. The quality
+ * (src/look/settings.ts) sets how far format 2 streams its 0.4 m ground tiles and whether
+ * the detail textures are used.
+ */
+export async function loadWorld(quality: QualitySetting = "low") {
   const manifestUrl = new URL(
     `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
     document.baseURI,
   );
   const manifest = (await (await fetchFile(manifestUrl)).json()) as Manifest;
-  const url = (name: Exclude<keyof Manifest["files"], "roads">) =>
-    new URL(manifest.files[name], manifestUrl);
-  const buffer = async (name: Exclude<keyof Manifest["files"], "roads">) =>
-    (await fetchFile(url(name))).arrayBuffer();
+  type Name = "terrain" | "ground" | "buildings" | "trees" | "collision";
+  const url = (name: Name) => new URL(manifest.files[name], manifestUrl);
+  const buffer = async (name: Name) => (await fetchFile(url(name))).arrayBuffer();
   const terrainPromise = buffer("terrain");
   const roadFile = manifest.files.roads;
   const roadPromise = roadFile
@@ -31,18 +38,27 @@ export async function loadWorld() {
         loadRoads(new URL(roadFile, manifestUrl), parseTerrain(manifest.terrain, terrain)),
       )
     : undefined;
-  const [terrain, ground, buildings, trees, collision, roads, treeTextures] = await Promise.all([
-    terrainPromise,
-    new TextureLoader().loadAsync(url("ground").href),
-    new GLTFLoader().loadAsync(url("buildings").href),
-    buffer("trees"),
-    buffer("collision"),
-    roadPromise,
-    loadTreeTextures(),
-  ]);
+  const [terrain, ground, buildings, trees, collision, roads, treeTextures, look] =
+    await Promise.all([
+      terrainPromise,
+      new TextureLoader().loadAsync(url("ground").href),
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url("buildings").href),
+      buffer("trees"),
+      buffer("collision"),
+      roadPromise,
+      loadTreeTextures(),
+      loadLookAssets(manifest, manifestUrl, fetchFile, quality),
+    ]);
   const world = buildWorld(
     manifest,
-    { terrain, ground, buildings: buildings.scene, trees, collision },
+    {
+      terrain,
+      ground,
+      buildings: buildings.scene,
+      trees: look ? repackTrees(trees, look.treeClasses) : trees,
+      collision,
+      look,
+    },
     { treeTextures, ...(roads && { isVerge: (x, z) => roads.surfaceAt(x, z) === "other" }) },
   );
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).

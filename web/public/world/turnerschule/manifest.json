@@ -1,6 +1,6 @@
 {
-  "format": 1,
-  "pipelineVersion": "0.2.1",
+  "format": 2,
+  "pipelineVersion": "0.4.4",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -39,12 +39,47 @@
   "files": {
     "terrain": "terrain.bin",
     "ground": "ground.webp",
+    "landclass": "landclass.png",
     "buildings": "buildings.glb",
     "trees": "trees.bin",
+    "treeClasses": "tree-landclass.bin",
     "collision": "collision.bin",
     "signs": "signs.json",
     "roadgraph": "roadgraph.json",
     "roads": "roads.bin"
+  },
+  "groundTiles": {
+    "size": 512,
+    "px": 1280,
+    "xMin": -1100,
+    "zMin": -1100,
+    "files": [
+      "ground/0_0.webp",
+      "ground/1_0.webp",
+      "ground/2_0.webp",
+      "ground/3_0.webp",
+      "ground/4_0.webp",
+      "ground/0_1.webp",
+      "ground/1_1.webp",
+      "ground/2_1.webp",
+      "ground/3_1.webp",
+      "ground/4_1.webp",
+      "ground/0_2.webp",
+      "ground/1_2.webp",
+      "ground/2_2.webp",
+      "ground/3_2.webp",
+      "ground/4_2.webp",
+      "ground/0_3.webp",
+      "ground/1_3.webp",
+      "ground/2_3.webp",
+      "ground/3_3.webp",
+      "ground/4_3.webp",
+      "ground/0_4.webp",
+      "ground/1_4.webp",
+      "ground/2_4.webp",
+      "ground/3_4.webp",
+      "ground/4_4.webp"
+    ]
   },
   "attribution": [
     {
@@ -72,7 +107,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Roads, sidewalks, kerbs, street spawn points, forest extent, street names and sign positions, lane and footpath graph for traffic and pedestrians",
+      "what": "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, street names and sign positions, lane and footpath graph for traffic and pedestrians",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"

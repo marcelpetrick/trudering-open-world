@@ -16,8 +16,9 @@ export function tap(code: SceneInput["code"], atTick = 0): SceneInput[] {
   return [down(code, atTick), up(code, atTick)];
 }
 
-export async function openScene(page: Page) {
-  await page.goto("./?scene=1");
+/** Opens a fresh scene page; `query` adds page parameters such as "&quality=high". */
+export async function openScene(page: Page, query = "") {
+  await page.goto(`./?scene=1${query}`);
   // The hook is installed after the assets load. The final draw then sets __ready.
   await page.waitForFunction(
     () => window.__ready === true || typeof window.__game?.runScene === "function",
@@ -60,6 +61,7 @@ export async function runScene(
   info: TestInfo,
   spec: SceneStart & Omit<SceneSpec, "hz" | "seed">,
   budget: RenderBudget = { calls: 225, triangles: 2_500_000 },
+  query = "",
 ) {
   const sceneSpec: SceneSpec = {
     ...spec,
@@ -73,7 +75,7 @@ export async function runScene(
     if (message.type() === "error") errors.push(message.text());
   });
   const started = performance.now();
-  await openScene(page);
+  await openScene(page, query);
   const loaded = performance.now();
   const { trace, render, graphics } = await page.evaluate(async (scene) => {
     const game = window.__game;

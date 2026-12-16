@@ -195,8 +195,10 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),
   ).toBeVisible();
+  // The five CC0 textures of the look (src/look/credits.ts) are listed too.
+  await expect(dialog.getByRole("link", { name: "Plastered Wall 02", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
-    attribution.length + treeCredits.length + 2,
+    attribution.length + treeCredits.length + 2 + 5,
   );
 
   await page.keyboard.press("KeyF");

@@ -821,3 +821,38 @@ wall is built once. The [walking graph](../pipeline/roadgraph.py) keeps walking 
 least 0.1 m off the drawn vehicle asphalt. A stretch of a path over the asphalt of at most
 15 m between two walkable parts becomes a crossing link. A longer stretch, or one at the
 end of a path, is dropped. Loose ends never snap across the asphalt.
+
+### B25. Look: world format 2 client, sky, light and post-processing (D-023)
+
+Added on 2026-12-15 after the owner asked to make the world pretty ("textures and shaders, and stuff"). The decision is [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing).
+
+**What the client does with world format 2** (code in `src/look/`):
+
+1. Loads `buildings.glb` with `EXT_meshopt_compression` through three.js' `MeshoptDecoder` (D-009).
+2. Picks the building material by its glTF name: `Walls`, `Roofs`, `Plinths`, and merges the parts of each material into one mesh (one draw call each; every part spans the whole slice, so none could be culled).
+   - Walls use the building ID for a stable plaster colour across mesh parts. The shader adds CC0 plaster, baked eave occlusion, ground occlusion `1 − 0.35·exp(−v/1.5)`, and windows per storey and bay (D-010). The glass reflects the sky light.
+   - Roofs: the measured roof colour, CC0 clay tiles laid along the slope of pitched faces, a fine grain on flat roofs.
+   - Plinths: a grey stone band with its baked ground occlusion.
+3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps.
+4. Streams the 0.4 m tiles within 400 m of the camera and frees them beyond 600 m (low: 250 m and 400 m). A patch shows the 4096 px overview until its tile has loaded.
+5. Blends CC0 grass, forest floor and asphalt near the camera using the land-class mask. Two world-space texture scales and slow noise hide tiling. Forest floor covers the photographed tree tops. The mask groups all paved surfaces in class 3. Bright neutral margins in that class get a procedural paving-block pattern, a visual estimate from the orthophoto.
+6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes).
+7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 81 ground patches are culled by three.js, one level of detail each.
+
+Set quality with `?quality=low` or `?quality=high`. The browser stores the choice. See [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing) for the defaults and capability check.
+
+| | low | high |
+|---|---|---|
+| Sky | flat colour | three.js `Sky`, sun in the direction of the D-012 shadow light |
+| Light | hemisphere 1.65 + sun 2.1 | sun 3.0 + hemisphere 0.95 + sky light from a PMREM environment (0.14) |
+| Fog | exp2, fixed colour | exp2 in the sky's horizon colour (aerial perspective). The sky dome blends to the same colour after tone mapping, as three.js does with fog, so the horizon and the mist meet without a seam. |
+| Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
+| Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
+
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data is 24,097,999 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+
+**Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
+
+**Captures.** The scene captures and the profiling run wait for the ground tiles around the camera (`settled()` in [ground.ts](../src/look/ground.ts)), so each run shows the same ground.
+
+Open the page with `?quality=high`, then with `?quality=low`. High shows sky, windows and textured ground near the camera. Run `npx playwright test --project=scenes tests/e2e/scenes/look.spec.ts` for the three fixed views of [REQ-023](requirements.md#requirements); it passes when the sky, fog and window probes and the reference images match. Inspect `window.__look.tiles` to see which orthophoto tiles loaded. Add `?view=x,y,z,tx,ty,tz` to start in fly mode at a fixed camera for screenshots.

@@ -3,8 +3,6 @@
 // (walker, car, modes, collision, cameras, input) lives in tested modules under src/game/
 // and src/car/.
 import {
-  AgXToneMapping,
-  Color,
   FogExp2,
   HemisphereLight,
   PCFShadowMap,
@@ -86,6 +84,8 @@ import {
   type WalkerWorld,
 } from "./game/walker";
 import { loadWorld } from "./loadWorld";
+import { installLook } from "./look/install";
+import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createFrameProfile } from "./perf/frameProfile";
 import { inventory, measureVariants, type Variant } from "./perf/layers";
@@ -101,8 +101,7 @@ import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
-/** Fog density and far clip plane of the game view; the clip capture can change both. */
-const FOG_DENSITY = 0.00165;
+/** Far clip plane before the look sets its own (src/look/atmosphere.ts). */
 const FAR = 1400;
 /** Fly camera speed in m/s (debug view). */
 const FLY_SPEED = 30;
@@ -148,18 +147,13 @@ async function start() {
   installShadowPatch();
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.toneMapping = AgXToneMapping;
-  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.touchAction = "none";
   document.body.prepend(renderer.domElement);
 
   const scene = new Scene();
-  const sky = new Color(0xadc9df);
-  scene.background = sky;
-  const fog = new FogExp2(sky, FOG_DENSITY);
-  scene.fog = fog;
+  // The look (installLook below) sets the sky, the fog and the strength of this fill.
   scene.add(new HemisphereLight(0xdce9ff, 0xa39a81, 1.65));
 
   // Buildings and trees shadow into a cached map, the car and the walker into one per frame.
@@ -183,9 +177,17 @@ async function start() {
   scene.add(effects.group);
   window.addEventListener("resize", resize);
   resize();
+  // Sky, light and fog for the chosen quality (D-023).
+  const look = installLook(renderer, scene, camera, sunShadows);
+  // The clip capture can change the fog density and the far plane; these are the game's.
+  const fog = scene.fog as FogExp2;
+  const fogDensity = fog.density;
+  const far = camera.far;
 
-  const world = await loadWorld();
+  const world = await loadWorld(look.quality);
   world.bakeTreeImpostors(renderer);
+  // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
+  renderer.info.reset();
   scene.add(world.group);
   const streets = await installStreetSigns({
     scene,
@@ -500,6 +502,13 @@ async function start() {
     controlsLabel.textContent = controlsText(view);
   }
   controlsLabel.textContent = controlsText(currentMode(mode));
+  // ?view=x,y,z,tx,ty,tz starts in fly mode at a fixed camera (screenshots, src/look/view.ts).
+  const fixedView = parseView(location.search);
+  if (fixedView) {
+    setMode(pressFly(mode));
+    camera.position.set(...fixedView.position);
+    controls.target.set(...fixedView.target);
+  }
 
   // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
@@ -821,8 +830,8 @@ async function start() {
     const updateStatic = sun.shadow.needsUpdate;
     poseCharacter(character, walkerFrame.pose);
     profile?.begin("render");
-    world.layers.terrain.updateVisibility(camera);
-    renderer.render(scene, camera);
+    world.layers.terrain.updateVisibility?.(camera);
+    look.render(world, ticks * STEP);
     profile?.end("render");
     if (profile) {
       // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
@@ -835,6 +844,12 @@ async function start() {
     drawn.frames += 1;
     drawn.ticks = ticks;
     if (shake) camera.position.sub(shake);
+  }
+
+  /** Loads the ground tiles around the camera, so a capture shows the same ground each run. */
+  async function groundTiles() {
+    world.look?.update(camera.position.x, camera.position.z);
+    await world.look?.settled();
   }
 
   /**
@@ -872,6 +887,8 @@ async function start() {
       return () => (sunShadows.movers.castShadow = true);
     };
     const layers = measureVariants(variants, () => {
+      // The look counts every pass of a frame, so the counters are reset by hand.
+      renderer.info.reset();
       renderer.render(scene, camera);
       const { calls, triangles } = renderer.info.render;
       return { calls, triangles };
@@ -903,6 +920,7 @@ async function start() {
     keys.clear();
     updateTrees(ticks * STEP);
     await world.roads?.update(camera.position.x, camera.position.z);
+    await groundTiles();
     draw();
     const costs = measureLayers();
     draw();
@@ -924,6 +942,7 @@ async function start() {
     const errors: number[] = [];
     async function present() {
       await world.roads?.update(camera.position.x, camera.position.z);
+      await groundTiles();
       draw();
       gl.finish();
       for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) {
@@ -1049,8 +1068,8 @@ async function start() {
       },
       async frame(view) {
         if (view.camera) placeCamera(view.camera);
-        fog.density = view.fogDensity ?? FOG_DENSITY;
-        camera.far = view.far ?? FAR;
+        fog.density = view.fogDensity ?? fogDensity;
+        camera.far = view.far ?? far;
         camera.updateProjectionMatrix();
         await present();
       },
@@ -1081,6 +1100,10 @@ async function start() {
     world.heightAt,
   );
   await world.roads?.update(startEye.x, startEye.z);
+  // Compile the shaders and convert the car's reflection map now, not in the first frame. The
+  // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
+  renderer.compile(scene, camera);
+  renderer.info.reset();
   runAnimation();
 
   function runAnimation() {

@@ -111,3 +111,41 @@ full size.
 | Turnerstraße drive | [![Drive before](img/perf/drive-before.png)](img/perf/drive-before.png) | [![Drive after](img/perf/drive-after.png)](img/perf/drive-after.png) |
 | Traffic junction | [![Junction before](img/perf/junction-before.png)](img/perf/junction-before.png) | [![Junction after](img/perf/junction-after.png)](img/perf/junction-after.png) |
 | High fly view | [![Fly before](img/perf/fly-before.png)](img/perf/fly-before.png) | [![Fly after](img/perf/fly-after.png)](img/perf/fly-after.png) |
+
+## Look (D-023)
+
+[REQ-023](requirements.md#requirements) · [Decision D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing)
+
+Measured on 2026-12-16 on the same machine with `npm run perf` (SwiftShader, 1280 × 720, DPR 1).
+"Before" is `main` at `50e32d8`. "Low" is the default on a software renderer. Run "high" with
+`PERF_QUERY="&quality=high"`. Each cell reads before → low → high. The fixed view uses the cached
+static shadow map; the redraw probe forces a static shadow refresh.
+
+| Pose | Fixed calls | Fixed triangles | Redraw calls | Redraw triangles | Live peak calls |
+|---|---:|---:|---:|---:|---:|
+| Start | 85 → 82 → 83 | 1,099,129 → 1,214,349 → 1,239,449 | 97 → 94 → 95 | 1,150,345 → 1,318,790 → 1,343,890 | 85 → 82 → 83 |
+| Turnerstraße drive | 83 → 73 → 74 | 1,197,560 → 1,177,332 → 1,196,160 | 95 → 85 → 86 | 1,249,608 → 1,282,605 → 1,301,433 | 95 → 86 → 86 |
+| Traffic junction | 57 → 52 → 53 | 1,013,020 → 1,224,152 → 1,266,796 | 70 → 65 → 66 | 1,058,647 → 1,327,578 → 1,370,222 | 57 → 52 → 53 |
+| High fly view | 76 → 64 → 65 | 1,307,969 → 1,041,581 → 1,108,041 | 88 → 76 → 77 | 1,365,486 → 1,153,126 → 1,219,586 | 77 → 65 → 66 |
+
+What changed, at the start view (meshes and triangles of each layer, before → high):
+
+- **Terrain:** 31 tiles with 620,000 triangles → 81 ground patches with 445,894 triangles. Each
+  patch draws one of three levels of detail, and three.js culls the patches outside the view.
+- **Buildings:** 2 meshes with 198,370 triangles → 3 meshes (walls, roofs, plinths) with 719,638
+  triangles: eaves, plinths and the facade layout of world format 2.
+- **Trees, roads, signs, traffic and movers:** unchanged.
+
+The built-game budget tests (both ≤ 150 calls and ≤ 1.5 M triangles) read before → after:
+[smoke.spec.ts](../tests/e2e/smoke.spec.ts) start frames 83 → 92 calls, driving 83 → 80 calls,
+driving with a static shadow refresh 92 → 84 calls and 1,225,890 → 1,311,197 triangles.
+[look.spec.ts](../tests/e2e/look.spec.ts) high start frames: 93 calls, 1,341,850 triangles.
+The counters now cover every pass of a frame. The game compiles its shaders and converts the
+car's reflection map before the first frame; before, that conversion ran in the first frame
+(42 draws) and the per-render counter hid it.
+
+| Drive (high) | High fly view (high) |
+|---|---|
+| [![Drive on high](img/look-drive.png)](img/look-drive.png) | [![Fly view on high](img/look-fly.png)](img/look-fly.png) |
+
+The other captures of the same poses (before, low, high) were checked by eye and are not kept.

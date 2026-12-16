@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createCollider, parseCollision, type Point } from "../../src/game/collision";
 import { parseTrees } from "../../src/game/trees";
+import { repackTrees } from "../../src/look/format2";
 import { RADIUS, spawnWalker, stepWalker, type WalkerWorld } from "../../src/game/walker";
 
 function worldFile(name: string) {
@@ -15,7 +16,9 @@ function worldFile(name: string) {
 }
 
 const rings = parseCollision(worldFile("collision.bin"));
-const collider = createCollider(rings, parseTrees(worldFile("trees.bin")));
+// World format 2 keeps the tree classes in their own file.
+const trees = parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin")));
+const collider = createCollider(rings, trees);
 const manifest = JSON.parse(
   readFileSync(
     new URL("../../web/public/world/turnerschule/manifest.json", import.meta.url),

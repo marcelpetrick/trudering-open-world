@@ -6,7 +6,7 @@ type Probe = Readonly<{
   top: number;
   width: number;
   height: number;
-  colour: "sky" | "asphalt" | "paving" | "kerb" | "car";
+  colour: "sky" | "asphalt" | "paving" | "kerb" | "car" | "glass" | "plaster" | "flatSky";
 }>;
 
 export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
@@ -37,6 +37,12 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
             paving: neutral && low > 75 && high < 155,
             kerb: neutral && low >= 155 && high < 200,
             car: red > green + 25 && red > blue + 25,
+            // Window panes: dark grey-blue glass; plaster: light and nearly grey (REQ-023).
+            glass: high < 140 && blue >= red && blue - red < 40,
+            plaster: low > 150 && high - low < 40,
+            // The flat sky colour of the low quality (0xadc9df), within 3 levels.
+            flatSky:
+              Math.abs(red - 173) <= 3 && Math.abs(green - 201) <= 3 && Math.abs(blue - 223) <= 3,
           };
           if (matches[colour]) matching++;
         }
