@@ -114,7 +114,23 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
 
-### Next steps
+### Built or started, not yet in the game (inventory 2026-12-16)
+
+The owner asked: "Check what was investigated and started but not followed through." Each item stays here until it is in a release.
+
+| Item | State on 2026-12-16 | Next action |
+|---|---|---|
+| Sound (REQ-019) | module since 0.4.8, never wired | wiring in progress (v0.11.0) |
+| Street life and speed trap (REQ-021, REQ-022) | modules since 0.5.2, never wired, no world data | wiring and data in progress (v0.11.0) |
+| Look: sky, light, fog, textures, facades (REQ-023) | built in a worktree, blocked by the draw-call budget | after M11 frees draw calls |
+| Realistic trees and bushes (REQ-024) | built in a worktree, fix round unfinished | finish the fix round, merge |
+| Touch controls (REQ-015) | module since 2026-12-14, never wired | wiring in progress (v0.11.0) |
+| Performance and streaming (M11) | research only | profiling and fixes in progress (v0.11.0) |
+| Browser tests skipped on CI (`walk_anim`, car shadow) | skipped, not fixed | fix after the current runs |
+| Rich city (REQ-018, M9) | requirement only | after street life |
+| NPC horn sound (REQ-028) | event only, silent | part of the sound wiring |
+| Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
+
 
 1. v0.10.0 released (cats, roads, NPC AI, street acceleration). For **v0.11.0**:
    - M3b touch controls for phones (REQ-015), in progress.
@@ -188,6 +204,7 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | 2026-12-16 | "The game needs a frames per second counter, to show that it runs properly." | REQ-029, HUD, v0.11.0 |
 | 2026-12-16 | "Can we repair the car? Hold R: each second plus 10 % health, for free." | REQ-030 (A-28), v0.11.0 |
 | 2026-12-16 | "I asked for sound and still have not heard any. Investigate and fix." | Finding: the audio module (REQ-019, 0.4.8) was never wired into the game; `src/main.ts` does not load it. M14 wiring, v0.11.0 |
+| 2026-12-16 | "Check what was investigated and started but not followed through; list it, then get them ALL done." | inventory table above |
 
 ## Risks
 
