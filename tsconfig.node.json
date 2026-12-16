@@ -19,6 +19,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "tests/e2e",
+    "tests/perf",
     "src/env.d.ts",
     "tools/*.ts",
     "eslint.config.js"

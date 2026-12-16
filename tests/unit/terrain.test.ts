@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Mesh, MeshStandardMaterial, Texture, type BufferGeometry } from "three";
+import {
+  Frustum,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Texture,
+  type BufferGeometry,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
 import { createTerrain } from "../../src/terrain";
@@ -66,5 +75,44 @@ describe("createTerrain", () => {
     expect(parts[0]?.geometry.getAttribute("position").count).toBe(101 * 2);
     expect(parts[1]?.geometry.getAttribute("position").count).toBe(2 * 2);
     expect(parts[1]?.position.x).toBe(-2 + 100.5 * 2);
+  });
+
+  it("culls a tile whose sphere overlaps the view and restores it when the camera turns", () => {
+    const terrain = createTerrain(
+      field(102, 2, () => 500),
+      ground,
+      200,
+    );
+    const parts = tiles(terrain);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 40);
+    camera.position.set(0, 25, 5);
+    camera.updateMatrixWorld();
+    terrain.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    expect(parts[0] && frustum.intersectsObject(parts[0])).toBe(true);
+
+    terrain.updateVisibility(camera);
+    expect(parts.map((part) => part.visible)).toEqual([false, false]);
+
+    camera.lookAt(0, 5, -1);
+    terrain.updateVisibility(camera);
+    expect(parts.map((part) => part.visible)).toEqual([true, false]);
+  });
+
+  it("keeps a tile touching the frustum edge", () => {
+    const terrain = createTerrain(
+      field(3, 3, () => 500),
+      ground,
+      2,
+    );
+    const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    camera.position.set(3, 5, 10);
+    terrain.updateVisibility(camera);
+    expect(tiles(terrain).map((part) => part.visible)).toEqual([true]);
+    camera.position.x += 0.01;
+    terrain.updateVisibility(camera);
+    expect(tiles(terrain).map((part) => part.visible)).toEqual([false]);
   });
 });

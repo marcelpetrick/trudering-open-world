@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { heightAt } from "../../../src/game/terrainHeight";
 import { DRAPE_TOLERANCE, EXACT, drapeMesh, terrainTriangleHeight } from "../../../src/roads/drape";
 import { parseRoads } from "../../../src/roads/format";
@@ -64,6 +64,34 @@ describe("road contact height", () => {
 describe("road surface query", () => {
   const { meshes } = parseRoads(fixtureBuffer());
   const field = bumpyField();
+
+  it("checks overlapping candidates without mapping temporary coordinate arrays", () => {
+    const face = {
+      x: 0,
+      z: 0,
+      positions: new Float32Array([0, 0, 0, 2, 2, 0]),
+      indices: new Uint32Array([0, 1, 2]),
+    };
+    const query = createRoadQueries(
+      [
+        { ...face, material: "paint", lifts: new Float32Array([0.125, 0.125, 0.125]) },
+        { ...face, material: "grass", lifts: new Float32Array([0.25, 0.5, 0.25]) },
+        { ...face, material: "paint", lifts: new Float32Array([0.25, 0.5, 0.25]) },
+      ],
+      field,
+    );
+    const maps = vi.spyOn(Array.prototype, "map");
+    try {
+      const height = query.heightAt(0.5, 0.5);
+      const surface = query.surfaceAt(0.5, 0.5);
+      const mappings = maps.mock.calls.length;
+      expect(height).toBe(terrainTriangleHeight(field, 0.5, 0.5) + 0.3125);
+      expect(surface).toBe("other");
+      expect(mappings).toBe(0);
+    } finally {
+      maps.mockRestore();
+    }
+  });
 
   it("classifies the road, sidewalk, kerb, tile seam and outside points", () => {
     const { surfaceAt } = createRoadQueries(meshes, field);

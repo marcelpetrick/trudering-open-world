@@ -137,6 +137,12 @@ describe("buildWorld", () => {
     expect(cells.every((cell) => cell.castShadow && cell.layers.mask === 4)).toBe(true);
   });
 
+  it("names the drawn layers for the profiling run", () => {
+    expect(world.layers.terrain).toBe(world.group.children[0]);
+    expect(world.layers.buildings).toBe(buildings.scene);
+    expect(world.layers.trees).toEqual(world.group.children.slice(2, 4));
+  });
+
   it("marks the ground image as sRGB", () => {
     expect(ground.colorSpace).toBe(SRGBColorSpace);
     expect(ground.anisotropy).toBe(4);

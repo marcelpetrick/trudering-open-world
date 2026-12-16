@@ -1,15 +1,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, type Texture } from "three";
+import {
+  Box3,
+  Frustum,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  type Camera,
+  type Texture,
+} from "three";
 import { vertexHeight, type HeightField } from "./game/terrainHeight";
 
 /** Vertices per tile edge; tiles keep each draw call and its bounds small. */
 const TILE = 100;
 
+class Terrain extends Group {
+  private readonly frustum = new Frustum();
+  private readonly projection = new Matrix4();
+  private readonly tiles: { mesh: Mesh; bounds: Box3 }[] = [];
+
+  addTile(mesh: Mesh<PlaneGeometry>) {
+    // Measure the tile before parenting it so its bounds are terrain-local.
+    const bounds = new Box3().setFromObject(mesh);
+    this.tiles.push({ mesh, bounds });
+    this.add(mesh);
+  }
+
+  updateVisibility(camera: Camera): void {
+    this.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    // Test the frustum in terrain-local space against each tile's full height range.
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.projection.multiply(this.matrixWorld);
+    this.frustum.setFromProjectionMatrix(
+      this.projection,
+      camera.coordinateSystem,
+      camera.reversedDepth,
+    );
+    for (const { mesh, bounds } of this.tiles) mesh.visible = this.frustum.intersectsBox(bounds);
+  }
+}
+
 /** Terrain mesh: one tile per 100 × 100 cells, with the orthophoto spread over ±extent. */
-export function createTerrain(field: HeightField, ground: Texture, extent: number): Group {
+export function createTerrain(field: HeightField, ground: Texture, extent: number) {
   const { width, height, step, xMin, zMin } = field.grid;
   const at = (col: number, row: number) => vertexHeight(field, col, row);
-  const mesh = new Group();
+  const mesh = new Terrain();
   const material = new MeshStandardMaterial({ map: ground, roughness: 1 });
   for (let row = 0; row < height - 1; row += TILE) {
     for (let col = 0; col < width - 1; col += TILE) {
@@ -44,7 +81,7 @@ export function createTerrain(field: HeightField, ground: Texture, extent: numbe
       const tile = new Mesh(geometry, material);
       tile.position.set(xMin + (col + cols / 2) * step, 0, zMin + (row + rows / 2) * step);
       tile.receiveShadow = true;
-      mesh.add(tile);
+      mesh.addTile(tile);
     }
   }
   return mesh;

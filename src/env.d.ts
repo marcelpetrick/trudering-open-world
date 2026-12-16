@@ -134,6 +134,27 @@ interface Window {
           readonly events: readonly import("./npc").NpcEvent[];
         }
       | undefined;
+    /**
+     * Frame-time split in ms per section (only with ?profile in the URL, tests/perf); reset
+     * clears it before a measured window.
+     */
+    readonly profile?:
+      | {
+          readonly sections: Readonly<Record<string, import("./perf/frameProfile").SectionStats>>;
+          readonly counts: Readonly<Record<string, number>>;
+          readonly reset: () => void;
+          readonly prepare: (pose: "start" | "drive" | "junction" | "fly") => Promise<{
+            readonly eye: readonly number[];
+            readonly target: readonly number[];
+            readonly fov: number;
+            readonly renderer: string;
+            readonly ticks: number;
+            readonly layers: ReturnType<typeof import("./perf/layers").measureVariants>;
+            readonly contents: Readonly<Record<string, { meshes: number; triangles: number }>>;
+          }>;
+          readonly resume: () => void;
+        }
+      | undefined;
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
     /**

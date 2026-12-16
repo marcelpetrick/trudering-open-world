@@ -61,15 +61,21 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
     let best: { lift: number; surface: RoadSurface } | undefined;
     for (const id of buckets.get(key(Math.floor(x / BUCKET), Math.floor(z / BUCKET))) ?? []) {
       const o = id * 9;
-      const [ax, az, al, bx, bz, bl, cx, cz, cl] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
-        at(o + n),
-      ) as [number, number, number, number, number, number, number, number, number];
-      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
-      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      const az = at(o + 1);
+      const cx = at(o + 6);
+      const cz = at(o + 7);
+      const axCx = at(o) - cx;
+      const azCz = az - cz;
+      const cxBx = cx - at(o + 3);
+      const bzCz = at(o + 4) - cz;
+      const dx = x - cx;
+      const dz = z - cz;
+      const det = bzCz * axCx + cxBx * azCz;
+      const u = (bzCz * dx + cxBx * dz) / det;
+      const v = ((cz - az) * dx + axCx * dz) / det;
       const w = 1 - u - v;
       if (u >= -1e-9 && v >= -1e-9 && w >= -1e-9) {
-        const lift = u * al + v * bl + w * cl;
+        const lift = u * at(o + 2) + v * at(o + 5) + w * at(o + 8);
         const surface = surfaces[id] ?? "other";
         if (!best || lift > best.lift) best = { lift, surface };
       }

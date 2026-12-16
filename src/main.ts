@@ -13,6 +13,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
@@ -77,6 +78,8 @@ import {
 } from "./game/walker";
 import { loadWorld } from "./loadWorld";
 import { createNpcLayer, loadRoadGraph } from "./npc";
+import { createFrameProfile } from "./perf/frameProfile";
+import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
@@ -120,6 +123,10 @@ versionLabel.textContent = `v${version.trim()}`;
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
+  // The profiling run (tests/perf) splits the frame time with ?profile; off otherwise.
+  const profile = new URLSearchParams(location.search).has("profile")
+    ? createFrameProfile(() => performance.now())
+    : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
   const renderer = new WebGLRenderer({ antialias: true });
@@ -321,6 +328,19 @@ async function start() {
       },
       get npc() {
         return npc?.stats;
+      },
+      get profile() {
+        if (!profile) return undefined;
+        return {
+          sections: profile.summary(),
+          counts: profile.counts(),
+          reset() {
+            profile.reset();
+            submitted = undefined;
+          },
+          prepare: prepareProfile,
+          resume: runAnimation,
+        };
       },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
@@ -538,6 +558,7 @@ async function start() {
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, driving: boolean) {
+    profile?.begin("car");
     if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
         const input = driving ? carInput(keys, car.speed) : DRIVERLESS;
@@ -568,6 +589,7 @@ async function start() {
       };
     }
     placeCar(steps * STEP);
+    profile?.end("car");
   }
 
   function advance(seconds: number, steps: number) {
@@ -600,6 +622,7 @@ async function start() {
         camera.lookAt(lookAt);
       } else {
         moveCar(steps, false);
+        profile?.begin("walker");
         const input = moveInput(keys);
         for (let step = 0; step < steps; step++) {
           previousWalker = walker;
@@ -614,6 +637,7 @@ async function start() {
         camera.lookAt(lookAt);
       }
     }
+    profile?.end("walker");
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
       keys.has(REPAIR_KEY) &&
@@ -630,9 +654,13 @@ async function start() {
     healthBar.set(session.damage.health, view === "car" || repairHeld || repairing);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
+    profile?.begin("cats");
     cats.update(seconds, walkerFrame, view);
+    profile?.end("cats");
 
+    profile?.begin("streets");
     streets.update(camera.position, mode.ground, walker, car, performance.now());
+    profile?.end("streets");
 
     const focus =
       view === "fly"
@@ -642,9 +670,11 @@ async function start() {
           : character.group.position;
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
     if (npc) {
+      profile?.begin("npc");
       camera.updateMatrixWorld();
       const walking = mode.ground === "walk" ? walker : undefined;
       npc.update(seconds, { x: focus.x, z: focus.z, walker: walking, car }, camera);
+      profile?.end("npc");
     }
   }
 
@@ -671,15 +701,110 @@ async function start() {
     const shake = view === "fly" ? undefined : effects.shake();
     // The free fly camera keeps its place; the others are set anew each frame.
     if (shake) camera.position.add(shake);
+    profile?.begin("trees");
     world.updateTreeLod(camera.position);
+    profile?.end("trees");
+    profile?.begin("roads");
     world.roads?.update(camera.position.x, camera.position.z);
+    profile?.end("roads");
     const updateStatic = sun.shadow.needsUpdate;
     poseCharacter(character, walkerFrame.pose);
+    profile?.begin("render");
+    world.layers.terrain.updateVisibility(camera);
     renderer.render(scene, camera);
+    profile?.end("render");
+    if (profile) {
+      // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
+      profile.add("calls", renderer.info.render.calls);
+      profile.add("triangles", renderer.info.render.triangles);
+    }
     if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
     // The mover map is redrawn in every frame.
     shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
     if (shake) camera.position.sub(shake);
+  }
+
+  /**
+   * Profiling run only: the cost of the current view with one layer changed at a time, and
+   * the meshes and triangles each layer holds. Blocks the page for a few frames.
+   */
+  function measureLayers() {
+    const hide =
+      (...parts: Object3D[]): Variant =>
+      () => {
+        const shown = parts.filter((part) => part.visible);
+        for (const part of shown) part.visible = false;
+        return () => shown.forEach((part) => (part.visible = true));
+      };
+    const movers = [character.group, cats.group, carModel.root];
+    const groups = {
+      terrain: [world.layers.terrain],
+      buildings: [world.layers.buildings],
+      trees: world.layers.trees,
+      roads: world.roads ? [world.roads.group] : [],
+      signs: [streets.object3d],
+      npc: npc ? [npc.object3d] : [],
+      movers,
+      effects: [effects.group],
+    };
+    const variants: Record<string, Variant> = Object.fromEntries(
+      Object.entries(groups).map(([name, parts]) => [`no ${name}`, hide(...parts)]),
+    );
+    variants["static shadow redraw"] = () => {
+      sun.shadow.needsUpdate = true;
+      return () => (sun.shadow.needsUpdate = false);
+    };
+    variants["no mover shadow"] = () => {
+      sunShadows.movers.castShadow = false;
+      return () => (sunShadows.movers.castShadow = true);
+    };
+    const layers = measureVariants(variants, () => {
+      renderer.render(scene, camera);
+      const { calls, triangles } = renderer.info.render;
+      return { calls, triangles };
+    });
+    const contents = Object.fromEntries(
+      Object.entries(groups).map(([name, parts]) => [name, inventory(parts)]),
+    );
+    return { layers, contents };
+  }
+
+  /** Render a reproducible view before starting the live profiling window. */
+  async function prepareProfile(pose: "start" | "drive" | "junction" | "fly") {
+    let warmupTicks = 60;
+    if (pose === "drive") {
+      setMode({ ground: "car", flying: false });
+      resetCar(carSpawn, 50 / 3.6);
+      keys.add("KeyW");
+    } else if (pose === "junction") {
+      walker = spawnWalker(6, -360, -Math.PI * 0.75, walkerWorld);
+      previousWalker = walker;
+      orbit = { ...orbit, yaw: walker.heading };
+      warmupTicks = 360;
+    } else if (pose === "fly") {
+      setMode({ ground: "walk", flying: true });
+      camera.position.copy(controls.target).add(new Vector3(220, 240, 300));
+    }
+
+    for (let tick = 0; tick < warmupTicks; tick++) advance(STEP, 1);
+    keys.clear();
+    updateTrees(ticks * STEP);
+    await world.roads?.update(camera.position.x, camera.position.z);
+    draw();
+    const costs = measureLayers();
+    draw();
+    ready();
+
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererName: unknown = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    return {
+      eye: camera.position.toArray(),
+      target: lookAt.toArray(),
+      fov: camera.fov,
+      renderer: String(rendererName),
+      ticks,
+      ...costs,
+    };
   }
 
   if (testBuild) {
@@ -835,37 +960,54 @@ async function start() {
     }
   }
 
+  let submitted: number | undefined;
+  if (profile) return;
   const startEye = cameraPosition(
     orbit,
     { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
     world.heightAt,
   );
   await world.roads?.update(startEye.x, startEye.z);
-  let previous = performance.now();
-  // The page is ready once the GPU has finished the first frame.
-  let drawn = 0;
-  renderer.setAnimationLoop((now) => {
-    const reading = fpsMeter.frame(now);
-    if (reading) {
-      fps = reading;
-      fpsLabel.textContent = fpsText(reading);
-    }
-    const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
-    previous = now;
-    updateTrees(now / 1000);
-    const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
-    rest = frame.rest;
-    advance(seconds, frame.steps);
-    if (gpuBusy()) return;
-    draw();
-    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (drawn === 1) {
-      const { calls, triangles } = renderer.info.render;
-      startRender = { calls, triangles };
-      ready();
-    }
-    drawn = Math.min(drawn + 1, 2);
-  });
+  runAnimation();
+
+  function runAnimation() {
+    let previous = performance.now();
+    // The page is ready once the GPU has finished the first frame.
+    let drawn = 0;
+    renderer.setAnimationLoop((now) => {
+      const reading = fpsMeter.frame(now);
+      if (reading) {
+        fps = reading;
+        fpsLabel.textContent = fpsText(reading);
+      }
+      const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
+      previous = now;
+      profile?.begin("update");
+      updateTrees(now / 1000);
+      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
+      rest = frame.rest;
+      advance(seconds, frame.steps);
+      profile?.end("update");
+      if (gpuBusy()) {
+        profile?.count("skipped");
+        return;
+      }
+      profile?.begin("draw");
+      draw();
+      profile?.end("draw");
+      if (profile) {
+        if (submitted !== undefined) profile.add("interval", now - submitted);
+        submitted = now;
+      }
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (drawn === 1) {
+        const { calls, triangles } = renderer.info.render;
+        startRender = { calls, triangles };
+        ready();
+      }
+      drawn = Math.min(drawn + 1, 2);
+    });
+  }
 }
 
 void start().catch((error: unknown) => {

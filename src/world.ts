@@ -63,12 +63,8 @@ export function buildWorld(manifest: Manifest, assets: WorldAssets) {
   const buildings = prepareBuildings(assets.buildings);
   const group = new Group();
   const forest = createTreeMeshes(trees, groundAt);
-  group.add(
-    createTerrain(field, assets.ground, manifest.extent),
-    assets.buildings,
-    ...forest.meshes,
-    ...shadowCells(buildings),
-  );
+  const terrain = createTerrain(field, assets.ground, manifest.extent);
+  group.add(terrain, assets.buildings, ...forest.meshes, ...shadowCells(buildings));
   return {
     group,
     heightAt: groundAt,
@@ -78,5 +74,7 @@ export function buildWorld(manifest: Manifest, assets: WorldAssets) {
     spawn: manifest.spawn.player,
     carSpawn: manifest.spawn.car,
     attribution: manifest.attribution,
+    /** The drawn parts by kind, for the profiling run (tests/perf). */
+    layers: { terrain, buildings: assets.buildings, trees: forest.meshes },
   };
 }

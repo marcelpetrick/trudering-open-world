@@ -20,6 +20,7 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-017 | 2026-12-15 | **The README history chart is drawn with Matplotlib 3.11.2** by `scripts/history_chart.py`. | Owner: "Do me for the README something like this, same style" (the AlliumAssault history chart) and "Make it fun and poppy." Matplotlib writes a static PNG without a browser; Plotly and Vega-Altair need an extra renderer for PNG. Comparison in [tech.md B22](tech.md#b22-history-chart-matplotlib-2026-12-15). | README "History" |
 | D-019 | 2026-12-15 | **The world data may be up to 50 MB** (was 20 MB, D-005). `WORLD_MAX_BYTES` in `pipeline/__main__.py` enforces it; `tests/pipeline/test_ground_tiles.py` checks it. | Owner: "raise the 20 MB limit, this is 2026". GitHub Pages allows a 1 GB site, 100 GB bandwidth per month (soft) and files under 100 MB ([Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), checked 2026-12-15). 50 MB gives room for roads and street life; 100 GB per month still covers about 2,000 first visits, and the browser cache serves repeat visits. | REQ-001, D-005 |
 | D-020 | 2026-12-15 | **Traffic follows German street rules where REQ-026 guessed:** right before left, and the higher road class first, before first come first served (a car claims a junction at the last point where it can still stop, so two cars never share it); 30 km/h on residential and unclassified streets (most of Trudering is a 30 zone); crossings at every junction arm with sidewalks, not only mapped ones; pedestrians watch 18 m and give up waiting after 8 s; a pedestrian in the way of the player's car is pushed aside, never hurt; the IDM keeps its clamps (no negative speed, at most 8 m/s² braking); NPC dents use radius 0.6 m and at most 0.3 m (the player's car: 0.45 m and 0.15 m). | REQ-026 marked these values as assumptions (A-17 to A-23) to be confirmed; the owner said "get it done, decide yourself" and "we want to have fun and people". The review in a fresh context listed the differences; the junction overlap and the spawn in view were fixed in code instead. The owner can change any value on Pages. | REQ-026, REQ-020, A-17 to A-23 |
+| D-021 | 2026-12-16 | **Use terrain tile bounds for view culling and remove temporary arrays from road contact lookups.** | The start view submitted 780,000 terrain triangles in 39 calls. The road surface lookup was the largest sampled JavaScript function at the start. See the [M11 profile and capture pairs](perf.md). | M11, REQ-001, REQ-017 |
 
 ## D-003: Motorbike left out for now
 
@@ -92,3 +93,23 @@ The owner asked on 2026-12-15 to research this first and then implement it. The 
 | Open photo exceptions (Mapillary, Panoramax, KartaView, Commons) | per photo, often CC BY-SA 4.0 | Ship a photo texture under its own licence with source, author and changes. CC BY-SA 4.0 adaptations may go one way to GPLv3. Prefer recording a fact (colour, storeys) over shipping pixels. |
 
 **You can see that it is applied when** the facade build uses only CC0 materials, OSM and LDBV inputs, plus recorded open-photo exceptions, and the sources page lists each of them.
+
+## D-021: Cull terrain tiles and tighten road contact queries
+
+The start view submitted 780,000 terrain triangles in 39 calls out of 1,441,287 triangles and 126
+calls with the static shadow map cached. Use each tile's terrain-local bounding box to reject tiles
+outside the view. Terrain receives shadows. The existing two shadow passes retain their casters.
+
+The road surface lookup accounted for 115.8 ms of sampled self time over the start window and
+106.6 ms during the drive. Read the stored triangle coordinates directly in the lookup and reuse
+the barycentric differences. Preserve triangle order, the edge tolerance and the highest-surface
+rule used for height and traction.
+
+Defer streaming. It changes how the world loads and stays resident. The current measurements
+point to submitted terrain and repeated contact math. Defer far-road baking and mesh
+simplification until they can preserve the street appearance and pass the road contact fixtures.
+Existing road batches already combine the nearby geometry by material.
+
+Run the [M11 profile and screenshot comparison](perf.md) to verify the change. Run the
+[existing frame budget checks](../tests/e2e/smoke.spec.ts) for the start and drive with shadow
+refreshes.

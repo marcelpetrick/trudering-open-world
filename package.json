@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "test": "vitest run --coverage --pool=threads",
     "e2e": "playwright test",
+    "perf": "playwright test -c tests/perf/playwright.config.ts",
     "clip": "node tools/capture_clip.ts",
     "sbom": "cyclonedx-npm --omit dev --output-format JSON --output-reproducible"
   },
