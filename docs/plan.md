@@ -137,9 +137,10 @@ The owner asked: "Check what was investigated and started but not followed throu
 1. **v0.11.0**: touch controls (REQ-015), first performance round (M11), sound (REQ-019), FPS counter (REQ-029), repair with R or Fix (REQ-030), realistic trees (REQ-024), README with a TL;DR and fresh screenshots. Street life (REQ-021, REQ-022) joins if it is ready, else v0.12.0.
 2. Fix the browser tests that fail only on the hosted CI runner (`walk_anim.spec.ts` run pose, `car.spec.ts` shadow) and turn them back on in CI; make the timing tests (`car_feel.spec.ts`, `walk.spec.ts`) robust under machine load.
 3. Merge the look (M2b, REQ-023): sky, light, fog, textures, facades. The draw-call budget now has room.
-4. Sound toggle in the touch settings (phones have no M key).
-5. M11 streaming: load the world in tiles around the player.
-6. Rich city (M9, REQ-018).
+4. REQ-031: pedestrians always jump aside in time (the warning range grows with speed) and yell at the driver; no car ever hits a person.
+5. Sound toggle in the touch settings (phones have no M key).
+6. M11 streaming: load the world in tiles around the player.
+7. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
@@ -202,6 +203,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | 2026-12-16 | "Can we repair the car? Hold R: each second plus 10 % health, for free." | REQ-030 (A-28), v0.11.0 |
 | 2026-12-16 | "I asked for sound and still have not heard any. Investigate and fix." | Finding: the audio module (REQ-019, 0.4.8) was never wired into the game; `src/main.ts` does not load it. M14 wiring, v0.11.0 |
 | 2026-12-16 | "Check what was investigated and started but not followed through; list it, then get them ALL done." | inventory table above |
+| 2026-12-16 | "If we ram pedestrians, they jump aside and yell at us. No real human car accidents; only car versus obstacles, other cars and items." | REQ-031 (A-29), next steps |
 
 ## Risks
 
