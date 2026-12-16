@@ -47,7 +47,7 @@ The **Sources** button lists every dataset and code credit.
 
 ## Current state
 
-**v0.9: playable preview** with real streets, cat companions and reacting traffic. What comes next is in [docs/plan.md](docs/plan.md): faster acceleration on the street, profiling and performance work (merged geometry and streaming), then the textured look, street life with traffic lights and a speed trap, sound, and touch controls.
+**v0.10: playable preview** with real streets, cat companions, reacting traffic and faster acceleration on the street. What comes next is in [docs/plan.md](docs/plan.md): profiling and performance work (merged geometry and streaming), then the textured look, street life with traffic lights and a speed trap, sound, and touch controls.
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 

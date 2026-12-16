@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-16 at about 13:10 UTC. **v0.9.0** is the current release. The release runs of v0.6.0 and v0.7.0 failed on two browser tests that fail only on the hosted CI runner. At most one subagent run at a time (owner rule of 2026-12-16, memory). Releases come about every five commits.
+State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The release run of v0.9.0 failed: two long browser tests ran past 30 s on the CI runner with the new road meshes; they now have 60 s. The release runs of v0.6.0 and v0.7.0 failed on two browser tests that fail only on the hosted CI runner. At most one subagent run at a time (owner rule of 2026-12-16, memory). Releases come about every five commits.
 
 | Step | State |
 |---|---|
@@ -105,7 +105,8 @@ State on 2026-12-16 at about 13:10 UTC. **v0.9.0** is the current release. The r
 | M2b look client (REQ-023) | built and merged locally; **blocked**: start view needs 157–162 draw calls, budget is 150. Waits for M11. |
 | M8 roads (REQ-017) | done (0.8.9): carriageway, kerbs, sidewalks and crossings from data, wheels on the road surface; crossing links over short asphalt stretches (A-26) |
 | M17 NPC AI (REQ-028) | done (0.8.8): cars pass, wait and honk; people flee, look and greet; the honk is silent until audio is wired |
-| REQ-027 street acceleration | in progress |
+| REQ-027 street acceleration | done (0.9.1): full drive force on the carriageway, half elsewhere; 0–50 km/h takes 2.08 times as long off the road |
+| M11 performance | profiling run started (2026-12-16) |
 | M16 traffic cars and pedestrians (REQ-026) | done (0.6.2): junction claim, spawn out of view, removal at 200 m, wired into the game; differences in D-020 |
 | M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
 | M3b touch controls | phase A built and reviewed; wiring open |
@@ -115,7 +116,7 @@ State on 2026-12-16 at about 13:10 UTC. **v0.9.0** is the current release. The r
 
 ### Next steps
 
-1. Release v0.9.0 (cats, roads, NPC AI). Then REQ-027 surface acceleration.
+1. Release v0.10.0 (cats, roads, NPC AI, street acceleration). M11 profiling runs.
 2. Under load (another project on the same machine), the browser tests `car.spec.ts`, `car_feel.spec.ts`, `walk.spec.ts` and `walk_anim.spec.ts` run past their time limit. The roads add frame time (120 draw calls, 1.44 M triangles at the start view). M11 must win it back without a drop in quality.
 3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
 4. M11: profile the game and fix the bottlenecks; write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
