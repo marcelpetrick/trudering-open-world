@@ -95,7 +95,7 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as v0.4.0 |
 | M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4) |
 | M7 street signs (REQ-016) | done (0.4.6), released in v0.5.0 |
-| M14 audio module (REQ-019) | done (0.4.8); wiring into the game open |
+| M14 audio module (REQ-019) | module done (0.4.8); **not wired into the game, so there is no sound** (found 2026-12-16); wiring planned for v0.11.0 |
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
 | M12 street life and speed trap modules (REQ-021, REQ-022) | done (0.5.2); wiring and world data open (size limit) |
@@ -116,7 +116,12 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 
 ### Next steps
 
-1. Release v0.10.0 (cats, roads, NPC AI, street acceleration). M11 profiling runs.
+1. v0.10.0 released (cats, roads, NPC AI, street acceleration). For **v0.11.0**:
+   - M3b touch controls for phones (REQ-015), in progress.
+   - M11 profiling and the biggest bottleneck fixes, in progress.
+   - M14 sound: wire the audio module into the game (engine, shifts, brakes, wind, footsteps, NPC honk), start audio on the first key press or tap, M mutes (REQ-019).
+   - REQ-029 frames-per-second counter in the HUD.
+   - REQ-030 repair: hold R for +10 % health per second.
 2. Under load (another project on the same machine), the browser tests `car.spec.ts`, `car_feel.spec.ts`, `walk.spec.ts` and `walk_anim.spec.ts` run past their time limit. The roads add frame time (120 draw calls, 1.44 M triangles at the start view). M11 must win it back without a drop in quality.
 3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
 4. M11: profile the game and fix the bottlenecks; write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
@@ -179,6 +184,10 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | 2026-12-16 | "The other NPC cars and pedestrians shall have some rudimentary AI, to interact and drive." | M17 NPC AI, REQ-028 (A-25), after the roads merge |
 | 2026-12-16 | "Consider a profiling run to see performance bottlenecks and fix them. Always improve graphical quality, never decrease it until I say so." | M11 (profiling first); owner rule for every step: no drop in graphics quality without owner approval |
 | 2026-12-16 | "Make me a new playable release for the browser" | v0.9.0 with cats, roads and NPC AI |
+| 2026-12-16 | "Plan and design a user interface for input on the smartphone: rotate it, walk with a virtual joystick. Implement it in one of the very next releases." | M3b touch controls, REQ-015 (rotation, car pedals, A-27), v0.11.0 |
+| 2026-12-16 | "The game needs a frames per second counter, to show that it runs properly." | REQ-029, HUD, v0.11.0 |
+| 2026-12-16 | "Can we repair the car? Hold R: each second plus 10 % health, for free." | REQ-030 (A-28), v0.11.0 |
+| 2026-12-16 | "I asked for sound and still have not heard any. Investigate and fix." | Finding: the audio module (REQ-019, 0.4.8) was never wired into the game; `src/main.ts` does not load it. M14 wiring, v0.11.0 |
 
 ## Risks
 
