@@ -79,6 +79,9 @@ export interface Whine {
   readonly gain: number;
 }
 
+/** The brakes squeal only above 30 km/h (REQ-019), in m/s; the squeal fades in over 3 m/s. */
+export const SQUEAL_SPEED = 30 / 3.6;
+const SQUEAL_FADE = 3;
 /** 200 km/h in m/s: the wind is loudest here. */
 export const TOP_SPEED = 200 / 3.6;
 export const SHIFT_CUT_SECONDS = 0.18;
@@ -125,7 +128,7 @@ export function shiftEvent(previous: number, next: number): ShiftEvent | undefin
 
 /**
  * Squeal from the braking deceleration (m/s²) and speed (m/s), relative to the car's
- * strongest braking; ABS pulses when the braking is hard.
+ * strongest braking, above 30 km/h only; ABS pulses when the braking is hard.
  */
 export function brakeSound(
   decel: number,
@@ -134,7 +137,8 @@ export function brakeSound(
 ): BrakeSound {
   const share = decel / maxDecel;
   const level =
-    clamp((share - SQUEAL_START) / (SQUEAL_FULL - SQUEAL_START), 0, 1) * clamp(speed / 3, 0, 1);
+    clamp((share - SQUEAL_START) / (SQUEAL_FULL - SQUEAL_START), 0, 1) *
+    clamp((speed - SQUEAL_SPEED) / SQUEAL_FADE, 0, 1);
   return {
     squealGain: 0.12 * level,
     squealHz: 2600 + 900 * level,

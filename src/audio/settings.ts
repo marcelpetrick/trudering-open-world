@@ -3,16 +3,42 @@
 
 export const MASTER_VOLUME = 0.7;
 const MUTE_KEY = "KeyM";
+/** The viewer's mute choice in localStorage: "1" muted, "0" sound on. */
+export const MUTE_STORAGE_KEY = "trudering-open-world.muted";
 
 /**
  * True if the game starts muted. ?mute=1 (or true) mutes and ?mute=0 (or false) plays.
- * Otherwise a browser under automation (navigator.webdriver) starts muted, so test runs stay silent.
+ * Otherwise the viewer's stored choice counts, and without one a browser under automation
+ * (navigator.webdriver) starts muted, so test runs stay silent.
  */
-export function initialMuted(search: string, webdriver: boolean): boolean {
+export function initialMuted(search: string, webdriver: boolean, stored?: boolean): boolean {
   const value = new URLSearchParams(search).get("mute");
   if (value === "1" || value === "true") return true;
   if (value === "0" || value === "false") return false;
-  return webdriver;
+  return stored ?? webdriver;
+}
+
+/**
+ * The stored mute choice, or undefined without one. The storage comes from a getter, because
+ * reading window.localStorage itself throws where the browser blocks storage.
+ */
+export function readStoredMute(storage: () => Pick<Storage, "getItem">): boolean | undefined {
+  try {
+    const value = storage().getItem(MUTE_STORAGE_KEY);
+    return value === "1" ? true : value === "0" ? false : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Stores the mute choice; false if the browser refused (blocked or full storage). */
+export function storeMute(storage: () => Pick<Storage, "setItem">, muted: boolean): boolean {
+  try {
+    storage().setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Master volume 0..1 from ?volume=, else the default. */

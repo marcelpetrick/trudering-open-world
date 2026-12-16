@@ -11,12 +11,20 @@ import {
   createGameAudio,
   type AudioApi,
   type AudioMode,
+  type AudioProbe,
   type GameAudio,
   type StartedAudio,
 } from "./facade";
 import { stepRecipe, type Surface } from "./footsteps";
 import { createRandom } from "./random";
-import { MASTER_VOLUME, initialMuted, isMuteToggle, volumeFromSearch } from "./settings";
+import {
+  MASTER_VOLUME,
+  initialMuted,
+  isMuteToggle,
+  readStoredMute,
+  storeMute,
+  volumeFromSearch,
+} from "./settings";
 
 export interface AudioOptions {
   /** Master volume 0..1. */
@@ -40,8 +48,15 @@ const LFO_EDGE_HZ = 90;
 const SUSPEND_AFTER_MS = 150;
 /** The door closes this long after the engine stops, in seconds. */
 const DOOR_AFTER_STOP = 0.3;
+/** A car horn: two tones a minor third apart, held this long, in seconds. */
+const HORN_HZ = [420, 505] as const;
+const HORN_SECONDS = 0.45;
+const HORN_LEVEL = 0.25;
 
-export function createAudio(ctx: BaseAudioContext, options: AudioOptions = {}): AudioApi {
+export function createAudio(
+  ctx: BaseAudioContext,
+  options: AudioOptions = {},
+): AudioApi & { probe(): AudioProbe } {
   const volume = options.volume ?? MASTER_VOLUME;
   const spec = options.engine ?? DEFAULT_ENGINE;
   const random = createRandom(options.seed ?? 1);
@@ -230,6 +245,25 @@ export function createAudio(ctx: BaseAudioContext, options: AudioOptions = {}): 
     if (reverse) burst(at + 0.02, "bandpass", 1800, 4, 0.1, 0.002, 0.12);
     else burst(at + 0.03, "highpass", 2500, 0.7, 0.05, 0.001, 0.02);
   };
+  /** A traffic car's horn: two buzzing tones through a band-pass, held and released. */
+  const horn = (at: number, level: number) => {
+    const envelope = gain(0, master);
+    const tone = filter("bandpass", 1000, 0.9, envelope);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(HORN_LEVEL * level, at + 0.012);
+    envelope.gain.setValueAtTime(HORN_LEVEL * level, at + HORN_SECONDS);
+    envelope.gain.linearRampToValueAtTime(0, at + HORN_SECONDS + 0.06);
+    for (const hz of HORN_HZ) {
+      const source = ctx.createOscillator();
+      source.type = "sawtooth";
+      source.frequency.value = hz;
+      source.connect(tone);
+      source.start(at);
+      source.stop(at + HORN_SECONDS + 0.08);
+      // Both tones end together; disconnecting twice is harmless.
+      source.onended = () => envelope.disconnect();
+    }
+  };
   const pop = (at: number) => {
     burst(at, "bandpass", 900 + random() * 900, 1, 0.25 + 0.35 * random(), 0.002, 0.03);
     thump(at, 90, 60, 0.2, 0.04);
@@ -299,6 +333,17 @@ export function createAudio(ctx: BaseAudioContext, options: AudioOptions = {}): 
         burst(at + grain.at, "bandpass", 4000, 1.5, grain.gain, 0.001, 0.012);
       }
     },
+    honk(level: number) {
+      if (level > 0) horn(now(), level);
+    },
+    probe() {
+      return {
+        state: ctx.state,
+        engineHz: growl.frequency.value,
+        engineLevel: engineOut.gain.value,
+        windGain: windGain.gain.value,
+      };
+    },
     setMode(next: AudioMode) {
       if (next === mode) return;
       mode = next;
@@ -318,11 +363,17 @@ export function createAudio(ctx: BaseAudioContext, options: AudioOptions = {}): 
 }
 
 /**
- * The game's sound in a page: muted by default under automation or with ?mute=1, volume
- * from ?volume=, M toggles mute, and the first key or pointer press starts the audio.
+ * The game's sound in a page: muted with ?mute=1, by the viewer's stored choice or by default
+ * under automation; volume from ?volume=; M toggles mute and stores the choice; the first key
+ * or pointer press starts the audio. onMute hears each mute change (the HUD label).
  */
-export function browserAudio(win: Window, options: AudioOptions = {}): GameAudio {
+export function browserAudio(
+  win: Window,
+  options: AudioOptions = {},
+  onMute?: (muted: boolean) => void,
+): GameAudio {
   const search = win.location.search;
+  const storage = () => win.localStorage;
   const audio = createGameAudio(
     (): StartedAudio => {
       const scope = win as Window &
@@ -349,7 +400,11 @@ export function browserAudio(win: Window, options: AudioOptions = {}): GameAudio
       const volume = options.volume ?? volumeFromSearch(search);
       return { ...createAudio(ctx, { ...options, volume }), wake, suspend };
     },
-    initialMuted(search, win.navigator.webdriver === true),
+    initialMuted(search, win.navigator.webdriver === true, readStoredMute(storage)),
+    (muted) => {
+      storeMute(storage, muted);
+      onMute?.(muted);
+    },
   );
   // A hidden tab draws no frames, so no updates come and the last sound would go on.
   audio.setHidden(win.document.hidden);

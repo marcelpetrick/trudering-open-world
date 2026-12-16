@@ -24,8 +24,8 @@ export default defineConfig({
         // Browser glue: fetch and document.baseURI need a page; parseSigns (data.ts) is tested.
         "src/signs/load.ts",
         // Web Audio glue: needs a real AudioContext (oscillators, filters, the audio clock).
-        // Its numbers come from the unit-tested pure modules in src/audio/ (temporary until
-        // wired: the offline render in Chromium was run by hand on 2026-12-15).
+        // Its numbers come from the unit-tested pure modules in src/audio/; the browser test
+        // tests/e2e/audio.spec.ts checks the running context, engine pitch, wind and honk.
         "src/audio/webAudio.ts",
         // Browser glue for the roads: fetch and the texture loader need a page. parseRoads,
         // createRoads and createRoadQueries are unit-tested with the pipeline's fixture.

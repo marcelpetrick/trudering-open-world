@@ -18,6 +18,9 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
+import { carAudioOptions, groundSurface, honkGain, landings } from "./audio/bridge";
+import { stepIntensity } from "./audio/footsteps";
+import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
 import { stepDamage } from "./car/damage";
 import {
@@ -29,7 +32,7 @@ import {
   setCarBurn,
   updateCarModel,
 } from "./car/model";
-import { gearLabel, type CarState } from "./car/physics";
+import { carTelemetry, gearLabel, type CarState } from "./car/physics";
 import {
   ejectSpot,
   newCarSession,
@@ -39,6 +42,7 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
+import { redHatchback } from "./car/spec";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createCarEffects } from "./fx/index";
@@ -72,7 +76,9 @@ import {
 import { cameraPosition, orbitDrag, orbitTurn, orbitZoom, type Orbit } from "./game/orbitCamera";
 import {
   RADIUS,
+  RUN_SPEED,
   STEP,
+  WALK_SPEED,
   blendWalker,
   fixedSteps,
   spawnWalker,
@@ -90,6 +96,7 @@ import { clampPitch } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
+import { createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
@@ -126,6 +133,10 @@ const sourcesContainer = requireElement("#sources");
 const hudHeader = requireElement("header");
 const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
+// Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
+// M mutes; the HUD shows it and the choice is stored for the viewer.
+const audio = browserAudio(window, carAudioOptions(redHatchback), (muted) => soundLabel.set(muted));
+const soundLabel = createSoundLabel(requireElement(".details"), audio.muted);
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
@@ -216,6 +227,11 @@ async function start() {
           // The player's car takes 5 % per crash (REQ-020); see the "traffic-crash" listener.
           onCrash: (crash) =>
             window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
+          // REQ-028 honk: quieter the farther it is from the player.
+          onHonk: ({ x, z }) => {
+            const ear = mode.ground === "car" ? car : walker;
+            audio.honk(honkGain(Math.hypot(x - ear.x, z - ear.z)));
+          },
         },
       )
     : undefined;
@@ -360,6 +376,9 @@ async function start() {
           resume: runAnimation,
         };
       },
+      get audio() {
+        return { muted: audio.muted, started: audio.started, ...audio.stats, probe: audio.probe() };
+      },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
       },
@@ -459,6 +478,7 @@ async function start() {
     touchControls.setMode(currentMode(next));
     if (next === mode) return;
     mode = next;
+    audio.setMode(mode.ground);
     const view = currentMode(mode);
     controls.enabled = view === "fly";
     if (view === "fly") {
@@ -697,6 +717,12 @@ async function start() {
         for (let step = 0; step < steps; step++) {
           previousWalker = walker;
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
+          for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
+            audio.footstep(
+              groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
+              stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
+            );
+          }
         }
         blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
         // Sample at the drawn position so interpolation does not float across a kerb.
@@ -708,6 +734,11 @@ async function start() {
       }
     }
     profile?.end("walker");
+    // The engine, brakes, tyres and wind follow the car only on frames that stepped it.
+    if (mode.ground === "car" && steps > 0) {
+      const input = view === "car" ? carInput(keys, car.speed, touch) : DRIVERLESS;
+      audio.update(carTelemetry(car, input), steps * STEP);
+    }
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
       repairPressed(keys, touch) &&

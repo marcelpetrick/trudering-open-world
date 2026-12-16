@@ -42,6 +42,7 @@ A browser 3D open world of Munich **Trudering / Waldtrudering**, built from open
 | R (hold) | repair the car within 3 m | repair the car, +10 % per second |
 | F or Enter | get in (within 3 m of the car) | get out |
 | V | fly camera on and off | fly camera on and off |
+| M | sound off and on | sound off and on |
 | Mouse drag, wheel | look around, zoom | |
 | Touch (phone, tablet) | stick on the left: walk, push it far to run; drag on the right: look; pinch: zoom; buttons: Car, Fly | stick: steer; buttons: Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 

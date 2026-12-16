@@ -644,11 +644,25 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - `engine.ts`: rpm to firing frequency (rpm / 60 × cylinders / 2), voice gains under load and off load, idle wobble, rev-limiter bounce, start flare.
   - `car.ts`: shift events, the downshift blip, the upshift cut, overrun pops, brake squeal with an ABS pulse, tyre skid, wind and the reverse whine.
   - `footsteps.ts`: foot plants from the gait phase, step intensity, one sound recipe per surface.
-  - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings and the start on the first user gesture.
-- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context.
+  - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings, the stored mute choice and the start on the first user gesture.
+  - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m. The engine idle (900 rpm), redline (6,800 rpm) and strongest braking (7.5 m/s²) come from the car spec.
+- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and plays the horn: two sawtooth tones (420 Hz and 505 Hz) through a band-pass, held for 0.45 s. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
+- `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
+  1. The audio is created when the page starts, before the world loads, so an early key press counts.
+  2. Each change of the ground mode (walk or car) calls `setMode`: entering the car closes the door and starts the engine; leaving stops it.
+  3. Each frame that steps the car sends its telemetry (`carTelemetry`: rpm, gear, throttle, brake, speed, slip). Frames without a physics step send nothing, because the brake squeal measures the slowing down over the frame time.
+  4. Each walker step that plants a foot plays one footstep for the ground under that foot.
+  5. The NPC layer's `onHonk` plays the horn at the level for its distance from the player.
 - The engine sound covers 1st to 6th gear up to 200 km/h. The default engine has 4 cylinders, idles at 850 rpm and has its redline at 6500 rpm.
-- Autoplay rules: the audio starts on the first key or pointer press.
-- Mute: **M** toggles the sound. `?mute=1` mutes and `?mute=0` plays. A browser under automation (`navigator.webdriver`) starts muted and opens no audio device, so test runs stay silent. `?volume=0.5` sets the master volume.
+- Brakes squeal only above 30 km/h (REQ-019). The squeal fades in over the next 3 m/s.
+- Autoplay rules: the audio context is created on the first key press, click or tap (a user gesture). Every later gesture resumes a suspended context.
+- Mute: **M** toggles the sound, and the HUD shows "Muted (M)" or "Sound on (M)". The choice is stored for the viewer in `localStorage` under `trudering-open-world.muted` (`1` muted, `0` sound on). A blocked or full storage is ignored. Muted, the audio clock is suspended, so the sound uses no CPU.
+- Start state, first match wins:
+  1. `?mute=1` mutes and `?mute=0` plays.
+  2. The viewer's stored choice.
+  3. A browser under automation (`navigator.webdriver`) starts muted and opens no audio device, so test runs stay silent.
+- `?volume=0.5` sets the master volume.
+- Tests: [audio.spec.ts](../tests/e2e/audio.spec.ts) opens the page with `?mute=0&volume=0`, so the audio graph runs at master volume 0, and Chromium runs with `--mute-audio`. No test outputs sound. The test hook `window.__game.audio` shows the muted flag, whether the audio has started, the footsteps and honks that reached it, and live readings (context state, engine pitch and level, wind level).
 
 ### B21. Short browser scene tests
 

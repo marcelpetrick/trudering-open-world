@@ -12,8 +12,29 @@ export type AudioMode = "walk" | "car";
 export interface AudioApi {
   update(state: AudioCarState, dt: number): void;
   footstep(surface: Surface, intensity: number): void;
+  /** A traffic car's horn at a level 0..1 (its distance, see bridge.ts). */
+  honk(gain: number): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
+}
+
+/** Live readings of the started sound, for the test hook. */
+export interface AudioProbe {
+  /** State of the audio context: "running", "suspended" or "closed". */
+  readonly state: string;
+  /** Pitch of the engine voice (firing frequency) in Hz. */
+  readonly engineHz: number;
+  /** Level of the engine voice, 0 while the engine is off. */
+  readonly engineLevel: number;
+  readonly windGain: number;
+}
+
+/** What reached the sound so far, counted also while muted or before the start. */
+export interface AudioStats {
+  readonly footsteps: number;
+  readonly honks: number;
+  readonly lastSurface: Surface | undefined;
+  readonly lastHonkGain: number;
 }
 
 /** A started sound that can be woken again (a context suspended by the browser or the system). */
@@ -21,6 +42,7 @@ export interface StartedAudio extends AudioApi {
   wake(): void;
   /** Pauses the audio clock to save CPU and battery; wake() brings it back. */
   suspend(): void;
+  probe(): AudioProbe;
 }
 
 export interface GameAudio extends AudioApi {
@@ -32,10 +54,19 @@ export interface GameAudio extends AudioApi {
   toggleMute(): boolean;
   readonly muted: boolean;
   readonly started: boolean;
+  readonly stats: AudioStats;
+  /** Readings of the started sound; undefined before the start. */
+  probe(): AudioProbe | undefined;
 }
 
-export function createGameAudio(start: () => StartedAudio, startMuted: boolean): GameAudio {
+/** onMute hears each mute change by the player (M or mute()), not a hidden page. */
+export function createGameAudio(
+  start: () => StartedAudio,
+  startMuted: boolean,
+  onMute?: (muted: boolean) => void,
+): GameAudio {
   let api: StartedAudio | undefined;
+  let stats: AudioStats = { footsteps: 0, honks: 0, lastSurface: undefined, lastHonkGain: 0 };
   let muted = startMuted;
   let hidden = false;
   let failed = false;
@@ -51,10 +82,18 @@ export function createGameAudio(start: () => StartedAudio, startMuted: boolean):
   const mute = (next: boolean) => {
     muted = next;
     apply();
+    onMute?.(muted);
   };
   return {
     update: (state, dt) => api?.update(state, dt),
-    footstep: (surface, intensity) => api?.footstep(surface, intensity),
+    footstep(surface, intensity) {
+      stats = { ...stats, footsteps: stats.footsteps + 1, lastSurface: surface };
+      api?.footstep(surface, intensity);
+    },
+    honk(gain) {
+      stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
+      api?.honk(gain);
+    },
     setMode(next) {
       mode = next;
       api?.setMode(mode);
@@ -90,5 +129,9 @@ export function createGameAudio(start: () => StartedAudio, startMuted: boolean):
     get started() {
       return api !== undefined;
     },
+    get stats() {
+      return stats;
+    },
+    probe: () => api?.probe(),
   };
 }

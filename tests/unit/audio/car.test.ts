@@ -6,6 +6,7 @@ import {
   DEFAULT_BRAKE_DECEL,
   QUIET,
   SHIFT_CUT_SECONDS,
+  SQUEAL_SPEED,
   START_DELAY,
   TOP_SPEED,
   brakeSound,
@@ -63,9 +64,12 @@ describe("brakeSound", () => {
     expect(half.absDepth).toBe(0);
     expect(brakeSound(9, 20, 10)).toEqual({ squealGain: 0.12, squealHz: 3500, absDepth: 1 });
   });
-  it("fades the squeal out below 3 m/s", () => {
-    expect(brakeSound(9, 1.5, 10).squealGain).toBeCloseTo(0.06, 10);
+  it("squeals only above 30 km/h (REQ-019) and fades in over the next 3 m/s", () => {
+    expect(SQUEAL_SPEED).toBeCloseTo(30 / 3.6, 12);
     expect(brakeSound(9, 0, 10).squealGain).toBe(0);
+    expect(brakeSound(9, SQUEAL_SPEED, 10).squealGain).toBe(0);
+    expect(brakeSound(9, SQUEAL_SPEED + 1.5, 10).squealGain).toBeCloseTo(0.06, 10);
+    expect(brakeSound(9, SQUEAL_SPEED + 3, 10).squealGain).toBeCloseTo(0.12, 10);
   });
   it("pulses like ABS from 80 % of the strongest braking above 3 m/s only", () => {
     expect(brakeSound(7.9, 20, 10).absDepth).toBe(0);
@@ -258,8 +262,8 @@ describe("stepCarSound", () => {
     expect(stepCarSound(memory, state, 1 / 60, DEFAULT_ENGINE, fixed(0)).brake.squealGain).toBe(0);
   });
   it("measures the deceleration on the speed magnitude, also in reverse", () => {
-    const memory = { ...running, speed: -10, gear: -1 };
-    const state = { ...still, rpm: 2000, brake: 1, gear: -1, speed: -10 + 9 / 60 };
+    const memory = { ...running, speed: -15, gear: -1 };
+    const state = { ...still, rpm: 2000, brake: 1, gear: -1, speed: -15 + 9 / 60 };
     expect(
       stepCarSound(memory, state, 1 / 60, DEFAULT_ENGINE, fixed(0)).brake.squealGain,
     ).toBeCloseTo(0.12, 6);

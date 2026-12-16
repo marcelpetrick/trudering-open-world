@@ -166,6 +166,15 @@ interface Window {
           readonly resume: () => void;
         }
       | undefined;
+    /**
+     * REQ-019 sound: the mute flag, whether the audio has started, what reached it (footsteps
+     * and honks, also while muted) and live readings of the started audio graph.
+     */
+    readonly audio: import("./audio/facade").AudioStats & {
+      readonly muted: boolean;
+      readonly started: boolean;
+      readonly probe: import("./audio/facade").AudioProbe | undefined;
+    };
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
     /**

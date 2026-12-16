@@ -10,7 +10,9 @@ function fakeApi() {
     footstep: (...args) => void calls.push(["footstep", ...args]),
     setMode: (...args) => void calls.push(["setMode", ...args]),
     mute: (...args) => void calls.push(["mute", ...args]),
+    honk: (...args) => void calls.push(["honk", ...args]),
     suspend: () => void calls.push(["suspend"]),
+    probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
   let starts = 0;
   const start = () => {
@@ -173,5 +175,53 @@ describe("createGameAudio", () => {
       audio.mute(true);
       audio.setHidden(true);
     }).not.toThrow();
+  });
+  it("forwards a honk with its gain once started", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.honk(0.5);
+    expect(fake.calls).toEqual([]);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.honk(0.25);
+    expect(fake.calls).toEqual([["honk", 0.25]]);
+  });
+  it("counts footsteps and honks for the test hook, also while muted or not started", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, true);
+    expect(audio.stats).toEqual({
+      footsteps: 0,
+      honks: 0,
+      lastSurface: undefined,
+      lastHonkGain: 0,
+    });
+    audio.footstep("paving", 0.5);
+    audio.footstep("grass", 0.5);
+    audio.honk(0.2);
+    expect(audio.stats).toEqual({
+      footsteps: 2,
+      honks: 1,
+      lastSurface: "grass",
+      lastHonkGain: 0.2,
+    });
+    expect(fake.starts()).toBe(0);
+  });
+  it("tells every mute change by the player, but not a hidden page", () => {
+    const fake = fakeApi();
+    const changes: boolean[] = [];
+    const audio = createGameAudio(fake.start, false, (muted) => changes.push(muted));
+    audio.toggleMute();
+    audio.toggleMute();
+    audio.mute(true);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    expect(changes).toEqual([true, false, true]);
+  });
+  it("reads the probe of the started sound, and none before the start", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    expect(audio.probe()).toBeUndefined();
+    audio.unlock();
+    expect(audio.probe()).toEqual({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 });
   });
 });
