@@ -9,6 +9,8 @@ type Point = { x: number; z: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 test("two cats follow the walker and hide in the car", async ({ page }, testInfo) => {
+  // Software WebGL can simulate slower than real time under load: the route waits for distances.
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -74,7 +76,7 @@ test("two cats follow the walker and hide in the car", async ({ page }, testInfo
             furthestGap = Math.max(furthestGap, maxGap(current));
             return distance(before.player, current.player);
           },
-          { intervals: [100], timeout: 8000 },
+          { intervals: [100], timeout: 20_000 },
         )
         .toBeGreaterThan(metres);
     } finally {
@@ -106,7 +108,7 @@ test("two cats follow the walker and hide in the car", async ({ page }, testInfo
           const { player, car } = await sample();
           return distance(player, car);
         },
-        { intervals: [100], timeout: 8000 },
+        { intervals: [100], timeout: 20_000 },
       )
       .toBeLessThan(3);
   } finally {
