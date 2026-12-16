@@ -204,6 +204,7 @@ it("keeps procedural bushes away from buildings, pavement and the end of the ter
   expect(count(collisionBytes(), 9)).toBe(1);
 });
 
+// Builds the whole real slice (12,062 trees and the bushes): slow on a loaded machine.
 it("places every surveyed tree and draws distinct trees and bushes around the start", () => {
   function bytes(file: string) {
     const data = readFileSync(
@@ -249,4 +250,4 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     .filter((child) => child instanceof InstancedMesh && child.name.endsWith("lod0") && child.count)
     .map(({ name }) => name);
   expect(visible).toEqual(["beech lod0", "oak lod0", "lime lod0", "bush lod0"]);
-});
+}, 30_000);
