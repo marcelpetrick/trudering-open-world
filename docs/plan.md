@@ -95,22 +95,22 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as v0.4.0 |
 | M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4) |
 | M7 street signs (REQ-016) | done (0.4.6), released in v0.5.0 |
-| M14 audio module (REQ-019) | module done (0.4.8); **not wired into the game, so there is no sound** (found 2026-12-16); wiring planned for v0.11.0 |
+| M14 audio (REQ-019) | done: module (0.4.8), wired into the game (0.10.7): engine, gears, brakes, wind, footsteps, NPC horn, M to mute |
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
-| M12 street life and speed trap modules (REQ-021, REQ-022) | done (0.5.2); wiring and world data open (size limit) |
+| M12 street life and speed trap modules (REQ-021, REQ-022) | done (0.5.2); wiring and world data in progress |
 | Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
-| M2b look client (REQ-023) | built and merged locally; **blocked**: start view needs 157–162 draw calls, budget is 150. Waits for M11. |
+| M2b look client (REQ-023) | built in a worktree; was blocked by the draw-call budget (157–162 of 150). M11 and the new trees freed about 35 draw calls, so it can be merged next. |
 | M8 roads (REQ-017) | done (0.8.9): carriageway, kerbs, sidewalks and crossings from data, wheels on the road surface; crossing links over short asphalt stretches (A-26) |
 | M17 NPC AI (REQ-028) | done (0.8.8): cars pass, wait and honk; people flee, look and greet; the honk is silent until audio is wired |
 | REQ-027 street acceleration | done (0.9.1): full drive force on the carriageway, half elsewhere; 0–50 km/h takes 2.08 times as long off the road |
-| M11 performance | profiling run started (2026-12-16) |
+| M11 performance (first round) | done (0.10.5): profiling run, terrain tiles culled per view (start view 126 → 118 draw calls), road lookup twice as fast; [docs/perf.md](perf.md) |
 | M16 traffic cars and pedestrians (REQ-026) | done (0.6.2): junction claim, spawn out of view, removal at 200 m, wired into the game; differences in D-020 |
-| M15 realistic trees (REQ-024) | fix round open (atlas build script must move into the repo) |
-| M3b touch controls | phase A built and reviewed; wiring open |
-| M11 performance and streaming | research done; decision record first |
+| M15 realistic trees (REQ-024) | fix round done (atlas script in the repo, review findings fixed, denser conifers); merge pending |
+| M3b touch controls (REQ-015) | done (0.10.6): stick, look drag, pinch zoom, buttons incl. Fix (repair), portrait and landscape |
+| M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
 
@@ -120,30 +120,26 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 | Item | State on 2026-12-16 | Next action |
 |---|---|---|
-| Sound (REQ-019) | module since 0.4.8, never wired | wiring in progress (v0.11.0) |
+| Sound (REQ-019) | wired (0.10.7) | in v0.11.0 |
 | Street life and speed trap (REQ-021, REQ-022) | modules since 0.5.2, never wired, no world data | wiring and data in progress (v0.11.0) |
 | Look: sky, light, fog, textures, facades (REQ-023) | built in a worktree, blocked by the draw-call budget | after M11 frees draw calls |
-| Realistic trees and bushes (REQ-024) | built in a worktree, fix round unfinished | finish the fix round, merge |
-| Touch controls (REQ-015) | module since 2026-12-14, never wired | wiring in progress (v0.11.0) |
-| Performance and streaming (M11) | research only | profiling and fixes in progress (v0.11.0) |
+| Realistic trees and bushes (REQ-024) | fix round done | merge, v0.11.0 |
+| Touch controls (REQ-015) | wired (0.10.6) | in v0.11.0 |
+| Performance and streaming (M11) | first round done (0.10.5) | streaming later |
 | Browser tests skipped on CI (`walk_anim`, car shadow) | skipped, not fixed | fix after the current runs |
 | Rich city (REQ-018, M9) | requirement only | after street life |
-| NPC horn sound (REQ-028) | event only, silent | part of the sound wiring |
+| NPC horn sound (REQ-028) | plays (0.10.7) | in v0.11.0 |
+| Mute on touch screens | phones have no M key | add a sound toggle to the touch settings |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
 ### Next steps
 
-1. v0.10.0 released (cats, roads, NPC AI, street acceleration). For **v0.11.0**:
-   - M3b touch controls for phones (REQ-015), in progress.
-   - M11 profiling and the biggest bottleneck fixes, in progress.
-   - M14 sound: wire the audio module into the game (engine, shifts, brakes, wind, footsteps, NPC honk), start audio on the first key press or tap, M mutes (REQ-019).
-   - REQ-029 frames-per-second counter in the HUD.
-   - REQ-030 repair: hold R for +10 % health per second.
-2. Under load (another project on the same machine), the browser tests `car.spec.ts`, `car_feel.spec.ts`, `walk.spec.ts` and `walk_anim.spec.ts` run past their time limit. The roads add frame time (120 draw calls, 1.44 M triangles at the start view). M11 must win it back without a drop in quality.
-3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
-4. M11: profile the game and fix the bottlenecks; write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
-5. Merge the look, wire audio and street life, fix and merge the trees.
-6. Touch controls, rich city.
+1. **v0.11.0**: touch controls (REQ-015), first performance round (M11), sound (REQ-019), FPS counter (REQ-029), repair with R or Fix (REQ-030), realistic trees (REQ-024), README with a TL;DR and fresh screenshots. Street life (REQ-021, REQ-022) joins if it is ready, else v0.12.0.
+2. Fix the browser tests that fail only on the hosted CI runner (`walk_anim.spec.ts` run pose, `car.spec.ts` shadow) and turn them back on in CI; make the timing tests (`car_feel.spec.ts`, `walk.spec.ts`) robust under machine load.
+3. Merge the look (M2b, REQ-023): sky, light, fog, textures, facades. The draw-call budget now has room.
+4. Sound toggle in the touch settings (phones have no M key).
+5. M11 streaming: load the world in tiles around the player.
+6. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
