@@ -28,7 +28,9 @@ A browser 3D open world of Munich **Trudering / Waldtrudering**, built from open
 
 - **Walk** the 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering): 7,343 real buildings (LoD2) and 12,062 real trees on the real terrain and orthophoto ground.
 - **Drive** the red car: up to 200 km/h with six gears. Crashes cost health: 10 % for a tree, 5 % for another car. At 0 % the car explodes, and a new one stands at the start after a few seconds.
-- **Meet traffic:** procedural cars drive on a lane graph built from OpenStreetMap, follow each other, and take turns at junctions. Pedestrians walk the sidewalks.
+- **Walk real streets:** asphalt carriageways, stone kerbs, paved sidewalks and zebra crossings, built from OpenStreetMap. The car's wheels and the walker stand on the road surface.
+- **Meet traffic:** procedural cars drive on a lane graph built from OpenStreetMap, follow each other, and take turns at junctions. They pass a crashed or parked car when the other lane is free, and honk when you block them. Pedestrians walk the sidewalks, jump aside from a speeding car, stop to look at a crash, and wave when you walk up.
+- **Walk with two cats:** a chubby red cat and a skinny white cat follow you on foot and wait while you drive.
 - **Read the streets:** Munich-style blue-white street-name posts stand at the junction corners, and the HUD names the street you are on.
 - **Fly** over the whole area with the free camera.
 
@@ -45,7 +47,7 @@ The **Sources** button lists every dataset and code credit.
 
 ## Current state
 
-**v0.7: playable preview.** What comes next is in [docs/plan.md](docs/plan.md): the performance work (merged geometry and streaming), then the textured look, roads with pavements and kerbs, street life with traffic lights and a speed trap, sound, and touch controls.
+**v0.9: playable preview** with real streets, cat companions and reacting traffic. What comes next is in [docs/plan.md](docs/plan.md): faster acceleration on the street, profiling and performance work (merged geometry and streaming), then the textured look, street life with traffic lights and a speed trap, sound, and touch controls.
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
