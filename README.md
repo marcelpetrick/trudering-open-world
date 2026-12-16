@@ -25,7 +25,7 @@
 - 🚗 **Drive fast:** six gears, 200 km/h, twice the grip and punch on asphalt. You hear the engine rev, the gears shift and the tyres squeal.
 - 💥 **Crash and repair:** trees dent the car, smoke turns to fire, at 0 % it explodes. Hold **R** and the dents pop back out, 10 % per second.
 - 🐈 **Two cat companions:** a chubby red cat and a skinny white cat follow you on foot and wait while you drive.
-- 🚦 **Living traffic:** cars follow lanes, take turns at junctions, pass wrecks and honk when you block them. Pedestrians jump aside, stare at crashes and wave.
+- 🚦 **Living traffic:** cars follow lanes, take turns at junctions, pass wrecks and honk when you block them. Pedestrians always jump aside in time and shout at you ("Pass doch auf!"), stare at crashes and wave. Nobody gets hit.
 - 🌳 **A real place:** every building, tree and street matches Trudering today, built from Bavarian survey data and OpenStreetMap.
 - 📱 **Phone-ready:** virtual stick, look drag, pinch zoom and big buttons, upright or sideways.
 - ✈️ **Fly** over the whole 1 km circle around the Turnerschule.

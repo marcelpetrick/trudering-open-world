@@ -129,6 +129,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Browser tests skipped on CI (`walk_anim`, car shadow) | skipped, not fixed | fix after the current runs |
 | Rich city (REQ-018, M9) | requirement only | after street life |
 | NPC horn sound (REQ-028) | plays (0.10.7) | in v0.11.0 |
+| Pedestrians dodge and shout (REQ-031) | done (0.11.3) | in v0.12.0 |
 | Mute on touch screens | phones have no M key | add a sound toggle to the touch settings |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
@@ -138,10 +139,9 @@ The owner asked: "Check what was investigated and started but not followed throu
 2. The timing tests now wait on the game clock and on drawn frames instead of wall time (`walk_anim`, `car` shadow, `car_feel`, `car_surface`, `walk`); the CI skips are gone and they pass 30 of 30 runs under heavy load. Root cause: on a loaded machine the game draws a frame only every second or so while the simulation runs at 60 steps per second. Check the next hosted CI run; if it is green, drop the CI retry in `playwright.config.ts`.
 3. Merge the look (M2b, REQ-023): sky, light, fog, textures, facades. The draw-call budget now has room.
 4. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
-5. REQ-031: pedestrians always jump aside in time (the warning range grows with speed) and yell at the driver; no car ever hits a person.
-6. Sound toggle in the touch settings (phones have no M key).
-7. M11 streaming: load the world in tiles around the player.
-8. Rich city (M9, REQ-018).
+5. Sound toggle in the touch settings (phones have no M key).
+6. M11 streaming: load the world in tiles around the player.
+7. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
@@ -204,7 +204,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | 2026-12-16 | "Can we repair the car? Hold R: each second plus 10 % health, for free." | REQ-030 (A-28), v0.11.0 |
 | 2026-12-16 | "I asked for sound and still have not heard any. Investigate and fix." | Finding: the audio module (REQ-019, 0.4.8) was never wired into the game; `src/main.ts` does not load it. M14 wiring, v0.11.0 |
 | 2026-12-16 | "Check what was investigated and started but not followed through; list it, then get them ALL done." | inventory table above |
-| 2026-12-16 | "If we ram pedestrians, they jump aside and yell at us. No real human car accidents; only car versus obstacles, other cars and items." | REQ-031 (A-29), next steps |
+| 2026-12-16 | "If we ram pedestrians, they jump aside and yell at us. No real human car accidents; only car versus obstacles, other cars and items." | REQ-031 (A-29), done in 0.11.3 |
 | 2026-12-16 | "We really need streets from the Landesvermessungsamt data, which look like real streets, not some grey thing; junctions good as well. Paint the middle line like usual in Germany. Can this be extracted from the data?" | Answer: street area and junctions yes (ALKIS), markings by rule. Owner chose ALKIS + rules: D-022, REQ-032 |
 | 2026-12-16 | "Clean up temporary files from fixed and merged work to reclaim disk space." | cleanup after each merge (AGENTS.md step 8), done 2026-12-16: about 1 GB freed |
 | 2026-12-16 | "Make a Markdown file improvement_ideas.md, without typos, where you store the ideas where we could gather more data." | [improvement_ideas.md](improvement_ideas.md) |
