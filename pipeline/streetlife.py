@@ -7,6 +7,7 @@ from local +X toward +Z and give the direction a sign face or lamp arm points to
 
 import json
 import math
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -15,7 +16,7 @@ from shapely.geometry import LineString, Point
 from shapely.ops import linemerge
 
 from . import RADIUS, E, N
-from .osm import way_line
+from .osm import STREET, way_line
 from .roadwidth import carriageway_width, lane_count, metric_width, road_class
 
 # Higher numbers are more important roads. A lower rank gives way to a higher one.
@@ -30,12 +31,13 @@ RANKS = {
     "living_street": 0,
 }
 LANE_LINE_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary"}
-EDGE_LINE_CLASSES = {"motorway", "trunk", "primary", "secondary"}
 ONE_WAY = {"yes": 1, "-1": -1}
 
 # Marking sizes (German RMS, urban values), in metres.
 LINE_WIDTH = 0.12
 LANE_DASH = [3, 6]
+CENTRE_LINE_MIN_WIDTH = 5
+EDGE_LINE_MIN_WIDTH = 6
 EDGE_INSET = 0.3
 BAR_WIDTH = 0.5
 GIVE_WAY_DASH = [0.5, 0.25]
@@ -81,13 +83,14 @@ BUS_SIGN_OFFSET = 3
 HEDGE_HEIGHT = 1.2
 FENCE_HEIGHT = 1.0
 BIN_SETBACK = 0.5
+BENCH_SETBACK = 0.6
 BOLLARD_SETBACK = 0.3
 # Mapped traffic_sign codes the client can draw (src/street/signFaces.ts SIGN_CODES).
 MAPPED_SIGN_CODES = {"205", "306", "274.1", "274-50", "224"}
 # A generated sign gives way to a mapped sign of the same code this close.
 MAPPED_SIGN_REACH = 30
 
-# Speed traps: on the 50 km/h main road nearest to the car spawn.
+# Speed traps: on Turnerstraße and the 50 km/h main road nearest to the car spawn.
 TRAP_CLASSES = {"primary", "secondary", "tertiary"}
 TRAP_LIMIT = 50
 MAX_TRAPS = 2
@@ -99,7 +102,7 @@ TRAP_SEARCH = 60
 TRAP_JUNCTION_GAP = 15
 TRAP_STOP_GAP = 10
 CAMERA_SETBACK = 0.8
-TRAP_REACH_MARGIN = 0.5
+TRAP_REACH = 10
 LIMIT_SIGN_DISTANCE = 20
 
 
@@ -224,6 +227,7 @@ def heading(direction):
 
 def read_crossings(elements, streets, circle):
     positions = {}
+    crossings = {}
     for street in streets:
         for i, node in enumerate(street.nodes):
             positions.setdefault(node, (street, i))
@@ -236,7 +240,11 @@ def read_crossings(elements, streets, circle):
             street, i = positions.get(node, (None, 0))
             if street and circle.contains(Point(street.line.coords[i])):
                 kind = crossing_kind(tags) if "crossing" in tags else "lights"
-                yield Crossing(node, street.line.coords[i], street, i, kind)
+                # The crossing record adds pedestrian heads to a car signal at the same node.
+                key = (node, "lights" if kind == "signals" else kind)
+                if key not in crossings or kind == "signals":
+                    crossings[key] = Crossing(node, street.line.coords[i], street, i, kind)
+    yield from crossings.values()
 
 
 def crossing_kind(tags):
@@ -267,28 +275,22 @@ def has_lane_lines(street):
     markings = street.tags.get("lane_markings")
     if markings in ("yes", "no"):
         return markings == "yes"
-    if street.kind in LANE_LINE_CLASSES:
-        return True
-    tagged = lane_count(street.tags.get("lanes")) or 0
-    return (
-        tagged >= 2
-        and street.tags.get("maxspeed", "").isdecimal()
-        and int(street.tags["maxspeed"]) >= 50
-    )
+    if street.oneway:
+        return street.kind in LANE_LINE_CLASSES
+    return street.width >= CENTRE_LINE_MIN_WIDTH
 
 
 def lane_offsets(street):
     """Yield (offset, dash) for every line along the street; dash None is solid."""
     half = street.width / 2
     if has_lane_lines(street):
-        lane = street.width / street.lanes
-        middle = street.lanes // 2
-        for k in range(1, street.lanes):
-            solid = (
-                not street.oneway and street.lanes >= 4 and k == middle and street.lanes % 2 == 0
-            )
+        count = street.lanes if street.oneway else max(2, street.lanes)
+        lane = street.width / count
+        middle = count // 2
+        for k in range(1, count):
+            solid = not street.oneway and count >= 4 and k == middle and count % 2 == 0
             yield -half + k * lane, None if solid else LANE_DASH
-    if street.kind in EDGE_LINE_CLASSES:
+    if street.width >= EDGE_LINE_MIN_WIDTH:
         yield -(half - EDGE_INSET), None
         yield half - EDGE_INSET, None
 
@@ -390,12 +392,14 @@ def stop_distance(arms, arm):
     return entry_distance(arm, others, junction_reach(arms), JUNCTION_MARGIN)
 
 
-def crossing_lines(crossings):
+def crossing_lines(crossings, crossing_paint=None):
     for item in crossings:
         direction = street_direction(item.street, item.index)
         half = item.street.width / 2
         if item.kind == "zebra":
-            yield across(item.point, direction, half, ZEBRA_LENGTH, ZEBRA_DASH)
+            line = across(item.point, direction, half, ZEBRA_LENGTH, ZEBRA_DASH)
+            if crossing_paint is None or not crossing_paint.intersects(LineString(line["p"])):
+                yield line
         elif item.kind == "signals":
             for side in (-1, 1):
                 centre = along(item.point, direction, side * CROSSING_HALF)
@@ -422,8 +426,16 @@ def arm_groups(arms):
     return [0 if k in (main, through) else 1 for k in range(len(arms))]
 
 
+def street_name(street):
+    return unicodedata.normalize("NFC", street.tags.get("name", ""))
+
+
 def crossing_group(item, junction_arms, signalled):
-    """The group of the street's arm at the nearest signalled junction within reach, else 0."""
+    """The group of the street's arm at the nearest signalled junction within reach, else 0.
+
+    OSM often splits a street between the crossing and the junction. Then the arm of the
+    same named street at a signalled junction within reach gives the group.
+    """
     line = item.street.line
     here = line.project(Point(item.point))
     near = [
@@ -432,26 +444,45 @@ def crossing_group(item, junction_arms, signalled):
         if node in signalled
     ]
     near = [pair for pair in near if pair[0] <= SIGNAL_LOOKAHEAD]
-    if not near:
-        return 0
-    arms = junction_arms[min(near)[1]]
-    matches = (
-        group
-        for (street, i, _, step), group in zip(arms, arm_groups(arms), strict=True)
-        if street is item.street and (item.index == i or (step > 0) == (item.index > i))
+    if near:
+        arms = junction_arms[min(near)[1]]
+        return next(
+            (
+                group
+                for (street, i, _, step), group in zip(arms, arm_groups(arms), strict=True)
+                if street is item.street and (item.index == i or (step > 0) == (item.index > i))
+            ),
+            0,
+        )
+    name = street_name(item.street)
+    reach = sorted(
+        (distance, node)
+        for node in signalled
+        if name
+        and (distance := math.dist(arm_point(junction_arms[node]), item.point)) <= SIGNAL_LOOKAHEAD
     )
-    return next(matches, 0)
+    for _, node in reach:
+        arms = junction_arms[node]
+        for (street, *_), group in zip(arms, arm_groups(arms), strict=True):
+            if street_name(street) == name:
+                return group
+    return 0
 
 
-def signal_approach(street, point, toward, stop_distance, group):
-    """Return the car light and its stop line for traffic driving `toward` the point."""
+def signal_approach(street, index, toward, sign, stop_distance, group):
+    """Return the car light, its stop line, the lane approach it controls, the stop
+    distance, and the approach record (node, travel heading, group) for traffic lanes."""
+    point = street.line.coords[index]
     normal = right_of(toward)
     pole = along(
         point, toward, POLE_AHEAD - stop_distance, normal, street.width / 2 + SIGNAL_SETBACK
     )
     back = (-toward[0], -toward[1])
     light = light_record(pole, back, "car", group)
-    return light, bar_before(street, point, toward, stop_distance, None)
+    node = street.nodes[index]
+    approach = (node, street.identifier, sign)
+    bar = bar_before(street, point, toward, stop_distance, None)
+    return light, bar, approach, stop_distance, (node, heading(toward), group)
 
 
 def light_record(position, facing, kind, group):
@@ -477,7 +508,9 @@ def crossing_signals(item, junction_arms, group):
     direction = street_direction(item.street, item.index)
     for sign in approach_signs(item, junction_arms):
         toward = (direction[0] * sign, direction[1] * sign)
-        yield signal_approach(item.street, item.point, toward, CROSSING_HALF + STOP_GAP, group)
+        yield signal_approach(
+            item.street, item.index, toward, sign, CROSSING_HALF + STOP_GAP, group
+        )
 
 
 def pedestrian_lights(item, group):
@@ -495,7 +528,7 @@ def junction_signals(arms):
         street, i, toward, step = arm
         if drives_toward(street, step):
             distance = stop_distance(arms, arm)
-            yield signal_approach(street, street.line.coords[i], toward, distance, group)
+            yield signal_approach(street, i, toward, -step, distance, group)
 
 
 def signalled_junctions(crossings, junction_arms):
@@ -532,15 +565,18 @@ def missing_arms(lights, junction_arms, signalled):
         point = arm_point(arms)
         for arm, group in zip(arms, arm_groups(arms), strict=True):
             street, i, toward, step = arm
-            served = any(covers(light, point, toward) for light in lights)
+            served = any(
+                light["group"] == group and covers(light, point, toward) for light in lights
+            )
             if drives_toward(street, step) and not served:
                 distance = stop_distance(arms, arm)
-                yield signal_approach(street, street.line.coords[i], toward, distance, group)
+                yield signal_approach(street, i, toward, -step, distance, group)
 
 
 def traffic_lights(crossings, junction_arms, signalled, placeable):
-    """Return the light records and their stop lines. A car light that cannot stand is
-    dropped with its stop line; a pedestrian light that cannot stand is dropped."""
+    """Return the light records, their stop lines, the stop distance per lane approach and
+    the sorted approach records. A car light that cannot stand is dropped with its stop
+    line and approach; a pedestrian light that cannot stand is dropped."""
     pairs, peds = [], []
     for item in crossings:
         if item.kind == "lights" and item.node in junction_arms:
@@ -550,10 +586,15 @@ def traffic_lights(crossings, junction_arms, signalled, placeable):
             pairs += crossing_signals(item, junction_arms, group)
             if item.kind == "signals":
                 peds += pedestrian_lights(item, group)
-    pairs += list(missing_arms([light for light, _ in pairs], junction_arms, signalled))
-    pairs = [(light, bar) for light, bar in pairs if placeable((light["x"], light["z"]))]
+    pairs += list(missing_arms([light for light, *_ in pairs], junction_arms, signalled))
+    pairs = [pair for pair in pairs if placeable((pair[0]["x"], pair[0]["z"]))]
     peds = [light for light in peds if placeable((light["x"], light["z"]))]
-    return [light for light, _ in pairs] + peds, [bar for _, bar in pairs]
+    return (
+        [light for light, *_ in pairs] + peds,
+        [bar for _, bar, *_ in pairs],
+        {approach: distance for _, _, approach, distance, _ in pairs},
+        sorted({record for *_, record in pairs}),
+    )
 
 
 def pose_at(line, distance):
@@ -821,55 +862,59 @@ def trap_gate(street, sign, spawn, clear):
 
 
 def speed_traps(streets, spawn, clear):
-    """Up to two cameras on the nearest 50 km/h main roads, one per travel direction."""
-    candidates = sorted(
-        (
-            street
-            for street in streets
-            if street.kind in TRAP_CLASSES and numeric_speed(street) == TRAP_LIMIT
-        ),
-        key=lambda item: item.line.distance(Point(spawn)),
-    )
-    traps, signs = [], []
-    for street in candidates:
-        if (
-            street.line.distance(Point(spawn))
-            > candidates[0].line.distance(Point(spawn)) + TRAP_SEARCH
-        ):
-            break
+    """Choose one gate on Turnerstraße, then fill open slots with nearby 50 km/h main roads."""
+    position = Point(spawn)
+    designated, main = [], []
+    for street in sorted(streets, key=lambda item: item.line.distance(position)):
+        name = unicodedata.normalize("NFC", street.tags.get("name", ""))
+        if name == STREET:
+            designated.append((street, name))
+        elif street.kind in TRAP_CLASSES and numeric_speed(street) == TRAP_LIMIT:
+            main.append((street, name))
+    if main:
+        reach = main[0][0].line.distance(position) + TRAP_SEARCH
+        main = [(street, name) for street, name in main if street.line.distance(position) <= reach]
+
+    traps, signs, main_directions = [], [], []
+    for street, name in designated + main:
+        if name == STREET and traps:
+            continue
         for sign in (1, -1):
             if len(traps) == MAX_TRAPS:
-                break
+                return traps, signs
             found = allowed(street, sign) and trap_gate(street, sign, spawn, clear)
-            if not found or any(
-                found[1][0] * trap["heading_vector"][0] + found[1][1] * trap["heading_vector"][1]
-                > 0
-                for trap in traps
-            ):
+            if not found or any(dot(found[1], direction) > 0 for direction in main_directions):
                 continue
             point, toward, camera = found
             x, z = rounded([point])[0]
-            traps.append(
-                {
-                    "x": x,
-                    "z": z,
-                    "heading": heading(toward),
-                    "limit": TRAP_LIMIT,
-                    "reach": round(street.width / 2 + TRAP_REACH_MARGIN, 2),
-                    "camera": rounded([camera])[0],
-                    "heading_vector": toward,
-                }
-            )
+            record = {
+                "x": x,
+                "z": z,
+                "heading": heading(toward),
+                "limit": TRAP_LIMIT,
+                "reach": TRAP_REACH,
+                "camera": rounded([camera])[0],
+            }
+            if name:
+                record["street"] = name
+            traps.append(record)
+            # The game's threshold on Turnerstraße does not change its mapped 30 km/h limit.
+            if name == STREET:
+                break
+            main_directions.append(toward)
             signs.append(
                 sign_record(point, toward, LIMIT_SIGN_DISTANCE, street, f"274-{TRAP_LIMIT}")
             )
-    for trap in traps:
-        del trap["heading_vector"]
     return traps, signs
 
 
-def build_streetlife(osm_path, footprints, spawn, *, radius=RADIUS):
-    """Return the street-life document. Footprints use EPSG:25832; spawn is local (x, z)."""
+def streetlife_layers(
+    osm_path, footprints, spawn, *, radius=RADIUS, crossing_paint=None, roadway=None
+):
+    """Return the street-life document and lane approach offsets for the stop lines.
+
+    Footprints use EPSG:25832. Spawn, roadway and baked crossing paint use local (x, z).
+    """
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     streets = sorted(read_streets(elements, radius), key=lambda street: street.identifier)
     circle = Point(0, 0).buffer(radius, quad_segs=64)
@@ -893,10 +938,15 @@ def build_streetlife(osm_path, footprints, spawn, *, radius=RADIUS):
     def place(point, setback):
         return settle(point, streets, blocked, placeable, setback)
 
-    lights, stop_lines = traffic_lights(crossings, junction_arms, signalled, placeable)
-    markings = [item for street in streets for item in street_lines(street, cuts, circle)]
+    lights, stop_lines, signal_stops, approaches = traffic_lights(
+        crossings, junction_arms, signalled, placeable
+    )
+    marking_area = (
+        circle if roadway is None else circle.intersection(roadway.buffer(-LINE_WIDTH / 2))
+    )
+    markings = [item for street in streets for item in street_lines(street, cuts, marking_area)]
     markings += give_way_lines(junction_arms, signalled)
-    markings += crossing_lines(crossings)
+    markings += crossing_lines(crossings, crossing_paint)
     markings += stop_lines
     stops, stop_signs = bus_stops(elements, streets, circle, place)
     nodes = [Point(arm_point(arms)) for arms in junction_arms.values()]
@@ -923,6 +973,8 @@ def build_streetlife(osm_path, footprints, spawn, *, radius=RADIUS):
         "markings": markings,
         "manholes": manholes(streets, cuts, circle),
         "signals": lights,
+        "signalNodes": sorted({node for node, *_ in signal_stops}),
+        "signalApproaches": [list(record) for record in approaches],
         "lamps": street_lamps(elements, streets, circle, placeable, place),
         "signs": mapped + prefer_mapped(mapped, [s for s in generated if standing(s[:2])]),
         "busStops": stops,
@@ -934,8 +986,22 @@ def build_streetlife(osm_path, footprints, spawn, *, radius=RADIUS):
             if (spot := place(point, BOLLARD_SETBACK))
         ),
         "bins": rounded(spot for point in bins if (spot := place(point, BIN_SETBACK))),
+        "benches": rounded(
+            spot
+            for point in mapped_points(elements, circle, "amenity", "bench")
+            if (spot := place(point, BENCH_SETBACK))
+        ),
         "speedTraps": traps,
-    }
+    }, signal_stops
+
+
+def build_streetlife(
+    osm_path, footprints, spawn, *, radius=RADIUS, crossing_paint=None, roadway=None
+):
+    """Return the street-life document."""
+    return streetlife_layers(
+        osm_path, footprints, spawn, radius=radius, crossing_paint=crossing_paint, roadway=roadway
+    )[0]
 
 
 def encode(document):

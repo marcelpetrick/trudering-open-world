@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.4.4",
+  "pipelineVersion": "0.11.10",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -12,7 +12,8 @@
   "counts": {
     "buildings": 7343,
     "trees": 12062,
-    "signs": 203
+    "signs": 203,
+    "lanes": 2723
   },
   "terrain": {
     "width": 1101,
@@ -25,13 +26,13 @@
   "spawn": {
     "player": [
       -80.01977188079285,
-      13.403801121769108,
+      13.403868697006928,
       -91.36709781989984,
       -0.8515105130793572
     ],
     "car": [
       -83.16047013745579,
-      13.409367184937919,
+      13.404711732253151,
       -88.89093815658724,
       -0.9087856784207163
     ]
@@ -41,12 +42,61 @@
     "ground": "ground.webp",
     "landclass": "landclass.png",
     "buildings": "buildings.glb",
+    "buildingShape": "building-shape.json.gz",
+    "buildingAppearance": "building-appearance-osm.json.gz",
     "trees": "trees.bin",
     "treeClasses": "tree-landclass.bin",
     "collision": "collision.bin",
     "signs": "signs.json",
     "roadgraph": "roadgraph.json",
-    "roads": "roads.bin"
+    "roads": "roads.bin",
+    "streetlife": "streetlife.json"
+  },
+  "buildingAppearance": {
+    "profiles": {
+      "generic": {
+        "wallColour": "#e4d8c6",
+        "wallMaterial": "plaster",
+        "roofColour": "#808080",
+        "roofMaterial": "roof_tiles"
+      },
+      "residential": {
+        "wallColour": "#ebdfcb",
+        "wallMaterial": "plaster",
+        "roofColour": "#935f50",
+        "roofMaterial": "roof_tiles"
+      },
+      "commercial": {
+        "wallColour": "#cbc7bf",
+        "wallMaterial": "concrete",
+        "roofColour": "#72777b",
+        "roofMaterial": "metal"
+      },
+      "outbuilding": {
+        "wallColour": "#c0ad96",
+        "wallMaterial": "wood",
+        "roofColour": "#726259",
+        "roofMaterial": "metal"
+      }
+    },
+    "profileByType": {
+      "apartments": "residential",
+      "detached": "residential",
+      "house": "residential",
+      "residential": "residential",
+      "semidetached_house": "residential",
+      "terrace": "residential",
+      "commercial": "commercial",
+      "industrial": "commercial",
+      "office": "commercial",
+      "retail": "commercial",
+      "warehouse": "commercial",
+      "allotment_house": "outbuilding",
+      "carport": "outbuilding",
+      "garage": "outbuilding",
+      "garages": "outbuilding",
+      "shed": "outbuilding"
+    }
   },
   "groundTiles": {
     "size": 512,
@@ -107,10 +157,17 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, street names and sign positions, lane and footpath graph for traffic and pedestrians",
+      "what": "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "what": "Building appearance tags",
+      "text": "© OpenStreetMap contributors, available under the ODbL",
+      "licence": "ODbL 1.0",
+      "url": "https://www.openstreetmap.org/copyright",
+      "data": "building-appearance-osm.json.gz"
     }
   ],
   "sourceDates": {

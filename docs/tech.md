@@ -850,10 +850,82 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 | Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
 | Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
 
-The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data is 24,097,999 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 is 24,493,236 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 
 **Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
 
 **Captures.** The scene captures and the profiling run wait for the ground tiles around the camera (`settled()` in [ground.ts](../src/look/ground.ts)), so each run shows the same ground.
 
 Open the page with `?quality=high`, then with `?quality=low`. High shows sky, windows and textured ground near the camera. Run `npx playwright test --project=scenes tests/e2e/scenes/look.spec.ts` for the three fixed views of [REQ-023](requirements.md#requirements); it passes when the sky, fog and window probes and the reference images match. Inspect `window.__look.tiles` to see which orthophoto tiles loaded. Add `?view=x,y,z,tx,ty,tz` to start in fly mode at a fixed camera for screenshots.
+
+### B26. Street life and the speed cameras (REQ-021 and REQ-022)
+
+[Fetch the OSM extract](../tools/fetch_osm.py) with the street-object tags inside the
+slice. The query includes traffic signal, lamp and bus stop nodes, unnamed benches and
+bins, bicycle parking and post boxes, and barrier nodes and ways. Bus stop ways already
+come from the highway query. For the shipped slice, the missing tags and signalled
+crossing nodes came from the same Overpass snapshot as the original extract
+(2026-12-14 at 13:24:36 UTC). Records are joined by OSM element type and ID. Put the
+joined extract in the raw folder as `osm.json`.
+
+Build the full format 2 slice by following the [README](../README.md#world-data).
+Use the raw directory that holds the joined extract, then ship the entire output
+directory. The published Turnerschule slice includes the compressed buildings, split
+tree records, 25 orthophoto tiles and the generated manifest. The world stays under
+50 MB. Check that the start view loads and that the [file and frame budget tests](../tests/e2e/streetlife-world.spec.ts)
+pass.
+
+The look of [B25](#b25-look-world-format-2-client-sky-light-and-post-processing-d-023) loads
+the format 2 files.
+
+[The street-life builder](../pipeline/streetlife.py) places
+the objects clear of buildings and the carriageway, clips fences and hedges to the
+slice, and adds road markings and the scripted cameras. Lane and edge lines are clipped
+to the baked asphalt. Zebra stripes already painted by the road builder are drawn once. The world manifest lists
+`streetlife.json` beside `roads.bin` and `roadgraph.json`. Check the OSM credit in
+the Sources dialog.
+
+The [road graph builder](../pipeline/roadgraph.py) ends controlled approach lanes at
+the painted stop lines. `signalNodes` lists their OSM node IDs. `signalApproaches`
+lists each controlled approach as the OSM node, the travel heading (radians from +x
+toward +z) and the signal group of its light. An upstream crossing head can cover a
+junction approach only if it serves the same group.
+
+The lights run a two-phase cycle of 32 s ([signals.ts](../src/street/signals.ts),
+A-15). Group 0 is the main road of a junction and the road that continues it. Group 1
+is every other arm. A signalled crossing takes the group of its street's arm at the
+nearest signalled junction within 25 m along the way. Where OSM splits the street
+between the crossing and the junction, the arm with the same street name (NFC) counts.
+Each group shows green 12 s, amber 3 s, then red, with red-amber
+1 s before green. Group 1 runs half a cycle after group 0. So crossing directions are
+never green together, and in the red-amber second of one group the other group is
+already red: for 1 s no group may drive. A pedestrian light takes the group of the
+road it crosses and shows walk only while that group is red.
+
+The drawn lenses and the traffic simulator read the same clock. A traffic lane that
+ends at a signal node takes the group of the approach whose travel heading is within
+30° of its own ([approaches.ts](../src/street/approaches.ts)). A lane with no such
+approach has no light and follows the junction rules. Traffic sees red-amber as red. A
+car that can no longer stop before the stop line drives on at amber and at red; the
+all-red second clears the junction. Cross-traffic still follows the junction
+reservation rules.
+
+[The street layer](../src/street/index.ts) samples the drawn road height for both edges
+of each marking. Paint sits 2 cm above the surface and uses a depth bias. It fades with
+the road detail between 85 m and 115 m. Nearby paint tiles share a single index
+buffer and draw call. Lamps, signal heads, benches, bins, bollards,
+shelters and cameras reuse instanced geometry. Their visible matrices and lens colours
+are packed into the same meshes as the camera moves. Fences, hedges and atlased traffic
+sign faces are batched. The lamp heads glow as part of the instanced lenses.
+
+The 50 km/h game cameras are on Turnerstraße and Wasserburger Landstraße. A camera
+measures the player's car when it crosses the gate within 10 m of its centre. Above
+50 km/h it flashes red for 0.4 s and shows the rounded speed in the HUD for 3 s. Drive
+more than 30 m from the gate before making another pass. A camera has a minimum 3 s interval between
+flashes. The scripted 50 km/h threshold leaves the OSM speed limit in the traffic
+graph unchanged.
+
+Run the [street-life browser checks](../tests/e2e/scenes/streetlife.spec.ts) to see a
+mapped junction in two signal phases, a traffic car waiting at red, and Turnerstraße
+passes at 40 and 80 km/h. Set `STREETLIFE_SCREENSHOTS` to an output directory to keep
+`streetlife-junction.png` and `streetlife-trap.png` there.

@@ -324,6 +324,16 @@ describe("traffic", () => {
     expect(gone?.lane).toBe(4);
   });
 
+  it("drives on at red when it is too close to stop", () => {
+    const graph = junction({ yieldTo: [] });
+    const red = input({ trafficLightState: () => "red" });
+    const green = input({ trafficLightState: () => "green" });
+    const [passed] = run(graph, [car(graph, 1, 0, 90, 13)], 1, red);
+    const [unrestricted] = run(graph, [car(graph, 1, 0, 90, 13)], 1, green);
+    expect(passed?.lane).toBe(2);
+    expect(passed).toEqual(unrestricted);
+  });
+
   it("drives through amber when it is too close to stop", () => {
     const graph = junction({ yieldTo: [] });
     const amber = input({ trafficLightState: () => "amber" });

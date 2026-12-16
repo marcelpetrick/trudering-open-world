@@ -13,13 +13,18 @@ import {
   SRGBColorSpace,
 } from "three";
 import type { BufferGeometry, Material, Object3D } from "three";
+import type { LightState as NpcLightState } from "../npc/traffic";
+import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { buildFurniture, emptyStreetLife } from "./furniture";
 import type { StreetLifeData } from "./furniture";
+import { signalGroups } from "./approaches";
+import { instanceFurniture } from "./instances";
 import { lensColor, lensMatrix, lightState } from "./lights";
-import { groundHeight, markingGeometry } from "./markings";
+import { groundHeight, markingGeometry, markingView } from "./markings";
 import type { StreetGround } from "./markings";
 import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
 import type { Painter } from "./signFaces";
+import type { CarAspect } from "./signals";
 import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
 import type { Point2, SpeedTrapHit } from "./speedTrap";
 
@@ -36,6 +41,8 @@ export interface CanvasLike {
 
 /** Each lens is a flat polygon with this many sides (and triangles). */
 const LENS_SIDES = 6;
+const VIEW_CELL = 16;
+const PROP_VIEW_DISTANCE = 400;
 
 /** Fills missing lists, so an older or partial file still loads. */
 export function parseStreetLife(json: unknown): StreetLifeData {
@@ -57,7 +64,7 @@ function mesh(
 }
 
 /**
- * Builds the street life in at most four draw calls. `ground.road` is the drawn road surface
+ * Batches street life by material and repeated shape. `ground.road` is the drawn road surface
  * (the roads' RoadHeight), so markings sit on the asphalt; off the road `ground.terrain` counts.
  */
 export function createStreetLife(data: StreetLifeData, ground: StreetGround, canvas: CanvasLike) {
@@ -70,28 +77,27 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const atlas = new CanvasTexture(canvas as unknown as HTMLCanvasElement);
   atlas.colorSpace = SRGBColorSpace;
 
-  const furniture = buildFurniture(data, heightAt);
+  const solidMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  const furniture = buildFurniture(
+    { ...emptyStreetLife(), signs: data.signs, hedges: data.hedges, fences: data.fences },
+    heightAt,
+  );
+  const props = instanceFurniture(data, heightAt, solidMaterial);
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
+  const updateMarkings = markingView(lines, VIEW_CELL);
+  const paint = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    alphaHash: true,
+  });
+  paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [
-    mesh(
-      "Road markings",
-      lines,
-      new MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.85,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }),
-      lineTriangles,
-    ),
-    mesh(
-      "Street furniture",
-      furniture.solid.geometry(),
-      new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
-      furniture.solid.triangles,
-    ),
+    mesh("Road markings", lines, paint, lineTriangles),
+    mesh("Street furniture", furniture.solid.geometry(), solidMaterial, furniture.solid.triangles),
     mesh(
       "Traffic signs",
       furniture.faces.geometry(),
@@ -100,27 +106,41 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     ),
   ];
 
-  const lenses = furniture.lenses;
+  const lenses = props.lenses.map((lens) => ({ lens, matrix: lensMatrix(lens) }));
+  let visibleLenses = lenses;
   const lights = new InstancedMesh(
     new CircleGeometry(1, LENS_SIDES),
     new MeshBasicMaterial({ toneMapped: false }),
     lenses.length,
   );
   lights.name = "Lights";
+  lights.frustumCulled = false;
   const colors = new InstancedBufferAttribute(new Float32Array(lenses.length * 3), 3);
   lights.instanceColor = colors;
-  lenses.forEach((lens, i) => lights.setMatrixAt(i, lensMatrix(lens)));
+  lenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
   if (lenses.length) parts.push(lights);
+  parts.push(...props.meshes);
 
   const group = new Group();
   group.name = "Street life";
   for (const part of parts) if (part) group.add(part);
 
   const watch = createSpeedTrapWatch(data.speedTraps);
+  const groupOf = signalGroups(data.signalApproaches);
   const flashedAt = data.speedTraps.map(() => -Infinity);
   const color = new Color();
-  let shownKey = "";
   const flashes = (now: number) => flashedAt.map((time) => flashOpacity(now - time));
+  let state = lightState(0, flashes(0));
+  let cellX = Infinity;
+  let cellZ = Infinity;
+
+  function recolor() {
+    visibleLenses.forEach(({ lens }, i) =>
+      lights.setColorAt(i, color.setRGB(...lensColor(lens, state))),
+    );
+    colors.needsUpdate = true;
+  }
+  recolor();
 
   return {
     group,
@@ -129,18 +149,51 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       lineTriangles +
       furniture.solid.triangles +
       furniture.faces.triangles +
+      props.triangles +
       lenses.length * LENS_SIDES,
+    /** The car aspect of signal group 0 and group 1. */
+    get aspect() {
+      return state.car;
+    },
+    /** The light for a traffic lane that ends at `node` with `heading` (REQ-026). */
+    trafficLightState(node: number, heading: number): NpcLightState {
+      const group = groupOf(node, heading);
+      if (group === undefined) return "off";
+      const aspect = state.car[group] as CarAspect;
+      return aspect === "redAmber" ? "red" : aspect;
+    },
     /** Runs the light cycle (`seconds` of game time) and the camera flashes (`now` in ms). */
     update(seconds: number, now: number) {
-      const state = lightState(seconds, flashes(now));
-      if (state.key === shownKey) return;
-      shownKey = state.key;
-      lenses.forEach((lens, i) => lights.setColorAt(i, color.setRGB(...lensColor(lens, state))));
-      colors.needsUpdate = true;
+      const next = lightState(seconds, flashes(now));
+      if (next.key === state.key) return;
+      state = next;
+      recolor();
+    },
+    /** Keep the existing instances packed when the camera enters a new cell. */
+    updateView(camera: Point2) {
+      const x = Math.round(camera.x / VIEW_CELL) * VIEW_CELL;
+      const z = Math.round(camera.z / VIEW_CELL) * VIEW_CELL;
+      if (x === cellX && z === cellZ) return;
+      cellX = x;
+      cellZ = z;
+      updateMarkings({ x, z });
+      const visible = (point: Point2) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE;
+      props.update(visible);
+      visibleLenses = lenses.filter(({ lens }) => visible(lens));
+      visibleLenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
+      lights.count = visibleLenses.length;
+      lights.instanceMatrix.needsUpdate = true;
+      recolor();
     },
     /** Checks one car tick against the cameras; returns the hit to show in the HUD. */
-    observeCar(previous: Point2, next: Point2, speed: number, now: number): SpeedTrapHit | null {
-      const hit = watch.observe(previous, next, speed);
+    observeCar(
+      previous: Point2,
+      next: Point2,
+      beforeSpeed: number,
+      now: number,
+      afterSpeed = beforeSpeed,
+    ): SpeedTrapHit | null {
+      const hit = watch.observe(previous, next, beforeSpeed, now, afterSpeed);
       if (hit) flashedAt[hit.index] = now;
       return hit;
     },

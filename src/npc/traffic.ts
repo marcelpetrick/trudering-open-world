@@ -85,7 +85,7 @@ export type LightState = "red" | "amber" | "green" | "off";
  */
 export type TrafficLightState = (nodeId: number, heading: number) => LightState;
 
-/** No traffic lights anywhere: the stand-in until the street-life module is wired. */
+/** No traffic lights anywhere: the fallback without street life. */
 export const lightsOff: TrafficLightState = () => "off";
 
 export interface TrafficInput {

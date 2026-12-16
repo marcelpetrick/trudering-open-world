@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstancedMesh, Mesh } from "three";
+import { InstancedMesh, Mesh, type BufferGeometry, type MeshStandardMaterial } from "three";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
 import type { CanvasLike } from "../../../src/street";
 import { fakeCanvas } from "./fakeCanvas";
@@ -20,6 +20,12 @@ const data = parseStreetLife({
     },
   ],
   manholes: [[5, 1]],
+  signalNodes: [12],
+  // Travel along +x is group 0, travel along +z is group 1 (radians from +x toward +z).
+  signalApproaches: [
+    [12, 0, 0],
+    [12, Math.PI / 2, 1],
+  ],
   signals: [{ x: 0, z: 5, heading: 0, kind: "car", group: 0 }],
   lamps: [[2, 5, -1.5708]],
   signs: [[4, 5, 0, "205"]],
@@ -38,7 +44,7 @@ describe("street life", () => {
     expect(canvasFits).toBe(true);
   });
 
-  it("draws everything in four meshes", () => {
+  it("draws one mesh for each used batch", () => {
     const canvas = fakeCanvas();
     const life = createStreetLife(data, flat, canvas);
     expect(life.group.name).toBe("Street life");
@@ -47,18 +53,122 @@ describe("street life", () => {
       "Street furniture",
       "Traffic signs",
       "Lights",
+      "Street lamps",
+      "Signals (car)",
+      "Speed cameras",
     ]);
-    expect(life.drawCalls).toBe(4);
+    expect(life.drawCalls).toBe(7);
     // Each lens is a hexagon: 6 triangles.
     const lights = life.group.children[3] as InstancedMesh;
     expect(lights.geometry.getIndex()?.count).toBe(18);
     const meshes = life.group.children.slice(0, 3) as Mesh[];
-    const solids = meshes.reduce(
-      (sum, part) => sum + (part.geometry.getIndex()?.count ?? 0) / 3,
+    const solids = [...meshes, ...(life.group.children.slice(4) as InstancedMesh[])].reduce(
+      (sum, part) =>
+        sum +
+        ((part.geometry.getIndex()?.count ?? 0) / 3) *
+          (part instanceof InstancedMesh ? part.count : 1),
       0,
     );
     expect(life.triangles).toBe(solids + lights.count * 6);
     expect([canvas.width, canvas.height]).toEqual([1280, 128]);
+  });
+
+  it("fades the marking material with the road paint", () => {
+    const life = createStreetLife(data, flat, fakeCanvas());
+    const markings = life.group.getObjectByName("Road markings") as Mesh<
+      BufferGeometry,
+      MeshStandardMaterial
+    >;
+    expect(markings.material.alphaHash).toBe(true);
+    const shader = {
+      uniforms: {},
+      vertexShader: "#include <common>\n#include <begin_vertex>",
+      fragmentShader:
+        "#include <common>\n#include <roughnessmap_fragment>\n#include <alphahash_fragment>",
+    };
+    markings.material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.fragmentShader).toContain("smoothstep(85.0, 115.0,");
+  });
+
+  it("keeps the marking draw call and submits only the tiles near the road view", () => {
+    const life = createStreetLife(
+      parseStreetLife({
+        manholes: [
+          [0, 0],
+          [100, 0],
+          [220, 0],
+          [600, 0],
+        ],
+      }),
+      flat,
+      fakeCanvas(),
+    );
+    const geometry = (life.group.getObjectByName("Road markings") as Mesh).geometry;
+    expect(geometry.getIndex()?.count).toBe(72);
+    life.updateView({ x: 0, z: 0 });
+    expect(geometry.drawRange.count).toBe(36);
+    expect(geometry.getIndex()?.getX(0)).toBe(0);
+    life.updateView({ x: 600, z: 0 });
+    expect(geometry.drawRange.count).toBe(18);
+    expect(geometry.getIndex()?.getX(0)).toBe(21);
+    expect(life.drawCalls).toBe(1);
+  });
+
+  it("instances repeated props and culls their lenses at the same distance", () => {
+    const life = createStreetLife(
+      parseStreetLife({
+        lamps: [
+          [0, 0, 0],
+          [25, 0, 0],
+          [600, 0, 0],
+        ],
+      }),
+      flat,
+      fakeCanvas(),
+    );
+    const lamps = life.group.getObjectByName("Street lamps");
+    const lights = life.group.getObjectByName("Lights") as InstancedMesh;
+    expect(lamps).toBeInstanceOf(InstancedMesh);
+    expect((lamps as InstancedMesh).count).toBe(3);
+    life.updateView({ x: 0, z: 0 });
+    expect([(lamps as InstancedMesh).count, lights.count]).toEqual([2, 2]);
+    life.updateView({ x: 600, z: 0 });
+    expect([(lamps as InstancedMesh).count, lights.count]).toEqual([1, 1]);
+  });
+
+  it("reuses each furniture shape and keeps the packed matrices within a camera cell", () => {
+    const stop = { x: 0, z: 0, heading: 1, shelter: true, bench: true, bin: true };
+    const life = createStreetLife(
+      parseStreetLife({
+        signals: [{ x: 1, z: 2, heading: 1, kind: "ped", group: 0 }],
+        benches: [
+          [3, 5],
+          [6, 8],
+        ],
+        bins: [[0, 0]],
+        bollards: [[1, 0]],
+        busStops: [stop, { ...stop, x: 20, bin: false }],
+      }),
+      flat,
+      fakeCanvas(),
+    );
+    const meshes = life.group.children.filter((part) => part instanceof InstancedMesh);
+    expect(meshes.map(({ name, count }) => [name, count])).toEqual([
+      ["Lights", 2],
+      ["Signals (ped)", 1],
+      ["Benches", 2],
+      ["Bins", 1],
+      ["Bollards", 1],
+      ["Bus stop shelter", 2],
+      ["Bus stop bench", 2],
+      ["Bus stop bin", 1],
+    ]);
+    life.updateView({ x: 3, z: 5 });
+    const versions = meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+    life.updateView({ x: 4, z: 4 });
+    expect(meshes.map(({ instanceMatrix }) => instanceMatrix.version)).toEqual(versions);
+    life.updateView({ x: -600, z: 0 });
+    expect(meshes.map(({ count }) => count)).toEqual(Array(8).fill(0));
   });
 
   it("lays the markings on the road surface and the rest on the terrain", () => {
@@ -81,12 +191,69 @@ describe("street life", () => {
     const colors = lights.instanceColor;
     life.update(0, 0);
     const version = colors?.version ?? 0;
-    expect(colors?.getX(2)).toBeCloseTo(0.1, 6); // green lens lit at 0 s
-    life.update(1, 1000);
+    // Lens 0 is the lamp; lenses 1 to 3 are red, amber and green of the group 0 head.
+    expect([colors?.getX(1), colors?.getY(3)]).toEqual([Math.fround(0.15), 1]);
+    expect(life.aspect).toEqual(["green", "red"]);
+    life.update(0.5, 500);
     expect(colors?.version).toBe(version);
-    life.update(13, 13000);
+    life.update(12, 12000);
     expect(colors?.version).toBe(version + 1);
-    expect(colors?.getX(1)).toBe(1); // amber
+    expect(colors?.getX(2)).toBe(1); // amber
+    life.update(31.5, 31500);
+    expect([colors?.getX(1), colors?.getX(2)]).toEqual([1, 1]); // red and amber
+  });
+
+  it("gives each traffic lane the group of the approach it drives", () => {
+    const life = createStreetLife(data, flat, fakeCanvas());
+    // Lane headings: 0 drives along +z, pi/2 along +x.
+    const alongX = Math.PI / 2;
+    const alongZ = 0;
+    life.update(0, 0);
+    expect([life.trafficLightState(12, alongX), life.trafficLightState(12, alongZ)]).toEqual([
+      "green",
+      "red",
+    ]);
+    // A lane a little off the approach heading still finds it.
+    expect(life.trafficLightState(12, alongX + 0.3)).toBe("green");
+    // A side arm 34° off the approach has no light of its own.
+    expect(life.trafficLightState(12, alongX + 0.6)).toBe("off");
+    expect(life.trafficLightState(12, -alongX)).toBe("off");
+    expect(life.trafficLightState(99, alongX)).toBe("off");
+    life.update(12.5, 12500);
+    expect(life.trafficLightState(12, alongX)).toBe("amber");
+    // Red and amber counts as red: no group may drive from 15 s to 16 s.
+    life.update(15.5, 15500);
+    expect([life.trafficLightState(12, alongX), life.trafficLightState(12, alongZ)]).toEqual([
+      "red",
+      "red",
+    ]);
+    life.update(20, 20000);
+    expect([life.trafficLightState(12, alongX), life.trafficLightState(12, alongZ)]).toEqual([
+      "red",
+      "green",
+    ]);
+  });
+
+  it("colours each signal head by its own group", () => {
+    const life = createStreetLife(
+      parseStreetLife({
+        signals: [
+          { x: 0, z: 0, heading: 0, kind: "car", group: 1 },
+          { x: 5, z: 0, heading: 0, kind: "car", group: 0 },
+        ],
+      }),
+      flat,
+      fakeCanvas(),
+    );
+    life.update(0, 0);
+    const colors = (life.group.getObjectByName("Lights") as InstancedMesh).instanceColor;
+    // Head one (group 1): red lit, green dim. Head two (group 0): red dim, green lit.
+    expect([colors?.getX(0), colors?.getY(2), colors?.getX(3), colors?.getY(5)]).toEqual([
+      1,
+      Math.fround(0.15),
+      Math.fround(0.15),
+      1,
+    ]);
   });
 
   it("flashes the camera that caught the car and reports the speed", () => {
@@ -94,12 +261,12 @@ describe("street life", () => {
     life.update(0, 0);
     expect(life.observeCar({ x: -0.1, z: 0 }, { x: 0.1, z: 0 }, 10, 500)).toBeNull();
     const hit = life.observeCar({ x: -0.1, z: 0 }, { x: 0.1, z: 0 }, 15, 1000);
-    expect(hit?.message).toBe("Speed camera! 54.0 km/h (limit 50 km/h)");
+    expect(hit?.message).toBe("Blitzer: 54 km/h");
     expect(life.flashOpacity(1000)).toBe(0.6);
     life.update(1, 1000);
     const lights = life.group.children[3] as InstancedMesh;
     expect(lights.instanceColor?.getX(4)).toBe(1);
-    expect(life.flashOpacity(1200)).toBe(0);
+    expect(life.flashOpacity(1400)).toBe(0);
   });
 
   it("throws without a 2D canvas", () => {

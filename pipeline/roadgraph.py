@@ -250,6 +250,7 @@ def runs(item, radius):
 
 @dataclass
 class Edge:
+    way: int
     tags: dict
     kind: str
     start: int
@@ -275,17 +276,17 @@ class Arm:
     rank: int
 
 
-def split_edges(pieces):
-    """Split the drivable way parts at shared and end nodes into graph edges."""
-    count = Counter(node for _, nodes, _ in pieces for node in nodes)
-    ends = {node for _, nodes, _ in pieces for node in (nodes[0], nodes[-1])}
-    for tags, nodes, points in pieces:
+def split_edges(pieces, signal_nodes):
+    """Split drivable ways at shared nodes, way ends and traffic signals."""
+    count = Counter(node for _, _, nodes, _ in pieces for node in nodes)
+    ends = {node for _, _, nodes, _ in pieces for node in (nodes[0], nodes[-1])} | signal_nodes
+    for way, tags, nodes, points in pieces:
         first = 0
         for i in range(1, len(nodes)):
             if i == len(nodes) - 1 or count[nodes[i]] >= 2 or nodes[i] in ends:
                 part = dedupe(points[first : i + 1])
                 if len(part) >= 2:
-                    yield Edge(tags, road_class(tags["highway"]), nodes[first], nodes[i], part)
+                    yield Edge(way, tags, road_class(tags["highway"]), nodes[first], nodes[i], part)
                 first = i
 
 
@@ -312,7 +313,7 @@ def node_trims(edges, arms):
     return trims
 
 
-def build_lanes(edges, trims):
+def build_lanes(edges, trims, signal_stops):
     lanes = []
     for index, edge in enumerate(edges):
         forward, backward = directions(edge.tags)
@@ -325,7 +326,9 @@ def build_lanes(edges, trims):
         ):
             if not allowed:
                 continue
-            line = trimmed(offset_line(points, offset), trims[start], trims[end])
+            direction = 1 if ahead == "forward" else -1
+            stop = signal_stops.get((end, edge.way, direction), trims[end])
+            line = trimmed(offset_line(points, offset), trims[start], stop)
             speed = speed_limit(edge.tags.get(f"maxspeed:{ahead}", maxspeed), edge.kind)
             lanes.append(Lane(line, speed, start, end, index, ahead == "forward"))
     return lanes
@@ -384,23 +387,26 @@ def gives_way(arm, other, top, bottom):
     return on_right and (arm.rank < top or top == bottom)
 
 
-def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None):
+def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None, signal_stops=None):
     """Return the lane graph and walking paths as a JSON-ready dict.
 
     Footprints are building polygons in EPSG:25832; walking paths keep clear of them.
     Roadway is the drawn vehicle asphalt in the local frame (pipeline/roads.py); only
     crossing links lie on it.
+    Signal stops map (OSM node, OSM way, travel direction) to the distance from the node
+    to the painted stop line, in metres.
     """
     elements = sorted(
         (item for item in elements if item.get("type") == "way"), key=lambda item: item.get("id", 0)
     )
     pieces = [
-        (item["tags"], nodes, points)
+        (item.get("id", 0), item["tags"], nodes, points)
         for item in elements
         if drivable(item.get("tags", {}))
         for nodes, points in runs(item, radius)
     ]
-    edges = list(split_edges(pieces))
+    signal_stops = signal_stops or {}
+    edges = list(split_edges(pieces, {node for node, *_ in signal_stops}))
     arms = arms_of(edges)
     trims = node_trims(edges, arms)
     node_ids = sorted(arms)
@@ -410,7 +416,7 @@ def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None):
         positions.setdefault(edge.start, edge.points[0])
         positions.setdefault(edge.end, edge.points[-1])
 
-    lanes = build_lanes(edges, trims)
+    lanes = build_lanes(edges, trims, signal_stops)
     records = [
         {"p": quantise(lane.points), "v": lane.speed, "to": node_index[lane.end], "next": []}
         for lane in lanes

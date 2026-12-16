@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { expect, test } from "@playwright/test";
+import { lanePose, parseRoadGraph } from "../../src/npc/graph";
+import type { StreetLifeData } from "../../src/street";
+import { signalGroups } from "../../src/street/approaches";
+
+test("REQ-021 and REQ-022 the built slice ships street life named by the manifest", async ({
+  request,
+}) => {
+  const manifestResponse = await request.get("world/turnerschule/manifest.json");
+  expect(manifestResponse.ok()).toBe(true);
+  const manifest = (await manifestResponse.json()) as {
+    format: number;
+    files: Record<string, string>;
+    groundTiles: { files: string[] };
+  };
+  expect(manifest.format).toBe(2);
+  expect(manifest.files.streetlife).toBe("streetlife.json");
+  expect(manifest.groundTiles.files).toHaveLength(25);
+  let worldBytes = (await manifestResponse.body()).length;
+  for (const file of [...Object.values(manifest.files), ...manifest.groundTiles.files]) {
+    const asset = await request.head(`world/turnerschule/${file}`);
+    expect(asset.ok(), file).toBe(true);
+    const bytes = Number(asset.headers()["content-length"]);
+    expect(bytes, file).toBeGreaterThan(0);
+    worldBytes += bytes;
+  }
+  expect(worldBytes).toBeLessThan(50_000_000);
+  const response = await request.get(`world/turnerschule/${manifest.files.streetlife}`);
+  expect(response.ok()).toBe(true);
+  const data = (await response.json()) as StreetLifeData;
+  expect(data.markings.length).toBeGreaterThan(0);
+  expect(data.lamps.length).toBeGreaterThan(0);
+  expect(data.signals.some(({ kind }) => kind === "car")).toBe(true);
+  expect(data.speedTraps.map((trap) => trap.street)).toContain("Turnerstraße");
+});
+
+test("REQ-021 each signal approach of the built slice controls one traffic lane", async ({
+  request,
+}) => {
+  const read = async (name: string) => {
+    const response = await request.get(`world/turnerschule/${name}`);
+    expect(response.ok()).toBe(true);
+    return (await response.json()) as unknown;
+  };
+  const data = (await read("streetlife.json")) as StreetLifeData;
+  const graph = parseRoadGraph(await read("roadgraph.json"));
+  const lanes = graph.lanes.filter((lane) => !lane.junction && lane.next.length > 0);
+  const controlled = new Set<(typeof lanes)[number]>();
+  for (const approach of data.signalApproaches) {
+    const groupOf = signalGroups([approach]);
+    const matching = lanes.filter((lane) => {
+      const node = graph.nodeIds[lane.node] ?? -1;
+      return groupOf(node, lanePose(lane, lane.length).heading) === approach[2];
+    });
+    expect(matching, `signal approach ${approach.join(", ")}`).toHaveLength(1);
+    for (const lane of matching) controlled.add(lane);
+  }
+  expect(controlled.size).toBe(data.signalApproaches.length);
+  expect(new Set(data.signalApproaches.map((approach) => approach[2]))).toEqual(new Set([0, 1]));
+});
+
+test("REQ-021 the start view stays in budget with street life", async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  const groundTiles = new Set<string>();
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("response", (response) => {
+    const tile = new URL(response.url()).pathname.split("/world/turnerschule/ground/")[1];
+    if (tile && response.ok()) groundTiles.add(tile);
+  });
+  async function startRender() {
+    await expect
+      .poll(async () => errors.length > 0 || (await page.evaluate(() => window.__ready === true)), {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    expect(errors).toEqual([]);
+    const render = await page.evaluate(() => window.__game?.startRender);
+    if (!render) throw new Error("Missing start render statistics.");
+    return render;
+  }
+  await page.goto("./");
+  const withStreetLife = await startRender();
+  await page.route("**/world/turnerschule/manifest.json", async (route) => {
+    const response = await route.fetch();
+    const manifest = (await response.json()) as { files: { streetlife?: string } };
+    delete manifest.files.streetlife;
+    await route.fulfill({ response, json: manifest });
+  });
+  await page.reload();
+  const baseline = await startRender();
+  console.log(
+    `Start without street life: ${JSON.stringify(baseline)}. With street life: ${JSON.stringify(withStreetLife)}.`,
+  );
+  expect(withStreetLife.calls).toBeGreaterThan(baseline.calls);
+  expect(withStreetLife.calls).toBeLessThanOrEqual(150);
+  expect(withStreetLife.triangles).toBeGreaterThan(baseline.triangles);
+  expect(withStreetLife.triangles).toBeLessThanOrEqual(1_500_000);
+  // The look streams the 0.4 m ground tiles near the camera (D-023); the spawn lies in 1_1.
+  expect(groundTiles).toContain("1_1.webp");
+});

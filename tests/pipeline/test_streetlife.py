@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import math
+import unicodedata
 
 import pytest
 from shapely.geometry import LineString, Point, box
@@ -34,10 +35,10 @@ def build(monkeypatch, tmp_path):
         streetlife, "way_line", lambda points: LineString([(p["lon"], p["lat"]) for p in points])
     )
 
-    def run(elements, footprints=(), *, spawn=(0, 0), radius=1000):
+    def run(elements, footprints=(), *, spawn=(0, 0), radius=1000, **options):
         osm = tmp_path / "osm.json"
         osm.write_text(json.dumps({"elements": elements}), encoding="utf-8")
-        return streetlife.build_streetlife(osm, footprints, spawn, radius=radius)
+        return streetlife.build_streetlife(osm, footprints, spawn, radius=radius, **options)
 
     return run
 
@@ -57,6 +58,7 @@ def test_centre_dashes_stop_short_of_the_junction(build):
     assert centre == [
         {"w": 0.12, "d": [3, 6], "p": [[-100, 0], [-4.25, 0]]},
         {"w": 0.12, "d": [3, 6], "p": [[4.25, 0], [100, 0]]},
+        {"w": 0.12, "d": [3, 6], "p": [[0, 4.25], [0, 60]]},
     ]
 
 
@@ -72,14 +74,25 @@ def test_primary_gets_solid_edge_lines_and_residential_none(build):
 
 
 @pytest.mark.parametrize(
+    ("width", "offsets"), [(4.9, []), (5, [0]), (5.9, [0]), (6, [-2.7, 0, 2.7])]
+)
+def test_carriageway_width_thresholds_for_centre_and_edge_lines(build, width, offsets):
+    street = road(5, [1, 2], [(0, 0), (50, 0)], width=str(width))
+    markings = build([street])["markings"]
+    assert sorted(mark["p"][0][1] for mark in markings) == offsets
+    assert [mark["d"] for mark in markings if "d" in mark] == ([[3, 6]] if offsets else [])
+
+
+@pytest.mark.parametrize(
     ("tags", "count"),
     [
-        ({}, 0),
-        ({"lane_markings": "yes"}, 1),
+        ({}, 1),
+        ({"lane_markings": "yes", "width": "4.9"}, 1),
         ({"lanes": "2", "maxspeed": "50"}, 1),
-        ({"lanes": "2", "maxspeed": "30"}, 0),
+        ({"lanes": "2", "maxspeed": "30"}, 1),
         ({"highway": "tertiary"}, 1),
         ({"highway": "tertiary", "lane_markings": "no"}, 0),
+        ({"oneway": "yes", "lanes": "2"}, 0),
         ({"highway": "tertiary", "oneway": "yes"}, 0),
         ({"highway": "tertiary", "oneway": "yes", "lanes": "2"}, 1),
     ],
@@ -158,8 +171,23 @@ def test_zebra_crossing_stripes_and_cut(build):
     )
     document = build([street, zebra])
     assert lines(document, 4) == [{"w": 4, "d": [0.5, 0.5], "p": [[30, -3], [30, 3]]}]
-    centre = [item["p"] for item in lines(document, 0.12)]
-    assert centre == [[[0, 0], [27, 0]], [[33, 0], [60, 0]]]
+    assert [item["p"] for item in lines(document, 0.12)] == [
+        [[0, 0], [27, 0]],
+        [[33, 0], [60, 0]],
+        [[0, -2.7], [27, -2.7]],
+        [[33, -2.7], [60, -2.7]],
+        [[0, 2.7], [27, 2.7]],
+        [[33, 2.7], [60, 2.7]],
+    ]
+
+
+def test_street_life_keeps_zebra_stripes_only_where_the_road_mesh_needs_them(build):
+    street = road(5, [1, 2, 3, 4], [(0, 0), (20, 0), (40, 0), (60, 0)], "tertiary")
+    left = crossing(7, [20, 2, 21], [(20, -8), (20, 0), (20, 8)], "zebra")
+    right = crossing(8, [22, 3, 23], [(40, -8), (40, 0), (40, 8)], "zebra")
+    baked_paint = box(18.5, -2.5, 21.5, -2)
+    document = build([street, left, right], crossing_paint=baked_paint)
+    assert lines(document, 4) == [{"w": 4, "d": [0.5, 0.5], "p": [[40, -3], [40, 3]]}]
 
 
 @pytest.mark.parametrize(
@@ -183,12 +211,28 @@ def test_unmarked_crossing_paints_nothing(build):
     street = road(5, [1, 9, 2], [(0, 0), (30, 0), (60, 0)], "tertiary")
     plain = crossing(7, [20, 9, 21], [(30, -8), (30, 0), (30, 8)], "unmarked")
     document = build([street, plain])
-    assert [item["p"] for item in document["markings"]] == [[[0, 0], [30, 0], [60, 0]]]
+    assert [item["p"] for item in document["markings"]] == [
+        [[0, 0], [30, 0], [60, 0]],
+        [[0, -2.7], [60, -2.7]],
+        [[0, 2.7], [60, 2.7]],
+    ]
 
 
 def test_markings_are_clipped_to_the_circle(build):
     street = road(5, [1, 2], [(0, 0), (200, 0)], "tertiary")
-    assert [item["p"] for item in build([street], radius=100)["markings"]] == [[[0, 0], [100, 0]]]
+    assert [item["p"] for item in build([street], radius=100)["markings"]] == [
+        [[0, 0], [100, 0]],
+        [[0, -2.7], [99.96, -2.7]],
+        [[0, 2.7], [99.96, 2.7]],
+    ]
+
+
+def test_lane_markings_fit_inside_the_drawn_asphalt(build):
+    street = road(5, [1, 2], [(0, 0), (50, 0)], "tertiary")
+    asphalt = box(10, -2.7, 40, 2.7)
+    assert build([street], roadway=asphalt)["markings"] == [
+        {"w": 0.12, "d": [3, 6], "p": [[10.06, 0], [39.94, 0]]}
+    ]
 
 
 def test_roads_outside_the_circle_and_footways_are_ignored(build):
@@ -271,6 +315,21 @@ def test_crossing_near_a_junction_signals_only_the_approach(build):
     assert [item for item in lines(document, 0.5) if "d" in item] == []
 
 
+def test_a_crossing_head_only_covers_a_junction_arm_in_the_same_group(build):
+    # Eastbound traffic meets a crossing controlled with the primary-road junction on
+    # its west, then a different junction where the eastbound lane is the main road.
+    through = road(1, [1, 2, 9, 3, 4], [(-60, 0), (0, 0), (8, 0), (20, 0), (60, 0)])
+    primary = road(2, [5, 2, 6], [(0, -60), (0, 0), (0, 60)], "primary")
+    spur = road(3, [3, 7], [(20, 0), (20, -40)], "living_street")
+    lights = crossing(7, [20, 9, 21], [(8, -8), (8, 0), (8, 8)], "traffic_signals")
+    document = build([through, primary, spur, lights])
+    assert [
+        [node, group]
+        for node, travel, group in document["signalApproaches"]
+        if travel == 0 and node in (3, 9)
+    ] == [[3, 0], [9, 1]]
+
+
 def test_traffic_signals_node_at_a_junction(build):
     node = {"type": "node", "id": 2, "tags": {"highway": "traffic_signals"}}
     document = build([MAIN, SIDE, node])
@@ -279,6 +338,9 @@ def test_traffic_signals_node_at_a_junction(build):
         {"x": 3.75, "z": -3.85, "heading": 0.0, "kind": "car", "group": 0},
         {"x": 3.3, "z": 3.75, "heading": 1.5708, "kind": "car", "group": 1},
     ]
+    # Traffic lanes find their group by the node and the travel heading (from +x toward +z).
+    # Each travel heading is half a turn from the facing of its light.
+    assert document["signalApproaches"] == [[2, -1.5708, 1], [2, 0.0, 0], [2, 3.1416, 0]]
     assert lines(document, 0.5) == [
         {"w": 0.5, "p": [[-4.25, 0], [-4.25, 3.25]]},
         {"w": 0.5, "p": [[4.25, 0], [4.25, -3.25]]},
@@ -310,6 +372,23 @@ def test_a_side_road_at_35_degrees_gets_its_own_group(build):
     lights = crossing(7, [20, 9, 21], [(7.7, 15.2), (12.29, 8.6), (16.9, 2)], "traffic_signals")
     document = build([MAIN, SKEW, lights])
     assert {light["group"] for light in document["signals"] if light["z"] > 5} == {1}
+
+
+def test_a_crossing_on_another_way_of_the_side_street_takes_the_side_group(build):
+    # OSM splits the side street at the junction approach: the crossing is on the outer way.
+    # A decomposed "ä" (NFD) still names the same street.
+    inner = road(2, [2, 8], [(0, 0), (0, 10)], name="Jägerweg")
+    outer = road(
+        3, [8, 9, 4], [(0, 10), (0, 20), (0, 60)], name=unicodedata.normalize("NFD", "Jägerweg")
+    )
+    lights = crossing(7, [20, 9, 21], [(-8, 20), (0, 20), (8, 20)], "traffic_signals")
+    node = {"type": "node", "id": 2, "tags": {"highway": "traffic_signals"}}
+    document = build([MAIN, inner, outer, lights, node])
+    assert {light["group"] for light in document["signals"] if light["z"] > 15} == {1}
+    # Without a shared name, the outer way keeps the default group.
+    del outer["tags"]["name"]
+    document = build([MAIN, inner, outer, lights, node])
+    assert {light["group"] for light in document["signals"] if light["z"] > 15} == {0}
 
 
 def test_a_main_road_ending_at_a_t_junction_has_its_own_group(build):
@@ -366,6 +445,15 @@ def test_traffic_signals_node_on_a_plain_street_and_a_crossing_node(build):
     assert (len(signals(document, "car")), len(signals(document, "ped"))) == (2, 2)
     loose = {"type": "node", "id": 99, "tags": {"highway": "traffic_signals"}}
     assert build([TERTIARY, loose])["signals"] == []
+
+
+def test_a_signal_mapped_as_both_a_crossing_way_and_node_is_built_once(build):
+    crossing_way = crossing(7, [20, 9, 21], [(30, -8), (30, 0), (30, 8)], "traffic_signals")
+    crossing_node = {"type": "node", "id": 9, "tags": {"highway": "traffic_signals"}}
+    document = build([TERTIARY, crossing_way, crossing_node])
+    assert len(signals(document, "car")) == 2
+    assert len(signals(document, "ped")) == 2
+    assert document["signalNodes"] == [9]
 
 
 def local_box(x0, z0, x1, z1):
@@ -561,6 +649,36 @@ def test_bollards_stand_where_mapped_and_bins_move_off_the_carriageway(build):
     assert build([LIT, *bins], [local_box(24, 9, 26, 11)])["bins"] == [[20, 3.2], [30, 5]]
 
 
+def test_benches_use_the_mapped_position_or_move_off_the_carriageway(build):
+    benches = [
+        node(62, 20, 1, amenity="bench"),
+        node(63, 25, 10, amenity="bench"),
+        node(64, 30, 5, amenity="bench"),
+    ]
+    assert build([LIT, *benches], [local_box(24, 9, 26, 11)])["benches"] == [[20, 3.3], [30, 5]]
+
+
+def test_turnerstrasse_gate_uses_its_game_threshold_and_leaves_the_road_limit_alone(build):
+    turner = road(21, [72, 73], [(-200, -20), (200, -20)], name="Turnerstraße", maxspeed="30")
+    other_turner = road(23, [76, 77], [(-200, -30), (200, -30)], name="Turnerstraße", maxspeed="30")
+    other = road(
+        22,
+        [74, 75],
+        [(-200, 5), (200, 5)],
+        "primary",
+        name="Wasserburger Landstraße",
+        maxspeed="50",
+    )
+    document = build([turner, other_turner, other])
+    assert [
+        (trap["street"], trap["x"], trap["z"], trap["limit"]) for trap in document["speedTraps"]
+    ] == [
+        ("Turnerstraße", -40, -20, 50),
+        ("Wasserburger Landstraße", -40, 5, 50),
+    ]
+    assert [sign[3] for sign in document["signs"]] == ["274-50"]
+
+
 def test_mapped_traffic_signs_stand_by_the_traffic_they_face(build):
     on_way = [
         node(9, 30, 0, traffic_sign="DE:205", direction="backward"),
@@ -595,8 +713,8 @@ ARTERY = road(20, [70, 71], [(-200, 50), (200, 50)], "primary", maxspeed="50")
 def test_speed_traps_face_both_directions_on_the_nearest_50_road(build):
     document = build([ARTERY])
     assert document["speedTraps"] == [
-        {"x": -40, "z": 50, "heading": 0.0, "limit": 50, "reach": 3.75, "camera": [-40, 54.05]},
-        {"x": 40, "z": 50, "heading": 3.1416, "limit": 50, "reach": 3.75, "camera": [40, 45.95]},
+        {"x": -40, "z": 50, "heading": 0.0, "limit": 50, "reach": 10, "camera": [-40, 54.05]},
+        {"x": 40, "z": 50, "heading": 3.1416, "limit": 50, "reach": 10, "camera": [40, 45.95]},
     ]
     assert [-60, 53.85, 3.1416, "274-50"] in document["signs"]
     assert [60, 46.15, 0.0, "274-50"] in document["signs"]

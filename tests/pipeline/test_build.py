@@ -262,6 +262,41 @@ def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch)
     assert manifest["counts"]["signs"] == 1
 
 
+def test_build_ships_street_life_and_splits_lanes_at_a_signal(raw, tmp_path, monkeypatch):
+    street = way([(-50, -40), (0, -40), (50, -40)], highway="tertiary", lit="yes") | {
+        "id": 1,
+        "nodes": [1, 2, 3],
+    }
+    signal = {"type": "node", "id": 2, "tags": {"highway": "traffic_signals"}}
+    osm_path = raw / "osm.json"
+    osm = json.loads(osm_path.read_text(encoding="utf-8"))
+    osm["elements"] += [street, signal]
+    osm_path.write_text(json.dumps(osm), encoding="utf-8")
+
+    out = tmp_path / "world"
+    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    runpy.run_module("pipeline", run_name="__main__")
+    manifest = json.loads((out / "manifest.json").read_bytes())
+    assert manifest["files"]["streetlife"] == "streetlife.json"
+    streetlife = json.loads((out / manifest["files"]["streetlife"]).read_bytes())
+    assert streetlife["signalNodes"] == [2]
+    # One approach per travel direction; -pi and pi are the same heading.
+    approaches = streetlife["signalApproaches"]
+    assert sorted([node, abs(heading), group] for node, heading, group in approaches) == [
+        [2, 0.0, 0],
+        [2, 3.1416, 0],
+    ]
+    assert len(streetlife["signals"]) == 2
+    assert len(streetlife["lamps"]) == 3
+    centre = [item["p"] for item in streetlife["markings"] if item.get("d") == [3, 6]]
+    assert [[-49.94, 40], [-3, 40]] in centre
+    assert [[3, 40], [49.94, 40]] in centre
+    graph = json.loads((out / manifest["files"]["roadgraph"]).read_bytes())
+    junction = graph["nodes"]["id"].index(2)
+    arrivals = [lane["p"][-2:] for lane in graph["lanes"] if lane.get("to") == junction]
+    assert sorted(arrivals) == [[-30, 415], [30, 385]]
+
+
 @pytest.mark.parametrize("raw", [False], indirect=True)
 def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     from pipeline import glb as writer
@@ -306,6 +341,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "signs": "signs.json",
         "roadgraph": "roadgraph.json",
         "roads": "roads.bin",
+        "streetlife": "streetlife.json",
     }
     header, meshes, edges = decode((out / manifest["files"]["roads"]).read_bytes())
     assert header["stats"]["carriagewayKm"] == 0.1
@@ -553,8 +589,7 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
             "what": (
                 "Roads, sidewalks, kerbs, street spawn points, tree forest classes, "
                 "land-class mask, "
-                "street names and sign positions, "
-                "lane and footpath graph for traffic and pedestrians"
+                "street names and sign positions, street life, and the lane and footpath graph"
             ),
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",

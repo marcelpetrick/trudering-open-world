@@ -46,6 +46,14 @@ describe("street furniture", () => {
     expect(faces.triangles).toBe(4);
   });
 
+  it("builds a freestanding bench with a seat, back and two feet", () => {
+    const { solid } = only({ benches: [[3, 5]] });
+    expect(solid.triangles).toBe(48);
+    const geometry = solid.geometry();
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox?.min.toArray()).toEqual([Math.fround(2.1), 1, Math.fround(4.78)]);
+  });
+
   it("builds a bus shelter with bench and bin only where tagged", () => {
     const stop = { x: 0, z: 0, heading: 0, shelter: true, bench: true, bin: true };
     expect(only({ busStops: [stop] }).solid.triangles).toBe(4 * 12 + 12 + 16);

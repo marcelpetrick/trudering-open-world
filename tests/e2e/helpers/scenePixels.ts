@@ -6,7 +6,19 @@ type Probe = Readonly<{
   top: number;
   width: number;
   height: number;
-  colour: "sky" | "asphalt" | "paving" | "kerb" | "car" | "glass" | "plaster" | "flatSky";
+  colour:
+    | "sky"
+    | "asphalt"
+    | "paving"
+    | "kerb"
+    | "car"
+    | "glass"
+    | "plaster"
+    | "flatSky"
+    | "paint"
+    | "signalRed"
+    | "signalGreen"
+    | "lamp";
 }>;
 
 export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
@@ -43,6 +55,10 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
             // The flat sky colour of the low quality (0xadc9df), within 3 levels.
             flatSky:
               Math.abs(red - 173) <= 3 && Math.abs(green - 201) <= 3 && Math.abs(blue - 223) <= 3,
+            paint: high - low < 27 && low > 140,
+            signalRed: red > 220 && green < 140 && blue < 115,
+            signalGreen: green > 220 && red < 145 && blue < 210,
+            lamp: red > 225 && green > 195 && blue > 155,
           };
           if (matches[colour]) matching++;
         }

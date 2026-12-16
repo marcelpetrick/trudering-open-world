@@ -32,7 +32,10 @@ QUERY = f"""
   way["highway"];
   way["area:highway"];
   node["highway"="crossing"];
-  node["barrier"="kerb"];
+  node["highway"="traffic_signals"];
+  node["highway"="street_lamp"];
+  node["highway"="bus_stop"];
+  node["barrier"];
   node["kerb"];
   way["railway"];
   way["amenity"];
@@ -43,9 +46,11 @@ QUERY = f"""
   way["leisure"];
   relation["leisure"];
   way["waterway"];
-  way["barrier"="hedge"];
+  way["barrier"];
   node["natural"="tree"];
   node["amenity"]["name"];
+  node["amenity"~"^(bench|waste_basket|bicycle_parking|post_box)$"];
+  node["traffic_sign"];
   node["railway"="station"];
   node["public_transport"="station"];
   node["shop"]["name"];

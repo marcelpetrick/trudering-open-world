@@ -41,9 +41,22 @@ def test_query_fetches_the_road_details_that_are_mapped_apart_from_the_ways():
     # highway tag (width rule 1).
     for selector in (
         'node["highway"="crossing"];',
-        'node["barrier"="kerb"];',
+        'node["barrier"];',
         'node["kerb"];',
         'way["area:highway"];',
+    ):
+        assert selector in fetch_osm.QUERY
+
+
+def test_query_fetches_unnamed_street_life():
+    for selector in (
+        'node["highway"="traffic_signals"];',
+        'node["highway"="street_lamp"];',
+        'node["highway"="bus_stop"];',
+        'node["amenity"~"^(bench|waste_basket|bicycle_parking|post_box)$"];',
+        'node["barrier"];',
+        'way["barrier"];',
+        'node["traffic_sign"];',
     ):
         assert selector in fetch_osm.QUERY
 

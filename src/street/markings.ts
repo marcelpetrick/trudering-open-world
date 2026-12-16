@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import {
+  BufferGeometry,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  type BufferAttribute,
+} from "three";
+import { ROAD_FADE } from "../roads/materials";
+import type { Point2 } from "./speedTrap";
 
 export type XZ = readonly [number, number];
 export type HeightAt = (x: number, z: number) => number;
@@ -32,6 +39,7 @@ const COVER_SIDES = 6;
 const MAX_STEP = 2;
 const WHITE = [0.92, 0.92, 0.9];
 const COVER = [0.2, 0.2, 0.21];
+const TILE_SIZE = 64;
 
 function cumulative(points: readonly XZ[]): number[] {
   const lengths = [0];
@@ -147,4 +155,39 @@ export function markingGeometry(
   geometry.setAttribute("color", new Float32BufferAttribute(strips.colors, 3));
   geometry.setIndex(strips.indices);
   return geometry;
+}
+
+/** Repack nearby triangle indices into one draw call. The vertex buffers stay unchanged. */
+export function markingView(geometry: BufferGeometry, viewCell: number) {
+  const positions = geometry.getAttribute("position");
+  const index = geometry.getIndex() as BufferAttribute;
+  const tiles = new Map<string, { x: number; z: number; indices: number[] }>();
+  const half = TILE_SIZE / 2;
+  for (let i = 0; i < index.count; i += 3) {
+    const vertex = index.getX(i);
+    const x = Math.floor(positions.getX(vertex) / TILE_SIZE) * TILE_SIZE + half;
+    const z = Math.floor(positions.getZ(vertex) / TILE_SIZE) * TILE_SIZE + half;
+    const key = `${x}:${z}`;
+    let tile = tiles.get(key);
+    if (!tile) {
+      tile = { x, z, indices: [] };
+      tiles.set(key, tile);
+    }
+    tile.indices.push(vertex, index.getX(i + 1), index.getX(i + 2));
+  }
+  index.setUsage(DynamicDrawUsage);
+  // Leave room for the view cell, the tile corners and triangles that cross tile edges.
+  const radius = ROAD_FADE.end + Math.SQRT2 * (viewCell / 2 + half) + 2 * MAX_STEP;
+  return ({ x, z }: Point2) => {
+    let count = 0;
+    for (const tile of tiles.values()) {
+      if (Math.hypot(tile.x - x, tile.z - z) > radius) continue;
+      index.array.set(tile.indices, count);
+      count += tile.indices.length;
+    }
+    geometry.setDrawRange(0, count);
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
+  };
 }

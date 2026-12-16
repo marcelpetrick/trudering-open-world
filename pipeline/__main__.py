@@ -23,6 +23,8 @@ from .roads import road_layers, roads_file
 from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
+from .streetlife import encode as encode_streetlife
+from .streetlife import streetlife_layers
 from .trees import read_trees
 
 # D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
@@ -43,7 +45,7 @@ ATTRIBUTION = [
     {
         "what": (
             "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, "
-            "street names and sign positions, lane and footpath graph for traffic and pedestrians"
+            "street names and sign positions, street life, and the lane and footpath graph"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
@@ -86,10 +88,14 @@ def build(raw, out):
     sign_count, signs = street_signs(osm_path, buildings)
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     layers = road_layers(elements)
-    # Walking links stay off the drawn vehicle asphalt except where they cross it.
-    graph = build_graph(
-        elements, [building.footprint for building in buildings], roadway=layers.road
+    roadway = layers.road
+    footprints = [building.footprint for building in buildings]
+    car_x, _, car_z, _ = starts["car"]
+    streetlife, signal_stops = streetlife_layers(
+        osm_path, footprints, (car_x, car_z), crossing_paint=layers.paint, roadway=roadway
     )
+    # Walking links stay off the drawn vehicle asphalt except where they cross it.
+    graph = build_graph(elements, footprints, roadway=roadway, signal_stops=signal_stops)
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),
@@ -103,6 +109,7 @@ def build(raw, out):
         "signs": ("signs.json", signs),
         "roadgraph": ("roadgraph.json", encode_graph(graph)),
         "roads": ("roads.bin", roads_file(layers)[0]),
+        "streetlife": ("streetlife.json", encode_streetlife(streetlife)),
     }
     manifest = {
         "format": 2,

@@ -184,6 +184,8 @@ interface Window {
     };
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
+    /** The car aspect of signal groups 0 and 1, as drawn and as obeyed by traffic cars. */
+    readonly streetLife?: Pick<import("./street").StreetLife, "aspect"> | undefined;
     /**
      * Vertical field of view (degrees) of the live projection, the drawing-buffer height in
      * pixels, and the particle point scale (pixels per metre at 1 m).

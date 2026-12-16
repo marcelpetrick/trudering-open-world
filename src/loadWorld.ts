@@ -8,6 +8,7 @@ import { loadLookAssets } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
+import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
 import { buildWorld, type Manifest } from "./world";
 
@@ -64,11 +65,25 @@ export async function loadWorld(quality: QualitySetting = "low") {
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).
   const files: Readonly<Record<string, unknown>> = manifest.files;
   if (roads) world.group.add(roads.group);
+  const heightAt = roads?.groundAt ?? world.heightAt;
+  const streetFile = manifest.files.streetlife;
+  const streetLife = streetFile
+    ? await loadStreetLife(
+        new URL(streetFile, manifestUrl),
+        { terrain: heightAt },
+        document.createElement("canvas"),
+      ).catch((error: unknown) => {
+        console.warn("Could not load street life", error);
+        return undefined;
+      })
+    : undefined;
+  if (streetLife) world.group.add(streetLife.group);
   return {
     ...world,
-    heightAt: roads?.groundAt ?? world.heightAt,
+    heightAt,
     attribution: roads ? [...world.attribution, ...TEXTURE_CREDITS] : world.attribution,
     roads,
+    streetLife,
     manifestUrl,
     files,
   };

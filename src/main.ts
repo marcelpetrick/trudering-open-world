@@ -92,6 +92,7 @@ import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
+import { createSpeedOverlay } from "./street";
 import { clampPitch, soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
@@ -190,6 +191,15 @@ async function start() {
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
   scene.add(world.group);
+  const { streetLife } = world;
+  const speedOverlay =
+    streetLife &&
+    createSpeedOverlay(
+      () => document.createElement("div"),
+      (element) => document.body.append(element),
+    );
+  let streetSeconds = 0;
+  let streetNow = 0;
   const streets = await installStreetSigns({
     scene,
     camera,
@@ -217,14 +227,13 @@ async function start() {
     ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
         contacts.push({ actor: "car", obstacle, incomingSpeedMps })
     : undefined;
-  // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1, so
-  // the other tests keep a street without traffic; the scene tests never have them.
+  // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1.
   const earDistance = (x: number, z: number) => {
     const ear = mode.ground === "car" ? car : walker;
     return Math.hypot(x - ear.x, z - ear.z);
   };
   const npcWanted =
-    !manual && (!navigator.webdriver || new URLSearchParams(location.search).get("npc") === "1");
+    (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
   const npc = npcWanted
     ? createNpcLayer(
         await loadRoadGraph(new URL(String(world.files["roadgraph"]), world.manifestUrl)),
@@ -232,6 +241,8 @@ async function start() {
           seed: 1,
           heightAt: world.heightAt,
           insideFootprint: world.collider.insideFootprint,
+          trafficLightState: (node, heading) =>
+            streetLife?.trafficLightState(node, heading) ?? "off",
           // The player's car takes 5 % per crash (REQ-020); see the "traffic-crash" listener.
           onCrash: (crash) =>
             window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
@@ -391,6 +402,9 @@ async function start() {
       },
       get audio() {
         return { muted: audio.muted, started: audio.started, ...audio.stats, probe: audio.probe() };
+      },
+      get streetLife() {
+        return streetLife && { aspect: streetLife.aspect };
       },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
@@ -672,6 +686,7 @@ async function start() {
     profile?.begin("car");
     if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
+        const previousCar = driving && session.wreck === undefined ? car : undefined;
         const input = driving ? carInput(keys, car.speed, touch) : DRIVERLESS;
         applySession(
           stepCarSession(session, input, world.carGrid, {
@@ -683,6 +698,16 @@ async function start() {
             surfaceAt: world.roads?.surfaceAt,
           }),
         );
+        if (previousCar && session.wreck === undefined) {
+          const hit = streetLife?.observeCar(
+            previousCar,
+            car,
+            previousCar.speed,
+            streetNow,
+            car.speed,
+          );
+          if (hit) speedOverlay?.show(hit.message, streetNow);
+        }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
         if (npc && session.wreck === undefined) {
           const freed = npc.collideCar(car);
@@ -705,6 +730,8 @@ async function start() {
 
   function advance(seconds: number, steps: number) {
     ticks += steps;
+    streetSeconds += seconds;
+    streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);
     effectSeconds += seconds;
     // The chase view widens with speed; the walk and fly views use the base view.
@@ -786,6 +813,8 @@ async function start() {
 
     profile?.begin("streets");
     streets.update(camera.position, mode.ground, walker, car, performance.now());
+    streetLife?.update(streetSeconds, streetNow);
+    speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
     profile?.end("streets");
 
     const focus =
@@ -830,6 +859,7 @@ async function start() {
     profile?.begin("trees");
     world.updateTreeLod(camera.position);
     profile?.end("trees");
+    streetLife?.updateView(camera.position);
     profile?.begin("roads");
     world.roads?.update(camera.position.x, camera.position.z);
     profile?.end("roads");

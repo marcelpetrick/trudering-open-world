@@ -30,6 +30,13 @@ export interface StreetLifeData {
   markings: MarkingRecord[];
   manholes: XZ[];
   signals: SignalRecord[];
+  /** OSM nodes at the ends of the controlled traffic lanes. */
+  signalNodes: number[];
+  /**
+   * One record per controlled approach: the OSM node, the travel heading toward it (radians
+   * from +x toward +z) and the signal group of its light.
+   */
+  signalApproaches: (readonly [number, number, number])[];
   /** x, z and the heading of the arm toward the road. */
   lamps: (readonly [number, number, number])[];
   /** x, z, the heading the face points to, and the sign code. */
@@ -38,6 +45,7 @@ export interface StreetLifeData {
   hedges: BarrierRecord[];
   fences: BarrierRecord[];
   bollards: XZ[];
+  benches: XZ[];
   bins: XZ[];
   speedTraps: SpeedTrapRecord[];
 }
@@ -53,12 +61,15 @@ export function emptyStreetLife(): StreetLifeData {
     markings: [],
     manholes: [],
     signals: [],
+    signalNodes: [],
+    signalApproaches: [],
     lamps: [],
     signs: [],
     busStops: [],
     hedges: [],
     fences: [],
     bollards: [],
+    benches: [],
     bins: [],
     speedTraps: [],
   };
@@ -217,6 +228,14 @@ class Furniture {
     this.solid.cylinder([x, this.heightAt(x, z), z], radius, height, color, 6);
   }
 
+  bench([x, z]: XZ) {
+    const y = this.heightAt(x, z);
+    this.solid.box([x, y + 0.45, z], [1.8, 0.08, 0.44], 0, WOOD);
+    this.solid.box([x, y + 0.67, z + 0.18], [1.8, 0.36, 0.08], 0, WOOD);
+    for (const side of [-0.65, 0.65])
+      this.solid.box([x + side, y + 0.205, z], [0.09, 0.41, 0.38], 0, FRAME);
+  }
+
   camera({ heading, camera: [x, z] }: SpeedTrapRecord, index: number) {
     const y = this.heightAt(x, z);
     const facing = heading + Math.PI;
@@ -236,6 +255,7 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.hedges.forEach((hedge) => furniture.barrier(hedge, HEDGE_WIDTH, HEDGE));
   data.fences.forEach((fence) => furniture.barrier(fence, FENCE_WIDTH, FENCE));
   data.bollards.forEach((bollard) => furniture.post(bollard, BOLLARD, BOLLARD_WHITE));
+  data.benches.forEach((bench) => furniture.bench(bench));
   data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));
   data.speedTraps.forEach((trap, index) => furniture.camera(trap, index));
   return { solid: furniture.solid, faces: furniture.faces, lenses: furniture.lenses };

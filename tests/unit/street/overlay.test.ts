@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createSpeedOverlay, NOTICE_MS } from "../../../src/street/overlay";
 
 interface FakeElement {
+  id: string;
   style: Record<string, string>;
   textContent: string | null;
 }
@@ -10,7 +11,7 @@ interface FakeElement {
 function overlayOnFakePage() {
   const mounted: FakeElement[] = [];
   const overlay = createSpeedOverlay(
-    (): FakeElement => ({ style: {}, textContent: "" }),
+    (): FakeElement => ({ id: "", style: {}, textContent: "" }),
     (element) => mounted.push(element),
   );
   return { overlay, flash: mounted[0], notice: mounted[1], count: mounted.length };
@@ -20,6 +21,7 @@ describe("speed overlay", () => {
   it("adds a red full-screen layer and a hidden notice", () => {
     const { flash, notice, count } = overlayOnFakePage();
     expect(count).toBe(2);
+    expect([flash?.id, notice?.id]).toEqual(["speed-trap-flash", "speed-trap-notice"]);
     expect(flash?.style).toMatchObject({
       position: "fixed",
       inset: "0",

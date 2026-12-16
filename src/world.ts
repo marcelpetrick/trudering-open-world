@@ -32,7 +32,7 @@ export interface Manifest {
   terrain: TerrainGrid;
   spawn: { player: Pose; car: Pose };
   files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> &
-    Partial<Record<"landclass" | "treeClasses" | "roads", string>>;
+    Partial<Record<"landclass" | "treeClasses" | "roads" | "streetlife", string>>;
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */
   attribution: SourceEntry[];
 }

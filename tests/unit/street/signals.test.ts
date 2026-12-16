@@ -33,6 +33,26 @@ describe("traffic light cycle", () => {
     }
   });
 
+  it("keeps one second without a driving group between the groups", () => {
+    const stands = (aspect: string) => aspect === "red" || aspect === "redAmber";
+    for (const start of [15, 31]) {
+      for (let t = start; t < start + 1; t += 0.1) {
+        expect([carAspect(t, 0), carAspect(t, 1)].every(stands)).toBe(true);
+      }
+    }
+    expect([carAspect(14.9, 0), carAspect(16, 1), carAspect(30.9, 1), carAspect(32, 0)]).toEqual([
+      "amber",
+      "green",
+      "amber",
+      "green",
+    ]);
+  });
+
+  it("wraps a negative clock into the cycle", () => {
+    expect(CYCLE_SECONDS).toBe(32);
+    expect([carAspect(-0.5, 0), carAspect(-0.5, 1)]).toEqual(["redAmber", "red"]);
+  });
+
   it("lets pedestrians walk only while the road they cross shows red", () => {
     expect([15.9, 16, 26.9, 27].map((t) => pedAspect(t, 0))).toEqual([
       "red",

@@ -3,6 +3,7 @@
 export const NOTICE_MS = 3000;
 
 export interface OverlayElement {
+  id: string;
   style: object;
   textContent: string | null;
 }
@@ -17,6 +18,8 @@ export function createSpeedOverlay<E extends OverlayElement>(
 ) {
   const flash = create();
   const notice = create();
+  flash.id = "speed-trap-flash";
+  notice.id = "speed-trap-notice";
   Object.assign(flash.style, {
     position: "fixed",
     inset: "0",
