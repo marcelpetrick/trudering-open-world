@@ -14,25 +14,25 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-A browser 3D open world of Munich **Trudering / Waldtrudering**, built from open geodata. Walk the real streets, get into the red car and drive. 🚗
+> **TL;DR:** Munich-Trudering as a free open-world game in your browser. Real streets, 7,343 real buildings and 12,062 real trees from open geodata. Walk with two cats, jump into the red car, floor it to 200 km/h, crash, repair, explode. Works on phones too.
+>
+> **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-**[▶ Play it in your browser](https://marcelpetrick.github.io/trudering-open-world/)**. No install. A desktop browser with WebGL 2 works best.
+![Driving the red car down Turnerstraße between real trees and houses](docs/img/readme-car.png)
 
-![Walking on Turnerstraße next to the red car, with the blue-white street-name post](docs/img/readme-walk.png)
+## Highlights
 
-![Driving the red car down Turnerstraße with the health bar in the HUD](docs/img/readme-car.png)
+- 🚗 **Drive fast:** six gears, 200 km/h, twice the grip and punch on asphalt. You hear the engine rev, the gears shift and the tyres squeal.
+- 💥 **Crash and repair:** trees dent the car, smoke turns to fire, at 0 % it explodes. Hold **R** and the dents pop back out, 10 % per second.
+- 🐈 **Two cat companions:** a chubby red cat and a skinny white cat follow you on foot and wait while you drive.
+- 🚦 **Living traffic:** cars follow lanes, take turns at junctions, pass wrecks and honk when you block them. Pedestrians jump aside, stare at crashes and wave.
+- 🌳 **A real place:** every building, tree and street matches Trudering today, built from Bavarian survey data and OpenStreetMap.
+- 📱 **Phone-ready:** virtual stick, look drag, pinch zoom and big buttons, upright or sideways.
+- ✈️ **Fly** over the whole 1 km circle around the Turnerschule.
 
-*v0.7 in the browser: walking on Turnerstraße, and driving. Older snapshots are in [docs/timeline.md](docs/timeline.md). Teaser clips are in [media/](media/README.md).*
+![Walking on Turnerstraße with the two cats, next to the red car and the blue-white street sign](docs/img/readme-walk.png)
 
-## What you can do
-
-- **Walk** the 1 km circle around the Turnerschule (Turnerstraße 46, Waldtrudering): 7,343 real buildings (LoD2) and 12,062 real trees on the real terrain and orthophoto ground.
-- **Drive** the red car: up to 200 km/h with six gears. Crashes cost health: 10 % for a tree, 5 % for another car. At 0 % the car explodes, and a new one stands at the start after a few seconds.
-- **Walk real streets:** asphalt carriageways, stone kerbs, paved sidewalks and zebra crossings, built from OpenStreetMap. The car's wheels and the walker stand on the road surface.
-- **Meet traffic:** procedural cars drive on a lane graph built from OpenStreetMap, follow each other, and take turns at junctions. They pass a crashed or parked car when the other lane is free, and honk when you block them. Pedestrians walk the sidewalks, jump aside from a speeding car, stop to look at a crash, and wave when you walk up.
-- **Walk with two cats:** a chubby red cat and a skinny white cat follow you on foot and wait while you drive.
-- **Read the streets:** Munich-style blue-white street-name posts stand at the junction corners, and the HUD names the street you are on.
-- **Fly** over the whole area with the free camera.
+## Controls
 
 | Key | Walking | Driving |
 |---|---|---|
@@ -50,11 +50,11 @@ On a phone, hold it either way; landscape shows more of the street.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
 
-The **Sources** button lists every dataset and code credit.
+The **Sources** button lists every dataset and code credit. The corner of the HUD shows the frames per second.
 
 ## Current state
 
-**v0.10: playable preview** with real streets, cat companions, reacting traffic and faster acceleration on the street. What comes next is in [docs/plan.md](docs/plan.md): profiling and performance work (merged geometry and streaming), then the textured look, street life with traffic lights and a speed trap, sound, and touch controls.
+**v0.11: playable preview.** Next up ([docs/plan.md](docs/plan.md)): traffic lights and a speed trap, a prettier sky and textured facades, streaming for a bigger world, and a richer city. Older snapshots are in [docs/timeline.md](docs/timeline.md); teaser clips are in [media/](media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
@@ -68,6 +68,7 @@ The **Sources** button lists every dataset and code credit.
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
+| [docs/improvement_ideas.md](docs/improvement_ideas.md) | Open data we could add for a more real Trudering |
 | [docs/timeline.md](docs/timeline.md) | Screenshots of each deployed version |
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/maintenance-deferrals.md](docs/maintenance-deferrals.md) | Dependency updates and warnings that wait for a fix or a decision |
