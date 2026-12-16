@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { overhead, terrainAt } from "./sceneWorld";
+import { contactAt, overhead } from "./sceneWorld";
 
 type RenderBudget = Readonly<{ calls: number; triangles: number }>;
 
@@ -47,7 +47,7 @@ function checkTrace(trace: readonly SceneState[], ticks: number) {
   expect(
     trace.filter(({ player, car }) =>
       [player, car].some((pose) => {
-        const height = terrainAt(pose);
+        const height = contactAt(pose);
         return Math.abs(pose.y - height) > 0.01 || Math.abs(pose.groundY - height) > 0.01;
       }),
     ),

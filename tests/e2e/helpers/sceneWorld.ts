@@ -4,6 +4,10 @@ import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
 import { parseCollision, type Point } from "../../../src/game/collision";
 import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 
+import { terrainTriangleHeight } from "../../../src/roads/drape";
+import { parseRoads } from "../../../src/roads/format";
+import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
+
 const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
 function worldBytes(name: string) {
   const data = readFileSync(new URL(name, world));
@@ -15,6 +19,10 @@ const manifest = JSON.parse(readFileSync(new URL("manifest.json", world), "utf8"
 };
 const field = parseTerrain(manifest.terrain, worldBytes("terrain.bin"));
 export const terrainAt = ({ x, z }: Point) => heightAt(field, x, z);
+export const drawnTerrainAt = ({ x, z }: Point) => terrainTriangleHeight(field, x, z);
+const roads = createRoadQueries(parseRoads(worldBytes("roads.bin")).meshes, field);
+const groundAt = surfaceHeight(roads.heightAt, field);
+export const contactAt = ({ x, z }: Point) => groundAt(x, z);
 const rings = parseCollision(worldBytes("collision.bin"));
 const footprints = rings.map((points) => {
   const xs = points.map(({ x }) => x);

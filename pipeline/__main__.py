@@ -19,6 +19,7 @@ from .osm import read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
 from .roadgraph import build_graph
 from .roadgraph import encode as encode_graph
+from .roads import road_layers, roads_file
 from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
@@ -41,7 +42,7 @@ ATTRIBUTION = [
 ] + [
     {
         "what": (
-            "Street spawn points, tree forest classes, land-class mask, "
+            "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, "
             "street names and sign positions, lane and footpath graph for traffic and pedestrians"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
@@ -84,7 +85,11 @@ def build(raw, out):
     tiles = dict(photo.tiles())
     sign_count, signs = street_signs(osm_path, buildings)
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
-    graph = build_graph(elements, [building.footprint for building in buildings])
+    layers = road_layers(elements)
+    # Walking links stay off the drawn vehicle asphalt except where they cross it.
+    graph = build_graph(
+        elements, [building.footprint for building in buildings], roadway=layers.road
+    )
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),
@@ -97,6 +102,7 @@ def build(raw, out):
         "collision": ("collision.bin", collision(buildings)),
         "signs": ("signs.json", signs),
         "roadgraph": ("roadgraph.json", encode_graph(graph)),
+        "roads": ("roads.bin", roads_file(layers)[0]),
     }
     manifest = {
         "format": 2,

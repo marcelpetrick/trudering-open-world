@@ -1,0 +1,1108 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Road surfaces from OSM (REQ-017): asphalt carriageway, kerbs, sidewalks and crossings.
+
+All geometry is in the local frame: x = E - origin.e, z = -(N - origin.n), so north is -z.
+The method follows research.md §15.4: buffer each way with flat caps, fill the junction
+corners between neighbouring arms (mitre limit 2), union on a 0.01 m grid, cut the result
+along the terrain triangles and triangulate with constrained Delaunay.
+"""
+
+import json
+import math
+import struct
+from collections import defaultdict
+from dataclasses import dataclass, field
+from functools import cached_property
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import substring
+
+from . import EXTENT, RADIUS, STEP
+from .osm import way_line
+from .roadwidth import (
+    CLASS_WIDTHS,
+    carriageway_width,
+    half_width,
+    is_carriageway_area,
+    metric_width,
+    polygon_edge,
+    polygons_near,
+)
+
+CAR_ROADS = CLASS_WIDTHS.keys() - {"pedestrian"}
+PEDESTRIAN_AREAS = frozenset({"pedestrian", "footway", "platform", "bus_stop"})
+# Sidewalk width per mapped side (research.md §15.3).
+SIDEWALK_WIDTHS = {
+    "primary": 2.5,
+    "secondary": 2.5,
+    "tertiary": 2.0,
+    "unclassified": 1.8,
+    "residential": 1.8,
+    "living_street": 1.8,
+    "service": 1.5,
+}
+# Default footway width (research.md §15.3).
+FOOTWAY_WIDTH = 1.8
+GRID = 0.01
+MITRE_LIMIT = 2.0
+KERB_HEIGHT = 0.12
+KERB_HEIGHTS = {"raised": 0.12, "lowered": 0.03, "flush": 0.0, "no": 0.0}
+# A lowered kerb rises back to the full height over this distance.
+KERB_RAMP = 1.0
+# Kerb height where a driveway crosses the sidewalk (Bordsteinabsenkung).
+DRIVEWAY_KERB = 0.03
+# Extend the sidewalk through a gap up to 1 m. Wider gaps between the road and a
+# mapped sidewalk become grass. Use 6 m of edge-to-edge reach to infer the pair
+# because the data do not link each separately mapped sidewalk to its road.
+SNAP_GAP = 1.0
+VERGE_REACH = 6.0
+# Width of the concrete kerb stone on top of the sidewalk edge.
+KERB_WIDTH = 0.15
+# The road surface lies this far above the terrain triangles.
+ROAD_LIFT = 0.03
+# Paint lies 2.5 cm above the asphalt: more than the drape tolerance above (src/roads/drape.ts),
+# so the drawn paint stays on top where the asphalt is draped coarsely.
+PAINT_LIFT = 0.025
+# Sidewalk edges that do not meet a road reach this far below the ground.
+SKIRT_DEPTH = 0.2
+# Tags that a crossing node on the road lends to the crossing way through it.
+CROSSING_KEYS = ("crossing", "crossing:markings", "crossing_ref", "kerb", "kerb:height")
+# A crossing mapped only as a node reaches this far beyond the default carriageway edge.
+CROSSING_REACH = 1.0
+# Zebra bars: width and gap along the crossing, and length across it.
+STRIPE = 0.5
+CROSSING_LENGTH = 3.0
+LINE_WIDTH = 0.12
+TILE = 200
+MATERIALS = ("asphalt", "paving", "concrete", "paint", "grass")
+MAGIC = b"RDS1"
+LIFT_UNIT = 0.001
+POSITION_SCALE = 100
+
+
+@dataclass(frozen=True)
+class Way:
+    id: int
+    tags: dict
+    nodes: tuple
+    line: LineString
+
+    @property
+    def kind(self):
+        return self.tags.get("highway", "").removesuffix("_link")
+
+    @property
+    def is_area(self):
+        return self.tags.get("area") == "yes"
+
+
+@dataclass(frozen=True)
+class Arm:
+    """One way leaving a junction node: unit direction and the half widths on each side.
+
+    ccw and cw are the sides counter-clockwise and clockwise of the direction in the x-z
+    plane. Because north is -z, the counter-clockwise side is the right side on the map.
+    """
+
+    direction: tuple
+    ccw: float
+    cw: float
+    major: bool
+
+
+@dataclass(frozen=True)
+class Ground:
+    """Terrain heights from the same triangles as the drawn terrain mesh.
+
+    Each 2 m cell is split along the diagonal from its south-west to its north-east
+    corner, as in three.js PlaneGeometry (triangles NW-SW-NE and SW-SE-NE).
+    """
+
+    grid: np.ndarray
+    x_min: float
+    z_min: float
+    step: float
+
+    @classmethod
+    def of(cls, terrain):
+        return cls(terrain.grid, -EXTENT, -EXTENT, STEP)
+
+    def heights(self, x, z):
+        rows, cols = self.grid.shape
+        col = np.clip((np.asarray(x, dtype=float) - self.x_min) / self.step, 0, cols - 1)
+        row = np.clip((np.asarray(z, dtype=float) - self.z_min) / self.step, 0, rows - 1)
+        i = np.minimum(np.floor(col).astype(int), cols - 2)
+        j = np.minimum(np.floor(row).astype(int), rows - 2)
+        u, v = col - i, row - j
+        nw, ne = self.grid[j, i] / 100, self.grid[j, i + 1] / 100
+        sw, se = self.grid[j + 1, i] / 100, self.grid[j + 1, i + 1] / 100
+        north_west = nw + u * (ne - nw) + v * (sw - nw)
+        south_east = se + (1 - u) * (sw - se) + (1 - v) * (ne - se)
+        return np.where(u + v <= 1, north_west, south_east)
+
+
+@dataclass(frozen=True)
+class Kerbs:
+    """Height of the raised surfaces: 0.12 m, or a tagged height at a kerb zone.
+
+    zones: (polygon, height) pairs. Within KERB_RAMP of a zone the height changes linearly
+    from the zone height to KERB_HEIGHT; the nearest zone counts.
+    """
+
+    zones: tuple = ()
+
+    @cached_property
+    def tree(self):
+        return shapely.STRtree([polygon for polygon, _ in self.zones])
+
+    @cached_property
+    def regions(self):
+        """The union of the zones, of the ramps around them, and of both."""
+        zones = shapely.union_all([polygon for polygon, _ in self.zones])
+        ramps = shapely.union_all([polygon.buffer(KERB_RAMP) for polygon, _ in self.zones])
+        return zones, shapely.difference(ramps, zones), ramps
+
+    def lift(self, x, z):
+        x, z = np.asarray(x, dtype=float), np.asarray(z, dtype=float)
+        height = np.full(x.shape, KERB_HEIGHT)
+        if self.zones:
+            found, distance = self.tree.query_nearest(
+                shapely.points(x, z), max_distance=KERB_RAMP, return_distance=True
+            )
+            # Keep one zone per point: the first of equally near ones.
+            points, first = np.unique(found[0], return_index=True)
+            zone_height = np.array([value for _, value in self.zones])[found[1][first]]
+            share = np.minimum(distance[first] / KERB_RAMP, 1)
+            height[points] = zone_height + (KERB_HEIGHT - zone_height) * share
+        return ROAD_LIFT + height
+
+
+@dataclass
+class Layers:
+    carriageway: object
+    driveway: object
+    paving: object
+    walk_asphalt: object
+    kerb: object
+    paint: object
+    kerbs: Kerbs
+    crossings: int = 0
+    marked: int = 0
+    centrelines: dict = field(default_factory=dict)
+    verge: object = field(default_factory=Polygon)
+    driveways: int = 0
+    # (centreline, half width) of every car way, for the offset across the road.
+    axes: list = field(default_factory=list)
+
+    @cached_property
+    def raised(self):
+        return merge([self.paving, self.walk_asphalt, self.kerb, self.verge])
+
+    @property
+    def road(self):
+        return merge([self.carriageway, self.driveway])
+
+
+@dataclass
+class Mesh:
+    """Triangles of one material in one tile, before they are draped on the terrain.
+
+    positions: x and z in centimetres from the tile corner. lifts: millimetres above the
+    terrain triangles. The loader cuts each triangle along the terrain triangles and puts
+    each vertex at the terrain height plus the interpolated lift.
+    """
+
+    tile: tuple
+    material: str
+    positions: np.ndarray
+    lifts: np.ndarray
+    indices: np.ndarray
+    # Asphalt only: per vertex the offset from the nearest car way centreline (positive on
+    # its right) and that way's half width, both in centimetres; 0 and 0 on walking asphalt.
+    across: np.ndarray | None = None
+
+    def xz(self):
+        return np.asarray(self.tile) + self.positions / POSITION_SCALE
+
+    def area(self):
+        a, b, c = (self.xz()[self.indices[:, k]] for k in range(3))
+        return float(np.abs(signed_area(a, b, c)).sum() / 2)
+
+
+@dataclass
+class Edges:
+    """Polylines along the edges of the raised surfaces in one tile.
+
+    Each run is (positions, top lifts, kerb). A kerb run reaches down to the road surface,
+    any other run to SKIRT_DEPTH below the ground. The raised surface is on the right of
+    the run direction, so the faces point away from it.
+    """
+
+    tile: tuple
+    runs: list
+
+
+def signed_area(a, b, c):
+    """Twice the signed area in the x-z plane; negative triangles face up (+y)."""
+    return (b[..., 0] - a[..., 0]) * (c[..., 1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (
+        c[..., 0] - a[..., 0]
+    )
+
+
+def read_ways(elements, area):
+    """Highway ways at ground level that reach into the area, in the local frame."""
+    ways = []
+    for item in elements:
+        tags = item.get("tags", {})
+        if item["type"] != "way" or "highway" not in tags:
+            continue
+        # Bridges and tunnels need their own levels; they are not draped on the terrain.
+        if tags.get("bridge", "no") != "no" or tags.get("tunnel") in ("yes", "culvert"):
+            continue
+        line = way_line(item["geometry"])
+        if line.intersects(area):
+            ways.append(Way(item["id"], tags, tuple(item["nodes"]), line))
+    return ways
+
+
+def mapped_polygons(elements, area, keep):
+    """Closed ways whose tags pass keep and that reach into the area, as polygons."""
+    found = []
+    for item in elements:
+        if item["type"] == "way" and keep(item.get("tags", {})):
+            outline = way_line(item["geometry"])
+            if outline.is_ring and outline.intersects(area):
+                found.append(Polygon(outline))
+    return found
+
+
+def carriageway_areas(elements, area):
+    """Mapped carriageway polygons (`area:highway`) that reach into the area (width rule 1)."""
+    return mapped_polygons(elements, area, is_carriageway_area)
+
+
+def walking_areas(elements, area):
+    """Mapped pedestrian areas (`area:highway=pedestrian` or `footway`): walking surface."""
+    return mapped_polygons(
+        elements, area, lambda tags: tags.get("area:highway") in PEDESTRIAN_AREAS
+    )
+
+
+def unit(start, end):
+    dx, dz = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dz)
+    return (dx / length, dz / length)
+
+
+def corner(centre, a, b):
+    """Fill between arm a and the next arm b counter-clockwise, or None if there is no gap.
+
+    The bevel triangle joins the two edge points at the node. Where the gap is on the outer
+    side, the two edge lines meet behind the node; that mitre point is added while it stays
+    within MITRE_LIMIT half widths of the node.
+    """
+    (ax, az), (bx, bz) = a.direction, b.direction
+    pa = (centre[0] - az * a.ccw, centre[1] + ax * a.ccw)
+    pb = (centre[0] + bz * b.cw, centre[1] - bx * b.cw)
+    points = [centre, pa, pb]
+    cross = ax * bz - az * bx
+    if abs(cross) > 1e-9:
+        t = ((pb[0] - pa[0]) * bz - (pb[1] - pa[1]) * bx) / cross
+        s = ((pb[0] - pa[0]) * az - (pb[1] - pa[1]) * ax) / cross
+        mitre = (pa[0] + t * ax, pa[1] + t * az)
+        reach = math.dist(mitre, centre) / max(a.ccw, b.cw)
+        if t < 0 and s < 0 and reach <= MITRE_LIMIT:
+            points.insert(2, mitre)
+    fill = Polygon(points)
+    return fill if fill.area > 1e-9 else None
+
+
+def junctions(ways, widths):
+    """Corner fills at nodes shared by two or more ways: (major, base fill, outer fill)."""
+    users = defaultdict(set)
+    for way in ways:
+        for node in way.nodes:
+            users[node].add(way.id)
+    arms = defaultdict(list)
+    for way in ways:
+        coords = list(way.line.coords)
+        for i, node in enumerate(way.nodes):
+            if len(users[node]) < 2:
+                continue
+            (ccw, cw), (ccw_out, cw_out), major = widths(way, coords[i])
+            for j, forward in ((i + 1, True), (i - 1, False)):
+                if 0 <= j < len(coords) and coords[j] != coords[i]:
+                    d = unit(coords[i], coords[j])
+                    base = (ccw, cw) if forward else (cw, ccw)
+                    outer = (ccw_out, cw_out) if forward else (cw_out, ccw_out)
+                    arms[node].append((coords[i], Arm(d, *base, major), Arm(d, *outer, major)))
+    fills = []
+    for items in arms.values():
+        items.sort(key=lambda item: math.atan2(item[1].direction[1], item[1].direction[0]))
+        centre = items[0][0]
+        for k, (_, a, a_out) in enumerate(items):
+            _, b, b_out = items[(k + 1) % len(items)]
+            major = a.major and b.major
+            outer = None
+            if a_out.ccw > a.ccw or b_out.cw > b.cw:
+                outer = corner(centre, a_out, b_out)
+            fills.append((major, corner(centre, a, b), outer))
+    return fills
+
+
+def sidewalk(tags, side, kind):
+    """(width, asphalt) of an attached sidewalk on the left or right side, or None."""
+    value = tags.get(f"sidewalk:{side}") or tags.get("sidewalk:both")
+    if value is None:
+        value = "yes" if tags.get("sidewalk") in ("both", side) else "no"
+    if value != "yes":
+        return None
+    width = (
+        metric_width(tags.get(f"sidewalk:{side}:width"))
+        or metric_width(tags.get("sidewalk:both:width"))
+        or SIDEWALK_WIDTHS.get(kind, FOOTWAY_WIDTH)
+    )
+    surface = (
+        tags.get(f"sidewalk:{side}:surface")
+        or tags.get("sidewalk:both:surface")
+        or tags.get("sidewalk:surface")
+    )
+    return width, surface == "asphalt"
+
+
+def markings(tags):
+    """'bars', 'lines', 'dashes' or None, from the crossing tags."""
+    value = tags.get("crossing:markings")
+    if value is None:
+        marked = tags.get("crossing_ref") == "zebra" or tags.get("crossing") in ("zebra", "marked")
+        value = "zebra" if marked else "no"
+    if value in ("yes", "zebra") or value.startswith("ladder"):
+        return "bars"
+    return {"lines": "lines", "dashes": "dashes", "dots": "dashes"}.get(value)
+
+
+def bars(piece, across):
+    """Bars STRIPE wide and STRIPE apart along the piece, centred, each across metres long."""
+    count = math.floor((piece.length + STRIPE) / (2 * STRIPE))
+    start = (piece.length - (2 * count - 1) * STRIPE) / 2
+    return [
+        substring(piece, start + 2 * k * STRIPE, start + (2 * k + 1) * STRIPE).buffer(
+            across / 2, cap_style="flat"
+        )
+        for k in range(count)
+    ]
+
+
+def stripes(line, style, carriageway):
+    shapes = []
+    parts = shapely.get_parts(line.intersection(carriageway))
+    for piece in parts[shapely.get_type_id(parts) == 1]:
+        if style == "bars":
+            shapes += bars(piece, CROSSING_LENGTH)
+        else:
+            outer = piece.buffer(CROSSING_LENGTH / 2, cap_style="flat")
+            inner = piece.buffer(CROSSING_LENGTH / 2 - LINE_WIDTH, cap_style="flat")
+            edges = outer.difference(inner)
+            if style == "dashes":
+                edges = edges.intersection(shapely.union_all(bars(piece, 2 * CROSSING_LENGTH)))
+            shapes.append(edges)
+    return shapes
+
+
+def tagged_height(value):
+    """A height tag in metres: a number from 0 up, else None."""
+    try:
+        height = float(value)
+    except TypeError, ValueError:
+        return None
+    return height if 0 <= height < math.inf else None
+
+
+def kerb_height(tags):
+    """The tagged kerb height where it differs from KERB_HEIGHT, else None."""
+    height = tagged_height(tags.get("kerb:height"))
+    if height is None:
+        height = KERB_HEIGHTS.get(tags.get("kerb"))
+    return None if height is None or height == KERB_HEIGHT else height
+
+
+def kerb_zone(way, half):
+    """(polygon, kerb height) for a pedestrian way with a tagged kerb, or None."""
+    height = kerb_height(way.tags)
+    return None if height is None else (way.line.buffer(half, cap_style="flat"), height)
+
+
+def is_crossing_node(tags):
+    return tags.get("highway") == "crossing"
+
+
+def is_kerb_node(tags):
+    return not is_crossing_node(tags) and (
+        tags.get("barrier") == "kerb" or "kerb" in tags or "kerb:height" in tags
+    )
+
+
+def node_tags(elements):
+    """Tags of the separately mapped crossing and kerb nodes, by node id."""
+    return {
+        item["id"]: item["tags"]
+        for item in elements
+        if item["type"] == "node"
+        and (is_crossing_node(item.get("tags", {})) or is_kerb_node(item.get("tags", {})))
+    }
+
+
+def lend_crossing_tags(way, nodes):
+    """The way with the crossing tags of its crossing nodes; tags on the way itself win."""
+    lent = {}
+    for node in way.nodes:
+        tags = nodes.get(node, {})
+        if is_crossing_node(tags):
+            lent |= {key: tags[key] for key in CROSSING_KEYS if key in tags}
+    return Way(way.id, lent | way.tags, way.nodes, way.line) if lent else way
+
+
+def lone_crossings(car, walks, nodes, half_of):
+    """Crossings mapped only as a node on a car way, as footway=crossing lines across it.
+
+    A crossing node that a mapped crossing way passes through belongs to that way.
+    """
+    crossed = {node for way in walks if way.tags.get("footway") == "crossing" for node in way.nodes}
+    for way in car:
+        coords = way.line.coords
+        for i, node in enumerate(way.nodes):
+            tags = nodes.get(node, {})
+            if not is_crossing_node(tags) or node in crossed:
+                continue
+            crossed.add(node)
+            dx, dz = unit(coords[max(i - 1, 0)], coords[min(i + 1, len(coords) - 1)])
+            reach = half_of(way) + CROSSING_REACH
+            x, z = coords[i]
+            line = LineString([(x + dz * reach, z - dx * reach), (x - dz * reach, z + dx * reach)])
+            tags = tags | {"highway": "footway", "footway": "crossing"}
+            yield Way(-node, tags, (node,), line)
+
+
+def kerb_node_zones(ways, nodes):
+    """(polygon, height) around each kerb node with a tagged height, one footway wide."""
+    zones = {}
+    for way in ways:
+        for node, point in zip(way.nodes, way.line.coords, strict=True):
+            height = kerb_height(nodes.get(node, {})) if is_kerb_node(nodes.get(node, {})) else None
+            if height is not None and node not in zones:
+                zones[node] = Point(point).buffer(FOOTWAY_WIDTH / 2), height
+    return list(zones.values())
+
+
+def buffer(line, distance, **options):
+    return line.buffer(
+        distance, cap_style="flat", join_style="mitre", mitre_limit=MITRE_LIMIT, **options
+    )
+
+
+def car_profile(way, mapped):
+    """Half width, left and right sidewalks, major or driveway, and the fitting polygons."""
+    width = carriageway_width(way.tags)
+    major = way.tags.get("service") != "driveway"
+    left = sidewalk(way.tags, "left", way.kind) if major else None
+    right = sidewalk(way.tags, "right", way.kind) if major else None
+    fitting = [polygon for polygon in mapped if polygon_edge(way.line, width, polygon) is not None]
+    return width / 2, left, right, major, fitting
+
+
+def mapped_stretches(way, half, fitting, margin=0):
+    """(corridor, edge) per fitting polygon.
+
+    The corridor covers the stretch of the way inside the polygon, margin metres beyond the
+    wider of the polygon edge and the half width. The edge is polygon_edge.
+    """
+    for polygon in fitting:
+        edge = polygon_edge(way.line, 2 * half, polygon)
+        yield buffer(way.line.intersection(polygon), max(half, edge) + margin), edge
+
+
+def car_band(way, half, fitting):
+    """The carriageway of a way: the fitting polygons on their stretch, the buffer elsewhere."""
+    band = buffer(way.line, half)
+    for corridor, _ in mapped_stretches(way, half, fitting):
+        band = band.difference(corridor)
+    return [band, *fitting]
+
+
+def side_edge(line, polygon, sign, reach):
+    """Distance from the centreline to the farthest outline vertex on one side of it.
+
+    Only the part of the polygon within reach on that side counts, so each side of a
+    lopsided polygon keeps its own edge.
+    """
+    inside = line.intersection(polygon)
+    side = polygon.intersection(buffer(inside, sign * reach, single_sided=True))
+    corners = shapely.points(shapely.get_coordinates(side))
+    return float(shapely.distance(inside, corners).max(initial=0))
+
+
+def side_strip(way, half, width, sign, fitting):
+    """An attached sidewalk strip; on a polygon stretch it starts at that side's mapped edge."""
+    strip = buffer(way.line, sign * (half + width), single_sided=True)
+    for (corridor, edge), polygon in zip(
+        mapped_stretches(way, half, fitting, width), fitting, strict=True
+    ):
+        near = side_edge(way.line, polygon, sign, edge + 1)
+        mapped = buffer(way.line, sign * (near + width), single_sided=True).difference(
+            buffer(way.line, sign * near, single_sided=True)
+        )
+        strip = strip.difference(corridor).union(mapped.intersection(corridor))
+    return strip
+
+
+def closing(shape, distance):
+    """The shape with every gap and notch up to 2 * distance wide filled."""
+    grown = shape.buffer(distance, join_style="mitre", mitre_limit=MITRE_LIMIT)
+    return grown.buffer(-distance, join_style="mitre", mitre_limit=MITRE_LIMIT)
+
+
+def gap_fill(road, walk, width):
+    """Ground between the road and a separate walk where they are at most width apart."""
+    if road.is_empty or walk.is_empty:
+        return Polygon()
+    # Allow for floating-point rounding when offsets touch at exactly width.
+    half = width / 2 + 1e-8
+    closed = closing(merge([road, walk]), half)
+    return cut(closed, merge([closing(road, half), closing(walk, half)]))
+
+
+def areal(shape):
+    """The polygons of an overlay result; lines and points left by the grid are dropped."""
+    parts = polygons([shape])
+    return parts[0] if len(parts) == 1 else shapely.multipolygons(parts)
+
+
+def merge(shapes):
+    return areal(shapely.union_all(shapes, grid_size=GRID))
+
+
+def cut(shape, other):
+    return areal(shapely.difference(shape, other, grid_size=GRID))
+
+
+def common(shape, other):
+    return areal(shapely.intersection(shape, other, grid_size=GRID))
+
+
+def build_layers(ways, area, mapped=(), *, sidewalk_pavers=False, walk_areas=(), nodes=None):
+    """Carriageway, driveways, sidewalks, kerb stones and paint inside the area.
+
+    mapped: the carriageway polygons of width rule 1 (see carriageway_areas).
+    walk_areas: mapped pedestrian polygons (see walking_areas).
+    nodes: tags of the crossing and kerb nodes by id (see node_tags).
+    One shared paving style covers sidewalks in the world build.
+    """
+    nodes = nodes or {}
+    car = [w for w in ways if w.kind in CAR_ROADS and not w.is_area]
+    walks = [
+        lend_crossing_tags(w, nodes)
+        for w in ways
+        if not w.is_area
+        and (w.kind == "pedestrian" or w.tags.get("footway") in ("sidewalk", "crossing"))
+    ]
+    areas = defaultdict(list)
+    for way in ways:
+        if way.is_area and way.line.is_ring:
+            kind = "car" if way.kind in CAR_ROADS else "walk"
+            if kind == "car" or way.kind in PEDESTRIAN_AREAS:
+                areas[kind].append(Polygon(way.line))
+
+    major, minor, outer, asphalt = list(areas["car"]), [], [], []
+    profiles = {}
+    for way in car:
+        half, left, right, is_major, fitting = profiles[way.id] = car_profile(way, mapped)
+        (major if is_major else minor).extend(car_band(way, half, fitting))
+        for side, sign in ((right, 1), (left, -1)):
+            if side:
+                strip = side_strip(way, half, side[0], sign, fitting)
+                outer.append(strip)
+                if side[1] and not sidewalk_pavers:
+                    asphalt.append(strip)
+
+    def car_widths(way, point):
+        default, left, right, is_major, fitting = profiles[way.id]
+        half = half_width(way.line, 2 * default, polygons_near(fitting, Point(point)))
+        out = (half + (right[0] if right else 0), half + (left[0] if left else 0))
+        return (half, half), out, is_major
+
+    for is_major, fill, outer_fill in junctions(car, car_widths):
+        if fill:
+            (major if is_major else minor).append(fill)
+        if outer_fill:
+            outer.append(outer_fill)
+    carriageway = merge(major)
+
+    separate, zones, crossings, marked, paint = [*areas["walk"], *walk_areas], [], 0, 0, []
+    separate_sidewalks, separate_asphalt, sidewalk_reach = [], [], []
+    halves = {}
+    for way in walks:
+        default = CLASS_WIDTHS["pedestrian"] if way.kind == "pedestrian" else FOOTWAY_WIDTH
+        half = halves[way.id] = (metric_width(way.tags.get("width")) or default) / 2
+        strip = buffer(way.line, half)
+        separate.append(strip)
+        is_sidewalk = way.tags.get("footway") == "sidewalk"
+        if is_sidewalk:
+            separate_sidewalks.append(strip)
+            # Pair facing edges along the sidewalk. The flat ends keep a path
+            # that stops short of an unrelated road from making a connection.
+            sidewalk_reach.append(buffer(way.line, half + VERGE_REACH))
+        if way.tags.get("surface") == "asphalt" and not sidewalk_pavers:
+            asphalt.append(strip)
+            if is_sidewalk:
+                separate_asphalt.append(strip)
+
+    for way in [*walks, *lone_crossings(car, walks, nodes, lambda w: profiles[w.id][0])]:
+        if zone := kerb_zone(way, halves.get(way.id, FOOTWAY_WIDTH / 2)):
+            zones.append(zone)
+        if way.tags.get("footway") == "crossing" and way.line.intersects(carriageway):
+            crossings += 1
+            if style := markings(way.tags):
+                marked += 1
+                paint += stripes(way.line, style, carriageway)
+    zones += kerb_node_zones(ways, nodes)
+
+    def walk_widths(way, _):
+        half = halves[way.id]
+        return (half, half), (half, half), True
+
+    separate += [fill for _, fill, _ in junctions(walks, walk_widths) if fill]
+
+    walk = merge(separate_sidewalks)
+    reach = merge(sidewalk_reach)
+    near = common(gap_fill(carriageway, walk, SNAP_GAP), reach)
+    verge = cut(common(gap_fill(carriageway, walk, VERGE_REACH), reach), near)
+    separate.append(near)
+    if separate_asphalt:
+        asphalt.append(common(near, gap_fill(carriageway, merge(separate_asphalt), SNAP_GAP)))
+
+    pedestrian = cut(merge(outer + separate), carriageway)
+    driveway = cut(merge(minor), merge([carriageway, pedestrian]))
+    road = merge([carriageway, driveway])
+    verge = cut(verge, merge([pedestrian, road]))
+    kerb = common(merge([pedestrian, verge]), road.buffer(KERB_WIDTH, join_style="mitre"))
+    walk_asphalt = cut(common(pedestrian, merge(asphalt)), kerb)
+    paving = cut(pedestrian, merge([walk_asphalt, kerb]))
+    verge = cut(verge, kerb)
+    paint = common(merge(paint), carriageway)
+
+    # Where a driveway crosses the sidewalk the kerb is lowered (Bordsteinabsenkung).
+    driveways = 0
+    for way in car:
+        if not profiles[way.id][3]:
+            crossed = common(buffer(way.line, profiles[way.id][0]), pedestrian)
+            if not crossed.is_empty:
+                zones.append((crossed, DRIVEWAY_KERB))
+                driveways += 1
+
+    centrelines = {
+        "major": sum(w.line.intersection(area).length for w in car if profiles[w.id][3]),
+        "minor": sum(w.line.intersection(area).length for w in car if not profiles[w.id][3]),
+    }
+    return Layers(
+        common(carriageway, area),
+        common(driveway, area),
+        common(paving, area),
+        common(walk_asphalt, area),
+        common(kerb, area),
+        common(paint, area),
+        Kerbs(tuple(zones)),
+        crossings,
+        marked,
+        centrelines,
+        common(verge, area),
+        driveways,
+        [(way.line, profiles[way.id][0]) for way in car],
+    )
+
+
+def polygons(geometries):
+    parts = shapely.get_parts(np.asarray(geometries, dtype=object))
+    return parts[(shapely.get_type_id(parts) == 3) & (shapely.area(parts) > 0)]
+
+
+def tiles(bounds):
+    """Corners of the TILE squares, aligned with the terrain grid, that overlap the bounds."""
+    x0, z0, x1, z1 = bounds
+    first = [math.floor((value + EXTENT) / TILE) for value in (x0, z0)]
+    last = [math.floor((value + EXTENT) / TILE) for value in (x1, z1)]
+    for i in range(first[0], last[0] + 1):
+        for j in range(first[1], last[1] + 1):
+            yield (i * TILE - EXTENT, j * TILE - EXTENT)
+
+
+def tile_box(tile):
+    x0, z0 = tile
+    return box(x0, z0, x0 + TILE, z0 + TILE)
+
+
+def ramp_cuts(shape, kerbs):
+    """At most 3 pieces of the shape: in the lowered zones, on their ramps and beyond."""
+    if not kerbs.zones or shape.is_empty:
+        return [shape]
+    # Clip the unions to the shape first: the overlay then stays local and cheap.
+    zones, ring, ramps = (shapely.clip_by_rect(part, *shape.bounds) for part in kerbs.regions)
+    pieces = (
+        shapely.intersection(shape, zones, grid_size=GRID),
+        shapely.intersection(shape, ring, grid_size=GRID),
+        shapely.difference(shape, ramps, grid_size=GRID),
+    )
+    return [piece for piece in pieces if not piece.is_empty]
+
+
+def millimetres(values):
+    return np.rint(np.asarray(values) / LIFT_UNIT).astype("<i2")
+
+
+def local(tile, points):
+    """Tile-local centimetres of world points (n, 2)."""
+    scaled = np.rint((points - np.asarray(tile)) * POSITION_SCALE)
+    return np.clip(scaled, 0, TILE * POSITION_SCALE).astype(np.int64)
+
+
+def surface(shapes, tile, lift, across=None):
+    """Mesh of the shape inside the tile, or None. Collapsed triangles are dropped.
+
+    across, if given, maps world x and z to the (offset, half width) columns of Mesh.across.
+    """
+    pieces = polygons(shapely.intersection(shapes, tile_box(tile), grid_size=GRID))
+    if not len(pieces):
+        return None
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
+    corners = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+    keys, inverse = np.unique(local(tile, corners), axis=0, return_inverse=True)
+    indices = inverse.reshape(-1, 3)
+    signed = signed_area(*(keys[indices[:, k]] for k in range(3)))
+    indices = indices[signed != 0]
+    flip = signed[signed != 0] > 0
+    indices[flip] = indices[flip][:, [0, 2, 1]]
+    world = np.asarray(tile) + keys / POSITION_SCALE
+    found = keys.astype("<u2"), millimetres(lift(world[:, 0], world[:, 1])), indices
+    if across is None:
+        return found
+    return *found, across(world[:, 0], world[:, 1])
+
+
+def offsets(axes):
+    """(offset, half width) in centimetres from the nearest car way, for Mesh.across."""
+    lines = np.asarray([line for line, _ in axes], dtype=object)
+    halves = np.asarray([half for _, half in axes])
+    tree = shapely.STRtree(lines)
+
+    def across(x, z):
+        points = shapely.points(x, z)
+        index = tree.query_nearest(points, all_matches=False)[1]
+        nearest = lines[index]
+        at = shapely.line_locate_point(nearest, points)
+        # A negative distance would count from the far end, so clamp to the line.
+        before = np.maximum(at - 0.01, 0)
+        after = np.minimum(at + 0.01, shapely.length(nearest))
+        before = shapely.get_coordinates(shapely.line_interpolate_point(nearest, before))
+        after = shapely.get_coordinates(shapely.line_interpolate_point(nearest, after))
+        foot = shapely.get_coordinates(shapely.line_interpolate_point(nearest, at))
+        direction = after - before
+        offset = np.column_stack((x, z)) - foot
+        side = np.sign(direction[:, 0] * offset[:, 1] - direction[:, 1] * offset[:, 0])
+        distance = side * np.hypot(offset[:, 0], offset[:, 1])
+        return np.column_stack(
+            (np.rint(distance * 100), np.maximum(1, np.rint(halves[index] * 100)))
+        ).astype("<i2")
+
+    return across
+
+
+def walking(x, _):
+    return np.zeros((len(x), 2), "<i2")
+
+
+def runs(points, road):
+    """Split a polyline where its segments change between kerb and skirt."""
+    middle = (points[1:] + points[:-1]) / 2
+    on_road = shapely.dwithin(shapely.points(middle), road, 0.005)
+    start = 0
+    for k in range(1, len(on_road) + 1):
+        if k == len(on_road) or on_road[k] != on_road[start]:
+            yield points[start : k + 1], bool(on_road[start])
+            start = k
+
+
+def owned(points, tile):
+    """Split a polyline into the pieces this tile owns.
+
+    A segment on the east or south side of the tile lies on the west or north side of the
+    next tile too; only that next tile keeps it, so no wall is built twice.
+    """
+    far = np.asarray(tile) + TILE
+    on_far = np.isclose(points, far, rtol=0, atol=1e-6)
+    shared = (on_far[1:] & on_far[:-1]).any(axis=1)
+    start = 0
+    for k in [*np.flatnonzero(shared).tolist(), len(shared)]:
+        if k > start:
+            yield points[start : k + 1]
+        start = k + 1
+
+
+def edge_runs(lines, tile, raised, road, kerbs):
+    """Edges of the raised surfaces inside the tile, or None."""
+    clipped = shapely.intersection(lines, tile_box(tile), grid_size=GRID)
+    found = []
+    parts = shapely.get_parts(shapely.line_merge(clipped))
+    pieces = (
+        piece
+        for line in parts[shapely.get_type_id(parts) == 1]
+        for piece in owned(shapely.get_coordinates(line), tile)
+    )
+    for points in pieces:
+        for run, kerb in runs(points, road):
+            # Keep the raised surface on the right of the run.
+            mid = len(run) // 2
+            (px, pz), (qx, qz) = run[mid - 1], run[mid]
+            length = math.hypot(qx - px, qz - pz)
+            left_x = (px + qx) / 2 - 0.02 * (qz - pz) / length
+            left_z = (pz + qz) / 2 + 0.02 * (qx - px) / length
+            if shapely.contains_xy(raised, left_x, left_z):
+                run = run[::-1]
+            keys = local(tile, run)
+            top = millimetres(kerbs.lift(run[:, 0], run[:, 1]))
+            found.append((keys.astype("<u2"), top, kerb))
+    return Edges(tile, found) if found else None
+
+
+def edge_lines(layers):
+    """The raised edges, split at tagged kerbs so the ramps get vertices."""
+    lines = layers.raised.boundary
+    if not layers.kerbs.zones:
+        return lines
+    return shapely.union_all(ramp_cuts(lines, layers.kerbs))
+
+
+def mesh_layers(layers):
+    """Surface meshes per tile and material, and the raised edges per tile."""
+
+    def constant(value):
+        return lambda x, z: np.full(np.shape(x), value)
+
+    def raised_parts(shape):
+        # Split the ramps before cutting tiles so both sides clip the same boundaries.
+        return polygons(ramp_cuts(shape, layers.kerbs))
+
+    def area_only(x, _z):
+        # A positive half width distinguishes vehicle areas without a mapped axis.
+        return np.tile(np.array([0, 1], "<i2"), (len(x), 1))
+
+    road = layers.road
+    across = offsets(layers.axes) if layers.axes else area_only
+    raised_lift = layers.kerbs.lift
+    surfaces = [
+        ("asphalt", polygons([road]), constant(ROAD_LIFT), across),
+        ("paving", raised_parts(layers.paving), raised_lift, None),
+        ("asphalt", raised_parts(layers.walk_asphalt), raised_lift, walking),
+        ("concrete", raised_parts(layers.kerb), raised_lift, None),
+        ("paint", polygons([layers.paint]), constant(ROAD_LIFT + PAINT_LIFT), None),
+        ("grass", raised_parts(layers.verge), raised_lift, None),
+    ]
+    nonempty = [shapes for _, shapes, _, _ in surfaces if len(shapes)]
+    if not nonempty:
+        return [], []
+    raised = layers.raised
+    shapely.prepare(raised)
+    shapely.prepare(road)
+    lines = edge_lines(layers)
+    meshes, edges = [], []
+    for tile in sorted(tiles(shapely.total_bounds(np.concatenate(nonempty)))):
+        parts = defaultdict(list)
+        for material, shapes, lift, offset in surfaces:
+            if found := surface(shapes, tile, lift, offset):
+                parts[material].append(found)
+        for material in MATERIALS:
+            if parts[material]:
+                meshes.append(Mesh(tile, material, *join(parts[material])))
+        if found := edge_runs(lines, tile, raised, road, layers.kerbs):
+            edges.append(found)
+    return meshes, edges
+
+
+def join(parts):
+    """One mesh from (positions, lifts, indices[, across]) parts of one material."""
+    offset, shifted = 0, []
+    for part in parts:
+        shifted.append(part[2] + offset)
+        offset += len(part[0])
+    joined = [np.concatenate([part[k] for part in parts]) for k in (0, 1)]
+    across = np.concatenate([part[3] for part in parts]) if len(parts[0]) == 4 else None
+    return *joined, np.concatenate(shifted), across
+
+
+def pad(data, filler=b"\0"):
+    return data + filler * (-len(data) % 4)
+
+
+def vertex_bytes(positions, lifts):
+    """Interleaved vertices: x and z as uint16 centimetres, lift as int16 millimetres."""
+    vertices = np.empty(len(positions), dtype=[("x", "<u2"), ("z", "<u2"), ("lift", "<i2")])
+    vertices["x"], vertices["z"], vertices["lift"] = positions[:, 0], positions[:, 1], lifts
+    return pad(vertices.tobytes())
+
+
+def encode(meshes, edges, stats):
+    """RDS1 file: magic, JSON length, JSON header (UTF-8), then the buffers it points to."""
+    body, mesh_entries, edge_entries = bytearray(), [], []
+    for mesh in meshes:
+        index_bytes = 2 if len(mesh.positions) <= 65535 else 4
+        mesh_entries.append(
+            {
+                "x": mesh.tile[0],
+                "z": mesh.tile[1],
+                "material": mesh.material,
+                "vertices": len(mesh.positions),
+                "triangles": len(mesh.indices),
+                "indexBytes": index_bytes,
+                "across": mesh.across is not None,
+                "offset": len(body),
+            }
+        )
+        body += vertex_bytes(mesh.positions, mesh.lifts)
+        body += pad(mesh.indices.astype("<u2" if index_bytes == 2 else "<u4").tobytes())
+        if mesh.across is not None:
+            body += pad(mesh.across.astype("<i2").tobytes())
+    for edge in edges:
+        table = np.array([(len(points), int(not kerb)) for points, _, kerb in edge.runs], "<u2")
+        points = np.concatenate([points for points, _, _ in edge.runs])
+        tops = np.concatenate([top for _, top, _ in edge.runs])
+        edge_entries.append(
+            {
+                "x": edge.tile[0],
+                "z": edge.tile[1],
+                "runs": len(edge.runs),
+                "points": len(points),
+                "offset": len(body),
+            }
+        )
+        body += pad(table.tobytes()) + vertex_bytes(points, tops)
+    header = {
+        "format": 2,
+        "tileSize": TILE,
+        "positionUnit": 1 / POSITION_SCALE,
+        "liftUnit": LIFT_UNIT,
+        "edgeBottoms": [ROAD_LIFT, -SKIRT_DEPTH],
+        "edgeMaterial": "concrete",
+        "materials": list(MATERIALS),
+        "meshes": mesh_entries,
+        "edges": edge_entries,
+        "stats": stats,
+    }
+    text = pad(json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode(), b" ")
+    return MAGIC + struct.pack("<I", len(text)) + text + bytes(body)
+
+
+def read_vertices(body, offset, count):
+    vertices = np.frombuffer(body, [("x", "<u2"), ("z", "<u2"), ("lift", "<i2")], count, offset)
+    return np.column_stack((vertices["x"], vertices["z"])), vertices["lift"].copy()
+
+
+def decode(data):
+    if data[:4] != MAGIC:
+        raise ValueError("Not a roads file (RDS1)")
+    (length,) = struct.unpack_from("<I", data, 4)
+    header = json.loads(data[8 : 8 + length].decode("utf-8"))
+    body = memoryview(data)[8 + length :]
+    meshes, edges = [], []
+    for entry in header["meshes"]:
+        offset, count = entry["offset"], entry["vertices"]
+        positions, lifts = read_vertices(body, offset, count)
+        offset += len(pad(b"\0" * (count * 6)))
+        dtype = "<u2" if entry["indexBytes"] == 2 else "<u4"
+        indices = np.frombuffer(body, dtype, entry["triangles"] * 3, offset).reshape(-1, 3)
+        offset += len(pad(b"\0" * (entry["triangles"] * 3 * entry["indexBytes"])))
+        across = None
+        if entry["across"]:
+            across = np.frombuffer(body, "<i2", count * 2, offset).reshape(-1, 2)
+        tile = (entry["x"], entry["z"])
+        meshes.append(Mesh(tile, entry["material"], positions, lifts, indices, across))
+    for entry in header["edges"]:
+        offset = entry["offset"]
+        table = np.frombuffer(body, "<u2", entry["runs"] * 2, offset).reshape(-1, 2)
+        offset += len(pad(b"\0" * (entry["runs"] * 4)))
+        points, tops = read_vertices(body, offset, entry["points"])
+        ends = np.cumsum(table[:, 0])
+        runs_ = [
+            (points[end - count : end], tops[end - count : end], kind == 0)
+            for (count, kind), end in zip(table.tolist(), ends.tolist(), strict=True)
+        ]
+        edges.append(Edges((entry["x"], entry["z"]), runs_))
+    return header, meshes, edges
+
+
+class SurfaceHeight:
+    """Height of the draped road surfaces at (x, z): terrain triangle height plus lift.
+
+    The loader cuts every triangle along the terrain triangles, so this is the height of
+    the drawn surface. Where surfaces overlap (paint on asphalt) the highest one counts.
+    """
+
+    def __init__(self, meshes, ground):
+        self.ground = ground
+        self.xz = np.concatenate([m.xz()[m.indices] for m in meshes])
+        self.lifts = np.concatenate([m.lifts[m.indices] * LIFT_UNIT for m in meshes])
+        self.tree = shapely.STRtree(shapely.polygons(self.xz[:, [0, 1, 2, 0]]))
+
+    def height(self, x, z):
+        best = None
+        for index in self.tree.query(Point(x, z), predicate="intersects"):
+            (ax, az), (bx, bz), (cx, cz) = self.xz[index]
+            det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+            u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
+            v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
+            lift = u * self.lifts[index, 0] + v * self.lifts[index, 1]
+            lift += (1 - u - v) * self.lifts[index, 2]
+            best = lift if best is None else max(best, lift)
+        return None if best is None else float(self.ground.heights([x], [z])[0] + best)
+
+
+def road_layers(elements):
+    """The road layers of the slice circle from the OSM elements of the download."""
+    area = Point(0, 0).buffer(RADIUS, quad_segs=64)
+    return build_layers(
+        read_ways(elements, area),
+        area,
+        carriageway_areas(elements, area),
+        sidewalk_pavers=True,
+        walk_areas=walking_areas(elements, area),
+        nodes=node_tags(elements),
+    )
+
+
+def build_roads(osm_path):
+    """roads.bin bytes and the counts for the slice circle."""
+    return roads_file(road_layers(json.loads(osm_path.read_text(encoding="utf-8"))["elements"]))
+
+
+def roads_file(layers):
+    """roads.bin bytes and the counts of the layers."""
+    meshes, edges = mesh_layers(layers)
+    raised = layers.raised
+    kerb_lines = raised.boundary.intersection(layers.road.buffer(0.005))
+    stats = {
+        "carriagewayKm": round(layers.centrelines["major"] / 1000, 3),
+        "drivewayKm": round(layers.centrelines["minor"] / 1000, 3),
+        "carriagewayM2": round(layers.carriageway.area, 1),
+        "drivewayM2": round(layers.driveway.area, 1),
+        "sidewalkM2": round(raised.area - layers.verge.area, 1),
+        "vergeM2": round(layers.verge.area, 1),
+        "kerbKm": round(kerb_lines.length / 1000, 3),
+        "crossings": layers.crossings,
+        "markedCrossings": layers.marked,
+        "loweredKerbs": sum(height < KERB_HEIGHT for _, height in layers.kerbs.zones)
+        - layers.driveways,
+        "loweredDriveways": layers.driveways,
+        "vertices": sum(len(mesh.positions) for mesh in meshes),
+        "triangles": sum(len(mesh.indices) for mesh in meshes),
+        "edgePoints": sum(len(points) for edge in edges for points, _, _ in edge.runs),
+    }
+    return encode(meshes, edges, stats), stats

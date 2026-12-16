@@ -16,7 +16,9 @@ export interface Manifest {
   extent: number;
   terrain: TerrainGrid;
   spawn: { player: Pose; car: Pose };
-  files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string>;
+  files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> & {
+    roads?: string;
+  };
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */
   attribution: SourceEntry[];
 }

@@ -30,6 +30,10 @@ QUERY = f"""
   relation["building"];
   way["building:part"];
   way["highway"];
+  way["area:highway"];
+  node["highway"="crossing"];
+  node["barrier"="kerb"];
+  node["kerb"];
   way["railway"];
   way["amenity"];
   way["landuse"];

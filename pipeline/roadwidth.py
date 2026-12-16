@@ -70,7 +70,9 @@ def carriageway_width(tags):
 
 
 def is_carriageway_area(tags):
-    return road_class(tags.get("area:highway", "")) in CLASS_WIDTHS
+    """True for a mapped area of a road that cars use; a pedestrian area is no carriageway."""
+    kind = road_class(tags.get("area:highway", ""))
+    return kind in CLASS_WIDTHS and kind != "pedestrian"
 
 
 def polygon_edge(line, width, polygon):

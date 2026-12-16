@@ -21,6 +21,7 @@ import { stepDamage } from "./car/damage";
 import {
   createCarModel,
   dentCarModel,
+  groundCarModel,
   repairCarModel,
   setCarBurn,
   updateCarModel,
@@ -223,7 +224,8 @@ async function start() {
   scene.add(carModel.root);
   function placeCar(seconds: number) {
     updateCarModel(carModel, car, seconds);
-    carModel.root.position.y = world.heightAt(car.x, car.z);
+    // Each tyre stands on the road, kerb or ground under it.
+    groundCarModel(carModel, world.heightAt);
   }
   placeCar(0);
   let chase: ChaseCameraState | undefined;
@@ -244,6 +246,7 @@ async function start() {
   let mode = START_MODE;
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
+  let startRender: NonNullable<Window["__game"]>["startRender"];
   // The scene-test build fills this in; it stays undefined in the production build.
   let sceneHook:
     Pick<NonNullable<Window["__game"]>, "runScene" | "graphics" | "capture"> | undefined;
@@ -267,6 +270,9 @@ async function start() {
       get render() {
         const { calls, triangles } = renderer.info.render;
         return { calls, triangles };
+      },
+      get startRender() {
+        return startRender;
       },
       get shadow() {
         return shadow;
@@ -572,6 +578,8 @@ async function start() {
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
         }
         blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
+        // Sample at the drawn position so interpolation does not float across a kerb.
+        walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
         lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT, walkerFrame.z);
         const eye = cameraPosition(orbit, lookAt, world.heightAt);
         camera.position.set(eye.x, eye.y, eye.z);
@@ -625,6 +633,7 @@ async function start() {
     // The free fly camera keeps its place; the others are set anew each frame.
     if (shake) camera.position.add(shake);
     world.updateTreeLod(camera.position);
+    world.roads?.update(camera.position.x, camera.position.z);
     const updateStatic = sun.shadow.needsUpdate;
     poseCharacter(character, walkerFrame.pose);
     renderer.render(scene, camera);
@@ -637,6 +646,7 @@ async function start() {
   if (testBuild) {
     const errors: number[] = [];
     async function present() {
+      await world.roads?.update(camera.position.x, camera.position.z);
       draw();
       gl.finish();
       for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) {
@@ -666,6 +676,11 @@ async function start() {
           heading: car.heading,
           speed: car.speed,
           groundY: world.heightAt(car.x, car.z),
+        },
+        drawnPlayer: {
+          x: character.group.position.x,
+          y: character.group.position.y,
+          z: character.group.position.z,
         },
         camera: {
           eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
@@ -699,6 +714,8 @@ async function start() {
         throw new RangeError("A scene needs 1–300 ticks at 60 Hz.");
       }
       if (!Number.isSafeInteger(spec.seed)) throw new RangeError("A scene needs an integer seed.");
+      const frameRest = spec.frameRest ?? 0;
+      if (!(frameRest >= 0 && frameRest < 1)) throw new RangeError("frameRest is 0 to below 1.");
       const events: SceneInput[][] = Array.from({ length: spec.ticks }, () => []);
       for (const event of spec.inputs) {
         const bucket = events[event.atTick];
@@ -725,6 +742,7 @@ async function start() {
         placeCamera(spec.camera);
         controls.target.copy(lookAt);
       }
+      rest = frameRest * STEP;
       advance(0, 0);
       contacts = [];
       const states = [snapshot(0)];
@@ -778,6 +796,12 @@ async function start() {
     }
   }
 
+  const startEye = cameraPosition(
+    orbit,
+    { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
+    world.heightAt,
+  );
+  await world.roads?.update(startEye.x, startEye.z);
   let previous = performance.now();
   // The page is ready once the GPU has finished the first frame.
   let drawn = 0;
@@ -789,9 +813,13 @@ async function start() {
     rest = frame.rest;
     advance(seconds, frame.steps);
     if (gpuBusy()) return;
-    if (drawn === 1) ready();
     draw();
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (drawn === 1) {
+      const { calls, triangles } = renderer.info.render;
+      startRender = { calls, triangles };
+      ready();
+    }
     drawn = Math.min(drawn + 1, 2);
   });
 }

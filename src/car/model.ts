@@ -697,3 +697,37 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   model.body.rotation.z = motion.body.roll;
   model.taillight.emissiveIntensity = state.drive?.braking ? BRAKE_GLOW : TAIL_GLOW;
 }
+
+/**
+ * Puts the car on the ground (REQ-017): root.position.y is the ground under the car centre,
+ * each wheel rises or drops so its tyre touches the ground under it, and the body tilts by
+ * the slope between the wheels. Call it after updateCarModel.
+ */
+export function groundCarModel(model: CarModel, groundAt: (x: number, z: number) => number): void {
+  const { root, body, wheels, motion } = model;
+  const { x, z } = root.position;
+  const sin = Math.sin(root.rotation.y);
+  const cos = Math.cos(root.rotation.y);
+  const centre = groundAt(x, z);
+  root.position.y = centre;
+  let left = 0;
+  let right = 0;
+  let front = 0;
+  let rear = 0;
+  for (const wheel of wheels) {
+    const { position } = wheel.steering;
+    // The same turn about y as root.rotation.y.
+    const height =
+      groundAt(x + position.x * cos + position.z * sin, z - position.x * sin + position.z * cos) -
+      centre;
+    position.y = TIRE_RADIUS + height;
+    if (position.x > 0) left += height / 2;
+    else right += height / 2;
+    if (wheel.front) front += height / 2;
+    else rear += height / 2;
+  }
+  body.position.y = PIVOT_HEIGHT + (left + right) / 2;
+  // Nose up is a negative turn about x; a higher left side is a positive turn about z.
+  body.rotation.x = 0 - (motion.body.pitch + Math.atan2(front - rear, 2 * HALF_WHEELBASE));
+  body.rotation.z = motion.body.roll + Math.atan2(left - right, 2 * HALF_TRACK);
+}

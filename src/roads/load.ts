@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Browser glue: fetch, the page base URL and the image loader need a page, so unit tests
+// cannot run it. parseRoads, createRoads and createRoadQueries are unit-tested.
+import { Group, TextureLoader, type Texture } from "three";
+import type { HeightField } from "../game/terrainHeight";
+import { mountRoadBatches, type RoadViewReply, type RoadViewRequest } from "./batches";
+import { parseRoads, type RoadMaterial } from "./format";
+import { createRoadQueries, surfaceHeight } from "./height";
+import { ROAD_MATERIALS, createRoadMaterials } from "./materials";
+import { ROAD_VIEW_CELL } from "./mesh";
+
+/**
+ * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
+ * Contact uses the road height or the terrain.
+ */
+export async function loadRoads(url: URL, field: HeightField) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
+  const bytes = await response.arrayBuffer();
+  const data = parseRoads(bytes);
+  const loader = new TextureLoader();
+  const textures: Partial<Record<RoadMaterial, Texture>> = {};
+  const materials = Object.entries(ROAD_MATERIALS) as [
+    RoadMaterial,
+    typeof ROAD_MATERIALS.asphalt,
+  ][];
+  await Promise.all(
+    materials.map(async ([name, { texture }]) => {
+      if (!texture) return;
+      const textureUrl = new URL(
+        `${import.meta.env.BASE_URL}textures/roads/${texture}`,
+        document.baseURI,
+      );
+      textures[name] = await loader.loadAsync(textureUrl.href);
+    }),
+  );
+  const { heightAt, surfaceAt } = createRoadQueries(data.meshes, field);
+  const group = new Group();
+  group.name = "roads";
+  const roadMaterials = createRoadMaterials(textures, true);
+  const worker = new Worker(new URL("./roadViewWorker.ts", import.meta.url), { type: "module" });
+  let initial: RoadViewRequest | undefined = { bytes, field };
+  let previousCell = "";
+  let pending: Promise<void> | undefined;
+  let failed = false;
+  return {
+    group,
+    groundAt: surfaceHeight(heightAt, field),
+    surfaceAt,
+    update(x: number, z: number) {
+      // A moving camera retries with its newest position on the next frame.
+      if (failed || pending) return pending;
+      const cell = `${Math.floor(x / ROAD_VIEW_CELL)},${Math.floor(z / ROAD_VIEW_CELL)}`;
+      if (cell === previousCell) return;
+      previousCell = cell;
+      const task = new Promise<void>((resolve, reject) => {
+        worker.onmessage = ({ data }: MessageEvent<RoadViewReply>) => {
+          if (data) mountRoadBatches(group, data, roadMaterials);
+          pending = undefined;
+          resolve();
+        };
+        worker.onerror = (error) => {
+          failed = true;
+          pending = undefined;
+          worker.terminate();
+          reject(new Error(error.message));
+        };
+      });
+      // During gameplay the old batch stays visible while the next one is prepared.
+      void task.catch((error: unknown) => console.error(error));
+      pending = task;
+      if (initial) {
+        worker.postMessage(initial, [bytes]);
+        initial = undefined;
+      }
+      worker.postMessage({ x, z } satisfies RoadViewRequest);
+      return task;
+    },
+  };
+}

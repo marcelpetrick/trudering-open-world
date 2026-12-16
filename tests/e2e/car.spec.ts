@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
+import { TEXTURE_CREDITS } from "../../src/roads/credits";
 
 function footprints() {
   const bytes = readFileSync(
@@ -176,8 +177,9 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Sources and licences" });
   await expect(dialog).toBeVisible();
-  // Each dataset of the shipped manifest shows its own name, credit, licence and link.
-  for (const { what, text, licence, url } of manifest.attribution) {
+  // Every shipped dataset and road texture has its own credit and link.
+  const attribution = [...manifest.attribution, ...TEXTURE_CREDITS];
+  for (const { what, text, licence, url } of attribution) {
     const name = { name: what, exact: true };
     await expect(dialog.getByRole("link", name)).toHaveAttribute("href", url);
     await expect(
@@ -188,7 +190,7 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByRole("listitem")).toHaveCount(manifest.attribution.length + 2);
+  await expect(dialog.getByRole("listitem")).toHaveCount(attribution.length + 2);
 
   await page.keyboard.press("KeyF");
   expect((await state(page)).mode).toBe("walk");

@@ -19,6 +19,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 
 from pipeline.appearance import seed
+from pipeline.roads import decode
 
 E, N = 700606, 5332274
 GML = "http://www.opengis.net/gml"
@@ -134,7 +135,10 @@ def raw(tmp_path, request):
     building(root, 1100)
     ET.ElementTree(root).write(raw / "lod2" / "tile.gml", encoding="utf-8")
     tree_database(raw / "trees" / "124028_baeume.gpkg")
-    street = way([(-50, 5), (50, 5)], highway="residential", name="Turnerstraße")
+    street = way([(-50, 5), (50, 5)], highway="residential", name="Turnerstraße") | {
+        "id": 1001,
+        "nodes": [1001, 1002],
+    }
     forest = way([(-100, -100), (0, -100), (0, 0), (-100, 0), (-100, -100)], natural="wood")
     osm = {"elements": [street, forest], "osm3s": None}
     if with_dates:
@@ -231,7 +235,7 @@ def junction_elements():
 def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch):
     osm_path = raw / "osm.json"
     osm = json.loads(osm_path.read_text(encoding="utf-8"))
-    osm["elements"] += junction_elements()
+    osm["elements"][:1] = junction_elements()
     osm_path.write_text(json.dumps(osm), encoding="utf-8")
     first, second = tmp_path / "first", tmp_path / "second"
     for out in (first, second):
@@ -278,7 +282,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["crs"] == "EPSG:25832"
     assert manifest["origin"] == {"e": E, "n": N, "h": 530}
     assert (manifest["radius"], manifest["extent"]) == (1000, 1100)
-    assert manifest["counts"] == {"buildings": 1, "trees": 2, "signs": 0, "lanes": 0}
+    assert manifest["counts"] == {"buildings": 1, "trees": 2, "signs": 0, "lanes": 4}
     assert manifest["groundTiles"] == {
         "size": 512,
         "px": 1280,
@@ -301,7 +305,12 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "collision": "collision.bin",
         "signs": "signs.json",
         "roadgraph": "roadgraph.json",
+        "roads": "roads.bin",
     }
+    header, meshes, edges = decode((out / manifest["files"]["roads"]).read_bytes())
+    assert header["stats"]["carriagewayKm"] == 0.1
+    assert {mesh.material for mesh in meshes} == {"asphalt"}
+    assert edges == []
     assert manifest["terrain"] == {
         "width": 1101,
         "height": 1101,
@@ -542,7 +551,8 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
     ] + [
         {
             "what": (
-                "Street spawn points, tree forest classes, land-class mask, "
+                "Roads, sidewalks, kerbs, street spawn points, tree forest classes, "
+                "land-class mask, "
                 "street names and sign positions, "
                 "lane and footpath graph for traffic and pedestrians"
             ),

@@ -23,6 +23,11 @@ type SceneSpec = SceneStart &
     ticks: number;
     inputs: readonly SceneInput[];
     screenshotCamera?: SceneCamera;
+    /**
+     * Share of a tick (0 to below 1) by which each drawn frame lags the last step, as
+     * between two display refreshes. The walker is drawn between its last two steps.
+     */
+    frameRest?: number;
   }>;
 type ScenePose = SceneVector & Readonly<{ heading: number; speed: number; groundY: number }>;
 type SceneObstacle = "wall" | "trunk" | "blocked";
@@ -36,6 +41,8 @@ type SceneState = Readonly<{
   mode: import("./game/mode").Mode;
   player: ScenePose;
   car: ScenePose;
+  /** Where the walker figure is drawn: between the last two steps by frameRest. */
+  drawnPlayer: SceneVector;
   camera: SceneCamera;
   contacts: readonly SceneContact[];
 }>;
@@ -69,6 +76,7 @@ interface Window {
       { readonly x: number; readonly z: number } | undefined,
     ];
     readonly figure: { readonly pelvis: number; readonly elbow: number };
+    readonly startRender: { readonly calls: number; readonly triangles: number } | undefined;
     readonly render: { readonly calls: number; readonly triangles: number };
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;

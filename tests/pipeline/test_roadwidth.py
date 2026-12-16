@@ -84,6 +84,7 @@ def test_unknown_class_has_no_width():
         ({"area:highway": "secondary_link"}, True),
         ({"area:highway": "traffic_island"}, False),
         ({"area:highway": "footway"}, False),
+        ({"area:highway": "pedestrian"}, False),
         ({"highway": "primary"}, False),
     ],
 )

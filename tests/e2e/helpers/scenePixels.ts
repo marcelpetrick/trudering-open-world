@@ -6,7 +6,7 @@ type Probe = Readonly<{
   top: number;
   width: number;
   height: number;
-  colour: "sky" | "ground" | "car";
+  colour: "sky" | "asphalt" | "paving" | "kerb" | "car";
 }>;
 
 export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
@@ -28,14 +28,17 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
           const red = data[offset] ?? 0;
           const green = data[offset + 1] ?? 0;
           const blue = data[offset + 2] ?? 0;
-          const skyBlue = blue > red + 12 && blue > green + 4;
-          const match =
-            colour === "sky"
-              ? skyBlue
-              : colour === "ground"
-                ? !skyBlue && Math.max(red, green, blue) > 24
-                : red > green + 25 && red > blue + 25;
-          if (match) matching++;
+          const low = Math.min(red, green, blue);
+          const high = Math.max(red, green, blue);
+          const neutral = high - low < 18;
+          const matches = {
+            sky: blue > red + 12 && blue > green + 4,
+            asphalt: neutral && low > 8 && high < 75,
+            paving: neutral && low > 75 && high < 155,
+            kerb: neutral && low >= 155 && high < 200,
+            car: red > green + 25 && red > blue + 25,
+          };
+          if (matches[colour]) matching++;
         }
         return matching / (width * height);
       });

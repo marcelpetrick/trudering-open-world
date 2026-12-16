@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Texture } from "three";
+import type { RoadMaterial } from "./format";
+
+/** How the shader varies a surface so that it does not look flat and tiled. */
+export type RoadLook = "asphalt" | "paving" | "kerb" | "paint" | "grass";
+export const ROAD_FADE = { start: 85, end: 115 };
+
+export interface RoadMaterialSpec {
+  /** Colour (sRGB hex); with a texture it tints the texture. */
+  color: number;
+  roughness: number;
+  /** Metres per texture repeat; the UVs are world metres divided by this. */
+  repeat: number;
+  /** Metres per texture repeat along z if the texture has rectangular tiles. */
+  repeatZ?: number;
+  /** File in web/public/textures/roads/, credited in credits.ts. */
+  texture?: string;
+  /**
+   * Polygon offset factor: a negative value draws the surface in front of the terrain it
+   * lies on. Paint has the most negative value, so it wins over the asphalt below it.
+   */
+  offset: number;
+  /** Share of the colour saturation removed from the texture (0 keeps it, 1 is grey). */
+  desaturate: number;
+  look: RoadLook;
+}
+
+export const ROAD_MATERIALS: Record<RoadMaterial, RoadMaterialSpec> = {
+  // Dark asphalt: the tint darkens the light "clean asphalt" photo.
+  asphalt: {
+    color: 0x8c8c8c,
+    roughness: 0.92,
+    repeat: 4,
+    texture: "asphalt.webp",
+    offset: -1,
+    desaturate: 0.6,
+    look: "asphalt",
+  },
+  // The concrete texture holds 3 × 6 slabs, each 0.50 m by 0.30 m here.
+  paving: {
+    color: 0xd2d2d2,
+    roughness: 0.85,
+    repeat: 1.5,
+    repeatZ: 1.8,
+    texture: "paving.webp",
+    offset: -1,
+    desaturate: 0.75,
+    look: "paving",
+  },
+  // Light grey kerb stone, also on the kerb faces.
+  concrete: {
+    color: 0xe8e8e8,
+    roughness: 0.75,
+    repeat: 1,
+    texture: "concrete.webp",
+    offset: -1,
+    desaturate: 0.9,
+    look: "kerb",
+  },
+  paint: { color: 0xeeeeea, roughness: 0.6, repeat: 1, offset: -2, desaturate: 0, look: "paint" },
+  // Grass verge (Grünstreifen) between the kerb and a separate sidewalk.
+  grass: { color: 0x5f7d3c, roughness: 1, repeat: 1, offset: -1, desaturate: 0, look: "grass" },
+};
+
+/** Texture repeats along the paving texture: 3 slabs across and 6 rows (running bond). */
+export const PAVING_SLABS = { across: 3, rows: 6 } as const;
+
+/** GLSL helpers: a hash and value noise in world metres. */
+const NOISE = /* glsl */ `
+float roadHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float roadNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(roadHash(i), roadHash(i + vec2(1.0, 0.0)), u.x),
+             mix(roadHash(i + vec2(0.0, 1.0)), roadHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+`;
+
+/** Fragment code per look: it changes diffuseColor and roughnessFactor. */
+const LOOKS: Record<RoadLook, string> = {
+  // Macro variation hides the tiling; darker, smoother tyre tracks run 0.85 m either side of
+  // each lane centre of a two-lane road. Walking asphalt (half width 0) is a little lighter.
+  asphalt: /* glsl */ `
+    float macro = 0.6 * roadNoise(vRoadWorld.xz / 9.0) + 0.4 * roadNoise(vRoadWorld.xz / 31.0);
+    diffuseColor.rgb *= 0.8 + 0.37 * macro;
+    float halfWidth = vRoadAcross.y;
+    if (halfWidth > 0.5) {
+      float side = abs(vRoadAcross.x);
+      float lane = halfWidth * 0.5;
+      vec2 offset = (vec2(side - lane) + vec2(0.85, -0.85)) / 0.3;
+      vec2 bands = exp(-offset * offset);
+      float track = bands.x + bands.y;
+      track *= 0.7 + 0.3 * roadNoise(vRoadWorld.xz / 3.0);
+      diffuseColor.rgb *= 1.0 - 0.19 * track;
+      roughnessFactor -= 0.12 * track;
+    } else {
+      diffuseColor.rgb *= 1.1;
+    }
+  `,
+  // Every slab gets its own slight brightness and warmth.
+  paving: /* glsl */ `
+    vec2 slabUv = vec2(vRoadWorld.x, -vRoadWorld.z) / roadRepeat;
+    float row = floor(slabUv.y * ${PAVING_SLABS.rows.toFixed(1)});
+    float shift = mod(row, 2.0) > 0.5 ? 0.5 : 0.0;
+    float col = floor(slabUv.x * ${PAVING_SLABS.across.toFixed(1)} - shift);
+    float slab = roadHash(vec2(col, row) + 0.37);
+    diffuseColor.rgb *= 0.9 + 0.2 * slab;
+    diffuseColor.rgb *= mix(vec3(0.98, 0.99, 1.02), vec3(1.02, 1.0, 0.97), roadHash(vec2(row, col)));
+    diffuseColor.rgb *= 0.94 + 0.12 * roadNoise(vRoadWorld.xz / 6.0);
+  `,
+  kerb: /* glsl */ `
+    diffuseColor.rgb = mix(vec3(0.52), diffuseColor.rgb, 0.32);
+    diffuseColor.rgb *= 0.94 + 0.1 * roadNoise(vRoadWorld.xz * 1.7 + vRoadWorld.y);
+  `,
+  paint: "",
+  grass: /* glsl */ `
+    diffuseColor.rgb *= 0.75 + 0.35 * roadNoise(vRoadWorld.xz / 0.7);
+    diffuseColor.rgb *= 0.9 + 0.2 * roadNoise(vRoadWorld.xz / 7.0);
+  `,
+};
+
+interface ShaderSource {
+  vertexShader: string;
+  fragmentShader: string;
+  uniforms: Record<string, { value: unknown }>;
+}
+
+/** Replaces the anchor or throws, so a three.js update that moves an anchor fails the tests. */
+function inject(source: string, anchor: string, code: string): string {
+  if (!source.includes(anchor)) throw new Error(`Shader anchor ${anchor} not found.`);
+  return source.replace(anchor, code);
+}
+
+/**
+ * Adds the look of the spec to the standard shader: world position and the offset across the
+ * road go to the fragment shader, which removes part of the texture colour and varies it.
+ */
+export function patchShader(shader: ShaderSource, spec: RoadMaterialSpec, fade: boolean): void {
+  shader.uniforms.roadRepeat = { value: [spec.repeat, spec.repeatZ ?? spec.repeat] };
+  shader.uniforms.roadDesaturate = { value: spec.desaturate };
+  shader.vertexShader = inject(
+    inject(
+      shader.vertexShader,
+      "#include <common>",
+      "#include <common>\nattribute vec2 across;\nvarying vec2 vRoadAcross;\nvarying vec3 vRoadWorld;",
+    ),
+    "#include <begin_vertex>",
+    "#include <begin_vertex>\nvRoadAcross = across;\nvRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+  );
+  const head = `#include <common>
+uniform vec2 roadRepeat;
+uniform float roadDesaturate;
+varying vec2 vRoadAcross;
+varying vec3 vRoadWorld;
+${NOISE}`;
+  const look = `#include <roughnessmap_fragment>
+{
+  float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey), roadDesaturate);
+${LOOKS[spec.look]}
+}`;
+  shader.fragmentShader = inject(
+    inject(shader.fragmentShader, "#include <common>", head),
+    "#include <roughnessmap_fragment>",
+    look,
+  );
+  if (fade) {
+    shader.fragmentShader = inject(
+      shader.fragmentShader,
+      "#include <alphahash_fragment>",
+      `
+      diffuseColor.a *= 1.0 - smoothstep(${ROAD_FADE.start.toFixed(1)}, ${ROAD_FADE.end.toFixed(1)},
+        distance(vRoadWorld.xz, cameraPosition.xz));
+      #include <alphahash_fragment>`,
+    );
+  }
+}
+
+/** One material per surface; a given texture is tinted by the colour and varied by the look. */
+export function createRoadMaterials(
+  textures: Partial<Record<RoadMaterial, Texture>>,
+  fade = false,
+): Record<RoadMaterial, MeshStandardMaterial> {
+  const make = (name: RoadMaterial) => {
+    const spec = ROAD_MATERIALS[name];
+    const map = textures[name] ?? null;
+    if (map) {
+      map.wrapS = RepeatWrapping;
+      map.wrapT = RepeatWrapping;
+      map.colorSpace = SRGBColorSpace;
+      map.anisotropy = 8;
+    }
+    const material = new MeshStandardMaterial({
+      color: spec.color,
+      map,
+      alphaHash: fade,
+      roughness: spec.roughness,
+      polygonOffset: true,
+      polygonOffsetFactor: spec.offset,
+      polygonOffsetUnits: 4 * spec.offset,
+    });
+    material.name = `roads ${name}`;
+    material.onBeforeCompile = (shader) => patchShader(shader, spec, fade);
+    material.customProgramCacheKey = () => `roads-${spec.look}-${fade}`;
+    return material;
+  };
+  return {
+    asphalt: make("asphalt"),
+    paving: make("paving"),
+    concrete: make("concrete"),
+    paint: make("paint"),
+    grass: make("grass"),
+  };
+}

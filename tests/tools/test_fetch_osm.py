@@ -36,6 +36,18 @@ def test_query_uses_bbox():
     assert "[bbox:48.098,11.63,48.14,11.715]" in fetch_osm.QUERY
 
 
+def test_query_fetches_the_road_details_that_are_mapped_apart_from_the_ways():
+    # REQ-017: crossing and kerb nodes, and carriageway or sidewalk areas without a
+    # highway tag (width rule 1).
+    for selector in (
+        'node["highway"="crossing"];',
+        'node["barrier"="kerb"];',
+        'node["kerb"];',
+        'way["area:highway"];',
+    ):
+        assert selector in fetch_osm.QUERY
+
+
 def test_main_falls_back_to_next_mirror(tmp_path, monkeypatch, no_sleep, capsys):
     out = tmp_path / "raw" / "osm.json"
     monkeypatch.setattr(fetch_osm, "OUT", out)

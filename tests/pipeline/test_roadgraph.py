@@ -24,8 +24,8 @@ def build(monkeypatch):
         roadgraph, "way_line", lambda points: LineString([(p["lon"], p["lat"]) for p in points])
     )
 
-    def run(elements, footprints=(), *, radius=1100):
-        return roadgraph.build_graph(elements, footprints, radius=radius)
+    def run(elements, footprints=(), *, radius=1100, **options):
+        return roadgraph.build_graph(elements, footprints, radius=radius, **options)
 
     return run
 
@@ -392,6 +392,53 @@ def test_corner_link_skips_an_arm_without_sidewalks(build):
     edges = walk_edges(build(elements))
     # The service road has no paths; the south side runs across its mouth.
     assert ((-37, 35), (37, 35), 0) in edges
+
+
+def walking_midpoints_on(roadway, document):
+    return [
+        ((a[0] + b[0]) / 20, (a[1] + b[1]) / 20)
+        for a, b, kind in walk_edges(document)
+        if kind == 0 and roadway.contains(Point((a[0] + b[0]) / 20, (a[1] + b[1]) / 20))
+    ]
+
+
+def test_walking_links_on_vehicle_asphalt_become_crossings_or_are_dropped(build):
+    elements = [
+        way(1, [1, 2, 3], [(-50, 0), (0, 0), (50, 0)]),
+        way(2, [2, 4], [(0, 0), (0, 50)], "service"),
+        # A footway that runs 20 m along the asphalt of a wider mapped carriageway.
+        way(10, [11, 12], [(-40, -20), (40, -20)], "footway"),
+    ]
+    roadway = (
+        LineString([(-50, 0), (50, 0)])
+        .buffer(2.7, cap_style="flat")
+        .union(LineString([(0, 0), (0, 50)]).buffer(1.75, cap_style="flat"))
+        .union(box(-10, -21, 10, -19))
+    )
+    assert walking_midpoints_on(roadway, build(elements)) != []
+    document = build(elements, roadway=roadway)
+    edges = walk_edges(document)
+    assert walking_midpoints_on(roadway, document) == []
+    # The south roadside path crosses the mouth of the service road as a crossing link,
+    # 0.1 m clear of the asphalt on both sides (1.85 m rounds to 18 dm).
+    assert ((-18, 35), (18, 35), 1) in edges
+    assert ((-37, 35), (-18, 35), 0) in edges and ((18, 35), (37, 35), 0) in edges
+    # The 20 m along the mapped carriageway are too long for a crossing: they are dropped.
+    assert not any(-101 < (a[0] + b[0]) / 2 < 101 and a[1] == -200 for a, b, _ in edges)
+
+
+def test_a_path_wholly_on_vehicle_asphalt_is_dropped(build):
+    elements = [way(10, [11, 12], [(0, 0), (40, 0)], "footway")]
+    assert build(elements, roadway=box(-5, -5, 45, 5))["walk"] == {"xz": [], "e": []}
+
+
+def test_loose_ends_do_not_snap_across_vehicle_asphalt(build):
+    elements = [
+        way(10, [11, 12], [(0, 0), (40, 0)], "footway"),
+        way(11, [13, 14], [(42, 1), (80, 1)], "footway"),
+    ]
+    edges = walk_edges(build(elements, roadway=box(40.5, -10, 41.5, 10)))
+    assert not any({(400, 0), (420, 10)} == {a, b} for a, b, _ in edges)
 
 
 def test_build_is_deterministic_and_compact(build):

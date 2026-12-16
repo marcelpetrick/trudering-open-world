@@ -27,6 +27,11 @@ export default defineConfig({
         // Its numbers come from the unit-tested pure modules in src/audio/ (temporary until
         // wired: the offline render in Chromium was run by hand on 2026-12-15).
         "src/audio/webAudio.ts",
+        // Browser glue for the roads: fetch and the texture loader need a page. parseRoads,
+        // createRoads and createRoadQueries are unit-tested with the pipeline's fixture.
+        "src/roads/load.ts",
+        // Worker entry point and buffer transfer are exercised by the junction scene.
+        "src/roads/roadViewWorker.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
       ],

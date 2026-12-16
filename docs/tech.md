@@ -145,7 +145,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | 1. fetch | LDBV tiles (LoD2, DGM1, DOP40, Einzelbäume), Geofabrik PBF or Overpass, GTFS | `data/raw/`, checksums recorded in `data/raw/manifest.json` |
 | 2. terrain | DGM1 mosaic → 2 m grid (flat area; 1 m along cuttings optional) | `terrain/<i>_<j>.bin.gz` (Uint16, cm or dm) per 512 m tile |
 | 3. ground | DOP40, colour-graded and resampled per [B18](#b18-performance-devices-and-look-research-2026-12-14) | `ortho/<i>_<j>.ktx2` (+ low-res WebP overview for the minimap) |
-| 4. roads | OSM highways → widths by class (OSM `width` where tagged) → **shapely buffer + union** into clean carriageway and sidewalk polygons → triangulated, plus centre-line graph for AI and minimap | `roads/<cell>.glb.gz`, `network.json.gz` |
+| 4. roads | Apply mapped carriageway polygons, widths, lane counts and class defaults in that order. Join junction arms, build sidewalks and kerbs, and triangulate the surfaces in 200 m tiles. | `roads.bin` for surfaces and `roadgraph.json` for traffic and pedestrians |
 | 5. buildings | LoD2 CityGML: Wall/Roof/GroundSurface polygons → triangulate → per-vertex roof colour sampled from DOP → facade UVs (u = distance along wall, v = height; one window tile per storey) → material by function code (house, apartment, garage, commercial, church) | `buildings/<cell>.glb.gz` per 250 m cell, plus `buildings-low/<sector>.glb.gz` per 1 km |
 | 6. collision | building ground polygons, walls and fences (OSM `barrier`), tree trunks | `collision/<cell>.bin.gz` (packed rings) |
 | 7. trees | Einzelbäume points clipped to area → height (attribute or nDSM) → species class by rule (forest core = spruce/pine; edges = beech/oak/birch; streets = lime/maple; gardens = fruit/birch) | `trees/<tile>.bin.gz` (our own compact binary format: position, height, species) |
@@ -644,7 +644,7 @@ Update the reference on the CI browser and OS after an intentional visual change
 npx playwright test --project=scenes --update-snapshots=all
 ```
 
-[Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view uses the start-view budget of 150 calls and 1.5 million triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The road scene checks the orthophoto corridor. Add the facade close-up with the M2b facade shader and test the rendered road mesh with M8.
+[Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view uses the start-view budget of 150 calls and 1.5 million triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The orthophoto scene checks the road corridor. The [junction scene](../tests/e2e/scenes/roads.spec.ts) checks texture loads and contact heights and saves a screenshot. Add the facade close-up with the M2b facade shader.
 
 ### B22. History chart: Matplotlib (2026-12-15)
 
@@ -700,3 +700,45 @@ The wave uses the existing instanced figure. The per-instance walk attribute get
 **Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`). `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, so a horn sound can be added later. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
 
 **Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). They test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 1.9 s and 2.1 s, 7.9 m and 8.1 m, 19 km/h and 21 km/h, 24.9 m and 25.1 m, 1.9 m and 2.1 m. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. Lane geometry and frame timing vary, so each check tries up to six cars or people.
+
+### B24. Road surfaces and ground contact (REQ-017)
+
+[The road builder](../pipeline/roads.py) joins the OSM road and sidewalk polygons, cuts
+kerb ramps before slicing tiles, and triangulates on a centimetre grid. The world manifest
+points to `roads.bin` alongside the street signs and traffic graph. The client drapes the
+road data over the terrain and batches nearby geometry by material in a Web Worker. The
+render thread keeps the previous batches until the worker sends the replacement buffers.
+Between 85 m and 115 m
+from the camera, the detailed surfaces fade into the orthophoto. The [road textures](../web/public/textures/roads/)
+are credited in the Sources dialog.
+
+[The surface query](../src/roads/height.ts) returns `carriageway` on vehicle asphalt and
+crossing paint, `sidewalk` on pedestrian paving, walking asphalt and kerb tops, and
+`other` on grass and outside the road mesh. The query also gives the surface height
+for walking, driving and placing street objects. It uses the highest surface at an overlap.
+Outside the road mesh, ground contact follows the terrain triangles. See [A-9](requirements.md#assumptions-to-confirm)
+for the tolerance between contact and the drawn surface.
+
+The car samples the ground under each of its four wheels. Each wheel rises or drops to its
+own sample, and the body tilts by the slope between the wheels, so every tyre touches the
+drawn kerb or road ([car model](../src/car/model.ts), `groundCarModel`). The walker figure
+is sampled again where it is drawn between two steps.
+
+The builder reads more than the highway ways:
+
+- Crossing nodes (`highway=crossing`) lend their `crossing`, `crossing:markings`,
+  `crossing_ref`, `kerb` and `kerb:height` tags to the crossing way that passes through
+  them. Tags on the way win. A crossing node with no crossing way gets a crossing line
+  across the road, 1 m beyond the default edge on each side. It gets markings and a kerb
+  zone, but no paving.
+- Kerb nodes (`barrier=kerb`, `kerb=*` or `kerb:height`) lower the kerb within 0.9 m.
+- `area:highway` polygons need no `highway` tag. Vehicle classes are carriageway polygons
+  (width rule 1). `pedestrian` and `footway` are walking surface, never carriageway.
+
+[tools/fetch_osm.py](../tools/fetch_osm.py) downloads these nodes and areas.
+
+Kerbs that run along a tile edge belong to the tile east or south of that edge, so each
+wall is built once. The [walking graph](../pipeline/roadgraph.py) keeps walking links at
+least 0.1 m off the drawn vehicle asphalt. A stretch of a path over the asphalt of at most
+15 m between two walkable parts becomes a crossing link. A longer stretch, or one at the
+end of a path, is dropped. Loose ends never snap across the asphalt.

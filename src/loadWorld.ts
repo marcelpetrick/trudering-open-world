@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { TextureLoader } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { parseTerrain } from "./game/terrainHeight";
+import { TEXTURE_CREDITS } from "./roads/credits";
+import { loadRoads } from "./roads/load";
 import { buildWorld, type Manifest } from "./world";
 
 async function fetchFile(url: URL) {
@@ -16,15 +19,24 @@ export async function loadWorld() {
     document.baseURI,
   );
   const manifest = (await (await fetchFile(manifestUrl)).json()) as Manifest;
-  const url = (name: keyof Manifest["files"]) => new URL(manifest.files[name], manifestUrl);
-  const buffer = async (name: keyof Manifest["files"]) =>
+  const url = (name: Exclude<keyof Manifest["files"], "roads">) =>
+    new URL(manifest.files[name], manifestUrl);
+  const buffer = async (name: Exclude<keyof Manifest["files"], "roads">) =>
     (await fetchFile(url(name))).arrayBuffer();
-  const [terrain, ground, buildings, trees, collision] = await Promise.all([
-    buffer("terrain"),
+  const terrainPromise = buffer("terrain");
+  const roadFile = manifest.files.roads;
+  const roadPromise = roadFile
+    ? terrainPromise.then((terrain) =>
+        loadRoads(new URL(roadFile, manifestUrl), parseTerrain(manifest.terrain, terrain)),
+      )
+    : undefined;
+  const [terrain, ground, buildings, trees, collision, roads] = await Promise.all([
+    terrainPromise,
     new TextureLoader().loadAsync(url("ground").href),
     new GLTFLoader().loadAsync(url("buildings").href),
     buffer("trees"),
     buffer("collision"),
+    roadPromise,
   ]);
   const world = buildWorld(manifest, {
     terrain,
@@ -35,5 +47,13 @@ export async function loadWorld() {
   });
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).
   const files: Readonly<Record<string, unknown>> = manifest.files;
-  return { ...world, manifestUrl, files };
+  if (roads) world.group.add(roads.group);
+  return {
+    ...world,
+    heightAt: roads?.groundAt ?? world.heightAt,
+    attribution: roads ? [...world.attribution, ...TEXTURE_CREDITS] : world.attribution,
+    roads,
+    manifestUrl,
+    files,
+  };
 }

@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from shapely import STRtree
+from shapely import STRtree, get_parts, get_type_id, is_empty, prepare
 from shapely.affinity import affine_transform
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from . import EXTENT, E, N
 from .buildings import read_buildings
@@ -107,6 +107,10 @@ SNAP = 30
 CORNER_REACH = 20
 MIN_COMPONENT = 30
 WALK, CROSSING = 0, 1
+# Walking links keep this far from vehicle asphalt; it covers the decimetre rounding.
+ROAD_CLEARANCE = 0.1
+# A walking path may cross vehicle asphalt for at most this length, as a crossing link.
+MAX_TRAVERSE = 15
 
 
 def speed_limit(value, kind):
@@ -380,10 +384,12 @@ def gives_way(arm, other, top, bottom):
     return on_right and (arm.rank < top or top == bottom)
 
 
-def build_graph(elements, footprints=(), *, radius=EXTENT):
+def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None):
     """Return the lane graph and walking paths as a JSON-ready dict.
 
     Footprints are building polygons in EPSG:25832; walking paths keep clear of them.
+    Roadway is the drawn vehicle asphalt in the local frame (pipeline/roads.py); only
+    crossing links lie on it.
     """
     elements = sorted(
         (item for item in elements if item.get("type") == "way"), key=lambda item: item.get("id", 0)
@@ -450,7 +456,7 @@ def build_graph(elements, footprints=(), *, radius=EXTENT):
         "unit": 1 / SCALE,
         "nodes": {"id": node_ids, "xz": quantise(positions[node] for node in node_ids)},
         "lanes": records,
-        "walk": build_walk(elements, edges, arms, trims, footprints, radius),
+        "walk": build_walk(elements, edges, arms, trims, footprints, radius, roadway),
     }
 
 
@@ -558,7 +564,32 @@ def clear_parts(points, kind, blocked):
         yield part, kind
 
 
-def build_walk(elements, edges, arms, trims, footprints, radius):
+def line_parts(geometry):
+    """The line strings of an overlay result; empty results and touching points are dropped."""
+    parts = get_parts(geometry)
+    return parts[(get_type_id(parts) == 1) & ~is_empty(parts)]
+
+
+def road_parts(points, kind, roadway):
+    """Split a walking path at the vehicle asphalt.
+
+    The parts off the asphalt stay walking links. A stretch on the asphalt between two
+    such parts, at most MAX_TRAVERSE long, becomes a crossing link; others are dropped.
+    """
+    line = LineString(points)
+    if kind == CROSSING or roadway is None or not roadway.intersects(line):
+        yield points, kind
+        return
+    for part in line_parts(line.difference(roadway)):
+        yield list(part.coords), WALK
+    for part in line_parts(line.intersection(roadway)):
+        ends = [line.project(Point(xy)) for xy in (part.coords[0], part.coords[-1])]
+        inner = 0 < min(ends) and max(ends) < line.length
+        if inner and part.length <= MAX_TRAVERSE:
+            yield list(part.coords), CROSSING
+
+
+def build_walk(elements, edges, arms, trims, footprints, radius, roadway=None):
     mapped = list(mapped_paths(elements, radius))
     mapped_index = STRtree([LineString(points) for points, _ in mapped]) if mapped else None
     generated, ends = side_paths(edges, arms, trims, mapped_index)
@@ -569,11 +600,19 @@ def build_walk(elements, edges, arms, trims, footprints, radius):
     ]
     blocked = STRtree(local) if local else None
     lines = mapped + [(densify(points, WALK_STEP), kind) for points, kind in generated + links]
-    parts = [part for points, kind in lines for part in clear_parts(points, kind, blocked)]
-    return walk_document(parts)
+    if roadway is not None:
+        roadway = roadway.buffer(ROAD_CLEARANCE)
+        prepare(roadway)
+    parts = [
+        part
+        for points, kind in lines
+        for piece, sort in road_parts(points, kind, roadway)
+        for part in clear_parts(piece, sort, blocked)
+    ]
+    return walk_document(parts, roadway)
 
 
-def walk_document(parts):
+def walk_document(parts, roadway=None):
     owners = defaultdict(set)
     edges = {}
     for line, (points, kind) in enumerate(parts):
@@ -583,7 +622,7 @@ def walk_document(parts):
         for a, b in pairwise(keys):
             if a != b:
                 edges.setdefault((min(a, b), max(a, b)), kind)
-    snap(owners, edges)
+    snap(owners, edges, roadway)
     kept = keep_large_components(edges)
     vertices = sorted({key for edge in kept for key in edge})
     index = {key: i for i, key in enumerate(vertices)}
@@ -593,8 +632,11 @@ def walk_document(parts):
     return {"xz": [value for key in vertices for value in key], "e": flat}
 
 
-def snap(owners, edges):
-    """Join each loose end to the nearest vertex of another line within SNAP."""
+def snap(owners, edges, roadway=None):
+    """Join each loose end to the nearest vertex of another line within SNAP.
+
+    A join never runs over the vehicle asphalt.
+    """
     degree = Counter(key for edge in edges for key in edge)
     grid = defaultdict(list)
     for key in sorted(degree):
@@ -608,13 +650,22 @@ def snap(owners, edges):
             for gx in (cx - 1, cx, cx + 1)
             for gz in (cz - 1, cz, cz + 1)
             for key in grid[(gx, gz)]
-            if not owners[key] & owners[end] and math.dist(end, key) <= SNAP
+            if not owners[key] & owners[end]
+            and math.dist(end, key) <= SNAP
+            and not on_road([end, key], roadway)
         ]
         if candidates:
             _, nearest = min(candidates)
             edges.setdefault((min(end, nearest), max(end, nearest)), WALK)
             degree[end] += 1
             degree[nearest] += 1
+
+
+def on_road(keys, roadway):
+    """True where the straight link between two vertex keys touches the vehicle asphalt."""
+    if roadway is None:
+        return False
+    return roadway.intersects(LineString([(x / SCALE, z / SCALE) for x, z in keys]))
 
 
 def keep_large_components(edges):

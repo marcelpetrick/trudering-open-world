@@ -52,6 +52,7 @@ function peak(samples: Sample[]) {
 }
 
 test("the Turnerschule preview loads the world and reports ready", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -62,10 +63,11 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
 
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  const withRoads = await page.evaluate(() => window.__game?.startRender);
+  expect(withRoads).toEqual({ calls: expect.any(Number), triangles: expect.any(Number) });
 
-  const render = await page.evaluate(() => window.__game?.render);
-  if (!render) throw new Error("Missing renderer statistics");
-  console.log(`Start view: ${render.triangles} triangles, ${render.calls} draw calls`);
+  if (!withRoads) throw new Error("Missing renderer statistics");
+  const render = withRoads;
   expect(render.triangles).toBeGreaterThan(0);
   expect(render.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
   expect(render.calls).toBeGreaterThan(0);
@@ -75,6 +77,27 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
   await expect(page.locator("#credit")).toContainText("Bayerische Vermessungsverwaltung");
   const screenshot = await page.screenshot({ path: testInfo.outputPath("scene.png") });
   await testInfo.attach("scene", { body: screenshot, contentType: "image/png" });
+  expect(errors).toEqual([]);
+
+  await page.route("**/world/turnerschule/manifest.json", async (route) => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    delete manifest.files.roads;
+    await route.fulfill({ response, json: manifest });
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  const withoutRoads = await page.evaluate(() => window.__game?.startRender);
+  if (!withoutRoads) throw new Error("Missing start-view render statistics");
+  const calls = withRoads.calls - withoutRoads.calls;
+  const triangles = withRoads.triangles - withoutRoads.triangles;
+  console.log(
+    `Start view without roads: ${withoutRoads.calls} calls, ${withoutRoads.triangles} triangles. With roads: ${withRoads.calls} calls, ${withRoads.triangles} triangles.`,
+  );
+  expect(calls).toBeGreaterThan(0);
+  expect(calls).toBeLessThanOrEqual(6);
+  expect(triangles).toBeGreaterThan(0);
+  expect(triangles).toBeLessThanOrEqual(250_000);
   expect(errors).toEqual([]);
 });
 

@@ -43,7 +43,8 @@
     "trees": "trees.bin",
     "collision": "collision.bin",
     "signs": "signs.json",
-    "roadgraph": "roadgraph.json"
+    "roadgraph": "roadgraph.json",
+    "roads": "roads.bin"
   },
   "attribution": [
     {
@@ -71,7 +72,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Street spawn points, forest extent, street names and sign positions, lane and footpath graph for traffic and pedestrians",
+      "what": "Roads, sidewalks, kerbs, street spawn points, forest extent, street names and sign positions, lane and footpath graph for traffic and pedestrians",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"
