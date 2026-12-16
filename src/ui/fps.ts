@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Frames per second in the HUD (REQ-029): counted from real animation frames. */
+/** Frames per second in the HUD (REQ-029): counted from the frames the game draws. */
 
 /** Length of the averaging window, and so the update interval, in ms. */
 export const FPS_WINDOW_MS = 500;

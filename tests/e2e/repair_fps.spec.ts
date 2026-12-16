@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-030: holding R repairs the car, 10 % health per second, for free.
-// REQ-029: the HUD shows the frames per second of the real animation frames.
+// REQ-029: the HUD shows the frames per second the game actually draws.
 import { expect, test, type Page } from "@playwright/test";
 
 /** A free 7 m run up to a real trunk of the slice (tree at x -84.5, z -94.9), facing +z. */
@@ -15,10 +15,37 @@ test("the HUD shows frames per second that change over time", async ({ page }) =
   await expect(label).toHaveText(/^\d+ fps · \d+\.\d ms$/, { timeout: 15_000 });
   const first = await page.evaluate(() => window.__game?.fps);
   expect(first?.fps).toBeGreaterThan(0);
-  // A new reading arrives every 0.5 s of real frames.
+  // A new reading arrives after every 0.5 s of drawn frames.
   await expect
     .poll(() => page.evaluate(() => window.__game?.fps), { timeout: 15_000 })
     .not.toEqual(first);
+});
+
+test("the frames per second match the frames actually drawn", async ({ page }) => {
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await expect(page.locator("#fps")).toHaveText(/fps/, { timeout: 15_000 });
+  // Over 4 s, count the drawn frames and average the HUD readings. On a busy GPU the game skips
+  // drawing some animation frames; the counter must show the drawn ones, not the callbacks.
+  const { drawnRate, shown } = await page.evaluate(async () => {
+    const game = window.__game;
+    if (!game) throw new Error("window.__game is not set");
+    const start = performance.now();
+    const firstFrames = game.drawn.frames;
+    const readings: number[] = [];
+    let last = game.fps;
+    while (performance.now() - start < 4000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (game.fps && game.fps !== last) readings.push(game.fps.fps);
+      last = game.fps;
+    }
+    const seconds = (performance.now() - start) / 1000;
+    const mean = readings.reduce((sum, value) => sum + value, 0) / Math.max(readings.length, 1);
+    return { drawnRate: (game.drawn.frames - firstFrames) / seconds, shown: mean };
+  });
+  expect(drawnRate).toBeGreaterThan(0);
+  expect(shown / drawnRate).toBeGreaterThan(0.6);
+  expect(shown / drawnRate).toBeLessThan(1.6);
 });
 
 test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {

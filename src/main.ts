@@ -1084,11 +1084,6 @@ async function start() {
     // The page is ready once the GPU has finished the first frame.
     let drawn = 0;
     renderer.setAnimationLoop((now) => {
-      const reading = fpsMeter.frame(now);
-      if (reading) {
-        fps = reading;
-        fpsLabel.textContent = fpsText(reading);
-      }
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       resize();
       const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
@@ -1106,6 +1101,12 @@ async function start() {
       profile?.begin("draw");
       draw();
       profile?.end("draw");
+      // REQ-029: count only the frames that are drawn, not the skipped animation callbacks.
+      const reading = fpsMeter.frame(now);
+      if (reading) {
+        fps = reading;
+        fpsLabel.textContent = fpsText(reading);
+      }
       if (profile) {
         if (submitted !== undefined) profile.add("interval", now - submitted);
         submitted = now;
