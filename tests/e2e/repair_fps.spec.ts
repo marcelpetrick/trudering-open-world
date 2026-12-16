@@ -44,8 +44,10 @@ test("the frames per second match the frames actually drawn", async ({ page }) =
     return { drawnRate: (game.drawn.frames - firstFrames) / seconds, shown: mean };
   });
   expect(drawnRate).toBeGreaterThan(0);
-  expect(shown / drawnRate).toBeGreaterThan(0.6);
-  expect(shown / drawnRate).toBeLessThan(1.6);
+  // With about one drawn frame per second under load, few readings fall into the 4 s window, so
+  // the bounds are wide; counting skipped callbacks was off by a factor of 80.
+  expect(shown / drawnRate).toBeGreaterThan(0.4);
+  expect(shown / drawnRate).toBeLessThan(2.5);
 });
 
 test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {
