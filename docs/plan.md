@@ -135,13 +135,14 @@ The owner asked: "Check what was investigated and started but not followed throu
 ### Next steps
 
 1. **v0.11.0**: touch controls (REQ-015), first performance round (M11), sound (REQ-019), FPS counter (REQ-029), repair with R or Fix (REQ-030), realistic trees (REQ-024), README with a TL;DR and fresh screenshots. Street life (REQ-021, REQ-022) joins if it is ready, else v0.12.0.
-2. Fix the browser tests that fail only on the hosted CI runner (`walk_anim.spec.ts` run pose, `car.spec.ts` shadow) and turn them back on in CI; make the timing tests (`car_feel.spec.ts`, `walk.spec.ts`) robust under machine load.
+2. The timing tests now wait on the game clock and on drawn frames instead of wall time (`walk_anim`, `car` shadow, `car_feel`, `car_surface`, `walk`); the CI skips are gone and they pass 30 of 30 runs under heavy load. Root cause: on a loaded machine the game draws a frame only every second or so while the simulation runs at 60 steps per second. Check the next hosted CI run; if it is green, drop the CI retry in `playwright.config.ts`.
 3. Merge the look (M2b, REQ-023): sky, light, fog, textures, facades. The draw-call budget now has room.
 4. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
-5. REQ-031: pedestrians always jump aside in time (the warning range grows with speed) and yell at the driver; no car ever hits a person.
-6. Sound toggle in the touch settings (phones have no M key).
-7. M11 streaming: load the world in tiles around the player.
-8. Rich city (M9, REQ-018).
+5. REQ-029 bug: the FPS counter counts animation callbacks, not drawn frames. Under load it shows 60 fps while the game draws about one frame per second. Count drawn frames instead.
+6. REQ-031: pedestrians always jump aside in time (the warning range grows with speed) and yell at the driver; no car ever hits a person.
+7. Sound toggle in the touch settings (phones have no M key).
+8. M11 streaming: load the world in tiles around the player.
+9. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 

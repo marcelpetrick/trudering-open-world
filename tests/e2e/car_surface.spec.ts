@@ -30,6 +30,26 @@ function simulated(traction: number) {
 }
 
 /**
+ * Metres a car from rest drives in the simulation until it reaches `speed` (m/s), interpolated
+ * between the two steps around it.
+ */
+function simulatedDistanceAt(traction: number, speed: number) {
+  let state = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+  let previous = state;
+  while (state.speed < speed) {
+    previous = state;
+    state = stepCar(
+      state,
+      { throttle: 1, steer: 0, brake: false, handbrake: false },
+      undefined,
+      traction,
+    );
+  }
+  const share = (speed - previous.speed) / (state.speed - previous.speed);
+  return previous.z + share * (state.z - previous.z);
+}
+
+/**
  * Holds W from rest until 50 km/h and returns the simulated ticks it took and the distance.
  * The game runs in fixed 60 Hz steps, so ticks are the time, also on a slow machine. The start
  * is the step count when the key goes down; the end is interpolated between two drawn frames.
@@ -71,7 +91,9 @@ async function timeTo50(page: Page) {
   const after = samples.findIndex(({ speed }) => speed >= KMH_50);
   const end = samples[after];
   const before = samples[after - 1];
-  const first = samples[0];
+  // The car stands still until W goes down, so the last frame before that is the start point;
+  // the first frame after it may come late and already be moving.
+  const first = run.samples.filter(({ ticks }) => ticks < (run.start ?? 0)).at(-1) ?? samples[0];
   if (!end || !before || !first) throw new Error("Too few frames were recorded.");
   const ticks =
     before.ticks +
@@ -79,6 +101,8 @@ async function timeTo50(page: Page) {
   return {
     ticks: ticks - run.start,
     distance: Math.hypot(end.x - first.x, end.z - first.z),
+    /** The speed at the frame the distance is read at: a loaded machine draws it late. */
+    endSpeed: end.speed,
     surfaces: [...new Set(samples.map(({ surface }) => surface))],
   };
 }
@@ -125,8 +149,16 @@ test("REQ-027 the car reaches 50 km/h on the street in half the time it needs on
   const offRoad = simulated(surfaceTraction("other"));
   expect(Math.abs(road.ticks / onRoad.ticks - 1)).toBeLessThan(0.08);
   expect(Math.abs(grass.ticks / offRoad.ticks - 1)).toBeLessThan(0.08);
-  expect(Math.abs(road.distance - onRoad.distance)).toBeLessThan(3);
-  expect(Math.abs(grass.distance - offRoad.distance)).toBeLessThan(3);
+  // A loaded machine draws few frames, so the distance is read a little past 50 km/h: compare it
+  // with the simulated distance at the speed actually read, which is on the same curve.
+  const roadTraction = surfaceTraction("carriageway");
+  const grassTraction = surfaceTraction("other");
+  expect(Math.abs(road.distance - simulatedDistanceAt(roadTraction, road.endSpeed))).toBeLessThan(
+    3,
+  );
+  expect(
+    Math.abs(grass.distance - simulatedDistanceAt(grassTraction, grass.endSpeed)),
+  ).toBeLessThan(3);
   // About twice the time off the road (2.08 in the simulation, see physics.test.ts).
   const ratio = grass.ticks / road.ticks;
   console.log(
