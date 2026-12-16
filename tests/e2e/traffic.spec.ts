@@ -16,7 +16,10 @@ test("REQ-026 traffic cars and pedestrians fill the streets around the player", 
     .poll(() => page.evaluate(() => window.__game?.npc?.cars ?? 0), { timeout: 20_000 })
     .toBeGreaterThanOrEqual(6);
   const stats = await page.evaluate(() => window.__game?.npc);
-  console.log(`NPC stats: ${JSON.stringify(stats)}`);
+  // The per-NPC states and events of REQ-028 are long; the counts are enough here.
+  const { states, events, ...counts } = stats ?? { states: undefined, events: [] };
+  console.log(`NPC stats: ${JSON.stringify(counts)}, ${events.length} events`);
+  expect(states?.cars.length).toBe(stats?.cars);
   expect(stats?.pedestrians ?? 0).toBeGreaterThanOrEqual(10);
   // The simulation step is cheap even on the software renderer's CPU.
   expect(stats?.stepMs ?? Infinity).toBeLessThan(5);

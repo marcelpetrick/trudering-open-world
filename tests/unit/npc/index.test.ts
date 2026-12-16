@@ -115,7 +115,9 @@ describe("NPC layer", () => {
       "if (abs(variant - instanceVariant) > 0.5) transformed = vec3(0.0);",
     );
     const person = compile(people?.material as Material, "standard");
-    expect(person).toContain("attribute vec2 instanceWalk;");
+    expect(person).toContain("attribute vec3 instanceWalk;");
+    // REQ-028: the right arm rises for a wave.
+    expect(person).toContain("if (limb > 3.5) return 0.8 * swing - instanceWalk.z;");
     expect(person).toContain("transformed = npcSwing(transformed);");
     expect(person).toContain("objectNormal = npcSwingNormal(objectNormal);");
     expect(person).toContain("vColor.rgb = npcColour();");
@@ -177,6 +179,44 @@ describe("NPC layer", () => {
     expect(quiet.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 }).speed).toBeLessThan(
       8,
     );
+  });
+
+  it("shows the NPC states and events, and raises the alarm after a crash (REQ-028)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
+    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    expect(layer.stats.states.cars).toHaveLength(layer.stats.cars);
+    expect(layer.stats.states.pedestrians).toHaveLength(layer.stats.pedestrians);
+    expect(layer.stats.events).toEqual([]);
+    const alarm = vi.spyOn(layer.simulation, "alarm");
+    const [box] = layer.simulation.carBoxes();
+    if (!box) throw new Error("no car");
+    const x = box.x + 3.5 * Math.sin(box.heading);
+    const z = box.z + 3.5 * Math.cos(box.heading);
+    layer.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 });
+    expect(alarm).toHaveBeenCalledTimes(1);
+    const [ax, az] = alarm.mock.calls[0] ?? [];
+    expect(Math.hypot((ax ?? 0) - x, (az ?? 0) - z)).toBeLessThan(5);
+    // A touch is no crash and raises no alarm.
+    layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 8 });
+    expect(alarm).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises the right arm of a person who greets the walker (REQ-028)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
+    const view = above();
+    layer.update(1 / 60, { x: 0, z: 0 }, view);
+    const people = layer.object3d.children[1] as InstancedMesh;
+    const walks = people.geometry.getAttribute("instanceWalk");
+    const raised = () => Array.from({ length: people.count }, (_, i) => walks.getZ(i));
+    expect(Math.max(...raised())).toBe(0);
+    const person = layer.simulation.states().pedestrians[0];
+    if (!person) throw new Error("no person");
+    const walker = { x: person.x + 1, z: person.z };
+    for (let i = 0; i < 20; i++) layer.update(1 / 30, { x: 0, z: 0, walker }, view);
+    expect(Math.max(...raised())).toBeGreaterThan(0.5);
+    // While greeting, the legs stand still.
+    const index = raised().findIndex((value) => value > 0.5);
+    expect(walks.getY(index)).toBe(0);
   });
 
   it("reports one crash per contact and a new one after 1 s without contact", () => {

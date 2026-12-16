@@ -121,13 +121,14 @@ export function town(): RoadGraph {
   const xz: number[] = [];
   const e: number[] = [];
   for (let k = -600; k <= 600; k += 100) {
-    // Each street is one long lane each way; the ends link back into the other lane.
+    // Each street is one long lane each way, on the right (as in Germany); the ends link back
+    // into the other lane.
     const base = lanes.length;
     lanes.push(
       lane(
         [
-          [k + 1.5, -600],
-          [k + 1.5, 600],
+          [k - 1.5, -600],
+          [k - 1.5, 600],
         ],
         30,
         [base + 1],
@@ -137,8 +138,8 @@ export function town(): RoadGraph {
     lanes.push(
       lane(
         [
-          [k - 1.5, 600],
-          [k - 1.5, -600],
+          [k + 1.5, 600],
+          [k + 1.5, -600],
         ],
         30,
         [base],
@@ -148,8 +149,8 @@ export function town(): RoadGraph {
     lanes.push(
       lane(
         [
-          [-600, k - 1.5],
-          [600, k - 1.5],
+          [-600, k + 1.5],
+          [600, k + 1.5],
         ],
         50,
         [base + 3],
@@ -159,8 +160,8 @@ export function town(): RoadGraph {
     lanes.push(
       lane(
         [
-          [600, k + 1.5],
-          [-600, k + 1.5],
+          [600, k - 1.5],
+          [-600, k - 1.5],
         ],
         50,
         [base + 2],

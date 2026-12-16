@@ -2,11 +2,23 @@
 /**
  * Traffic cars on the lane graph: car following with the intelligent driver model, give way
  * at junctions (higher road class first, else right before left), traffic lights, and
- * braking for people and the player.
+ * braking for people and the player. On top of it each car has a small state machine
+ * (REQ-028): it passes a standing obstacle on the opposite lane and honks at the player.
  */
 import { CAR_SHAPES } from "./carShapes";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
+
+/** What a traffic car does (REQ-028). */
+export type CarState = "drive" | "follow" | "wait" | "pass" | "honk";
+
+/** A pass on the opposite lane: how far to the left it goes and where it turns back. */
+export interface Pass {
+  /** Distance to the opposite lane centre in m. */
+  readonly width: number;
+  /** Distance along the own lane where the car turns back to its lane. */
+  until: number;
+}
 
 export interface TrafficCar {
   readonly id: number;
@@ -30,6 +42,20 @@ export interface TrafficCar {
    * where it can still stop, and cleared once it has left the junction (REQ-026 (5), (6)).
    */
   reserved?: number | undefined;
+  state: CarState;
+  /** Distance to the left of the lane centre in m (passing). */
+  shift: number;
+  /** Sideways speed in m/s, positive to the left. */
+  drift: number;
+  pass?: Pass | undefined;
+  /** Seconds standing behind a standing obstacle (a wreck or the player's parked car). */
+  blocked: number;
+  /** Seconds standing behind the player (car or walker). */
+  blockedByPlayer: number;
+  /** True once the car has honked at the player who blocks it now. */
+  honked: boolean;
+  /** Seconds left in the honk state. */
+  honking: number;
 }
 
 /** Something to brake for: a person or the player, as a circle. */
@@ -37,6 +63,18 @@ export interface Obstacle {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  /** True for the player (the player's car or the walker): cars honk at them. */
+  readonly player?: boolean;
+  /** Speed in m/s (signed); an obstacle slower than 0.5 m/s stands. */
+  readonly speed?: number;
+  /** A car-shaped obstacle: its box sets the width it takes on a lane. */
+  readonly box?: {
+    readonly heading: number;
+    readonly halfLength: number;
+    readonly halfWidth: number;
+  };
+  /** The car this obstacle stands for, which does not brake for itself. */
+  readonly owner?: number;
 }
 
 export type LightState = "red" | "amber" | "green" | "off";
@@ -55,6 +93,8 @@ export interface TrafficInput {
   readonly trafficLightState: TrafficLightState;
   /** An integer in [0, count), from the seeded random numbers. */
   pick(count: number): number;
+  /** Called once when a car honks at the player (REQ-028). */
+  onHonk?(car: TrafficCar): void;
 }
 
 /** How far ahead a car looks for cars, stop lines and obstacles, in m. */
@@ -75,6 +115,36 @@ const STOP_BRAKING = 4;
 const CLAIM_STEPS = 2;
 /** Braking used to slow down for slower lanes ahead, in m/s². */
 const ANTICIPATION = 1.5;
+
+// REQ-028 (A-25: first guesses, to be tuned).
+/** A car blocked this long (s) by a standing obstacle passes it when it can. */
+export const BLOCKED_PASS_SECONDS = 3;
+/** A car blocked this long (s) by the player honks. */
+export const HONK_AFTER_SECONDS = 2;
+/** The opposite lane must be free this far (m) ahead of the front bumper to pass. */
+export const PASS_FREE_AHEAD = 40;
+/** Below this speed (m/s) a car or obstacle stands. */
+const STANDING = 0.5;
+/** An obstacle within this bumper gap (m) of a standing car blocks it. */
+const BLOCK_REACH = 8;
+/** A car is in the honk state this long (s). */
+const HONK_SECONDS = 1;
+/** Sideways speed (m/s) when moving over to the opposite lane and back. */
+const SHIFT_SPEED = 1.5;
+/** Gap (m) kept to the passed obstacle before turning back. */
+const PASS_GAP = 3;
+/** Room (m) the turn back needs before the end of the lane. */
+const RETURN_ROOM = 10;
+/** The opposite lane centre is this far (m) to the left, at most. */
+const OPPOSITE_REACH = 8;
+/** Cars whose centres are this far (m) apart sideways do not follow each other. */
+const SIDE_CLEAR = 2;
+/** Oncoming cars stop this far (m) beyond the point where a passing car turns back. */
+const RESERVE_AHEAD = 12;
+/** The most a car turns (rad) while it moves sideways. */
+const MAX_TURN = 0.35;
+/** A leading car within this bumper gap (m) is followed. */
+const FOLLOW_REACH = 40;
 
 export function halfLength(car: TrafficCar): number {
   return (CAR_SHAPES[car.variant]?.length ?? 0) / 2;
@@ -102,13 +172,37 @@ export function createCar(
   start: Pick<TrafficCar, "id" | "lane" | "s" | "speed" | "variant" | "paint">,
   pick: (count: number) => number,
 ): TrafficCar {
-  const car: TrafficCar = { ...start, route: [], waited: 0, stalled: 0 };
+  const car: TrafficCar = {
+    ...start,
+    route: [],
+    waited: 0,
+    stalled: 0,
+    state: "drive",
+    shift: 0,
+    drift: 0,
+    blocked: 0,
+    blockedByPlayer: 0,
+    honked: false,
+    honking: 0,
+  };
   extendRoute(graph, car, pick);
   return car;
 }
 
+/** The car's place: on its lane, moved `shift` metres to the left while it passes. */
 export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
-  return lanePose(laneAt(graph, car.lane), car.s);
+  const pose = lanePose(laneAt(graph, car.lane), car.s);
+  if (car.shift === 0 && car.drift === 0) return pose;
+  // The left-hand normal of the heading (sin h, cos h) is (cos h, -sin h).
+  const turn = Math.min(
+    MAX_TURN,
+    Math.max(-MAX_TURN, Math.atan2(car.drift, Math.max(car.speed, 1))),
+  );
+  return {
+    x: pose.x + Math.cos(pose.heading) * car.shift,
+    z: pose.z - Math.sin(pose.heading) * car.shift,
+    heading: pose.heading + turn,
+  };
 }
 
 interface Stretch {
@@ -131,12 +225,13 @@ function stretches(graph: RoadGraph, car: TrafficCar): Stretch[] {
   return path;
 }
 
-/** The bumper gap and speed of the nearest car ahead on the route. */
+/** The bumper gap, speed and car of the nearest car ahead on the route. */
 function leader(cars: readonly TrafficCar[], car: TrafficCar, path: readonly Stretch[]) {
   let gap = Infinity;
   let speed = 0;
+  let found: TrafficCar | undefined;
   for (const other of cars) {
-    if (other === car) continue;
+    if (other === car || Math.abs(other.shift - car.shift) >= SIDE_CLEAR) continue;
     for (const { index, start } of path) {
       if (other.lane !== index) continue;
       if (index === car.lane && other.s <= car.s) break;
@@ -144,11 +239,12 @@ function leader(cars: readonly TrafficCar[], car: TrafficCar, path: readonly Str
       if (distance < gap) {
         gap = distance;
         speed = other.speed;
+        found = other;
       }
       break;
     }
   }
-  return { gap, speed };
+  return { gap, speed, car: found };
 }
 
 function canStop(car: TrafficCar, distance: number) {
@@ -210,26 +306,115 @@ function stopLine(
   return Infinity;
 }
 
-/** Bumper gap to the nearest obstacle on the route. */
+/** Half the width (m) an obstacle takes across a lane with the given heading. */
+function sideReach(obstacle: Obstacle, heading: number) {
+  const box = obstacle.box;
+  if (!box) return obstacle.radius;
+  const turn = box.heading - heading;
+  return box.halfLength * Math.abs(Math.sin(turn)) + box.halfWidth * Math.abs(Math.cos(turn));
+}
+
+/** True when the obstacle is in the way of a car `shift` metres left of the lane centre. */
+function inTheWay(
+  lane: Lane,
+  hit: { s: number; offset: number },
+  obstacle: Obstacle,
+  shift: number,
+) {
+  const side = Math.abs(hit.offset + shift) - LANE_HALF_WIDTH;
+  // Most obstacles are circles: only a box needs the lane heading.
+  if (side > obstacle.radius && !obstacle.box) return false;
+  if (side <= 0) return true;
+  return side <= sideReach(obstacle, lanePose(lane, hit.s).heading);
+}
+
+/** Bumper gap to the nearest obstacle on the route, and that obstacle. */
 function obstacleGap(
   car: TrafficCar,
   pose: Pose,
   path: readonly Stretch[],
   obstacles: readonly Obstacle[],
+  shift = car.shift,
 ) {
   let gap = Infinity;
+  let nearest: Obstacle | undefined;
   for (const obstacle of obstacles) {
+    if (obstacle.owner === car.id) continue;
     if (Math.hypot(obstacle.x - pose.x, obstacle.z - pose.z) > LOOKAHEAD) continue;
     for (const { lane, start } of path) {
       const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
-      if (Math.abs(hit.offset) > LANE_HALF_WIDTH + obstacle.radius) continue;
+      if (!inTheWay(lane, hit, obstacle, shift)) continue;
       const distance = start + hit.s;
       if (distance <= 0) continue;
-      gap = Math.min(gap, distance - halfLength(car) - obstacle.radius);
+      const free = distance - halfLength(car) - obstacle.radius;
+      if (free < gap) {
+        gap = free;
+        nearest = obstacle;
+      }
       break;
     }
   }
-  return gap;
+  return { gap, obstacle: nearest };
+}
+
+/** The distance to the opposite lane centre of each lane (undefined: none), per graph. */
+const opposites = new WeakMap<RoadGraph, Map<number, number | undefined>>();
+
+/**
+ * The distance to the centre of the opposite lane, to the left of the car, or undefined on
+ * a one-way road. Found once per lane at the place where a car first asks.
+ */
+export function oppositeWidth(graph: RoadGraph, laneIndex: number, s: number) {
+  let known = opposites.get(graph);
+  if (!known) {
+    known = new Map();
+    opposites.set(graph, known);
+  }
+  if (known.has(laneIndex)) return known.get(laneIndex);
+  const pose = lanePose(laneAt(graph, laneIndex), s);
+  let width: number | undefined;
+  graph.lanes.forEach((other, index) => {
+    if (index === laneIndex || other.junction) return;
+    const hit = nearestOnLane(other, pose.x, pose.z);
+    // Seen from the opposite lane, this car is on its left (a negative offset).
+    const distance = -hit.offset;
+    if (distance <= 0 || distance > OPPOSITE_REACH || distance >= (width ?? Infinity)) return;
+    if (Math.cos(lanePose(other, hit.s).heading - pose.heading) > -0.9) return;
+    width = distance;
+  });
+  known.set(laneIndex, width);
+  return width;
+}
+
+/** True when no car or obstacle is on the opposite lane within PASS_FREE_AHEAD m. */
+function oppositeFree(
+  car: TrafficCar,
+  pose: Pose,
+  width: number,
+  cars: readonly { readonly car: TrafficCar; readonly pose: Pose }[],
+  obstacles: readonly Obstacle[],
+) {
+  const fx = Math.sin(pose.heading);
+  const fz = Math.cos(pose.heading);
+  /** True for something of half length `length` beside or ahead of the car on that lane. */
+  const busy = (x: number, z: number, length: number, side: number) => {
+    const along = (x - pose.x) * fx + (z - pose.z) * fz;
+    // The left of the heading is (fz, -fx).
+    const left = (x - pose.x) * fz - (z - pose.z) * fx;
+    const behind = along + length < -halfLength(car);
+    const far = along - length - halfLength(car) > PASS_FREE_AHEAD;
+    return !behind && !far && Math.abs(left - width) <= side;
+  };
+  for (const other of cars) {
+    if (other.car === car) continue;
+    if (busy(other.pose.x, other.pose.z, halfLength(other.car), LANE_HALF_WIDTH + 1)) return false;
+  }
+  for (const obstacle of obstacles) {
+    if (obstacle.owner === car.id) continue;
+    const side = LANE_HALF_WIDTH + sideReach(obstacle, pose.heading);
+    if (busy(obstacle.x, obstacle.z, obstacle.radius, side)) return false;
+  }
+  return true;
 }
 
 /** The desired speed: the lane's limit, lowered early enough for slower lanes ahead. */
@@ -241,6 +426,122 @@ function desiredSpeed(path: readonly Stretch[]) {
   return desired;
 }
 
+interface Placed {
+  readonly car: TrafficCar;
+  readonly pose: Pose;
+}
+
+/**
+ * Obstacles for the other cars: each passing car, and the end of the stretch of the
+ * opposite lane it needs, so that oncoming cars stop before it.
+ */
+function passObstacles(graph: RoadGraph, placed: readonly Placed[]): Obstacle[] {
+  const obstacles: Obstacle[] = [];
+  for (const { car, pose } of placed) {
+    if (!car.pass && car.shift === 0) continue;
+    const shape = CAR_SHAPES[car.variant];
+    const box = {
+      heading: pose.heading,
+      halfLength: halfLength(car),
+      halfWidth: (shape?.width ?? 0) / 2,
+    };
+    obstacles.push({ x: pose.x, z: pose.z, radius: halfLength(car), box, owner: car.id });
+    if (!car.pass || car.s >= car.pass.until) continue;
+    const lane = laneAt(graph, car.lane);
+    const end = lanePose(
+      lane,
+      Math.min(lane.length, car.pass.until + halfLength(car) + RESERVE_AHEAD),
+    );
+    obstacles.push({
+      x: end.x + Math.cos(end.heading) * car.pass.width,
+      z: end.z - Math.sin(end.heading) * car.pass.width,
+      radius: 1,
+      owner: car.id,
+    });
+  }
+  return obstacles;
+}
+
+/** What limits a car's speed this step. */
+interface Limit {
+  readonly gap: number;
+  readonly leader?: TrafficCar | undefined;
+  readonly obstacle?: Obstacle | undefined;
+}
+
+/** Starts a pass of the blocking car or obstacle when the opposite lane allows it. */
+function startPass(
+  graph: RoadGraph,
+  car: TrafficCar,
+  limit: Limit,
+  placed: readonly Placed[],
+  obstacles: readonly Obstacle[],
+) {
+  const width = oppositeWidth(graph, car.lane, car.s);
+  if (width === undefined) return;
+  const lane = laneAt(graph, car.lane);
+  let front: number;
+  if (limit.leader) {
+    if (limit.leader.lane !== car.lane || width < SIDE_CLEAR) return;
+    front = limit.leader.s + halfLength(limit.leader);
+  } else {
+    const obstacle = limit.obstacle as Obstacle;
+    const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
+    if (inTheWay(lane, hit, obstacle, width)) return;
+    front = hit.s + obstacle.radius;
+  }
+  const until = front + PASS_GAP + halfLength(car);
+  if (until + RETURN_ROOM > lane.length) return;
+  if (!oppositeFree(car, carPose(graph, car), width, placed, obstacles)) return;
+  car.pass = { width, until };
+}
+
+/** The REQ-028 reactions after the driving step: honk, pass, and the state shown. */
+function react(
+  graph: RoadGraph,
+  car: TrafficCar,
+  limit: Limit,
+  placed: readonly Placed[],
+  obstacles: readonly Obstacle[],
+  dt: number,
+  input: TrafficInput,
+) {
+  const standing = car.speed < STANDING && limit.gap <= BLOCK_REACH;
+  const obstacle = standing ? limit.obstacle : undefined;
+  const byPlayer = obstacle?.player === true;
+  const parked =
+    byPlayer && obstacle?.box !== undefined && Math.abs(obstacle.speed ?? 0) < STANDING;
+  const wreck = standing && (limit.leader?.stalled ?? 0) > 0;
+  car.blockedByPlayer = byPlayer ? car.blockedByPlayer + dt : 0;
+  if (!byPlayer) car.honked = false;
+  if (car.blockedByPlayer > HONK_AFTER_SECONDS && !car.honked) {
+    car.honked = true;
+    car.honking = HONK_SECONDS;
+    input.onHonk?.(car);
+  }
+  car.blocked = parked || wreck ? car.blocked + dt : 0;
+  if (!car.pass && car.blocked > BLOCKED_PASS_SECONDS) {
+    startPass(graph, car, limit, placed, obstacles);
+  }
+  if (car.pass) car.state = "pass";
+  else if (car.honking > 0) car.state = "honk";
+  else if (standing) car.state = "wait";
+  else if (limit.leader && limit.gap <= FOLLOW_REACH) car.state = "follow";
+  else car.state = "drive";
+}
+
+/** Moves the car sideways towards the opposite lane while it passes, and back after. */
+function steer(car: TrafficCar, dt: number) {
+  const pass = car.pass;
+  const target = pass && car.s < pass.until ? pass.width : 0;
+  const step = SHIFT_SPEED * dt;
+  const next =
+    target > car.shift ? Math.min(target, car.shift + step) : Math.max(target, car.shift - step);
+  car.drift = (next - car.shift) / dt;
+  car.shift = next;
+  if (pass && target === 0 && next === 0) car.pass = undefined;
+}
+
 /** Moves every car by dt seconds and returns the cars still on the road. */
 export function stepTraffic(
   graph: RoadGraph,
@@ -248,27 +549,37 @@ export function stepTraffic(
   dt: number,
   input: TrafficInput,
 ): TrafficCar[] {
+  const placed = cars.map((car) => ({ car, pose: carPose(graph, car) }));
+  const obstacles = [...input.obstacles, ...passObstacles(graph, placed)];
   const kept: TrafficCar[] = [];
-  for (const car of cars) {
+  for (const [index, car] of cars.entries()) {
+    car.honking = Math.max(0, car.honking - dt);
     if (car.stalled > 0) {
       car.stalled = Math.max(0, car.stalled - dt);
       car.speed = 0;
+      car.state = "wait";
       kept.push(car);
       continue;
     }
     const path = stretches(graph, car);
     const ahead = leader(cars, car, path);
-    let gap = ahead.gap;
+    let limit: Limit = ahead.car ? { gap: ahead.gap, leader: ahead.car } : { gap: Infinity };
     let closing = car.speed - ahead.speed;
     const stop = stopLine(graph, cars, car, path, input.trafficLightState, dt) - halfLength(car);
-    const blocked = obstacleGap(car, carPose(graph, car), path, input.obstacles);
-    if (Math.min(stop, blocked) < gap) {
-      gap = Math.min(stop, blocked);
+    // The car has not moved yet in this step, so its pose is the one placed above.
+    const blocked = obstacleGap(car, (placed[index] as Placed).pose, path, obstacles);
+    if (stop < limit.gap && stop <= blocked.gap) {
+      limit = { gap: stop };
+      closing = car.speed;
+    } else if (blocked.gap < limit.gap) {
+      limit = { gap: blocked.gap, obstacle: blocked.obstacle };
       closing = car.speed;
     }
-    const acceleration = idmAcceleration(car.speed, desiredSpeed(path), gap, closing, IDM);
+    const acceleration = idmAcceleration(car.speed, desiredSpeed(path), limit.gap, closing, IDM);
     car.speed = Math.max(0, car.speed + acceleration * dt);
     if (stop < Infinity && car.speed < 0.5) car.waited += dt;
+    react(graph, car, limit, placed, obstacles, dt, input);
+    steer(car, dt);
     car.s += car.speed * dt;
     let lane = laneAt(graph, car.lane);
     let gone = false;
@@ -281,6 +592,8 @@ export function stepTraffic(
       car.s -= lane.length;
       car.lane = next;
       car.waited = 0;
+      // A pass ends with the lane: the car turns back at once.
+      if (car.pass) car.pass.until = -Infinity;
       lane = laneAt(graph, next);
       // Out of the junction: the claim ends.
       if (!lane.junction && lane.node !== car.reserved) car.reserved = undefined;

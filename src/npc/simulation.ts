@@ -17,8 +17,10 @@ import {
   PERSON_RADIUS,
   createPedestrian,
   pedestrianPose,
+  pedestrianState,
   stepPedestrians,
   type Pedestrian,
+  type PedestrianEvent,
 } from "./pedestrians";
 import { createRng } from "./rng";
 import {
@@ -37,6 +39,7 @@ import {
   createCar,
   lightsOff,
   stepTraffic,
+  type CarState,
   type Obstacle,
   type TrafficCar,
   type TrafficLightState,
@@ -49,6 +52,39 @@ export interface NpcOptions {
   readonly trafficLightState?: TrafficLightState;
   readonly carRing?: Ring;
   readonly pedestrianRing?: Ring;
+  /** Called when a traffic car honks at the player (REQ-028), for the sound. */
+  readonly onHonk?: (event: NpcEvent) => void;
+}
+
+/** A reaction of an NPC that has just started (REQ-028). */
+export interface NpcEvent {
+  readonly kind: "honk" | "pass" | PedestrianEvent["kind"];
+  readonly id: number;
+  /** Simulated seconds since the start. */
+  readonly time: number;
+  readonly x: number;
+  readonly z: number;
+}
+
+/** The state of each NPC, for the test hook (REQ-028). */
+export interface NpcStates {
+  readonly cars: readonly {
+    readonly id: number;
+    readonly state: CarState;
+    readonly x: number;
+    readonly z: number;
+    readonly heading: number;
+    readonly speed: number;
+    /** Metres left on the car's lane. */
+    readonly room: number;
+  }[];
+  readonly pedestrians: readonly {
+    readonly id: number;
+    readonly state: ReturnType<typeof pedestrianState>;
+    readonly x: number;
+    readonly z: number;
+    readonly heading: number;
+  }[];
 }
 
 export interface NpcView {
@@ -89,6 +125,8 @@ const PERSON_SPACING = 3;
 const WALKER_RADIUS = 0.5;
 /** Seconds an NPC car stands still after the player's car hit it. */
 const STALL_SECONDS = 3;
+/** The event list keeps this many of the latest events. */
+const MAX_EVENTS = 64;
 
 export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) {
   const rng = createRng(options.seed ?? 1);
@@ -103,6 +141,19 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let people: Pedestrian[] = [];
   let nextId = 1;
   let clock = SPAWN_PERIOD;
+  let time = 0;
+  const events: NpcEvent[] = [];
+  /** Crashes reported since the last step. */
+  let crashes: { x: number; z: number }[] = [];
+  /** The cars that were passing after the last step. */
+  let passing = new Set<number>();
+
+  function record(kind: NpcEvent["kind"], id: number, x: number, z: number) {
+    const event = { kind, id, time, x, z };
+    events.push(event);
+    if (events.length > MAX_EVENTS) events.shift();
+    return event;
+  }
 
   /** The ring slots where something may appear: out of view, unless the ring is empty. */
   function hidden(slots: Slot[], view: NpcView, empty: boolean) {
@@ -206,22 +257,74 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       halfLength: CAR_LENGTH / 2,
       halfWidth: CAR_WIDTH / 2,
     };
+    const playerCar = view.car && {
+      x: view.car.x,
+      z: view.car.z,
+      radius: CAR_LENGTH / 2,
+      player: true,
+      speed: view.car.speed,
+      box: { heading: view.car.heading, halfLength: CAR_LENGTH / 2, halfWidth: CAR_WIDTH / 2 },
+    };
+    const onHonk = (car: TrafficCar) => {
+      const { x, z } = carPose(graph, car);
+      const event = record("honk", car.id, x, z);
+      options.onHonk?.(event);
+    };
+    const onEvent = (event: PedestrianEvent) => {
+      const person = people.find(({ id }) => id === event.id) as Pedestrian;
+      const { x, z } = pedestrianPose(graph.walk, person);
+      record(event.kind, event.id, x, z);
+    };
     for (let k = 0; k < steps; k++) {
+      time += dt;
       const obstacles: Obstacle[] = people.map((person) => ({
         ...pedestrianPose(graph.walk, person),
         radius: PERSON_RADIUS,
       }));
-      if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS });
-      if (view.car) obstacles.push({ x: view.car.x, z: view.car.z, radius: CAR_LENGTH / 2 });
-      cars = stepTraffic(graph, cars, dt, { obstacles, trafficLightState: lights, pick });
+      if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
+      if (playerCar) obstacles.push(playerCar);
+      cars = stepTraffic(graph, cars, dt, {
+        obstacles,
+        trafficLightState: lights,
+        pick,
+        onHonk,
+      });
+      const now = new Set<number>();
+      for (const car of cars) {
+        if (!car.pass) continue;
+        now.add(car.id);
+        if (passing.has(car.id)) continue;
+        const { x, z } = carPose(graph, car);
+        record("pass", car.id, x, z);
+      }
+      passing = now;
       stepPedestrians(graph.walk, people, dt, {
         random: rng.next,
         insideFootprint: inside,
         cars: cars.map((car) => ({ ...carPose(graph, car), speed: car.speed })),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
         boxes: playerBox ? [playerBox] : [],
+        playerCar: view.car,
+        walker: view.walker,
+        crashes,
+        onEvent,
       });
+      crashes = [];
     }
+  }
+
+  function states(): NpcStates {
+    return {
+      cars: cars.map((car) => {
+        const { x, z, heading } = carPose(graph, car);
+        const room = (graph.lanes[car.lane]?.length ?? 0) - car.s;
+        return { id: car.id, state: car.state, x, z, heading, speed: car.speed, room };
+      }),
+      pedestrians: people.map((person) => {
+        const { x, z, heading } = pedestrianPose(graph.walk, person);
+        return { id: person.id, state: pedestrianState(graph.walk, person), x, z, heading };
+      }),
+    };
   }
 
   return {
@@ -233,6 +336,15 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     step,
     carBoxes,
+    states,
+    /** The latest reactions (REQ-028), oldest first. */
+    get events(): readonly NpcEvent[] {
+      return events;
+    },
+    /** A crash at (x, z): people near it stop and look at it in the next step (REQ-028). */
+    alarm(x: number, z: number) {
+      crashes.push({ x, z });
+    },
     /**
      * Frees the player's car from NPC cars; a hit car stands still for a while. `point` is
      * where the hit car was touched, `normal` points from it to the player's car.

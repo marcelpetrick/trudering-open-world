@@ -114,6 +114,10 @@ interface Window {
           readonly drawnPedestrians: number;
           readonly wrecks: number;
           readonly stepMs: number;
+          /** REQ-028: the state of each traffic car and person. */
+          readonly states: import("./npc").NpcStates;
+          /** REQ-028: the latest reactions (honk, pass, flee, look, greet), oldest first. */
+          readonly events: readonly import("./npc").NpcEvent[];
         }
       | undefined;
     /** Live smoke, fire and explosion particles. */

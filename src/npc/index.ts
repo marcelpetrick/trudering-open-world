@@ -24,14 +24,14 @@ import type { MovingCar } from "./collision";
 import { parseRoadGraph, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
 import { HIP_HEIGHT, SHOULDER_HEIGHT, createCarGeometry, createFigureGeometry } from "./look";
-import { pedestrianPose } from "./pedestrians";
+import { armRaise, pedestrianMoving, pedestrianPose } from "./pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "./simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
 import { carPose } from "./traffic";
 import { createWrecks, type NpcCrash } from "./wrecks";
 
 export type { RoadGraph } from "./graph";
-export type { NpcView } from "./simulation";
+export type { NpcEvent, NpcStates, NpcView } from "./simulation";
 export type { LightState, TrafficLightState } from "./traffic";
 export { lightsOff } from "./traffic";
 export type { NpcCrash } from "./wrecks";
@@ -72,7 +72,7 @@ const KEEP_VARIANT = "if (abs(variant - instanceVariant) > 0.5) transformed = ve
 const FIGURE_HEADER = `
 attribute float limb;
 attribute float part;
-attribute vec2 instanceWalk;
+attribute vec3 instanceWalk;
 attribute vec3 instanceTop;
 attribute vec3 instanceLegs;
 attribute vec3 instanceSkin;
@@ -82,7 +82,7 @@ float npcAngle() {
   if (limb > 0.5 && limb < 1.5) return swing;
   if (limb > 1.5 && limb < 2.5) return -swing;
   if (limb > 2.5 && limb < 3.5) return -0.8 * swing;
-  if (limb > 3.5) return 0.8 * swing;
+  if (limb > 3.5) return 0.8 * swing - instanceWalk.z;
   return 0.0;
 }
 vec3 npcSwing(vec3 p) {
@@ -186,7 +186,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const cars = createMesh(carGeometry, CAR_HEADER, carSteps, carCount, "NPC cars");
 
   const figure = createFigureGeometry();
-  const walks = instanced(figure, "instanceWalk", 2, personCount);
+  // Walk phase, leg swing and the raise of the right arm (a wave, REQ-028).
+  const walks = instanced(figure, "instanceWalk", 3, personCount);
   const tops = instanced(figure, "instanceTop", 3, personCount);
   const legs = instanced(figure, "instanceLegs", 3, personCount);
   const skins = instanced(figure, "instanceSkin", 3, personCount);
@@ -237,8 +238,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const { person } = item;
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
-      const moving = person.waited === 0 && person.speed > 0;
-      walks.setXY(slot, person.phase, near && moving ? SWING : 0);
+      walks.setXYZ(
+        slot,
+        person.phase,
+        near && pedestrianMoving(person) ? SWING : 0,
+        armRaise(person),
+      );
       setColour(tops, slot, TOPS, person.look);
       setColour(legs, slot, LEGS, person.look >>> 4);
       setColour(skins, slot, SKINS, person.look >>> 8);
@@ -306,6 +311,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         const pose = carPose(graph, result.hit);
         const evicted = wrecks.hit(result.hit, pose, options.heightAt(pose.x, pose.z), crash);
         if (evicted !== undefined) simulation.removeCar(evicted);
+        // People nearby stop and look (REQ-028).
+        simulation.alarm(crash.point[0], crash.point[1]);
         options.onCrash?.(crash);
       }
       return result.car;
@@ -319,6 +326,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         drawnPedestrians: people.count,
         wrecks: wrecks.size,
         stepMs,
+        /** REQ-028: what each NPC does, and the latest reactions. */
+        states: simulation.states(),
+        events: [...simulation.events],
       };
     },
   };

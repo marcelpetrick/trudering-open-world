@@ -316,11 +316,12 @@ async function start() {
   });
 
   // Test hook (REQ-016 e2e), only with ?teleport in the URL: puts the walker (facing heading,
-  // the camera behind it) or the car at x, z, as if it had walked or driven there.
+  // the camera behind it) or the car at x, z, as if it had walked or driven there. The car
+  // may start rolling at `speed` m/s (REQ-028 e2e).
   if (new URLSearchParams(window.location.search).has("teleport")) {
     Object.defineProperty(window, "__teleport", {
-      value(who: "walker" | "car", x: number, z: number, heading: number) {
-        if (who === "car") resetCar({ x, z, heading });
+      value(who: "walker" | "car", x: number, z: number, heading: number, speed = 0) {
+        if (who === "car") resetCar({ x, z, heading }, speed);
         else {
           walker = spawnWalker(x, z, heading, walkerWorld);
           previousWalker = walker;

@@ -663,3 +663,40 @@ The owner asked for a "History" chart in the README, in the style of the owner's
 - Line counts come from git (`git ls-tree` and `git cat-file`) for every first-parent commit of `main`. Nothing is checked out.
 - Coverage comes from `docs/img/history-coverage.json`. `--measure` exports each sampled commit with `git archive` into a temporary folder and runs pytest and Vitest there with coverage. It reuses `.venv` and `node_modules`, so old commits run with today's packages.
 - The dashed line is the enforced minimum, read from `vitest.config.ts` (Vitest) and `localPipeline.sh` (`--cov-fail-under`, pytest).
+
+### B23. NPC reactions: small state machines (REQ-028, 2026-12-16)
+
+Each traffic car and each person runs a small state machine on top of the lane driving of [REQ-026](requirements.md#requirements). There is no route planning and no learning ([A-25](requirements.md#assumptions)). The code is in `src/npc/traffic.ts` (cars), `src/npc/pedestrians.ts` (people) and `src/npc/simulation.ts` (events and the test hook). It uses only the seeded random numbers of the simulation, so the same seed gives the same states.
+
+**Cars** (`drive`, `follow`, `wait`, `pass`, `honk`):
+
+| From | To | When |
+|---|---|---|
+| drive | follow | A car ahead on the route is within 40 m (bumper to bumper) and limits the speed. |
+| drive, follow | wait | The car stands (below 0.5 m/s) with a stop line, a car or an obstacle within 8 m. |
+| wait | honk | The player (the player's car or the walker) has blocked the car for more than 2 s. The car honks once per blocking. The honk state lasts 1 s, then the car is back in `wait`. |
+| wait, honk | pass | A standing obstacle (a crashed car, or the player's car below 0.5 m/s) has blocked the car for more than 3 s, there is an opposite lane, the turn back (3 m past the obstacle, plus 10 m) fits on the car's own lane, and the opposite lane is free for 40 m ahead of the front bumper. |
+| pass | drive | The car has moved back to its lane after it got 3 m past the obstacle, or after its lane ended. |
+
+- The car moves sideways at 1.5 m/s and turns at most 0.35 rad towards where it moves.
+- The opposite lane is the nearest lane within 8 m to the left that runs the other way. It is found once per lane and cached.
+- While a car passes, oncoming cars brake for it and for a point 12 m beyond where it turns back.
+- A car waiting at a red light or in a queue never passes.
+- The walker is never passed. A car that the walker blocks only honks.
+
+**People** (`walk`, `wait`, `cross`, `flee`, `look`, `greet`). The first that applies wins, in this order:
+
+| State | When | What the person does |
+|---|---|---|
+| flee | The player's car is within 8 m, faster than 20 km/h, moving towards the person, and the person is within 2 m of the line the car drives along. | The person jumps 2.6 m from that line in 0.4 s, away from the car's side. If a building stands there, they jump to the other side. Straight ahead, the person's ID picks the side. They stand there for 1.2 s in total, then walk on and drift back to the path. |
+| look | A crash of the player's car into a traffic car happened within 25 m. | The person stops and faces the crash for 3 s. |
+| greet | The walker is within 2 m. | The person stops, faces the walker and raises the right arm in one wave (1.6 s). The next greeting comes only after the walker has been more than 4 m away. |
+| wait | At the start of a crossing while a car comes (REQ-026). | |
+| cross | On a crossing. | |
+| walk | Otherwise. | |
+
+The wave uses the existing instanced figure. The per-instance walk attribute gets a third value, the right-arm raise, so the draw calls do not change.
+
+**Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`). `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, so a horn sound can be added later. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
+
+**Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). They test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 1.9 s and 2.1 s, 7.9 m and 8.1 m, 19 km/h and 21 km/h, 24.9 m and 25.1 m, 1.9 m and 2.1 m. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. Lane geometry and frame timing vary, so each check tries up to six cars or people.

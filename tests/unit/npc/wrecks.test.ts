@@ -15,6 +15,13 @@ function car(id: number): TrafficCar {
     paint: 0x3366aa,
     waited: 0,
     stalled: 0,
+    state: "drive",
+    shift: 0,
+    drift: 0,
+    blocked: 0,
+    blockedByPlayer: 0,
+    honked: false,
+    honking: 0,
   };
 }
 
