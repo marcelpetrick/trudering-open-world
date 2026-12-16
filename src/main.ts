@@ -92,11 +92,11 @@ import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
-import { clampPitch } from "./touch/core";
+import { clampPitch, soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
-import { createSoundLabel } from "./ui/soundLabel";
+import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
 /** Height of the camera's look-at point above the player's feet. */
@@ -133,9 +133,10 @@ const hudHeader = requireElement("header");
 const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
-// M mutes; the HUD shows it and the choice is stored for the viewer.
-const audio = browserAudio(window, carAudioOptions(redHatchback), (muted) => soundLabel.set(muted));
-const soundLabel = createSoundLabel(requireElement(".details"), audio.muted);
+// M or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
+const audio = browserAudio(window, carAudioOptions(redHatchback), (muted) => muteViews.set(muted));
+const muteViews = createMuteViews(audio.muted);
+muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
@@ -483,9 +484,14 @@ async function start() {
         else touch.held.delete(action);
       },
       hasCar: () => session.wreck === undefined,
+      sound(on) {
+        if (soundToggles(on, audio.muted)) audio.toggleMute();
+        audio.unlock();
+      },
     },
     { hud: () => [hudHeader, hudFooter] },
   );
+  muteViews.add((muted) => touchControls.setMuted(muted));
   function setMode(next: typeof mode) {
     touchControls.setMode(currentMode(next));
     if (next === mode) return;

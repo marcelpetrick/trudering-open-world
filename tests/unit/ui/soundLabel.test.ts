@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-019: the HUD shows whether the sound is muted; M toggles it.
 import { expect, test } from "vitest";
-import { createSoundLabel, soundText } from "../../../src/ui/soundLabel";
+import { createMuteViews, createSoundLabel, soundText } from "../../../src/ui/soundLabel";
 
 // Vitest runs in Node, so these tests record the DOM calls.
 class TestNode {
@@ -41,4 +41,20 @@ test("appends a labelled line part after a separator and shows each state", () =
   expect(span.textContent).toBe("Sound on (M)");
   label.set(true);
   expect(span.textContent).toBe("Muted (M)");
+});
+
+test("keeps every view of the mute state in sync, each new view starting with the state", () => {
+  const seen: string[] = [];
+  const views = createMuteViews(true);
+  views.add((muted) => seen.push(`label ${muted}`));
+  views.set(false);
+  views.add((muted) => seen.push(`checkbox ${muted}`));
+  views.set(true);
+  expect(seen).toEqual([
+    "label true",
+    "label false",
+    "checkbox false",
+    "label true",
+    "checkbox true",
+  ]);
 });

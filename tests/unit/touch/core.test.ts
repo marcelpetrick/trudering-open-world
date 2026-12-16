@@ -10,6 +10,7 @@ import {
   pinchZoom,
   PointerRegistry,
   rotateHint,
+  soundToggles,
   stickOrigin,
   stickRuns,
   switchesToKeyboard,
@@ -258,4 +259,15 @@ describe("landscape hint", () => {
       expect(rotateHint(portrait, iphone, dismissed)).toBe(shown);
     },
   );
+});
+
+describe("sound checkbox (REQ-015, REQ-019)", () => {
+  it.each([
+    [true, true, true],
+    [false, false, true],
+    [true, false, false],
+    [false, true, false],
+  ] as const)("checked %s while muted %s toggles %s", (checked, muted, toggles) => {
+    expect(soundToggles(checked, muted)).toBe(toggles);
+  });
 });

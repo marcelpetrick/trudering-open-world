@@ -99,6 +99,8 @@ body.touch-active {
 
 .touch-top {
   position: absolute;
+  /* The open settings panel lies over the buttons and the landscape hint. */
+  z-index: 1;
   top: var(--touch-column-top, var(--touch-top));
   right: var(--touch-right);
   display: flex;
@@ -154,6 +156,13 @@ body.touch-active {
 .touch-settings-panel label:has([type="checkbox"]) {
   display: flex;
   align-items: center;
+}
+
+/* Sound and Vibration share a row, so the panel stays short in landscape. */
+.touch-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
 .touch-settings-panel p {

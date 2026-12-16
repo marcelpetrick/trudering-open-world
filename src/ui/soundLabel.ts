@@ -21,3 +21,26 @@ export function createSoundLabel(line: HTMLElement, muted: boolean): SoundLabel 
   set(muted);
   return { set };
 }
+
+export interface MuteViews {
+  /** Adds a view and shows it the current state. */
+  add(view: (muted: boolean) => void): void;
+  /** Shows a new state in every view. */
+  set(muted: boolean): void;
+}
+
+/** Every view of the mute state (the HUD label, the touch Sound checkbox) shows the same state. */
+export function createMuteViews(muted: boolean): MuteViews {
+  const views: ((muted: boolean) => void)[] = [];
+  let current = muted;
+  return {
+    add(view) {
+      views.push(view);
+      view(current);
+    },
+    set(next) {
+      current = next;
+      for (const view of views) view(next);
+    },
+  };
+}

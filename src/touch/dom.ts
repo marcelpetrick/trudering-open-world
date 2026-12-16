@@ -47,6 +47,8 @@ export interface TouchSink {
   zoom(delta: number): void;
   button(action: TouchButton, pressed: boolean): void;
   hasCar?(): boolean;
+  /** The Sound box in the settings changed (REQ-019): true turns the sound on. */
+  sound?(on: boolean): void;
 }
 
 export interface TouchOptions {
@@ -58,6 +60,8 @@ export interface TouchControls {
   setMode(mode: TouchMode): void;
   /** Apply the control preference from the game's settings. */
   setDisplayMode(mode: TouchDisplayMode): void;
+  /** Shows the mute state (M or the Sound box) in the Sound box. */
+  setMuted(muted: boolean): void;
   dispose(): void;
 }
 
@@ -94,7 +98,10 @@ const MARKUP = `
       <div class="touch-settings-panel">
         <label>Look sensitivity <input name="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
         <label>Button opacity <input name="opacity" type="range" min="0.4" max="1" step="0.05" value="0.85"></label>
-        <label><input name="haptics" type="checkbox" checked> Vibration</label>
+        <div class="touch-settings-row">
+          <label><input name="sound" type="checkbox"> Sound</label>
+          <label><input name="haptics" type="checkbox" checked> Vibration</label>
+        </div>
         <p data-install>For fullscreen, add the game to the Home Screen from the browser menu.</p>
       </div>
     </details>
@@ -167,6 +174,7 @@ export function mountTouchControls(
   const sensitivity = required<HTMLInputElement>(panel, '[name="sensitivity"]');
   const opacity = required<HTMLInputElement>(panel, '[name="opacity"]');
   const haptics = required<HTMLInputElement>(panel, '[name="haptics"]');
+  const sound = required<HTMLInputElement>(panel, '[name="sound"]');
   const pointers = new PointerRegistry<Control, Pointer>();
   const coarse = window.matchMedia("(any-pointer: coarse)");
   const iphone = /iPhone|iPod/.test(navigator.userAgent);
@@ -419,6 +427,8 @@ export function mountTouchControls(
     () => panel.style.setProperty("--touch-opacity", opacity.value),
     { signal },
   );
+  // The change comes from a tap or a key, so it also counts as the gesture that starts the audio.
+  sound.addEventListener("change", () => sink.sound?.(sound.checked), { signal });
   // The hint lets touches through and goes away a few seconds after the first touch.
   let hintTimer: number | undefined;
   const dismissHint = () => {
@@ -463,6 +473,9 @@ export function mountTouchControls(
     setDisplayMode(next) {
       displayMode = next;
       updateDisplay();
+    },
+    setMuted(muted) {
+      sound.checked = !muted;
     },
     dispose() {
       listeners.abort();
