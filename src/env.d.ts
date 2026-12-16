@@ -111,6 +111,8 @@ interface Window {
     };
     /** Fixed 60 Hz simulation steps since the world loaded. */
     readonly ticks: number;
+    /** Frames drawn so far, and the simulation steps at the last one. */
+    readonly drawn: { readonly frames: number; readonly ticks: number };
     /** Walk camera around the player: yaw and pitch in radians, distance in metres. */
     readonly orbit: { readonly yaw: number; readonly pitch: number; readonly distance: number };
     /**

@@ -49,13 +49,19 @@ async function car(page: Page) {
   return state;
 }
 
-/** Metres a car from rest drives in the 60 Hz simulation until it first reaches 50 km/h. */
-function simulatedDistanceTo50(): number {
+/**
+ * Metres a car from rest drives in the 60 Hz simulation until it reaches `speed` (m/s),
+ * interpolated between the two steps around it.
+ */
+function simulatedDistanceAt(speed: number): number {
   let state = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
-  while (state.speed < KMH_50) {
+  let previous = state;
+  while (state.speed < speed) {
+    previous = state;
     state = stepCar(state, { throttle: 1, steer: 0, brake: false, handbrake: false });
   }
-  return state.z;
+  const share = (speed - previous.speed) / (state.speed - previous.speed);
+  return previous.z + share * (state.z - previous.z);
 }
 
 test("W from rest accelerates along the simulated curve to 50 km/h in a high-revving first gear", async ({
@@ -84,11 +90,15 @@ test("W from rest accelerates along the simulated curve to 50 km/h in a high-rev
     .toBeGreaterThanOrEqual(KMH_50);
   const reached = await car(page);
   const distance = Math.hypot(reached.x - origin.x, reached.z - origin.z);
-  // The browser runs the same fixed-step simulation as the unit tests.
-  expect(Math.abs(distance - simulatedDistanceTo50())).toBeLessThan(3);
+  // The browser runs the same fixed-step simulation as the unit tests. A loaded machine runs
+  // up to 30 steps per frame and answers the poll late, so the car is read a little past
+  // 50 km/h: compare the distance at the speed actually read, which is on the same curve.
+  expect(Math.abs(distance - simulatedDistanceAt(reached.speed))).toBeLessThan(3);
   // Independent of the tune: 3 to 4 s to 50 km/h (see physics.test.ts) covers 18 to 28 m.
-  expect(distance).toBeGreaterThan(18);
-  expect(distance).toBeLessThan(28);
+  const distanceTo50 =
+    distance - (simulatedDistanceAt(reached.speed) - simulatedDistanceAt(KMH_50));
+  expect(distanceTo50).toBeGreaterThan(18);
+  expect(distanceTo50).toBeLessThan(28);
 
   // First gear reaches about 65 km/h, so the engine revs high at 50 km/h.
   expect(reached.rpm).toBeGreaterThan(4000);

@@ -8,6 +8,7 @@ import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
 import { TEXTURE_CREDITS } from "../../src/roads/credits";
 import { treeCredits } from "../../src/trees/credits";
+import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 function footprints() {
   const bytes = readFileSync(
@@ -64,8 +65,9 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   await page.keyboard.press("KeyV");
   await expect.poll(async () => (await state(page)).mode).toBe("car");
 
+  // Three seconds of simulated time: a loaded machine simulates slower than the wall clock.
   await page.keyboard.down("KeyW");
-  await page.waitForTimeout(3000);
+  await ticksPassed(page, await ticks(page), 180);
   const driving = await state(page);
   await expect(page.locator("#mode")).toHaveText(/^Car · [1-9]\d* km\/h$/);
   const screenshot = await page.screenshot({ path: testInfo.outputPath("drive.png") });
@@ -97,7 +99,7 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   expect(parked.car.heading).toBe(start.car.heading);
 
   // The car keeps its pose after the player gets out.
-  await page.waitForTimeout(500);
+  await ticksPassed(page, await ticks(page), 30);
   expect((await state(page)).car).toEqual(parked.car);
   expect(errors).toEqual([]);
 });
@@ -158,7 +160,7 @@ test("the car drives over 100 m and stops at a real wall with W held", async ({ 
         ).toBe(false);
       }
     }
-    await page.waitForTimeout(500);
+    await ticksPassed(page, await ticks(page), 30);
     expect((await state(page)).car).toEqual(stopped);
   } finally {
     await page.keyboard.up("KeyW");
@@ -219,13 +221,16 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
 });
 
 test("the shadow follows a short drive and the walker's visibility", async ({ page }) => {
-  // On the hosted CI runner the shadow pose lags one value behind every time, while it passes
-  // on every local run. Open in docs/plan.md until the cause is found; localPipeline.sh runs it.
-  test.skip(!!process.env["CI"], "shadow pose lags on the hosted CI runner (docs/plan.md)");
+  // The mover shadow is set when a frame is drawn, and a loaded machine draws a frame only
+  // every few seconds: each check waits for a frame drawn after the state it compares.
+  test.setTimeout(120_000);
   await load(page);
+  const shadow = async () => {
+    await drawnNow(page);
+    return page.evaluate(() => window.__game?.shadow);
+  };
   const initial = (await state(page)).car;
-  const shadow = () => page.evaluate(() => window.__game?.shadow);
-  await expect.poll(shadow).toEqual({
+  expect(await shadow()).toEqual({
     x: initial.x,
     z: initial.z,
     heading: initial.heading,
@@ -233,7 +238,8 @@ test("the shadow follows a short drive and the walker's visibility", async ({ pa
   });
 
   await page.keyboard.press("KeyF");
-  await expect.poll(shadow).toEqual({
+  await expect.poll(async () => (await state(page)).mode).toBe("car");
+  expect(await shadow()).toEqual({
     x: initial.x,
     z: initial.z,
     heading: initial.heading,
@@ -245,15 +251,15 @@ test("the shadow follows a short drive and the walker's visibility", async ({ pa
     Math.hypot(car.x - initial.x, car.z - initial.z);
   await page.keyboard.down("KeyW");
   await expect
-    .poll(async () => travelled((await state(page)).car), { intervals: [50] })
+    .poll(async () => travelled((await state(page)).car), { timeout: 30_000, intervals: [50] })
     .toBeGreaterThan(0.5);
   await page.keyboard.up("KeyW");
   await page.keyboard.down("Space");
-  await expect.poll(async () => (await state(page)).car.speed, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await state(page)).car.speed, { timeout: 30_000 }).toBe(0);
   await page.keyboard.up("Space");
   const stopped = (await state(page)).car;
   expect(travelled(stopped)).toBeLessThan(7);
-  await expect.poll(shadow).toEqual({
+  expect(await shadow()).toEqual({
     x: stopped.x,
     z: stopped.z,
     heading: stopped.heading,
@@ -263,7 +269,10 @@ test("the shadow follows a short drive and the walker's visibility", async ({ pa
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await state(page)).mode).toBe("walk");
   const parked = (await state(page)).car;
-  await expect
-    .poll(shadow)
-    .toEqual({ x: parked.x, z: parked.z, heading: parked.heading, walkerVisible: true });
+  expect(await shadow()).toEqual({
+    x: parked.x,
+    z: parked.z,
+    heading: parked.heading,
+    walkerVisible: true,
+  });
 });

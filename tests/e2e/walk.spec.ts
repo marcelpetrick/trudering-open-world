@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { RADIUS } from "../../src/game/walker";
 import { createCollider, parseCollision } from "../../src/game/collision";
+import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 function footprints() {
   const bytes = readFileSync(
@@ -35,9 +36,10 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
 
   const collider = footprints();
   const samples = [start];
+  // Two seconds of simulated time, sampled about every 100 ms of wall-clock time.
   await page.keyboard.down("KeyW");
-  const end = Date.now() + 2000;
-  while (Date.now() < end) {
+  const end = (await ticks(page)) + 2 * TICKS_PER_SECOND;
+  while ((await ticks(page)) < end) {
     await page.waitForTimeout(100);
     samples.push(await player());
   }
@@ -49,7 +51,7 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
   }
   const last = samples.at(-1) ?? start;
   const moved = Math.hypot((last.x ?? NaN) - (start.x ?? NaN), (last.z ?? NaN) - (start.z ?? NaN));
-  // 2 s at 1.4 m/s is 2.8 m; slow software WebGL must not slow the simulation down much.
+  // 2 s at 1.4 m/s is 2.8 m, less the stop at the car's rear bumper.
   expect(moved).toBeGreaterThan(1);
 
   // The straight walk from the manifest spawn meets the rear bumper.
@@ -79,8 +81,8 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
 test("drag turns the walk direction, V toggles the fly camera, the wheel zooms", async ({
   page,
 }) => {
-  // A long route that waits for distances; with the road meshes it nears 30 s on CI.
-  test.setTimeout(60_000);
+  // A long route that waits for simulated time; a loaded machine draws only every few seconds.
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("./");
@@ -89,11 +91,10 @@ test("drag turns the walk direction, V toggles the fly camera, the wheel zooms",
     const { x = NaN, z = NaN } = await page.evaluate(() => ({ ...window.__game?.player }));
     return { x, z };
   };
-  const holdW = async (ms: number) => {
-    await page.keyboard.down("KeyW");
-    await page.waitForTimeout(ms);
-    await page.keyboard.up("KeyW");
-    await page.waitForTimeout(300);
+  // Holds W for simulated seconds, then lets the walker come to a stop (0.3 s).
+  const holdW = async (seconds: number) => {
+    await holdFor(page, "KeyW", seconds);
+    await ticksPassed(page, await ticks(page), 18);
   };
   const manifest = JSON.parse(
     readFileSync(
@@ -109,7 +110,7 @@ test("drag turns the walk direction, V toggles the fly camera, the wheel zooms",
   await page.mouse.move(940, 360, { steps: 10 });
   await page.mouse.up();
   const start = await player();
-  await holdW(1000);
+  await holdW(1);
   const walked = await player();
   const direction = Math.atan2(walked.x - start.x, walked.z - start.z);
   const turn = Math.atan2(
@@ -119,23 +120,26 @@ test("drag turns the walk direction, V toggles the fly camera, the wheel zooms",
   expect(Math.abs(turn)).toBeLessThan(0.2);
 
   // V: W flies the camera and leaves the player where it is.
+  await drawnNow(page);
   const walkView = await page.screenshot();
   await page.keyboard.press("KeyV");
-  await holdW(1000);
+  await holdW(1);
   expect(await player()).toEqual(walked);
+  await drawnNow(page);
   expect((await page.screenshot()).equals(walkView)).toBe(false);
 
   // V again: back to walking.
   await page.keyboard.press("KeyV");
-  await holdW(500);
+  await holdW(0.5);
   const again = await player();
   expect(Math.hypot(again.x - walked.x, again.z - walked.z)).toBeGreaterThan(0.2);
 
   // The wheel zooms the walk camera out.
+  await drawnNow(page);
   const near = await page.screenshot();
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 2000);
-  await page.waitForTimeout(500);
+  await drawnNow(page);
   expect((await page.screenshot()).equals(near)).toBe(false);
   expect(errors).toEqual([]);
 });

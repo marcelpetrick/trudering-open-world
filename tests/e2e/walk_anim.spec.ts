@@ -3,21 +3,27 @@
 // in side view and keeps a screenshot of each pose. The unit tests in tests/unit/character/
 // measure foot slide, cadence and the blends; this test checks the figure in the real game.
 import { expect, test, type Page } from "@playwright/test";
+import { drawnSince } from "./helpers/simTime";
 
 const MAX_CALLS = 150;
-const FRAME_LAG = 2500;
+/** Simulation steps (60 Hz) without movement that count as standing: 0.5 s. */
+const STILL_TICKS = 30;
+/** Simulation steps after the stop until the idle pose is checked: 1 s (the fade is 0.25 s). */
+const SETTLE_TICKS = 60;
 
 async function player(page: Page) {
-  const { x = NaN, z = NaN } = await page.evaluate(() => ({ ...window.__game?.player }));
-  return { x, z };
+  const state = await page.evaluate(() => {
+    const game = window.__game;
+    return game && { ...game.player, ticks: game.ticks };
+  });
+  if (!state) throw new Error("window.__game is not set");
+  return state;
 }
 
 test("the figure walks, runs and stands in side view within the frame budget", async ({
   page,
 }, testInfo) => {
-  // On the hosted CI runner the run pose reads 0.25 every time, while it passes on every local
-  // run. Open in docs/plan.md until the cause is found; localPipeline.sh still runs it.
-  test.skip(!!process.env["CI"], "run pose differs on the hosted CI runner (docs/plan.md)");
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -28,7 +34,7 @@ test("the figure walks, runs and stands in side view within the frame budget", a
   // Zoom the walk camera in on the figure.
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, -700);
-  await page.waitForTimeout(300);
+  await drawnSince(page, (await player(page)).ticks);
 
   const shoot = async (name: string) => {
     const body = await page.screenshot({ path: testInfo.outputPath(`anim_${name}.png`) });
@@ -36,7 +42,9 @@ test("the figure walks, runs and stands in side view within the frame budget", a
     const { calls } = await page.evaluate(() => ({ ...window.__game?.render }));
     expect(calls).toBeLessThanOrEqual(MAX_CALLS);
   };
-  const pose = async () => {
+  // The pose of the first frame drawn at or after the given simulation step.
+  const pose = async (tick: number) => {
+    await drawnSince(page, tick);
     const figure = await page.evaluate(() => window.__game?.figure);
     expect(figure).toBeDefined();
     expect(figure?.pelvis).toBeGreaterThanOrEqual(0.75);
@@ -44,8 +52,8 @@ test("the figure walks, runs and stands in side view within the frame budget", a
     return figure?.elbow ?? NaN;
   };
 
-  // Software WebGL can simulate slower than real time, so wait for distances, not for time.
-  // Under load it also shows frames that are seconds old: wait FRAME_LAG before each picture.
+  // Software WebGL can simulate slower than real time, so wait for distances and simulation
+  // steps, never for wall-clock time.
   const walkedFrom = async (from: { x: number; z: number }, metres: number) => {
     await page.waitForFunction(
       ([x, z, d]) => {
@@ -61,30 +69,30 @@ test("the figure walks, runs and stands in side view within the frame budget", a
   // A strafes to the camera's left: the figure turns and walks across the view.
   const start = await player(page);
   await page.keyboard.down("KeyA");
-  await walkedFrom(start, 2);
-  await page.waitForTimeout(FRAME_LAG);
-  const walkElbow = await pose();
+  const walking = await walkedFrom(start, 2);
+  const walkElbow = await pose(walking.ticks);
   expect(walkElbow).toBeLessThan(0.6);
   await shoot("walk");
   await page.keyboard.down("Shift");
-  await walkedFrom(await player(page), 4);
-  await page.waitForTimeout(FRAME_LAG);
-  expect(await pose()).toBeGreaterThan(walkElbow + 0.5);
+  const running = await walkedFrom(await player(page), 4);
+  expect(await pose(running.ticks)).toBeGreaterThan(walkElbow + 0.5);
   await shoot("run");
   await page.keyboard.up("Shift");
   await page.keyboard.up("KeyA");
 
-  // Standing: the player stops, the feet settle and the figure breathes.
+  // Standing: the player stops, the feet settle and the figure breathes. Standing means no
+  // movement over STILL_TICKS simulation steps; a stalled page also shows equal positions.
   let stood = await player(page);
-  for (let tries = 0; tries < 50; tries++) {
-    await page.waitForTimeout(300);
-    const now = await player(page);
-    if (now.x === stood.x && now.z === stood.z) break;
-    stood = now;
+  let still = stood;
+  for (let tries = 0; tries < 200 && still.ticks - stood.ticks < STILL_TICKS; tries++) {
+    await page.waitForTimeout(100);
+    still = await player(page);
+    if (still.x !== stood.x || still.z !== stood.z) stood = still;
   }
-  await page.waitForTimeout(FRAME_LAG);
-  expect(await pose()).toBeCloseTo(0.15, 2);
+  expect(still.ticks - stood.ticks).toBeGreaterThanOrEqual(STILL_TICKS);
+  expect(await pose(stood.ticks + SETTLE_TICKS)).toBeCloseTo(0.15, 2);
   await shoot("idle");
-  expect(await player(page)).toEqual(stood);
+  const after = await player(page);
+  expect({ x: after.x, z: after.z }).toEqual({ x: stood.x, z: stood.z });
   expect(errors).toEqual([]);
 });

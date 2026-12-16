@@ -294,6 +294,8 @@ async function start() {
   let mode = START_MODE;
   // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
   let ticks = 0;
+  // Frames drawn, and the step count of the last one (the figure is posed only when drawn).
+  const drawn = { frames: 0, ticks: 0 };
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
   let startRender: NonNullable<Window["__game"]>["startRender"];
@@ -350,6 +352,9 @@ async function start() {
       },
       get ticks() {
         return ticks;
+      },
+      get drawn() {
+        return { ...drawn };
       },
       get orbit() {
         return { ...orbit };
@@ -823,6 +828,8 @@ async function start() {
     if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
     // The mover map is redrawn in every frame.
     shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
+    drawn.frames += 1;
+    drawn.ticks = ticks;
     if (shake) camera.position.sub(shake);
   }
 
