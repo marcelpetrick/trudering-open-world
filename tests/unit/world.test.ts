@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { readFileSync } from "node:fs";
 import {
   BoxGeometry,
+  Color,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
@@ -11,8 +13,13 @@ import {
   Texture,
   Vector3,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { parseTerrain } from "../../src/game/terrainHeight";
+import { parseTrees } from "../../src/game/trees";
+import { parseRoads } from "../../src/roads/format";
+import { createRoadQueries } from "../../src/roads/height";
 import { buildWorld, type Manifest } from "../../src/world";
+import slice from "../../web/public/world/turnerschule/manifest.json";
 
 const manifest: Manifest = {
   extent: 4,
@@ -52,15 +59,15 @@ function treeBytes(kinds: number[]) {
   return data.buffer;
 }
 
-function collisionBytes() {
+function collisionBytes(x0 = -3, z0 = -3) {
   const data = new DataView(new ArrayBuffer(4 + 2 + 4 * 8));
   data.setUint32(0, 1, true);
   data.setUint16(4, 4, true);
   [
-    [-3, -3],
-    [-2, -3],
-    [-2, -2],
-    [-3, -2],
+    [x0, z0],
+    [x0 + 1, z0],
+    [x0 + 1, z0 + 1],
+    [x0, z0 + 1],
   ].forEach(([x = 0, z = 0], index) => {
     data.setFloat32(6 + index * 8, x, true);
     data.setFloat32(10 + index * 8, z, true);
@@ -90,27 +97,28 @@ describe("buildWorld", () => {
     collision: collisionBytes(),
   });
 
-  it("adds terrain, buildings and one instanced mesh per tree archetype in use", () => {
-    expect(world.group.children).toHaveLength(8);
+  const trees = world.group.children.filter((child) => child instanceof InstancedMesh);
+
+  it("adds terrain, buildings, the tree meshes and then the building shadow cells", () => {
     expect(world.group.children[1]).toBe(buildings.scene);
-    const trees = world.group.children.slice(2, 4) as InstancedMesh[];
-    expect(trees.map((mesh) => mesh.name)).toEqual(["spruce", "broadleaf"]);
-    expect(trees.map((mesh) => mesh.count)).toEqual([1, 2]);
-    // Each batch receives shadows; its low-detail child casts them (static shadow map).
-    expect(trees.map((mesh) => [mesh.castShadow, mesh.receiveShadow])).toEqual([
-      [false, true],
-      [false, true],
-    ]);
-    expect(trees.map((mesh) => mesh.children.map((child) => child.castShadow))).toEqual([
-      [true],
-      [true],
-    ]);
+    expect(world.group.children.slice(2, 2 + trees.length)).toEqual(trees);
+    expect(world.group.children).toHaveLength(2 + trees.length + 4);
+    expect(trees.map((mesh) => mesh.name)).toContain("impostors");
+    // Visible levels receive shadows; far-level stand-ins cast them (static shadow map).
+    const casters = trees.filter((mesh) => mesh.name.endsWith("shadow"));
+    expect(casters.length).toBeGreaterThan(0);
+    expect(casters.every((mesh) => mesh.castShadow && mesh.layers.mask === 4)).toBe(true);
+    const levels = trees.filter((mesh) => mesh.name.includes(" lod"));
+    expect(levels.every((mesh) => !mesh.castShadow && mesh.receiveShadow)).toBe(true);
   });
 
   it("stands each tree on the terrain, scaled to its height", () => {
-    const trees = world.group.children[3] as InstancedMesh;
+    // From 2 km away, all three trees are impostors, in the order of the tree file.
+    world.updateTreeLod(new Vector3(0, 0, 2000));
+    const impostors = trees.find((mesh) => mesh.name === "impostors") as InstancedMesh;
+    expect(impostors.count).toBe(3);
     const matrix = new Matrix4();
-    trees.getMatrixAt(1, matrix);
+    impostors.getMatrixAt(2, matrix);
     const position = new Vector3().setFromMatrixPosition(matrix);
     expect(position.x).toBeCloseTo(2, 6);
     expect(position.y).toBeCloseTo(world.heightAt(2, 0), 6);
@@ -130,7 +138,7 @@ describe("buildWorld", () => {
 
   it("casts building shadows through shadow-only copies per cell (static shadow map)", () => {
     // Both unit boxes straddle x = 0 and z = 0, so their triangles fall into four cells.
-    const cells = world.group.children.slice(4) as Mesh[];
+    const cells = world.group.children.slice(-4) as Mesh[];
     expect(cells).toHaveLength(4);
     const vertices = cells.map((cell) => cell.geometry.getAttribute("position").count);
     expect(vertices.reduce((sum, count) => sum + count, 0)).toBe(72);
@@ -140,7 +148,10 @@ describe("buildWorld", () => {
   it("names the drawn layers for the profiling run", () => {
     expect(world.layers.terrain).toBe(world.group.children[0]);
     expect(world.layers.buildings).toBe(buildings.scene);
-    expect(world.layers.trees).toEqual(world.group.children.slice(2, 4));
+    // The forest meshes (LOD levels and impostors) follow the terrain and the buildings.
+    const trees = world.layers.trees;
+    expect(trees.length).toBeGreaterThan(0);
+    expect(trees).toEqual(world.group.children.slice(2, 2 + trees.length));
   });
 
   it("marks the ground image as sRGB", () => {
@@ -167,4 +178,75 @@ describe("buildWorld", () => {
     expect(world.carGrid.cells.get("0,0")).toHaveLength(3);
     expect(world.carGrid.cells.get("-1,-1")).toHaveLength(2);
   });
+});
+
+it("keeps procedural bushes away from buildings, pavement and the end of the terrain", () => {
+  const trees = treeBytes([1]);
+  new DataView(trees).setInt16(0, 40, true);
+  const count = (collision: ArrayBuffer, extent: number, isVerge?: (x: number) => boolean) => {
+    const world = buildWorld(
+      { ...manifest, extent },
+      { trees, terrain: terrainBytes(), collision, ground: new Texture(), buildings: new Group() },
+      isVerge ? { isVerge } : {},
+    );
+    world.updateTreeLod(new Vector3(0, 0, 2000));
+    const impostors = world.group.getObjectByName("impostors") as InstancedMesh;
+    return impostors.count;
+  };
+  const clear = vi.fn((x: number) => x < 10);
+  expect(count(collisionBytes(), 20)).toBe(2);
+  expect(count(collisionBytes(), 20, clear)).toBe(1);
+  expect(clear.mock.calls.map(([x]) => x)).toEqual([
+    8.987505308314471, 7.829935441349412, 10.14507517527953,
+  ]);
+  expect(count(collisionBytes(8.5, -0.5), 20)).toBe(1);
+  expect(count(collisionBytes(9.5, -0.5), 20)).toBe(1);
+  expect(count(collisionBytes(), 9)).toBe(1);
+});
+
+it("places every surveyed tree and draws distinct trees and bushes around the start", () => {
+  function bytes(file: string) {
+    const data = readFileSync(
+      new URL(`../../web/public/world/turnerschule/${file}`, import.meta.url),
+    );
+    return Uint8Array.from(data).buffer;
+  }
+  const terrain = bytes(slice.files.terrain);
+  const trees = bytes(slice.files.trees);
+  const field = parseTerrain(slice.terrain, terrain);
+  const road = createRoadQueries(parseRoads(bytes(slice.files.roads)).meshes, field);
+  const realSlice = slice as unknown as Manifest;
+  const { group, updateTreeLod, heightAt } = buildWorld(
+    realSlice,
+    {
+      trees,
+      terrain,
+      collision: bytes(slice.files.collision),
+      ground: new Texture(),
+      buildings: new Group(),
+    },
+    { isVerge: (x, z) => road.surfaceAt(x, z) === "other" },
+  );
+  const records = parseTrees(trees);
+  expect(records).toHaveLength(12_062);
+  updateTreeLod(new Vector3(0, 2000, 0));
+  const impostors = group.getObjectByName("impostors") as InstancedMesh;
+  expect(impostors.count).toBeGreaterThan(records.length);
+  const matrix = new Matrix4();
+  const tint = new Color();
+  const colours = new Set<string>();
+  for (const [i, { x, z, height }] of records.entries()) {
+    impostors.getMatrixAt(i, matrix);
+    expect(matrix.elements.slice(12, 15)).toEqual([x, heightAt(x, z), z].map(Math.fround));
+    expect(new Vector3().setFromMatrixScale(matrix).y).toBeCloseTo(height, 4);
+    impostors.getColorAt(i, tint);
+    colours.add(tint.toArray().join(","));
+  }
+  expect(colours.size).toBe(12_062);
+  const [x, y, z] = realSlice.spawn.player;
+  updateTreeLod(new Vector3(x, y, z));
+  const visible = group.children
+    .filter((child) => child instanceof InstancedMesh && child.name.endsWith("lod0") && child.count)
+    .map(({ name }) => name);
+  expect(visible).toEqual(["beech lod0", "oak lod0", "lime lod0", "bush lod0"]);
 });

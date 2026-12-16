@@ -7,6 +7,7 @@ import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
 import { TEXTURE_CREDITS } from "../../src/roads/credits";
+import { treeCredits } from "../../src/trees/credits";
 
 function footprints() {
   const bytes = readFileSync(
@@ -192,7 +193,9 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByRole("listitem")).toHaveCount(attribution.length + 2);
+  await expect(dialog.getByRole("listitem")).toHaveCount(
+    attribution.length + treeCredits.length + 2,
+  );
 
   await page.keyboard.press("KeyF");
   expect((await state(page)).mode).toBe("walk");

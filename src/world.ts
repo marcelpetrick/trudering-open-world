@@ -7,6 +7,8 @@ import { parseTrees } from "./game/trees";
 import { shadowCells } from "./shadows";
 import { createTerrain } from "./terrain";
 import { createTreeMeshes } from "./trees";
+import { createBushRecords } from "./trees/instances";
+import type { TreeTextures } from "./trees/textures";
 import type { SourceEntry } from "./ui/sources";
 
 /** x, y, z, heading */
@@ -53,23 +55,48 @@ function prepareBuildings(scene: Group): Mesh[] {
 }
 
 /** Builds the scene group, the height lookup and the collider from the loaded slice. */
-export function buildWorld(manifest: Manifest, assets: WorldAssets) {
+export function buildWorld(
+  manifest: Manifest,
+  assets: WorldAssets,
+  {
+    isVerge = () => true,
+    treeTextures,
+  }: {
+    isVerge?: (x: number, z: number) => boolean;
+    treeTextures?: TreeTextures;
+  } = {},
+) {
   const field = parseTerrain(manifest.terrain, assets.terrain);
   const groundAt = (x: number, z: number) => heightAt(field, x, z);
   const trees = parseTrees(assets.trees);
   const rings = parseCollision(assets.collision);
+  const collider = createCollider(rings, trees);
+  const bushes = createBushRecords(trees, (x, z, radius) => {
+    if (Math.max(Math.abs(x), Math.abs(z)) + radius > manifest.extent) return false;
+    if (collider.insideFootprint(x, z) || collider.clearance(x, z, radius) < radius) return false;
+    // Sample the centre and the perimeter so the crown stays clear of the pavement.
+    const points: [number, number][] = [
+      [x, z],
+      [x - radius, z],
+      [x + radius, z],
+      [x, z - radius],
+      [x, z + radius],
+    ];
+    return points.every(([px, pz]) => isVerge(px, pz));
+  });
   assets.ground.colorSpace = SRGBColorSpace;
   assets.ground.anisotropy = 4;
   const buildings = prepareBuildings(assets.buildings);
   const group = new Group();
-  const forest = createTreeMeshes(trees, groundAt);
+  const forest = createTreeMeshes([...trees, ...bushes], groundAt, treeTextures);
   const terrain = createTerrain(field, assets.ground, manifest.extent);
   group.add(terrain, assets.buildings, ...forest.meshes, ...shadowCells(buildings));
   return {
     group,
     heightAt: groundAt,
+    bakeTreeImpostors: forest.bakeAtlas,
     updateTreeLod: forest.updateLod,
-    collider: createCollider(rings, trees),
+    collider,
     carGrid: createWorldCarGrid(rings, trees),
     spawn: manifest.spawn.player,
     carSpawn: manifest.spawn.car,

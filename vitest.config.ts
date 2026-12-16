@@ -32,6 +32,9 @@ export default defineConfig({
         "src/roads/load.ts",
         // Worker entry point and buffer transfer are exercised by the junction scene.
         "src/roads/roadViewWorker.ts",
+        // The atlas loader uses a browser image and document URL. The tree e2e tests load both
+        // atlases in the game and block one to check the error path.
+        "src/trees/textures.ts",
         // Type declarations only, no executable lines.
         "src/env.d.ts",
         // Touch DOM adapter: Pointer Events, layout and pointer capture need a page.

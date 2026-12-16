@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { parseTerrain } from "./game/terrainHeight";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
+import { loadTreeTextures } from "./trees/textures";
 import { buildWorld, type Manifest } from "./world";
 
 async function fetchFile(url: URL) {
@@ -30,21 +31,20 @@ export async function loadWorld() {
         loadRoads(new URL(roadFile, manifestUrl), parseTerrain(manifest.terrain, terrain)),
       )
     : undefined;
-  const [terrain, ground, buildings, trees, collision, roads] = await Promise.all([
+  const [terrain, ground, buildings, trees, collision, roads, treeTextures] = await Promise.all([
     terrainPromise,
     new TextureLoader().loadAsync(url("ground").href),
     new GLTFLoader().loadAsync(url("buildings").href),
     buffer("trees"),
     buffer("collision"),
     roadPromise,
+    loadTreeTextures(),
   ]);
-  const world = buildWorld(manifest, {
-    terrain,
-    ground,
-    buildings: buildings.scene,
-    trees,
-    collision,
-  });
+  const world = buildWorld(
+    manifest,
+    { terrain, ground, buildings: buildings.scene, trees, collision },
+    { treeTextures, ...(roads && { isVerge: (x, z) => roads.surfaceAt(x, z) === "other" }) },
+  );
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).
   const files: Readonly<Record<string, unknown>> = manifest.files;
   if (roads) world.group.add(roads.group);

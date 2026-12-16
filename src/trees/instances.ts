@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Color, Euler, Matrix4, Quaternion, Vector3 } from "three";
-import type { TreeArchetype } from "./geometry";
+import { fraction } from "./random";
+import { BUSH_VARIANT, pickVariant } from "./variants";
 
 export interface TreeRecord {
   readonly x: number;
@@ -9,23 +10,45 @@ export interface TreeRecord {
   readonly kind: 0 | 1;
 }
 
-export type HeightAt = (x: number, z: number) => number;
+type BushRecord = Omit<TreeRecord, "kind"> & { readonly kind: "bush" };
+export type PlantRecord = TreeRecord | BushRecord;
 
-interface TreeInstance {
-  archetype: TreeArchetype;
-  matrix: Matrix4;
-  colour: Color;
+function positionSeed(x: number, z: number) {
+  return Math.imul(Math.round(x * 100), 0x85ebca6b) ^ Math.round(z * 100);
 }
 
-function fraction(seed: number, channel: number): number {
-  let bits = seed ^ Math.imul(channel, 0x9e3779b9);
-  bits = Math.imul(bits ^ (bits >>> 16), 0x7feb352d);
-  bits = Math.imul(bits ^ (bits >>> 15), 0x846ca68b);
-  return ((bits ^ (bits >>> 16)) >>> 0) / 0x100000000;
+/** Scatter undergrowth beside sampled trees where the canopy fits on clear ground. */
+export function createBushRecords(
+  trees: readonly TreeRecord[],
+  hasRoom: (x: number, z: number, radius: number) => boolean,
+): BushRecord[] {
+  const bushes: BushRecord[] = [];
+  for (const tree of trees) {
+    const seed = positionSeed(tree.x, tree.z);
+    if (fraction(seed, 7) >= (tree.kind === 0 ? 0.08 : 0.36)) continue;
+    const angle = fraction(seed, 8) * Math.PI * 2;
+    const offset = 2.8 + 3 * fraction(seed, 9);
+    const x = tree.x + offset * Math.cos(angle);
+    const z = tree.z + offset * Math.sin(angle);
+    const height = 0.85 + 0.65 * fraction(seed, 10);
+    if (hasRoom(x, z, height)) bushes.push({ kind: "bush", x, z, height });
+  }
+  return bushes;
+}
+
+export type HeightAt = (x: number, z: number) => number;
+
+export interface TreeInstance {
+  /** Index into treeVariants. */
+  variant: number;
+  matrix: Matrix4;
+  colour: Color;
+  /** Middle of the tree, for the level-of-detail distance. */
+  centre: Vector3;
 }
 
 export function createTreeInstances(
-  records: readonly TreeRecord[],
+  records: readonly PlantRecord[],
   heightAt: HeightAt,
 ): TreeInstance[] {
   const position = new Vector3();
@@ -34,23 +57,25 @@ export function createTreeInstances(
   const angles = new Euler(0, 0, 0, "YXZ");
 
   return records.map(({ x, z, height, kind }) => {
-    const seed = Math.imul(Math.round(x * 100), 0x85ebca6b) ^ Math.round(z * 100);
+    const seed = positionSeed(x, z);
     const yaw = fraction(seed, 1) * Math.PI * 2;
     const width = height * (0.88 + 0.24 * fraction(seed, 2));
     const lean = ((0.4 + 2.2 * fraction(seed, 3)) * Math.PI) / 180;
     orientation.setFromEuler(angles.set(lean, yaw, 0));
-    position.set(x, heightAt(x, z), z);
+    const ground = heightAt(x, z);
+    position.set(x, ground, z);
     scale.set(width, height, width);
 
     return {
-      archetype: kind === 1 ? "broadleaf" : height > 25 ? "pine" : "spruce",
+      variant: kind === "bush" ? BUSH_VARIANT : pickVariant(kind, height, fraction(seed, 6)),
       matrix: new Matrix4().compose(position, orientation, scale),
-      // A near-white tint shifts foliage hue and lightness around its baked palette.
+      // A pale tint shifts the atlas colours a little per tree.
       colour: new Color().setHSL(
-        0.13 + 0.32 * fraction(seed, 4),
-        0.34,
-        0.85 + 0.14 * fraction(seed, 5),
+        0.16 + 0.18 * fraction(seed, 4),
+        0.25,
+        0.82 + 0.16 * fraction(seed, 5),
       ),
+      centre: new Vector3(x, ground + height / 2, z),
     };
   });
 }

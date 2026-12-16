@@ -185,6 +185,7 @@ async function start() {
   resize();
 
   const world = await loadWorld();
+  world.bakeTreeImpostors(renderer);
   scene.add(world.group);
   const streets = await installStreetSigns({
     scene,

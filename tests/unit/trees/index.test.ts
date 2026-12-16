@@ -1,162 +1,216 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   Color,
-  Frustum,
   InstancedMesh,
   Layers,
   Matrix4,
-  PerspectiveCamera,
+  MeshDepthMaterial,
+  MeshStandardMaterial,
+  Scene,
   ShaderLib,
+  Texture,
   Vector3,
 } from "three";
 import type { Material } from "three";
 import { describe, expect, it } from "vitest";
 import { STATIC_SHADOW_LAYER } from "../../../src/shadows";
 import { createTreeMeshes, update } from "../../../src/trees";
+import type { BakeRenderer } from "../../../src/trees/impostor";
 import { createTreeInstances } from "../../../src/trees/instances";
 import type { TreeRecord } from "../../../src/trees/instances";
+import { treeVariants } from "../../../src/trees/variants";
 
+const loaded = () => {
+  const image = { width: 1024, height: 1024 };
+  return { broadleaf: new Texture(image), conifer: new Texture(image) };
+};
+
+/** Trees 12 m tall on flat ground; the camera stands at (0, 6, 0), level with their middles. */
 const records = [
-  { x: 7, z: 5, height: 14, kind: 1 },
-  { x: -7, z: 5, height: 14, kind: 0 },
-  { x: -5, z: 4, height: 28, kind: 0 },
-  { x: 10, z: -2, height: 9, kind: 1 },
+  { x: 10, z: 0, height: 12, kind: 1 },
+  { x: 0, z: 50, height: 12, kind: 1 },
+  { x: -100, z: 0, height: 12, kind: 0 },
+  { x: 0, z: -200, height: 12, kind: 0 },
+  { x: 300, z: 0, height: 30, kind: 0 },
 ] as const satisfies readonly TreeRecord[];
+const camera = new Vector3(0, 6, 0);
 
-/** The shadow-only stand-in of a batch: its one child. */
-function standIn(mesh: InstancedMesh) {
-  const [child, ...rest] = mesh.children;
-  if (!(child instanceof InstancedMesh) || rest.length > 0) throw new Error("Missing stand-in");
-  return child;
+function byName(meshes: InstancedMesh[]) {
+  return new Map(meshes.map((mesh) => [mesh.name, mesh]));
 }
 
 describe("tree meshes", () => {
-  it("creates no empty batches and uploads transforms, colours and shadow flags", () => {
-    const heightAt = () => 2;
-    expect(createTreeMeshes([], heightAt).meshes).toEqual([]);
-    const { meshes } = createTreeMeshes(records, heightAt);
-    expect(meshes.map(({ count }) => count)).toEqual([1, 1, 1, 1]);
-    expect(meshes.map(({ name }) => name)).toEqual(["spruce", "broadleaf", "broadleaf", "pine"]);
-    const instances = createTreeInstances(records, heightAt);
+  it("creates nothing for no trees", () => {
+    const empty = createTreeMeshes([], () => 0, loaded());
+    expect(empty.meshes).toEqual([]);
+    expect(empty.updateLod(camera)).toBeUndefined();
+    expect(empty.bakeAtlas({} as BakeRenderer)).toBeUndefined();
+  });
+
+  it("creates three levels and a shadow stand-in per variant in use, and one impostor mesh", () => {
+    const instances = createTreeInstances(records, () => 0);
+    const used = [...new Set(instances.map(({ variant }) => variant))].sort();
+    const { meshes } = createTreeMeshes(records, () => 0, loaded());
+    expect(meshes.map(({ name }) => name)).toEqual([
+      ...used.flatMap((variant) => {
+        const { name } = treeVariants[variant] ?? { name: "?" };
+        return [`${name} lod0`, `${name} lod1`, `${name} lod2`];
+      }),
+      "impostors",
+      ...used.map((variant) => `${treeVariants[variant]?.name} shadow`),
+    ]);
     for (const mesh of meshes) {
-      expect(mesh.castShadow).toBe(false);
-      expect(mesh.receiveShadow).toBe(true);
-      expect(mesh.boundingSphere?.radius).toBeGreaterThan(0);
-      expect(mesh.instanceMatrix.version).toBe(1);
-      expect(mesh.instanceColor?.version).toBe(1);
-      const i = meshes.indexOf(mesh);
-      const instance = instances[[1, 0, 3, 2][i] ?? -1];
-      if (!instance) throw new Error("Missing instance");
-      const transform = new Matrix4();
-      const tint = new Color();
-      mesh.getMatrixAt(0, transform);
-      mesh.getColorAt(0, tint);
-      expect(transform.toArray()).toEqual(instance.matrix.toArray().map(Math.fround));
-      expect(tint.toArray()).toEqual(instance.colour.toArray().map(Math.fround));
+      expect(mesh.count).toBe(0);
+      expect(mesh.visible).toBe(false);
+      expect(mesh.frustumCulled).toBe(false);
+      expect(mesh.castShadow).toBe(mesh.name.endsWith("shadow"));
+      expect(mesh.receiveShadow).toBe(mesh.name.includes("lod"));
     }
   });
 
-  it("casts shadows only through low-detail stand-ins on the static shadow layer", () => {
-    const { meshes, updateLod } = createTreeMeshes(records, () => 2);
+  it("sorts trees into levels by distance and copies their transform and tint", () => {
+    const instances = createTreeInstances(records, () => 0);
+    const { meshes, updateLod } = createTreeMeshes(records, () => 0, loaded());
+    updateLod(camera);
+    const meshesByName = byName(meshes);
+    const expected = [0, 1, 2, 2, 3];
+    instances.forEach((instance, index) => {
+      const level = expected[index];
+      const name = treeVariants[instance.variant]?.name;
+      const mesh = meshesByName.get(level === 3 ? "impostors" : `${name} lod${level}`);
+      if (!mesh) throw new Error("Missing mesh");
+      expect(mesh.visible).toBe(true);
+      const found = Array.from({ length: mesh.count }, (_, slot) => {
+        const matrix = new Matrix4();
+        const tint = new Color();
+        mesh.getMatrixAt(slot, matrix);
+        mesh.getColorAt(slot, tint);
+        return { matrix: matrix.toArray(), tint: tint.toArray() };
+      });
+      expect(found).toContainEqual({
+        matrix: instance.matrix.toArray().map(Math.fround),
+        tint: instance.colour.toArray().map(Math.fround),
+      });
+    });
+    const counts = meshes.map(({ count }) => count);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(5 + 3);
+    for (const mesh of meshes) expect(mesh.visible).toBe(mesh.count > 0);
+    const impostors = meshesByName.get("impostors");
+    expect(impostors?.count).toBe(1);
+    expect(impostors?.geometry.getAttribute("treeVariant").getX(0)).toBe(instances[4]?.variant);
+    expect(impostors?.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
+    // From (100, 6, -50) every tree is within 250 m: no impostors.
+    updateLod(new Vector3(100, 6, -50));
+    expect(impostors?.count).toBe(0);
+    expect(impostors?.visible).toBe(false);
+    // Shadow stand-ins for the two trees within 160 m (103 m and 141 m).
+    expect(meshes.reduce((sum, { count }) => sum + count, 0)).toBe(5 + 2);
+  });
+
+  it("casts shadows from trees within 160 m through far-level stand-ins on the shadow layer", () => {
+    const { meshes, updateLod } = createTreeMeshes(records, () => 0, loaded());
+    updateLod(camera);
     const shadowLayer = new Layers();
     shadowLayer.set(STATIC_SHADOW_LAYER);
-    const camera = new Layers();
-    camera.enableAll();
-    camera.disable(STATIC_SHADOW_LAYER);
-    // Spruce, broadleaf, broadleaf, pine: the triangles of each far level.
-    const triangles = [22, 26, 26, 26];
-    meshes.forEach((mesh, index) => {
-      const shadow = standIn(mesh);
-      expect(shadow.castShadow).toBe(true);
-      expect(shadow.receiveShadow).toBe(false);
+    const shadows = meshes.filter(({ name }) => name.endsWith("shadow"));
+    expect(shadows.reduce((sum, { count }) => sum + count, 0)).toBe(3);
+    for (const shadow of shadows) {
       expect(shadow.layers.mask).toBe(shadowLayer.mask);
-      expect(shadow.layers.test(camera)).toBe(false);
-      expect(shadow.instanceMatrix).toBe(mesh.instanceMatrix);
-      expect(shadow.count).toBe(mesh.count);
-      expect(shadow.boundingSphere).toBe(mesh.boundingSphere);
-      expect(shadow.customDepthMaterial).toBe(
-        standIn(meshes[0] as InstancedMesh).customDepthMaterial,
-      );
-      expect(shadow.geometry.getAttribute("position").count / 3).toBe(triangles[index]);
-    });
-    // The stand-in keeps its level when the visible batch changes level.
-    updateLod(new Vector3(0, 0, 0));
-    expect(standIn(meshes[0] as InstancedMesh).geometry.getAttribute("position").count / 3).toBe(
-      22,
-    );
-  });
-
-  it("culls spatial batches and reduces their geometry as the camera moves away", () => {
-    const near = { x: 0, z: 10, height: 12, kind: 1 } as const;
-    const far = { ...near, x: 801 };
-    const { meshes, updateLod } = createTreeMeshes([near, far], () => 0);
-    expect(meshes.map(({ count }) => count)).toEqual([1, 1]);
-    const [first, second] = meshes;
-    if (!first?.boundingSphere || !second) throw new Error("Missing batches");
-
-    const camera = new PerspectiveCamera(55, 1, 0.2, 1400);
-    camera.lookAt(near.x, 0, near.z);
-    camera.updateMatrixWorld();
-    const frustum = new Frustum().setFromProjectionMatrix(
-      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    );
-    expect(frustum.intersectsObject(first)).toBe(true);
-    expect(frustum.intersectsObject(second)).toBe(false);
-
-    const { center: centre, radius } = first.boundingSphere;
-    const triangles = () => first.geometry.getAttribute("position").count / 3;
-    for (const [distance, expected] of [
-      [119.9, 352],
-      [120.1, 48],
-      [399.9, 48],
-      [400.1, 26],
-      [0, 352],
-    ] as const) {
-      updateLod(centre.clone().add(new Vector3(radius + distance, 0, 0)));
-      expect(triangles()).toBe(expected);
+      const depth = shadow.customDepthMaterial as MeshDepthMaterial;
+      expect(depth).toBeInstanceOf(MeshDepthMaterial);
+      expect(depth.alphaTest).toBe(0.5);
+      expect(depth.map).toBe((shadow.material as MeshStandardMaterial).map);
+      const far = byName(meshes).get(shadow.name.replace("shadow", "lod2"));
+      expect(shadow.geometry).toBe(far?.geometry);
     }
   });
 
-  it("picks the level by the distance to the nearest part of a batch, not its centre", () => {
-    // One cell with trees at two opposite corners: the camera is 57 m from the first tree
-    // but over 120 m from the batch centre.
-    const corner = { x: 1, z: 1, height: 12, kind: 1 } as const;
-    const { meshes, updateLod } = createTreeMeshes(
-      [corner, { ...corner, x: 119, z: 119 }],
-      () => 0,
-    );
-    expect(meshes.map(({ count }) => count)).toEqual([2]);
-    const [batch] = meshes;
-    if (!batch?.boundingSphere) throw new Error("Missing batch");
-    const camera = new Vector3(-40, 0, -40);
-    expect(camera.distanceTo(batch.boundingSphere.center)).toBeGreaterThan(120);
+  it("uploads only the buckets whose trees change after the camera moves 2 m", () => {
+    const { meshes, updateLod } = createTreeMeshes(records, () => 0, loaded());
     updateLod(camera);
-    expect(batch.geometry.getAttribute("position").count / 3).toBe(352);
+    const versions = () => meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+    const before = versions();
+    updateLod(new Vector3(1.99, 6, 0));
+    expect(versions()).toEqual(before);
+    updateLod(new Vector3(2.01, 6, 0));
+    expect(versions()).toEqual(before);
+    expect(meshes.reduce((sum, { count }) => sum + count, 0)).toBe(5 + 3);
+    updateLod(new Vector3(2.01, 6, 22));
+    const changed = meshes.filter((mesh, index) => mesh.instanceMatrix.version !== before[index]);
+    expect(changed.map(({ name }) => name)).toEqual(["beech lod0"]);
+    expect(changed[0]?.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
+  });
+
+  it("hides the trees and skips the bake if either atlas is missing", () => {
+    const ready = loaded();
+    const empty = { broadleaf: new Texture(), conifer: new Texture() };
+    for (const [broadleaf, conifer] of [
+      [ready.broadleaf, empty.conifer],
+      [empty.broadleaf, ready.conifer],
+    ] as const) {
+      const { meshes, updateLod, bakeAtlas } = createTreeMeshes(records, () => 0, {
+        broadleaf,
+        conifer,
+      });
+      updateLod(camera);
+      expect(meshes.every(({ material }) => !(material as Material).visible)).toBe(true);
+      expect(() => bakeAtlas({} as BakeRenderer)).not.toThrow();
+    }
+  });
+
+  it("bakes the atlas used by the impostor mesh before drawing the world", () => {
+    const textures = loaded();
+    const { meshes, bakeAtlas } = createTreeMeshes(records, () => 0, textures);
+    const impostors = byName(meshes).get("impostors");
+    if (!impostors) throw new Error("Missing impostors");
+    const renders: unknown[] = [];
+    const renderer: BakeRenderer = {
+      info: { autoReset: true },
+      getRenderTarget: () => null,
+      setRenderTarget: (target) => {
+        if (target) renders.push(target.texture);
+      },
+      getClearColor: (colour) => colour,
+      getClearAlpha: () => 1,
+      setClearColor: () => undefined,
+      clear: () => undefined,
+      render: (scene) => void renders.push(scene),
+    };
+    bakeAtlas(renderer);
+    const map = (impostors.material as MeshStandardMaterial).map;
+    expect(renders).toEqual([map, expect.any(Scene)]);
+    expect(meshes.every(({ material }) => (material as Material).visible)).toBe(true);
+    expect([textures.broadleaf.colorSpace, textures.conifer.colorSpace]).toEqual(["srgb", "srgb"]);
   });
 
   it("shares live wind time across the foliage and shadow shaders", () => {
-    const [mesh] = createTreeMeshes(records.slice(0, 1), () => 0).meshes;
-    expect(mesh).toBeDefined();
-    if (!mesh) throw new Error("Missing broadleaf mesh");
-    const { material } = mesh;
-    const { customDepthMaterial } = standIn(mesh);
-    expect(customDepthMaterial).toBeDefined();
-    if (!customDepthMaterial) throw new Error("Missing tree shadow material");
-    const surface = { vertexShader: ShaderLib.standard.vertexShader, uniforms: {} };
-    const shadow = { vertexShader: ShaderLib.depth.vertexShader, uniforms: {} };
-    const compile = (material: Material, shader: typeof surface) => {
-      const [parameters, renderer] = [shader, {}] as Parameters<Material["onBeforeCompile"]>;
-      material.onBeforeCompile(parameters, renderer);
+    const { meshes } = createTreeMeshes(records.slice(0, 1), () => 0, loaded());
+    const [mesh] = meshes;
+    const shadow = meshes.find(({ name }) => name.endsWith("shadow"));
+    if (!mesh || !shadow?.customDepthMaterial) throw new Error("Missing meshes");
+    const surface = {
+      vertexShader: ShaderLib.standard.vertexShader,
+      fragmentShader: ShaderLib.standard.fragmentShader,
+      uniforms: {},
     };
+    const depth = { vertexShader: ShaderLib.depth.vertexShader, fragmentShader: "", uniforms: {} };
+    const compile = (material: Material, shader: typeof surface) =>
+      material.onBeforeCompile(shader as never, {} as never);
     update(3);
-    compile(material, surface);
-    compile(customDepthMaterial, shadow);
-    expect(surface.vertexShader).toContain("instanceMatrix[3].xz");
-    expect(shadow.vertexShader).toContain("instanceMatrix[3].xz");
-    expect(surface.uniforms).toEqual({ treeTime: { value: 3 } });
-    expect(shadow.uniforms).toEqual(surface.uniforms);
+    compile(mesh.material as Material, surface);
+    compile(shadow.customDepthMaterial, depth);
+    for (const shader of [surface, depth]) {
+      expect(shader.vertexShader).toContain("instanceMatrix[3].xz");
+      expect(shader.vertexShader).toContain("attribute float treeLeaf;");
+      expect(shader.uniforms).toEqual({ treeTime: { value: 3 } });
+    }
     update(8.5);
     expect(surface.uniforms).toEqual({ treeTime: { value: 8.5 } });
-    expect(shadow.uniforms).toEqual(surface.uniforms);
+    expect(depth.uniforms).toEqual(surface.uniforms);
+    // Cards keep their normals on both sides; leaves with the sun behind them glow a little.
+    expect(surface.fragmentShader).toContain("vec3 normal = normalize( vNormal );");
+    expect(surface.fragmentShader).not.toContain("normal *= faceDirection;");
+    expect(surface.fragmentShader).toContain("directionalLights[ 0 ].direction");
+    expect(surface.vertexShader).toContain("vTreeLeaf = treeLeaf;");
   });
 });

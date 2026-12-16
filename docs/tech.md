@@ -202,6 +202,20 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Ground:** forest-floor detail texture (needles, moss), scattered instanced undergrowth (ferns, bushes) near the camera, and path textures for forest tracks (OSM `track`/`path`; the 203 km of `path` are for the whole extract, not only the forest).
 - **Light:** denser fog and darker ambient under the canopy for atmosphere. Optional sunbeams later.
 
+**Turnerschule trees and bushes ([REQ-024](requirements.md#requirements)).** The seven tree variants keep the measured LDBV positions and heights. Beech, oak, lime and birch share the broadleaf atlas. Spruce, fir and pine share the conifer atlas. Position seeds vary the lean, turn, width and tint of each tree. The start area contains beech, oak and lime shapes. The conifers in the data begin at the forest edge, about 428 m from spawn.
+
+Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders still contain 12,062 records.
+
+The renderer uses full branch and leaf geometry below 30 m, simpler geometry below 80 m, and clump cards below 250 m. Above that distance, a quad shows one of 64 baked views of its variant. The view selection also covers steep flyover angles. The three mesh levels and shadow meshes use the same wind time. Load both leaf atlases and bake the views before the first frame so tree shadows are present on the initial static map.
+
+**Rebuild the leaf atlases.** The inputs are [LeafSet014](https://ambientcg.com/a/LeafSet014), [LeafSet019](https://ambientcg.com/a/LeafSet019) and [LeafSet024](https://ambientcg.com/a/LeafSet024), all 1K JPG scans by ambientCG under [CC0 1.0](https://docs.ambientcg.com/license/). The game's Sources dialog lists each scan.
+
+1. Install the pinned Python dependencies and ImageMagick with WebP support. The recorded build uses ImageMagick 7.1.2-35.
+2. Run `python3 tools/build_tree_atlases.py --download`. The script reads the colour and opacity maps and builds both 1024 × 1024 WebP files in [web/public/textures/trees](../web/public/textures/trees/). It draws the bark from seeded noise.
+3. Run `sha256sum web/public/textures/trees/*.webp`. The broadleaf hash is `cdeee681d2065bb16ce7af73b31e5d9bfa591629389f3fbe0deb419a5f199ef1`. The conifer hash is `7c08f79045ea34487a8cd0c7134cf23f0b71258e2f58e9e2d723532e27696eec`.
+
+Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the build recipe and a synthetic image build. Run the [world tests](../tests/unit/world.test.ts) to check surveyed tree placement and bush clearance. The [browser checks](../tests/e2e/trees.spec.ts) verify atlas loading, first-frame shadows, impostor orientation and the frame budget.
+
 ### B9. Vehicles
 
 - **Shared core:** a textbook kinematic bicycle model, written and tuned by us.
@@ -480,7 +494,7 @@ The MVP targets desktop browsers. All phone budgets, settings and tests below ar
 **Biggest wins for our scene, in order**
 
 1. **Merge buildings per 250 m cell:** about 50 draws (est.) for 7,343 buildings.
-2. **Trees** (built, [D-011](decisions.md)): one `InstancedMesh` per 200 m cell and tree type. Each batch switches to a simpler mesh when the nearest point of its cell is 120 m away, and to the simplest mesh at 400 m (full / simpler / simplest: 192–352 / 48 / 22–26 triangles per tree). All 12,062 trees at full detail would be 2.3–4.2 M triangles. Flat stand-in images (impostors) stay an option for phones.
+2. **Trees** (built, [REQ-024](requirements.md#requirements)): one instanced mesh per active variant and level, and one shared impostor mesh. Every 2 m of camera travel, sort plants by distance. Upload the changed span of each instance buffer. The start view uses at most 150 draw calls and 1.5 million triangles in the browser gate.
 3. **Fog and far plane:** 250–500 m on phones, 1.2–1.5 km on desktop.
 4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
 5. **Shadows** (built, [D-012](decisions.md)): two sun shadow maps of 1024² that cover 200 × 200 m around the player or the car.

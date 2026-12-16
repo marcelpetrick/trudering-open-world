@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { treeCredits } from "../../../src/trees/credits";
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TEXTURE_CREDITS } from "../../../src/roads/credits";
@@ -39,9 +40,9 @@ describe("road textures", () => {
         url: "https://polyhaven.com/a/concrete_floor_02",
       },
     ]);
-    // Each texture is its own line next to the two code and asset credits.
+    // Each texture is its own line next to the tree textures and the two code and asset credits.
     const lines = collectSources({ attribution: TEXTURE_CREDITS }).map((entry) => entry.what);
-    expect(lines).toHaveLength(TEXTURE_CREDITS.length + 2);
+    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 2);
     expect(lines).toContain("Concrete Pavement texture");
   });
 });

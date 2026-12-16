@@ -22,6 +22,12 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
   expect(collectSources({ attribution })).toEqual([
     dgm,
     trees,
+    ...["014", "019", "024"].map((id) => ({
+      what: `Leaf texture LeafSet${id}`,
+      text: "ambientCG, Lennart Demes",
+      licence: "CC0 1.0",
+      url: `https://ambientcg.com/a/LeafSet${id}`,
+    })),
     osm,
     {
       what: "three.js",
@@ -40,7 +46,7 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 2);
+  expect(sources).toHaveLength(manifest.attribution.length + 5);
   for (const entry of manifest.attribution) {
     expect(sources.filter(({ what }) => what === entry.what)).toEqual([entry]);
   }

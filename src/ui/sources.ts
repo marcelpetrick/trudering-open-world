@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { treeCredits } from "../trees/credits";
 
 export interface SourceEntry {
   readonly what: string;
@@ -8,6 +9,7 @@ export interface SourceEntry {
 }
 
 const codeAndAssetCredits: readonly SourceEntry[] = [
+  ...treeCredits,
   {
     what: "three.js",
     text: "three.js authors",
