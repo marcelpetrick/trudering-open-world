@@ -39,6 +39,8 @@ async function state(page: Page) {
 }
 
 test("F gets into the red car, W drives it, F gets out beside it", async ({ page }, testInfo) => {
+  // A long route that waits for distances; with the road meshes it nears 30 s on CI.
+  test.setTimeout(60_000);
   const errors = await load(page);
   const start = await state(page);
   expect(start.mode).toBe("walk");

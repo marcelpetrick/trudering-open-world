@@ -79,6 +79,8 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
 test("drag turns the walk direction, V toggles the fly camera, the wheel zooms", async ({
   page,
 }) => {
+  // A long route that waits for distances; with the road meshes it nears 30 s on CI.
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("./");
