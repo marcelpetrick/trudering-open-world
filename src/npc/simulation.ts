@@ -23,6 +23,7 @@ import {
   type PedestrianEvent,
 } from "./pedestrians";
 import { createRng } from "./rng";
+import { SHOUT_LINES } from "./shout";
 import {
   CAR_RING,
   PEDESTRIAN_RING,
@@ -54,6 +55,8 @@ export interface NpcOptions {
   readonly pedestrianRing?: Ring;
   /** Called when a traffic car honks at the player (REQ-028), for the sound. */
   readonly onHonk?: (event: NpcEvent) => void;
+  /** Called when a person jumps aside from the player's car and shouts (REQ-031). */
+  readonly onShout?: (event: NpcEvent) => void;
 }
 
 /** A reaction of an NPC that has just started (REQ-028). */
@@ -84,6 +87,8 @@ export interface NpcStates {
     readonly x: number;
     readonly z: number;
     readonly heading: number;
+    /** The line in the person's speech bubble, null without one (REQ-031). */
+    readonly shout: string | null;
   }[];
 }
 
@@ -273,7 +278,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const onEvent = (event: PedestrianEvent) => {
       const person = people.find(({ id }) => id === event.id) as Pedestrian;
       const { x, z } = pedestrianPose(graph.walk, person);
-      record(event.kind, event.id, x, z);
+      const recorded = record(event.kind, event.id, x, z);
+      if (event.kind === "flee") options.onShout?.(recorded);
     };
     for (let k = 0; k < steps; k++) {
       time += dt;
@@ -322,7 +328,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       }),
       pedestrians: people.map((person) => {
         const { x, z, heading } = pedestrianPose(graph.walk, person);
-        return { id: person.id, state: pedestrianState(graph.walk, person), x, z, heading };
+        const state = pedestrianState(graph.walk, person);
+        const shout = person.shouting > 0 ? (SHOUT_LINES[person.line] ?? null) : null;
+        return { id: person.id, state, x, z, heading, shout };
       }),
     };
   }

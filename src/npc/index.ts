@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * NPC traffic and pedestrians as one scene layer: one instanced mesh for all cars and one for
- * all people (2 draw calls, 4 with their shadows). The simulation is in simulation.ts.
+ * all people (2 draw calls, 4 with their shadows), and one for the speech bubbles while
+ * someone shouts (REQ-031). The simulation is in simulation.ts.
  */
 import {
   Color,
@@ -20,6 +21,7 @@ import {
   type Material,
   type Mesh,
 } from "three";
+import { createBubbles, type BubbleCanvas } from "./bubbles";
 import type { MovingCar } from "./collision";
 import { parseRoadGraph, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
@@ -41,10 +43,14 @@ export interface NpcLayerOptions extends NpcOptions {
   readonly heightAt: (x: number, z: number) => number;
   /** Called when the player's car hits an NPC car (kind "car": 5 % damage to the player). */
   readonly onCrash?: (crash: NpcCrash) => void;
+  /** A canvas for the speech bubble atlas (REQ-031); without it there are no bubbles. */
+  readonly canvas?: BubbleCanvas;
 }
 
 /** Cars and people further than this from the camera are not drawn. */
 const DRAW_DISTANCE = 250;
+/** Speech bubbles further than this from the camera are not drawn. */
+const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
 const ANIMATE_DISTANCE = 120;
 /** Leg swing in radians at walking pace. */
@@ -197,6 +203,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const object3d = new Group();
   object3d.name = "NPCs";
   object3d.add(cars, people);
+  const bubbles = options.canvas && createBubbles(options.canvas, personCount);
+  if (bubbles) object3d.add(bubbles.mesh);
   const wrecks = createWrecks(object3d, cars);
   const frustum = new Frustum();
   /** A car-sized sphere for the view test of a spawn or removal place. */
@@ -249,6 +257,13 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       setColour(skins, slot, SKINS, person.look >>> 8);
       setColour(hairs, slot, HAIRS, person.look >>> 12);
     });
+    if (bubbles) {
+      const shouting = personItems.filter(({ person }) => person.shouting > 0);
+      const count = packInstances(shouting, eye, frustum, BUBBLE_DISTANCE, 1, (item, slot) =>
+        bubbles.write(slot, item.x, item.y, item.z, item.person.line),
+      );
+      bubbles.show(count);
+    }
     for (const attribute of [
       cars.instanceMatrix,
       people.instanceMatrix,
@@ -324,6 +339,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         pedestrians: simulation.pedestrians.length,
         drawnCars: cars.count,
         drawnPedestrians: people.count,
+        drawnBubbles: bubbles?.mesh.count ?? 0,
         wrecks: wrecks.size,
         stepMs,
         /** REQ-028: what each NPC does, and the latest reactions. */

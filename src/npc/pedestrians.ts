@@ -3,10 +3,13 @@
  * People on the walking paths: they keep to the right, turn at corners, sometimes take a
  * crossing (after waiting for cars), keep apart from each other, step aside for the player
  * and never stand inside a building. Each person has a small state machine (REQ-028): they
- * jump away from the player's car, look at a crash and greet the walker.
+ * jump away from the player's car, look at a crash and greet the walker. The player's car
+ * never touches anyone (REQ-031): people jump clear in time and shout at the driver.
  */
-import { circleOutOfBox, type Box } from "./collision";
+import { CAR_LENGTH } from "../car/spec";
+import { circleExits, circleOutOfBox, type Box } from "./collision";
 import type { Pose, WalkGraph } from "./graph";
+import { SHOUT_SECONDS, shoutLine } from "./shout";
 
 /** What a person does (REQ-028). */
 export type PedestrianState = "walk" | "wait" | "cross" | "flee" | "look" | "greet";
@@ -52,6 +55,10 @@ export interface Pedestrian {
   /** Seconds left greeting the walker; `greeted` stays true until the walker has gone. */
   greeting: number;
   greeted: boolean;
+  /** Seconds left of the speech bubble, the index of its line and the jumps so far (REQ-031). */
+  shouting: number;
+  line: number;
+  shouts: number;
 }
 
 export interface Pusher {
@@ -96,16 +103,26 @@ const MAX_PUSH = 1.5;
 /** Metres per walk cycle (two steps). */
 const STRIDE = 1.4;
 
-// REQ-028 (A-25: first guesses, to be tuned).
-/** The player's car scares people within this distance (m) ... */
+// REQ-028 and REQ-031 (A-25, A-29: first guesses, to be tuned).
+/** The player's car scares people within fleeRange (at least this distance, m) ... */
 export const FLEE_RANGE = 8;
-/** ... when it is faster than this (m/s, 20 km/h) ... */
-export const FLEE_SPEED = 20 / 3.6;
+/** ... when it is faster than this (m/s; A-29) ... */
+export const FLEE_SPEED = 1;
 /** ... and they are within this distance (m) of the line it drives along. */
 export const FLEE_PATH = 2;
 /** People jump this far (m) beyond FLEE_PATH, in JUMP_SECONDS, and stay FLEE_SECONDS. */
 const JUMP_MARGIN = 0.6;
-const JUMP_SECONDS = 0.4;
+export const JUMP_SECONDS = 0.4;
+/** The jump ends at least this long (s) before the car arrives. */
+export const FLEE_LEAD = 0.2;
+/** From the player's car centre to the front of its body and on to a person's centre, in m. */
+const CAR_REACH = CAR_LENGTH / 2 + PERSON_RADIUS;
+/** People stand aside while the car comes within this distance (m) of them ... */
+const HOLD_BAND = FLEE_PATH + JUMP_MARGIN + 1;
+/** ... until its back has passed them, and for this long (s) after that. */
+const HOLD_SECONDS = 0.5;
+/** Nobody stands closer than this (m) to the player's car body (REQ-031). */
+const CAR_GAP = 0.05;
 const FLEE_SECONDS = 1.2;
 /** The jump fades out with this rate (1/s) after the flee. */
 const DODGE_FADE = 1.2;
@@ -153,7 +170,18 @@ export function createPedestrian(
     lookZ: 0,
     greeting: 0,
     greeted: false,
+    shouting: 0,
+    line: 0,
+    shouts: 0,
   };
+}
+
+/**
+ * The distance (m) at which the player's car at `speed` m/s scares people: far enough for
+ * the jump to end FLEE_LEAD before the car's front reaches them, and at least FLEE_RANGE.
+ */
+export function fleeRange(speed: number): number {
+  return Math.max(FLEE_RANGE, Math.abs(speed) * (JUMP_SECONDS + FLEE_LEAD) + CAR_REACH);
 }
 
 /** What the person does now (REQ-028). */
@@ -269,29 +297,50 @@ function push(person: Pedestrian, x: number, z: number) {
   person.pushZ += z;
 }
 
-/** Starts a jump away from the line of the player's car, if it comes at the person. */
-function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
+/**
+ * Where the person stands relative to the player's car when it comes at them within the flee
+ * range and within `band` m of the line it drives along, with its centre less than `behind`
+ * m past them: the direction it moves in, and the person's offset to the left of that line.
+ * Undefined when the car is no danger.
+ */
+function threat(
+  walk: WalkGraph,
+  person: Pedestrian,
+  world: PedestrianWorld,
+  band: number,
+  behind: number,
+) {
   const car = world.playerCar;
-  if (!car || Math.abs(car.speed) <= FLEE_SPEED) return false;
+  if (!car || Math.abs(car.speed) <= FLEE_SPEED) return undefined;
   const here = pedestrianPose(walk, person);
   const dx = here.x - car.x;
   const dz = here.z - car.z;
-  if (Math.hypot(dx, dz) > FLEE_RANGE) return false;
+  if (Math.hypot(dx, dz) > fleeRange(car.speed)) return undefined;
   // The direction the car moves in, and its left (cos h, -sin h) for that direction.
   const sign = Math.sign(car.speed);
   const fx = Math.sin(car.heading) * sign;
   const fz = Math.cos(car.heading) * sign;
   const along = dx * fx + dz * fz;
   const left = dx * fz - dz * fx;
-  if (along <= 0 || Math.abs(left) > FLEE_PATH) return false;
-  // Away from the line; straight ahead, odd ids jump right and even ids left.
-  let side = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
+  if (along <= -behind || Math.abs(left) > band) return undefined;
+  return { here, fx, fz, left };
+}
+
+/** Starts a jump away from the line of the player's car, if it comes at the person. */
+function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
+  const danger = threat(walk, person, world, FLEE_PATH, 0);
+  if (!danger) return false;
+  const { here, fx, fz, left } = danger;
+  // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls
+  // stand on both sides, they stay put: the car pushes them along (keepClear).
+  const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
   const jump = (to: number) => to * (FLEE_PATH + JUMP_MARGIN) - left;
-  const landing = (to: number) => [here.x + fz * jump(to), here.z - fx * jump(to)] as const;
-  if (world.insideFootprint(...landing(side))) side = -side;
+  const open = (to: number) =>
+    !world.insideFootprint(here.x + fz * jump(to), here.z - fx * jump(to));
+  const side = [away, -away].find(open);
   person.fleeing = FLEE_SECONDS;
-  person.jumpX = (fz * jump(side)) / JUMP_SECONDS;
-  person.jumpZ = (-fx * jump(side)) / JUMP_SECONDS;
+  person.jumpX = side === undefined ? 0 : (fz * jump(side)) / JUMP_SECONDS;
+  person.jumpZ = side === undefined ? 0 : (-fx * jump(side)) / JUMP_SECONDS;
   return true;
 }
 
@@ -299,12 +348,22 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boo
 function react(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   const emit = (kind: PedestrianEvent["kind"]) => world.onEvent?.({ kind, id: person.id });
   const here = () => pedestrianPose(walk, person);
-  if (person.fleeing <= 0 && scare(walk, person, world)) emit("flee");
+  person.shouting = Math.max(0, person.shouting - dt);
+  if (person.fleeing <= 0 && scare(walk, person, world)) {
+    person.shouts += 1;
+    person.shouting = SHOUT_SECONDS;
+    person.line = shoutLine(person.id, person.shouts);
+    emit("flee");
+  }
   if (person.fleeing > 0) {
     const moving = Math.min(dt, Math.max(0, person.fleeing - (FLEE_SECONDS - JUMP_SECONDS)));
     person.dodgeX += person.jumpX * moving;
     person.dodgeZ += person.jumpZ * moving;
     person.fleeing = Math.max(0, person.fleeing - dt);
+    // After the jump they stay aside while the car still comes at them.
+    if (moving === 0 && threat(walk, person, world, HOLD_BAND, CAR_REACH)) {
+      person.fleeing = Math.max(person.fleeing, HOLD_SECONDS);
+    }
     person.looking = 0;
     person.greeting = 0;
     return true;
@@ -412,4 +471,19 @@ export function stepPedestrians(
     person.t = (walk.edges[edge]?.length ?? 0) - t;
     person.heading += Math.PI;
   });
+  for (const person of people) for (const box of world.boxes) keepClear(walk, person, box, world);
+}
+
+/**
+ * Moves a person who would touch the player's car to just past its nearest side that is not
+ * inside a building; where every side is, past the nearest side (REQ-031: never under it).
+ */
+function keepClear(walk: WalkGraph, person: Pedestrian, box: Box, world: PedestrianWorld) {
+  const pose = pedestrianPose(walk, person);
+  const exits = circleExits(pose.x, pose.z, PERSON_RADIUS + CAR_GAP, box);
+  const [nearest] = exits;
+  if (!nearest) return;
+  const exit = exits.find((spot) => !world.insideFootprint(spot.x, spot.z)) ?? nearest;
+  person.dodgeX += exit.x - pose.x;
+  person.dodgeZ += exit.z - pose.z;
 }

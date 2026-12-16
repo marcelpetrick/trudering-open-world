@@ -216,6 +216,10 @@ async function start() {
     : undefined;
   // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1, so
   // the other tests keep a street without traffic; the scene tests never have them.
+  const earDistance = (x: number, z: number) => {
+    const ear = mode.ground === "car" ? car : walker;
+    return Math.hypot(x - ear.x, z - ear.z);
+  };
   const npcWanted =
     !manual && (!navigator.webdriver || new URLSearchParams(location.search).get("npc") === "1");
   const npc = npcWanted
@@ -228,11 +232,11 @@ async function start() {
           // The player's car takes 5 % per crash (REQ-020); see the "traffic-crash" listener.
           onCrash: (crash) =>
             window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
-          // REQ-028 honk: quieter the farther it is from the player.
-          onHonk: ({ x, z }) => {
-            const ear = mode.ground === "car" ? car : walker;
-            audio.honk(honkGain(Math.hypot(x - ear.x, z - ear.z)));
-          },
+          // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
+          onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
+          onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
+          // REQ-031: the speech bubble atlas.
+          canvas: document.createElement("canvas"),
         },
       )
     : undefined;

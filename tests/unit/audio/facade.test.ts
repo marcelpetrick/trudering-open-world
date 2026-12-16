@@ -11,6 +11,7 @@ function fakeApi() {
     setMode: (...args) => void calls.push(["setMode", ...args]),
     mute: (...args) => void calls.push(["mute", ...args]),
     honk: (...args) => void calls.push(["honk", ...args]),
+    shout: (...args) => void calls.push(["shout", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
@@ -186,23 +187,39 @@ describe("createGameAudio", () => {
     audio.honk(0.25);
     expect(fake.calls).toEqual([["honk", 0.25]]);
   });
-  it("counts footsteps and honks for the test hook, also while muted or not started", () => {
+  it("forwards a shout with its gain once started (REQ-031)", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.shout(0.5);
+    expect(fake.calls).toEqual([]);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.shout(0.25);
+    expect(fake.calls).toEqual([["shout", 0.25]]);
+  });
+  it("counts footsteps, honks and shouts for the test hook, also while muted or not started", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, true);
     expect(audio.stats).toEqual({
       footsteps: 0,
       honks: 0,
+      shouts: 0,
       lastSurface: undefined,
       lastHonkGain: 0,
+      lastShoutGain: 0,
     });
     audio.footstep("paving", 0.5);
     audio.footstep("grass", 0.5);
     audio.honk(0.2);
+    audio.shout(0.4);
+    audio.shout(0.3);
     expect(audio.stats).toEqual({
       footsteps: 2,
       honks: 1,
+      shouts: 2,
       lastSurface: "grass",
       lastHonkGain: 0.2,
+      lastShoutGain: 0.3,
     });
     expect(fake.starts()).toBe(0);
   });

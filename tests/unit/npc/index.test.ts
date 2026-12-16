@@ -3,6 +3,9 @@ import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
 import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CRASH_SPEED, createNpcLayer, loadRoadGraph } from "../../../src/npc";
+import { BUBBLE_LIFT } from "../../../src/npc/bubbles";
+import { pedestrianPose } from "../../../src/npc/pedestrians";
+import { fakeCanvas } from "../street/fakeCanvas";
 import { HAZARD_ON, HAZARD_OFF, createWreckGeometry } from "../../../src/npc/look";
 import { carPose } from "../../../src/npc/traffic";
 import { MAX_DENT } from "../../../src/npc/wreck";
@@ -380,6 +383,38 @@ describe("NPC layer", () => {
     expect(fragmentShader).toContain(
       "totalEmissiveRadiance += step(2.0, vColor.r) * 0.1 * vColor.rgb;",
     );
+  });
+
+  it("shows a speech bubble above each person who shouts, in one mesh (REQ-031)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4, canvas: fakeCanvas() });
+    const bubbles = layer.object3d.children[2] as InstancedMesh;
+    expect(bubbles.name).toBe("Speech bubbles");
+    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    expect([bubbles.count, bubbles.visible, layer.stats.drawnBubbles]).toEqual([0, false, 0]);
+    const [person] = layer.simulation.pedestrians;
+    if (!person) throw new Error("no people");
+    const there = pedestrianPose(town().walk, person);
+    const car = { x: there.x, z: there.z - 6, heading: 0, speed: 30 / 3.6 };
+    // A camera 20 m from the person, looking at them.
+    const near = new PerspectiveCamera(60, 1, 0.1, 500);
+    near.position.set(there.x + 20, 8, there.z);
+    near.lookAt(there.x, 1, there.z);
+    near.updateMatrixWorld();
+    layer.update(1 / 30, { x: car.x, z: car.z, car }, near);
+    expect([bubbles.count, bubbles.visible, layer.stats.drawnBubbles]).toEqual([1, true, 1]);
+    const pose = pedestrianPose(town().walk, person);
+    const matrix = bubbles.instanceMatrix.array;
+    expect([matrix[12], matrix[14]]).toEqual([Math.fround(pose.x), Math.fround(pose.z)]);
+    expect(matrix[13]).toBeCloseTo(1 + BUBBLE_LIFT, 6);
+    expect(bubbles.geometry.getAttribute("bubbleRow").getX(0)).toBe(person.line);
+    // Out of view, no bubble is drawn.
+    layer.update(1 / 30, { x: car.x, z: car.z }, away());
+    expect(layer.stats.drawnBubbles).toBe(0);
+    // Without a canvas there are no bubbles.
+    const plain = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
+    plain.update(1 / 30, { x: car.x, z: car.z, car }, near);
+    expect(plain.object3d.children).toHaveLength(2);
+    expect(plain.stats.drawnBubbles).toBe(0);
   });
 
   it("loads the road graph next to the page", async () => {

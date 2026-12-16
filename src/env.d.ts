@@ -139,11 +139,16 @@ interface Window {
           readonly pedestrians: number;
           readonly drawnCars: number;
           readonly drawnPedestrians: number;
+          /** REQ-031: speech bubbles drawn this frame (one draw call while above 0). */
+          readonly drawnBubbles: number;
           readonly wrecks: number;
           readonly stepMs: number;
           /** REQ-028: the state of each traffic car and person. */
           readonly states: import("./npc").NpcStates;
-          /** REQ-028: the latest reactions (honk, pass, flee, look, greet), oldest first. */
+          /**
+           * REQ-028: the latest reactions (honk, pass, flee, look, greet), oldest first. Each
+           * flee is a jump aside with a shout (REQ-031).
+           */
           readonly events: readonly import("./npc").NpcEvent[];
         }
       | undefined;
@@ -169,8 +174,8 @@ interface Window {
         }
       | undefined;
     /**
-     * REQ-019 sound: the mute flag, whether the audio has started, what reached it (footsteps
-     * and honks, also while muted) and live readings of the started audio graph.
+     * REQ-019 sound: the mute flag, whether the audio has started, what reached it (footsteps,
+     * honks and shouts, also while muted) and live readings of the started audio graph.
      */
     readonly audio: import("./audio/facade").AudioStats & {
       readonly muted: boolean;

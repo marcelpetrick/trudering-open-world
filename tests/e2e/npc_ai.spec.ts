@@ -169,3 +169,89 @@ test("REQ-028 a person jumps aside from the player's car coming at them", async 
   expect(render?.calls ?? Infinity).toBeLessThanOrEqual(150);
   expect(errors).toEqual([]);
 });
+
+test("REQ-031 a person jumps clear of the car at 50 km/h, shouts and the car takes no damage", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = await start(page);
+  await expect
+    .poll(async () => (await npc(page)).states.pedestrians.length, { timeout: 20_000 })
+    .toBeGreaterThanOrEqual(6);
+  const tried = new Set<number>();
+  let result: { beside: number; gap: number; bubbles: number; shout: string | null } | undefined;
+  for (let attempt = 0; attempt < 6 && !result; attempt++) {
+    const person = (await npc(page)).states.pedestrians.find(
+      (someone) => someone.state === "walk" && !tried.has(someone.id),
+    );
+    if (!person) break;
+    tried.add(person.id);
+    // The car 14 m ahead of the person on their path, coming at them at 50 km/h.
+    const from = {
+      x: person.x + 14 * Math.sin(person.heading),
+      z: person.z + 14 * Math.cos(person.heading),
+    };
+    const heading = person.heading + Math.PI;
+    await teleport(page, from.x, from.z, heading, 50 / 3.6);
+    // Watch every frame for 1.5 s: the smallest gap between the car body and the person, the
+    // largest distance of the person from the car's line, and the speech bubble.
+    const seen = await page.evaluate(
+      ({ id, from, heading }) =>
+        new Promise<{ beside: number; gap: number; bubbles: number; shout: string | null }>(
+          (resolve) => {
+            const out = { beside: 0, gap: Infinity, bubbles: 0, shout: null as string | null };
+            const end = performance.now() + 1500;
+            const frame = () => {
+              const game = window.__game;
+              const someone = game?.npc?.states.pedestrians.find((p) => p.id === id);
+              if (game && someone) {
+                const { car } = game;
+                const fx = Math.sin(car.heading);
+                const fz = Math.cos(car.heading);
+                const dx = someone.x - car.x;
+                const dz = someone.z - car.z;
+                const along = Math.abs(dx * fx + dz * fz) - 4.1 / 2;
+                const side = Math.abs(dx * fz - dz * fx) - 1.8 / 2;
+                const outside = Math.hypot(Math.max(along, 0), Math.max(side, 0));
+                const gap = (outside > 0 ? outside : Math.max(along, side)) - 0.3;
+                out.gap = Math.min(out.gap, gap);
+                out.beside = Math.max(
+                  out.beside,
+                  Math.abs(
+                    (someone.x - from.x) * Math.cos(heading) -
+                      (someone.z - from.z) * Math.sin(heading),
+                  ),
+                );
+                out.bubbles = Math.max(out.bubbles, game.npc?.drawnBubbles ?? 0);
+                out.shout = out.shout ?? someone.shout;
+              }
+              if (performance.now() < end) requestAnimationFrame(frame);
+              else resolve(out);
+            };
+            requestAnimationFrame(frame);
+          },
+        ),
+      { id: person.id, from, heading },
+    );
+    // Stop the car where it is, so it hits nothing further on.
+    const now = await page.evaluate(() => ({ ...window.__game?.car }));
+    const health = now.health;
+    await teleport(page, now.x ?? 0, now.z ?? 0, now.heading ?? 0, 0);
+    const fled = (await npc(page)).events.some(
+      (event) => event.kind === "flee" && event.id === person.id,
+    );
+    console.log(`person ${person.id}: fled ${fled}, ${JSON.stringify(seen)}, health ${health}`);
+    if (fled && seen.beside > 2 && health === 100) result = seen;
+  }
+  expect(result).toBeDefined();
+  // Out of the car's path (2 m from its line), never touched, with a bubble and a line.
+  expect(result?.beside).toBeGreaterThan(2);
+  expect(result?.gap).toBeGreaterThan(0);
+  expect(result?.bubbles).toBeGreaterThanOrEqual(1);
+  expect(result?.shout).toEqual(expect.any(String));
+  // The shout reached the sound (counted while muted, as the honks).
+  expect((await page.evaluate(() => window.__game?.audio))?.shouts).toBeGreaterThan(0);
+  const render = await page.evaluate(() => window.__game?.render);
+  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(150);
+  expect(errors).toEqual([]);
+});

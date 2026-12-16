@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boxContact,
+  circleExits,
   circleOutOfBox,
   nearestOnBox,
   resolveCarAgainstBoxes,
@@ -79,6 +80,25 @@ describe("NPC car collision", () => {
     const side = circleOutOfBox(-0.8, 0, 0.3, box(0, 0));
     expect(side?.x).toBeCloseTo(-1.3, 12);
     expect(circleOutOfBox(3, 3, 0.3, box(0, 0))).toBeUndefined();
+  });
+
+  it("lists the ways out of a box past each side, nearest first (REQ-031)", () => {
+    const exits = circleExits(1.2, 0.5, 0.3, box(0, 0));
+    const rounded = exits.map(({ x, z }) => [+x.toFixed(9), +z.toFixed(9)]);
+    // Right side (0.1 m), front (1.8 m), left side (2.5 m), back (2.8 m).
+    expect(rounded).toEqual([
+      [1.3, 0.5],
+      [1.2, 2.3],
+      [-1.3, 0.5],
+      [1.2, -2.3],
+    ]);
+    // A box turned to face +x: its front is at x = 12, so the way out ahead is x = 12.3.
+    const [first] = circleExits(11.9, 0, 0.3, box(10, 0, Math.PI / 2));
+    expect(first?.x).toBeCloseTo(12.3, 12);
+    expect(first?.z).toBeCloseTo(0, 12);
+    // A circle that is clear of the box needs no way out; touching counts as clear.
+    expect(circleExits(1.3, 0, 0.3, box(0, 0))).toEqual([]);
+    expect(circleExits(3, 3, 0.3, box(0, 0))).toEqual([]);
   });
 
   it("finds the nearest point on a box outline, also from inside", () => {

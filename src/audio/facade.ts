@@ -14,6 +14,8 @@ export interface AudioApi {
   footstep(surface: Surface, intensity: number): void;
   /** A traffic car's horn at a level 0..1 (its distance, see bridge.ts). */
   honk(gain: number): void;
+  /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
+  shout(gain: number): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -33,8 +35,10 @@ export interface AudioProbe {
 export interface AudioStats {
   readonly footsteps: number;
   readonly honks: number;
+  readonly shouts: number;
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
+  readonly lastShoutGain: number;
 }
 
 /** A started sound that can be woken again (a context suspended by the browser or the system). */
@@ -66,7 +70,14 @@ export function createGameAudio(
   onMute?: (muted: boolean) => void,
 ): GameAudio {
   let api: StartedAudio | undefined;
-  let stats: AudioStats = { footsteps: 0, honks: 0, lastSurface: undefined, lastHonkGain: 0 };
+  let stats: AudioStats = {
+    footsteps: 0,
+    honks: 0,
+    shouts: 0,
+    lastSurface: undefined,
+    lastHonkGain: 0,
+    lastShoutGain: 0,
+  };
   let muted = startMuted;
   let hidden = false;
   let failed = false;
@@ -93,6 +104,10 @@ export function createGameAudio(
     honk(gain) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
       api?.honk(gain);
+    },
+    shout(gain) {
+      stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };
+      api?.shout(gain);
     },
     setMode(next) {
       mode = next;

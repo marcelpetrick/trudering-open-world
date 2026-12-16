@@ -67,7 +67,7 @@ describe("pedestrian states (REQ-028)", () => {
     expect(pedestrianMoving(person({ speed: 0 }))).toBe(false);
   });
 
-  it(`jump aside from the player's car within ${FLEE_RANGE} m above 20 km/h`, () => {
+  it(`jump aside from the player's car within ${FLEE_RANGE} m above 1 m/s`, () => {
     const someone = person();
     const events: PedestrianEvent[] = [];
     // The car stands 7 m north of the person (z = -7), 1 m to their west, and drives south
@@ -106,10 +106,10 @@ describe("pedestrian states (REQ-028)", () => {
     // Distance: 7.9 m flees, 8.1 m does not.
     expect(calm(playerCar(50, -(R - 0.1), 25))).toBe("flee");
     expect(calm(playerCar(50, -(R + 0.1), 25))).toBe("walk");
-    // Speed: 21 km/h flees, 19 km/h does not.
-    expect(FLEE_SPEED).toBeCloseTo(20 * KMH, 12);
-    expect(calm(playerCar(50, -5, 21))).toBe("flee");
-    expect(calm(playerCar(50, -5, 19))).toBe("walk");
+    // Speed (REQ-031, A-29): 1.1 m/s flees, 0.9 m/s does not.
+    expect(FLEE_SPEED).toBe(1);
+    expect(calm(playerCar(50, -5, 1.1 / KMH))).toBe("flee");
+    expect(calm(playerCar(50, -5, 0.9 / KMH))).toBe("walk");
     // Direction: moving away does not scare; reversing towards them does.
     expect(calm(playerCar(50, -5, 25, Math.PI))).toBe("walk");
     expect(calm(playerCar(50, -5, -25, Math.PI))).toBe("flee");

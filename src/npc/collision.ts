@@ -146,3 +146,36 @@ export function circleOutOfBox(
     z: box.z + outAlong * fz + outSide * rz,
   };
 }
+
+/**
+ * The places just past each side of a box (front, back, left, right) where a circle that
+ * overlaps it would be clear, nearest first; empty when the circle is already clear.
+ */
+export function circleExits(
+  x: number,
+  z: number,
+  radius: number,
+  box: Box,
+): { x: number; z: number }[] {
+  if (!circleOutOfBox(x, z, radius, box)) return [];
+  const [[fx, fz], [rx, rz]] = axes(box) as [[number, number], [number, number]];
+  const dx = x - box.x;
+  const dz = z - box.z;
+  const along = dx * fx + dz * fz;
+  const side = dx * rx + dz * rz;
+  const length = box.halfLength + radius;
+  const width = box.halfWidth + radius;
+  return [
+    [length, side],
+    [-length, side],
+    [along, width],
+    [along, -width],
+  ]
+    .map(([a = 0, s = 0]) => ({
+      x: box.x + a * fx + s * rx,
+      z: box.z + a * fz + s * rz,
+      move: Math.hypot(a - along, s - side),
+    }))
+    .sort((p, q) => p.move - q.move)
+    .map(({ x: px, z: pz }) => ({ x: px, z: pz }));
+}

@@ -52,6 +52,13 @@ const DOOR_AFTER_STOP = 0.3;
 const HORN_HZ = [420, 505] as const;
 const HORN_SECONDS = 0.45;
 const HORN_LEVEL = 0.25;
+/**
+ * A shout (REQ-031): a buzzing voice through two vowel formants ("a"), its pitch rising and
+ * falling like "Hey!", held this long, in seconds.
+ */
+const SHOUT_FORMANTS = [800, 1200] as const;
+const SHOUT_SECONDS = 0.38;
+const SHOUT_LEVEL = 0.35;
 
 export function createAudio(
   ctx: BaseAudioContext,
@@ -264,6 +271,24 @@ export function createAudio(
       source.onended = () => envelope.disconnect();
     }
   };
+  /** A person's shout: a voice-like burst whose pitch varies a little from shout to shout. */
+  const shout = (at: number, level: number) => {
+    const envelope = gain(0, master);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(SHOUT_LEVEL * level, at + 0.03);
+    envelope.gain.setValueAtTime(SHOUT_LEVEL * level, at + SHOUT_SECONDS * 0.6);
+    envelope.gain.linearRampToValueAtTime(0, at + SHOUT_SECONDS);
+    const pitch = 190 + 120 * random();
+    const voice = ctx.createOscillator();
+    voice.type = "sawtooth";
+    voice.frequency.setValueAtTime(pitch, at);
+    voice.frequency.linearRampToValueAtTime(pitch * 1.35, at + SHOUT_SECONDS * 0.3);
+    voice.frequency.linearRampToValueAtTime(pitch * 0.8, at + SHOUT_SECONDS);
+    for (const hz of SHOUT_FORMANTS) voice.connect(filter("bandpass", hz, 6, envelope));
+    voice.start(at);
+    voice.stop(at + SHOUT_SECONDS + 0.02);
+    voice.onended = () => envelope.disconnect();
+  };
   const pop = (at: number) => {
     burst(at, "bandpass", 900 + random() * 900, 1, 0.25 + 0.35 * random(), 0.002, 0.03);
     thump(at, 90, 60, 0.2, 0.04);
@@ -335,6 +360,9 @@ export function createAudio(
     },
     honk(level: number) {
       if (level > 0) horn(now(), level);
+    },
+    shout(level: number) {
+      if (level > 0) shout(now(), level);
     },
     probe() {
       return {
