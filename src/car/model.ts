@@ -651,17 +651,43 @@ export function setCarBurn(model: CarModel, amount: number): void {
 
 /** Undoes every dent and the burn: the respawned car is new. */
 export function repairCarModel(model: CarModel): void {
+  restoreCarModel(model, 1);
+  setCarBurn(model, 0);
+}
+
+/**
+ * Moves every dent the given share of the way back to the original shape (REQ-030): 0 keeps
+ * it, 1 undoes it. The burn stays; a burnt wreck is never repaired.
+ */
+export function restoreCarModel(model: CarModel, share: number): void {
+  if (share >= 1) {
+    for (const [mesh, original] of model.wear.originals) {
+      const position = mesh.geometry.getAttribute("position");
+      const normal = mesh.geometry.getAttribute("normal");
+      (position.array as Float32Array).set(original.position);
+      (normal.array as Float32Array).set(original.normal);
+      position.needsUpdate = true;
+      normal.needsUpdate = true;
+      mesh.geometry.computeBoundingSphere();
+    }
+    model.wear.originals.clear();
+    return;
+  }
+  if (share <= 0) return;
   for (const [mesh, original] of model.wear.originals) {
     const position = mesh.geometry.getAttribute("position");
     const normal = mesh.geometry.getAttribute("normal");
-    (position.array as Float32Array).set(original.position);
-    (normal.array as Float32Array).set(original.normal);
+    const positions = position.array as Float32Array;
+    const normals = normal.array as Float32Array;
+    for (let i = 0; i < positions.length; i++) {
+      positions[i] =
+        (positions[i] ?? 0) + ((original.position[i] ?? 0) - (positions[i] ?? 0)) * share;
+      normals[i] = (normals[i] ?? 0) + ((original.normal[i] ?? 0) - (normals[i] ?? 0)) * share;
+    }
     position.needsUpdate = true;
     normal.needsUpdate = true;
     mesh.geometry.computeBoundingSphere();
   }
-  model.wear.originals.clear();
-  setCarBurn(model, 0);
 }
 
 /** The shortest signed angle from one heading to another. */

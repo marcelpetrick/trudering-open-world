@@ -184,7 +184,9 @@ describe("HUD text", () => {
 
   it("lists the keys of each mode", () => {
     expect(controlsText("walk")).toBe("WASD walk · Shift run · drag to look · F car · V fly");
-    expect(controlsText("car")).toBe("W/S drive · A/D steer · Space handbrake · F leave · V fly");
+    expect(controlsText("car")).toBe(
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly",
+    );
     expect(controlsText("fly")).toBe("WASD fly · drag to look · V back");
   });
 });

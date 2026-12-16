@@ -38,7 +38,7 @@ describe("moveInput", () => {
 
 describe("isGameKey", () => {
   it("accepts movement, run and the fly toggle", () => {
-    for (const code of ["KeyW", "ArrowLeft", "ShiftLeft", "KeyV"]) {
+    for (const code of ["KeyW", "ArrowLeft", "ShiftLeft", "KeyV", "KeyR"]) {
       expect(isGameKey(code)).toBe(true);
     }
   });

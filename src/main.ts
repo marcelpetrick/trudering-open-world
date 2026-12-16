@@ -23,6 +23,7 @@ import {
   dentCarModel,
   groundCarModel,
   repairCarModel,
+  restoreCarModel,
   setCarBurn,
   updateCarModel,
 } from "./car/model";
@@ -39,7 +40,17 @@ import {
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createCarEffects } from "./fx/index";
-import { FLY_KEY, carInput, isGameKey, isUseKey, moveInput, routeKey } from "./game/input";
+import {
+  FLY_KEY,
+  REPAIR_KEY,
+  carInput,
+  isGameKey,
+  isUseKey,
+  moveInput,
+  routeKey,
+} from "./game/input";
+import { canRepair, stepRepair } from "./car/repair";
+import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
 import {
   DRIVERLESS,
   START_MODE,
@@ -100,6 +111,7 @@ function requireElement(selector: string): HTMLElement {
 const versionLabel = requireElement("#version");
 const status = requireElement("#status");
 const modeLabel = requireElement("#mode");
+const fpsLabel = requireElement("#fps");
 const controlsLabel = requireElement("#controls");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
@@ -211,6 +223,10 @@ async function start() {
   let previousWalker = walker;
   // Time left over after the last fixed step; the walker is drawn between steps by it.
   let rest = 0;
+  // Held R time not yet turned into a whole health point (REQ-030).
+  let repairCarry = 0;
+  const fpsMeter = createFpsMeter();
+  let fps: FpsReading | undefined;
   const walkerFrame = blendWalker(walker, walker, 0);
   let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
   const character = createCharacter();
@@ -262,6 +278,9 @@ async function start() {
       },
       get cats() {
         return cats.state();
+      },
+      get fps() {
+        return fps;
       },
       get figure() {
         return {
@@ -595,9 +614,20 @@ async function start() {
         camera.lookAt(lookAt);
       }
     }
-    const hud = hudText(view, car.speed);
+    // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
+    const repairHeld =
+      keys.has(REPAIR_KEY) &&
+      canRepair(view, distanceToCar(walker, car), session.wreck !== undefined);
+    const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
+    repairCarry = repair.carry;
+    if (repair.restored > 0) {
+      session = { ...session, damage: repair.damage };
+      restoreCarModel(carModel, repair.fraction);
+    }
+    const repairing = repairHeld && session.damage.health < 100;
+    const hud = hudText(view, car.speed) + (repairHeld ? " · Repairing" : "");
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
-    healthBar.set(session.damage.health, view === "car");
+    healthBar.set(session.damage.health, view === "car" || repairHeld || repairing);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
     cats.update(seconds, walkerFrame, view);
@@ -815,6 +845,11 @@ async function start() {
   // The page is ready once the GPU has finished the first frame.
   let drawn = 0;
   renderer.setAnimationLoop((now) => {
+    const reading = fpsMeter.frame(now);
+    if (reading) {
+      fps = reading;
+      fpsLabel.textContent = fpsText(reading);
+    }
     const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
     previous = now;
     updateTrees(now / 1000);

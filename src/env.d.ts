@@ -75,6 +75,8 @@ interface Window {
       { readonly x: number; readonly z: number } | undefined,
       { readonly x: number; readonly z: number } | undefined,
     ];
+    /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
+    readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     readonly figure: { readonly pelvis: number; readonly elbow: number };
     readonly startRender: { readonly calls: number; readonly triangles: number } | undefined;
     readonly render: { readonly calls: number; readonly triangles: number };

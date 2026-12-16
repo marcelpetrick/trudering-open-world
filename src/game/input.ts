@@ -12,6 +12,8 @@ const HANDBRAKE = ["Space"];
 const USE = ["KeyF", "Enter", "NumpadEnter"];
 /** Toggles the fly camera (debug view). */
 export const FLY_KEY = "KeyV";
+/** Held to repair the car (REQ-030). */
+export const REPAIR_KEY = "KeyR";
 /** Keys that press a focused button or link. */
 const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
@@ -26,6 +28,7 @@ const GAME_KEYS = new Set([
   ...HANDBRAKE,
   ...USE,
   FLY_KEY,
+  REPAIR_KEY,
 ]);
 
 const any = (pressed: ReadonlySet<string>, codes: string[]) =>

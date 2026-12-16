@@ -16,6 +16,7 @@ import {
   createCarModel,
   dentCarModel,
   repairCarModel,
+  restoreCarModel,
   setCarBurn,
   updateCarModel,
 } from "../../../src/car/model";
@@ -403,6 +404,26 @@ describe("crash wear", () => {
       );
     }
     expect(largest).toBeCloseTo(DENT_CAP, 5);
+  });
+
+  it("moves dents back by a share of the way and undoes them at share 1 (REQ-030)", () => {
+    const model = createCarModel();
+    const fresh = positionsOf(createCarModel()).slice();
+    dentCarModel(model, parked, { point: [0, -2.05], normal: [0, 1] });
+    const dented = positionsOf(model).slice();
+    const gap = (a: Float32Array, b: Float32Array) =>
+      a.reduce((sum, v, i) => sum + Math.abs(v - (b[i] ?? 0)), 0);
+    const before = gap(dented, fresh);
+    expect(before).toBeGreaterThan(0);
+    restoreCarModel(model, 0.25);
+    expect(gap(positionsOf(model), fresh)).toBeCloseTo(before * 0.75, 3);
+    restoreCarModel(model, 0);
+    expect(gap(positionsOf(model), fresh)).toBeCloseTo(before * 0.75, 3);
+    restoreCarModel(model, 1);
+    expect(positionsOf(model)).toEqual(fresh);
+    // Without dents nothing moves.
+    restoreCarModel(model, 0.5);
+    expect(positionsOf(model)).toEqual(fresh);
   });
 
   it("burns the paint and lights dark, and the repair restores shape and colours", () => {

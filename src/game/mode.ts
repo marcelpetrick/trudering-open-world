@@ -142,7 +142,7 @@ export function hudText(mode: Mode, speed: number): string {
 
 const CONTROLS: Record<Mode, string> = {
   walk: "WASD walk · Shift run · drag to look · F car · V fly",
-  car: "W/S drive · A/D steer · Space handbrake · F leave · V fly",
+  car: "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly",
   fly: "WASD fly · drag to look · V back",
 };
 
