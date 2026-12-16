@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.11.0 – 2026-12-16 15:16 UTC
+
+Touch controls for phones and tablets, sound, realistic trees, a frames-per-second counter and free repairs. On a phone a virtual stick walks and steers, a drag looks around and big buttons drive. The engine revs, the gears shift, tyres squeal, feet step on asphalt, paving or grass, and traffic honks; M mutes. Trees and bushes have leaf and needle cards with three levels of detail. Hold R (or Fix on touch) to repair the car by 10 % per second. The start view needs fewer draw calls than before. v0.10.0 (real streets, cats, reacting traffic) was released without its own entry. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: traffic lights and a speed trap, pedestrians who jump aside and shout, the textured look and real streets from ALKIS.
+
+![v0.11.0: the walker with the two cats on the zebra crossing of Turnerstraße, next to the red car](img/timeline/v0.11.0.png)
+
 ## v0.8.0 – 2026-12-15 23:06 UTC
 
 Traffic and crashes: procedural traffic cars and pedestrians fill the streets around the player, take turns at junctions and never appear in front of the camera. The red car reaches 200 km/h with six gears; crashes cost health, dent the car, and at 0 % it explodes and respawns. v0.6.0 and v0.7.0 were tagged but not published, because two browser tests failed only on the hosted CI runner. Next: performance work, then the textured look, roads and street life.
