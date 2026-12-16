@@ -130,17 +130,16 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Rich city (REQ-018, M9) | requirement only | after street life |
 | NPC horn sound (REQ-028) | plays (0.10.7) | in v0.11.0 |
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | in v0.12.0 |
-| Mute on touch screens | phones have no M key | add a sound toggle to the touch settings |
+| Mute on touch screens | Sound box in the touch settings (0.11.7) | in v0.12.0 |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
 ### Next steps
 
-1. v0.11.0 is released (touch, sound, trees, FPS counter, repair). **v0.12.0**: the look (REQ-023, merged), pedestrians who dodge and shout (REQ-031, merged), the sound toggle on touch, and street life with traffic lights and the speed trap (REQ-021, REQ-022); new README screenshots.
+1. v0.11.0 is released (touch, sound, trees, FPS counter, repair). **v0.12.0**: the look (REQ-023, merged), pedestrians who dodge and shout (REQ-031, merged), the Sound box on touch (merged), and street life with traffic lights and the speed trap (REQ-021, REQ-022); new README screenshots.
 2. The timing tests now wait on the game clock and on drawn frames instead of wall time (`walk_anim`, `car` shadow, `car_feel`, `car_surface`, `walk`); the CI skips are gone and they pass 30 of 30 runs under heavy load. Root cause: on a loaded machine the game draws a frame only every second or so while the simulation runs at 60 steps per second. Check the next hosted CI run; if it is green, drop the CI retry in `playwright.config.ts`.
 3. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
-4. Sound toggle in the touch settings (phones have no M key).
-5. M11 streaming: load the world in tiles around the player.
-6. Rich city (M9, REQ-018).
+4. M11 streaming: load the world in tiles around the player.
+5. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
