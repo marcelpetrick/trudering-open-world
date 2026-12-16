@@ -131,6 +131,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | NPC horn sound (REQ-028) | event only, silent | part of the sound wiring |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
+### Next steps
 
 1. v0.10.0 released (cats, roads, NPC AI, street acceleration). For **v0.11.0**:
    - M3b touch controls for phones (REQ-015), in progress.
