@@ -112,10 +112,12 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 
 ### Next steps
 
-1. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
-2. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
-3. Merge the look, wire audio and street life, fix and merge the trees: **v0.7.0**.
-4. Touch controls, rich city, cats.
+1. M8 roads: move the built roads onto the current main, finish the second review, merge. Then REQ-027 surface acceleration.
+2. M6 cats (REQ-008): cat module and tests next to the roads, then wire it into the game.
+3. Fix two browser tests that fail on every hosted CI run but pass on every local run, and turn them back on in CI: `walk_anim.spec.ts` (the run pose reads 0.25) and `car.spec.ts` (the shadow after a short drive lags one value). Until then CI skips them (`test.skip` on `CI`) and `./localPipeline.sh` still runs them. CI also retries timing tests once (`car_feel.spec.ts`, `walk.spec.ts`).
+4. M11: write the decision record for merged geometry per cell and cell streaming, then build it. This unblocks the look, roads and street life.
+5. Merge the look, wire audio and street life, fix and merge the trees.
+6. Touch controls, rich city.
 
 ## Owner feedback log
 
@@ -167,6 +169,9 @@ State on 2026-12-15 at about 23:40 local time. **v0.8.0** is the current release
 | 2026-12-15 (afternoon) | "Review yourself": the coordinator reviews each branch too | process: branch review before each merge, see [How the work runs](#how-the-work-runs) |
 | 2026-12-15 (afternoon) | "Clean up temporary files in between" | process: clean up after each merge, see [How the work runs](#how-the-work-runs) |
 | 2026-12-15 (afternoon) | "Note this all down, get this done first now, then do the rest of the tasks. Use subagents." | release mapping: v0.5.0 and v0.6.0 first, then the earlier queue; status section above |
+| 2026-12-16 | "Do we have proper streets now, where the car accelerates twice as fast as on other grounds?" | M8 roads first (rebase and finish), then REQ-027 (surface acceleration, A-24) |
+| 2026-12-16 | "Where are my cat companions, if I walk as human?" | M6 cats, REQ-008, built next to the roads |
+| 2026-12-16 | "Plan ahead and delegate work"; use subagents again, at most two at once | process: next steps below |
 
 ## Risks
 
