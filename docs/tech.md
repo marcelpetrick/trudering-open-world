@@ -724,6 +724,16 @@ own sample, and the body tilts by the slope between the wheels, so every tyre to
 drawn kerb or road ([car model](../src/car/model.ts), `groundCarModel`). The walker figure
 is sampled again where it is drawn between two steps.
 
+The drive force depends on the ground (REQ-027, [A-24](requirements.md#assumptions-to-confirm)).
+Before each 60 Hz step, [the car session](../src/car/session.ts) asks the surface query
+for the ground under the car centre. [The physics](../src/car/physics.ts) (`surfaceTraction`)
+passes on the full engine drive force on `carriageway` and half of it on `sidewalk` and
+`other`. Braking, engine braking and the air and rolling resistance do not change. From
+standstill at full throttle the car reaches 50 km/h in 210 steps (3.5 s) on the carriageway
+and in 436 steps (7.27 s) off it, a ratio of 2.08. The ratio is not exactly 2 because the
+resistance stays the same. Without road data the car keeps the full drive force everywhere.
+The test hook `window.__game` shows the ground as `car.surface` and the step count as `ticks`.
+
 The builder reads more than the highway ways:
 
 - Crossing nodes (`highway=crossing`) lend their `crossing`, `crossing:markings`,

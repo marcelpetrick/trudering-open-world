@@ -244,6 +244,8 @@ async function start() {
   }
 
   let mode = START_MODE;
+  // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
+  let ticks = 0;
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
   let startRender: NonNullable<Window["__game"]>["startRender"];
@@ -292,7 +294,11 @@ async function start() {
           wreck: session.wreck !== undefined,
           explosions,
           respawns,
+          surface: world.roads?.surfaceAt(car.x, car.z),
         };
+      },
+      get ticks() {
+        return ticks;
       },
       get npc() {
         return npc?.stats;
@@ -522,6 +528,8 @@ async function start() {
             // The new car appears only when the player does not stand on its spot.
             canRespawn: distanceToCar(walker, carSpawn) > RADIUS,
             observe: recordCar,
+            // Half the drive force off the asphalt carriageway (REQ-027).
+            surfaceAt: world.roads?.surfaceAt,
           }),
         );
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
@@ -544,6 +552,7 @@ async function start() {
   }
 
   function advance(seconds: number, steps: number) {
+    ticks += steps;
     const view = currentMode(mode);
     effectSeconds += seconds;
     // The chase view widens with speed; the walk and fly views use the base view.

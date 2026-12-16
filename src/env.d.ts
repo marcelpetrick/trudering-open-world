@@ -104,7 +104,11 @@ interface Window {
       /** Explosions and new cars since the page loaded. */
       readonly explosions: number;
       readonly respawns: number;
+      /** Road surface under the car centre (REQ-027); undefined without road data. */
+      readonly surface: import("./roads/height").RoadSurface | undefined;
     };
+    /** Fixed 60 Hz simulation steps since the world loaded. */
+    readonly ticks: number;
     readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
     readonly capture?: SceneCapture | undefined;
     readonly graphics?:

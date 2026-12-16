@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { CAR_STEP_SECONDS, type CarInput } from "../../../src/car/physics";
+import type { RoadSurface } from "../../../src/roads/height";
 import {
   WRECK_SECONDS,
   ejectSpot,
@@ -155,5 +156,40 @@ describe("eject spot", () => {
     expect(tried[8]?.[1]).toBeCloseTo(15.5, 12);
     expect(spot).toEqual({ x: tried[9]?.[0], z: tried[9]?.[1] });
     expect(ejectSpot(car, () => false)).toBeUndefined();
+  });
+});
+
+describe("ground under the car (REQ-027)", () => {
+  const open = createCarCollisionGrid([], []);
+  /** Ticks of full throttle from the spawn until 50 km/h, and the points the ground was read at. */
+  function ticksTo50(surfaceAt?: (x: number, z: number) => RoadSurface) {
+    let session = newCarSession(spawn);
+    const asked: { x: number; z: number }[] = [];
+    const probe = surfaceAt && ((x: number, z: number) => (asked.push({ x, z }), surfaceAt(x, z)));
+    let ticks = 0;
+    while (session.car.speed < 50 / 3.6 && ticks < 60 * 20) {
+      const before = session.car;
+      session = stepCarSession(session, forward, open, { spawn, surfaceAt: probe }).session;
+      ticks++;
+      if (probe) expect(asked.at(-1)).toEqual({ x: before.x, z: before.z });
+    }
+    return { ticks, asked: asked.length };
+  }
+
+  test("without road data the car keeps the full drive force", () => {
+    expect(ticksTo50()).toEqual({ ticks: 210, asked: 0 });
+  });
+
+  test("on the carriageway the car reaches 50 km/h in 210 ticks, off it in 436", () => {
+    expect(ticksTo50(() => "carriageway")).toEqual({ ticks: 210, asked: 210 });
+    expect(ticksTo50(() => "sidewalk")).toEqual({ ticks: 436, asked: 436 });
+    expect(ticksTo50(() => "other")).toEqual({ ticks: 436, asked: 436 });
+  });
+
+  test("the ground is read under the car centre before each tick", () => {
+    // Asphalt for the first 5 m, then grass: slower than all asphalt, faster than all grass.
+    const { ticks } = ticksTo50((_x, z) => (z < 5 ? "carriageway" : "other"));
+    expect(ticks).toBeGreaterThan(210);
+    expect(ticks).toBeLessThan(436);
   });
 });

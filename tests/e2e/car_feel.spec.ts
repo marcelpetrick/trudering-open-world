@@ -7,8 +7,12 @@ import { stepCar } from "../../src/car/physics";
 import { redHatchback } from "../../src/car/spec";
 
 const KMH_50 = 50 / 3.6;
-/** A straight 112 m approach to a wall, the same start as the wall-stop test in car.spec.ts. */
-const START = { x: -38.062760783666604, z: -77.42172964357057, heading: 0.6796721337932522 };
+/**
+ * The car's spawn on the Turnerstraße carriageway, where REQ-006 applies unchanged (off the road
+ * the drive force is halved, REQ-027). car_surface.spec.ts checks that the run to 50 km/h from
+ * here stays on the carriageway.
+ */
+const START = { x: -83.16047013745579, z: -88.89093815658724, heading: -0.9087856784207163 };
 
 async function openCar(page: Page) {
   const errors: string[] = [];

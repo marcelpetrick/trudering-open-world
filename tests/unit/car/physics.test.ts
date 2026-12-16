@@ -6,6 +6,7 @@ import {
   engineTorque,
   gearLabel,
   stepCar,
+  surfaceTraction,
   type CarInput,
   type CarState,
 } from "../../../src/car/physics";
@@ -419,5 +420,74 @@ describe("telemetry for the engine sound", () => {
     // Steering past the grip still counts when it is the larger slip.
     const fast = { ...parked, speed: 50 };
     expect(carTelemetry(fast, { ...idle, steer: 1, handbrake: true }).slip).toBeGreaterThan(0.9);
+  });
+});
+
+describe("drive force by ground (REQ-027, A-24)", () => {
+  /** Ticks of full throttle from rest until the speed first reaches the target. */
+  function ticksTo(target: number, traction: number) {
+    let car = parked;
+    let ticks = 0;
+    while (car.speed < target && ticks < 60 * 60) {
+      car = stepCar(car, { ...idle, throttle: 1 }, redHatchback, traction);
+      ticks++;
+    }
+    return { ticks, distance: car.z };
+  }
+
+  test("the carriageway gives the full drive force, every other ground half of it", () => {
+    expect(surfaceTraction("carriageway")).toBe(1);
+    expect(surfaceTraction("sidewalk")).toBe(0.5);
+    expect(surfaceTraction("other")).toBe(0.5);
+  });
+
+  test("the drive force on one tick is halved off the road, against the same resistance", () => {
+    const rolling = { ...parked, speed: 10 };
+    const full = stepCar(rolling, { ...idle, throttle: 1 }, redHatchback, 1);
+    const half = stepCar(rolling, { ...idle, throttle: 1 }, redHatchback, 0.5);
+    const coast = stepCar(rolling, { ...idle, throttle: 0 }, redHatchback, 1);
+    // Same gear and engine speed on both grounds: only the drive force differs.
+    expect(half.drive).toEqual(full.drive);
+    const resistance =
+      0.5 * 1.225 * redHatchback.dragArea * 10 ** 2 +
+      redHatchback.rollingCoeff * redHatchback.mass * 9.81;
+    const fullForce = ((full.speed - 10) / CAR_STEP_SECONDS) * redHatchback.mass + resistance;
+    const halfForce = ((half.speed - 10) / CAR_STEP_SECONDS) * redHatchback.mass + resistance;
+    expect(halfForce / fullForce).toBeCloseTo(0.5, 9);
+    // Without gas the ground does not matter: engine braking and resistance stay.
+    expect(stepCar(rolling, idle, redHatchback, 0.5)).toEqual(coast);
+  });
+
+  test("the default is the full carriageway force, so REQ-006 is unchanged", () => {
+    const gas = { ...idle, throttle: 1 };
+    expect(stepCar({ ...parked, speed: 5 }, gas)).toEqual(
+      stepCar({ ...parked, speed: 5 }, gas, redHatchback, 1),
+    );
+    expect(ticksTo(50 * KMH, 1).ticks).toBe(210);
+  });
+
+  test("0 to 50 km/h takes twice as long off the road (2.0 ±5 %)", () => {
+    const road = ticksTo(50 * KMH, surfaceTraction("carriageway"));
+    const grass = ticksTo(50 * KMH, surfaceTraction("other"));
+    expect(road.ticks).toBe(210);
+    expect(grass.ticks).toBe(436);
+    const ratio = grass.ticks / road.ticks;
+    expect(ratio).toBeGreaterThanOrEqual(1.9);
+    expect(ratio).toBeLessThanOrEqual(2.1);
+    expect(grass.distance / road.distance).toBeCloseTo(ratio, 1);
+  });
+
+  test("braking from 100 km/h stops in the same distance on every ground", () => {
+    const fast = { ...parked, speed: 100 * KMH };
+    const stops = [1, 0.5].map((traction) => {
+      let car: CarState = fast;
+      for (let tick = 0; tick < 60 * 5; tick++) {
+        car = stepCar(car, { ...idle, throttle: 1, brake: true }, redHatchback, traction);
+      }
+      return car;
+    });
+    expect(stops[0]?.speed).toBe(0);
+    expect(stops[1]).toEqual(stops[0]);
+    expect(stops[0]?.z).toBeCloseTo((100 * KMH) ** 2 / (2 * redHatchback.brakeDecel), 0);
   });
 });

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { RoadSurface } from "../roads/height";
 import { redHatchback } from "./spec";
 import type { VehicleSpec } from "./spec";
 
@@ -122,6 +123,14 @@ function engineRpm(speed: number, gear: number, gas: number, spec: VehicleSpec):
   return Math.min(rpm, spec.redlineRpm);
 }
 
+/**
+ * Share of the engine drive force that the ground passes on (REQ-027, assumption A-24): all of
+ * it on the asphalt carriageway, half on a sidewalk, grass or any other ground.
+ */
+export function surfaceTraction(surface: RoadSurface): number {
+  return surface === "carriageway" ? 1 : 0.5;
+}
+
 /** Speed after one tick of engine, resistances and engine braking. */
 function driveSpeed(
   speed: number,
@@ -130,6 +139,7 @@ function driveSpeed(
   rpm: number,
   shifting: boolean,
   spec: VehicleSpec,
+  traction: number,
 ): number {
   const ratio = totalRatio(gear, spec);
   const wheelForce = (torque: number) => (torque * ratio * spec.efficiency) / spec.wheelRadius;
@@ -138,7 +148,7 @@ function driveSpeed(
   if (shifting) {
     force = 0;
   } else if (gas > 0) {
-    force = wheelForce(engineTorque(rpm, spec.torqueCurve) * gas);
+    force = wheelForce(engineTorque(rpm, spec.torqueCurve) * gas) * traction;
     if (wheelRpm(speed, gear, spec) >= spec.redlineRpm) force = 0;
     force *= direction;
   } else if (Math.abs(speed) > CRAWL) {
@@ -198,11 +208,15 @@ export function carTelemetry(
   };
 }
 
-/** Advance one 60 Hz tick. The caller owns the fixed-step accumulator. */
+/**
+ * Advance one 60 Hz tick. The caller owns the fixed-step accumulator. traction scales only the
+ * engine drive force (see surfaceTraction); braking, engine braking and resistance stay.
+ */
 export function stepCar(
   state: CarState,
   input: CarInput,
   spec: VehicleSpec = redHatchback,
+  traction = 1,
 ): CarState {
   const brake = input.handbrake ? spec.handbrakeDecel : spec.brakeDecel;
   const braking = input.brake || input.handbrake;
@@ -219,7 +233,7 @@ export function stepCar(
   const rpm = engineRpm(state.speed, gear, gas, spec);
   const speed = braking
     ? approach(state.speed, 0, brake * CAR_STEP_SECONDS)
-    : driveSpeed(state.speed, gear, gas, rpm, shiftTime > 0, spec);
+    : driveSpeed(state.speed, gear, gas, rpm, shiftTime > 0, spec, traction);
   const drive: DriveState = {
     gear,
     // Capped: only "held long enough" matters, so a parked car keeps one state.

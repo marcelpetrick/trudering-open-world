@@ -6,7 +6,15 @@
  */
 import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
 import { FULL_HEALTH, recordCrash, stepDamage, type CrashEvent, type DamageState } from "./damage";
-import { CAR_STEP_SECONDS, stepCar, type CarInput, type CarState } from "./physics";
+import type { RoadSurface } from "../roads/height";
+import {
+  CAR_STEP_SECONDS,
+  stepCar,
+  surfaceTraction,
+  type CarInput,
+  type CarState,
+} from "./physics";
+import { redHatchback } from "./spec";
 
 /** The burnt wreck stays this long (s) before the new car appears. */
 export const WRECK_SECONDS = 8;
@@ -64,6 +72,11 @@ export function stepCarSession(
     canRespawn?: boolean;
     /** Scene tests record each contact of the car (see collideCar). */
     observe?: ((obstacle: SceneObstacle, incomingSpeedMps: number) => void) | undefined;
+    /**
+     * Road surface at a point (REQ-027): read under the car centre before each tick. Without
+     * road data the car has the full drive force of the carriageway.
+     */
+    surfaceAt?: ((x: number, z: number) => RoadSurface) | undefined;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -75,10 +88,11 @@ export function stepCarSession(
     }
     return { session: { ...session, wreck }, events: [] };
   }
+  const ground = options.surfaceAt?.(session.car.x, session.car.z) ?? "carriageway";
   const { car, contact, obstacle } = collideCar(
     grid,
     session.car,
-    stepCar(session.car, input),
+    stepCar(session.car, input, redHatchback, surfaceTraction(ground)),
     options.observe,
   );
   return applyDamage(session, car, stepDamage(session.damage, contact, CAR_STEP_SECONDS, obstacle));
