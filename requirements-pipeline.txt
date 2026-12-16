@@ -6,7 +6,7 @@ certifi==2026.11.20     # MPL-2.0
 click==8.5.1           # BSD-3-Clause
 numpy==2.5.5           # BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
 Pillow==13.0.0         # MIT-CMU
-pyparsing==3.3.3       # MIT
+pyparsing==3.3.4       # MIT
 rasterio==1.5.2        # BSD-3-Clause, GeoTIFF and CRS transforms
 shapely==2.2.0         # BSD-3-Clause, polygon operations and triangulation
 
