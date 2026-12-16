@@ -72,7 +72,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M7 | Signs | Fancy Munich-style blue-and-white street-name sign posts at corners of named streets (pipeline `signs.json`, instanced posts and plates); name of the nearest named road in the HUD | REQ-016 | Unit: the three placement rules of REQ-016 (merge under 8 m, 1-plate post at an unnamed road, the 2 facing streets where 3+ names meet), no post at an unnamed driveway or a footway, at most 2 plates, no posts closer than 8 m, posts outside the road edge; e2e: the HUD shows "Turnerstraße" at a fixed test point, no name more than 25 m from every named road, and the street name while driving |
 | M8 | Roads | Carriageway, kerbs and sidewalks from OSM widths and class defaults; junction polygons; shared surface heights for walking and driving ([research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017)) | REQ-017 | Unit and integration on the six check scenes with the expected results in REQ-017; e2e screenshot of a junction |
 | M9 | Rich city | Extend the OSM download query ([research.md §15.5](research.md#155-street-objects-in-the-download-query)); street lamps, benches, bins, bicycle parking, post boxes, bus stops, fences and hedges where mapped; parked cars on mapped parking lanes and along residential kerbs without a parking ban | REQ-018 | Count above 0 for each of the 8 types that the independent live count finds in the circle; nodes in footprints dropped; nodes on the carriageway moved to the sidewalk edge within 3 m or dropped; parked cars never in junctions or crossings; on a fixture, at least one parked car on a residential side without a parking ban and none on a side with a ban (A-10); draw calls ≤ 150 (assumption A-8) |
-| M12 | Street life and speed trap | Road markings; traffic lights with a working cycle (28 s); street lamps with glowing heads; street furniture and bus stops from the REQ-018 data; speed trap with red flash and HUD message | REQ-021, REQ-022 | Unit: marking rules, light cycle at the listed clock values, trap trigger at 49.9, 50.0 and 50.1 km/h; e2e `tests/e2e/streetlife.spec.ts` (planned) |
+| M12 | Street life and speed trap | Road markings; traffic lights with a working cycle (32 s, two phases); street lamps with glowing heads; street furniture and bus stops from the REQ-018 data; speed trap with red flash and HUD message | REQ-021, REQ-022 | Unit: marking rules, light cycle at the listed clock values, trap trigger at 49.9, 50.0 and 50.1 km/h; e2e `tests/e2e/streetlife.spec.ts` (planned) |
 | M13 | Car feel and damage | Top speed 200 km/h, 6 gears, rpm and load model, spec table; tree crash damage (10 % each), car crash damage (5 % each) and body dents, health bar, explosion, respawn | REQ-006, REQ-020 | Unit: spec table within ±5 %, 10 tree crashes or 20 car crashes end at 0 %, dent depth by distance and the 0.4 m cap; e2e [car_feel.spec.ts](../tests/e2e/car_feel.spec.ts) and [car_damage.spec.ts](../tests/e2e/car_damage.spec.ts) |
 | M14 | Audio | Procedural Web Audio: engine by rpm and load, gear shifts, brakes and skid, wind, footsteps by surface; key M mutes; muted in tests | REQ-019 | Unit tests in tests/unit/audio/ (parameter functions, mute); e2e: M toggles the muted flag |
 | M15 | Trees and walking | Realistic trees and bushes; new walk and run cycles | REQ-024, REQ-025 | e2e `tests/e2e/trees.spec.ts` (planned) and [walk_anim.spec.ts](../tests/e2e/walk_anim.spec.ts) |
@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The release run of v0.9.0 failed: two long browser tests ran past 30 s on the CI runner with the new road meshes; they now have 60 s. The release runs of v0.6.0 and v0.7.0 failed on two browser tests that fail only on the hosted CI runner. At most one subagent run at a time (owner rule of 2026-12-16, memory). Releases come about every five commits.
+State on 2026-12-16 at about 19:30 UTC. **v0.11.0** is the current release; `main` is at 0.11.9. Work is **paused** by the owner: no new subagent runs until the owner says continue. At most two subagent runs at a time, only with separate files. Reviews and merge checks of the day: [reviews/2026-12-16.md](reviews/2026-12-16.md).
 
 | Step | State |
 |---|---|
@@ -98,7 +98,7 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | M14 audio (REQ-019) | done: module (0.4.8), wired into the game (0.10.7): engine, gears, brakes, wind, footsteps, NPC horn, M to mute |
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
-| M12 street life and speed trap modules (REQ-021, REQ-022) | done (0.5.2); wiring and world data in progress |
+| M12 street life and speed trap (REQ-021, REQ-022) | ready on `wip/streetlife` (01f05ad): two-phase lights (32 s), safe braking, world rebuilt with the look; pipeline re-run, then merge |
 | Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
@@ -108,11 +108,13 @@ State on 2026-12-16 at about 13:10 UTC. **v0.10.0** is the current release. The 
 | REQ-027 street acceleration | done (0.9.1): full drive force on the carriageway, half elsewhere; 0–50 km/h takes 2.08 times as long off the road |
 | M11 performance (first round) | done (0.10.5): profiling run, terrain tiles culled per view (start view 126 → 118 draw calls), road lookup twice as fast; [docs/perf.md](perf.md) |
 | M16 traffic cars and pedestrians (REQ-026) | done (0.6.2): junction claim, spawn out of view, removal at 200 m, wired into the game; differences in D-020 |
-| M15 realistic trees (REQ-024) | fix round done (atlas script in the repo, review findings fixed, denser conifers); merge pending |
+| M15 realistic trees (REQ-024) | done (0.10.12), released in v0.11.0 |
 | M3b touch controls (REQ-015) | done (0.10.6): stick, look drag, pinch zoom, buttons incl. Fix (repair), portrait and landscape |
 | M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
+| REQ-032 streets from ALKIS, phase 1 (D-022) | built on `wip/alkis` (fa900b1): parcel shapes, rounded kerbs, sidewalks, worn asphalt; open review finding: sidewalks at the Wasserburger Landstraße junction |
+| Test isolation from inherited git variables (REQ-012) | written, not committed: `tests/tools/conftest.py`, `tests/tools/test_git_isolation.py` ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory 2026-12-16)
 
@@ -120,26 +122,32 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 | Item | State on 2026-12-16 | Next action |
 |---|---|---|
-| Sound (REQ-019) | wired (0.10.7) | in v0.11.0 |
-| Street life and speed trap (REQ-021, REQ-022) | modules since 0.5.2, never wired, no world data | wiring and data in progress (v0.11.0) |
+| Sound (REQ-019) | wired (0.10.7) | released in v0.11.0 |
+| Street life and speed trap (REQ-021, REQ-022) | ready on `wip/streetlife`, rebased onto `main` | pipeline re-run, merge, v0.12.0 |
 | Look: sky, light, fog, textures, facades (REQ-023) | merged (0.11.5) | in v0.12.0 |
-| Realistic trees and bushes (REQ-024) | fix round done | merge, v0.11.0 |
-| Touch controls (REQ-015) | wired (0.10.6) | in v0.11.0 |
+| Realistic trees and bushes (REQ-024) | merged (0.10.12) | released in v0.11.0 |
+| Touch controls (REQ-015) | wired (0.10.6) | released in v0.11.0 |
 | Performance and streaming (M11) | first round done (0.10.5) | streaming later |
-| Browser tests skipped on CI (`walk_anim`, car shadow) | skipped, not fixed | fix after the current runs |
+| Browser tests skipped on CI (`walk_anim`, car shadow) | fixed: wait on the game clock (0.10.15) | drop the CI retry if hosted CI stays green |
 | Rich city (REQ-018, M9) | requirement only | after street life |
-| NPC horn sound (REQ-028) | plays (0.10.7) | in v0.11.0 |
+| NPC horn sound (REQ-028) | plays (0.10.7) | released in v0.11.0 |
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | in v0.12.0 |
 | Mute on touch screens | Sound box in the touch settings (0.11.7) | in v0.12.0 |
+| Real streets from ALKIS (REQ-032) | phase 1 on `wip/alkis` (fa900b1) | rebase, new review (sidewalks at Wasserburger Landstraße), merge; phase 2: German markings |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
 ### Next steps
 
-1. v0.11.0 is released (touch, sound, trees, FPS counter, repair). **v0.12.0**: the look (REQ-023, merged), pedestrians who dodge and shout (REQ-031, merged), the Sound box on touch (merged), and street life with traffic lights and the speed trap (REQ-021, REQ-022); new README screenshots.
-2. The timing tests now wait on the game clock and on drawn frames instead of wall time (`walk_anim`, `car` shadow, `car_feel`, `car_surface`, `walk`); the CI skips are gone and they pass 30 of 30 runs under heavy load. Root cause: on a loaded machine the game draws a frame only every second or so while the simulation runs at 60 steps per second. Check the next hosted CI run; if it is green, drop the CI retry in `playwright.config.ts`.
-3. REQ-032 (D-022): real streets and junctions from ALKIS, German markings, worn asphalt.
-4. M11 streaming: load the world in tiles around the player.
-5. Rich city (M9, REQ-018).
+Paused by the owner on 2026-12-16. When work continues:
+
+1. Street life (REQ-021, REQ-022): finish the pipeline re-run on 01f05ad, merge, update this table.
+2. Commit the test isolation fix (REQ-012) with its test.
+3. ALKIS streets phase 1 (REQ-032): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
+4. **v0.12.0**: the look, pedestrians who dodge and shout, the Sound box on touch, street life and ALKIS streets; new README screenshots; timeline entry.
+5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+6. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
+7. M11 streaming: load the world in tiles around the player.
+8. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
@@ -206,6 +214,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | 2026-12-16 | "We really need streets from the Landesvermessungsamt data, which look like real streets, not some grey thing; junctions good as well. Paint the middle line like usual in Germany. Can this be extracted from the data?" | Answer: street area and junctions yes (ALKIS), markings by rule. Owner chose ALKIS + rules: D-022, REQ-032 |
 | 2026-12-16 | "Clean up temporary files from fixed and merged work to reclaim disk space." | cleanup after each merge (AGENTS.md step 8), done 2026-12-16: about 1 GB freed |
 | 2026-12-16 | "Make a Markdown file improvement_ideas.md, without typos, where you store the ideas where we could gather more data." | [improvement_ideas.md](improvement_ideas.md) |
+| 2026-12-16 | "Pause and don't start new subagents." Then: "Document what we have." | work paused; state in this plan and in [reviews/2026-12-16.md](reviews/2026-12-16.md) |
 
 ## Risks
 
