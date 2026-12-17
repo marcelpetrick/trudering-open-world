@@ -341,3 +341,59 @@ def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum,
     assert code == expected_code, output
     assert calls == INSTALL_CALLS
     assert "localPipeline: PASS" not in output
+
+
+def later_steps(calls):
+    return [line.removeprefix("later ") for line in calls if line.startswith("later")]
+
+
+def test_default_part_runs_every_step_and_all_browser_tests(pipeline):
+    code, output, calls = pipeline()
+    assert code == 0, output
+    steps = later_steps(calls)
+    assert "npm test" in steps
+    assert any(step.startswith("python -m pytest") for step in steps)
+    assert "npm run build" in steps
+    assert steps[-1] == "npx playwright test"
+    assert lint_logs(output)
+    assert output.rstrip().endswith("localPipeline: PASS")
+
+
+def test_checks_part_runs_everything_but_the_browser_tests(pipeline):
+    code, output, calls = pipeline(PIPELINE_PART="checks")
+    assert code == 0, output
+    steps = later_steps(calls)
+    assert "npm test" in steps
+    assert any(step.startswith("python -m pytest") for step in steps)
+    assert steps[-1] == "npm run build"
+    assert not [step for step in steps if step.startswith("npx playwright")]
+    assert lint_logs(output)
+    assert output.rstrip().endswith("localPipeline: PASS")
+
+
+def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
+    code, output, calls = pipeline(PIPELINE_PART="e2e", PW_SHARD="2/3")
+    assert code == 0, output
+    steps = later_steps(calls)
+    assert [step for step in steps if not step.startswith("npx playwright install")] == [
+        "npm run build",
+        "npx playwright test --shard=2/3",
+    ]
+    assert [line for line in calls if not line.startswith("later")] == [INSTALL_CALLS[-1]]
+    assert lint_logs(output) == []
+    assert output.rstrip().endswith("localPipeline: PASS")
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"PIPELINE_PART": "lint"}, 'unknown PIPELINE_PART "lint"'),
+        ({"PW_SHARD": "two"}, 'PW_SHARD must look like 2/3, not "two"'),
+        ({"PW_SHARD": "4/3"}, 'PW_SHARD must look like 2/3, not "4/3"'),
+    ],
+)
+def test_invalid_part_settings_stop_before_setup(pipeline, settings, message):
+    code, output, calls = pipeline(**settings)
+    assert code == 1
+    assert f"localPipeline: FAIL: {message}" in output
+    assert calls == []

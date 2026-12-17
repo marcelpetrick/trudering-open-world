@@ -225,6 +225,7 @@ Paused by the owner on 2026-12-16. When work continues:
 | 2026-12-17 | "And we need the house textures and stuff." | REQ-033, REQ-034 right after the ALKIS merge (both rebuild the world) |
 | 2026-12-17 | "And visible windows, doors, etc." | REQ-033 facade details: window frames, sills, shutters, front doors, garage doors, balconies |
 | 2026-12-17 | On the explanation of ALKIS: "Put this into the documentation as well, so we can use it later, git versioned." | [glossary.md](glossary.md) |
+| 2026-12-17 | "Check and fix why the badge says the pipeline failed; a run was cancelled after 30 minutes. Maybe limit GitHub to the necessary tests and run all locally; be creative. We want automated testing on GitHub, but within the time limits." | D-026: CI split into four parallel jobs, nothing dropped |
 
 ## Risks
 

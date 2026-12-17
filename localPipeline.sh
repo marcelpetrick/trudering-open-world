@@ -3,6 +3,11 @@
 #
 # Runs every install, lint, test and build step of the project (REQ-012).
 # Usage: ./localPipeline.sh
+# CI splits the same run into parallel jobs (D-026) with two settings:
+#   PIPELINE_PART=all     every step (the default; use it locally)
+#   PIPELINE_PART=checks  every step except the browser tests
+#   PIPELINE_PART=e2e     Node dependencies, build and the browser tests only
+#   PW_SHARD=2/3          run only this share of the browser tests
 # It stops at the first failed step with a nonzero exit code.
 # It is done when the last line reads "localPipeline: PASS".
 set -euo pipefail
@@ -19,6 +24,20 @@ if (( bash_major < 5 || (bash_major == 5 && bash_minor < 1) )); then
 fi
 
 cd "$(dirname "$0")"
+
+part="${PIPELINE_PART:-all}"
+case "$part" in
+  all | checks | e2e) ;;
+  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks or e2e)" ;;
+esac
+shard_args=()
+if [[ -n "${PW_SHARD:-}" ]]; then
+  if [[ ! "$PW_SHARD" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] ||
+    (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+    fail "PW_SHARD must look like 2/3, not \"$PW_SHARD\""
+  fi
+  shard_args=("--shard=$PW_SHARD")
+fi
 
 # Keep browsers of other projects in the shared Playwright cache.
 export PLAYWRIGHT_SKIP_BROWSER_GC=1
@@ -111,6 +130,7 @@ node_minor="$(node -p 'process.versions.node.split(".")[1]')"
 command -v shellcheck >/dev/null || fail "shellcheck is not installed"
 echo "python3 $(python3 --version | cut -d' ' -f2), node $(node --version), $(shellcheck --version | sed -n 2p)"
 
+if [[ "$part" != e2e ]]; then
 step "Python dependencies (.venv)"
 [[ ! -L .venv ]] || fail ".venv is a symlink"
 python3 -m venv --clear .venv
@@ -119,9 +139,12 @@ if [[ -f requirements-pipeline.txt ]]; then
   .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-pipeline.txt
 fi
 export PATH="$PWD/.venv/bin:$PATH"
+fi
 
 step "Node dependencies (npm ci)"
 npm ci --include=dev --no-audit --no-fund
+
+if [[ "$part" != e2e ]]; then
 
 step "Lint and format checks (parallel)"
 mapfile -t prettier_files < <(git_files)
@@ -168,16 +191,19 @@ cov_args=(--cov=tools)
 [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
 [[ -d scripts ]] && cov_args+=(--cov=scripts)
 python -m pytest -q "${cov_args[@]}" --cov-report=term-missing --cov-fail-under=99
+fi
 
 step "Build: vite build"
 npm run build
 
-step "End-to-end tests: playwright (chromium)"
-if [[ "${CI:-}" == "true" ]]; then
-  npx playwright install --with-deps chromium
-else
-  npx playwright install chromium
+if [[ "$part" != checks ]]; then
+  step "End-to-end tests: playwright (chromium)${PW_SHARD:+, shard $PW_SHARD}"
+  if [[ "${CI:-}" == "true" ]]; then
+    npx playwright install --with-deps chromium
+  else
+    npx playwright install chromium
+  fi
+  npx playwright test "${shard_args[@]}"
 fi
-npx playwright test
 
 printf '\nlocalPipeline: PASS\n'

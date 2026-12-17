@@ -101,7 +101,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.8.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
-GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
+GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)), split into four parallel jobs so that each ends within its time limit. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests) or `PIPELINE_PART=e2e`, and optionally `PW_SHARD=1/3` for a share of the browser tests. You can see it worked when the last line reads `localPipeline: PASS`.
 
 ### Release and deploy
 
