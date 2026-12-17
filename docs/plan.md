@@ -140,10 +140,10 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Paused by the owner on 2026-12-16. When work continues:
 
-1. ALKIS streets phase 1 (REQ-032): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
+1. ALKIS streets phase 1 (REQ-032, top-notch quality) and no trees in the road (REQ-037): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
 2. **v0.12.0**: the look, pedestrians who dodge and shout, the Sound box on touch, street life and ALKIS streets; new README screenshots; timeline entry.
 3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-4. Picnic mode (REQ-035), car panels that come loose and fall off (REQ-036), house walls with real materials and colours (REQ-033), detailed roofs (REQ-034).
+4. Picnic mode (REQ-035, in progress). Then the realistic damage model (REQ-036): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
 5. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
 6. M11 streaming: load the world in tiles around the player.
 7. Rich city (M9, REQ-018).
@@ -219,6 +219,11 @@ Paused by the owner on 2026-12-16. When work continues:
 | 2026-12-17 | "A picnic mode: on P the walker puts out a checkered red and white blanket and a picnic basket, settles himself and the cats and has a tea party." Then: "It can be triggered by P also on streets (hilarious)." | REQ-035 |
 | 2026-12-17 | "We need more deformable cars and damage, like removed sheets of the car." | REQ-036 |
 | 2026-12-17 | "Let's get this done in realistic style. If too performance heavy, we reduce later; for now, impressive graphics." | D-025 |
+| 2026-12-17 | "The damage model of our car: parts should fall off or be scrambled; scratches when sliding along walls; more smoke; a bumpy wheel when drifting too hard. Damage for hitting trees and houses based on how fast you ram them: highest speed almost an instant kill, a 5 km/h bump just a scratch. Doors can be ripped off to show the interior, windows shatter, so model the inside of the car too, with transparent windows. Repair with R repairs those damages too. If the front is hit, the car accelerates slower." Then: "Document this all, plan and get this done." | REQ-036 extended (A-32 to A-34); replaces the fixed amounts of REQ-020 |
+| 2026-12-17 | "Fix also misplaced trees: sometimes, with 0.11, there are trees inside the road. Check this as well." | REQ-037, in the ALKIS street work (the road edges move there) |
+| 2026-12-17 | On the ALKIS street results: "This shall be top-notch quality." | REQ-032: fix every review finding before the merge |
+| 2026-12-17 | "And we need the house textures and stuff." | REQ-033, REQ-034 right after the ALKIS merge (both rebuild the world) |
+| 2026-12-17 | "And visible windows, doors, etc." | REQ-033 facade details: window frames, sills, shutters, front doors, garage doors, balconies |
 
 ## Risks
 
