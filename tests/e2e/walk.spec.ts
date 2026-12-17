@@ -19,6 +19,8 @@ function footprints() {
 }
 
 test("holding W walks the player and never into a footprint", async ({ page }, testInfo) => {
+  // Loading the world alone may take 30 s on a cold CI runner, when this test opens a shard.
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {

@@ -40,6 +40,9 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts"],
+      // Loading the world alone can take 30 s on a cold CI runner, for example in the first test
+      // of a shard (D-026); tests that need more set their own limit.
+      timeout: 90_000,
       use: {
         ...devices["Desktop Chrome"],
         // Software WebGL, so the test runs on machines without a GPU (CI).

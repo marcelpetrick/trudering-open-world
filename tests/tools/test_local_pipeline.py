@@ -111,6 +111,9 @@ def pipeline(tmp_path):
 
     def run(on_start=None, **settings):
         env = dict(os.environ, PATH=f"{bin_path}:{os.environ['PATH']}", TMPDIR=str(tmp_path))
+        # A CI job sets its own part and shard; each test chooses them itself.
+        for name in ("PIPELINE_PART", "PW_SHARD"):
+            env.pop(name, None)
         env.update(settings)
         with subprocess.Popen(
             ["./localPipeline.sh"],
