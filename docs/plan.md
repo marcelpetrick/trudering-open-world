@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-17 at about 08:30 UTC. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use two accounts only (owner 2026-12-17), at most two at a time, only with separate files. Quality first (D-025). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
+State on 2026-12-17 at about 12:00 UTC. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only (owner 2026-12-17), so they run one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
 
 | Step | State |
 |---|---|
@@ -139,14 +139,16 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 ### Next steps
 
-Paused by the owner on 2026-12-16. When work continues:
+One subagent account, so the steps run one after another.
 
-1. ALKIS streets phase 1 (REQ-032, top-notch quality) and no trees in the road (REQ-037): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
-2. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-3. Picnic mode (REQ-035): done (0.12.1). The realistic damage model (REQ-036, in progress): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
-4. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
-5. M11 streaming: load the world in tiles around the player.
-6. Rich city (M9, REQ-018).
+1. Realistic damage model (REQ-036): in progress; speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front, repair of all of it.
+2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): the eight review findings (part done), the Wasserturmstraße width, one world rebuild, a review in a fresh context, then the merge.
+3. House walls with real materials, colours and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge (both rebuild the world).
+4. **v0.13.0**: picnic, damage model, ALKIS streets, houses; README screenshots; timeline entry.
+5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+6. Drop the CI retry in `playwright.config.ts` once the split CI stays green.
+7. M11 streaming: load the world in tiles around the player.
+8. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
 
 ## Owner feedback log
 
@@ -226,6 +228,8 @@ Paused by the owner on 2026-12-16. When work continues:
 | 2026-12-17 | "And visible windows, doors, etc." | REQ-033 facade details: window frames, sills, shutters, front doors, garage doors, balconies |
 | 2026-12-17 | On the explanation of ALKIS: "Put this into the documentation as well, so we can use it later, git versioned." | [glossary.md](glossary.md) |
 | 2026-12-17 | "Check and fix why the badge says the pipeline failed; a run was cancelled after 30 minutes. Maybe limit GitHub to the necessary tests and run all locally; be creative. We want automated testing on GitHub, but within the time limits." | D-026: CI split into four parallel jobs, nothing dropped |
+| 2026-12-17 | Stop using the second subagent account. Update plan.md and AGENTS.md, and make sure it is not used. | one account only; AGENTS.md subagent rules 7, 10 and 11; the local runner refuses the second account |
+| 2026-12-17 | Make sure the public documentation on GitHub never names the tools or accounts used for subagents. | checked: files, history, commit messages, tags, releases and branch names |
 
 ## Risks
 
