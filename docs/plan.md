@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-16 at about 19:30 UTC. **v0.11.0** is the current release; `main` is at 0.11.9. Work is **paused** by the owner: no new subagent runs until the owner says continue. At most two subagent runs at a time, only with separate files. Reviews and merge checks of the day: [reviews/2026-12-16.md](reviews/2026-12-16.md).
+State on 2026-12-17 at about 08:30 UTC. **v0.11.0** is the current release; v0.12.0 is next. Subagent runs use two accounts only (owner 2026-12-17), at most two at a time, only with separate files. Quality first (D-025). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
 
 | Step | State |
 |---|---|
@@ -98,7 +98,7 @@ State on 2026-12-16 at about 19:30 UTC. **v0.11.0** is the current release; `mai
 | M14 audio (REQ-019) | done: module (0.4.8), wired into the game (0.10.7): engine, gears, brakes, wind, footsteps, NPC horn, M to mute |
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
-| M12 street life and speed trap (REQ-021, REQ-022) | ready on `wip/streetlife` (01f05ad): two-phase lights (32 s), safe braking, world rebuilt with the look; pipeline re-run, then merge |
+| M12 street life and speed trap (REQ-021, REQ-022) | done (0.11.11): markings, two-phase lights (32 s), lamps, furniture, bus stops, speed traps; world rebuilt with the look |
 | Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
@@ -114,7 +114,7 @@ State on 2026-12-16 at about 19:30 UTC. **v0.11.0** is the current release; `mai
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
 | REQ-032 streets from ALKIS, phase 1 (D-022) | built on `wip/alkis` (fa900b1): parcel shapes, rounded kerbs, sidewalks, worn asphalt; open review finding: sidewalks at the Wasserburger Landstraße junction |
-| Test isolation from inherited git variables (REQ-012) | written, not committed: `tests/tools/conftest.py`, `tests/tools/test_git_isolation.py` ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
+| Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory 2026-12-16)
 
@@ -123,7 +123,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Item | State on 2026-12-16 | Next action |
 |---|---|---|
 | Sound (REQ-019) | wired (0.10.7) | released in v0.11.0 |
-| Street life and speed trap (REQ-021, REQ-022) | ready on `wip/streetlife`, rebased onto `main` | pipeline re-run, merge, v0.12.0 |
+| Street life and speed trap (REQ-021, REQ-022) | merged (0.11.11) | in v0.12.0 |
 | Look: sky, light, fog, textures, facades (REQ-023) | merged (0.11.5) | in v0.12.0 |
 | Realistic trees and bushes (REQ-024) | merged (0.10.12) | released in v0.11.0 |
 | Touch controls (REQ-015) | wired (0.10.6) | released in v0.11.0 |
@@ -140,14 +140,13 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Paused by the owner on 2026-12-16. When work continues:
 
-1. Street life (REQ-021, REQ-022): finish the pipeline re-run on 01f05ad, merge, update this table.
-2. Commit the test isolation fix (REQ-012) with its test.
-3. ALKIS streets phase 1 (REQ-032): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
-4. **v0.12.0**: the look, pedestrians who dodge and shout, the Sound box on touch, street life and ALKIS streets; new README screenshots; timeline entry.
-5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-6. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
-7. M11 streaming: load the world in tiles around the player.
-8. Rich city (M9, REQ-018).
+1. ALKIS streets phase 1 (REQ-032): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
+2. **v0.12.0**: the look, pedestrians who dodge and shout, the Sound box on touch, street life and ALKIS streets; new README screenshots; timeline entry.
+3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+4. Picnic mode (REQ-035), car panels that come loose and fall off (REQ-036), house walls with real materials and colours (REQ-033), detailed roofs (REQ-034).
+5. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
+6. M11 streaming: load the world in tiles around the player.
+7. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
@@ -215,6 +214,11 @@ Paused by the owner on 2026-12-16. When work continues:
 | 2026-12-16 | "Clean up temporary files from fixed and merged work to reclaim disk space." | cleanup after each merge (AGENTS.md step 8), done 2026-12-16: about 1 GB freed |
 | 2026-12-16 | "Make a Markdown file improvement_ideas.md, without typos, where you store the ideas where we could gather more data." | [improvement_ideas.md](improvement_ideas.md) |
 | 2026-12-16 | "Pause and don't start new subagents." Then: "Document what we have." | work paused; state in this plan and in [reviews/2026-12-16.md](reviews/2026-12-16.md) |
+| 2026-12-17 | "Continue, delegate as much as possible" (with a choice of which subagent accounts to use). | subagent runs on two accounts, at most two at a time |
+| 2026-12-17 | "Where are the textures for the houses? Are there open data sources for photos or textures, so the stuff looks like the real buildings? And the roofs shall be more modelled." | Owner chose CC0 materials with real colours, and all four roof details: D-024, REQ-033, REQ-034 |
+| 2026-12-17 | "A picnic mode: on P the walker puts out a checkered red and white blanket and a picnic basket, settles himself and the cats and has a tea party." Then: "It can be triggered by P also on streets (hilarious)." | REQ-035 |
+| 2026-12-17 | "We need more deformable cars and damage, like removed sheets of the car." | REQ-036 |
+| 2026-12-17 | "Let's get this done in realistic style. If too performance heavy, we reduce later; for now, impressive graphics." | D-025 |
 
 ## Risks
 
