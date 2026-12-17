@@ -14,24 +14,22 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-> **TL;DR:** Munich-Trudering as a free open-world game in your browser. Real streets, 7,343 real buildings and 12,062 real trees from open geodata. Walk with two cats, jump into the red car, floor it to 200 km/h, crash, repair, explode. Works on phones too.
+> **TL;DR** Munich-Trudering as a free open-world game in your browser: 7,343 real buildings and 12,062 real trees from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into the red hatchback, race through a Blitzer, crash, repair, explode. Play on desktop or phone.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![Driving the red car down Turnerstraße between real trees and houses](docs/img/readme-car.png)
+![Red hatchback at a red light on Turnerstraße, with painted lane and stop lines](docs/img/readme-car.png)
 
 ## Highlights
 
-- 🚗 **Drive fast:** six gears, 200 km/h, twice the grip and punch on asphalt. You hear the engine rev, the gears shift and the tyres squeal.
-- 💥 **Crash and repair:** trees dent the car, smoke turns to fire, at 0 % it explodes. Hold **R** and the dents pop back out, 10 % per second.
-- 🐈 **Two cat companions:** a chubby red cat and a skinny white cat follow you on foot and wait while you drive.
-- 🚦 **Living traffic:** cars follow lanes, take turns at junctions, pass wrecks and honk when you block them. Pedestrians always jump aside in time and shout at you ("Pass doch auf!"), stare at crashes and wave. Nobody gets hit.
-- 🌅 **Pretty by default:** a real sky, soft sky light and haze, facades with windows, textured roofs and ground, leafy trees with needles and leaves.
-- 🌳 **A real place:** every building, tree and street matches Trudering today, built from Bavarian survey data and OpenStreetMap.
-- 📱 **Phone-ready:** virtual stick, look drag, pinch zoom and big buttons, upright or sideways.
-- ✈️ **Fly** over the whole 1 km circle around the Turnerschule.
+- 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!”
+- 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
+- 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
+- 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. Fly over the 1 km radius around the Turnerschule.
+- 🚗 **Six gears, up to 200 km/h.** Hear the engine rev and the tyres squeal. Crashes dent the car and can set it on fire. Hold **R** to repair it.
+- 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
-![Walking on Turnerstraße with the two cats, next to the red car and the blue-white street sign](docs/img/readme-walk.png)
+![Walking along Turnerstraße with a ginger cat and a white cat, past street lamps and trees beside houses](docs/img/readme-walk.png)
 
 ## Controls
 
@@ -49,13 +47,15 @@
 
 On a phone, hold it either way; landscape shows more of the street.
 
+Add `?quality=low` or `?quality=high` to the game URL to set graphics quality. The browser remembers your choice.
+
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
 
 The **Sources** button lists every dataset and code credit. The corner of the HUD shows the frames per second.
 
 ## Current state
 
-**v0.11: playable preview.** Next up ([docs/plan.md](docs/plan.md)): traffic lights and a speed trap, a prettier sky and textured facades, streaming for a bigger world, and a richer city. Older snapshots are in [docs/timeline.md](docs/timeline.md); teaser clips are in [media/](media/README.md).
+**v0.12 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
