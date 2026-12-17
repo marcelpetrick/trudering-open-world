@@ -22,6 +22,7 @@
 
 ## Highlights
 
+- **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
 - 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!”
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
@@ -40,10 +41,11 @@
 | Space | | handbrake |
 | R (hold) | repair the car within 3 m | repair the car, +10 % per second |
 | F or Enter | get in (within 3 m of the car) | get out |
+| P | set up or pack away a picnic | |
 | V | fly camera on and off | fly camera on and off |
 | M (touch: Sound box in ⚙) | sound off and on | sound off and on |
 | Mouse drag, wheel | look around, zoom | |
-| Touch (phone, tablet) | stick on the left: walk, push it far to run; drag on the right: look; pinch: zoom; buttons: Car, Fly | stick: steer; buttons: Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
+| Touch (phone, tablet) | stick on the left: walk, push it far to run; drag on the right: look; pinch: zoom; buttons: Car, Fly, Picnic | stick: steer; buttons: Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 
 On a phone, hold it either way; landscape shows more of the street.
 

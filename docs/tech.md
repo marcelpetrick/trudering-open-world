@@ -929,3 +929,20 @@ Run the [street-life browser checks](../tests/e2e/scenes/streetlife.spec.ts) to 
 mapped junction in two signal phases, a traffic car waiting at red, and Turnerstraße
 passes at 40 and 80 km/h. Set `STREETLIFE_SCREENSHOTS` to an output directory to keep
 `streetlife-junction.png` and `streetlife-trap.png` there.
+
+### B27. Picnic on foot (REQ-035)
+
+Press **P** or tap **Picnic** while walking. The walker kneels, unfolds the cloth, and sits
+cross-legged to pour tea. The cloth samples the same ground height as the walker at each
+vertex, including kerbs. The walker tries another direction when a wall or tree blocks the
+preferred spot. The props and textile are made in Three.js. The cats walk to seats beside
+their cups and turn toward the picnic.
+
+Press **P** again or give a movement input to pack up. Entering the car packs up the picnic too.
+Traffic treats the blanket as a standing obstacle and uses the existing honk and pass rules.
+Nearby pedestrians can stop and look once per picnic. The cup clink and pour use the game's
+Web Audio engine and follow its mute setting.
+
+Run the [browser scenes](../tests/e2e/scenes/picnic.spec.ts) to check stopping distance, teardown
+and the draw counts with the picnic open. Set `PICNIC_SCREENSHOTS` to a folder to save the
+high-quality street and garden frames.

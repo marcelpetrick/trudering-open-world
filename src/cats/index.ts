@@ -36,7 +36,12 @@ export function createCats(
     model.pose(cat.phase, cat.sitting);
   }
 
-  function update(dt: number, player: CatPlayer, mode: Mode) {
+  function update(
+    dt: number,
+    player: CatPlayer,
+    mode: Mode,
+    seats?: readonly [CatTarget, CatTarget],
+  ) {
     group.visible = mode === "walk";
     if (!group.visible) {
       redState = undefined;
@@ -52,8 +57,8 @@ export function createCats(
     const steps = Math.floor((elapsed + 1e-10) / CAT_STEP);
     rest = Math.max(0, elapsed - steps * CAT_STEP);
     for (let i = 0; i < steps; i++) {
-      if (redState) redState = stepCat(redState, player, -1, collision, whiteState);
-      if (whiteState) whiteState = stepCat(whiteState, player, 1, collision, redState);
+      if (redState) redState = stepCat(redState, player, -1, collision, whiteState, seats?.[0]);
+      if (whiteState) whiteState = stepCat(whiteState, player, 1, collision, redState, seats?.[1]);
     }
     draw(red, redState, player.y);
     draw(white, whiteState, player.y);
@@ -66,5 +71,13 @@ export function createCats(
     ];
   }
 
-  return { update, group, state };
+  function picnicState() {
+    const snapshot = (model: typeof red, cat: CatState | undefined) => {
+      const { x, y, z } = model.mesh.position;
+      return cat && { x, y, z, sitting: cat.sitting };
+    };
+    return [snapshot(red, redState), snapshot(white, whiteState)] as const;
+  }
+
+  return { update, group, state, picnicState };
 }

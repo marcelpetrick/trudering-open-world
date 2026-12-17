@@ -43,13 +43,16 @@ import {
 import { redHatchback } from "./car/spec";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
+import { createFigurePose } from "./character/pose";
 import { createCarEffects } from "./fx/index";
 import {
   FLY_KEY,
+  PICNIC_KEY,
   repairPressed,
   carInput,
   flyRise,
   isGameKey,
+  isMoveKey,
   isUseKey,
   moveInput,
   routeKey,
@@ -88,6 +91,17 @@ import { installLook } from "./look/install";
 import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createFrameProfile } from "./perf/frameProfile";
+import { createPicnicModel } from "./picnic/model";
+import { PICNIC_HALF_SIZE, picnicSeats, picnicSite } from "./picnic/placement";
+import { picnicPose } from "./picnic/pose";
+import {
+  IDLE_PICNIC,
+  beginPicnic,
+  endPicnic,
+  picnicMotion,
+  stepPicnic,
+  type PicnicState,
+} from "./picnic/state";
 import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
@@ -284,6 +298,18 @@ async function start() {
   scene.add(character.group);
   const cats = createCats(scene, world.collider, world.heightAt, MAX_FRAME);
   markMovers(cats.group);
+  const picnicModel = createPicnicModel();
+  markMovers(picnicModel.group);
+  picnicModel.group.visible = false;
+  scene.add(picnicModel.group);
+  let picnic: PicnicState = IDLE_PICNIC;
+  const seatedPose = createFigurePose();
+  const propWorld = new Vector3();
+  function propPosition(prop: Object3D) {
+    if (!picnicModel.group.visible || !prop.visible) return undefined;
+    const { x, y, z } = prop.getWorldPosition(propWorld);
+    return { x, y, z };
+  }
 
   const carModel = createCarModel();
   markMovers(carModel.root);
@@ -330,6 +356,20 @@ async function start() {
       },
       get cats() {
         return cats.state();
+      },
+      get picnic() {
+        return {
+          state: picnic.phase,
+          walkerSeated: picnic.phase === "sitting",
+          blanket: propPosition(picnicModel.blanket),
+          basket: propPosition(picnicModel.basket),
+          teapot: propPosition(picnicModel.teapot),
+          cups: picnicModel.cups.flatMap((cup) => {
+            const position = propPosition(cup);
+            return position ? [position] : [];
+          }),
+          cats: cats.picnicState(),
+        };
       },
       get fps() {
         return fps;
@@ -438,6 +478,7 @@ async function start() {
       value(who: "walker" | "car", x: number, z: number, heading: number, speed = 0) {
         if (who === "car") resetCar({ x, z, heading }, speed);
         else {
+          picnic = IDLE_PICNIC;
           walker = spawnWalker(x, z, heading, walkerWorld);
           previousWalker = walker;
           blendWalker(walker, walker, 0, walkerFrame);
@@ -478,6 +519,7 @@ async function start() {
     {
       move(vector) {
         touch.stick = vector;
+        if (vector.x !== 0 || vector.y !== 0) picnic = endPicnic(picnic);
       },
       look({ yaw, pitch }) {
         const view = currentMode(mode);
@@ -490,9 +532,15 @@ async function start() {
         else if (view === "fly") turnFly(0, 0, delta);
       },
       button(action, pressed) {
-        if (action === "fly" || action === "enterCar" || action === "exitCar") {
+        if (
+          action === "fly" ||
+          action === "enterCar" ||
+          action === "exitCar" ||
+          action === "picnic"
+        ) {
           if (!pressed) return;
           if (action === "fly") setMode(pressFly(mode));
+          else if (action === "picnic") togglePicnic();
           else useCar();
         } else if (pressed) touch.held.add(action);
         else touch.held.delete(action);
@@ -512,6 +560,7 @@ async function start() {
     mode = next;
     audio.setMode(mode.ground);
     const view = currentMode(mode);
+    if (view !== "walk") picnic = endPicnic(picnic);
     controls.enabled = view === "fly";
     if (view === "fly") {
       const focus = mode.ground === "car" ? car : walker;
@@ -521,6 +570,25 @@ async function start() {
     chase = undefined;
     controlsLabel.textContent = controlsText(view);
   }
+  function togglePicnic() {
+    if (picnic.phase !== "idle") {
+      picnic = endPicnic(picnic);
+      return;
+    }
+    picnic = beginPicnic(picnic, currentMode(mode), () =>
+      picnicSite(walker, world.heightAt, world.collider),
+    );
+    if (picnic.phase !== "idle") {
+      // The gesture that started the picnic also releases the current movement request.
+      for (const key of keys) {
+        if (isMoveKey(key)) keys.delete(key);
+      }
+      touch.stick = { x: 0, y: 0 };
+      walker = spawnWalker(walker.x, walker.z, picnic.site.yaw, walkerWorld);
+      previousWalker = walker;
+    }
+  }
+
   controlsLabel.textContent = controlsText(currentMode(mode));
   // ?view=x,y,z,tx,ty,tz starts in fly mode at a fixed camera (screenshots, src/look/view.ts).
   const fixedView = parseView(location.search);
@@ -619,11 +687,16 @@ async function start() {
     if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (event.code === FLY_KEY || isUseKey(event.code)) {
+    if (event.code === FLY_KEY || event.code === PICNIC_KEY || isUseKey(event.code)) {
       if (event.repeat) return;
       if (event.code === FLY_KEY) setMode(pressFly(mode));
+      else if (event.code === PICNIC_KEY) togglePicnic();
       else useCar();
       return;
+    }
+    if (isMoveKey(event.code) && picnic.phase !== "idle") {
+      if (event.repeat) return;
+      picnic = endPicnic(picnic);
     }
     keys.add(event.code);
   });
@@ -734,10 +807,21 @@ async function start() {
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);
     effectSeconds += seconds;
+    const input = moveInput(keys, touch);
+    if (input.forward !== 0 || input.strafe !== 0) picnic = endPicnic(picnic);
+    let picnicSteps = 0;
+    for (let step = 0; step < steps && picnic.phase !== "idle"; step++) {
+      const next = stepPicnic(picnic);
+      picnic = next.state;
+      if (next.sound) audio.picnic(next.sound);
+      picnicSteps++;
+    }
+    const tea = picnicMotion(picnic);
+    picnicModel.group.visible = picnic.phase !== "idle" && tea.deploy > 0;
+    if (picnic.phase !== "idle") picnicModel.update(picnic.site, tea.deploy, tea.pour);
     // The chase view widens with speed; the walk and fly views use the base view.
     if (view !== "car") setFov(CHASE_BASE_FOV);
     if (view === "fly") {
-      const input = moveInput(keys, touch);
       const rise = flyRise(touch);
       if (input.forward !== 0 || input.strafe !== 0 || rise !== 0) {
         camera.getWorldDirection(forward);
@@ -765,8 +849,7 @@ async function start() {
       } else {
         moveCar(steps, false);
         profile?.begin("walker");
-        const input = moveInput(keys, touch);
-        for (let step = 0; step < steps; step++) {
+        for (let step = picnicSteps; step < steps; step++) {
           previousWalker = walker;
           walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
           for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
@@ -780,7 +863,15 @@ async function start() {
         // Sample at the drawn position so interpolation does not float across a kerb.
         walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
         lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT, walkerFrame.z);
-        const eye = cameraPosition(orbit, lookAt, world.heightAt);
+        const picnicOrbit = { ...orbit };
+        if (picnic.phase !== "idle") {
+          lookAt.x += (picnic.site.x - walkerFrame.x) * tea.posture;
+          lookAt.z += (picnic.site.z - walkerFrame.z) * tea.posture;
+          lookAt.y -= 1.03 * tea.posture;
+          picnicOrbit.pitch += (0.18 * tea.posture * (1.35 - orbit.pitch)) / 1.35;
+          picnicOrbit.distance *= 1 - 0.3 * tea.posture;
+        }
+        const eye = cameraPosition(picnicOrbit, lookAt, world.heightAt);
         camera.position.set(eye.x, eye.y, eye.z);
         camera.lookAt(lookAt);
       }
@@ -808,7 +899,11 @@ async function start() {
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
     profile?.begin("cats");
-    cats.update(seconds, walkerFrame, view);
+    const seats =
+      picnic.phase === "sitting" || (picnic.phase === "settingUp" && tea.deploy > 0)
+        ? picnicSeats(picnic.site)
+        : undefined;
+    cats.update(seconds, walkerFrame, view, seats);
     profile?.end("cats");
 
     profile?.begin("streets");
@@ -828,7 +923,20 @@ async function start() {
       profile?.begin("npc");
       camera.updateMatrixWorld();
       const walking = mode.ground === "walk" ? walker : undefined;
-      npc.update(seconds, { x: focus.x, z: focus.z, walker: walking, car }, camera);
+      const obstacle =
+        picnic.phase === "idle"
+          ? undefined
+          : {
+              x: picnic.site.x,
+              z: picnic.site.z,
+              yaw: picnic.site.yaw,
+              halfSize: PICNIC_HALF_SIZE,
+            };
+      npc.update(
+        seconds,
+        { x: focus.x, z: focus.z, walker: walking, car, picnic: obstacle },
+        camera,
+      );
       profile?.end("npc");
     }
   }
@@ -864,7 +972,13 @@ async function start() {
     world.roads?.update(camera.position.x, camera.position.z);
     profile?.end("roads");
     const updateStatic = sun.shadow.needsUpdate;
-    poseCharacter(character, walkerFrame.pose);
+    if (view === "walk" && picnic.phase !== "idle") {
+      const { posture, pour } = picnicMotion(picnic);
+      const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
+      poseCharacter(character, seatedPose, knees);
+    } else {
+      poseCharacter(character, walkerFrame.pose);
+    }
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);
@@ -1056,6 +1170,7 @@ async function start() {
       }
       ran = true;
       keys.clear();
+      picnic = IDLE_PICNIC;
       const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
       walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
       previousWalker = walker;

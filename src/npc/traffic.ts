@@ -75,6 +75,8 @@ export interface Obstacle {
   };
   /** The car this obstacle stands for, which does not brake for itself. */
   readonly owner?: number;
+  /** Stops the car's forward travel at contact, even if it appeared too close to brake. */
+  readonly stopAtContact?: boolean;
 }
 
 export type LightState = "red" | "amber" | "green" | "off";
@@ -328,7 +330,7 @@ function inTheWay(
   return side <= sideReach(obstacle, lanePose(lane, hit.s).heading);
 }
 
-/** Bumper gap to the nearest obstacle on the route, and that obstacle. */
+/** Bumper gap to the nearest obstacle, and to the first obstacle that limits forward travel. */
 function obstacleGap(
   car: TrafficCar,
   pose: Pose,
@@ -337,6 +339,7 @@ function obstacleGap(
   shift = car.shift,
 ) {
   let gap = Infinity;
+  let contactGap = Infinity;
   let nearest: Obstacle | undefined;
   for (const obstacle of obstacles) {
     if (obstacle.owner === car.id) continue;
@@ -346,7 +349,22 @@ function obstacleGap(
       if (!inTheWay(lane, hit, obstacle, shift)) continue;
       const distance = start + hit.s;
       if (distance <= 0) continue;
-      const free = distance - halfLength(car) - obstacle.radius;
+      const carFront = distance - halfLength(car);
+      let free = carFront - obstacle.radius;
+      if (obstacle.stopAtContact) {
+        const lanePoint = lanePose(lane, hit.s);
+        const { heading } = lanePoint;
+        const along =
+          (obstacle.x - lanePoint.x) * Math.sin(heading) +
+          (obstacle.z - lanePoint.z) * Math.cos(heading);
+        const reach = sideReach(obstacle, heading + Math.PI / 2);
+        // A projection clamped to a lane endpoint may be far from the cloth.
+        if (Math.abs(along) > reach) continue;
+        free = carFront + along - reach;
+        // A car already over the cloth when it unfolds can clear it.
+        if (free < -1e-8) break;
+        contactGap = Math.min(contactGap, Math.max(0, free));
+      }
       if (free < gap) {
         gap = free;
         nearest = obstacle;
@@ -354,7 +372,7 @@ function obstacleGap(
       break;
     }
   }
-  return { gap, obstacle: nearest };
+  return { gap, obstacle: nearest, contactGap };
 }
 
 /** The distance to the opposite lane centre of each lane (undefined: none), per graph. */
@@ -577,10 +595,12 @@ export function stepTraffic(
     }
     const acceleration = idmAcceleration(car.speed, desiredSpeed(path), limit.gap, closing, IDM);
     car.speed = Math.max(0, car.speed + acceleration * dt);
+    const travel = Math.min(car.speed * dt, blocked.contactGap);
+    if (travel === blocked.contactGap) car.speed = 0;
     if (stop < Infinity && car.speed < 0.5) car.waited += dt;
     react(graph, car, limit, placed, obstacles, dt, input);
     steer(car, dt);
-    car.s += car.speed * dt;
+    car.s += travel;
     let lane = laneAt(graph, car.lane);
     let gone = false;
     while (car.s > lane.length) {

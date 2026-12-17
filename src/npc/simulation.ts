@@ -98,6 +98,10 @@ export interface NpcView {
   readonly z: number;
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
   readonly car?: MovingCar | undefined;
+  /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
+  readonly picnic?:
+    | { readonly x: number; readonly z: number; readonly yaw: number; readonly halfSize: number }
+    | undefined;
   /**
    * True where the camera sees a place. Nothing new appears there and nothing in view is
    * removed (REQ-026). Without it, every place counts as out of view.
@@ -270,6 +274,16 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       speed: view.car.speed,
       box: { heading: view.car.heading, halfLength: CAR_LENGTH / 2, halfWidth: CAR_WIDTH / 2 },
     };
+    const picnic = view.picnic;
+    const blanket = picnic && {
+      x: picnic.x,
+      z: picnic.z,
+      radius: picnic.halfSize * Math.SQRT2,
+      player: true,
+      speed: 0,
+      stopAtContact: true,
+      box: { heading: picnic.yaw, halfLength: picnic.halfSize, halfWidth: picnic.halfSize },
+    };
     const onHonk = (car: TrafficCar) => {
       const { x, z } = carPose(graph, car);
       const event = record("honk", car.id, x, z);
@@ -287,7 +301,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         ...pedestrianPose(graph.walk, person),
         radius: PERSON_RADIUS,
       }));
-      if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
+      if (blanket) obstacles.push(blanket);
+      else if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
       if (playerCar) obstacles.push(playerCar);
       cars = stepTraffic(graph, cars, dt, {
         obstacles,
@@ -311,7 +326,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
         boxes: playerBox ? [playerBox] : [],
         playerCar: view.car,
-        walker: view.walker,
+        walker: picnic ? undefined : view.walker,
+        picnic,
         crashes,
         onEvent,
       });

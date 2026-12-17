@@ -117,3 +117,27 @@ it("keeps up with a moving sprint target across 250 ms frames", () => {
     expect(cat.z).toBeCloseTo(15.437, 3);
   }
 });
+
+it("walks to both picnic seats, faces the cup when seated and goes back to following", () => {
+  const cats = createCats(new Scene(), open, (x, z) => x + z);
+  const seats = [
+    { x: -0.57, z: 0.94, heading: 2 },
+    { x: 0.57, z: 0.94, heading: -2 },
+  ] as const;
+  expect(cats.picnicState()).toEqual([undefined, undefined]);
+  cats.update(CAT_STEP, player, "walk", seats);
+  const approaching = cats.picnicState();
+  expect(approaching[0]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) });
+  expect(approaching[1]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) });
+
+  for (let tick = 0; tick < 180; tick++) cats.update(CAT_STEP, player, "walk", seats);
+  expect(cats.picnicState()).toEqual([
+    { x: -0.57, y: 0.94 - 0.57, z: 0.94, sitting: true },
+    { x: 0.57, y: 0.94 + 0.57, z: 0.94, sitting: true },
+  ]);
+  expect(cats.group.children[0]?.rotation.y).toBe(2);
+  expect(cats.group.children[1]?.rotation.y).toBe(-2);
+  cats.update(CAT_STEP, player, "walk");
+  expect(cats.picnicState()[0]?.sitting).toBe(false);
+  expect(cats.state()[0]?.z).toBeLessThan(0.94);
+});

@@ -29,6 +29,7 @@ import "./touch.css";
 
 export type TouchButton =
   | "run"
+  | "picnic"
   | "fly"
   | "ascend"
   | "descend"
@@ -74,6 +75,7 @@ const HINT_MS = 8000;
 const LABELS = {
   run: ["Run", "Run"],
   fly: ["Fly", "Fly camera"],
+  picnic: ["Picnic", "Picnic"],
   ascend: ["▲", "Fly up"],
   descend: ["▼", "Fly down"],
   enterCar: ["Car", "Get in the car"],
@@ -107,7 +109,7 @@ const MARKUP = `
     </details>
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
-    ${button("fly")}${button("enterCar", "touch-primary")}
+    ${button("picnic")}${button("fly")}${button("enterCar", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
     ${button("fly", "", ["Walk", "Leave the fly camera"])}${button("ascend")}${button("descend")}

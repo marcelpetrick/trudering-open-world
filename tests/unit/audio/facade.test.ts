@@ -11,6 +11,7 @@ function fakeApi() {
     setMode: (...args) => void calls.push(["setMode", ...args]),
     mute: (...args) => void calls.push(["mute", ...args]),
     honk: (...args) => void calls.push(["honk", ...args]),
+    picnic: (...args) => void calls.push(["picnic", ...args]),
     shout: (...args) => void calls.push(["shout", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
@@ -204,6 +205,8 @@ describe("createGameAudio", () => {
       footsteps: 0,
       honks: 0,
       shouts: 0,
+      picnicClinks: 0,
+      picnicPours: 0,
       lastSurface: undefined,
       lastHonkGain: 0,
       lastShoutGain: 0,
@@ -217,6 +220,8 @@ describe("createGameAudio", () => {
       footsteps: 2,
       honks: 1,
       shouts: 2,
+      picnicClinks: 0,
+      picnicPours: 0,
       lastSurface: "grass",
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
@@ -241,4 +246,20 @@ describe("createGameAudio", () => {
     audio.unlock();
     expect(audio.probe()).toEqual({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 });
   });
+});
+
+it("counts the two picnic sounds while muted and delivers them after unlocking", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, true);
+  audio.picnic("clink");
+  expect(audio.stats.picnicClinks).toBe(1);
+  expect(audio.stats.picnicPours).toBe(0);
+  expect(fake.calls).toEqual([]);
+  audio.toggleMute();
+  audio.unlock();
+  fake.calls.length = 0;
+  audio.picnic("pour");
+  expect(audio.stats.picnicClinks).toBe(1);
+  expect(audio.stats.picnicPours).toBe(1);
+  expect(fake.calls).toEqual([["picnic", "pour"]]);
 });

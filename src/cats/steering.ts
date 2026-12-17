@@ -98,17 +98,20 @@ export function stepCat(
   side: Side,
   collision: Collider,
   other?: Point,
+  seat?: CatTarget,
 ): CatState {
   if (Math.hypot(player.x - previous.x, player.z - previous.z) > RECOVER_DISTANCE) {
     return spawnCat(player, side, collision, other) ?? previous;
   }
 
   const slots = followSlots(player, side);
-  const aim = safeSlot(slots, collision, other) ?? slots[0];
+  const aim = seat ?? safeSlot(slots, collision, other) ?? slots[0];
   const dx = aim.x - previous.x;
   const dz = aim.z - previous.z;
   const distance = Math.hypot(dx, dz);
-  if (distance <= SIT_DISTANCE) return { ...previous, sitting: true, blockedSteps: 0 };
+  if (distance <= SIT_DISTANCE) {
+    return { ...previous, ...seat, sitting: true, blockedSteps: 0 };
+  }
 
   const stride = Math.min(MAX_SPEED, distance * ARRIVAL_RATE) * CAT_STEP;
   const resolved = collision.resolve(

@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 import {
   NO_TOUCH,
+  PICNIC_KEY,
   carInput,
   flyRise,
   isGameKey,
+  isMoveKey,
   isUseKey,
   moveInput,
   repairPressed,
@@ -221,4 +223,22 @@ describe("repairPressed (REQ-030)", () => {
   it("works without touch input", () => {
     expect(repairPressed(new Set(["KeyR"]))).toBe(true);
   });
+});
+
+it("routes P and recognizes movement keys even if they cancel each other", () => {
+  expect(PICNIC_KEY).toBe("KeyP");
+  expect(isGameKey(PICNIC_KEY)).toBe(true);
+  for (const key of [
+    "KeyA",
+    "KeyW",
+    "KeyS",
+    "KeyD",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+  ])
+    expect(isMoveKey(key)).toBe(true);
+  expect(isMoveKey("ShiftLeft")).toBe(false);
+  expect(isMoveKey(PICNIC_KEY)).toBe(false);
 });

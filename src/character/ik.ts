@@ -81,7 +81,7 @@ const solution: LegSolution = { thigh: new Quaternion(), shin: new Quaternion(),
 const LEG_INDICES = [0, 1] as const;
 
 /** Sets every bone of the rig to the pose. */
-export function applyPose(rig: Rig, pose: FigurePose): void {
+export function applyPose(rig: Rig, pose: FigurePose, kneeSpread = 0): void {
   const { pelvis, spine, chest, head } = pose;
   rig.pelvis.position.set(pelvis.x, pelvis.y, pelvis.z);
   rig.pelvis.rotation.set(pelvis.pitch, pelvis.yaw, pelvis.roll);
@@ -99,7 +99,8 @@ export function applyPose(rig: Rig, pose: FigurePose): void {
     const foot = pose.feet[i];
     const leg = rig.legs[i];
     hip.copy(leg.thigh.position).applyQuaternion(pelvisTurn).add(rig.pelvis.position);
-    pole.set(Math.sin(foot.yaw / 2), 0, Math.cos(foot.yaw / 2));
+    const kneeYaw = (foot.yaw / 2) * (1 - kneeSpread) + SIDES[i] * 1.62 * kneeSpread;
+    pole.set(Math.sin(kneeYaw), 0.16 * kneeSpread, Math.cos(kneeYaw));
     solveLeg(hip, target.set(foot.x, foot.y, foot.z), pole, solution);
     leg.thigh.quaternion.copy(inversePelvis).multiply(solution.thigh);
     leg.shin.quaternion.copy(solution.thigh).invert().multiply(solution.shin);

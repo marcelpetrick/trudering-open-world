@@ -12,6 +12,8 @@ const HANDBRAKE = ["Space"];
 const USE = ["KeyF", "Enter", "NumpadEnter"];
 /** Toggles the fly camera (debug view). */
 export const FLY_KEY = "KeyV";
+/** Sets up or packs away a picnic on foot (REQ-035). */
+export const PICNIC_KEY = "KeyP";
 /** Held to repair the car (REQ-030). */
 export const REPAIR_KEY = "KeyR";
 /** Keys that press a focused button or link. */
@@ -19,15 +21,15 @@ const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
 const STANDSTILL = 0.1;
 
+const MOVE_KEYS = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT]);
+
 const GAME_KEYS = new Set([
-  ...FORWARD,
-  ...BACK,
-  ...LEFT,
-  ...RIGHT,
+  ...MOVE_KEYS,
   ...RUN,
   ...HANDBRAKE,
   ...USE,
   FLY_KEY,
+  PICNIC_KEY,
   REPAIR_KEY,
 ]);
 
@@ -50,6 +52,10 @@ const any = (pressed: ReadonlySet<string>, codes: string[]) =>
 /** True for keys the game handles, so the page does not scroll on them. */
 export function isGameKey(code: string): boolean {
   return GAME_KEYS.has(code);
+}
+
+export function isMoveKey(code: string): boolean {
+  return MOVE_KEYS.has(code);
 }
 
 /**

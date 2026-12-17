@@ -5,6 +5,7 @@
  */
 import type { AudioCarState } from "./car";
 import type { Surface } from "./footsteps";
+import type { PicnicSound } from "../picnic/state";
 
 /** Fly is a view on top of walking or driving, so the sound follows the ground mode. */
 export type AudioMode = "walk" | "car";
@@ -16,6 +17,7 @@ export interface AudioApi {
   honk(gain: number): void;
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
   shout(gain: number): void;
+  picnic(sound: PicnicSound): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -36,6 +38,8 @@ export interface AudioStats {
   readonly footsteps: number;
   readonly honks: number;
   readonly shouts: number;
+  readonly picnicClinks: number;
+  readonly picnicPours: number;
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
   readonly lastShoutGain: number;
@@ -74,6 +78,8 @@ export function createGameAudio(
     footsteps: 0,
     honks: 0,
     shouts: 0,
+    picnicClinks: 0,
+    picnicPours: 0,
     lastSurface: undefined,
     lastHonkGain: 0,
     lastShoutGain: 0,
@@ -108,6 +114,11 @@ export function createGameAudio(
     shout(gain) {
       stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };
       api?.shout(gain);
+    },
+    picnic(sound) {
+      const field = sound === "clink" ? "picnicClinks" : "picnicPours";
+      stats = { ...stats, [field]: stats[field] + 1 };
+      api?.picnic(sound);
     },
     setMode(next) {
       mode = next;

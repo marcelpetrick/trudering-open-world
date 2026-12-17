@@ -10,7 +10,7 @@ type SceneStart =
 type SceneInput = Readonly<{
   atTick: number;
   type: "down" | "up";
-  code: "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyV" | "Space";
+  code: "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyP" | "KeyV" | "Space";
 }>;
 type SceneKey = Pick<SceneInput, "code" | "type">;
 type SceneSpec = SceneStart &
@@ -75,6 +75,16 @@ interface Window {
       { readonly x: number; readonly z: number } | undefined,
       { readonly x: number; readonly z: number } | undefined,
     ];
+    /** REQ-035: phase and world positions of the visible picnic items and cats. */
+    readonly picnic: {
+      readonly state: import("./picnic/state").PicnicState["phase"];
+      readonly walkerSeated: boolean;
+      readonly blanket: SceneVector | undefined;
+      readonly basket: SceneVector | undefined;
+      readonly teapot: SceneVector | undefined;
+      readonly cups: readonly SceneVector[];
+      readonly cats: readonly ((SceneVector & { readonly sitting: boolean }) | undefined)[];
+    };
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     readonly figure: { readonly pelvis: number; readonly elbow: number };

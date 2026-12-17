@@ -364,6 +364,17 @@ export function createAudio(
     shout(level: number) {
       if (level > 0) shout(now(), level);
     },
+    picnic(sound) {
+      const at = now();
+      if (sound === "clink") {
+        thump(at, 1380, 1360, 0.075, 0.14);
+        thump(at + 0.013, 2210, 2200, 0.027, 0.085);
+        burst(at, "highpass", 3400, 0.9, 0.045, 0.001, 0.04);
+      } else {
+        burst(at, "bandpass", 1810, 1.2, 0.048, 0.05, 0.56);
+        burst(at + 0.06, "lowpass", 980, 1.1, 0.035, 0.08, 0.6);
+      }
+    },
     probe() {
       return {
         state: ctx.state,

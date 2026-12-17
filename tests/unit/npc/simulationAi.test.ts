@@ -5,7 +5,7 @@ import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { SHOUT_LINES, SHOUT_SECONDS, shoutLine } from "../../../src/npc/shout";
 import { createNpcSimulation, type NpcEvent, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength } from "../../../src/npc/traffic";
-import { town } from "./fixtures";
+import { graphOf, lane, straight, town } from "./fixtures";
 
 const graph = town();
 const DT = 1 / 30;
@@ -20,6 +20,19 @@ function started(onHonk?: (event: NpcEvent) => void) {
   const [first] = npc.cars;
   if (!first) throw new Error("no car");
   return { npc, first };
+}
+
+function approachingBlanket(z = -130) {
+  const npc = createNpcSimulation(straight(), {
+    carRing: { min: 20, max: 150, despawn: 200, target: 1 },
+    pedestrianRing: { min: 20, max: 100, despawn: 200, target: 0 },
+  });
+  const picnic = { x: 0, z, yaw: Math.PI, halfSize: 0.8 };
+  npc.step(DT, view(picnic.x, picnic.z));
+  const [car] = npc.cars;
+  if (!car) throw new Error("no approaching car");
+  const contact = -picnic.z - picnic.halfSize - halfLength(car);
+  return { npc, car, picnic, contact };
 }
 
 describe("NPC reactions in the simulation (REQ-028)", () => {
@@ -68,6 +81,134 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     expect(honks.map(({ id }) => id)).toContain(first.id);
     const honk = npc.events.find((event) => event.kind === "honk");
     expect(honk?.time).toBeGreaterThan(2);
+  });
+
+  it.each([false, true])(
+    "brakes and honks for the picnic with the other lane blocked: %s",
+    (busy) => {
+      const street = graphOf([
+        lane(
+          [
+            [1.5, 0],
+            [1.5, -400],
+          ],
+          30,
+          [],
+          { to: 0 },
+        ),
+        lane(
+          [
+            [-1.5, -400],
+            [-1.5, 0],
+          ],
+          30,
+          [],
+          { to: 1 },
+        ),
+      ]);
+      const npc = createNpcSimulation(street, {
+        seed: 4,
+        carRing: { min: 20, max: 150, despawn: 200, target: busy ? 2 : 1 },
+        pedestrianRing: { min: 20, max: 100, despawn: 200, target: 0 },
+      });
+      const picnic = { x: 1.5, z: -130, yaw: Math.PI / 4, halfSize: 0.8 };
+      const given = view(picnic.x, picnic.z, { picnic, walker: { x: 1.5, z: -129.4 } });
+      npc.step(DT, given);
+      const [waiting, oncoming] = npc.cars;
+      if (!waiting) throw new Error("no approaching car");
+      Object.assign(waiting, { lane: 0, s: 100, speed: 8, route: [] });
+      if (busy) {
+        if (!oncoming) throw new Error("no oncoming car");
+        Object.assign(oncoming, { lane: 1, s: 258, speed: 0, stalled: Infinity, route: [] });
+      }
+
+      let closestBeforePass = Infinity;
+      for (let i = 0; i < 15 / DT; i++) {
+        npc.step(DT, given);
+        if (npc.events.some(({ kind }) => kind === "pass")) break;
+        closestBeforePass = Math.min(
+          closestBeforePass,
+          -picnic.z - picnic.halfSize * Math.SQRT2 - waiting.s - halfLength(waiting),
+        );
+      }
+      expect(npc.events.filter(({ id }) => id === waiting.id).map(({ kind }) => kind)).toEqual(
+        busy ? ["honk"] : ["honk", "pass"],
+      );
+      expect(closestBeforePass).toBeGreaterThanOrEqual(1.9);
+      expect(closestBeforePass).toBeLessThan(3);
+      expect(waiting.state).toBe(busy ? "wait" : "pass");
+      if (oncoming) npc.removeCar(oncoming.id);
+      npc.step(12, given);
+      expect(waiting.s - halfLength(waiting)).toBeGreaterThan(131.2);
+      expect([waiting.state, waiting.shift]).toEqual(["drive", 0]);
+    },
+  );
+
+  it.each([1, 0.1])("stops a fast car %s m from a newly unfolded blanket", (gap) => {
+    const { npc, car, picnic, contact } = approachingBlanket();
+    Object.assign(car, { s: contact - gap, speed: 50 / 3.6 });
+
+    npc.step(1, view(picnic.x, picnic.z, { picnic }));
+    expect(car.s).toBeCloseTo(contact, 8);
+    expect([car.speed, car.state]).toEqual([0, "wait"]);
+    npc.step(2, view(picnic.x, picnic.z, { picnic }));
+    expect(npc.events.map(({ kind }) => kind)).toEqual(["honk"]);
+    expect(car.s).toBeCloseTo(contact, 8);
+    npc.step(1, view(picnic.x, picnic.z));
+    expect(car.s).toBeGreaterThan(contact);
+    expect(car.speed).toBeGreaterThan(0);
+  });
+
+  it("lets a car already above the blanket at activation clear it", () => {
+    const { npc, car, picnic, contact } = approachingBlanket();
+    Object.assign(car, { s: contact + 0.1, speed: 50 / 3.6 });
+    npc.step(1, view(picnic.x, picnic.z, { picnic }));
+    expect(car.s - halfLength(car)).toBeGreaterThan(-picnic.z + picnic.halfSize);
+    expect(car.speed).toBeCloseTo(50 / 3.6, 8);
+    expect(car.state).toBe("drive");
+  });
+
+  it("keeps a picnic beyond the end of the lane out of the traffic path", () => {
+    const { npc, car, picnic } = approachingBlanket(-435);
+    Object.assign(car, { s: 365, speed: 8 });
+    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    expect(npc.cars).not.toContain(car);
+    expect(car.s).toBeGreaterThan(400);
+    expect(npc.events).toEqual([]);
+  });
+
+  it("stops for a blanket overlapping the lane end even with its centre beyond it", () => {
+    const { npc, car, picnic, contact } = approachingBlanket(-400.5);
+    Object.assign(car, { s: 365, speed: 8 });
+    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    expect(npc.cars).toContain(car);
+    expect(car.s).toBeCloseTo(contact - 2, 1);
+    expect([car.speed, car.state]).toEqual([0, "wait"]);
+    expect(npc.events.map(({ kind }) => kind)).toEqual(["honk"]);
+  });
+
+  it("people stop to look at the blanket once and then walk on during the picnic", () => {
+    const { npc } = started();
+    const [person] = npc.pedestrians;
+    if (!person) throw new Error("no people");
+    const here = pedestrianPose(graph.walk, person);
+    const current = () => npc.states().pedestrians.find(({ id }) => id === person.id);
+    const far = { ...here, x: here.x + 6.1, yaw: 0, halfSize: 0.8 };
+    npc.step(DT, { ...here, picnic: far });
+    expect(current()?.state).toBe("walk");
+    const picnic = { ...far, x: here.x + 5.9 };
+    npc.step(DT, { ...here, picnic });
+    expect(current()?.state).toBe("look");
+    expect(current()?.heading).toBeCloseTo(Math.PI / 2, 1);
+    npc.step(LOOK_PAUSE, { ...here, picnic });
+    expect(current()?.state).toBe("walk");
+    expect(npc.events.filter(({ kind, id }) => kind === "look" && id === person.id)).toHaveLength(
+      1,
+    );
+    npc.step(DT, here);
+    const nearby = pedestrianPose(graph.walk, person);
+    npc.step(DT, { ...nearby, picnic: { ...picnic, ...nearby } });
+    expect(current()?.state).toBe("look");
   });
 
   it("people look at a crash nearby, jump away from a fast car and greet the walker", () => {

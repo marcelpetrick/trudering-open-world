@@ -48,10 +48,12 @@ export interface Pedestrian {
   /** Sideways displacement of the jump in m; it fades out after the flee. */
   dodgeX: number;
   dodgeZ: number;
-  /** Seconds left looking at the crash at (lookX, lookZ). */
+  /** Seconds left looking at the scene at (lookX, lookZ). */
   looking: number;
   lookX: number;
   lookZ: number;
+  /** True after looking at the current picnic, until it is packed away. */
+  sawPicnic: boolean;
   /** Seconds left greeting the walker; `greeted` stays true until the walker has gone. */
   greeting: number;
   greeted: boolean;
@@ -84,6 +86,8 @@ export interface PedestrianWorld {
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
   /** Crashes since the last step. */
   readonly crashes?: readonly { readonly x: number; readonly z: number }[];
+  /** The centre of the exposed picnic blanket (REQ-035). */
+  readonly picnic?: { readonly x: number; readonly z: number } | undefined;
   /** Called when a reaction starts. */
   onEvent?(event: PedestrianEvent): void;
 }
@@ -129,6 +133,8 @@ const DODGE_FADE = 1.2;
 /** People within this distance (m) of a crash look at it for LOOK_SECONDS. */
 export const LOOK_RANGE = 25;
 export const LOOK_SECONDS = 3;
+/** People within this distance (m) glance at a picnic once. */
+const PICNIC_LOOK_RANGE = 6;
 /** People within this distance (m) of the walker greet them for GREET_SECONDS. */
 export const GREET_RANGE = 2;
 const GREET_SECONDS = 1.6;
@@ -168,6 +174,7 @@ export function createPedestrian(
     looking: 0,
     lookX: 0,
     lookZ: 0,
+    sawPicnic: false,
     greeting: 0,
     greeted: false,
     shouting: 0,
@@ -348,6 +355,7 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boo
 function react(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   const emit = (kind: PedestrianEvent["kind"]) => world.onEvent?.({ kind, id: person.id });
   const here = () => pedestrianPose(walk, person);
+  if (!world.picnic) person.sawPicnic = false;
   person.shouting = Math.max(0, person.shouting - dt);
   if (person.fleeing <= 0 && scare(walk, person, world)) {
     person.shouts += 1;
@@ -372,14 +380,22 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
   person.dodgeX *= fade;
   person.dodgeZ *= fade;
   const pose = here();
-  for (const crash of world.crashes ?? []) {
-    if (Math.hypot(crash.x - pose.x, crash.z - pose.z) > LOOK_RANGE) continue;
+  const crash = world.crashes?.find(({ x, z }) => Math.hypot(x - pose.x, z - pose.z) <= LOOK_RANGE);
+  const picnic = world.picnic;
+  const noticePicnic =
+    !crash &&
+    picnic &&
+    !person.sawPicnic &&
+    person.looking === 0 &&
+    Math.hypot(picnic.x - pose.x, picnic.z - pose.z) <= PICNIC_LOOK_RANGE;
+  const target = crash ?? (noticePicnic ? picnic : undefined);
+  if (target) {
+    if (noticePicnic) person.sawPicnic = true;
     person.looking = LOOK_SECONDS;
-    person.lookX = crash.x;
-    person.lookZ = crash.z;
+    person.lookX = target.x;
+    person.lookZ = target.z;
     person.greeting = 0;
     emit("look");
-    break;
   }
   if (person.looking > 0) {
     person.heading = Math.atan2(person.lookX - pose.x, person.lookZ - pose.z);

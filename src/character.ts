@@ -20,6 +20,6 @@ export function createCharacter(): Character {
 }
 
 /** Puts the figure into the pose. */
-export function poseCharacter(character: Character, pose: FigurePose): void {
-  applyPose(character.rig, pose);
+export function poseCharacter(character: Character, pose: FigurePose, kneeSpread = 0): void {
+  applyPose(character.rig, pose, kneeSpread);
 }

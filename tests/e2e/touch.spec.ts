@@ -284,3 +284,18 @@ test("REQ-015 REQ-019 the Sound box in the touch settings mutes like M", async (
   expect(await page.evaluate(() => localStorage.getItem("trudering-open-world.muted"))).toBe("0");
   expect(errors).toEqual([]);
 });
+
+test("REQ-035 the Picnic touch button toggles the blanket and is hidden when driving", async ({
+  page,
+}) => {
+  await load(page, "?volume=0");
+  const picnic = page.getByRole("button", { name: "Picnic", exact: true });
+  await expect(picnic).toBeVisible();
+  await expectCleanLayout(page);
+  await picnic.tap();
+  await expect.poll(() => page.evaluate(() => window.__game?.picnic.state)).toBe("sitting");
+  await picnic.tap();
+  await expect.poll(() => page.evaluate(() => window.__game?.picnic.state)).toBe("idle");
+  await page.getByRole("button", { name: "Get in the car" }).tap();
+  await expect(picnic).toBeHidden();
+});
