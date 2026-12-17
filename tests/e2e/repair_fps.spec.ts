@@ -22,30 +22,38 @@ test("the HUD shows frames per second that change over time", async ({ page }) =
 });
 
 test("the frames per second match the frames actually drawn", async ({ page }) => {
+  // A slow software renderer can take several seconds for one frame, so the window is counted in
+  // drawn frames, not in seconds.
+  test.setTimeout(180_000);
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
   await expect(page.locator("#fps")).toHaveText(/fps/, { timeout: 15_000 });
-  // Over 4 s, count the drawn frames and average the HUD readings. On a busy GPU the game skips
-  // drawing some animation frames; the counter must show the drawn ones, not the callbacks.
-  const { drawnRate, shown } = await page.evaluate(async () => {
+  // Until 6 more frames are drawn, count them and average the HUD readings. On a busy GPU the game
+  // skips drawing some animation frames; the counter must show the drawn ones, not the callbacks.
+  const { drawnRate, shown, readings } = await page.evaluate(async () => {
     const game = window.__game;
     if (!game) throw new Error("window.__game is not set");
     const start = performance.now();
     const firstFrames = game.drawn.frames;
-    const readings: number[] = [];
+    const values: number[] = [];
     let last = game.fps;
-    while (performance.now() - start < 4000) {
+    while (game.drawn.frames - firstFrames < 6 && performance.now() - start < 120_000) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      if (game.fps && game.fps !== last) readings.push(game.fps.fps);
+      if (game.fps && game.fps !== last) values.push(game.fps.fps);
       last = game.fps;
     }
     const seconds = (performance.now() - start) / 1000;
-    const mean = readings.reduce((sum, value) => sum + value, 0) / Math.max(readings.length, 1);
-    return { drawnRate: (game.drawn.frames - firstFrames) / seconds, shown: mean };
+    const mean = values.reduce((sum, value) => sum + value, 0) / Math.max(values.length, 1);
+    return {
+      drawnRate: (game.drawn.frames - firstFrames) / seconds,
+      shown: mean,
+      readings: values.length,
+    };
   });
   expect(drawnRate).toBeGreaterThan(0);
-  // With about one drawn frame per second under load, few readings fall into the 4 s window, so
-  // the bounds are wide; counting skipped callbacks was off by a factor of 80.
+  expect(readings).toBeGreaterThan(0);
+  // Few readings fall into the window when frames are slow, so the bounds are wide; counting
+  // skipped callbacks was off by a factor of 80.
   expect(shown / drawnRate).toBeGreaterThan(0.4);
   expect(shown / drawnRate).toBeLessThan(2.5);
 });
