@@ -143,7 +143,7 @@ Paused by the owner on 2026-12-16. When work continues:
 
 1. ALKIS streets phase 1 (REQ-032, top-notch quality) and no trees in the road (REQ-037): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
 2. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-3. Picnic mode (REQ-035, in progress). Then the realistic damage model (REQ-036): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
+3. Picnic mode (REQ-035): done (0.12.1). The realistic damage model (REQ-036, in progress): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
 4. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
 5. M11 streaming: load the world in tiles around the player.
 6. Rich city (M9, REQ-018).
