@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-17 at about 08:30 UTC. **v0.11.0** is the current release; v0.12.0 is next. Subagent runs use two accounts only (owner 2026-12-17), at most two at a time, only with separate files. Quality first (D-025). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
+State on 2026-12-17 at about 08:30 UTC. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use two accounts only (owner 2026-12-17), at most two at a time, only with separate files. Quality first (D-025). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
 
 | Step | State |
 |---|---|
@@ -123,17 +123,18 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Item | State on 2026-12-16 | Next action |
 |---|---|---|
 | Sound (REQ-019) | wired (0.10.7) | released in v0.11.0 |
-| Street life and speed trap (REQ-021, REQ-022) | merged (0.11.11) | in v0.12.0 |
-| Look: sky, light, fog, textures, facades (REQ-023) | merged (0.11.5) | in v0.12.0 |
+| Street life and speed trap (REQ-021, REQ-022) | merged (0.11.11) | released in v0.12.0 |
+| Look: sky, light, fog, textures, facades (REQ-023) | merged (0.11.5) | released in v0.12.0 |
 | Realistic trees and bushes (REQ-024) | merged (0.10.12) | released in v0.11.0 |
 | Touch controls (REQ-015) | wired (0.10.6) | released in v0.11.0 |
 | Performance and streaming (M11) | first round done (0.10.5) | streaming later |
 | Browser tests skipped on CI (`walk_anim`, car shadow) | fixed: wait on the game clock (0.10.15) | drop the CI retry if hosted CI stays green |
 | Rich city (REQ-018, M9) | requirement only | after street life |
 | NPC horn sound (REQ-028) | plays (0.10.7) | released in v0.11.0 |
-| Pedestrians dodge and shout (REQ-031) | done (0.11.3) | in v0.12.0 |
-| Mute on touch screens | Sound box in the touch settings (0.11.7) | in v0.12.0 |
+| Pedestrians dodge and shout (REQ-031) | done (0.11.3) | released in v0.12.0 |
+| Mute on touch screens | Sound box in the touch settings (0.11.7) | released in v0.12.0 |
 | Real streets from ALKIS (REQ-032) | phase 1 on `wip/alkis` (fa900b1) | rebase, new review (sidewalks at Wasserburger Landstraße), merge; phase 2: German markings |
+| Picnic on P (REQ-035) | merged (0.12.1) | in v0.13.0 |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
 
 ### Next steps
@@ -141,12 +142,11 @@ The owner asked: "Check what was investigated and started but not followed throu
 Paused by the owner on 2026-12-16. When work continues:
 
 1. ALKIS streets phase 1 (REQ-032, top-notch quality) and no trees in the road (REQ-037): rebase `wip/alkis` onto `main`, rebuild the world once with the combined pipeline, review in a fresh context (sidewalks at Wasserburger Landstraße, carriageway widths against OSM), fix, merge.
-2. **v0.12.0**: the look, pedestrians who dodge and shout, the Sound box on touch, street life and ALKIS streets; new README screenshots; timeline entry.
-3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-4. Picnic mode (REQ-035, in progress). Then the realistic damage model (REQ-036): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
-5. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
-6. M11 streaming: load the world in tiles around the player.
-7. Rich city (M9, REQ-018).
+2. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+3. Picnic mode (REQ-035, in progress). Then the realistic damage model (REQ-036): speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front. House walls with real materials and colours (REQ-033) and detailed roofs (REQ-034) start right after the ALKIS merge.
+4. Check the hosted CI; if the timing tests stay green, drop the CI retry in `playwright.config.ts`.
+5. M11 streaming: load the world in tiles around the player.
+6. Rich city (M9, REQ-018).
 
 ## Owner feedback log
 
