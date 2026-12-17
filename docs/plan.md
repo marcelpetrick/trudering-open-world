@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-17 at about 12:00 UTC. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only (owner 2026-12-17), so they run one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [reviews/2026-12-16.md](reviews/2026-12-16.md).
+State on 2026-12-17 at about 12:30 UTC. **Work is paused by the owner** until the owner says to continue. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only, one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md).
 
 | Step | State |
 |---|---|
@@ -113,14 +113,18 @@ State on 2026-12-17 at about 12:00 UTC. **v0.12.0** is the current release (2026
 | M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
-| REQ-032 streets from ALKIS, phase 1 (D-022) | built on `wip/alkis` (fa900b1): parcel shapes, rounded kerbs, sidewalks, worn asphalt; open review finding: sidewalks at the Wasserburger Landstraße junction |
+| REQ-032 streets from ALKIS, phase 1 (D-022) | paused on `wip/alkis` (local): street shapes built and reviewed; fix round for eight review findings and the tree check (REQ-037) part done ([review](reviews/2026-12-17.md#alkis-street-shapes-round-2-req-032)) |
+| Picnic on P (REQ-035) | done (0.12.1) |
+| Realistic damage model (REQ-036) | paused on `wip/damage` (local): partial, not reviewed |
+| House materials, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
+| CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
-### Built or started, not yet in the game (inventory 2026-12-16)
+### Built or started, not yet in the game (inventory, updated 2026-12-17)
 
 The owner asked: "Check what was investigated and started but not followed through." Each item stays here until it is in a release.
 
-| Item | State on 2026-12-16 | Next action |
+| Item | State on 2026-12-17 | Next action |
 |---|---|---|
 | Sound (REQ-019) | wired (0.10.7) | released in v0.11.0 |
 | Street life and speed trap (REQ-021, REQ-022) | merged (0.11.11) | released in v0.12.0 |
@@ -133,17 +137,20 @@ The owner asked: "Check what was investigated and started but not followed throu
 | NPC horn sound (REQ-028) | plays (0.10.7) | released in v0.11.0 |
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | released in v0.12.0 |
 | Mute on touch screens | Sound box in the touch settings (0.11.7) | released in v0.12.0 |
-| Real streets from ALKIS (REQ-032) | phase 1 on `wip/alkis` (fa900b1) | rebase, new review (sidewalks at Wasserburger Landstraße), merge; phase 2: German markings |
+| Real streets from ALKIS (REQ-032) | phase 1 paused on `wip/alkis` (local), fix round part done | finish the fix round and the tree check (REQ-037), rebuild the world once, review, merge; phase 2: German markings |
 | Picnic on P (REQ-035) | merged (0.12.1) | in v0.13.0 |
-| Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26) | waiting for the owner |
+| Realistic damage model (REQ-036) | partial on `wip/damage` (local, about 47 files) | continue, review, merge, v0.13.0 |
+| No trees in the road (REQ-037) | part of the ALKIS fix round | with the ALKIS merge |
+| House materials, facade details, roofs (REQ-033, REQ-034) | requirements and decision D-024 | after the ALKIS merge |
+| Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26); damage curve (A-32 to A-34) to judge on Pages | waiting for the owner |
 
 ### Next steps
 
-One subagent account, so the steps run one after another.
+Paused by the owner on 2026-12-17. When work continues, one subagent account runs the steps one after another:
 
-1. Realistic damage model (REQ-036): in progress; speed-based damage, panels that hang and fall off, shattering glass, interior, scratches, smoke, bent wheels, slower acceleration with a damaged front, repair of all of it.
-2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): the eight review findings (part done), the Wasserturmstraße width, one world rebuild, a review in a fresh context, then the merge.
-3. House walls with real materials, colours and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge (both rebuild the world).
+1. Realistic damage model (REQ-036): continue the partial work on `wip/damage` (local commit 05d1f8a, not reviewed); list what is done, finish the rest, review in a fresh context, merge.
+2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis` (local commit 34a019b); the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
+3. House walls with real materials, colours and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge.
 4. **v0.13.0**: picnic, damage model, ALKIS streets, houses; README screenshots; timeline entry.
 5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 6. Drop the CI retry in `playwright.config.ts` once the split CI stays green.
@@ -230,6 +237,7 @@ One subagent account, so the steps run one after another.
 | 2026-12-17 | "Check and fix why the badge says the pipeline failed; a run was cancelled after 30 minutes. Maybe limit GitHub to the necessary tests and run all locally; be creative. We want automated testing on GitHub, but within the time limits." | D-026: CI split into four parallel jobs, nothing dropped |
 | 2026-12-17 | Stop using the second subagent account. Update plan.md and AGENTS.md, and make sure it is not used. | one account only; AGENTS.md subagent rules 7, 10 and 11; the local runner refuses the second account |
 | 2026-12-17 | Make sure the public documentation on GitHub never names the tools or accounts used for subagents. | checked: files, history, commit messages, tags, releases and branch names |
+| 2026-12-17 | "Pause the work. Document all that we have done and what is pending; update the plan." Then: "We need to finish up today." | work paused; the running subagent stopped, its partial work kept on local branches; [reviews/2026-12-17.md](reviews/2026-12-17.md) |
 
 ## Risks
 
