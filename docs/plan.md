@@ -224,6 +224,7 @@ Paused by the owner on 2026-12-16. When work continues:
 | 2026-12-17 | On the ALKIS street results: "This shall be top-notch quality." | REQ-032: fix every review finding before the merge |
 | 2026-12-17 | "And we need the house textures and stuff." | REQ-033, REQ-034 right after the ALKIS merge (both rebuild the world) |
 | 2026-12-17 | "And visible windows, doors, etc." | REQ-033 facade details: window frames, sills, shutters, front doors, garage doors, balconies |
+| 2026-12-17 | On the explanation of ALKIS: "Put this into the documentation as well, so we can use it later, git versioned." | [glossary.md](glossary.md) |
 
 ## Risks
 
