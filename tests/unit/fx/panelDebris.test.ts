@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { BoxGeometry, Group, Mesh } from "three";
 import { assert, expect, test } from "vitest";
-import { createPanelDebris } from "../../../src/fx/panelDebris";
+import { createPanelDebris, doorLaunch } from "../../../src/fx/panelDebris";
 
 test("detached panels fall, bounce, settle, and live for thirty seconds with a FIFO cap", () => {
   const world = new Group();
@@ -42,4 +42,80 @@ test("detached panels fall, bounce, settle, and live for thirty seconds with a F
   expect(debris.shards).toBe(18);
   debris.step(2.1);
   expect(debris.shards).toBe(0);
+});
+
+const kmh = (value: number) => value / 3.6;
+
+test("REQ-038 a torn-off door starts with the car's speed plus the push of the hit", () => {
+  const parked = { heading: 0, speed: 0, x: 0, z: 0 };
+  const side = { normal: [-1, 0] as const, impactSpeed: kmh(80), car: parked };
+  expect(doorLaunch("frontLeft", side)).toEqual({
+    vx: expect.closeTo(kmh(80) * 0.25, 12),
+    vy: expect.closeTo(2.5 + 0.04 * kmh(80), 12),
+    vz: 0,
+    spin: expect.closeTo(6 + 0.2 * kmh(80), 12),
+  });
+  // A weak hit still pushes 4 m/s; a hard one at most 8 m/s; right doors go to the right.
+  expect(doorLaunch("rearLeft", { ...side, impactSpeed: kmh(40) }).vx).toBe(4);
+  expect(doorLaunch("frontRight", { ...side, impactSpeed: kmh(200) }).vx).toBe(-8);
+  // The car's velocity is added in full, and a glancing hit pushes the door along the car.
+  const moving = { heading: Math.PI / 2, speed: 20, x: 0, z: 0 };
+  const glancing = { normal: [-0.6, -0.8] as const, impactSpeed: kmh(40), car: moving };
+  const launch = doorLaunch("frontRight", glancing);
+  expect(launch.vx).toBeCloseTo(20 + -0.6 * 0.25 * kmh(40), 12);
+  expect(launch.vz).toBeCloseTo(4, 12);
+});
+
+function flight(car: { heading: number; speed: number; x: number; z: number }, impact: number) {
+  const world = new Group();
+  const debris = createPanelDebris(world, () => 0);
+  const hinge = new Group();
+  hinge.position.set(car.x + 0.84, 0.81, car.z + 0.25);
+  hinge.add(new Mesh(new BoxGeometry(0.1, 0.6, 1)));
+  debris.detach("frontLeft", hinge, car, { normal: [-1, 0], impactSpeed: kmh(impact), car });
+  let landed: { x: number; z: number; t: number } | undefined;
+  let highest = 0;
+  for (let tick = 1; tick <= 240; tick++) {
+    debris.step(1 / 60);
+    const [piece] = debris.pieces;
+    assert(piece);
+    highest = Math.max(highest, piece.y);
+    if (!landed && piece.y <= 0.0651) landed = { x: piece.x, z: piece.z, t: tick / 60 };
+  }
+  return { landed, highest, rest: debris.pieces[0] };
+}
+
+test("REQ-038 a door torn off by the weakest hit flies, spins and lands at least 2 m away", () => {
+  const parked = flight({ heading: 0, speed: 0, x: 0, z: 0 }, 40);
+  assert(parked.landed && parked.rest);
+  expect(parked.highest).toBeGreaterThan(1.1);
+  expect(Math.hypot(parked.landed.x, parked.landed.z)).toBeGreaterThanOrEqual(2);
+  expect(parked.rest).toMatchObject({ name: "frontLeft", resting: true });
+  expect(Math.hypot(parked.rest.x, parked.rest.z)).toBeGreaterThan(
+    Math.hypot(parked.landed.x, parked.landed.z),
+  );
+  // The car drives on at 50 km/h along z; the door lands beside and behind it.
+  const speed = kmh(50);
+  const moving = flight({ heading: 0, speed, x: 0, z: 0 }, 40);
+  assert(moving.landed);
+  const car = { x: 0, z: speed * moving.landed.t };
+  expect(Math.hypot(moving.landed.x - car.x, moving.landed.z - car.z)).toBeGreaterThanOrEqual(2);
+  expect(moving.landed.z).toBeGreaterThan(speed * 0.5);
+});
+
+test("REQ-036 other panels drop as before, with or without the hit that tore them off", () => {
+  const start = (hit: boolean) => {
+    const world = new Group();
+    const debris = createPanelDebris(world, () => 0);
+    const hinge = new Group();
+    hinge.position.set(0, 0.9, 1.2);
+    hinge.add(new Mesh(new BoxGeometry(1.4, 0.05, 1)));
+    const car = { heading: 0, speed: 0, x: 0, z: 0 };
+    const before = { ...car, speed: kmh(60) };
+    const tear = { normal: [0, -1] as const, impactSpeed: kmh(80), car: before };
+    debris.detach("bonnet", hinge, car, hit ? tear : undefined);
+    debris.step(0.25);
+    return debris.pieces[0];
+  };
+  expect(start(true)).toEqual(start(false));
 });

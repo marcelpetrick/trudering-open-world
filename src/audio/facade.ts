@@ -6,6 +6,9 @@
 import type { AudioCarState } from "./car";
 import type { Surface } from "./footsteps";
 import type { PicnicSound } from "../picnic/state";
+import type { scrapeVoice } from "../car/scrape";
+
+export type ScrapeVoice = ReturnType<typeof scrapeVoice>;
 
 /** Fly is a view on top of walking or driving, so the sound follows the ground mode. */
 export type AudioMode = "walk" | "car";
@@ -19,6 +22,8 @@ export interface AudioApi {
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
   shout(gain: number): void;
   picnic(sound: PicnicSound): void;
+  /** REQ-038: the bumper scrape now; a gain of 0 silences it (scrapeVoice in car/scrape.ts). */
+  scrape(voice: ScrapeVoice): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -45,6 +50,7 @@ export interface AudioStats {
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
   readonly lastShoutGain: number;
+  readonly lastScrapeGain: number;
 }
 
 /** A started sound that can be woken again (a context suspended by the browser or the system). */
@@ -86,6 +92,7 @@ export function createGameAudio(
     lastSurface: undefined,
     lastHonkGain: 0,
     lastShoutGain: 0,
+    lastScrapeGain: 0,
   };
   let muted = startMuted;
   let hidden = false;
@@ -121,6 +128,10 @@ export function createGameAudio(
     shout(gain) {
       stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };
       api?.shout(gain);
+    },
+    scrape(voice) {
+      if (voice.gain !== stats.lastScrapeGain) stats = { ...stats, lastScrapeGain: voice.gain };
+      api?.scrape(voice);
     },
     picnic(sound) {
       const field = sound === "clink" ? "picnicClinks" : "picnicPours";

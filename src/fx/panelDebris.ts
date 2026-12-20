@@ -15,6 +15,7 @@ import {
 } from "three";
 import type { CarState } from "../car/physics";
 import type { PanelName } from "../car/damage";
+import type { PointXZ } from "../car/collision";
 import { stepDebris, type Debris, type GroundHeight } from "./debris";
 import { createRandom } from "./random";
 
@@ -39,6 +40,38 @@ interface Shard {
 }
 
 type Motion = Pick<CarState, "heading" | "speed" | "x" | "z">;
+
+/** The crash that tore a panel off: its normal (towards the car), speed in m/s, and the car just before it. */
+export interface PanelHit {
+  readonly normal: PointXZ;
+  readonly impactSpeed: number;
+  readonly car: Motion;
+}
+
+const DOORS = new Set<PanelName>(["frontLeft", "frontRight", "rearLeft", "rearRight"]);
+/** Share of the impact speed that pushes a door, and the limits of that push (m/s). */
+const DOOR_PUSH = 0.25;
+const MIN_DOOR_PUSH = 4;
+const MAX_DOOR_PUSH = 8;
+
+/**
+ * REQ-038: a torn-off door keeps the car's full velocity, flies outwards from its side with a
+ * share of the impact speed (4 to 8 m/s), gets the push of the hit along the car, and spins.
+ */
+export function doorLaunch(name: PanelName, hit: PanelHit) {
+  const { car } = hit;
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
+  const side = name.endsWith("Left") ? 1 : -1;
+  const out = Math.min(MAX_DOOR_PUSH, Math.max(MIN_DOOR_PUSH, DOOR_PUSH * hit.impactSpeed));
+  const along = (hit.normal[0] * sin + hit.normal[1] * cos) * DOOR_PUSH * hit.impactSpeed;
+  return {
+    vx: sin * (car.speed + along) + side * cos * out,
+    vy: 2.5 + 0.04 * hit.impactSpeed,
+    vz: cos * (car.speed + along) - side * sin * out,
+    spin: 6 + 0.2 * hit.impactSpeed,
+  };
+}
 
 export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
   const random = createRandom(727);
@@ -111,7 +144,18 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
     get shards() {
       return shards.length;
     },
-    detach(name: PanelName, hinge: Group, car: Motion) {
+    /** Name and centre of each piece; resting once it lies still on the ground. */
+    get pieces() {
+      return panels.map(({ object, motion }) => ({
+        name: object.name.replace(/ debris$/, ""),
+        x: motion.x,
+        y: motion.y,
+        z: motion.z,
+        resting: motion.vx === 0 && motion.vy === 0 && motion.vz === 0,
+      }));
+    },
+    /** A hit makes a door fly off (doorLaunch); other panels and doors without one drop. */
+    detach(name: PanelName, hinge: Group, car: Motion, hit?: PanelHit) {
       hinge.updateWorldMatrix(true, true);
       const object = hinge.clone();
       object.name = name + " debris";
@@ -135,12 +179,13 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
       const flat = original
         .clone()
         .multiply(new Quaternion().setFromAxisAngle(right, upright ? Math.PI / 2 : 0));
+      const motion = throwFrom(center, car, 0.85, 1.4);
       panels.push({
         object: mass,
         original,
         flat,
         age: 0,
-        motion: throwFrom(center, car, 0.85, 1.4),
+        motion: hit && DOORS.has(name) ? { ...motion, ...doorLaunch(name, hit) } : motion,
       });
       for (const oldest of panels.splice(0, panels.length - MAX_PANELS)) discard(oldest);
     },

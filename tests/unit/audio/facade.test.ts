@@ -14,6 +14,7 @@ function fakeApi() {
     honk: (...args) => void calls.push(["honk", ...args]),
     picnic: (...args) => void calls.push(["picnic", ...args]),
     shout: (...args) => void calls.push(["shout", ...args]),
+    scrape: (...args) => void calls.push(["scrape", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
@@ -189,6 +190,23 @@ describe("createGameAudio", () => {
     audio.honk(0.25);
     expect(fake.calls).toEqual([["honk", 0.25]]);
   });
+  it("forwards the bumper scrape and keeps its last level for the test hook (REQ-038)", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    const voice = { gain: 0.3, grindHz: 2000, ringGain: 0.15, ringHz: 3300 };
+    audio.scrape(voice);
+    expect(fake.calls).toEqual([]);
+    expect(audio.stats.lastScrapeGain).toBe(0.3);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.scrape({ ...voice, gain: 0 });
+    expect(fake.calls).toEqual([["scrape", { ...voice, gain: 0 }]]);
+    expect(audio.stats.lastScrapeGain).toBe(0);
+    // An unchanged level keeps the same stats object (one call per frame).
+    const before = audio.stats;
+    audio.scrape({ ...voice, gain: 0 });
+    expect(audio.stats).toBe(before);
+  });
   it("forwards a shout with its gain once started (REQ-031)", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);
@@ -212,6 +230,7 @@ describe("createGameAudio", () => {
       lastSurface: undefined,
       lastHonkGain: 0,
       lastShoutGain: 0,
+      lastScrapeGain: 0,
     });
     audio.footstep("paving", 0.5);
     audio.footstep("grass", 0.5);
@@ -228,6 +247,7 @@ describe("createGameAudio", () => {
       lastSurface: "grass",
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
+      lastScrapeGain: 0,
     });
     expect(fake.starts()).toBe(0);
   });

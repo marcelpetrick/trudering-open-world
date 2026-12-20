@@ -203,6 +203,17 @@ export function createAudio(
   const whineGain = gain(0, master);
   const whine = oscillator("sine", 0, whineGain);
 
+  // Bumper scrape (REQ-038): a grinding noise band, roughened by a fast flutter, and a
+  // resonant metal ring; their pitch and level follow the speed (scrapeVoice).
+  const scrapeGain = gain(0, master);
+  const scrapeGrit = gain(0.7, scrapeGain);
+  oscillator("square", 31, filter("lowpass", LFO_EDGE_HZ * 2, 0.7, depth(0.3, scrapeGrit.gain)));
+  const scrapeGrind = filter("bandpass", 1800, 1.4, scrapeGrit);
+  noiseLoop(0.2, scrapeGrind);
+  const ringGain = gain(0, master);
+  const ring = filter("bandpass", 3300, 22, ringGain);
+  noiseLoop(1.1, ring);
+
   /** A percussive envelope on a gain, starting at the time at. */
   const hit = (param: AudioParam, at: number, peak: number, attack: number, decay: number) => {
     const [[t0, v0], [t1, v1], [t2, v2]] = hitEnvelope(peak, attack, decay);
@@ -308,6 +319,8 @@ export function createAudio(
       skidTone,
       windGain,
       whineGain,
+      scrapeGain,
+      ringGain,
     ]) {
       set(node.gain, 0);
     }
@@ -365,6 +378,13 @@ export function createAudio(
     },
     honk(level: number) {
       if (level > 0) horn(now(), level);
+    },
+    scrape(voice) {
+      const on = mode === "car";
+      set(scrapeGain.gain, on ? voice.gain : 0);
+      set(ringGain.gain, on ? voice.ringGain * 6 : 0);
+      if (voice.grindHz > 0) set(scrapeGrind.frequency, voice.grindHz);
+      if (voice.ringHz > 0) set(ring.frequency, voice.ringHz);
     },
     shout(level: number) {
       if (level > 0) shout(now(), level);

@@ -42,13 +42,15 @@ import {
   type CarSession,
 } from "./car/session";
 import { redHatchback } from "./car/spec";
+import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { withStreetObstacles } from "./car/roadDamage";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createFigurePose, raisePose } from "./character/pose";
 import { createCarEffects } from "./fx/index";
-import { createPanelDebris } from "./fx/panelDebris";
+import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
+import { createScrapeEffects } from "./fx/sparks";
 import {
   FLY_KEY,
   PICNIC_KEY,
@@ -223,6 +225,13 @@ async function start() {
           .catch(() => world.carGrid)
       : world.carGrid;
   const panelDebris = createPanelDebris(scene, world.heightAt);
+  // REQ-038: sparks behind a dragging bumper (two draw calls while they fly) and the road
+  // marks (one draw call once there are any).
+  const scrape = createScrapeEffects(scene, world.heightAt);
+  let scraping: ScrapeSource[] = [];
+  // The car just before the latest crash, and that crash: a torn-off door flies with both.
+  let beforeCrash: CarState | undefined;
+  let tearHit: PanelHit | undefined;
   const speedOverlay =
     streetLife &&
     createSpeedOverlay(
@@ -331,7 +340,7 @@ async function start() {
   const carModel = createCarModel();
   const phases = WHEEL_NAMES.map(() => 0);
   const separation: NonNullable<Parameters<typeof syncCarDamage>[3]> = {
-    detach: (name, hinge) => panelDebris.detach(name, hinge, car),
+    detach: (name, hinge) => panelDebris.detach(name, hinge, car, tearHit),
     shatter: (_name, pane) => panelDebris.shatter(pane, car),
   };
   markMovers(carModel.root);
@@ -430,6 +439,9 @@ async function start() {
           ...conditionOf(session.damage),
           panelDebris: panelDebris.count,
           glassShards: panelDebris.shards,
+          debris: panelDebris.pieces,
+          sparks: scrape.sparks,
+          scrapeMarks: scrape.marks,
           wreck: session.wreck !== undefined,
           explosions,
           respawns,
@@ -650,6 +662,7 @@ async function start() {
   function onCarEvents(events: readonly CarEvent[]) {
     for (const event of events) {
       if (event.type === "crash") {
+        tearHit = { ...event.crash, car: beforeCrash ?? car };
         placeCar(0);
         dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
@@ -694,6 +707,7 @@ async function start() {
   }
 
   window.addEventListener("traffic-crash", ({ detail }) => {
+    beforeCrash = car;
     applySession(reportCarCrash(session, detail));
   });
 
@@ -794,6 +808,15 @@ async function start() {
     });
   }
 
+  /** One fixed step of the sparks and road marks of the loose bumpers (REQ-038). */
+  function stepScrape() {
+    scraping =
+      session.wreck === undefined
+        ? scrapeSources(session.damage, car, world.roads?.surfaceAt ?? (() => "carriageway"))
+        : [];
+    scrape.step(STEP, scraping);
+  }
+
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, driving: boolean) {
@@ -802,6 +825,7 @@ async function start() {
       for (let step = 0; step < steps; step++) {
         const previousCar = driving && session.wreck === undefined ? car : undefined;
         const input = driving ? carInput(keys, car.speed, touch) : DRIVERLESS;
+        beforeCrash = car;
         applySession(
           stepCarSession(session, input, carGrid, {
             spawn: carSpawn,
@@ -815,6 +839,7 @@ async function start() {
         );
         if (session.wreck === undefined && car.speed !== 0) playWheelThumps();
         panelDebris.step(STEP);
+        stepScrape();
         if (previousCar && session.wreck === undefined) {
           const hit = streetLife?.observeCar(
             previousCar,
@@ -836,7 +861,10 @@ async function start() {
       }
       if (!driving) walkerWorld.resolve = resolveWalker();
     } else {
-      for (let step = 0; step < steps; step++) panelDebris.step(STEP);
+      for (let step = 0; step < steps; step++) {
+        panelDebris.step(STEP);
+        stepScrape();
+      }
       if (session.damage.contacts.size > 0) {
         session = {
           ...session,
@@ -932,6 +960,11 @@ async function start() {
     if (mode.ground === "car" && steps > 0) {
       const input = view === "car" ? carInput(keys, car.speed, touch) : DRIVERLESS;
       audio.update(carTelemetry(car, input), steps * STEP);
+    }
+    // REQ-038: the scrape sounds while a loose bumper drags; repair or tear-off ends it.
+    if (steps > 0) {
+      const [dragging] = scraping;
+      audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
     }
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =

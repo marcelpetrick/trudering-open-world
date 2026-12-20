@@ -104,7 +104,8 @@ test("the boot, rear bumper and both door hinges move toward their open position
 
   syncCarDamage(model, hit([0, -2.05], [0, 1]), 0);
   expect(panels.boot.hinge.rotation.x).toBe(-0.46);
-  expect(panels.rearBumper.hinge.rotation.z).toBe(0.3);
+  // REQ-038: the sagging rear bumper rests its low corner on the ground.
+  expect(panels.rearBumper.hinge.rotation.z).toBe(0.152);
   syncCarDamage(model, hit([0.9, 0.3], [-1, 0]), 0);
   expect(panels.frontLeft.hinge.rotation.y).toBe(-0.32);
   expect(panels.boot.hinge.rotation.x).toBe(0);

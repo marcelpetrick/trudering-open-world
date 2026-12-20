@@ -1,5 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { CLEAN_WEAR, type DamageState } from "./damage";
+import { BENT, CLEAN_WEAR, type DamageState, type WheelName } from "./damage";
+
+const DEG = Math.PI / 180;
+/** A-35: camber of a dangling wheel, its swing at the wheel pace, and the body sway. */
+const DANGLE_CAMBER = 12 * DEG;
+const DANGLE_SWING = 5 * DEG;
+const SWAY_ROLL = 2 * DEG;
+const SWAY_YAW = 1 * DEG;
+/** The corner with the dangling wheel sags by this roll. */
+const SAG_ROLL = 1.5 * DEG;
+
+/** Share of the way from bent (wear 1) to dangling (wear 2). */
+function dangleShare(wear: number): number {
+  return Math.min(1, Math.max(0, wear - BENT));
+}
+
+/**
+ * The visible pose of one wheel at a rolling phase (rad). camber tilts the top inwards; the
+ * bent wobble (A-34) stays as it was for wear up to 1.
+ */
+export function wheelPose(wear: number, phase: number) {
+  const bend = Math.min(BENT, wear);
+  const dangle = dangleShare(wear);
+  return {
+    camber: dangle === 0 ? 0 : dangle * (DANGLE_CAMBER + DANGLE_SWING * Math.sin(phase)),
+    wobble: (bend * Math.sin(phase) * Math.PI) / 90,
+    lift: bend * (1 - Math.cos(phase)) * 0.014,
+    shift: bend * Math.sin(phase) * 0.016,
+  };
+}
+
+/**
+ * Body roll (positive lifts the left side) and yaw from dangling wheels (A-35): the corner sags
+ * and the body sways at the pace of the wheel turns.
+ */
+export function bodySway(wheels: Partial<Record<WheelName, number>>, phase: number) {
+  let sag = 0;
+  let share = 0;
+  for (const [name, wear] of Object.entries(wheels)) {
+    const dangle = dangleShare(wear);
+    sag += (name.endsWith("Left") ? -1 : 1) * dangle * SAG_ROLL;
+    share = Math.max(share, dangle);
+  }
+  if (share === 0) return { roll: 0, yaw: 0 };
+  return {
+    roll: sag + share * SWAY_ROLL * Math.sin(phase),
+    yaw: share * SWAY_YAW * Math.cos(phase),
+  };
+}
 
 const DRIFT_SPEED = 60 / 3.6;
 const DRIFT_ANGLE = (25 * Math.PI) / 180;
@@ -19,7 +67,9 @@ export function bendFromDrift(
     return state;
   const wear = state.wear ?? CLEAN_WEAR;
   const outer = angle > 0 ? "rearRight" : "rearLeft";
-  return { ...state, wear: { ...wear, wheels: { ...wear.wheels, [outer]: 1 } } };
+  // A drift is no hit: it bends a straight wheel but never makes it dangle (A-35).
+  const bent = Math.max(BENT, wear.wheels[outer] ?? 0);
+  return { ...state, wear: { ...wear, wheels: { ...wear.wheels, [outer]: bent } } };
 }
 
 export function wheelPull({ wear }: DamageState): number {

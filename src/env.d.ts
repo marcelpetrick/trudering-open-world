@@ -113,6 +113,17 @@ interface Window {
     readonly car: ReturnType<typeof import("./car/damage").conditionOf> & {
       readonly panelDebris: number;
       readonly glassShards: number;
+      /** Torn-off panels on the ground or in the air: name and centre; resting once still. */
+      readonly debris: readonly {
+        readonly name: string;
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+        readonly resting: boolean;
+      }[];
+      /** REQ-038: live sparks behind a dragging bumper, and its scratch marks on the road. */
+      readonly sparks: number;
+      readonly scrapeMarks: number;
       readonly x: number;
       readonly z: number;
       readonly heading: number;

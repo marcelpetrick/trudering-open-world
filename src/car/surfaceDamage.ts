@@ -179,10 +179,12 @@ function hingeAngle(name: PanelName, speed: number, turn: number, now: number) {
       return [-0.62 - flap, 0.06, 0];
     case "boot":
       return [-0.46 + flap, 0, 0.08];
+    // REQ-038: the low corner rests on the ground (DRAG_POINTS in scrape.ts); driving only
+    // bounces it up.
     case "frontBumper":
-      return [0.18 + flap, -0.06, -0.3];
+      return [0.1, -0.06, -0.136 + Math.abs(flap) * 0.3];
     case "rearBumper":
-      return [-0.18 + flap, 0.06, 0.3];
+      return [-0.1, 0.06, 0.152 - Math.abs(flap) * 0.3];
     default: {
       const left = name.endsWith("Left");
       const swing = 0.32 + flap + Math.min(0.32, Math.abs(turn * speed) * 0.06);

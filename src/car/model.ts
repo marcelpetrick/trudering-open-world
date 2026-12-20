@@ -28,12 +28,15 @@ import {
   PANEL_NAMES,
   WHEEL_NAMES,
   dentDepth,
+  panelState,
   type DamageState,
+  type WearState,
   type WheelName,
 } from "./damage";
 import { buildCabin, createDoorLiner } from "./cabin";
 import { splitShell } from "./panels";
 import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./surfaceDamage";
+import { bodySway, wheelPose } from "./wheelDamage";
 import type { CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
 import { CAR_LENGTH, CAR_WIDTH } from "./spec";
@@ -85,6 +88,8 @@ interface Motion {
   heading: number;
   ready: boolean;
   seconds: number;
+  /** Roll of the body from dangling wheels (A-35), added on top of the springs and slope. */
+  sway: number;
 }
 
 /** Crash wear: the dentable body meshes with their first shape, and every material's look. */
@@ -656,10 +661,35 @@ export function createCarModel(): CarModel {
     body,
     wheels,
     taillight,
-    motion: { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0 },
+    motion: { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0 },
     wear: { shell: dentable, originals: new Map(), looks },
     damageRig,
   };
+}
+
+/**
+ * The low far corner of each bumper on its skin, the turn about z that lifts it, and its lever
+ * (m) from the hinge (REQ-038).
+ */
+const BUMPER_CORNERS = [
+  ["frontBumper", new Vector3(0.772, 0.207, 1.772), 1],
+  ["rearBumper", new Vector3(-0.772, 0.213, -1.772), -1],
+] as const;
+const BUMPER_LEVER = 1.5;
+const corner = new Vector3();
+
+/** Turns a loose bumper up until its corner is no lower than the road under the car. */
+function settleBumpers(model: CarModel, wear: WearState): void {
+  for (const [name, point, lift] of BUMPER_CORNERS) {
+    if (panelState(wear.panels[name]) !== "loose") continue;
+    const { hinge, skin } = model.damageRig.panels[name];
+    for (let pass = 0; pass < 3; pass++) {
+      skin.updateWorldMatrix(true, false);
+      const height = model.root.worldToLocal(skin.localToWorld(corner.copy(point))).y;
+      if (height >= 0) break;
+      hinge.rotation.z -= (lift * height) / BUMPER_LEVER;
+    }
+  }
 }
 
 /** Height (m) of the dent centre above the road: about bumper and wing height. */
@@ -802,11 +832,11 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   motion.ready = true;
   // Nose up is a negative turn about x (the car faces +z). 0 - n avoids a negative zero.
   model.body.rotation.x = 0 - motion.body.pitch;
-  model.body.rotation.z = motion.body.roll;
+  model.body.rotation.z = motion.body.roll + motion.sway;
   model.taillight.emissiveIntensity = state.drive?.braking ? BRAKE_GLOW : TAIL_GLOW;
 }
 
-/** Applies panel poses, pane visibility, decals and the bent wheels to the assembled car. */
+/** Applies panel poses, pane visibility, decals, bent and dangling wheels and the body sway. */
 export function syncCarDamage(
   model: CarModel,
   damage: DamageState,
@@ -824,13 +854,20 @@ export function syncCarDamage(
     model.wheels.find(({ front }) => front)?.steering.rotation.y ?? 0,
     separation,
   );
+  settleBumpers(model, wear);
+  // Every value is set, not added: this runs more than once in some frames.
   model.wheels.forEach(({ name, rolling, steering }) => {
-    const bend = wear.wheels[name] ?? 0;
-    const phase = rolling.rotation.x;
-    rolling.rotation.z = (bend * Math.sin(phase) * Math.PI) / 90;
-    rolling.position.y = bend * (1 - Math.cos(phase)) * 0.014;
-    rolling.position.x = Math.sign(steering.position.x) * bend * Math.sin(phase) * 0.016;
+    const side = Math.sign(steering.position.x);
+    const pose = wheelPose(wear.wheels[name] ?? 0, rolling.rotation.x);
+    // + 0 turns a negative zero into 0.
+    steering.rotation.z = side * pose.camber + 0;
+    rolling.rotation.z = pose.wobble;
+    rolling.position.y = pose.lift;
+    rolling.position.x = side * pose.shift;
   });
+  const sway = bodySway(wear.wheels, model.wheels[0]?.rolling.rotation.x ?? 0);
+  motion.sway = sway.roll;
+  model.body.rotation.y = sway.yaw;
 }
 
 /**
@@ -864,5 +901,5 @@ export function groundCarModel(model: CarModel, groundAt: (x: number, z: number)
   body.position.y = PIVOT_HEIGHT + (left + right) / 2;
   // Nose up is a negative turn about x; a higher left side is a positive turn about z.
   body.rotation.x = 0 - (motion.body.pitch + Math.atan2(front - rear, 2 * HALF_WHEELBASE));
-  body.rotation.z = motion.body.roll + Math.atan2(left - right, 2 * HALF_TRACK);
+  body.rotation.z = motion.body.roll + motion.sway + Math.atan2(left - right, 2 * HALF_TRACK);
 }

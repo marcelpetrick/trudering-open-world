@@ -36,6 +36,7 @@ export type GlassName = (typeof GLASS_NAMES)[number];
 export type WheelName = (typeof WHEEL_NAMES)[number];
 export type PanelState = "intact" | "dented" | "loose" | "torn-off";
 export type GlassState = "intact" | "cracked" | "shattered";
+export type WheelStage = "straight" | "bent" | "dangling";
 type ContactKey = object | CrashKind;
 
 export interface Scratch {
@@ -66,6 +67,9 @@ type Pose = { readonly x: number; readonly z: number; readonly heading: number }
 
 export const FULL_HEALTH: DamageState = { health: 100, contacts: new Map() };
 export const CLEAN_WEAR: WearState = { panels: {}, glass: {}, wheels: {}, scratches: [] };
+/** Wheel wear of a bent wheel (A-34) and of a dangling one (A-35); repair scales it to 0. */
+export const BENT = 1;
+export const DANGLING = 2;
 
 export function impactCost(speedKmh: number): number {
   return speedKmh < 8 - TOLERANCE ? 0 : Math.min(100, Math.round(100 * (speedKmh / 180) ** 1.5));
@@ -80,6 +84,16 @@ export function panelState(panel: WearState["panels"][PanelName]): PanelState {
   if (panel.hinge >= 0.85) return "torn-off";
   if (panel.hinge >= 0.5) return "loose";
   return panel.dent > 0 ? "dented" : "intact";
+}
+
+/** A-35: repair walks a dangling wheel (2) back through bent to straight (0). */
+export function wheelStage(wear: number): WheelStage {
+  return wear >= 1.5 ? "dangling" : wear > 0 ? "bent" : "straight";
+}
+
+/** A bending hit bends a straight wheel and makes a bent one dangle (A-35). */
+function bendWheel(wear: number | undefined, dangle: boolean): number {
+  return dangle || (wear ?? 0) > 0 ? DANGLING : BENT;
 }
 
 export function glassState(wear: number): GlassState {
@@ -109,6 +123,7 @@ export function conditionOf(damage: DamageState) {
     panels: readParts(PANEL_NAMES, (name) => panelState(wear.panels[name])),
     glass: readParts(GLASS_NAMES, (name) => glassState(wear.glass[name] ?? 0)),
     wheelBends: readParts(WHEEL_NAMES, (name) => wear.wheels[name] ?? 0),
+    wheelStages: readParts(WHEEL_NAMES, (name) => wheelStage(wear.wheels[name] ?? 0)),
     scratchCount: wear.scratches.length,
     driveFactor: driveFactor(damage),
   };
@@ -171,7 +186,7 @@ function applyHit(wear: WearState, contact: CrashContact, pose: Pose, speed: num
   }
   const wheels = { ...wear.wheels };
   if (local.side && Math.abs(Math.abs(local.z) - 1.3) <= 0.45 && speed >= 30 - TOLERANCE) {
-    wheels[hit.wheel] = 1;
+    wheels[hit.wheel] = bendWheel(wheels[hit.wheel], speed >= 60 - TOLERANCE);
   }
   return { ...wear, panels, glass, wheels };
 }
@@ -228,7 +243,10 @@ export function stepDamage(
   if (kerb && pose && speed >= 40 - TOLERANCE) {
     const wear = aged.wear ?? CLEAN_WEAR;
     const { wheel } = hitParts(localContact(contact, pose));
-    aged.wear = { ...wear, wheels: { ...wear.wheels, [wheel]: 1 } };
+    aged.wear = {
+      ...wear,
+      wheels: { ...wear.wheels, [wheel]: bendWheel(wear.wheels[wheel], false) },
+    };
   }
   const cost = bump ? impactCost(speed) : 0;
   if (cost === 0) return { state: aged };
