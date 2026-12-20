@@ -118,7 +118,8 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Realistic damage model (REQ-036) | in progress on `wip/damage` (local): nearly complete, finishing run and review next |
 | Dragging bumper with sparks, dangling wheel (REQ-038) | open, right after the damage model |
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
-| House materials, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
+| House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
+| More tree types, needle trees in gardens and a mixed forest (REQ-040) | open, after the houses |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
@@ -152,12 +153,13 @@ Resumed by the owner on 2026-12-20. One subagent account runs the steps one afte
 
 1. Realistic damage model (REQ-036): finish the work on `wip/damage`, then add the dragging bumper with sparks and the dangling wheel (REQ-038) and traffic cars that fly away when rammed (REQ-039); review in a fresh context, merge.
 2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis`; the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
-3. House walls with real materials, colours and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge.
-4. **v0.13.0**: picnic, damage model with sparks, dangling wheel and flying traffic cars, ALKIS streets, houses; README screenshots; timeline entry.
-5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-6. Drop the CI retry in `playwright.config.ts` once the split CI stays green.
-7. M11 streaming: load the world in tiles around the player.
-8. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
+3. House walls with real materials, colours, front doors, windows and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge.
+4. More tree types with needle trees in gardens, and a mixed forest (REQ-040).
+5. **v0.13.0**: picnic, damage model with sparks, dangling wheel and flying traffic cars, ALKIS streets, houses, trees; README screenshots; timeline entry. If a step takes long, an earlier release ships what is merged.
+6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+7. Drop the CI retry in `playwright.config.ts`. One of the two green split runs had a flaky test (the Picnic touch button on the tablet); make it robust first.
+8. M11 streaming: load the world in tiles around the player.
+9. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
 
 ## Owner feedback log
 
@@ -243,6 +245,9 @@ Resumed by the owner on 2026-12-20. One subagent account runs the steps one afte
 | 2026-12-20 | "Resume the session", "get all done": use at most one subagent, delegate as much as possible, and continue in the main session when the subagent account reaches its limit. | status and next steps above |
 | 2026-12-20 | "The picnic feature shall be inside the game, destructible cars, where the doors fly off, or the bumper scratches the asphalt and makes sparks. Or a wheel is dangling and the car drives wobbly." | Picnic: merged (0.12.1), in v0.13.0. Doors: REQ-036. Sparks and dangling wheel: REQ-038 (A-35) |
 | 2026-12-20 | "Let the other cars fly away when hit sideways. Realistic crash dynamics, or maybe slightly hilarious ones, where the crashes are exhilarating. And we can repair our car with R, don't forget this." | REQ-039 (A-36); repair: REQ-030, extended by REQ-036 and REQ-038 |
+| 2026-12-20 | "Also work on the house textures. And doors." | REQ-033, REQ-034, step 3 |
+| 2026-12-20 | "Should we not have more different tree types, not just foliage ones? Also needle trees?" | Finding: needle trees stand only in the forest, none within 300 m of the start. REQ-040 (A-37), step 4 |
+| 2026-12-20 | "Update the plan.md, then work through all of it." | next steps above |
 
 ## Risks
 
