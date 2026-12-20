@@ -76,6 +76,7 @@ The **Sources** button lists every dataset and code credit. The corner of the HU
 | [docs/glossary.md](docs/glossary.md) | Terms and data sources in plain words: ALKIS, LoD2, DOP, OSM and more |
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/maintenance-deferrals.md](docs/maintenance-deferrals.md) | Dependency updates and warnings that wait for a fix or a decision |
+| [docs/testing.md](docs/testing.md) | Testing strategy: levels, rules and what the pipeline checks |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
 ## Build and test

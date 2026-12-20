@@ -176,6 +176,9 @@ else
   python tools/check_version.py
 fi
 
+step "Requirements and tests: tools/check_requirement_tests.py (REQ-044)"
+python tools/check_requirement_tests.py
+
 step "Type check: tsc --noEmit"
 npm run typecheck
 

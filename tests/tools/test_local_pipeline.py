@@ -202,6 +202,7 @@ def test_installs_run_on_every_invocation(
     assert first == INSTALL_CALLS + [
         "later python tools/check_spdx.py",
         f"later python tools/check_version.py{version_flag}",
+        "later python tools/check_requirement_tests.py",
         "later npm run typecheck",
         "later npm test",
         "later node --test --experimental-test-coverage"
