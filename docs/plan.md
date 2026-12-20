@@ -118,8 +118,12 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Realistic damage model (REQ-036) | in progress on `wip/damage` (local): nearly complete, finishing run and review next |
 | Dragging bumper with sparks, dangling wheel (REQ-038) | open, right after the damage model |
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
+| Posts, signs and traffic lights that break (REQ-041) | open, after REQ-039 |
+| Car physics with real tyre slip, body roll, better sounds (REQ-042) | open, after the damage model |
+| Realistic walking and running of the player's figure (REQ-043) | in progress on `wip/walker` (local) |
+| Testing strategy and a pipeline check that every requirement has tests (REQ-044) | open |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
-| More tree types, needle trees in gardens and a mixed forest (REQ-040) | open, after the houses |
+| More tree types, needle trees in gardens and a mixed forest (REQ-040) | in progress on `wip/trees3` (local) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
@@ -149,7 +153,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 ### Next steps
 
-Resumed by the owner on 2026-12-20. One subagent account runs the steps one after another; the coordinator works alongside and takes over when that account reaches its limit:
+Resumed by the owner on 2026-12-20. Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit. The owner wants a new release by 2026-12-21 07:00 UTC: it ships what is merged and checked by then.
 
 1. Realistic damage model (REQ-036): finish the work on `wip/damage`, then add the dragging bumper with sparks and the dangling wheel (REQ-038) and traffic cars that fly away when rammed (REQ-039); review in a fresh context, merge.
 2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis`; the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
@@ -248,6 +252,13 @@ Resumed by the owner on 2026-12-20. One subagent account runs the steps one afte
 | 2026-12-20 | "Also work on the house textures. And doors." | REQ-033, REQ-034, step 3 |
 | 2026-12-20 | "Should we not have more different tree types, not just foliage ones? Also needle trees?" | Finding: needle trees stand only in the forest, none within 300 m of the start. REQ-040 (A-37), step 4 |
 | 2026-12-20 | "Update the plan.md, then work through all of it." | next steps above |
+| 2026-12-20 | "Use appropriate models for the tasks and get the stuff done. Tomorrow 08:00 I want a new release, at the latest." Then: use two subagents at once. | next steps above |
+| 2026-12-20 | "Also review the readme.md." | with the release |
+| 2026-12-20 | "Think about better sounds: are there realistic car sounds, Creative Commons, for accelerating and braking? Review the whole car physics engine." | REQ-042. CC0 recordings found; the download waits for the owner |
+| 2026-12-20 | "We need traffic lights." | They exist since v0.12.0 (REQ-021): 112 signal heads where the map has them, the nearest 271 m from the start |
+| 2026-12-20 | "When you hit a sign post, like street names or a traffic light, you can destroy it with two hits. But it damages your car too." | REQ-041 (A-38) |
+| 2026-12-20 | "Work on the avatar running and walking more realistic, at least on par with the car. The other pedestrians can stay." | REQ-043 |
+| 2026-12-20 | "Make a testing strategy up, unit tests and end-to-end tests, get all covered, and make it part of the pipelines." | REQ-044 |
 
 ## Risks
 

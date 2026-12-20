@@ -78,7 +78,7 @@ Run implementation and review tasks as subagents, one at a time:
 4. **Check.** The coordinator reads the report and the diff, re-runs `./localPipeline.sh`, and has the change reviewed in a fresh context.
 5. **Commit.** The coordinator commits on `main` (Conventional Commit, requirement ID, patch bump), pushes, and removes the worktree.
 6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
-7. **Parallel work.** Use only the subagent accounts the owner currently allows; at present that is one, so runs go one after another. At most two subagents ever run at the same time, and only when their file scopes do not overlap. Each brief lists the files it may touch.
+7. **Parallel work.** Use only the subagent accounts the owner currently allows. At most two subagents run at the same time, and only when their file scopes do not overlap. Each brief lists the files it may touch.
 8. **Clean up.** After each merge, remove the worktree, its installed packages and any downloads and scratch files of the task.
 9. **Owner feedback.** Every new owner wish goes into the feedback log in [docs/plan.md](docs/plan.md) with the step that handles it. The coordinator updates the status table after each merge.
 10. **Git safety.** A subagent works and runs its checks only in its own worktree. It never sets `GIT_DIR` or `GIT_WORK_TREE`, never uses `git stash`, and never copies the repository elsewhere. After each run the coordinator checks that `git config --get core.worktree` prints nothing ([incident](docs/reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)).
