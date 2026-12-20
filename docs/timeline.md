@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.13.0 – 2026-12-20 21:39 UTC
+
+Picnic, crashes with real damage, and thirteen kinds of trees. Press P on foot for tea and biscuits with the cats, even on the street. Crashes now dent the body where they hit, crack and shatter windows, bend wheels, scratch the paint along kerbs and walls, and tear off doors, bonnet and bumpers; hold R to repair it all. Spruce, blue spruce, fir, pine, larch and thuja now stand in the gardens beside beech, oak, lime, birch, maple, chestnut and fruit trees. A pipeline check makes sure every finished requirement names its tests. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: real street shapes from ALKIS with no trees on the road, sparks and a dangling wheel, flying traffic cars, breakable posts, tyre physics and better sound, a more realistic walk, a pogo stick and a help screen.
+
+![v0.13.0: the walker with the two cats on the zebra crossing of Turnerstraße behind the red car, next to the Reiherweg and Turnerstraße sign](img/timeline/v0.13.0.png)
+
 ## v0.12.0 – 2026-12-17 09:25 UTC
 
 The new look and living streets. A real sky with soft sky light and haze, facades with windows, textured roofs and ground, and a quality setting (`?quality=low|high`). Streets get markings, two-phase traffic lights that traffic obeys, street lamps, benches, bins, hedges, fences, bus stops and two speed traps that flash red with a "Blitzer" banner. Pedestrians always jump aside in time and shout at the driver; nobody is hit. Phones get a Sound box in the touch settings. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: the picnic on P (already on `main`), real street shapes from ALKIS, the realistic damage model, and houses with real materials, doors, shutters and detailed roofs.
