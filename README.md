@@ -14,15 +14,15 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-> **TL;DR** Munich-Trudering as a free open-world game in your browser: 7,343 real buildings and 12,062 real trees from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into the red hatchback, race through a Blitzer, crash, repair, explode. Play on desktop or phone.
+> **TL;DR** Munich-Trudering as a free open-world game in your browser: 7,343 real buildings and 12,062 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into the red hatchback, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![Red hatchback at a red light on Turnerstraße, with painted lane and stop lines](docs/img/readme-car.png)
+![Red hatchback on Turnerstraße behind a zebra crossing, with street trees, lamps and a street-name sign](docs/img/readme-car.png)
 
 ## Highlights
 
-- **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
+- 🧺 **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
 - 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!”
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
@@ -31,7 +31,7 @@
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels, shatter windows and tear doors off the [red hatchback](docs/img/car-damage.png). Hold **R** to repair it.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
-![Walking along Turnerstraße with a ginger cat and a white cat, past street lamps and trees beside houses](docs/img/readme-walk.png)
+![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat bounding after you](docs/img/readme-walk.png)
 
 ## Controls
 
@@ -58,7 +58,7 @@ The **Sources** button lists every dataset and code credit. The corner of the HU
 
 ## Current state
 
-**v0.12 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
+**v0.13 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
@@ -90,7 +90,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 99 % line coverage gate, the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 99 % line coverage gate, the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
    Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:
@@ -152,7 +152,7 @@ The current version is in [VERSION](VERSION). Every commit bumps the patch numbe
 
 ## History
 
-Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to release v0.7.
+Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to v0.13; the measured coverage points end at v0.5.
 
 ![Lines per area and line coverage over the commits on main, with release flags](docs/img/history.png)
 
