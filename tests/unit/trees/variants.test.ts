@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { createRandom, fraction } from "../../../src/trees/random";
-import { pickVariant, treeVariants } from "../../../src/trees/variants";
+import { pickVariant, treeClass, treeVariants } from "../../../src/trees/variants";
 
 describe("tree variants", () => {
-  it("lists seven trees and a bush with their leaf atlases", () => {
+  it("lists 13 trees and a bush with their leaf atlases", () => {
     expect(treeVariants.map(({ name, foliage }) => `${name}:${foliage}`)).toEqual([
       "beech:broadleaf",
       "oak:broadleaf",
@@ -14,7 +14,27 @@ describe("tree variants", () => {
       "fir:conifer",
       "pine:conifer",
       "bush:broadleaf",
+      "maple:broadleaf",
+      "chestnut:broadleaf",
+      "fruit:broadleaf",
+      "blue spruce:conifer",
+      "larch:conifer",
+      "thuja:conifer",
     ]);
+  });
+
+  it("reads class bytes: 0 and 1 give the leaf type, from 2 on they name the species", () => {
+    expect([0, 1, 2, 6, 8, 10, 15].map(treeClass)).toEqual([
+      { kind: 0 },
+      { kind: 1 },
+      { kind: 1, variant: 0 },
+      { kind: 0, variant: 4 },
+      { kind: 0, variant: 6 },
+      { kind: 1, variant: 8 },
+      { kind: 0, variant: 13 },
+    ]);
+    expect(() => treeClass(9)).toThrow("Unknown tree kind 9.");
+    expect(() => treeClass(16)).toThrow("Unknown tree kind 16.");
   });
 
   it.each([

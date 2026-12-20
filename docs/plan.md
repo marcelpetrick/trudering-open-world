@@ -128,7 +128,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | open |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
-| More tree types, needle trees in gardens and a mixed forest (REQ-040) | in progress on `wip/trees3` (local) |
+| More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 

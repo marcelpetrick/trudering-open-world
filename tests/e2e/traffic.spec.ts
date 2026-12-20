@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-026: traffic cars and pedestrians appear around the player and stay within the budget.
 import { expect, test } from "@playwright/test";
-
-const MAX_CALLS = 150;
-const MAX_TRIANGLES = 1_500_000;
+import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 
 test("REQ-026 traffic cars and pedestrians fill the streets around the player", async ({
   page,

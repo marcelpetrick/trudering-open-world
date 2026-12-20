@@ -155,6 +155,8 @@ class Builder {
     const face = new Vector3().crossVectors(side, axis).normalize();
     const first = this.leaf.length;
     corners.forEach(([point, weight], index) => {
+      // Low branches rest on the ground instead of dipping into it.
+      point.y = Math.max(point.y, 0);
       const outward = facing(point);
       const flat = face.dot(outward) < 0 ? face.clone().negate() : face;
       const normal = outward.multiplyScalar(0.8).addScaledVector(flat, 0.2).normalize();
@@ -290,6 +292,7 @@ const coneFacing: Facing = (point) =>
 
 function coneTree(variant: ConeVariant, lod: TreeLod): BufferGeometry {
   const detail = coneDetail[lod];
+  const whorls = lod === 2 ? detail.whorls : Math.round(detail.whorls * variant.density);
   const builder = new Builder();
   const random = createRandom(variant.seed * 31 + lod);
   const r = variant.trunkRadius;
@@ -304,18 +307,17 @@ function coneTree(variant: ConeVariant, lod: TreeLod): BufferGeometry {
     true,
   );
   const reach = (y: number) =>
-    variant.radius * Math.pow(Math.max((1 - y) / (1 - variant.crownBase), 0), 0.85);
+    variant.radius * Math.pow(Math.max((1 - y) / (1 - variant.crownBase), 0), variant.taper);
   const shade: Shade = (point) => {
     const open = Math.min(Math.hypot(point.x, point.z) / Math.max(reach(point.y), 0.04), 1);
     return scaled(variant.leaf, 0.42 + 0.58 * open);
   };
-  for (let whorl = 0; whorl < detail.whorls; whorl++) {
-    const y =
-      variant.crownBase + ((0.95 - variant.crownBase) * (whorl + 0.6 * random())) / detail.whorls;
+  for (let whorl = 0; whorl < whorls; whorl++) {
+    const y = variant.crownBase + ((0.95 - variant.crownBase) * (whorl + 0.6 * random())) / whorls;
     const length = reach(y) * (0.9 + 0.2 * random()) + 0.03;
     for (let branch = 0; branch < detail.branches; branch++) {
       const angle = (branch / detail.branches) * Math.PI * 2 + whorl * 2.4 + random() * 0.5;
-      const droop = -0.12 - 0.22 * random() + (y > 0.82 ? 0.35 : 0);
+      const droop = variant.rise - 0.22 * random() + (y > 0.82 ? 0.35 : 0);
       const direction = new Vector3(Math.cos(angle), droop, Math.sin(angle)).normalize();
       const flat = new Vector3().crossVectors(direction, UP).normalize();
       for (let layer = 0; layer < detail.layers; layer++) {

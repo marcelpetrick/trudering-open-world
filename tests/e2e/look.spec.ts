@@ -2,9 +2,7 @@
 // REQ-001 look (D-023): high quality loads with sky and streamed ground tiles,
 // stays within the draw-call and triangle budget, and logs no console errors.
 import { expect, test } from "@playwright/test";
-
-const MAX_CALLS = 150;
-const MAX_TRIANGLES = 1_500_000;
+import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 
 interface Sample {
   calls: number;

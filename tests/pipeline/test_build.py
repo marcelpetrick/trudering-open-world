@@ -375,7 +375,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
             0,
         ]
 
-    assert (out / "tree-landclass.bin").read_bytes() == bytes([1, 0])
+    assert (out / "tree-landclass.bin").read_bytes() == bytes([5, 6])  # birch, spruce
     assert list(struct.iter_unpack("<hhH", (out / "trees.bin").read_bytes())) == [
         (412, -490, 1234),
         (-440, 300, 800),
@@ -587,7 +587,7 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
     ] + [
         {
             "what": (
-                "Roads, sidewalks, kerbs, street spawn points, tree forest classes, "
+                "Roads, sidewalks, kerbs, street spawn points, tree species, "
                 "land-class mask, "
                 "street names and sign positions, street life, and the lane and footpath graph"
             ),

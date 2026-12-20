@@ -15,7 +15,7 @@ from .appearance import (
 from .buildings import collision, read_buildings
 from .glb import compress, glb
 from .landclass import landclass_png
-from .osm import read_building_features, read_osm, spawn
+from .osm import FOREST_EDGE, read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
 from .roadgraph import build_graph
 from .roadgraph import encode as encode_graph
@@ -23,6 +23,7 @@ from .roads import road_layers, roads_file
 from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
+from .species import assign_species
 from .streetlife import encode as encode_streetlife
 from .streetlife import streetlife_layers
 from .trees import read_trees
@@ -44,7 +45,7 @@ ATTRIBUTION = [
 ] + [
     {
         "what": (
-            "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, "
+            "Roads, sidewalks, kerbs, street spawn points, tree species, land-class mask, "
             "street names and sign positions, street life, and the lane and footpath graph"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
@@ -89,6 +90,7 @@ def build(raw, out):
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     layers = road_layers(elements)
     roadway = layers.road
+    tree_classes = assign_species(trees, forest, forest.buffer(FOREST_EDGE), roadway, elements)
     footprints = [building.footprint for building in buildings]
     car_x, _, car_z, _ = starts["car"]
     streetlife, signal_stops = streetlife_layers(

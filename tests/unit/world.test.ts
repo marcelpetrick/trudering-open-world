@@ -220,7 +220,7 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     return Uint8Array.from(data).buffer;
   }
   const terrain = bytes(slice.files.terrain);
-  // World format 2 keeps the forest class of each tree in its own file.
+  // World format 2 keeps the species of each tree in its own file.
   const trees = repackTrees(bytes(slice.files.trees), bytes(slice.files.treeClasses));
   const field = parseTerrain(slice.terrain, terrain);
   const road = createRoadQueries(parseRoads(bytes(slice.files.roads)).meshes, field);
@@ -257,7 +257,14 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
   const visible = group.children
     .filter((child) => child instanceof InstancedMesh && child.name.endsWith("lod0") && child.count)
     .map(({ name }) => name);
-  expect(visible).toEqual(["beech lod0", "oak lod0", "lime lod0", "bush lod0"]);
+  expect(visible).toEqual([
+    "oak lod0",
+    "lime lod0",
+    "birch lod0",
+    "bush lod0",
+    "maple lod0",
+    "chestnut lod0",
+  ]);
 }, 30_000);
 describe("buildWorld with the format 2 look assets", () => {
   const scene = new Group();

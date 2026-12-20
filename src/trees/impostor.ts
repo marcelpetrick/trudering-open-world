@@ -28,7 +28,7 @@ import type { BufferGeometry, Camera, Material } from "three";
 /** Views per axis of a variant's slot. */
 export const FRAMES = 8;
 const SLOTS_X = 4;
-const SLOTS_Y = 2;
+const SLOTS_Y = 4;
 /** Pixels per view: a median tree at 250 m is about 55 px tall at 1080p. */
 const FRAME_PIXELS = 64;
 /** Background colour of the atlas (transparent): a leaf green, so mipmaps do not darken edges. */

@@ -71,12 +71,12 @@ describe("impostor bake", () => {
   const materials = geometries.map(() => new MeshBasicMaterial());
   const bake = createImpostorBake(geometries, materials);
 
-  it("draws every variant once, 64 views each, into its slot of a 2048 x 1024 atlas", () => {
+  it("draws every variant once, 64 views each, into its slot of a 2048 x 2048 atlas", () => {
     expect(bake.target.width).toBe(2048);
-    expect(bake.target.height).toBe(1024);
+    expect(bake.target.height).toBe(2048);
     expect(bake.target.texture.generateMipmaps).toBe(true);
     const camera = bake.camera;
-    expect([camera.left, camera.right, camera.bottom, camera.top]).toEqual([0, 32, 0, 16]);
+    expect([camera.left, camera.right, camera.bottom, camera.top]).toEqual([0, 32, 0, 32]);
     const meshes = bake.scene.children as InstancedMesh[];
     expect(meshes.map(({ count }) => count)).toEqual([64, 64, 64]);
     expect(meshes.map(({ material }) => material)).toEqual(materials);
@@ -174,7 +174,7 @@ describe("impostor bake", () => {
     expect(shader.vertexShader).toContain("attribute float treeVariant;");
     expect(shader.vertexShader).toContain("inverse( modelMatrix * instanceMatrix )");
     expect(shader.vertexShader).toContain(
-      "vMapUv = ( impostorSlot + impostorCell + position.xy + 0.5 ) / vec2( 32.0, 16.0 );",
+      "vMapUv = ( impostorSlot + impostorCell + position.xy + 0.5 ) / vec2( 32.0, 32.0 );",
     );
     expect(shader.vertexShader).not.toContain("#include <begin_vertex>");
     expect(shader.vertexShader).not.toContain("#include <beginnormal_vertex>");

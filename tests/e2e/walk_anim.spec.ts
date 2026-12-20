@@ -3,9 +3,9 @@
 // in side view and keeps a screenshot of each pose. The unit tests in tests/unit/character/
 // measure foot slide, cadence and the blends; this test checks the figure in the real game.
 import { expect, test, type Page } from "@playwright/test";
+import { MAX_CALLS } from "./helpers/budget";
 import { drawnSince } from "./helpers/simTime";
 
-const MAX_CALLS = 150;
 /** Simulation steps (60 Hz) without movement that count as standing: 0.5 s. */
 const STILL_TICKS = 30;
 /** Simulation steps after the stop until the idle pose is checked: 1 s (the fade is 0.25 s). */

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "@playwright/test";
+import { MAX_CALLS } from "./helpers/budget";
 import { lanePose, parseRoadGraph } from "../../src/npc/graph";
 import type { StreetLifeData } from "../../src/street";
 import { signalGroups } from "../../src/street/approaches";
@@ -96,7 +97,7 @@ test("REQ-021 the start view stays in budget with street life", async ({ page })
     `Start without street life: ${JSON.stringify(baseline)}. With street life: ${JSON.stringify(withStreetLife)}.`,
   );
   expect(withStreetLife.calls).toBeGreaterThan(baseline.calls);
-  expect(withStreetLife.calls).toBeLessThanOrEqual(150);
+  expect(withStreetLife.calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(withStreetLife.triangles).toBeGreaterThan(baseline.triangles);
   expect(withStreetLife.triangles).toBeLessThanOrEqual(1_500_000);
   // The look streams the 0.4 m ground tiles near the camera (D-023); the spawn lies in 1_1.

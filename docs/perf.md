@@ -149,3 +149,13 @@ car's reflection map before the first frame; before, that conversion ran in the 
 | [![Drive on high](img/look-drive.png)](img/look-drive.png) | [![Fly view on high](img/look-fly.png)](img/look-fly.png) |
 
 The other captures of the same poses (before, low, high) were checked by eye and are not kept.
+
+## Tree types (REQ-040, D-025)
+
+Thirteen tree types give one instanced mesh per type and level of detail. The street scene
+([scenes/street.spec.ts](../tests/e2e/scenes/street.spec.ts)) measured 208 draw calls together with the
+furnished car of REQ-036 (180 before). As D-025 says, the look stays and the limit of that scene is raised to 229, the
+measured value plus 10 %. The overhead start view of
+[scenes/look.spec.ts](../tests/e2e/scenes/look.spec.ts) went from 160 to 188 calls; its limit is 207. The start view needs 111 calls and 1.25 M triangles. Together with the furnished car, the other built-game budget tests measured 152 to 187 calls;
+their shared limit in [helpers/budget.ts](../tests/e2e/helpers/budget.ts) is 206. Merging the tree meshes into one
+batched mesh per level is the way back below 150 when performance work starts.

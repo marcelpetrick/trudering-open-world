@@ -8,9 +8,11 @@ export interface TreeRecord {
   readonly z: number;
   readonly height: number;
   readonly kind: 0 | 1;
+  /** Index into treeVariants when the species is known; otherwise height and seed decide. */
+  readonly variant?: number;
 }
 
-type BushRecord = Omit<TreeRecord, "kind"> & { readonly kind: "bush" };
+type BushRecord = Omit<TreeRecord, "kind" | "variant"> & { readonly kind: "bush" };
 export type PlantRecord = TreeRecord | BushRecord;
 
 function positionSeed(x: number, z: number) {
@@ -56,7 +58,8 @@ export function createTreeInstances(
   const scale = new Vector3();
   const angles = new Euler(0, 0, 0, "YXZ");
 
-  return records.map(({ x, z, height, kind }) => {
+  return records.map((record) => {
+    const { x, z, height } = record;
     const seed = positionSeed(x, z);
     const yaw = fraction(seed, 1) * Math.PI * 2;
     const width = height * (0.88 + 0.24 * fraction(seed, 2));
@@ -67,7 +70,10 @@ export function createTreeInstances(
     scale.set(width, height, width);
 
     return {
-      variant: kind === "bush" ? BUSH_VARIANT : pickVariant(kind, height, fraction(seed, 6)),
+      variant:
+        record.kind === "bush"
+          ? BUSH_VARIANT
+          : (record.variant ?? pickVariant(record.kind, height, fraction(seed, 6))),
       matrix: new Matrix4().compose(position, orientation, scale),
       // A pale tint shifts the atlas colours a little per tree.
       colour: new Color().setHSL(

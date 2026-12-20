@@ -23,6 +23,11 @@ describe("parseTrees", () => {
       { x: 0.7, z: -999, height: 4.2, kind: 1 },
     ]);
   });
+  it("names the species of class bytes from 2 on", () => {
+    expect(parseTrees(join(record(10, 20, 900, 13)))).toEqual([
+      { x: 1, z: 2, height: 9, kind: 0, variant: 11 },
+    ]);
+  });
   it("returns no trees for empty data", () => {
     expect(parseTrees(new ArrayBuffer(0))).toEqual([]);
   });
@@ -30,6 +35,6 @@ describe("parseTrees", () => {
     expect(() => parseTrees(new ArrayBuffer(12))).toThrow("Tree data has a partial record.");
   });
   it("rejects an unknown kind", () => {
-    expect(() => parseTrees(join(record(0, 0, 100, 2)))).toThrow("Unknown tree kind 2.");
+    expect(() => parseTrees(join(record(0, 0, 100, 99)))).toThrow("Unknown tree kind 99.");
   });
 });

@@ -78,8 +78,9 @@ test("REQ-023 shows sky, fog, facade windows and textured ground on high", async
     page,
     info,
     { mode: "fly", returnTo: "walk", ticks: 1, inputs: [], camera: VIEWS.start },
-    // D-025: the furnished hatchback raised this overhead view to 160 calls.
-    { calls: 176, triangles: 1_500_000 },
+    // D-025: the furnished hatchback raised this overhead view to 160 calls, the thirteen tree
+    // types (REQ-040) to 188; the limit is the measured value plus 10 % (docs/perf.md).
+    { calls: 207, triangles: 1_500_000 },
     "&quality=high",
   );
   expect(
@@ -97,8 +98,9 @@ test("REQ-023 shows sky, fog, facade windows and textured ground on high", async
   const facade = await canvas.screenshot(CAPTURE);
   await info.attach("facade", { body: facade, contentType: "image/png" });
   const [sky = 0, flat = 1, glass = 0, plaster = 0] = await pixelRatios(page, facade, [
-    { colour: "sky", left: 40, top: 0, width: 560, height: 1 },
-    { colour: "flatSky", left: 40, top: 0, width: 560, height: 1 },
+    // The row ends at 290 px: the chestnut crown at the school yard fills the top right (REQ-040).
+    { colour: "sky", left: 40, top: 0, width: 250, height: 1 },
+    { colour: "flatSky", left: 40, top: 0, width: 250, height: 1 },
     { colour: "glass", left: 380, top: 430, width: 560, height: 40 },
     { colour: "plaster", left: 380, top: 330, width: 560, height: 80 },
   ]);

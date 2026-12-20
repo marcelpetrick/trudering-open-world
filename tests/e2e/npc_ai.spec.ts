@@ -2,6 +2,7 @@
 // REQ-028: traffic cars and people react to the player in the real game (production build,
 // real time, seed 1). The test hook shows each NPC's state and the latest reactions.
 import { expect, test, type Page } from "@playwright/test";
+import { MAX_CALLS } from "./helpers/budget";
 
 type Npc = NonNullable<NonNullable<Window["__game"]>["npc"]>;
 type Who = "walker" | "car";
@@ -166,7 +167,7 @@ test("REQ-028 a person jumps aside from the player's car coming at them", async 
   }
   expect(jumped).toBe(true);
   const render = await page.evaluate(() => window.__game?.render);
-  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(150);
+  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
   expect(errors).toEqual([]);
 });
 
@@ -252,6 +253,6 @@ test("REQ-031 a person jumps clear of the car at 50 km/h, shouts and the car tak
   // The shout reached the sound (counted while muted, as the honks).
   expect((await page.evaluate(() => window.__game?.audio))?.shouts).toBeGreaterThan(0);
   const render = await page.evaluate(() => window.__game?.render);
-  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(150);
+  expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
   expect(errors).toEqual([]);
 });

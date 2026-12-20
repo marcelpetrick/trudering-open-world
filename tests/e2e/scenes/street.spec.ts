@@ -19,8 +19,9 @@ test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ p
         target: { x: -83.16, y: 14.15, z: -88.89 },
       },
     },
-    // D-025: the furnished hatchback raised this close-up to 180 calls.
-    { calls: 198, triangles: 1_500_000 },
+    // D-025: the furnished hatchback raised this close-up to 180 calls, the thirteen tree
+    // types (REQ-040) to 208; the limit is the measured value plus 10 % (docs/perf.md).
+    { calls: 229, triangles: 1_500_000 },
   );
   expect(last.car).toEqual(first.car);
   expect(last.car.speed).toBe(0);
@@ -31,7 +32,8 @@ test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ p
   await info.attach("street", { body: png, contentType: "image/png" });
   const [sky = 0, asphalt = 0, car = 0] = await pixelRatios(page, png, [
     { colour: "sky", left: 525, top: 8, width: 70, height: 28 },
-    { colour: "asphalt", left: 645, top: 330, width: 35, height: 25 },
+    // Left of the car: a tree shadow covers the lane right of it (REQ-040).
+    { colour: "asphalt", left: 300, top: 345, width: 35, height: 25 },
     { colour: "car", left: 380, top: 194, width: 200, height: 165 },
   ]);
   console.log(

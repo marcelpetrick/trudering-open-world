@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.11.10",
+  "pipelineVersion": "0.12.12",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -157,7 +157,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Roads, sidewalks, kerbs, street spawn points, tree forest classes, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
+      "what": "Roads, sidewalks, kerbs, street spawn points, tree species, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"

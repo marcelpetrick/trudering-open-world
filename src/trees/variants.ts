@@ -34,6 +34,12 @@ export interface ConeVariant extends Common {
   readonly form: "cone";
   readonly crownBase: number;
   readonly radius: number;
+  /** Outline: 1 is a straight cone, smaller values bulge towards a column. */
+  readonly taper: number;
+  /** Vertical part of a branch direction: below 0 the branches droop, above 0 they rise. */
+  readonly rise: number;
+  /** More whorls than the base count, for trees nearer than 80 m. */
+  readonly density: number;
 }
 
 /** Pine-like: a long bare trunk with a few limbs and needle clumps at the top. */
@@ -46,6 +52,7 @@ export interface PineVariant extends Common {
 
 export type TreeVariant = CrownVariant | ConeVariant | PineVariant;
 
+/** SPECIES in pipeline/species.py has the same order; add new trees at the end. */
 export const treeVariants: readonly TreeVariant[] = [
   {
     name: "beech",
@@ -107,6 +114,9 @@ export const treeVariants: readonly TreeVariant[] = [
     trunkRadius: 0.02,
     crownBase: 0.2,
     radius: 0.27,
+    taper: 0.85,
+    rise: -0.12,
+    density: 1.4,
     bark: [0.36, 0.27, 0.2],
     leaf: [0.42, 0.56, 0.44],
   },
@@ -118,6 +128,9 @@ export const treeVariants: readonly TreeVariant[] = [
     trunkRadius: 0.018,
     crownBase: 0.24,
     radius: 0.21,
+    taper: 0.85,
+    rise: -0.12,
+    density: 1.4,
     bark: [0.4, 0.33, 0.27],
     leaf: [0.48, 0.62, 0.44],
   },
@@ -146,7 +159,100 @@ export const treeVariants: readonly TreeVariant[] = [
     bark: [0.38, 0.33, 0.24],
     leaf: [0.48, 0.68, 0.39],
   },
+  {
+    name: "maple",
+    form: "crown",
+    foliage: "broadleaf",
+    seed: 103,
+    trunkRadius: 0.025,
+    trunkTop: 0.24,
+    crown: { centre: 0.59, radius: 0.36, half: 0.39 },
+    limbs: 6,
+    leafCell: 1,
+    bark: [0.46, 0.42, 0.37],
+    leaf: [0.68, 0.78, 0.36],
+  },
+  {
+    name: "chestnut",
+    form: "crown",
+    foliage: "broadleaf",
+    seed: 113,
+    trunkRadius: 0.036,
+    trunkTop: 0.2,
+    crown: { centre: 0.57, radius: 0.43, half: 0.41 },
+    limbs: 7,
+    leafCell: 0,
+    bark: [0.34, 0.29, 0.25],
+    leaf: [0.4, 0.58, 0.32],
+  },
+  {
+    name: "fruit",
+    form: "crown",
+    foliage: "broadleaf",
+    seed: 127,
+    trunkRadius: 0.03,
+    trunkTop: 0.27,
+    crown: { centre: 0.61, radius: 0.47, half: 0.34 },
+    limbs: 5,
+    leafCell: 0,
+    bark: [0.4, 0.34, 0.3],
+    leaf: [0.64, 0.74, 0.5],
+  },
+  {
+    name: "blue spruce",
+    form: "cone",
+    foliage: "conifer",
+    seed: 131,
+    trunkRadius: 0.02,
+    crownBase: 0.08,
+    radius: 0.29,
+    taper: 0.95,
+    rise: 0.02,
+    density: 1.5,
+    bark: [0.42, 0.35, 0.3],
+    leaf: [0.62, 0.8, 0.96],
+  },
+  {
+    name: "larch",
+    form: "cone",
+    foliage: "conifer",
+    seed: 139,
+    trunkRadius: 0.017,
+    crownBase: 0.3,
+    radius: 0.23,
+    taper: 0.7,
+    rise: 0.05,
+    density: 1.2,
+    bark: [0.5, 0.36, 0.28],
+    leaf: [0.82, 0.92, 0.48],
+  },
+  {
+    name: "thuja",
+    form: "cone",
+    foliage: "conifer",
+    seed: 149,
+    trunkRadius: 0.014,
+    crownBase: 0.03,
+    radius: 0.17,
+    taper: 0.45,
+    rise: 0.9,
+    density: 2,
+    bark: [0.44, 0.32, 0.25],
+    leaf: [0.5, 0.72, 0.36],
+  },
 ];
+
+/** Class bytes 0 and 1 of tree-landclass.bin give only the leaf type; species start here. */
+const FIRST_SPECIES = 2;
+
+/** Leaf type and variant of a class byte (SPECIES in pipeline/species.py has the same order). */
+export function treeClass(code: number): { kind: 0 | 1; variant?: number } {
+  if (code === 0 || code === 1) return { kind: code };
+  const variant = code - FIRST_SPECIES;
+  const tree = treeVariants[variant];
+  if (!tree || variant === BUSH_VARIANT) throw new Error(`Unknown tree kind ${code}.`);
+  return { kind: tree.foliage === "conifer" ? 0 : 1, variant };
+}
 
 const BEECH = 0;
 const OAK = 1;

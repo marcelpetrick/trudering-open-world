@@ -2,12 +2,10 @@
 // Trees (owner wish 2026-12-15): the leaf atlases load, the trees show and cast shadows, and
 // the fly view over the trees stays within the frame budget of the plan.
 import { expect, test, type Page } from "@playwright/test";
+import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { MeshStandardMaterial, ShaderLib, Vector4, WebGLRenderTarget } from "three";
 import { OrthographicCamera, Scene } from "three";
 import { createImpostorMesh } from "../../src/trees/impostor";
-
-const MAX_CALLS = 150;
-const MAX_TRIANGLES = 1_500_000;
 
 interface Frame {
   calls: number;
@@ -131,8 +129,8 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
     shader.vertexShader.replace("#include <common>", ""),
   );
   expect(corners.map((corner) => corner.slice(0, 2))).toEqual([
-    [15 / 32, 8 / 16],
-    [16 / 32, 9 / 16],
+    [15 / 32, 8 / 32],
+    [16 / 32, 9 / 32],
   ]);
   for (const [index, side] of [-1, 1].entries()) {
     expect(corners[index]?.[2]).toBeCloseTo(side * 6, 5);

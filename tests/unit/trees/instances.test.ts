@@ -57,6 +57,11 @@ describe("tree instances", () => {
     ]);
   });
 
+  it("draws a known species whatever the height and seed say", () => {
+    const known = records.map((record) => ({ ...record, variant: 12 }));
+    expect(createTreeInstances(known, () => 0).map(({ variant }) => variant)).toEqual([12, 12, 12]);
+  });
+
   it("varies yaw, width, lean and tint deterministically by position", () => {
     const heightAt = () => 0;
     const copies = records.map(({ x, z }) => ({ x, z, height: 20, kind: 0 }) as const);

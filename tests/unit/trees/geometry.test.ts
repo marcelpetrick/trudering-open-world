@@ -11,10 +11,16 @@ const triangles: Record<string, [number, number, number]> = {
   oak: [1712, 412, 96],
   lime: [1668, 404, 96],
   birch: [1624, 396, 96],
-  spruce: [570, 304, 100],
-  fir: [570, 304, 100],
+  spruce: [786, 424, 100],
+  fir: [786, 424, 100],
   pine: [498, 206, 92],
   bush: [334, 144, 56],
+  maple: [1712, 412, 96],
+  chestnut: [1756, 420, 96],
+  fruit: [1668, 404, 96],
+  "blue spruce": [834, 444, 100],
+  larch: [666, 364, 100],
+  thuja: [1098, 584, 100],
 };
 
 function inside([u0, v0, u1, v1]: number[], u: number, v: number) {
@@ -117,7 +123,32 @@ describe("tree geometry", () => {
     expect(mean(inner)).toBeLessThan(mean(outer) * 0.8);
   });
 
+  it("shapes the needle trees apart: thuja is a narrow column, blue spruce a wide low cone", () => {
+    /** Crown half width at a share of the height. */
+    const widthAt = (name: string, low: number, high: number) => {
+      const position = createTreeGeometry(
+        treeVariants.findIndex((variant) => variant.name === name),
+        0,
+      ).getAttribute("position");
+      let width = 0;
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i);
+        if (y >= low && y < high)
+          width = Math.max(width, Math.hypot(position.getX(i), position.getZ(i)));
+      }
+      return width;
+    };
+    const base = widthAt("thuja", 0.1, 0.3);
+    expect(base).toBeLessThan(widthAt("blue spruce", 0.1, 0.3) * 0.75);
+    // The column keeps most of its width up to three quarters of the height, a spruce does not.
+    expect(widthAt("thuja", 0.7, 0.8) / base).toBeGreaterThan(0.6);
+    expect(widthAt("spruce", 0.7, 0.8) / widthAt("spruce", 0.2, 0.4)).toBeLessThan(0.55);
+    // Larch shows its trunk below the crown, blue spruce has branches near the ground.
+    expect(widthAt("larch", 0.02, 0.1)).toBeLessThan(0.03);
+    expect(widthAt("blue spruce", 0.05, 0.15)).toBeGreaterThan(0.2);
+  });
+
   it("rejects an unknown variant", () => {
-    expect(() => createTreeGeometry(8, 0)).toThrow("Unknown tree variant 8.");
+    expect(() => createTreeGeometry(14, 0)).toThrow("Unknown tree variant 14.");
   });
 });
