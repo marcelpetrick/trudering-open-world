@@ -113,7 +113,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
-| REQ-032 streets from ALKIS, phase 1 (D-022) | next on `wip/alkis` (local): street shapes built and reviewed; fix round for eight review findings and the tree check (REQ-037) part done ([review](reviews/2026-12-17.md#alkis-street-shapes-round-2-req-032)) |
+| REQ-032 streets from ALKIS, phase 1 (D-022), and no trees in the road (REQ-037) | done (0.13.2): ten review findings fixed, lanes 0.9 m inside the asphalt, 104 trees moved and 99 left out (A-41) |
 | Picnic on P (REQ-035) | done (0.12.1) |
 | Realistic damage model (REQ-036) | done (0.12.15) |
 | Dragging bumper with sparks, dangling wheel (REQ-038) | open, right after the damage model |
@@ -149,10 +149,10 @@ The owner asked: "Check what was investigated and started but not followed throu
 | NPC horn sound (REQ-028) | plays (0.10.7) | released in v0.11.0 |
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | released in v0.12.0 |
 | Mute on touch screens | Sound box in the touch settings (0.11.7) | released in v0.12.0 |
-| Real streets from ALKIS (REQ-032) | phase 1 paused on `wip/alkis` (local), fix round part done | finish the fix round and the tree check (REQ-037), rebuild the world once, review, merge; phase 2: German markings |
+| Real streets from ALKIS (REQ-032) | merged (0.13.2) | in v0.14.0; phase 2: German markings |
 | Picnic on P (REQ-035) | merged (0.12.1) | in v0.13.0 |
 | Realistic damage model (REQ-036) | partial on `wip/damage` (local, about 47 files) | continue, review, merge, v0.13.0 |
-| No trees in the road (REQ-037) | part of the ALKIS fix round | with the ALKIS merge |
+| No trees in the road (REQ-037) | merged (0.13.2) | in v0.14.0 |
 | House materials, facade details, roofs (REQ-033, REQ-034) | requirements and decision D-024 | after the ALKIS merge |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26); damage curve (A-32 to A-34) to judge on Pages | waiting for the owner |
 

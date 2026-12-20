@@ -7,7 +7,7 @@ import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
 
-from shapely import STRtree, unary_union
+from shapely import STRtree, prepare, unary_union
 from shapely.geometry import LineString, Point, Polygon
 
 from . import RADIUS, E, N
@@ -28,6 +28,7 @@ POST_RADIUS = 0.04
 PLATE_CLEARANCE = 0.6
 MIN_SPACING = 8
 MAX_CORNER_DISTANCE = 20
+CORNER_STEP = 0.25
 STREET_REACH = 25
 ANGLE_EPSILON = 1e-8
 # A name change whose road bends less than this counts as straight.
@@ -167,12 +168,29 @@ def offsets(centre, arms):
             yield *corner, (angle, other)
 
 
-def free_corners(centre, arms, road_index, building_index, radius):
+def clear_road_corner(centre, dx, dz, roadway):
+    """Move along the same corner ray until the post clears the drawn carriageway."""
+    distance = math.hypot(dx, dz)
+    if roadway is None:
+        return dx, dz
+    for step in range(int((MAX_CORNER_DISTANCE - distance) / CORNER_STEP) + 1):
+        scale = 1 + step * CORNER_STEP / distance
+        x, z = dx * scale, dz * scale
+        if not roadway.intersects(Point(centre[0] + x, centre[1] + z)):
+            return x, z
+    return None
+
+
+def free_corners(centre, arms, road_index, building_index, radius, roadway=None):
     """Yield each usable corner as (position, direction, bounding), in corner order."""
     x, z = centre
     for dx, dz, bounding in offsets(centre, arms):
-        if math.hypot(dx, dz) > MAX_CORNER_DISTANCE:
+        if (
+            math.hypot(dx, dz) > MAX_CORNER_DISTANCE
+            or (corner := clear_road_corner(centre, dx, dz, roadway)) is None
+        ):
             continue
+        dx, dz = corner
         px, pz = round(x + dx, 3), round(z + dz, 3)
         if math.hypot(px, pz) > radius:
             continue
@@ -202,7 +220,7 @@ def plates(arms, direction, bounding):
     return [{"name": name, "heading": heading} for name, heading in list(headings.items())[:2]]
 
 
-def build_signs(osm_path, footprints, *, radius=RADIUS):
+def build_signs(osm_path, footprints, *, radius=RADIUS, roadway=None):
     """Return sign records in local x, z. Footprints use EPSG:25832.
 
     The client places each post on its own terrain, so records carry no height.
@@ -213,12 +231,15 @@ def build_signs(osm_path, footprints, *, radius=RADIUS):
         + [polygon.buffer(POST_RADIUS) for polygon in areas]
     )
     building_index = STRtree(list(footprints))
+    if roadway is not None:
+        roadway = roadway.buffer(SETBACK)
+        prepare(roadway)
     sites = []
     for node, centre, arms in junctions(roads, radius):
         corners = [
             (position, plates(arms, direction, bounding))
             for position, direction, bounding in free_corners(
-                centre, arms, road_index, building_index, radius
+                centre, arms, road_index, building_index, radius, roadway
             )
         ]
         if corners:

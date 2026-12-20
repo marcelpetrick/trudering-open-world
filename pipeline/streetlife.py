@@ -10,10 +10,11 @@ import math
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import cache
 
 from shapely import STRtree, prepare, unary_union
 from shapely.geometry import LineString, Point
-from shapely.ops import linemerge
+from shapely.ops import linemerge, nearest_points
 
 from . import RADIUS, E, N
 from .osm import STREET, way_line
@@ -56,6 +57,9 @@ MANHOLE_SPACING = 40
 # Signal poles stand this far beyond the carriageway edge and this far past the stop line.
 SIGNAL_SETBACK = 0.6
 POLE_AHEAD = 0.5
+SIGNAL_POLE_GAP = 0.5
+# Allow the crossing section to widen past the estimated roadway by this much per side.
+CROSSING_EDGE_MARGIN = 6
 # A signalled crossing this close to a junction serves only the approach to it.
 SIGNAL_LOOKAHEAD = 25
 
@@ -82,6 +86,11 @@ BUS_SIGN_OFFSET = 3
 
 HEDGE_HEIGHT = 1.2
 FENCE_HEIGHT = 1.0
+# Match the rendered furniture widths in src/street/furniture.ts.
+HEDGE_WIDTH = 0.8
+FENCE_WIDTH = 0.05
+# The packed road and furniture coordinates can each round by half a centimetre per axis.
+BARRIER_CLEARANCE = 0.02
 BIN_SETBACK = 0.5
 BENCH_SETBACK = 0.6
 BOLLARD_SETBACK = 0.3
@@ -513,14 +522,41 @@ def crossing_signals(item, junction_arms, group):
         )
 
 
-def pedestrian_lights(item, group):
+def crossing_section(roadway, point, normal, reach):
+    """Pick the asphalt span of this crossing, clear of adjoining carriageways."""
+    transect = LineString([along(point, normal, -reach), along(point, normal, reach)])
+    centre = Point(point)
+    span = min(line_parts(transect.intersection(roadway)), key=centre.distance, default=None)
+    return span if span is not None and span.distance(centre) <= MAX_SHIFT else None
+
+
+def pedestrian_lights(item, group, roadway, place_light):
     """Pedestrians cross the street of the car group and walk while its cars stand."""
     direction = street_direction(item.street, item.index)
     normal = right_of(direction)
-    reach = item.street.width / 2 + SIGNAL_SETBACK
+    half = item.street.width / 2
+    reach = half + CROSSING_EDGE_MARGIN
     for side in (-1, 1):
-        facing = (-normal[0] * side, -normal[1] * side)
-        yield light_record(along(item.point, normal, side * reach), facing, "ped", group)
+        outward = (normal[0] * side, normal[1] * side)
+        # A nearby pole can move along the crossing within its painted sides.
+        for shift in (0, -1, 1, -2, 2):
+            point = along(item.point, direction, shift * SIGNAL_SETBACK)
+            if roadway is None:
+                edge_distance = half
+            else:
+                span = crossing_section(roadway, point, normal, reach)
+                if span is None:
+                    continue
+                edge_distance = max(
+                    dot((x - point[0], z - point[1]), outward) for x, z in span.coords
+                )
+                if not 0 <= edge_distance < reach - 0.01:
+                    continue
+            spot = along(point, outward, edge_distance + SIGNAL_SETBACK)
+            facing = (-outward[0], -outward[1])
+            if placed := place_light(light_record(spot, facing, "ped", group)):
+                yield placed
+                break
 
 
 def junction_signals(arms):
@@ -573,22 +609,35 @@ def missing_arms(lights, junction_arms, signalled):
                 yield signal_approach(street, i, toward, -step, distance, group)
 
 
-def traffic_lights(crossings, junction_arms, signalled, placeable):
+def traffic_lights(crossings, junction_arms, signalled, place_light, clip_bar, roadway):
     """Return the light records, their stop lines, the stop distance per lane approach and
     the sorted approach records. A car light that cannot stand is dropped with its stop
     line and approach; a pedestrian light that cannot stand is dropped."""
-    pairs, peds = [], []
+    candidates, ped_crossings = [], []
     for item in crossings:
         if item.kind == "lights" and item.node in junction_arms:
-            pairs += junction_signals(junction_arms[item.node])
+            candidates += junction_signals(junction_arms[item.node])
         elif item.kind in ("signals", "lights"):
             group = crossing_group(item, junction_arms, signalled)
-            pairs += crossing_signals(item, junction_arms, group)
+            candidates += crossing_signals(item, junction_arms, group)
             if item.kind == "signals":
-                peds += pedestrian_lights(item, group)
-    pairs += list(missing_arms([light for light, *_ in pairs], junction_arms, signalled))
-    pairs = [pair for pair in pairs if placeable((pair[0]["x"], pair[0]["z"]))]
-    peds = [light for light in peds if placeable((light["x"], light["z"]))]
+                ped_crossings.append((item, group))
+
+    def fitted(items):
+        for original, bar, *rest in items:
+            parts = clip_bar(bar)
+            # One approach gets one contiguous stop bar, even when the pavement is divided.
+            longest = max(parts, key=lambda part: LineString(part["p"]).length, default=None)
+            if longest is not None and (light := place_light(original)):
+                yield light, longest, *rest
+
+    candidates += missing_arms([light for light, *_ in candidates], junction_arms, signalled)
+    pairs = list(fitted(candidates))
+    peds = [
+        head
+        for item, group in ped_crossings
+        for head in pedestrian_lights(item, group, roadway, place_light)
+    ]
     return (
         [light for light, *_ in pairs] + peds,
         [bar for _, bar, *_ in pairs],
@@ -908,6 +957,42 @@ def speed_traps(streets, spawn, clear):
     return traps, signs
 
 
+def roadside(point, asphalt, edge, setback):
+    """Move a point to the nearest roadside, keeping its side of the edge."""
+    original = Point(point)
+    boundary = nearest_points(edge, original)[0]
+    middle = boundary.coords[0]
+    dx, dz = original.x - boundary.x, original.y - boundary.y
+    if math.hypot(dx, dz) < 1e-8:
+        # On the edge there is no offset vector. The offset boundary is on the outside
+        # of every asphalt ring, including traffic islands and concave corners.
+        offset = asphalt.buffer(setback).boundary
+        return nearest_points(offset, original)[0].coords[0]
+    direction = unit(dx, dz)
+    if asphalt.intersects(original):
+        direction = -direction[0], -direction[1]
+    return along(middle, direction, setback)
+
+
+def crossbar_clipper(roadway):
+    """Return a paint clipper that reuses the inset roadway for each marking width."""
+
+    @cache
+    def safe_area(width):
+        return roadway.buffer(-(width / 2 + 0.01))
+
+    def clip(marking):
+        if roadway is None:
+            yield marking
+            return
+        # The end of a zebra bar is inside the road even though its stripes are long.
+        safe = safe_area(min(marking["w"], BAR_WIDTH))
+        for part in line_parts(LineString(marking["p"]).intersection(safe)):
+            yield marking | {"p": rounded(part.coords)}
+
+    return clip
+
+
 def streetlife_layers(
     osm_path, footprints, spawn, *, radius=RADIUS, crossing_paint=None, roadway=None
 ):
@@ -928,26 +1013,60 @@ def streetlife_layers(
         spot = Point(E + point[0], N - point[1])
         return buildings.query(spot, predicate="dwithin", distance=CLEARANCE).size > 0
 
-    bands = unary_union([street.line.buffer(street.width / 2) for street in streets])
+    bands = (
+        unary_union([street.line.buffer(street.width / 2) for street in streets])
+        if roadway is None
+        else roadway.buffer(0.01)
+    )
     prepare(bands)
+    edge = None if roadway is None else roadway.boundary
 
     def placeable(point):
         """Poles, signs and mapped objects stand off every carriageway and building."""
         return not blocked(point) and not bands.intersects(Point(point))
 
     def place(point, setback):
-        return settle(point, streets, blocked, placeable, setback)
+        if roadway is None:
+            return settle(point, streets, blocked, placeable, setback)
+        if blocked(point):
+            return None
+        if placeable(point):
+            return point
+        if edge.distance(Point(point)) > MAX_SHIFT:
+            return None
+        spot = roadside(point, roadway, edge, setback)
+        return spot if math.dist(point, spot) <= MAX_SHIFT + setback and placeable(spot) else None
 
+    pole_positions = []
+
+    def place_light(light):
+        point = light["x"], light["z"]
+        if light["kind"] == "car" and roadway is not None and not edge.is_empty:
+            point = roadside(point, roadway, edge, SIGNAL_SETBACK)
+        x, z = rounded([point])[0]
+        if placeable((x, z)) and all(
+            math.dist((x, z), other) >= SIGNAL_POLE_GAP for other in pole_positions
+        ):
+            pole_positions.append((x, z))
+            return light | {"x": x, "z": z}
+        return None
+
+    clip_bar = crossbar_clipper(roadway)
     lights, stop_lines, signal_stops, approaches = traffic_lights(
-        crossings, junction_arms, signalled, placeable
+        crossings, junction_arms, signalled, place_light, clip_bar, roadway
     )
     marking_area = (
         circle if roadway is None else circle.intersection(roadway.buffer(-LINE_WIDTH / 2))
     )
     markings = [item for street in streets for item in street_lines(street, cuts, marking_area)]
-    markings += give_way_lines(junction_arms, signalled)
-    markings += crossing_lines(crossings, crossing_paint)
-    markings += stop_lines
+    markings += [
+        part
+        for bar in [
+            *give_way_lines(junction_arms, signalled),
+            *crossing_lines(crossings, crossing_paint),
+        ]
+        for part in clip_bar(bar)
+    ] + stop_lines
     stops, stop_signs = bus_stops(elements, streets, circle, place)
     nodes = [Point(arm_point(arms)) for arms in junction_arms.values()]
 
@@ -955,11 +1074,11 @@ def streetlife_layers(
         inside = circle.contains(Point(gate)) and circle.contains(Point(camera))
         near_stop = any(math.dist(camera, (s["x"], s["z"])) < TRAP_STOP_GAP for s in stops)
         near_node = any(node.distance(Point(gate)) < TRAP_JUNCTION_GAP for node in nodes)
-        return inside and not (blocked(camera) or near_stop or near_node)
-
-    def standing(point):
-        """Generated signs stand off carriageways and buildings, inside the circle."""
-        return placeable(point) and circle.contains(Point(point))
+        return (
+            inside
+            and not (blocked(camera) or near_stop or near_node)
+            and (roadway is None or not bands.intersects(Point(camera)))
+        )
 
     traps, trap_signs = speed_traps(streets, spawn, clear)
     mapped = list(mapped_signs(elements, streets, circle, placeable, place))
@@ -968,7 +1087,25 @@ def streetlife_layers(
         *stop_signs,
         *trap_signs,
     ]
+    signs = []
+    for sign in generated:
+        point = sign[:2]
+        spot = (
+            point
+            if roadway is None and placeable(point)
+            else (place(point, SIGN_SETBACK) if roadway is not None else None)
+        )
+        if spot is not None and circle.contains(Point(spot)):
+            signs.append([*rounded([spot])[0], *sign[2:]])
     bins = mapped_points(elements, circle, "amenity", "waste_basket")
+
+    def barrier_area(width):
+        return (
+            circle
+            if roadway is None
+            else circle.difference(roadway.buffer(width / 2 + BARRIER_CLEARANCE))
+        )
+
     return {
         "markings": markings,
         "manholes": manholes(streets, cuts, circle),
@@ -976,10 +1113,10 @@ def streetlife_layers(
         "signalNodes": sorted({node for node, *_ in signal_stops}),
         "signalApproaches": [list(record) for record in approaches],
         "lamps": street_lamps(elements, streets, circle, placeable, place),
-        "signs": mapped + prefer_mapped(mapped, [s for s in generated if standing(s[:2])]),
+        "signs": mapped + prefer_mapped(mapped, signs),
         "busStops": stops,
-        "hedges": list(barriers(elements, circle, "hedge", HEDGE_HEIGHT)),
-        "fences": list(barriers(elements, circle, "fence", FENCE_HEIGHT)),
+        "hedges": list(barriers(elements, barrier_area(HEDGE_WIDTH), "hedge", HEDGE_HEIGHT)),
+        "fences": list(barriers(elements, barrier_area(FENCE_WIDTH), "fence", FENCE_HEIGHT)),
         "bollards": rounded(
             spot
             for point in mapped_points(elements, circle, "barrier", "bollard")

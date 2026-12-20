@@ -162,6 +162,7 @@ async function plateBluePixels(page: Page, png: Buffer, x: number, y: number, re
 test("the post at the spawn junction is drawn and the HUD names Turnerstraße (step a)", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60_000); // Load the spawn view and the fixed view of the post.
   // The post is found by its street names near the spawn, not by exact coordinates.
   const posts = world.signs.filter(
     ({ x, z, plates }) =>
@@ -186,15 +187,17 @@ test("the post at the spawn junction is drawn and the HUD names Turnerstraße (s
 
   // Step (a): at the spawn point on Turnerstraße the HUD shows its name.
   await expect(page.locator("#street")).toHaveText("Turnerstraße");
+  // Look back at the post from Turnerstraße, 15 m away and clear of the junction trees.
+  const sign: Point = [post?.x ?? NaN, post?.z ?? NaN];
+  const [eyeX, eyeZ] = along(sign, [-93, -83], 15);
+  await page.goto(`./?view=${[eyeX, 18, eyeZ, sign[0], 16.4, sign[1]].join(",")}`);
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
   const screenshot = await shoot(page, testInfo, "signs-hud.png");
 
   // The known post shows on screen: its upper plate is dark blue where the camera sees it.
   const spot = await page.evaluate(
-    ({ x, z }) => (window as unknown as SignsWindow).__streetSigns?.screenPoint(x, z, 2.66),
-    {
-      x: post?.x ?? NaN,
-      z: post?.z ?? NaN,
-    },
+    ([x, z]) => (window as unknown as SignsWindow).__streetSigns?.screenPoint(x, z, 2.66),
+    sign,
   );
   expect(spot?.inView).toBe(true);
   expect(

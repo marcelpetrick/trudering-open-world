@@ -91,6 +91,40 @@ def test_trimmed_cuts_both_ends_along_a_bent_line():
     assert roadgraph.trimmed([(0, 0), (10, 0), (10, 10)], 30, 30) == [(8, 0), (10, 0), (10, 2)]
 
 
+def test_vehicle_lanes_adjust_to_an_asymmetric_carriageway(build):
+    street = way(10, [1, 2], [(0, 0), (24, 0)])
+    drawn = box(0, -2, 24, 1.05)
+    graph = build([street], roadway=drawn)
+    forward, backward = graph["lanes"][:2]
+    # Half a car width (0.9 m) inside the drawn edge at z = 1.05 m, and inside both box ends.
+    assert forward["p"][:2] == [9, 2]
+    assert forward["p"][-2:] == [231, 2]
+    assert backward["p"] == build([street])["lanes"][1]["p"]
+
+
+def test_a_fitted_lane_keeps_half_a_car_width_inside_wide_asphalt():
+    # The mapped lane runs at z = 1.4 m, beyond the drawn edge at z = 1.05 m.
+    surface = roadgraph.LaneSurface(box(0, -4, 24, 1.05))
+    fitted = surface.fit([(0, 1.4), (24, 1.4)])
+    assert {round(z, 3) for _, z in fitted} == {0.15}
+
+
+def test_a_fitted_lane_on_asphalt_narrower_than_a_car_stays_just_inside():
+    surface = roadgraph.LaneSurface(box(0, 0, 24, 1.2))
+    fitted = surface.fit([(0, 1.4), (24, 1.4)])
+    assert {round(z, 3) for _, z in fitted} == {1.08}
+
+
+def test_a_short_path_that_would_collapse_onto_one_asphalt_corner_keeps_its_route():
+    surface = roadgraph.LaneSurface(box(0, 0, 1, 1))
+    assert surface.fit([(1.5, 1.5), (1.55, 1.55)]) == [(1.5, 1.5), (1.55, 1.55)]
+
+
+def test_a_mapped_lane_far_from_drawn_asphalt_keeps_its_route(build):
+    street = way(10, [1, 2], [(0, 0), (24, 0)])
+    assert build([street], roadway=box(0, 5, 24, 7))["lanes"] == build([street])["lanes"]
+
+
 def test_ways_that_continue_each_other_join_with_a_short_link(build):
     elements = [
         way(1, [1, 2], [(0, 0), (40, 0)]),

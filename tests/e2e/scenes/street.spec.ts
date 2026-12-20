@@ -31,7 +31,8 @@ test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ p
   const png = await canvas.screenshot(capture);
   await info.attach("street", { body: png, contentType: "image/png" });
   const [sky = 0, asphalt = 0, car = 0] = await pixelRatios(page, png, [
-    { colour: "sky", left: 525, top: 8, width: 70, height: 28 },
+    // Right of the lamp: a street tree moved off the asphalt (REQ-037) fills the old spot.
+    { colour: "sky", left: 640, top: 8, width: 70, height: 28 },
     // Left of the car: a tree shadow covers the lane right of it (REQ-040).
     { colour: "asphalt", left: 300, top: 345, width: 35, height: 25 },
     { colour: "car", left: 380, top: 194, width: 200, height: 165 },

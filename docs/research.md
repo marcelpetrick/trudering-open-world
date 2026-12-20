@@ -525,7 +525,7 @@ Researched on 2026-12-15 for the slice in [§14](#14-focus-slice-turnerschule-1-
 
 - Use OSM to place streets, sidewalks and crossings.
 - Estimate missing widths from `lanes` and the road class ([§15.3](#153-width-defaults-for-the-first-build)).
-- Use the official ALKIS street-use polygons to check the road corridor and to align the ground mask.
+- Use the official ALKIS street-use polygons for the street outline. Limit through carriageways to the OSM width or lane estimate plus 0.20 m on each side. Fit sidewalks and verges into the space around the carriageway.
 - Which source gives the true carriageway edge at a given spot still needs a check against the orthophoto (**not verified**).
 
 ### 15.1 OSM road tags in the slice
@@ -588,17 +588,56 @@ How to repeat the live count:
 - **Licence:** CC BY 4.0. Credit the Bayerische Vermessungsverwaltung, link the source and the licence, and say what was changed.
 - [Bavaria OpenData product](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung) · [Format description](https://geodaten.bayern.de/odd/m/3/pdf/hinweise_daten_tn_download.pdf) · [Usage and attribution](https://www.geodaten.bayern.de/odd/m/3/html/faq.html) · [WFS access](https://geodatenonline.bayern.de/geodatenonline/seiten/wfs_alkis)
 
-| Official ZIP | Measured download | Share of circle | `Straßenverkehr` polygons in the circle |
-|---|---:|---:|---:|
-| [Kreisfreie Stadt München](https://download1.bayernwolke.de/a/tn/lkr/tn_09162.zip) | 12,567,806 B | 93.47% | 128 |
-| [Landkreis München](https://download1.bayernwolke.de/a/tn/lkr/tn_09184.zip) | 12,392,490 B | 6.53% | 6 |
-| **Total** | **24,960,296 B (24.96 MB)** | **100%** | **134** |
+Download both ZIPs into `alkis/` under the raw data directory. Keep them outside Git.
+The copies used for REQ-032 were retrieved on 2026-12-16. Run `sha256sum alkis/*.zip`
+from the raw data directory and compare both hashes before rebuilding this revision.
 
-- Download both ZIPs and clip locally.
-- The clipped `Straßenverkehr` union is **380,665 m²**, which is **12.12%** of the circle.
-- It is the land assigned to street use, so it can include verges and other roadside parts. A site-by-site match to asphalt edges or kerbs is **not verified**.
-- Spot-check edges and the look of key streets on DOP40. Its 0.4 m pixels cannot show a 0.12 m kerb height.
+| Official ZIP | Bytes | SHA-256 | `Straßenverkehr` polygons in the 1 km circle |
+|---|---:|---|---:|
+| [Kreisfreie Stadt München](https://download1.bayernwolke.de/a/tn/lkr/tn_09162.zip) | 12,567,806 | `5de0efdc27efee96a4cfe383e89791582f256eca0c9fb5fee1f1a85ca0075789` | 128 |
+| [Landkreis München](https://download1.bayernwolke.de/a/tn/lkr/tn_09184.zip) | 12,392,490 | `c9b8e5d87c316f6032d5c884b72716a229a841ca8d359b878355328b8b152c1f` | 6 |
+| **Total** | **24,960,296** | | **134** |
+
+- The clipped union on the centimetre grid is **380,662 m²** (12.12% of the circle). The selected street squares add zero polygons inside this slice.
+- Select `Straßenverkehr` and `Platz` labelled `Verkehrsplatz`. For an unlabelled `Platz` or `Marktplatz`, require an OSM road for cars to cross it. Keep car parks, pedestrian squares and other land uses out of this union.
+- Use the parcel for the full street area, including its verges. Follow the OSM sidewalk tags for the bands within that area. Keep 0.20 m of clearance at existing lane centres wherever the parcel permits it.
+- Use an explicit fitting carriageway area first. Otherwise, limit the asphalt to the width from [§15.3](#153-width-defaults-for-the-first-build) plus 0.20 m per side between junctions. Keep mapped separate sidewalks in place and reserve their space where their corridor meets the parcel edge. Fit tagged attached sidewalks between the carriageway and the parcel boundary. Use remaining space as grass. A tagged `street_side` parking strip gets paving up to its mapped width, or 2 m if it has no width tag. A parking lane is included in the road width.
+- The [ten cross-sections](../tests/pipeline/test_alkis.py) compare the packed asphalt edge with the tighter of the parcel minus the sidewalk and the OSM-based limit. The physical kerb positions are **not verified** by a field survey.
 - [Official district index](https://geodaten.bayern.de/odd/m/4/tn/lkr/kml/kreis.kml) · [LDBV product description](https://ldbv.bayern.de/produkte/liegenschaftsinformationen/tat_nutzung.html) · [Bavaria DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40)
+
+#### Street width and sidewalk check
+
+Measure the packed vehicle asphalt on cross-sections perpendicular to the OSM centreline.
+Use the same stations in both builds. For a side tagged `separate`, search up to 22 m
+along its half-section. Count a sidewalk where at least 0.5 m of pedestrian paving
+or walking asphalt crosses the section.
+
+| Sample | Stations | Median connected asphalt before → after | Tagged separate sides with sidewalk before → after |
+|---|---:|---:|---:|
+| Wasserburger Landstraße | 10 | 16.15 m → 8.33 m | 3/10 → 9/10 |
+| Residential streets | 10 | 5.60 m → 4.91 m | 14/15 → 14/15 |
+
+The Wasserburger Landstraße station at Wasserturmstraße starts at the junction node and
+runs within 1.1° of the Wasserturmstraße axis, so its 25.00 m of connected asphalt is the
+length of the side-street mouth plus the southern carriageway, not a road width. On the
+DOP40 photo the drawn mouth matches the kerbs. Across the side street's own axis the
+asphalt is 8.22 m wide 8 m in, 5.98 m wide 12 m in, and 4.43 m wide from 20 m on,
+inside an 8.03 m ALKIS parcel. No cap is needed. On the other nine sections, the widest
+carriageway is 0.23 m over the OSM width or lane estimate. At one Heimgartenstraße
+section the separate sidewalk tag has no matching pavement within the search distance.
+The widths compare the mesh with the input rules. Road widths on site are **not verified**.
+
+The 2026-12-20 fix round rechecked the shipped mesh with the same audit. All ten
+cross-sections kept their widths.
+
+| Check in the 1 km slice | Before | After |
+|---|---:|---:|
+| Lane stretches off the asphalt for more than 2 m | 19 (longest 39.18 m, Reiherweg) | 2 (Schneiderhofstraße tunnel) |
+| Lane vertices off the asphalt, with junction curves | 116 of 13,291 | 9 of 13,360 |
+| Closest pair of signal poles | 0.02 m | 0.55 m |
+| Hedge footprints on the asphalt (over 0.01 m²) | 10 of 418 | 0 of 422 |
+| Asphalt and flat-verge triangle overlaps | 486 (1.011 m²) | 0 |
+| Tree trunks within 0.5 m of the road | 203 of 12,062 | 0 of 11,963 |
 
 ### 15.3 Width defaults for the first build
 
@@ -609,7 +648,7 @@ Pick the carriageway width in this order:
 3. `lanes` × the lane width below;
 4. the class default below.
 
-Keep one-way geometry, and use one lane where the tags say so. Let an ALKIS edge refine a stretch only after a check shows that it matches the intended edge. [OSM width semantics](https://wiki.openstreetmap.org/wiki/Key:width#Width_of_streets) · [Munich sidewalk width reference, p. 24](https://stadt.muenchen.de/dam/jcr%3A2cd6e283-3978-414c-875b-5e18bdab9ec3/VTU-2024-12-17-Abschlussbericht.pdf#page=24)
+Use the list above for any stretch without an ALKIS street area. Keep one-way geometry, and use one lane where the tags say so. Use the sidewalk widths below when cutting the ALKIS street area. [OSM width semantics](https://wiki.openstreetmap.org/wiki/Key:width#Width_of_streets) · [Munich sidewalk width reference, p. 24](https://stadt.muenchen.de/dam/jcr%3A2cd6e283-3978-414c-875b-5e18bdab9ec3/VTU-2024-12-17-Abschlussbericht.pdf#page=24)
 
 Prototype estimates in metres. The sidewalk width is per mapped side.
 
@@ -627,6 +666,8 @@ Prototype estimates in metres. The sidewalk width is per mapped side.
 | bus_stop / pedestrian area | the mapped footprint | — | — |
 
 ### 15.4 Build recipe (first version)
+
+Use this recipe for OSM fallback stretches and for mesh output. Use [the ALKIS rules](tech.md#b24-road-surfaces-and-ground-contact-req-017-req-032) when a street area covers the stretch.
 
 The approach follows open road builders: OSM2World builds roads from lane and width tags, adds separate kerb and sidewalk strips, and cuts junctions from the adjacent road edges. Streets GL sorts the arms of a junction, intersects neighbouring side edges and trims the arms against a junction polygon. [OSM2World road module](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/modules/RoadModule.java#L1042) · [OSM2World junctions](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/network/NetworkCalculator.java#L229) · [Streets GL intersection builder](https://github.com/StrandedKitty/streets-gl/blob/2412c8ea85ea221356f0fe103e7a412743224120/src/lib/road-graph/IntersectionPolygonBuilder.ts#L128)
 

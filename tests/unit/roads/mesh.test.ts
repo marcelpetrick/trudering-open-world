@@ -39,6 +39,22 @@ describe("createRoadMaterials", () => {
     expect(texture.anisotropy).toBe(8);
   });
 
+  it("adds wear and resurfaced patches to vehicle asphalt and keeps the tyre tracks", () => {
+    const asphalt = { ...ShaderLib.standard, uniforms: {} };
+    patchShader(asphalt, ROAD_MATERIALS.asphalt, false);
+    expect(asphalt.fragmentShader).toContain("if (halfWidth > 0.0) {");
+    expect(asphalt.fragmentShader).toContain("float repair = roadRepair(vRoadWorld.xz);");
+    expect(asphalt.fragmentShader).toContain(
+      "diffuseColor.rgb *= 1.0 + 0.14 * wear - 0.24 * repair;",
+    );
+    expect(asphalt.fragmentShader).toContain("track *= 1.0 - 0.65 * repair;");
+    expect(asphalt.fragmentShader).toContain("diffuseColor.rgb *= 1.0 - 0.19 * track;");
+    expect(asphalt.fragmentShader).toContain("diffuseColor.rgb *= 1.1;");
+    const paving = { ...ShaderLib.standard, uniforms: {} };
+    patchShader(paving, ROAD_MATERIALS.paving, false);
+    expect(paving.fragmentShader).not.toContain("roadRepair");
+  });
+
   it("adds the paving and distance fade to the standard shader", () => {
     const material = createRoadMaterials({}, true).paving;
     const shader = { ...ShaderLib.standard, uniforms: {} };

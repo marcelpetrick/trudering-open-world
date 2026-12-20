@@ -4,12 +4,21 @@ import sqlite3
 import struct
 from contextlib import closing
 
-from shapely import from_wkb
+import numpy as np
+from shapely import STRtree, from_wkb, get_parts, intersects_xy, points, prepare
 
 from . import RADIUS, E, N
 from .osm import tree_kind
 
 TREE_RECORD = struct.Struct("<hhH")
+TREE_FIELDS = np.dtype([("x", "<i2"), ("z", "<i2"), ("height", "<u2")])
+# The walker and the car use the same trunk circle in src/game/collision.ts.
+TRUNK_RADIUS = 0.25
+# REQ-037: a trunk centre this close to the road moves, so no tree stands within 0.5 m of it.
+ROAD_CLEARANCE = 0.5
+# Give transplanted trees 0.5 m of centre clearance plus 2 cm for the road mesh grid.
+ROADSIDE_CLEARANCE = 0.52
+MAX_SHIFT = 30  # decimetres
 
 ENVELOPE_BYTES = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
 
@@ -52,3 +61,58 @@ def read_trees(path, forest):
                     )
                     kinds.append(tree_kind(forest, x, z))
     return bytes(records), bytes(kinds)
+
+
+def roadside_offsets():
+    # Search the actual packing grid. At equal distance prefer the lower x, then z.
+    axis = np.arange(-MAX_SHIFT, MAX_SHIFT + 1)
+    x, z = np.broadcast_arrays(axis[:, None], axis)
+    squared = (x**2 + z**2).ravel()
+    order = np.argsort(squared, kind="stable")
+    order = order[squared[order] <= MAX_SHIFT**2]
+    return np.column_stack((x.ravel()[order], z.ravel()[order]))
+
+
+def closest_roadside(centre, offsets, road, roadside):
+    candidates = centre + offsets
+    candidates = candidates[(candidates**2).sum(axis=1) <= (RADIUS * 10) ** 2]
+    x, z = (candidates / 10).T
+    candidates = candidates[intersects_xy(roadside, x, z)]
+    blocked = road.query(points(candidates / 10), predicate="dwithin", distance=ROADSIDE_CLEARANCE)[
+        0
+    ]
+    clear = np.ones(len(candidates), dtype=bool)
+    clear[blocked] = False
+    return candidates[clear][0] if clear.any() else None
+
+
+def trunk_contacts(road, centres, distance):
+    return np.unique(road.query(points(centres / 10), predicate="dwithin", distance=distance)[0])
+
+
+def fit_trees(records, kinds, roadway, roadside):
+    """Move trunks on or near the road to the closest clear verge or sidewalk within 3 m."""
+    trees = np.frombuffer(records, dtype=TREE_FIELDS).copy()
+    centres = np.column_stack((trees["x"], trees["z"]))
+    road = STRtree(get_parts(roadway))
+    prepare(roadside)
+    touching = trunk_contacts(road, centres, TRUNK_RADIUS)
+    contacts = trunk_contacts(road, centres, ROAD_CLEARANCE)
+    keep = np.ones(len(trees), dtype=bool)
+    offsets = roadside_offsets()
+    for index in contacts:
+        fitted = closest_roadside(centres[index], offsets, road, roadside)
+        if fitted is None:
+            keep[index] = False
+        else:
+            centres[index] = fitted
+    trees["x"], trees["z"] = centres.T
+    dropped = int((~keep).sum())
+    stats = {
+        "before": len(touching),
+        "near": len(contacts),
+        "after": len(trunk_contacts(road, centres[keep], ROAD_CLEARANCE)),
+        "moved": len(contacts) - dropped,
+        "dropped": dropped,
+    }
+    return trees[keep].tobytes(), np.frombuffer(kinds, dtype=np.uint8)[keep].tobytes(), stats

@@ -45,7 +45,7 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
 }, info) => {
   const data = await readStreetLife(page);
   const signal = data.signals.find(
-    ({ x, z, kind }) => x === 118.69 && z === -269.37 && kind === "car",
+    ({ x, z, kind }) => x === 118.84 && z === -269.24 && kind === "car",
   );
   if (!signal) throw new Error("Missing mapped signal head.");
   expect(data.signalNodes).toContain(7212785584);

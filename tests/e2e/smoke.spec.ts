@@ -100,13 +100,16 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
   expect(errors).toEqual([]);
 });
 
-test("every frame stays within the budget, from the start view through 2 s of driving", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
+test("high-quality frames stay within the budget at start and while driving", async ({ page }) => {
+  test.setTimeout(120_000);
   const samples = await recordFrames(page);
-  await page.goto("./");
+  await page.goto("./?quality=high");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __look: { quality: string } }).__look.quality,
+    ),
+  ).toBe("high");
   const start = await samples();
   console.log(`Start frames: ${JSON.stringify(peak(start))}`);
   expect(peak(start).calls).toBeLessThanOrEqual(MAX_CALLS);
@@ -118,6 +121,9 @@ test("every frame stays within the budget, from the start view through 2 s of dr
   try {
     // Every driving frame redraws the car's shadow.
     await page.waitForTimeout(2000);
+    await expect
+      .poll(async () => drivingFrames(await samples()).length, { timeout: 20_000 })
+      .toBeGreaterThan(1);
     const driving = drivingFrames(await samples());
     console.log(`2 s of driving: ${driving.length} samples, ${JSON.stringify(peak(driving))}`);
     expect(driving.length).toBeGreaterThan(1);

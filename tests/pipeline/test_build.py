@@ -298,6 +298,40 @@ def test_build_ships_street_life_and_splits_lanes_at_a_signal(raw, tmp_path, mon
 
 
 @pytest.mark.parametrize("raw", [False], indirect=True)
+def test_world_build_moves_a_tree_to_its_alkis_roadside(raw, tmp_path, capsys):
+    from shapely.geometry import box
+
+    from pipeline.__main__ import build
+    from tests.pipeline.test_alkis import district_archive
+
+    districts = raw / "alkis"
+    districts.mkdir()
+    district_archive(
+        districts / "tn_09162.zip",
+        [
+            ("Straßenverkehr", "", [box(20, -54, 60, -43).exterior]),
+        ],
+    )
+    district_archive(districts / "tn_09184.zip", [])
+    osm = raw / "osm.json"
+    document = json.loads(osm.read_bytes())
+    document["elements"].append(
+        way([(20, 49), (60, 49)], highway="residential", width="4", sidewalk="no")
+        | {"id": 1003, "nodes": [1003, 1004]}
+    )
+    osm.write_text(json.dumps(document), encoding="utf-8")
+    out = tmp_path / "world"
+    build(raw, out)
+    records = list(struct.iter_unpack("<hhH", (out / "trees.bin").read_bytes()))
+    assert records == [(412, -518, 1234), (-440, 300, 800)]
+    assert len((out / "tree-landclass.bin").read_bytes()) == len(records)
+    assert (
+        "Tree trunks on the road: 1 touching it and 1 within 0.5 m before, "
+        "0 within 0.5 m after (1 moved, 0 dropped)" in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize("raw", [False], indirect=True)
 def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     from pipeline import glb as writer
 
@@ -562,8 +596,20 @@ def test_build_writes_sampled_and_fallback_roof_colours_per_building(raw, tmp_pa
     }
 
 
-def test_manifest_credits_every_input_dataset(raw, tmp_path):
+@pytest.mark.parametrize("with_alkis", [False, True])
+def test_manifest_credits_every_input_dataset(raw, tmp_path, with_alkis):
+    from shapely.geometry import box
+
     from pipeline.__main__ import build
+    from tests.pipeline.test_alkis import district_archive
+
+    if with_alkis:
+        districts = raw / "alkis"
+        districts.mkdir()
+        district_archive(
+            districts / "tn_09162.zip", [("Straßenverkehr", "", [box(-50, -9, 50, -1).exterior])]
+        )
+        district_archive(districts / "tn_09184.zip", [])
 
     out = tmp_path / "world"
     build(raw, out)
@@ -587,7 +633,7 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
     ] + [
         {
             "what": (
-                "Roads, sidewalks, kerbs, street spawn points, tree species, "
+                "Roads, sidewalks, kerbs, street spawn points, tree placement and species, "
                 "land-class mask, "
                 "street names and sign positions, street life, and the lane and footpath graph"
             ),
@@ -602,7 +648,22 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path):
             "url": "https://www.openstreetmap.org/copyright",
             "data": "building-appearance-osm.json.gz",
         },
-    ]
+    ] + (
+        [
+            {
+                "what": "ALKIS Tatsächliche Nutzung",
+                "text": "Bayerische Vermessungsverwaltung, verändert",
+                "licence": "CC BY 4.0",
+                "url": "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung",
+            },
+        ]
+        if with_alkis
+        else []
+    )
+    if with_alkis:
+        header, _, _ = decode((out / manifest["files"]["roads"]).read_bytes())
+        assert header["stats"]["carriagewayM2"] == 580
+        assert header["stats"]["vergeM2"] == 220
     assert (
         manifest["pipelineVersion"]
         == (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()

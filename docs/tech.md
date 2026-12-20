@@ -145,7 +145,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | 1. fetch | LDBV tiles (LoD2, DGM1, DOP40, Einzelbäume), Geofabrik PBF or Overpass, GTFS | `data/raw/`, checksums recorded in `data/raw/manifest.json` |
 | 2. terrain | DGM1 mosaic → 2 m grid (flat area; 1 m along cuttings optional) | `terrain/<i>_<j>.bin.gz` (Uint16, cm or dm) per 512 m tile |
 | 3. ground | DOP40, colour-graded and resampled per [B18](#b18-performance-devices-and-look-research-2026-12-14) | `ortho/<i>_<j>.ktx2` (+ low-res WebP overview for the minimap) |
-| 4. roads | Apply mapped carriageway polygons, widths, lane counts and class defaults in that order. Join junction arms, build sidewalks and kerbs, and triangulate the surfaces in 200 m tiles. | `roads.bin` for surfaces and `roadgraph.json` for traffic and pedestrians |
+| 4. roads | Cut carriageways, sidewalk bands and rounded junctions from ALKIS street areas. Use the OSM width rules outside mapped stretches. Triangulate in 200 m tiles. | `roads.bin` for surfaces and `roadgraph.json` for traffic and pedestrians |
 | 5. buildings | LoD2 CityGML: Wall/Roof/GroundSurface polygons → triangulate → per-vertex roof colour sampled from DOP → facade UVs (u = distance along wall, v = height; one window tile per storey) → material by function code (house, apartment, garage, commercial, church) | `buildings/<cell>.glb.gz` per 250 m cell, plus `buildings-low/<sector>.glb.gz` per 1 km |
 | 6. collision | building ground polygons, walls and fences (OSM `barrier`), tree trunks | `collision/<cell>.bin.gz` (packed rings) |
 | 7. trees | Einzelbäume points clipped to area → height (attribute or nDSM) → species class by rule (forest core = spruce/pine; edges = beech/oak/birch; streets = lime/maple; gardens = fruit/birch) | `trees/<tile>.bin.gz` (our own compact binary format: position, height, species) |
@@ -204,7 +204,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 **Turnerschule trees and bushes ([REQ-024](requirements.md#requirements), [REQ-040](requirements.md#requirements)).** Thirteen tree types keep the measured LDBV positions and heights. Broadleaf: beech, oak, lime, birch, maple, chestnut and fruit tree. Needle: spruce, blue spruce, fir, pine, larch and thuja. Broadleaf types share the broadleaf atlas, needle types the conifer atlas. [pipeline/species.py](../pipeline/species.py) picks the type of each tree: an OSM `species`, `genus` or `leaf_type` within 3 m decides; otherwise a stable seeded choice from the mix of its place (forest, 25 m forest edge, within 4 m of a road, garden, small garden tree below 9 m), as A-37 states. The class byte goes to `tree-landclass.bin` (2 + type index). Position seeds vary the lean, turn, width and tint of each tree. About 30 % of the trees within 300 m of the start are needle trees, 73 % in the forest.
 
-Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders still contain 12,062 records.
+Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders contain 11,963 records: the 12,062 surveyed trees less the 99 dropped from the road ([REQ-037](requirements.md#requirements)).
 
 The renderer uses full branch and leaf geometry below 30 m, simpler geometry below 80 m, and clump cards below 250 m. Above that distance, a quad shows one of 64 baked views of its variant. The view selection also covers steep flyover angles. The three mesh levels and shadow meshes use the same wind time. Load both leaf atlases and bake the views before the first frame so tree shadows are present on the initial static map.
 
@@ -786,16 +786,71 @@ The wave uses the existing instanced figure. The per-instance walk attribute get
 
 **Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). They test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 1.9 s and 2.1 s, 7.9 m and 8.1 m, 0.9 m/s and 1.1 m/s, 24.9 m and 25.1 m, 1.9 m and 2.1 m. [pedestrianSafety.test.ts](../tests/unit/npc/pedestrianSafety.test.ts) drives the car straight at four people at 10, 50 and 200 km/h. It checks every step that the gap between the car body and each person stays above 0, and that each person was more than 2 m from the car's line while the car was beside them. It also checks a wall on one side and a narrow alley. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. The REQ-031 test rolls the car at a person at 50 km/h from 14 m. In every frame for 1.5 s it measures the gap between the car body and the person. The person must end more than 2 m from the car's line, the gap must stay above 0, a bubble with a line must show, a shout must reach the sound and the car's health must stay 100. Lane geometry and frame timing vary, so each check tries up to six cars or people.
 
-### B24. Road surfaces and ground contact (REQ-017)
+### B24. Road surfaces and ground contact (REQ-017, REQ-032)
 
-[The road builder](../pipeline/roads.py) joins the OSM road and sidewalk polygons, cuts
-kerb ramps before slicing tiles, and triangulates on a centimetre grid. The world manifest
-points to `roads.bin` alongside the street signs and traffic graph. The client drapes the
+[The road builder](../pipeline/roads.py) reads the [two ALKIS district ZIPs](research.md#152-official-street-areas-alkis-tatsächliche-nutzung)
+from `<raw-directory>/alkis/`. Run `python -m pipeline build --raw <raw-directory> --out <output-directory>`.
+The builder clips the OSM carriageway envelope to the ALKIS street area. The envelope uses
+a mapped carriageway where it fits, then OSM width, lane count or class default, with 0.20 m
+per side for the estimated widths. It keeps existing lane centres clear where the parcel permits.
+The builder reserves space for attached sidewalks by side and retains separately mapped
+sidewalks. Tagged roadside parking bays get paving at road height. Unused parcel space
+gets grass.
+Junction corner radii are 4 m on residential and service roads, 6 m on tertiary
+roads and 8 m on major roads. The widest class determines the radius at a shared junction.
+Where OSM tags two opposing carriageways of the same road, the divider between their
+lanes stays grass. Cross streets and junction arms cut openings through the divider.
+It cuts kerb ramps before slicing tiles and triangulates on a centimetre grid.
+
+The world manifest points to `roads.bin` alongside the street signs and traffic graph.
+Lane and junction paths keep their OSM positions where the drawn asphalt covers them.
+A path that leaves the asphalt is pulled onto it, 0.12 m inside its edge, wherever the
+asphalt is within 2 m. A path farther away keeps its mapped route. The walking links are
+clipped to the drawn asphalt. In the 1 km slice, 9 of 3,890 lane vertices are off asphalt
+(0.23%). Including junction curves, 9 of 13,360 are off asphalt (0.07%). The only lane
+stretch off the asphalt for more than 2 m is the Schneiderhofstraße railway underpass,
+a mapped tunnel the world does not draw. Street-name posts and street furniture clear the
+road mesh. A hedge or fence is clipped by half its drawn width plus 2 cm, so no footprint
+lies on the asphalt. Car signals stand near the asphalt edge. A pedestrian signal stands
+0.6 m beyond the asphalt edge of its own crossing, on its own side. A head without a
+crossing edge within its reach is left out. Signal poles stand at least 0.5 m apart.
+Each stop bar is clipped to the asphalt before its signal head and graph stop are kept,
+so every signal approach has one bar. Crossing bars use the drawn asphalt as their clip
+area, and the graph keeps the traffic-lane approach offsets from the signal build.
+An ALKIS parcel without a crossing car way keeps its mapped OSM road area, or becomes
+asphalt as a whole when none is mapped. The flat verge and the asphalt are noded together
+on the centimetre grid in each tile, so their triangles share one boundary and do not
+overlap.
+
+**Trees and the road ([REQ-037](requirements.md#requirements)).** A tree whose trunk
+centre is within 0.5 m of the carriageway or a driveway moves to the closest point on the
+decimetre grid within 3 m that lies on a verge, sidewalk or flat verge and keeps 0.52 m from
+the road. A tree with no such point is dropped. On the 2026-12-14 data, 152 trunks touched the
+road and 203 stood within 0.5 m. 104 moved and 99 were dropped; 95 of the dropped trees had
+no verge or sidewalk within 3 m. The world ships 11,963 trees. Each tree keeps its height
+and its byte in `tree-landclass.bin`.
+The road mesh combines ALKIS geometry (CC BY 4.0) with
+OSM data (ODbL 1.0). Both sources are linked in the Sources dialog.
+
+The client drapes the
 road data over the terrain and batches nearby geometry by material in a Web Worker. The
 render thread keeps the previous batches until the worker sends the replacement buffers.
 Between 85 m and 115 m
 from the camera, the detailed surfaces fade into the orthophoto. The [road textures](../web/public/textures/roads/)
-are credited in the Sources dialog.
+are credited in the Sources dialog. The asphalt uses [Clean Asphalt from Poly Haven](https://polyhaven.com/a/clean_asphalt)
+(Dimitrios Savva, CC0 1.0). [The material shader](../src/roads/materials.ts) adds world-space wear
+and patches, with darker tyre tracks that fade across new repairs. It is project code under
+[GPL-3.0-or-later](../LICENSE).
+
+[Turnerstraße and Reiherweg](img/streets-turnerstrasse.png) show the start junction.
+[Wasserburger Landstraße and Turnerstraße](img/streets-wasserburger-landstrasse.png)
+show the main road junction. [Kästlenstraße and Scheibenwiesenweg](img/streets-residential.png)
+show a residential junction.
+[The mesh tests](../tests/pipeline/test_alkis.py) check for overlapping asphalt triangles
+in a 40 m square at each of those two junctions and at Kästlenstraße and Scheibenwiesenweg.
+[The browser budget test](../tests/e2e/smoke.spec.ts) checks high-quality startup and driving
+through a static shadow update. The shipped Turnerschule world is 25,063,973 bytes.
+See [the width and sidewalk measurements](research.md#street-width-and-sidewalk-check).
 
 [The surface query](../src/roads/height.ts) returns `carriageway` on vehicle asphalt and
 crossing paint, `sidewalk` on pedestrian paving, walking asphalt and kerb tops, and
@@ -852,7 +907,7 @@ Added on 2026-12-15 after the owner asked to make the world pretty ("textures an
 3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps.
 4. Streams the 0.4 m tiles within 400 m of the camera and frees them beyond 600 m (low: 250 m and 400 m). A patch shows the 4096 px overview until its tile has loaded.
 5. Blends CC0 grass, forest floor and asphalt near the camera using the land-class mask. Two world-space texture scales and slow noise hide tiling. Forest floor covers the photographed tree tops. The mask groups all paved surfaces in class 3. Bright neutral margins in that class get a procedural paving-block pattern, a visual estimate from the orthophoto.
-6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes).
+6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance; since then the world ships 11,963 trees.
 7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 81 ground patches are culled by three.js, one level of detail each.
 
 Set quality with `?quality=low` or `?quality=high`. The browser stores the choice. See [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing) for the defaults and capability check.
@@ -865,7 +920,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 | Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
 | Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
 
-The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 is 24,493,236 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 25,063,973 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 
 **Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
 
@@ -893,12 +948,12 @@ pass.
 The look of [B25](#b25-look-world-format-2-client-sky-light-and-post-processing-d-023) loads
 the format 2 files.
 
-[The street-life builder](../pipeline/streetlife.py) places
-the objects clear of buildings and the carriageway, clips fences and hedges to the
-slice, and adds road markings and the scripted cameras. Lane and edge lines are clipped
-to the baked asphalt. Zebra stripes already painted by the road builder are drawn once. The world manifest lists
-`streetlife.json` beside `roads.bin` and `roadgraph.json`. Check the OSM credit in
-the Sources dialog.
+[The street-life builder](../pipeline/streetlife.py) places objects clear of buildings and
+vehicle asphalt. It fits signal posts to the carriageway edge and clips fences and hedges to
+the slice and away from asphalt. Lane lines, edge lines, stop lines and crossing bars use the
+same roadway. The road builder paints each baked zebra crossing once.
+The world manifest lists `streetlife.json` beside `roads.bin` and `roadgraph.json`.
+Check the OSM credit in the Sources dialog.
 
 The [road graph builder](../pipeline/roadgraph.py) ends controlled approach lanes at
 the painted stop lines. `signalNodes` lists their OSM node IDs. `signalApproaches`

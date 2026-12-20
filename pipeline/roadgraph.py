@@ -18,6 +18,7 @@ from pathlib import Path
 from shapely import STRtree, get_parts, get_type_id, is_empty, prepare
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Point
+from shapely.ops import nearest_points
 
 from . import EXTENT, E, N
 from .buildings import read_buildings
@@ -84,6 +85,13 @@ MIN_TURN_SPEED = 5
 STRAIGHT = 0.2
 # Mitre joins are at most this many times the offset distance.
 MITRE_LIMIT = 2
+# Adjust routes only to nearby asphalt. Leave mapped links to undrawn roads intact.
+LANE_FIT_REACH = 2.0
+LANE_FIT_STEP = 0.75
+# Keep the fitted route inside after decimetre packing and simplifying its samples.
+LANE_EDGE_CLEARANCE = 0.12
+# Where the asphalt is wide enough, a fitted route keeps half a car width (1.8 m) inside its edge.
+LANE_CAR_CLEARANCE = 0.9
 
 # Walking paths. Sidewalk widths per research.md §15.3; centres lie half a sidewalk
 # beyond the carriageway edge. Untagged sides get a path at the roadside.
@@ -313,7 +321,48 @@ def node_trims(edges, arms):
     return trims
 
 
-def build_lanes(edges, trims, signal_stops):
+class LaneSurface:
+    """Local asphalt and an inset for fitting vehicle paths that run off it."""
+
+    def __init__(self, roadway):
+        self.roadway = roadway
+        if roadway is not None:
+            prepare(roadway)
+        inset = [] if roadway is None else get_parts(roadway.buffer(-LANE_EDGE_CLEARANCE))
+        self.inset = STRtree(inset)
+        roomy = [] if roadway is None else get_parts(roadway.buffer(-LANE_CAR_CLEARANCE))
+        self.roomy = STRtree(roomy)
+
+    def fit(self, points):
+        if len(self.inset) == 0:
+            return points
+        path = LineString(points)
+        if self.roadway.covers(path):
+            return points
+        samples = []
+        for xy in path.segmentize(LANE_FIT_STEP).coords:
+            point = Point(xy)
+            xy = self.nearest_inside(point, xy)
+            samples.append(xy)
+        fitted = list(LineString(samples).simplify(0.02, preserve_topology=False).coords)
+        packed = quantise(fitted)
+        if len(set(zip(packed[::2], packed[1::2], strict=True))) < 2:
+            return points
+        return fitted
+
+    def nearest_inside(self, point, xy):
+        """The closest point half a car width inside the asphalt, else just inside it."""
+        extra = LANE_CAR_CLEARANCE - LANE_EDGE_CLEARANCE
+        for tree, reach in ((self.roomy, LANE_FIT_REACH + extra), (self.inset, LANE_FIT_REACH)):
+            if len(tree) == 0:
+                continue
+            part = tree.geometries[tree.nearest(point)]
+            if part.distance(point) <= reach:
+                return nearest_points(point, part)[1].coords[0]
+        return xy
+
+
+def build_lanes(edges, trims, signal_stops, surface):
     lanes = []
     for index, edge in enumerate(edges):
         forward, backward = directions(edge.tags)
@@ -328,7 +377,7 @@ def build_lanes(edges, trims, signal_stops):
                 continue
             direction = 1 if ahead == "forward" else -1
             stop = signal_stops.get((end, edge.way, direction), trims[end])
-            line = trimmed(offset_line(points, offset), trims[start], stop)
+            line = surface.fit(trimmed(offset_line(points, offset), trims[start], stop))
             speed = speed_limit(edge.tags.get(f"maxspeed:{ahead}", maxspeed), edge.kind)
             lanes.append(Lane(line, speed, start, end, index, ahead == "forward"))
     return lanes
@@ -416,7 +465,8 @@ def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None, signal_
         positions.setdefault(edge.start, edge.points[0])
         positions.setdefault(edge.end, edge.points[-1])
 
-    lanes = build_lanes(edges, trims, signal_stops)
+    surface = LaneSurface(roadway)
+    lanes = build_lanes(edges, trims, signal_stops, surface)
     records = [
         {"p": quantise(lane.points), "v": lane.speed, "to": node_index[lane.end], "next": []}
         for lane in lanes
@@ -442,7 +492,12 @@ def build_graph(elements, footprints=(), *, radius=EXTENT, roadway=None, signal_
                 points, speed = connector(lanes[i], lanes[j], uturn)
                 records[i]["next"].append(len(records))
                 records.append(
-                    {"p": quantise(points), "v": speed, "j": node_index[node], "next": [j]}
+                    {
+                        "p": quantise(surface.fit(points)),
+                        "v": speed,
+                        "j": node_index[node],
+                        "next": [j],
+                    }
                 )
         if len(arms[node]) >= 3:
             ranks = [arm.rank for arm in arms[node]]

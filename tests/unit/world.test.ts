@@ -211,7 +211,7 @@ it("keeps procedural bushes away from buildings, pavement and the end of the ter
   expect(count(collisionBytes(), 9)).toBe(1);
 });
 
-// Builds the whole real slice (12,062 trees and the bushes): slow on a loaded machine.
+// Builds the whole real slice (all surveyed trees off the road, REQ-037, and the bushes): slow on a loaded machine.
 it("places every surveyed tree and draws distinct trees and bushes around the start", () => {
   function bytes(file: string) {
     const data = readFileSync(
@@ -237,7 +237,8 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     { isVerge: (x, z) => road.surfaceAt(x, z) === "other" },
   );
   const records = parseTrees(trees);
-  expect(records).toHaveLength(12_062);
+  expect(records).toHaveLength(slice.counts.trees);
+  expect(records).toHaveLength(11_963);
   updateTreeLod(new Vector3(0, 2000, 0));
   const impostors = group.getObjectByName("impostors") as InstancedMesh;
   expect(impostors.count).toBeGreaterThan(records.length);
@@ -251,7 +252,7 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     impostors.getColorAt(i, tint);
     colours.add(tint.toArray().join(","));
   }
-  expect(colours.size).toBe(12_062);
+  expect(colours.size).toBe(records.length);
   const [x, y, z] = realSlice.spawn.player;
   updateTreeLod(new Vector3(x, y, z));
   const visible = group.children

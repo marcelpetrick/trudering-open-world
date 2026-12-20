@@ -82,6 +82,19 @@ float roadNoise(vec2 p) {
 }
 `;
 
+/** Scattered asphalt repairs, each with a soft edge and a stable position in world metres. */
+const ASPHALT_REPAIRS = /* glsl */ `
+float roadRepair(vec2 p) {
+  vec2 cell = floor(p / 5.0);
+  vec2 random = vec2(roadHash(cell + 17.2), roadHash(cell + 73.5));
+  vec2 centre = 2.5 + 1.8 * (random - 0.5);
+  vec2 size = mix(vec2(0.35, 0.65), vec2(0.95, 1.3), random);
+  vec2 edge = abs(p - 5.0 * cell - centre) - size;
+  float mask = 1.0 - smoothstep(-0.06, 0.06, max(edge.x, edge.y));
+  return mask * step(0.6, roadHash(cell + 39.4));
+}
+`;
+
 /** Fragment code per look: it changes diffuseColor and roughnessFactor. */
 const LOOKS: Record<RoadLook, string> = {
   // Macro variation hides the tiling; darker, smoother tyre tracks run 0.85 m either side of
@@ -90,15 +103,22 @@ const LOOKS: Record<RoadLook, string> = {
     float macro = 0.6 * roadNoise(vRoadWorld.xz / 9.0) + 0.4 * roadNoise(vRoadWorld.xz / 31.0);
     diffuseColor.rgb *= 0.8 + 0.37 * macro;
     float halfWidth = vRoadAcross.y;
-    if (halfWidth > 0.5) {
-      float side = abs(vRoadAcross.x);
-      float lane = halfWidth * 0.5;
-      vec2 offset = (vec2(side - lane) + vec2(0.85, -0.85)) / 0.3;
-      vec2 bands = exp(-offset * offset);
-      float track = bands.x + bands.y;
-      track *= 0.7 + 0.3 * roadNoise(vRoadWorld.xz / 3.0);
-      diffuseColor.rgb *= 1.0 - 0.19 * track;
-      roughnessFactor -= 0.12 * track;
+    if (halfWidth > 0.0) {
+      float wear = smoothstep(0.35, 0.8, roadNoise(vRoadWorld.xz / 1.5));
+      float repair = roadRepair(vRoadWorld.xz);
+      diffuseColor.rgb *= 1.0 + 0.14 * wear - 0.24 * repair;
+      roughnessFactor += 0.05 * wear - 0.08 * repair;
+      if (halfWidth > 0.5) {
+        float side = abs(vRoadAcross.x);
+        float lane = halfWidth * 0.5;
+        vec2 offset = (vec2(side - lane) + vec2(0.85, -0.85)) / 0.3;
+        vec2 bands = exp(-offset * offset);
+        float track = bands.x + bands.y;
+        track *= 0.7 + 0.3 * roadNoise(vRoadWorld.xz / 3.0);
+        track *= 1.0 - 0.65 * repair;
+        diffuseColor.rgb *= 1.0 - 0.19 * track;
+        roughnessFactor -= 0.12 * track;
+      }
     } else {
       diffuseColor.rgb *= 1.1;
     }
@@ -158,7 +178,8 @@ uniform vec2 roadRepeat;
 uniform float roadDesaturate;
 varying vec2 vRoadAcross;
 varying vec3 vRoadWorld;
-${NOISE}`;
+${NOISE}
+${spec.look === "asphalt" ? ASPHALT_REPAIRS : ""}`;
   const look = `#include <roughnessmap_fragment>
 {
   float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));

@@ -26,10 +26,10 @@ def build(monkeypatch, tmp_path):
         signs, "way_line", lambda points: LineString([(p["lon"], p["lat"]) for p in points])
     )
 
-    def run(elements, footprints=(), *, radius=1000):
+    def run(elements, footprints=(), *, radius=1000, **options):
         osm = tmp_path / "osm.json"
         osm.write_text(json.dumps({"elements": elements}), encoding="utf-8")
-        return signs.build_signs(osm, footprints, radius=radius)
+        return signs.build_signs(osm, footprints, radius=radius, **options)
 
     return run
 
@@ -48,6 +48,16 @@ def test_lanes_set_the_width_of_a_four_lane_primary(build):
     side = road(2, [2, 4], [(0, 0), (0, 20)], highway="service")
     # Four lanes of 3.25 m put the edge 6.5 m from the centreline, the post 0.6 m beyond.
     assert build([main, side]) == [{"x": 2.35, "z": 7.1, "plates": [{"name": "A", "heading": 0.0}]}]
+
+
+def test_post_at_a_wider_junction_keeps_clear_of_the_drawn_asphalt(build):
+    main = road(1, [1, 2, 3], [(-20, 0), (0, 0), (20, 0)], "A")
+    side = road(2, [2, 4], [(0, 0), (0, 20)])
+    drawn = box(-20, -5, 20, 5)
+    assert build([main, side], roadway=drawn) == [
+        {"x": 5.775, "z": 5.775, "plates": [{"name": "A", "heading": 0.0}]}
+    ]
+    assert build([main, side], roadway=box(-100, -100, 100, 100)) == []
 
 
 def area(identifier, nodes, points, kind="residential"):

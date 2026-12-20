@@ -3,6 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
+from shapely import union_all
+
 from . import CRS, EXTENT, GRID_SIZE, RADIUS, STEP, E, N
 from .appearance import (
     APPEARANCE_DEFAULTS,
@@ -26,10 +28,16 @@ from .source_dates import source_dates
 from .species import assign_species
 from .streetlife import encode as encode_streetlife
 from .streetlife import streetlife_layers
-from .trees import read_trees
+from .trees import fit_trees, read_trees
 
 # D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
 WORLD_MAX_BYTES = 50_000_000
+ALKIS_CREDIT = {
+    "what": "ALKIS Tatsächliche Nutzung",
+    "text": "Bayerische Vermessungsverwaltung, verändert",
+    "licence": "CC BY 4.0",
+    "url": "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung",
+}
 
 ATTRIBUTION = [
     {
@@ -45,8 +53,9 @@ ATTRIBUTION = [
 ] + [
     {
         "what": (
-            "Roads, sidewalks, kerbs, street spawn points, tree species, land-class mask, "
-            "street names and sign positions, street life, and the lane and footpath graph"
+            "Roads, sidewalks, kerbs, street spawn points, tree placement and species, "
+            "land-class mask, street names and sign positions, street life, "
+            "and the lane and footpath graph"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
@@ -63,9 +72,9 @@ def check_world_size(size):
         )
 
 
-def street_signs(osm_path, buildings):
+def street_signs(osm_path, buildings, *, roadway=None):
     """Return the number of sign posts and the bytes of signs.json (posts and street lines)."""
-    posts = build_signs(osm_path, [building.footprint for building in buildings])
+    posts = build_signs(osm_path, [building.footprint for building in buildings], roadway=roadway)
     return len(posts), encode(posts, street_lines(osm_path))
 
 
@@ -86,10 +95,15 @@ def build(raw, out):
     eaves = {key: eave_cm for key, (eave_cm, _) in shapes.items()}
     appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
-    sign_count, signs = street_signs(osm_path, buildings)
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
-    layers = road_layers(elements)
+    alkis = raw / "alkis"
+    use_alkis = alkis.is_dir()
+    layers = road_layers(elements, alkis if use_alkis else None)
     roadway = layers.road
+    roadside = union_all([layers.verge, layers.flat_verge, layers.paving, layers.walk_asphalt])
+    trees, tree_classes, tree_stats = fit_trees(trees, tree_classes, roadway, roadside)
+    sign_count, signs = street_signs(osm_path, buildings, roadway=roadway if use_alkis else None)
+    # Species after the fit: a moved tree takes the mix of the verge it now stands on (REQ-040).
     tree_classes = assign_species(trees, forest, forest.buffer(FOREST_EDGE), roadway, elements)
     footprints = [building.footprint for building in buildings]
     car_x, _, car_z, _ = starts["car"]
@@ -146,7 +160,7 @@ def build(raw, out):
             "zMin": -EXTENT,
             "files": list(tiles),
         },
-        "attribution": ATTRIBUTION,
+        "attribution": [*ATTRIBUTION, ALKIS_CREDIT] if use_alkis else ATTRIBUTION,
     }
     if dates := source_dates(raw, lod2_dates, osm_path, tree_path):
         manifest["sourceDates"] = dates
@@ -163,6 +177,11 @@ def build(raw, out):
     print(
         f"{len(buildings):,} buildings, {len(tree_classes):,} trees, "
         f"{fallbacks:,} extruded buildings"
+    )
+    print(
+        f"Tree trunks on the road: {tree_stats['before']} touching it and {tree_stats['near']} "
+        f"within 0.5 m before, {tree_stats['after']} within 0.5 m after "
+        f"({tree_stats['moved']} moved, {tree_stats['dropped']} dropped)"
     )
     print(
         f"{len(appearance):,} OSM matches, {len(buildings) - len(appearance):,} unmatched buildings"

@@ -2,6 +2,7 @@
 import json
 import math
 import unicodedata
+from itertools import combinations, pairwise
 
 import pytest
 from shapely.geometry import LineString, Point, box
@@ -804,3 +805,94 @@ def test_priority_signs_are_not_repeated_within_80_m(build):
     second = road(3, [5, 6], [(40, 0), (40, 60)])
     priority = [sign[:2] for sign in build([main, first, second])["signs"] if sign[3] == "306"]
     assert sorted(priority) == [[-14.25, 3.85], [14.25, -3.85]]
+
+
+def test_crossbars_and_street_objects_follow_the_built_carriageway(build):
+    road_shape = box(-100, -2, 100, 4)
+    signal = {"type": "node", "id": 2, "tags": {"highway": "traffic_signals"}}
+    main = MAIN | {"tags": MAIN["tags"] | {"lit": "yes"}}
+    document = build([main, signal], roadway=road_shape)
+    stop_lines = lines(document, streetlife.BAR_WIDTH)
+    assert len(stop_lines) == 2
+    assert min(min(z for _, z in mark["p"]) for mark in stop_lines) == -1.74
+    assert all(road_shape.covers(LineString(mark["p"])) for mark in stop_lines)
+    assert sorted(light["z"] for light in document["signals"]) == [-2.6, 4.6]
+    assert document["lamps"]
+    assert all(not road_shape.covers(Point(lamp[:2])) for lamp in document["lamps"])
+
+
+def test_mapped_lamps_cannot_move_from_a_building_or_across_a_wide_road(build):
+    road_shape = box(0, -5, 100, 5)
+    house = local_box(9, 6, 11, 8)
+    expected = build([LIT], [house], roadway=road_shape)["lamps"]
+    elements = [LIT, lamp_node(10, 7), lamp_node(20, 0)]
+    assert build(elements, [house], roadway=road_shape)["lamps"] == expected
+
+
+@pytest.mark.parametrize(("edge", "position", "heading"), [(-2, -2.5, 1.5708), (4, 4.5, -1.5708)])
+def test_mapped_lamp_on_exact_asphalt_edge_moves_outward(build, edge, position, heading):
+    asphalt = box(0, -2, 100, 4)
+    assert build([LIT, lamp_node(10, edge)], roadway=asphalt)["lamps"] == [[10, position, heading]]
+
+
+def test_asymmetric_crossing_puts_pedestrian_heads_at_their_respective_edges(build):
+    asphalt = box(0, -8, 60, 0.5)
+    document = build([TERTIARY, LIGHTS], roadway=asphalt)
+    assert [(pole["x"], pole["z"]) for pole in signals(document, "ped")] == [
+        (30, -8.6),
+        (30, 1.1),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("bounds", "positions"),
+    [
+        ((0, -12, 60, 3), [(30, 3.6)]),
+        ((0, 1, 60, 3), [(30, 3.6)]),
+        ((0, 4, 60, 8), []),
+    ],
+)
+def test_pedestrian_head_requires_a_crossing_edge_on_its_side(build, bounds, positions):
+    document = build([TERTIARY, LIGHTS], roadway=box(*bounds))
+    assert [(pole["x"], pole["z"]) for pole in signals(document, "ped")] == positions
+
+
+def test_nearby_crossing_poles_keep_half_a_metre_apart(build):
+    street = road(5, [1, 9, 10, 2], [(0, 0), (30, 0), (30.2, 0), (60, 0)], "tertiary")
+    other = crossing(8, [22, 10, 23], [(30.2, -8), (30.2, 0), (30.2, 8)], "traffic_signals")
+    document = build([street, LIGHTS, other], roadway=box(0, -3, 60, 3))
+    assert len(signals(document, "ped")) == 4
+    poles = [(head["x"], head["z"]) for head in document["signals"]]
+    assert min(math.dist(first, second) for first, second in combinations(poles, 2)) >= 0.5
+
+
+@pytest.mark.parametrize(
+    ("kind", "width", "clipped"),
+    [("hedge", 0.8, 2.42), ("fence", 0.05, 2.04)],
+)
+def test_barrier_footprint_clears_the_drawn_carriageway(build, kind, width, clipped):
+    asphalt = box(-25, -2, 25, 2)
+    grazing = way(50, [3, 4, 5], [(-5, 3), (0, 2.03), (5, 3)], barrier=kind)
+    rows = build([grazing], roadway=asphalt)[f"{kind}s"]
+    assert sorted(min(z for _, z in row["p"]) for row in rows) == [clipped, clipped]
+    footprints = [
+        LineString([start, end]).buffer(width / 2, cap_style="flat")
+        for row in rows
+        for start, end in pairwise(row["p"])
+    ]
+    assert max(asphalt.intersection(part).area for part in footprints) == 0
+
+
+def test_every_retained_signal_stop_has_its_fitted_bar(build, tmp_path):
+    signal = {"type": "node", "id": 2, "tags": {"highway": "traffic_signals"}}
+    source = tmp_path / "narrow-osm.json"
+    source.write_text(json.dumps({"elements": [MAIN, signal]}), encoding="utf-8")
+    document, stops = streetlife.streetlife_layers(
+        source, [], (0, 0), roadway=box(-100, -2, 100, 0)
+    )
+    assert lines(document, 0.5) == [{"w": 0.5, "p": [[3, -0.26], [3, -1.74]]}]
+    assert stops == {(2, 1, -1): 3}
+    assert document["signalApproaches"] == [[2, 3.1416, 0]]
+    assert signals(document, "car") == [
+        {"x": 2.5, "z": -2.6, "heading": 0, "kind": "car", "group": 0}
+    ]

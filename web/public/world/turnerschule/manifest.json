@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.12.12",
+  "pipelineVersion": "0.13.0",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -11,9 +11,9 @@
   "extent": 1100,
   "counts": {
     "buildings": 7343,
-    "trees": 12062,
+    "trees": 11963,
     "signs": 203,
-    "lanes": 2723
+    "lanes": 2727
   },
   "terrain": {
     "width": 1101,
@@ -157,7 +157,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Roads, sidewalks, kerbs, street spawn points, tree species, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
+      "what": "Roads, sidewalks, kerbs, street spawn points, tree placement and species, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"
@@ -168,6 +168,12 @@
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright",
       "data": "building-appearance-osm.json.gz"
+    },
+    {
+      "what": "ALKIS Tatsächliche Nutzung",
+      "text": "Bayerische Vermessungsverwaltung, verändert",
+      "licence": "CC BY 4.0",
+      "url": "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung"
     }
   ],
   "sourceDates": {
