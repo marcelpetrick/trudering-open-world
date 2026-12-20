@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+import { buildTools, runtimeLibraries } from "./src/ui/libraries.ts";
 
 const version = readFileSync(new URL("./VERSION", import.meta.url), "utf8").trim();
+const readJson = (name: string) =>
+  JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8")) as never;
+// The runtime libraries with version and licence for the help overlay (REQ-048).
+const pkg = readJson("./package.json");
+const lock = readJson("./package-lock.json");
+const libraries = runtimeLibraries(pkg, lock);
+// The build and test tools for its "Built with" list.
+const tools = buildTools(pkg, lock);
 
 export default defineConfig({
   // Relative asset paths, so the build works under /trudering-open-world/ on GitHub Pages.
@@ -11,6 +20,8 @@ export default defineConfig({
   publicDir: "web/public",
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __LIBRARIES__: JSON.stringify(libraries),
+    __TOOLS__: JSON.stringify(tools),
   },
   build: {
     // three.js makes the bundle about 650 kB minified (163 kB gzip); one chunk is fine for now.

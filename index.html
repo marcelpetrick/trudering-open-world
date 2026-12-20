@@ -126,16 +126,105 @@
       dialog li {
         margin: 0.35rem 0;
       }
+      /* Help overlay (REQ-048): scrolls inside the dialog; on a narrow screen each table row
+         becomes a block with its mode labels, so a phone needs no sideways scrolling. */
+      dialog.help {
+        width: min(46rem, calc(100vw - 1.5rem));
+        max-width: none;
+        max-height: calc(100dvh - 1.5rem);
+        box-sizing: border-box;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      dialog.help form {
+        position: sticky;
+        top: -1em;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        /* Reaches over the dialog padding, so scrolled text never shows above the bar. */
+        margin: -1em -1em 0;
+        padding: 0.5em 1em;
+        background: #1d2b30;
+      }
+      dialog.help h3 {
+        font-size: 0.9rem;
+        margin: 1rem 0 0.4rem;
+      }
+      dialog.help table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      dialog.help th,
+      dialog.help td {
+        padding: 0.25rem 0.6rem 0.25rem 0;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid rgb(255 255 255 / 14%);
+      }
+      dialog.help th {
+        color: #d3ddd8;
+        font-weight: 600;
+      }
+      dialog.help td:first-child {
+        font-weight: 650;
+      }
+      dialog.help button {
+        font: inherit;
+        font-size: 0.8rem;
+        color: inherit;
+        background: rgb(255 255 255 / 12%);
+        border: 1px solid rgb(255 255 255 / 30%);
+        border-radius: 0.35rem;
+        padding: 0.35rem 0.9rem;
+        min-height: 2.4rem;
+        cursor: pointer;
+      }
+      dialog.help ul {
+        padding-left: 1.2rem;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 40rem) {
+        dialog.help thead {
+          position: absolute;
+          left: -9999px;
+        }
+        dialog.help tr,
+        dialog.help td {
+          display: block;
+        }
+        dialog.help tr {
+          padding: 0.35rem 0;
+          border-bottom: 1px solid rgb(255 255 255 / 14%);
+        }
+        dialog.help td {
+          padding: 0.05rem 0;
+          border: 0;
+        }
+        dialog.help td[data-empty] {
+          display: none;
+        }
+        dialog.help td:not(:first-child)::before {
+          content: attr(data-label) ": ";
+          color: #9fb3ab;
+        }
+      }
     </style>
   </head>
   <body>
+    <!-- First in the page: after H and Esc the next Tab then reaches the Sources button. -->
+    <div id="help"></div>
     <div class="hud">
       <header>
         <h1>Trudering open world – early preview</h1>
         <p class="details">
           <span id="version"></span> · <span id="mode">Walk</span
           ><span class="key-help">
-            · <span id="controls">WASD walk · Shift run · drag to look · F car · V fly</span></span
+            ·
+            <span id="controls"
+              >WASD walk · Shift run · drag to look · F car · V fly · H help</span
+            ></span
           >
           · <span id="fps" aria-label="Frames per second">– fps</span>
         </p>

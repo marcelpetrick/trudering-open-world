@@ -48,6 +48,8 @@ export interface TouchSink {
   zoom(delta: number): void;
   button(action: TouchButton, pressed: boolean): void;
   hasCar?(): boolean;
+  /** The ? button asks for the help overlay (REQ-048). */
+  help?(): void;
   /** The Sound box in the settings changed (REQ-019): true turns the sound on. */
   sound?(on: boolean): void;
 }
@@ -95,6 +97,7 @@ const MARKUP = `
   <div class="touch-stick" hidden aria-hidden="true"><span></span></div>
   <div class="touch-top">
     <button type="button" class="touch-button touch-small" data-fullscreen aria-label="Fullscreen">⛶</button>
+    <button type="button" class="touch-button touch-small" data-help aria-label="Help">?</button>
     <details class="touch-settings">
       <summary class="touch-small" aria-label="Touch settings">⚙</summary>
       <div class="touch-settings-panel">
@@ -172,6 +175,7 @@ export function mountTouchControls(
   const rotate = required<HTMLElement>(panel, ".touch-rotate");
   const safeProbe = required<HTMLElement>(panel, ".touch-safe");
   const fullscreen = required<HTMLButtonElement>(panel, "[data-fullscreen]");
+  const helpButton = required<HTMLButtonElement>(panel, "[data-help]");
   const install = required<HTMLElement>(panel, "[data-install]");
   const sensitivity = required<HTMLInputElement>(panel, '[name="sensitivity"]');
   const opacity = required<HTMLInputElement>(panel, '[name="opacity"]');
@@ -457,6 +461,17 @@ export function mountTouchControls(
         fullscreen.hidden = true;
         install.hidden = false;
       });
+    },
+    { signal },
+  );
+
+  helpButton.addEventListener(
+    "click",
+    () => {
+      // The dialog gives the focus back to this button, also in browsers that do not focus a
+      // tapped button.
+      helpButton.focus();
+      sink.help?.();
     },
     { signal },
   );

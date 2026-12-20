@@ -2,6 +2,7 @@
 /** The glue between walking, driving the red car and the fly camera (REQ-006). */
 import type { CarInput, CarState } from "../car/physics";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import { hudHint } from "../ui/controls";
 import { createCollider, type Collider, type Point } from "./collision";
 import { STEP } from "./walker";
 
@@ -140,13 +141,7 @@ export function hudText(mode: Mode, speed: number): string {
   return mode === "car" ? `Car · ${speedKmh(speed)} km/h` : MODE_NAMES[mode];
 }
 
-const CONTROLS: Record<Mode, string> = {
-  walk: "WASD walk · Shift run · drag to look · F car · P picnic · V fly",
-  car: "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly",
-  fly: "WASD fly · drag to look · V back",
-};
-
-/** The key help of the mode. */
+/** The key help of the mode, built from the shared controls table (src/ui/controls.ts). */
 export function controlsText(mode: Mode): string {
-  return CONTROLS[mode];
+  return hudHint(mode);
 }

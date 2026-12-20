@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { isMuteToggle } from "../../../src/audio/settings";
+import { GAME_KEY_CODES } from "../../../src/game/input";
+import {
+  CONTROL_ROWS,
+  SETTING_ROWS,
+  TOUCH_ROWS,
+  controlsMarkdown,
+  hudHint,
+} from "../../../src/ui/controls";
+
+const press = (code: string) => ({
+  code,
+  repeat: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+});
+
+describe("the shared controls table", () => {
+  const listed = CONTROL_ROWS.flatMap((row) => row.codes);
+
+  it("lists every key the game handles, so a new key must get a row", () => {
+    expect(GAME_KEY_CODES.length).toBeGreaterThan(10);
+    for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
+  });
+
+  it("lists only keys that a handler reads: the game keys and M for the sound", () => {
+    for (const code of listed) {
+      expect(GAME_KEY_CODES.includes(code) || isMuteToggle(press(code)), code).toBe(true);
+    }
+  });
+
+  it("gives each key to one row only", () => {
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it("says what every row does in at least one mode and names its keys", () => {
+    for (const row of CONTROL_ROWS) {
+      expect(row.keys.trim(), row.keys).not.toBe("");
+      expect(Object.values(row.does).length, row.keys).toBeGreaterThan(0);
+    }
+  });
+
+  it("covers walking, driving, flying, repair, picnic, sound and help", () => {
+    const text = CONTROL_ROWS.map((row) => Object.values(row.does).join(" ")).join(" | ");
+    for (const word of ["walk", "accelerate", "fly", "repair", "picnic", "sound", "help"]) {
+      expect(text).toContain(word);
+    }
+  });
+
+  it("explains the touch gestures and the quality setting", () => {
+    expect(TOUCH_ROWS.map((row) => row.gesture)).toEqual([
+      "Stick on the left",
+      "Drag on the right",
+      "Pinch",
+      "Walk buttons",
+      "Car buttons",
+      "Fly buttons",
+      "⚙ button",
+      "? button",
+    ]);
+    expect(SETTING_ROWS).toEqual([
+      {
+        setting: "?quality=low",
+        effect: "a flat sky and simpler light for slow devices; the browser remembers it",
+      },
+      {
+        setting: "?quality=high",
+        effect:
+          "sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low",
+      },
+    ]);
+  });
+});
+
+describe("the HUD hint line", () => {
+  it("is built from the table, ends with the help key and keeps the order of the rows", () => {
+    expect(hudHint("walk")).toBe(
+      "WASD walk · Shift run · drag to look · F car · P picnic · V fly · H help",
+    );
+    expect(hudHint("car")).toBe(
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly · H help",
+    );
+    expect(hudHint("fly")).toBe("WASD fly · drag to look · V back · H help");
+  });
+});
+
+describe("the README", () => {
+  it("shows the controls tables exactly as the shared table renders them", () => {
+    const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+    expect(readme).toContain(controlsMarkdown());
+  });
+
+  it("renders a Markdown table per group, with empty cells for modes without an action", () => {
+    const markdown = controlsMarkdown();
+    expect(markdown).toContain("| Key | Walking | Driving | Flying |");
+    expect(markdown).toContain("| Space | | handbrake | |");
+    expect(markdown).toContain("| Touch | What it does |");
+    expect(markdown).toContain("| Setting | What it does |");
+    expect(markdown.endsWith("\n")).toBe(false);
+  });
+});

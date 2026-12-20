@@ -246,6 +246,47 @@ test("turning the device re-lays out the controls and resizes the canvas", async
   expect(errors).toEqual([]);
 });
 
+test("REQ-048 the ? button opens the help, which fits the screen and closes again", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const button = page.getByRole("button", { name: "Help", exact: true });
+  await expect(button).toBeVisible();
+  const box = await boxOf(button);
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+  await expectCleanLayout(page);
+
+  await button.tap();
+  const dialog = page.getByRole("dialog", { name: "Help" });
+  await expect(dialog).toBeVisible();
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("no viewport");
+  const fit = await boxOf(dialog);
+  expect(fit.x).toBeGreaterThanOrEqual(0);
+  expect(fit.y).toBeGreaterThanOrEqual(0);
+  expect(fit.x + fit.width).toBeLessThanOrEqual(viewport.width);
+  expect(fit.y + fit.height).toBeLessThanOrEqual(viewport.height);
+  // The mail link is at the end of the dialog; it scrolls into view inside it.
+  await dialog.getByRole("link", { name: "mail@marcelpetrick.it" }).scrollIntoViewIfNeeded();
+  await expect(dialog.getByRole("link", { name: "mail@marcelpetrick.it" })).toBeInViewport();
+  await dialog.evaluate((node) => node.scrollTo(0, 0));
+  await expect(dialog.getByRole("heading", { name: "Help", level: 2 })).toBeInViewport();
+  await shoot(
+    page,
+    `help-${viewport.height > viewport.width ? "portrait" : "landscape"}-${test.info().project.name}.png`,
+  );
+
+  await dialog.getByRole("button", { name: "Close" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.tap();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("REQ-015 REQ-019 the Sound box in the touch settings mutes like M", async ({ page }) => {
   // ?volume=0 keeps the started sound silent; an automated browser starts muted.
   const errors = await load(page, "?volume=0");

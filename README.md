@@ -35,22 +35,39 @@
 
 ## Controls
 
-| Key | Walking | Driving |
-|---|---|---|
-| W A S D | walk | accelerate, brake and reverse, steer |
-| Shift | run | |
-| Space | | handbrake |
-| R (hold) | repair the car within 3 m | repair the car, +10 % per second |
-| F or Enter | get in (within 3 m of the car) | get out |
-| P | set up or pack away a picnic | |
-| V | fly camera on and off | fly camera on and off |
-| M (touch: Sound box in ⚙) | sound off and on | sound off and on |
-| Mouse drag, wheel | look around, zoom | |
-| Touch (phone, tablet) | stick on the left: walk, push it far to run; drag on the right: look; pinch: zoom; buttons: Car, Fly, Picnic | stick: steer; buttons: Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
+| Key | Walking | Driving | Flying |
+|---|---|---|---|
+| W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
+| A D ← → | step left and right | steer | fly left and right |
+| Shift | run | | |
+| Mouse drag, wheel | look around, zoom | | look around, zoom |
+| Space | | handbrake | |
+| R (hold) | repair the car within 3 m | repair the car, +10 % per second | |
+| F or Enter | get in (within 3 m of the car) | get out | |
+| P | set up or pack away a picnic | | |
+| V | fly camera on and off | fly camera on and off | back to walking or driving |
+| M | sound off and on | sound off and on | sound off and on |
+| H or Esc | show or hide this help | show or hide this help | show or hide this help |
 
-On a phone, hold it either way; landscape shows more of the street.
+| Touch | What it does |
+|---|---|
+| Stick on the left | walk or steer; push it far to run |
+| Drag on the right | look around |
+| Pinch | zoom |
+| Walk buttons | Car (get in), Fly, Picnic |
+| Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
+| Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
+| ⚙ button | look sensitivity, button opacity, sound and vibration |
+| ? button | show or hide this help |
 
-Add `?quality=low` or `?quality=high` to the game URL to set graphics quality. The browser remembers your choice.
+| Setting | What it does |
+|---|---|
+| ?quality=low | a flat sky and simpler light for slow devices; the browser remembers it |
+| ?quality=high | sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low |
+
+![The help overlay on H: every key per mode, the touch gestures, and who made the game](docs/img/help.png)
+
+On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It also shows who made the game, the project address and the libraries.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
 

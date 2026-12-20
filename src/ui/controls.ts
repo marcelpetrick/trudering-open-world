@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The one table of controls (REQ-048). The help overlay (help.ts), the HUD hint line
+// (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
+// against the key handlers (game/input.ts, audio/settings.ts) and the README.
+import type { Mode } from "../game/mode";
+
+export interface ControlRow {
+  /** The key label shown to the player. */
+  readonly keys: string;
+  /** KeyboardEvent.code values this row covers; empty for the mouse. */
+  readonly codes: readonly string[];
+  /** What it does, per mode; a missing mode means nothing happens there. */
+  readonly does: Readonly<Partial<Record<Mode, string>>>;
+  /** Short text for the HUD hint line, per mode. */
+  readonly hud?: Readonly<Partial<Record<Mode, string>>>;
+}
+
+/** Rows in HUD order. A new key code in game/input.ts needs a row here: a unit test checks it. */
+export const CONTROL_ROWS: readonly ControlRow[] = [
+  {
+    keys: "W S ↑ ↓",
+    codes: ["KeyW", "KeyS", "ArrowUp", "ArrowDown"],
+    does: {
+      walk: "walk forwards and backwards",
+      car: "accelerate, brake and reverse",
+      fly: "fly forwards and backwards",
+    },
+    hud: { walk: "WASD walk", car: "W/S drive", fly: "WASD fly" },
+  },
+  {
+    keys: "A D ← →",
+    codes: ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"],
+    does: { walk: "step left and right", car: "steer", fly: "fly left and right" },
+    hud: { car: "A/D steer" },
+  },
+  {
+    keys: "Shift",
+    codes: ["ShiftLeft", "ShiftRight"],
+    does: { walk: "run" },
+    hud: { walk: "Shift run" },
+  },
+  {
+    keys: "Mouse drag, wheel",
+    codes: [],
+    does: { walk: "look around, zoom", fly: "look around, zoom" },
+    hud: { walk: "drag to look", fly: "drag to look" },
+  },
+  {
+    keys: "Space",
+    codes: ["Space"],
+    does: { car: "handbrake" },
+    hud: { car: "Space handbrake" },
+  },
+  {
+    keys: "R (hold)",
+    codes: ["KeyR"],
+    does: { walk: "repair the car within 3 m", car: "repair the car, +10 % per second" },
+    hud: { car: "R repair" },
+  },
+  {
+    keys: "F or Enter",
+    codes: ["KeyF", "Enter", "NumpadEnter"],
+    does: { walk: "get in (within 3 m of the car)", car: "get out" },
+    hud: { walk: "F car", car: "F leave" },
+  },
+  {
+    keys: "P",
+    codes: ["KeyP"],
+    does: { walk: "set up or pack away a picnic" },
+    hud: { walk: "P picnic" },
+  },
+  {
+    keys: "V",
+    codes: ["KeyV"],
+    does: {
+      walk: "fly camera on and off",
+      car: "fly camera on and off",
+      fly: "back to walking or driving",
+    },
+    hud: { walk: "V fly", car: "V fly", fly: "V back" },
+  },
+  {
+    keys: "M",
+    codes: ["KeyM"],
+    does: { walk: "sound off and on", car: "sound off and on", fly: "sound off and on" },
+  },
+  {
+    keys: "H or Esc",
+    codes: ["KeyH"],
+    does: {
+      walk: "show or hide this help",
+      car: "show or hide this help",
+      fly: "show or hide this help",
+    },
+    hud: { walk: "H help", car: "H help", fly: "H help" },
+  },
+];
+
+export interface TouchRow {
+  readonly gesture: string;
+  readonly effect: string;
+}
+
+export const TOUCH_ROWS: readonly TouchRow[] = [
+  { gesture: "Stick on the left", effect: "walk or steer; push it far to run" },
+  { gesture: "Drag on the right", effect: "look around" },
+  { gesture: "Pinch", effect: "zoom" },
+  { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic" },
+  { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
+  { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
+  { gesture: "⚙ button", effect: "look sensitivity, button opacity, sound and vibration" },
+  { gesture: "? button", effect: "show or hide this help" },
+];
+
+export interface SettingRow {
+  readonly setting: string;
+  readonly effect: string;
+}
+
+export const SETTING_ROWS: readonly SettingRow[] = [
+  {
+    setting: "?quality=low",
+    effect: "a flat sky and simpler light for slow devices; the browser remembers it",
+  },
+  {
+    setting: "?quality=high",
+    effect:
+      "sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low",
+  },
+];
+
+/** The HUD hint line of a mode, for example "WASD walk · Shift run · … · H help". */
+export function hudHint(mode: Mode): string {
+  return CONTROL_ROWS.flatMap((row) => row.hud?.[mode] ?? []).join(" · ");
+}
+
+/** One table row; an empty value leaves a single space between its pipes. */
+const cells = (...values: readonly string[]) =>
+  `|${values.map((value) => (value ? ` ${value} ` : " ")).join("|")}|`;
+
+/** The three controls tables of the README (Controls section), without a trailing newline. */
+export function controlsMarkdown(): string {
+  const keys = CONTROL_ROWS.map((row) =>
+    cells(row.keys, row.does.walk ?? "", row.does.car ?? "", row.does.fly ?? ""),
+  );
+  const touch = TOUCH_ROWS.map((row) => cells(row.gesture, row.effect));
+  const settings = SETTING_ROWS.map((row) => cells(row.setting, row.effect));
+  return [
+    "| Key | Walking | Driving | Flying |",
+    "|---|---|---|---|",
+    ...keys,
+    "",
+    "| Touch | What it does |",
+    "|---|---|",
+    ...touch,
+    "",
+    "| Setting | What it does |",
+    "|---|---|",
+    ...settings,
+  ].join("\n");
+}

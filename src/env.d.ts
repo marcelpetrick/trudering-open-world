@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Contents of the VERSION file, injected by vite.config.ts at build time. */
 declare const __APP_VERSION__: string;
+/** Runtime libraries with version and licence, injected by vite.config.ts (REQ-048). */
+declare const __LIBRARIES__: readonly import("./ui/libraries").Library[];
+/** Build and test tools (devDependencies) with version and licence, injected by vite.config.ts. */
+declare const __TOOLS__: readonly import("./ui/libraries").Library[];
 
 type SceneVector = Readonly<{ x: number; y: number; z: number }>;
 type SceneCamera = Readonly<{ eye: SceneVector; target: SceneVector }>;

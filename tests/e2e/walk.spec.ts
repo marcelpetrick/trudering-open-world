@@ -29,7 +29,7 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
   await expect(page.locator("#controls")).toHaveText(
-    "WASD walk · Shift run · drag to look · F car · P picnic · V fly",
+    "WASD walk · Shift run · drag to look · F car · P picnic · V fly · H help",
   );
 
   const player = () => page.evaluate(() => ({ ...window.__game?.player }));

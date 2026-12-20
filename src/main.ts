@@ -58,6 +58,7 @@ import {
   carInput,
   flyRise,
   isGameKey,
+  isHelpToggle,
   isMoveKey,
   isUseKey,
   moveInput,
@@ -117,6 +118,7 @@ import { clampPitch, soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
+import { renderHelp } from "./ui/help";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -150,6 +152,7 @@ const fpsLabel = requireElement("#fps");
 const controlsLabel = requireElement("#controls");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
+const helpContainer = requireElement("#help");
 const hudHeader = requireElement("header");
 const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
@@ -590,6 +593,7 @@ async function start() {
         if (soundToggles(on, audio.muted)) audio.toggleMute();
         audio.unlock();
       },
+      help: openHelp,
     },
     { hud: () => [hudHeader, hudFooter] },
   );
@@ -713,13 +717,33 @@ async function start() {
 
   // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
   const sources = renderSources(sourcesContainer, collectSources(world));
-  sourcesButton.addEventListener("click", () => {
+  function openSources() {
     keys.clear();
     // showModal remembers this focus and restores it when the dialog closes.
     sourcesButton.focus();
     sources.showModal();
-  });
+  }
+  sourcesButton.addEventListener("click", openSources);
   sourcesButton.hidden = false;
+
+  // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. The game keeps
+  // running behind it; the keys and touch controls held at that moment are let go.
+  const help = renderHelp(helpContainer, {
+    version: versionLabel.textContent ?? "",
+    libraries: __LIBRARIES__,
+    tools: __TOOLS__,
+    onSources() {
+      help.close();
+      openSources();
+    },
+  });
+  function openHelp() {
+    if (help.open || sources.open) return;
+    keys.clear();
+    touch.stick = { x: 0, y: 0 };
+    touch.held.clear();
+    help.showModal();
+  }
 
   // Enter and Space press a focused button only after Tab; any other game key ends that.
   let navigating = false;
@@ -727,6 +751,14 @@ async function start() {
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
     if (sources.open) return;
+    if (isHelpToggle(event)) {
+      event.preventDefault();
+      if (help.open) help.close();
+      else openHelp();
+      return;
+    }
+    // Other keys reach the dialog (Tab, Enter, Space press its buttons), not the game.
+    if (help.open) return;
     const route = routeKey(navigating, event.code, onControl(event));
     navigating = route.navigating;
     if (route.toPage) return;
@@ -748,7 +780,7 @@ async function start() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
-    if (!sources.open && !navigating && event.code === "Space" && onControl(event)) {
+    if (!sources.open && !help.open && !navigating && event.code === "Space" && onControl(event)) {
       event.preventDefault();
     }
   });

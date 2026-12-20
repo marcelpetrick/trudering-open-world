@@ -125,7 +125,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | 100 % line coverage gates (REQ-045) | open |
 | Best-practice linters in the pipeline (REQ-046) | open |
 | Pogo stick on J, cats follow (REQ-047) | open |
-| Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | open |
+| Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | done (0.13.5): H or "?" opens keys, touch, about, libraries and build tools |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |

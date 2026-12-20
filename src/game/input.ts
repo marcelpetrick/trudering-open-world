@@ -16,6 +16,8 @@ export const FLY_KEY = "KeyV";
 export const PICNIC_KEY = "KeyP";
 /** Held to repair the car (REQ-030). */
 export const REPAIR_KEY = "KeyR";
+/** Shows or hides the help overlay (REQ-048). Esc closes it too, by the dialog itself. */
+export const HELP_KEY = "KeyH";
 /** Keys that press a focused button or link. */
 const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
@@ -31,7 +33,11 @@ const GAME_KEYS = new Set([
   FLY_KEY,
   PICNIC_KEY,
   REPAIR_KEY,
+  HELP_KEY,
 ]);
+
+/** Every key code the game handles; the help table must list each one (src/ui/controls.ts). */
+export const GAME_KEY_CODES: readonly string[] = [...GAME_KEYS];
 
 /** Touch controls (REQ-015): the stick (x right, y down, length up to 1) and held buttons. */
 export interface TouchInput {
@@ -56,6 +62,17 @@ export function isGameKey(code: string): boolean {
 
 export function isMoveKey(code: string): boolean {
   return MOVE_KEYS.has(code);
+}
+
+/** A plain press of H (no repeat, no modifier: Ctrl+H and Cmd+H belong to the browser). */
+export function isHelpToggle(key: {
+  readonly code: string;
+  readonly repeat: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+}): boolean {
+  return key.code === HELP_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
 }
 
 /**

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import {
+  GAME_KEY_CODES,
+  HELP_KEY,
   NO_TOUCH,
   PICNIC_KEY,
   carInput,
   flyRise,
   isGameKey,
+  isHelpToggle,
   isMoveKey,
   isUseKey,
   moveInput,
@@ -241,4 +244,35 @@ it("routes P and recognizes movement keys even if they cancel each other", () =>
     expect(isMoveKey(key)).toBe(true);
   expect(isMoveKey("ShiftLeft")).toBe(false);
   expect(isMoveKey(PICNIC_KEY)).toBe(false);
+});
+
+describe("the help key", () => {
+  const press = (over: Partial<Parameters<typeof isHelpToggle>[0]> = {}) => ({
+    code: HELP_KEY,
+    repeat: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...over,
+  });
+
+  it("is H and a game key, so the page does not react to it", () => {
+    expect(HELP_KEY).toBe("KeyH");
+    expect(isGameKey(HELP_KEY)).toBe(true);
+    expect(isMoveKey(HELP_KEY)).toBe(false);
+    expect(GAME_KEY_CODES).toContain(HELP_KEY);
+  });
+
+  it("toggles on a plain press only", () => {
+    expect(isHelpToggle(press())).toBe(true);
+    expect(isHelpToggle(press({ code: "KeyG" }))).toBe(false);
+    expect(isHelpToggle(press({ repeat: true }))).toBe(false);
+    expect(isHelpToggle(press({ ctrlKey: true }))).toBe(false);
+    expect(isHelpToggle(press({ metaKey: true }))).toBe(false);
+    expect(isHelpToggle(press({ altKey: true }))).toBe(false);
+  });
+
+  it("lists each game key once", () => {
+    expect(new Set(GAME_KEY_CODES).size).toBe(GAME_KEY_CODES.length);
+  });
 });
