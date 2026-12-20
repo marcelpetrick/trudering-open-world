@@ -3,6 +3,7 @@ import json
 import math
 import unicodedata
 from itertools import combinations, pairwise
+from types import SimpleNamespace
 
 import pytest
 from shapely.geometry import LineString, Point, box
@@ -775,6 +776,29 @@ def test_speed_traps_stay_inside_the_slice(build):
 
 def test_speed_trap_needs_a_road(build):
     assert build([LIT])["speedTraps"] == []
+
+
+def test_crossing_group_skips_a_near_junction_without_the_crossed_street():
+    def street(name, start, rank=1):
+        line = LineString([start, (start[0] + 10, start[1])])
+        return SimpleNamespace(tags={"name": name}, rank=rank, width=6, line=line, nodes=(1, 2))
+
+    crossed = street("Turnerstraße", (0, 0))
+    item = SimpleNamespace(street=crossed, point=(5, 0))
+    # The nearer signalled junction (5 m away) has no arm of the crossed street; the one
+    # 20 m away has it as a side arm, which is signal group 1.
+    arms = {
+        50: [
+            (street("Kreillerstraße", (5, 5), 2), 0, (1, 0), 1),
+            (street("Ost", (5, 5)), 0, (0, 1), 1),
+        ],
+        51: [
+            (street("Kreillerstraße", (5, 20), 2), 0, (1, 0), 1),
+            (street("Turnerstraße", (5, 20)), 0, (0, 1), 1),
+        ],
+    }
+    assert streetlife.crossing_group(item, arms, {50, 51}) == 1
+    assert streetlife.crossing_group(item, arms, {50}) == 0
 
 
 def test_line_parts_skips_empty_lines():

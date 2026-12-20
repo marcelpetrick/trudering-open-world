@@ -13,8 +13,8 @@ import shapely
 from shapely.geometry import LineString, Point, box
 
 from pipeline import RADIUS, E, N
-from pipeline.alkis import read_parcels
-from pipeline.roads import build_layers, decode
+from pipeline.alkis import read_parcels, street_records
+from pipeline.roads import build_layers, decode, lane_clearance, parcel_medians
 from pipeline.trees import TREE_FIELDS
 from tests.pipeline.test_roads import road, section
 
@@ -113,6 +113,21 @@ def test_district_zips_select_utf8_road_uses_and_clip_the_union(tmp_path):
     axis = road(3, [(2, 0), (2, 5)], [1, 2]).line
     with_square = read_parcels(tmp_path, box(-5, -5, 5, 5), street_axes=[axis])
     assert with_square.equals(shape.union(box(1, 2, 4, 4)))
+
+
+def test_deleted_dbase_records_are_skipped(tmp_path):
+    path = tmp_path / "tn_09162.zip"
+    square = box(0, 0, 1, 1).exterior
+    district_archive(path, [("Straßenverkehr", "", [square]), ("Straßenverkehr", "", [square])])
+    with ZipFile(path) as archive:
+        dbf = bytearray(archive.read("Nutzung.dbf"))
+    assert list(street_records(bytes(dbf))) == [
+        (1, ("Straßenverkehr", True)),
+        (2, ("Straßenverkehr", True)),
+    ]
+    first_record = struct.unpack_from("<H", dbf, 8)[0]
+    dbf[first_record] = ord("*")
+    assert list(street_records(bytes(dbf))) == [(2, ("Straßenverkehr", True))]
 
 
 def test_archive_rejects_a_non_polygon_shapefile(tmp_path):
@@ -311,6 +326,38 @@ def test_street_name_posts_in_the_slice_clear_the_shipped_asphalt(asphalt_index)
     points = shapely.points([(sign["x"], sign["z"]) for sign in signs])
     assert len(points) == manifest["counts"]["signs"]
     assert asphalt_index.query(points, predicate="intersects").size == 0
+
+
+def test_only_drivable_ways_reserve_lane_clearance():
+    street = road(1, [(-30, 0), (30, 0)], [1, 3])
+    footway = road(2, [(0, -10), (0, 10)], [5, 6], highway="footway")
+    assert lane_clearance([footway]).is_empty
+    assert lane_clearance([footway, street]).equals(lane_clearance([street]))
+    assert lane_clearance([street]).area == pytest.approx(186, abs=0.01)
+
+
+def test_a_two_way_dual_carriageway_tag_makes_no_median():
+    street = road(1, [(-30, 0), (30, 0)], [1, 3], dual_carriageway="yes", name="Truderinger Str.")
+    median = parcel_medians([street], {}, [])
+    assert median.geom_type == "Polygon"
+    assert median.is_empty
+
+
+def test_a_driveway_into_a_parcel_street_keeps_the_tight_driveway_corner():
+    parcels = shapely.union_all([box(-30, -5, 30, 5), box(-5, 5, 5, 30)])
+    street = road(1, [(-30, 0), (0, 0), (30, 0)], [1, 2, 3], sidewalk="both")
+    side = road(2, [(0, 0), (0, 30)], [2, 4], sidewalk="both", highway="service")
+    driveway = road(2, [(0, 0), (0, 30)], [2, 4], highway="service", service="driveway")
+    area = box(-30, -30, 30, 30)
+    service = build_layers([street, side], area, parcels=parcels).carriageway
+    layers = build_layers([street, driveway], area, parcels=parcels)
+    # A service road fills the corner to (3.5, 3.5); a driveway is a minor junction and
+    # its corner ends before (3, 3).
+    assert service.covers(Point(3.5, 3.5))
+    assert layers.carriageway.geom_type == "Polygon"
+    assert layers.carriageway.covers(Point(2.5, 2.5))
+    assert not layers.carriageway.covers(Point(3, 3))
+    assert layers.carriageway.area == pytest.approx(338.28, abs=0.01)
 
 
 def test_a_narrow_parcel_replaces_the_whole_legacy_stretch():

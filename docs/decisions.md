@@ -50,7 +50,7 @@ output using that decoder. Build the real slice twice and check the file hashes
 and total bytes before handing it to the client. The build rejects output at
 or above 20,000,000 bytes before it writes the files.
 
-The encoder script `pipeline/meshopt.mjs` has its own 99 % line coverage gate
+The encoder script `pipeline/meshopt.mjs` has its own 100 % line and branch coverage gate (REQ-045; it was 99 %)
 (D-007). `localPipeline.sh` runs `tests/pipeline/*.test.mjs` with the built-in
 Node.js test runner and its coverage options (`--experimental-test-coverage`,
 `--test-coverage-lines=99`), so no new package is needed. The test imports

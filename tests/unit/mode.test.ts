@@ -108,6 +108,41 @@ describe("walkerCollision", () => {
     const resolve = walkerCollision(wall, { x: 0, z: 0, heading: 0 }, radius);
     expect(resolve(0, -2.35, 0.1, -2.3)).toEqual({ x: 0, z: -2.35 });
   });
+
+  it("reports a bump into the parked car with the walker's speed, and nothing on a free step", () => {
+    const seen: [string, number][] = [];
+    const resolve = walkerCollision(
+      empty,
+      { x: 0, z: 0, heading: Math.PI / 2 },
+      radius,
+      (obstacle, speed) => seen.push([obstacle, speed]),
+    );
+    expect(resolve(-2.5, 0, -2.45, 0.1)).toEqual({ x: -2.45, z: 0.1 });
+    expect(seen).toEqual([]);
+    resolve(-2.35, 0, -2.3, 0.1);
+    expect(seen).toEqual([["blocked", Math.hypot(-2.3 - -2.35, 0.1) / STEP]]);
+  });
+
+  it("reports the car once more when a wall pushes the walker back into it", () => {
+    const wall = createCollider(
+      [
+        [
+          { x: -3, z: -5 },
+          { x: 3, z: -5 },
+          { x: 3, z: -2.6 },
+          { x: -3, z: -2.6 },
+        ],
+      ],
+      [],
+    );
+    const seen: string[] = [];
+    const resolve = walkerCollision(wall, { x: 0, z: 0, heading: 0 }, radius, (obstacle) =>
+      seen.push(obstacle),
+    );
+    expect(resolve(0, -2.35, 0.1, -2.3)).toEqual({ x: 0, z: -2.35 });
+    // The car first, then each push of the wall, then the car again for the step back.
+    expect(seen).toEqual(["blocked", "wall", "wall", "wall", "wall", "blocked"]);
+  });
 });
 
 describe("exitPlacement", () => {

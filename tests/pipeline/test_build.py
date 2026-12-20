@@ -219,6 +219,12 @@ def test_landclass_priorities_and_road_widths(tmp_path):
     path.write_text('{"elements": []}', encoding="utf-8")
     assert not landclass(path).any()
 
+    # A multipolygon without members and a closed way with no area burn nothing.
+    empty = {"type": "relation", "tags": {"landuse": "grass", "type": "multipolygon"}}
+    flat = way([(0, 0), (10, 0), (10, 0), (0, 0)], landuse="grass")
+    path.write_text(json.dumps({"elements": [{**empty, "members": []}, flat]}), encoding="utf-8")
+    assert not landclass(path).any()
+
 
 def junction_elements():
     cross = [

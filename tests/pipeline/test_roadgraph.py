@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import math
+import runpy
+import sys
 
 import pytest
 from shapely.geometry import LineString, Point, box
@@ -502,3 +504,64 @@ def test_command_line_writes_the_graph(build, tmp_path, capsys, monkeypatch):
     roadgraph.main(["--raw", str(raw), "--out", str(out)])
     document = json.loads((out / "roadgraph.json").read_text(encoding="utf-8"))
     assert document["walk"] == {"xz": [], "e": []}
+
+
+def test_point_along_needs_two_points():
+    assert roadgraph.point_along([(0.0, 0.0)], 0) is None
+    assert roadgraph.point_along([(0.0, 0.0), (10.0, 0.0)], 4) == (0, (4.0, 0.0))
+
+
+def test_an_unshared_middle_node_does_not_split_the_way():
+    piece = (1, {"highway": "residential"}, [1, 2, 3], [(0, 0), (5, 0), (10, 0)])
+    (edge,) = roadgraph.split_edges([piece], set())
+    assert (edge.start, edge.end, edge.points) == (1, 3, [(0, 0), (5, 0), (10, 0)])
+
+
+def test_a_footway_of_one_repeated_point_makes_no_path(build):
+    # The build fixture reads the test coordinates as local metres.
+    assert list(roadgraph.runs(way(5, [1, 2], [(0, 0), (0, 0)], "footway"), 1100)) == [
+        ([1, 2], [(0.0, 0.0), (0.0, 0.0)])
+    ]
+    assert list(roadgraph.mapped_paths([way(5, [1, 2], [(0, 0), (0, 0)], "footway")], 1100)) == []
+
+
+def test_junction_links_join_only_near_corners_and_cross_only_two_sided_arms():
+    arm = roadgraph.Arm
+    arms = {
+        1: [arm(0, True, 0.0, 1), arm(1, True, 1.0, 1), arm(2, True, 2.0, 1)],
+        2: [arm(0, False, 0.0, 1)],
+    }
+    ends = {
+        (0, True): {"right": (0.0, 0.0), "left": (1.0, 0.0)},
+        (1, True): {"left": (100.0, 0.0)},
+        (2, True): {"right": (5.0, 5.0)},
+    }
+    # Arm 0 to arm 1 is 100 m apart: no corner. Arm 1 has no right end. Only arm 0 has both
+    # ends, so it alone gets a crossing. Arm 2 reaches arm 0 within the corner reach.
+    assert list(roadgraph.junction_links(arms, ends)) == [
+        ([(1.0, 0.0), (0.0, 0.0)], roadgraph.CROSSING),
+        ([(5.0, 5.0), (1.0, 0.0)], roadgraph.WALK),
+    ]
+
+
+def test_points_closer_than_a_decimetre_make_no_extra_walking_edge():
+    near = roadgraph.walk_document([([(0.0, 0.0), (0.01, 0.0), (100.0, 0.0)], roadgraph.WALK)])
+    assert near == {"xz": [0, 0, 1000, 0], "e": [0, 1, roadgraph.WALK]}
+
+
+def test_module_runs_as_a_script(tmp_path, capsys, monkeypatch):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "osm.json").write_text(json.dumps({"elements": t_junction()}), encoding="utf-8")
+    out = tmp_path / "out"
+    # The fresh module copy imports way_line from pipeline.osm, so the plain lines go there.
+    monkeypatch.setattr(
+        "pipeline.osm.way_line", lambda points: LineString([(p["lon"], p["lat"]) for p in points])
+    )
+    # As python -m pipeline.roadgraph --raw ... --out ..., which finds no imported copy.
+    monkeypatch.delitem(sys.modules, "pipeline.roadgraph")
+    monkeypatch.setattr(sys, "argv", ["roadgraph", "--raw", str(raw), "--out", str(out)])
+    runpy.run_module("pipeline.roadgraph", run_name="__main__")
+    document = json.loads((out / "roadgraph.json").read_text(encoding="utf-8"))
+    assert len(document["lanes"]) == 15
+    assert capsys.readouterr().out.startswith("roadgraph.json: ")

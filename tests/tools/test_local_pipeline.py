@@ -206,10 +206,11 @@ def test_installs_run_on_every_invocation(
         "later npm run typecheck",
         "later npm test",
         "later node --test --experimental-test-coverage"
-        " --test-coverage-include=pipeline/**/*.mjs --test-coverage-lines=99"
+        " --test-coverage-include=pipeline/**/*.mjs --test-coverage-lines=100"
+        " --test-coverage-branches=100"
         " tests/pipeline/*.test.mjs",
         f"later python -m pytest -q --cov=tools{coverage_scope}"
-        " --cov-report=term-missing --cov-fail-under=99",
+        " --cov-branch --cov-report=term-missing --cov-fail-under=100",
         "later npm run build",
         f"later npx playwright install{browser_flag} chromium",
         "later npx playwright test",

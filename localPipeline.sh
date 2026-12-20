@@ -182,18 +182,18 @@ python tools/check_requirement_tests.py
 step "Type check: tsc --noEmit"
 npm run typecheck
 
-step "TypeScript unit tests with coverage >= 99 % lines: vitest"
+step "TypeScript unit tests with coverage = 100 % lines (REQ-045): vitest"
 npm test
 
-step "Pipeline script tests with coverage >= 99 % lines: node --test"
+step "Pipeline script tests with coverage = 100 % lines and branches (REQ-045): node --test"
 node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
-  --test-coverage-lines=99 tests/pipeline/*.test.mjs
+  --test-coverage-lines=100 --test-coverage-branches=100 tests/pipeline/*.test.mjs
 
-step "Python tests with coverage >= 99 %: pytest"
+step "Python tests with coverage = 100 % lines and branches (REQ-045): pytest"
 cov_args=(--cov=tools)
 [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
 [[ -d scripts ]] && cov_args+=(--cov=scripts)
-python -m pytest -q "${cov_args[@]}" --cov-report=term-missing --cov-fail-under=99
+python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing --cov-fail-under=100
 fi
 
 step "Build: vite build"

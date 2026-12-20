@@ -27,7 +27,7 @@ from pipeline.buildings import (
     triangles,
 )
 from pipeline.glb import Buffer, MeshPart, glb, primitive
-from pipeline.osm import read_osm, spawn, tree_kind
+from pipeline.osm import CAR_DISTANCE, line_parts, read_osm, spawn, tree_kind
 from pipeline.rasters import Orthophoto, Terrain, linear_rgba, mosaic, terrain
 from pipeline.trees import read_trees
 
@@ -135,6 +135,31 @@ def test_citygml_duplicate_id_and_position_elements(tmp_path):
     assert list(buildings.polygon_parts(GeometryCollection([model.footprint, Point(0, 0)]))) == [
         model.footprint
     ]
+
+
+def test_empty_and_non_area_shapes_give_no_polygon_parts():
+    assert list(buildings.polygon_parts(Polygon())) == []
+    assert list(buildings.polygon_parts(Point(0, 0))) == []
+
+
+def test_car_line_parts_skip_points_and_short_lines():
+    long_line = LineString([(0, 0), (CAR_DISTANCE, 0)])
+    short_line = LineString([(0, 1), (CAR_DISTANCE / 2, 1)])
+    shapes = GeometryCollection([long_line, short_line, Point(0, 0)])
+    assert list(line_parts(shapes)) == [long_line]
+    assert list(line_parts(Point(0, 0))) == []
+
+
+def test_an_open_forest_way_makes_no_forest(tmp_path):
+    elements = [
+        way([(-100, -100), (100, -100), (100, 100)], natural="wood"),
+        way([(-10, -5), (10, -5)], highway="residential", name="Turnerstraße"),
+    ]
+    path = tmp_path / "osm.json"
+    path.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+    roads, forest = read_osm(path)
+    assert forest.is_empty
+    assert round(roads.length) == 20
 
 
 def test_forest_multipolygon_outer_segments_and_inner_ring(tmp_path):

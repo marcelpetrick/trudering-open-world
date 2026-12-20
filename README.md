@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
 [![Play in the browser](https://img.shields.io/badge/play-in%20the%20browser-e4002b?logo=googlechrome&logoColor=white)](https://marcelpetrick.github.io/trudering-open-world/)
-[![Coverage gate: 99 % lines](https://img.shields.io/badge/coverage%20gate-99%25%20lines%20(TS%20%2B%20Python)-brightgreen)](localPipeline.sh)
+[![Coverage gate: 100 % lines](https://img.shields.io/badge/coverage%20gate-100%25%20lines%20(TS%20%2B%20Python%20%2B%20mjs)-brightgreen)](docs/testing.md#coverage-gates)
 [![Tests: Vitest, pytest, Playwright](https://img.shields.io/badge/tests-Vitest%20%C2%B7%20pytest%20%C2%B7%20Playwright-6E9F18)](tests/)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -107,7 +107,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 99 % line coverage gate, the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint and format check, the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 100 % line coverage gate (Python and the pipeline scripts also 100 % of branches, see [testing.md](docs/testing.md#coverage-gates)), the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
    Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:

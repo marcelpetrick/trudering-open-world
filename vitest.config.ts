@@ -7,7 +7,9 @@ export default defineConfig({
     environment: "node",
     coverage: {
       provider: "v8",
-      include: ["src/**/*.ts"],
+      // The game, and the pure clip timeline of the teaser tool. tools/capture_clip.ts only
+      // drives a browser to record the clips by hand, so it stays outside the gate.
+      include: ["src/**/*.ts", "tools/clipTimeline.ts"],
       exclude: [
         // Scene glue: needs a GPU (WebGL), so the e2e test covers it (D-007).
         "src/main.ts",
@@ -15,8 +17,8 @@ export default defineConfig({
         // The e2e tests load the real slice through it; buildWorld (world.ts) is unit-tested.
         "src/loadWorld.ts",
         // Street-sign scene glue: needs a GPU (WebGL) and a canvas; the e2e test covers it
-        // (tests/e2e/signs.spec.ts). Its maths is unit-tested in layout.ts, atlas.ts, geometry.ts
-        // and instances.ts.
+        // (tests/e2e/signs.spec.ts). Its maths is unit-tested in layout.ts, atlas.ts, geometry.ts,
+        // instances.ts and shader.ts.
         "src/signs/index.ts",
         // Street-sign wiring: adds the meshes to the scene and the HUD line to the page, so it
         // needs WebGL and a document. The e2e test covers it; its logic is in tested modules.
@@ -30,13 +32,9 @@ export default defineConfig({
         // Browser glue for the roads: fetch and the texture loader need a page. parseRoads,
         // createRoads and createRoadQueries are unit-tested with the pipeline's fixture.
         "src/roads/load.ts",
-        // Worker entry point and buffer transfer are exercised by the junction scene.
-        "src/roads/roadViewWorker.ts",
         // The atlas loader uses a browser image and document URL. The tree e2e tests load both
         // atlases in the game and block one to check the error path.
         "src/trees/textures.ts",
-        // Type declarations only, no executable lines.
-        "src/env.d.ts",
         // Touch DOM adapter: Pointer Events, layout and pointer capture need a page.
         // The pure maths is in src/touch/core.ts (unit-tested); the e2e touch tests cover this file.
         "src/touch/dom.ts",
@@ -52,7 +50,7 @@ export default defineConfig({
       ],
       reporter: ["text", "json-summary"],
       thresholds: {
-        lines: 99,
+        lines: 100,
         "src/cats/**": { lines: 100, branches: 100, functions: 100, statements: 100 },
       },
     },

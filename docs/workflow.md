@@ -16,7 +16,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    - semantic versioning: every commit bumps the patch version, and major features bump the minor version;
    - every commit must pass the pipeline before it is committed and pushed;
    - push continuously.
-3. Set up `localPipeline.sh` as early as possible. It runs all tests, linting, formatting, type and static checks, coverage and builds, and later the e2e checks. Keep test coverage at **95% or more**; [AGENTS.md](../AGENTS.md) raises this floor to 99%. GitHub Actions mirror the local pipeline and stay green.
+3. Set up `localPipeline.sh` as early as possible. It runs all tests, linting, formatting, type and static checks, coverage and builds, and later the e2e checks. Keep test coverage at **95% or more**; [AGENTS.md](../AGENTS.md) raises this floor to 99%, and REQ-045 sets the gates to 100%. GitHub Actions mirror the local pipeline and stay green.
 4. Write small reusable scripts for repeated tasks, and document every script.
 5. Make the local version work first. *(Docker and GHCR publishing only if needed; see the exceptions above.)*
 6. Use GPLv3 (GPL-3.0-or-later). Keep the `LICENSE` file and add copyright and license headers where appropriate.

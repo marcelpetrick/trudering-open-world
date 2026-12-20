@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Needs a GPU (WebGL) and a browser canvas; the maths is in layout.ts, atlas.ts, geometry.ts and
-// instances.ts. Two draw calls: the metal parts and the plates, each one InstancedMesh.
+// Needs a GPU (WebGL) and a browser canvas; the maths is in layout.ts, atlas.ts, geometry.ts,
+// instances.ts and shader.ts. Two draw calls: the metal parts and the plates, each one InstancedMesh.
 import {
   CanvasTexture,
   CylinderGeometry,
@@ -14,6 +14,7 @@ import {
 import { packAtlas, plateFrame, plateText } from "./atlas";
 import { plateGeometry } from "./geometry";
 import { layoutPlate } from "./layout";
+import { patchPlateShader } from "./shader";
 import type { SignPosition } from "./layout";
 import { createSignInstances, sameIndices, visibleSigns } from "./instances";
 import type { HeightAt, PlateLabel, StreetSignRecord } from "./instances";
@@ -31,44 +32,9 @@ const PLATE_BLUE = "#232c64";
 const WHITE = "#ffffff";
 export const PLATES_NAME = "Street sign plates";
 
-// The plate slab: each vertex is its corner (plateAnchor) times the plate size plus its offset,
-// so the 25 mm corners keep their shape on every plate. The back face shows the text mirrored
-// back, so it reads correctly from behind. The edge (platePart 2) is bare aluminium.
-const PLATE_VERTEX_HEAD = `attribute vec2 plateAnchor;
-attribute float platePart;
-attribute vec2 plateSize;
-attribute vec4 plateUv;
-varying float vPlateEdge;
-`;
-const PLATE_UV = `vec2 platePoint = plateAnchor * plateSize + position.xy;
-vec2 plateFace = platePoint / plateSize + 0.5;
-if (platePart > 0.5 && platePart < 1.5) plateFace.x = 1.0 - plateFace.x;
-vMapUv = plateUv.xy + plateFace * plateUv.zw;
-vPlateEdge = step(1.5, platePart);`;
-const PLATE_EDGE = `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.57, 0.6), vPlateEdge);`;
-const PLATE_FINISH = `roughnessFactor = mix(roughnessFactor, 0.3, vPlateEdge);
-metalnessFactor = mix(metalnessFactor, 0.6, vPlateEdge);`;
-// Retroreflective sheeting: the face stays bright also in the shade.
-const PLATE_GLOW = `totalEmissiveRadiance += diffuseColor.rgb * 0.22 * (1.0 - vPlateEdge);`;
-
-/** Inserts code after (or in place of) a three.js shader chunk; throws when the chunk is gone. */
-function inject(source: string, chunk: string, code: string, replace = false): string {
-  const include = `#include <${chunk}>`;
-  if (!source.includes(include)) throw new Error(`Street signs: shader chunk ${chunk} is missing.`);
-  return source.replace(include, replace ? code : `${include}\n${code}`);
-}
-
 function plateMaterial(texture: CanvasTexture) {
   const material = new MeshStandardMaterial({ map: texture, roughness: 0.38, metalness: 0 });
-  material.onBeforeCompile = (shader) => {
-    let vertex = PLATE_VERTEX_HEAD + shader.vertexShader;
-    vertex = inject(vertex, "uv_vertex", PLATE_UV, true);
-    shader.vertexShader = inject(vertex, "begin_vertex", "transformed.xy = platePoint;");
-    let fragment = "varying float vPlateEdge;\n" + shader.fragmentShader;
-    fragment = inject(fragment, "map_fragment", PLATE_EDGE);
-    fragment = inject(fragment, "metalnessmap_fragment", PLATE_FINISH);
-    shader.fragmentShader = inject(fragment, "emissivemap_fragment", PLATE_GLOW);
-  };
+  material.onBeforeCompile = (shader) => patchPlateShader(shader);
   return material;
 }
 
