@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-17 at about 12:30 UTC. **Work is paused by the owner** until the owner says to continue. **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only, one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md).
+State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only, one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md).
 
 | Step | State |
 |---|---|
@@ -113,9 +113,11 @@ State on 2026-12-17 at about 12:30 UTC. **Work is paused by the owner** until th
 | M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
 | M9 rich city | open |
-| REQ-032 streets from ALKIS, phase 1 (D-022) | paused on `wip/alkis` (local): street shapes built and reviewed; fix round for eight review findings and the tree check (REQ-037) part done ([review](reviews/2026-12-17.md#alkis-street-shapes-round-2-req-032)) |
+| REQ-032 streets from ALKIS, phase 1 (D-022) | next on `wip/alkis` (local): street shapes built and reviewed; fix round for eight review findings and the tree check (REQ-037) part done ([review](reviews/2026-12-17.md#alkis-street-shapes-round-2-req-032)) |
 | Picnic on P (REQ-035) | done (0.12.1) |
-| Realistic damage model (REQ-036) | paused on `wip/damage` (local): partial, not reviewed |
+| Realistic damage model (REQ-036) | in progress on `wip/damage` (local): nearly complete, finishing run and review next |
+| Dragging bumper with sparks, dangling wheel (REQ-038) | open, right after the damage model |
+| Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
 | House materials, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
@@ -146,12 +148,12 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 ### Next steps
 
-Paused by the owner on 2026-12-17. When work continues, one subagent account runs the steps one after another:
+Resumed by the owner on 2026-12-20. One subagent account runs the steps one after another; the coordinator works alongside and takes over when that account reaches its limit:
 
-1. Realistic damage model (REQ-036): continue the partial work on `wip/damage` (local commit 05d1f8a, not reviewed); list what is done, finish the rest, review in a fresh context, merge.
-2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis` (local commit 34a019b); the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
+1. Realistic damage model (REQ-036): finish the work on `wip/damage`, then add the dragging bumper with sparks and the dangling wheel (REQ-038) and traffic cars that fly away when rammed (REQ-039); review in a fresh context, merge.
+2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis`; the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
 3. House walls with real materials, colours and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge.
-4. **v0.13.0**: picnic, damage model, ALKIS streets, houses; README screenshots; timeline entry.
+4. **v0.13.0**: picnic, damage model with sparks, dangling wheel and flying traffic cars, ALKIS streets, houses; README screenshots; timeline entry.
 5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 6. Drop the CI retry in `playwright.config.ts` once the split CI stays green.
 7. M11 streaming: load the world in tiles around the player.
@@ -238,6 +240,9 @@ Paused by the owner on 2026-12-17. When work continues, one subagent account run
 | 2026-12-17 | Stop using the second subagent account. Update plan.md and AGENTS.md, and make sure it is not used. | one account only; AGENTS.md subagent rules 7, 10 and 11; the local runner refuses the second account |
 | 2026-12-17 | Make sure the public documentation on GitHub never names the tools or accounts used for subagents. | checked: files, history, commit messages, tags, releases and branch names |
 | 2026-12-17 | "Pause the work. Document all that we have done and what is pending; update the plan." Then: "We need to finish up today." | work paused; the running subagent stopped, its partial work kept on local branches; [reviews/2026-12-17.md](reviews/2026-12-17.md) |
+| 2026-12-20 | "Resume the session", "get all done": use at most one subagent, delegate as much as possible, and continue in the main session when the subagent account reaches its limit. | status and next steps above |
+| 2026-12-20 | "The picnic feature shall be inside the game, destructible cars, where the doors fly off, or the bumper scratches the asphalt and makes sparks. Or a wheel is dangling and the car drives wobbly." | Picnic: merged (0.12.1), in v0.13.0. Doors: REQ-036. Sparks and dangling wheel: REQ-038 (A-35) |
+| 2026-12-20 | "Let the other cars fly away when hit sideways. Realistic crash dynamics, or maybe slightly hilarious ones, where the crashes are exhilarating. And we can repair our car with R, don't forget this." | REQ-039 (A-36); repair: REQ-030, extended by REQ-036 and REQ-038 |
 
 ## Risks
 
