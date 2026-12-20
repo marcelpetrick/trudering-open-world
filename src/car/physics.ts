@@ -217,6 +217,8 @@ export function stepCar(
   input: CarInput,
   spec: VehicleSpec = redHatchback,
   traction = 1,
+  pull = 0,
+  slipAngle = 0,
 ): CarState {
   const brake = input.handbrake ? spec.handbrakeDecel : spec.brakeDecel;
   const braking = input.brake || input.handbrake;
@@ -264,8 +266,8 @@ export function stepCar(
 
   // The bicycle model turns about the rear axle: move that axle along its arc,
   // then put the footprint centre back ahead of it.
-  const yaw = (distance * Math.tan(steerAngle)) / spec.wheelBase;
-  const middleHeading = state.heading + yaw / 2;
+  const yaw = (distance * Math.tan(steerAngle + pull)) / spec.wheelBase;
+  const middleHeading = state.heading + yaw / 2 - slipAngle;
   const chord = yaw === 0 ? distance : distance * (Math.sin(yaw / 2) / (yaw / 2));
   const heading = state.heading + yaw;
   const rearX =

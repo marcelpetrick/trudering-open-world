@@ -113,12 +113,12 @@ test("REQ-006 car stops or rebounds when it hits a wall at 30 km/h", async ({ pa
 });
 
 test("REQ-006 car stops at a tree trunk", async ({ page }, info) => {
-  // Zero-based trees.bin row 8037. The nearest neighbouring trunk is over 3 m away.
-  const trunk = { x: -85.5, z: -80.1 };
+  // Zero-based trees.bin row 8082. The approach is clear of mapped fences and posts.
+  const trunk = { x: -84.5, z: -94.9 };
   const { trace } = await runScene(page, info, {
     mode: "car",
-    car: { x: -85.5, z: -86.1, heading: 0 },
-    ticks: 120,
+    car: { x: trunk.x, z: trunk.z - 7, heading: 0 },
+    ticks: 180,
     inputs: [down("KeyW")],
   });
   const impact = trace.find(({ contacts }) =>
@@ -148,6 +148,7 @@ test("REQ-006 enters with F, drives on Turnerstraße and gets out with F", async
   expect(trace.slice(151).every(({ mode }) => mode === "walk")).toBe(true);
   expect(distance(first.car, last.car)).toBeGreaterThan(3);
   expect(last.car.speed).toBe(0);
+  expect(trace.flatMap(({ contacts }) => contacts)).toEqual([]);
   const exit = atTick(151);
   expect(bodyDistance(exit.car, exit.player)).toBeCloseTo(0.5, 1);
   expect(insideFootprint(exit.player)).toBe(false);

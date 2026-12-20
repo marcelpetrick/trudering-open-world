@@ -78,3 +78,18 @@ describe("NPC wrecks", () => {
     expect(along).toBeLessThan(0);
   });
 });
+
+it("shatters only the impacted glass pane of a traffic wreck", () => {
+  const parent = new Group();
+  const wrecks = createWrecks(parent, new Mesh());
+  const traffic = car(1);
+  wrecks.hit(traffic, pose, 0, { ...crash, impactSpeed: 15 / 3.6 });
+  const mesh = parent.children[0] as Mesh;
+  expect(mesh.geometry.index).toBeNull();
+  wrecks.hit(traffic, pose, 0, { ...crash, impactSpeed: 15 / 3.6 });
+  const pane = mesh.geometry.getAttribute("pane");
+  expect(mesh.geometry.index?.count).toBeLessThan(pane.count);
+  expect(
+    new Set(Array.from(mesh.geometry.index?.array ?? [], (index) => pane.getX(index))),
+  ).toEqual(new Set([0, 2, 3, 4]));
+});

@@ -117,12 +117,12 @@ export function debrisBurst(origin: Point3, random: Random): Debris[] {
   });
 }
 
-/** Smoke and fire puffs per second from the engine bay: smoke below 50 %, fire below 20 %. */
+/** Smoke and fire puffs per second from the engine bay: smoke below 60 %, fire below 15 %. */
 export function damageRates(health: number, wreck: boolean): { smoke: number; fire: number } {
   if (wreck) return { smoke: 24, fire: 16 };
   return {
-    smoke: health < 50 ? 3 + 0.3 * (50 - health) : 0,
-    fire: health < 20 ? 6 + 0.4 * (20 - health) : 0,
+    smoke: health < 30 ? 43 + 0.8 * (30 - health) : health < 60 ? 14 + 0.55 * (60 - health) : 0,
+    fire: health < 15 ? 15 + 0.6 * (15 - health) : 0,
   };
 }
 
@@ -139,9 +139,9 @@ export function emissionCount(
 }
 
 /** One dark puff from a damaged engine: it rises, grows and fades. */
-export function smokeParticle(origin: Point3, random: Random): Particle {
+export function smokeParticle(origin: Point3, random: Random, dark = true): Particle {
   const { x, y, z } = around(origin, random, 0.2, 0);
-  const grey = between(random, 0.15, 0.25);
+  const grey = dark ? between(random, 0.085, 0.18) : between(random, 0.38, 0.61);
   return {
     x,
     y,
@@ -152,11 +152,11 @@ export function smokeParticle(origin: Point3, random: Random): Particle {
     age: 0,
     life: between(random, 2.5, 4),
     size0: between(random, 0.5, 0.8),
-    size1: between(random, 2.5, 3.5),
+    size1: dark ? between(random, 2.6, 3.7) : between(random, 1.65, 2.8),
     r: grey,
     g: grey,
     b: grey,
-    alpha0: 0.6,
+    alpha0: dark ? 0.57 : 0.29,
     alpha1: 0,
     glow: false,
     rise: 1,

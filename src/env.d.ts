@@ -10,7 +10,8 @@ type SceneStart =
 type SceneInput = Readonly<{
   atTick: number;
   type: "down" | "up";
-  code: "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyP" | "KeyV" | "Space";
+  code:
+    "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyP" | "KeyR" | "KeyV" | "Space";
 }>;
 type SceneKey = Pick<SceneInput, "code" | "type">;
 type SceneSpec = SceneStart &
@@ -102,7 +103,9 @@ interface Window {
         }
       | undefined;
     /** Speed in m/s, positive forwards. */
-    readonly car: {
+    readonly car: ReturnType<typeof import("./car/damage").conditionOf> & {
+      readonly panelDebris: number;
+      readonly glassShards: number;
       readonly x: number;
       readonly z: number;
       readonly heading: number;

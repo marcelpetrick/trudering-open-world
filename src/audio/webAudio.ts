@@ -358,6 +358,11 @@ export function createAudio(
         burst(at + grain.at, "bandpass", 4000, 1.5, grain.gain, 0.001, 0.012);
       }
     },
+    wheelThump(intensity: number) {
+      const at = now();
+      thump(at, 88, 52, 0.24 * intensity, 0.085);
+      burst(at, "lowpass", 490, 0.7, 0.16 * intensity, 0.002, 0.038);
+    },
     honk(level: number) {
       if (level > 0) horn(now(), level);
     },

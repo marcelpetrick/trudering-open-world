@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Owner 2026-12-15: smoke below 50 %, fire below 20 %, and at 0 % an explosion with a flash, a
+// Owner 2026-12-15: smoke below 60 %, fire below 15 %, and at 0 % an explosion with a flash, a
 // fireball, a smoke column, debris and camera shake, in at most 3 extra draw calls.
 import { InstancedMesh, Mesh, Points, ShaderMaterial, type Object3D } from "three";
 import { describe, expect, test } from "vitest";
@@ -44,18 +44,18 @@ describe("car effects", () => {
   test("a healthy car neither smokes nor burns", () => {
     const effects = createCarEffects(7);
     effects.update(1, { ...engine, health: 100, wreck: false });
-    effects.update(1, { ...engine, health: 50, wreck: false });
+    effects.update(1, { ...engine, health: 60, wreck: false });
     expect(effects.particleCount).toBe(0);
   });
 
-  test("below 50 % the engine smokes, below 20 % it also burns", () => {
+  test("below 60 % the engine smokes, below 15 % it also burns", () => {
     const smoking = createCarEffects(7);
     smoking.update(1, { ...engine, health: 40, wreck: false });
-    expect(smoking.particleCount).toBe(6);
+    expect(smoking.particleCount).toBe(25);
     expect(smoking.glowCount).toBe(0);
     const burning = createCarEffects(7);
     burning.update(1, { ...engine, health: 10, wreck: false });
-    expect(burning.particleCount - burning.glowCount).toBe(15);
+    expect(burning.particleCount - burning.glowCount).toBe(59);
     expect(burning.glowCount).toBeGreaterThan(0);
     expect(points(burning).geometry.drawRange.count).toBe(burning.particleCount);
   });

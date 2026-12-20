@@ -55,6 +55,7 @@ interface Wreck {
   readonly rest: Float32Array;
   readonly offsets: Float32Array;
   readonly hazard: { readonly start: number; readonly count: number };
+  readonly glass: Map<number, number>;
   time: number;
   unseen: number;
   lit: boolean;
@@ -94,6 +95,7 @@ export function createWrecks(parent: Object3D, template: Object3D, max = MAX_WRE
       rest,
       offsets: new Float32Array(rest.length),
       hazard,
+      glass: new Map(),
       time: 0,
       unseen: 0,
       lit: false,
@@ -126,6 +128,28 @@ export function createWrecks(parent: Object3D, template: Object3D, max = MAX_WRE
     positions.needsUpdate = true;
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
+
+    const kmh = crash.impactSpeed * 3.6;
+    if (kmh < 15 - 1e-9) return;
+    const pane = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 3 : 4) : dz < 0 ? 1 : 2;
+    const previous = wreck.glass.get(pane) ?? 0;
+    if (previous === 2) return;
+    const state = kmh >= 35 - 1e-9 || previous === 1 ? 2 : 1;
+    wreck.glass.set(pane, state);
+    const panes = geometry.getAttribute("pane");
+    if (state === 1) {
+      const colours = geometry.getAttribute("color") as BufferAttribute;
+      for (let i = 0; i < panes.count; i++) {
+        if (panes.getX(i) === pane && i % 9 < 2) colours.setXYZ(i, 0.26, 0.33, 0.37);
+      }
+      colours.needsUpdate = true;
+    } else {
+      const indices: number[] = [];
+      for (let i = 0; i < panes.count; i++) {
+        if (wreck.glass.get(panes.getX(i)) !== 2) indices.push(i);
+      }
+      geometry.setIndex(indices);
+    }
   }
 
   function remove(wreck: Wreck) {

@@ -56,7 +56,7 @@ const ANIMATE_DISTANCE = 120;
 /** Leg swing in radians at walking pace. */
 const SWING = 0.45;
 /** Impacts below this speed (m/s) are touches, not crashes, as in the player's damage model. */
-export const CRASH_SPEED = 2;
+export const CRASH_SPEED = 5 / 3.6;
 /** A contact with a car is a new crash only after this long (s) without contact with it. */
 const REARM_SECONDS = 1;
 

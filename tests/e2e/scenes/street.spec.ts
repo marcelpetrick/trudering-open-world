@@ -19,7 +19,8 @@ test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ p
         target: { x: -83.16, y: 14.15, z: -88.89 },
       },
     },
-    { calls: 150, triangles: 1_500_000 },
+    // D-025: the furnished hatchback raised this close-up to 180 calls.
+    { calls: 198, triangles: 1_500_000 },
   );
   expect(last.car).toEqual(first.car);
   expect(last.car.speed).toBe(0);

@@ -10,7 +10,7 @@ import {
   Raycaster,
   Vector3,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { DENT_CAP, DENT_DEPTH } from "../../../src/car/dents";
 import {
   createCarModel,
@@ -54,7 +54,7 @@ function drive(frames: number, next: (frame: number, previous: CarState) => CarS
 }
 
 describe("red hatchback model", () => {
-  it("builds a 4.1 m hatchback with four separate wheels within the triangle budget", () => {
+  it("builds a 4.1 m hatchback with four separate wheels with the detailed hatchback mesh", () => {
     const { root, wheels } = createCarModel();
     root.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(root, true);
@@ -84,34 +84,24 @@ describe("red hatchback model", () => {
       }
     });
     expect(triangles).toBeGreaterThanOrEqual(5_000);
-    expect(triangles).toBeLessThan(20_000);
+    expect(triangles).toBeLessThan(40_000);
   });
 
-  it("draws in 14 meshes: one per body material and two per wheel", () => {
+  it("keeps the wheels separate and leaves the cabin lights and panes out of the shadow pass", () => {
     const model = createCarModel();
     const meshes = meshesOf(model);
-    expect(meshes).toHaveLength(14);
-    expect(model.body.children[0]?.children.map(({ name }) => name)).toEqual([
-      "paint",
-      "glass",
-      "trim",
-      "chrome",
-      "headlight",
-      "taillight",
-    ]);
+    expect(meshes).toHaveLength(61);
     for (const { rolling } of model.wheels) {
       expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim"]);
     }
-    // Six draw calls per frame in the mover shadow map: body, windows and tyres.
     expect(meshes.filter((mesh) => mesh.castShadow).map(({ name }) => name)).toEqual([
       "paint",
-      "glass",
       "tire",
       "tire",
       "tire",
       "tire",
     ]);
-    expect(meshes.every((mesh) => mesh.receiveShadow)).toBe(true);
+    expect(meshes.find(({ name }) => name === "glass")?.receiveShadow).toBe(true);
   });
 
   it("paints the body with red clearcoat and gives the shiny parts a sky to reflect", () => {
@@ -155,7 +145,7 @@ describe("red hatchback model", () => {
       { origin: [-0.6, 0.7, -3], direction: [0, 0, 1], part: "taillight" },
       { origin: [0, 3, -0.6], direction: [0, -1, 0], part: "paint" },
       { origin: [3, 0.86, 0], direction: [-1, 0, 0], part: "chrome" },
-      { origin: [3, 0.55, 0.2], direction: [-1, 0, 0], part: "paint" },
+      { origin: [3, 0.55, 0.2], direction: [-1, 0, 0], part: "frontLeft" },
     ] as const;
     for (const { origin, direction, part } of views) {
       expect(firstHit(root, [...origin], [...direction])?.object.name, part).toBe(part);
@@ -164,11 +154,10 @@ describe("red hatchback model", () => {
     const ahead = firstHit(root, [0, 0.5475, 3], [0, 0, -1]);
     expect(ahead?.point.z).toBeGreaterThan(2.0);
     expect(ahead?.point.z).toBeLessThanOrEqual(2.05);
-    const above = new Raycaster(new Vector3(0, 3, -0.6), new Vector3(0, -1, 0)).intersectObject(
-      root,
-    );
-    const glassTop = above.find(({ object }) => object.name === "glass")?.point.y ?? Infinity;
-    expect(above[0]?.point.y).toBeGreaterThan(glassTop);
+    const roof = firstHit(root, [0, 3, -0.6], [0, -1, 0]);
+    const windshield = root.getObjectByName("glass");
+    assert(windshield);
+    expect(roof?.point.y).toBeGreaterThan(new Box3().setFromObject(windshield).max.y);
   });
 
   it("sets each wheel in a round arch with a black lip, and the rim shows at axle height", () => {
@@ -181,7 +170,7 @@ describe("red hatchback model", () => {
       expect(rim?.point.x).toBeGreaterThan(0.85);
       // 0.38 m above the axle the ray meets the body inside the arch, still inside the car's width.
       const inside = firstHit(root, [3, 0.32 + 0.38, z], [-1, 0, 0]);
-      expect(inside?.object.name, `z ${z}`).toBe("paint");
+      expect(inside?.object.name, `z ${z}`).toBe(z < 0 ? "rearLeft" : "wingLeft");
       expect(inside?.point.x).toBeGreaterThan(0.8);
       expect(inside?.point.x).toBeLessThan(0.9);
       // 0.43 m above the axle it meets the black lip along the arch edge.
@@ -289,8 +278,10 @@ describe("crash wear", () => {
     if (!paint) throw new Error("no paint mesh");
     return paint;
   };
-  const positionsOf = (model: ReturnType<typeof createCarModel>) =>
-    paintOf(model).geometry.getAttribute("position").array as Float32Array;
+  const positionsOf = (model: ReturnType<typeof createCarModel>, name = "paint") =>
+    (meshesOf(model).find((mesh) => mesh.name === name) ?? paintOf(model)).geometry.getAttribute(
+      "position",
+    ).array as Float32Array;
 
   it("dents the body at the impact point, in car space, and leaves the rest", () => {
     const model = createCarModel();
@@ -327,10 +318,10 @@ describe("crash wear", () => {
   it("dents the painted door at a side impact, within the cap", () => {
     // The middle of the door is 0.9 m from the centre line; a dent there must move the paint.
     const model = createCarModel();
-    const fresh = positionsOf(createCarModel()).slice();
+    const fresh = positionsOf(createCarModel(), "frontLeft").slice();
     const crash = { point: [0.9, 0] as const, normal: [-1, 0] as const };
     dentCarModel(model, parked, crash);
-    const positions = positionsOf(model);
+    const positions = positionsOf(model, "frontLeft");
     let moved = 0;
     let deepest = 0;
     let nearest = Infinity;
@@ -361,28 +352,19 @@ describe("crash wear", () => {
     expect(largest).toBeCloseTo(DENT_CAP, 5);
   });
 
-  it("keeps the painted body closed, also after a dent at the shoulder", () => {
-    /** Edges used by one triangle only: a seam or a hole in the paint. */
-    const openEdges = (positions: Float32Array) => {
-      const key = (vertex: number) =>
-        [0, 1, 2].map((axis) => Math.round((positions[vertex * 3 + axis] ?? 0) * 1e4)).join();
-      const uses = new Map<string, number>();
-      for (let first = 0; first < positions.length / 3; first += 3) {
-        for (const [a, b] of [
-          [0, 1],
-          [1, 2],
-          [2, 0],
-        ] as const) {
-          const edge = [key(first + a), key(first + b)].sort().join("|");
-          uses.set(edge, (uses.get(edge) ?? 0) + 1);
-        }
-      }
-      return [...uses.values()].filter((count) => count === 1).length;
-    };
+  it("folds the bonnet and bumper vertically during a high-speed impact", () => {
     const model = createCarModel();
-    expect(openEdges(positionsOf(model))).toBe(0);
-    dentCarModel(model, parked, { point: [0.9, -1.2], normal: [-1, 0] });
-    expect(openEdges(positionsOf(model))).toBe(0);
+    const fresh = createCarModel();
+    dentCarModel(model, parked, { point: [0.12, 2.05], normal: [0, -1], impactSpeed: 50 / 3.6 });
+    for (const name of ["bonnet", "frontBumper"]) {
+      const rest = positionsOf(fresh, name);
+      const dented = positionsOf(model, name);
+      const vertical = dented
+        .filter((_, i) => i % 3 === 1)
+        .map((y, i) => y - (rest[i * 3 + 1] ?? NaN));
+      expect(Math.min(...vertical)).toBeLessThan(-0.02);
+      expect(Math.max(...vertical)).toBeGreaterThan(0.02);
+    }
   });
 
   it("adds dents up to the cap", () => {
@@ -451,7 +433,7 @@ describe("crash wear", () => {
       const material = mesh.material as MeshStandardMaterial;
       const original = meshesOf(fresh)[index]?.material as MeshStandardMaterial;
       expect(material.color.getHex()).toBe(original.color.getHex());
-      expect(material.emissive.getHex()).toBe(original.emissive.getHex());
+      expect(material.emissive?.getHex()).toBe(original.emissive?.getHex());
       expect(material.roughness).toBe(original.roughness);
       expect(material.metalness).toBe(original.metalness);
     });

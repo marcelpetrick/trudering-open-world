@@ -12,12 +12,12 @@ function mesh() {
 
 describe("dents", () => {
   test("push vertices along the direction, full depth at the centre and none at the radius", () => {
-    expect([DENT_RADIUS, DENT_DEPTH, DENT_CAP]).toEqual([0.45, 0.06, 0.15]);
+    expect([DENT_RADIUS, DENT_DEPTH, DENT_CAP]).toEqual([1.5, 0.06, 0.6]);
     const { positions, normals, original } = mesh();
     const moved = dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);
     expect(moved).toBe(3);
-    // Vertex 0 at the centre: the full depth. Vertices 1 and 2 at 0.2 m: (1 - 0.2/0.45)^2.
-    const falloff = (1 - 0.2 / DENT_RADIUS) ** 2;
+    // Vertex 0 at the centre: the full depth. Vertices 1 and 2 at 0.2 m: 1 - 0.2/1.5.
+    const falloff = 1 - 0.2 / DENT_RADIUS;
     expect(positions[2]).toBeCloseTo(-DENT_DEPTH, 6);
     expect(positions[5]).toBeCloseTo(-DENT_DEPTH * falloff, 6);
     expect(positions[8]).toBeCloseTo(-DENT_DEPTH * falloff, 6);
@@ -32,7 +32,7 @@ describe("dents", () => {
     // Vertex 1 sank most: the face now leans towards +x.
     const [nx = 0, ny = 0, nz = 0] = normals;
     expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 6);
-    expect(nx).toBeGreaterThan(0.1);
+    expect(nx).toBeCloseTo(0.03996255, 7);
     expect(nz).toBeGreaterThan(0.9);
     expect([...normals.slice(0, 3)]).toEqual([...normals.slice(3, 6)]);
   });

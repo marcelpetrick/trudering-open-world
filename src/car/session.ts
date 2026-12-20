@@ -5,7 +5,8 @@
  * scene glue in main.ts turns the events into effects, the HUD and sound.
  */
 import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
-import { FULL_HEALTH, recordCrash, stepDamage, type CrashEvent, type DamageState } from "./damage";
+import { kerbContact, type RoadProbe } from "./roadDamage";
+import { driveFactor, FULL_HEALTH, stepDamage, type CrashEvent, type DamageState } from "./damage";
 import type { RoadSurface } from "../roads/height";
 import {
   CAR_STEP_SECONDS,
@@ -15,6 +16,7 @@ import {
   type CarState,
 } from "./physics";
 import { redHatchback } from "./spec";
+import { bendFromDrift, driftAngle, wheelPull } from "./wheelDamage";
 
 /** The burnt wreck stays this long (s) before the new car appears. */
 export const WRECK_SECONDS = 8;
@@ -24,6 +26,7 @@ export type CarPose = Pick<CarState, "x" | "z" | "heading">;
 export interface CarSession {
   readonly car: CarState;
   readonly damage: DamageState;
+  readonly drift?: { readonly angle: number; readonly seconds: number };
   /** Seconds since the explosion while the car is a wreck; undefined while it drives. */
   readonly wreck: number | undefined;
 }
@@ -77,6 +80,7 @@ export function stepCarSession(
      * road data the car has the full drive force of the carriageway.
      */
     surfaceAt?: ((x: number, z: number) => RoadSurface) | undefined;
+    road?: RoadProbe | undefined;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -89,19 +93,44 @@ export function stepCarSession(
     return { session: { ...session, wreck }, events: [] };
   }
   const ground = options.surfaceAt?.(session.car.x, session.car.z) ?? "carriageway";
-  const { car, contact, obstacle } = collideCar(
-    grid,
-    session.car,
-    stepCar(session.car, input, redHatchback, surfaceTraction(ground)),
-    options.observe,
+  const { damage, car: previous } = session;
+  const { gripLimit, maxSteerAngle, wheelBase } = redHatchback;
+  const angle = driftAngle(previous.speed, input.steer, maxSteerAngle, gripLimit, wheelBase);
+  const drifting = Math.abs(angle) > (25 * Math.PI) / 180 && Math.abs(previous.speed) > 60 / 3.6;
+  const held =
+    drifting && Math.sign(angle) === Math.sign(session.drift?.angle ?? 0)
+      ? (session.drift?.seconds ?? 0)
+      : 0;
+  const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
+  const slip = drifting ? angle : 0;
+  const proposal = stepCar(
+    previous,
+    input,
+    redHatchback,
+    surfaceTraction(ground) * driveFactor(damage),
+    wheelPull(damage),
+    slip,
   );
-  return applyDamage(session, car, stepDamage(session.damage, contact, CAR_STEP_SECONDS, obstacle));
+  const { car, contact, obstacle } = collideCar(grid, previous, proposal, options.observe, slip);
+  const kerb = !contact && options.road ? kerbContact(previous, car, options.road) : undefined;
+  const resolved = stepDamage(
+    bendFromDrift(damage, previous.speed, drift.angle, drift.seconds),
+    contact ?? kerb,
+    CAR_STEP_SECONDS,
+    obstacle ?? kerb?.kind,
+    car,
+  );
+  return applyDamage({ ...session, drift }, car, resolved);
 }
 
 /** A new crash from traffic. The traffic detector calls this once when a contact begins. */
 export function reportCarCrash(session: CarSession, contact: CrashContact): SessionStep {
   if (session.wreck !== undefined) return { session, events: [] };
-  return applyDamage(session, session.car, recordCrash(session.damage, contact));
+  return applyDamage(
+    session,
+    session.car,
+    stepDamage(session.damage, contact, 0, contact.kind, session.car),
+  );
 }
 
 /** Distances (m) from the car centre at which the player may land after the explosion. */

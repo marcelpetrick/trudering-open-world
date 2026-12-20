@@ -138,6 +138,16 @@ test("the rotated footprint rebounds slightly on a fast frontal impact", () => {
   expect(result.speed).toBeCloseTo(-0.8, 12);
 });
 
+test("a drifting car hits a wall at its velocity projected onto the normal", () => {
+  const grid = createCarCollisionGrid([rectangle(-4, -10, -1, 10)]);
+  const slip = Math.PI / 6;
+  const before = { ...pose, speed: 20 };
+  const after = { ...before, x: -1 / 6, z: Math.sqrt(3) / 6 };
+  const hit = collideCar(grid, before, after, undefined, slip);
+  expect(hit.contact?.impactSpeed).toBeCloseTo(10, 12);
+  expect(hit.car.speed).toBeCloseTo(-1.6, 12);
+});
+
 test("stops an inward glancing impact and preserves motion away from a wall", () => {
   const grid = createCarCollisionGrid([rectangle(1, -6, 4, 6)]);
   const impact = { ...pose, heading: Math.PI / 4, speed: 2 };
@@ -437,14 +447,17 @@ describe("the impact speed is the speed at the moment of contact", () => {
     expect(contact?.impactSpeed).toBeCloseTo(2.05 - 0.125 * (0.002 / next.z), 6);
   });
 
-  test("accelerating past 2 m/s only after the contact is a touch", () => {
-    const before = { ...pose, speed: 1.99 };
+  test("accelerating past 5 km/h only after the contact is a touch", () => {
+    const before = { ...pose, speed: MIN_IMPACT_SPEED - 0.01 };
     const next = stepCar(before, fullThrottle);
     expect(next.speed).toBeGreaterThan(MIN_IMPACT_SPEED);
     const { contact } = collideCar(wall(0.002), before, next);
     expect(contact?.impactSpeed).toBeLessThan(MIN_IMPACT_SPEED);
     const fraction = 0.002 / next.z;
-    expect(contact?.impactSpeed).toBeCloseTo(1.99 + (next.speed - 1.99) * fraction, 6);
+    expect(contact?.impactSpeed).toBeCloseTo(
+      before.speed + (next.speed - before.speed) * fraction,
+      6,
+    );
   });
 });
 

@@ -27,7 +27,7 @@
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. Fly over the 1 km radius around the Turnerschule.
-- 🚗 **Six gears, up to 200 km/h.** Hear the engine rev and the tyres squeal. Crashes dent the car and can set it on fire. Hold **R** to repair it.
+- 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels, shatter windows and tear doors off the [red hatchback](docs/img/car-damage.png). Hold **R** to repair it.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
 ![Walking along Turnerstraße with a ginger cat and a white cat, past street lamps and trees beside houses](docs/img/readme-walk.png)

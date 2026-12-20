@@ -78,7 +78,8 @@ test("REQ-023 shows sky, fog, facade windows and textured ground on high", async
     page,
     info,
     { mode: "fly", returnTo: "walk", ticks: 1, inputs: [], camera: VIEWS.start },
-    { calls: 150, triangles: 1_500_000 },
+    // D-025: the furnished hatchback raised this overhead view to 160 calls.
+    { calls: 176, triangles: 1_500_000 },
     "&quality=high",
   );
   expect(

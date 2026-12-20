@@ -5,6 +5,7 @@ import { createGameAudio, type StartedAudio } from "../../../src/audio/facade";
 function fakeApi() {
   const calls: unknown[][] = [];
   const api: StartedAudio = {
+    wheelThump: (...args) => void calls.push(["wheelThump", ...args]),
     wake: () => void calls.push(["wake"]),
     update: (...args) => void calls.push(["update", ...args]),
     footstep: (...args) => void calls.push(["footstep", ...args]),
@@ -204,6 +205,7 @@ describe("createGameAudio", () => {
     expect(audio.stats).toEqual({
       footsteps: 0,
       honks: 0,
+      wheelThumps: 0,
       shouts: 0,
       picnicClinks: 0,
       picnicPours: 0,
@@ -219,6 +221,7 @@ describe("createGameAudio", () => {
     expect(audio.stats).toEqual({
       footsteps: 2,
       honks: 1,
+      wheelThumps: 0,
       shouts: 2,
       picnicClinks: 0,
       picnicPours: 0,
@@ -262,4 +265,16 @@ it("counts the two picnic sounds while muted and delivers them after unlocking",
   expect(audio.stats.picnicClinks).toBe(1);
   expect(audio.stats.picnicPours).toBe(1);
   expect(fake.calls).toEqual([["picnic", "pour"]]);
+});
+
+it("counts each wheel thump while silent and forwards its intensity after unlock", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, false);
+  audio.wheelThump(0.7);
+  expect(fake.calls).toEqual([]);
+  expect(audio.stats.wheelThumps).toBe(1);
+  audio.unlock();
+  audio.wheelThump(0.4);
+  expect(fake.calls.at(-1)).toEqual(["wheelThump", 0.4]);
+  expect(audio.stats.wheelThumps).toBe(2);
 });

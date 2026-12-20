@@ -20,7 +20,7 @@ import { carAudioOptions, groundSurface, honkGain, landings } from "./audio/brid
 import { stepIntensity } from "./audio/footsteps";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
-import { stepDamage } from "./car/damage";
+import { conditionOf, stepDamage, WHEEL_NAMES } from "./car/damage";
 import {
   createCarModel,
   dentCarModel,
@@ -28,6 +28,7 @@ import {
   repairCarModel,
   restoreCarModel,
   setCarBurn,
+  syncCarDamage,
   updateCarModel,
 } from "./car/model";
 import { carTelemetry, gearLabel, type CarState } from "./car/physics";
@@ -41,10 +42,13 @@ import {
   type CarSession,
 } from "./car/session";
 import { redHatchback } from "./car/spec";
+import { withStreetObstacles } from "./car/roadDamage";
+import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createFigurePose } from "./character/pose";
 import { createCarEffects } from "./fx/index";
+import { createPanelDebris } from "./fx/panelDebris";
 import {
   FLY_KEY,
   PICNIC_KEY,
@@ -106,7 +110,7 @@ import { inventory, measureVariants, type Variant } from "./perf/layers";
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
-import { createSpeedOverlay } from "./street";
+import { createSpeedOverlay, parseStreetLife } from "./street";
 import { clampPitch, soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
@@ -206,6 +210,19 @@ async function start() {
   renderer.info.reset();
   scene.add(world.group);
   const { streetLife } = world;
+  // Reuse the browser's cached street data for matching barriers and post footprints.
+  const streetFile = world.files["streetlife"];
+  const carGrid =
+    streetLife && typeof streetFile === "string"
+      ? await fetch(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
+          .then(async (response) =>
+            response.ok
+              ? withStreetObstacles(world.carGrid, parseStreetLife(await response.json()))
+              : world.carGrid,
+          )
+          .catch(() => world.carGrid)
+      : world.carGrid;
+  const panelDebris = createPanelDebris(scene, world.heightAt);
   const speedOverlay =
     streetLife &&
     createSpeedOverlay(
@@ -257,7 +274,7 @@ async function start() {
           insideFootprint: world.collider.insideFootprint,
           trafficLightState: (node, heading) =>
             streetLife?.trafficLightState(node, heading) ?? "off",
-          // The player's car takes 5 % per crash (REQ-020); see the "traffic-crash" listener.
+          // Traffic sends the relative impact speed to the damage model.
           onCrash: (crash) =>
             window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
           // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
@@ -312,6 +329,11 @@ async function start() {
   }
 
   const carModel = createCarModel();
+  const phases = WHEEL_NAMES.map(() => 0);
+  const separation: NonNullable<Parameters<typeof syncCarDamage>[3]> = {
+    detach: (name, hinge) => panelDebris.detach(name, hinge, car),
+    shatter: (_name, pane) => panelDebris.shatter(pane, car),
+  };
   markMovers(carModel.root);
   scene.add(carModel.root);
   function placeCar(seconds: number) {
@@ -333,6 +355,8 @@ async function start() {
     session = newCarSession(pose);
     session = { ...session, car: { ...session.car, speed } };
     car = session.car;
+    phases.fill(0);
+    repairCarModel(carModel);
   }
 
   let mode = START_MODE;
@@ -402,6 +426,9 @@ async function start() {
           gear: gearLabel(car),
           rpm: car.drive?.rpm ?? 0,
           health: session.damage.health,
+          ...conditionOf(session.damage),
+          panelDebris: panelDebris.count,
+          glassShards: panelDebris.shards,
           wreck: session.wreck !== undefined,
           explosions,
           respawns,
@@ -622,7 +649,9 @@ async function start() {
   function onCarEvents(events: readonly CarEvent[]) {
     for (const event of events) {
       if (event.type === "crash") {
+        placeCar(0);
         dentCarModel(carModel, car, event.crash);
+        syncCarDamage(carModel, session.damage, 0, separation);
       } else if (event.type === "explode") {
         explosions += 1;
         setCarBurn(carModel, 1);
@@ -646,6 +675,7 @@ async function start() {
       } else {
         respawns += 1;
         repairCarModel(carModel);
+        phases.fill(0);
         effects.clear();
         blastQueued = false;
         walkerWorld.resolve = resolveWalker();
@@ -753,6 +783,16 @@ async function start() {
   const movement = new Vector3();
   const lookAt = new Vector3();
   let effectSeconds = 0;
+  function playWheelThumps() {
+    const travel = (car.speed * STEP) / (2 * Math.PI * redHatchback.wheelRadius);
+    WHEEL_NAMES.forEach((name, index) => {
+      const bent = session.damage.wear?.wheels[name] ?? 0;
+      const { phase, turns } = wheelRotation(phases[index] ?? 0, travel);
+      phases[index] = phase;
+      for (let turn = 0; turn < turns && bent > 0; turn++) audio.wheelThump(bent);
+    });
+  }
+
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, driving: boolean) {
@@ -762,15 +802,18 @@ async function start() {
         const previousCar = driving && session.wreck === undefined ? car : undefined;
         const input = driving ? carInput(keys, car.speed, touch) : DRIVERLESS;
         applySession(
-          stepCarSession(session, input, world.carGrid, {
+          stepCarSession(session, input, carGrid, {
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
             canRespawn: distanceToCar(walker, carSpawn) > RADIUS,
             observe: recordCar,
             // Half the drive force off the asphalt carriageway (REQ-027).
             surfaceAt: world.roads?.surfaceAt,
+            road: world.roads,
           }),
         );
+        if (session.wreck === undefined && car.speed !== 0) playWheelThumps();
+        panelDebris.step(STEP);
         if (previousCar && session.wreck === undefined) {
           const hit = streetLife?.observeCar(
             previousCar,
@@ -791,13 +834,18 @@ async function start() {
         }
       }
       if (!driving) walkerWorld.resolve = resolveWalker();
-    } else if (session.damage.contacts.size > 0) {
-      session = {
-        ...session,
-        damage: stepDamage(session.damage, undefined, steps * STEP).state,
-      };
+    } else {
+      for (let step = 0; step < steps; step++) panelDebris.step(STEP);
+      if (session.damage.contacts.size > 0) {
+        session = {
+          ...session,
+          damage: stepDamage(session.damage, undefined, steps * STEP).state,
+        };
+      }
     }
     placeCar(steps * STEP);
+    syncCarDamage(carModel, session.damage, steps * STEP, separation);
+    carModel.damageRig.driver.visible = mode.ground === "car" && session.wreck === undefined;
     profile?.end("car");
   }
 
@@ -888,14 +936,14 @@ async function start() {
       canRepair(view, distanceToCar(walker, car), session.wreck !== undefined);
     const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
     repairCarry = repair.carry;
-    if (repair.restored > 0) {
+    if (repair.fraction > 0) {
       session = { ...session, damage: repair.damage };
       restoreCarModel(carModel, repair.fraction);
+      syncCarDamage(carModel, session.damage, 0);
     }
-    const repairing = repairHeld && session.damage.health < 100;
     const hud = hudText(view, car.speed) + (repairHeld ? " · Repairing" : "");
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
-    healthBar.set(session.damage.health, view === "car" || repairHeld || repairing);
+    healthBar.set(session.damage.health, view === "car" || repairHeld);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
     profile?.begin("cats");

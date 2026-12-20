@@ -223,7 +223,7 @@ Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the bu
   - The steering angle is limited by speed and by a lateral-acceleration cap: v²·tan(δ)/L ≤ a_max.
   - Longitudinal force: engine force that tapers near top speed, minus aerodynamic drag (∝ v²), rolling resistance and grade.
   - A per-surface grip factor (asphalt, paving, gravel, grass), with our own values found by playtesting.
-- **Car (v1):** one generic car, no real brand. First prototype: the Kenney Car Kit sedan (CC0).
+- **Player car:** one procedural red hatchback with six gears and a 200 km/h top speed.
   - More cars later are new models plus a vehicle spec entry.
   - Visual suspension from 4 tyre contacts. The engine sound follows the car's rpm and gear ([B20](#b20-sound-procedural-web-audio-2026-12-15)).
 - **Motorbike (deferred, D-003):** proposed design for later.
@@ -235,6 +235,21 @@ Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the bu
   - Rider and bike are Blender GLBs (or procedural first, Blender later).
 - **More cars later:** add vehicle spec entries, colours and a garage menu; AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
 - **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?as=car&car=sedan`).
+
+#### Damage and repair (REQ-020 and REQ-036)
+
+- Hit a tree, building, fence, post or car. Damage uses the speed into the contact normal and the closing speed for traffic. Wait one second clear of contact before a new hit can cost health. Under 8 km/h, contact costs no health. From 5 to 8 km/h, a bump leaves a scratch. A-32 rounds the loss to the nearest point using `100 × (speed / 180)^1.5`, with speed in km/h and a cap of 100 points.
+- Check the bonnet and bumpers after a crash. A-33 adds up to 0.45 m of dent at 0.006 m per km/h and caps the total vertex shift at 0.60 m. The bumper and bonnet also fold. A panel becomes loose at 40 km/h or when its dents reach 0.25 m. A second hit of at least 40 km/h or one hit of at least 80 km/h tears it off. A panel bounces and stays for 30 s. The oldest piece leaves early if the scene reaches 12 pieces.
+- Look through the tinted glass to see the seats, dashboard, gear lever and driver at the turning steering wheel. A pane cracks at 15 km/h and shatters at 35 km/h or on its second cracking hit. Shards fall and the pane stays empty. Traffic wrecks dent and lose the hit pane too. Sliding along a wall, fence or raised kerb grows the scratch along the contacted panel.
+- A wheel bends after a nearby side impact of 30 km/h or a kerb impact of 40 km/h. A-34 bends the outer rear wheel after more than 1.5 s of drifting above 60 km/h and 25°. A kerb can scratch the body while sliding. It costs no health, leaves panels and glass intact, and counts as clear time for the crash cooldown (A-40). Look for camber wobble and steering pull. Each wheel revolution can trigger a thump. Crushed front panels reduce drive force to as low as 40 %.
+- Look for grey smoke below 60 % health, dark smoke below 30 % and fire below 15 %. At 0 %, the car explodes. A fresh car appears at the spawn point after 8 s when the spot is free.
+- Hold **R** to restore 10 health points each second. Watch the torn panels come back, the glass fill in and the dents and scratches fade. At 100 %, the wheels run true and the engine delivers full force. Hold **R** to clear wheel bends and scratches that occur at full health. The HUD shows “Repairing” while the key is held within reach.
+
+The [damage scenes](../tests/e2e/scenes/car_damage.spec.ts) drive into a real tree and use repeatable traffic impacts for the panel and repair sequence. The scene reads component state from `window.__game.car`. For visual review, open the [high-quality damage close-up](img/car-damage.png).
+
+On Chromium with software WebGL, the default start view used 133 draw calls and 1,252,041 triangles. The peak over the measured start frames was 145 calls and 1,356,482 triangles. The high-quality driver-side damage close-up used 123 calls and 1,254,306 triangles. Both views stayed below the D-025 reporting budget.
+
+The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,488 triangles in its high-quality overhead view. The [parked-car scene](../tests/e2e/scenes/street.spec.ts) rendered 180 calls and 1,338,886 triangles. D-025 allows 10 % headroom for views that exceed 150 calls. Their checks use 176 and 198 calls respectively and keep the 1.5 million triangle limit.
 
 ### B10. The cats (walking companions)
 

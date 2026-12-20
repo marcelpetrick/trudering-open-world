@@ -183,7 +183,7 @@ export function createCarEffects(seed = 1): CarEffects {
     smokeCarry = smoke.carry;
     fireCarry = fire.carry;
     for (let index = 0; index < smoke.count; index++) {
-      emitParticle(pool, smokeParticle(source, random));
+      emitParticle(pool, smokeParticle(source, random, source.health < 30 || source.wreck));
     }
     for (let index = 0; index < fire.count; index++) {
       emitParticle(pool, fireParticle(source, random));

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { expect, test } from "vitest";
+import { Mesh } from "three";
+import { FULL_HEALTH, GLASS_NAMES, PANEL_NAMES, stepDamage } from "../../../src/car/damage";
+import {
+  createCarModel,
+  dentCarModel,
+  restoreCarModel,
+  syncCarDamage,
+  updateCarModel,
+} from "../../../src/car/model";
+
+const car = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+
+test("separate panels and transparent panes surround a furnished cabin", () => {
+  const model = createCarModel();
+  expect(PANEL_NAMES.map((name) => model.damageRig.panels[name].hinge.name)).toEqual(PANEL_NAMES);
+  expect(GLASS_NAMES.map((name) => model.damageRig.glass[name].pane.material.transparent)).toEqual(
+    Array(6).fill(true),
+  );
+  expect(model.root.getObjectByName("interior")?.visible).toBe(true);
+  expect(model.root.getObjectByName("driver")?.visible).toBe(true);
+  updateCarModel(model, { ...car, steerAngle: 0.2 }, 0.1);
+  expect(model.damageRig.steering.rotation.z).toBeCloseTo(-0.74, 12);
+});
+
+test("glass and hinges show their actual working states, then reset", () => {
+  const model = createCarModel();
+  const front = {
+    kind: "building",
+    point: [0, 2.05],
+    normal: [0, -1],
+    impactSpeed: 40 / 3.6,
+  } as const;
+  const first = stepDamage(FULL_HEALTH, front, 0, front.kind, car).state;
+  const torn: string[] = [];
+  const shards: string[] = [];
+  const transitions = {
+    detach: (name: string) => torn.push(name),
+    shatter: (name: string) => shards.push(name),
+  };
+  syncCarDamage(model, first, 0.2, transitions);
+  expect(model.damageRig.panels.bonnet.hinge.rotation.x).toBeLessThan(-0.4);
+  expect(model.damageRig.glass.windshield.pane.visible).toBe(false);
+  expect(shards).toEqual(["windshield"]);
+  const clear = stepDamage(first, undefined, 1).state;
+  const side = { ...front, point: [0.9, 0.3], normal: [-1, 0], impactSpeed: 80 / 3.6 } as const;
+  const damaged = stepDamage(clear, side, 0, side.kind, car).state;
+  syncCarDamage(model, damaged, 0.2, transitions);
+  expect(torn).toEqual(["frontLeft"]);
+  expect(model.damageRig.panels.frontLeft.hinge.visible).toBe(false);
+  expect(model.damageRig.glass.frontLeft.pane.visible).toBe(false);
+  syncCarDamage(model, FULL_HEALTH, 0, transitions);
+  expect(model.damageRig.panels.frontLeft.hinge.visible).toBe(true);
+  expect(model.damageRig.panels.bonnet.hinge.rotation.x).toBe(0);
+  expect(model.damageRig.glass.frontLeft.pane.visible).toBe(true);
+});
+
+test("a later dent reprojects the scratch decal onto the deformed door", () => {
+  const model = createCarModel();
+  const hit = {
+    kind: "building",
+    point: [0.9, 0.3],
+    normal: [-1, 0],
+    impactSpeed: 5 / 3.6,
+  } as const;
+  const bump = stepDamage(FULL_HEALTH, hit, 0, hit.kind, car).state;
+  const { scratch } = model.damageRig.panels.frontLeft;
+  syncCarDamage(model, bump, 0);
+  const decal = scratch.children[0];
+  expect(decal?.name).toBe("scratch decal");
+  syncCarDamage(model, bump, 0.1);
+  expect(scratch.children[0]).toBe(decal);
+
+  const impact = { ...hit, impactSpeed: 25 / 3.6 };
+  const result = stepDamage(stepDamage(bump, undefined, 1).state, impact, 0, hit.kind, car);
+  dentCarModel(model, car, impact);
+  syncCarDamage(model, result.state, 0);
+  expect(scratch.children[0]?.name).toBe("scratch decal");
+  expect(scratch.children[0]).not.toBe(decal);
+  syncCarDamage(model, FULL_HEALTH, 0);
+  expect(scratch.children).toHaveLength(0);
+});
+
+test("the inner trim follows a dent and returns with the door skin after repair", () => {
+  const model = createCarModel();
+  const { skin } = model.damageRig.panels.frontLeft;
+  const liner = skin.getObjectByName("door lining") as Mesh;
+  const position = liner.geometry.getAttribute("position");
+  const original = position.getX(0);
+  const impact = { point: [0.9, 0.3], normal: [-1, 0], impactSpeed: 35 / 3.6 } as const;
+  dentCarModel(model, car, impact);
+  expect(position.getX(0)).toBeLessThan(original);
+  restoreCarModel(model, 1);
+  expect(position.getX(0)).toBe(original);
+});
+
+test("the boot, rear bumper and both door hinges move toward their open positions", () => {
+  const model = createCarModel();
+  const impact = { kind: "building", impactSpeed: 40 / 3.6 } as const;
+  const hit = (point: [number, number], normal: [number, number]) =>
+    stepDamage(FULL_HEALTH, { ...impact, point, normal }, 0, impact.kind, car).state;
+  const { panels } = model.damageRig;
+
+  syncCarDamage(model, hit([0, -2.05], [0, 1]), 0);
+  expect(panels.boot.hinge.rotation.x).toBe(-0.46);
+  expect(panels.rearBumper.hinge.rotation.z).toBe(0.3);
+  syncCarDamage(model, hit([0.9, 0.3], [-1, 0]), 0);
+  expect(panels.frontLeft.hinge.rotation.y).toBe(-0.32);
+  expect(panels.boot.hinge.rotation.x).toBe(0);
+  syncCarDamage(model, hit([-0.9, 0.3], [1, 0]), 0);
+  expect(panels.frontRight.hinge.rotation.y).toBe(0.32);
+  expect(panels.frontLeft.hinge.rotation.y).toBe(0);
+});

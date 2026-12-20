@@ -161,8 +161,8 @@ describe("NPC layer", () => {
       speed: 0.3,
     });
     expect(onCrash).toHaveBeenCalledTimes(1);
-    // Below the 2 m/s the player's damage model counts, there is no crash either.
-    expect(CRASH_SPEED).toBe(2);
+    // Below the 5 km/h contact threshold, there is no crash either.
+    expect(CRASH_SPEED).toBe(5 / 3.6);
     const [, , third] = layer.simulation.carBoxes();
     const slow = layer.simulation.cars[2];
     if (!third || !slow) throw new Error("no third car");
@@ -171,7 +171,7 @@ describe("NPC layer", () => {
       x: third.x + 3.5 * Math.sin(third.heading),
       z: third.z + 3.5 * Math.cos(third.heading),
       heading: third.heading + Math.PI,
-      speed: 1.9,
+      speed: 1.38,
     });
     expect(onCrash).toHaveBeenCalledTimes(1);
     expect(layer.stats.wrecks).toBe(1);

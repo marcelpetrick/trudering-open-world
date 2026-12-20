@@ -18,7 +18,6 @@ import {
 const spawn = { x: 0, z: 0, heading: 0 };
 const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
 const forward: CarInput = { ...idle, throttle: 1 };
-const back: CarInput = { ...idle, throttle: -1 };
 /** A trunk 12 m ahead of the spawn. */
 const grid = createCarCollisionGrid([], [{ x: 0, z: 12, radius: 0.25 }]);
 
@@ -33,23 +32,6 @@ function drive(session: CarSession, input: CarInput, ticks: number, canRespawn =
   return { session: current, events };
 }
 
-/** Drive into the trunk until a crash, then back up 6 m. */
-function crashOnce(session: CarSession) {
-  let current = session;
-  const events: CarEvent[] = [];
-  for (let tick = 0; tick < 60 * 10 && !events.some((e) => e.type === "crash"); tick++) {
-    const step = stepCarSession(current, forward, grid, { spawn });
-    current = step.session;
-    events.push(...step.events);
-  }
-  for (let tick = 0; tick < 60 * 10 && current.car.z > 6 && current.wreck === undefined; tick++) {
-    const step = stepCarSession(current, back, grid, { spawn });
-    current = step.session;
-    events.push(...step.events);
-  }
-  return { session: drive(current, { ...idle, brake: true }, 60).session, events };
-}
-
 describe("car session", () => {
   test("a new car stands at the spawn with full health", () => {
     expect(newCarSession(spawn)).toEqual({
@@ -59,29 +41,39 @@ describe("car session", () => {
     });
   });
 
-  test("ten tree crashes take 10 % each; the tenth explodes the car once", () => {
+  test("seven 50 km/h tree crashes explode the car just once", () => {
     let session = newCarSession(spawn);
     const healths: number[] = [];
     const explosions: CarEvent[] = [];
-    for (let crash = 0; crash < 10; crash++) {
-      const result = crashOnce(session);
+    for (let crash = 0; crash < 7; crash++) {
+      const rearmed = drive(
+        { ...session, car: { ...session.car, z: 0, speed: 0 } },
+        idle,
+        60,
+      ).session;
+      const result = stepCarSession(
+        { ...rearmed, car: { ...rearmed.car, z: 9.69, speed: 50 / 3.6 } },
+        idle,
+        grid,
+        { spawn },
+      );
       session = result.session;
       for (const event of result.events) {
         if (event.type === "crash") healths.push(event.crash.health);
         if (event.type === "explode") explosions.push(event);
       }
     }
-    expect(healths).toEqual([90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
-    expect(explosions).toHaveLength(1);
-    expect(session.wreck).toBeGreaterThan(0);
+    expect(healths).toEqual([85, 70, 55, 40, 25, 10, 0]);
+    expect(explosions).toEqual([
+      {
+        type: "explode",
+        x: 0,
+        z: expect.closeTo(12 - 0.25 - 2.05, 4),
+        heading: 0,
+      },
+    ]);
+    expect(session.wreck).toBe(0);
     expect(session.car.speed).toBe(0);
-    const [explode] = explosions;
-    expect(explode).toEqual({
-      type: "explode",
-      x: expect.closeTo(0, 9),
-      z: expect.closeTo(12 - 0.25 - 2.05, 4),
-      heading: 0,
-    });
   });
 
   test("the wreck ignores the pedals and respawns after WRECK_SECONDS when the spot is free", () => {
@@ -106,14 +98,14 @@ describe("car session", () => {
     expect(drive(waiting.session, idle, 1).events).toEqual(respawned.events);
   });
 
-  test("a crash reported by another car costs 5 % and can explode the car", () => {
+  test("a 21.6 km/h crash reported by another car costs 4 % and can explode the car", () => {
     const hit = { kind: "car", point: [1, 2], normal: [0, -1], impactSpeed: 6 } as const;
     const first = reportCarCrash(newCarSession(spawn), hit);
-    expect(first.session.damage.health).toBe(95);
-    expect(first.events).toEqual([{ type: "crash", crash: { ...hit, cost: 5, health: 95 } }]);
+    expect(first.session.damage.health).toBe(96);
+    expect(first.events).toEqual([{ type: "crash", crash: { ...hit, cost: 4, health: 96 } }]);
 
     const last = reportCarCrash(
-      { ...newCarSession(spawn), damage: { health: 5, contacts: new Map() } },
+      { ...newCarSession(spawn), damage: { health: 4, contacts: new Map() } },
       hit,
     );
     expect(last.session.wreck).toBe(0);
@@ -124,14 +116,15 @@ describe("car session", () => {
     expect(reportCarCrash(newCarSession(spawn), { ...hit, impactSpeed: 1 }).events).toEqual([]);
   });
 
-  test("separate traffic crashes are charged even during static contact debounce", () => {
+  test("traffic shares the clear interval after hitting a tree", () => {
     const before = { ...newCarSession(spawn), car: { ...spawn, z: 9.69, speed: 6, steerAngle: 0 } };
     const tree = stepCarSession(before, forward, grid, { spawn });
-    expect(tree.session.damage.health).toBe(90);
+    expect(tree.session.damage.health).toBe(96);
     const impact = { kind: "car", point: [1, 2], normal: [0, -1], impactSpeed: 6 } as const;
     const traffic = reportCarCrash(tree.session, impact);
-    expect(traffic.events).toEqual([{ type: "crash", crash: { ...impact, cost: 5, health: 85 } }]);
-    expect(reportCarCrash(traffic.session, impact).session.damage.health).toBe(80);
+    expect(traffic.events).toEqual([]);
+    const reset = { ...traffic.session, car: { ...traffic.session.car, z: 0, speed: 0 } };
+    expect(reportCarCrash(drive(reset, idle, 60).session, impact).session.damage.health).toBe(92);
   });
 });
 

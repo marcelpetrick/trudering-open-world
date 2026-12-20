@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Free repair while R is held (REQ-030, owner 2026-12-16): 10 % health per second. */
 import type { Mode } from "../game/mode";
-import type { DamageState } from "./damage";
+import { restoreWear, type DamageState } from "./damage";
 
 /** Health points per second while R is held. */
 export const REPAIR_PER_SECOND = 10;
@@ -35,13 +35,25 @@ export function stepRepair(
   held: boolean,
 ): RepairStep {
   const missing = 100 - damage.health;
-  if (!held || missing <= 0) return { damage, carry: 0, restored: 0, fraction: 0 };
+  if (!held) return { damage, carry: 0, restored: 0, fraction: 0 };
+  if (missing <= 0) {
+    return damage.wear
+      ? { damage: { ...damage, wear: undefined }, carry: 0, restored: 0, fraction: 1 }
+      : { damage, carry: 0, restored: 0, fraction: 0 };
+  }
   const total = carry + dt * REPAIR_PER_SECOND;
   const points = Math.floor(total + TOLERANCE);
   const restored = Math.min(points, missing);
   const health = damage.health + restored;
   return {
-    damage: restored > 0 ? { ...damage, health } : damage,
+    damage:
+      restored > 0
+        ? {
+            ...damage,
+            health,
+            ...(damage.wear && { wear: restoreWear(damage.wear, restored / missing) }),
+          }
+        : damage,
     carry: health >= 100 ? 0 : Math.max(0, total - points),
     restored,
     fraction: restored / missing,

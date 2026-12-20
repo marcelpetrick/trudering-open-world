@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
+  Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -22,6 +23,17 @@ import type { Material } from "three";
 import { restingBody, stepBodyMotion, type BodyMotion } from "./bodyMotion";
 import type { PointXZ } from "./collision";
 import { DENT_DEPTH, dentPositions } from "./dents";
+import {
+  CLEAN_WEAR,
+  PANEL_NAMES,
+  WHEEL_NAMES,
+  dentDepth,
+  type DamageState,
+  type WheelName,
+} from "./damage";
+import { buildCabin, createDoorLiner } from "./cabin";
+import { splitShell } from "./panels";
+import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./surfaceDamage";
 import type { CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
 import { CAR_LENGTH, CAR_WIDTH } from "./spec";
@@ -41,7 +53,7 @@ const ARCH_REACH = ARCH_RADIUS * Math.cos(ARCH_ANGLE);
 const TAIL_GLOW = 0.3;
 /**
  * Longest inner edge (m) of the flat painted flanks, and of the straight runs of their outline.
- * A dent (radius 0.45 m, see dents.ts) anywhere on a door or wing moves the paint around it.
+ * A dent (radius 1.5 m, see dents.ts) anywhere on a door or wing moves the paint around it.
  */
 const PANEL_EDGE = 0.2;
 const BRAKE_GLOW = 4;
@@ -60,6 +72,7 @@ type Part = [
 ];
 
 export interface CarWheel {
+  readonly name: WheelName;
   readonly steering: Group;
   readonly rolling: Group;
   readonly front: boolean;
@@ -71,6 +84,7 @@ interface Motion {
   speed: number;
   heading: number;
   ready: boolean;
+  seconds: number;
 }
 
 /** Crash wear: the dentable body meshes with their first shape, and every material's look. */
@@ -96,6 +110,7 @@ export interface CarModel {
   readonly taillight: MeshStandardMaterial;
   readonly motion: Motion;
   readonly wear: Wear;
+  readonly damageRig: DamageRig;
 }
 
 /** Fraction of the widest body width at a height and a distance along the car. */
@@ -292,19 +307,6 @@ function bodyGeometry(): BufferGeometry {
   );
 }
 
-function cabinGeometry(): BufferGeometry {
-  const profile = new Shape();
-  profile.moveTo(-1.84, 0.9);
-  profile.lineTo(0.86, 0.9);
-  profile.lineTo(0.22, 1.4);
-  profile.lineTo(-1.15, 1.43);
-  profile.quadraticCurveTo(-1.5, 1.4, -1.84, 0.9);
-  profile.closePath();
-  return shape(extrudeProfile(profile, 1.3, 0.04), (point) => {
-    point.x *= cabinFit(point.y);
-  });
-}
-
 function roofGeometry(): BufferGeometry {
   const profile = new Shape();
   profile.moveTo(-1.24, 1.4);
@@ -410,13 +412,19 @@ export function createCarModel(): CarModel {
     metalness: 0.45,
     clearcoat: 0.8,
     clearcoatRoughness: 0.08,
+    side: DoubleSide,
     envMap,
     envMapIntensity: 0.6,
   });
   const glass = new MeshPhysicalMaterial({
-    color: 0x1a242e,
-    roughness: 0.05,
-    metalness: 0.5,
+    color: 0x587383,
+    roughness: 0.08,
+    metalness: 0.28,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    side: DoubleSide,
+    forceSinglePass: true,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
     envMap,
@@ -460,7 +468,7 @@ export function createCarModel(): CarModel {
     material: Material,
     parts: readonly Part[],
     x = 0,
-  ): void {
+  ): Mesh<BufferGeometry> {
     const geometry = mergeGeometries(
       parts.map(([part, px = 0, py = 0, pz = 0, turn = 0, lean = 0]) =>
         (part.index ? part.toNonIndexed() : part.clone())
@@ -475,6 +483,7 @@ export function createCarModel(): CarModel {
     mesh.castShadow = SHADOW_CASTERS.has(name);
     mesh.receiveShadow = true;
     parent.add(mesh);
+    return mesh;
   }
 
   const sides = [-1, 1];
@@ -496,33 +505,101 @@ export function createCarModel(): CarModel {
     Math.PI,
   ).rotateZ(Math.PI / 2);
 
-  addMerged(shell, "paint", paint, [
-    [bodyGeometry()],
-    [roofGeometry(), 0, 0.03],
-    ...sides.map((side): Part => [mirrorCap, side * 0.83, 1.0, 0.62]),
-  ]);
-  addMerged(shell, "glass", glass, [[cabinGeometry()]]);
-  addMerged(shell, "trim", trim, [
-    [lampGeometry(1.0, 0.11, 0.05), 0, 0.57, 2.005],
-    [lampGeometry(1.5, 0.1, 0.05), 0, 0.4, -2.005],
-    [lampGeometry(1.3, 0.1, 0.06), 0, 0.34, 2.0],
-    ...sides.flatMap((side): Part[] => [
-      [new BoxGeometry(0.1, 0.03, 0.03), side * 0.78, 0.96, 0.62],
-      ...[1, -1].flatMap((end): Part[] => [
+  const geometry = bodyGeometry();
+  const split = splitShell(geometry);
+  geometry.dispose();
+  const fixed = addMerged(shell, "paint", paint, [[split.fixed], [roofGeometry(), 0, 0.03]]);
+  const cabin = buildCabin(paint);
+  shell.add(cabin.interior, cabin.structure, cabin.steering, cabin.driver);
+  const damageRig = buildDamageRig(glass, cabin.steering, cabin.driver);
+  const dentable = [fixed];
+  const panels = damageRig.panels;
+  for (const name of PANEL_NAMES) {
+    const panel = panels[name];
+    shell.add(panel.hinge);
+    const side = name.endsWith("Left") ? 1 : -1;
+    const surface = split.panels.get(name);
+    if (surface) {
+      // The seam follows the original curvature. Pull only the edges in the panel's plane.
+      const centre = new Box3()
+        .setFromBufferAttribute(surface.getAttribute("position") as BufferAttribute)
+        .getCenter(new Vector3());
+      surface.translate(-centre.x, -centre.y, -centre.z);
+      surface.scale(
+        name.startsWith("wing") || name.endsWith("Left") || name.endsWith("Right") ? 1 : 0.992,
+        0.982,
+        0.986,
+      );
+      surface.translate(centre.x, centre.y, centre.z);
+      panel.surface = addMerged(panel.skin, name, paint, [[surface]]);
+      dentable.push(panel.surface);
+    } else {
+      panel.surface = addMerged(panel.skin, name, paint, [[mirrorCap, side * 0.83, 1.0, 0.62]]);
+      addMerged(panel.skin, "mirror stalk", trim, [
+        [new BoxGeometry(0.1, 0.033, 0.045), side * 0.78, 0.962, 0.62],
+      ]);
+      addMerged(panel.skin, "mirror glass", chrome, [
+        [lampGeometry(0.075, 0.061, 0.003), side * 0.836, 1, 0.516],
+      ]);
+    }
+  }
+  for (const side of sides) {
+    const front = side > 0 ? "frontLeft" : "frontRight";
+    const rear = side > 0 ? "rearLeft" : "rearRight";
+    const wing = side > 0 ? "wingLeft" : "wingRight";
+    for (const [name, z, length] of [
+      [front, 0.25, 1.0],
+      [rear, -0.83, 1.08],
+    ] as const) {
+      const { skin } = panels[name];
+      const liner = createDoorLiner(side > 0, name === front);
+      skin.add(liner, damageRig.glass[name].pane);
+      dentable.push(
+        liner,
+        addMerged(skin, "chrome", chrome, [
+          [new BoxGeometry(0.013, 0.018, length), flank(side, 0.86) + side * 0.01, 0.861, z],
+          [handle, flank(side, 0.76) + side * 0.021, 0.768, z - 0.32],
+        ]),
+      );
+    }
+    for (const end of [1, -1]) {
+      addMerged(end > 0 ? panels[wing].skin : shell, "trim", trim, [
         [archLip, flank(side, 0.45, end * 1.3) - side * 0.012, 0.32, end * HALF_WHEELBASE],
         [archLiner, side * 0.65, 0.32, end * HALF_WHEELBASE],
-      ]),
-    ]),
+      ]);
+    }
+  }
+  shell.add(damageRig.glass.windshield.pane);
+  panels.boot.skin.add(damageRig.glass.rear.pane);
+  addMerged(panels.frontBumper.skin, "trim", trim, [
+    [lampGeometry(1.0, 0.11, 0.05), 0, 0.57, 2.005],
+    [lampGeometry(1.3, 0.1, 0.06), 0, 0.34, 2.0],
   ]);
-  addMerged(shell, "chrome", chrome, [
-    ...[0.525, 0.57, 0.615].map((y): Part => [new BoxGeometry(0.9, 0.012, 0.012), 0, y, 2.04]),
+  addMerged(panels.rearBumper.skin, "trim", trim, [[lampGeometry(1.5, 0.1, 0.05), 0, 0.4, -2.005]]);
+  addMerged(
+    panels.frontBumper.skin,
+    "chrome",
+    chrome,
+    [0.525, 0.57, 0.615].map((y): Part => [new BoxGeometry(0.9, 0.012, 0.012), 0, y, 2.04]),
+  );
+  addMerged(shell, "exhaust", chrome, [
     [new CylinderGeometry(0.03, 0.03, 0.09, 12).rotateX(Math.PI / 2), -0.52, 0.27, -2.0],
-    ...sides.flatMap((side): Part[] => [
-      [new BoxGeometry(0.012, 0.016, 2.6), flank(side, 0.86) + side * 0.004, 0.86, 0],
-      [handle, flank(side, 0.76) + side * 0.008, 0.76, -0.1],
-      [handle, flank(side, 0.76) + side * 0.008, 0.76, -1.0],
-    ]),
   ]);
+  addMerged(
+    panels.rearBumper.skin,
+    "number plate",
+    new MeshStandardMaterial({
+      color: 0xd8dfe2,
+      roughness: 0.4,
+    }),
+    [[lampGeometry(0.43, 0.085, 0.016), 0, 0.48, -2.025]],
+  );
+  addMerged(
+    panels.frontBumper.skin,
+    "fog lenses",
+    headlight,
+    sides.map((side): Part => [lampGeometry(0.13, 0.042, 0.023), side * 0.67, 0.41, 2.026]),
+  );
   addMerged(
     shell,
     "headlight",
@@ -539,31 +616,30 @@ export function createCarModel(): CarModel {
   const tire = tireGeometry();
   const disc = brakeDisc();
   const rim = rimParts();
-  const wheels: CarWheel[] = [];
-  for (const axle of [-1, 1]) {
-    for (const side of sides) {
-      const front = axle > 0;
-      const steering = new Group();
-      steering.name = `wheel-${front ? "front" : "rear"}-${side > 0 ? "left" : "right"}`;
-      steering.position.set(side * HALF_TRACK, TIRE_RADIUS, axle * HALF_WHEELBASE);
+  const wheels = WHEEL_NAMES.map((name): CarWheel => {
+    const front = name.startsWith("front");
+    const axle = front ? 1 : -1;
+    const side = name.endsWith("Left") ? 1 : -1;
+    const steering = new Group();
+    steering.name = `wheel-${front ? "front" : "rear"}-${side > 0 ? "left" : "right"}`;
+    steering.position.set(side * HALF_TRACK, TIRE_RADIUS, axle * HALF_WHEELBASE);
 
-      const rolling = new Group();
-      steering.add(rolling);
-      root.add(steering);
-      const outward = side > 0 ? 0 : Math.PI;
-      addMerged(rolling, "tire", rubber, [[tire], [disc, 0, 0, 0, 0, outward]]);
-      addMerged(
-        rolling,
-        "rim",
-        alloy,
-        rim.map(([part, px = 0, py = 0, pz = 0, turn = 0]): Part =>
-          side > 0 ? [part, px, py, pz, turn] : [part.clone().rotateY(Math.PI), -px, py, -pz, turn],
-        ),
-      );
+    const rolling = new Group();
+    steering.add(rolling);
+    root.add(steering);
+    const outward = side > 0 ? 0 : Math.PI;
+    addMerged(rolling, "tire", rubber, [[tire], [disc, 0, 0, 0, 0, outward]]);
+    addMerged(
+      rolling,
+      "rim",
+      alloy,
+      rim.map(([part, px = 0, py = 0, pz = 0, turn = 0]): Part =>
+        side > 0 ? [part, px, py, pz, turn] : [part.clone().rotateY(Math.PI), -px, py, -pz, turn],
+      ),
+    );
 
-      wheels.push({ steering, rolling, front });
-    }
-  }
+    return { name, steering, rolling, front };
+  });
 
   const looks = [paint, glass, chrome, trim, rubber, alloy, headlight, taillight].map(
     (material) => ({
@@ -580,8 +656,9 @@ export function createCarModel(): CarModel {
     body,
     wheels,
     taillight,
-    motion: { body: restingBody, speed: 0, heading: 0, ready: false },
-    wear: { shell: shell.children as Mesh[], originals: new Map(), looks },
+    motion: { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0 },
+    wear: { shell: dentable, originals: new Map(), looks },
+    damageRig,
   };
 }
 
@@ -598,7 +675,7 @@ const BLACK = new Color(0);
 export function dentCarModel(
   model: CarModel,
   car: Pick<CarState, "x" | "z" | "heading">,
-  crash: { point: PointXZ; normal: PointXZ },
+  crash: { point: PointXZ; normal: PointXZ; impactSpeed?: number },
 ): number {
   const sin = Math.sin(car.heading);
   const cos = Math.cos(car.heading);
@@ -617,17 +694,20 @@ export function dentCarModel(
         position: (position.array as Float32Array).slice(),
         normal: (normal.array as Float32Array).slice(),
       };
-      model.wear.originals.set(mesh, original);
     }
+    const depth = crash.impactSpeed === undefined ? DENT_DEPTH : dentDepth(crash.impactSpeed * 3.6);
+    const crumple = mesh.name === "bonnet" || mesh.name.endsWith("Bumper");
     const count = dentPositions(
       position.array as Float32Array,
       normal.array as Float32Array,
       original.position,
       centre,
       direction,
-      DENT_DEPTH,
+      depth,
+      crumple,
     );
     if (count === 0) continue;
+    model.wear.originals.set(mesh, original);
     moved += count;
     position.needsUpdate = true;
     normal.needsUpdate = true;
@@ -652,6 +732,7 @@ export function setCarBurn(model: CarModel, amount: number): void {
 /** Undoes every dent and the burn: the respawned car is new. */
 export function repairCarModel(model: CarModel): void {
   restoreCarModel(model, 1);
+  syncCarDamage(model, { health: 100, contacts: new Map() }, 0);
   setCarBurn(model, 0);
 }
 
@@ -704,6 +785,7 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   model.root.position.z = state.z;
   model.root.rotation.y = state.heading;
 
+  model.damageRig.steering.rotation.z = -3.7 * state.steerAngle;
   for (const { steering, rolling, front } of model.wheels) {
     steering.rotation.y = front ? state.steerAngle : 0;
     rolling.rotation.x = (rolling.rotation.x + (state.speed * dt) / TIRE_RADIUS) % (2 * Math.PI);
@@ -722,6 +804,33 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   model.body.rotation.x = 0 - motion.body.pitch;
   model.body.rotation.z = motion.body.roll;
   model.taillight.emissiveIntensity = state.drive?.braking ? BRAKE_GLOW : TAIL_GLOW;
+}
+
+/** Applies panel poses, pane visibility, decals and the bent wheels to the assembled car. */
+export function syncCarDamage(
+  model: CarModel,
+  damage: DamageState,
+  seconds: number,
+  separation?: Separation,
+): void {
+  const { motion } = model;
+  motion.seconds += seconds;
+  const wear = damage.wear ?? CLEAN_WEAR;
+  showDamage(
+    model.damageRig,
+    wear,
+    motion.seconds,
+    motion.speed,
+    model.wheels.find(({ front }) => front)?.steering.rotation.y ?? 0,
+    separation,
+  );
+  model.wheels.forEach(({ name, rolling, steering }) => {
+    const bend = wear.wheels[name] ?? 0;
+    const phase = rolling.rotation.x;
+    rolling.rotation.z = (bend * Math.sin(phase) * Math.PI) / 90;
+    rolling.position.y = bend * (1 - Math.cos(phase)) * 0.014;
+    rolling.position.x = Math.sign(steering.position.x) * bend * Math.sin(phase) * 0.016;
+  });
 }
 
 /**

@@ -13,6 +13,7 @@ export type AudioMode = "walk" | "car";
 export interface AudioApi {
   update(state: AudioCarState, dt: number): void;
   footstep(surface: Surface, intensity: number): void;
+  wheelThump(intensity: number): void;
   /** A traffic car's horn at a level 0..1 (its distance, see bridge.ts). */
   honk(gain: number): void;
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
@@ -37,6 +38,7 @@ export interface AudioProbe {
 export interface AudioStats {
   readonly footsteps: number;
   readonly honks: number;
+  readonly wheelThumps: number;
   readonly shouts: number;
   readonly picnicClinks: number;
   readonly picnicPours: number;
@@ -77,6 +79,7 @@ export function createGameAudio(
   let stats: AudioStats = {
     footsteps: 0,
     honks: 0,
+    wheelThumps: 0,
     shouts: 0,
     picnicClinks: 0,
     picnicPours: 0,
@@ -106,6 +109,10 @@ export function createGameAudio(
     footstep(surface, intensity) {
       stats = { ...stats, footsteps: stats.footsteps + 1, lastSurface: surface };
       api?.footstep(surface, intensity);
+    },
+    wheelThump(intensity) {
+      stats = { ...stats, wheelThumps: stats.wheelThumps + 1 };
+      api?.wheelThump(intensity);
     },
     honk(gain) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };

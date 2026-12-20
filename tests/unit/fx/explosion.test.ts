@@ -56,13 +56,20 @@ describe("explosion", () => {
 });
 
 describe("damage smoke and fire", () => {
-  test("smoke starts below 50 %, fire below 20 %, and a wreck burns hardest", () => {
+  test("starts light smoke below 60 percent, dark smoke below 30, and flames below 15", () => {
     expect(damageRates(100, false)).toEqual({ smoke: 0, fire: 0 });
-    expect(damageRates(50, false)).toEqual({ smoke: 0, fire: 0 });
-    expect(damageRates(40, false)).toEqual({ smoke: 6, fire: 0 });
-    expect(damageRates(20, false)).toEqual({ smoke: 12, fire: 0 });
-    expect(damageRates(10, false)).toEqual({ smoke: 15, fire: 10 });
+    expect(damageRates(60, false)).toEqual({ smoke: 0, fire: 0 });
+    expect(damageRates(59, false)).toEqual({ smoke: 14.55, fire: 0 });
+    expect(damageRates(30, false)).toEqual({ smoke: 30.5, fire: 0 });
+    expect(damageRates(29, false)).toEqual({ smoke: 43.8, fire: 0 });
+    expect(damageRates(15, false)).toEqual({ smoke: 55, fire: 0 });
+    expect(damageRates(14, false)).toEqual({ smoke: 55.8, fire: 15.6 });
     expect(damageRates(0, true)).toEqual({ smoke: 24, fire: 16 });
+    const gray = smokeParticle(origin, createRandom(1), false);
+    const black = smokeParticle(origin, createRandom(1), true);
+    expect(gray.r).toBeGreaterThan(0.35);
+    expect(black.r).toBeLessThan(0.2);
+    expect(black.alpha0).toBeGreaterThan(gray.alpha0);
   });
 
   test("whole particles per frame, the rest carried to the next frame", () => {

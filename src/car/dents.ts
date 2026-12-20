@@ -2,10 +2,10 @@
 /** Crash dents: vertex deformation of a non-indexed mesh around an impact point. */
 
 /** Size of one dent (m): its radius and the depth at its centre. */
-export const DENT_RADIUS = 0.45;
+export const DENT_RADIUS = 1.5;
 export const DENT_DEPTH = 0.06;
 /** No vertex moves farther than this (m) from its original place, however many crashes. */
-export const DENT_CAP = 0.15;
+export const DENT_CAP = 0.6;
 
 type Vec3 = readonly [number, number, number];
 
@@ -29,7 +29,7 @@ function faceNormal(positions: Float32Array, normals: Float32Array, first: numbe
 
 /**
  * Pushes every vertex within DENT_RADIUS of the centre along the unit direction, by
- * depth × (1 − distance / radius)². The distance is measured at the original place, so
+ * depth × (1 − distance / radius). The distance is measured at the original place, so
  * repeated dents add up smoothly; the total move is capped at DENT_CAP. Triangles that
  * moved get flat face normals, which shows the crumple. Returns the number of moved vertices.
  */
@@ -40,6 +40,7 @@ export function dentPositions(
   centre: Vec3,
   direction: Vec3,
   depth: number,
+  crumple = false,
 ): number {
   const touched = new Set<number>();
   let moved = 0;
@@ -50,9 +51,11 @@ export function dentPositions(
     const oz = original[base + 2] ?? 0;
     const distance = Math.hypot(ox - centre[0], oy - centre[1], oz - centre[2]);
     if (distance >= DENT_RADIUS) continue;
-    const push = depth * (1 - distance / DENT_RADIUS) ** 2;
+    const push = depth * (1 - distance / DENT_RADIUS);
+    // Fold the wide sheet around the lateral crush line rather than only translating it.
+    const fold = crumple ? Math.sin(ox * 12 + oz * 9) * push * 0.55 : 0;
     let dx = (positions[base] ?? 0) - ox + direction[0] * push;
-    let dy = (positions[base + 1] ?? 0) - oy + direction[1] * push;
+    let dy = (positions[base + 1] ?? 0) - oy + direction[1] * push + fold;
     let dz = (positions[base + 2] ?? 0) - oz + direction[2] * push;
     const offset = Math.hypot(dx, dy, dz);
     if (offset > DENT_CAP) {

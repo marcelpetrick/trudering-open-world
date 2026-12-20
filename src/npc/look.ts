@@ -69,6 +69,7 @@ class Builder {
       this.colours.push(...style.colour);
       for (const [name, value] of Object.entries(style.extra)) {
         const values = this.extra.get(name) ?? [];
+        while (values.length < this.positions.length / 3 - 1) values.push(0);
         values.push(value);
         this.extra.set(name, values);
       }
@@ -147,13 +148,20 @@ function addCar(builder: Builder, shape: CarShape, variant: number) {
     shape.belt,
     (side) => (side === "bottom" ? undefined : paintStyle),
   );
-  // Cabin: glass all round, painted roof.
+  // Pane numbers are used only by the individual wreck mesh.
+  const panes = { front: 1, rear: 2, "low x": 3, "high x": 4 } as const;
   builder.block(
     [-halfWidth + 0.06, halfWidth - 0.06, shape.cabinRear, shape.cabinFront],
     shape.belt,
     [-halfWidth + 0.18, halfWidth - 0.18, shape.roofRear, shape.roofFront],
     shape.height,
-    (side) => (side === "bottom" ? undefined : side === "top" ? paintStyle : fixed(GLASS)),
+    (side) => {
+      if (side === "bottom") return undefined;
+      if (side === "top") return paintStyle;
+      return builder.cell > 0
+        ? { colour: GLASS, extra: { ...fixed(GLASS).extra, pane: panes[side] } }
+        : fixed(GLASS);
+    },
   );
   const axle = shape.length / 2 - 0.78;
   for (const sx of [-1, 1]) {
@@ -191,6 +199,7 @@ interface WreckTemplate {
   readonly colours: Float32Array;
   /** 1 for painted vertices. */
   readonly painted: Uint8Array;
+  readonly panes: Uint8Array;
   readonly hazard: { readonly start: number; readonly count: number };
 }
 
@@ -223,6 +232,10 @@ function buildWreckTemplate(variant: number): WreckTemplate {
     normals: Float32Array.from(builder.normals),
     colours: Float32Array.from(builder.colours),
     painted: Uint8Array.from(builder.extra.get("paint") ?? []),
+    panes: Uint8Array.from(
+      { length: builder.positions.length / 3 },
+      (_, i) => builder.extra.get("pane")?.[i] ?? 0,
+    ),
     hazard: { start, count: builder.positions.length / 3 - start },
   };
 }
@@ -254,6 +267,7 @@ export function createWreckGeometry(variant: number, paint: number) {
   geometry.setAttribute("position", new Float32BufferAttribute(template.positions.slice(), 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(template.normals.slice(), 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
+  geometry.setAttribute("pane", new Float32BufferAttribute(template.panes, 1));
   geometry.computeBoundingSphere();
   return { geometry, hazard: template.hazard };
 }

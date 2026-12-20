@@ -83,16 +83,17 @@ test("holding R repairs a crashed car by 10 % per second and stops at 100 %", as
   await expect(page.locator("#mode")).toHaveText("Car · 0 km/h");
   await expect(page.locator("#controls")).toContainText("R repair");
 
-  // Drive into the trunk once: 10 % off.
+  // Drive into the trunk once and wait for its speed-based cost.
   await page.keyboard.down("KeyW");
-  await expect.poll(() => health(page), { timeout: 30_000, intervals: [10] }).toBe(90);
+  await expect.poll(() => health(page), { timeout: 30_000, intervals: [10] }).toBeLessThan(100);
   await page.keyboard.up("KeyW");
   await page.keyboard.down("Space");
   await expect
     .poll(() => page.evaluate(() => window.__game?.car.speed), { timeout: 10_000 })
     .toBe(0);
   await page.keyboard.up("Space");
-  expect(await health(page)).toBe(90);
+  const damaged = await health(page);
+  expect(damaged).toBeLessThan(100);
 
   // Hold R: the health climbs one point at a time and the HUD says so.
   await page.keyboard.down("KeyR");
@@ -110,11 +111,11 @@ test("holding R repairs a crashed car by 10 % per second and stops at 100 %", as
     .toBe(100);
   await page.keyboard.up("KeyR");
   await expect(page.locator("#mode")).not.toContainText("Repairing");
-  // Steps of one point between 90 and 100, never past 100.
-  expect(Math.min(...seen)).toBeGreaterThanOrEqual(90);
+  // Steps of one point from the damaged value to 100, never past 100.
+  expect(Math.min(...seen)).toBeGreaterThanOrEqual(damaged);
   expect(Math.max(...seen)).toBe(100);
   expect([...seen].every((value) => Number.isInteger(value))).toBe(true);
-  expect(seen.size).toBeGreaterThan(3);
+  expect(seen.size).toBeGreaterThan(1);
   await expect(page.locator("#car-health")).toHaveAttribute("aria-valuenow", "100");
   expect(errors).toEqual([]);
 });

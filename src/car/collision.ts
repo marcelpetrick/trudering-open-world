@@ -13,8 +13,13 @@ export interface TrunkCircle {
 }
 
 type Bounds = { minX: number; minZ: number; maxX: number; maxZ: number };
-type Footprint = { bounds: Bounds; triangles: CollisionRing[]; rings: CollisionRing[] };
-type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds });
+type Footprint = {
+  bounds: Bounds;
+  triangles: CollisionRing[];
+  rings: CollisionRing[];
+  kind?: "fence";
+};
+type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds; kind?: "post" });
 
 export interface CarCollisionGrid {
   readonly cellSize: number;
@@ -140,16 +145,20 @@ export function createCarCollisionGrid(
   rings: readonly CollisionRing[],
   trunks: readonly TrunkCircle[] = [],
   cellSize = 12,
+  kind?: "fence" | "post",
 ): CarCollisionGrid {
   if (!Number.isFinite(cellSize) || cellSize <= 0)
     throw new RangeError("Invalid car collision cell size");
   const cells = new Map<string, Obstacle[]>();
-  const obstacles: Obstacle[] = triangulateRings(rings);
+  const obstacles: Obstacle[] = triangulateRings(rings).map((part) =>
+    kind === "fence" ? { ...part, kind } : part,
+  );
   for (const trunk of trunks) {
     const { x, z, radius } = trunk;
     if (radius <= 0) continue;
     obstacles.push({
       ...trunk,
+      ...(kind === "post" && { kind }),
       bounds: boundsOf([
         [x - radius, z - radius],
         [x + radius, z + radius],
@@ -362,7 +371,7 @@ function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   }
 }
 
-export type CrashKind = "tree" | "building" | "car";
+export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb";
 
 /** One contact of the car with an obstacle; the traffic module reports car hits in this form. */
 export interface CrashContact {
@@ -373,6 +382,8 @@ export interface CrashContact {
   readonly normal: PointXZ;
   /** Speed into the obstacle along the normal before the contact, in m/s (0 or more). */
   readonly impactSpeed: number;
+  /** Speed along the contacted surface on a glancing pass, in m/s. */
+  readonly slideSpeed?: number;
 }
 
 /** The obstacle object identifies the same surface across ticks without leaking into crash events. */
@@ -451,6 +462,7 @@ function pushOut(
   proposed: CarState,
   initial: Overlap,
   yawRate: number,
+  slipAngle: number,
 ): { car?: CarState | undefined; contact: CrashContact } {
   let car = proposed;
   let contact: CrashContact | undefined;
@@ -470,13 +482,32 @@ function pushOut(
     const rear = redHatchback.rearAxleOffset;
     const offsetX = point[0] - car.x + rear * forward[0];
     const offsetZ = point[1] - car.z + rear * forward[1];
-    const intoWall = car.speed * dot(normal, forward) + yawRate * dot(normal, [offsetZ, -offsetX]);
+    const travelHeading = car.heading - slipAngle;
+    const velocity: PointXZ = [
+      car.speed * Math.sin(travelHeading) + yawRate * offsetZ,
+      car.speed * Math.cos(travelHeading) - yawRate * offsetX,
+    ];
+    const intoWall = dot(normal, velocity);
+    const alongWall = Math.abs(cross(normal, velocity));
     // Speed is along the heading. At an oblique impact only stopping or reversing
     // can remove the inward component without adding a sideways velocity.
-    const speed = intoWall < -3 ? -0.08 * car.speed : intoWall < -epsilon ? 0 : car.speed;
+    const kind = obstacle.kind ?? ("triangles" in obstacle ? "building" : "tree");
+    const sliding =
+      (kind === "building" || kind === "fence") &&
+      alongWall > 1 &&
+      intoWall < 0 &&
+      -intoWall < alongWall * 0.35;
+    const speed = sliding
+      ? car.speed * 0.98
+      : intoWall < -3
+        ? -0.08 * car.speed
+        : intoWall < -epsilon
+          ? 0
+          : car.speed;
     car = { ...car, speed };
     contact ??= {
-      kind: "triangles" in obstacle ? "building" : "tree",
+      kind,
+      ...(sliding && { slideSpeed: alongWall }),
       point,
       normal,
       impactSpeed: Math.max(0, -intoWall),
@@ -666,6 +697,7 @@ export function collideCar(
   previous: CarState,
   proposed: CarState,
   observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
+  slipAngle = 0,
 ): CollisionResult {
   const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
   const turn = proposed.heading - previous.heading;
@@ -705,7 +737,7 @@ export function collideCar(
       }
     }
   }
-  const { car, contact } = pushOut(grid, pose, found, turn / CAR_STEP_SECONDS);
+  const { car, contact } = pushOut(grid, pose, found, turn / CAR_STEP_SECONDS, slipAngle);
   // Scene tests record each contact; a trapped box that falls back to the free pose is blocked.
   observe?.("triangles" in found.obstacle ? "wall" : "trunk", Math.abs(pose.speed));
   if (!car) observe?.("blocked", Math.abs(proposed.speed));
