@@ -11,6 +11,8 @@ export interface FootPose {
   /** Toe up is positive. */
   pitch: number;
   yaw: number;
+  /** Bend of the toes up at the ball of the foot (rad); 0 when left out. */
+  toe?: number;
 }
 
 export interface ArmPose {
@@ -20,6 +22,8 @@ export interface ArmPose {
   roll: number;
   /** Elbow bend, forward. */
   elbow: number;
+  /** Bend of the wrist, palm towards the forearm (rad); 0 when left out. */
+  wrist?: number;
 }
 
 export interface Turn {
@@ -39,17 +43,17 @@ export interface FigurePose {
   feet: [FootPose, FootPose];
 }
 
-/** Blends a and b by t into out (each field: a, b, out). */
+/** Blends a and b by t into out (each field: a, b, out); a field left out counts as 0. */
 function blendInto<T extends object>(out: T, a: T, b: T, t: number, keys: readonly (keyof T)[]) {
   for (const key of keys) {
-    (out[key] as number) = (a[key] as number) * (1 - t) + (b[key] as number) * t;
+    (out[key] as number) = ((a[key] as number) ?? 0) * (1 - t) + ((b[key] as number) ?? 0) * t;
   }
 }
 
 const TURN = ["pitch", "yaw", "roll"] as const;
 const PELVIS = ["x", "y", "z", "pitch", "yaw", "roll"] as const;
-const ARM = ["pitch", "roll", "elbow"] as const;
-const FOOT = ["x", "y", "z", "pitch", "yaw"] as const;
+const ARM = ["pitch", "roll", "elbow", "wrist"] as const;
+const FOOT = ["x", "y", "z", "pitch", "yaw", "toe"] as const;
 
 /**
  * Blends two poses: t = 0 gives a, t = 1 gives b. The result goes into out when given, so a
@@ -71,11 +75,23 @@ export function lerpPose(
   blendInto(out.feet[1], a.feet[1], b.feet[1], t, FOOT);
   return out;
 }
+
+/**
+ * Moves a pose up by height (m): the pelvis and both feet, so a figure whose root stands at
+ * another height still puts its feet on the same ground. Changes the pose and returns it.
+ */
+export function raisePose(pose: FigurePose, height: number): FigurePose {
+  pose.pelvis.y += height;
+  pose.feet[0].y += height;
+  pose.feet[1].y += height;
+  return pose;
+}
+
 /** Allocates the storage for one pose. */
 export function createFigurePose(): FigurePose {
   const turn = (): Turn => ({ pitch: 0, yaw: 0, roll: 0 });
-  const arm = (): ArmPose => ({ pitch: 0, roll: 0, elbow: 0 });
-  const foot = (): FootPose => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0 });
+  const arm = (): ArmPose => ({ pitch: 0, roll: 0, elbow: 0, wrist: 0 });
+  const foot = (): FootPose => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, toe: 0 });
   return {
     pelvis: { x: 0, y: 0, z: 0, ...turn() },
     spine: turn(),

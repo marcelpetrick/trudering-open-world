@@ -36,6 +36,8 @@ describe("body bob and lean", () => {
     expect(walk).toBeLessThan(0.08);
     expect(run).toBeGreaterThan(0.03);
     expect(run).toBeLessThan(0.1);
+    // REQ-043: the run bounces more than the walk, highest in the flight.
+    expect(run).toBeGreaterThan(walk);
   });
   // A smooth bob bends its path by about 1 mm (walk) to 3 mm (run) per step²; a pop bends it by
   // the size of the pop. The bend is the second difference of the hip height.

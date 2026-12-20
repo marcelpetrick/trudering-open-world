@@ -80,6 +80,15 @@ const pole = new Vector3();
 const solution: LegSolution = { thigh: new Quaternion(), shin: new Quaternion(), reached: true };
 const LEG_INDICES = [0, 1] as const;
 
+/** Share of the head turn taken by the neck; the head joint takes the rest. */
+export const NECK_SHARE = 0.4;
+/** The collarbone turns the shoulder forward by this share of the arm swing, and lifts it by this share of the arm's outward lift beyond CLAVICLE_REST. */
+const CLAVICLE_SWING = 0.12;
+const CLAVICLE_LIFT = 0.3;
+const CLAVICLE_REST = 0.15;
+/** A relaxed wrist is bent this far towards the palm (rad). */
+export const WRIST_REST = 0.12;
+
 /** Sets every bone of the rig to the pose. */
 export function applyPose(rig: Rig, pose: FigurePose, kneeSpread = 0): void {
   const { pelvis, spine, chest, head } = pose;
@@ -87,14 +96,20 @@ export function applyPose(rig: Rig, pose: FigurePose, kneeSpread = 0): void {
   rig.pelvis.rotation.set(pelvis.pitch, pelvis.yaw, pelvis.roll);
   rig.spine.rotation.set(spine.pitch, spine.yaw, spine.roll);
   rig.chest.rotation.set(chest.pitch, chest.yaw, chest.roll);
-  rig.head.rotation.set(head.pitch, head.yaw, head.roll);
+  const neck = NECK_SHARE;
+  rig.neck.rotation.set(head.pitch * neck, head.yaw * neck, head.roll * neck);
+  rig.head.rotation.set(head.pitch * (1 - neck), head.yaw * (1 - neck), head.roll * (1 - neck));
   const pelvisTurn = rig.pelvis.quaternion;
   inversePelvis.copy(pelvisTurn).invert();
   for (const i of LEG_INDICES) {
     const arm = pose.arms[i];
     const armBones = rig.arms[i];
-    armBones.upper.rotation.set(-arm.pitch, 0, SIDES[i] * arm.roll);
+    const side = SIDES[i];
+    const lift = Math.max(0, arm.roll - CLAVICLE_REST) * CLAVICLE_LIFT;
+    armBones.clavicle.rotation.set(0, -side * CLAVICLE_SWING * arm.pitch, side * lift);
+    armBones.upper.rotation.set(-arm.pitch, 0, side * (arm.roll - lift));
     armBones.fore.rotation.set(-arm.elbow, 0, 0);
+    armBones.hand.rotation.set(0, 0, -side * (WRIST_REST + (arm.wrist ?? 0)));
 
     const foot = pose.feet[i];
     const leg = rig.legs[i];
@@ -108,5 +123,6 @@ export function applyPose(rig: Rig, pose: FigurePose, kneeSpread = 0): void {
       .copy(solution.shin)
       .invert()
       .multiply(footTurn(foot.pitch, foot.yaw, footQuaternion));
+    leg.toe.rotation.set(-(foot.toe ?? 0), 0, 0);
   }
 }

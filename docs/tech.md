@@ -1016,3 +1016,54 @@ Web Audio engine and follow its mute setting.
 Run the [browser scenes](../tests/e2e/scenes/picnic.spec.ts) to check stopping distance, teardown
 and the draw counts with the picnic open. Set `PICNIC_SCREENSHOTS` to a folder to save the
 high-quality street and garden frames.
+
+### B28. The player figure and its gait (REQ-043)
+
+The player figure is one skinned mesh made in code. The gait moves it procedurally. Nothing is
+downloaded, and no library was added.
+
+![The figure running, eight phases from the side](img/walker.png)
+
+**The figure.** `src/character/body.ts`, `head.ts` and `hands.ts` build the mesh from lofted
+tubes and shaped spheres ([builder.ts](../src/character/builder.ts)). Each vertex follows at
+most two bones, so the joints bend smoothly. `cloth.ts` colours the vertices: twill denim,
+canvas with folds, rib cuffs, skin and hair. The skeleton in [rig.ts](../src/character/rig.ts)
+has 21 bones: pelvis, spine, chest, neck, head, and per side a collarbone, upper arm, forearm,
+hand, thigh, shin, foot and toes.
+
+**The gait.** [gait.ts](../src/character/gait.ts) turns the body motion into a pose on every
+60 Hz step:
+
+1. The phase follows the distance walked. Planted feet stay fixed in the world.
+2. A swinging foot flies to a landing spot ahead of the hip. Its ankle follows the planned path
+   at most 5.4 m/s (walk) to 9 m/s (run) and closes any lag over about 0.15 s, so it never
+   stops dead.
+3. The pelvis follows its target height at most 0.75 m/s and never stretches a leg past its
+   reach. Standing, it rises at most 0.25 m/s. In the running flight the pelvis and the
+   airborne feet rise up to 1.5 cm more; the lift is zero at toe-off and at touchdown.
+4. A swinging leg near full reach keeps a soft knee, so the knee never snaps straight.
+5. The heel lifts over the ball and the toe bone keeps the toes flat on the ground.
+6. The shoulders turn against the pelvis, the head stays level, and the elbows swing.
+7. Standing, the figure breathes and moves its weight to one foot and back over 9 s.
+
+**Slopes and kerbs.** Each foot samples the ground under its heel, ball and toe when it lands.
+It stands at that height and tilts with the slope. The figure's own ground (`base`) follows
+the body, but never stands above a planted foot. The figure's root stays on the road mesh;
+`raisePose` moves the pose onto the gait ground.
+
+**Tuning.** The `WALK` and `RUN` tables in `gait.ts` hold the stride, the timing and the
+joint amplitudes. The two tables blend by speed.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/character`. The realism tests measure the joint angles,
+   the contact pattern, the mirror, the blends and the ground contact. All tests pass.
+2. Run `PW_PORT=49401 npx playwright test --project=scenes tests/e2e/scenes/walk_anim.spec.ts`.
+   The test reads which feet are planted in the real game on every tick. It passes.
+3. To save the game frames (walk, run, idle and a close-up, quality high), set
+   `WALKER_SCREENSHOTS` to a folder for step 2. The folder then holds
+   `walker-game-*.png`.
+
+**Budget.** The figure has 16,968 triangles and 21 bones. It is one skinned mesh with one
+material, like the figure before it, so it adds one draw call to each pass that draws it. The
+pedestrians keep their look and cost.

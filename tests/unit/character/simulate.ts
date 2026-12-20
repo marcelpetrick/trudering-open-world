@@ -3,6 +3,7 @@
 import { Vector3 } from "three";
 import { createCharacter, poseCharacter, type Character } from "../../../src/character";
 import { ANKLE_HEIGHT, BALL_AHEAD, HEEL_BACK } from "../../../src/character/rig";
+import { measureJoints, toeTip, type Joints } from "./joints";
 import {
   STEP,
   gaitSwing,
@@ -25,6 +26,10 @@ export interface Sample {
   ankle: [Vector3, Vector3];
   heel: [Vector3, Vector3];
   ball: [Vector3, Vector3];
+  /** Toe tips in world space. */
+  toe: [Vector3, Vector3];
+  /** Joint angles of the posed figure. */
+  joints: Joints;
 }
 
 export interface Leg {
@@ -42,17 +47,22 @@ export function ankle(character: Character, i: 0 | 1) {
   return character.rig.legs[i].foot.getWorldPosition(new Vector3());
 }
 
+/** Height the figure stands on: the gait's smoothed ground when it keeps one. */
+export function figureY(state: WalkerState) {
+  return (state.stride as { base?: number }).base ?? state.y;
+}
+
 export function placeFigure(character: Character, state: WalkerState) {
-  character.group.position.set(state.x, state.y, state.z);
+  character.group.position.set(state.x, figureY(state), state.z);
   character.group.rotation.y = state.heading;
   poseCharacter(character, gaitSwing(state.stride, state.speed));
   character.group.updateMatrixWorld(true);
 }
 
 /** Runs the legs one after another at 60 Hz and samples the figure after every step. */
-export function simulate(legs: Leg[], world = flat) {
+export function simulate(legs: Leg[], world = flat, startZ = 0) {
   const character = createCharacter();
-  let state = spawnWalker(0, 0, 0, world);
+  let state = spawnWalker(0, startZ, 0, world);
   const samples: Sample[] = [];
   let time = 0;
   for (const leg of legs) {
@@ -68,6 +78,8 @@ export function simulate(legs: Leg[], world = flat) {
         ankle: [ankle(character, 0), ankle(character, 1)],
         heel: [sole(character, 0, -HEEL_BACK), sole(character, 1, -HEEL_BACK)],
         ball: [sole(character, 0, BALL_AHEAD), sole(character, 1, BALL_AHEAD)],
+        toe: [toeTip(character, 0), toeTip(character, 1)],
+        joints: measureJoints(character, state.y),
       });
     }
   }

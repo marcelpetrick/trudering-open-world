@@ -54,7 +54,7 @@ describe("desiredVelocity", () => {
 });
 
 describe("spawnWalker", () => {
-  it("stands on the ground at rest", () => {
+  it("stands on the ground at rest, with the figure's ground and both feet at the ground height", () => {
     expect(spawnWalker(3, -4, 1.2, open)).toEqual({
       x: 3,
       y: 5,
@@ -64,8 +64,26 @@ describe("spawnWalker", () => {
       vz: 0,
       speed: 0,
       yawRate: 0,
-      stride: spawnGait(),
+      stride: spawnGait(5, { x: 3, z: -4, heading: 1.2, turnRate: 0 }, () => 5),
     });
+    expect(spawnGait(5).base).toBe(5);
+    expect(spawnGait(5).feet.map((foot) => foot.ground)).toEqual([5, 5]);
+  });
+  it("stands each foot flat on the slope under it (REQ-043)", () => {
+    const slope: WalkerWorld = {
+      resolve: (_x0, _z0, x, z) => ({ x, z }),
+      heightAt: (_x, z) => 0.1 * z,
+    };
+    const { stride } = spawnWalker(0, 0, 0, slope);
+    for (const foot of stride.feet) {
+      // The feet turn out a little, so the slope along each foot is a bit less than 10 %.
+      expect(foot.slope).toBeCloseTo(Math.atan(0.1 * Math.cos(foot.yaw)), 10);
+      expect(foot.slope).toBeGreaterThan(0.098);
+      expect(foot.ground).toBeCloseTo(0.1 * foot.z, 10);
+    }
+    // The figure's ground never stands above a planted foot.
+    expect(stride.base).toBe(Math.min(...stride.feet.map((foot) => foot.ground)));
+    expect(stride.base).toBeLessThan(0);
   });
 });
 

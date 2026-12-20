@@ -82,112 +82,117 @@ function check(name: string, found: Gates, ankleLimit: number) {
 const sweep = (legs: (release: number) => Leg[], world: WalkerWorld = flat) =>
   worst(RELEASES.map((release) => gates(simulate(legs(release), world).samples)));
 
-describe("changes of gait keep the hips up and the feet steady (21 release times each)", () => {
-  it("starts walking from standing", () => {
-    const found = gates(
-      simulate([
-        { input: IDLE, seconds: 0.5 },
-        { input: WALK_KEYS, seconds: 2 },
-      ]).samples,
-    );
-    check("standing to walk", found, WALK_ANKLE_STEP);
-  });
-  it("starts running from standing", () => {
-    const found = gates(
-      simulate([
-        { input: IDLE, seconds: 0.5 },
-        { input: RUN_KEYS, seconds: 2 },
-      ]).samples,
-    );
-    check("standing to run", found, RUN_ANKLE_STEP);
-  });
-  it("speeds up from walking to running", () => {
-    const found = sweep((t) => [
-      { input: WALK_KEYS, seconds: t },
-      { input: RUN_KEYS, seconds: 1.5 },
-    ]);
-    check("walk to run", found, RUN_ANKLE_STEP);
-  });
-  it("slows down from running to walking (Shift released)", () => {
-    const found = sweep((t) => [
-      { input: RUN_KEYS, seconds: t },
-      { input: WALK_KEYS, seconds: 1.5 },
-    ]);
-    check("run to walk", found, RUN_ANKLE_STEP);
-  });
-  it("stops from walking", () => {
-    const found = sweep((t) => [
-      { input: WALK_KEYS, seconds: t },
-      { input: IDLE, seconds: 1.5 },
-    ]);
-    check("walk to stop", found, WALK_ANKLE_STEP);
-  });
-  it("stops from running", () => {
-    const found = sweep((t) => [
-      { input: RUN_KEYS, seconds: t },
-      { input: IDLE, seconds: 1.5 },
-    ]);
-    check("run to stop", found, RUN_ANKLE_STEP);
-  });
-  it("turns back 180° while walking", () => {
-    const found = sweep((t) => [
-      { input: WALK_KEYS, seconds: t },
-      { input: WALK_KEYS, seconds: 1.5, yaw: Math.PI },
-    ]);
-    check("walk, reverse 180°", found, WALK_ANKLE_STEP);
-  });
-  it("turns back 180° while running", () => {
-    const found = sweep((t) => [
-      { input: RUN_KEYS, seconds: t },
-      { input: RUN_KEYS, seconds: 1.5, yaw: Math.PI },
-    ]);
-    check("run, reverse 180°", found, RUN_ANKLE_STEP);
-  });
-  it("turns 90° while running", () => {
-    const found = sweep((t) => [
-      { input: RUN_KEYS, seconds: t },
-      { input: RUN_KEYS, seconds: 1.5, yaw: Math.PI / 2 },
-    ]);
-    check("run, 90° turn", found, RUN_ANKLE_STEP);
-  });
-  it("strafes after running ahead", () => {
-    const found = sweep((t) => [
-      { input: RUN_KEYS, seconds: t },
-      { input: RUN_STRAFE, seconds: 1.5 },
-    ]);
-    check("run, then strafe", found, RUN_ANKLE_STEP);
-  });
-  it("runs into a wall", () => {
-    const found = worst(
-      RELEASES.map((t) => {
-        // A wall across the path, reached after about t seconds of running.
-        const wallZ = 4 * t;
-        const wall: WalkerWorld = {
-          resolve: (_px, _pz, x, z) => ({ x, z: Math.min(z, wallZ) }),
-          heightAt: () => 0,
-        };
-        return gates(simulate([{ input: RUN_KEYS, seconds: t + 1.5 }], wall).samples);
-      }),
-    );
-    check("run into a wall", found, RUN_ANKLE_STEP);
-  });
-  it("survives random input: 400 legs of random keys, Shift and camera turns", () => {
-    let seed = 7;
-    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-    const legs: Leg[] = [];
-    for (let i = 0; i < 400; i++) {
-      const forward = Math.floor(random() * 3) - 1;
-      const strafe = Math.floor(random() * 3) - 1;
-      const run = random() < 0.5;
-      legs.push({
-        input: { forward, strafe, run },
-        seconds: 0.05 + random() * 0.6,
-        yaw: random() * 6.28,
-      });
-    }
-    check("random input", gates(simulate(legs).samples), RUN_ANKLE_STEP);
-  });
-});
+// Each sweep simulates 21 runs; with coverage on a loaded machine one sweep can pass 5 s.
+describe(
+  "changes of gait keep the hips up and the feet steady (21 release times each)",
+  { timeout: 30_000 },
+  () => {
+    it("starts walking from standing", () => {
+      const found = gates(
+        simulate([
+          { input: IDLE, seconds: 0.5 },
+          { input: WALK_KEYS, seconds: 2 },
+        ]).samples,
+      );
+      check("standing to walk", found, WALK_ANKLE_STEP);
+    });
+    it("starts running from standing", () => {
+      const found = gates(
+        simulate([
+          { input: IDLE, seconds: 0.5 },
+          { input: RUN_KEYS, seconds: 2 },
+        ]).samples,
+      );
+      check("standing to run", found, RUN_ANKLE_STEP);
+    });
+    it("speeds up from walking to running", () => {
+      const found = sweep((t) => [
+        { input: WALK_KEYS, seconds: t },
+        { input: RUN_KEYS, seconds: 1.5 },
+      ]);
+      check("walk to run", found, RUN_ANKLE_STEP);
+    });
+    it("slows down from running to walking (Shift released)", () => {
+      const found = sweep((t) => [
+        { input: RUN_KEYS, seconds: t },
+        { input: WALK_KEYS, seconds: 1.5 },
+      ]);
+      check("run to walk", found, RUN_ANKLE_STEP);
+    });
+    it("stops from walking", () => {
+      const found = sweep((t) => [
+        { input: WALK_KEYS, seconds: t },
+        { input: IDLE, seconds: 1.5 },
+      ]);
+      check("walk to stop", found, WALK_ANKLE_STEP);
+    });
+    it("stops from running", () => {
+      const found = sweep((t) => [
+        { input: RUN_KEYS, seconds: t },
+        { input: IDLE, seconds: 1.5 },
+      ]);
+      check("run to stop", found, RUN_ANKLE_STEP);
+    });
+    it("turns back 180° while walking", () => {
+      const found = sweep((t) => [
+        { input: WALK_KEYS, seconds: t },
+        { input: WALK_KEYS, seconds: 1.5, yaw: Math.PI },
+      ]);
+      check("walk, reverse 180°", found, WALK_ANKLE_STEP);
+    });
+    it("turns back 180° while running", () => {
+      const found = sweep((t) => [
+        { input: RUN_KEYS, seconds: t },
+        { input: RUN_KEYS, seconds: 1.5, yaw: Math.PI },
+      ]);
+      check("run, reverse 180°", found, RUN_ANKLE_STEP);
+    });
+    it("turns 90° while running", () => {
+      const found = sweep((t) => [
+        { input: RUN_KEYS, seconds: t },
+        { input: RUN_KEYS, seconds: 1.5, yaw: Math.PI / 2 },
+      ]);
+      check("run, 90° turn", found, RUN_ANKLE_STEP);
+    });
+    it("strafes after running ahead", () => {
+      const found = sweep((t) => [
+        { input: RUN_KEYS, seconds: t },
+        { input: RUN_STRAFE, seconds: 1.5 },
+      ]);
+      check("run, then strafe", found, RUN_ANKLE_STEP);
+    });
+    it("runs into a wall", () => {
+      const found = worst(
+        RELEASES.map((t) => {
+          // A wall across the path, reached after about t seconds of running.
+          const wallZ = 4 * t;
+          const wall: WalkerWorld = {
+            resolve: (_px, _pz, x, z) => ({ x, z: Math.min(z, wallZ) }),
+            heightAt: () => 0,
+          };
+          return gates(simulate([{ input: RUN_KEYS, seconds: t + 1.5 }], wall).samples);
+        }),
+      );
+      check("run into a wall", found, RUN_ANKLE_STEP);
+    });
+    it("survives random input: 400 legs of random keys, Shift and camera turns", () => {
+      let seed = 7;
+      const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const legs: Leg[] = [];
+      for (let i = 0; i < 400; i++) {
+        const forward = Math.floor(random() * 3) - 1;
+        const strafe = Math.floor(random() * 3) - 1;
+        const run = random() < 0.5;
+        legs.push({
+          input: { forward, strafe, run },
+          seconds: 0.05 + random() * 0.6,
+          yaw: random() * 6.28,
+        });
+      }
+      check("random input", gates(simulate(legs).samples), RUN_ANKLE_STEP);
+    });
+  },
+);
 
 describe("planted feet follow the body", () => {
   const still = { x: 0, z: 0, heading: 0, turnRate: 0 };
@@ -217,7 +222,8 @@ describe("planted feet follow the body", () => {
     gait.moving = true;
     gait.move = 0.5;
     gait.phase = 0.6;
-    const aim = { x: 0.10133333333333333, z: 0.24249583333333333, yaw: 0.068 };
+    // The target at move 13/30 (REQ-043 stance: duty 0.61, centred 0.1 m behind the hip).
+    const aim = { x: 0.10133333333333333, z: 0.21676666666666664, yaw: 0.068 };
     Object.assign(gait.feet[0], { planted: false, lift: 0.56, roll: 1, aim });
     const next = stepGait(gait, still, still, STEP);
     expect(next.moving).toBe(false);

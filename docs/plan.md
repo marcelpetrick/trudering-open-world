@@ -120,7 +120,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
 | Posts, signs and traffic lights that break (REQ-041) | open, after REQ-039 |
 | Car physics with real tyre slip, body roll, better sounds (REQ-042) | open, after the damage model |
-| Realistic walking and running of the player's figure (REQ-043) | in progress on `wip/walker` (local) |
+| Realistic walking and running of the player's figure (REQ-043) | done (0.13.3): skinned figure with face, hands and clothes; heel-to-toe walk, run with flight phase, smooth blends (A-42) |
 | Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |
 | 100 % line coverage gates (REQ-045) | open |
 | Best-practice linters in the pipeline (REQ-046) | open |

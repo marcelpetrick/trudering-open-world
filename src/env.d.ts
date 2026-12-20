@@ -70,7 +70,6 @@ interface Window {
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };
-    /** Pelvis height (m) and left elbow flex (rad) on the posed skeleton. */
     /** Red and white cat positions; undefined while the cats are hidden. */
     readonly cats: readonly [
       { readonly x: number; readonly z: number } | undefined,
@@ -88,7 +87,15 @@ interface Window {
     };
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
-    readonly figure: { readonly pelvis: number; readonly elbow: number };
+    /**
+     * Pelvis height (m) and left elbow flex (rad) on the posed skeleton, and whether the left
+     * and right feet stand on the ground after the last step (REQ-043).
+     */
+    readonly figure: {
+      readonly pelvis: number;
+      readonly elbow: number;
+      readonly planted: readonly [boolean, boolean];
+    };
     readonly startRender: { readonly calls: number; readonly triangles: number } | undefined;
     readonly render: { readonly calls: number; readonly triangles: number };
     /** Redraws of the cached shadow map of buildings and trees so far. */

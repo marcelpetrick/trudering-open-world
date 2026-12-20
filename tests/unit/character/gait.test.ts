@@ -34,6 +34,7 @@ import {
   worstSlide,
   type Sample,
 } from "./simulate";
+import { measureJoints, toeTip } from "./joints";
 
 const walking = simulate([{ input: WALK_KEYS, seconds: 6 }]);
 const running = simulate([{ input: RUN_KEYS, seconds: 6 }]);
@@ -118,6 +119,8 @@ describe("planted feet (target: under 3 cm of slide per step)", () => {
         ankle: [ankle(figure, 0), ankle(figure, 1)],
         heel: [sole(figure, 0, -HEEL_BACK), sole(figure, 1, -HEEL_BACK)],
         ball: [sole(figure, 0, BALL_AHEAD), sole(figure, 1, BALL_AHEAD)],
+        toe: [toeTip(figure, 0), toeTip(figure, 1)],
+        joints: measureJoints(figure),
       });
     });
     const slide = worstSlide(drawn, 1);
@@ -190,9 +193,11 @@ describe("stanceFoot", () => {
     const touch = stanceFoot(anchor, 0, WALK);
     expect(touch.pitch).toBeCloseTo(WALK.heelStrike, 10);
     const flat = stanceFoot(anchor, 0.4, WALK);
-    expect(flat).toEqual({ x: 0.1, y: 0.08, z: 0.2, pitch: 0, yaw: 0 });
+    expect(flat).toEqual({ x: 0.1, y: 0.08, z: 0.2, pitch: 0, yaw: 0, toe: 0 });
     const off = stanceFoot(anchor, 1, WALK);
     expect(off.pitch).toBeCloseTo(-WALK.toeOff, 10);
+    // The toes bend up at the ball as far as the heel lifts, so they stay flat on the ground.
+    expect(off.toe).toBeCloseTo(WALK.toeOff, 10);
     expect(off.y).toBeGreaterThan(0.12);
     expect(off.z).toBeGreaterThan(0.2);
   });

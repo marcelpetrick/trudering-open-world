@@ -46,7 +46,7 @@ import { withStreetObstacles } from "./car/roadDamage";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
-import { createFigurePose } from "./character/pose";
+import { createFigurePose, raisePose } from "./character/pose";
 import { createCarEffects } from "./fx/index";
 import { createPanelDebris } from "./fx/panelDebris";
 import {
@@ -402,6 +402,7 @@ async function start() {
         return {
           pelvis: character.rig.pelvis.position.y,
           elbow: -character.rig.arms[0].fore.rotation.x,
+          planted: [walker.stride.feet[0].planted, walker.stride.feet[1].planted] as const,
         };
       },
       get render() {
@@ -910,6 +911,8 @@ async function start() {
         blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
         // Sample at the drawn position so interpolation does not float across a kerb.
         walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
+        // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
+        raisePose(walkerFrame.pose, walkerFrame.figureY - walkerFrame.y);
         lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT, walkerFrame.z);
         const picnicOrbit = { ...orbit };
         if (picnic.phase !== "idle") {

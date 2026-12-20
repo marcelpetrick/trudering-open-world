@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { gaitPose, spawnGait } from "../../../src/character/gait";
-import { lerpPose } from "../../../src/character/pose";
+import { lerpPose, raisePose } from "../../../src/character/pose";
 
 describe("lerpPose", () => {
   const a = gaitPose(spawnGait(), 0);
@@ -25,5 +25,21 @@ describe("lerpPose", () => {
     expect(half.feet).toBe(feet);
     expect(JSON.stringify(half)).toBe(JSON.stringify(lerpPose(a, b, 0.5)));
     expect(JSON.stringify(lerpPose(a, b, 0.25))).not.toBe(JSON.stringify(half));
+  });
+});
+
+describe("raisePose (REQ-043)", () => {
+  it("moves the pelvis and both feet up by the same height and nothing else", () => {
+    const pose = gaitPose({ ...spawnGait(), clock: 1, move: 1, phase: 0.3 }, 0);
+    const before = JSON.parse(JSON.stringify(pose)) as typeof pose;
+    expect(raisePose(pose, -0.15)).toBe(pose);
+    expect(pose.pelvis.y).toBeCloseTo(before.pelvis.y - 0.15, 12);
+    expect(pose.feet[0].y).toBeCloseTo(before.feet[0].y - 0.15, 12);
+    expect(pose.feet[1].y).toBeCloseTo(before.feet[1].y - 0.15, 12);
+    const back = raisePose(pose, 0.15);
+    expect(back.pelvis.y).toBeCloseTo(before.pelvis.y, 12);
+    expect({ ...back.pelvis, y: 0 }).toEqual({ ...before.pelvis, y: 0 });
+    expect({ ...back.feet[1], y: 0 }).toEqual({ ...before.feet[1], y: 0 });
+    expect(back.arms).toEqual(before.arms);
   });
 });

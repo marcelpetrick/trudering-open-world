@@ -78,7 +78,9 @@ export function spawnWalker(
     vz: 0,
     speed: 0,
     yawRate: 0,
-    stride: spawnGait(),
+    stride: spawnGait(world.heightAt(x, z), { x, z, heading, turnRate: 0 }, (px, pz) =>
+      world.heightAt(px, pz),
+    ),
   };
 }
 
@@ -105,6 +107,7 @@ export function stepWalker(
   const vz = stop ? 0 : state.vz + (target.z - state.vz) * blend;
   const { x, z } = world.resolve(state.x, state.z, state.x + vx * STEP, state.z + vz * STEP);
   const moved = Math.hypot(x - state.x, z - state.z);
+  const y = world.heightAt(x, z);
 
   // Exact step of the critically damped spring: offset from the target heading and turn rate.
   const offset = idle ? 0 : -turnAngle(state.heading, Math.atan2(target.x, target.z));
@@ -114,7 +117,7 @@ export function stepWalker(
   const heading = state.heading + (offset + pull) * decay - offset;
   return {
     x,
-    y: world.heightAt(x, z),
+    y,
     z,
     heading,
     vx: (x - state.x) / STEP,
@@ -123,9 +126,10 @@ export function stepWalker(
     yawRate,
     stride: stepGait(
       state.stride,
-      { x: state.x, z: state.z, heading: state.heading, turnRate: state.yawRate },
-      { x, z, heading, turnRate: yawRate },
+      { x: state.x, z: state.z, heading: state.heading, turnRate: state.yawRate, y: state.y },
+      { x, z, heading, turnRate: yawRate, y },
       STEP,
+      world.heightAt,
     ),
   };
 }
@@ -145,6 +149,8 @@ interface WalkerFrame {
   y: number;
   z: number;
   heading: number;
+  /** World height of the figure's own ground: the figure stands here with its pose. */
+  figureY: number;
   pose: FigurePose;
 }
 
@@ -159,11 +165,12 @@ export function blendWalker(
   previous: WalkerState,
   next: WalkerState,
   t: number,
-  out: WalkerFrame = { x: 0, y: 0, z: 0, heading: 0, pose: createFigurePose() },
+  out: WalkerFrame = { x: 0, y: 0, z: 0, heading: 0, figureY: 0, pose: createFigurePose() },
 ): WalkerFrame {
   out.x = previous.x + (next.x - previous.x) * t;
   out.y = previous.y + (next.y - previous.y) * t;
   out.z = previous.z + (next.z - previous.z) * t;
+  out.figureY = previous.stride.base + (next.stride.base - previous.stride.base) * t;
   out.heading = blendHeading(previous.heading, next.heading, t);
   gaitPose(previous.stride, previous.speed, previousPose);
   gaitPose(next.stride, next.speed, nextPose);
