@@ -115,13 +115,18 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | M9 rich city | open |
 | REQ-032 streets from ALKIS, phase 1 (D-022) | next on `wip/alkis` (local): street shapes built and reviewed; fix round for eight review findings and the tree check (REQ-037) part done ([review](reviews/2026-12-17.md#alkis-street-shapes-round-2-req-032)) |
 | Picnic on P (REQ-035) | done (0.12.1) |
-| Realistic damage model (REQ-036) | in progress on `wip/damage` (local): nearly complete, finishing run and review next |
+| Realistic damage model (REQ-036) | done (0.12.15) |
 | Dragging bumper with sparks, dangling wheel (REQ-038) | open, right after the damage model |
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
 | Posts, signs and traffic lights that break (REQ-041) | open, after REQ-039 |
 | Car physics with real tyre slip, body roll, better sounds (REQ-042) | open, after the damage model |
 | Realistic walking and running of the player's figure (REQ-043) | in progress on `wip/walker` (local) |
-| Testing strategy and a pipeline check that every requirement has tests (REQ-044) | open |
+| Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |
+| 100 % line coverage gates (REQ-045) | open |
+| Best-practice linters in the pipeline (REQ-046) | open |
+| Pogo stick on J, cats follow (REQ-047) | open |
+| Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | open |
+| Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | in progress on `wip/trees3` (local) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
@@ -164,6 +169,11 @@ Resumed by the owner on 2026-12-20. Two subagents run at the same time when thei
 7. Drop the CI retry in `playwright.config.ts`. One of the two green split runs had a flaky test (the Picnic touch button on the tablet); make it robust first.
 8. M11 streaming: load the world in tiles around the player.
 9. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
+10. 100 % line coverage gates (REQ-045).
+11. Best-practice linters in `localPipeline.sh`, so they run locally and in CI (REQ-046), after the feature merges.
+12. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
+13. Pogo stick (REQ-047).
+14. Help overlay with About section (REQ-048).
 
 ## Owner feedback log
 
@@ -259,6 +269,14 @@ Resumed by the owner on 2026-12-20. Two subagents run at the same time when thei
 | 2026-12-20 | "When you hit a sign post, like street names or a traffic light, you can destroy it with two hits. But it damages your car too." | REQ-041 (A-38) |
 | 2026-12-20 | "Work on the avatar running and walking more realistic, at least on par with the car. The other pedestrians can stay." | REQ-043 |
 | 2026-12-20 | "Make a testing strategy up, unit tests and end-to-end tests, get all covered, and make it part of the pipelines." | REQ-044 |
+| 2026-12-20 | "Get all stuff implemented and reviewed. Fix the findings. Also make it testable." | every step: tests first, review in a fresh context or by the coordinator, findings fixed before the merge ([reviews/2026-12-20.md](reviews/2026-12-20.md)) |
+| 2026-12-20 | "100 % test coverage." | REQ-045: line coverage gates at 100 % for TypeScript, Python and the pipeline scripts, step 10 |
+| 2026-12-20 | "Add best-practice linters for the chosen toolchain, part of the local and GitHub Actions pipeline." | REQ-046: type-aware ESLint, broader Ruff rules, mypy, shfmt, codespell, zizmor, pip-audit and npm audit in localPipeline.sh, step 11 |
+| 2026-12-20 | "Update the README as well, with fresh screenshots." | with the release (step 5) |
+| 2026-12-20 | "How much would it be to include the area around the Markgrafenschule, 1 km around it as well? Can you do this?" | REQ-049: second 1 km circle around Markgrafenstraße 33, about 1.5 km west-southwest; area 3.1 → 5.8 km², world data about 24 → 45 MB; 10 raw tiles to download (waits for the owner's yes), step 12 |
+| 2026-12-20 | "Add a pogo stick mode for wide jumps of the avatar, cats follow along, like Commander Keen 4." "P for pogo stick", then "find nice shortcuts yourself". | REQ-047: J for the pogo stick, Space for a charged jump; P stays the picnic, step 13 |
+| 2026-12-20 | "Add a help menu, with H. It shows also the maker, mail address, project URL to go to the repo, and the used libraries." | REQ-048, step 14 |
+| 2026-12-20 | "Get all done and add it to the plan.md." | this log and the steps above |
 
 ## Risks
 
