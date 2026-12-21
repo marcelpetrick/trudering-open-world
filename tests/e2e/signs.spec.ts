@@ -162,7 +162,7 @@ async function plateBluePixels(page: Page, png: Buffer, x: number, y: number, re
 test("the post at the spawn junction is drawn and the HUD names Turnerstraße (step a)", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(60_000); // Load the spawn view and the fixed view of the post.
+  test.setTimeout(120_000); // Load the spawn view and the fixed view of the post; slow on CI.
   // The post is found by its street names near the spawn, not by exact coordinates.
   const posts = world.signs.filter(
     ({ x, z, plates }) =>

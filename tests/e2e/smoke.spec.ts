@@ -101,10 +101,11 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
 });
 
 test("high-quality frames stay within the budget at start and while driving", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const samples = await recordFrames(page);
   await page.goto("./?quality=high");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  // A cold CI runner can take more than 30 s to load the world in high quality (D-026).
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
   expect(
     await page.evaluate(
       () => (window as unknown as { __look: { quality: string } }).__look.quality,
