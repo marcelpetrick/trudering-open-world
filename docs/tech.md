@@ -718,7 +718,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 | Option | Version and licence | Fit |
 |---|---|---|
-| Playwright `toHaveScreenshot` | 1.66.1, Apache-2.0. npm metadata updated 2026-12-21. | The locked test runner captures the Vite canvas, compares the golden and saves the diff. The same browser runs the physics and input checks. [Playwright screenshot API](https://playwright.dev/docs/api/class-locatorassertions#locator-assertions-to-have-screenshot) |
+| Playwright `toHaveScreenshot` | 1.66.0, Apache-2.0. npm metadata updated 2026-12-21. | The locked test runner captures the Vite canvas, compares the golden and saves the diff. The same browser runs the physics and input checks. [Playwright screenshot API](https://playwright.dev/docs/api/class-locatorassertions#locator-assertions-to-have-screenshot) |
 | pixelmatch or odiff | pixelmatch 8.0.0, ISC. npm metadata updated 2026-10-06. odiff-bin 4.5.1, MIT. npm metadata updated 2026-12-08. | Both compare decoded images independently. Either adds a package and needs code to manage captures and baselines. [pixelmatch registry](https://www.npmjs.com/package/pixelmatch) · [odiff registry](https://www.npmjs.com/package/odiff-bin) |
 | Browser colour probes | `createImageBitmap` and Canvas 2D in Playwright's pinned Chromium. | A short TypeScript helper measures colour in selected regions of the PNG. This is a targeted check for sky, ground and the red car. [Canvas pixel API](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) |
 
