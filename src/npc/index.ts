@@ -2,7 +2,8 @@
 /**
  * NPC traffic and pedestrians as one scene layer: one instanced mesh for all cars and one for
  * all people (2 draw calls, 4 with their shadows), and one for the speech bubbles while
- * someone shouts (REQ-031). The simulation is in simulation.ts.
+ * someone shouts (REQ-031). Each thrown car (REQ-039, at most MAX_WRECKS = 6) is one more
+ * mesh: one draw call, two with its shadow. The simulation is in simulation.ts.
  */
 import {
   Color,
@@ -15,21 +16,20 @@ import {
   MeshDepthMaterial,
   MeshStandardMaterial,
   Sphere,
-  Vector3,
   type BufferGeometry,
   type Camera,
   type Material,
-  type Mesh,
 } from "three";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
-import type { MovingCar } from "./collision";
+import { keepSpeed, type MovingCar } from "./collision";
+import type { Body, FlightWorld } from "./flight";
 import { parseRoadGraph, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
 import { HIP_HEIGHT, SHOULDER_HEIGHT, createCarGeometry, createFigureGeometry } from "./look";
 import { armRaise, pedestrianMoving, pedestrianPose } from "./pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "./simulation";
+import type { WreckEvent } from "./pileup";
 import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
-import { carPose } from "./traffic";
 import { createWrecks, type NpcCrash } from "./wrecks";
 
 export type { RoadGraph } from "./graph";
@@ -37,14 +37,39 @@ export type { NpcEvent, NpcStates, NpcView } from "./simulation";
 export type { LightState, TrafficLightState } from "./traffic";
 export { lightsOff } from "./traffic";
 export type { NpcCrash } from "./wrecks";
+export type { WreckEvent } from "./pileup";
 
-export interface NpcLayerOptions extends NpcOptions {
+/**
+ * REQ-039: what a thrown car does, for the effects: a throw or hit, a landing, a wall hit or a
+ * scrape of its body (FlightEvent), a pane that shatters ("glass") or a panel that comes off.
+ * `v` is the velocity of the wreck in m/s.
+ */
+export interface WreckFx {
+  readonly kind: WreckEvent["kind"] | "glass" | "panel";
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** m/s: the closing, landing, wall or sliding speed (0 for glass). */
+  readonly speed: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  /** Paint of the car as sRGB hex. */
+  readonly paint: number;
+}
+
+export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"> {
   /** Ground height in the local frame (terrain, or the road surface once roads are wired). */
   readonly heightAt: (x: number, z: number) => number;
   /** Called when the player's car hits an NPC car (kind "car": 5 % damage to the player). */
   readonly onCrash?: (crash: NpcCrash) => void;
   /** A canvas for the speech bubble atlas (REQ-031); without it there are no bubbles. */
   readonly canvas?: BubbleCanvas;
+  /** REQ-039: stops thrown cars at houses, walls and trunks (the car collision grid). */
+  readonly wall?: FlightWorld["wall"];
+  /** REQ-039: the effects of thrown cars (sparks, sounds, glass and panels). */
+  readonly onWreck?: (fx: WreckFx) => void;
 }
 
 /** Cars and people further than this from the camera are not drawn. */
@@ -59,6 +84,9 @@ const SWING = 0.45;
 export const CRASH_SPEED = 5 / 3.6;
 /** A contact with a car is a new crash only after this long (s) without contact with it. */
 const REARM_SECONDS = 1;
+/** A hit this fast (m/s, 40 km/h as A-33) knocks a panel off a wreck, at most PANELS per car. */
+const PANEL_SPEED = 40 / 3.6;
+const PANELS = 2;
 
 const TOPS = [
   0x2b4c7e, 0xa33a3a, 0x3f6f4a, 0xd9cfc1, 0x4a4a4f, 0xc28d2c, 0x7b4f8c, 0x1f2a36, 0xe2e2df,
@@ -182,7 +210,11 @@ function setColour(
 }
 
 export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
-  const simulation = createNpcSimulation(graph, options);
+  const simulation = createNpcSimulation(graph, {
+    ...options,
+    groundAt: options.heightAt,
+    onWreck: (event) => onWreck(event),
+  });
   const carCount = (options.carRing ?? CAR_RING).target;
   const personCount = (options.pedestrianRing ?? PEDESTRIAN_RING).target;
 
@@ -205,32 +237,49 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   object3d.add(cars, people);
   const bubbles = options.canvas && createBubbles(options.canvas, personCount);
   if (bubbles) object3d.add(bubbles.mesh);
-  const wrecks = createWrecks(object3d, cars);
+  const wrecks = createWrecks(object3d, cars, (at, body, id) =>
+    forward({ kind: "glass", id, ...at, speed: 0 }, body),
+  );
+  /** Panels knocked off each wreck so far. */
+  const panels = new Map<number, number>();
+
+  function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint">, body: Body) {
+    const paint = simulation.wrecks.find(({ id }) => id === fx.id)?.paint ?? 0;
+    options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint });
+  }
+
+  /** Dents the wreck where it is hit or lands, knocks panels off, and passes it on. */
+  function onWreck(event: WreckEvent) {
+    const wreck = simulation.wrecks.find(({ id }) => id === event.id);
+    if (!wreck) return;
+    const { kind, id, x, y, z, speed } = event;
+    const fx = { kind, id, x, y, z, speed };
+    if (event.kind !== "scrape") {
+      wrecks.sync(simulation.wrecks);
+      wrecks.dent(event.id, event);
+    }
+    forward(fx, wreck.body);
+    const knocked = panels.get(event.id) ?? 0;
+    if (event.kind !== "scrape" && event.speed >= PANEL_SPEED - 1e-9 && knocked < PANELS) {
+      panels.set(event.id, knocked + 1);
+      forward({ ...fx, kind: "panel" }, wreck.body);
+    }
+  }
   const frustum = new Frustum();
   /** A car-sized sphere for the view test of a spawn or removal place. */
   const probe = new Sphere(undefined, 3);
   const projection = new Matrix4();
-  const bounds = new Sphere();
   /** Time of the last contact with each NPC car (s since the layer started). */
   const contacts = new Map<number, number>();
   let time = 0;
   let stepMs = 0;
-
-  /** True when the mesh is within the draw distance of the eye and in the camera's view. */
-  function inView(mesh: Mesh, eye: Vector3) {
-    const { x, z } = mesh.position;
-    if (Math.hypot(x - eye.x, z - eye.z) > DRAW_DISTANCE) return false;
-    bounds.set(mesh.position, 3);
-    return frustum.intersectsSphere(bounds);
-  }
 
   function draw(camera: Camera) {
     const eye = camera.position;
     const carMatrices = cars.instanceMatrix.array as Float32Array;
     const carItems = simulation
       .carBoxes()
-      .map((box, i) => ({ ...box, y: options.heightAt(box.x, box.z), car: simulation.cars[i] }))
-      .filter((item) => !wrecks.has(item.car?.id ?? -1));
+      .map((box, i) => ({ ...box, y: options.heightAt(box.x, box.z), car: simulation.cars[i] }));
     cars.count = packInstances(carItems, eye, frustum, DRAW_DISTANCE, 3, (item, slot) => {
       writeTransform(carMatrices, slot, item.x, item.y, item.z, item.heading);
       variants.setX(slot, item.car?.variant ?? 0);
@@ -298,39 +347,44 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       };
       simulation.step(seconds, { ...view, canSee });
       stepMs = performance.now() - start;
-      const gone = wrecks.update(
-        seconds,
-        (mesh) => inView(mesh, camera.position),
-        (id) => simulation.cars.some((car) => car.id === id),
-      );
-      for (const id of gone) simulation.removeCar(id);
+      wrecks.sync(simulation.wrecks);
+      for (const id of panels.keys()) if (!wrecks.has(id)) panels.delete(id);
+      wrecks.update(seconds);
       draw(camera);
     },
     /**
-     * Frees the player's car from NPC cars. A crash (the start of a contact at CRASH_SPEED or
-     * more) dents the hit car, which becomes a wreck, and goes to onCrash once.
+     * Frees the player's car from NPC cars and thrown cars. A crash (the start of a contact at
+     * CRASH_SPEED or more) throws the hit traffic car off its lane (REQ-039) or pushes the hit
+     * wreck again, and goes to onCrash once. The player's car keeps the part of its speed that
+     * the push leaves; any touch of a wreck pushes it.
      */
     collideCar<T extends MovingCar>(car: T): T {
       const result = simulation.collideCar(car);
-      if (!result.hit) return result.car;
-      const last = contacts.get(result.hit.id);
-      contacts.set(result.hit.id, time);
+      const target = result.hit ?? result.wreck;
+      if (!target) return result.car;
+      const last = contacts.get(target.id);
+      contacts.set(target.id, time);
       const fresh = last === undefined || time - last >= REARM_SECONDS - 1e-9;
-      if (fresh && result.impact >= CRASH_SPEED) {
+      const crashed = fresh && result.impact >= CRASH_SPEED;
+      const push = { point: result.point, normal: result.normal, closing: result.impact };
+      let impulse: number | undefined;
+      if (result.wreck) impulse = simulation.pushWreck(result.wreck, push, crashed);
+      else if (crashed && result.hit) {
+        impulse = simulation.throwCar(result.hit, result.hitSpeed, push)?.impulse;
+      }
+      if (crashed) {
         const crash: NpcCrash = {
           kind: "car",
           point: result.point,
           normal: result.normal,
           impactSpeed: result.impact,
         };
-        const pose = carPose(graph, result.hit);
-        const evicted = wrecks.hit(result.hit, pose, options.heightAt(pose.x, pose.z), crash);
-        if (evicted !== undefined) simulation.removeCar(evicted);
         // People nearby stop and look (REQ-028).
         simulation.alarm(crash.point[0], crash.point[1]);
         options.onCrash?.(crash);
       }
-      return result.car;
+      if (impulse === undefined) return result.car;
+      return { ...result.car, speed: keepSpeed(car, result.normal, impulse) };
     },
     blockWalker: simulation.blockWalker,
     get stats() {
@@ -340,7 +394,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         drawnCars: cars.count,
         drawnPedestrians: people.count,
         drawnBubbles: bubbles?.mesh.count ?? 0,
-        wrecks: wrecks.size,
+        wrecks: simulation.wrecks.length,
         stepMs,
         /** REQ-028: what each NPC does, and the latest reactions. */
         states: simulation.states(),

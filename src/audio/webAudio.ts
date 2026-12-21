@@ -13,6 +13,7 @@ import {
   stopEngine,
   type AudioCarState,
 } from "./car";
+import { crashSound } from "./crash";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
 import {
   createGameAudio,
@@ -453,6 +454,13 @@ export function createAudio(
     },
     shout(level: number) {
       if (level > 0) shout(now(), level);
+    },
+    crash(kind, level) {
+      const at = now();
+      for (const part of crashSound(kind, level)) {
+        if (part.kind === "thump") thump(at + part.at, part.hz, part.endHz, part.peak, part.decay);
+        else burst(at + part.at, part.type, part.hz, part.q, part.peak, part.attack, part.decay);
+      }
     },
     picnic(sound) {
       const at = now();

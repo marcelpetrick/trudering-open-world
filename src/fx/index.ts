@@ -40,7 +40,7 @@ import {
   type ParticlePool,
 } from "./particles";
 import { createRandom } from "./random";
-import { cameraShake } from "./shake";
+import { cameraShake, crashShake } from "./shake";
 
 /** Most particles alive at once; the oldest goes first when the pool is full. */
 export const PARTICLE_CAPACITY = 600;
@@ -64,8 +64,10 @@ export interface CarEffects {
   explode(origin: { x: number; y: number; z: number }, groundAt?: GroundHeight): void;
   /** Ages the particles and the debris; emits smoke and fire from the source, if any. */
   update(dt: number, source: SmokeSource | undefined): void;
-  /** The camera offset of the explosion shake now. */
+  /** The camera offset of the explosion shake and the crash shake now. */
   shake(): { x: number; y: number; z: number };
+  /** REQ-039: starts a short crash shake of a strength 0..1 (crashStrength); 0 does nothing. */
+  bump(strength: number): void;
   /** REQ-041: a puff of `count` dust particles where a fallen post hits the ground. */
   dust(origin: { x: number; y: number; z: number }, count: number): void;
   /** Removes every particle and the debris (the new car is clean). */
@@ -150,6 +152,8 @@ export function createCarEffects(seed = 1): CarEffects {
   let pieces: Debris[] = [];
   let ground: GroundHeight = () => 0;
   let blastAge = Infinity;
+  let crashAge = Infinity;
+  let crashPower = 0;
   let smokeCarry = 0;
   let fireCarry = 0;
   const matrix = new Matrix4();
@@ -215,6 +219,7 @@ export function createCarEffects(seed = 1): CarEffects {
       stepParticles(pool, dt);
       pieces = pieces.map((piece) => stepDebris(piece, dt, ground));
       blastAge += dt;
+      crashAge += dt;
       if (source) emit(source, dt);
       upload();
     },
@@ -223,12 +228,20 @@ export function createCarEffects(seed = 1): CarEffects {
       upload();
     },
     shake() {
-      return cameraShake(blastAge, 1);
+      const blast = cameraShake(blastAge, 1);
+      const crash = crashShake(crashAge, crashPower);
+      return { x: blast.x + crash.x, y: blast.y + crash.y, z: blast.z + crash.z };
+    },
+    bump(strength) {
+      if (strength <= 0) return;
+      crashAge = 0;
+      crashPower = strength;
     },
     clear() {
       pool.live = [];
       pieces = [];
       blastAge = Infinity;
+      crashAge = Infinity;
       smokeCarry = 0;
       fireCarry = 0;
       upload();

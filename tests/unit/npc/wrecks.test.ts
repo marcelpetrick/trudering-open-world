@@ -1,95 +1,189 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-036 and REQ-039: a thrown traffic car as its own mesh: it follows its body, dents where it
+// is hit or lands, and loses the glass of the pane that is hit.
 import { BufferAttribute, Group, Mesh } from "three";
-import { describe, expect, it } from "vitest";
-import type { TrafficCar } from "../../../src/npc/traffic";
-import { createWrecks, type NpcCrash } from "../../../src/npc/wrecks";
+import { describe, expect, it, vi } from "vitest";
+import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/npc/flight";
+import { HAZARD_OFF, HAZARD_ON, createWreckGeometry } from "../../../src/npc/look";
+import { createPileup, type Wreck } from "../../../src/npc/pileup";
+import { MAX_WRECKS, createWrecks, paneOf, type WreckHit } from "../../../src/npc/wrecks";
 
-function car(id: number): TrafficCar {
+const flat: FlightWorld = { groundAt: () => 0 };
+
+/** A pile-up with one car (saloon) thrown from the side at kmh, standing at x, z facing +z. */
+function thrown(kmh: number, x = 0, z = 0) {
+  const pileup = createPileup(flat);
+  pileup.throwCar(
+    { id: 1, variant: 1, paint: 0x2d5a96, speed: 0 },
+    { x, z, heading: 0 },
+    {
+      point: [x - 0.89, z],
+      normal: [-1, 0],
+      closing: kmh / 3.6,
+    },
+  );
+  return { pileup, wreck: pileup.wrecks[0] as Wreck };
+}
+
+function shift(mesh: Mesh, variant: number, paint: number) {
+  const rest = createWreckGeometry(variant, paint).geometry.getAttribute("position").array;
+  const now = mesh.geometry.getAttribute("position").array;
+  let largest = 0;
+  let at = 0;
+  for (let i = 0; i < rest.length; i += 3) {
+    const moved = Math.hypot(
+      (now[i] ?? 0) - (rest[i] ?? 0),
+      (now[i + 1] ?? 0) - (rest[i + 1] ?? 0),
+      (now[i + 2] ?? 0) - (rest[i + 2] ?? 0),
+    );
+    if (moved > largest) {
+      largest = moved;
+      at = i;
+    }
+  }
   return {
-    id,
-    lane: 0,
-    s: 0,
-    speed: 5,
-    route: [],
-    variant: id % 4,
-    paint: 0x3366aa,
-    waited: 0,
-    stalled: 0,
-    state: "drive",
-    shift: 0,
-    drift: 0,
-    blocked: 0,
-    blockedByPlayer: 0,
-    honked: false,
-    honking: 0,
+    largest,
+    move: [0, 1, 2].map((k) => (now[at + k] ?? 0) - (rest[at + k] ?? 0)),
   };
 }
 
-const crash: NpcCrash = { kind: "car", point: [0, 2.2], normal: [0, 1], impactSpeed: 8 };
-const pose = { x: 0, z: 0, heading: 0 };
+describe("wreck meshes (REQ-039)", () => {
+  it("allows a pile-up of six wrecks", () => {
+    expect(MAX_WRECKS).toBe(6);
+  });
 
-describe("NPC wrecks", () => {
-  it("makes room for a new wreck by taking the one out of view longest", () => {
+  it("follows each thrown car at the pose of its body and drops it when it goes", () => {
+    const { pileup, wreck } = thrown(100);
     const parent = new Group();
-    const wrecks = createWrecks(parent, new Mesh(), 2);
-    expect(wrecks.hit(car(1), pose, 0, crash)).toBeUndefined();
-    expect(wrecks.hit(car(2), pose, 0, crash)).toBeUndefined();
-    const [, newer] = parent.children;
-    // The newer wreck is out of view, the older one in view.
-    wrecks.update(
-      0.5,
-      (mesh) => mesh !== newer,
-      () => true,
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    expect(meshes.size).toBe(1);
+    expect(meshes.has(1)).toBe(true);
+    const mesh = parent.children[0] as Mesh;
+    expect(mesh.name).toBe("NPC wreck");
+    for (let t = 0; t < 30; t++) stepBody(wreck.body, flat);
+    meshes.sync(pileup.wrecks);
+    const bottom = fromBodyFrame(wreck.body, 0, -wreck.body.halfHeight, 0);
+    expect(mesh.position.toArray()).toEqual(bottom);
+    expect(mesh.quaternion.toArray()).toEqual([
+      wreck.body.qx,
+      wreck.body.qy,
+      wreck.body.qz,
+      wreck.body.qw,
+    ]);
+    // It flies: up in the air and rolled over a little.
+    expect(mesh.position.y).toBeGreaterThan(0.3);
+    expect(Math.abs(mesh.quaternion.z)).toBeGreaterThan(0.05);
+    const dispose = vi.spyOn(mesh.geometry, "dispose");
+    pileup.remove(1);
+    meshes.sync(pileup.wrecks);
+    expect([meshes.size, parent.children.length]).toEqual([0, 0]);
+    expect(dispose).toHaveBeenCalled();
+  });
+
+  it("copies the shadow settings and layers of the batch", () => {
+    const { pileup } = thrown(20);
+    const template = new Mesh();
+    template.castShadow = true;
+    template.layers.enable(3);
+    const parent = new Group();
+    createWrecks(parent, template).sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    expect([mesh.castShadow, mesh.receiveShadow, mesh.layers.isEnabled(3)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("dents the body inwards at a hit on its front", () => {
+    const { pileup, wreck } = thrown(0);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    // The player's car hits the front at 8 m/s: 8 x 0.025 m = 0.2 m inwards (towards -z).
+    meshes.dent(1, { x: wreck.body.x, y: 0.55, z: 2.25, dent: [0, 0, -1], speed: 8 });
+    const { largest, move } = shift(parent.children[0] as Mesh, 1, 0x2d5a96);
+    expect(largest).toBeGreaterThan(0.15);
+    expect(largest).toBeLessThanOrEqual(0.2 + 1e-6);
+    expect(move[2]).toBeLessThan(0);
+    // A hit on a wreck that went is ignored.
+    meshes.dent(99, { x: 0, y: 0, z: 0, dent: [0, 0, -1], speed: 8 });
+  });
+
+  it("dents the roof of a car that lands upside down", () => {
+    const { pileup, wreck } = thrown(0);
+    Object.assign(wreck.body, { qx: 0, qy: 0, qz: 1, qw: 0 });
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    // The ground pushes up; the roof is at the bottom now.
+    meshes.dent(1, { x: 0, y: 0, z: 0, dent: [0, 1, 0], speed: 6 });
+    const { largest, move } = shift(parent.children[0] as Mesh, 1, 0x2d5a96);
+    expect(largest).toBeGreaterThan(0.1);
+    // In the frame of the car the roof moves down, into the cabin.
+    expect(move[1]).toBeLessThan(0);
+  });
+
+  it("cracks, then shatters only the hit pane, and reports where its glass falls", () => {
+    const { pileup, wreck } = thrown(0);
+    const parent = new Group();
+    const onShatter = vi.fn();
+    const meshes = createWrecks(parent, new Mesh(), onShatter);
+    meshes.sync(pileup.wrecks);
+    const side: WreckHit = { x: -0.89, y: 0.9, z: 0, dent: [1, 0, 0], speed: 15 / 3.6 };
+    meshes.dent(1, { ...side, speed: 14.9 / 3.6 });
+    const mesh = parent.children[0] as Mesh;
+    expect(mesh.geometry.index).toBeNull();
+    meshes.dent(1, side);
+    expect(mesh.geometry.index).toBeNull();
+    expect(onShatter).not.toHaveBeenCalled();
+    meshes.dent(1, side);
+    const pane = mesh.geometry.getAttribute("pane");
+    expect(mesh.geometry.index?.count).toBeLessThan(pane.count);
+    expect(new Set(Array.from(mesh.geometry.index?.array ?? [], (i) => pane.getX(i)))).toEqual(
+      new Set([0, 1, 2, 4]),
     );
-    expect(wrecks.hit(car(3), pose, 0, crash)).toBe(2);
-    expect([wrecks.has(1), wrecks.has(2), wrecks.has(3)]).toEqual([true, false, true]);
-    expect(parent.children).toHaveLength(2);
-    expect(parent.children).not.toContain(newer);
-    // Hitting a wreck again takes nothing away.
-    expect(wrecks.hit(car(3), pose, 0, crash)).toBeUndefined();
-    expect(wrecks.size).toBe(2);
+    expect(onShatter).toHaveBeenCalledTimes(1);
+    const [at, body] = onShatter.mock.calls[0] ?? [];
+    // The low-x side window: left of the centre, at window height.
+    expect(at.x).toBeLessThan(-0.6);
+    expect(at.y).toBeGreaterThan(0.8);
+    expect(body).toBe(wreck.body);
+    // A shattered pane stays shattered.
+    meshes.dent(1, { ...side, speed: 40 / 3.6 });
+    expect(onShatter).toHaveBeenCalledTimes(1);
   });
 
-  it("dents the body inwards, towards the car centre, at the contact", () => {
-    // The player's car hits the front: the normal points from the NPC car to the player.
-    const positions = (impactSpeed: number) => {
-      const parent = new Group();
-      createWrecks(parent, new Mesh(), 2).hit(car(1), pose, 0, { ...crash, impactSpeed });
-      const mesh = parent.children[0] as Mesh;
-      return (mesh.geometry.getAttribute("position") as BufferAttribute).array;
-    };
-    const before = positions(0);
-    const after = positions(8);
-    let moved = 0;
-    let along = 0;
-    for (let i = 0; i < before.length; i += 3) {
-      const shift = Math.hypot(
-        (after[i] ?? 0) - (before[i] ?? 0),
-        (after[i + 1] ?? 0) - (before[i + 1] ?? 0),
-        (after[i + 2] ?? 0) - (before[i + 2] ?? 0),
+  it("names the pane a push hits; nothing breaks from below", () => {
+    expect(paneOf([1, 0, 0], [0, 0, 0])).toBe(3);
+    expect(paneOf([-1, 0, 0], [0, 0, 0])).toBe(4);
+    expect(paneOf([0, 0, -1], [0, 0, 0])).toBe(1);
+    expect(paneOf([0, 0, 1], [0, 0, 0])).toBe(2);
+    expect(paneOf([0, -1, 0], [0, 1, 1])).toBe(1);
+    expect(paneOf([0, -1, 0], [0, 1, -1])).toBe(2);
+    expect(paneOf([0, 1, 0], [0, 0, 0])).toBe(0);
+    expect(paneOf([], [])).toBe(2);
+  });
+
+  it("blinks the hazard lamps", () => {
+    const { pileup } = thrown(0);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    const lamps = createWreckGeometry(1, 0x2d5a96).hazard;
+    const lamp = () =>
+      Array.from(
+        (mesh.geometry.getAttribute("color") as BufferAttribute).array.slice(
+          lamps.start * 3,
+          lamps.start * 3 + 3,
+        ),
       );
-      if (shift > moved) {
-        moved = shift;
-        along = (after[i + 2] ?? 0) - (before[i + 2] ?? 0);
-      }
-    }
-    expect(moved).toBeGreaterThan(0.05);
-    // The front is at +z, so inwards is towards -z.
-    expect(along).toBeLessThan(0);
+    expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
+    meshes.update(0.4);
+    expect(lamp()).toEqual(HAZARD_OFF.map(Math.fround));
+    meshes.update(0.35);
+    expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
   });
-});
-
-it("shatters only the impacted glass pane of a traffic wreck", () => {
-  const parent = new Group();
-  const wrecks = createWrecks(parent, new Mesh());
-  const traffic = car(1);
-  wrecks.hit(traffic, pose, 0, { ...crash, impactSpeed: 15 / 3.6 });
-  const mesh = parent.children[0] as Mesh;
-  expect(mesh.geometry.index).toBeNull();
-  wrecks.hit(traffic, pose, 0, { ...crash, impactSpeed: 15 / 3.6 });
-  const pane = mesh.geometry.getAttribute("pane");
-  expect(mesh.geometry.index?.count).toBeLessThan(pane.count);
-  expect(
-    new Set(Array.from(mesh.geometry.index?.array ?? [], (index) => pane.getX(index))),
-  ).toEqual(new Set([0, 2, 3, 4]));
 });

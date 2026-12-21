@@ -93,6 +93,80 @@ function drive({ kmh, people, startX, z = 0, seconds, insideFootprint }: Drive) 
   return { smallest, events, beside };
 }
 
+describe("people never under a thrown traffic car (REQ-039)", () => {
+  it("jump from the path of a sliding wreck and are never touched by it", () => {
+    const people = [person(1, 30), person(2, 40, 1)];
+    const events: PedestrianEvent[] = [];
+    let smallest = Infinity;
+    const speed = 60 * KMH;
+    for (let step = 1; step <= Math.round(1.6 / DT); step++) {
+      // A wreck slides east, turned across its path: it moves sideways, not along its heading.
+      const box: Box = {
+        x: 5 + speed * step * DT,
+        z: 0,
+        heading: 0,
+        halfLength: 2.25,
+        halfWidth: 0.9,
+      };
+      stepPedestrians(walk, people, DT, {
+        random: () => 0.9,
+        insideFootprint: () => false,
+        cars: [],
+        pushers: [],
+        boxes: [box],
+        threats: [{ x: box.x, z: box.z, heading: Math.PI / 2, speed }],
+        onEvent: (event) => events.push(event),
+      });
+      for (const someone of people)
+        smallest = Math.min(smallest, gap(pedestrianPose(walk, someone), box));
+    }
+    expect(events.map(({ id, kind }) => [id, kind])).toEqual([
+      [1, "flee"],
+      [2, "flee"],
+    ]);
+    expect(smallest).toBeGreaterThan(0);
+  });
+
+  it("jump farther from a wreck that slides sideways, whose footprint is wider", () => {
+    const state = (halfWidth: number | undefined) => {
+      const someone = person(1, 30, 2.3);
+      const threat = { x: 25, z: 0, heading: Math.PI / 2, speed: 10 };
+      stepPedestrians(walk, [someone], DT, {
+        random: () => 0.9,
+        insideFootprint: () => false,
+        cars: [],
+        pushers: [],
+        boxes: [],
+        threats: [halfWidth === undefined ? threat : { ...threat, halfWidth }],
+      });
+      return {
+        state: pedestrianState(walk, someone),
+        jump: Math.abs(someone.jumpZ) * JUMP_SECONDS,
+      };
+    };
+    // 2.3 m off the line: clear of a car's width, in the way of a 4.5 m long car sideways.
+    expect(state(undefined).state).toBe("walk");
+    expect(state(CAR_WIDTH / 2).state).toBe("walk");
+    const wide = state(2.25);
+    expect(wide.state).toBe("flee");
+    // It lands beyond the wide footprint: 2.25 m plus the margin, not at FLEE_PATH.
+    expect(2.3 + wide.jump).toBeGreaterThan(2.25 + PERSON_RADIUS + 0.5);
+  });
+
+  it("ignore a wreck that has come to rest", () => {
+    const someone = person(1, 30);
+    stepPedestrians(walk, [someone], DT, {
+      random: () => 0.9,
+      insideFootprint: () => false,
+      cars: [],
+      pushers: [],
+      boxes: [],
+      threats: [{ x: 25, z: 0, heading: Math.PI / 2, speed: 0 }],
+    });
+    expect(pedestrianState(walk, someone)).toBe("walk");
+  });
+});
+
 describe("people never under the player's car (REQ-031)", () => {
   it("dodge any car faster than 1 m/s; slower cars only push", () => {
     expect(FLEE_SPEED).toBe(1);

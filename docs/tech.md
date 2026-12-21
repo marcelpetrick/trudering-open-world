@@ -770,7 +770,7 @@ Each traffic car and each person runs a small state machine on top of the lane d
 | drive | follow | A car ahead on the route is within 40 m (bumper to bumper) and limits the speed. |
 | drive, follow | wait | The car stands (below 0.5 m/s) with a stop line, a car or an obstacle within 8 m. |
 | wait | honk | The player (the player's car or the walker) has blocked the car for more than 2 s. The car honks once per blocking. The honk state lasts 1 s, then the car is back in `wait`. |
-| wait, honk | pass | A standing obstacle (a crashed car, or the player's car below 0.5 m/s) has blocked the car for more than 3 s, there is an opposite lane, the turn back (3 m past the obstacle, plus 10 m) fits on the car's own lane, and the opposite lane is free for 40 m ahead of the front bumper. |
+| wait, honk | pass | A standing obstacle (a crashed car, a thrown car at rest (REQ-039), or the player's car below 0.5 m/s) has blocked the car for more than 3 s, there is an opposite lane, the turn back (3 m past the obstacle, plus 10 m) fits on the car's own lane, and the opposite lane is free for 40 m ahead of the front bumper. |
 | pass | drive | The car has moved back to its lane after it got 3 m past the obstacle, or after its lane ended. |
 
 - The car moves sideways at 1.5 m/s and turns at most 0.35 rad towards where it moves.
@@ -1161,3 +1161,46 @@ The [appearance builder](../pipeline/appearance.py) reads OSM wall material and 
 The [facade shader](../src/look/facadeMaterial.ts) draws mortar joints, boards, window frames, glass, sills, shutters and balcony rails in wall coordinates. The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
 
 Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 7,343 buildings and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
+
+### B31. Thrown traffic cars (REQ-039)
+
+A traffic car that the player rams leaves its lane and flies as a box with rigid-body physics ([REQ-039](requirements.md#requirements), [A-36](requirements.md#assumptions)). No physics library is used.
+
+**Modules:**
+
+| File | Job |
+|---|---|
+| `src/npc/flight.ts` | One box per car: position, velocity, orientation (a quaternion) and spin. Fixed steps of 1/60 s. The push of a hit, the ground contact at the eight corners, walls, and the rest check. |
+| `src/npc/pileup.ts` | The list of thrown cars (at most 6). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
+| `src/npc/simulation.ts` | Takes a hit car off its lane into the pile-up, steps the flights, and gives the wrecks to traffic and people. |
+| `src/npc/wrecks.ts` | One mesh per wreck. It follows the box, dents where it is hit or lands, cracks and breaks its glass, and blinks its hazard lights. |
+| `src/car/wreckWall.ts` | Stops a wreck at houses, walls, trunks and posts through the car collision grid. |
+| `src/fx/wreckFx.ts`, `src/audio/crash.ts` | Sparks, dust and the crash sound of each event. |
+
+**The push.** The impulse is J = 1.3 · c / (2 + arm² / I), with c the closing speed along the contact normal (the speeds of both cars count), arm the lever of the hit about the centre and I the inertia about the up axis. Both cars have the same mass. The player's car keeps its speed plus J along the normal.
+
+| Hit | What happens |
+|---|---|
+| Below 30 km/h | A shove. The spin is 0.35 of the full value. |
+| 30 km/h or more | The car slides and spins. Spin at most 8 rad/s. |
+| From the side, 60 km/h or more | The car lifts: it goes up with 0.3 · J · boost and rolls away from the hit with 0.2 · J · boost. The boost grows from 1 at 60 km/h to 1.8 at 150 km/h. |
+| Any | A lifted car lands at most 48 m away: the ballistic range R becomes 48 · tanh(R / 48). It may slide on after the landing. |
+
+**Ground.** Each step checks the eight corners against the ground height. A corner below the ground gets an impulse that stops it going down, with a bounce of 0.15 for landings above 1 m/s. While the car is on its wheels, friction is 0.45 along it and 0.9 across. On its body, friction is 0.7. A body that is slower than 0.25 m/s and 0.4 rad/s for 0.4 s rests: it snaps flat onto its wheels, side or roof. After 12 s it rests anyway.
+
+**Walls.** After each step the footprint is swept from the last pose to the new one through the car collision grid. At a hit the car stops at the free place. The speed into the wall bounces back at 0.2, and the car keeps 0.7 of its speed along the wall and of its spin.
+
+**Traffic and people.**
+
+- A moving wreck is an obstacle that traffic waits behind. A wreck that lies still counts as a crashed car: after 3 s traffic passes it when the opposite lane is free ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
+- A low, moving wreck that touches a traffic car throws it too (chain hit). Without room in the list it bounces off.
+- People treat a moving wreck like the player's car, with the wider band of its footprint, and jump aside. A wreck at rest is a box they walk round.
+- A resting wreck that nobody has seen for 1 s is removed. A wreck that flies, or was hit in the last second, is never removed to make room.
+
+**Effects.** Hits throw sparks along the motion and play a metal crash. Landings raise dust and play a thud. A sliding body throws sparks at the bumper rate of REQ-038. Hits from 15 km/h crack a pane, from 35 km/h break it into shards, and from 40 km/h knock off a panel (two per car at most). The player's hits from 30 km/h shake the camera for 0.35 s, at most 0.12 m.
+
+**Determinism.** The flight uses no random numbers. The same hit gives the same flight, also under the manual test clock.
+
+**Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
+
+**Budget** (reported, not reduced, D-025): car in the air 208 draw calls, 1,448,337 triangles; rolled car at rest 146 calls, 1,364,388 triangles; pile-up 190 calls, 1,380,362 triangles. Each wreck adds one draw call, two with its shadow. Each panel knocked off a wreck is its own mesh too, within the shared cap of 12 loose panels. The worst case (6 wrecks and 12 panels in view) is not measured.

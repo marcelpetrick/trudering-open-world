@@ -2,7 +2,8 @@
 import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
 import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CRASH_SPEED, createNpcLayer, loadRoadGraph } from "../../../src/npc";
+import { CRASH_SPEED, createNpcLayer, loadRoadGraph, type WreckFx } from "../../../src/npc";
+import { MAX_WRECKS } from "../../../src/npc/wrecks";
 import { BUBBLE_LIFT } from "../../../src/npc/bubbles";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { fakeCanvas } from "../street/fakeCanvas";
@@ -60,6 +61,16 @@ function largestDent(mesh: Mesh, variant: number, paint: number) {
     );
   }
   return largest;
+}
+
+/** The player's car `gap` m ahead of a car pose, facing it. */
+function facing(pose: { x: number; z: number; heading: number }, gap: number, speed: number) {
+  return {
+    x: pose.x + gap * Math.sin(pose.heading),
+    z: pose.z + gap * Math.cos(pose.heading),
+    heading: pose.heading + Math.PI,
+    speed,
+  };
 }
 
 function camera() {
@@ -231,14 +242,17 @@ describe("NPC layer", () => {
     if (!target) throw new Error("no car");
     target.speed = 0;
     const pose = carPose(town(), target);
-    const ram = () =>
-      layer.collideCar({
-        x: pose.x + 3.5 * Math.sin(pose.heading),
-        z: pose.z + 3.5 * Math.cos(pose.heading),
-        heading: pose.heading + Math.PI,
-        speed: 8,
-      });
+    // A touch below CRASH_SPEED is no crash: the car stays in its lane and the player keeps
+    // the speed the contact leaves.
+    const touch = layer.collideCar(facing(pose, 3.5, CRASH_SPEED - 0.1));
+    expect(onCrash).not.toHaveBeenCalled();
+    expect(layer.simulation.cars).toContain(target);
+    expect(touch.speed).toBeCloseTo(0, 6);
+    layer.update(1, { x: 0, z: 0 }, camera);
+    // The first crash throws the car; later contacts hit it where it lies now.
+    const ram = () => layer.collideCar(facing(layer.simulation.wreckBoxes()[0] ?? pose, 3.5, 8));
     ram();
+    expect(layer.simulation.wrecks).toHaveLength(1);
     // Two contact checks in one frame, and a contact again 0.5 s later: one crash.
     ram();
     layer.update(0.5, { x: 0, z: 0 }, camera);
@@ -254,8 +268,10 @@ describe("NPC layer", () => {
     expect(onCrash).toHaveBeenCalledTimes(2);
   });
 
-  it("turns a hit car into a dented wreck with blinking hazard lights", () => {
-    const layer = createNpcLayer(town(), { heightAt: () => 2, seed: 4 });
+  it("throws a hit car off its lane as a dented wreck with blinking hazard lights (REQ-039)", () => {
+    const onWreck = vi.fn<(fx: WreckFx) => void>();
+    const wall = vi.fn(() => undefined);
+    const layer = createNpcLayer(town(), { heightAt: () => 2, seed: 4, onWreck, wall });
     const camera = above();
     layer.update(1 / 60, { x: 0, z: 0 }, camera);
     const drawn = layer.stats.drawnCars;
@@ -264,26 +280,30 @@ describe("NPC layer", () => {
     // Standing, so that the impact speed is the player's speed alone.
     target.speed = 0;
     const pose = carPose(town(), target);
-    const front = (gap: number, speed: number) => ({
-      x: pose.x + gap * Math.sin(pose.heading),
-      z: pose.z + gap * Math.cos(pose.heading),
-      heading: pose.heading + Math.PI,
-      speed,
+    const after = layer.collideCar(facing(pose, 3.5, 6));
+    // A head-on push through the middle: J = 1.3 x 6 / 2 = 3.9 m/s, the player keeps 2.1 m/s.
+    expect(after.speed).toBeCloseTo(6 - 3.9, 6);
+    expect(layer.simulation.cars).not.toContain(target);
+    expect(onWreck.mock.calls[0]?.[0]).toMatchObject({
+      kind: "thrown",
+      id: target.id,
+      speed: 6,
+      paint: target.paint,
     });
-    layer.collideCar(front(3.5, 6));
-    expect(target.stalled).toBe(Infinity);
+    expect(
+      Math.hypot(onWreck.mock.calls[0]?.[0].vx ?? 0, onWreck.mock.calls[0]?.[0].vz ?? 0),
+    ).toBeCloseTo(3.9, 6);
     layer.update(0.01, { x: 0, z: 0 }, camera);
-    // The hit car left the instanced batch and is its own mesh, where the car stands.
+    // The thrown car left the instanced batch and is its own mesh.
     expect(layer.stats).toMatchObject({ wrecks: 1, drawnCars: drawn - 1 });
     const wreck = layer.object3d.children[2] as Mesh;
     expect(wreck.name).toBe("NPC wreck");
-    expect(wreck.position.toArray()).toEqual([pose.x, 2, pose.z]);
-    expect(wreck.rotation.y).toBeCloseTo(pose.heading, 6);
+    expect(wreck.position.y).toBeCloseTo(2, 2);
     // Dented by 6 m/s x 0.025 m per m/s = 0.15 m at the impact point.
     const first = largestDent(wreck, target.variant, target.paint);
     expect(first).toBeGreaterThan(0.12);
     expect(first).toBeLessThanOrEqual(0.15 + 1e-6);
-    // The wreck stays put with its hazard lamps blinking.
+    // The hazard lamps blink.
     const lamps = createWreckGeometry(target.variant, target.paint).hazard;
     const lamp = () =>
       Array.from(
@@ -294,71 +314,102 @@ describe("NPC layer", () => {
     expect(lamp()).toEqual(HAZARD_OFF.map(Math.fround));
     layer.update(0.35, { x: 0, z: 0 }, camera);
     expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
-    expect(carPose(town(), target)).toEqual(pose);
-    // A new crash after 1 s without contact: the dent grows, up to the cap.
+    // It slid away from the player's car, backwards along its lane, and rests.
+    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    const rest = layer.simulation.wrecks[0]?.body;
+    if (!rest) throw new Error("no wreck");
+    expect(rest.resting).toBe(true);
+    expect(wall).toHaveBeenCalled();
+    const moved =
+      (pose.x - rest.x) * Math.sin(pose.heading) + (pose.z - rest.z) * Math.cos(pose.heading);
+    expect(moved).toBeGreaterThan(1);
+    expect([wreck.position.x, wreck.position.z]).toEqual([rest.x, rest.z]);
+    // A new crash once it rests again: the dent grows, up to the cap. Hits from 40 km/h
+    // knock off at most two panels and break the glass.
     const crashAgain = (speed: number) => {
-      layer.update(1, { x: 0, z: 0 }, camera);
-      layer.collideCar(front(3.5, speed));
+      for (let i = 0; i < 25; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+      const box = layer.simulation.wreckBoxes()[0];
+      if (!box) throw new Error("no wreck");
+      layer.collideCar(facing(box, 3.5, speed));
     };
     crashAgain(6);
     const second = largestDent(wreck, target.variant, target.paint);
     expect(second).toBeGreaterThan(first + 0.1);
+    expect(onWreck.mock.calls.map(([fx]) => fx.kind)).not.toContain("panel");
     for (let i = 0; i < 5; i++) crashAgain(12);
     expect(largestDent(wreck, target.variant, target.paint)).toBeCloseTo(MAX_DENT, 5);
+    const kinds = onWreck.mock.calls.map(([fx]) => fx.kind);
+    expect(kinds.filter((kind) => kind === "panel")).toHaveLength(2);
+    expect(kinds.filter((kind) => kind === "hit").length).toBeGreaterThanOrEqual(6);
+    expect(kinds).toContain("glass");
+    expect(
+      onWreck.mock.calls.every(([fx]) => fx.paint === target.paint && fx.id === target.id),
+    ).toBe(true);
     expect(layer.stats.wrecks).toBe(1);
-    expect(carPose(town(), target)).toEqual(pose);
-    // Out of view for more than a second: the wreck and its car are gone.
+    // At rest and out of view for more than a second: the wreck is gone.
+    for (let i = 0; i < 40; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
     layer.update(0.6, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(1);
     layer.update(0.6, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(0);
     expect(layer.object3d.children).toHaveLength(2);
-    expect(layer.simulation.cars).not.toContain(target);
   });
 
-  it("keeps at most two wrecks and drops a wreck whose car left the ring", () => {
+  it("pushes a thrown car on a slow touch without a crash (REQ-039)", () => {
+    const onCrash = vi.fn();
+    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
+    const camera = above();
+    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    const target = layer.simulation.cars[0];
+    if (!target) throw new Error("no car");
+    target.speed = 0;
+    layer.collideCar(facing(carPose(town(), target), 3.5, 6));
+    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    const [wreck] = layer.simulation.wrecks;
+    const box = layer.simulation.wreckBoxes()[0];
+    if (!wreck || !box) throw new Error("no wreck");
+    expect(wreck.body.resting).toBe(true);
+    const after = layer.collideCar(facing(box, 3.5, 1));
+    expect(onCrash).toHaveBeenCalledTimes(1);
+    expect(wreck.body.resting).toBe(false);
+    expect(Math.hypot(wreck.body.vx, wreck.body.vz)).toBeCloseTo(0.65, 6);
+    expect(after.speed).toBeCloseTo(0.35, 6);
+  });
+
+  it("keeps at most MAX_WRECKS thrown cars and makes room once one rests (REQ-039)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
     const camera = above();
     layer.update(1 / 60, { x: 0, z: 0 }, camera);
-    const hits = layer.simulation.cars.slice(0, 3);
+    const hits = layer.simulation.cars.slice(0, MAX_WRECKS + 1);
     for (const car of hits) {
-      const pose = carPose(town(), car);
-      layer.collideCar({
-        x: pose.x + 3.5 * Math.sin(pose.heading),
-        z: pose.z + 3.5 * Math.cos(pose.heading),
-        heading: pose.heading + Math.PI,
-        speed: 8,
-      });
+      car.speed = 0;
+      layer.collideCar(facing(carPose(town(), car), 3.5, 8));
     }
-    // The third crash takes the oldest wreck (all are in view) and its car off the road.
-    expect(layer.stats.wrecks).toBe(2);
-    expect(hits.map((car) => car.stalled)).toEqual([Infinity, Infinity, Infinity]);
-    expect(layer.simulation.cars).not.toContain(hits[0]);
-    expect(layer.simulation.cars).toContain(hits[1]);
-    expect(layer.simulation.cars).toContain(hits[2]);
+    // No room for the seventh thrown car while all others fly: it stops in its lane for 3 s.
+    expect(layer.stats.wrecks).toBe(MAX_WRECKS);
+    const last = hits[MAX_WRECKS];
+    if (!last) throw new Error("no car");
+    expect(layer.simulation.cars).toEqual(expect.arrayContaining([last]));
+    expect([last.stalled, last.speed]).toEqual([3, 0]);
     // The shadow settings of the batch carry over to new wrecks.
     const [batch] = layer.object3d.children as InstancedMesh[];
     expect(layer.object3d.children.slice(2).every((mesh) => !mesh.castShadow)).toBe(true);
     batch?.layers.enable(3);
     if (batch) batch.castShadow = true;
-    // The player drives far away and the camera no longer sees the town: the ring drops
-    // the cars, so their wrecks go too.
-    layer.update(0.3, { x: 5000, z: 0 }, away());
+    // Once the others rest, a new crash throws it and drops a resting wreck.
+    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    layer.collideCar(facing(carPose(town(), last), 3.5, 8));
+    expect(layer.stats.wrecks).toBe(MAX_WRECKS);
+    expect(layer.simulation.cars).not.toContain(last);
+    layer.update(0.01, { x: 0, z: 0 }, camera);
+    const thrown = layer.object3d.children.find(
+      (mesh) => mesh.name === "NPC wreck" && mesh.castShadow,
+    ) as Mesh;
+    expect(thrown.receiveShadow).toBe(true);
+    expect(thrown.layers.isEnabled(3)).toBe(true);
+    // Far away and out of view, the resting wrecks go.
+    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 5000, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(0);
-    layer.update(0.3, { x: 0, z: 0 }, camera);
-    const [next] = layer.simulation.cars;
-    if (!next) throw new Error("no car");
-    const pose = carPose(town(), next);
-    layer.collideCar({
-      x: pose.x + 3.5 * Math.sin(pose.heading),
-      z: pose.z + 3.5 * Math.cos(pose.heading),
-      heading: pose.heading + Math.PI,
-      speed: 8,
-    });
-    const wreck = layer.object3d.children[2] as Mesh;
-    expect(wreck.castShadow).toBe(true);
-    expect(wreck.receiveShadow).toBe(true);
-    expect(wreck.layers.isEnabled(3)).toBe(true);
   });
 
   it("lets hazard lamps glow through the wreck material", () => {

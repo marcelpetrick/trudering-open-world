@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-039: a rammed traffic car takes over the push of the hit and flies, rolls and rests.
+import { describe, expect, it } from "vitest";
+import {
+  BOOST_FULL_KMH,
+  FLIGHT_STEP,
+  LIFT_KMH,
+  MAX_BOOST,
+  MAX_FLIGHT_SECONDS,
+  MAX_THROW,
+  RESTITUTION,
+  SHOVE_KMH,
+  bodyBox,
+  bodyHeading,
+  boost,
+  bottomHeight,
+  createBody,
+  fromBodyFrame,
+  pushBody,
+  stepBody,
+  toBodyFrame,
+  type Body,
+  type FlightEvent,
+  type FlightWorld,
+} from "../../../src/npc/flight";
+
+const SHAPE = { length: 4.5, width: 1.8, height: 1.45 };
+const flat: FlightWorld = { groundAt: () => 0 };
+
+/** A car standing at the origin, facing +z (heading 0). */
+function standing(heading = 0): Body {
+  return createBody({ x: 0, z: 0, heading, speed: 0 }, SHAPE, 0);
+}
+
+type Side = "side" | "front" | "rear";
+/** A centre hit at kmh: the player's car comes from the left side (-x), the back or the front. */
+function hit(body: Body, kmh: number, from: Side) {
+  const contact = {
+    side: { point: [-0.9, 0] as const, normal: [-1, 0] as const },
+    front: { point: [0, 2.25] as const, normal: [0, 1] as const },
+    rear: { point: [0, -2.25] as const, normal: [0, -1] as const },
+  }[from];
+  return pushBody(body, { ...contact, closing: kmh / 3.6 });
+}
+
+function run(body: Body, world: FlightWorld = flat, seconds = MAX_FLIGHT_SECONDS + 1) {
+  const events: FlightEvent[] = [];
+  let lowest = Infinity;
+  let landed: { x: number; z: number } | undefined;
+  for (let t = 0; t < seconds / FLIGHT_STEP && !body.resting; t++) {
+    const airborne = bottomHeight(body, world.groundAt) > 0.05;
+    events.push(...stepBody(body, world));
+    lowest = Math.min(lowest, bottomHeight(body, world.groundAt));
+    if (airborne && !landed && bottomHeight(body, world.groundAt) < 0.02) {
+      landed = { x: body.x, z: body.z };
+    }
+  }
+  return { events, lowest, landed };
+}
+
+describe("boost on lift and spin (A-36)", () => {
+  it("is 1 up to 60 km/h, grows to 1.8 at 150 km/h and stays there", () => {
+    expect(boost(30)).toBe(1);
+    expect(boost(LIFT_KMH)).toBe(1);
+    expect(boost(105)).toBeCloseTo(1.4, 12);
+    expect(boost(BOOST_FULL_KMH)).toBeCloseTo(MAX_BOOST, 12);
+    expect(boost(200)).toBe(MAX_BOOST);
+  });
+});
+
+describe("the push of the hit", () => {
+  for (const kmh of [10, 30, 60, 120]) {
+    for (const from of ["side", "front", "rear"] as const) {
+      it(`takes over ${(1 + RESTITUTION) / 2} of the closing speed at ${kmh} km/h from the ${from}`, () => {
+        const body = standing();
+        const impulse = hit(body, kmh, from);
+        const share = ((1 + RESTITUTION) / 2) * (kmh / 3.6);
+        expect(impulse).toBeCloseTo(share, 12);
+        const along = { side: [1, 0], front: [0, -1], rear: [0, 1] }[from];
+        const lifted = from === "side" && kmh >= LIFT_KMH;
+        // The cap of A-36 lowers a lifted throw a little, along the same direction.
+        const kept = Math.hypot(body.vx, body.vz) / share;
+        expect(kept).toBeLessThanOrEqual(1 + 1e-12);
+        expect(kept).toBeGreaterThan(lifted ? 0.8 : 1 - 1e-12);
+        expect(body.vx).toBeCloseTo((along[0] ?? 0) * share * kept, 12);
+        expect(body.vz).toBeCloseTo((along[1] ?? 0) * share * kept, 12);
+        expect(body.wy).toBe(0);
+        expect(body.vy > 0).toBe(lifted);
+        expect(Math.abs(body.wz) > 0).toBe(lifted);
+        expect(body.resting).toBe(false);
+      });
+    }
+  }
+
+  it("ignores a contact that does not close in", () => {
+    const body = standing();
+    expect(pushBody(body, { point: [-0.9, 0], normal: [-1, 0], closing: 0 })).toBe(0);
+    expect([body.vx, body.vy, body.vz, body.wy]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("adds the push to the car's own velocity", () => {
+    const body = createBody({ x: 0, z: 0, heading: 0, speed: 10 }, SHAPE, 0);
+    expect(body.vz).toBeCloseTo(10, 12);
+    hit(body, 20, "side");
+    expect(body.vz).toBeCloseTo(10, 12);
+    expect(body.vx).toBeCloseTo(0.65 * (20 / 3.6), 12);
+  });
+});
+
+describe("spin", () => {
+  /** A hit 1.5 m ahead of or behind the centre, pushing towards +x. */
+  function offset(kmh: number, along: number) {
+    const body = standing();
+    pushBody(body, { point: [-0.9, along], normal: [-1, 0], closing: kmh / 3.6 });
+    return body;
+  }
+
+  it("turns the front away from a hit ahead of the centre, the rear away from one behind", () => {
+    const front = offset(40, 1.5);
+    const rear = offset(40, -1.5);
+    expect(front.wy).toBeGreaterThan(0);
+    expect(rear.wy).toBeCloseTo(-front.wy, 12);
+    for (let t = 0; t < 20; t++) {
+      stepBody(front, flat);
+      stepBody(rear, flat);
+    }
+    // Heading grows towards +x: the front swings away from the player's car.
+    expect(bodyHeading(front)).toBeGreaterThan(0.1);
+    expect(bodyHeading(rear)).toBeLessThan(-0.1);
+  });
+
+  it("turns a little below 30 km/h and spins from 30 km/h", () => {
+    const shove = offset(SHOVE_KMH - 0.1, 1.5).wy;
+    const slide = offset(SHOVE_KMH, 1.5).wy;
+    expect(shove).toBeGreaterThan(0);
+    expect(slide / shove).toBeGreaterThan(2.5);
+  });
+
+  it("spins harder with the boost above 60 km/h, up to 8 rad/s", () => {
+    // Per km/h of the hit, the spin at 70 km/h is boost(70) times the spin at 60 km/h.
+    const at60 = offset(LIFT_KMH, 1.5).wy / LIFT_KMH;
+    const at70 = offset(70, 1.5).wy / 70;
+    expect(at70 / at60).toBeCloseTo(boost(70), 9);
+    expect(offset(200, 2.2).wy).toBe(8);
+  });
+});
+
+describe("lift (side hits of 60 km/h or more)", () => {
+  it("leaves a car hit at 59.9 km/h on the ground and lifts one hit at 60 km/h", () => {
+    const low = standing();
+    hit(low, LIFT_KMH - 0.1, "side");
+    const lowFlight = run(low);
+    expect(low.vy).toBe(0);
+    expect(low.peak).toBeLessThan(0.05);
+    expect(low.face).toBe("wheels");
+    const high = standing();
+    hit(high, LIFT_KMH, "side");
+    run(high);
+    expect(high.peak).toBeGreaterThan(0.2);
+    expect(lowFlight.lowest).toBeGreaterThan(-0.05);
+  });
+
+  it("never lifts a front or rear hit", () => {
+    for (const from of ["front", "rear"] as const) {
+      const body = standing();
+      hit(body, 150, from);
+      run(body);
+      expect(body.peak).toBeLessThan(0.05);
+    }
+  });
+
+  it("rolls the car over away from the player's car at 120 km/h", () => {
+    const body = standing();
+    hit(body, 120, "side");
+    // The top moves towards +x, away from the hit: a turn about -z.
+    expect(body.wz).toBeLessThan(0);
+    const { events } = run(body);
+    expect(body.peak).toBeGreaterThan(1);
+    expect(events.some(({ kind }) => kind === "scrape")).toBe(true);
+    expect(events.some(({ kind }) => kind === "ground")).toBe(true);
+  });
+});
+
+describe("rest on the ground", () => {
+  it("comes to rest on the ground, never below it, for a sweep of hits", () => {
+    const far: number[] = [];
+    const landings: number[] = [];
+    for (const kmh of [15, 30, 45, 60, 80, 100, 120, 150, 200]) {
+      for (const along of [-1.8, -0.6, 0, 0.9, 2]) {
+        for (const angle of [0, 0.4, -0.7, 1.2]) {
+          const body = standing(angle);
+          pushBody(body, {
+            point: [-0.9, along],
+            normal: [-Math.cos(angle * 0.5), Math.sin(angle * 0.5)],
+            closing: kmh / 3.6,
+          });
+          const { lowest, landed } = run(body);
+          expect(body.resting).toBe(true);
+          expect(body.time).toBeLessThanOrEqual(MAX_FLIGHT_SECONDS + 1e-9);
+          expect(lowest).toBeGreaterThan(-0.06);
+          expect(Math.abs(bottomHeight(body, flat.groundAt))).toBeLessThan(1e-9);
+          expect([body.vx, body.vy, body.vz, body.wx, body.wy, body.wz]).toEqual([
+            0, 0, 0, 0, 0, 0,
+          ]);
+          if (landed) expect(Math.hypot(landed.x, landed.z)).toBeLessThanOrEqual(MAX_THROW);
+          if (along === 0 && angle === 0) {
+            far.push(Math.hypot(body.x, body.z));
+            if (landed) landings.push(Math.hypot(landed.x, landed.z));
+          }
+        }
+      }
+    }
+    // The faster the hit, the farther it goes: to its rest up to 120 km/h, and to its first
+    // landing for every lifting hit (a tumble after it is not monotonic).
+    expect(far).toHaveLength(9);
+    for (let i = 1; i < 7; i++) expect(far[i]).toBeGreaterThan(far[i - 1] ?? 0);
+    expect(landings).toHaveLength(6);
+    for (let i = 1; i < 6; i++) expect(landings[i]).toBeGreaterThan(landings[i - 1] ?? 0);
+  });
+
+  it("rests on sloping ground without sinking into it", () => {
+    const slope: FlightWorld = { groundAt: (x, z) => 0.08 * x + 0.03 * z };
+    const body = createBody({ x: 0, z: 0, heading: 0, speed: 0 }, SHAPE, 0);
+    hit(body, 100, "side");
+    const { lowest } = run(body, slope);
+    expect(body.resting).toBe(true);
+    expect(lowest).toBeGreaterThan(-0.06);
+  });
+
+  it("names the face it lies on: wheels, side or roof", () => {
+    const lie = (qx: number, qz: number, qw: number) => {
+      const body = standing();
+      Object.assign(body, { y: 1, qx, qy: 0, qz, qw });
+      run(body);
+      return body;
+    };
+    expect(lie(0, 0, 1).face).toBe("wheels");
+    const side = lie(0, Math.SQRT1_2, Math.SQRT1_2);
+    expect(side.face).toBe("side");
+    expect(side.y).toBeCloseTo(0.9, 9);
+    const roof = lie(0, 1, 0);
+    expect(roof.face).toBe("roof");
+    expect(roof.y).toBeCloseTo(0.725, 9);
+  });
+
+  it("stops after MAX_FLIGHT_SECONDS even if it never settles", () => {
+    const body = standing();
+    const restless: FlightWorld = { groundAt: () => 0 };
+    // Kept hopping: an endless push from below never lets it slow down on the ground.
+    for (let t = 0; t < (MAX_FLIGHT_SECONDS + 1) / FLIGHT_STEP && !body.resting; t++) {
+      body.vy = 3;
+      stepBody(body, restless);
+    }
+    expect(body.resting).toBe(true);
+    expect(body.time).toBeCloseTo(MAX_FLIGHT_SECONDS, 6);
+  });
+
+  it("does nothing once it rests", () => {
+    const body = standing();
+    run(body);
+    const before = { ...body };
+    expect(stepBody(body, flat)).toEqual([]);
+    expect(body).toEqual(before);
+  });
+});
+
+describe("walls", () => {
+  /** A wall along z = 6 (a house front): the footprint may not cross it. */
+  const wall: FlightWorld = {
+    groundAt: () => 0,
+    wall(_from, to) {
+      const reach = Math.abs(Math.sin(to.heading)) * 2.25 + Math.abs(Math.cos(to.heading)) * 0.9;
+      if (to.z + reach <= 6) return undefined;
+      return { x: to.x, z: 6 - reach - 1e-6, normal: [0, -1] };
+    },
+  };
+
+  it("stops at a wall and bounces back a little", () => {
+    const body = standing(Math.PI / 2);
+    pushBody(body, { point: [0, -0.9], normal: [0, -1], closing: 90 / 3.6 });
+    const { events } = run(body, wall);
+    const hits = events.filter(({ kind }) => kind === "wall");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]?.speed).toBeGreaterThan(10);
+    expect(body.resting).toBe(true);
+    expect(body.z).toBeLessThan(6);
+  });
+});
+
+describe("the frame of the body", () => {
+  it("turns points into the body frame and back", () => {
+    const body = standing(0.7);
+    hit(body, 120, "side");
+    for (let t = 0; t < 30; t++) stepBody(body, flat);
+    const local = toBodyFrame(body, 1, 2, 3);
+    const back = fromBodyFrame(body, ...local);
+    expect(back[0]).toBeCloseTo(1, 9);
+    expect(back[1]).toBeCloseTo(2, 9);
+    expect(back[2]).toBeCloseTo(3, 9);
+    const front = fromBodyFrame(standing(Math.PI / 2), 0, 0, 2.25);
+    expect(front[0]).toBeCloseTo(2.25, 12);
+    expect(front[2]).toBeCloseTo(0, 12);
+  });
+
+  it("gives the footprint on the ground: long and narrow upright, wide on its side", () => {
+    const upright = bodyBox(standing(0.3));
+    expect(upright.heading).toBeCloseTo(0.3, 12);
+    expect(upright.halfLength).toBeCloseTo(2.25, 12);
+    expect(upright.halfWidth).toBeCloseTo(0.9, 12);
+    const onSide = standing();
+    Object.assign(onSide, { qx: 0, qy: 0, qz: Math.SQRT1_2, qw: Math.SQRT1_2 });
+    expect(bodyBox(onSide).halfWidth).toBeCloseTo(0.725, 12);
+    // Nose up: the heading comes from the side axis.
+    const noseUp = standing();
+    Object.assign(noseUp, { qx: -Math.SQRT1_2, qy: 0, qz: 0, qw: Math.SQRT1_2 });
+    expect(bodyHeading(noseUp)).toBeCloseTo(0, 12);
+    expect(bodyBox(noseUp).halfLength).toBeCloseTo(0.725, 12);
+  });
+});
+
+it("gives the same flight for the same input", () => {
+  const fly = () => {
+    const body = standing(0.2);
+    pushBody(body, { point: [-0.9, 0.7], normal: [-1, 0.1], closing: 110 / 3.6 });
+    run(body);
+    return body;
+  };
+  expect(fly()).toEqual(fly());
+});

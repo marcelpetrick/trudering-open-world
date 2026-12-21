@@ -17,6 +17,7 @@ function fakeApi() {
     shout: (...args) => void calls.push(["shout", ...args]),
     scrape: (...args) => void calls.push(["scrape", ...args]),
     boing: (...args) => void calls.push(["boing", ...args]),
+    crash: (...args) => void calls.push(["crash", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
@@ -209,6 +210,18 @@ describe("createGameAudio", () => {
     audio.scrape({ ...voice, gain: 0 });
     expect(audio.stats).toBe(before);
   });
+  it("counts and forwards a crash of a thrown car with its gain (REQ-039)", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.crash("metal", 0.5);
+    expect(fake.calls).toEqual([]);
+    expect([audio.stats.crashes, audio.stats.lastCrashGain]).toEqual([1, 0.5]);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.crash("glass", 0.25);
+    expect(fake.calls).toEqual([["crash", "glass", 0.25]]);
+    expect([audio.stats.crashes, audio.stats.lastCrashGain]).toEqual([2, 0.25]);
+  });
   it("forwards a shout with its gain once started (REQ-031)", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);
@@ -234,6 +247,8 @@ describe("createGameAudio", () => {
       lastHonkGain: 0,
       lastShoutGain: 0,
       lastScrapeGain: 0,
+      crashes: 0,
+      lastCrashGain: 0,
     });
     audio.footstep("paving", 0.5);
     audio.footstep("grass", 0.5);
@@ -252,6 +267,8 @@ describe("createGameAudio", () => {
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
       lastScrapeGain: 0,
+      crashes: 0,
+      lastCrashGain: 0,
     });
     expect(fake.starts()).toBe(0);
   });

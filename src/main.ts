@@ -44,6 +44,7 @@ import {
 } from "./car/session";
 import { redHatchback } from "./car/spec";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
+import { gridWall } from "./car/wreckWall";
 import { withStreetObstacles } from "./car/roadDamage";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
@@ -51,6 +52,8 @@ import { createCharacter, poseCharacter } from "./character";
 import { createFigurePose, raisePose } from "./character/pose";
 import { createCarEffects } from "./fx/index";
 import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
+import { crashStrength } from "./fx/shake";
+import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import {
   FLY_KEY,
@@ -309,6 +312,7 @@ async function start() {
     const ear = mode.ground === "car" ? car : walker;
     return Math.hypot(x - ear.x, z - ear.z);
   };
+  const wreckFx = createWreckFxPlanner();
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
   const roadGraph = npcWanted
@@ -337,6 +341,26 @@ async function start() {
         onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
         // REQ-031: the speech bubble atlas.
         canvas: document.createElement("canvas"),
+        // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly.
+        wall: gridWall(() => carGrid),
+        onWreck: (fx) => {
+          const { x, y, z } = fx;
+          if (fx.kind === "panel") return panelDebris.npcPanel(fx, fx, fx.paint);
+          if (fx.kind === "glass") {
+            const motion = {
+              x,
+              z,
+              heading: Math.atan2(fx.vx, fx.vz),
+              speed: Math.hypot(fx.vx, fx.vz),
+            };
+            panelDebris.shardsAt(fx, motion);
+          }
+          const surface = world.roads?.surfaceAt(x, z) ?? "carriageway";
+          const plan = wreckFx.plan(fx, earDistance(x, z), surface);
+          if (plan.sparks > 0) scrape.burst({ x, y, z }, plan.sparks, plan.push);
+          if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
+          if (plan.sound) audio.crash(plan.sound.kind, plan.sound.gain);
+        },
       })
     : undefined;
   if (npc) scene.add(npc.object3d);
@@ -892,6 +916,8 @@ async function start() {
   }
 
   window.addEventListener("traffic-crash", ({ detail }) => {
+    // REQ-039: a strong hit shakes the camera, briefly and a little.
+    effects.bump(crashStrength(detail.impactSpeed));
     beforeCrash = car;
     applySession(reportCarCrash(session, detail));
   });

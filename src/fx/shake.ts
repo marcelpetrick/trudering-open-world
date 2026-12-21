@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Camera shake after the explosion: a fast wobble that fades out. */
+/** Camera shake after the explosion, and after a strong crash (REQ-039): a fast wobble that fades out. */
 
 export const SHAKE_SECONDS = 1.2;
 /** Largest offset per axis (m) at strength 1. */
@@ -14,4 +14,33 @@ export function cameraShake(age: number, strength: number): { x: number; y: numb
     y: size * Math.sin(age * 61 + 1),
     z: size * Math.sin(age * 53 + 2),
   };
+}
+
+/** REQ-039: a crash shake lasts this long (s). */
+export const CRASH_SHAKE_SECONDS = 0.35;
+/** Largest offset per axis (m) of a crash shake at strength 1. */
+const CRASH_AMPLITUDE = 0.12;
+/** Hits slower than this (km/h) do not shake the camera. */
+export const SHAKE_KMH = 30;
+/** Hits this fast (km/h) or faster shake at full strength. */
+const FULL_SHAKE_KMH = 100;
+/** Strength of the weakest shake, at SHAKE_KMH. */
+const WEAKEST = 0.3;
+
+/** REQ-039: the camera offset of a crash shake, age seconds after the hit: short and small. */
+export function crashShake(age: number, strength: number): { x: number; y: number; z: number } {
+  if (age < 0 || age >= CRASH_SHAKE_SECONDS) return { x: 0, y: 0, z: 0 };
+  const size = CRASH_AMPLITUDE * strength * (1 - age / CRASH_SHAKE_SECONDS) ** 2;
+  return {
+    x: size * Math.sin(age * 83),
+    y: size * Math.sin(age * 97 + 1),
+    z: size * Math.sin(age * 89 + 2),
+  };
+}
+
+/** REQ-039: shake strength 0..1 of a hit at `speed` m/s. */
+export function crashStrength(speed: number): number {
+  const kmh = speed * 3.6;
+  if (kmh < SHAKE_KMH - 1e-9) return 0;
+  return WEAKEST + (1 - WEAKEST) * Math.min(1, (kmh - SHAKE_KMH) / (FULL_SHAKE_KMH - SHAKE_KMH));
 }

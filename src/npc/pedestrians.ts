@@ -6,7 +6,7 @@
  * jump away from the player's car, look at a crash and greet the walker. The player's car
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver.
  */
-import { CAR_LENGTH } from "../car/spec";
+import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
 import { circleExits, circleOutOfBox, type Box } from "./collision";
 import type { Pose, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
@@ -69,6 +69,16 @@ export interface Pusher {
   readonly radius: number;
 }
 
+/** A car that moves at people: where it is, the heading it moves in and its speed (m/s). */
+export interface Threat {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+  readonly speed: number;
+  /** Half the width of the band it sweeps (m); the player's car width without it. */
+  readonly halfWidth?: number | undefined;
+}
+
 export interface PedestrianWorld {
   /** A number in [0, 1), from the seeded random numbers. */
   random(): number;
@@ -82,6 +92,11 @@ export interface PedestrianWorld {
   readonly playerCar?:
     | { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number }
     | undefined;
+  /**
+   * REQ-039: thrown traffic cars, each with the heading it moves in (not the one it faces) and
+   * its speed. People jump from their path as from the player's car.
+   */
+  readonly threats?: readonly Threat[];
   /** The walker, when the player is on foot. */
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
   /** Crashes since the last step. */
@@ -305,10 +320,10 @@ function push(person: Pedestrian, x: number, z: number) {
 }
 
 /**
- * Where the person stands relative to the player's car when it comes at them within the flee
- * range and within `band` m of the line it drives along, with its centre less than `behind`
- * m past them: the direction it moves in, and the person's offset to the left of that line.
- * Undefined when the car is no danger.
+ * Where the person stands relative to the player's car or a thrown car (REQ-039) when it comes
+ * at them within the flee range and within `band` m of the line it moves along, with its centre
+ * less than `behind` m past them: the direction it moves in, and the person's offset to the
+ * left of that line. Undefined when no car is a danger.
  */
 function threat(
   walk: WalkGraph,
@@ -317,8 +332,18 @@ function threat(
   band: number,
   behind: number,
 ) {
-  const car = world.playerCar;
-  if (!car || Math.abs(car.speed) <= FLEE_SPEED) return undefined;
+  const cars = world.playerCar ? [world.playerCar, ...(world.threats ?? [])] : world.threats;
+  for (const car of cars ?? []) {
+    const danger = threatOf(car, walk, person, band, behind);
+    if (danger) return danger;
+  }
+  return undefined;
+}
+
+function threatOf(car: Threat, walk: WalkGraph, person: Pedestrian, band: number, behind: number) {
+  if (Math.abs(car.speed) <= FLEE_SPEED) return undefined;
+  // A wider car (a thrown car sliding sideways) widens the band and the jump.
+  const wider = Math.max(0, (car.halfWidth ?? CAR_WIDTH / 2) - CAR_WIDTH / 2);
   const here = pedestrianPose(walk, person);
   const dx = here.x - car.x;
   const dz = here.z - car.z;
@@ -329,19 +354,19 @@ function threat(
   const fz = Math.cos(car.heading) * sign;
   const along = dx * fx + dz * fz;
   const left = dx * fz - dz * fx;
-  if (along <= -behind || Math.abs(left) > band) return undefined;
-  return { here, fx, fz, left };
+  if (along <= -behind || Math.abs(left) > band + wider) return undefined;
+  return { here, fx, fz, left, wider };
 }
 
 /** Starts a jump away from the line of the player's car, if it comes at the person. */
 function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
   const danger = threat(walk, person, world, FLEE_PATH, 0);
   if (!danger) return false;
-  const { here, fx, fz, left } = danger;
+  const { here, fx, fz, left, wider } = danger;
   // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls
   // stand on both sides, they stay put: the car pushes them along (keepClear).
   const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
-  const jump = (to: number) => to * (FLEE_PATH + JUMP_MARGIN) - left;
+  const jump = (to: number) => to * (FLEE_PATH + wider + JUMP_MARGIN) - left;
   const open = (to: number) =>
     !world.insideFootprint(here.x + fz * jump(to), here.z - fx * jump(to));
   const side = [away, -away].find(open);

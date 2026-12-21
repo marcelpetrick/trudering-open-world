@@ -5,7 +5,7 @@ import { InstancedMesh, Mesh, Points, ShaderMaterial, type Object3D } from "thre
 import { describe, expect, test } from "vitest";
 import { DEBRIS_COUNT } from "../../../src/fx/explosion";
 import { PARTICLE_CAPACITY, createCarEffects } from "../../../src/fx/index";
-import { SHAKE_SECONDS } from "../../../src/fx/shake";
+import { CRASH_SHAKE_SECONDS, SHAKE_SECONDS, cameraShake, crashShake } from "../../../src/fx/shake";
 
 const engine = { x: 10, y: 1, z: -4 };
 
@@ -135,4 +135,31 @@ test("REQ-041 a fallen post raises a puff of dust in the same particle draw", ()
   expect(points(effects).geometry.drawRange.count).toBe(12);
   for (let i = 0; i < 120; i++) effects.update(1 / 60, undefined);
   expect(effects.particleCount).toBe(0);
+});
+
+test("REQ-039 a bump adds a short crash shake to the blast shake, and clear stops it", () => {
+  const effects = createCarEffects(7);
+  effects.bump(0);
+  expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+  effects.bump(0.5);
+  effects.update(0.1, undefined);
+  expect(effects.shake()).toEqual(crashShake(0.1, 0.5));
+  // A weak bump does not cut a running shake short.
+  effects.bump(0);
+  expect(effects.shake()).toEqual(crashShake(0.1, 0.5));
+  effects.update(CRASH_SHAKE_SECONDS, undefined);
+  expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+  // Both shakes add up.
+  effects.explode(engine);
+  effects.bump(1);
+  effects.update(0.05, undefined);
+  const blast = cameraShake(0.05, 1);
+  const crash = crashShake(0.05, 1);
+  expect(effects.shake()).toEqual({
+    x: blast.x + crash.x,
+    y: blast.y + crash.y,
+    z: blast.z + crash.z,
+  });
+  effects.clear();
+  expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
 });

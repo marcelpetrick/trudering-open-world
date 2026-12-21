@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-039: traffic cars fly away when rammed. One red-light lane in the open field east of the
+// school, so nothing stops a thrown car within its reach. The traffic car waits at the red
+// light; the player's car then rolls into it at a set speed (the test clock runs per tick).
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { contactAt } from "../helpers/sceneWorld";
+
+const X0 = 265;
+const Z0 = -335;
+
+/** One red-light lane through the open field east of the school (nothing to hit within reach). */
+async function mockLane(page: Page) {
+  await page.route("**/world/turnerschule/roadgraph.json", (route) =>
+    route.fulfill({
+      json: {
+        format: 1,
+        unit: 1,
+        nodes: { id: [7], xz: [X0, Z0] },
+        lanes: [
+          { p: [X0 - 45, Z0, X0, Z0], v: 30, next: [1], to: 0 },
+          { p: [X0, Z0, X0 + 25, Z0], v: 30, next: [], j: 0 },
+        ],
+        walk: { xz: [], e: [] },
+      },
+    }),
+  );
+  await page.route("**/world/turnerschule/manifest.json", async (route) => {
+    const response = await route.fetch();
+    const manifest = (await response.json()) as { files: Record<string, string> };
+    manifest.files["streetlife"] = "streetlife.json";
+    await route.fulfill({ response, json: manifest });
+  });
+  await page.route("**/world/turnerschule/streetlife.json", (route) =>
+    route.fulfill({
+      json: {
+        signalNodes: [7],
+        signalApproaches: [[7, 0, 1]],
+        signals: [{ x: X0, z: Z0 - 2, heading: Math.PI, kind: "car", group: 1 }],
+      },
+    }),
+  );
+}
+
+type Teleport = (who: "car", x: number, z: number, heading: number, speed: number) => void;
+
+/**
+ * Opens the scene with traffic and plays `ticks` ticks. The camera flies far from the lane and
+ * looks away from it, and the player's car stands 90 m away, so traffic spawns on the lane.
+ */
+async function start(page: Page, ticks: number) {
+  await mockLane(page);
+  await page.goto("./?scene=1&npc=1&teleport&quality=high");
+  await page.waitForFunction(() => typeof window.__game?.runScene === "function");
+  return page.evaluate(
+    async ({ X0, Z0, ticks }) => {
+      const game = window.__game;
+      if (!game?.runScene || !game.capture) throw new Error("Missing scene hook.");
+      const camera = { eye: { x: X0, y: 40, z: Z0 - 90 }, target: { x: X0, y: 40, z: Z0 - 200 } };
+      await game.runScene({
+        hz: 60,
+        seed: 1,
+        inputs: [],
+        mode: "fly",
+        returnTo: "car",
+        car: { x: X0, z: Z0 - 90, heading: 0, speedMps: 0 },
+        camera,
+        ticks: 300,
+      });
+      for (let tick = 300; tick < ticks; tick++) game.capture.tick([]);
+      return game.npc?.states.cars ?? [];
+    },
+    { X0, Z0, ticks },
+  );
+}
+
+/** Puts the player's car at a pose rolling at `kmh`, back in car mode (V), and plays `ticks`. */
+async function ram(page: Page, pose: { x: number; z: number; heading: number }, kmh: number) {
+  return page.evaluate(
+    ({ pose, kmh }) => {
+      const game = window.__game;
+      if (!game?.capture) throw new Error("Missing capture hook.");
+      const teleport = (window as unknown as { __teleport: Teleport }).__teleport;
+      teleport("car", pose.x, pose.z, pose.heading, kmh / 3.6);
+      game.capture.tick([{ code: "KeyV", type: "down" }]);
+      game.capture.tick([{ code: "KeyV", type: "up" }]);
+      return document.querySelector("#mode")?.textContent ?? "";
+    },
+    { pose, kmh },
+  );
+}
+
+/** Plays ticks until `until` holds for the thrown cars, at most `limit`; keeps the highest lift. */
+async function play(page: Page, limit: number, until: "airborne" | "resting" | "never") {
+  return page.evaluate(
+    ({ limit, until }) => {
+      const game = window.__game;
+      if (!game?.capture) throw new Error("Missing capture hook.");
+      let highest = 0;
+      let ticks = 0;
+      const wrecks = () => game.npc?.states.wrecks ?? [];
+      const done = () =>
+        (until === "airborne" && wrecks().some(({ lift }) => lift > 0.5)) ||
+        (until === "resting" && wrecks().length > 0 && wrecks().every(({ resting }) => resting));
+      while (ticks < limit && !done()) {
+        game.capture.tick([]);
+        ticks++;
+        for (const { lift } of wrecks()) highest = Math.max(highest, lift);
+      }
+      return { ticks, highest, wrecks: wrecks(), cars: game.npc?.states.cars ?? [], car: game.car };
+    },
+    { limit, until },
+  );
+}
+
+/** Draws the scene from `eye` towards `target`, saves the picture and logs the draw calls. */
+async function photo(
+  page: Page,
+  info: TestInfo,
+  name: string,
+  eye: { x: number; y: number; z: number },
+  target: { x: number; y: number; z: number },
+) {
+  const render = await page.evaluate(
+    async (camera) => {
+      const game = window.__game;
+      if (!game?.capture) throw new Error("Missing capture hook.");
+      await game.capture.frame({ camera });
+      return { render: game.render, npc: game.npc, errors: game.graphics?.errors };
+    },
+    { eye, target },
+  );
+  expect(render.errors).toEqual([]);
+  await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
+  const filename = `damage5-${name}.png`;
+  const folder = process.env["TRAFFIC_CRASH_SCREENSHOTS"];
+  const png = await page.screenshot({
+    path: folder ? `${folder}/${filename}` : info.outputPath(filename),
+  });
+  await info.attach(filename, { body: png, contentType: "image/png" });
+  await info.attach(`${name} draw calls`, {
+    body: JSON.stringify({ render: render.render, wrecks: render.npc?.wrecks }),
+    contentType: "application/json",
+  });
+  console.log(
+    `REQ-039 ${name}: ${render.render.calls} draw calls, ${render.render.triangles} triangles`,
+  );
+  return render.render;
+}
+
+/** The player's car just beside the waiting car, facing its side (from -z). */
+function beside(car: { x: number; z: number }) {
+  return { x: car.x, z: car.z - 0.9 - 2.25 - 0.6, heading: 0 };
+}
+
+test("REQ-039 a side hit at 100 km/h throws the car, it lands and rests; R repairs the player's car", async ({
+  page,
+}, info) => {
+  const [waiting] = await start(page, 600);
+  if (!waiting) throw new Error("No traffic car on the lane.");
+  expect(waiting.state).toBe("wait");
+  expect(await ram(page, beside(waiting), 100)).toContain("Car");
+  const air = await play(page, 60, "airborne");
+  const [flying] = air.wrecks;
+  if (!flying) throw new Error("The car was not thrown.");
+  expect(air.cars.map(({ id }) => id)).not.toContain(waiting.id);
+  expect(flying.lift).toBeGreaterThan(0.5);
+  const ground = contactAt(flying);
+  await photo(
+    page,
+    info,
+    "air",
+    // From beyond the stop line, so that the queue on the lane stays out of the picture.
+    { x: flying.x + 14, y: ground + 3, z: flying.z - 6 },
+    { x: flying.x, y: flying.y, z: flying.z },
+  );
+  const rest = await play(page, 900, "resting");
+  const [still] = rest.wrecks;
+  if (!still) throw new Error("The wreck is gone.");
+  expect(still.resting).toBe(true);
+  expect(still.thrown).toBeGreaterThanOrEqual(10);
+  expect(Math.max(air.highest, rest.highest)).toBeGreaterThan(0.5);
+  expect(still.lift).toBeLessThan(0.1);
+  const floor = contactAt(still);
+  await photo(
+    page,
+    info,
+    "rolled",
+    { x: still.x - 9, y: floor + 3.2, z: still.z - 6 },
+    { x: still.x, y: floor + 0.6, z: still.z },
+  );
+  // The player's car took damage; holding R repairs it to 100 % (REQ-030).
+  expect(rest.car.health).toBeLessThan(100);
+  const repaired = await page.evaluate(() => {
+    const game = window.__game;
+    if (!game?.capture) throw new Error("Missing capture hook.");
+    game.capture.tick([{ code: "KeyR", type: "down" }]);
+    for (let tick = 0; tick < 900 && game.car.health < 100; tick++) game.capture.tick([]);
+    game.capture.tick([{ code: "KeyR", type: "up" }]);
+    return game.car;
+  });
+  expect(repaired.health).toBe(100);
+});
+
+test("REQ-039 a side hit at 15 km/h only shoves the car", async ({ page }) => {
+  const [waiting] = await start(page, 600);
+  if (!waiting) throw new Error("No traffic car on the lane.");
+  expect(await ram(page, beside(waiting), 15)).toContain("Car");
+  const rest = await play(page, 600, "resting");
+  const [shoved] = rest.wrecks;
+  if (!shoved) throw new Error("The car was not pushed.");
+  expect(rest.highest).toBeLessThan(0.05);
+  expect(shoved.thrown).toBeGreaterThan(0.1);
+  expect(shoved.thrown).toBeLessThan(1.5);
+  expect(shoved.face).toBe("wheels");
+});
+
+test("REQ-039 a rear hit at 120 km/h into the queue at the red light piles the cars up", async ({
+  page,
+}, info) => {
+  // Two cars wait at the red light; a third one may still come up the lane.
+  const queue = (await start(page, 800)).filter(({ state }) => state === "wait");
+  expect(queue).toHaveLength(2);
+  const last = queue.reduce((a, b) => (a.x < b.x ? a : b));
+  expect(
+    await ram(page, { x: last.x - 2.25 - 2.25 - 0.6, z: last.z, heading: Math.PI / 2 }, 120),
+  ).toContain("Car");
+  const rest = await play(page, 900, "resting");
+  expect(rest.wrecks.map(({ id }) => id).sort()).toEqual(queue.map(({ id }) => id).sort());
+  expect(rest.wrecks.every(({ resting }) => resting)).toBe(true);
+  const middle = {
+    x: rest.wrecks.reduce((sum, { x }) => sum + x, 0) / rest.wrecks.length,
+    z: rest.wrecks.reduce((sum, { z }) => sum + z, 0) / rest.wrecks.length,
+  };
+  const floor = contactAt(middle);
+  const render = await photo(
+    page,
+    info,
+    "pileup",
+    { x: middle.x - 12, y: floor + 6, z: middle.z - 12 },
+    { x: middle.x, y: floor + 0.5, z: middle.z },
+  );
+  expect(render.calls).toBeGreaterThan(0);
+});

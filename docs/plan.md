@@ -117,7 +117,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Picnic on P (REQ-035) | done (0.12.1) |
 | Realistic damage model (REQ-036) | done (0.12.15) |
 | Dragging bumper with sparks, dangling wheel, flying doors (REQ-038) | done (0.13.4); holding a dangling-wheel car straight above 42 km/h goes to REQ-042 |
-| Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
+| Traffic cars fly away when rammed (REQ-039) | done (0.13.12): rammed cars shove, spin, fly, roll and pile up; up to six wrecks; camera shake (A-36) |
 | Posts, signs and traffic lights that break (REQ-041) | done (0.13.9): two hits bend and break posts, lamps and lights; dark lights switch the junction off (A-38) |
 | Car physics with real tyre slip, body roll, better sounds (REQ-042) | done (0.13.11): tyre slip forces, suspension pitch and roll, 0–100 km/h in 7.7 s, 41 m braking, engine, tyre and crash sound made in code; a dangling-wheel car holds straight with counter-steer |
 | Realistic walking and running of the player's figure (REQ-043) | done (0.13.3): skinned figure with face, hands and clothes; heel-to-toe walk, run with flight phase, smooth blends (A-42) |

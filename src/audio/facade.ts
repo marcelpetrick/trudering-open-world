@@ -4,6 +4,7 @@
  * (browser autoplay rules) and never while muted, so muted test runs open no audio device.
  */
 import type { AudioCarState, ImpactSound } from "./car";
+import type { CrashKind } from "./crash";
 import type { Surface } from "./footsteps";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
@@ -27,6 +28,8 @@ export interface AudioApi {
   scrape(voice: ScrapeVoice): void;
   /** The pogo stick springs off to a jump of this height in metres (REQ-047). */
   boing(height: number): void;
+  /** REQ-039: the crash of a thrown car at a level 0..1 (crashLevel in crash.ts). */
+  crash(kind: CrashKind, gain: number): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -55,6 +58,8 @@ export interface AudioStats {
   readonly lastHonkGain: number;
   readonly lastShoutGain: number;
   readonly lastScrapeGain: number;
+  readonly crashes: number;
+  readonly lastCrashGain: number;
 }
 
 /** A started sound that can be woken again (a context suspended by the browser or the system). */
@@ -98,6 +103,8 @@ export function createGameAudio(
     lastHonkGain: 0,
     lastShoutGain: 0,
     lastScrapeGain: 0,
+    crashes: 0,
+    lastCrashGain: 0,
   };
   let muted = startMuted;
   let hidden = false;
@@ -140,6 +147,10 @@ export function createGameAudio(
     scrape(voice) {
       if (voice.gain !== stats.lastScrapeGain) stats = { ...stats, lastScrapeGain: voice.gain };
       api?.scrape(voice);
+    },
+    crash(kind, gain) {
+      stats = { ...stats, crashes: stats.crashes + 1, lastCrashGain: gain };
+      api?.crash(kind, gain);
     },
     picnic(sound) {
       const field = sound === "clink" ? "picnicClinks" : "picnicPours";

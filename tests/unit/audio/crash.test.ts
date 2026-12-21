@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-039: the crash of a thrown car sounds by its speed and distance.
+import { describe, expect, it } from "vitest";
+import { honkGain } from "../../../src/audio/bridge";
+import { CRASH_LOUD, CRASH_QUIET, crashLevel, crashSound } from "../../../src/audio/crash";
+
+describe("crashLevel", () => {
+  it("is silent below CRASH_QUIET and rises with the speed up to CRASH_LOUD", () => {
+    expect([CRASH_QUIET, CRASH_LOUD]).toEqual([2, 100 / 3.6]);
+    expect(crashLevel(1.99, 0)).toBe(0);
+    expect(crashLevel(2, 0)).toBeCloseTo(2 / CRASH_LOUD, 12);
+    expect(crashLevel(CRASH_LOUD / 2, 0)).toBeCloseTo(0.5, 12);
+    expect(crashLevel(CRASH_LOUD, 0)).toBe(1);
+    expect(crashLevel(60, 0)).toBe(1);
+  });
+  it("is quieter the farther from the player, as a honk", () => {
+    expect(crashLevel(CRASH_LOUD, 40)).toBe(honkGain(40));
+    expect(crashLevel(CRASH_LOUD / 2, 40)).toBeCloseTo(0.5 * honkGain(40), 12);
+    expect(crashLevel(CRASH_LOUD, 10000)).toBe(0);
+  });
+});
+
+describe("crashSound", () => {
+  it("is a low thump with crunching metal noise for a hit", () => {
+    expect(crashSound("metal", 1)).toEqual([
+      { kind: "thump", at: 0, hz: 70, endHz: 40, peak: 0.6, decay: 0.25 },
+      {
+        kind: "burst",
+        at: 0,
+        type: "lowpass",
+        hz: 260,
+        q: 0.8,
+        peak: 0.7,
+        attack: 0.003,
+        decay: 0.3,
+      },
+      {
+        kind: "burst",
+        at: 0.01,
+        type: "bandpass",
+        hz: 1400,
+        q: 1.6,
+        peak: 0.35,
+        attack: 0.002,
+        decay: 0.18,
+      },
+      {
+        kind: "burst",
+        at: 0.05,
+        type: "bandpass",
+        hz: 2600,
+        q: 3,
+        peak: 0.15,
+        attack: 0.002,
+        decay: 0.12,
+      },
+      {
+        kind: "burst",
+        at: 0.03,
+        type: "highpass",
+        hz: 4200,
+        q: 0.8,
+        peak: 0.08,
+        attack: 0.001,
+        decay: 0.25,
+      },
+    ]);
+  });
+  it("is a dull thud for a landing and a bright tinkle for glass", () => {
+    expect(crashSound("ground", 1)).toEqual([
+      { kind: "thump", at: 0, hz: 55, endHz: 35, peak: 0.7, decay: 0.3 },
+      {
+        kind: "burst",
+        at: 0,
+        type: "lowpass",
+        hz: 180,
+        q: 0.7,
+        peak: 0.6,
+        attack: 0.004,
+        decay: 0.35,
+      },
+      {
+        kind: "burst",
+        at: 0.02,
+        type: "bandpass",
+        hz: 900,
+        q: 1.2,
+        peak: 0.2,
+        attack: 0.003,
+        decay: 0.15,
+      },
+    ]);
+    expect(crashSound("glass", 1)).toEqual([
+      {
+        kind: "burst",
+        at: 0,
+        type: "highpass",
+        hz: 3800,
+        q: 0.9,
+        peak: 0.2,
+        attack: 0.001,
+        decay: 0.08,
+      },
+      {
+        kind: "burst",
+        at: 0.03,
+        type: "bandpass",
+        hz: 5200,
+        q: 4,
+        peak: 0.12,
+        attack: 0.001,
+        decay: 0.2,
+      },
+      {
+        kind: "burst",
+        at: 0.09,
+        type: "bandpass",
+        hz: 6800,
+        q: 5,
+        peak: 0.07,
+        attack: 0.001,
+        decay: 0.25,
+      },
+    ]);
+  });
+  it("scales every peak by the level, up to 1, and is empty when silent", () => {
+    const half = crashSound("metal", 0.5);
+    const full = crashSound("metal", 1);
+    expect(half.map(({ peak }) => peak)).toEqual(full.map(({ peak }) => peak / 2));
+    expect(crashSound("metal", 2)).toEqual(full);
+    expect(crashSound("metal", 0)).toEqual([]);
+    expect(crashSound("glass", -1)).toEqual([]);
+  });
+});

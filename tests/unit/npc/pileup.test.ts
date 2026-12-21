@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-039: thrown traffic cars as wrecks: the cap, chain hits and the removal out of view.
+import { describe, expect, it } from "vitest";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import {
+  FLIGHT_STEP,
+  MAX_FLIGHT_SECONDS,
+  bottomHeight,
+  type FlightWorld,
+} from "../../../src/npc/flight";
+import {
+  CLEARS_CARS,
+  KEEP_HIT_SECONDS,
+  MAX_WRECKS,
+  UNSEEN_SECONDS,
+  createPileup,
+  type LaneCar,
+  type WreckEvent,
+} from "../../../src/npc/pileup";
+
+const flat: FlightWorld = { groundAt: () => 0 };
+const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+
+function laneCar(id: number, x: number, z: number, heading = 0, speed = 0): LaneCar {
+  return {
+    car: { id, variant: 1, paint: 0x2d5a96, speed },
+    box: { x, z, heading, halfLength: shape.length / 2, halfWidth: shape.width / 2, speed },
+  };
+}
+
+/** A side hit from -x at kmh on a car standing at x, z, facing +z. */
+function sideHit(x: number, z: number, kmh: number) {
+  return { point: [x - shape.width / 2, z] as const, normal: [-1, 0] as const, closing: kmh / 3.6 };
+}
+
+/** A hit from behind at kmh on a car standing at x, z, facing +z. */
+function rearHit(x: number, z: number, kmh: number) {
+  return {
+    point: [x, z - shape.length / 2] as const,
+    normal: [0, -1] as const,
+    closing: kmh / 3.6,
+  };
+}
+
+describe("pile-up of thrown cars", () => {
+  it("throws a traffic car from its pose and speed, and reports it", () => {
+    const events: WreckEvent[] = [];
+    const pileup = createPileup(flat, (event) => events.push(event));
+    const thrown = pileup.throwCar(
+      laneCar(7, 3, 4, 0, 5).car,
+      { x: 3, z: 4, heading: 0 },
+      sideHit(3, 4, 30),
+    );
+    expect(thrown?.impulse).toBeCloseTo(0.65 * (30 / 3.6), 12);
+    const [wreck] = pileup.wrecks;
+    expect(wreck?.id).toBe(7);
+    expect([wreck?.startX, wreck?.startZ]).toEqual([3, 4]);
+    expect(wreck?.body.vz).toBeCloseTo(5, 12);
+    expect(wreck?.body.vx).toBeCloseTo(0.65 * (30 / 3.6), 12);
+    expect(wreck?.body.halfLength).toBe(shape.length / 2);
+    expect(events).toEqual([
+      {
+        kind: "thrown",
+        id: 7,
+        x: 3 - shape.width / 2,
+        y: 0.55,
+        z: 4,
+        speed: 30 / 3.6,
+        dent: [1, 0, 0],
+      },
+    ]);
+    expect(pileup.has(7)).toBe(true);
+    expect(pileup.has(8)).toBe(false);
+  });
+
+  it("keeps at most MAX_WRECKS and gives up the resting one out of view longest", () => {
+    const pileup = createPileup(flat);
+    for (let id = 1; id <= MAX_WRECKS; id++) {
+      pileup.throwCar(
+        laneCar(id, id * 20, 0).car,
+        { x: id * 20, z: 0, heading: 0 },
+        sideHit(id * 20, 0, 20),
+      );
+    }
+    expect(pileup.wrecks).toHaveLength(MAX_WRECKS);
+    // All still slide: there is no room for a seventh.
+    expect(
+      pileup.throwCar(laneCar(99, 0, 50).car, { x: 0, z: 50, heading: 0 }, sideHit(0, 50, 20)),
+    ).toBeUndefined();
+    for (let t = 0; t < 120; t++) pileup.step([]);
+    expect(pileup.wrecks.every(({ body }) => body.resting)).toBe(true);
+    // Wreck 3 is out of view, the others in view.
+    pileup.sweep(0.5, (x) => Math.abs(x - 60) > 5);
+    const next = pileup.throwCar(
+      laneCar(99, 0, 50).car,
+      { x: 0, z: 50, heading: 0 },
+      sideHit(0, 50, 20),
+    );
+    expect(next).toBeDefined();
+    expect(pileup.has(3)).toBe(false);
+    expect(pileup.wrecks).toHaveLength(MAX_WRECKS);
+  });
+
+  it("does not give up a wreck that was hit less than KEEP_HIT_SECONDS ago", () => {
+    const pileup = createPileup(flat, undefined, 1);
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+    for (let t = 0; t < 50; t++) pileup.step([]);
+    expect(pileup.wrecks[0]?.body.resting).toBe(true);
+    const third = () =>
+      pileup.throwCar(laneCar(3, 0, 50).car, { x: 0, z: 50, heading: 0 }, sideHit(0, 50, 10));
+    expect(third()).toBeUndefined();
+    for (let t = 0; t < (KEEP_HIT_SECONDS - 50 * FLIGHT_STEP) / FLIGHT_STEP + 1; t++)
+      pileup.step([]);
+    expect(third()).toBeDefined();
+    expect(pileup.wrecks.map(({ id }) => id)).toEqual([3]);
+  });
+
+  it("pushes a wreck again when it is hit again", () => {
+    const events: WreckEvent[] = [];
+    const pileup = createPileup(flat, (event) => events.push(event));
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+    for (let t = 0; t < 60; t++) pileup.step([]);
+    const wreck = pileup.wrecks[0];
+    if (!wreck) throw new Error("no wreck");
+    expect(wreck.body.resting).toBe(true);
+    const impulse = pileup.push(wreck, sideHit(wreck.body.x, wreck.body.z, 40));
+    expect(impulse).toBeCloseTo(0.65 * (40 / 3.6), 2);
+    expect(wreck.body.resting).toBe(false);
+    expect(events.at(-1)?.kind).toBe("hit");
+    // A touch that is no new crash pushes it without a report.
+    const count = events.length;
+    expect(pileup.push(wreck, sideHit(wreck.body.x, wreck.body.z, 3), false)).toBeGreaterThan(0);
+    expect(events).toHaveLength(count);
+  });
+
+  it("reports landings and wall hits with the direction of their dent", () => {
+    const events: WreckEvent[] = [];
+    const wall: FlightWorld = {
+      groundAt: () => 0,
+      wall: (_from, to) => (to.x > 3 ? { x: 3, z: to.z, normal: [-1, 0] } : undefined),
+    };
+    const pileup = createPileup(wall, (event) => events.push(event));
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 80));
+    for (let t = 0; t < 240; t++) pileup.step([]);
+    expect(events.find(({ kind }) => kind === "wall")?.dent).toEqual([-1, 0, 0]);
+    expect(events.find(({ kind }) => kind === "ground")?.dent).toEqual([0, 1, 0]);
+  });
+
+  it("knocks a standing traffic car away in a chain hit and slows down itself", () => {
+    const pileup = createPileup(flat);
+    // Rear-ended at 60 km/h, it rolls on towards a car that stands 7 m ahead.
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, rearHit(0, 0, 60));
+    const target = laneCar(2, 0, 7);
+    const first = pileup.wrecks[0];
+    if (!first) throw new Error("no wreck");
+    const speed = () => Math.hypot(first.body.vx, first.body.vz);
+    let hit: number[] = [];
+    let before = 0;
+    for (let t = 0; t < 60 && hit.length === 0; t++) {
+      before = speed();
+      hit = pileup.step([target]);
+    }
+    expect(hit).toEqual([2]);
+    const second = pileup.wrecks.find(({ id }) => id === 2);
+    expect(second?.body.vz).toBeGreaterThan(3);
+    expect(speed()).toBeLessThan(before / 2);
+    // The new wreck is not hit a second time by the same car.
+    expect(pileup.step([])).toEqual([]);
+  });
+
+  it("bounces off a traffic car it cannot throw when every wreck is taken", () => {
+    const pileup = createPileup(flat, undefined, 1);
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 40));
+    const first = pileup.wrecks[0];
+    if (!first) throw new Error("no wreck");
+    let hit: number[] = [];
+    let crossed = false;
+    for (let t = 0; t < 120; t++) {
+      hit = [...hit, ...pileup.step([laneCar(2, 4, 0)])];
+      crossed ||= first.body.x > 4 - shape.width;
+    }
+    expect(hit).toEqual([]);
+    expect(crossed).toBe(false);
+    expect(pileup.wrecks).toHaveLength(1);
+  });
+
+  it("flies over a traffic car when it is higher than the car", () => {
+    const pileup = createPileup(flat);
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+    const wreck = pileup.wrecks[0];
+    if (!wreck) throw new Error("no wreck");
+    wreck.body.y = CLEARS_CARS + wreck.body.halfHeight + 0.5;
+    expect(bottomHeight(wreck.body, flat.groundAt)).toBeGreaterThan(CLEARS_CARS);
+    expect(pileup.step([laneCar(2, 0.5, 0)])).toEqual([]);
+    expect(pileup.boxes()[0]?.low).toBe(false);
+  });
+
+  it("shares the push with a resting wreck it runs into", () => {
+    const pileup = createPileup(flat);
+    pileup.throwCar(laneCar(1, 0, 9).car, { x: 0, z: 9, heading: 0 }, sideHit(0, 9, 5));
+    for (let t = 0; t < 60; t++) pileup.step([]);
+    const resting = pileup.wrecks[0];
+    const before = resting?.body.z ?? 0;
+    pileup.throwCar(laneCar(2, 0, 0).car, { x: 0, z: 0, heading: 0 }, rearHit(0, 0, 60));
+    expect(resting?.body.resting).toBe(true);
+    for (let t = 0; t < 90; t++) pileup.step([]);
+    expect(resting?.body.z).toBeGreaterThan(before + 0.5);
+    const [a, b] = pileup.boxes();
+    expect(Math.abs((a?.z ?? 0) - (b?.z ?? 0))).toBeGreaterThan(shape.length - 0.05);
+  });
+
+  it("takes a resting wreck away after UNSEEN_SECONDS out of view, not before", () => {
+    const pileup = createPileup(flat);
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+    const hidden = () => false;
+    // While it moves it stays, even out of view.
+    expect(pileup.sweep(UNSEEN_SECONDS + 0.5, hidden)).toEqual([]);
+    for (let t = 0; t < MAX_FLIGHT_SECONDS / FLIGHT_STEP && !pileup.wrecks[0]?.body.resting; t++) {
+      pileup.step([]);
+    }
+    expect(pileup.sweep(0.1, () => true)).toEqual([]);
+    expect(pileup.sweep(UNSEEN_SECONDS - 0.1, hidden)).toEqual([]);
+    expect(pileup.sweep(0.2, hidden)).toEqual([1]);
+    expect(pileup.wrecks).toEqual([]);
+  });
+
+  it("gives each wreck's footprint and velocity", () => {
+    const pileup = createPileup(flat);
+    pileup.throwCar(
+      laneCar(4, 2, 3, Math.PI / 2).car,
+      { x: 2, z: 3, heading: Math.PI / 2 },
+      {
+        point: [2, 3 - shape.width / 2],
+        normal: [0, -1],
+        closing: 20 / 3.6,
+      },
+    );
+    const [box] = pileup.boxes();
+    expect(box).toMatchObject({ id: 4, x: 2, z: 3, low: true, speed: 0 });
+    expect(box?.heading).toBeCloseTo(Math.PI / 2, 12);
+    expect(box?.vz).toBeCloseTo(0.65 * (20 / 3.6), 12);
+    expect(box?.halfLength).toBeCloseTo(shape.length / 2, 12);
+    pileup.remove(4);
+    expect(pileup.boxes()).toEqual([]);
+  });
+});

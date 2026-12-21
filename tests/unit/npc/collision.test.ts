@@ -4,6 +4,7 @@ import {
   boxContact,
   circleExits,
   circleOutOfBox,
+  keepSpeed,
   nearestOnBox,
   resolveCarAgainstBoxes,
 } from "../../../src/npc/collision";
@@ -52,6 +53,27 @@ describe("NPC car collision", () => {
     // An NPC car reversing into the player at 3 m/s from the north.
     const result = resolveCarAgainstBoxes(standing, [{ ...box(0, 3.9, Math.PI), speed: 3 }], 2, 1);
     expect(result.impact).toBeCloseTo(3, 12);
+  });
+
+  it("closes in with the box's own velocity when it slides sideways (REQ-039)", () => {
+    const standing = { x: 0, z: 0, heading: 0, speed: 0 };
+    // A thrown car facing +x slides towards the player at 6 m/s.
+    const sliding = { ...box(0, 2.9, Math.PI / 2), speed: 0, vx: 0, vz: -6 };
+    expect(resolveCarAgainstBoxes(standing, [sliding], 2, 1).impact).toBeCloseTo(6, 12);
+    // Its heading alone would give no closing speed at all.
+    const facing = { ...box(0, 2.9, Math.PI / 2), speed: 6 };
+    expect(resolveCarAgainstBoxes(standing, [facing], 2, 1).impact).toBeCloseTo(0, 12);
+  });
+
+  it("keeps the part of the player's speed that the push leaves (REQ-039)", () => {
+    // Driving north at 20 m/s into a car ahead: the push of 13 m/s comes back along -z.
+    expect(keepSpeed({ heading: 0, speed: 20 }, [0, -1], 13)).toBeCloseTo(7, 12);
+    // A push across the car does not change its speed along the heading.
+    expect(keepSpeed({ heading: 0, speed: 20 }, [1, 0], 13)).toBeCloseTo(20, 12);
+    // Reversing at 10 m/s into a car behind: the push forwards leaves 3.5 m/s backwards.
+    expect(keepSpeed({ heading: 0, speed: -10 }, [0, 1], 6.5)).toBeCloseTo(-3.5, 12);
+    // Heading east (+x) into a car ahead.
+    expect(keepSpeed({ heading: Math.PI / 2, speed: 10 }, [-1, 0], 4)).toBeCloseTo(6, 12);
   });
 
   it("keeps the first car as the hit one when no contact closes in", () => {

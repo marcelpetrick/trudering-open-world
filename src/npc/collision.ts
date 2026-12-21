@@ -23,6 +23,31 @@ export interface MovingCar {
   readonly speed: number;
 }
 
+/**
+ * How a box moves: forwards along its heading at `speed` m/s, or, for a thrown car that
+ * slides and turns (REQ-039), with its own velocity (vx, vz) in m/s.
+ */
+export interface Velocity {
+  readonly speed: number;
+  readonly vx?: number | undefined;
+  readonly vz?: number | undefined;
+}
+
+/**
+ * REQ-039: the player's speed after a push of `impulse` m/s (equal masses) along `normal`, the
+ * unit vector from the hit car towards the player's car. The car keeps its speed along the
+ * heading; a push across it only steers it nowhere (the car does not slide sideways).
+ */
+export function keepSpeed(
+  car: Pick<MovingCar, "heading" | "speed">,
+  normal: readonly [number, number],
+  impulse: number,
+): number {
+  return (
+    car.speed + impulse * (normal[0] * Math.sin(car.heading) + normal[1] * Math.cos(car.heading))
+  );
+}
+
 /** A tiny extra push so that a freed box does not touch again by rounding. */
 const SLOP = 1e-6;
 
@@ -62,7 +87,7 @@ export function boxContact(a: Box, b: Box): Contact | undefined {
  */
 export function resolveCarAgainstBoxes<T extends MovingCar>(
   car: T,
-  boxes: readonly (Box & { readonly speed: number })[],
+  boxes: readonly (Box & Velocity)[],
   halfLength: number,
   halfWidth: number,
 ): { car: T; impact: number; hit: number; normal: [number, number] } {
@@ -77,9 +102,9 @@ export function resolveCarAgainstBoxes<T extends MovingCar>(
     const fx = Math.sin(result.heading);
     const fz = Math.cos(result.heading);
     const into = result.speed * (fx * nx + fz * nz);
-    const closing =
-      (result.speed * fx - other.speed * Math.sin(other.heading)) * nx +
-      (result.speed * fz - other.speed * Math.cos(other.heading)) * nz;
+    const otherX = other.vx ?? other.speed * Math.sin(other.heading);
+    const otherZ = other.vz ?? other.speed * Math.cos(other.heading);
+    const closing = (result.speed * fx - otherX) * nx + (result.speed * fz - otherZ) * nz;
     if (-closing > impact || hit < 0) {
       impact = Math.max(impact, -closing);
       hit = index;

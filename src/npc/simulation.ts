@@ -12,6 +12,14 @@ import {
   type Box,
   type MovingCar,
 } from "./collision";
+import {
+  FLIGHT_STEP,
+  bodyHeading,
+  bottomHeight,
+  type Face,
+  type FlightWorld,
+  type Push,
+} from "./flight";
 import type { RoadGraph } from "./graph";
 import {
   PERSON_RADIUS,
@@ -22,6 +30,7 @@ import {
   type Pedestrian,
   type PedestrianEvent,
 } from "./pedestrians";
+import { createPileup, type LaneCar, type Wreck, type WreckEvent } from "./pileup";
 import { createRng } from "./rng";
 import { SHOUT_LINES } from "./shout";
 import {
@@ -57,6 +66,14 @@ export interface NpcOptions {
   readonly onHonk?: (event: NpcEvent) => void;
   /** Called when a person jumps aside from the player's car and shouts (REQ-031). */
   readonly onShout?: (event: NpcEvent) => void;
+  /** REQ-039: ground height under thrown cars (0 without it). */
+  readonly groundAt?: (x: number, z: number) => number;
+  /** REQ-039: stops thrown cars at houses, walls and trunks (see FlightWorld). */
+  readonly wall?: FlightWorld["wall"];
+  /** REQ-039: most wrecks at once (MAX_WRECKS without it). */
+  readonly maxWrecks?: number;
+  /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
+  readonly onWreck?: (event: WreckEvent) => void;
 }
 
 /** A reaction of an NPC that has just started (REQ-028). */
@@ -90,6 +107,23 @@ export interface NpcStates {
     /** The line in the person's speech bubble, null without one (REQ-031). */
     readonly shout: string | null;
   }[];
+  /** REQ-039: each thrown car. */
+  readonly wrecks: readonly {
+    readonly id: number;
+    /** Centre of the body; `lift` is its lowest corner above the ground, `peak` the highest lift. */
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly heading: number;
+    readonly lift: number;
+    readonly peak: number;
+    /** Metres from where it was hit. */
+    readonly thrown: number;
+    /** m/s */
+    readonly speed: number;
+    readonly resting: boolean;
+    readonly face: Face;
+  }[];
 }
 
 export interface NpcView {
@@ -119,6 +153,10 @@ export interface NpcContact<T> {
   readonly point: readonly [number, number];
   /** Unit [x, z] from the hit car towards the player's car ([0, 0] without one). */
   readonly normal: readonly [number, number];
+  /** Speed of the hit traffic car on its lane just before the contact, in m/s. */
+  readonly hitSpeed: number;
+  /** REQ-039: the thrown car the player's car touched instead of a traffic car. */
+  readonly wreck: Wreck | undefined;
 }
 
 /** Longest simulation step in s; longer frames are split. */
@@ -136,6 +174,18 @@ const WALKER_RADIUS = 0.5;
 const STALL_SECONDS = 3;
 /** The event list keeps this many of the latest events. */
 const MAX_EVENTS = 64;
+
+/**
+ * A thrown car as a danger for people (REQ-039): the direction it moves in, its speed and the
+ * half width of the band its footprint sweeps across that direction.
+ */
+function threatOf(box: Box & { readonly vx: number; readonly vz: number }) {
+  const heading = Math.atan2(box.vx, box.vz);
+  const turn = box.heading - heading;
+  const halfWidth =
+    box.halfLength * Math.abs(Math.sin(turn)) + box.halfWidth * Math.abs(Math.cos(turn));
+  return { x: box.x, z: box.z, heading, speed: Math.hypot(box.vx, box.vz), halfWidth };
+}
 
 export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) {
   const rng = createRng(options.seed ?? 1);
@@ -156,6 +206,19 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let crashes: { x: number; z: number }[] = [];
   /** The cars that were passing after the last step. */
   let passing = new Set<number>();
+  // REQ-039: thrown cars, stepped at a fixed 60 Hz whatever the frame time.
+  const groundAt = options.groundAt ?? (() => 0);
+  const flightWorld: FlightWorld = options.wall ? { groundAt, wall: options.wall } : { groundAt };
+  const pileup = createPileup(
+    flightWorld,
+    (event) => {
+      // People nearby stop and look at a chain hit as at the player's crash (REQ-028).
+      if (event.kind === "thrown") crashes.push({ x: event.x, z: event.z });
+      options.onWreck?.(event);
+    },
+    options.maxWrecks,
+  );
+  let flightClock = 0;
 
   function record(kind: NpcEvent["kind"], id: number, x: number, z: number) {
     const event = { kind, id, time, x, z };
@@ -174,10 +237,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const ring = hidden(slotsInRing(carGrid, view.x, view.z, carRing), view, filling);
     const slot = chooseSlot(ring, view.x, view.z, pick);
     if (!slot) return;
-    const crowded = cars.some((car) => {
-      const pose = carPose(graph, car);
-      return Math.hypot(pose.x - slot.x, pose.z - slot.z) < CAR_SPACING;
-    });
+    const crowded =
+      cars.some((car) => {
+        const pose = carPose(graph, car);
+        return Math.hypot(pose.x - slot.x, pose.z - slot.z) < CAR_SPACING;
+      }) ||
+      pileup.wrecks.some(({ body }) => Math.hypot(body.x - slot.x, body.z - slot.z) < CAR_SPACING);
     if (crowded) return;
     const lane = graph.lanes[slot.ref];
     const start = {
@@ -253,6 +318,23 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     });
   }
 
+  /** The traffic cars on their lanes, for chain hits. */
+  function laneCars(): LaneCar[] {
+    const boxes = carBoxes();
+    return cars.map((car, i) => ({ car, box: boxes[i] as Box & { speed: number } }));
+  }
+
+  /** One fixed step of the thrown cars; the cars they knock away leave the traffic. */
+  function stepWrecks() {
+    const knocked = pileup.step(laneCars());
+    if (knocked.length > 0) cars = cars.filter(({ id }) => !knocked.includes(id));
+  }
+
+  /** Thrown cars low enough to touch: obstacles for traffic, boxes and threats for people. */
+  function lowWrecks() {
+    return pileup.boxes().filter(({ low }) => low);
+  }
+
   function step(seconds: number, view: NpcView) {
     clock += seconds;
     if (clock >= SPAWN_PERIOD) {
@@ -297,10 +379,26 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     };
     for (let k = 0; k < steps; k++) {
       time += dt;
+      flightClock += dt;
+      while (flightClock >= FLIGHT_STEP - 1e-9) {
+        flightClock -= FLIGHT_STEP;
+        stepWrecks();
+      }
+      const wrecks = lowWrecks();
       const obstacles: Obstacle[] = people.map((person) => ({
         ...pedestrianPose(graph.walk, person),
         radius: PERSON_RADIUS,
       }));
+      for (const box of wrecks) {
+        obstacles.push({
+          x: box.x,
+          z: box.z,
+          radius: box.halfLength,
+          speed: Math.hypot(box.vx, box.vz),
+          wreck: true,
+          box: { heading: box.heading, halfLength: box.halfLength, halfWidth: box.halfWidth },
+        });
+      }
       if (blanket) obstacles.push(blanket);
       else if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
       if (playerCar) obstacles.push(playerCar);
@@ -324,7 +422,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         insideFootprint: inside,
         cars: cars.map((car) => ({ ...carPose(graph, car), speed: car.speed })),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
-        boxes: playerBox ? [playerBox] : [],
+        boxes: playerBox ? [playerBox, ...wrecks] : wrecks,
+        threats: wrecks.map(threatOf),
         playerCar: view.car,
         walker: picnic ? undefined : view.walker,
         picnic,
@@ -333,6 +432,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       });
       crashes = [];
     }
+    pileup.sweep(seconds, view.canSee ?? (() => false));
   }
 
   function states(): NpcStates {
@@ -348,6 +448,19 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         const shout = person.shouting > 0 ? (SHOUT_LINES[person.line] ?? null) : null;
         return { id: person.id, state, x, z, heading, shout };
       }),
+      wrecks: pileup.wrecks.map(({ id, body, startX, startZ }) => ({
+        id,
+        x: body.x,
+        y: body.y,
+        z: body.z,
+        heading: bodyHeading(body),
+        lift: bottomHeight(body, groundAt),
+        peak: body.peak,
+        thrown: Math.hypot(body.x - startX, body.z - startZ),
+        speed: Math.hypot(body.vx, body.vy, body.vz),
+        resting: body.resting,
+        face: body.face,
+      })),
     };
   }
 
@@ -375,26 +488,57 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      */
     collideCar<T extends MovingCar>(car: T): NpcContact<T> {
       const boxes = carBoxes();
-      const result = resolveCarAgainstBoxes(car, boxes, CAR_LENGTH / 2, CAR_WIDTH / 2);
+      const wrecks = lowWrecks();
+      const all = [...boxes, ...wrecks];
+      const result = resolveCarAgainstBoxes(car, all, CAR_LENGTH / 2, CAR_WIDTH / 2);
       const hit = cars[result.hit];
-      const box = boxes[result.hit];
+      const box = all[result.hit];
+      const hitSpeed = hit?.speed ?? 0;
+      const thrown = wrecks[result.hit - boxes.length];
+      const wreck = pileup.wrecks.find(({ id }) => id === thrown?.id);
       let point: [number, number] = [result.car.x, result.car.z];
-      if (hit && box) {
+      if (hit) {
         hit.stalled = Math.max(hit.stalled, STALL_SECONDS);
         hit.speed = 0;
+      }
+      if (box) {
         const near = nearestOnBox(box, result.car.x, result.car.z);
         point = [near.x, near.z];
       }
-      return { car: result.car, impact: result.impact, hit, point, normal: result.normal };
+      const { impact, normal } = result;
+      return { car: result.car, impact, hit, point, normal, hitSpeed, wreck };
+    },
+    /**
+     * REQ-039: a crash throws the hit traffic car off its lane; it moves on at `speed` (its lane
+     * speed before the crash) plus the push. Returns the impulse per unit mass for the player's
+     * car, or undefined when no wreck may be made (the car then only stalls).
+     */
+    throwCar(car: TrafficCar, speed: number, push: Push) {
+      const pose = carPose(graph, car);
+      const thrown = pileup.throwCar({ ...car, speed }, pose, push);
+      if (thrown) cars = cars.filter((other) => other !== car);
+      return thrown;
+    },
+    /** REQ-039: pushes a thrown car the player's car touches (a crash when `crash` is true). */
+    pushWreck(wreck: Wreck, push: Push, crash = true) {
+      return pileup.push(wreck, push, crash);
+    },
+    /** REQ-039: the footprint and velocity of each thrown car. */
+    wreckBoxes() {
+      return pileup.boxes();
+    },
+    /** REQ-039: the thrown cars. */
+    get wrecks(): readonly Wreck[] {
+      return pileup.wrecks;
     },
     /** Takes a car off the road at once. */
     removeCar(id: number) {
       cars = cars.filter((car) => car.id !== id);
     },
-    /** Pushes the walker (a circle) out of NPC cars. */
+    /** Pushes the walker (a circle) out of NPC cars and thrown cars. */
     blockWalker(x: number, z: number, radius: number): { x: number; z: number } {
       let position = { x, z };
-      for (const box of carBoxes()) {
+      for (const box of [...carBoxes(), ...lowWrecks()]) {
         position = circleOutOfBox(position.x, position.z, radius, box) ?? position;
       }
       return position;

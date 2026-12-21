@@ -131,6 +131,8 @@ const TYRE: Vec3 = [0.012, 0.012, 0.012];
 const HEADLIGHT: Vec3 = [0.9, 0.85, 0.7];
 const TAIL_LIGHT: Vec3 = [0.45, 0.01, 0.01];
 const WHITE: Vec3 = [1, 1, 1];
+/** The floor of a wreck, seen when it lies on its side or roof (REQ-039). */
+const UNDERBODY: Vec3 = [0.03, 0.03, 0.03];
 const WHEEL_RADIUS = 0.31;
 const RIDE_HEIGHT = 0.26;
 
@@ -140,13 +142,15 @@ function addCar(builder: Builder, shape: CarShape, variant: number) {
   const halfWidth = shape.width / 2;
   const end = shape.length / 2 - 0.01;
   const bevel = 0.18;
-  // Lower body with the top edges at both ends bevelled.
+  // Lower body with the top edges at both ends bevelled. Only a wreck (cut into cells) can
+  // roll over and show its floor; the traffic cars leave it open.
+  const floor = builder.cell > 0 ? fixed(UNDERBODY) : undefined;
   builder.block(
     [-halfWidth, halfWidth, -end, end],
     RIDE_HEIGHT,
     [-halfWidth, halfWidth, -end + bevel, end - bevel],
     shape.belt,
-    (side) => (side === "bottom" ? undefined : paintStyle),
+    (side) => (side === "bottom" ? floor : paintStyle),
   );
   // Pane numbers are used only by the individual wreck mesh.
   const panes = { front: 1, rear: 2, "low x": 3, "high x": 4 } as const;

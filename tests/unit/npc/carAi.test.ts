@@ -138,6 +138,36 @@ describe("traffic car states (REQ-028)", () => {
     expect([first.shift, second.shift]).toEqual([0, 0]);
   });
 
+  it("waits behind a thrown wreck off its lane for 3 s, then passes it (REQ-039)", () => {
+    const graph = twoWay();
+    const thrown = (speed: number, heading = 0): Obstacle => ({
+      x: 1.5,
+      z: -100,
+      radius: 2.25,
+      speed,
+      wreck: true,
+      box: { heading, halfLength: 2.25, halfWidth: 0.9 },
+    });
+    const waiting = car(graph, 2, 0, 100 - 2.25 - half - 2);
+    const cars = run(
+      graph,
+      [waiting],
+      BLOCKED_PASS_SECONDS - 0.1,
+      input({ obstacles: [thrown(0)] }),
+    );
+    expect([waiting.state, waiting.shift]).toEqual(["wait", 0]);
+    run(graph, cars, 0.2, input({ obstacles: [thrown(0)] }));
+    expect(waiting.state).toBe("pass");
+    // While the wreck still slides, the car only waits behind it.
+    const behind = car(graph, 3, 0, 100 - 2.25 - half - 2);
+    run(graph, [behind], 2 * BLOCKED_PASS_SECONDS, input({ obstacles: [thrown(2)] }));
+    expect([behind.state, behind.shift]).toEqual(["wait", 0]);
+    // A wreck lying across the road blocks the opposite lane too: the car waits.
+    const stuck = car(graph, 4, 0, 100 - 2.25 - half - 2);
+    run(graph, [stuck], 2 * BLOCKED_PASS_SECONDS, input({ obstacles: [thrown(0, Math.PI / 2)] }));
+    expect([stuck.state, stuck.shift]).toEqual(["wait", 0]);
+  });
+
   it("waits behind a wreck for 3 s, not less, then passes on the opposite lane", () => {
     const graph = twoWay();
     const { blocker, waiting } = queuedBehindWreck(graph);

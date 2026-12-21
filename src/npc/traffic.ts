@@ -77,6 +77,8 @@ export interface Obstacle {
   readonly owner?: number;
   /** Stops the car's forward travel at contact, even if it appeared too close to brake. */
   readonly stopAtContact?: boolean;
+  /** REQ-039: a thrown car off its lane; once it stands, cars pass it as any wreck. */
+  readonly wreck?: boolean;
 }
 
 export type LightState = "red" | "amber" | "green" | "off";
@@ -529,7 +531,8 @@ function react(
   const byPlayer = obstacle?.player === true;
   const parked =
     byPlayer && obstacle?.box !== undefined && Math.abs(obstacle.speed ?? 0) < STANDING;
-  const wreck = standing && (limit.leader?.stalled ?? 0) > 0;
+  const thrown = obstacle?.wreck === true && Math.abs(obstacle.speed ?? 0) < STANDING;
+  const wreck = standing && ((limit.leader?.stalled ?? 0) > 0 || thrown);
   car.blockedByPlayer = byPlayer ? car.blockedByPlayer + dt : 0;
   if (!byPlayer) car.honked = false;
   if (car.blockedByPlayer > HONK_AFTER_SECONDS && !car.honked) {

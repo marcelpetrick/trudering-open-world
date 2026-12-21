@@ -99,10 +99,14 @@ describe("NPC looks", () => {
     }
     expect(geometry.getAttribute("variant")).toBeUndefined();
     expect(geometry.getAttribute("paint")).toBeUndefined();
-    // The first quad is a painted side of the lower body.
+    // The first quads close the dark floor (REQ-039); the painted top of the lower body follows.
     const paint = new Color(0xa3302b);
     const colours = values(geometry, "color");
-    expect(colours.slice(0, 3)).toEqual([paint.r, paint.g, paint.b].map(Math.fround));
+    expect(colours.slice(0, 3)).toEqual([0.03, 0.03, 0.03].map(Math.fround));
+    const floor = 9 * 23 * 6;
+    expect(colours.slice(floor * 3, floor * 3 + 3)).toEqual(
+      [paint.r, paint.g, paint.b].map(Math.fround),
+    );
     // The lamps sit at the four corners, 1 cm proud of the sides and flush with the ends.
     const shape = CAR_SHAPES[1];
     const positions = values(geometry, "position").slice(hazard.start * 3);
@@ -113,5 +117,33 @@ describe("NPC looks", () => {
     expect(Math.max(...zs)).toBeCloseTo((shape?.length ?? 0) / 2, 6);
     expect(Math.min(...zs)).toBeCloseTo(-(shape?.length ?? 0) / 2, 6);
     expect(geometry.boundingSphere?.radius).toBeGreaterThan(2);
+  });
+});
+
+describe("REQ-039 underbody", () => {
+  /** Vertices of faces that look down at the ride height (the floor of the lower body). */
+  function floor(geometry: ReturnType<typeof createCarGeometry>) {
+    const positions = values(geometry, "position");
+    const normals = values(geometry, "normal");
+    const colours = values(geometry, "color");
+    const found: number[][] = [];
+    for (let i = 0; i < positions.length / 3; i++) {
+      if (Math.abs((positions[i * 3 + 1] ?? 0) - 0.26) < 1e-6 && normals[i * 3 + 1] === -1) {
+        found.push(colours.slice(i * 3, i * 3 + 3));
+      }
+    }
+    return found;
+  }
+  it("closes the floor of a wreck with a dark underbody, which shows when it rolls over", () => {
+    const shape = CAR_SHAPES[1];
+    if (!shape) throw new Error("no shape");
+    const under = floor(createWreckGeometry(1, 0xffffff).geometry);
+    // The floor is cut into 0.2 m cells like the rest of the body: two triangles each.
+    const cells = Math.ceil(shape.width / 0.2) * Math.ceil((shape.length - 0.02) / 0.2);
+    expect(under).toHaveLength(cells * 6);
+    expect(under.every((colour) => colour.every((c) => Math.abs(c - 0.03) < 1e-6))).toBe(true);
+  });
+  it("leaves the floor of the traffic cars open: nobody sees it on the road", () => {
+    expect(floor(createCarGeometry())).toEqual([]);
   });
 });

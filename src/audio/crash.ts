@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-039: the sound of a thrown car. A hit is a low thump with crunching metal, a landing a
+ * dull thud and broken glass a bright tinkle. The parts are played by the sound graph
+ * (webAudio.ts) with its thump and noise burst voices.
+ */
+import { honkGain } from "./bridge";
+
+export type CrashKind = "metal" | "ground" | "glass";
+
+/** Contacts slower than this (m/s) make no sound. */
+export const CRASH_QUIET = 2;
+/** Contacts this fast (m/s, 100 km/h) or faster sound at full level. */
+export const CRASH_LOUD = 100 / 3.6;
+
+/** A sine thump whose pitch falls from hz to endHz; `at` is the delay in s. */
+export interface CrashThump {
+  readonly kind: "thump";
+  readonly at: number;
+  readonly hz: number;
+  readonly endHz: number;
+  readonly peak: number;
+  readonly decay: number;
+}
+
+/** A filtered noise burst; `at` is the delay in s. */
+export interface CrashBurst {
+  readonly kind: "burst";
+  readonly at: number;
+  readonly type: "lowpass" | "bandpass" | "highpass";
+  readonly hz: number;
+  readonly q: number;
+  readonly peak: number;
+  readonly attack: number;
+  readonly decay: number;
+}
+
+export type CrashPart = CrashThump | CrashBurst;
+
+/** Level 0..1 of a contact at `speed` m/s, `distance` m from the player (as a honk). */
+export function crashLevel(speed: number, distance: number): number {
+  if (speed < CRASH_QUIET) return 0;
+  return Math.min(1, speed / CRASH_LOUD) * honkGain(distance);
+}
+
+type Recipe = readonly (readonly [string, ...number[]])[];
+
+const RECIPES: Readonly<Record<CrashKind, Recipe>> = {
+  metal: [
+    ["thump", 0, 70, 40, 0.6, 0.25],
+    ["lowpass", 0, 260, 0.8, 0.7, 0.003, 0.3],
+    ["bandpass", 0.01, 1400, 1.6, 0.35, 0.002, 0.18],
+    ["bandpass", 0.05, 2600, 3, 0.15, 0.002, 0.12],
+    ["highpass", 0.03, 4200, 0.8, 0.08, 0.001, 0.25],
+  ],
+  ground: [
+    ["thump", 0, 55, 35, 0.7, 0.3],
+    ["lowpass", 0, 180, 0.7, 0.6, 0.004, 0.35],
+    ["bandpass", 0.02, 900, 1.2, 0.2, 0.003, 0.15],
+  ],
+  glass: [
+    ["highpass", 0, 3800, 0.9, 0.2, 0.001, 0.08],
+    ["bandpass", 0.03, 5200, 4, 0.12, 0.001, 0.2],
+    ["bandpass", 0.09, 6800, 5, 0.07, 0.001, 0.25],
+  ],
+};
+
+/** The parts of one crash sound at a level 0..1 (above 1 counts as 1); none when silent. */
+export function crashSound(kind: CrashKind, level: number): CrashPart[] {
+  if (!(level > 0)) return [];
+  const scale = Math.min(1, level);
+  return RECIPES[kind].map(([type, at = 0, hz = 0, a = 0, b = 0, c = 0, d = 0]) =>
+    type === "thump"
+      ? { kind: "thump", at, hz, endHz: a, peak: b * scale, decay: c }
+      : {
+          kind: "burst",
+          at,
+          type: type as CrashBurst["type"],
+          hz,
+          q: a,
+          peak: b * scale,
+          attack: c,
+          decay: d,
+        },
+  );
+}
