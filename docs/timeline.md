@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.15.0 – 2026-12-21 16:45 UTC
+
+A richer city and a benchmark. Bicycle stands, yellow post boxes and fences stand at their mapped places. Parked cars stand at the kerb only where the street leaves room for two traffic lanes, and the traffic lanes and lane lines move aside for them, so no traffic car drives through a parked one. `npm run bench` measures a build, and the [benchmark history](perf.md#benchmark-history) compares every release since v0.10.0; the pipeline now fails when draw calls, triangles or download size grow by more than 10 %. The trees cost the most frame time. The screenshot comes from a software renderer, so the counter reads 1 fps. Next: the Markgrafenschule area (REQ-049), then the options menu, police chases and missions (issues #5 to #7) after the owner's go.
+
+![v0.15.0: the walker with the two cats on the zebra crossing of Turnerstraße behind the red car, a brick house with shutters on the right](img/timeline/v0.15.0.png)
+
 ## v0.14.0 – 2026-12-21 04:09 UTC
 
 Real street shapes, houses with doors, and crashes that send traffic flying. Streets now follow the surveyed ALKIS shapes, and no tree stands in the road. Houses have brick, clinker, wood or plaster walls, front and garage doors, shutters, balconies, chimneys and dormers. Ram a traffic car from the side and it flies, rolls and lands on its roof; sign posts, lamps and traffic lights bend at the first hit and fall at the second. A loose bumper throws sparks, a wheel can dangle, and doors fly off. The car now has tyre slip, body roll and new engine and tyre sound. The walker walks and runs with a realistic gait. Press J for a pogo stick with 8 m jumps while the cats bound along, and H for the help screen. The coverage gates are now 100 %. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: best-practice linters in the pipeline, and the Markgrafenschule area after the owner's yes to the downloads.
