@@ -4,7 +4,7 @@
  * (browser autoplay rules) and never while muted, so muted test runs open no audio device.
  */
 import type { AudioCarState, ImpactSound } from "./car";
-import type { CrashKind } from "./crash";
+import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { Surface } from "./footsteps";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
@@ -60,6 +60,12 @@ export interface AudioStats {
   readonly lastScrapeGain: number;
   readonly crashes: number;
   readonly lastCrashGain: number;
+  /** Impact sounds of the player's car asked for (crash, glass, debris). */
+  readonly impacts: number;
+  /** Hits played: one voice each for the car's impact and the crash of the car it hit. */
+  readonly hits: number;
+  /** The voice that played for the last hit: the car's impact or the hit car's crash. */
+  readonly lastHit: HitVoice["source"] | undefined;
 }
 
 /** A started sound that can be woken again (a context suspended by the browser or the system). */
@@ -71,6 +77,16 @@ export interface StartedAudio extends AudioApi {
 }
 
 export interface GameAudio extends AudioApi {
+  /**
+   * REQ-039: the crash of a thrown car at a level 0..1. With `hit` it is the crash of the car
+   * the player's car hits: it waits for flush() and plays only if louder than the car's impact.
+   */
+  crash(kind: CrashKind, gain: number, hit?: boolean): void;
+  /**
+   * Plays the hit of this step once: the louder of the car's "crash" impact and the hit crash
+   * of the car it hit. Call once after each game step.
+   */
+  flush(): void;
   /** Call on every user gesture (key, pointer or touch); starts the sound, later wakes it. */
   unlock(): void;
   /** Call when the page is hidden or shown (a hidden tab draws no frames, so no updates come). */
@@ -105,7 +121,12 @@ export function createGameAudio(
     lastScrapeGain: 0,
     crashes: 0,
     lastCrashGain: 0,
+    impacts: 0,
+    hits: 0,
+    lastHit: undefined,
   };
+  /** The louder voice of the hit in this step, played by flush(). */
+  let hit: HitVoice | undefined;
   let muted = startMuted;
   let hidden = false;
   let failed = false;
@@ -134,7 +155,9 @@ export function createGameAudio(
       api?.wheelThump(intensity);
     },
     impact(sound, speed) {
-      if (!silent()) api?.impact(sound, speed);
+      stats = { ...stats, impacts: stats.impacts + 1 };
+      if (sound === "crash") hit = louderHit(hit, { source: "impact", speed });
+      else if (!silent()) api?.impact(sound, speed);
     },
     honk(gain) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
@@ -148,9 +171,18 @@ export function createGameAudio(
       if (voice.gain !== stats.lastScrapeGain) stats = { ...stats, lastScrapeGain: voice.gain };
       api?.scrape(voice);
     },
-    crash(kind, gain) {
+    crash(kind, gain, hitCrash = false) {
       stats = { ...stats, crashes: stats.crashes + 1, lastCrashGain: gain };
-      api?.crash(kind, gain);
+      if (hitCrash) hit = louderHit(hit, { source: "crash", kind, level: gain });
+      else api?.crash(kind, gain);
+    },
+    flush() {
+      if (!hit) return;
+      const voice = hit;
+      hit = undefined;
+      stats = { ...stats, hits: stats.hits + 1, lastHit: voice.source };
+      if (voice.source === "crash") api?.crash(voice.kind, voice.level);
+      else if (!silent()) api?.impact("crash", voice.speed);
     },
     picnic(sound) {
       const field = sound === "clink" ? "picnicClinks" : "picnicPours";

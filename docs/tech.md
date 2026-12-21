@@ -264,6 +264,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - The car keeps 60 % of its speed at a post, where a tree stops it. A broken post leaves the car grid, so the car rolls on over it.
 - Posts less than 0.25 m apart stand on one pole, such as a traffic sign mapped 4 cm from a name post or a lamp on a signal mast. A hit bends or breaks all of them together.
 - A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 8 junctions for any reach from 28 m to 31 m, and each of the 115 signals belongs to one.
+- A thrown traffic car knocks posts over by the same rules ([B31](#b31-thrown-traffic-cars-req-039)).
 - Reload the page to stand every post up again. Nothing is saved.
 - One matrix per post moves all of its parts. Lamps, signals, bollards and name posts stay instanced: only the matrix of that instance and its lenses change. Traffic signs are batched in two meshes, so the vertices of that sign move. Bending and falling add no draw call; the sparks and dust use the existing spark and particle draws while they live.
 - Read the state in the test hook: `window.__game.posts` gives `total`, `bent`, `broken` and each knocked post with its stage, tilt and whether it still blocks the car.
@@ -1190,6 +1191,8 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 
 **Walls.** After each step the footprint is swept from the last pose to the new one through the car collision grid. At a hit the car stops at the free place. The speed into the wall bounces back at 0.2, and the car keeps 0.7 of its speed along the wall and of its spin.
 
+**Posts.** A wreck knocks a post over by the rules of the player's car (A-38, [REQ-041](requirements.md#requirements)). The speed into the post counts: from 15 km/h it bends, from 70 km/h or at the second hit it breaks. A broken post leaves the car grid, and the wreck goes on with 60 % of its speed. A post that stands or is only bent stops it like a wall. Only one post per step can break.
+
 **Traffic and people.**
 
 - A moving wreck is an obstacle that traffic waits behind. A wreck that lies still counts as a crashed car: after 3 s traffic passes it when the opposite lane is free ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
@@ -1197,10 +1200,10 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 - People treat a moving wreck like the player's car, with the wider band of its footprint, and jump aside. A wreck at rest is a box they walk round.
 - A resting wreck that nobody has seen for 1 s is removed. A wreck that flies, or was hit in the last second, is never removed to make room.
 
-**Effects.** Hits throw sparks along the motion and play a metal crash. Landings raise dust and play a thud. A sliding body throws sparks at the bumper rate of REQ-038. Hits from 15 km/h crack a pane, from 35 km/h break it into shards, and from 40 km/h knock off a panel (two per car at most). The player's hits from 30 km/h shake the camera for 0.35 s, at most 0.12 m.
+**Effects.** Hits throw sparks along the motion and play a metal crash. A ram plays one crash: the player's car impact voice and the crash of the car it throws or hits wait until the end of the game step, and only the louder one plays (impact level = speed / 30 m/s up to 1; crash level by speed and distance; a tie goes to the impact). The test hook `window.__game.audio` counts the requests in `crashes` and `impacts`, the played hits in `hits`, and names the winner in `lastHit`. Landings raise dust and play a thud. A sliding body throws sparks at the bumper rate of REQ-038. Hits from 15 km/h crack a pane, from 35 km/h break it into shards, and from 40 km/h knock off a panel (two per car at most). The player's hits from 30 km/h shake the camera for 0.35 s, at most 0.12 m.
 
 **Determinism.** The flight uses no random numbers. The same hit gives the same flight, also under the manual test clock.
 
-**Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
+**Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. Two scenes add a signal: the player's car bends it and the waiting car crosses on red, and a thrown car is shoved into it. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
 
 **Budget** (reported, not reduced, D-025): car in the air 208 draw calls, 1,448,337 triangles; rolled car at rest 146 calls, 1,364,388 triangles; pile-up 190 calls, 1,380,362 triangles. Each wreck adds one draw call, two with its shadow. Each panel knocked off a wreck is its own mesh too, within the shared cap of 12 loose panels. The worst case (6 wrecks and 12 panels in view) is not measured.

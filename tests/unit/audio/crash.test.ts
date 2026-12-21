@@ -2,7 +2,14 @@
 // REQ-039: the crash of a thrown car sounds by its speed and distance.
 import { describe, expect, it } from "vitest";
 import { honkGain } from "../../../src/audio/bridge";
-import { CRASH_LOUD, CRASH_QUIET, crashLevel, crashSound } from "../../../src/audio/crash";
+import {
+  CRASH_LOUD,
+  CRASH_QUIET,
+  crashLevel,
+  crashSound,
+  hitLevel,
+  louderHit,
+} from "../../../src/audio/crash";
 
 describe("crashLevel", () => {
   it("is silent below CRASH_QUIET and rises with the speed up to CRASH_LOUD", () => {
@@ -130,5 +137,33 @@ describe("crashSound", () => {
     expect(crashSound("metal", 2)).toEqual(full);
     expect(crashSound("metal", 0)).toEqual([]);
     expect(crashSound("glass", -1)).toEqual([]);
+  });
+});
+
+describe("one crash per hit (REQ-039 with REQ-042)", () => {
+  const impact = (speed: number) => ({ source: "impact", speed }) as const;
+  const metal = (level: number) => ({ source: "crash", kind: "metal", level }) as const;
+
+  it("measures the car's impact on the crash scale: full from 30 m/s", () => {
+    expect(hitLevel(impact(0))).toBe(0);
+    expect(hitLevel(impact(15))).toBe(0.5);
+    expect(hitLevel(impact(30))).toBe(1);
+    expect(hitLevel(impact(45))).toBe(1);
+    expect(hitLevel(metal(0.4))).toBe(0.4);
+  });
+
+  it("keeps the louder of two voices of one hit, whichever came first", () => {
+    expect(louderHit(undefined, metal(0.4))).toEqual(metal(0.4));
+    expect(louderHit(metal(0.4), impact(15))).toEqual(impact(15));
+    expect(louderHit(impact(15), metal(0.4))).toEqual(impact(15));
+    expect(louderHit(metal(0.6), impact(15))).toEqual(metal(0.6));
+    expect(louderHit(impact(15), metal(0.6))).toEqual(metal(0.6));
+    expect(louderHit(metal(0.2), metal(0.3))).toEqual(metal(0.3));
+  });
+
+  it("gives a tie to the impact of the player's car", () => {
+    expect(louderHit(metal(0.5), impact(15))).toEqual(impact(15));
+    expect(louderHit(impact(15), metal(0.5))).toEqual(impact(15));
+    expect(louderHit(metal(0.5), metal(0.5))).toEqual(metal(0.5));
   });
 });

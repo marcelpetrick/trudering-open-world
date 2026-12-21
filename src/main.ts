@@ -343,6 +343,8 @@ async function start() {
         canvas: document.createElement("canvas"),
         // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly.
         wall: gridWall(() => carGrid),
+        // REQ-041: they knock posts over by the same rules as the player's car.
+        knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
         onWreck: (fx) => {
           const { x, y, z } = fx;
           if (fx.kind === "panel") return panelDebris.npcPanel(fx, fx, fx.paint);
@@ -359,7 +361,8 @@ async function start() {
           const plan = wreckFx.plan(fx, earDistance(x, z), surface);
           if (plan.sparks > 0) scrape.burst({ x, y, z }, plan.sparks, plan.push);
           if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
-          if (plan.sound) audio.crash(plan.sound.kind, plan.sound.gain);
+          // The crash of the car the player's car hits merges with its impact: one per hit.
+          if (plan.sound) audio.crash(plan.sound.kind, plan.sound.gain, fx.byPlayer);
         },
       })
     : undefined;
@@ -816,7 +819,7 @@ async function start() {
         placeCar(0);
         dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
-        if (event.crash.kind === "post") knockPost(event.crash);
+        if (event.crash.kind === "post") knockPostByCar(event.crash);
       } else if (event.type === "explode") {
         explosions += 1;
         setCarBurn(carModel, 1);
@@ -860,18 +863,14 @@ async function start() {
     if (post.kind === "streetName") streets.setPostPose(post.ref, postPose);
     else streetLife?.setPostPose(post.kind, post.ref, postPose, state.stage !== "upright");
   }
-  function knockPost(crash: CrashContact) {
-    const index = posts.find(crash.point);
-    if (index === undefined) return;
-    const before = beforeCrash ?? car;
-    const forward = before.speed < 0 ? -1 : 1;
-    const travel: PointXZ = [
-      forward * Math.sin(before.heading),
-      forward * Math.cos(before.heading),
-    ];
-    const away: PointXZ = [-crash.normal[0], -crash.normal[1]];
-    const outcome = posts.hit(index, crash.impactSpeed * 3.6, away, travel);
-    if (outcome === "none") return;
+  /**
+   * A hit of `push` m/s at `point` by the player's car or a thrown traffic car (A-38). `normal`
+   * points towards the hitter and `travel` is its direction. Returns what became of the post.
+   */
+  function knockPost(point: PointXZ, normal: PointXZ, push: number, travel: PointXZ) {
+    const struck = posts.strike(point, normal, push, travel);
+    if (!struck || struck.outcome === "none") return "none";
+    const { index, outcome } = struck;
     // A sign or lamp on the same pole bends and falls with it.
     for (const member of posts.pole(index)) {
       const { kind, ref, x, z } = posts.posts[member] as Post;
@@ -879,13 +878,22 @@ async function start() {
       if (kind === "signal") junctions?.darken(ref);
       showPost(member);
     }
-    const [x, z] = crash.point;
-    const push = crash.impactSpeed;
+    const [x, z] = point;
     // Metal on metal: sparks fly from the bumper along the hit.
     scrape.burst({ x, y: world.heightAt(x, z) + 0.45, z }, Math.round(12 + push * 3), [
       travel[0] * push,
       travel[1] * push,
     ]);
+    return outcome;
+  }
+  function knockPostByCar(crash: CrashContact) {
+    const before = beforeCrash ?? car;
+    const forward = before.speed < 0 ? -1 : 1;
+    const travel: PointXZ = [
+      forward * Math.sin(before.heading),
+      forward * Math.cos(before.heading),
+    ];
+    knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
   }
   /** One fixed step of the bending and falling posts: their poses, sparks and dust. */
   function stepPosts() {
@@ -1319,6 +1327,8 @@ async function start() {
       );
       profile?.end("npc");
     }
+    // One crash per hit: the louder of the car's impact and the hit car's crash plays.
+    audio.flush();
   }
 
   function ready() {

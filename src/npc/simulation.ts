@@ -70,6 +70,8 @@ export interface NpcOptions {
   readonly groundAt?: (x: number, z: number) => number;
   /** REQ-039: stops thrown cars at houses, walls and trunks (see FlightWorld). */
   readonly wall?: FlightWorld["wall"];
+  /** REQ-041: a thrown car knocks over a post it runs into (see FlightWorld). */
+  readonly knock?: FlightWorld["knock"];
   /** REQ-039: most wrecks at once (MAX_WRECKS without it). */
   readonly maxWrecks?: number;
   /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
@@ -208,7 +210,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let passing = new Set<number>();
   // REQ-039: thrown cars, stepped at a fixed 60 Hz whatever the frame time.
   const groundAt = options.groundAt ?? (() => 0);
-  const flightWorld: FlightWorld = options.wall ? { groundAt, wall: options.wall } : { groundAt };
+  const flightWorld: FlightWorld = {
+    groundAt,
+    ...(options.wall && { wall: options.wall }),
+    ...(options.knock && { knock: options.knock }),
+  };
   const pileup = createPileup(
     flightWorld,
     (event) => {

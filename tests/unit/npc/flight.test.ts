@@ -22,7 +22,10 @@ import {
   type Body,
   type FlightEvent,
   type FlightWorld,
+  type PostHit,
+  type PostOutcome,
 } from "../../../src/npc/flight";
+import { POST_KEEP } from "../../../src/car/collision";
 
 const SHAPE = { length: 4.5, width: 1.8, height: 1.45 };
 const flat: FlightWorld = { groundAt: () => 0 };
@@ -278,12 +281,102 @@ describe("walls", () => {
   it("stops at a wall and bounces back a little", () => {
     const body = standing(Math.PI / 2);
     pushBody(body, { point: [0, -0.9], normal: [0, -1], closing: 90 / 3.6 });
-    const { events } = run(body, wall);
+    const knocks: PostHit[] = [];
+    const { events } = run(body, { ...wall, knock: (hit) => (knocks.push(hit), "broken") });
+    // A wall is no post: nothing is knocked over.
+    expect(knocks).toEqual([]);
     const hits = events.filter(({ kind }) => kind === "wall");
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0]?.speed).toBeGreaterThan(10);
     expect(body.resting).toBe(true);
     expect(body.z).toBeLessThan(6);
+  });
+});
+
+describe("posts (REQ-041, A-38)", () => {
+  /**
+   * A post at z = 6 in the path of a car pushed sideways along +z. It answers each hit with
+   * `outcome`; a broken post leaves the way unless `stays` is set.
+   */
+  function postWorld(outcome: PostOutcome, stays = false) {
+    let upright = true;
+    const hits: { hit: PostHit; vx: number; vz: number }[] = [];
+    let body: Body | undefined;
+    const world: FlightWorld = {
+      groundAt: () => 0,
+      wall(_from, to) {
+        const reach = Math.abs(Math.sin(to.heading)) * 2.25 + Math.abs(Math.cos(to.heading)) * 0.9;
+        if (!upright || to.z + reach <= 6) return undefined;
+        return { x: to.x, z: 6 - reach - 1e-6, normal: [0, -1], post: [to.x, 6] };
+      },
+      knock(hit) {
+        hits.push({ hit, vx: body?.vx ?? NaN, vz: body?.vz ?? NaN });
+        if (outcome === "broken" && !stays) upright = false;
+        return outcome;
+      },
+    };
+    const thrown = (kmh: number) => {
+      body = standing(Math.PI / 2);
+      pushBody(body, { point: [0, -0.9], normal: [0, -1], closing: kmh / 3.6 });
+      return body;
+    };
+    return { world, hits, thrown };
+  }
+
+  it("gives the post the speed into it, the normal and the direction of travel", () => {
+    const { world, hits, thrown } = postWorld("bent");
+    run(thrown(90), world);
+    expect(hits).toHaveLength(1);
+    const [{ hit, vx, vz }] = hits as [(typeof hits)[number]];
+    expect(hit.speed).toBe(vz);
+    expect(hit.speed).toBeGreaterThan(10);
+    expect(hit.normal).toEqual([0, -1]);
+    expect(hit.point[1]).toBe(6);
+    expect(hit.travel[0]).toBeCloseTo(vx / Math.hypot(vx, vz), 12);
+    expect(hit.travel[1]).toBeCloseTo(vz / Math.hypot(vx, vz), 12);
+  });
+
+  it("stops at a post that stands or only bends, as at a wall, and hits it once", () => {
+    for (const outcome of ["none", "bent"] as const) {
+      const { world, hits, thrown } = postWorld(outcome);
+      const body = thrown(90);
+      const { events } = run(body, world);
+      expect(hits).toHaveLength(1);
+      expect(events.filter(({ kind }) => kind === "wall")).toHaveLength(1);
+      expect(body.resting).toBe(true);
+      expect(body.z).toBeLessThan(6);
+    }
+  });
+
+  it("goes on through a broken post with the share of its speed a car keeps at a post", () => {
+    const { world, hits, thrown } = postWorld("broken");
+    const body = thrown(90);
+    let events: FlightEvent[] = [];
+    for (let t = 0; t < 120 && hits.length === 0; t++) events = stepBody(body, world);
+    const [{ hit, vx, vz }] = hits as [(typeof hits)[number]];
+    expect(body.vx).toBeCloseTo(POST_KEEP * vx, 12);
+    expect(body.vz).toBeCloseTo(POST_KEEP * vz, 12);
+    expect(events.filter(({ kind }) => kind === "wall")).toEqual([
+      { kind: "wall", x: hit.point[0], y: body.y, z: 6, speed: hit.speed, normal: [0, -1] },
+    ]);
+    run(body, world);
+    expect(hits).toHaveLength(1);
+    expect(body.z).toBeGreaterThan(6 + 2.25);
+  });
+
+  it("stops at a broken post that still stands in the way, and at any post without knock", () => {
+    const stays = postWorld("broken", true);
+    const body = stays.thrown(90);
+    run(body, stays.world);
+    expect(stays.hits).toHaveLength(1);
+    expect(body.z).toBeLessThan(6);
+    const plain = postWorld("broken");
+    const other = plain.thrown(90);
+    const { groundAt, wall } = plain.world;
+    const withoutKnock: FlightWorld = wall ? { groundAt, wall } : { groundAt };
+    const { events } = run(other, withoutKnock);
+    expect(events.filter(({ kind }) => kind === "wall")).toHaveLength(1);
+    expect(other.z).toBeLessThan(6);
   });
 });
 

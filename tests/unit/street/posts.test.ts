@@ -173,6 +173,33 @@ describe("REQ-041 post field", () => {
     expect(field.step(1 / 60).moved).toEqual([3, 4]);
   });
 
+  it("strikes the post at a contact point by the A-38 limits in m/s, for any hitter", () => {
+    const field = createPostField(posts);
+    // Normal from the post towards the hitter: the post leans away from it, along -normal.
+    const normal = [0, -1] as const;
+    expect(field.strike([50, 50], normal, 30, travel)).toBeUndefined();
+    expect(field.strike([10, -0.03], normal, 14.99 / 3.6, travel)).toEqual({
+      index: 1,
+      outcome: "none",
+    });
+    expect(field.strike([10, -0.03], normal, 15 / 3.6, travel)).toEqual({
+      index: 1,
+      outcome: "bent",
+    });
+    expect(field.state(1)).toMatchObject({ stage: "bent", toward: [0, 1] });
+    expect(field.strike([10, -0.03], normal, 15 / 3.6, [0, 1])).toEqual({
+      index: 1,
+      outcome: "broken",
+    });
+    expect(field.state(1)).toMatchObject({ stage: "broken", toward: [0, 1] });
+    expect(field.strike([20, -0.075], normal, 69.99 / 3.6, travel)?.outcome).toBe("bent");
+    expect(field.strike([0, -0.07], normal, 70 / 3.6, travel)).toEqual({
+      index: 0,
+      outcome: "broken",
+    });
+    expect(field.state(0)).toMatchObject({ stage: "broken", toward: travel });
+  });
+
   it("steps only the moving posts and reports their ground contacts", () => {
     const field = createPostField(posts);
     expect(field.step(1 / 60)).toEqual({ moved: [], bounces: [] });

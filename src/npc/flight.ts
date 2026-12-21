@@ -4,8 +4,10 @@
  * Fixed 60 Hz steps: position, velocity, orientation quaternion and angular velocity. The
  * eight box corners touch the ground with friction and bounce; walls, houses and trunks stop
  * the footprint through a callback (the car collision grid in the game). Masses are equal, so
- * every quantity here is per unit mass. No three.js: wrecks.ts draws the result.
+ * every quantity here is per unit mass. No three.js: wrecks.ts draws the result. A post in the
+ * way is knocked over by the A-38 rules of the player's car (REQ-041); a broken one gives way.
  */
+import { POST_KEEP } from "../car/collision";
 
 export const FLIGHT_STEP = 1 / 60;
 export const GRAVITY = 9.81;
@@ -111,16 +113,37 @@ export interface Pose2 {
   readonly heading: number;
 }
 
+/** What became of a post that a body hit (as HitOutcome in street/posts.ts). */
+export type PostOutcome = "none" | "bent" | "broken";
+
+/** A body hits a post: the contact point, the normal towards the body, m/s into it, unit travel. */
+export interface PostHit {
+  readonly point: readonly [number, number];
+  readonly normal: readonly [number, number];
+  readonly speed: number;
+  readonly travel: readonly [number, number];
+}
+
 export interface FlightWorld {
   groundAt(x: number, z: number): number;
   /**
    * The footprint moved from `from` to `to` in this step. Returns the freed centre and the unit
-   * wall normal towards the body when it ran into a wall, else undefined.
+   * wall normal towards the body when it ran into a wall, else undefined. `post` is the contact
+   * point when the obstacle is a post.
    */
   wall?(
     from: Pose2,
     to: Pose2,
-  ): { x: number; z: number; normal: readonly [number, number] } | undefined;
+  ):
+    | {
+        x: number;
+        z: number;
+        normal: readonly [number, number];
+        post?: readonly [number, number];
+      }
+    | undefined;
+  /** REQ-041: knocks the post over by A-38; a broken post must leave the way of `wall`. */
+  knock?(hit: PostHit): PostOutcome;
 }
 
 /** A hit on the body: where (world x, z), the unit normal from the body towards the hitter. */
@@ -443,15 +466,38 @@ function integrate(body: Body) {
   body.qw = nw / length;
 }
 
-/** Stops the footprint at a wall: it bounces back a little and slides on along it. */
-function hitWall(body: Body, world: FlightWorld, from: Pose2): FlightEvent | undefined {
+/**
+ * Stops the footprint at a wall: it bounces back a little and slides on along it. A post it
+ * runs into is knocked; a broken post gives way, and the body keeps POST_KEEP of its speed as
+ * the player's car does. Only the first post of a step can give way.
+ */
+function hitWall(body: Body, world: FlightWorld, from: Pose2, knocks = 1): FlightEvent[] {
   const freed = world.wall?.(from, bodyBox(body));
-  if (!freed) return undefined;
+  if (!freed) return [];
   const [nx, nz] = freed.normal;
+  const into = body.vx * nx + body.vz * nz;
+  if (freed.post && world.knock && knocks > 0 && into < 0) {
+    const speed = Math.hypot(body.vx, body.vz);
+    const travel = [body.vx / speed, body.vz / speed] as const;
+    const hit = { point: freed.post, normal: freed.normal, speed: -into, travel };
+    if (world.knock(hit) === "broken") {
+      body.vx *= POST_KEEP;
+      body.vz *= POST_KEEP;
+      const [x, z] = freed.post;
+      const event: FlightEvent = {
+        kind: "wall",
+        x,
+        y: body.y,
+        z,
+        speed: -into,
+        normal: freed.normal,
+      };
+      return [event, ...hitWall(body, world, from, knocks - 1)];
+    }
+  }
   body.x = freed.x;
   body.z = freed.z;
-  const into = body.vx * nx + body.vz * nz;
-  if (into >= 0) return undefined;
+  if (into >= 0) return [];
   const tx = body.vx - into * nx;
   const tz = body.vz - into * nz;
   body.vx = WALL_KEEP * tx - WALL_BOUNCE * into * nx;
@@ -459,7 +505,7 @@ function hitWall(body: Body, world: FlightWorld, from: Pose2): FlightEvent | und
   body.wx *= WALL_KEEP;
   body.wy *= WALL_KEEP;
   body.wz *= WALL_KEEP;
-  return { kind: "wall", x: body.x, y: body.y, z: body.z, speed: -into, normal: freed.normal };
+  return [{ kind: "wall", x: body.x, y: body.y, z: body.z, speed: -into, normal: freed.normal }];
 }
 
 /** One fixed step of the flight; returns the landings, wall hits and scrapes in it. */
@@ -485,8 +531,7 @@ export function stepBody(body: Body, world: FlightWorld): FlightEvent[] {
   const lift = bottomHeight(body, world.groundAt);
   if (lift < 0) body.y -= lift;
   body.peak = Math.max(body.peak, lift);
-  const wall = hitWall(body, world, from);
-  if (wall) events.push(wall);
+  events.push(...hitWall(body, world, from));
   body.time += FLIGHT_STEP;
   const slow =
     Math.hypot(body.vx, body.vy, body.vz) < REST_SPEED &&

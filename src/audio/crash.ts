@@ -2,9 +2,11 @@
 /**
  * REQ-039: the sound of a thrown car. A hit is a low thump with crunching metal, a landing a
  * dull thud and broken glass a bright tinkle. The parts are played by the sound graph
- * (webAudio.ts) with its thump and noise burst voices.
+ * (webAudio.ts) with its thump and noise burst voices. The crash of the car the player's car
+ * hits and that car's own impact voice (car.ts) are one hit: only the louder one plays.
  */
 import { honkGain } from "./bridge";
+import { impactLevel } from "./car";
 
 export type CrashKind = "metal" | "ground" | "glass";
 
@@ -41,6 +43,25 @@ export type CrashPart = CrashThump | CrashBurst;
 export function crashLevel(speed: number, distance: number): number {
   if (speed < CRASH_QUIET) return 0;
   return Math.min(1, speed / CRASH_LOUD) * honkGain(distance);
+}
+
+/** A voice of one hit: the player's car impact (car.ts) or the crash of the car it hit. */
+export type HitVoice =
+  | { readonly source: "impact"; readonly speed: number }
+  | { readonly source: "crash"; readonly kind: CrashKind; readonly level: number };
+
+/** Loudness 0..1 of a hit voice: the share of the impact voice, or the crash level. */
+export function hitLevel(voice: HitVoice): number {
+  return voice.source === "impact" ? impactLevel(voice.speed) : voice.level;
+}
+
+/** The voice that plays for one hit: the louder one; a tie goes to the player's car impact. */
+export function louderHit(current: HitVoice | undefined, next: HitVoice): HitVoice {
+  if (!current) return next;
+  const before = hitLevel(current);
+  const after = hitLevel(next);
+  if (after !== before) return after > before ? next : current;
+  return next.source === "impact" ? next : current;
 }
 
 type Recipe = readonly (readonly [string, ...number[]])[];

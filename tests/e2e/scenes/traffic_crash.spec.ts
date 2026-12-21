@@ -2,14 +2,18 @@
 // REQ-039: traffic cars fly away when rammed. One red-light lane in the open field east of the
 // school, so nothing stops a thrown car within its reach. The traffic car waits at the red
 // light; the player's car then rolls into it at a set speed (the test clock runs per tick).
+// REQ-041: a knocked-over signal switches its junction off, also when a thrown car hits it.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { contactAt } from "../helpers/sceneWorld";
 
 const X0 = 265;
 const Z0 = -335;
 
+/** The signal of the lane: 2 m beside the node, south of the lane. */
+const SIGNAL = { x: X0, z: Z0 - 2 };
+
 /** One red-light lane through the open field east of the school (nothing to hit within reach). */
-async function mockLane(page: Page) {
+async function mockLane(page: Page, signal = SIGNAL) {
   await page.route("**/world/turnerschule/roadgraph.json", (route) =>
     route.fulfill({
       json: {
@@ -35,7 +39,7 @@ async function mockLane(page: Page) {
       json: {
         signalNodes: [7],
         signalApproaches: [[7, 0, 1]],
-        signals: [{ x: X0, z: Z0 - 2, heading: Math.PI, kind: "car", group: 1 }],
+        signals: [{ ...signal, heading: Math.PI, kind: "car", group: 1 }],
       },
     }),
   );
@@ -47,8 +51,8 @@ type Teleport = (who: "car", x: number, z: number, heading: number, speed: numbe
  * Opens the scene with traffic and plays `ticks` ticks. The camera flies far from the lane and
  * looks away from it, and the player's car stands 90 m away, so traffic spawns on the lane.
  */
-async function start(page: Page, ticks: number) {
-  await mockLane(page);
+async function start(page: Page, ticks: number, signal = SIGNAL) {
+  await mockLane(page, signal);
   await page.goto("./?scene=1&npc=1&teleport&quality=high");
   await page.waitForFunction(() => typeof window.__game?.runScene === "function");
   return page.evaluate(
@@ -240,4 +244,94 @@ test("REQ-039 a rear hit at 120 km/h into the queue at the red light piles the c
     { x: middle.x, y: floor + 0.5, z: middle.z },
   );
   expect(render.calls).toBeGreaterThan(0);
+});
+
+test("REQ-041 a bent signal switches its junction off: the waiting car drives through on red", async ({
+  page,
+}) => {
+  const [waiting] = await start(page, 600);
+  if (!waiting) throw new Error("No traffic car on the lane.");
+  expect(waiting.state).toBe("wait");
+  // Eastbound 0.6 m south of the queue, 2 m short of the signal: the bumper hits it at 25 km/h.
+  const pose = { x: SIGNAL.x - 2.25 - 2, z: Z0 - 0.9 - 0.8 - 0.9, heading: Math.PI / 2 };
+  expect(await ram(page, pose, 25)).toContain("Car");
+  const run = await page.evaluate(
+    ({ id, X0 }) => {
+      const game = window.__game;
+      if (!game?.capture) throw new Error("Missing capture hook.");
+      // Brake, then back away from the junction, so nothing but the dark light lets it go.
+      game.capture.tick([{ code: "KeyS", type: "down" }]);
+      const aspect = () => game.streetLife?.aspect[1];
+      const car = () => game.npc?.states.cars.find((other) => other.id === id);
+      let ticks = 1;
+      while (ticks < 400 && (car()?.x ?? Infinity) < X0 + 1) {
+        game.capture.tick([]);
+        ticks++;
+      }
+      const crossing = { ticks, aspect: aspect(), car: car(), posts: game.posts };
+      game.capture.tick([{ code: "KeyS", type: "up" }]);
+      return crossing;
+    },
+    { id: waiting.id, X0 },
+  );
+  expect(run.posts.knocked).toEqual([
+    expect.objectContaining({ kind: "signal", ref: 0, stage: "bent", obstacle: true }),
+  ]);
+  // It crossed the junction while its light still showed red (green comes about 5 s later).
+  expect(run.car?.x).toBeGreaterThan(X0 + 1);
+  expect(run.aspect).toBe("red");
+  expect(run.ticks).toBeLessThan(300);
+});
+
+test("REQ-039 a thrown car bends a signal by the rules of the player's car (REQ-041), with one crash sound", async ({
+  page,
+}) => {
+  // The signal stands 1.6 m south of the waiting car's side, level with its middle.
+  const signal = { x: 260.5, z: Z0 - 2.5 };
+  const [waiting] = await start(page, 600, signal);
+  if (!waiting) throw new Error("No traffic car on the lane.");
+  expect(waiting.x).toBeCloseTo(signal.x, 0);
+  const hit = await page.evaluate(
+    ({ pose, kmh }) => {
+      const game = window.__game;
+      if (!game?.capture) throw new Error("Missing capture hook.");
+      const teleport = (window as unknown as { __teleport: Teleport }).__teleport;
+      teleport("car", pose.x, pose.z, pose.heading, kmh / 3.6);
+      const sound = () => {
+        const { crashes, impacts, hits, lastHit } = game.audio;
+        return { crashes, impacts, hits, lastHit };
+      };
+      const keys = [[{ code: "KeyV", type: "down" }], [{ code: "KeyV", type: "up" }]] as const;
+      // Step until the car is thrown, and keep the sound counts of that tick.
+      for (let tick = 0; tick < 30; tick++) {
+        const before = sound();
+        game.capture.tick([...(keys[tick] ?? [])]);
+        if ((game.npc?.states.wrecks.length ?? 0) > 0) return { tick, before, after: sound() };
+      }
+      throw new Error("The car was not thrown.");
+    },
+    // From the north, driving south into the middle of its side at 45 km/h.
+    { pose: { x: waiting.x, z: waiting.z + 0.9 + 2.25 + 0.6, heading: Math.PI }, kmh: 45 },
+  );
+  // REQ-039 with REQ-042: both voices are asked for, one crash plays.
+  expect(hit.after.crashes).toBeGreaterThan(hit.before.crashes);
+  expect(hit.after.impacts).toBeGreaterThan(hit.before.impacts);
+  expect(hit.after.hits).toBe(hit.before.hits + 1);
+  // At 45 km/h beside the player the thrown car's crash (level 0.45) is louder than the car's
+  // impact voice (0.41), so it is the one crash of this hit.
+  expect(hit.before.lastHit).toBeUndefined();
+  expect(hit.after.lastHit).toBe("crash");
+  // Brake, and let the thrown car slide south into the signal and rest.
+  await page.evaluate(() => window.__game?.capture?.tick([{ code: "KeyS", type: "down" }]));
+  const rest = await play(page, 600, "resting");
+  const [wreck] = rest.wrecks;
+  if (!wreck) throw new Error("The wreck is gone.");
+  const posts = await page.evaluate(() => window.__game?.posts);
+  // It reached the signal at about 22 km/h: bent (15 km/h or more), not broken (below 70).
+  expect(posts?.knocked).toEqual([
+    expect.objectContaining({ kind: "signal", ref: 0, stage: "bent", obstacle: true }),
+  ]);
+  // The bent signal still stands and stopped it: it rests between the lane and the signal.
+  expect(wreck.z).toBeLessThan(Z0 - 1);
+  expect(wreck.z).toBeGreaterThan(signal.z + 0.9);
 });

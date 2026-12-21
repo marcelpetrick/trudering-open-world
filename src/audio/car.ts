@@ -93,8 +93,13 @@ const IMPACT_SOUNDS = {
   debris: { gain: 0.38, hz: 1100, pitchRise: 750, decay: 0.08, tail: 0.2 },
 };
 
+/** Share 0..1 of the full impact voice at `speed` m/s: full from 30 m/s. */
+export function impactLevel(speed: number): number {
+  return clamp(finite(speed) / 30, 0, 1);
+}
+
 export function impactVoice(sound: ImpactSound, speed: number) {
-  const share = clamp(finite(speed) / 30, 0, 1);
+  const share = impactLevel(speed);
   const { gain, hz, pitchRise, decay, tail } = IMPACT_SOUNDS[sound];
   return { gain: gain * share, hz: hz + pitchRise * share, decay: decay + tail * share };
 }

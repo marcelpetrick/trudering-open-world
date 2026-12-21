@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CAR_LENGTH } from "../../../src/car/spec";
 import { circleOutOfBox } from "../../../src/npc/collision";
-import { FLIGHT_STEP } from "../../../src/npc/flight";
+import { FLIGHT_STEP, type PostHit } from "../../../src/npc/flight";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import type { WreckEvent } from "../../../src/npc/pileup";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
@@ -238,6 +238,29 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     npc.step(DT, { x: 0, z: 30 });
     expect(wall).toHaveBeenCalledTimes(1);
     expect(npc.states().wrecks[0]?.y).toBeGreaterThan(2);
+  });
+
+  it("lets a moving wreck knock a post in its way (REQ-041)", () => {
+    // A post just west of the wreck in every step; it stands, so the wreck stops at it.
+    const wall = vi.fn((_from: unknown, to: { x: number; z: number }) => ({
+      x: to.x,
+      z: to.z,
+      normal: [1, 0] as const,
+      post: [to.x - 1, to.z] as const,
+    }));
+    const knock = vi.fn(() => "none" as const);
+    const { npc, graph } = settle({ carRing: cars(1), pedestrianRing: none, wall, knock });
+    const [car] = npc.cars;
+    if (!car) throw new Error("no car");
+    ram(npc, beside(carPose(graph, car), 40));
+    const speed = -(npc.wrecks[0]?.body.vx ?? NaN);
+    npc.step(DT, { x: 0, z: 30 });
+    expect(knock).toHaveBeenCalledTimes(1);
+    const [[hit]] = knock.mock.calls as unknown as [[PostHit]];
+    expect(hit.normal).toEqual([1, 0]);
+    expect(hit.travel[0]).toBeCloseTo(-1, 2);
+    expect(hit.speed).toBeGreaterThan(5);
+    expect(hit.speed).toBeLessThanOrEqual(speed);
   });
 
   it("gives the same flight for the same input", () => {

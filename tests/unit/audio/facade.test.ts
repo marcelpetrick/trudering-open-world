@@ -222,6 +222,74 @@ describe("createGameAudio", () => {
     expect(fake.calls).toEqual([["crash", "glass", 0.25]]);
     expect([audio.stats.crashes, audio.stats.lastCrashGain]).toEqual([2, 0.25]);
   });
+  it("plays one crash per hit: the louder of the car's impact and the thrown car's crash", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    fake.calls.length = 0;
+    // A ram: the thrown car's crash comes first, then the impact of the player's car.
+    audio.crash("metal", 0.4, true);
+    audio.impact("crash", 15);
+    expect(fake.calls).toEqual([]);
+    audio.flush();
+    expect(fake.calls).toEqual([["impact", "crash", 15]]);
+    expect(audio.stats.lastHit).toBe("impact");
+    // A louder thrown car wins; nothing is left for the next flush.
+    fake.calls.length = 0;
+    audio.crash("metal", 0.9, true);
+    audio.impact("crash", 15);
+    audio.flush();
+    audio.flush();
+    expect(fake.calls).toEqual([["crash", "metal", 0.9]]);
+    // Both counters still count each request; hits counts the voices played.
+    expect(audio.stats).toMatchObject({
+      crashes: 2,
+      lastCrashGain: 0.9,
+      impacts: 2,
+      hits: 2,
+      lastHit: "crash",
+    });
+  });
+  it("plays a car impact or a hit crash alone as one hit, and other sounds at once", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.impact("crash", 8);
+    audio.flush();
+    audio.crash("metal", 0.3, true);
+    audio.flush();
+    expect(fake.calls).toEqual([
+      ["impact", "crash", 8],
+      ["crash", "metal", 0.3],
+    ]);
+    // Landings, wall and chain hits, glass and debris do not wait and are no hit.
+    fake.calls.length = 0;
+    audio.crash("metal", 0.5);
+    audio.crash("ground", 0.2);
+    audio.impact("glass", 15);
+    audio.impact("debris", 15);
+    expect(fake.calls).toEqual([
+      ["crash", "metal", 0.5],
+      ["crash", "ground", 0.2],
+      ["impact", "glass", 15],
+      ["impact", "debris", 15],
+    ]);
+    audio.flush();
+    expect(fake.calls).toHaveLength(4);
+    expect(audio.stats).toMatchObject({ crashes: 3, impacts: 3, hits: 2 });
+  });
+  it("counts a hit while muted but plays no impact then", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.mute(true);
+    fake.calls.length = 0;
+    audio.impact("crash", 20);
+    audio.flush();
+    expect(fake.calls).toEqual([]);
+    expect(audio.stats).toMatchObject({ impacts: 1, hits: 1 });
+  });
   it("forwards a shout with its gain once started (REQ-031)", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);
@@ -249,6 +317,9 @@ describe("createGameAudio", () => {
       lastScrapeGain: 0,
       crashes: 0,
       lastCrashGain: 0,
+      impacts: 0,
+      hits: 0,
+      lastHit: undefined,
     });
     audio.footstep("paving", 0.5);
     audio.footstep("grass", 0.5);
@@ -269,6 +340,9 @@ describe("createGameAudio", () => {
       lastScrapeGain: 0,
       crashes: 0,
       lastCrashGain: 0,
+      impacts: 0,
+      hits: 0,
+      lastHit: undefined,
     });
     expect(fake.starts()).toBe(0);
   });

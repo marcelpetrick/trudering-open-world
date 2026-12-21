@@ -238,7 +238,7 @@ export function createPostField(posts: readonly Post[]) {
   const count = (stage: PostStage) =>
     [...states.values()].filter((value) => value.stage === stage).length;
 
-  return {
+  const field = {
     posts,
     state,
     stage: (index: number) => state(index).stage,
@@ -281,10 +281,23 @@ export function createPostField(posts: readonly Post[]) {
       }
       return { moved, bounces };
     },
+    /**
+     * A-38 for any hitter, the player's car or a thrown traffic car: the post whose rim `point`
+     * touches is hit at `speed` m/s into it. `normal` points from the post towards the hitter
+     * (the post leans away from it) and `travel` is the hitter's direction (it falls that way).
+     * Undefined when no post stands there.
+     */
+    strike(point: PointXZ, normal: PointXZ, speed: number, travel: PointXZ) {
+      const index = field.find(point);
+      if (index === undefined) return undefined;
+      const away: PointXZ = [0 - normal[0], 0 - normal[1]];
+      return { index, outcome: field.hit(index, speed * 3.6, away, travel) };
+    },
     counts: () => ({ total: posts.length, bent: count("bent"), broken: count("broken") }),
     /** The posts that are bent or broken, in the order they were first hit. */
     knocked: () => [...states.keys()],
   };
+  return field;
 }
 
 export type PostField = ReturnType<typeof createPostField>;

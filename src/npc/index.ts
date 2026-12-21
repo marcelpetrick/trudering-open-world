@@ -57,6 +57,8 @@ export interface WreckFx {
   readonly vz: number;
   /** Paint of the car as sRGB hex. */
   readonly paint: number;
+  /** True for the throw or hit by the player's car itself: its crash is the sound of that hit. */
+  readonly byPlayer: boolean;
 }
 
 export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"> {
@@ -242,10 +244,13 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   );
   /** Panels knocked off each wreck so far. */
   const panels = new Map<number, number>();
+  /** True while the player's car throws or hits a car (its events are the player's hit). */
+  let ramming = false;
 
-  function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint">, body: Body) {
+  function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint" | "byPlayer">, body: Body) {
     const paint = simulation.wrecks.find(({ id }) => id === fx.id)?.paint ?? 0;
-    options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint });
+    const byPlayer = ramming && (fx.kind === "thrown" || fx.kind === "hit");
+    options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint, byPlayer });
   }
 
   /** Dents the wreck where it is hit or lands, knocks panels off, and passes it on. */
@@ -368,10 +373,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const crashed = fresh && result.impact >= CRASH_SPEED;
       const push = { point: result.point, normal: result.normal, closing: result.impact };
       let impulse: number | undefined;
+      ramming = true;
       if (result.wreck) impulse = simulation.pushWreck(result.wreck, push, crashed);
       else if (crashed && result.hit) {
         impulse = simulation.throwCar(result.hit, result.hitSpeed, push)?.impulse;
       }
+      ramming = false;
       if (crashed) {
         const crash: NpcCrash = {
           kind: "car",

@@ -289,6 +289,8 @@ describe("NPC layer", () => {
       id: target.id,
       speed: 6,
       paint: target.paint,
+      // Its crash is the sound of the player's hit (one crash per hit).
+      byPlayer: true,
     });
     expect(
       Math.hypot(onWreck.mock.calls[0]?.[0].vx ?? 0, onWreck.mock.calls[0]?.[0].vz ?? 0),
@@ -344,6 +346,12 @@ describe("NPC layer", () => {
     expect(kinds).toContain("glass");
     expect(
       onWreck.mock.calls.every(([fx]) => fx.paint === target.paint && fx.id === target.id),
+    ).toBe(true);
+    // Only the throw and the hits are the player's hit; its glass and panels sound on their own.
+    expect(
+      onWreck.mock.calls.every(
+        ([fx]) => fx.byPlayer === (fx.kind === "thrown" || fx.kind === "hit"),
+      ),
     ).toBe(true);
     expect(layer.stats.wrecks).toBe(1);
     // At rest and out of view for more than a second: the wreck is gone.
