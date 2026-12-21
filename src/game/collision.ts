@@ -79,7 +79,7 @@ interface Cell {
 
 export interface Collider {
   /** True if (x, z) is inside a footprint (non-zero winding, so holes count as outside). */
-  insideFootprint(x: number, z: number): boolean;
+  insideFootprint: (x: number, z: number) => boolean;
   /** Free distance from (x, z) to the nearest wall or trunk surface, at most range. */
   clearance(x: number, z: number, range: number): number;
   /**

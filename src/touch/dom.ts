@@ -71,7 +71,11 @@ export interface TouchControls {
 }
 
 type Control = "move" | "look" | "pinch" | TouchButton;
-type Pointer = { target: Element; x: number; y: number };
+interface Pointer {
+  target: Element;
+  x: number;
+  y: number;
+}
 
 /** How long the landscape hint stays after the first touch, in ms. */
 const HINT_MS = 8000;
@@ -133,8 +137,8 @@ const MARKUP = `
   <p class="touch-rotate" role="status">Turn the phone for a wider view</p>
   <div class="touch-safe" aria-hidden="true"></div>`;
 
-function required<T extends Element>(root: Element, selector: string): T {
-  const element = root.querySelector<T>(selector);
+function required(root: Element, selector: string): Element {
+  const element = root.querySelector(selector);
   if (!element) throw new Error(`Missing touch control: ${selector}`);
   return element;
 }
@@ -156,7 +160,7 @@ function box(element: Element): Box {
 /** Android Chrome can lock the orientation in fullscreen; other browsers reject or lack it. */
 function lockLandscape(): void {
   const orientation = screen.orientation as
-    (ScreenOrientation & { lock?: (orientation: string) => Promise<void> }) | undefined;
+    { lock?: (orientation: string) => Promise<void> } | undefined;
   orientation?.lock?.("landscape").catch(() => undefined);
 }
 
@@ -175,19 +179,19 @@ export function mountTouchControls(
 
   const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-touch-button]");
   const groups = panel.querySelectorAll<HTMLElement>("[data-touch-mode]");
-  const enterCar = required<HTMLButtonElement>(panel, '[data-touch-button="enterCar"]');
-  const stick = required<HTMLElement>(panel, ".touch-stick");
-  const knob = required<HTMLElement>(stick, "span");
-  const top = required<HTMLElement>(panel, ".touch-top");
-  const rotate = required<HTMLElement>(panel, ".touch-rotate");
-  const safeProbe = required<HTMLElement>(panel, ".touch-safe");
-  const fullscreen = required<HTMLButtonElement>(panel, "[data-fullscreen]");
-  const helpButton = required<HTMLButtonElement>(panel, "[data-help]");
-  const install = required<HTMLElement>(panel, "[data-install]");
-  const sensitivity = required<HTMLInputElement>(panel, '[name="sensitivity"]');
-  const opacity = required<HTMLInputElement>(panel, '[name="opacity"]');
-  const haptics = required<HTMLInputElement>(panel, '[name="haptics"]');
-  const sound = required<HTMLInputElement>(panel, '[name="sound"]');
+  const enterCar = required(panel, '[data-touch-button="enterCar"]') as HTMLButtonElement;
+  const stick = required(panel, ".touch-stick") as HTMLElement;
+  const knob = required(stick, "span") as HTMLElement;
+  const top = required(panel, ".touch-top") as HTMLElement;
+  const rotate = required(panel, ".touch-rotate") as HTMLElement;
+  const safeProbe = required(panel, ".touch-safe") as HTMLElement;
+  const fullscreen = required(panel, "[data-fullscreen]") as HTMLButtonElement;
+  const helpButton = required(panel, "[data-help]") as HTMLButtonElement;
+  const install = required(panel, "[data-install]") as HTMLElement;
+  const sensitivity = required(panel, '[name="sensitivity"]') as HTMLInputElement;
+  const opacity = required(panel, '[name="opacity"]') as HTMLInputElement;
+  const haptics = required(panel, '[name="haptics"]') as HTMLInputElement;
+  const sound = required(panel, '[name="sound"]') as HTMLInputElement;
   const pointers = new PointerRegistry<Control, Pointer>();
   const coarse = window.matchMedia("(any-pointer: coarse)");
   const iphone = /iPhone|iPod/.test(navigator.userAgent);
@@ -235,7 +239,7 @@ export function mountTouchControls(
   }
 
   function vibrate(): void {
-    if (haptics.checked) navigator.vibrate?.(15);
+    if (haptics.checked) (navigator as { vibrate?: (pattern: number) => boolean }).vibrate?.(15);
   }
 
   function setRunning(next: boolean): void {

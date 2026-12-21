@@ -393,7 +393,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       if (impulse === undefined) return result.car;
       return { ...result.car, speed: keepSpeed(car, result.normal, impulse) };
     },
-    blockWalker: simulation.blockWalker,
+    blockWalker: (x: number, z: number, radius: number) => simulation.blockWalker(x, z, radius),
     get stats() {
       return {
         cars: simulation.cars.length,

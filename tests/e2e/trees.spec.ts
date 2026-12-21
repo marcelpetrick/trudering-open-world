@@ -22,6 +22,7 @@ async function recordDrawnFrames(page: Page) {
   await page.addInitScript(() => {
     const frames: Frame[] = [];
     Object.defineProperty(window, "__drawnFrames", { value: frames });
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below via apply(this, args)
     const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
     WebGL2RenderingContext.prototype.fenceSync = function (...args) {
       const game = window.__game;

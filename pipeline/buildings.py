@@ -2,41 +2,56 @@
 import math
 import struct
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
+from pathlib import Path
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 from shapely import constrained_delaunay_triangles, make_valid, orient_polygons, union_all
 from shapely.errors import GEOSException
-from shapely.geometry import MultiPoint, Polygon
+from shapely.geometry import GeometryCollection, MultiPoint, Polygon
+from shapely.geometry.base import BaseGeometry
 
 from . import RADIUS, E, N
 
 GML = "{http://www.opengis.net/gml}"
 BLDG = "{http://www.opengis.net/citygml/building/1.0}"
 HEIGHT_TOLERANCE = 0.1
+# A LoD2 surface polygon: its exterior ring, then its holes, as (easting, northing, height).
+Point3 = tuple[float, float, float]
+Ring = list[Point3]
+Rings = list[Ring]
+Face = tuple[int, int, int]
+# A triangulated surface: (vertices, faces) and the rings it came from.
+Triangulated = tuple[tuple[NDArray[np.float64], list[Face]], Rings]
+Shell = tuple[list[Triangulated], list[Triangulated]]
 
 
-def ring_coords(ring):
+def ring_coords(ring: ET.Element) -> Ring:
     values = ring.findtext(f"{GML}posList")
     if values is None:
-        values = " ".join(pos.text for pos in ring.findall(f"{GML}pos"))
+        # Every gml:pos of a LoD2 tile holds its coordinates as text.
+        values = " ".join(pos.text for pos in ring.findall(f"{GML}pos"))  # type: ignore[misc]
     coordinates = list(zip(*[iter(map(float, values.split()))] * 3, strict=True))
     return list(dict.fromkeys(coordinates))
 
 
-def surface_polygons(feature, kind):
+def surface_polygons(feature: ET.Element, kind: str) -> Iterator[Rings]:
     for surface in feature.iter(f"{BLDG}{kind}Surface"):
         for polygon in surface.iter(f"{GML}Polygon"):
             yield [
-                ring_coords(boundary.find(f"{GML}LinearRing"))
+                # Every gml:exterior and gml:interior holds one gml:LinearRing.
+                ring_coords(boundary.find(f"{GML}LinearRing"))  # type: ignore[arg-type]
                 for boundary in polygon
                 if boundary.tag in (f"{GML}exterior", f"{GML}interior")
             ]
 
 
-def polygon_parts(shape):
-    if shape.geom_type == "Polygon":
+def polygon_parts(shape: BaseGeometry) -> Iterator[Polygon]:
+    if isinstance(shape, Polygon):
         if not shape.is_empty:
             yield shape
     elif hasattr(shape, "geoms"):
@@ -44,7 +59,7 @@ def polygon_parts(shape):
             yield from polygon_parts(part)
 
 
-def horizontal_polygon(rings):
+def horizontal_polygon(rings: Rings) -> Polygon:
     shell, *holes = [[(e, n) for e, n, _ in ring] for ring in rings]
     return Polygon(shell, holes)
 
@@ -52,15 +67,15 @@ def horizontal_polygon(rings):
 @dataclass
 class Building:
     identifier: str
-    footprint: object
+    footprint: BaseGeometry
     base: float
     height: float
-    walls: list
-    roofs: list
+    walls: list[Rings]
+    roofs: list[Rings]
     function: str = ""
 
 
-def read_building(feature):
+def read_building(feature: ET.Element) -> Building | None:
     ground = list(surface_polygons(feature, "Ground"))
     if ground:
         parts = [
@@ -84,11 +99,12 @@ def read_building(feature):
     if math.hypot(centre.x - E, centre.y - N) > RADIUS:
         return None
     base = min(h for rings in ground for ring in rings for _, _, h in ring)
-    measured = feature.findtext(f"{BLDG}measuredHeight")
+    measured: str | float | None = feature.findtext(f"{BLDG}measuredHeight")
     if measured is None:
         measured = max(h for rings in roofs for ring in rings for _, _, h in ring) - base
     return Building(
-        feature.get(f"{GML}id"),
+        # Every LoD2 building carries a gml:id.
+        feature.get(f"{GML}id"),  # type: ignore[arg-type]
         footprint,
         base,
         float(measured),
@@ -98,14 +114,17 @@ def read_building(feature):
     )
 
 
-def read_buildings(folder, *, tile_dates=None):
+def read_buildings(
+    folder: Path, *, tile_dates: list[str | None] | None = None
+) -> Iterator[Building]:
     paths = sorted(folder.glob("*.gml"))
     if not paths:
         raise ValueError(f"No CityGML tiles in {folder}")
     seen = set()
     for path in paths:
         with path.open("rb") as stream:
-            events = ET.iterparse(stream, events=("start", "end"))
+            # The tiles are the LoD2 open data that the pipeline downloads itself.
+            events = ET.iterparse(stream, events=("start", "end"))  # noqa: S314
             _, root = next(events)
             for event, member in events:
                 if event == "end" and member.tag.rsplit("}", 1)[-1] == "cityObjectMember":
@@ -120,7 +139,7 @@ def read_buildings(folder, *, tile_dates=None):
             tile_dates.append(root.findtext("{*}creationDate"))
 
 
-def triangles(rings, roof):
+def triangles(rings: Rings, roof: bool) -> tuple[NDArray[np.float64], list[Face]]:
     # Project onto the plane that retains the most area, including vertical walls.
     vertices = np.asarray([point for ring in rings for point in ring], dtype="float64")
     shell = vertices[: len(rings[0])]
@@ -150,7 +169,11 @@ def triangles(rings, roof):
     else:
         lookup = {tuple(point): index for index, point in enumerate(projected)}
         faces = []
-        for face in constrained_delaunay_triangles(projected_polygon).geoms:
+        # The triangulation holds only triangles.
+        triangulation = cast(
+            "GeometryCollection[Polygon]", constrained_delaunay_triangles(projected_polygon)
+        )
+        for face in triangulation.geoms:
             a, b, c = (lookup[point] for point in list(face.exterior.coords)[:3])
             faces.append((a, b, c) if face.exterior.is_ccw == (sign > 0) else (a, c, b))
         if not faces:
@@ -160,11 +183,12 @@ def triangles(rings, roof):
     return vertices, faces
 
 
-def extrude(building):
-    walls, roofs = [], []
+def extrude(building: Building) -> tuple[list[Rings], list[Rings]]:
+    walls: list[Rings] = []
+    roofs: list[Rings] = []
     bottom, top = building.base, building.base + building.height
     for polygon in polygon_parts(orient_polygons(building.footprint)):
-        roof = []
+        roof: Rings = []
         for ring in [polygon.exterior, *polygon.interiors]:
             points = list(ring.coords)
             roof.append([(e, n, top) for e, n in points[:-1]])
@@ -174,7 +198,7 @@ def extrude(building):
     return walls, roofs
 
 
-def mesh_surfaces(building):
+def mesh_surfaces(building: Building) -> tuple[Shell, bool]:
     try:
         if not building.walls or not building.roofs:
             raise ValueError("Incomplete building shell")
@@ -196,7 +220,7 @@ def mesh_surfaces(building):
         raise ValueError(f"Building {building.identifier}: roof cannot fit measuredHeight")
 
     # Translate the roof intact. Taper the shift to zero at the bottom of the walls.
-    def adjusted(group):
+    def adjusted(group: list[Rings]) -> list[Rings]:
         return [
             [
                 [(x, y, z + correction * min(1.0, (z - bottom) / rise)) for x, y, z in ring]
@@ -213,14 +237,14 @@ def mesh_surfaces(building):
         ) from error
 
 
-def triangulate_shell(walls, roofs):
+def triangulate_shell(walls: Iterable[Rings], roofs: Iterable[Rings]) -> Shell:
     return (
         [(triangles(rings, False), rings) for rings in walls],
         [(triangles(rings, True), rings) for rings in roofs],
     )
 
 
-def collision(buildings):
+def collision(buildings: Iterable[Building]) -> bytes:
     rings = []
     for building in buildings:
         # Reflecting northing flips winding. Store CCW outer rings and CW holes in (x,z).

@@ -145,7 +145,7 @@ def test_matches_iou_at_threshold_and_resolves_conflicts_deterministically():
         osm(6, 100, 110, "apartments"),
     ]
     keys = {b.identifier: index for index, b in enumerate(buildings)}
-    eaves = {key: 600 for key in keys.values()}
+    eaves = dict.fromkeys(keys.values(), 600)
     expected = {
         key: only(kind)
         for key, kind in {0: "house", 1: "office", 3: "detached", 5: "apartments"}.items()
@@ -180,7 +180,7 @@ def test_parts_inside_one_footprint_share_its_row_when_iou_fails():
         osm(11, 900, 912, "office"),
     ]
     keys = {b.identifier: index for index, b in enumerate(buildings)}
-    eaves = {key: 600 for key in keys.values()}
+    eaves = dict.fromkeys(keys.values(), 600)
     expected = {
         0: only("terrace"),
         1: only("terrace"),

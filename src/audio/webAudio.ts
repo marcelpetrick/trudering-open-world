@@ -516,9 +516,11 @@ export function browserAudio(
   const storage = () => win.localStorage;
   const audio = createGameAudio(
     (): StartedAudio => {
-      const scope = win as Window &
-        typeof globalThis & { webkitAudioContext?: typeof AudioContext };
-      const Context = scope.AudioContext ?? scope.webkitAudioContext;
+      const scope = win as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
+      const Context = (scope.AudioContext ?? scope.webkitAudioContext) as typeof AudioContext;
       // Throws without Web Audio; the facade then keeps the game silent.
       const ctx = new Context();
       // iOS mutes Web Audio with the ring/silent switch unless the page asks for playback.
@@ -540,7 +542,12 @@ export function browserAudio(
       const volume = options.volume ?? volumeFromSearch(search);
       return { ...createAudio(ctx, { ...options, volume }), wake, suspend };
     },
-    initialMuted(search, win.navigator.webdriver === true, readStoredMute(storage)),
+    // Older browsers lack navigator.webdriver.
+    initialMuted(
+      search,
+      (win.navigator.webdriver as boolean | undefined) === true,
+      readStoredMute(storage),
+    ),
     (muted) => {
       storeMute(storage, muted);
       onMute?.(muted);

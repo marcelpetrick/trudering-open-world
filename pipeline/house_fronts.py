@@ -1,19 +1,32 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Choose entrances on outdoor walls, in the coordinates used by the facade shader."""
 
+from collections.abc import Mapping, Sequence
+from typing import cast
+
 import numpy as np
+from numpy.typing import NDArray
 from shapely import STRtree
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
 
 from . import E, N
-from .appearance import facade_style
+from .appearance import PROFILE_TYPES, OsmRow, facade_style
+from .buildings import Building, Rings
 from .details import facade_uv, plane_normal
-from .osm import way_line
+from .osm import OsmElement, way_line
 from .roadwidth import CLASS_WIDTHS, road_class
 
+# A door: wall index, u along the facade, width and height.
+Door = tuple[int, float, float, float]
+# Wall material, colour, roof material, floors, window style, garage and door.
+FacadeRow = tuple[str, str, str, int, int, bool, Door | None]
 
-def door_wall(rings, footprint, base, footprints):
+
+def door_wall(
+    rings: Rings, footprint: BaseGeometry, base: float, footprints: STRtree
+) -> tuple[LineString, Polygon, float] | None:
     ring = np.asarray(rings[0])
     low = ring[ring[:, 2] <= base + 0.1]
     if len(low) < 2:
@@ -41,9 +54,17 @@ def door_wall(rings, footprint, base, footprints):
     return segment, surface, u0
 
 
-def street_front(walls, footprint, base, footprints, roads, entrances, garage):
+def street_front(
+    walls: Sequence[Rings],
+    footprint: BaseGeometry,
+    base: float,
+    footprints: STRtree,
+    roads: STRtree,
+    entrances: Sequence[BaseGeometry] | NDArray[np.object_],
+    garage: bool,
+) -> Door | None:
     """Use a mapped entrance within 0.8 m or the closest eligible wall to a road."""
-    candidates = []
+    candidates: list[tuple[bool, float, int, float, float, float]] = []
     for index, rings in enumerate(walls):
         wall = door_wall(rings, footprint, base, footprints)
         if wall is None:
@@ -52,7 +73,8 @@ def street_front(walls, footprint, base, footprints, roads, entrances, garage):
         entrance = min(entrances, key=segment.distance, default=None)
         mapped = entrance is not None and segment.distance(entrance) <= 0.8
         road = roads.nearest(segment)
-        centre = segment.project(entrance) if mapped else segment.length / 2
+        # A mapped wall has an entrance.
+        centre = segment.project(entrance) if mapped else segment.length / 2  # type: ignore[arg-type]
         width = 2.5 if garage else 1.0
         height = 2.1
         half = width / 2 + 0.07
@@ -63,13 +85,23 @@ def street_front(walls, footprint, base, footprints, roads, entrances, garage):
         bottom = 0.04 if garage else 0.4
         if not surface.buffer(0.04).covers(box(u - half, bottom, u + half, bottom + height)):
             continue
-        distance = segment.distance(roads.geometries[road]) if road is not None else 0.0
+        # The untyped tree lookup gives one geometry, so the distance is one float.
+        distance = (
+            cast(float, segment.distance(roads.geometries[road])) if road is not None else 0.0
+        )
         candidates.append((not mapped, distance, index, u, width, height))
     best = min(candidates, default=None)
     return best[2:] if best else None
 
 
-def facade_rows(buildings, keys, walls, shapes, osm, elements):
+def facade_rows(
+    buildings: Sequence[Building],
+    keys: Mapping[str, int],
+    walls: Mapping[int, Sequence[Rings]],
+    shapes: Mapping[int, tuple[int, int]],
+    osm: Mapping[int, OsmRow],
+    elements: Sequence[OsmElement],
+) -> dict[int, FacadeRow]:
     footprints = STRtree([building.footprint for building in buildings])
     roads = STRtree(
         [
@@ -86,7 +118,7 @@ def facade_rows(buildings, keys, walls, shapes, osm, elements):
             if item["type"] == "node" and item.get("tags", {}).get("entrance") in {"yes", "main"}
         ]
     )
-    rows = {}
+    rows: dict[int, FacadeRow] = {}
     for building in buildings:
         key = keys[building.identifier]
         tags = osm.get(key)
@@ -111,9 +143,7 @@ def facade_rows(buildings, keys, walls, shapes, osm, elements):
     return dict(sorted(rows.items()))
 
 
-def residential_style(building, tags):
-    from .appearance import PROFILE_TYPES
-
+def residential_style(building: Building, tags: OsmRow | None) -> bool:
     return building.function in {"31001_1000", "31001_3000"} or (
         tags is not None and tags[0] in PROFILE_TYPES["residential"]
     )

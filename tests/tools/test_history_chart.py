@@ -323,7 +323,7 @@ def test_draw_without_coverage_or_releases(tmp_path):
 def test_draw_with_coverage_and_releases(tmp_path):
     out = tmp_path / "chart.png"
     commits = _commits(3)
-    counts = [{area: (step + 1) * 100 for area in hc.AREAS} for step in range(3)]
+    counts = [dict.fromkeys(hc.AREAS, (step + 1) * 100) for step in range(3)]
     coverage = {
         commits[0].sha: {"python_lines": 92.0},
         commits[2].sha: {"python_lines": 99.5, "typescript_lines": 99.9},

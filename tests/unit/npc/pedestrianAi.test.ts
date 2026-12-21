@@ -41,7 +41,12 @@ function person(change: Partial<Pedestrian> = {}): Pedestrian {
   return { ...createPedestrian(1, 0, 50, true, 1.3, 0, 7), ...change };
 }
 
-function run(people: Pedestrian[], seconds: number, given: PedestrianWorld, watch = () => {}) {
+function run(
+  people: Pedestrian[],
+  seconds: number,
+  given: PedestrianWorld,
+  watch: () => void = () => undefined,
+) {
   for (let step = 0; step < Math.round(seconds / DT); step++) {
     stepPedestrians(walk, people, DT, given);
     watch();

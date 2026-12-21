@@ -57,9 +57,11 @@ def test_mixes_name_known_species_and_never_a_bush():
 def test_chance_is_stable_and_spread_evenly():
     values = np.array([chance(x, z) for x in range(-50, 50) for z in range(-50, 50)])
     assert chance(-472, 151) == chance(-472, 151)
-    assert 0 <= values.min() and values.max() < 1
+    assert values.min() >= 0
+    assert values.max() < 1
     share, _ = np.histogram(values, bins=10, range=(0, 1))
-    assert share.min() > 850 and share.max() < 1150
+    assert share.min() > 850
+    assert share.max() < 1150
 
 
 @pytest.mark.parametrize(

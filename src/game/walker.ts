@@ -15,7 +15,7 @@ export interface MoveInput {
 /** What the walker needs from the world: collision response and ground height. */
 export interface WalkerWorld {
   resolve(prevX: number, prevZ: number, x: number, z: number): { x: number; z: number };
-  heightAt(x: number, z: number): number;
+  heightAt: (x: number, z: number) => number;
 }
 
 export interface WalkerState {

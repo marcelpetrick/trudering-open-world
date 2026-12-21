@@ -10,7 +10,13 @@ const ROAD = { x: -83.16047013745579, z: -88.89093815658724, heading: -0.9087856
 /** A 112 m open approach off the road to a wall (the wall-stop start of car.spec.ts). */
 const GRASS = { x: -38.062760783666604, z: -77.42172964357057, heading: 0.6796721337932522 };
 
-type Sample = { ticks: number; speed: number; x: number; z: number; surface: string | undefined };
+interface Sample {
+  ticks: number;
+  speed: number;
+  x: number;
+  z: number;
+  surface: string | undefined;
+}
 type RecordWindow = Window & { accelRun?: { start: number | undefined; samples: Sample[] } };
 
 /** Ticks and metres of full throttle from rest in the unit-tested simulation until 50 km/h. */

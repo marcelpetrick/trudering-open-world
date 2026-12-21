@@ -7,7 +7,7 @@ describe("tree atlas loading", () => {
   it("returns the loaded texture and reports nothing", async () => {
     const texture = new Texture({ width: 1024, height: 1024 });
     const report = vi.fn();
-    const loadAsync = vi.fn(async () => texture);
+    const loadAsync = vi.fn(() => Promise.resolve(texture));
     const url = "http://x/textures/trees/conifer.webp";
     expect(await loadAtlas({ loadAsync }, "conifer", url, report)).toBe(texture);
     expect(loadAsync.mock.calls).toEqual([[url]]);

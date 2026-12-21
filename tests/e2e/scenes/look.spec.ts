@@ -8,10 +8,10 @@ import { pixelRatios } from "../helpers/scenePixels";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 
-type Camera = {
+interface Camera {
   eye: { x: number; y: number; z: number };
   target: { x: number; y: number; z: number };
-};
+}
 
 /** The start view, a school facade under the sky, and a roof view 40 m above the school. */
 const VIEWS: Record<"start" | "facade" | "roofs", Camera> = {

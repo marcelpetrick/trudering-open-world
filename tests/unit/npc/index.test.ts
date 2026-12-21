@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
-import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
+import type { Material, Object3D, WebGLProgramParametersWithUniforms } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CRASH_SPEED, createNpcLayer, loadRoadGraph, type WreckFx } from "../../../src/npc";
+import {
+  CRASH_SPEED,
+  createNpcLayer,
+  loadRoadGraph,
+  type NpcCrash,
+  type WreckFx,
+} from "../../../src/npc";
 import { MAX_WRECKS } from "../../../src/npc/wrecks";
 import { BUBBLE_LIFT } from "../../../src/npc/bubbles";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
@@ -19,12 +25,17 @@ function compileBoth(material: Material | undefined, base: "standard" | "depth")
     fragmentShader: source.fragmentShader,
     uniforms: {},
   } as unknown as WebGLProgramParametersWithUniforms;
-  material?.onBeforeCompile(shader, {} as WebGLRenderer);
+  material?.onBeforeCompile(shader, {} as never);
   return shader;
 }
 
 function compile(material: Material | undefined, base: "standard" | "depth") {
   return compileBoth(material, base).vertexShader;
+}
+
+/** The instanced meshes among the children of the layer, in order. */
+function instanced(children: readonly Object3D[]) {
+  return children.filter((child) => child instanceof InstancedMesh);
 }
 
 /** A camera high above the origin that sees the whole fixture town. */
@@ -94,7 +105,7 @@ describe("NPC layer", () => {
     expect(meshes.map(({ name }) => name)).toEqual(["NPC cars", "NPC people"]);
     expect(meshes.every((mesh) => !mesh.castShadow && !mesh.frustumCulled)).toBe(true);
     layer.update(1 / 60, { x: 0, z: 0 }, camera());
-    const [cars, people] = meshes as InstancedMesh[];
+    const [cars, people] = instanced(meshes);
     expect(cars?.count).toBeGreaterThan(0);
     expect(people?.count).toBeGreaterThan(0);
     expect(layer.stats.cars).toBe(10);
@@ -107,7 +118,7 @@ describe("NPC layer", () => {
 
   it("gives each patched material its own shader program", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0 });
-    const [cars, people] = layer.object3d.children as InstancedMesh[];
+    const [cars, people] = instanced(layer.object3d.children);
     const keys = [
       (cars?.material as Material).customProgramCacheKey(),
       cars?.customDepthMaterial?.customProgramCacheKey(),
@@ -119,7 +130,7 @@ describe("NPC layer", () => {
 
   it("patches the shaders to pick the body shape, the paint and the walk swing", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0 });
-    const [cars, people] = layer.object3d.children as InstancedMesh[];
+    const [cars, people] = instanced(layer.object3d.children);
     const car = compile(cars?.material as Material, "standard");
     expect(car).toContain("attribute float instanceVariant;");
     expect(car).toContain("vColor.rgb = mix(vColor.rgb, instancePaint, paint);");
@@ -141,7 +152,7 @@ describe("NPC layer", () => {
   });
 
   it("reports crashes of the player's car and blocks the walker", () => {
-    const onCrash = vi.fn();
+    const onCrash = vi.fn<(crash: NpcCrash) => void>();
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
     layer.update(1 / 60, { x: 0, z: 0 }, camera());
     const [box] = layer.simulation.carBoxes();
@@ -152,6 +163,7 @@ describe("NPC layer", () => {
     expect(car.steerAngle).toBe(0);
     expect(onCrash).toHaveBeenCalledTimes(1);
     const crash = onCrash.mock.calls[0]?.[0];
+    if (!crash) throw new Error("no crash");
     expect(crash.kind).toBe("car");
     expect(crash.impactSpeed).toBeGreaterThan(8);
     expect(crash.normal[0]).toBeCloseTo(Math.sin(box.heading), 9);
@@ -400,7 +412,7 @@ describe("NPC layer", () => {
     expect(layer.simulation.cars).toEqual(expect.arrayContaining([last]));
     expect([last.stalled, last.speed]).toEqual([3, 0]);
     // The shadow settings of the batch carry over to new wrecks.
-    const [batch] = layer.object3d.children as InstancedMesh[];
+    const [batch] = instanced(layer.object3d.children);
     expect(layer.object3d.children.slice(2).every((mesh) => !mesh.castShadow)).toBe(true);
     batch?.layers.enable(3);
     if (batch) batch.castShadow = true;
@@ -484,14 +496,14 @@ describe("NPC layer", () => {
       lanes: [],
       walk: { xz: [], e: [] },
     };
-    const fetch = vi.fn(async () => new Response(JSON.stringify(body)));
+    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body))));
     vi.stubGlobal("fetch", fetch);
     const graph = await loadRoadGraph(new URL("https://example.org/world/roadgraph.json"));
     expect(graph.lanes).toEqual([]);
     expect(fetch).toHaveBeenCalledWith(new URL("https://example.org/world/roadgraph.json"));
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response("", { status: 404 })),
+      vi.fn(() => Promise.resolve(new Response("", { status: 404 }))),
     );
     await expect(loadRoadGraph(new URL("https://example.org/x.json"))).rejects.toThrow(
       "Could not load /x.json (HTTP 404).",

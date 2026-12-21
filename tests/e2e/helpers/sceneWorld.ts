@@ -58,7 +58,7 @@ export function insideFootprint({ x, z }: Point) {
 export function wall(ring: number, edge: number) {
   const points = rings[ring];
   const a = points?.[edge];
-  const b = points && points[(edge + 1) % points.length];
+  const b = points?.[(edge + 1) % points.length];
   if (!a || !b) throw new RangeError(`Missing footprint ${ring}, edge ${edge}.`);
   const length = Math.hypot(b.x - a.x, b.z - a.z);
   const nx = (b.z - a.z) / length;
@@ -70,7 +70,7 @@ export function wall(ring: number, edge: number) {
     start(distance: number): SceneGroundStart {
       return { x: mx + distance * nx, z: mz + distance * nz, heading: Math.atan2(-nx, -nz) };
     },
-    normalDistance({ x, z }: Point) {
+    normalDistance: ({ x, z }: Point) => {
       return (x - mx) * nx + (z - mz) * nz;
     },
     segmentDistance({ x, z }: Point) {

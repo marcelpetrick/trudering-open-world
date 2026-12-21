@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-031: the speech bubbles of shouting people, all in one instanced mesh (1 draw call).
-import {
-  CanvasTexture,
-  InstancedBufferAttribute,
-  InstancedMesh,
-  SRGBColorSpace,
-  ShaderMaterial,
-} from "three";
+import { CanvasTexture, InstancedBufferAttribute, InstancedMesh, SRGBColorSpace } from "three";
 import { describe, expect, it } from "vitest";
 import {
   BUBBLE_CELL,
@@ -57,12 +51,12 @@ describe("speech bubbles (REQ-031)", () => {
       false,
       false,
     ]);
-    const material = mesh.material as ShaderMaterial;
+    const material = mesh.material;
     expect(material.vertexShader).toContain("attribute float bubbleRow;");
     expect(material.vertexShader).toContain("centre.xy += position.xy;");
     expect(material.fragmentShader).toContain("if (colour.a < 0.5) discard;");
-    expect(material.uniforms["rows"]?.value).toBe(SHOUT_LINES.length);
-    const map = material.uniforms["map"]?.value as CanvasTexture;
+    expect(material.uniforms.rows?.value).toBe(SHOUT_LINES.length);
+    const map = material.uniforms.map?.value as CanvasTexture;
     expect(map).toBeInstanceOf(CanvasTexture);
     expect(map.colorSpace).toBe(SRGBColorSpace);
     expect(material.toneMapped).toBe(false);

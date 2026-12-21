@@ -2,6 +2,7 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
+  type BufferAttribute,
   Matrix4,
   Mesh,
   Uint8BufferAttribute,
@@ -31,7 +32,8 @@ function mergeParts(scene: Group, parts: Mesh[]): Mesh[] {
   const geometries = parts.map((part) =>
     part.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(toScene, part.matrixWorld)),
   );
-  const merged = mergeGeometries(geometries);
+  // mergeGeometries returns null when the attributes differ, despite its declared type.
+  const merged = mergeGeometries(geometries) as BufferGeometry | null;
   for (const geometry of geometries) geometry.dispose();
   // Parts with different attributes cannot share one buffer; they stay apart.
   if (!merged) return parts;
@@ -63,12 +65,13 @@ export function prepareLookBuildings(
   scene.updateMatrixWorld(true);
   const steps: number[] = [];
   const byRole = new Map<MaterialRole, Mesh[]>();
-  scene.traverse((part) => {
-    if (!(part instanceof Mesh)) return;
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    const part = object as Mesh;
     const role = materialRole((part.material as Material).name);
     if (role === "walls") prepareFacadeGeometry(part, styles, steps);
     if (role === "roofs") {
-      const ids = part.geometry.getAttribute("_building");
+      const ids = part.geometry.getAttribute("_building") as BufferAttribute | undefined;
       const count = part.geometry.getAttribute("position").count;
       const roof = new Float32Array(count);
       if (ids) {

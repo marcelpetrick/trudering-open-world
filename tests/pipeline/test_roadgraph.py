@@ -458,7 +458,8 @@ def test_walking_links_on_vehicle_asphalt_become_crossings_or_are_dropped(build)
     # The south roadside path crosses the mouth of the service road as a crossing link,
     # 0.1 m clear of the asphalt on both sides (1.85 m rounds to 18 dm).
     assert ((-18, 35), (18, 35), 1) in edges
-    assert ((-37, 35), (-18, 35), 0) in edges and ((18, 35), (37, 35), 0) in edges
+    assert ((-37, 35), (-18, 35), 0) in edges
+    assert ((18, 35), (37, 35), 0) in edges
     # The 20 m along the mapped carriageway are too long for a crossing: they are dropped.
     assert not any(-101 < (a[0] + b[0]) / 2 < 101 and a[1] == -200 for a, b, _ in edges)
 

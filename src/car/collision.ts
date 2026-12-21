@@ -12,13 +12,18 @@ export interface TrunkCircle {
   readonly radius: number;
 }
 
-type Bounds = { minX: number; minZ: number; maxX: number; maxZ: number };
-type Footprint = {
+interface Bounds {
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+interface Footprint {
   bounds: Bounds;
   triangles: CollisionRing[];
   rings: CollisionRing[];
   kind?: "fence";
-};
+}
 type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds; kind?: "post" });
 
 export interface CarCollisionGrid {
@@ -235,7 +240,11 @@ function hull(points: PointXZ[]): CollisionRing {
   return [...chain(points), ...chain(points.reverse())];
 }
 
-type Plane = { start: PointXZ; edge: PointXZ; inward: PointXZ };
+interface Plane {
+  start: PointXZ;
+  edge: PointXZ;
+  inward: PointXZ;
+}
 type Interval = [number, number];
 
 function polygonPlanes(ring: CollisionRing): Plane[] {

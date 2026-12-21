@@ -2,7 +2,10 @@
 import json
 import math
 import unicodedata
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+from typing import TypedDict
 
 from rasterio.warp import transform
 from shapely import contains_xy, line_merge, make_valid, union_all
@@ -13,7 +16,8 @@ from shapely.ops import polygonize
 
 from . import CRS, RADIUS, E, N
 from .appearance import tag_text
-from .buildings import polygon_parts
+from .buildings import Building, polygon_parts
+from .rasters import Terrain
 
 STREET = "Turnerstraße"
 FOREST_EDGE = 25
@@ -23,16 +27,46 @@ CAR_HALF_LENGTH = 2.05
 CAR_HALF_WIDTH = 0.9
 CAR_RADIUS = math.hypot(CAR_HALF_LENGTH, CAR_HALF_WIDTH)
 CLEARANCE = 0.01
+# A car or player pose: x, z and heading.
+Pose = tuple[float, float, float]
 
 
-def way_line(geometry):
+class LonLat(TypedDict, total=False):
+    """A WGS 84 position of an Overpass way geometry or node."""
+
+    lon: float
+    lat: float
+
+
+class OsmMember(TypedDict, total=False):
+    type: str
+    ref: int
+    role: str
+    geometry: list[LonLat]
+
+
+class OsmElement(TypedDict, total=False):
+    """One element of the Overpass JSON extract (node, way or relation)."""
+
+    type: str
+    id: int
+    lon: float
+    lat: float
+    tags: dict[str, str]
+    nodes: list[int]
+    geometry: list[LonLat]
+    members: list[OsmMember]
+
+
+def way_line(geometry: Sequence[LonLat]) -> LineString:
     lons, lats = zip(*[(point["lon"], point["lat"]) for point in geometry], strict=True)
-    easting, northing = transform("EPSG:4326", CRS, lons, lats)
+    # Without heights the transform returns only eastings and northings.
+    easting, northing = transform("EPSG:4326", CRS, lons, lats)[:2]
     return LineString([(e - E, N - n) for e, n in zip(easting, northing, strict=True)])
 
 
-def relation_polygon(element, ways):
-    boundaries = {"outer": [], "inner": []}
+def relation_polygon(element: OsmElement, ways: Mapping[int, list[LonLat]]) -> BaseGeometry:
+    boundaries: dict[str, list[LineString]] = {"outer": [], "inner": []}
     for member in element["members"]:
         role = member["role"] or "outer"
         if member["type"] == "way" and role in boundaries:
@@ -51,23 +85,28 @@ class BuildingFeature:
     tags: dict[str, str]
 
 
-def building_footprint(item, tags, ways):
+def building_footprint(
+    item: OsmElement, tags: Mapping[str, str], ways: Mapping[int, list[LonLat]]
+) -> BaseGeometry:
     if item["type"] == "relation" and tags.get("type") == "multipolygon":
         return relation_polygon(item, ways)
-    if item["type"] == "way" and len(geometry := item.get("geometry", ())) >= 4:
-        if geometry[0] == geometry[-1]:
-            return union_all(list(polygon_parts(make_valid(Polygon(way_line(geometry))))))
+    if (
+        item["type"] == "way"
+        and len(geometry := item.get("geometry", [])) >= 4
+        and geometry[0] == geometry[-1]
+    ):
+        return union_all(list(polygon_parts(make_valid(Polygon(way_line(geometry))))))
     return Polygon()
 
 
-def read_building_features(path):
-    elements = json.loads(path.read_text(encoding="utf-8"))["elements"]
+def read_building_features(path: Path) -> list[BuildingFeature]:
+    elements: list[OsmElement] = json.loads(path.read_text(encoding="utf-8"))["elements"]
     ways = {
         item["id"]: item["geometry"]
         for item in elements
         if item["type"] == "way" and "id" in item and item.get("geometry")
     }
-    features = []
+    features: list[BuildingFeature] = []
     for item in elements:
         tags = item.get("tags", {})
         if "id" not in item or tag_text(tags.get("building", "")) in {None, "no"}:
@@ -78,12 +117,13 @@ def read_building_features(path):
     return features
 
 
-def read_osm(path):
-    elements = json.loads(path.read_text(encoding="utf-8"))["elements"]
+def read_osm(path: Path) -> tuple[BaseGeometry, BaseGeometry]:
+    elements: list[OsmElement] = json.loads(path.read_text(encoding="utf-8"))["elements"]
     ways = {
         item["id"]: item["geometry"] for item in elements if "id" in item and "geometry" in item
     }
-    roads, woods = [], []
+    roads: list[LineString] = []
+    woods: list[BaseGeometry] = []
     for item in elements:
         tags = item.get("tags", {})
         forest = tags.get("natural") == "wood" or tags.get("landuse") == "forest"
@@ -99,7 +139,7 @@ def read_osm(path):
     return line_merge(union_all(roads)), union_all(woods).buffer(-FOREST_EDGE)
 
 
-def line_parts(shape):
+def line_parts(shape: BaseGeometry) -> Iterator[BaseGeometry]:
     if shape.geom_type == "LineString":
         if shape.length >= CAR_DISTANCE:
             yield shape
@@ -108,7 +148,7 @@ def line_parts(shape):
             yield from line_parts(member)
 
 
-def road_pose(road, distance, direction):
+def road_pose(road: BaseGeometry, distance: float, direction: int) -> Pose:
     point = road.interpolate(distance)
     before = road.interpolate(max(0, distance - 0.01))
     after = road.interpolate(min(road.length, distance + 0.01))
@@ -116,13 +156,15 @@ def road_pose(road, distance, direction):
     return point.x, point.y, heading
 
 
-def car_footprint(x, z, heading):
+def car_footprint(x: float, z: float, heading: float) -> Polygon:
     c, s = math.cos(heading), math.sin(heading)
     rectangle = box(-CAR_HALF_WIDTH, -CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HALF_LENGTH)
     return affine_transform(rectangle, [c, s, -s, c, x, z])
 
 
-def spawn_candidates(free, obstacles):
+def spawn_candidates(
+    free: BaseGeometry, obstacles: BaseGeometry
+) -> Iterator[tuple[float, Pose, Pose]]:
     centre = Point(0, 0)
     for road in line_parts(free):
         nearest = road.project(centre)
@@ -141,7 +183,9 @@ def spawn_candidates(free, obstacles):
                     )
 
 
-def spawn(roads, buildings, terrain):
+def spawn(
+    roads: BaseGeometry, buildings: Sequence[Building], terrain: Terrain
+) -> dict[str, list[float]]:
     # Filter in UTM before reflecting north to local south.
     left, top, right, bottom = (
         roads.envelope.union(Point(0, 0)).buffer(CAR_RADIUS + CLEARANCE).bounds
@@ -164,12 +208,12 @@ def spawn(roads, buildings, terrain):
         raise ValueError(f"No {CAR_DISTANCE} m of clear roadway on {STREET}")
     _, player, car = min(candidates, key=lambda candidate: candidate[0])
 
-    def pose(point):
+    def pose(point: Pose) -> list[float]:
         x, z, heading = point
         return [x, terrain.height(x, z), z, heading]
 
     return {"player": pose(player), "car": pose(car)}
 
 
-def tree_kind(forest, x, z):
+def tree_kind(forest: BaseGeometry, x: float, z: float) -> int:
     return int(not contains_xy(forest, x, z))

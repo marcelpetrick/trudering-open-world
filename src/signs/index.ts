@@ -100,9 +100,9 @@ export function createStreetSigns(
   if (signs.length === 0)
     return {
       object3d,
-      update: () => {},
+      update: () => undefined,
       stats: () => ({ posts: 0, plates: 0 }),
-      setPostPose: () => {},
+      setPostPose: () => undefined,
     };
 
   const names = [...new Set(signs.flatMap(({ plates }) => plates.map(({ name }) => name)))];

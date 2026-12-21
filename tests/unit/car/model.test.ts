@@ -27,7 +27,7 @@ const parked: CarState = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
 function meshesOf(model: ReturnType<typeof createCarModel>): Mesh[] {
   const meshes: Mesh[] = [];
   model.root.traverse((object) => {
-    if (object instanceof Mesh) meshes.push(object);
+    if (object instanceof Mesh) meshes.push(object as Mesh);
   });
   return meshes;
 }
@@ -79,7 +79,7 @@ describe("red hatchback model", () => {
     let triangles = 0;
     root.traverse((object) => {
       if (object instanceof Mesh) {
-        const { geometry } = object;
+        const { geometry } = object as Mesh;
         triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
       }
     });
@@ -433,7 +433,10 @@ describe("crash wear", () => {
       const material = mesh.material as MeshStandardMaterial;
       const original = meshesOf(fresh)[index]?.material as MeshStandardMaterial;
       expect(material.color.getHex()).toBe(original.color.getHex());
-      expect(material.emissive?.getHex()).toBe(original.emissive?.getHex());
+      // Basic materials have no emissive colour.
+      expect((material.emissive as Color | undefined)?.getHex()).toBe(
+        (original.emissive as Color | undefined)?.getHex(),
+      );
       expect(material.roughness).toBe(original.roughness);
       expect(material.metalness).toBe(original.metalness);
     });

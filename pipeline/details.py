@@ -3,13 +3,41 @@
 
 import math
 from collections import Counter
+from collections.abc import Container, Iterable, Iterator, Sequence
+from itertools import pairwise
+from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely import orient_polygons
+from numpy.typing import ArrayLike, NDArray
+from shapely import STRtree, orient_polygons
 from shapely.geometry import Point, Polygon
+from shapely.geometry.base import BaseGeometry
 
-from .buildings import horizontal_polygon, polygon_parts
-from .rasters import linear_rgba
+from .buildings import (
+    Building,
+    Face,
+    Ring,
+    Rings,
+    Shell,
+    Triangulated,
+    horizontal_polygon,
+    polygon_parts,
+)
+from .rasters import Orthophoto, linear_rgba
+
+if TYPE_CHECKING:
+    # glb.py imports this module, so the mesh type is only imported for type checks.
+    from .glb import Mesh
+
+Vec = NDArray[np.float64]
+# Linear RGBA bytes of a vertex colour.
+Rgba = tuple[int, ...]
+# A corner key: the facade u of a parapet corner, or the colour of a roof detail.
+Key = tuple[float | Rgba, ...]
+# Direction-free key of a ring edge.
+Edge = frozenset[tuple[float, ...]]
+# A trimmed ring: points, outward normals, moved points and the open edges.
+Trim = tuple[Vec, Vec, list[Vec], list[tuple[int, int]]]
 
 OVERHANG = 0.4
 FASCIA = 0.12
@@ -41,14 +69,14 @@ DORMER = (178, 162, 139, 253)
 GLASS = (26, 45, 66, 253)
 
 
-def weighted_median(values, weights):
+def weighted_median(values: ArrayLike, weights: Sequence[float]) -> int:
     """Return the lowest value that reaches half of the total weight."""
     order = np.argsort(values, kind="stable")
     reached = np.cumsum(np.asarray(weights, dtype="float64")[order]) * 2 >= np.sum(weights)
     return int(np.asarray(values)[order][np.argmax(reached)])
 
 
-def building_roof_color(samples, areas):
+def building_roof_color(samples: Sequence[bytes | None], areas: Sequence[float]) -> Rgba:
     """Colour for roof faces without a DOP sample: the area-weighted median of the sampled faces."""
     sampled = [
         (sample, area) for sample, area in zip(samples, areas, strict=True) if sample is not None
@@ -60,52 +88,57 @@ def building_roof_color(samples, areas):
     return (*(weighted_median(colours[:, c], weights) for c in range(3)), 255)
 
 
-def storey_count(eave, height):
+def storey_count(eave: float, height: float) -> int:
     if height < 3.5:
         return 0
     return max(1, round((eave - 0.5) / 2.9))
 
 
-def eave_height(building, roofs):
+def eave_height(building: Building, roofs: Sequence[Rings]) -> float:
     # The largest roof face carries the main eave; dormers and annexes are smaller.
     largest = max(roofs, key=lambda rings: horizontal_polygon(rings).area)
     return min(h for _, _, h in largest[0]) - building.base
 
 
-def area_vector(points):
+def area_vector(points: Vec | Sequence[Vec]) -> Vec:
     shifted = np.asarray(points, dtype="float64") - points[0]
     return np.cross(shifted, np.roll(shifted, -1, axis=0)).sum(axis=0)
 
 
-def plane_normal(ring):
+def plane_normal(ring: Ring | Vec) -> Vec:
     normal = area_vector(np.asarray(ring, dtype="float64"))
     return normal / np.linalg.norm(normal)
 
 
-def eave_ambient(v, eave):
+def eave_ambient(v: Vec, eave: float | None) -> Vec:
     value = np.ones_like(v)
     if eave is not None:
         value *= 1 - EAVE_AO * np.clip((v - eave + EAVE_BAND) / EAVE_BAND, 0, 1)
     return value
 
 
-def grey(values):
+def grey(values: ArrayLike) -> list[tuple[int, int, int, int]]:
     return [(g, g, g, 255) for g in np.rint(np.asarray(values) * 255).astype(int).tolist()]
 
 
 class Indexed:
     """Collects polygons and shares corners that have the same position and key."""
 
-    def __init__(self, points=()):
+    points: list[Vec]
+    keys: list[Key]
+    faces: list[Face]
+    lookup: dict[tuple[object, ...], int]
+
+    def __init__(self, points: Iterable[ArrayLike] = ()) -> None:
         self.points, self.keys, self.faces, self.lookup = [], [], [], {}
         # Keep every given point so that existing face indices stay valid.
-        for point in points:
-            point = np.asarray(point, dtype="float64")
+        for given in points:
+            point = np.asarray(given, dtype="float64")
             self.lookup.setdefault(tuple(np.round(point, 4).tolist()), len(self.points))
             self.points.append(point)
             self.keys.append(())
 
-    def index(self, point, key=()):
+    def index(self, point: ArrayLike, key: Key = ()) -> int:
         point = np.asarray(point, dtype="float64")
         name = (*np.round(point, 4).tolist(), *key)
         if name not in self.lookup:
@@ -114,7 +147,9 @@ class Indexed:
             self.keys.append(key)
         return self.lookup[name]
 
-    def polygon(self, points, keys=None, want=None):
+    def polygon(
+        self, points: Sequence[Vec], keys: Sequence[Key] | None = None, want: Vec | None = None
+    ) -> None:
         """Add a convex polygon as a fan; flip it when it does not face `want`."""
         keys = keys or [()] * len(points)
         corners = list(zip(points, keys, strict=True))
@@ -125,11 +160,11 @@ class Indexed:
         # A convex piece repeats a corner only where a cut passes through it.
         self.faces.extend((index[0], index[k], index[k + 1]) for k in range(1, len(index) - 1))
 
-    def array(self):
+    def array(self) -> Vec:
         return np.asarray(self.points, dtype="float64").reshape(-1, 3)
 
 
-def miter(point, e1, o1, s1, e2, o2, s2):
+def miter(point: Vec, e1: Vec, o1: Vec, s1: float, e2: Vec, o2: Vec, s2: float) -> Vec:
     """Corner where the incoming edge, moved s1 along o1, meets the outgoing edge moved s2."""
     denominator = e1 @ o2
     if abs(denominator) < 1e-6:
@@ -141,7 +176,7 @@ def miter(point, e1, o1, s1, e2, o2, s2):
     return corner
 
 
-def exposed(a, b, outward, boundary, footprints):
+def exposed(a: Vec, b: Vec, outward: Vec, boundary: BaseGeometry, footprints: STRtree) -> bool:
     """True when the edge runs along the outline and no footprint lies just outside it."""
     across = outward[:2] / max(math.hypot(*outward[:2]), 1e-12)
     for point in (a, (a + b) / 2, b):
@@ -151,7 +186,9 @@ def exposed(a, b, outward, boundary, footprints):
     return len(footprints.query(probe, predicate="intersects")) == 0
 
 
-def trim_ring(ring, normal, shift, boundary, footprints):
+def trim_ring(
+    ring: Ring, normal: Vec, shift: float, boundary: BaseGeometry, footprints: STRtree
+) -> Trim:
     """Edges of a ring that face open ground, and the ring moved `shift` out at those edges."""
     points = np.asarray(ring, dtype="float64")
     directions = np.roll(points, -1, axis=0) - points
@@ -172,7 +209,9 @@ def trim_ring(ring, normal, shift, boundary, footprints):
     return points, outward, moved, edges
 
 
-def overhang(vertices, faces, rings, boundary, footprints):
+def overhang(
+    vertices: Vec, faces: list[Face], rings: Rings, boundary: BaseGeometry, footprints: STRtree
+) -> Indexed:
     """Roof faces plus eave and verge strips, fascia and soffit at open edges of a pitched roof."""
     mesh = Indexed(vertices)
     mesh.faces.extend(faces)
@@ -189,7 +228,9 @@ def overhang(vertices, faces, rings, boundary, footprints):
     return mesh
 
 
-def parapet_trims(rings, base, boundary, footprints):
+def parapet_trims(
+    rings: Rings, base: float, boundary: BaseGeometry, footprints: STRtree
+) -> list[Trim] | None:
     """The trimmed rings of a flat roof that gets a parapet, or None.
 
     It needs an open edge and more wall below the roof than the parapet replaces.
@@ -201,13 +242,13 @@ def parapet_trims(rings, base, boundary, footprints):
     return trims if any(edges for *_, edges in trims) else None
 
 
-def ring_edges(points):
+def ring_edges(points: Vec) -> list[Edge]:
     """Direction-free keys of a ring's edges, so two faces that share an edge match."""
     corners = [tuple(np.round(point, 3).tolist()) for point in points]
     return [frozenset(pair) for pair in zip(corners, corners[1:] + corners[:1], strict=True)]
 
 
-def parapet(trims, shared):
+def parapet(trims: Iterable[Trim], shared: Container[Edge]) -> Indexed:
     """The top PARAPET_HEIGHT of wall round a lowered flat roof; u runs along each ring.
 
     The roof face drops by PARAPET_HEIGHT. Open edges get a cap at the old roof height. Every
@@ -230,16 +271,16 @@ def parapet(trims, shared):
     return mesh
 
 
-def convex(ring, normal):
+def convex(ring: Ring | Vec, normal: Vec) -> bool:
     points = np.asarray(ring, dtype="float64")
     edges = np.roll(points, -1, axis=0) - points
     turns = np.cross(edges, np.roll(edges, -1, axis=0)) @ normal
     return bool(np.all(turns > 1e-9))
 
 
-def clip(polygon, level, keep_above):
+def clip(polygon: Sequence[Vec], level: float, keep_above: bool) -> list[Vec]:
     """Clip a convex polygon at a horizontal plane."""
-    result = []
+    result: list[Vec] = []
     for k, current in enumerate(polygon):
         previous = polygon[k - 1]
         inside = (current[2] >= level) == keep_above
@@ -251,12 +292,12 @@ def clip(polygon, level, keep_above):
     return result
 
 
-def slices(polygon, levels):
+def slices(polygon: Vec, levels: Iterable[float]) -> Iterator[list[Vec]]:
     """Cut a convex polygon at horizontal levels into convex pieces."""
     low, high = polygon[:, 2].min(), polygon[:, 2].max()
     cuts = [level for level in levels if low + 1e-6 < level < high - 1e-6]
     bounds = [-math.inf, *cuts, math.inf]
-    for bottom, top in zip(bounds, bounds[1:], strict=False):
+    for bottom, top in pairwise(bounds):
         piece = list(polygon)
         if bottom > -math.inf:
             piece = clip(piece, bottom, True)
@@ -265,13 +306,15 @@ def slices(polygon, levels):
         yield piece
 
 
-def facade_uv(points, normal, start, base):
+def facade_uv(points: Vec, normal: Vec, start: Vec, base: float) -> Vec:
     direction = np.array([-normal[1], normal[0]])
     direction /= max(math.hypot(*direction), 1e-12)
     return np.column_stack((points[:, :2] @ direction - start[:2] @ direction, points[:, 2] - base))
 
 
-def wall_shading(vertices, faces, rings, base, sheltered):
+def wall_shading(
+    vertices: Vec, faces: list[Face], rings: Rings, base: float, sheltered: bool
+) -> tuple[Vec, list[Face], Vec, Vec]:
     """Cut a wall into height bands; return points, faces, facade UVs and occlusion."""
     ring = np.asarray(rings[0], dtype="float64")
     normal = plane_normal(ring)
@@ -297,7 +340,7 @@ def wall_shading(vertices, faces, rings, base, sheltered):
     return points, mesh.faces, uv, eave_ambient(uv[:, 1], eave)
 
 
-def plinth(footprint, base, footprints):
+def plinth(footprint: BaseGeometry, base: float, footprints: STRtree) -> Indexed:
     """A proud, darker band along the open edges of the footprint, mitred at the corners."""
     mesh = Indexed()
     boundary = footprint.boundary
@@ -315,14 +358,23 @@ def plinth(footprint, base, footprints):
     return mesh
 
 
-def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plinths):
+def decorate(
+    building: Building,
+    surfaces: Shell,
+    photo: Orthophoto,
+    footprints: STRtree,
+    identity: int,
+    walls: Mesh,
+    roofs: Mesh,
+    plinths: Mesh,
+) -> tuple[int, int]:
     """Add one building's walls, roofs, trim and plinths; return its eave (cm) and storeys."""
     wall_faces, roof_faces = surfaces
     boundary = building.footprint.boundary
     eave = eave_height(building, [rings for _, rings in roof_faces])
     floors = storey_count(eave, building.height)
 
-    def add_wall(points, faces, uv, ao, wall=-1):
+    def add_wall(points: Vec, faces: list[Face], uv: Vec, ao: Vec, wall: int = -1) -> None:
         count = len(points)
         walls.add(
             points,
@@ -333,12 +385,12 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
             _WALL=[wall] * count,
         )
 
-    def add_roof(points, faces, color):
+    def add_roof(points: Vec, faces: list[Face], color: Rgba) -> None:
         count = len(points)
         roofs.add(points, faces, COLOR_0=[color] * count, _BUILDING=[identity] * count)
 
     # Flat faces, each with its parapet trims or None; edges two lowered faces share stay open.
-    flat = {}
+    flat: dict[int, list[Trim] | None] = {}
     for k, (_, rings) in enumerate(roof_faces):
         if abs(plane_normal(rings[0])[2]) >= FLAT:
             flat[k] = parapet_trims(rings, building.base, boundary, footprints)
@@ -351,7 +403,7 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
     samples = [photo.roof_color(polygon) for polygon in polygons]
     shared_color = building_roof_color(samples, [polygon.area for polygon in polygons])
     for k, ((vertices, faces), rings) in enumerate(roof_faces):
-        color = tuple(samples[k]) if samples[k] is not None else shared_color
+        color = tuple(sample) if (sample := samples[k]) is not None else shared_color
         if k in flat:
             trims = flat[k]
             drop = UP * PARAPET_HEIGHT if trims else 0
@@ -385,7 +437,7 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
     return round(eave * 100), floors
 
 
-def roof_opening(eave, pitch, area):
+def roof_opening(eave: float, pitch: float, area: float) -> str | None:
     if eave > 8 and pitch > 35:
         return "dormer"
     if area > 60:
@@ -393,11 +445,18 @@ def roof_opening(eave, pitch, area):
     return None
 
 
-def wants_chimney(key, residential, pitch):
+def wants_chimney(key: int, residential: bool, pitch: float) -> bool:
     return residential and pitch > 5 and key % 5 < 4
 
 
-def roof_panel(rings, polygon, normal, width, depth, uphill_fraction):
+def roof_panel(
+    rings: Rings,
+    polygon: BaseGeometry,
+    normal: Vec,
+    width: float,
+    depth: float,
+    uphill_fraction: float,
+) -> list[Vec] | None:
     """Level across the slope, with all four corners inside the source face."""
     uphill = -normal[:2] / np.linalg.norm(normal[:2])
     across = np.array([uphill[1], -uphill[0]])
@@ -414,7 +473,7 @@ def roof_panel(rings, polygon, normal, width, depth, uphill_fraction):
     return [np.array([*p, reference[2] - (p - reference[:2]) @ normal[:2] / normal[2]]) for p in xy]
 
 
-def add_roof_opening(mesh, panel, opening):
+def add_roof_opening(mesh: Indexed, panel: Sequence[Vec], opening: str) -> None:
     a, b, c, d = (p + UP * 0.075 for p in panel)
     if opening == "window":
         mesh.polygon((a, b, c, d), [(LEAD,)] * 4, UP)
@@ -440,7 +499,7 @@ def add_roof_opening(mesh, panel, opening):
         )
 
 
-def add_chimney(mesh, panel):
+def add_chimney(mesh: Indexed, panel: Sequence[Vec]) -> None:
     top_z = max(point[2] for point in panel) + 0.85
     top = [np.array([*point[:2], top_z]) for point in panel]
     for i, j in zip(range(4), (1, 2, 3, 0), strict=True):
@@ -451,11 +510,18 @@ def add_chimney(mesh, panel):
     mesh.polygon(cap, [(LEAD,)] * 4, UP)
 
 
-def dress_roofs(building, roof_faces, polygons, identity, boundary, footprints):
+def dress_roofs(
+    building: Building,
+    roof_faces: Sequence[Triangulated],
+    polygons: Sequence[Polygon],
+    identity: int,
+    boundary: BaseGeometry,
+    footprints: STRtree,
+) -> Indexed:
     """Build trim in one indexed batch, using the original LoD2 roof planes as supports."""
     mesh = Indexed()
-    pitched = []
-    ridge_edges = {}
+    pitched: list[tuple[float, float, Polygon, Rings, Vec]] = []
+    ridge_edges: dict[Edge, Vec] = {}
     for (_, rings), polygon in zip(roof_faces, polygons, strict=True):
         normal = plane_normal(rings[0])
         normal *= 1 if normal[2] >= 0 else -1
@@ -465,7 +531,7 @@ def dress_roofs(building, roof_faces, polygons, identity, boundary, footprints):
         points, outward, moved, exposed_edges = trim_ring(
             rings[0], plane_normal(rings[0]), OVERHANG, boundary, footprints
         )
-        eaves = []
+        eaves: list[float] = []
         for i, j in exposed_edges:
             a, b = points[i], points[j]
             if abs(a[2] - b[2]) > 0.06 or outward[i][2] > 0:

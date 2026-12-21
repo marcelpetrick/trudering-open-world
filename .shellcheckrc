@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ShellCheck settings for every shell script (REQ-046, D-027).
+# Turn on every optional check.
+enable=all
+# SC2250 asks for braces around every variable; the scripts use braces only where needed.
+disable=SC2250

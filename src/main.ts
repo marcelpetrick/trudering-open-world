@@ -240,7 +240,7 @@ async function start() {
   scene.add(world.group);
   const { streetLife } = world;
   // Reuse the browser's cached street data for matching barriers and post footprints.
-  const streetFile = world.files["streetlife"];
+  const streetFile = world.files.streetlife;
   const streetData =
     streetLife && typeof streetFile === "string"
       ? await fetch(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
@@ -316,7 +316,7 @@ async function start() {
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
   const roadGraph = npcWanted
-    ? await loadRoadGraph(new URL(String(world.files["roadgraph"]), world.manifestUrl))
+    ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
     : undefined;
   // REQ-041: a bent or broken signal switches its junction off for traffic.
   const junctions =
@@ -347,7 +347,10 @@ async function start() {
         knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
         onWreck: (fx) => {
           const { x, y, z } = fx;
-          if (fx.kind === "panel") return panelDebris.npcPanel(fx, fx, fx.paint);
+          if (fx.kind === "panel") {
+            panelDebris.npcPanel(fx, fx, fx.paint);
+            return;
+          }
           if (fx.kind === "glass") {
             const motion = {
               x,
@@ -610,7 +613,7 @@ async function start() {
       },
       get camera() {
         // The field of view of the projection drawn, not only the camera's setting.
-        const focal = camera.projectionMatrix.elements[5] ?? NaN;
+        const focal = camera.projectionMatrix.elements[5];
         return {
           fov: (360 / Math.PI) * Math.atan(1 / focal),
           height: renderer.getDrawingBufferSize(drawingBuffer).y,
@@ -944,7 +947,7 @@ async function start() {
   // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. The game keeps
   // running behind it; the keys and touch controls held at that moment are let go.
   const help = renderHelp(helpContainer, {
-    version: versionLabel.textContent ?? "",
+    version: versionLabel.textContent,
     libraries: __LIBRARIES__,
     tools: __TOOLS__,
     onSources() {
@@ -1016,7 +1019,7 @@ async function start() {
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (!drag || drag.id !== event.pointerId) return;
+    if (drag?.id !== event.pointerId) return;
     orbit = orbitDrag(orbit, event.clientX - drag.x, event.clientY - drag.y);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
@@ -1359,7 +1362,7 @@ async function start() {
     profile?.end("trees");
     streetLife?.updateView(camera.position);
     profile?.begin("roads");
-    world.roads?.update(camera.position.x, camera.position.z);
+    void world.roads?.update(camera.position.x, camera.position.z);
     profile?.end("roads");
     const updateStatic = sun.shadow.needsUpdate;
     if (view === "walk" && picnic.phase !== "idle") {
@@ -1549,7 +1552,13 @@ async function start() {
     let tick = 0;
     async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
       if (ran) throw new Error("Open a fresh scene page for each spec.");
-      if (spec.hz !== 60 || !Number.isInteger(spec.ticks) || spec.ticks < 1 || spec.ticks > 300) {
+      // The spec arrives from the browser test at run time, so check the declared values.
+      if (
+        (spec.hz as number) !== 60 ||
+        !Number.isInteger(spec.ticks) ||
+        spec.ticks < 1 ||
+        spec.ticks > 300
+      ) {
         throw new RangeError("A scene needs 1–300 ticks at 60 Hz.");
       }
       if (!Number.isSafeInteger(spec.seed)) throw new RangeError("A scene needs an integer seed.");

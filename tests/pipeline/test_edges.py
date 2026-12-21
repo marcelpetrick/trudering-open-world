@@ -274,7 +274,7 @@ def tent(height):
 @pytest.mark.parametrize(("shape", "height"), [(gabled, "2"), (gabled, "3"), (tent, "5")])
 def test_measured_height_error_names_building_when_roof_cannot_fit(shape, height):
     model = shape(height)
-    with pytest.raises(ValueError, match="^Building 0: roof cannot fit measuredHeight$"):
+    with pytest.raises(ValueError, match=r"^Building 0: roof cannot fit measuredHeight$"):
         mesh_surfaces(model)
 
 
@@ -302,7 +302,7 @@ def test_compress_rejects_encoder_output_that_is_not_a_glb(monkeypatch, output):
         return SimpleNamespace(stdout=output)
 
     monkeypatch.setattr(writer.subprocess, "run", encoder)
-    with pytest.raises(ValueError, match="^Mesh encoder wrote no GLB$"):
+    with pytest.raises(ValueError, match=r"^Mesh encoder wrote no GLB$"):
         writer.compress(b"glTF source")
 
 

@@ -43,6 +43,7 @@ This page says which tests the project has, when to write which, and how the pip
 
 | Gate | Fails when |
 |---|---|
+| Lints and audits ([REQ-046](requirements.md#requirements), [D-027](decisions.md#d-027-best-practice-linters-and-audits)) | ESLint (type-aware), Ruff, Black, mypy `--strict`, Prettier, markdownlint, ShellCheck, shfmt, yamllint, actionlint, typos or zizmor reports a finding, or pip-audit or npm audit (level high) reports a known vulnerability |
 | Coverage ([REQ-045](requirements.md#requirements)) | a covered line or branch is missing, see [Coverage gates](#coverage-gates) |
 | [check_requirement_tests.py](../tools/check_requirement_tests.py) | a done requirement names no test, a linked test is missing, or no runner collects a test file |
 | Reference pictures | more than 1 % of the pixels differ |

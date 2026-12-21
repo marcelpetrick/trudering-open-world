@@ -80,7 +80,7 @@ export function createSun() {
     movers,
     objects: [sun, sun.target, movers, movers.target],
     /** Re-centres both maps on the focus if it moved more than 12 m; true if it did. */
-    follow(x: number, y: number, z: number): boolean {
+    follow: (x: number, y: number, z: number): boolean => {
       if (Math.hypot(x - centre.x, z - centre.z) <= REFRESH_DISTANCE) return false;
       centre.set(x, y, z);
       for (const light of [sun, movers]) {

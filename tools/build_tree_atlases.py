@@ -84,7 +84,13 @@ def size(path: Path) -> tuple[int, int]:
     return int(out[0]), int(out[1])
 
 
-def place(target, width, height, anchor, angle):
+def place(
+    target: tuple[float, float],
+    width: float,
+    height: float,
+    anchor: tuple[float, float],
+    angle: float,
+) -> tuple[float, float]:
     """Top-left offset so that anchor (relative to the image centre) lands on target
     after -rotate angle (degrees, clockwise)."""
     t = math.radians(angle)
@@ -96,7 +102,16 @@ def place(target, width, height, anchor, angle):
     return target[0] - (w2 / 2 + rx), target[1] - (h2 / 2 + ry)
 
 
-def sprite(tile, w, h, angle, x, y, shade, flop=False):
+def sprite(
+    tile: Path,
+    w: float,
+    h: float,
+    angle: float,
+    x: float,
+    y: float,
+    shade: int,
+    flop: bool = False,
+) -> list[str]:
     return [
         "(",
         str(tile),
@@ -116,10 +131,19 @@ def sprite(tile, w, h, angle, x, y, shade, flop=False):
     ]
 
 
-def twig_cluster(tiles, rng, twigs, count, scale, spread, fan, out: Path):
+def twig_cluster(
+    tiles: list[Path],
+    rng: random.Random,
+    twigs: int,
+    count: int,
+    scale: float,
+    spread: float,
+    fan: float,
+    out: Path,
+) -> None:
     """Twigs fanned up from the bottom centre (the card's base), leaves along them."""
     base = (256.0, 506.0)
-    lines = []
+    lines: list[tuple[float, tuple[float, float]]] = []
     for index in range(twigs):
         angle = -fan + 2 * fan * index / max(twigs - 1, 1) + rng.uniform(-8, 8)
         length = rng.uniform(300, 440) * (1 - 0.25 * abs(angle) / 90)
@@ -130,6 +154,8 @@ def twig_cluster(tiles, rng, twigs, count, scale, spread, fan, out: Path):
     for _angle, (x1, y1) in lines:
         args += ["-strokewidth", "4", "-draw", f"line {base[0]},{base[1]} {x1:.1f},{y1:.1f}"]
     args += ["-stroke", "none"]
+    w: float
+    h: float
     for _ in range(count):
         angle, (x1, y1) = lines[rng.randrange(len(lines))]
         along = rng.uniform(0.18, 1.0)
@@ -144,10 +170,12 @@ def twig_cluster(tiles, rng, twigs, count, scale, spread, fan, out: Path):
     run(*args, str(out))
 
 
-def spray_branch(tiles, rng, count, fan, out: Path):
+def spray_branch(tiles: list[Path], rng: random.Random, count: int, fan: float, out: Path) -> None:
     """Conifer sprays along a branch from the left centre (base) to the right (tip)."""
     args = ["-size", "512x512", "xc:none", "-stroke", "#5a4630", "-strokewidth", "5"]
     args += ["-draw", "line 0,256 440,262", "-stroke", "none"]
+    w: float
+    h: float
     for index in range(count):
         along = index / max(count - 1, 1)
         point = (10 + 300 * along, 256 + rng.uniform(-5, 5))
@@ -222,7 +250,7 @@ def atlas(cells: list[Path], bleed: str, out: Path) -> None:
 def build(source: Path, target: Path) -> None:
     """Writes broadleaf.webp and conifer.webp into target."""
     target.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(SEED)
+    rng = random.Random(SEED)  # noqa: S311 - a fixed seed for repeatable art, not for security
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         beech = leaves(source, "024", "3x3", work)

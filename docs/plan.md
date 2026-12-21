@@ -123,7 +123,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | Realistic walking and running of the player's figure (REQ-043) | done (0.13.3): skinned figure with face, hands and clothes; heel-to-toe walk, run with flight phase, smooth blends (A-42) |
 | Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |
 | 100 % line coverage gates (REQ-045) | done (0.13.6): lines 100 % for TypeScript, Python and .mjs; Python branches 100 % |
-| Best-practice linters in the pipeline (REQ-046) | open |
+| Best-practice linters in the pipeline (REQ-046) | done (0.14.4): type-aware ESLint, broad Ruff rules, mypy strict, shfmt, ShellCheck, typos, zizmor, pip-audit and npm audit in all pipelines (D-027) |
 | Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
 | Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | done (0.13.5): H or "?" opens keys, touch, about, libraries and build tools |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
@@ -160,15 +160,13 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. Best-practice linters in `localPipeline.sh`, so they run locally and in CI (REQ-046): in progress on `wip/lint`; merge after the release.
-2. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
-3. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
-4. Damage follow-ups: thrown cars knock over posts; a browser test for a dark junction (REQ-041); one crash voice for the player's car and thrown cars.
-5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-6. TypeScript branch coverage towards 100 % (known gap in [testing.md](testing.md)).
-7. Drop the CI retry in `playwright.config.ts` once CI stays green.
-8. M11 streaming: load the world in tiles around the player.
-9. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
+1. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
+2. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
+3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+4. TypeScript branch coverage towards 100 % (known gap in [testing.md](testing.md)).
+5. Drop the CI retry in `playwright.config.ts` once CI stays green.
+6. M11 streaming: load the world in tiles around the player.
+7. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
 
 ## Owner feedback log
 
@@ -266,7 +264,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-20 | "Make a testing strategy up, unit tests and end-to-end tests, get all covered, and make it part of the pipelines." | REQ-044 |
 | 2026-12-20 | "Get all stuff implemented and reviewed. Fix the findings. Also make it testable." | every step: tests first, review in a fresh context or by the coordinator, findings fixed before the merge ([reviews/2026-12-20.md](reviews/2026-12-20.md)) |
 | 2026-12-20 | "100 % test coverage." | REQ-045: line coverage gates at 100 % for TypeScript, Python and the pipeline scripts, step 10 |
-| 2026-12-20 | "Add best-practice linters for the chosen toolchain, part of the local and GitHub Actions pipeline." | REQ-046: type-aware ESLint, broader Ruff rules, mypy, shfmt, codespell, zizmor, pip-audit and npm audit in localPipeline.sh, step 11 |
+| 2026-12-20 | "Add best-practice linters for the chosen toolchain, part of the local and GitHub Actions pipeline." | REQ-046: type-aware ESLint, broader Ruff rules, mypy, shfmt, typos (in place of codespell, for its licence), zizmor, pip-audit and npm audit in localPipeline.sh, step 11 |
 | 2026-12-20 | "Update the README as well, with fresh screenshots." | with the release (step 5) |
 | 2026-12-20 | "How much would it be to include the area around the Markgrafenschule, 1 km around it as well? Can you do this?" | REQ-049: second 1 km circle around Markgrafenstraße 33, about 1.5 km west-southwest; area 3.1 → 5.8 km², world data about 24 → 45 MB; 10 raw tiles to download (waits for the owner's yes), step 12 |
 | 2026-12-20 | "Add a pogo stick mode for wide jumps of the avatar, cats follow along, like Commander Keen 4." "P for pogo stick", then "find nice shortcuts yourself". | REQ-047: J for the pogo stick, Space for a charged jump; P stays the picnic, step 13 |

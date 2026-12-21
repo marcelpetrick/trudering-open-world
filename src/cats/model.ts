@@ -119,7 +119,7 @@ export function createCatModel(coat: Coat) {
   const rearLeft = leg(-1, -0.19);
   const rearRight = leg(1, -0.19);
   // Each indexed primitive has the same attributes and skinning layout.
-  const geometry = mergeGeometries(parts) as BufferGeometry;
+  const geometry = mergeGeometries(parts);
   for (const source of parts) source.dispose();
 
   const mesh = new SkinnedMesh(geometry, material);

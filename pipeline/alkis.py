@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Read the UTF-8 ALKIS Tatsächliche Nutzung district polygon archives."""
 
+from collections.abc import Iterator, Sequence
 from io import BytesIO
+from pathlib import Path
 from struct import unpack, unpack_from
 from unicodedata import normalize
 from zipfile import ZipFile
 
 import numpy as np
 import shapely
-from shapely.geometry import box
+from shapely.geometry import LineString, box
+from shapely.geometry.base import BaseGeometry
 
 from . import E, N
 
@@ -16,10 +19,10 @@ DISTRICTS = ("09162", "09184")
 SQUARE_LABELS = {"", "Marktplatz", "Verkehrsplatz"}
 
 
-def street_records(data):
+def street_records(data: bytes) -> Iterator[tuple[int, tuple[str, bool]]]:
     """Match dBASE record numbers to the official street-use classes."""
     count, start, size = unpack_from("<IHH", data, 4)
-    columns = {}
+    columns: dict[str, slice] = {}
     offset = 1  # Field values follow the deleted-record flag.
     for index in range(32, start - 1, 32):
         name = data[index : index + 11].split(b"\0", 1)[0].decode("ascii")
@@ -27,7 +30,7 @@ def street_records(data):
         columns[name] = slice(offset, offset + width)
         offset += width
 
-    def value(row, name):
+    def value(row: bytes, name: str) -> str:
         return normalize("NFC", row[columns[name]].strip().decode("utf-8"))
 
     for i in range(count):
@@ -40,7 +43,7 @@ def street_records(data):
                 yield i + 1, (use, label == "Verkehrsplatz")
 
 
-def local_polygon(record, area):
+def local_polygon(record: bytes, area: BaseGeometry) -> BaseGeometry | None:
     """Read one 2D Polygon record in ETRS89 / UTM 32N and clip it to the local frame."""
     west, south, east, north, rings, points = unpack_from("<4dii", record, 4)
     bounds = box(west - E, N - north, east - E, N - south)
@@ -56,7 +59,9 @@ def local_polygon(record, area):
     return shapely.intersection(shapely.build_area(shapely.node(outline)), area)
 
 
-def district_polygons(path, area, street_axes=()):
+def district_polygons(
+    path: Path, area: BaseGeometry, street_axes: Sequence[LineString] = ()
+) -> Iterator[tuple[str, BaseGeometry]]:
     """Return (use, polygon) pairs for road features touching the slice."""
     shapely.prepare(area)
     axes = shapely.STRtree(street_axes)
@@ -78,9 +83,11 @@ def district_polygons(path, area, street_axes=()):
                         yield use, shape
 
 
-def read_parcels(folder, area, *, street_axes=()):
+def read_parcels(
+    folder: Path, area: BaseGeometry, *, street_axes: Sequence[LineString] = ()
+) -> BaseGeometry:
     """Clip both districts, then dissolve their boundaries on the road mesh grid."""
-    from .roads import merge
+    from .roads import merge  # noqa: PLC0415 - roads.py imports this module (import cycle)
 
     return merge(
         [

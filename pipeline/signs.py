@@ -5,13 +5,16 @@ import json
 import math
 import unicodedata
 from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from shapely import STRtree, prepare, unary_union
 from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry.base import BaseGeometry
 
 from . import RADIUS, E, N
-from .osm import way_line
+from .osm import OsmElement, way_line
 from .roadwidth import (
     CLASS_WIDTHS,
     carriageway_width,
@@ -33,6 +36,15 @@ STREET_REACH = 25
 ANGLE_EPSILON = 1e-8
 # A name change whose road bends less than this counts as straight.
 STRAIGHT_TOLERANCE = math.radians(10)
+XY = tuple[float, float]
+# A street-name plate: {"name": ..., "heading": ...}.
+Plate = dict[str, str | float]
+# A usable corner of a junction and the plates of its post.
+Corner = tuple[XY, list[Plate]]
+# A junction: node, centre and its corners in corner order.
+Site = tuple[int, XY, list[Corner]]
+# An accepted post: node, centre, position, plates and all corners of the junction.
+Accepted = tuple[int, XY, XY, list[Plate], list[Corner]]
 
 
 @dataclass
@@ -46,11 +58,11 @@ class Road:
     areas: list[Polygon]
     joins: bool
 
-    def half_width_at(self, point):
+    def half_width_at(self, point: XY) -> float:
         """Return the half width at a junction: a polygon edge near it, else width / 2."""
         return half_width(self.line, self.width, polygons_near(self.areas, Point(point)))
 
-    def band(self, margin):
+    def band(self, margin: float) -> BaseGeometry:
         """Return the carriageway band of rules 2 to 4 plus `margin`.
 
         Where a fitting polygon is mapped, the polygon is the carriageway, so the
@@ -67,7 +79,7 @@ class Arm:
     angle: float
 
 
-def carriageway_areas(elements):
+def carriageway_areas(elements: Iterable[OsmElement]) -> list[Polygon]:
     """Return the mapped carriageway polygons (`area:highway`) in the local frame."""
     areas = []
     for item in elements:
@@ -78,15 +90,15 @@ def carriageway_areas(elements):
     return areas
 
 
-def read_network(osm_path):
+def read_network(osm_path: Path) -> tuple[list[Road], list[Polygon]]:
     """Return the roads that count, sorted by way ID, and the carriageway polygons."""
-    elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
+    elements: list[OsmElement] = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     areas = carriageway_areas(elements)
     roads = sorted(read_roads(elements, areas), key=lambda road: road.identifier)
     return roads, areas
 
 
-def read_roads(elements, areas):
+def read_roads(elements: Iterable[OsmElement], areas: Sequence[Polygon]) -> Iterator[Road]:
     for item in elements:
         tags = item.get("tags", {})
         kind = tags.get("highway", "").removesuffix("_link")
@@ -104,8 +116,8 @@ def read_roads(elements, areas):
         yield Road(item["id"], nodes, line, name, width, fitting, joins)
 
 
-def junctions(roads, radius):
-    incidents = defaultdict(list)
+def junctions(roads: Iterable[Road], radius: float) -> Iterator[tuple[int, XY, list[Arm]]]:
+    incidents: defaultdict[int, list[tuple[XY, Arm]]] = defaultdict(list)
     for road in roads:
         if not road.joins:
             continue
@@ -130,9 +142,9 @@ def junctions(roads, radius):
             yield node, entries[0][0], [arm for _, arm in entries]
 
 
-def offsets(centre, arms):
+def offsets(centre: XY, arms: Iterable[Arm]) -> Iterator[tuple[float, float, tuple[float, float]]]:
     """Yield (dx, dz, bounding) per usable corner; bounding holds the angles of its two arms."""
-    widths = {}
+    widths: dict[float, float] = {}
     for arm in arms:
         reach = arm.road.half_width_at(centre) + SETBACK
         widths[arm.angle] = max(widths.get(arm.angle, 0), reach)
@@ -168,7 +180,7 @@ def offsets(centre, arms):
             yield *corner, (angle, other)
 
 
-def clear_road_corner(centre, dx, dz, roadway):
+def clear_road_corner(centre: XY, dx: float, dz: float, roadway: BaseGeometry | None) -> XY | None:
     """Move along the same corner ray until the post clears the drawn carriageway."""
     distance = math.hypot(dx, dz)
     if roadway is None:
@@ -181,13 +193,20 @@ def clear_road_corner(centre, dx, dz, roadway):
     return None
 
 
-def free_corners(centre, arms, road_index, building_index, radius, roadway=None):
+def free_corners(
+    centre: XY,
+    arms: Iterable[Arm],
+    road_index: STRtree,
+    building_index: STRtree,
+    radius: float,
+    roadway: BaseGeometry | None = None,
+) -> Iterator[tuple[XY, float, tuple[float, float]]]:
     """Yield each usable corner as (position, direction, bounding), in corner order."""
     x, z = centre
-    for dx, dz, bounding in offsets(centre, arms):
+    for ox, oz, bounding in offsets(centre, arms):
         if (
-            math.hypot(dx, dz) > MAX_CORNER_DISTANCE
-            or (corner := clear_road_corner(centre, dx, dz, roadway)) is None
+            math.hypot(ox, oz) > MAX_CORNER_DISTANCE
+            or (corner := clear_road_corner(centre, ox, oz, roadway)) is None
         ):
             continue
         dx, dz = corner
@@ -203,24 +222,30 @@ def free_corners(centre, arms, road_index, building_index, radius, roadway=None)
         yield (px, pz), math.atan2(dz, dx), bounding
 
 
-def plates(arms, direction, bounding):
+def plates(arms: Iterable[Arm], direction: float, bounding: tuple[float, float]) -> list[Plate]:
     # The streets of the two arms bounding the corner come first, then the arms that
     # face the post most. Each `name` value is one street and gets at most one plate.
-    def facing(arm):
+    def facing(arm: Arm) -> tuple[bool, float, int]:
         return (
             arm.angle not in bounding,
             -round(math.cos(arm.angle - direction), 9),
             arm.road.identifier,
         )
 
-    headings = {}
+    headings: dict[str, float] = {}
     for arm in sorted(arms, key=facing):
         if arm.road.name:
             headings.setdefault(arm.road.name, round(arm.angle % math.pi, 6))
     return [{"name": name, "heading": heading} for name, heading in list(headings.items())[:2]]
 
 
-def build_signs(osm_path, footprints, *, radius=RADIUS, roadway=None):
+def build_signs(
+    osm_path: Path,
+    footprints: Iterable[BaseGeometry],
+    *,
+    radius: float = RADIUS,
+    roadway: BaseGeometry | None = None,
+) -> list[dict[str, float | list[Plate]]]:
     """Return sign records in local x, z. Footprints use EPSG:25832.
 
     The client places each post on its own terrain, so records carry no height.
@@ -234,7 +259,7 @@ def build_signs(osm_path, footprints, *, radius=RADIUS, roadway=None):
     if roadway is not None:
         roadway = roadway.buffer(SETBACK)
         prepare(roadway)
-    sites = []
+    sites: list[Site] = []
     for node, centre, arms in junctions(roads, radius):
         corners = [
             (position, plates(arms, direction, bounding))
@@ -247,11 +272,11 @@ def build_signs(osm_path, footprints, *, radius=RADIUS, roadway=None):
     return [{"x": x, "z": z, "plates": labels} for _, _, (x, z), labels in space_out(sites)]
 
 
-def clear(position, posts):
+def clear(position: XY, posts: Iterable[XY]) -> bool:
     return all(math.dist(position, post) >= MIN_SPACING for post in posts)
 
 
-def make_room(accepted, position):
+def make_room(accepted: Sequence[Accepted], position: XY) -> list[Accepted] | None:
     """Move the accepted posts closer than MIN_SPACING to `position` to other free corners.
 
     Return the moved list, or None when one of them has no corner left.
@@ -268,7 +293,7 @@ def make_room(accepted, position):
     return moved
 
 
-def space_out(sites):
+def space_out(sites: Iterable[Site]) -> list[tuple[int, XY, XY, list[Plate]]]:
     """Keep junctions and posts at least MIN_SPACING apart, in node order.
 
     Junctions whose first post has more plates go first. A junction near an
@@ -276,7 +301,7 @@ def space_out(sites):
     clear of every accepted post. When no corner is clear, it takes its first corner
     for which the nearby accepted posts can move to other free corners.
     """
-    accepted = []
+    accepted: list[Accepted] = []
     for node, centre, corners in sorted(sites, key=lambda site: (-len(site[2][0][1]), site[0])):
         if any(math.dist(centre, other) < MIN_SPACING for _, other, _, _, _ in accepted):
             continue
@@ -292,7 +317,9 @@ def space_out(sites):
     return [entry[:4] for entry in sorted(accepted, key=lambda entry: entry[0])]
 
 
-def street_lines(osm_path, *, radius=RADIUS):
+def street_lines(
+    osm_path: Path, *, radius: float = RADIUS
+) -> list[dict[str, str | list[list[float]]]]:
     """Return named road polylines that reach into the slice, in the local frame."""
     centre = Point(0, 0)
     return [
@@ -306,7 +333,7 @@ def street_lines(osm_path, *, radius=RADIUS):
     ]
 
 
-def encode(signs, streets):
+def encode(signs: Sequence[Mapping[str, object]], streets: Sequence[Mapping[str, object]]) -> bytes:
     """Return the compact UTF-8 JSON of signs.json."""
     document = {"signs": signs, "streets": streets}
     return json.dumps(document, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(

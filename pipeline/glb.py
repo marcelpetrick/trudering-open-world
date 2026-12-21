@@ -2,16 +2,19 @@
 import json
 import struct
 import subprocess
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import NDArray
 from shapely import STRtree
 
 from . import E, N
 from .appearance import building_keys
-from .buildings import mesh_surfaces
+from .buildings import Building, Rings, mesh_surfaces
 from .details import decorate
+from .rasters import Orthophoto
 
 VERTEX_BUFFER = 34962
 INDEX_BUFFER = 34963
@@ -35,11 +38,16 @@ CHUNK = 65535
 
 @dataclass
 class MeshPart:
-    vertices: list = field(default_factory=list)
-    indices: list = field(default_factory=list)
-    attributes: dict = field(default_factory=dict)
+    vertices: list[NDArray[np.float64]] = field(default_factory=list)
+    indices: list[int] = field(default_factory=list)
+    attributes: dict[str, list[object]] = field(default_factory=dict)
 
-    def add(self, vertices, faces, **attributes):
+    def add(
+        self,
+        vertices: NDArray[np.float64],
+        faces: Iterable[Sequence[int]],
+        **attributes: Iterable[object],
+    ) -> None:
         offset = len(self.vertices)
         self.vertices.extend(vertices)
         self.indices.extend(offset + i for face in faces for i in face)
@@ -49,9 +57,14 @@ class MeshPart:
 
 @dataclass
 class Mesh:
-    parts: list = field(default_factory=lambda: [MeshPart()])
+    parts: list[MeshPart] = field(default_factory=lambda: [MeshPart()])
 
-    def add(self, vertices, faces, **attributes):
+    def add(
+        self,
+        vertices: NDArray[np.float64],
+        faces: Iterable[Sequence[int]],
+        **attributes: Iterable[object],
+    ) -> None:
         last = self.parts[-1]
         if last.vertices and len(last.vertices) + len(vertices) > CHUNK:
             last = MeshPart()
@@ -62,10 +75,12 @@ class Mesh:
 @dataclass
 class Buffer:
     data: bytearray = field(default_factory=bytearray)
-    views: list = field(default_factory=list)
-    accessors: list = field(default_factory=list)
+    views: list[dict[str, int]] = field(default_factory=list)
+    accessors: list[dict[str, object]] = field(default_factory=list)
 
-    def add(self, data, target, component, count, shape, **metadata):
+    def add(
+        self, data: bytes, target: int, component: int, count: int, shape: str, **metadata: object
+    ) -> int:
         self.data.extend(b"\0" * (-len(self.data) % 4))
         self.views.append(
             {
@@ -88,7 +103,7 @@ class Buffer:
         return len(self.accessors) - 1
 
 
-def primitive(part, buffer, base, material):
+def primitive(part: MeshPart, buffer: Buffer, base: float, material: int) -> dict[str, object]:
     geo = np.asarray(part.vertices, dtype="float64")
     positions = np.column_stack((geo[:, 0] - E, geo[:, 2] - base, N - geo[:, 1])).astype("<f4")
     # Keep index values below glTF's reserved primitive-restart value.
@@ -116,13 +131,20 @@ def primitive(part, buffer, base, material):
     return {"attributes": attributes, "indices": indices, "material": material}
 
 
-def glb(buildings, base, photo, *, keys=None, wall_rings=None):
+def glb(
+    buildings: Sequence[Building],
+    base: float,
+    photo: Orthophoto,
+    *,
+    keys: dict[str, int] | None = None,
+    wall_rings: dict[int, list[Rings]] | None = None,
+) -> tuple[bytes, int, dict[int, tuple[int, int]]]:
     meshes = Mesh(), Mesh(), Mesh()
     footprints = STRtree([building.footprint for building in buildings])
     if keys is None:
         keys = building_keys(buildings)
     fallbacks = 0
-    shapes = {}
+    shapes: dict[int, tuple[int, int]] = {}
     for building in buildings:
         surfaces, fallback = mesh_surfaces(building)
         fallbacks += fallback
@@ -166,7 +188,7 @@ def glb(buildings, base, photo, *, keys=None, wall_rings=None):
     )
 
 
-def compress(model):
+def compress(model: bytes) -> bytes:
     encoder = Path(__file__).with_name("meshopt.mjs")
     output = subprocess.run(
         ["node", str(encoder)], input=model, stdout=subprocess.PIPE, check=True

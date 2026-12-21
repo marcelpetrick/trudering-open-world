@@ -60,7 +60,7 @@ out body geom qt;
 """
 
 
-def main():
+def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     for url in ENDPOINTS:
         try:

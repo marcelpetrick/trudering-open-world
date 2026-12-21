@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from shapely import union_all
+from shapely.geometry.base import BaseGeometry
 
 from . import CRS, EXTENT, GRID_SIZE, RADIUS, STEP, E, N
 from .appearance import (
@@ -14,11 +16,11 @@ from .appearance import (
     match_appearance,
     osm_table,
 )
-from .buildings import collision, read_buildings
+from .buildings import Building, Rings, collision, read_buildings
 from .glb import compress, glb
 from .house_fronts import facade_rows
 from .landclass import landclass_png
-from .osm import FOREST_EDGE, read_building_features, read_osm, spawn
+from .osm import FOREST_EDGE, OsmElement, read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
 from .roadgraph import build_graph
 from .roadgraph import encode as encode_graph
@@ -66,25 +68,27 @@ ATTRIBUTION = [
 ]
 
 
-def check_world_size(size):
+def check_world_size(size: int) -> None:
     if size >= WORLD_MAX_BYTES:
         raise ValueError(
             f"World output is {size:,} bytes. Keep it under {WORLD_MAX_BYTES:,} bytes."
         )
 
 
-def street_signs(osm_path, buildings, *, roadway=None):
+def street_signs(
+    osm_path: Path, buildings: Sequence[Building], *, roadway: BaseGeometry | None = None
+) -> tuple[int, bytes]:
     """Return the number of sign posts and the bytes of signs.json (posts and street lines)."""
     posts = build_signs(osm_path, [building.footprint for building in buildings], roadway=roadway)
     return len(posts), encode(posts, street_lines(osm_path))
 
 
-def build(raw, out):
+def build(raw: Path, out: Path) -> None:
     if out.resolve().is_relative_to(raw.resolve()):
         raise ValueError("Output must be outside the raw input directory")
     ground = terrain(raw / "dgm1")
     photo = Orthophoto(*mosaic(raw / "dop40", 3, "int16", -1))
-    lod2_dates = []
+    lod2_dates: list[str | None] = []
     buildings = list(read_buildings(raw / "lod2", tile_dates=lod2_dates))
     osm_path = raw / "osm.json"
     tree_path = raw / "trees" / "124028_baeume.gpkg"
@@ -92,12 +96,12 @@ def build(raw, out):
     trees, tree_classes = read_trees(tree_path, forest)
     starts = spawn(roads, buildings, ground)
     keys = building_keys(buildings)
-    walls = {}
+    walls: dict[int, list[Rings]] = {}
     model, fallbacks, shapes = glb(buildings, ground.base, photo, keys=keys, wall_rings=walls)
     eaves = {key: eave_cm for key, (eave_cm, _) in shapes.items()}
     appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
-    elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
+    elements: list[OsmElement] = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     facades = facade_rows(buildings, keys, walls, shapes, appearance, elements)
     alkis = raw / "alkis"
     use_alkis = alkis.is_dir()
@@ -191,7 +195,7 @@ def build(raw, out):
     )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
     command = subcommands.add_parser("build", help="build the Turnerschule world")

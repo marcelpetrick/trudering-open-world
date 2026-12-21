@@ -496,5 +496,5 @@ def test_street_lines_keep_named_roads_near_the_slice(monkeypatch, tmp_path):
 def test_encode_is_compact_utf8():
     data = signs.encode([{"x": 1.5, "plates": [{"name": "Weißdornweg"}]}], [])
     assert data == '{"signs":[{"x":1.5,"plates":[{"name":"Weißdornweg"}]}],"streets":[]}'.encode()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Out of range float values"):
         signs.encode([{"x": math.nan}], [])

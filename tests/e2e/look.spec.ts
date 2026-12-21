@@ -74,11 +74,12 @@ test("low quality is the default on a software renderer and draws straight to th
 test("falls back to low when the GPU cannot render the sky environment", async ({ page }) => {
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the proxy calls it with its own receiver
     gl.getExtension = new Proxy(gl.getExtension, {
       apply(getExtension, context: WebGL2RenderingContext, args: [string]) {
         return args[0] === "EXT_color_buffer_float"
           ? null
-          : Reflect.apply(getExtension, context, args);
+          : (Reflect.apply(getExtension, context, args) as object | null);
       },
     });
   });

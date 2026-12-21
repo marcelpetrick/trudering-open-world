@@ -50,7 +50,8 @@ def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):
     assert SURVEYED_TREES * 0.99 <= len(trees) <= SURVEYED_TREES
     assert np.hypot(trees["x"] / 10, trees["z"] / 10).max() <= 1000.1
     heights = trees["height"] / 100
-    assert heights.min() >= 5 and heights.max() <= 45
+    assert heights.min() >= 5
+    assert heights.max() <= 45
     assert 12 <= np.median(heights) <= 15
 
 

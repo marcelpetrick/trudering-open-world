@@ -17,22 +17,22 @@ it("samples height per point across a raised kerb, including each seat", () => {
   expect(site.z).toBeCloseTo(2);
   expect(site.yaw).toBe(Math.PI / 2);
   expect(picnicPoint(site, 0, -PICNIC_HALF_SIZE)).toEqual({
-    x: expect.closeTo(3.36),
-    y: expect.closeTo(0.5),
-    z: expect.closeTo(2),
+    x: expect.closeTo(3.36) as number,
+    y: expect.closeTo(0.5) as number,
+    z: expect.closeTo(2) as number,
   });
   const [red, white] = picnicSeats(site);
   expect(red).toEqual({
-    x: expect.closeTo(4.54),
-    y: expect.closeTo(0.7925),
-    z: expect.closeTo(2.57),
-    heading: expect.any(Number),
+    x: expect.closeTo(4.54) as number,
+    y: expect.closeTo(0.7925) as number,
+    z: expect.closeTo(2.57) as number,
+    heading: expect.any(Number) as number,
   });
   expect(white).toEqual({
-    x: expect.closeTo(4.54),
-    y: expect.closeTo(0.5075),
-    z: expect.closeTo(1.43),
-    heading: expect.any(Number),
+    x: expect.closeTo(4.54) as number,
+    y: expect.closeTo(0.5075) as number,
+    z: expect.closeTo(1.43) as number,
+    heading: expect.any(Number) as number,
   });
   expect(Math.sin(red.heading)).toBeLessThan(0);
   expect(Math.sin(white.heading)).toBeLessThan(0);

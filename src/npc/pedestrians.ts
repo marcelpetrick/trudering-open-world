@@ -81,7 +81,7 @@ export interface Threat {
 
 export interface PedestrianWorld {
   /** A number in [0, 1), from the seeded random numbers. */
-  random(): number;
+  random: () => number;
   insideFootprint(x: number, z: number): boolean;
   readonly cars: readonly { readonly x: number; readonly z: number; readonly speed: number }[];
   /** The walker and others who push people aside. */

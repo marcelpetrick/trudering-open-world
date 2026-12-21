@@ -128,7 +128,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("cracks, then shatters only the hit pane, and reports where its glass falls", () => {
     const { pileup, wreck } = thrown(0);
     const parent = new Group();
-    const onShatter = vi.fn();
+    const onShatter = vi.fn<NonNullable<Parameters<typeof createWrecks>[2]>>();
     const meshes = createWrecks(parent, new Mesh(), onShatter);
     meshes.sync(pileup.wrecks);
     const side: WreckHit = { x: -0.89, y: 0.9, z: 0, dent: [1, 0, 0], speed: 15 / 3.6 };
@@ -145,7 +145,9 @@ describe("wreck meshes (REQ-039)", () => {
       new Set([0, 1, 2, 4]),
     );
     expect(onShatter).toHaveBeenCalledTimes(1);
-    const [at, body] = onShatter.mock.calls[0] ?? [];
+    const shatter = onShatter.mock.calls[0];
+    if (!shatter) throw new Error("no shatter");
+    const [at, body] = shatter;
     // The low-x side window: left of the centre, at window height.
     expect(at.x).toBeLessThan(-0.6);
     expect(at.y).toBeGreaterThan(0.8);

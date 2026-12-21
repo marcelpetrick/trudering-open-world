@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
-const OUT = resolve(process.env["PERF_OUT"] ?? "test-results/perf");
+const OUT = resolve(process.env.PERF_OUT ?? "test-results/perf");
 // Extra page parameters, for example PERF_QUERY="&quality=high" for the high look (D-023).
-const QUERY = process.env["PERF_QUERY"] ?? "";
+const QUERY = process.env.PERF_QUERY ?? "";
 const WINDOW_MS = 20_000;
 const POSES = ["start", "drive", "junction", "fly"] as const;
 const RUNTIME_SAMPLES = new Set(["(idle)", "(program)", "(garbage collector)"]);
@@ -44,7 +44,7 @@ async function heap(cdp: CDPSession) {
 async function startDrive(page: Page) {
   await page.evaluate(() => {
     const { __teleport } = window as unknown as {
-      __teleport(who: "car", x: number, z: number, heading: number, speed: number): void;
+      __teleport: (who: "car", x: number, z: number, heading: number, speed: number) => void;
     };
     // The Turnerstraße car spawn in the world manifest.
     __teleport("car", -83.16047013745579, -88.89093815658724, -0.9087856784207163, 50 / 3.6);
@@ -139,7 +139,7 @@ for (const pose of POSES) {
         2,
       )}\n`,
     );
-    expect(game.sections["render"]?.count).toBeGreaterThan(1);
+    expect(game.sections.render?.count).toBeGreaterThan(1);
     expect(errors).toEqual([]);
   });
 }

@@ -16,11 +16,13 @@ interface LockEntry {
  * package.json, with version and licence from package-lock.json, sorted by name. The build
  * injects the result (vite.config.ts), so the list cannot drift from the lock file.
  */
-type Manifest = {
+interface Manifest {
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
-};
-type Lock = { readonly packages: Readonly<Record<string, LockEntry>> };
+}
+interface Lock {
+  readonly packages: Readonly<Record<string, LockEntry>>;
+}
 
 export function runtimeLibraries(pkg: Manifest, lock: Lock): Library[] {
   return resolve(Object.keys(pkg.dependencies ?? {}), lock);

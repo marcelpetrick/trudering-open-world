@@ -105,7 +105,7 @@ test("a bump and a wall scrape mark the contacted side without health loss", () 
   const second = stepDamage(first, scrape, 0.1, "building", pose).state;
   expect(second.health).toBe(100);
   expect(second.wear?.scratches).toEqual([
-    { panel: "frontLeft", at: 0.3, length: expect.closeTo(0.6) },
+    { panel: "frontLeft", at: 0.3, length: expect.closeTo(0.6) as number },
   ]);
   expect(conditionOf(strike(hit(4.99)).state).scratchCount).toBe(0);
 });
@@ -138,7 +138,7 @@ test("A-40 a hard kerb strike bends only its wheel, and sliding scratches that s
       panels: {},
       glass: {},
       wheels: { frontLeft: 1 },
-      scratches: [{ panel: "wingLeft", at: 1.3, length: expect.closeTo(0.3) }],
+      scratches: [{ panel: "wingLeft", at: 1.3, length: expect.closeTo(0.3) as number }],
     },
   });
   expect(strike(kerb).state.wear?.scratches).toEqual([]);
@@ -163,8 +163,8 @@ test("A-34 bends the outer rear tyre only beyond all three drift limits", () => 
   expect(bend(61, 26, 1.5)).toBe(FULL_HEALTH);
   expect(conditionOf(bend(61, 26, 1.51)).wheelBends.rearRight).toBe(1);
   expect(conditionOf(bend(61, -26, 1.51)).wheelBends.rearLeft).toBe(1);
-  expect(wheelRotation(0.9, 0.2)).toEqual({ phase: expect.closeTo(0.1), turns: 1 });
-  expect(wheelRotation(0.4, -0.5)).toEqual({ phase: expect.closeTo(0.9), turns: 1 });
+  expect(wheelRotation(0.9, 0.2)).toEqual({ phase: expect.closeTo(0.1) as number, turns: 1 });
+  expect(wheelRotation(0.4, -0.5)).toEqual({ phase: expect.closeTo(0.9) as number, turns: 1 });
   expect(wheelRotation(0.4, 0)).toEqual({ phase: 0.4, turns: 0 });
 });
 

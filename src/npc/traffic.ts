@@ -96,7 +96,7 @@ export interface TrafficInput {
   readonly obstacles: readonly Obstacle[];
   readonly trafficLightState: TrafficLightState;
   /** An integer in [0, count), from the seeded random numbers. */
-  pick(count: number): number;
+  pick: (count: number) => number;
   /** Called once when a car honks at the player (REQ-028). */
   onHonk?(car: TrafficCar): void;
 }
@@ -529,8 +529,7 @@ function react(
   const standing = car.speed < STANDING && limit.gap <= BLOCK_REACH;
   const obstacle = standing ? limit.obstacle : undefined;
   const byPlayer = obstacle?.player === true;
-  const parked =
-    byPlayer && obstacle?.box !== undefined && Math.abs(obstacle.speed ?? 0) < STANDING;
+  const parked = byPlayer && obstacle.box !== undefined && Math.abs(obstacle.speed ?? 0) < STANDING;
   const thrown = obstacle?.wreck === true && Math.abs(obstacle.speed ?? 0) < STANDING;
   const wreck = standing && ((limit.leader?.stalled ?? 0) > 0 || thrown);
   car.blockedByPlayer = byPlayer ? car.blockedByPlayer + dt : 0;

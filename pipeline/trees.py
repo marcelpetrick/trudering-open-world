@@ -3,9 +3,14 @@ import re
 import sqlite3
 import struct
 from contextlib import closing
+from pathlib import Path
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 from shapely import STRtree, from_wkb, get_parts, intersects_xy, points, prepare
+from shapely.geometry import Point
+from shapely.geometry.base import BaseGeometry
 
 from . import RADIUS, E, N
 from .osm import tree_kind
@@ -23,13 +28,14 @@ MAX_SHIFT = 30  # decimetres
 ENVELOPE_BYTES = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
 
 
-def geopackage_point(blob):
+def geopackage_point(blob: bytes) -> Point:
     # The envelope size comes from bits 1–3 of the GeoPackage flags byte.
     offset = 8 + ENVELOPE_BYTES[(blob[3] >> 1) & 7]
-    return from_wkb(blob[offset:])
+    # The tree layers hold only points.
+    return cast(Point, from_wkb(blob[offset:]))
 
 
-def tree_tables(con):
+def tree_tables(con: sqlite3.Connection) -> list[str]:
     tables = con.execute(
         "SELECT table_name FROM gpkg_geometry_columns WHERE column_name = 'geom' "
         "ORDER BY table_name"
@@ -37,7 +43,7 @@ def tree_tables(con):
     return [table for (table,) in tables if re.fullmatch(r"[0-9]+_trees", table)]
 
 
-def read_trees(path, forest):
+def read_trees(path: Path, forest: BaseGeometry) -> tuple[bytes, bytes]:
     records, kinds = bytearray(), bytearray()
     bounds = (E - RADIUS, E + RADIUS, N - RADIUS, N + RADIUS)
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
@@ -47,7 +53,7 @@ def read_trees(path, forest):
                 FROM "rtree_{table}_geom" AS r JOIN "{table}" AS t ON t.fid = r.id
                 WHERE r.maxx >= ? AND r.minx <= ? AND r.maxy >= ? AND r.miny <= ?
                 ORDER BY t.fid
-            """
+            """  # noqa: S608 - table names come from the GeoPackage metadata, values are bound
             for blob, height in con.execute(query, bounds):
                 point = geopackage_point(blob)
                 x, z = point.x - E, N - point.y
@@ -63,7 +69,7 @@ def read_trees(path, forest):
     return bytes(records), bytes(kinds)
 
 
-def roadside_offsets():
+def roadside_offsets() -> NDArray[np.int64]:
     # Search the actual packing grid. At equal distance prefer the lower x, then z.
     axis = np.arange(-MAX_SHIFT, MAX_SHIFT + 1)
     x, z = np.broadcast_arrays(axis[:, None], axis)
@@ -73,7 +79,12 @@ def roadside_offsets():
     return np.column_stack((x.ravel()[order], z.ravel()[order]))
 
 
-def closest_roadside(centre, offsets, road, roadside):
+def closest_roadside(
+    centre: NDArray[np.int16],
+    offsets: NDArray[np.int64],
+    road: STRtree,
+    roadside: BaseGeometry,
+) -> NDArray[np.int64] | None:
     candidates = centre + offsets
     candidates = candidates[(candidates**2).sum(axis=1) <= (RADIUS * 10) ** 2]
     x, z = (candidates / 10).T
@@ -86,11 +97,13 @@ def closest_roadside(centre, offsets, road, roadside):
     return candidates[clear][0] if clear.any() else None
 
 
-def trunk_contacts(road, centres, distance):
+def trunk_contacts(road: STRtree, centres: NDArray[np.int16], distance: float) -> NDArray[np.intp]:
     return np.unique(road.query(points(centres / 10), predicate="dwithin", distance=distance)[0])
 
 
-def fit_trees(records, kinds, roadway, roadside):
+def fit_trees(
+    records: bytes, kinds: bytes, roadway: BaseGeometry, roadside: BaseGeometry
+) -> tuple[bytes, bytes, dict[str, int]]:
     """Move trunks on or near the road to the closest clear verge or sidewalk within 3 m."""
     trees = np.frombuffer(records, dtype=TREE_FIELDS).copy()
     centres = np.column_stack((trees["x"], trees["z"]))

@@ -83,12 +83,12 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
     return best;
   }
   return {
-    heightAt(x: number, z: number) {
+    heightAt: (x: number, z: number) => {
       const match = top(x, z);
       return match && terrainTriangleHeight(ground, x, z) + match.lift;
     },
     /** Classifies a world point without changing the index or consulting the camera. */
-    surfaceAt(x: number, z: number): RoadSurface {
+    surfaceAt: (x: number, z: number): RoadSurface => {
       return top(x, z)?.surface ?? "other";
     },
   };

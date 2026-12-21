@@ -47,7 +47,7 @@ describe("createFrameProfile", () => {
     const profile = createFrameProfile(clock());
     profile.add("interval", 16);
     profile.add("interval", 18);
-    expect(profile.summary()["interval"]).toEqual({
+    expect(profile.summary().interval).toEqual({
       count: 2,
       mean: 17,
       p50: 16,
@@ -60,7 +60,7 @@ describe("createFrameProfile", () => {
   it("keeps only the newest samples of a section once it is full", () => {
     const profile = createFrameProfile(clock(), 3);
     for (const ms of [100, 1, 2, 3]) profile.add("frame", ms);
-    expect(profile.summary()["frame"]).toEqual({
+    expect(profile.summary().frame).toEqual({
       count: 3,
       mean: 2,
       p50: 2,

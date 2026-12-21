@@ -39,20 +39,20 @@ test("REQ-038 scrape sound follows speed; off the asphalt it grinds duller witho
   expect(scrapeVoice(kmh(0.99), "carriageway").gain).toBe(0);
   const slow = scrapeVoice(kmh(30), "carriageway");
   expect(slow).toEqual({
-    gain: expect.closeTo(0.225, 12),
+    gain: expect.closeTo(0.225, 12) as number,
     grindHz: 1800,
-    ringGain: expect.closeTo(0.1125, 12),
+    ringGain: expect.closeTo(0.1125, 12) as number,
     ringHz: 3260,
   });
   const fast = scrapeVoice(kmh(-90), "carriageway");
   expect(fast).toEqual({
-    gain: expect.closeTo(0.45, 12),
+    gain: expect.closeTo(0.45, 12) as number,
     grindHz: 3600,
-    ringGain: expect.closeTo(0.225, 12),
+    ringGain: expect.closeTo(0.225, 12) as number,
     ringHz: 3980,
   });
   expect(scrapeVoice(kmh(30), "other")).toEqual({
-    gain: expect.closeTo(0.135, 12),
+    gain: expect.closeTo(0.135, 12) as number,
     grindHz: 900,
     ringGain: 0,
     ringHz: 3260,
@@ -114,7 +114,7 @@ function lowest(model: ReturnType<typeof createCarModel>, panel: "frontBumper" |
   const point = new Vector3();
   model.damageRig.panels[panel].hinge.traverse((child) => {
     if (!(child instanceof Mesh)) return;
-    const position = child.geometry.getAttribute("position");
+    const position = (child as Mesh).geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
       point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld);
       if (point.y < low.y) low = point.clone();

@@ -11,7 +11,10 @@ import type { TrafficLightState } from "./traffic";
 
 export const JUNCTION_REACH = 30;
 
-type Point = { x: number; z: number };
+interface Point {
+  x: number;
+  z: number;
+}
 
 /** The centre of each node (by OSM node ID): the mean end point of the lanes that reach it. */
 export function nodeCentres(graph: RoadGraph): Map<number, Point> {

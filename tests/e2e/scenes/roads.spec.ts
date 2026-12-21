@@ -37,7 +37,7 @@ test("REQ-017 Turnerstraße junction shows textured roads and supports the walke
   expect(last.player.y - drawnTerrainAt(last.player)).toBeCloseTo(0.15, 4);
   expect(last.car.y - drawnTerrainAt(last.car)).toBeCloseTo(0.03, 4);
   await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
-  const path = process.env["ROADS_SCREENSHOT"] ?? info.outputPath("roads2_junction.png");
+  const path = process.env.ROADS_SCREENSHOT ?? info.outputPath("roads2_junction.png");
   const png = await page
     .locator("canvas")
     .screenshot({ path, animations: "disabled", scale: "css" });

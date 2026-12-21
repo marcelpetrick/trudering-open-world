@@ -20,13 +20,13 @@ function drawables(root: Object3D): Object3D[] {
 function points(effects: ReturnType<typeof createCarEffects>): Points {
   const found = drawables(effects.group).find((object) => object instanceof Points);
   if (!(found instanceof Points)) throw new Error("no particle points");
-  return found;
+  return found as Points;
 }
 
 function debris(effects: ReturnType<typeof createCarEffects>): InstancedMesh {
   const found = drawables(effects.group).find((object) => object instanceof InstancedMesh);
   if (!(found instanceof InstancedMesh)) throw new Error("no debris mesh");
-  return found;
+  return found as InstancedMesh;
 }
 
 describe("car effects", () => {
@@ -122,8 +122,8 @@ describe("car effects", () => {
     const effects = createCarEffects(7);
     effects.setViewport(1000, 90);
     const material = points(effects).material as ShaderMaterial;
-    expect(material.uniforms["scale"]?.value).toBeCloseTo(500, 9);
-    expect(effects.pointScale).toBe(material.uniforms["scale"]?.value);
+    expect(material.uniforms.scale?.value).toBeCloseTo(500, 9);
+    expect(effects.pointScale).toBe(material.uniforms.scale?.value);
   });
 });
 

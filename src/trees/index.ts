@@ -124,11 +124,11 @@ export function createTreeMeshes(
   return {
     meshes,
     /** Bakes far views during world setup, before drawing the scene or its shadows. */
-    bakeAtlas(renderer: BakeRenderer) {
+    bakeAtlas: (renderer: BakeRenderer) => {
       if (ready) bakeImpostors(renderer, bake);
     },
     /** Sorts the trees by distance to the camera. */
-    updateLod(camera: Vector3) {
+    updateLod: (camera: Vector3) => {
       if (sorted && sorted.distanceTo(camera) < REBIN_DISTANCE) return;
       sorted = camera.clone();
       for (const mesh of meshes) mesh.count = 0;

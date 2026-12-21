@@ -7,7 +7,6 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   Texture,
-  type BufferGeometry,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
@@ -25,7 +24,7 @@ function field(width: number, height: number, heightOf: (col: number, row: numbe
 }
 
 function tiles(group: ReturnType<typeof createTerrain>) {
-  return group.children.filter((child): child is Mesh<BufferGeometry> => child instanceof Mesh);
+  return group.children.filter((child): child is Mesh => child instanceof Mesh);
 }
 
 describe("createTerrain", () => {

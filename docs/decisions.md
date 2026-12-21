@@ -26,6 +26,7 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-024 | 2026-12-17 | **Walls: CC0 materials and real colours, no photo textures. Roofs: overhang and thickness, real colour from the aerial photos, chimneys and ridge caps, dormers and roof windows.** | There is no open photo-textured 3D model of Munich, and street photos are patchy, blocked by trees and cars, and share-alike. CC0 materials (ambientCG, Poly Haven) and colours from OSM tags and DOP40 work for all 7,343 houses. LoD2 gives the roof shapes but smooths away dormers and chimneys, so those are placed by rules. Asked: "Are there open data sources for photos or textures, so the stuff looks like the real buildings? And the roofs shall be more modelled." | REQ-033, REQ-034 |
 | D-025 | 2026-12-17 | **Quality first: realistic, impressive graphics now; reduce for performance later.** For REQ-033 to REQ-036 the frame budget (≤ 150 draw calls, ≤ 1.5 M triangles) is measured and reported, but it is not a reason to lower the look. If a feature goes over, its CI limit is raised to the measured value plus 10 %, and the numbers go to [perf.md](perf.md) for a later performance round. | Owner: "Let's get this done in realistic style. If too performance heavy, we reduce later. For now, let's go for impressive graphic stuff." | REQ-033 to REQ-036, M11 |
 | D-026 | 2026-12-17 | **CI runs the full pipeline in four parallel jobs.** `localPipeline.sh` takes `PIPELINE_PART` (`all` by default, `checks`, `e2e`) and `PW_SHARD` (Playwright `--shard`). CI runs one `checks` job and three browser-test shards; locally the default still runs everything. A newer push to a branch cancels its older running CI. The release job keeps one full run and gets 60 minutes. | One CI run took 21 to 30 minutes, 25 of them for the 90 browser tests on one worker, and 4 of 8 runs on 2026-12-17 were cancelled at the 30-minute limit, so the badge showed a failure. Splitting keeps every test in CI and the same script in both places. Owner: "We want automated testing on GitHub, but also that it passes there within the given time limits. Be creative." | REQ-012, [ci.yml](../.github/workflows/ci.yml) |
+| D-027 | 2026-12-21 | **Best-practice linters and audits run in `localPipeline.sh`:** type-aware ESLint (strict and stylistic type-checked), Ruff with a broad rule set, mypy `--strict`, ShellCheck with every optional check, shfmt, typos, zizmor, pip-audit and npm audit. Each one fails the run on any finding. | Owner: "add best practice linters for the chosen toolchain, part of the local and GitHub Actions pipeline". CI calls the same script, so every tool runs locally and on GitHub. Settings and narrow exceptions in [D-027](#d-027-best-practice-linters-and-audits), tools and licences in [tech.md B32](tech.md#b32-linters-and-audits-req-046-d-027). | REQ-046, REQ-012 |
 
 ## D-003: Motorbike left out for now
 
@@ -137,3 +138,30 @@ The client uses the pinned Three.js 0.187.0 package (MIT). `Sky` puts its sun in
 Set `?quality=low` or `?quality=high` in the address to store a preference. Desktop with a mouse or trackpad defaults to high. Touch-only devices and software renderers default to low. The sky environment requires float render targets, so hardware without `EXT_color_buffer_float` uses low. See [settings.ts](../src/look/settings.ts) and [install.ts](../src/look/install.ts).
 
 Open the page with `?quality=high`. Check for the sky, windows, and textured ground. Run [look.spec.ts](../tests/e2e/look.spec.ts) to check startup, streaming, the graphics budget and the low-quality fallback.
+
+## D-027: Best-practice linters and audits
+
+Decided on 2026-12-21 for [REQ-046](requirements.md#requirements). Each tool runs as one parallel lint job in [localPipeline.sh](../localPipeline.sh). A finding stops the run.
+
+**Settings that differ from the tool defaults, with the reason:**
+
+| Tool | Setting | Reason |
+|---|---|---|
+| ESLint | `non-nullable-type-assertion-style` off | It rewrites `x as T` into `x!`, which `no-non-null-assertion` from the strict set forbids. The two rules conflict. |
+| ESLint | `restrict-template-expressions` allows numbers | A number prints the same in a template as with `String()`. Other types still need a conversion. |
+| ESLint | `no-confusing-void-expression` ignores arrow shorthand | `(x) => list.push(x)` is a common callback form. Blocks and returns stay checked. |
+| Ruff | `PLR2004` (magic values) off | The geometry and data rules compare against documented domain numbers in place. A name for each would add churn, not clarity. |
+| Ruff | `S603`, `S607` off | Every subprocess call passes a fixed argument list without a shell. The tools start `git`, `node` and `npm` from `PATH` on purpose, so the pinned `.venv` and `node_modules` win. |
+| Ruff | limits: 8 arguments, 17 branches, 60 statements | Pipeline steps pass terrain, footprints and options explicitly. Larger functions carry a one-line `noqa` with the reason. |
+| Ruff | tests: `S101`, `PLC0415`, `PLR0913`, `PLR0915`, `PLR0917` off | Tests use bare `assert`, import late to patch modules and take many pytest fixtures. |
+| Ruff | en dash allowed | German texts and the source dates use it on purpose. |
+| ShellCheck | `SC2250` off ([.shellcheckrc](../.shellcheckrc)) | It asks for braces around every variable. The scripts use braces only where needed. |
+| shfmt | `--indent 2 --case-indent` | The existing style of the shell scripts. |
+| typos | accepts the words `lod`, `ned` and `metalness` | `LOD` is level of detail. "Ned" is Bavarian for "not" in a pedestrian shout. `metalness` is a Three.js material property. |
+| typos | accepts the names `iy`, `iz` and `PNGs` | `ix`, `iy`, `iz` are a grid cell and the moments of inertia per axis. "PNGs" is the plural of PNG. |
+| typos | skips hex strings of 7 to 40 characters and `CC BY-ND` | Short git commit ids in the review notes are not words. CC BY-ND is the Creative Commons "no derivatives" licence. |
+| zizmor | `--offline` | The run needs no GitHub token and gives the same result on every machine. The online audits need a token. |
+
+**Workflow fixes from zizmor:** both workflows check out with `persist-credentials: false`. The release job builds without the pip, npm and Playwright caches, so a poisoned cache cannot reach the published files.
+
+**Licence note:** the spelling check first used codespell 2.4.3. Its licence, GPL-2.0-only, is not compatible with GPL-3.0-or-later. [typos](https://github.com/crate-ci/typos) 1.53.0 (MIT or Apache-2.0) replaced it on 2026-12-21. Its settings are in the `[tool.typos]` tables of [pyproject.toml](../pyproject.toml).

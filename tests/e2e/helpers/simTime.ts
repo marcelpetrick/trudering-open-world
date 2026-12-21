@@ -17,7 +17,7 @@ export async function ticks(page: Page): Promise<number> {
 export async function ticksPassed(page: Page, from: number, count: number) {
   await page.waitForFunction(
     ([start, n]) => (window.__game?.ticks ?? -1) >= start + n,
-    [from, count],
+    [from, count] as const,
     {
       timeout: 60_000,
     },

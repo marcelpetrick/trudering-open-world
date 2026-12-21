@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import io
 import math
+from collections.abc import Iterator, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
 
 import numpy as np
 import rasterio
+from numpy.typing import NDArray
 from PIL import Image, ImageEnhance
+from rasterio.enums import Resampling
 from rasterio.merge import merge
 from rasterio.transform import from_bounds
-from rasterio.warp import Resampling, reproject
+from rasterio.warp import reproject
 from shapely import contains_xy
+from shapely.geometry.base import BaseGeometry
 
 from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
 
@@ -18,9 +24,12 @@ GROUND_SIZE = 4096
 GROUND_TILE_SIZE = 512
 GROUND_TILE_PX = 1280
 ROOF_INSET = 0.5
+Bounds = tuple[float, float, float, float]
 
 
-def mosaic(folder, bands, dtype, nodata):
+def mosaic(
+    folder: Path, bands: int, dtype: str, nodata: int
+) -> tuple[NDArray[np.number], rasterio.Affine]:
     paths = sorted(folder.glob("*.tif"))
     if not paths:
         raise ValueError(f"No GeoTIFF tiles in {folder}")
@@ -43,7 +52,14 @@ def mosaic(folder, bands, dtype, nodata):
         )
 
 
-def resample(source, transform, bounds, size, nodata, method):
+def resample(
+    source: NDArray[np.number],
+    transform: rasterio.Affine,
+    bounds: Bounds,
+    size: tuple[int, int],
+    nodata: int,
+    method: Resampling,
+) -> NDArray[np.number]:
     width, height = size
     destination = np.empty((len(source), height, width), dtype=source.dtype)
     reproject(
@@ -67,7 +83,7 @@ class Terrain:
     base: int
     grid: np.ndarray
 
-    def height(self, x, z):
+    def height(self, x: float, z: float) -> float:
         rows, cols = self.grid.shape
         col = min(max((x + EXTENT) / STEP, 0), cols - 1)
         row = min(max((z + EXTENT) / STEP, 0), rows - 1)
@@ -76,13 +92,14 @@ class Terrain:
         u, v = col - i, row - j
         nw, ne = self.grid[j, i : i + 2].astype(float)
         sw, se = self.grid[j + 1, i : i + 2].astype(float)
+        # Indexing the grid gives untyped numpy scalars; the heights are float64.
         # PlaneGeometry splits the cell along the north-east to south-west diagonal.
         if u + v <= 1:
-            return (nw + (ne - nw) * u + (sw - nw) * v) / 100
-        return (se + (sw - se) * (1 - u) + (ne - se) * (1 - v)) / 100
+            return cast(float, (nw + (ne - nw) * u + (sw - nw) * v) / 100)
+        return cast(float, (se + (sw - se) * (1 - u) + (ne - se) * (1 - v)) / 100)
 
 
-def terrain(folder):
+def terrain(folder: Path) -> Terrain:
     nodata = -9999
     source, transform = mosaic(folder, 1, "float32", nodata)
     # The vertices include both endpoints. Move the raster edges half a cell out.
@@ -108,11 +125,11 @@ class Orthophoto:
     pixels: np.ndarray
     transform: rasterio.Affine
 
-    def webp(self):
+    def webp(self) -> bytes:
         pixels = self._ground_pixels(BOUNDS, (GROUND_SIZE, GROUND_SIZE))
         return _graded_webp(pixels, 80)
 
-    def tiles(self):
+    def tiles(self) -> Iterator[tuple[str, bytes]]:
         """Yield tile paths and WebP bytes in row order from the north-west corner."""
         west, south, east, north = BOUNDS
         size, px = GROUND_TILE_SIZE, GROUND_TILE_PX
@@ -133,10 +150,10 @@ class Orthophoto:
                     )
                 yield f"ground/{i}_{j}.webp", _graded_webp(pixels, 78)
 
-    def _ground_pixels(self, bounds, size):
+    def _ground_pixels(self, bounds: Bounds, size: tuple[int, int]) -> NDArray[np.number]:
         return resample(self.pixels, self.transform, bounds, size, -1, Resampling.average)
 
-    def roof_color(self, polygon):
+    def roof_color(self, polygon: BaseGeometry) -> bytes | None:
         """Return the median interior colour, or None when no valid pixel centre fits."""
         interior = polygon.buffer(-ROOF_INSET)
         if interior.is_empty:
@@ -163,7 +180,7 @@ class Orthophoto:
         return None
 
 
-def _graded_webp(pixels, quality):
+def _graded_webp(pixels: NDArray[np.number], quality: int) -> bytes:
     image = Image.fromarray(pixels.transpose(1, 2, 0).astype("uint8"))
     # Lift the darkest tones and taper the adjustment to zero in the highlights.
     curve = [round(c + 10 * (1 - c / 255) ** 3) for c in range(256)]
@@ -173,7 +190,7 @@ def _graded_webp(pixels, quality):
     return output.getvalue()
 
 
-def linear_rgba(rgb):
+def linear_rgba(rgb: Sequence[int] | NDArray[np.floating]) -> bytes:
     srgb = np.asarray(rgb) / 255
     linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
     return bytes([*np.rint(linear * 255).astype("uint8"), 255])

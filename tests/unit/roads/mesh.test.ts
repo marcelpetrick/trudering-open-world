@@ -2,6 +2,8 @@
 import {
   Group,
   Mesh,
+  type BufferAttribute,
+  type Object3D,
   MeshStandardMaterial,
   RepeatWrapping,
   ShaderLib,
@@ -168,13 +170,17 @@ it("mounts worker batches without copying arrays and disposes the previous meshe
     expect(mesh.geometry.getAttribute("position").array).toBe(batch.positions);
     expect(mesh.geometry.getAttribute("normal").array).toBe(batch.normals);
     expect(mesh.geometry.getAttribute("uv").array).toBe(batch.uv);
-    expect(mesh.geometry.getAttribute("across")?.array).toBe(batch.across);
+    expect((mesh.geometry.getAttribute("across") as BufferAttribute | undefined)?.array).toBe(
+      batch.across,
+    );
     const sphere = mesh.geometry.boundingSphere;
     expect([...(sphere?.center.toArray() ?? []), sphere?.radius]).toEqual(batch.sphere);
   }
   const disposed = new Set<string>();
   for (const child of target.children) {
-    (child as Mesh).geometry.addEventListener("dispose", () => disposed.add(child.name));
+    (child as Object3D & Pick<Mesh, "geometry">).geometry.addEventListener("dispose", () =>
+      disposed.add(child.name),
+    );
   }
   mountRoadBatches(target, [], materials);
   expect(disposed).toEqual(new Set(original.children.map((mesh) => mesh.name)));

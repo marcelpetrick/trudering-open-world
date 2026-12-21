@@ -702,7 +702,8 @@ def test_manifest_reads_lod2_tile_tree_layer_and_osm_download_dates(raw, tmp_pat
     from pipeline.__main__ import build
 
     lod2 = raw / "lod2" / "tile.gml"
-    model = ET.parse(lod2)
+    # The test parses the GML fixture it wrote itself.
+    model = ET.parse(lod2)  # noqa: S314
     ET.SubElement(model.getroot(), "creationDate").text = "2026-01-03"
     model.write(lod2, encoding="utf-8")
     with closing(sqlite3.connect(raw / "trees" / "124028_baeume.gpkg")) as con, con:
@@ -732,7 +733,7 @@ def test_manifest_reads_lod2_tile_tree_layer_and_osm_download_dates(raw, tmp_pat
 
 
 @pytest.mark.parametrize(
-    "values, expected",
+    ("values", "expected"),
     [
         ([], None),
         (["2024-08-24", None], None),

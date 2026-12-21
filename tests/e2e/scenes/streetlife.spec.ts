@@ -78,7 +78,7 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   expect(red).toEqual(["green", "red"]);
   await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
   const filename = "streetlife-junction.png";
-  const path = process.env["STREETLIFE_SCREENSHOTS"];
+  const path = process.env.STREETLIFE_SCREENSHOTS;
   const png = await page.screenshot({
     path: path ? `${path}/${filename}` : info.outputPath(filename),
   });
@@ -167,7 +167,7 @@ for (const kmh of [40, 80]) {
         Number(await flash.evaluate((element) => getComputedStyle(element).opacity)),
       ).toBeGreaterThan(0);
       const filename = "streetlife-trap.png";
-      const path = process.env["STREETLIFE_SCREENSHOTS"];
+      const path = process.env.STREETLIFE_SCREENSHOTS;
       const png = await page.screenshot({
         path: path ? `${path}/${filename}` : info.outputPath(filename),
       });
@@ -204,7 +204,7 @@ test("REQ-021 a traffic car waits at the displayed red and passes on green", asy
   await page.route("**/world/turnerschule/manifest.json", async (route) => {
     const response = await route.fetch();
     const manifest = (await response.json()) as { files: Record<string, string> };
-    manifest.files["streetlife"] = "streetlife.json";
+    manifest.files.streetlife = "streetlife.json";
     await route.fulfill({ response, json: manifest });
   });
   await page.route("**/world/turnerschule/streetlife.json", (route) =>

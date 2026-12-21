@@ -39,9 +39,12 @@ def test_inherited_git_location_does_not_leak_into_the_tests(tmp_path):
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
     assert _git(decoy, "for-each-ref") == ""
-    worktree = subprocess.run(["git", "-C", str(decoy), "config", "--get", "core.worktree"])
+    worktree = subprocess.run(
+        ["git", "-C", str(decoy), "config", "--get", "core.worktree"], check=False
+    )
     assert worktree.returncode == 1  # not set
     assert list(work.iterdir()) == []

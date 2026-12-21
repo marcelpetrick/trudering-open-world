@@ -46,7 +46,8 @@ export interface FigurePose {
 /** Blends a and b by t into out (each field: a, b, out); a field left out counts as 0. */
 function blendInto<T extends object>(out: T, a: T, b: T, t: number, keys: readonly (keyof T)[]) {
   for (const key of keys) {
-    (out[key] as number) = ((a[key] as number) ?? 0) * (1 - t) + ((b[key] as number) ?? 0) * t;
+    (out[key] as number) =
+      ((a[key] as number | undefined) ?? 0) * (1 - t) + ((b[key] as number | undefined) ?? 0) * t;
   }
 }
 

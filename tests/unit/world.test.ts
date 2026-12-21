@@ -13,6 +13,7 @@ import {
   Texture,
   Vector3,
   type LOD,
+  type Object3D,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain } from "../../src/game/terrainHeight";
@@ -141,7 +142,7 @@ describe("buildWorld", () => {
 
   it("casts building shadows through shadow-only copies per cell (static shadow map)", () => {
     // Both unit boxes straddle x = 0 and z = 0, so their triangles fall into four cells.
-    const cells = world.group.children.slice(-4) as Mesh[];
+    const cells = world.group.children.slice(-4) as (Object3D & Pick<Mesh, "geometry">)[];
     expect(cells).toHaveLength(4);
     const vertices = cells.map((cell) => cell.geometry.getAttribute("position").count);
     expect(vertices.reduce((sum, count) => sum + count, 0)).toBe(72);
@@ -300,7 +301,7 @@ describe("buildWorld with the format 2 look assets", () => {
     const [ground] = world.group.children;
     expect(ground?.children.map((child) => child.type)).toEqual(["LOD"]);
     expect(walls.geometry.hasAttribute("lookFacadeLayout")).toBe(true);
-    expect((walls.material as MeshStandardMaterial).vertexColors).toBe(true);
+    expect(walls.material.vertexColors).toBe(true);
     expect(typeof world.look?.update).toBe("function");
     expect(() => world.look?.update(0, 0)).not.toThrow();
   });

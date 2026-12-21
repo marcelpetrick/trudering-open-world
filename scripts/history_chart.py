@@ -30,11 +30,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import cast
 
 import matplotlib
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import FancyBboxPatch
 from matplotlib.ticker import FuncFormatter
+from matplotlib.typing import RcKeyType
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path("docs/img/history-coverage.json")
@@ -60,7 +63,7 @@ COVERAGE_SERIES = (
     ("python_lines", "Python (pytest)", "#2B4BFF", "o", 15, 6),
     ("typescript_lines", "TypeScript (Vitest)", "#E0006F", "D", 7, 2.5),
 )
-STYLE = {
+STYLE: dict[RcKeyType, object] = {
     "font.family": "DejaVu Sans",
     "font.size": 12,
     "axes.edgecolor": SOFT_INK,
@@ -71,7 +74,9 @@ STYLE = {
     "lines.solid_joinstyle": "round",
 }
 
-Runner = Callable[..., subprocess.CompletedProcess]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
+# Measured coverage per commit: the measuring date and the line coverage of each language.
+Cache = dict[str, dict[str, float | str]]
 
 
 @dataclass(frozen=True)
@@ -176,17 +181,20 @@ def thresholds(root: Path) -> dict[str, float]:
     return {"Python": float(pytest[1]), "TypeScript": float(vitest[1])}
 
 
-def load_cache(path: Path) -> dict[str, dict]:
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+def load_cache(path: Path) -> Cache:
+    # The cache file is the JSON that save_cache wrote.
+    return cast(Cache, json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {}
 
 
-def save_cache(path: Path, cache: dict[str, dict]) -> None:
+def save_cache(path: Path, cache: Cache) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False)
     path.write_text(text + "\n", encoding="utf-8")
 
 
-def samples(commits: Sequence[Commit], flags: Sequence[tuple[int, str]], every: int) -> list:
+def samples(
+    commits: Sequence[Commit], flags: Sequence[tuple[int, str]], every: int
+) -> list[Commit]:
     """The commits to measure: each release, the newest commit and every Nth commit."""
     picked = {index for index, _ in flags} | {len(commits) - 1}
     if every:
@@ -210,7 +218,7 @@ def python_coverage(tree: Path, report: Path, run: Runner) -> float | None:
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *packages]
     if not passes(run, [*command, f"--cov-report=json:{report}"], tree) or not report.is_file():
         return None
-    totals = json.loads(report.read_text(encoding="utf-8"))["totals"]
+    totals: dict[str, int] = json.loads(report.read_text(encoding="utf-8"))["totals"]
     return round(100 * totals["covered_lines"] / totals["num_statements"], 2)
 
 
@@ -243,7 +251,7 @@ def measure(root: Path, sha: str, run: Runner = subprocess.run) -> dict[str, flo
     return {key: value for key, value in values.items() if value is not None}
 
 
-def card(figure: Figure, ax) -> None:
+def card(figure: Figure, ax: Axes) -> None:
     """A white card with round corners behind a panel."""
     box = ax.get_position()
     figure.patches.append(
@@ -265,7 +273,7 @@ def card(figure: Figure, ax) -> None:
     ax.set_axisbelow(True)
 
 
-def draw_lines(ax, counts: Sequence[dict[str, int]]) -> None:
+def draw_lines(ax: Axes, counts: Sequence[dict[str, int]]) -> None:
     """Stacked areas, the total line and its label."""
     x = range(len(counts))
     series = [[count[area] for count in counts] for area in AREAS]
@@ -291,14 +299,17 @@ def draw_lines(ax, counts: Sequence[dict[str, int]]) -> None:
     ax.legend(loc="upper left", ncols=3, fontsize=12, frameon=False)
 
 
-def draw_coverage(ax, commits, coverage: dict[str, dict], limits: dict[str, float]) -> None:
+def draw_coverage(
+    ax: Axes, commits: Sequence[Commit], coverage: Cache, limits: dict[str, float]
+) -> None:
     """One line per language through the measured commits, and the enforced minimum."""
     index = {commit.sha: number for number, commit in enumerate(commits)}
     points = sorted((index[sha], values) for sha, values in coverage.items() if sha in index)
     lowest = min(limits.values())
     for key, label, colour, marker, size, width in COVERAGE_SERIES:
         xs = [number for number, values in points if key in values]
-        ys = [values[key] for _, values in points if key in values]
+        # Every key but "measured" holds a coverage in %.
+        ys = [cast(float, values[key]) for _, values in points if key in values]
         ax.plot(xs, ys, color=colour, marker=marker, markersize=size, linewidth=width, label=label)
         lowest = min([lowest, *ys])
     for value in sorted(set(limits.values())):
@@ -333,14 +344,14 @@ def draw_coverage(ax, commits, coverage: dict[str, dict], limits: dict[str, floa
 
 def flag_levels(flags: Sequence[tuple[int, str]], span: int) -> list[int]:
     """0 or 1 for each flag: a flag close to the one before it moves up a row."""
-    levels = []
+    levels: list[int] = []
     for number, (index, _) in enumerate(flags):
         close = number and index - flags[number - 1][0] < span * 0.08
         levels.append(1 - levels[-1] if close else 0)
     return levels
 
 
-def draw_releases(top, bottom, flags: Sequence[tuple[int, str]], span: int) -> None:
+def draw_releases(top: Axes, bottom: Axes, flags: Sequence[tuple[int, str]], span: int) -> None:
     """A dotted pole and a flag on the x axis for each release."""
     for (index, name), level in zip(flags, flag_levels(flags, span), strict=True):
         for ax in (top, bottom):
@@ -361,7 +372,7 @@ def draw_releases(top, bottom, flags: Sequence[tuple[int, str]], span: int) -> N
         )
 
 
-def draw_ticks(ax, commits: Sequence[Commit]) -> None:
+def draw_ticks(ax: Axes, commits: Sequence[Commit]) -> None:
     """About eight ticks: the commit number and its date."""
     last = len(commits) - 1
     ticks = sorted({round(step * last / 7) for step in range(8)})
@@ -370,7 +381,14 @@ def draw_ticks(ax, commits: Sequence[Commit]) -> None:
     ax.set_xlabel("commits on main, oldest to newest")
 
 
-def draw(out: Path, commits, counts, flags, coverage, limits) -> None:
+def draw(
+    out: Path,
+    commits: Sequence[Commit],
+    counts: Sequence[dict[str, int]],
+    flags: Sequence[tuple[int, str]],
+    coverage: Cache,
+    limits: dict[str, float],
+) -> None:
     """Render the chart as a PNG of 2100 x 1400 pixels."""
     with matplotlib.rc_context(STYLE):
         figure = Figure(figsize=(10.5, 7), dpi=200, facecolor=PAPER)
@@ -416,7 +434,7 @@ def draw(out: Path, commits, counts, flags, coverage, limits) -> None:
         figure.savefig(out, dpi=200, facecolor=PAPER)
 
 
-def parse(argv: Sequence[str] | None):
+def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ref", default="main", help="branch to walk (default: main)")
     parser.add_argument("--measure", action="store_true", help="measure uncached samples (slow)")

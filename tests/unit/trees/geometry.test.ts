@@ -2,7 +2,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { BARK_CELL, cellRect, createTreeGeometry } from "../../../src/trees/geometry";
-import type { TreeLod } from "../../../src/trees/geometry";
 import { treeVariants } from "../../../src/trees/variants";
 
 /** Triangles per variant at LOD 0, 1 and 2 (trunk, limbs, twigs and leaf or needle cards). */
@@ -67,7 +66,7 @@ describe("tree geometry", () => {
     (_, index, lod) => {
       const variant = treeVariants[index];
       if (!variant) throw new Error("Missing variant");
-      const geometry = createTreeGeometry(index, lod as TreeLod);
+      const geometry = createTreeGeometry(index, lod);
       const uv = geometry.getAttribute("uv");
       const leaf = geometry.getAttribute("treeLeaf");
       const normal = geometry.getAttribute("normal");

@@ -4,10 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { RoadBatch, RoadViewRequest } from "../../../src/roads/batches";
 import { bumpyField, fixtureBuffer } from "./fixture";
 
-type Scope = {
+interface Scope {
   onmessage?: (event: { data: RoadViewRequest }) => void;
   postMessage: ReturnType<typeof vi.fn>;
-};
+}
 
 /** Loads a fresh copy of the worker module into a scope that records its replies. */
 async function startWorker(): Promise<Required<Scope>> {

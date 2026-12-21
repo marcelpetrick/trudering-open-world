@@ -6,7 +6,7 @@ export function soundText(muted: boolean): string {
 }
 
 export interface SoundLabel {
-  set(muted: boolean): void;
+  set: (muted: boolean) => void;
 }
 
 /** Appends " · Muted (M)" to a HUD line (the details line of the header). */

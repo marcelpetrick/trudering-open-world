@@ -10,7 +10,52 @@ target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "UP", "B"]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "PTH", "RUF", "PT", "N", "PL", "S"]
+ignore = [
+  # Geometry and data rules compare against documented domain numbers in place (D-027).
+  "PLR2004",
+  # Every subprocess call passes a fixed argument list without a shell; S603 flags all of them.
+  "S603",
+  # The tools run git, node and npm from PATH on purpose, so the pinned .venv and node_modules win.
+  "S607",
+]
+# German texts and the source dates use the en dash on purpose.
+allowed-confusables = ["–"]
+
+[tool.ruff.lint.pylint]
+# Pipeline steps pass terrain, footprints and options explicitly instead of hiding them in objects (D-027).
+max-args = 8
+max-positional-args = 8
+max-branches = 17
+max-statements = 60
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use bare asserts, import late to patch modules, and take many pytest fixtures.
+"tests/**/*.py" = ["S101", "PLC0415", "PLR0913", "PLR0915", "PLR0917"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+
+[tool.typos.default]
+# Short git commit ids such as 41ede9a in the review notes are not words.
+# CC BY-ND is the Creative Commons "no derivatives" licence.
+extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b", "CC BY-ND"]
+
+[tool.typos.default.extend-identifiers]
+# PNGs: plural of PNG, the picture format.
+PNGs = "PNGs"
+# iy, iz: integer grid cell and moment of inertia along the y and z axes, next to ix.
+iy = "iy"
+iz = "iz"
+
+[tool.typos.default.extend-words]
+# lod: level of detail (LOD) in names.
+lod = "lod"
+# ned: Bavarian "nicht" in a pedestrian's shout.
+ned = "ned"
+# metalness: the Three.js material property.
+metalness = "metalness"
 
 [tool.black]
 line-length = 100

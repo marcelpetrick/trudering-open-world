@@ -10,7 +10,7 @@ import {
   Vector4,
   WebGLRenderTarget,
 } from "three";
-import type { Material, OrthographicCamera, Scene } from "three";
+import type { Material, Object3D, OrthographicCamera, Scene } from "three";
 import { describe, expect, it } from "vitest";
 import {
   FRAMES,
@@ -77,7 +77,8 @@ describe("impostor bake", () => {
     expect(bake.target.texture.generateMipmaps).toBe(true);
     const camera = bake.camera;
     expect([camera.left, camera.right, camera.bottom, camera.top]).toEqual([0, 32, 0, 32]);
-    const meshes = bake.scene.children as InstancedMesh[];
+    const meshes = bake.scene.children as (Object3D &
+      Pick<InstancedMesh, "count" | "material" | "geometry">)[];
     expect(meshes.map(({ count }) => count)).toEqual([64, 64, 64]);
     expect(meshes.map(({ material }) => material)).toEqual(materials);
     expect(meshes.map(({ geometry }) => geometry)).toEqual(geometries);
@@ -95,7 +96,7 @@ describe("impostor bake", () => {
   });
 
   it("turns each view direction towards the camera and fits the crown into its frame", () => {
-    const meshes = bake.scene.children as InstancedMesh[];
+    const meshes = bake.scene.children as (Object3D & Pick<InstancedMesh, "getMatrixAt">)[];
     meshes.forEach((mesh, slot) => {
       const [x, y, z, radius] = (bake.shapes[slot] as Vector4).toArray();
       const centre = new Vector3(x, y, z);
@@ -169,7 +170,7 @@ describe("impostor bake", () => {
       uniforms: {} as Record<string, { value: unknown }>,
     };
     material.onBeforeCompile(shader as never, {} as never);
-    expect(shader.uniforms["impostorShape"]?.value).toBe(bake.shapes);
+    expect(shader.uniforms.impostorShape?.value).toBe(bake.shapes);
     expect(shader.vertexShader).toContain("uniform vec4 impostorShape[ 3 ];");
     expect(shader.vertexShader).toContain("attribute float treeVariant;");
     expect(shader.vertexShader).toContain("inverse( modelMatrix * instanceMatrix )");

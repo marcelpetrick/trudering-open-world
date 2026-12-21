@@ -7,8 +7,15 @@ import type { Point2 } from "./speedTrap";
 
 /** `post` names a breakable post, such as "lamp:3" (REQ-041). */
 type Site = Point2 & { heading?: number; group?: number; post?: string };
-type Placed = { site: Site; matrix: Matrix4; placed: Matrix4 };
-type Batch = { mesh: InstancedMesh; instances: Placed[] };
+interface Placed {
+  site: Site;
+  matrix: Matrix4;
+  placed: Matrix4;
+}
+interface Batch {
+  mesh: InstancedMesh;
+  instances: Placed[];
+}
 type Visibility = (point: Point2) => boolean;
 const POINT = new Vector3();
 

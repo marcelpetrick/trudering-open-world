@@ -166,7 +166,7 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
   return {
     group,
     /** Streams tiles around the focus (x, z); call it every frame, it is cheap. */
-    update(x: number, z: number) {
+    update: (x: number, z: number) => {
       if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
       last = { x, z };
       const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
@@ -201,11 +201,11 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
       }
     },
     /** Resolves once every tile request made so far has loaded or failed (tests, captures). */
-    async settled(): Promise<void> {
+    settled: async (): Promise<void> => {
       await Promise.all(pending);
     },
     /** Files of the tiles on screen now, in load order. */
-    loaded(): string[] {
+    loaded: (): string[] => {
       return [...state].filter(([, value]) => typeof value !== "symbol").map(([file]) => file);
     },
   };

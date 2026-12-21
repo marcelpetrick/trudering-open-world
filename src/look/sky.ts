@@ -101,7 +101,7 @@ export function installSky(
   // Three.js mixes fog in after tone mapping, in the output colour space, so the sky does too.
   const outputHorizon = new Color();
   horizon.getRGB(outputHorizon, SRGBColorSpace);
-  sky.material.uniforms["lookHorizon"] = { value: outputHorizon };
+  sky.material.uniforms.lookHorizon = { value: outputHorizon };
   const colourSpace = "#include <colorspace_fragment>";
   if (!sky.material.fragmentShader.includes(colourSpace)) {
     throw new Error("The three.js Sky shader has no colour space step.");
@@ -120,7 +120,7 @@ export function installSky(
     sky,
     horizon,
     /** Lets the clouds drift (seconds). */
-    tick(seconds: number) {
+    tick: (seconds: number) => {
       uniform(sky, "time").value = seconds;
     },
   };

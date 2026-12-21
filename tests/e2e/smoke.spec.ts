@@ -80,7 +80,7 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
 
   await page.route("**/world/turnerschule/manifest.json", async (route) => {
     const response = await route.fetch();
-    const manifest = await response.json();
+    const manifest = (await response.json()) as { files: Record<string, unknown> };
     delete manifest.files.roads;
     await route.fulfill({ response, json: manifest });
   });

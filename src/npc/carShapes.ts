@@ -17,7 +17,7 @@ export interface CarShape {
   readonly roofFront: number;
 }
 
-export const CAR_SHAPES: readonly CarShape[] = [
+export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
   {
     name: "hatchback",
     length: 3.9,

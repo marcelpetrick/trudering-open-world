@@ -65,7 +65,11 @@ export interface CrashEvent extends CrashContact {
   readonly health: number;
 }
 
-type Pose = { readonly x: number; readonly z: number; readonly heading: number };
+interface Pose {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+}
 
 export const FULL_HEALTH: DamageState = { health: 100, contacts: new Map() };
 export const CLEAN_WEAR: WearState = { panels: {}, glass: {}, wheels: {}, scratches: [] };

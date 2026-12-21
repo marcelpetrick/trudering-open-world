@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, Float32BufferAttribute, Vector3, type Mesh } from "three";
+import { Color, Float32BufferAttribute, Vector3, type BufferAttribute, type Mesh } from "three";
 import { facadeColor, windowGrid } from "./facade";
 import { WALL_MATERIALS, type HouseStyles } from "./houseStyle";
 
@@ -78,10 +78,11 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
   const index = geometry.getIndex();
   if (!index) throw new Error("Prepare facade coordinates before removing wall indices.");
   const vertices = geometry.getAttribute("position");
-  const uv = geometry.getAttribute("uv");
-  const ids = geometry.getAttribute("_building");
-  const wallIds = geometry.getAttribute("_wall");
-  const storeys = geometry.getAttribute("_storeys");
+  // Legacy data lacks these attributes; getAttribute then returns undefined.
+  const uv = geometry.getAttribute("uv") as BufferAttribute | undefined;
+  const ids = geometry.getAttribute("_building") as BufferAttribute | undefined;
+  const wallIds = geometry.getAttribute("_wall") as BufferAttribute | undefined;
+  const storeys = geometry.getAttribute("_storeys") as BufferAttribute | undefined;
   const points = Array.from({ length: vertices.count }, (_, vertex) =>
     new Vector3().fromBufferAttribute(vertices, vertex).applyMatrix4(mesh.matrixWorld),
   );
@@ -190,8 +191,7 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
       );
       palette.setXYZ(vertex, color.r, color.g, color.b);
       if (style) finish.setXY(vertex, WALL_MATERIALS[style[0]], style[4]);
-      if (door)
-        opening.setXYZ(vertex, doorU - start, door[2], style && style[5] ? -door[3] : door[3]);
+      if (door) opening.setXYZ(vertex, doorU - start, door[2], style?.[5] ? -door[3] : door[3]);
     }
   }
   geometry.setAttribute("lookFacadeLayout", layout);

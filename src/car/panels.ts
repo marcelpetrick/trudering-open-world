@@ -4,7 +4,10 @@ import { DOOR_FRONT_Z, DOOR_SEAM_Z, type PanelName } from "./damage";
 
 type Axis = "x" | "y" | "z";
 type Cut = readonly [Axis, number, number];
-type Vertex = { readonly point: Vector3; readonly normal: Vector3 };
+interface Vertex {
+  readonly point: Vector3;
+  readonly normal: Vector3;
+}
 type Polygon = Vertex[];
 
 const LEFT: Cut = ["x", 0.72, 1];

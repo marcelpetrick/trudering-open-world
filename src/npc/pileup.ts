@@ -110,7 +110,7 @@ export function createPileup(
 
   function throwCar(car: ThrownCar, pose: Pose2, push: Push) {
     if (!makeRoom()) return undefined;
-    const shape = CAR_SHAPES[car.variant] ?? (CAR_SHAPES[0] as (typeof CAR_SHAPES)[number]);
+    const shape = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
     const body = createBody({ ...pose, speed: car.speed }, shape, world.groundAt(pose.x, pose.z));
     const wreck: Wreck = {
       id: car.id,

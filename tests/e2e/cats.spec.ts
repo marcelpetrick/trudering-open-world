@@ -5,7 +5,10 @@ import { expect, test } from "@playwright/test";
 test.use({ viewport: { width: 1280, height: 720 } });
 
 const FOLLOW_LIMIT = 6;
-type Point = { x: number; z: number };
+interface Point {
+  x: number;
+  z: number;
+}
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 test("two cats follow the walker and hide in the car", async ({ page }, testInfo) => {

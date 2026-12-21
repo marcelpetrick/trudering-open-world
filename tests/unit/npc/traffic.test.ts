@@ -16,7 +16,7 @@ import {
 import { graphOf, junction, lane, straight } from "./fixtures";
 
 const DT = 1 / 30;
-const half = (CAR_SHAPES[0]?.length ?? 0) / 2;
+const half = CAR_SHAPES[0].length / 2;
 
 function input(change: Partial<TrafficInput> = {}): TrafficInput {
   return { obstacles: [], trafficLightState: lightsOff, pick: () => 0, ...change };
@@ -28,7 +28,7 @@ function run(
   cars: TrafficCar[],
   seconds: number,
   given: TrafficInput = input(),
-  watch: (cars: TrafficCar[], time: number) => void = () => {},
+  watch: (cars: TrafficCar[], time: number) => void = () => undefined,
 ) {
   let live = cars;
   for (let step = 1; step <= Math.round(seconds / DT); step++) {

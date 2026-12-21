@@ -23,7 +23,7 @@ describe("createCharacter", () => {
   it("is one smooth skinned mesh with one material, 10,000 to 20,000 triangles, that casts and receives shadows", () => {
     const meshes: Mesh[] = [];
     character.group.traverse((part) => {
-      if (part instanceof Mesh) meshes.push(part);
+      if (part instanceof Mesh) meshes.push(part as Mesh);
     });
     expect(meshes).toEqual([character.rig.mesh]);
     const mesh = character.rig.mesh;
@@ -72,7 +72,7 @@ describe("createCharacter", () => {
       expect(Math.min(...w)).toBeGreaterThanOrEqual(0);
       expect(w[0] + w[1] + w[2] + w[3]).toBeCloseTo(1, 6);
       expect([w[2], w[3]]).toEqual([0, 0]);
-      if ((w[0] as number) > 0.02 && (w[1] as number) > 0.02) blended += 1;
+      if (w[0] > 0.02 && w[1] > 0.02) blended += 1;
     }
     console.log(`blended vertices: ${blended} of ${weights.count}`);
     expect(blended / weights.count).toBeGreaterThanOrEqual(0.1);

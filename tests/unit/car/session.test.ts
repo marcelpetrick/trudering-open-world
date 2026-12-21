@@ -68,7 +68,7 @@ describe("car session", () => {
       {
         type: "explode",
         x: 0,
-        z: expect.closeTo(12 - 0.25 - 2.05, 4),
+        z: expect.closeTo(12 - 0.25 - 2.05, 4) as number,
         heading: 0,
       },
     ]);

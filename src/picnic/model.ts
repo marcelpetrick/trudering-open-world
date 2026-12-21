@@ -37,7 +37,7 @@ interface Placement {
   x: number;
   z: number;
   yaw: number;
-  ground(x: number, z: number): number;
+  ground: (x: number, z: number) => number;
 }
 
 /** One draw per finished piece, with the colour baked into each component's vertices. */
@@ -53,7 +53,7 @@ function piece(roughness: number) {
       parts.push(geometry);
     },
     finish() {
-      const geometry = mergeGeometries(parts) as BufferGeometry;
+      const geometry = mergeGeometries(parts);
       for (const part of parts) part.dispose();
       const mesh = new Mesh(geometry, new MeshStandardMaterial({ roughness, vertexColors: true }));
       mesh.castShadow = true;

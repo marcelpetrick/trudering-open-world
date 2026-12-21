@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import io
 import json
+from collections.abc import Mapping
+from pathlib import Path
 
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image
 from rasterio.features import rasterize
 from rasterio.transform import Affine
 from shapely import make_valid
 from shapely.geometry import Polygon
+from shapely.geometry.base import BaseGeometry
 
 from . import EXTENT
-from .osm import relation_polygon, way_line
+from .osm import OsmElement, relation_polygon, way_line
 
 PAVED = {
     "asphalt",
@@ -39,7 +43,7 @@ ROAD_WIDTH = {
 }
 
 
-def area_class(tags):
+def area_class(tags: Mapping[str, str]) -> int:
     landuse, leisure, natural = (tags.get(key) for key in ("landuse", "leisure", "natural"))
     if (
         natural == "water"
@@ -64,7 +68,7 @@ def area_class(tags):
     return 0
 
 
-def road_width(tags):
+def road_width(tags: Mapping[str, str]) -> float:
     if tags.get("tunnel") not in {None, "no"}:
         return 0
     highway = tags["highway"].removesuffix("_link")
@@ -82,14 +86,14 @@ def road_width(tags):
     return width
 
 
-def landclass(path):
-    elements = json.loads(path.read_text(encoding="utf-8"))["elements"]
+def landclass(path: Path) -> NDArray[np.uint8]:
+    elements: list[OsmElement] = json.loads(path.read_text(encoding="utf-8"))["elements"]
     ways = {
         item["id"]: item["geometry"]
         for item in elements
         if item["type"] == "way" and "id" in item and item.get("geometry")
     }
-    shapes = []
+    shapes: list[tuple[BaseGeometry, int]] = []
     for item in elements:
         tags = item.get("tags", {})
         code = area_class(tags)
@@ -121,7 +125,7 @@ def landclass(path):
     )
 
 
-def landclass_png(path):
+def landclass_png(path: Path) -> bytes:
     buffer = io.BytesIO()
     Image.fromarray(landclass(path)).save(buffer, "PNG", optimize=True)
     return buffer.getvalue()

@@ -60,7 +60,7 @@ test("the figure walks, runs and stands in side view within the frame budget", a
         const p = window.__game?.player;
         return p !== undefined && Math.hypot(p.x - x, p.z - z) >= d;
       },
-      [from.x, from.z, metres],
+      [from.x, from.z, metres] as const,
       { timeout: 30_000 },
     );
     return player(page);

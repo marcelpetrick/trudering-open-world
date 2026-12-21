@@ -88,7 +88,7 @@ function addJacket(b: FigureBuilder) {
     bones: (p, ring) => {
       const share = smooth01((Math.abs(p[0]) - 0.12) / 0.06) * smooth01((p[1] - 1.35) / 0.06);
       if (share === 0) return ring.bones;
-      const arm = BONES.arm[p[0] > 0 ? 0 : 1] as (typeof BONES.arm)[number];
+      const arm = BONES.arm[p[0] > 0 ? 0 : 1];
       return inf(C, arm.clavicle, 0.85 * share);
     },
     push: (angle, ring, p) => {

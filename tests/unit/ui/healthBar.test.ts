@@ -43,24 +43,24 @@ test("builds a labelled meter that shows the health and hides while walking", ()
   expect(meter.attributes.get("aria-valuemin")).toBe("0");
   expect(meter.attributes.get("aria-valuemax")).toBe("100");
   expect(meter.attributes.get("id")).toBe("car-health");
-  expect(meter.style["display"]).toBe("none");
+  expect(meter.style.display).toBe("none");
   const [track, label] = meter.children;
   const fill = track?.children[0];
 
   bar.set(90, true);
-  expect(meter.style["display"]).toBe("flex");
+  expect(meter.style.display).toBe("flex");
   expect(meter.attributes.get("aria-valuenow")).toBe("90");
-  expect(fill?.style["width"]).toBe("90%");
-  expect(fill?.style["background"]).toBe("#4caf50");
+  expect(fill?.style.width).toBe("90%");
+  expect(fill?.style.background).toBe("#4caf50");
   expect(label?.textContent).toBe("Health 90 %");
 
   bar.set(10, true);
-  expect(fill?.style["width"]).toBe("10%");
-  expect(fill?.style["background"]).toBe("#e53935");
+  expect(fill?.style.width).toBe("10%");
+  expect(fill?.style.background).toBe("#e53935");
   expect(label?.textContent).toBe("Health 10 %");
 
   bar.set(10, false);
-  expect(meter.style["display"]).toBe("none");
+  expect(meter.style.display).toBe("none");
 });
 
 test("writes to the page only when the health changes", () => {

@@ -480,7 +480,7 @@ export function createCarModel(): CarModel {
     material: Material,
     parts: readonly Part[],
     x = 0,
-  ): Mesh<BufferGeometry> {
+  ): Mesh {
     const geometry = mergeGeometries(
       parts.map(([part, px = 0, py = 0, pz = 0, turn = 0, lean = 0]) =>
         (part.index ? part.toNonIndexed() : part.clone())
@@ -726,12 +726,10 @@ export function dentCarModel(
     const position = mesh.geometry.getAttribute("position");
     const normal = mesh.geometry.getAttribute("normal");
     let original = model.wear.originals.get(mesh);
-    if (!original) {
-      original = {
-        position: (position.array as Float32Array).slice(),
-        normal: (normal.array as Float32Array).slice(),
-      };
-    }
+    original ??= {
+      position: (position.array as Float32Array).slice(),
+      normal: (normal.array as Float32Array).slice(),
+    };
     const depth = crash.impactSpeed === undefined ? DENT_DEPTH : dentDepth(crash.impactSpeed * 3.6);
     const crumple = mesh.name === "bonnet" || mesh.name.endsWith("Bumper");
     const count = dentPositions(

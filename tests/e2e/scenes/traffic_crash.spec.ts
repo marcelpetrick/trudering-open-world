@@ -31,7 +31,7 @@ async function mockLane(page: Page, signal = SIGNAL) {
   await page.route("**/world/turnerschule/manifest.json", async (route) => {
     const response = await route.fetch();
     const manifest = (await response.json()) as { files: Record<string, string> };
-    manifest.files["streetlife"] = "streetlife.json";
+    manifest.files.streetlife = "streetlife.json";
     await route.fulfill({ response, json: manifest });
   });
   await page.route("**/world/turnerschule/streetlife.json", (route) =>
@@ -136,7 +136,7 @@ async function photo(
   expect(render.errors).toEqual([]);
   await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
   const filename = `damage5-${name}.png`;
-  const folder = process.env["TRAFFIC_CRASH_SCREENSHOTS"];
+  const folder = process.env.TRAFFIC_CRASH_SCREENSHOTS;
   const png = await page.screenshot({
     path: folder ? `${folder}/${filename}` : info.outputPath(filename),
   });

@@ -245,7 +245,8 @@ def test_walls_carry_facade_coordinates_ids_and_ambient_occlusion():
     east = np.isclose(position[:, 0], 10) & np.isclose(uv[:, 0], -position[:, 2])
     assert set(np.round(uv[east, 0], 4)) == {0, 8}
     rgba = attribute(walls, doc, binary, "COLOR_0", "4u1")
-    assert np.all(rgba[:, 0] == rgba[:, 1]) and np.all(rgba[:, 3] == 255)
+    assert np.all(rgba[:, 0] == rgba[:, 1])
+    assert np.all(rgba[:, 3] == 255)
     pairs = {(round(float(v), 2), int(a)) for v, a in zip(uv[east, 1], rgba[east, 0], strict=True)}
     assert pairs == {(0, 255), (5.4, 255), (6, 191)}
     # The gable has no level top, so it gets no eave band.

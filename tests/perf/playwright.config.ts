@@ -4,7 +4,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
 
-const configuredPort = process.env["PW_PORT"] ?? "4173";
+const configuredPort = process.env.PW_PORT ?? "4173";
 const port = Number(configuredPort);
 if (!/^\d+$/.test(configuredPort) || port < 1 || port > 65_535) {
   throw new Error("PW_PORT must be an integer from 1 to 65535");
@@ -35,7 +35,7 @@ export default defineConfig({
     command: `npx vite build --minify false --outDir ${outDir} --emptyOutDir && npx vite preview --outDir ${outDir} --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/`,
     // PERF_APP can point to a scratch export of the baseline with the same probes.
-    cwd: resolve(process.env["PERF_APP"] ?? root),
+    cwd: resolve(process.env.PERF_APP ?? root),
     reuseExistingServer: false,
     timeout: 240_000,
   },

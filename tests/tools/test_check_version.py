@@ -26,7 +26,7 @@ def test_parse_accepts_semver(text, expected):
     "text", ["", "0.1", "0.1.2.3", "v0.1.2", "0.01.2", "0.1.2-rc.1", " 0.1.2", "0.1.x", "0.1.٣"]
 )
 def test_parse_rejects_other_text(text):
-    with pytest.raises(ValueError, match="not a MAJOR.MINOR.PATCH version"):
+    with pytest.raises(ValueError, match=r"not a MAJOR.MINOR.PATCH version"):
         check_version.parse(text)
 
 

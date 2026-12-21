@@ -127,8 +127,8 @@ it("walks to both picnic seats, faces the cup when seated and goes back to follo
   expect(cats.picnicState()).toEqual([undefined, undefined]);
   cats.update(CAT_STEP, player, "walk", seats);
   const approaching = cats.picnicState();
-  expect(approaching[0]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) });
-  expect(approaching[1]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) });
+  expect(approaching[0]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) as number });
+  expect(approaching[1]).toMatchObject({ sitting: false, z: expect.closeTo(-1.65, 1) as number });
 
   for (let tick = 0; tick < 180; tick++) cats.update(CAT_STEP, player, "walk", seats);
   expect(cats.picnicState()).toEqual([

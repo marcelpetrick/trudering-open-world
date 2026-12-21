@@ -179,7 +179,7 @@ export function createImpostorMesh(capacity: number, bake: ImpostorBake): Instan
     metalness: 0,
   });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms["impostorShape"] = { value: bake.shapes };
+    shader.uniforms.impostorShape = { value: bake.shapes };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",

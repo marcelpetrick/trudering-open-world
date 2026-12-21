@@ -8,18 +8,22 @@ import json
 import math
 import pathlib
 import sys
+from collections.abc import Mapping, Sequence
+from itertools import pairwise
 
 RAW = pathlib.Path(__file__).resolve().parent.parent / "data" / "raw" / "osm.json"
 LAT0 = 48.119
 M_LAT = 111_320.0
 M_LON = 111_320.0 * math.cos(math.radians(LAT0))
 
+Point = Mapping[str, float]
 
-def xy(p):
+
+def xy(p: Point) -> tuple[float, float]:
     return p["lon"] * M_LON, p["lat"] * M_LAT
 
 
-def area(geom):
+def area(geom: Sequence[Point]) -> float:
     pts = [xy(p) for p in geom]
     s = 0.0
     for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True):
@@ -27,21 +31,21 @@ def area(geom):
     return abs(s) / 2
 
 
-def length(geom):
+def length(geom: Sequence[Point]) -> float:
     pts = [xy(p) for p in geom]
-    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:], strict=False))
+    return sum(math.dist(a, b) for a, b in pairwise(pts))
 
 
-def pct(n, d):
+def pct(n: float, d: float) -> str:
     return f"{100 * n / d:.1f}%" if d else "-"
 
 
-def main():
+def main() -> None:  # noqa: PLR0915 - one report, read top to bottom
     els = json.loads(RAW.read_text())["elements"]
     ways = [e for e in els if e["type"] == "way" and "geometry" in e]
     nodes = [e for e in els if e["type"] == "node"]
     rels = [e for e in els if e["type"] == "relation"]
-    out = []
+    out: list[str] = []
     p = out.append
     p(f"elements: {len(els)} (nodes {len(nodes)}, ways {len(ways)}, relations {len(rels)})")
 
@@ -99,13 +103,13 @@ def main():
     bp = sum("building:part" in w.get("tags", {}) for w in ways)
     p(f"- building:part ways: {bp}")
 
-    hw = collections.defaultdict(float)
-    hwn = collections.Counter()
+    hw: collections.defaultdict[str, float] = collections.defaultdict(float)
+    hwn: collections.Counter[str] = collections.Counter()
     surf = 0
     lanes = 0
     maxspeed = 0
     width = 0
-    names = set()
+    names: set[str] = set()
     for w in ways:
         tg = w.get("tags", {})
         if "highway" in tg:
@@ -126,7 +130,7 @@ def main():
         f"maxspeed {pct(maxspeed, n_hw)}, width {pct(width, n_hw)}"
     )
 
-    rw = collections.defaultdict(float)
+    rw: collections.defaultdict[str, float] = collections.defaultdict(float)
     for w in ways:
         tg = w.get("tags", {})
         if "railway" in tg:
@@ -136,8 +140,8 @@ def main():
         + ", ".join(f"{k} {v/1000:.1f} km" for k, v in sorted(rw.items(), key=lambda kv: -kv[1]))
     )
 
-    def poly_area(key, closed_only=True):
-        acc = collections.defaultdict(float)
+    def poly_area(key: str, closed_only: bool = True) -> collections.defaultdict[str, float]:
+        acc: collections.defaultdict[str, float] = collections.defaultdict(float)
         for w in ways:
             tg = w.get("tags", {})
             if key in tg and w["geometry"][0] == w["geometry"][-1]:
@@ -194,7 +198,7 @@ def main():
     p(f"- waterways: {len(water)}")
 
     p("\n## named points of interest (sample)")
-    poi = collections.defaultdict(list)
+    poi: collections.defaultdict[str, list[str]] = collections.defaultdict(list)
     for e in els:
         tg = e.get("tags", {})
         if "name" not in tg:
@@ -211,7 +215,7 @@ def main():
             if k in tg and not (k == "railway" and e["type"] == "way") and "highway" not in tg:
                 poi[f"{k}={tg[k]}"].append(tg["name"])
                 break
-    for k, v in sorted(poi.items(), key=lambda kv: -len(kv[1])):
+    for k, labels in sorted(poi.items(), key=lambda kv: -len(kv[1])):
         if k.split("=")[1] in (
             "place_of_worship",
             "school",
@@ -235,10 +239,15 @@ def main():
             "swimming_pool",
             "nature_reserve",
         ):
-            uniq = sorted(set(v))
-            p(f"- {k} ({len(v)}): " + "; ".join(uniq[:14]) + (" ..." if len(uniq) > 14 else ""))
+            uniq = sorted(set(labels))
+            p(
+                f"- {k} ({len(labels)}): "
+                + "; ".join(uniq[:14])
+                + (" ..." if len(uniq) > 14 else "")
+            )
     print("\n".join(out))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit()

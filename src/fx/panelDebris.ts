@@ -154,7 +154,7 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
   function discard(piece: Piece): void {
     parent.remove(piece.object);
     piece.object.traverse((child) => {
-      if (child instanceof Mesh) child.geometry.dispose();
+      if (child instanceof Mesh) (child as Mesh).geometry.dispose();
     });
   }
 
@@ -192,7 +192,10 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
       object.name = name + " debris";
       // Clone the current torn shape. Restoring the car later must not pull the debris straight.
       object.traverse((child) => {
-        if (child instanceof Mesh) child.geometry = child.geometry.clone();
+        if (child instanceof Mesh) {
+          const mesh = child as Mesh;
+          mesh.geometry = mesh.geometry.clone();
+        }
       });
       hinge.matrixWorld.decompose(object.position, object.quaternion, object.scale);
       const center = bounds.setFromObject(object).getCenter(new Vector3());

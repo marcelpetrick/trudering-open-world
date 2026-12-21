@@ -19,7 +19,7 @@ import {
 import { graphOf, lane, straight } from "./fixtures";
 
 const DT = 1 / 30;
-const shape = CAR_SHAPES[0] as (typeof CAR_SHAPES)[number];
+const shape = CAR_SHAPES[0];
 const half = shape.length / 2;
 /** The player's car as the simulation reports it: a circle with its box. */
 const PLAYER_RADIUS = 4.1 / 2;
@@ -83,7 +83,7 @@ function run(
   cars: TrafficCar[],
   seconds: number,
   given: TrafficInput = input(),
-  watch: (cars: TrafficCar[]) => void = () => {},
+  watch: (cars: TrafficCar[]) => void = () => undefined,
 ) {
   let live = cars;
   for (let step = 0; step < Math.round(seconds / DT); step++) {

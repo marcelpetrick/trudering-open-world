@@ -130,7 +130,7 @@ it("weaves red and ivory checks and draws each prop as one mesh per movable part
 
   const meshes: Mesh[] = [];
   model.group.traverse((child) => {
-    if (child instanceof Mesh) meshes.push(child);
+    if (child instanceof Mesh) meshes.push(child as Mesh);
   });
   expect(meshes).toHaveLength(9);
   expect(meshes.every((mesh) => !Array.isArray(mesh.material))).toBe(true);

@@ -31,6 +31,6 @@ describe("NPC instance packing", () => {
     });
     expect(count).toBe(2);
     expect(written).toEqual([0, 0, 3, 1]);
-    expect(packInstances(items, camera.position, undefined, 250, 3, () => {})).toBe(3);
+    expect(packInstances(items, camera.position, undefined, 250, 3, () => undefined)).toBe(3);
   });
 });

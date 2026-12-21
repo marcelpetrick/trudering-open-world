@@ -42,8 +42,8 @@ export function isFormat2(manifest: FormatHint): manifest is FormatHint & {
   if (manifest.format === undefined || manifest.format === 1) return false;
   if (manifest.format !== 2) throw new Error(`Unsupported world format ${manifest.format}.`);
   if (!manifest.groundTiles) throw new Error("World format 2 requires groundTiles.");
-  if (!manifest.files["landclass"]) throw new Error("World format 2 requires files.landclass.");
-  if (!manifest.files["treeClasses"]) throw new Error("World format 2 requires files.treeClasses.");
+  if (!manifest.files.landclass) throw new Error("World format 2 requires files.landclass.");
+  if (!manifest.files.treeClasses) throw new Error("World format 2 requires files.treeClasses.");
   return true;
 }
 

@@ -19,7 +19,7 @@ it("builds each cat as one vertex-coloured draw and gives the red cat a 50% wide
     expect(cat.mesh.castShadow).toBe(true);
     const renderables: Mesh[] = [];
     cat.mesh.traverseVisible((child) => {
-      if (child instanceof Mesh) renderables.push(child);
+      if (child instanceof Mesh) renderables.push(child as Mesh);
     });
     expect(renderables).toEqual([cat.mesh]);
     expect(Array.isArray(cat.mesh.material)).toBe(false);

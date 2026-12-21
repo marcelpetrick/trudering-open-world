@@ -39,7 +39,9 @@ def errors(text: str, parent: str | None) -> list[str]:
 
 
 def parent_version() -> str | None:
-    result = subprocess.run(["git", "show", "HEAD~1:VERSION"], capture_output=True, text=True)
+    result = subprocess.run(
+        ["git", "show", "HEAD~1:VERSION"], capture_output=True, text=True, check=False
+    )
     return result.stdout if result.returncode == 0 else None
 
 

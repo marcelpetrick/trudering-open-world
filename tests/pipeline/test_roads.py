@@ -388,7 +388,8 @@ def test_sidewalk_strips_start_at_the_polygon_edge():
     assert section(layers.raised, [(-40, 0), (-40, 20)]) == pytest.approx(1.8)
     # Each side starts at its own mapped edge: 4.5 m on one side and 2 m on the other.
     assert section(layers.raised, [(0, 0), (0, -20)]) == pytest.approx(1.8)
-    assert layers.raised.contains(Point(0, -3.7)) and not layers.raised.contains(Point(0, -3.9))
+    assert layers.raised.contains(Point(0, -3.7))
+    assert not layers.raised.contains(Point(0, -3.9))
     assert layers.raised.area == pytest.approx(2 * 80 * 1.8 + 2 * 40 * 1.8)
     assert layers.raised.intersection(layers.carriageway).area == 0
 
@@ -495,7 +496,8 @@ def test_surfaces_face_up_and_carry_the_lift():
         assert (roads.signed_area(*(xz[mesh.indices[:, k]] for k in range(3))) < 0).all()
         expected = {"asphalt": 30, "paving": 150, "concrete": 150}[mesh.material]
         assert set(mesh.lifts.tolist()) == {expected}
-    assert ROAD_LIFT == 0.03 and KERB_HEIGHT == 0.12
+    assert ROAD_LIFT == 0.03
+    assert KERB_HEIGHT == 0.12
 
 
 def test_edges_close_the_raised_strips_with_kerbs_and_skirts():
@@ -521,7 +523,8 @@ def test_edges_close_the_raised_strips_with_kerbs_and_skirts():
         # 2 cm to the right of the first segment is on the raised strip.
         right_x = (px + qx) / 2 + 0.02 * (qz - pz) / length
         right_z = (pz + qz) / 2 - 0.02 * (qx - px) / length
-        assert 2.7 < abs(right_z - 0.3) < 4.5 and abs(right_x - X_SEAM) < 30
+        assert 2.7 < abs(right_z - 0.3) < 4.5
+        assert abs(right_x - X_SEAM) < 30
 
 
 def test_paint_lies_above_the_asphalt():
@@ -550,7 +553,8 @@ def test_encode_and_decode_round_trip_and_the_height_query():
     assert header["stats"] == {"note": "ü"}
     assert header["edgeBottoms"] == [ROAD_LIFT, -roads.SKIRT_DEPTH]
     for before, after in zip(meshes, decoded, strict=True):
-        assert before.tile == after.tile and before.material == after.material
+        assert before.tile == after.tile
+        assert before.material == after.material
         assert np.array_equal(before.positions, after.positions)
         assert np.array_equal(before.lifts, after.lifts)
         assert np.array_equal(before.indices, after.indices)
@@ -561,7 +565,9 @@ def test_encode_and_decode_round_trip_and_the_height_query():
     for before, after in zip(edges, decoded_edges, strict=True):
         assert before.tile == after.tile
         for (p, t, k), (q, u, m) in zip(before.runs, after.runs, strict=True):
-            assert np.array_equal(p, q) and np.array_equal(t, u) and k == m
+            assert np.array_equal(p, q)
+            assert np.array_equal(t, u)
+            assert k == m
     # A ground that rises 1 cm per metre towards the east.
     columns = np.arange(41) * 2
     grid = np.tile(1000 + columns, (41, 1)).astype("<u2")
@@ -917,7 +923,8 @@ def test_walking_asphalt_has_no_half_width():
     meshes, _ = mesh_layers(build_layers([road(1, [(-60, 0), (60, 0)], [1, 2], **tags)], AREA))
     (asphalt,) = [mesh for mesh in meshes if mesh.material == "asphalt"]
     walk = asphalt.xz()[:, 1] > 2.75
-    assert walk.any() and (~walk).any()
+    assert walk.any()
+    assert (~walk).any()
     assert set(asphalt.across[walk, 1].tolist()) == {0}
     assert set(asphalt.across[walk, 0].tolist()) == {0}
     assert set(asphalt.across[~walk, 1].tolist()) == {270}
@@ -1023,7 +1030,8 @@ def test_crossing_and_kerb_nodes_and_carriageway_areas_reach_the_road_mesh(tmp_p
     _, meshes, _ = decode(data)
     (paint,) = [mesh for mesh in meshes if mesh.material == "paint"]
     xs = paint.xz()[:, 0]
-    assert ((xs > -22) & (xs < -18)).any() and ((xs > 18) & (xs < 22)).any()
+    assert ((xs > -22) & (xs < -18)).any()
+    assert ((xs > 18) & (xs < 22)).any()
     query = SurfaceHeight(meshes, flat(1000, size=81, x_min=-80, z_min=-80))
     for z in (-2.8, 2.8):
         assert query.height(20, z) == pytest.approx(10 + ROAD_LIFT, abs=0.001)

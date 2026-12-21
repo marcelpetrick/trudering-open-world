@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { LOD, Mesh, MeshStandardMaterial, Texture, type BufferGeometry } from "three";
+import { LOD, Mesh, MeshStandardMaterial, Texture, type Object3D } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 import { tileRects, type TileRect } from "../../../src/look/format2";
@@ -109,7 +109,7 @@ describe("patchGeometry", () => {
 });
 
 function meshesOf(ground: ReturnType<typeof createLookGround>) {
-  return ground.group.children.map((lod) => lod.children as Mesh<BufferGeometry>[]);
+  return ground.group.children.map((lod) => lod.children as (Object3D & Pick<Mesh, "material">)[]);
 }
 
 describe("createLookGround", () => {
@@ -207,10 +207,11 @@ describe("createLookGround", () => {
   it("forgets a tile that failed to load, so a later update can try again", async () => {
     const overview = new MeshStandardMaterial();
     let fail = true;
-    const tileMaterial = vi.fn(async () => {
-      if (fail) throw new Error("offline");
-      return new MeshStandardMaterial({ map: new Texture() });
-    });
+    const tileMaterial = vi.fn(() =>
+      fail
+        ? Promise.reject(new Error("offline"))
+        : Promise.resolve(new MeshStandardMaterial({ map: new Texture() })),
+    );
     const ground = createLookGround(flat, {
       rects,
       overview,

@@ -2,8 +2,10 @@
 """Carriageway widths after research.md §15.3, shared by street signs and roads."""
 
 import math
+from collections.abc import Iterable, Mapping
 
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
+from shapely.geometry.base import BaseGeometry
 
 # Class defaults in metres. motorway, trunk and linear pedestrian roads have no row
 # in §15.3; their values are set for the first build.
@@ -38,23 +40,24 @@ ONE_WAY = {"yes", "-1"}
 POLYGON_REACH = 2
 
 
-def road_class(value):
+def road_class(value: str) -> str:
     return value.removesuffix("_link")
 
 
-def metric_width(value):
+def metric_width(value: str | None) -> float | None:
     try:
-        width = float(value)
+        # float(None) raises the TypeError handled below.
+        width = float(value)  # type: ignore[arg-type]
     except TypeError, ValueError:
         return None
     return width if 0 < width < math.inf else None
 
 
-def lane_count(value):
+def lane_count(value: str | None) -> int | None:
     return int(value) if value is not None and value.isdecimal() and int(value) > 0 else None
 
 
-def carriageway_width(tags):
+def carriageway_width(tags: Mapping[str, str]) -> float:
     """Return the width from rules 2 to 4: metric `width`, lanes, class default."""
     kind = road_class(tags.get("highway", ""))
     default = DRIVEWAY_WIDTH if tags.get("service") == "driveway" else CLASS_WIDTHS[kind]
@@ -69,13 +72,13 @@ def carriageway_width(tags):
     return default
 
 
-def is_carriageway_area(tags):
+def is_carriageway_area(tags: Mapping[str, str]) -> bool:
     """True for a mapped area of a road that cars use; a pedestrian area is no carriageway."""
     kind = road_class(tags.get("area:highway", ""))
     return kind in CLASS_WIDTHS and kind != "pedestrian"
 
 
-def polygon_edge(line, width, polygon):
+def polygon_edge(line: BaseGeometry, width: float, polygon: Polygon) -> float | None:
     """Return the edge of a mapped carriageway polygon, or None where it does not fit.
 
     The polygon fits when the centreline runs through it and no vertex of its
@@ -89,12 +92,12 @@ def polygon_edge(line, width, polygon):
     return edge if edge <= width else None
 
 
-def polygons_near(polygons, point):
+def polygons_near(polygons: Iterable[Polygon], point: Point) -> list[Polygon]:
     """Return the polygons that contain `point` or lie within POLYGON_REACH of it."""
     return [polygon for polygon in polygons if polygon.distance(point) <= POLYGON_REACH]
 
 
-def half_width(line, width, polygons):
+def half_width(line: BaseGeometry, width: float, polygons: Iterable[Polygon]) -> float:
     """Return half the carriageway width of a centreline (rule 1, else width / 2).
 
     The farthest edge of the fitting polygons wins. Pass only the polygons that

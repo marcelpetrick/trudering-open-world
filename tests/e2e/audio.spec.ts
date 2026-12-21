@@ -96,7 +96,7 @@ test("REQ-019 the first key press starts the audio; the engine follows the car",
   // first (S would turn into reverse at a standstill).
   await page.keyboard.down("Space");
   await expect
-    .poll(async () => (await page.evaluate(() => window.__game?.car?.speed)) ?? 1, {
+    .poll(async () => (await page.evaluate(() => window.__game?.car.speed)) ?? 1, {
       timeout: 30_000,
     })
     .toBe(0);

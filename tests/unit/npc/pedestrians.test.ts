@@ -27,7 +27,12 @@ function person(edge: number, t: number, forward: boolean, change: Partial<Pedes
   return { ...createPedestrian(1, edge, t, forward, 1.5, 0.4, 7), ...change };
 }
 
-function run(people: Pedestrian[], seconds: number, given = world(), watch = () => {}) {
+function run(
+  people: Pedestrian[],
+  seconds: number,
+  given = world(),
+  watch: () => void = () => undefined,
+) {
   for (let step = 0; step < Math.round(seconds / DT); step++) {
     stepPedestrians(walk, people, DT, given);
     watch();

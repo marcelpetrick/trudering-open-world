@@ -43,8 +43,8 @@ describe("tree meshes", () => {
   it("creates nothing for no trees", () => {
     const empty = createTreeMeshes([], () => 0, loaded());
     expect(empty.meshes).toEqual([]);
-    expect(empty.updateLod(camera)).toBeUndefined();
-    expect(empty.bakeAtlas({} as BakeRenderer)).toBeUndefined();
+    expect(() => empty.updateLod(camera)).not.toThrow();
+    expect(() => empty.bakeAtlas({} as BakeRenderer)).not.toThrow();
   });
 
   it("creates three levels and a shadow stand-in per variant in use, and one impostor mesh", () => {

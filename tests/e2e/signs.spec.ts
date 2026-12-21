@@ -123,7 +123,7 @@ const teleport = (page: Page, who: Who, [x, z]: Point, heading: number) =>
 async function shoot(page: Page, testInfo: TestInfo, name: string) {
   const screenshot = await page.screenshot({ path: testInfo.outputPath(name) });
   await testInfo.attach(name, { body: screenshot, contentType: "image/png" });
-  const folder = process.env["E2E_SCREENSHOT_DIR"];
+  const folder = process.env.E2E_SCREENSHOT_DIR;
   if (folder) await page.screenshot({ path: `${folder}/${name}` });
   return screenshot;
 }
@@ -274,7 +274,7 @@ test("the game starts without signs when the manifest lists no signs.json", asyn
   await page.route("**/manifest.json", async (route) => {
     const response = await route.fetch();
     const json = (await response.json()) as { files: Record<string, string> };
-    delete json.files["signs"];
+    delete json.files.signs;
     await route.fulfill({ response, json });
   });
   const { errors, warnings } = await start(page);

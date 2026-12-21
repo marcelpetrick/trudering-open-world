@@ -81,7 +81,7 @@ export interface PanelRig {
   readonly hinge: Group;
   readonly skin: Group;
   readonly scratch: Group;
-  surface?: Mesh<BufferGeometry>;
+  surface?: Mesh;
 }
 
 export interface DamageRig {

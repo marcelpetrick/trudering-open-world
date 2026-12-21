@@ -125,6 +125,7 @@ describe("signs.json location and failures", () => {
   it("warns with the thrown value when it is not an Error", async () => {
     const warnings: string[] = [];
     await signsOrNone(
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the test needs a value that is not an Error
       () => Promise.reject("offline"),
       (text) => warnings.push(text),
     );

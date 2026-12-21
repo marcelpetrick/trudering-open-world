@@ -11,7 +11,7 @@ describe("boingRecipe (REQ-047)", () => {
       endHz: 456,
       glide: 0.05,
       wobbleHz: 16,
-      wobbleDepth: expect.closeTo(36.48, 9),
+      wobbleDepth: expect.closeTo(36.48, 9) as number,
       decay: 0.22,
       gain: 0.16,
     });

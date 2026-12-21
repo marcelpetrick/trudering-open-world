@@ -40,7 +40,7 @@ async function shot(page: Page, camera: SceneCamera, name: string) {
   expect(budget.render?.calls).toBeGreaterThan(0);
   expect(budget.render?.triangles).toBeGreaterThan(0);
   console.log(`Picnic ${name} (high): ${JSON.stringify(budget.render)}`);
-  const folder = process.env["PICNIC_SCREENSHOTS"];
+  const folder = process.env.PICNIC_SCREENSHOTS;
   if (folder) await page.screenshot({ path: `${folder}/picnic-${name}.png` });
 }
 

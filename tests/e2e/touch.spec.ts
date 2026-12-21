@@ -3,7 +3,12 @@
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
-type Box = { x: number; y: number; width: number; height: number };
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 async function load(page: Page, search = "") {
   const errors: string[] = [];
@@ -96,7 +101,7 @@ async function expectCleanLayout(page: Page) {
 
 /** Saves a screenshot for the README when TOUCH_SCREENSHOTS names a folder. */
 async function shoot(page: Page, name: string) {
-  const folder = process.env["TOUCH_SCREENSHOTS"];
+  const folder = process.env.TOUCH_SCREENSHOTS;
   if (!folder) return;
   // Let the game draw frames at the current size first; software WebGL is slow at it.
   const ticks = await page.evaluate(() => window.__game?.ticks ?? 0);
@@ -224,7 +229,7 @@ test("turning the device re-lays out the controls and resizes the canvas", async
   await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
   const first = page.viewportSize();
   if (!first) throw new Error("no viewport");
-  const iphone = /iPhone/.test(await page.evaluate(() => navigator.userAgent));
+  const iphone = (await page.evaluate(() => navigator.userAgent)).includes("iPhone");
   const portrait = first.height > first.width;
   // The landscape hint shows on an iPhone held upright only.
   await expect(page.locator(".touch-rotate")).toBeVisible({ visible: iphone && portrait });

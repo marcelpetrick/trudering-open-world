@@ -125,16 +125,16 @@ export interface PostHit {
 }
 
 export interface FlightWorld {
-  groundAt(x: number, z: number): number;
+  groundAt: (x: number, z: number) => number;
   /**
    * The footprint moved from `from` to `to` in this step. Returns the freed centre and the unit
    * wall normal towards the body when it ran into a wall, else undefined. `post` is the contact
    * point when the obstacle is a post.
    */
-  wall?(
+  wall?: (
     from: Pose2,
     to: Pose2,
-  ):
+  ) =>
     | {
         x: number;
         z: number;
@@ -143,7 +143,7 @@ export interface FlightWorld {
       }
     | undefined;
   /** REQ-041: knocks the post over by A-38; a broken post must leave the way of `wall`. */
-  knock?(hit: PostHit): PostOutcome;
+  knock?: (hit: PostHit) => PostOutcome;
 }
 
 /** A hit on the body: where (world x, z), the unit normal from the body towards the hitter. */

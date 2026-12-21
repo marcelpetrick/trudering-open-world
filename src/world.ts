@@ -53,8 +53,9 @@ function prepareBuildings(scene: Group): Mesh[] {
   const plaster = new MeshStandardMaterial({ color: 0xe9e3d6, roughness: 1 });
   const roof = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const meshes: Mesh[] = [];
-  scene.traverse((part) => {
-    if (!(part instanceof Mesh)) return;
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    const part = object as Mesh;
     if (part.geometry.index) {
       const indexed = part.geometry;
       part.geometry = indexed.toNonIndexed();

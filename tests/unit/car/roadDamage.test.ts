@@ -66,14 +66,14 @@ test("raised kerbs report a wheel impact and a parallel scrape; flush edges stay
   expect(kerbContact(car, { ...car, x: 0.18 }, { ...bank, groundAt: () => 0 })).toBeUndefined();
   expect(kerbContact(car, { ...car, x: 0.18 }, bank)).toMatchObject({
     kind: "kerb",
-    impactSpeed: expect.closeTo(10.8),
+    impactSpeed: expect.closeTo(10.8) as number,
     slideSpeed: 0,
     normal: [-1, 0],
   });
   expect(kerbContact(car, { ...car, z: 0.2 }, bank)).toMatchObject({
     kind: "kerb",
     impactSpeed: 0,
-    slideSpeed: expect.closeTo(12),
+    slideSpeed: expect.closeTo(12) as number,
     normal: [-1, 0],
   });
 });

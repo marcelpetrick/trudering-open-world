@@ -18,8 +18,8 @@ fail() {
 }
 
 # The parallel lint runner uses wait -p, which requires Bash 5.1.
-IFS=. read -r bash_major bash_minor _ <<< "$BASH_VERSION"
-if (( bash_major < 5 || (bash_major == 5 && bash_minor < 1) )); then
+IFS=. read -r bash_major bash_minor _ <<<"$BASH_VERSION"
+if ((bash_major < 5 || (bash_major == 5 && bash_minor < 1))); then
   fail "Bash 5.1 or later is required (found $BASH_VERSION)"
 fi
 
@@ -33,7 +33,7 @@ esac
 shard_args=()
 if [[ -n "${PW_SHARD:-}" ]]; then
   if [[ ! "$PW_SHARD" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] ||
-    (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+    ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
     fail "PW_SHARD must look like 2/3, not \"$PW_SHARD\""
   fi
   shard_args=("--shard=$PW_SHARD")
@@ -85,15 +85,26 @@ run_lints() {
   set -m
   start_lint "ruff check" ruff check .
   start_lint "black --check" black --check --workers 1 .
+  start_lint "mypy --strict" mypy --strict pipeline tools scripts
   start_lint "eslint" npx eslint .
   start_lint "prettier --check" npx prettier --check --ignore-unknown "${prettier_files[@]}"
   start_lint "markdownlint-cli2" npx markdownlint-cli2 "${md_files[@]}"
+  # .shellcheckrc enables every optional check.
   start_lint "shellcheck" shellcheck "${sh_files[@]}"
+  start_lint "shfmt --diff" shfmt --diff --indent 2 --case-indent "${sh_files[@]}"
   start_lint "yamllint" yamllint --strict "${yaml_files[@]}"
   start_lint "actionlint" actionlint
+  start_lint "typos" typos "${spell_files[@]}"
+  start_lint "zizmor" zizmor --offline .github/workflows
+  # A cache inside the checkout: platformdirs refuses a home folder that others can write.
+  start_lint "pip-audit" pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache \
+    -r requirements-dev.txt -r requirements-pipeline.txt
+  start_lint "npm audit" npm audit --include=dev --audit-level=high
 
-  while (( ${#lint_pids[@]} )); do
-    if wait -n -p pid 2>/dev/null; then
+  while ((${#lint_pids[@]})); do
+    # Name the jobs: with Bash 5.3 a lint killed by a signal sometimes left the job table before
+    # wait -n saw it, and the run hung; an explicit list still finds its status.
+    if wait -n -p pid "${!lint_pids[@]}" 2>/dev/null; then
       unset 'lint_pids[$pid]'
     else
       [[ -n "${pid:-}" ]] || fail "could not wait for lint jobs"
@@ -112,33 +123,42 @@ run_lints() {
 # List regular files known to git (tracked or untracked, not ignored) that match the
 # patterns. Device files and broken links are skipped.
 git_files() {
+  local -n files="$1"
   local name
+  shift
+  files=()
+  # shellcheck disable=SC2312 # wait "$!" below checks the exit status of git ls-files.
   while IFS= read -r -d '' name; do
     if [[ -f "$name" ]]; then
-      printf '%s\n' "$name"
+      files+=("$name")
     fi
   done < <(git ls-files -co --exclude-standard -z -- "$@")
+  wait "$!" || fail "git ls-files"
 }
 
 step "Toolchain: python3 >= 3.14 (REQ-011), node >= 24.2, shellcheck"
+# Each version is read into a variable first, so a failing command is not hidden in a message.
+python_version="$(python3 --version 2>&1)"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 14) else 1)' ||
-  fail "python3 $(python3 --version 2>&1) is older than 3.14"
+  fail "python3 $python_version is older than 3.14"
+node_version="$(node --version)"
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
 node_minor="$(node -p 'process.versions.node.split(".")[1]')"
-[[ "$node_major" -gt 24 || ( "$node_major" -eq 24 && "$node_minor" -ge 2 ) ]] ||
-  fail "node $(node --version) is older than 24.2 (the mesh encoder needs it)"
+[[ "$node_major" -gt 24 || ("$node_major" -eq 24 && "$node_minor" -ge 2) ]] ||
+  fail "node $node_version is older than 24.2 (the mesh encoder needs it)"
 command -v shellcheck >/dev/null || fail "shellcheck is not installed"
-echo "python3 $(python3 --version | cut -d' ' -f2), node $(node --version), $(shellcheck --version | sed -n 2p)"
+shellcheck_version="$(shellcheck --version | sed -n 2p)"
+echo "python3 ${python_version#Python }, node $node_version, $shellcheck_version"
 
 if [[ "$part" != e2e ]]; then
-step "Python dependencies (.venv)"
-[[ ! -L .venv ]] || fail ".venv is a symlink"
-python3 -m venv --clear .venv
-.venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt
-if [[ -f requirements-pipeline.txt ]]; then
-  .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-pipeline.txt
-fi
-export PATH="$PWD/.venv/bin:$PATH"
+  step "Python dependencies (.venv)"
+  [[ ! -L .venv ]] || fail ".venv is a symlink"
+  python3 -m venv --clear .venv
+  .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt
+  if [[ -f requirements-pipeline.txt ]]; then
+    .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements-pipeline.txt
+  fi
+  export PATH="$PWD/.venv/bin:$PATH"
 fi
 
 step "Node dependencies (npm ci)"
@@ -146,54 +166,56 @@ npm ci --include=dev --no-audit --no-fund
 
 if [[ "$part" != e2e ]]; then
 
-step "Lint and format checks (parallel)"
-mapfile -t prettier_files < <(git_files)
-mapfile -t md_files < <(git_files '*.md')
-mapfile -t sh_files < <(git_files '*.sh')
-mapfile -t yaml_files < <(git_files '*.yml' '*.yaml')
+  step "Lint and format checks (parallel)"
+  prettier_files=() md_files=() sh_files=() yaml_files=() spell_files=()
+  git_files prettier_files
+  git_files md_files '*.md'
+  git_files sh_files '*.sh'
+  git_files yaml_files '*.yml' '*.yaml'
+  git_files spell_files '*.py' '*.ts' '*.js' '*.mjs' '*.sh' '*.html' '*.css' '*.md' '*.yml' '*.yaml' '*.toml'
 
-# Run the lints as a background job, so a signal to this shell runs the trap at once.
-# Forward it as TERM (a background job ignores INT) and wait until the lints are cleaned up.
-stop_lints() {
-  kill -TERM "$lints_pid" 2>/dev/null || true
-  wait "$lints_pid" 2>/dev/null || true
-  exit "$1"
-}
-run_lints &
-lints_pid=$!
-trap 'stop_lints 143' TERM
-trap 'stop_lints 130' INT
-wait "$lints_pid"
-trap - TERM INT
+  # Run the lints as a background job, so a signal to this shell runs the trap at once.
+  # Forward it as TERM (a background job ignores INT) and wait until the lints are cleaned up.
+  stop_lints() {
+    kill -TERM "$lints_pid" 2>/dev/null || true
+    wait "$lints_pid" 2>/dev/null || true
+    exit "$1"
+  }
+  run_lints &
+  lints_pid=$!
+  trap 'stop_lints 143' TERM
+  trap 'stop_lints 130' INT
+  wait "$lints_pid"
+  trap - TERM INT
 
-step "Licence headers: tools/check_spdx.py (REQ-010)"
-python tools/check_spdx.py
+  step "Licence headers: tools/check_spdx.py (REQ-010)"
+  python tools/check_spdx.py
 
-step "Version: tools/check_version.py (REQ-014)"
-if [[ "${CI:-}" == "true" ]]; then
-  python tools/check_version.py --against-parent
-else
-  python tools/check_version.py
-fi
+  step "Version: tools/check_version.py (REQ-014)"
+  if [[ "${CI:-}" == "true" ]]; then
+    python tools/check_version.py --against-parent
+  else
+    python tools/check_version.py
+  fi
 
-step "Requirements and tests: tools/check_requirement_tests.py (REQ-044)"
-python tools/check_requirement_tests.py
+  step "Requirements and tests: tools/check_requirement_tests.py (REQ-044)"
+  python tools/check_requirement_tests.py
 
-step "Type check: tsc --noEmit"
-npm run typecheck
+  step "Type check: tsc --noEmit"
+  npm run typecheck
 
-step "TypeScript unit tests with coverage = 100 % lines (REQ-045): vitest"
-npm test
+  step "TypeScript unit tests with coverage = 100 % lines (REQ-045): vitest"
+  npm test
 
-step "Pipeline script tests with coverage = 100 % lines and branches (REQ-045): node --test"
-node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
-  --test-coverage-lines=100 --test-coverage-branches=100 tests/pipeline/*.test.mjs
+  step "Pipeline script tests with coverage = 100 % lines and branches (REQ-045): node --test"
+  node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
+    --test-coverage-lines=100 --test-coverage-branches=100 tests/pipeline/*.test.mjs
 
-step "Python tests with coverage = 100 % lines and branches (REQ-045): pytest"
-cov_args=(--cov=tools)
-[[ -d pipeline ]] && cov_args+=(--cov=pipeline)
-[[ -d scripts ]] && cov_args+=(--cov=scripts)
-python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing --cov-fail-under=100
+  step "Python tests with coverage = 100 % lines and branches (REQ-045): pytest"
+  cov_args=(--cov=tools)
+  [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
+  [[ -d scripts ]] && cov_args+=(--cov=scripts)
+  python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing --cov-fail-under=100
 fi
 
 step "Build: vite build"

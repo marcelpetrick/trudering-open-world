@@ -9,6 +9,7 @@ Example: python3 tools/changelog.py v0.2.0 > CHANGELOG.md
 import re
 import subprocess
 import sys
+from typing import cast
 
 HEADER = re.compile(r"(?P<type>[a-z]+)(?:\((?P<scope>[^()]+)\))?(?P<bang>!)?: (?P<desc>.+)")
 SECTIONS = {"feat": "Features", "fix": "Fixes", "perf": "Performance", "docs": "Documentation"}
@@ -49,7 +50,7 @@ def render(title: str, commits: list[tuple[str, str]]) -> str:
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], capture_output=True, text=True)
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
 
 
 def previous_tag(tag: str) -> str | None:
@@ -59,7 +60,8 @@ def previous_tag(tag: str) -> str | None:
 
 def commits(rev_range: str) -> list[tuple[str, str]]:
     out = _git("log", "--no-merges", "--format=%H%x00%s", rev_range).stdout
-    return [tuple(line.split("\0", 1)) for line in out.splitlines()]
+    # The log format puts a NUL between the hash and the subject of each commit.
+    return [cast(tuple[str, str], tuple(line.split("\0", 1))) for line in out.splitlines()]
 
 
 def main(argv: list[str]) -> int:

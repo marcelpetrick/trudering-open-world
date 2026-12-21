@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tree species by OSM tag or by rule (REQ-040, A-37). The survey data has no species."""
 
+from collections.abc import Iterable, Mapping
+from typing import cast
+
 import numpy as np
+from numpy.typing import NDArray
 from rasterio.warp import transform
 from shapely import STRtree, contains_xy, points
+from shapely.geometry.base import BaseGeometry
 
 from . import CRS, E, N
 from .appearance import tag_text
+from .osm import OsmElement
 
 # The order is the order of treeVariants in src/trees/variants.ts; "bush" is never a tree.
 SPECIES = (
@@ -32,6 +38,8 @@ MATCH_DISTANCE = 3
 STREET_DISTANCE = 4
 SMALL_HEIGHT = 9
 TREE_FIELDS = np.dtype([("x", "<i2"), ("z", "<i2"), ("height", "<u2")])
+# The species name, or None, and the leaf type: conifer True, broadleaf False, or None.
+Known = tuple[str | None, bool | None]
 
 GENERA = {
     "abies": "fir",
@@ -90,7 +98,7 @@ MIXES = {
 }
 
 
-def chance(x, z):
+def chance(x: int, z: int) -> float:
     """A stable value in [0, 1) from the packed position in decimetres."""
     value = (x * 0x9E3779B1 ^ z * 0x85EBCA6B) & 0xFFFFFFFF
     value = ((value ^ value >> 15) * 0x2C1B3C6D) & 0xFFFFFFFF
@@ -98,19 +106,20 @@ def chance(x, z):
     return (value ^ value >> 15) / 2**32
 
 
-def choose(mix, value, conifer=None):
+def choose(mix: Mapping[str, int], value: float, conifer: bool | None = None) -> str:
     """Pick from the weighted mix; conifer True or False keeps only that leaf type."""
     options = [
         (name, weight)
         for name, weight in mix.items()
         if conifer is None or (name in CONIFERS) == conifer
     ]
+    names: tuple[str, ...]
     names, weights = zip(*options, strict=True)
     limits = np.cumsum(weights)
     return names[int(np.searchsorted(limits, value * limits[-1], side="right"))]
 
 
-def mapped_species(tags):
+def mapped_species(tags: Mapping[str, str]) -> Known:
     """The species and leaf type of an OSM tree: (name or None, conifer True, False or None)."""
     species = (tag_text(tags.get("species", "")) or "").casefold()
     genus = (tag_text(tags.get("genus", "")) or "").casefold()
@@ -119,13 +128,13 @@ def mapped_species(tags):
     name = GENERA.get((species or genus).split(" ")[0])
     if name:
         return name, name in CONIFERS
-    leaf = tags.get("leaf_type")
+    leaf = tags.get("leaf_type", "")
     return None, {"needleleaved": True, "broadleaved": False}.get(leaf)
 
 
-def mapped_trees(elements):
+def mapped_trees(elements: Iterable[OsmElement]) -> tuple[NDArray[np.float64], list[Known]]:
     """Local points and tags of the mapped single trees that say something about the species."""
-    found = []
+    found: list[tuple[float, float, Known]] = []
     for item in elements:
         tags = item.get("tags", {})
         if item["type"] == "node" and tags.get("natural") == "tree":
@@ -134,12 +143,13 @@ def mapped_trees(elements):
                 found.append((item["lon"], item["lat"], known))
     if not found:
         return np.empty((0, 2)), []
-    lons, lats, known = zip(*found, strict=True)
-    easting, northing = transform("EPSG:4326", CRS, lons, lats)
-    return np.column_stack((np.array(easting) - E, N - np.array(northing))), list(known)
+    lons, lats, named = zip(*found, strict=True)
+    # Without heights the transform returns only eastings and northings.
+    easting, northing = transform("EPSG:4326", CRS, lons, lats)[:2]
+    return np.column_stack((np.array(easting) - E, N - np.array(northing))), list(named)
 
 
-def place_of(height, *, forest, edge, street):
+def place_of(height: float, *, forest: bool, edge: bool, street: bool) -> str:
     if forest:
         return "forest"
     if edge:
@@ -149,7 +159,13 @@ def place_of(height, *, forest, edge, street):
     return "small garden" if height < SMALL_HEIGHT else "garden"
 
 
-def assign_species(records, forest, edge, roadway, elements):
+def assign_species(
+    records: bytes,
+    forest: BaseGeometry,
+    edge: BaseGeometry,
+    roadway: BaseGeometry,
+    elements: Iterable[OsmElement],
+) -> bytes:
     """One class byte per packed tree. forest and edge are areas; edge surrounds forest."""
     trees = np.frombuffer(records, dtype=TREE_FIELDS)
     x, z, height = trees["x"] / 10, trees["z"] / 10, trees["height"] / 100
@@ -159,9 +175,11 @@ def assign_species(records, forest, edge, roadway, elements):
     near_road[STRtree(centres).query(roadway, "dwithin", STREET_DISTANCE)] = True
 
     mapped, known = mapped_trees(elements)
-    nearest = {}
+    nearest: dict[int, Known] = {}
     if known:
-        pairs, distances = STRtree(points(mapped)).query_nearest(
+        # An (n, 2) coordinate array gives an array of points.
+        nodes = cast(NDArray[np.object_], points(mapped))
+        pairs, distances = STRtree(nodes).query_nearest(
             centres, max_distance=MATCH_DISTANCE, return_distance=True, all_matches=False
         )
         nearest = {

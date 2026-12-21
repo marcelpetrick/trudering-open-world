@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import time
+import tomllib
 from contextlib import suppress
 from pathlib import Path
 
@@ -23,12 +24,18 @@ INSTALL_CALLS = [
 LINTS = [
     "ruff",
     "black",
+    "mypy",
     "eslint",
     "prettier",
     "markdownlint-cli2",
     "shellcheck",
+    "shfmt",
     "yamllint",
     "actionlint",
+    "typos",
+    "zizmor",
+    "pip-audit",
+    "npm audit",
 ]
 
 TOOL = """#!/usr/bin/env bash
@@ -51,11 +58,13 @@ case "${0##*/}:$*" in
   node:-p*"[1]"*) minor="${NODE_VERSION#*.}"; echo "${minor%%.*}" ;;
   node:--version) echo "v$NODE_VERSION" ;;
   npm:"ci "*) printf 'npm %s\\n' "$*" >> calls ;;
+  npm:"audit "*) echo "lint npm audit"; echo "args npm $*" ;;
   python:*|node:--test*|npm:run*|npm:test|npx:playwright*)
     printf 'later %s %s\\n' "${0##*/}" "$*" >> calls
     ;;
   ruff:*)
     echo "lint ruff"
+    echo "args ruff $*"
     if [[ -n "${BLACK_FAILURE:-}${RUFF_STALL:-}" ]]; then
       sleep 30 &
       printf '%s\\n' "$!" > stalled-pid
@@ -64,6 +73,7 @@ case "${0##*/}:$*" in
     ;;
   black:*)
     echo "lint black"
+    echo "args black $*"
     if [[ -n "${BLACK_FAILURE:-}" ]]; then
       until [[ -s stalled-pid ]]; do sleep 0.01; done
       if [[ "$BLACK_FAILURE" == killed ]]; then
@@ -77,9 +87,9 @@ case "${0##*/}:$*" in
       exit 23
     fi
     ;;
-  npx:*) echo "lint $1" ;;
+  npx:*) echo "lint $1"; echo "args npx $*" ;;
   shellcheck:--version) printf 'ShellCheck\\nversion: stub\\n' ;;
-  *) echo "lint ${0##*/}" ;;
+  *) echo "lint ${0##*/}"; echo "args ${0##*/} $*" ;;
 esac
 """
 
@@ -103,9 +113,14 @@ def pipeline(tmp_path):
         "npx",
         "ruff",
         "black",
+        "mypy",
         "shellcheck",
+        "shfmt",
         "yamllint",
         "actionlint",
+        "typos",
+        "zizmor",
+        "pip-audit",
     ):
         (bin_path / name).symlink_to(stub.name)
 
@@ -151,6 +166,10 @@ def pipeline(tmp_path):
 
 def lint_logs(output):
     return [line for line in output.splitlines() if line.startswith("lint ")]
+
+
+def lint_commands(output):
+    return [line.removeprefix("args ") for line in output.splitlines() if line.startswith("args ")]
 
 
 def assert_job_stopped(pid_file):
@@ -199,7 +218,8 @@ def test_installs_run_on_every_invocation(
 
     code, output, first = pipeline(NODE_ENV="production", CI=ci)
     assert code == 0, output
-    assert first == INSTALL_CALLS + [
+    assert first == [
+        *INSTALL_CALLS,
         "later python tools/check_spdx.py",
         f"later python tools/check_version.py{version_flag}",
         "later python tools/check_requirement_tests.py",
@@ -402,3 +422,48 @@ def test_invalid_part_settings_stop_before_setup(pipeline, settings, message):
     assert code == 1
     assert f"localPipeline: FAIL: {message}" in output
     assert calls == []
+
+
+def test_every_lint_runs_with_its_strict_settings_and_file_list(pipeline, tmp_path):
+    """REQ-046: each best-practice lint runs on its files and fails the run on any finding."""
+    for name in ("notes.md", "ci.yml", "tool.py"):
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+
+    code, output, _ = pipeline()
+    assert code == 0, output
+    files = ".gitignore calls ci.yml localPipeline.sh notes.md"
+    files += " requirements-dev.txt requirements-pipeline.txt tool.py"
+    assert lint_commands(output) == [
+        "ruff check .",
+        "black --check --workers 1 .",
+        "mypy --strict pipeline tools scripts",
+        "npx eslint .",
+        f"npx prettier --check --ignore-unknown {files}",
+        "npx markdownlint-cli2 notes.md",
+        "shellcheck localPipeline.sh",
+        "shfmt --diff --indent 2 --case-indent localPipeline.sh",
+        "yamllint --strict ci.yml",
+        "actionlint ",
+        "typos ci.yml localPipeline.sh notes.md tool.py",
+        "zizmor --offline .github/workflows",
+        "pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache"
+        " -r requirements-dev.txt -r requirements-pipeline.txt",
+        "npm audit --include=dev --audit-level=high",
+    ]
+
+
+def test_lint_configuration_enables_the_best_practice_rule_sets():
+    """REQ-046: the configuration files turn on the broad and type-aware rule sets."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    rules = project["tool"]["ruff"]["lint"]["select"]
+    assert {"SIM", "C4", "PTH", "RUF", "PT", "N", "PL", "S"} <= set(rules)
+    assert project["tool"]["mypy"]["strict"] is True
+    words = project["tool"]["typos"]["default"]["extend-words"]
+    assert {"lod": "lod", "ned": "ned"}.items() <= words.items()
+    assert "codespell" not in project["tool"]
+    eslint = (ROOT / "eslint.config.js").read_text(encoding="utf-8")
+    assert "tseslint.configs.strictTypeChecked" in eslint
+    assert "tseslint.configs.stylisticTypeChecked" in eslint
+    assert "projectService: true" in eslint
+    shellcheck = (ROOT / ".shellcheckrc").read_text(encoding="utf-8").splitlines()
+    assert "enable=all" in shellcheck

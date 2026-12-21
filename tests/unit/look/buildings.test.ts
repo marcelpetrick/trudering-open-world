@@ -132,7 +132,7 @@ it("packs the roof finish and merges the raised step into the plinth mesh", () =
     }),
   ).toEqual([wall, roofs, plinth]);
   const finish = roofs.geometry.getAttribute("lookRoofStyle");
-  expect([...finish.array]).toEqual([...Array(18).fill(1), ...Array(18).fill(0)]);
+  expect([...finish.array]).toEqual([...Array<number>(18).fill(1), ...Array<number>(18).fill(0)]);
   expect(plinth.geometry.getAttribute("position").count).toBe(54);
   expect(plinth.geometry.getAttribute("color").getW(53)).toBe(1);
 });

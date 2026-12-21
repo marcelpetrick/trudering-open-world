@@ -49,7 +49,7 @@ async function look(page: Page, info: TestInfo, name: string, camera?: SceneCame
   await page.evaluate((camera) => window.__game?.capture?.frame(camera ? { camera } : {}), camera);
   const body = await page.screenshot();
   await info.attach(`walker ${name}`, { body, contentType: "image/png" });
-  const folder = process.env["WALKER_SCREENSHOTS"];
+  const folder = process.env.WALKER_SCREENSHOTS;
   if (folder) await page.screenshot({ path: `${folder}/walker-game-${name}.png` });
   const figure = await page.evaluate(() => window.__game?.figure);
   if (!figure) throw new Error("Missing figure.");

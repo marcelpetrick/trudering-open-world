@@ -22,7 +22,9 @@ def test_configured_port(value, port):
     assert json.loads(result.stdout) == [url, url, f"npm run preview -- --port {port} --strictPort"]
 
 
-@pytest.mark.parametrize("value", ["", "0", "65536", "-1", "1.5", "1e3", " 4392", "abc", "１２"])
+@pytest.mark.parametrize(
+    "value", ["", "0", "65536", "-1", "1.5", "1e3", " 4392", "abc", "\uff11\uff12"]
+)
 def test_invalid_port(value):
     result = load_config(value)
     assert result.returncode == 1, result.stdout

@@ -10,7 +10,7 @@ test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 /** An open lawn and path: 40 m ahead clear of walls and trunks by 4 m, 0.23 m of rise. */
 const OPEN = { x: -72, z: -98, heading: Math.PI / 4 };
 
-type Sample = {
+interface Sample {
   tick: number;
   mode: string;
   player: { x: number; z: number };
@@ -18,7 +18,7 @@ type Sample = {
   cats: NonNullable<Window["__game"]>["picnic"]["cats"];
   boings: number;
   picnic: string;
-};
+}
 
 async function ready(page: Page, player: SceneGroundStart, query = "") {
   await openScene(page, `&quality=high&volume=0${query}`);
@@ -127,7 +127,7 @@ test("REQ-047 J mounts, a charged jump covers at least 5 m and the cats bound af
     for (let tick = 0; tick < 200; tick++) {
       game.capture.tick([]);
       const pogo = game.pogo;
-      if (pogo && pogo.lastJump === 2.5 && pogo.airborne && pogo.height > 1.6) break;
+      if (pogo?.lastJump === 2.5 && pogo.airborne && pogo.height > 1.6) break;
     }
     return { player: game.player, pogo: game.pogo, cats: game.picnic.cats };
   });
@@ -153,7 +153,7 @@ test("REQ-047 J mounts, a charged jump covers at least 5 m and the cats bound af
   expect(budget.render?.calls).toBeGreaterThan(0);
   expect(budget.render?.calls).toBeLessThanOrEqual(225);
   console.log(`Pogo jump (high): ${JSON.stringify(budget.render)}`);
-  const folder = process.env["POGO_SCREENSHOTS"];
+  const folder = process.env.POGO_SCREENSHOTS;
   if (!folder) return;
   await page.screenshot({ path: `${folder}/pogo-jump.png` });
   // A close look at the rider on the pegs, for checking the pose by eye.

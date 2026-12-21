@@ -4,8 +4,13 @@ import { describe, expect, it } from "vitest";
 import viteConfig from "../../../vite.config";
 import { buildTools, runtimeLibraries } from "../../../src/ui/libraries";
 
+/** package.json or package-lock.json; each test reads the fields of one of them. */
 const json = (name: string) =>
-  JSON.parse(readFileSync(new URL(`../../../${name}`, import.meta.url), "utf8"));
+  JSON.parse(readFileSync(new URL(`../../../${name}`, import.meta.url), "utf8")) as {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+    packages: Record<string, { version?: string; license?: string }>;
+  };
 
 describe("runtimeLibraries", () => {
   it("reads version and licence of each dependency from the lock file, sorted by name", () => {

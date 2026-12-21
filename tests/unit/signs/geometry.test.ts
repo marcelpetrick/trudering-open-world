@@ -18,7 +18,9 @@ describe("street-sign plate outline", () => {
   it("has 4 rounded corners of 5 points, counter-clockwise from the lower right", () => {
     expect(outline).toHaveLength(20);
     expect(outline.map(({ anchor }) => anchor.join())).toEqual(
-      ["0.5,-0.5", "0.5,0.5", "-0.5,0.5", "-0.5,-0.5"].flatMap((corner) => Array(5).fill(corner)),
+      ["0.5,-0.5", "0.5,0.5", "-0.5,0.5", "-0.5,-0.5"].flatMap((corner) =>
+        Array<string>(5).fill(corner),
+      ),
     );
     const [first] = outline;
     expect(at(first?.anchor ?? [], first?.offset ?? []).map((v) => v + 0)).toEqual([

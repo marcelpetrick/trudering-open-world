@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstancedMesh, Mesh, type BufferGeometry, type MeshStandardMaterial } from "three";
+import {
+  InstancedMesh,
+  Mesh,
+  type BufferGeometry,
+  type MeshStandardMaterial,
+  type Object3D,
+} from "three";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
 import type { CanvasLike } from "../../../src/street";
 import { fakeCanvas } from "./fakeCanvas";
@@ -61,8 +67,8 @@ describe("street life", () => {
     // Each lens is a hexagon: 6 triangles.
     const lights = life.group.children[3] as InstancedMesh;
     expect(lights.geometry.getIndex()?.count).toBe(18);
-    const meshes = life.group.children.slice(0, 3) as Mesh[];
-    const solids = [...meshes, ...(life.group.children.slice(4) as InstancedMesh[])].reduce(
+    const meshes = life.group.children.slice(0, 3) as (Object3D & Pick<Mesh, "geometry">)[];
+    const solids = [...meshes, ...(life.group.children.slice(4) as typeof meshes)].reduce(
       (sum, part) =>
         sum +
         ((part.geometry.getIndex()?.count ?? 0) / 3) *
@@ -276,12 +282,14 @@ describe("street life", () => {
   });
 
   it("loads streetlife.json", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ lamps: [[0, 0, 0]] })));
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ lamps: [[0, 0, 0]] }))),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const life = await loadStreetLife("/world/streetlife.json", flat, fakeCanvas());
     expect(fetchMock).toHaveBeenCalledWith("/world/streetlife.json");
     expect(life.drawCalls).toBe(2);
-    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 404 })));
     await expect(loadStreetLife("/missing.json", flat, fakeCanvas())).rejects.toThrow(
       "Could not load /missing.json (HTTP 404)",
     );

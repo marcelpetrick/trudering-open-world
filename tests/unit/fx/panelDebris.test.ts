@@ -50,10 +50,10 @@ test("REQ-038 a torn-off door starts with the car's speed plus the push of the h
   const parked = { heading: 0, speed: 0, x: 0, z: 0 };
   const side = { normal: [-1, 0] as const, impactSpeed: kmh(80), car: parked };
   expect(doorLaunch("frontLeft", side)).toEqual({
-    vx: expect.closeTo(kmh(80) * 0.25, 12),
-    vy: expect.closeTo(2.5 + 0.04 * kmh(80), 12),
+    vx: expect.closeTo(kmh(80) * 0.25, 12) as number,
+    vy: expect.closeTo(2.5 + 0.04 * kmh(80), 12) as number,
     vz: 0,
-    spin: expect.closeTo(6 + 0.2 * kmh(80), 12),
+    spin: expect.closeTo(6 + 0.2 * kmh(80), 12) as number,
   });
   // A weak hit still pushes 4 m/s; a hard one at most 8 m/s; right doors go to the right.
   expect(doorLaunch("rearLeft", { ...side, impactSpeed: kmh(40) }).vx).toBe(4);
@@ -129,7 +129,7 @@ test("REQ-039 shards burst from a point, as from a pane", () => {
   const at = new Matrix4();
   for (let i = 0; i < 18; i++) {
     shards.getMatrixAt(i, at);
-    const [x, y, z] = [at.elements[12] ?? 0, at.elements[13] ?? 0, at.elements[14] ?? 0];
+    const [x, y, z] = [at.elements[12], at.elements[13], at.elements[14]];
     expect(Math.abs(x - 5)).toBeLessThanOrEqual(0.27);
     expect(Math.abs(y - 1.2)).toBeLessThanOrEqual(0.15);
     expect(Math.abs(z + 3)).toBeLessThanOrEqual(0.23);

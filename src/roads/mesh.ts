@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, type Material } from "three";
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  Mesh,
+  type Material,
+  type Object3D,
+} from "three";
 import type { HeightField } from "../game/terrainHeight";
 import { drapeEdges, drapeMesh, type Draped } from "./drape";
 import type { EdgeRun, RoadData, RoadMaterial, RoadMesh } from "./format";
@@ -172,7 +179,8 @@ export function createRoadView(
       if (nextKeys === previousKeys) return false;
       previousKeys = nextKeys;
       const next = assembleRoads({ meshes, edges: runs }, ground, materials, drape);
-      for (const child of group.children) (child as Mesh).geometry.dispose();
+      for (const child of group.children)
+        (child as Object3D & Pick<Mesh, "geometry">).geometry.dispose();
       group.clear();
       for (const child of next.children.slice()) group.add(child);
       return true;

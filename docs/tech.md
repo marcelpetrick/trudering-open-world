@@ -1207,3 +1207,23 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 **Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. Two scenes add a signal: the player's car bends it and the waiting car crosses on red, and a thrown car is shoved into it. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
 
 **Budget** (reported, not reduced, D-025): car in the air 208 draw calls, 1,448,337 triangles; rolled car at rest 146 calls, 1,364,388 triangles; pile-up 190 calls, 1,380,362 triangles. Each wreck adds one draw call, two with its shadow. Each panel knocked off a wreck is its own mesh too, within the shared cap of 12 loose panels. The worst case (6 wrecks and 12 panels in view) is not measured.
+
+### B32. Linters and audits (REQ-046, D-027)
+
+The owner asked for best-practice linters for every language, in the local pipeline and on GitHub. [localPipeline.sh](../localPipeline.sh) runs each tool as a parallel lint job; CI calls the same script. Versions are the latest stable releases in PyPI and npm, checked 2026-12-21, pinned exactly in [requirements-dev.txt](../requirements-dev.txt) and [package-lock.json](../package-lock.json).
+
+| Tool | Version and licence | What it checks | Why this tool |
+|---|---|---|---|
+| typescript-eslint, type-aware | 8.76.0, MIT | `src/` and `tests/` with `strictTypeChecked` and `stylisticTypeChecked`, using the TypeScript project service | Finds unsafe `any`, floating promises and needless conditions that rules without types cannot see. Already a dependency. |
+| Ruff | 0.17.8, MIT | Python: also SIM, C4, PTH, RUF, PT, N, PL and S rules | One fast tool for style, simplification, pytest, naming, Pylint and Bandit rules. Already the project linter. |
+| mypy | 2.5.0, MIT | `pipeline/`, `tools/` and `scripts/` in `--strict` mode | The reference type checker for Python. Stubs: types-requests 2.33.0.20261030, types-shapely 2.2.0.20261204, types-rasterio 1.5.2.20261217 (all Apache-2.0). NumPy, Pillow and Matplotlib ship their own types. |
+| ShellCheck | from the system (0.12.0 local, the Ubuntu 24.04 package in CI), GPL-3.0 | Shell scripts, every optional check on ([.shellcheckrc](../.shellcheckrc)) | Already used. |
+| shfmt | 3.15.0 binary in the shfmt-py 4.3.0 wheel, MIT and BSD-3-Clause | Shell formatting, `--indent 2 --case-indent` | The standard shell formatter. The wheel installs it with pip, so no system package is needed. |
+| typos | 1.53.0, MIT or Apache-2.0 | Common misspellings in code, names and documents | Fast, few false hits, reads its accepted words from [pyproject.toml](../pyproject.toml). It replaced codespell, whose GPL-2.0-only licence is not compatible with GPL-3.0-or-later ([D-027](decisions.md#d-027-best-practice-linters-and-audits)). |
+| zizmor | 1.33.1, MIT | GitHub Actions workflows: credentials, caches, injections | The common security linter for workflows. |
+| pip-audit | 2.10.1, Apache-2.0 | Known vulnerabilities in the pinned Python requirements | The PyPA audit tool; reads the requirement files without installing. |
+| npm audit | part of npm | Known vulnerabilities of level high or critical in `package-lock.json` | Built into npm. |
+
+The new transitive Python packages (ast-serialize, boolean-py, CacheControl, cyclonedx-python-lib, defusedxml, filelock, librt, license-expression, markdown-it-py, mdurl, msgpack, packageurl-python, pip-api, pip-requirements-parser, py-serializable, rich, sortedcontainers, tomli, tomli-w, typing-extensions) are MIT, BSD, Apache-2.0 or PSF licensed and are compatible with GPL-3.0-or-later. They are development tools only and are not part of the release.
+
+pip-audit and npm audit ask online databases, so the lint step needs network access.

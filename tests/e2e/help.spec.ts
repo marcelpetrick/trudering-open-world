@@ -93,7 +93,7 @@ test("the help lists every key of the shared table and the touch gestures", asyn
   await expect(dialog.getByRole("cell", { name: "Stick on the left" })).toBeVisible();
   await expect(dialog.getByRole("cell", { name: "? button" })).toBeVisible();
   await expect(dialog.getByRole("cell", { name: "?quality=high", exact: true })).toBeVisible();
-  const folder = process.env["HELP_SCREENSHOTS"];
+  const folder = process.env.HELP_SCREENSHOTS;
   if (folder) await page.screenshot({ path: `${folder}/help-desktop.png` });
   else await page.screenshot({ path: testInfo.outputPath("help-desktop.png") });
 });
@@ -123,7 +123,7 @@ test("the About part shows the maker, mail, project link, version, licence and l
     // Exact: "@types/three 0.187.0 — MIT" under "Built with" contains the same text.
     await expect(dialog.getByText(`${name} ${wanted} — MIT`, { exact: true })).toBeVisible();
   }
-  const folder = process.env["HELP_SCREENSHOTS"];
+  const folder = process.env.HELP_SCREENSHOTS;
   await dialog.getByRole("button", { name: "Sources and licences" }).scrollIntoViewIfNeeded();
   if (folder) await page.screenshot({ path: `${folder}/help-about.png` });
 });

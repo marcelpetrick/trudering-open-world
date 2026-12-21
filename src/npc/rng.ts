@@ -2,7 +2,7 @@
 /** Seeded random numbers (mulberry32): the same seed always gives the same sequence. */
 export interface Rng {
   /** A number in [0, 1). */
-  next(): number;
+  next: () => number;
   /** An integer in [0, count). */
   int(count: number): number;
   /** A number in [min, max). */

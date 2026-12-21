@@ -33,7 +33,11 @@ function spring(angle: number, rate: number, target: number, dt: number): [numbe
   return [angle + nextRate * dt, nextRate];
 }
 
-type GroundPose = { readonly heave: number; readonly pitch: number; readonly roll: number };
+interface GroundPose {
+  readonly heave: number;
+  readonly pitch: number;
+  readonly roll: number;
+}
 
 export interface GroundMotion extends BodyMotion {
   readonly heave: number;

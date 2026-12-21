@@ -99,7 +99,7 @@ function upperGeometry(): BufferGeometry {
       ),
     );
   }
-  const merged = mergeGeometries(parts) as BufferGeometry;
+  const merged = mergeGeometries(parts);
   for (const part of parts) part.dispose();
   return merged;
 }
