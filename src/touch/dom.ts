@@ -30,6 +30,8 @@ import "./touch.css";
 export type TouchButton =
   | "run"
   | "picnic"
+  | "pogo"
+  | "jump"
   | "fly"
   | "ascend"
   | "descend"
@@ -78,6 +80,8 @@ const LABELS = {
   run: ["Run", "Run"],
   fly: ["Fly", "Fly camera"],
   picnic: ["Picnic", "Picnic"],
+  pogo: ["Pogo", "Pogo stick"],
+  jump: ["Jump", "Hold to charge a big jump"],
   ascend: ["▲", "Fly up"],
   descend: ["▼", "Fly down"],
   enterCar: ["Car", "Get in the car"],
@@ -112,7 +116,10 @@ const MARKUP = `
     </details>
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
-    ${button("picnic")}${button("fly")}${button("enterCar", "touch-primary")}
+    ${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
+  </div>
+  <div class="touch-arc" data-touch-mode="pogo" role="group" aria-label="Pogo stick controls">
+    ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
     ${button("fly", "", ["Walk", "Leave the fly camera"])}${button("ascend")}${button("descend")}
@@ -311,7 +318,7 @@ export function mountTouchControls(
       const raw = clampStick(offset);
       knob.style.transform = `translate(${raw.x * STICK_RADIUS}px, ${raw.y * STICK_RADIUS}px)`;
       sink.move(applyCurve(applyDeadZone(raw), mode));
-      setRunning(mode === "walk" && stickRuns(raw));
+      setRunning((mode === "walk" || mode === "pogo") && stickRuns(raw));
       return;
     }
     if (control !== "look" && control !== "pinch") return;

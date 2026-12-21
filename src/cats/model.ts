@@ -19,6 +19,23 @@ type Coat = "red" | "white";
 
 // Horizontal envelope in metres for both coats, through the full gait and sit pose.
 export const CAT_RADIUS = 0.68;
+/** A cat bounding after the pogo stick (REQ-047) rises this high in each leap of this length. */
+export const BOUND_HEIGHT = 0.25;
+export const BOUND_LENGTH = 1.1;
+/** Below this speed (m/s) the leaps flatten out, so a cat slowing into its slot lands. */
+export const BOUND_PACE = 2;
+/** Leg turn (rad) of the stretched leap: front legs reach forward, rear legs push back. */
+const LEAP_REACH = 0.8;
+
+/**
+ * Height of a bounding cat above the ground after running this far (m) at this speed (m/s);
+ * 0 when not bounding.
+ */
+export function boundLift(travel: number, speed: number, bounding: boolean): number {
+  if (!bounding) return 0;
+  const pace = Math.min(1, speed / BOUND_PACE);
+  return BOUND_HEIGHT * pace * Math.sin(Math.PI * ((travel / BOUND_LENGTH) % 1));
+}
 
 export function createCatModel(coat: Coat) {
   const red = coat === "red";
@@ -112,14 +129,16 @@ export function createCatModel(coat: Coat) {
   // Bound both coats across the full leg and tail swing.
   mesh.boundingSphere = new Sphere(new Vector3(0, 0.25, 0), 0.8);
 
-  function pose(phase: number, sitting: boolean) {
-    const swing = 0.36 * Math.sin(phase);
+  /** leap (0 to 1) blends the trot into the stretched leap of a bounding cat. */
+  function pose(phase: number, sitting: boolean, leap = 0) {
+    const trot = 0.36 * Math.sin(phase) * (1 - leap);
+    const reach = LEAP_REACH * leap;
     body.position.y = sitting ? -0.06 : 0;
     body.rotation.x = sitting ? -0.32 : 0;
-    frontLeft.rotation.x = sitting ? -0.12 : swing;
-    frontRight.rotation.x = sitting ? -0.12 : -swing;
-    rearLeft.rotation.x = sitting ? -1 : -swing;
-    rearRight.rotation.x = sitting ? -1 : swing;
+    frontLeft.rotation.x = sitting ? -0.12 : trot - reach;
+    frontRight.rotation.x = sitting ? -0.12 : -trot - reach;
+    rearLeft.rotation.x = sitting ? -1 : -trot + reach;
+    rearRight.rotation.x = sitting ? -1 : trot + reach;
     tail.rotation.y = sitting ? 0.6 : 0.3 * Math.sin(phase);
   }
 

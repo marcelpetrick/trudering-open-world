@@ -136,12 +136,16 @@ export function speedKmh(speed: number): number {
 
 const MODE_NAMES: Record<Mode, string> = { walk: "Walk", car: "Car", fly: "Fly" };
 
-/** The HUD mode line: the mode, and the speed while driving. */
-export function hudText(mode: Mode, speed: number): string {
-  return mode === "car" ? `Car · ${speedKmh(speed)} km/h` : MODE_NAMES[mode];
+/** The HUD mode line: the mode, and the speed while driving; "Pogo" on the stick (REQ-047). */
+export function hudText(mode: Mode, speed: number, pogo = false): string {
+  if (mode === "car") return `Car · ${speedKmh(speed)} km/h`;
+  return pogo && mode === "walk" ? "Pogo" : MODE_NAMES[mode];
 }
 
-/** The key help of the mode, built from the shared controls table (src/ui/controls.ts). */
-export function controlsText(mode: Mode): string {
-  return hudHint(mode);
+const POGO_CONTROLS =
+  "WASD steer · Shift fast · hold Space big jump · J get off · F car · P picnic · V fly · H help";
+
+/** The key help of the mode from the shared controls table (src/ui/controls.ts), or of the pogo stick on foot (REQ-047). */
+export function controlsText(mode: Mode, pogo = false): string {
+  return pogo && mode === "walk" ? POGO_CONTROLS : hudHint(mode);
 }

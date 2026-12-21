@@ -15,7 +15,17 @@ type SceneInput = Readonly<{
   atTick: number;
   type: "down" | "up";
   code:
-    "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ShiftLeft" | "KeyF" | "KeyP" | "KeyR" | "KeyV" | "Space";
+    | "KeyW"
+    | "KeyA"
+    | "KeyS"
+    | "KeyD"
+    | "ShiftLeft"
+    | "KeyF"
+    | "KeyJ"
+    | "KeyP"
+    | "KeyR"
+    | "KeyV"
+    | "Space";
 }>;
 type SceneKey = Pick<SceneInput, "code" | "type">;
 type SceneSpec = SceneStart &
@@ -89,6 +99,21 @@ interface Window {
       readonly cups: readonly SceneVector[];
       readonly cats: readonly ((SceneVector & { readonly sitting: boolean }) | undefined)[];
     };
+    /**
+     * REQ-047: the pogo stick, undefined while the player is not on it. The height of the tip
+     * above the ground (m), the jump charge (0 to 1), the takeoffs since getting on, the planned
+     * height of the last one (m) and the spring compression (0 to 1).
+     */
+    readonly pogo:
+      | {
+          readonly airborne: boolean;
+          readonly height: number;
+          readonly charge: number;
+          readonly bounces: number;
+          readonly lastJump: number;
+          readonly spring: number;
+        }
+      | undefined;
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     /**

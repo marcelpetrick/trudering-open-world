@@ -57,6 +57,7 @@ describe("the shared controls table", () => {
       "Drag on the right",
       "Pinch",
       "Walk buttons",
+      "Pogo buttons",
       "Car buttons",
       "Fly buttons",
       "⚙ button",
@@ -79,7 +80,7 @@ describe("the shared controls table", () => {
 describe("the HUD hint line", () => {
   it("is built from the table, ends with the help key and keeps the order of the rows", () => {
     expect(hudHint("walk")).toBe(
-      "WASD walk · Shift run · drag to look · F car · P picnic · V fly · H help",
+      "WASD walk · Shift run · drag to look · F car · J pogo · P picnic · V fly · H help",
     );
     expect(hudHint("car")).toBe(
       "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly · H help",
@@ -97,7 +98,7 @@ describe("the README", () => {
   it("renders a Markdown table per group, with empty cells for modes without an action", () => {
     const markdown = controlsMarkdown();
     expect(markdown).toContain("| Key | Walking | Driving | Flying |");
-    expect(markdown).toContain("| Space | | handbrake | |");
+    expect(markdown).toContain("| J | get on or off the pogo stick | | |");
     expect(markdown).toContain("| Touch | What it does |");
     expect(markdown).toContain("| Setting | What it does |");
     expect(markdown.endsWith("\n")).toBe(false);

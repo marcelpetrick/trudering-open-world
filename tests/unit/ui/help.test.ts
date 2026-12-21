@@ -116,8 +116,8 @@ describe("renderHelp", () => {
       "Driving",
       "Flying",
     ]);
-    const space = CONTROL_ROWS.findIndex((row) => row.keys === "Space");
-    const emptyCell = all(keys, "tbody")[0]?.children[space]?.children[1];
+    const pogo = CONTROL_ROWS.findIndex((row) => row.keys === "J");
+    const emptyCell = all(keys, "tbody")[0]?.children[pogo]?.children[2];
     expect(emptyCell?.attributes.get("data-empty")).toBe("true");
     expect(first?.[1]?.attributes.has("data-empty")).toBe(false);
   });

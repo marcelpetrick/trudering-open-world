@@ -217,10 +217,20 @@ describe("HUD text", () => {
     expect(hudText("car", 13.9)).toBe("Car · 50 km/h");
   });
 
+  it("names the pogo stick on foot only (REQ-047)", () => {
+    expect(hudText("walk", 3, true)).toBe("Pogo");
+    expect(hudText("fly", 3, true)).toBe("Fly");
+    expect(hudText("car", 13.9, true)).toBe("Car · 50 km/h");
+  });
+
   it("lists the keys of each mode", () => {
     expect(controlsText("walk")).toBe(
-      "WASD walk · Shift run · drag to look · F car · P picnic · V fly · H help",
+      "WASD walk · Shift run · drag to look · F car · J pogo · P picnic · V fly · H help",
     );
+    expect(controlsText("walk", true)).toBe(
+      "WASD steer · Shift fast · hold Space big jump · J get off · F car · P picnic · V fly · H help",
+    );
+    expect(controlsText("fly", true)).toBe("WASD fly · drag to look · V back · H help");
     expect(controlsText("car")).toBe(
       "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly · H help",
     );

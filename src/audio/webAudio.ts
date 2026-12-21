@@ -15,6 +15,7 @@ import {
   type GameAudio,
   type StartedAudio,
 } from "./facade";
+import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
 import { createRandom } from "./random";
 import {
@@ -300,6 +301,30 @@ export function createAudio(
     voice.stop(at + SHOUT_SECONDS + 0.02);
     voice.onended = () => envelope.disconnect();
   };
+  /** The pogo spring (REQ-047): a tone that glides up and wobbles as it fades, and a soft thump. */
+  const boing = (at: number, height: number) => {
+    const recipe = boingRecipe(height, random);
+    const envelope = gain(SILENT, master);
+    const tone = ctx.createOscillator();
+    tone.type = "triangle";
+    tone.frequency.setValueAtTime(recipe.startHz, at);
+    tone.frequency.exponentialRampToValueAtTime(recipe.endHz, at + recipe.glide);
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = recipe.wobbleHz;
+    const wobbleDepth = depth(recipe.wobbleDepth, tone.frequency);
+    wobble.connect(wobbleDepth);
+    tone.connect(envelope);
+    const end = hit(envelope.gain, at, recipe.gain, 0.004, recipe.decay) + 0.02;
+    for (const source of [tone, wobble]) {
+      source.start(at);
+      source.stop(end);
+    }
+    tone.onended = () => {
+      envelope.disconnect();
+      wobbleDepth.disconnect();
+    };
+    thump(at, 95, 55, 0.6 * recipe.gain, 0.07);
+  };
   const pop = (at: number) => {
     burst(at, "bandpass", 900 + random() * 900, 1, 0.25 + 0.35 * random(), 0.002, 0.03);
     thump(at, 90, 60, 0.2, 0.04);
@@ -399,6 +424,9 @@ export function createAudio(
         burst(at, "bandpass", 1810, 1.2, 0.048, 0.05, 0.56);
         burst(at + 0.06, "lowpass", 980, 1.1, 0.035, 0.08, 0.6);
       }
+    },
+    boing(height: number) {
+      boing(now(), height);
     },
     probe() {
       return {

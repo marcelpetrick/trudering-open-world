@@ -124,7 +124,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |
 | 100 % line coverage gates (REQ-045) | done (0.13.6): lines 100 % for TypeScript, Python and .mjs; Python branches 100 % |
 | Best-practice linters in the pipeline (REQ-046) | open |
-| Pogo stick on J, cats follow (REQ-047) | open |
+| Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
 | Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | done (0.13.5): H or "?" opens keys, touch, about, libraries and build tools |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | open, after the ALKIS merge |

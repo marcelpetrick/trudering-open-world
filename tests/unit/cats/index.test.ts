@@ -141,3 +141,32 @@ it("walks to both picnic seats, faces the cup when seated and goes back to follo
   expect(cats.picnicState()[0]?.sitting).toBe(false);
   expect(cats.state()[0]?.z).toBeLessThan(0.94);
 });
+
+it("bounds after a player on the pogo stick: the cats rise in leaps while they move (REQ-047)", () => {
+  const cats = createCats(new Scene(), open, () => 1);
+  const pogo = { ...player, bounding: true };
+  cats.update(CAT_STEP, pogo, "walk");
+  const [red, white] = cats.group.children;
+  // Sitting in their slots: on the ground.
+  expect(red?.position.y).toBe(1);
+  const heights: number[] = [];
+  for (let tick = 1; tick <= 120; tick++) {
+    cats.update(CAT_STEP, { ...pogo, z: tick * 0.08 }, "walk");
+    heights.push(red?.position.y ?? NaN, white?.position.y ?? NaN);
+  }
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(1);
+  expect(Math.max(...heights)).toBeGreaterThan(1.2);
+  expect(Math.max(...heights)).toBeLessThanOrEqual(1.25);
+  // When the stick stops, the cats slow down into their slots and their leaps flatten out.
+  const creep: number[] = [];
+  for (let tick = 0; tick < 150; tick++) {
+    cats.update(CAT_STEP, { ...pogo, z: 9.6 }, "walk");
+    if (tick >= 60) creep.push(red?.position.y ?? NaN, white?.position.y ?? NaN);
+  }
+  expect(Math.max(...creep)).toBeLessThan(1.03);
+  // Walking again, the cats keep to the ground.
+  for (let tick = 0; tick < 30; tick++)
+    cats.update(CAT_STEP, { ...player, z: 12 + tick * 0.02 }, "walk");
+  expect(red?.position.y).toBe(1);
+  expect(white?.position.y).toBe(1);
+});

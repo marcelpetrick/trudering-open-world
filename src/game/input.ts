@@ -14,6 +14,8 @@ const USE = ["KeyF", "Enter", "NumpadEnter"];
 export const FLY_KEY = "KeyV";
 /** Sets up or packs away a picnic on foot (REQ-035). */
 export const PICNIC_KEY = "KeyP";
+/** Gets on and off the pogo stick on foot (REQ-047). */
+export const POGO_KEY = "KeyJ";
 /** Held to repair the car (REQ-030). */
 export const REPAIR_KEY = "KeyR";
 /** Shows or hides the help overlay (REQ-048). Esc closes it too, by the dialog itself. */
@@ -32,6 +34,7 @@ const GAME_KEYS = new Set([
   ...USE,
   FLY_KEY,
   PICNIC_KEY,
+  POGO_KEY,
   REPAIR_KEY,
   HELP_KEY,
 ]);
@@ -90,6 +93,11 @@ export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_T
 /** True while R or the touch repair button is held (REQ-030). */
 export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
   return pressed.has(REPAIR_KEY) || touch.held.has("repair");
+}
+
+/** True while Space or the touch Jump button is held: charges the pogo jump (REQ-047). */
+export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
+  return pressed.has("Space") || touch.held.has("jump");
 }
 
 /** Fly camera: 1 rises, -1 sinks (touch up and down buttons). */

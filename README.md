@@ -22,6 +22,7 @@
 
 ## Highlights
 
+- 🦘 **Pogo stick.** Press **J** on foot and bounce along; hold **Space** for an 8 m leap over the lawn while the cats bound after you.
 - 🧺 **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
 - 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!”
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
@@ -39,12 +40,13 @@
 |---|---|---|---|
 | W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
 | A D ← → | step left and right | steer | fly left and right |
-| Shift | run | | |
+| Shift | run; on the pogo stick: bounce faster | | |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
-| Space | | handbrake | |
+| Space | on the pogo stick: hold to charge a big jump | handbrake | |
 | R (hold) | repair the car within 3 m | repair the car, +10 % per second | |
-| F or Enter | get in (within 3 m of the car) | get out | |
-| P | set up or pack away a picnic | | |
+| F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
+| J | get on or off the pogo stick | | |
+| P | set up or pack away a picnic (gets off the pogo stick first) | | |
 | V | fly camera on and off | fly camera on and off | back to walking or driving |
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
@@ -54,7 +56,8 @@
 | Stick on the left | walk or steer; push it far to run |
 | Drag on the right | look around |
 | Pinch | zoom |
-| Walk buttons | Car (get in), Fly, Picnic |
+| Walk buttons | Car (get in), Fly, Picnic, Pogo |
+| Pogo buttons | Jump (hold for a big jump), Walk (get off) |
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
 | ⚙ button | look sensitivity, button opacity, sound and vibration |

@@ -5,12 +5,14 @@ import {
   HELP_KEY,
   NO_TOUCH,
   PICNIC_KEY,
+  POGO_KEY,
   carInput,
   flyRise,
   isGameKey,
   isHelpToggle,
   isMoveKey,
   isUseKey,
+  jumpHeld,
   moveInput,
   repairPressed,
   routeKey,
@@ -274,5 +276,25 @@ describe("the help key", () => {
 
   it("lists each game key once", () => {
     expect(new Set(GAME_KEY_CODES).size).toBe(GAME_KEY_CODES.length);
+  });
+});
+
+describe("pogo keys (REQ-047)", () => {
+  it("routes J as a game key that is not a move key", () => {
+    expect(POGO_KEY).toBe("KeyJ");
+    expect(isGameKey(POGO_KEY)).toBe(true);
+    expect(isMoveKey(POGO_KEY)).toBe(false);
+  });
+
+  it("holds the jump with Space or the touch Jump button", () => {
+    const held = (button: string): TouchInput => ({
+      stick: { x: 0, y: 0 },
+      held: new Set([button]),
+    });
+    expect(jumpHeld(new Set(), NO_TOUCH)).toBe(false);
+    expect(jumpHeld(new Set(["Space"]), NO_TOUCH)).toBe(true);
+    expect(jumpHeld(new Set(), held("jump"))).toBe(true);
+    expect(jumpHeld(new Set(["KeyW"]), held("run"))).toBe(false);
+    expect(jumpHeld(new Set(["Space"]))).toBe(true);
   });
 });

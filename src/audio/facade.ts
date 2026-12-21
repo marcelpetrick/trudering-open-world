@@ -24,6 +24,8 @@ export interface AudioApi {
   picnic(sound: PicnicSound): void;
   /** REQ-038: the bumper scrape now; a gain of 0 silences it (scrapeVoice in car/scrape.ts). */
   scrape(voice: ScrapeVoice): void;
+  /** The pogo stick springs off to a jump of this height in metres (REQ-047). */
+  boing(height: number): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -47,6 +49,7 @@ export interface AudioStats {
   readonly shouts: number;
   readonly picnicClinks: number;
   readonly picnicPours: number;
+  readonly boings: number;
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
   readonly lastShoutGain: number;
@@ -89,6 +92,7 @@ export function createGameAudio(
     shouts: 0,
     picnicClinks: 0,
     picnicPours: 0,
+    boings: 0,
     lastSurface: undefined,
     lastHonkGain: 0,
     lastShoutGain: 0,
@@ -137,6 +141,10 @@ export function createGameAudio(
       const field = sound === "clink" ? "picnicClinks" : "picnicPours";
       stats = { ...stats, [field]: stats[field] + 1 };
       api?.picnic(sound);
+    },
+    boing(height) {
+      stats = { ...stats, boings: stats.boings + 1 };
+      api?.boing(height);
     },
     setMode(next) {
       mode = next;

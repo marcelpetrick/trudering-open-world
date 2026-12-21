@@ -1073,3 +1073,68 @@ joint amplitudes. The two tables blend by speed.
 **Budget.** The figure has 16,968 triangles and 21 bones. It is one skinned mesh with one
 material, like the figure before it, so it adds one draw call to each pass that draws it. The
 pedestrians keep their look and cost.
+
+### B29. The pogo stick (REQ-047)
+
+Press **J** on foot to get on the pogo stick. Press **J** again to get off. On a touch screen,
+tap **Pogo** to get on and **Walk** to get off; hold **Jump** in place of Space.
+
+![The figure at the top of a charged jump, the cats bounding behind](img/pogo.png)
+
+**How it moves.** [physics.ts](../src/pogo/physics.ts) runs one 60 Hz step at a time, like
+the walker:
+
+1. The spring stands on the ground for 6 steps (0.1 s), then springs off. A plain bounce
+   rises 0.5 m.
+2. Hold **Space** to fill the charge in 0.5 s. The next takeoff then rises up to 2.5 m. The
+   charge is used up at the takeoff, and it is lost when Space is let go.
+3. The arc is exact ballistic flight under 9.81 m/s². The tip lands where it reaches the
+   ground height under it (the road, the kerb or the terrain). Climbing over a kerb, the tip
+   rides up on it and flies on.
+4. **W A S D** steer relative to the camera, at 2.5 m/s, or 5.6 m/s with **Shift**. The speed
+   follows the keys at a rate of 8/s on the spring and only 1.5/s in the air.
+5. Walls, tree trunks, the parked car and traffic cars stop the stick, also in the air. It
+   uses the walker's collision, so it never jumps over them or into a building.
+
+**Why 5.6 m/s.** A 2.5 m jump at real gravity lasts 1.43 s. At the running speed of 4 m/s it
+would cover only 5.7 m. With Shift the stick moves at 5.6 m/s, so a full jump covers 8 m.
+
+**Rules.**
+
+- **J** gets on only on foot and only while no picnic is out. In the car and in the fly view
+  it does nothing.
+- **P** on the stick gets off and lays out the picnic.
+- **F** gets off only when it gets into the car. Out of reach of the car, the player stays on
+  the stick.
+- **V** pauses the stick while the fly camera is on.
+- Getting off in the air puts the walker on the ground below the stick.
+
+**The stick and the rider.** [model.ts](../src/pogo/model.ts) builds a rubber tip, a steel
+spring and the upper part: the pole, two foot pegs and the handle with red grips. On landing,
+the spring squashes by up to 12 cm and the upper part sinks with it.
+[pose.ts](../src/pogo/pose.ts) stands the figure's soles on the pegs with the knees bent at
+55°. When the spring squashes, the knees bend to 80° and the body leans in. The hands stay on
+the grips. The view follows half the height of each jump, so it does not bob hard.
+
+**The cats.** The cats keep their [REQ-008](requirements.md#requirements) steering. While the
+player is on the stick, each cat bounds: it rises 0.25 m in each 1.1 m it runs and stretches
+its legs. At full speed the cats stay about 3.6 m behind the stick.
+
+**Sound.** Each takeoff plays a boing: a tone that glides up and wobbles as it fades
+([boing.ts](../src/audio/boing.ts)). Higher jumps sound deeper, longer and louder. The sound
+follows the mute setting; the test hook counts the boings also while muted.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/pogo`. The tests check the arc, the charge, the air
+   control, the landings, the walls, the rules, the pose, the model and the cats after ten
+   jumps. All tests pass.
+2. Run `PW_PORT=50101 npx playwright test --project=scenes tests/e2e/scenes/pogo.spec.ts`.
+   The test rides the stick in the real game. A charged jump covers more than 5 m (7.9 m), the
+   cats stay within 6 m, a wall stops the stick, and F, J and P behave as listed above. It
+   passes.
+3. To save the frames (quality high), set `POGO_SCREENSHOTS` to a folder for step 2. The
+   folder then holds `pogo-jump.png` and the close-up `pogo-rider.png`.
+
+**Budget.** The stick has 1,804 triangles in three meshes: the tip, the spring and the upper
+part. It adds three draw calls to each pass that draws it, and none while it is put away.

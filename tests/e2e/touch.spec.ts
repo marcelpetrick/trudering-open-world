@@ -344,3 +344,34 @@ test("REQ-035 the Picnic touch button toggles the blanket and is hidden when dri
   await page.getByRole("button", { name: "Get in the car" }).tap();
   await expect(picnic).toBeHidden();
 });
+
+test("REQ-047 the Pogo button gets on the stick, Jump charges a big jump and Walk gets off", async ({
+  page,
+}) => {
+  await load(page, "?volume=0");
+  const pogo = page.getByRole("button", { name: "Pogo stick" });
+  await expect(pogo).toBeVisible();
+  await expectCleanLayout(page);
+  await pogo.tap();
+  const onStick = () => page.evaluate(() => window.__game?.pogo !== undefined);
+  await expect.poll(onStick).toBe(true);
+  const jump = page.getByRole("button", { name: "Hold to charge a big jump" });
+  await expect(jump).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get in the car" })).toBeHidden();
+  await expectCleanLayout(page);
+
+  // Holding Jump charges the next takeoff to the full 2.5 m jump.
+  const touch = fingers(await page.context().newCDPSession(page));
+  const at = await centre(jump);
+  await touch.start(1, at.x, at.y);
+  await expect.poll(async () => (await game(page)).touch.held).toEqual(["jump"]);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.pogo?.lastJump), { timeout: 30_000 })
+    .toBe(2.5);
+  await touch.end();
+  await expect.poll(async () => (await game(page)).touch.held).toEqual([]);
+
+  await page.getByRole("button", { name: "Get off the pogo stick" }).tap();
+  await expect.poll(onStick).toBe(false);
+  await expect(pogo).toBeVisible();
+});

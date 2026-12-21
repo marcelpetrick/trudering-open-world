@@ -88,6 +88,7 @@ describe("touch stick", () => {
     const scale = 0.5 ** 0.5;
     expect(applyCurve({ x: 0, y: 0 }, "walk")).toEqual({ x: 0, y: 0 });
     expect(applyCurve(vector, "walk")).toEqual({ x: 0.3 * scale, y: -0.4 * scale });
+    expect(applyCurve(vector, "pogo")).toEqual({ x: 0.3 * scale, y: -0.4 * scale });
     expect(applyCurve(vector, "car")).toEqual(vector);
     expect(applyCurve(vector, "fly")).toEqual(vector);
   });

@@ -36,7 +36,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "Shift",
     codes: ["ShiftLeft", "ShiftRight"],
-    does: { walk: "run" },
+    does: { walk: "run; on the pogo stick: bounce faster" },
     hud: { walk: "Shift run" },
   },
   {
@@ -48,7 +48,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "Space",
     codes: ["Space"],
-    does: { car: "handbrake" },
+    does: { walk: "on the pogo stick: hold to charge a big jump", car: "handbrake" },
     hud: { car: "Space handbrake" },
   },
   {
@@ -60,13 +60,19 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "F or Enter",
     codes: ["KeyF", "Enter", "NumpadEnter"],
-    does: { walk: "get in (within 3 m of the car)", car: "get out" },
+    does: { walk: "get in (within 3 m of the car, also from the pogo stick)", car: "get out" },
     hud: { walk: "F car", car: "F leave" },
+  },
+  {
+    keys: "J",
+    codes: ["KeyJ"],
+    does: { walk: "get on or off the pogo stick" },
+    hud: { walk: "J pogo" },
   },
   {
     keys: "P",
     codes: ["KeyP"],
-    does: { walk: "set up or pack away a picnic" },
+    does: { walk: "set up or pack away a picnic (gets off the pogo stick first)" },
     hud: { walk: "P picnic" },
   },
   {
@@ -105,7 +111,8 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   { gesture: "Stick on the left", effect: "walk or steer; push it far to run" },
   { gesture: "Drag on the right", effect: "look around" },
   { gesture: "Pinch", effect: "zoom" },
-  { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic" },
+  { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic, Pogo" },
+  { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
   { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
   { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
   { gesture: "⚙ button", effect: "look sensitivity, button opacity, sound and vibration" },

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { isGameKey } from "../game/input";
 
-export type TouchMode = "walk" | "car" | "fly";
+/** The button set shown: "pogo" is walking on the pogo stick (REQ-047). */
+export type TouchMode = "walk" | "pogo" | "car" | "fly";
 export type TouchDisplayMode = "Auto" | "Touch" | "Keyboard";
 export type InputMode = "touch" | "keyboard";
 export type StickVector = Readonly<{ x: number; y: number }>;
@@ -65,8 +66,9 @@ export function applyDeadZone({ x, y }: StickVector): StickVector {
   return { x: x * scale, y: y * scale };
 }
 
+/** On foot (walking or on the pogo stick) a short push moves gently; car and fly stay linear. */
 export function applyCurve(vector: StickVector, mode: TouchMode): StickVector {
-  if (mode !== "walk") return vector;
+  if (mode !== "walk" && mode !== "pogo") return vector;
   const scale = Math.sqrt(Math.hypot(vector.x, vector.y));
   return { x: vector.x * scale, y: vector.y * scale };
 }

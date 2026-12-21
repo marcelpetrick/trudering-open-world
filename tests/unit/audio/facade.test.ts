@@ -15,6 +15,7 @@ function fakeApi() {
     picnic: (...args) => void calls.push(["picnic", ...args]),
     shout: (...args) => void calls.push(["shout", ...args]),
     scrape: (...args) => void calls.push(["scrape", ...args]),
+    boing: (...args) => void calls.push(["boing", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
@@ -227,6 +228,7 @@ describe("createGameAudio", () => {
       shouts: 0,
       picnicClinks: 0,
       picnicPours: 0,
+      boings: 0,
       lastSurface: undefined,
       lastHonkGain: 0,
       lastShoutGain: 0,
@@ -244,6 +246,7 @@ describe("createGameAudio", () => {
       shouts: 2,
       picnicClinks: 0,
       picnicPours: 0,
+      boings: 0,
       lastSurface: "grass",
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
@@ -297,4 +300,17 @@ it("counts each wheel thump while silent and forwards its intensity after unlock
   audio.wheelThump(0.4);
   expect(fake.calls.at(-1)).toEqual(["wheelThump", 0.4]);
   expect(audio.stats.wheelThumps).toBe(2);
+});
+
+it("counts each pogo boing while silent and forwards its jump height after unlock (REQ-047)", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, false);
+  audio.boing(0.5);
+  expect(fake.calls).toEqual([]);
+  expect(audio.stats.boings).toBe(1);
+  audio.unlock();
+  fake.calls.length = 0;
+  audio.boing(2.5);
+  expect(audio.stats.boings).toBe(2);
+  expect(fake.calls).toEqual([["boing", 2.5]]);
 });

@@ -54,6 +54,8 @@ import { createScrapeEffects } from "./fx/sparks";
 import {
   FLY_KEY,
   PICNIC_KEY,
+  POGO_KEY,
+  jumpHeld,
   repairPressed,
   carInput,
   flyRise,
@@ -80,6 +82,7 @@ import {
   pressFly,
   pressUse,
   walkerCollision,
+  type Mode,
 } from "./game/mode";
 import { cameraPosition, orbitDrag, orbitTurn, orbitZoom, type Orbit } from "./game/orbitCamera";
 import {
@@ -99,6 +102,18 @@ import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
+import { createPogoModel, soleHeight } from "./pogo/model";
+import {
+  blendPogo,
+  mountPogo,
+  springCompression,
+  stepPogo,
+  type PogoFrame,
+  type PogoInput,
+  type PogoState,
+} from "./pogo/physics";
+import { pogoPose } from "./pogo/pose";
+import { pressPogo, touchView } from "./pogo/rules";
 import { PICNIC_HALF_SIZE, picnicSeats, picnicSite } from "./picnic/placement";
 import { picnicPose } from "./picnic/pose";
 import {
@@ -333,6 +348,20 @@ async function start() {
   scene.add(picnicModel.group);
   let picnic: PicnicState = IDLE_PICNIC;
   const seatedPose = createFigurePose();
+  // The pogo stick (REQ-047): on it while pogo is set. The walker keeps its place in step.
+  const stick = createPogoModel();
+  markMovers(stick.group);
+  stick.group.visible = false;
+  scene.add(stick.group);
+  let pogo: PogoState | undefined;
+  let previousPogo: PogoState | undefined;
+  const pogoFrame: PogoFrame = { x: 0, y: 0, z: 0, heading: 0, spring: 0 };
+  const riderPose = createFigurePose();
+  /** Off the stick without a step: the caller places the walker. */
+  function leavePogo() {
+    pogo = undefined;
+    previousPogo = undefined;
+  }
   const propWorld = new Vector3();
   function propPosition(prop: Object3D) {
     if (!picnicModel.group.visible || !prop.visible) return undefined;
@@ -406,6 +435,18 @@ async function start() {
           }),
           cats: cats.picnicState(),
         };
+      },
+      get pogo() {
+        return (
+          pogo && {
+            airborne: pogo.airborne,
+            height: pogo.y - world.heightAt(pogo.x, pogo.z),
+            charge: pogo.charge,
+            bounces: pogo.bounces,
+            lastJump: pogo.lastJump,
+            spring: springCompression(pogo),
+          }
+        );
       },
       get fps() {
         return fps;
@@ -522,6 +563,7 @@ async function start() {
         if (who === "car") resetCar({ x, z, heading }, speed);
         else {
           picnic = IDLE_PICNIC;
+          leavePogo();
           walker = spawnWalker(x, z, heading, walkerWorld);
           previousWalker = walker;
           blendWalker(walker, walker, 0, walkerFrame);
@@ -579,11 +621,13 @@ async function start() {
           action === "fly" ||
           action === "enterCar" ||
           action === "exitCar" ||
-          action === "picnic"
+          action === "picnic" ||
+          action === "pogo"
         ) {
           if (!pressed) return;
           if (action === "fly") setMode(pressFly(mode));
           else if (action === "picnic") togglePicnic();
+          else if (action === "pogo") togglePogo();
           else useCar();
         } else if (pressed) touch.held.add(action);
         else touch.held.delete(action);
@@ -598,8 +642,13 @@ async function start() {
     { hud: () => [hudHeader, hudFooter] },
   );
   muteViews.add((muted) => touchControls.setMuted(muted));
+  /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
+  function showControls(view: Mode) {
+    touchControls.setMode(touchView(view, pogo !== undefined));
+    controlsLabel.textContent = controlsText(view, pogo !== undefined);
+  }
   function setMode(next: typeof mode) {
-    touchControls.setMode(currentMode(next));
+    showControls(currentMode(next));
     if (next === mode) return;
     mode = next;
     audio.setMode(mode.ground);
@@ -612,13 +661,35 @@ async function start() {
     }
     character.group.visible = mode.ground === "walk";
     chase = undefined;
-    controlsLabel.textContent = controlsText(view);
+  }
+  /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
+  function dismount() {
+    if (!pogo) return;
+    walker = spawnWalker(pogo.x, pogo.z, pogo.heading, walkerWorld);
+    previousWalker = walker;
+    blendWalker(walker, walker, 0, walkerFrame);
+    leavePogo();
+    showControls(currentMode(mode));
+  }
+  /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
+  function togglePogo() {
+    const on = pressPogo(pogo !== undefined, currentMode(mode), picnic.phase === "idle");
+    if (!on) {
+      dismount();
+      return;
+    }
+    if (pogo) return;
+    pogo = mountPogo(walker, walkerWorld);
+    previousPogo = pogo;
+    showControls(currentMode(mode));
   }
   function togglePicnic() {
     if (picnic.phase !== "idle") {
       picnic = endPicnic(picnic);
       return;
     }
+    // P on the pogo stick gets off and lays out the picnic (REQ-047).
+    if (currentMode(mode) === "walk") dismount();
     picnic = beginPicnic(picnic, currentMode(mode), () =>
       picnicSite(walker, world.heightAt, world.collider),
     );
@@ -633,7 +704,7 @@ async function start() {
     }
   }
 
-  controlsLabel.textContent = controlsText(currentMode(mode));
+  showControls(currentMode(mode));
   // ?view=x,y,z,tx,ty,tz starts in fly mode at a fixed camera (screenshots, src/look/view.ts).
   const fixedView = parseView(location.search);
   if (fixedView) {
@@ -646,8 +717,10 @@ async function start() {
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
     if (mode.ground === "walk") {
-      // A wreck cannot be driven.
-      setMode(pressUse(mode, canEnterCar(walker, car) && session.wreck === undefined, false));
+      // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
+      const next = pressUse(mode, canEnterCar(walker, car) && session.wreck === undefined, false);
+      if (next !== mode) leavePogo();
+      setMode(next);
       return;
     }
     const spot = exitPlacement(car, RADIUS, (x, z) => isStandable(world.collider, x, z, RADIUS));
@@ -699,7 +772,7 @@ async function start() {
         walkerWorld.resolve = resolveWalker();
       }
       // The car button shows only while a car can be driven.
-      touchControls.setMode(currentMode(mode));
+      showControls(currentMode(mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
     }
   }
@@ -764,10 +837,16 @@ async function start() {
     if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (event.code === FLY_KEY || event.code === PICNIC_KEY || isUseKey(event.code)) {
+    if (
+      event.code === FLY_KEY ||
+      event.code === PICNIC_KEY ||
+      event.code === POGO_KEY ||
+      isUseKey(event.code)
+    ) {
       if (event.repeat) return;
       if (event.code === FLY_KEY) setMode(pressFly(mode));
       else if (event.code === PICNIC_KEY) togglePicnic();
+      else if (event.code === POGO_KEY) togglePogo();
       else useCar();
       return;
     }
@@ -910,6 +989,46 @@ async function start() {
     profile?.end("car");
   }
 
+  /**
+   * Fixed steps on the pogo stick (REQ-047): a boing at each takeoff. The walker keeps the
+   * stick's place, heading and ground speed, so the car, the cats, the traffic and the streets
+   * see the player there; it walks on from there after getting off.
+   */
+  function bounce(steps: number, input: PogoInput) {
+    if (!pogo) return;
+    for (let step = 0; step < steps; step++) {
+      previousPogo = pogo;
+      pogo = stepPogo(pogo, input, orbit.yaw, walkerWorld);
+      if (pogo.bounces > previousPogo.bounces) audio.boing(pogo.lastJump);
+    }
+    const { x, z, vx, vz, heading } = pogo;
+    walker = {
+      ...walker,
+      x,
+      y: world.heightAt(x, z),
+      z,
+      heading,
+      vx,
+      vz,
+      speed: Math.hypot(vx, vz),
+    };
+    previousWalker = walker;
+    blendPogo(previousPogo ?? pogo, pogo, rest / STEP, pogoFrame);
+    walkerFrame.x = pogoFrame.x;
+    walkerFrame.z = pogoFrame.z;
+    walkerFrame.heading = pogoFrame.heading;
+  }
+
+  /** Puts the stick under the figure and the figure on its pegs; hidden off the stick. */
+  function placeStick() {
+    stick.group.visible = pogo !== undefined && mode.ground === "walk";
+    if (!pogo) return;
+    character.group.position.y = pogoFrame.y + soleHeight(pogoFrame.spring);
+    stick.group.position.set(pogoFrame.x, pogoFrame.y, pogoFrame.z);
+    stick.group.rotation.y = pogoFrame.heading;
+    stick.update(pogoFrame.spring);
+  }
+
   function advance(seconds: number, steps: number) {
     ticks += steps;
     streetSeconds += seconds;
@@ -958,22 +1077,28 @@ async function start() {
       } else {
         moveCar(steps, false);
         profile?.begin("walker");
-        for (let step = picnicSteps; step < steps; step++) {
-          previousWalker = walker;
-          walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
-          for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
-            audio.footstep(
-              groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
-              stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
-            );
+        if (pogo) {
+          bounce(steps, { ...input, jump: jumpHeld(keys, touch) });
+        } else {
+          for (let step = picnicSteps; step < steps; step++) {
+            previousWalker = walker;
+            walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
+            for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
+              audio.footstep(
+                groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
+                stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
+              );
+            }
           }
+          blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
         }
-        blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
         // Sample at the drawn position so interpolation does not float across a kerb.
         walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
         // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-        raisePose(walkerFrame.pose, walkerFrame.figureY - walkerFrame.y);
-        lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT, walkerFrame.z);
+        if (!pogo) raisePose(walkerFrame.pose, walkerFrame.figureY - walkerFrame.y);
+        // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
+        const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
+        lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT + jump, walkerFrame.z);
         const picnicOrbit = { ...orbit };
         if (picnic.phase !== "idle") {
           lookAt.x += (picnic.site.x - walkerFrame.x) * tea.posture;
@@ -1009,17 +1134,19 @@ async function start() {
       restoreCarModel(carModel, repair.fraction);
       syncCarDamage(carModel, session.damage, 0);
     }
-    const hud = hudText(view, car.speed) + (repairHeld ? " · Repairing" : "");
+    const hud = hudText(view, car.speed, pogo !== undefined) + (repairHeld ? " · Repairing" : "");
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
     healthBar.set(session.damage.health, view === "car" || repairHeld);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
+    placeStick();
     profile?.begin("cats");
     const seats =
       picnic.phase === "sitting" || (picnic.phase === "settingUp" && tea.deploy > 0)
         ? picnicSeats(picnic.site)
         : undefined;
-    cats.update(seconds, walkerFrame, view, seats);
+    // REQ-047: the cats bound after the pogo stick.
+    cats.update(seconds, pogo ? { ...walkerFrame, bounding: true } : walkerFrame, view, seats);
     profile?.end("cats");
 
     profile?.begin("streets");
@@ -1092,6 +1219,8 @@ async function start() {
       const { posture, pour } = picnicMotion(picnic);
       const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
       poseCharacter(character, seatedPose, knees);
+    } else if (pogo) {
+      poseCharacter(character, pogoPose(pogoFrame.spring, riderPose));
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
@@ -1130,7 +1259,7 @@ async function start() {
         for (const part of shown) part.visible = false;
         return () => shown.forEach((part) => (part.visible = true));
       };
-    const movers = [character.group, cats.group, carModel.root];
+    const movers = [character.group, cats.group, carModel.root, stick.group];
     const groups = {
       terrain: [world.layers.terrain],
       buildings: [world.layers.buildings],
@@ -1173,6 +1302,7 @@ async function start() {
       resetCar(carSpawn, 50 / 3.6);
       keys.add("KeyW");
     } else if (pose === "junction") {
+      leavePogo();
       walker = spawnWalker(6, -360, -Math.PI * 0.75, walkerWorld);
       previousWalker = walker;
       orbit = { ...orbit, yaw: walker.heading };
@@ -1287,6 +1417,7 @@ async function start() {
       ran = true;
       keys.clear();
       picnic = IDLE_PICNIC;
+      leavePogo();
       const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
       walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
       previousWalker = walker;
