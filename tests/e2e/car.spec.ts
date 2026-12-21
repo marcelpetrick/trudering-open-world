@@ -161,7 +161,9 @@ test("the car drives over 100 m and stops at a real wall with W held", async ({ 
       }
     }
     await ticksPassed(page, await ticks(page), 30);
-    expect((await state(page)).car).toEqual(stopped);
+    // The car stays put; only the count of flying glass shards changes while they land.
+    const still = (car: typeof stopped) => ({ ...car, glassShards: 0 });
+    expect(still((await state(page)).car)).toEqual(still(stopped));
   } finally {
     await page.keyboard.up("KeyW");
   }

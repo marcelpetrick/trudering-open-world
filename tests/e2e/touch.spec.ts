@@ -334,9 +334,13 @@ test("REQ-035 the Picnic touch button toggles the blanket and is hidden when dri
   await expect(picnic).toBeVisible();
   await expectCleanLayout(page);
   await picnic.tap();
-  await expect.poll(() => page.evaluate(() => window.__game?.picnic.state)).toBe("sitting");
+  // Setting up and packing are animations in game ticks; a software-rendered CI frame is slow.
+  const settled = { timeout: 20_000 };
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.picnic.state), settled)
+    .toBe("sitting");
   await picnic.tap();
-  await expect.poll(() => page.evaluate(() => window.__game?.picnic.state)).toBe("idle");
+  await expect.poll(() => page.evaluate(() => window.__game?.picnic.state), settled).toBe("idle");
   await page.getByRole("button", { name: "Get in the car" }).tap();
   await expect(picnic).toBeHidden();
 });
