@@ -169,6 +169,75 @@ def match_appearance(buildings, features, keys, eaves):
     return dict(sorted(rows.items()))
 
 
-def osm_table(rows):
+def osm_table(rows, facades=None):
     notice = {**OSM_CREDIT, "licenceUrl": OSM_LICENCE_URL}
-    return gzip_json({"notice": notice, "fields": OSM_FIELDS, "rows": rows})
+    table = {"notice": notice, "fields": OSM_FIELDS, "rows": rows}
+    if facades is not None:
+        table["facades"] = facades
+    return gzip_json(table)
+
+
+WALL_PALETTES = {
+    "plaster": (
+        "#f0ece3",
+        "#f0e2c7",
+        "#efe0a5",
+        "#dbb479",
+        "#d0ccc4",
+        "#e7ae9b",
+        "#c2cfb2",
+        "#b9ccd7",
+    ),
+    "brick": ("#b98169", "#b98169", "#bb7559", "#a76b53"),
+    "clinker": ("#8d5749", "#965a45", "#a4775e", "#8a594e"),
+    "wood": ("#8e7257", "#a08870", "#b09170", "#876951"),
+    "concrete": ("#d0ccc4", "#b9b4a9", "#c8c0b3", "#a9a7a0"),
+}
+WALL_ALIASES = {
+    "render": "plaster",
+    "stucco": "plaster",
+    "timber": "wood",
+    "clinker_brick": "clinker",
+}
+ROOF_ALIASES = {
+    "tile": "roof_tiles",
+    "tiles": "roof_tiles",
+    "clay_tiles": "roof_tiles",
+    "tin": "metal",
+}
+SHED_FUNCTIONS = {"31001_2461", "31001_2463", "31001_2502"}
+GARAGE_FUNCTIONS = {"31001_2463", "31001_2502"}
+PUBLIC_TYPES = {"school", "kindergarten", "sports_hall", "public", "university"}
+
+
+def facade_style(key, function, height, tags):
+    kind, tagged_colour, _, wall, _, roof = tags or (None,) * 6
+    garage = kind in {"garage", "garages"} or function in GARAGE_FUNCTIONS
+    utility = garage or kind in PROFILE_TYPES["outbuilding"] or function in SHED_FUNCTIONS
+    utility |= kind in {None, "yes"} and height < 3.2 and function != "31001_1000"
+    public = kind in PUBLIC_TYPES or function.startswith("31001_30")
+    commercial = kind in PROFILE_TYPES["commercial"] or function == "31001_2000"
+    block = kind in {"apartments", "residential"} or height >= 10
+    fallback = "plaster"
+    if utility:
+        fallback = ("wood", "concrete")[key % 2]
+    elif public or commercial:
+        fallback = ("concrete", "brick")[key % 2]
+    elif (block or kind == "terrace") and key % 4:
+        fallback = ("brick", "clinker", "plaster")[(key % 4) - 1]
+    elif kind in {None, "yes"} and key % 13 == 7:
+        fallback = "brick"
+
+    wall = WALL_ALIASES.get(wall, wall)
+    material = wall if wall in WALL_PALETTES else fallback
+    palette = WALL_PALETTES[material]
+    roof = ROOF_ALIASES.get(roof, roof)
+    if roof not in {"roof_tiles", "metal", "slate"}:
+        roof = "metal" if utility or ((commercial or public) and key % 2 == 0) else "roof_tiles"
+    return (
+        material,
+        tagged_colour or palette[key % len(palette)],
+        roof,
+        garage,
+        block and key % 3 == 2,
+    )

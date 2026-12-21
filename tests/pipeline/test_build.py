@@ -489,19 +489,20 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     walls, roofs, plinths = mesh["primitives"]
     names = [document["materials"][p["material"]]["name"] for p in mesh["primitives"]]
     assert names == ["Walls", "Roofs", "Plinths"]
-    shading = {"POSITION", "TEXCOORD_0", "COLOR_0", "_BUILDING"}
+    shading = {"POSITION", "TEXCOORD_0", "COLOR_0", "_BUILDING", "_WALL"}
     assert set(walls["attributes"]) == shading
     assert set(plinths["attributes"]) == {"POSITION", "COLOR_0"}
     assert set(roofs["attributes"]) == {"POSITION", "COLOR_0", "_BUILDING"}
     # Walls are cut into height bands; the roof gains eave and verge trim.
-    for primitive, count in [(walls, 42), (roofs, 120), (plinths, 48)]:
+    for primitive, count in [(walls, 42), (plinths, 48)]:
         assert document["accessors"][primitive["indices"]]["count"] == count
     roof = accessor(document, binary, roofs["attributes"]["POSITION"], "<3f").astype("float64")
+    color = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
+    roof = roof[color[:, 3] != 253]
     ridge = {tuple(point) for point in np.round(roof[np.isclose(roof[:, 1], 8)], 3)}
     assert ridge == {(25, 8, -19.6), (25, 8, -20), (25, 8, -30), (25, 8, -30.4)}
     assert len(roof) == 32
-    color = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
-    assert set(map(tuple, color)) == {(55, 55, 55, 254)}
+    assert set(map(tuple, color[color[:, 3] != 253])) == {(55, 55, 55, 254)}
     shape = json.loads(gzip.decompress((out / "building-shape.json.gz").read_bytes()))
     assert shape == {"fields": ["eaveCm", "storeys"], "rows": {"14409505": [500, 2]}}
     keys = accessor(document, binary, walls["attributes"]["_BUILDING"], "<f4")
@@ -536,6 +537,9 @@ def test_build_writes_osm_appearance_separately(raw, tmp_path):
     assert int.from_bytes(compressed[4:8], "little") == 0
     table = json.loads(gzip.decompress(compressed))
     assert table["rows"] == {"14409505": ["house", "#f5f5dc", 2, "brick", "#aa3300", "roof_tiles"]}
+    (style,) = table["facades"].values()
+    assert style[:6] == ["brick", "#f5f5dc", "roof_tiles", 2, 0, False]
+    assert style[-1][2:] == [1, 2.1]
     assert table["fields"] == [
         "building",
         "building:colour",
@@ -595,7 +599,8 @@ def test_build_writes_sampled_and_fallback_roof_colours_per_building(raw, tmp_pa
     colours = accessor(document, binary, roofs["attributes"]["COLOR_0"], "4u1")
     seen = {}
     for key, colour in zip(keys, colours, strict=True):
-        seen.setdefault(int(key), set()).add(tuple(colour))
+        if colour[3] != 253:
+            seen.setdefault(int(key), set()).add(tuple(colour))
     assert seen == {
         seed("0"): {(13, 55, 134, 255)},
         seed("12.5"): {(55, 55, 55, 254)},

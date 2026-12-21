@@ -162,3 +162,58 @@ it("rejects a wall whose original index was removed", () => {
     "Prepare facade coordinates before removing wall indices.",
   );
 });
+
+it("packs the authored material, street door and shutters consistently across the wall", () => {
+  const mesh = wall(6);
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+  mesh.geometry.setAttribute("_wall", new Float32BufferAttribute([2, 2, 2, 2], 1));
+  prepareFacadeGeometry(mesh, {
+    "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 1.5, 1, 2.1]],
+  });
+  const door = mesh.geometry.getAttribute("lookDoor");
+  expect([...door.array]).toEqual(
+    Array.from({ length: 4 }, () => [1.5, 1, Math.fround(2.1)]).flat(),
+  );
+  const style = mesh.geometry.getAttribute("lookWallStyle");
+  expect([...style.array]).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+  expect([...mesh.geometry.getAttribute("lookFacadeColor").array.slice(0, 3)]).toEqual(
+    new Color("#12ab34").toArray().map(Math.fround),
+  );
+  expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(2);
+
+  mesh.geometry.setAttribute("_wall", new Float32BufferAttribute([3, 3, 3, 3], 1));
+  prepareFacadeGeometry(mesh, {
+    "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 1.5, 1, 2.1]],
+  });
+  expect([...mesh.geometry.getAttribute("lookDoor").array]).toEqual(Array(12).fill(0));
+});
+
+it("places a raised doorstep in front of the chosen wall and leaves garage thresholds flat", () => {
+  const mesh = wall(6);
+  mesh.geometry.deleteAttribute("uv");
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+  mesh.geometry.setAttribute("_wall", new Float32BufferAttribute([2, 2, 2, 2], 1));
+  const points: number[] = [];
+  prepareFacadeGeometry(
+    mesh,
+    {
+      "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 2, 1, 2.1]],
+    },
+    points,
+  );
+  expect(points).toHaveLength(54);
+  expect([...new Set(points.filter((_, i) => i % 3 === 0))].sort()).toEqual([2.35, 3.65]);
+  expect([...new Set(points.filter((_, i) => i % 3 === 1))].sort()).toEqual([0, 0.4]);
+  expect([...new Set(points.filter((_, i) => i % 3 === 2))].sort()).toEqual([0, 0.43]);
+  points.length = 0;
+  prepareFacadeGeometry(
+    mesh,
+    {
+      "7": ["brick", "#12ab34", "roof_tiles", 0, 0, true, [2, 2, 2.5, 2.1]],
+    },
+    points,
+  );
+  expect(points).toEqual([]);
+  expect(mesh.geometry.getAttribute("lookDoor").getZ(0)).toBeCloseTo(-2.1);
+  expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(0);
+});

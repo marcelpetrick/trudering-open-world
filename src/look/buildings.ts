@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Matrix4, Mesh, type Group, type Material } from "three";
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Matrix4,
+  Mesh,
+  Uint8BufferAttribute,
+  type Group,
+  type Material,
+} from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { prepareFacadeGeometry } from "./facadeGeometry";
 import { materialRole, type MaterialRole } from "./format2";
+import { ROOF_MATERIALS, type HouseStyles } from "./houseStyle";
 
 export interface BuildingMaterials {
   walls: Material;
@@ -46,13 +55,30 @@ function mergeParts(scene: Group, parts: Mesh[]): Mesh[] {
  * "Plinths"); other parts keep theirs. Shadows are cast by the shadow cells (D-012), so the
  * meshes only receive them.
  */
-export function prepareLookBuildings(scene: Group, materials: BuildingMaterials): Mesh[] {
+export function prepareLookBuildings(
+  scene: Group,
+  materials: BuildingMaterials,
+  styles: HouseStyles = {},
+): Mesh[] {
   scene.updateMatrixWorld(true);
+  const steps: number[] = [];
   const byRole = new Map<MaterialRole, Mesh[]>();
   scene.traverse((part) => {
     if (!(part instanceof Mesh)) return;
     const role = materialRole((part.material as Material).name);
-    if (role === "walls") prepareFacadeGeometry(part);
+    if (role === "walls") prepareFacadeGeometry(part, styles, steps);
+    if (role === "roofs") {
+      const ids = part.geometry.getAttribute("_building");
+      const count = part.geometry.getAttribute("position").count;
+      const roof = new Float32Array(count);
+      if (ids) {
+        for (let i = 0; i < count; i++) {
+          const style = styles[ids.getX(i)];
+          if (style) roof[i] = ROOF_MATERIALS[style[2]];
+        }
+      }
+      part.geometry.setAttribute("lookRoofStyle", new Float32BufferAttribute(roof, 1));
+    }
     const indexed = part.geometry;
     part.geometry = indexed.toNonIndexed();
     indexed.dispose();
@@ -61,6 +87,20 @@ export function prepareLookBuildings(scene: Group, materials: BuildingMaterials)
     part.receiveShadow = true;
     byRole.set(role, [...(byRole.get(role) ?? []), part]);
   });
+  if (steps.length) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(steps, 3));
+    const colors = new Uint8Array((steps.length / 3) * 4);
+    for (let i = 0; i < colors.length; i += 4) colors.set([114, 105, 92, 255], i);
+    geometry.setAttribute("color", new Uint8BufferAttribute(colors, 4, true));
+    geometry.computeVertexNormals();
+    geometry.applyMatrix4(new Matrix4().copy(scene.matrixWorld).invert());
+    const stairs = new Mesh(geometry, materials.plinths);
+    stairs.receiveShadow = true;
+    scene.add(stairs);
+    stairs.updateMatrixWorld(true);
+    byRole.set("plinths", [...(byRole.get("plinths") ?? []), stairs]);
+  }
   return [...byRole].flatMap(([role, parts]) =>
     role === "unknown" ? parts : mergeParts(scene, parts),
   );

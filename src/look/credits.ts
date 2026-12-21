@@ -41,3 +41,8 @@ export const lookTextures = {
 } as const satisfies Record<string, SourceEntry & { readonly path: string }>;
 
 export const lookTextureCredits = Object.values(lookTextures);
+
+export const houseSurfaceTextures = {
+  concrete: { path: "textures/roads/concrete.webp" },
+  paving: { path: "textures/roads/paving.webp" },
+} as const;

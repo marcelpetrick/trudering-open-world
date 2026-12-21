@@ -72,6 +72,11 @@ def corners(mesh, doc, binary):
     return position[index.reshape(-1, 3)]
 
 
+def roof_shell(mesh, doc, binary):
+    colours = attribute(mesh, doc, binary, "COLOR_0", "4u1")
+    return attribute(mesh, doc, binary, "POSITION", "<3f")[colours[:, 3] != 253]
+
+
 def triangles(mesh, doc, binary):
     corner = corners(mesh, doc, binary)
     return np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
@@ -115,9 +120,9 @@ def test_gabled_roof_gets_overhang_fascia_and_soffit():
     assert list(meshes) == ["Walls", "Roofs", "Plinths"]
     roofs = meshes["Roofs"]
     assert set(roofs["attributes"]) == {"POSITION", "COLOR_0", "_BUILDING"}
-    roof = attribute(roofs, doc, binary, "POSITION", "<3f")
+    roof = roof_shell(roofs, doc, binary)
     # 4 roof triangles + 6 open edges (2 eaves, 4 verges) x (strip, fascia, soffit).
-    assert doc["accessors"][roofs["indices"]]["count"] == 120
+    assert doc["accessors"][roofs["indices"]]["count"] == 198
     # Corners are shared: 8 roof corners, then per roof 4 strip, 4 fascia and 4 soffit corners.
     assert len(roof) == 8 + 2 * 12
     assert set(np.round(roof[np.isclose(roof[:, 0], -0.32), 1], 2)) == {5.64, 5.76}
@@ -127,8 +132,15 @@ def test_gabled_roof_gets_overhang_fascia_and_soffit():
     assert [5, 9.75, 0] in roof.tolist()
     assert [5, 9.75, 0.4] in np.round(roof, 4).tolist()
     colors = {tuple(c) for c in attribute(roofs, doc, binary, "COLOR_0", "4u1")}
-    assert colors == {(100, 120, 140, 255)}
-    normals = triangles(roofs, doc, binary)
+    assert colors == {
+        (100, 120, 140, 255),
+        details.RIDGE,
+        details.ZINC,
+        details.LEAD,
+        details.MASONRY,
+        details.GLASS,
+    }
+    normals = triangles(roofs, doc, binary)[:40]
     up = normals[:, 1] / np.linalg.norm(normals, axis=1)
     assert (np.sum(up < -1e-6), np.sum(np.abs(up) <= 1e-6), np.sum(up > 1e-6)) == (12, 12, 16)
 
@@ -136,7 +148,7 @@ def test_gabled_roof_gets_overhang_fascia_and_soffit():
 def test_adjoining_houses_skip_party_wall_trim():
     pair = [house(identifier="south"), house(north=8, identifier="north")]
     meshes, doc, binary = unpack(glb(pair, 530, PHOTO)[0])
-    roof = attribute(meshes["Roofs"], doc, binary, "POSITION", "<3f")
+    roof = roof_shell(meshes["Roofs"], doc, binary)
     assert set(np.round(-roof[:, 2], 2)) == {-0.4, 0, 8, 16, 16.4}
     # Six outer footprint edges get a plinth; the shared edge gets none.
     assert doc["accessors"][meshes["Plinths"]["indices"]]["count"] == 6 * 4 * 3
@@ -186,7 +198,7 @@ def test_adjoining_flat_roofs_close_the_party_edge_without_a_cap():
 @pytest.mark.parametrize(("east", "inside"), [(3, 0), (4, 2 * 2)])
 def test_inner_faces_close_every_edge_not_shared_by_two_lowered_faces(east, inside):
     meshes, doc, binary = unpack(glb([house(flat=True, split=east)], 530, PHOTO)[0])
-    roof = attribute(meshes["Roofs"], doc, binary, "POSITION", "<3f")
+    roof = roof_shell(meshes["Roofs"], doc, binary)
     assert set(np.round(roof[:, 1], 4)) == {2.7, east - 0.3}
     parapet = corners(meshes["Walls"], doc, binary)
     parapet = parapet[np.all(parapet[:, :, 1] > 2.69, axis=1)]
@@ -223,7 +235,7 @@ def test_indices_introduce_vertices_in_order():
 def test_walls_carry_facade_coordinates_ids_and_ambient_occlusion():
     meshes, doc, binary = unpack(glb([house(base=531, dormer=True)], 530, PHOTO)[0])
     walls = meshes["Walls"]
-    shading = {"POSITION", "TEXCOORD_0", "_BUILDING", "COLOR_0"}
+    shading = {"POSITION", "TEXCOORD_0", "_BUILDING", "COLOR_0", "_WALL"}
     assert set(walls["attributes"]) == shading
     position = attribute(walls, doc, binary, "POSITION", "<3f")
     uv = attribute(walls, doc, binary, "TEXCOORD_0", "<2f")
@@ -260,22 +272,24 @@ def test_no_open_edges_means_no_trim_and_no_plinths(monkeypatch):
     monkeypatch.setattr(details, "PROBE", -0.2)
     meshes, doc, binary = unpack(glb([house(), house(flat=True, north=20)], 530, PHOTO)[0])
     assert list(meshes) == ["Walls", "Roofs"]
-    # Only the bare roof faces: 4 gabled triangles and 2 flat ones.
-    assert doc["accessors"][meshes["Roofs"]["indices"]]["count"] == (4 + 2) * 3
+    # The roof shell has 4 gabled triangles and 2 flat ones, with no soffit, fascia or gutter.
+    roofs = meshes["Roofs"]
+    assert len(roof_shell(roofs, doc, binary)) == 12
+    assert details.ZINC not in set(map(tuple, attribute(roofs, doc, binary, "COLOR_0", "4u1")))
     # Without a parapet the flat roof keeps its height.
-    roof = attribute(meshes["Roofs"], doc, binary, "POSITION", "<3f")
+    roof = roof_shell(meshes["Roofs"], doc, binary)
     assert set(np.round(roof[roof[:, 2] < -20, 1], 4)) == {3}
 
 
 def test_large_meshes_split_into_16_bit_primitives(monkeypatch):
-    monkeypatch.setattr(glb_module, "CHUNK", 40)
+    monkeypatch.setattr(glb_module, "CHUNK", 42)
     encoded, _, _ = glb([house(), house(north=20, identifier="b")], 530, PHOTO)
     _, doc, _ = unpack(encoded)
     materials = [p["material"] for p in doc["meshes"][0]["primitives"]]
-    assert materials == [0, 0, 1, 1, 2]
+    assert materials == [0, 0, 1, 1, 1, 1, 2]
     for p in doc["meshes"][0]["primitives"]:
         assert doc["accessors"][p["indices"]]["componentType"] == 5123
-        assert doc["accessors"][p["attributes"]["POSITION"]]["count"] <= 40
+        assert doc["accessors"][p["attributes"]["POSITION"]]["count"] <= 42
 
 
 def test_extruded_courtyard_gets_parapets_and_plinths_on_both_rings():

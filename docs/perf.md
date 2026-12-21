@@ -159,3 +159,17 @@ measured value plus 10 %. The overhead start view of
 [scenes/look.spec.ts](../tests/e2e/scenes/look.spec.ts) went from 160 to 188 calls; its limit is 207. The start view needs 111 calls and 1.25 M triangles. Together with the furnished car, the other built-game budget tests measured 152 to 187 calls;
 their shared limit in [helpers/budget.ts](../tests/e2e/helpers/budget.ts) is 206. Merging the tree meshes into one
 batched mesh per level is the way back below 150 when performance work starts.
+
+## House facades and roofs (REQ-033 and REQ-034)
+
+Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.
+
+| View | Draw calls before | Draw calls after | Triangles before | Triangles after |
+|---|---:|---:|---:|---:|
+| Start, static shadows cached | 154 | 154 | 1,331,261 | 1,487,927 |
+
+The roof batch adds 122,070 triangles. The entrance steps add 34,596 triangles to the plinth batch. The full roof and step batches draw when the start camera sees any part of either batch. The rebuilt building mesh and appearance table add 2,594,652 bytes to the slice.
+
+The fixed [parked-car scene](../tests/e2e/scenes/street.spec.ts) rendered 1,535,646 triangles. Its check uses 1,689,211 triangles, the measured count plus 10 % rounded up.
+
+The [high-quality start check](../tests/e2e/look.spec.ts) saw 175 calls and 1,608,034 triangles while the first static shadow map was built. The [shared browser budget](../tests/e2e/helpers/budget.ts) allows 1,768,838 triangles under D-025. The reporting targets stay at 150 calls and 1.5 million triangles.

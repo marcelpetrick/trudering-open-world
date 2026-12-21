@@ -16,6 +16,7 @@ from .appearance import (
 )
 from .buildings import collision, read_buildings
 from .glb import compress, glb
+from .house_fronts import facade_rows
 from .landclass import landclass_png
 from .osm import FOREST_EDGE, read_building_features, read_osm, spawn
 from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
@@ -91,11 +92,13 @@ def build(raw, out):
     trees, tree_classes = read_trees(tree_path, forest)
     starts = spawn(roads, buildings, ground)
     keys = building_keys(buildings)
-    model, fallbacks, shapes = glb(buildings, ground.base, photo, keys=keys)
+    walls = {}
+    model, fallbacks, shapes = glb(buildings, ground.base, photo, keys=keys, wall_rings=walls)
     eaves = {key: eave_cm for key, (eave_cm, _) in shapes.items()}
     appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
     elements = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
+    facades = facade_rows(buildings, keys, walls, shapes, appearance, elements)
     alkis = raw / "alkis"
     use_alkis = alkis.is_dir()
     layers = road_layers(elements, alkis if use_alkis else None)
@@ -118,7 +121,7 @@ def build(raw, out):
         "landclass": ("landclass.png", landclass_png(osm_path)),
         "buildings": ("buildings.glb", compress(model)),
         "buildingShape": (SHAPE_TABLE_FILENAME, shape_table(shapes)),
-        "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance)),
+        "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance, facades)),
         "trees": ("trees.bin", trees),
         "treeClasses": ("tree-landclass.bin", tree_classes),
         "collision": ("collision.bin", collision(buildings)),

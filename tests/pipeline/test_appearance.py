@@ -254,10 +254,22 @@ def test_roof_faces_without_a_sample_borrow_the_building_colour_and_keep_alpha_2
     for photo, expected in [(one, (0, 9, 0, 255)), (none, (55, 55, 55, 254))]:
         meshes, doc, binary = unpack(glb([building], 530, photo)[0])
         colours = attribute(meshes["Roofs"], doc, binary, "COLOR_0", "4u1")
-        assert {tuple(colour) for colour in colours} == {expected}
+        assert {tuple(colour) for colour in colours if colour[3] != 253} == {expected}
 
 
 def test_roof_and_wall_vertices_share_the_building_key():
     meshes, doc, binary = unpack(glb([house()], 530, PHOTO)[0])
     for name in ("Walls", "Roofs"):
         assert set(attribute(meshes[name], doc, binary, "_BUILDING", "<f4")) == {14860195}
+
+
+def test_empty_appearance_table_keeps_the_legacy_shape():
+    import gzip
+    import json
+
+    from pipeline.appearance import OSM_FIELDS, osm_table
+
+    plain = json.loads(gzip.decompress(osm_table({})))
+    assert plain["fields"] == list(OSM_FIELDS)
+    assert plain["rows"] == {}
+    assert "facades" not in plain

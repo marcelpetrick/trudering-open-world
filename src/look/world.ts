@@ -11,6 +11,7 @@ import {
   repeatingColor,
   type GroundDetail,
 } from "./groundMaterial";
+import type { HouseStyles } from "./houseStyle";
 import type { QualitySetting } from "./quality";
 
 /** The format 2 extras loaded next to the slice (src/look/load.ts). */
@@ -23,6 +24,9 @@ export interface LookAssets {
   treeClasses: ArrayBuffer;
   plaster: Texture;
   roofTiles: Texture;
+  concrete?: Texture | undefined;
+  paving?: Texture | undefined;
+  houseStyles?: HouseStyles | undefined;
   loadTile(rect: TileRect): Promise<Texture>;
 }
 
@@ -67,11 +71,15 @@ export function buildLook(
     loadRadius: high ? 400 : 250,
     unloadRadius: high ? 600 : 400,
   });
-  const meshes: Mesh[] = prepareLookBuildings(buildings, {
-    walls: createFacadeMaterial(plaster),
-    roofs: createRoofMaterial(roofTiles),
-    plinths: createPlinthMaterial(),
-  });
+  const meshes: Mesh[] = prepareLookBuildings(
+    buildings,
+    {
+      walls: createFacadeMaterial(plaster, assets.concrete, assets.paving),
+      roofs: createRoofMaterial(roofTiles),
+      plinths: createPlinthMaterial(),
+    },
+    assets.houseStyles,
+  );
   return {
     ground: ground.group,
     buildings: meshes,

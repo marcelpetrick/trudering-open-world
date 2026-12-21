@@ -57,6 +57,7 @@ class Building:
     height: float
     walls: list
     roofs: list
+    function: str = ""
 
 
 def read_building(feature):
@@ -86,7 +87,15 @@ def read_building(feature):
     measured = feature.findtext(f"{BLDG}measuredHeight")
     if measured is None:
         measured = max(h for rings in roofs for ring in rings for _, _, h in ring) - base
-    return Building(feature.get(f"{GML}id"), footprint, base, float(measured), walls, roofs)
+    return Building(
+        feature.get(f"{GML}id"),
+        footprint,
+        base,
+        float(measured),
+        walls,
+        roofs,
+        feature.findtext(f"{BLDG}function", ""),
+    )
 
 
 def read_buildings(folder, *, tile_dates=None):

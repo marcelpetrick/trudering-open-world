@@ -2,7 +2,8 @@
 /**
  * Frame budget of the built-game tests (D-025: the look comes first, the budget is reported).
  * The furnished car (REQ-036) and the thirteen tree types (REQ-040) raised the busiest view to
- * 187 draw calls; the limit is that value plus 10 % (docs/perf.md).
+ * 187 draw calls. The house details (REQ-033 and REQ-034) raised the high start peak to
+ * 1,608,034 triangles. The limits use the measured values plus 10 % (docs/perf.md).
  */
 export const MAX_CALLS = 206;
-export const MAX_TRIANGLES = 1_500_000;
+export const MAX_TRIANGLES = 1_768_838;

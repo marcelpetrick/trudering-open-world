@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Color, Float32BufferAttribute, Vector3, type Mesh } from "three";
 import { facadeColor, windowGrid } from "./facade";
+import { WALL_MATERIALS, type HouseStyles } from "./houseStyle";
 
 function components(count: number) {
   const parent = Int32Array.from({ length: count }, (_, index) => index);
@@ -31,19 +32,55 @@ interface Wall {
   tangent: Vector3;
 }
 
+function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: number) {
+  const offset = tangent.clone().multiplyScalar(width / 2 + 0.15);
+  const out = new Vector3(-tangent.z, 0, tangent.x).multiplyScalar(0.43);
+  const left = origin.clone().sub(offset);
+  const right = origin.clone().add(offset);
+  const backLeft = left.clone().setY(left.y + 0.4);
+  const backRight = right.clone().setY(right.y + 0.4);
+  const frontLeft = backLeft.clone().add(out);
+  const frontRight = backRight.clone().add(out);
+  const bottomLeft = left.add(out);
+  const bottomRight = right.add(out);
+  for (const point of [
+    backLeft,
+    frontLeft,
+    frontRight,
+    backLeft,
+    frontRight,
+    backRight,
+    frontLeft,
+    bottomLeft,
+    bottomRight,
+    frontLeft,
+    bottomRight,
+    frontRight,
+    backLeft,
+    bottomLeft,
+    frontLeft,
+    backRight,
+    frontRight,
+    bottomRight,
+  ]) {
+    steps.push(point.x, point.y, point.z);
+  }
+}
+
 /**
  * Prepares a static indexed wall mesh before it is flattened for normals.
  * Format 2 supplies per-wall UV and per-building IDs/storeys. For legacy data,
  * shared triangle indices recover each wall. Common corners share a colour
  * anchor, while window heights come from each wall's own vertical extent.
  */
-export function prepareFacadeGeometry(mesh: Mesh) {
+export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, steps: number[] = []) {
   const geometry = mesh.geometry;
   const index = geometry.getIndex();
   if (!index) throw new Error("Prepare facade coordinates before removing wall indices.");
   const vertices = geometry.getAttribute("position");
   const uv = geometry.getAttribute("uv");
   const ids = geometry.getAttribute("_building");
+  const wallIds = geometry.getAttribute("_wall");
   const storeys = geometry.getAttribute("_storeys");
   const points = Array.from({ length: vertices.count }, (_, vertex) =>
     new Vector3().fromBufferAttribute(vertices, vertex).applyMatrix4(mesh.matrixWorld),
@@ -102,6 +139,8 @@ export function prepareFacadeGeometry(mesh: Mesh) {
 
   const layout = new Float32BufferAttribute(new Float32Array(points.length * 4), 4);
   const palette = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
+  const finish = new Float32BufferAttribute(new Float32Array(points.length * 2), 2);
+  const opening = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
   const color = new Color();
   for (const { indices, tangent } of walls.values()) {
     const first = indices[0] as number;
@@ -124,7 +163,18 @@ export function prepareFacadeGeometry(mesh: Mesh) {
     const baseY = ids ? min.y : wallMinY;
     const height = (ids ? max.y : wallMaxY) - baseY;
     const grid = windowGrid(end - start, height);
-    color.setHex(ids ? facadeColor(building, 0) : facadeColor(min.x, min.z));
+    const style = ids && styles[building];
+    const authoredDoor = style ? style[6] : null;
+    const door = authoredDoor && wallIds?.getX(first) === authoredDoor[0] ? authoredDoor : null;
+    const doorU = door ? door[1] + (uv ? 0 : start) : 0;
+    if (style && door && !style[5]) {
+      const point = (points[first] as Vector3).clone();
+      point.y -= uv?.getY(first) ?? point.y - baseY;
+      point.addScaledVector(tangent, doorU - projectU(first));
+      doorstep(steps, point, tangent, door[2]);
+    }
+    if (style) color.setStyle(style[1]);
+    else color.setHex(ids ? facadeColor(building, 0) : facadeColor(min.x, min.z));
     for (const vertex of indices) {
       const v = uv?.getY(vertex) ?? (points[vertex] as Vector3).y - baseY;
       layout.setXYZW(
@@ -132,11 +182,20 @@ export function prepareFacadeGeometry(mesh: Mesh) {
         projectU(vertex) - start,
         v,
         grid.bayWidth,
-        storeys?.getX(vertex) ?? grid.storeyCount,
+        style
+          ? wallIds?.getX(first) === -1 || style[5]
+            ? 0
+            : style[3]
+          : (storeys?.getX(vertex) ?? grid.storeyCount),
       );
       palette.setXYZ(vertex, color.r, color.g, color.b);
+      if (style) finish.setXY(vertex, WALL_MATERIALS[style[0]], style[4]);
+      if (door)
+        opening.setXYZ(vertex, doorU - start, door[2], style && style[5] ? -door[3] : door[3]);
     }
   }
   geometry.setAttribute("lookFacadeLayout", layout);
   geometry.setAttribute("lookFacadeColor", palette);
+  geometry.setAttribute("lookWallStyle", finish);
+  geometry.setAttribute("lookDoor", opening);
 }

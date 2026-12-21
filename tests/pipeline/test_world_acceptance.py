@@ -57,3 +57,22 @@ def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):
 def test_every_listed_file_exists(manifest):
     listed = [*manifest["files"].values(), *manifest["groundTiles"]["files"]]
     assert [name for name in listed if not (WORLD / name).is_file()] == []
+
+
+def test_house_finishes_and_door_sizes_in_the_shipped_slice(manifest):
+    import gzip
+
+    with gzip.open(WORLD / manifest["files"]["buildingAppearance"], "rt", encoding="utf-8") as file:
+        facades = json.load(file)["facades"]
+    assert len(facades) == SURVEYED_BUILDINGS
+    assert {row[0] for row in facades.values()} == {
+        "plaster",
+        "brick",
+        "clinker",
+        "wood",
+        "concrete",
+    }
+    assert len({row[1] for row in facades.values()}) >= 8
+    for garage in (False, True):
+        dimensions = {tuple(row[6][2:]) for row in facades.values() if row[6] and row[5] == garage}
+        assert dimensions == {(2.5 if garage else 1.0, 2.1)}

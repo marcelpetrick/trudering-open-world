@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.13.0",
+  "pipelineVersion": "0.13.7",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,

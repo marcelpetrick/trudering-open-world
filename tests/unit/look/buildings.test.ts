@@ -6,6 +6,8 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
+  Uint8BufferAttribute,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { prepareLookBuildings } from "../../../src/look/buildings";
@@ -95,4 +97,42 @@ describe("prepareLookBuildings", () => {
     expect(roofs.geometry.hasAttribute("lookFacadeLayout")).toBe(false);
     expect(other.geometry.hasAttribute("lookFacadeLayout")).toBe(false);
   });
+});
+
+it("packs the roof finish and merges the raised step into the plinth mesh", () => {
+  const scene = new Group();
+  const wall = new Mesh(
+    new PlaneGeometry(6, 6).translate(3, 3, 0),
+    new MeshBasicMaterial({ name: "Walls" }),
+  );
+  const roofs = part("Roofs", { _building: 1 });
+  const plinth = part("Plinths");
+  plinth.geometry.deleteAttribute("uv");
+  wall.geometry.deleteAttribute("uv");
+  plinth.geometry.setAttribute(
+    "color",
+    new Uint8BufferAttribute(new Uint8Array(24 * 4).fill(255), 4, true),
+  );
+  for (const [mesh, name, values] of [
+    [wall, "_building", [7, 7, 7, 7]],
+    [wall, "_wall", [2, 2, 2, 2]],
+    [roofs, "_building", Array.from({ length: 24 }, (_, i) => (i < 12 ? 7 : 8))],
+  ] as const) {
+    mesh.geometry.setAttribute(name, new Float32BufferAttribute([...values], 1));
+  }
+  scene.add(wall, roofs, plinth);
+  const materials = {
+    walls: new MeshBasicMaterial(),
+    roofs: new MeshBasicMaterial(),
+    plinths: new MeshBasicMaterial(),
+  };
+  expect(
+    prepareLookBuildings(scene, materials, {
+      "7": ["plaster", "#eee", "slate", 2, 2, false, [2, 1, 1, 2.1]],
+    }),
+  ).toEqual([wall, roofs, plinth]);
+  const finish = roofs.geometry.getAttribute("lookRoofStyle");
+  expect([...finish.array]).toEqual([...Array(18).fill(1), ...Array(18).fill(0)]);
+  expect(plinth.geometry.getAttribute("position").count).toBe(54);
+  expect(plinth.geometry.getAttribute("color").getW(53)).toBe(1);
 });

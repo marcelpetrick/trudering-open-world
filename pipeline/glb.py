@@ -25,6 +25,7 @@ GL_UNSIGNED_INT = 5125
 ATTRIBUTES = {
     "TEXCOORD_0": ("<f4", GL_FLOAT, "VEC2", {}),
     "COLOR_0": ("u1", GL_UNSIGNED_BYTE, "VEC4", {"normalized": True}),
+    "_WALL": ("<f4", GL_FLOAT, "SCALAR", {}),
     "_BUILDING": ("<f4", GL_FLOAT, "SCALAR", {}),
 }
 MATERIALS = ("Walls", "Roofs", "Plinths")
@@ -115,7 +116,7 @@ def primitive(part, buffer, base, material):
     return {"attributes": attributes, "indices": indices, "material": material}
 
 
-def glb(buildings, base, photo, *, keys=None):
+def glb(buildings, base, photo, *, keys=None, wall_rings=None):
     meshes = Mesh(), Mesh(), Mesh()
     footprints = STRtree([building.footprint for building in buildings])
     if keys is None:
@@ -126,6 +127,8 @@ def glb(buildings, base, photo, *, keys=None):
         surfaces, fallback = mesh_surfaces(building)
         fallbacks += fallback
         key = keys[building.identifier]
+        if wall_rings is not None:
+            wall_rings[key] = [rings for _, rings in surfaces[0]]
         shapes[key] = decorate(building, surfaces, photo, footprints, key, *meshes)
     buffer = Buffer()
     if not meshes[0].parts[0].indices or not meshes[1].parts[0].indices:

@@ -6,7 +6,7 @@ from collections import Counter
 
 import numpy as np
 from shapely import orient_polygons
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
 
 from .buildings import horizontal_polygon, polygon_parts
 from .rasters import linear_rgba
@@ -32,6 +32,13 @@ UP = np.array([0.0, 0.0, 1.0])
 QUAD = [(0, 1, 2), (0, 2, 3)]
 # The roof material is opaque. Its alpha carries the DOP40 sample status.
 ROOF_FALLBACK = (*linear_rgba([128, 128, 128])[:3], 254)
+# Accessory colours are already linear. Alpha 253 marks untextured roof details.
+ZINC = (91, 94, 98, 253)
+LEAD = (39, 43, 48, 253)
+RIDGE = (83, 39, 28, 253)
+MASONRY = (128, 66, 45, 253)
+DORMER = (178, 162, 139, 253)
+GLASS = (26, 45, 66, 253)
 
 
 def weighted_median(values, weights):
@@ -315,7 +322,7 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
     eave = eave_height(building, [rings for _, rings in roof_faces])
     floors = storey_count(eave, building.height)
 
-    def add_wall(points, faces, uv, ao):
+    def add_wall(points, faces, uv, ao, wall=-1):
         count = len(points)
         walls.add(
             points,
@@ -323,6 +330,7 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
             TEXCOORD_0=uv,
             COLOR_0=grey(ao),
             _BUILDING=[identity] * count,
+            _WALL=[wall] * count,
         )
 
     def add_roof(points, faces, color):
@@ -358,8 +366,16 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
             mesh = overhang(vertices, faces, rings, boundary, footprints)
             sheltered |= len(mesh.faces) > len(faces)
             add_roof(mesh.array(), mesh.faces, color)
-    for (vertices, faces), rings in wall_faces:
-        add_wall(*wall_shading(vertices, faces, rings, building.base, sheltered))
+    trim = dress_roofs(building, roof_faces, polygons, identity, boundary, footprints)
+    if trim.faces:
+        roofs.add(
+            trim.array(),
+            trim.faces,
+            COLOR_0=[key[0] for key in trim.keys],
+            _BUILDING=[identity] * len(trim.points),
+        )
+    for index, ((vertices, faces), rings) in enumerate(wall_faces):
+        add_wall(*wall_shading(vertices, faces, rings, building.base, sheltered), wall=index)
     mesh = plinth(building.footprint, building.base, footprints)
     if mesh.faces:
         points = mesh.array()
@@ -367,3 +383,141 @@ def decorate(building, surfaces, photo, footprints, identity, walls, roofs, plin
         ao = (1 - GROUND_AO * np.exp(-v / GROUND_FALLOFF)) * PLINTH_SHADE
         plinths.add(points, mesh.faces, COLOR_0=grey(ao))
     return round(eave * 100), floors
+
+
+def roof_opening(eave, pitch, area):
+    if eave > 8 and pitch > 35:
+        return "dormer"
+    if area > 60:
+        return "window"
+    return None
+
+
+def wants_chimney(key, residential, pitch):
+    return residential and pitch > 5 and key % 5 < 4
+
+
+def roof_panel(rings, polygon, normal, width, depth, uphill_fraction):
+    """Level across the slope, with all four corners inside the source face."""
+    uphill = -normal[:2] / np.linalg.norm(normal[:2])
+    across = np.array([uphill[1], -uphill[0]])
+    reference = np.asarray(rings[0][0])
+    centre = np.array(polygon.centroid.coords[0])
+    run = (np.asarray(rings[0])[:, :2] - centre) @ uphill
+    centre += uphill * run.max() * uphill_fraction
+    xy = [
+        centre + side * across * width / 2 + end * uphill * depth / 2
+        for side, end in [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    ]
+    if not polygon.covers(Polygon(xy)):
+        return None
+    return [np.array([*p, reference[2] - (p - reference[:2]) @ normal[:2] / normal[2]]) for p in xy]
+
+
+def add_roof_opening(mesh, panel, opening):
+    a, b, c, d = (p + UP * 0.075 for p in panel)
+    if opening == "window":
+        mesh.polygon((a, b, c, d), [(LEAD,)] * 4, UP)
+        glass = [p * 0.83 + (a + b + c + d) / 4 * 0.17 + UP * 0.015 for p in (a, b, c, d)]
+        mesh.polygon(glass, [(GLASS,)] * 4, UP)
+        return
+    e, f = a + UP * 1.15, b + UP * 1.15
+    # Shed dormer. Its roof falls toward the eave, and the cheek walls meet the tile plane.
+    front = np.cross(b - a, UP)
+    for points, normal in [((a, b, f, e), front), ((a, e, d), a - b), ((b, c, f), b - a)]:
+        mesh.polygon(points, [(DORMER,)] * len(points), normal)
+    trim = (b - a) * 0.11
+    mesh.polygon((e - trim, f + trim, c + trim, d - trim), [(LEAD,)] * 4, UP)
+    span = (b - a) * 0.19
+    proud = front / np.linalg.norm(front) * 0.015
+    for inset, low, high, colour in [(0.8, 0.16, 0.91, LEAD), (1, 0.23, 0.84, GLASS)]:
+        left, right = a + span * inset + proud, b - span * inset + proud
+        proud *= 2
+        mesh.polygon(
+            (left + UP * low, right + UP * low, right + UP * high, left + UP * high),
+            [(colour,)] * 4,
+            front,
+        )
+
+
+def add_chimney(mesh, panel):
+    top_z = max(point[2] for point in panel) + 0.85
+    top = [np.array([*point[:2], top_z]) for point in panel]
+    for i, j in zip(range(4), (1, 2, 3, 0), strict=True):
+        a, b = panel[i], panel[j]
+        mesh.polygon((a, b, top[j], top[i]), [(MASONRY,)] * 4, np.cross(b - a, UP))
+    centre = sum(top) / 4
+    cap = [centre + (p - centre) * 1.15 + UP * 0.055 for p in top]
+    mesh.polygon(cap, [(LEAD,)] * 4, UP)
+
+
+def dress_roofs(building, roof_faces, polygons, identity, boundary, footprints):
+    """Build trim in one indexed batch, using the original LoD2 roof planes as supports."""
+    mesh = Indexed()
+    pitched = []
+    ridge_edges = {}
+    for (_, rings), polygon in zip(roof_faces, polygons, strict=True):
+        normal = plane_normal(rings[0])
+        normal *= 1 if normal[2] >= 0 else -1
+        pitch = math.degrees(math.acos(min(1.0, normal[2])))
+        if pitch <= 5:
+            continue
+        points, outward, moved, exposed_edges = trim_ring(
+            rings[0], plane_normal(rings[0]), OVERHANG, boundary, footprints
+        )
+        eaves = []
+        for i, j in exposed_edges:
+            a, b = points[i], points[j]
+            if abs(a[2] - b[2]) > 0.06 or outward[i][2] > 0:
+                continue
+            eaves.append(float(np.linalg.norm(b - a)))
+            offset = outward[i] * 0.07
+            a, b = moved[i] + offset, moved[j] + offset
+            mid = UP * 0.08
+            mesh.polygon((a, b, b - mid, a - mid), [(ZINC,)] * 4, outward[i])
+            mesh.polygon((a - mid, b - mid, b - offset, a - offset), [(LEAD,)] * 4, UP)
+        for i, edge in enumerate(ring_edges(points)):
+            a, b = points[i], points[(i + 1) % len(points)]
+            if abs(a[2] - b[2]) > 0.06 or np.linalg.norm(a - b) < 0.5:
+                continue
+            if (previous := ridge_edges.get(edge)) is None:
+                ridge_edges[edge] = normal
+            elif previous[:2] @ normal[:2] < -0.02 and a[2] >= points[:, 2].max() - 0.06:
+                across = np.cross(b - a, UP)
+                across *= 0.15 / np.linalg.norm(across)
+                crest = UP * 0.115
+                lip = UP * 0.035
+                mesh.polygon(
+                    (a + crest, b + crest, b + across + lip, a + across + lip), [(RIDGE,)] * 4, UP
+                )
+                mesh.polygon(
+                    (a + crest, b + crest, b - across + lip, a - across + lip), [(RIDGE,)] * 4, UP
+                )
+        pitched.append((max(eaves, default=0), pitch, polygon, rings, normal))
+    if not pitched:
+        return mesh
+    pitched.sort(key=lambda face: face[2].area, reverse=True)
+    area = sum(face[2].area for face in pitched)
+    # A dormer takes priority over a roof window elsewhere on the same roof.
+    for desired in ("dormer", "window"):
+        for eave, pitch, polygon, rings, normal in pitched:
+            if roof_opening(eave, pitch, area) != desired:
+                continue
+            size = (1.55, 1.25) if desired == "dormer" else (0.9, 1.12)
+            panel = roof_panel(rings, polygon, normal, *size, -0.24)
+            if panel is not None:
+                add_roof_opening(mesh, panel, desired)
+                break
+        else:
+            continue
+        break
+    residential = building.function == "31001_1000" or (
+        not building.function and building.height >= 4
+    )
+    for _, pitch, polygon, rings, normal in pitched:
+        if wants_chimney(identity, residential, pitch):
+            panel = roof_panel(rings, polygon, normal, 0.7, 0.55, 0.64)
+            if panel is not None:
+                add_chimney(mesh, panel)
+                break
+    return mesh

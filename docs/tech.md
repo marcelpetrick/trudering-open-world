@@ -1152,3 +1152,13 @@ follows the mute setting; the test hook counts the boings also while muted.
 
 **Budget.** The stick has 1,804 triangles in three meshes: the tip, the spring and the upper
 part. It adds three draw calls to each pass that draws it, and none while it is put away.
+
+### B30. House facades and roofs (REQ-033 and REQ-034)
+
+Open the high-quality [house scenes](../tests/e2e/scenes/houses.spec.ts) to check street-facing doors, the difference between brick and plaster, and a dormer and chimney on the same roof.
+
+The [appearance builder](../pipeline/appearance.py) reads OSM wall material and colour first. It uses the LoD2 function, building height and stable building key when tags are missing. The [entrance builder](../pipeline/house_fronts.py) checks for an OSM entrance within 0.8 m of an exterior wall. Otherwise it picks the eligible wall closest to a road. It checks clearance for a 1.0 × 2.1 m house door or a 2.5 × 2.1 m garage door. The ODbL appearance table holds these choices by building key. It places 6,633 doors, including 867 garage doors. It leaves six of the 3,238 buildings marked residential in LoD2 without a door because no exterior wall passed the clearance checks.
+
+The [facade shader](../src/look/facadeMaterial.ts) draws mortar joints, boards, window frames, glass, sills, shutters and balcony rails in wall coordinates. The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
+
+Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 7,343 buildings and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
