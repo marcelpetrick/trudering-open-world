@@ -126,7 +126,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | Best-practice linters in the pipeline (REQ-046) | done (0.14.4): type-aware ESLint, broad Ruff rules, mypy strict, shfmt, ShellCheck, typos, zizmor, pip-audit and npm audit in all pipelines (D-027) |
 | Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
 | Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | done (0.13.5): H or "?" opens keys, touch, about, libraries and build tools |
-| Second area: 1 km around the Markgrafenschule (REQ-049) | open, waits for the owner's yes to the downloads |
+| Second area: 1 km around the Markgrafenschule (REQ-049) | owner said yes 2026-12-21; the 10 tiles are downloaded; pipeline work next ([tasks_add_more_map.md](tasks_add_more_map.md)) |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
@@ -160,7 +160,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
+1. Second area around the Markgrafenschule (REQ-049): tiles downloaded on 2026-12-21; next the union of two circles in the pipeline and the rebuild ([tasks_add_more_map.md](tasks_add_more_map.md)), then M11 streaming.
 2. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 4. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
@@ -271,6 +271,11 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-20 | "Add a help menu, with H. It shows also the maker, mail address, project URL to go to the repo, and the used libraries." | REQ-048, step 14 |
 | 2026-12-20 | "Get all done and add it to the plan.md." | this log and the steps above |
 | 2026-12-21 | "Prepare the unit testing stuff, but don't run mutation tests. We focus on the functionality of the game first." | StrykerJS set up, not run ([MD-007](maintenance-deferrals.md)); branch coverage work goes on |
+| 2026-12-21 | "Yes, turn on branch protection and Dependabot security updates." | done on GitHub: `main` needs the four pipeline jobs, no force-push or deletion, linear history; Dependabot security updates on |
+| 2026-12-21 | "Update the README as well." | live line and branch coverage badges, protection and mutation notes (0.14.12) |
+| 2026-12-21 | "The new download for the Markgrafenschule maps shall be done too." | REQ-049: 5 DGM1 and 5 DOP40 tiles downloaded (107 MB), step 1 |
+| 2026-12-21 | "How much effort is it to add more map? Describe it with steps and an effort estimate." | [tasks_add_more_map.md](tasks_add_more_map.md) |
+| 2026-12-21 | "Delegate to subagents first; two subagents at most." | rich city (REQ-018) runs as a subagent task; REQ-049 pipeline work follows |
 
 ## Risks
 
