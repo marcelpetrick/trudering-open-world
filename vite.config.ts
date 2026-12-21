@@ -24,8 +24,17 @@ export default defineConfig({
     __TOOLS__: JSON.stringify(tools),
   },
   build: {
-    // three.js makes the bundle about 650 kB minified (163 kB gzip); one chunk is fine for now.
-    chunkSizeWarningLimit: 1000,
+    // three.js gets its own chunk, so a game update does not make browsers load it again. That
+    // chunk is the library alone (about 750 kB minified) and cannot be split further; the limit
+    // sits just above it, so growth of our own chunk (about 315 kB) still warns.
+    chunkSizeWarningLimit: 800,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "three", test: /node_modules[\\/]three[\\/]/ }],
+        },
+      },
+    },
   },
   preview: {
     host: "127.0.0.1",
