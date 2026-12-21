@@ -31,6 +31,11 @@ export class MeshBuilder {
   private readonly indices: number[] = [];
   triangles = 0;
 
+  /** Vertices added so far; a part's vertices are a contiguous range. */
+  get vertexCount(): number {
+    return this.positions.length / 3;
+  }
+
   private vertex(position: Vec3, normal: Vec3, color: Rgb, uv: readonly [number, number] = [0, 0]) {
     this.positions.push(...position);
     this.normals.push(...normal);

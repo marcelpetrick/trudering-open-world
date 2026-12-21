@@ -7,12 +7,15 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
+  Matrix3,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   SRGBColorSpace,
+  Vector3,
 } from "three";
-import type { BufferGeometry, Material, Object3D } from "three";
+import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { buildFurniture, emptyStreetLife } from "./furniture";
@@ -24,6 +27,7 @@ import { groundHeight, markingGeometry, markingView } from "./markings";
 import type { StreetGround } from "./markings";
 import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
 import type { Painter } from "./signFaces";
+import type { PostKind } from "./posts";
 import type { CarAspect } from "./signals";
 import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
 import type { Point2, SpeedTrapHit } from "./speedTrap";
@@ -32,6 +36,9 @@ export type { StreetLifeData } from "./furniture";
 export type { SpeedTrapHit } from "./speedTrap";
 export type { RoadHeight, StreetGround } from "./markings";
 export { createSpeedOverlay } from "./overlay";
+
+/** The posts of the street life that can be knocked over (REQ-041). */
+export type StreetPostKind = Exclude<PostKind, "streetName">;
 
 export interface CanvasLike {
   width: number;
@@ -83,6 +90,8 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     heightAt,
   );
   const props = instanceFurniture(data, heightAt, solidMaterial);
+  const solidGeometry = furniture.solid.geometry();
+  const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
   const updateMarkings = markingView(lines, VIEW_CELL);
@@ -97,16 +106,22 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [
     mesh("Road markings", lines, paint, lineTriangles),
-    mesh("Street furniture", furniture.solid.geometry(), solidMaterial, furniture.solid.triangles),
+    mesh("Street furniture", solidGeometry, solidMaterial, furniture.solid.triangles),
     mesh(
       "Traffic signs",
-      furniture.faces.geometry(),
+      faceGeometry,
       new MeshBasicMaterial({ map: atlas, alphaTest: 0.5 }),
       furniture.faces.triangles,
     ),
   ];
 
-  const lenses = props.lenses.map((lens) => ({ lens, matrix: lensMatrix(lens) }));
+  // `matrix` is where the lens is drawn: `base` moved with its post (REQ-041).
+  const lenses = props.lenses.map((lens) => ({
+    lens,
+    base: lensMatrix(lens),
+    matrix: lensMatrix(lens),
+  }));
+  const dark = new Set<string>();
   let visibleLenses = lenses;
   const lights = new InstancedMesh(
     new CircleGeometry(1, LENS_SIDES),
@@ -136,11 +151,53 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
 
   function recolor() {
     visibleLenses.forEach(({ lens }, i) =>
-      lights.setColorAt(i, color.setRGB(...lensColor(lens, state))),
+      lights.setColorAt(
+        i,
+        color.setRGB(...lensColor(lens, state, lens.post !== undefined && dark.has(lens.post))),
+      ),
     );
     colors.needsUpdate = true;
   }
   recolor();
+
+  function packLenses() {
+    visibleLenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
+    lights.count = visibleLenses.length;
+    lights.instanceMatrix.needsUpdate = true;
+  }
+
+  // The vertices of each moved traffic sign as built, so every pose starts from them.
+  const builtSigns = new Map<string, { position: Float32Array; normal: Float32Array }>();
+  const point = new Vector3();
+  const turn = new Matrix3();
+  function moveSign(ref: number, pose: Matrix4) {
+    const range = furniture.signRanges[ref];
+    if (!range) return;
+    turn.getNormalMatrix(pose);
+    for (const [geometry, [first, end], key] of [
+      [solidGeometry, range.solid, `solid:${ref}`],
+      [faceGeometry, range.faces, `faces:${ref}`],
+    ] as const) {
+      const position = geometry.getAttribute("position") as BufferAttribute;
+      const normal = geometry.getAttribute("normal") as BufferAttribute;
+      const built = builtSigns.get(key) ?? {
+        position: (position.array as Float32Array).slice(first * 3, end * 3),
+        normal: (normal.array as Float32Array).slice(first * 3, end * 3),
+      };
+      builtSigns.set(key, built);
+      for (let i = first; i < end; i++) {
+        point.fromArray(built.position, (i - first) * 3).applyMatrix4(pose);
+        point.toArray(position.array, i * 3);
+        point
+          .fromArray(built.normal, (i - first) * 3)
+          .applyMatrix3(turn)
+          .normalize();
+        point.toArray(normal.array, i * 3);
+      }
+      position.needsUpdate = true;
+      normal.needsUpdate = true;
+    }
+  }
 
   return {
     group,
@@ -180,9 +237,26 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       const visible = (point: Point2) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE;
       props.update(visible);
       visibleLenses = lenses.filter(({ lens }) => visible(lens));
-      visibleLenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
-      lights.count = visibleLenses.length;
-      lights.instanceMatrix.needsUpdate = true;
+      packLenses();
+      recolor();
+    },
+    /**
+     * Moves a bent or fallen post (REQ-041) by `pose` from where it stands: its instance, or
+     * its vertices for a traffic sign, and its lenses. A dark post shows its lenses unlit.
+     */
+    setPostPose(kind: StreetPostKind, ref: number, pose: Matrix4, isDark: boolean) {
+      if (kind === "sign") {
+        moveSign(ref, pose);
+        return;
+      }
+      const post = `${kind}:${ref}`;
+      props.setPose(post, pose);
+      for (const entry of lenses) {
+        if (entry.lens.post === post) entry.matrix.multiplyMatrices(pose, entry.base);
+      }
+      packLenses();
+      if (isDark) dark.add(post);
+      else dark.delete(post);
       recolor();
     },
     /** Checks one car tick against the cameras; returns the hit to show in the HUD. */

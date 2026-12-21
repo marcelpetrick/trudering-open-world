@@ -178,6 +178,32 @@ export function createCarCollisionGrid(
   return { cells, cellSize };
 }
 
+/** Adds circles of breakable posts (REQ-041) to a grid, as a new grid. */
+export function withPosts(grid: CarCollisionGrid, posts: readonly TrunkCircle[]): CarCollisionGrid {
+  const cells = new Map(grid.cells);
+  for (const [key, items] of createCarCollisionGrid([], posts, grid.cellSize, "post").cells) {
+    cells.set(key, [...(cells.get(key) ?? []), ...items]);
+  }
+  return { ...grid, cells };
+}
+
+/** The grid without the post circles centred on x, z (a broken post, REQ-041). */
+export function withoutPost(grid: CarCollisionGrid, x: number, z: number): CarCollisionGrid {
+  const gone = (item: Obstacle) =>
+    item.kind === "post" && "radius" in item && item.x === x && item.z === z;
+  const cells = new Map(grid.cells);
+  let removed = false;
+  for (const [key, items] of grid.cells) {
+    if (!items.some(gone)) continue;
+    cells.set(
+      key,
+      items.filter((item) => !gone(item)),
+    );
+    removed = true;
+  }
+  return removed ? { ...grid, cells } : grid;
+}
+
 /** The car grid of the world: the walker's footprint rings and trunk circles, one source of data. */
 export function createWorldCarGrid(
   rings: readonly (readonly Point[])[],
@@ -371,6 +397,9 @@ function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   }
 }
 
+/** REQ-041: the share of its speed a car keeps when it hits a post (a tree stops it). */
+export const POST_KEEP = 0.6;
+
 export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb";
 
 /** One contact of the car with an obstacle; the traffic module reports car hits in this form. */
@@ -499,11 +528,13 @@ function pushOut(
       -intoWall < alongWall * 0.35;
     const speed = sliding
       ? car.speed * 0.98
-      : intoWall < -3
-        ? -0.08 * car.speed
-        : intoWall < -epsilon
-          ? 0
-          : car.speed;
+      : kind === "post" && intoWall < -epsilon
+        ? car.speed * POST_KEEP
+        : intoWall < -3
+          ? -0.08 * car.speed
+          : intoWall < -epsilon
+            ? 0
+            : car.speed;
     car = { ...car, speed };
     contact ??= {
       kind,

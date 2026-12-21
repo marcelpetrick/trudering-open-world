@@ -20,6 +20,8 @@ export interface LensRecord {
   kind: LensKind;
   /** The signal group, or the index of the speed trap for a flash. */
   group: number;
+  /** The breakable post that carries the lens, such as "signal:3" (REQ-041). */
+  post?: string;
 }
 
 export interface LightState {
@@ -69,9 +71,10 @@ function isLit(lens: LensRecord, state: LightState): boolean {
   }
 }
 
-export function lensColor(lens: LensRecord, state: LightState): Rgb {
+/** The lens colour; a dark lens (a bent or broken post, REQ-041) shows unlit. */
+export function lensColor(lens: LensRecord, state: LightState, dark = false): Rgb {
   const color = LIT[lens.kind];
-  if (isLit(lens, state)) return color;
+  if (!dark && isLit(lens, state)) return color;
   return color.map((value) => +(value * DIM).toFixed(6)) as unknown as Rgb;
 }
 

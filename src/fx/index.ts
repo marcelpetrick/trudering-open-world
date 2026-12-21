@@ -28,6 +28,7 @@ import {
   debrisBurst,
   emissionCount,
   explosionBurst,
+  dustParticle,
   fireParticle,
   smokeParticle,
 } from "./explosion";
@@ -65,6 +66,8 @@ export interface CarEffects {
   update(dt: number, source: SmokeSource | undefined): void;
   /** The camera offset of the explosion shake now. */
   shake(): { x: number; y: number; z: number };
+  /** REQ-041: a puff of `count` dust particles where a fallen post hits the ground. */
+  dust(origin: { x: number; y: number; z: number }, count: number): void;
   /** Removes every particle and the debris (the new car is clean). */
   clear(): void;
   /** Pixel height of the drawing buffer and the vertical field of view in degrees. */
@@ -213,6 +216,10 @@ export function createCarEffects(seed = 1): CarEffects {
       pieces = pieces.map((piece) => stepDebris(piece, dt, ground));
       blastAge += dt;
       if (source) emit(source, dt);
+      upload();
+    },
+    dust(origin, count) {
+      for (let index = 0; index < count; index++) emitParticle(pool, dustParticle(origin, random));
       upload();
     },
     shake() {

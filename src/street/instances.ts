@@ -5,7 +5,10 @@ import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
 import type { Point2 } from "./speedTrap";
 
-type Site = Point2 & { heading?: number; group?: number };
+/** `post` names a breakable post, such as "lamp:3" (REQ-041). */
+type Site = Point2 & { heading?: number; group?: number; post?: string };
+type Placed = { site: Site; matrix: Matrix4; placed: Matrix4 };
+type Batch = { mesh: InstancedMesh; instances: Placed[] };
 type Visibility = (point: Point2) => boolean;
 const POINT = new Vector3();
 
@@ -15,7 +18,9 @@ export function instanceFurniture(
   heightAt: HeightAt,
   material: MeshStandardMaterial,
 ) {
-  const batches: { mesh: InstancedMesh; instances: { site: Site; matrix: Matrix4 }[] }[] = [];
+  const batches: Batch[] = [];
+  const posts = new Map<string, { batch: Batch; instance: Placed }>();
+  let shown: Visibility = () => true;
   const lenses: LensRecord[] = [];
   let triangles = 0;
 
@@ -39,24 +44,31 @@ export function instanceFurniture(
           heading: lens.heading + heading,
           // A signal keeps its group; a camera flash uses the index of its speed trap.
           group: site.group ?? i,
+          ...(site.post !== undefined && { post: site.post }),
         });
       }
-      return { site, matrix };
+      return { site, matrix, placed: matrix.clone() };
     });
     triangles += template.solid.triangles * sites.length;
-    batches.push({ mesh, instances });
+    const batch = { mesh, instances };
+    batches.push(batch);
+    for (const instance of instances) {
+      if (instance.site.post !== undefined) posts.set(instance.site.post, { batch, instance });
+    }
   }
 
   add(
     "Street lamps",
     { lamps: [[0, 0, 0]] },
-    data.lamps.map(([x, z, heading]) => ({ x, z, heading })),
+    data.lamps.map(([x, z, heading], i) => ({ x, z, heading, post: `lamp:${i}` })),
   );
   for (const kind of ["car", "ped"] as const) {
     add(
       `Signals (${kind})`,
       { signals: [{ x: 0, z: 0, heading: 0, kind, group: 0 }] },
-      data.signals.filter((signal) => signal.kind === kind),
+      data.signals
+        .map((signal, i) => ({ ...signal, post: `signal:${i}` }))
+        .filter((signal) => signal.kind === kind),
     );
   }
   add(
@@ -72,7 +84,7 @@ export function instanceFurniture(
   add(
     "Bollards",
     { bollards: [[0, 0]] },
-    data.bollards.map(([x, z]) => ({ x, z })),
+    data.bollards.map(([x, z], i) => ({ x, z, post: `bollard:${i}` })),
   );
   for (const part of ["shelter", "bench", "bin"] as const) {
     add(
@@ -93,19 +105,29 @@ export function instanceFurniture(
     data.speedTraps.map(({ camera: [x, z], heading }) => ({ x, z, heading })),
   );
 
+  function pack({ mesh, instances }: Batch) {
+    let count = 0;
+    for (const { site, placed } of instances) {
+      if (shown(site)) mesh.setMatrixAt(count++, placed);
+    }
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
   return {
     lenses,
     triangles,
     meshes: batches.map(({ mesh }) => mesh),
     update(visible: Visibility) {
-      for (const { mesh, instances } of batches) {
-        let count = 0;
-        for (const { site, matrix } of instances) {
-          if (visible(site)) mesh.setMatrixAt(count++, matrix);
-        }
-        mesh.count = count;
-        mesh.instanceMatrix.needsUpdate = true;
-      }
+      shown = visible;
+      batches.forEach(pack);
+    },
+    /** Moves one post (REQ-041) by `pose` from where it stands; unknown posts are ignored. */
+    setPose(post: string, pose: Matrix4) {
+      const found = posts.get(post);
+      if (!found) return;
+      found.instance.placed.multiplyMatrices(pose, found.instance.matrix);
+      pack(found.batch);
     },
   };
 }

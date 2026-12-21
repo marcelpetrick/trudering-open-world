@@ -6,7 +6,7 @@ import { stepRepair } from "../../../src/car/repair";
 import { bendFromDrift, wheelPull, wheelRotation } from "../../../src/car/wheelDamage";
 
 const pose = { x: 0, z: 0, heading: 0 };
-const kinds: CrashKind[] = ["tree", "building", "car", "fence", "post"];
+const kinds: CrashKind[] = ["tree", "building", "car", "fence"];
 const hit = (speed: number, extra?: Partial<CrashContact>): CrashContact => ({
   kind: "tree",
   point: [0, 2.05],
@@ -26,6 +26,27 @@ test.each(kinds)("A-32 uses one impact curve for %s", (kind) => {
       (speed) => strike(hit(speed, { kind })).state.health,
     ),
   ).toEqual([100, 100, 99, 93, 85, 59, 24, 0, 0]);
+});
+
+test("A-38 a post only scratches below 15 km/h and then follows the A-32 curve", () => {
+  const post = (speed: number) => strike(hit(speed, { kind: "post" }));
+  const scratched = post(14.99);
+  expect(scratched.crash).toBeUndefined();
+  expect(scratched.state.health).toBe(100);
+  expect(conditionOf(scratched.state)).toMatchObject({
+    scratchCount: 1,
+    panels: { bonnet: "intact" },
+  });
+  expect(post(15).crash).toMatchObject({ kind: "post", cost: 2, health: 98 });
+  expect(conditionOf(post(15).state)).toMatchObject({
+    scratchCount: 0,
+    panels: { bonnet: "dented" },
+  });
+  expect([30, 50, 69.99, 70, 100].map((speed) => post(speed).state.health)).toEqual([
+    93, 85, 76, 76, 59,
+  ]);
+  // Below 5 km/h a touch is no bump at all.
+  expect(conditionOf(post(4.99).state).scratchCount).toBe(0);
 });
 
 test("A-12 and A-22 wait one clear second, even across different kinds", () => {

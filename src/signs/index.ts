@@ -8,6 +8,7 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
+  Matrix4,
   MeshStandardMaterial,
   SRGBColorSpace,
 } from "three";
@@ -91,11 +92,18 @@ export function createStreetSigns(
   update: (cameraPos: SignPosition) => void;
   /** Posts and plates drawn since the last change of the visible set. */
   stats: () => { posts: number; plates: number };
+  /** Moves every part of post `index` by `pose` from where it stands (REQ-041). */
+  setPostPose: (index: number, pose: Matrix4) => void;
 } {
   const object3d = new Group();
   object3d.name = "Street signs";
   if (signs.length === 0)
-    return { object3d, update: () => {}, stats: () => ({ posts: 0, plates: 0 }) };
+    return {
+      object3d,
+      update: () => {},
+      stats: () => ({ posts: 0, plates: 0 }),
+      setPostPose: () => {},
+    };
 
   const names = [...new Set(signs.flatMap(({ plates }) => plates.map(({ name }) => name)))];
   const { labels, texture } = makeAtlas(names, anisotropy);
@@ -130,6 +138,9 @@ export function createStreetSigns(
   }
 
   let shown: number[] | undefined;
+  // REQ-041: the pose of each bent or fallen post; its parts are drawn moved by it.
+  const poses = new Map<number, Matrix4>();
+  const moved = new Matrix4();
   return {
     object3d,
     update(cameraPos) {
@@ -142,9 +153,11 @@ export function createStreetSigns(
       for (const index of visible) {
         const sign = batches[index];
         if (!sign) continue;
-        for (const matrix of sign.metal) metal.setMatrixAt(part++, matrix);
+        const pose = poses.get(index);
+        const place = (matrix: Matrix4) => (pose ? moved.multiplyMatrices(pose, matrix) : matrix);
+        for (const matrix of sign.metal) metal.setMatrixAt(part++, place(matrix));
         for (const { matrix, size, uv } of sign.plates) {
-          plates.setMatrixAt(plate, matrix);
+          plates.setMatrixAt(plate, place(matrix));
           sizes.set(size, plate * 2);
           uvs.set(uv, plate++ * 4);
         }
@@ -157,5 +170,10 @@ export function createStreetSigns(
       uvs.needsUpdate = true;
     },
     stats: () => ({ posts: shown?.length ?? 0, plates: plates.count }),
+    setPostPose(index, pose) {
+      poses.set(index, pose.clone());
+      // The next update packs the instances again, with this pose.
+      shown = undefined;
+    },
   };
 }

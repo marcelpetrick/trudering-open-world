@@ -164,6 +164,33 @@ export function smokeParticle(origin: Point3, random: Random, dark = true): Part
   };
 }
 
+/** REQ-041: dust kicked up where a fallen post hits the ground; it spreads low and fades. */
+export function dustParticle(origin: Point3, random: Random): Particle {
+  const { x, y, z, angle } = around(origin, random, 0.3, between(random, 0.05, 0.25));
+  const out = between(random, 0.4, 1.4);
+  const tone = between(random, 0.42, 0.55);
+  return {
+    x,
+    y,
+    z,
+    vx: Math.cos(angle) * out,
+    vy: between(random, 0.2, 0.7),
+    vz: Math.sin(angle) * out,
+    age: 0,
+    life: between(random, 1, 1.8),
+    size0: between(random, 0.25, 0.45),
+    size1: between(random, 1.2, 2),
+    r: tone,
+    g: tone * 0.9,
+    b: tone * 0.76,
+    alpha0: between(random, 0.3, 0.42),
+    alpha1: 0,
+    glow: false,
+    rise: 0.15,
+    drag: 1.6,
+  };
+}
+
 /** One short flame from a burning engine. */
 export function fireParticle(origin: Point3, random: Random): Particle {
   const { x, y, z } = around(origin, random, 0.3, 0);

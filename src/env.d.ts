@@ -244,6 +244,25 @@ interface Window {
     };
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
+    /**
+     * REQ-041: the posts that can be knocked over, how many are bent and broken, and each
+     * knocked post with its lean from the vertical (rad) and whether it has touched the ground.
+     */
+    readonly posts: {
+      readonly total: number;
+      readonly bent: number;
+      readonly broken: number;
+      readonly knocked: readonly {
+        readonly kind: import("./street/posts").PostKind;
+        readonly ref: number;
+        readonly x: number;
+        readonly z: number;
+        readonly stage: import("./street/posts").PostStage;
+        readonly tilt: number;
+        readonly landed: boolean;
+        readonly obstacle: boolean;
+      }[];
+    };
     /** The car aspect of signal groups 0 and 1, as drawn and as obeyed by traffic cars. */
     readonly streetLife?: Pick<import("./street").StreetLife, "aspect"> | undefined;
     /**

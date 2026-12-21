@@ -88,6 +88,10 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   return {
     /** The sign meshes, for the profiling run (tests/perf). */
     object3d: built.object3d,
+    /** The street-name posts, which can be knocked over (REQ-041). */
+    signs,
+    /** Moves a bent or fallen post by a pose from where it stands (REQ-041). */
+    setPostPose: built.setPostPose,
     /** Draws the posts near the camera and shows the street of the car or the walker. */
     update(
       cameraPos: { x: number; y: number; z: number },

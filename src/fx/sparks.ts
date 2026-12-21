@@ -101,6 +101,30 @@ export function launchSpark(source: ScrapeSource, random: Random, groundY: numbe
   };
 }
 
+/**
+ * REQ-041: a spark from a post hit or from a pole that strikes the ground. It keeps 20 to 60 %
+ * of the push (the [x, z] velocity of the hit) and flies up to 3.5 m/s to any side.
+ */
+export function burstSpark(
+  at: { readonly x: number; readonly y: number; readonly z: number },
+  push: readonly [number, number],
+  random: Random,
+): Spark {
+  const angle = between(random, 0, 2 * Math.PI);
+  const out = between(random, 0, 3.5);
+  const keep = between(random, 0.2, 0.6);
+  return {
+    x: at.x,
+    y: at.y,
+    z: at.z,
+    vx: push[0] * keep + Math.cos(angle) * out,
+    vy: between(random, 1, 4),
+    vz: push[1] * keep + Math.sin(angle) * out,
+    age: 0,
+    life: between(random, 0.3, 0.8),
+  };
+}
+
 /** A small round glow for the spark points. */
 function glowTexture(): DataTexture {
   const size = 16;
@@ -254,6 +278,16 @@ export function createScrapeEffects(parent: Object3D, groundAt: GroundHeight, se
     /** Scratch marks on the road (at most MAX_MARKS, the oldest go first). */
     get marks() {
       return Math.min(marks, MAX_MARKS);
+    },
+    /** REQ-041: throws `count` sparks from a point with the push of a hit (m/s, [x, z]). */
+    burst(
+      at: { readonly x: number; readonly y: number; readonly z: number },
+      count: number,
+      push: readonly [number, number],
+    ) {
+      for (let i = 0; i < count; i++) sparks.push(burstSpark(at, push, random));
+      sparks = sparks.slice(-MAX_SPARKS);
+      upload();
     },
     /** One fixed step: age the sparks, throw new ones from each source, scratch the road. */
     step(dt: number, sources: readonly ScrapeSource[]) {

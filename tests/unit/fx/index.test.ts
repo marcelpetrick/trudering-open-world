@@ -126,3 +126,13 @@ describe("car effects", () => {
     expect(effects.pointScale).toBe(material.uniforms["scale"]?.value);
   });
 });
+
+test("REQ-041 a fallen post raises a puff of dust in the same particle draw", () => {
+  const effects = createCarEffects();
+  effects.dust({ x: 1, y: 0, z: 2 }, 12);
+  expect(effects.particleCount).toBe(12);
+  expect(effects.glowCount).toBe(0);
+  expect(points(effects).geometry.drawRange.count).toBe(12);
+  for (let i = 0; i < 120; i++) effects.update(1 / 60, undefined);
+  expect(effects.particleCount).toBe(0);
+});

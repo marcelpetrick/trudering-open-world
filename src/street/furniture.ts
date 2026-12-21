@@ -102,10 +102,17 @@ const ahead = (x: number, z: number, heading: number, distance: number, y: numbe
   z + Math.sin(heading) * distance,
 ];
 
+/** The vertices of one traffic sign in the solid and the face mesh, as [first, end). */
+export interface SignRange {
+  readonly solid: readonly [number, number];
+  readonly faces: readonly [number, number];
+}
+
 class Furniture {
   readonly solid = new MeshBuilder();
   readonly faces = new MeshBuilder();
   readonly lenses: LensRecord[] = [];
+  readonly signRanges: SignRange[] = [];
 
   constructor(private readonly heightAt: HeightAt) {}
 
@@ -172,6 +179,7 @@ class Furniture {
   }
 
   sign([x, z, heading, code]: readonly [number, number, number, string]) {
+    const start = [this.solid.vertexCount, this.faces.vertexCount] as const;
     const y = this.heightAt(x, z);
     const size = signSize(code);
     const centre = y + SIGN_BOTTOM + size / 2;
@@ -188,6 +196,10 @@ class Furniture {
       [size, size],
       signUv(code, true),
     );
+    this.signRanges.push({
+      solid: [start[0], this.solid.vertexCount],
+      faces: [start[1], this.faces.vertexCount],
+    });
   }
 
   busStop(stop: BusStopRecord) {
@@ -258,5 +270,10 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.benches.forEach((bench) => furniture.bench(bench));
   data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));
   data.speedTraps.forEach((trap, index) => furniture.camera(trap, index));
-  return { solid: furniture.solid, faces: furniture.faces, lenses: furniture.lenses };
+  return {
+    solid: furniture.solid,
+    faces: furniture.faces,
+    lenses: furniture.lenses,
+    signRanges: furniture.signRanges,
+  };
 }

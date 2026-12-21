@@ -257,6 +257,20 @@ On Chromium with software WebGL, the default start view used 133 draw calls and 
 
 The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,488 triangles in its high-quality overhead view. The [parked-car scene](../tests/e2e/scenes/street.spec.ts) rendered 180 calls and 1,338,886 triangles. D-025 allows 10 % headroom for views that exceed 150 calls. Their checks use 176 and 198 calls respectively and keep the 1.5 million triangle limit.
 
+#### Posts that can be knocked over (REQ-041)
+
+- Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 1,660 posts of the slice are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
+- Watch the first hit of 15 km/h or more bend the post away from the car. It swings past 20° on a damped spring and settles at 20°. The second such hit, or one hit of 70 km/h or more, breaks it.
+- Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
+- The car keeps 60 % of its speed at a post, where a tree stops it. A broken post leaves the car grid, so the car rolls on over it.
+- Posts less than 0.25 m apart stand on one pole, such as a traffic sign mapped 4 cm from a name post or a lamp on a signal mast. A hit bends or breaks all of them together.
+- A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 8 junctions for any reach from 28 m to 31 m, and each of the 115 signals belongs to one.
+- Reload the page to stand every post up again. Nothing is saved.
+- One matrix per post moves all of its parts. Lamps, signals, bollards and name posts stay instanced: only the matrix of that instance and its lenses change. Traffic signs are batched in two meshes, so the vertices of that sign move. Bending and falling add no draw call; the sparks and dust use the existing spark and particle draws while they live.
+- Read the state in the test hook: `window.__game.posts` gives `total`, `bent`, `broken` and each knocked post with its stage, tilt and whether it still blocks the car.
+
+The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg name post with two hits (29 km/h costs 7 points, 20 km/h costs 4) and fell a traffic light with one hit from a 75 km/h start (26 points). The start view used 153 calls and 1,306,161 triangles; the peak over the start frames was 174 calls and 1,409,542 triangles. The high-quality bent-post close-up used 148 calls and 1,285,620 triangles; the fallen-light view used 145 calls and 1,314,995 triangles.
+
 ### B10. The cats (walking companions)
 
 [REQ-008](requirements.md) covers two companions in walk mode.

@@ -118,7 +118,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Realistic damage model (REQ-036) | done (0.12.15) |
 | Dragging bumper with sparks, dangling wheel, flying doors (REQ-038) | done (0.13.4); holding a dangling-wheel car straight above 42 km/h goes to REQ-042 |
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
-| Posts, signs and traffic lights that break (REQ-041) | open, after REQ-039 |
+| Posts, signs and traffic lights that break (REQ-041) | done (0.13.9): two hits bend and break posts, lamps and lights; dark lights switch the junction off (A-38) |
 | Car physics with real tyre slip, body roll, better sounds (REQ-042) | open, after the damage model |
 | Realistic walking and running of the player's figure (REQ-043) | done (0.13.3): skinned figure with face, hands and clothes; heel-to-toe walk, run with flight phase, smooth blends (A-42) |
 | Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |

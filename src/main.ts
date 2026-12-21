@@ -5,6 +5,7 @@
 import {
   FogExp2,
   HemisphereLight,
+  Matrix4,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
@@ -100,6 +101,11 @@ import { loadWorld } from "./loadWorld";
 import { installLook } from "./look/install";
 import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
+import { createJunctionLights } from "./npc/lights";
+import { withoutPost, withPosts, type CrashContact } from "./car/collision";
+import { emptyStreetLife } from "./street/furniture";
+import { postMatrix, postTip } from "./street/postPose";
+import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
 import { createPogoModel, soleHeight } from "./pogo/model";
@@ -232,16 +238,14 @@ async function start() {
   const { streetLife } = world;
   // Reuse the browser's cached street data for matching barriers and post footprints.
   const streetFile = world.files["streetlife"];
-  const carGrid =
+  const streetData =
     streetLife && typeof streetFile === "string"
       ? await fetch(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
           .then(async (response) =>
-            response.ok
-              ? withStreetObstacles(world.carGrid, parseStreetLife(await response.json()))
-              : world.carGrid,
+            response.ok ? parseStreetLife(await response.json()) : undefined,
           )
-          .catch(() => world.carGrid)
-      : world.carGrid;
+          .catch(() => undefined)
+      : undefined;
   const panelDebris = createPanelDebris(scene, world.heightAt);
   // REQ-038: sparks behind a dragging bumper (two draw calls while they fly) and the road
   // marks (one draw call once there are any).
@@ -266,6 +270,21 @@ async function start() {
     url: signsUrl(world.files, world.manifestUrl),
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
+  // REQ-041: the posts that can be knocked over. They are obstacles of the car grid (the
+  // street obstacles without their posts, then every post once) until they break.
+  const posts = createPostField(collectPosts(streetData ?? emptyStreetLife(), streets.signs));
+  let carGrid = withPosts(
+    streetData
+      ? withStreetObstacles(world.carGrid, {
+          ...streetData,
+          lamps: [],
+          signs: [],
+          bollards: [],
+          signals: [],
+        })
+      : world.carGrid,
+    posts.posts.map(({ x, z, radius }) => ({ x, z, radius })),
+  );
   // The red car waits at its spawn; it keeps its pose while the player walks. Crashes cost
   // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
   const [carX, , carZ, carHeading] = world.carSpawn;
@@ -292,25 +311,33 @@ async function start() {
   };
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
-  const npc = npcWanted
-    ? createNpcLayer(
-        await loadRoadGraph(new URL(String(world.files["roadgraph"]), world.manifestUrl)),
-        {
-          seed: 1,
-          heightAt: world.heightAt,
-          insideFootprint: world.collider.insideFootprint,
-          trafficLightState: (node, heading) =>
-            streetLife?.trafficLightState(node, heading) ?? "off",
-          // Traffic sends the relative impact speed to the damage model.
-          onCrash: (crash) =>
-            window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
-          // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
-          onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
-          onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
-          // REQ-031: the speech bubble atlas.
-          canvas: document.createElement("canvas"),
-        },
-      )
+  const roadGraph = npcWanted
+    ? await loadRoadGraph(new URL(String(world.files["roadgraph"]), world.manifestUrl))
+    : undefined;
+  // REQ-041: a bent or broken signal switches its junction off for traffic.
+  const junctions =
+    roadGraph &&
+    createJunctionLights(
+      roadGraph,
+      (streetData?.signalApproaches ?? []).map(([node]) => node),
+      streetData?.signals ?? [],
+      (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
+    );
+  const npc = roadGraph
+    ? createNpcLayer(roadGraph, {
+        seed: 1,
+        heightAt: world.heightAt,
+        insideFootprint: world.collider.insideFootprint,
+        trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
+        // Traffic sends the relative impact speed to the damage model.
+        onCrash: (crash) =>
+          window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
+        // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
+        onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
+        onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
+        // REQ-031: the speech bubble atlas.
+        canvas: document.createElement("canvas"),
+      })
     : undefined;
   if (npc) scene.add(npc.object3d);
   const resolveWalker = () => {
@@ -530,6 +557,17 @@ async function start() {
       get streetLife() {
         return streetLife && { aspect: streetLife.aspect };
       },
+      get posts() {
+        return {
+          ...posts.counts(),
+          knocked: posts.knocked().map((index) => {
+            const { kind, ref, x, z } = posts.posts[index] as Post;
+            const { stage, tilt, landed } = posts.state(index);
+            const obstacle = withoutPost(carGrid, x, z) !== carGrid;
+            return { kind, ref, x, z, stage, tilt, landed, obstacle };
+          }),
+        };
+      },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
       },
@@ -743,6 +781,7 @@ async function start() {
         placeCar(0);
         dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
+        if (event.crash.kind === "post") knockPost(event.crash);
       } else if (event.type === "explode") {
         explosions += 1;
         setCarBurn(carModel, 1);
@@ -774,6 +813,64 @@ async function start() {
       // The car button shows only while a car can be driven.
       showControls(currentMode(mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
+    }
+  }
+
+  // REQ-041: a crash into a post bends or breaks it; a broken post leaves the car grid.
+  const postPose = new Matrix4();
+  function showPost(index: number) {
+    const post = posts.posts[index] as Post;
+    const state = posts.state(index);
+    postMatrix(post, state, world.heightAt, postPose);
+    if (post.kind === "streetName") streets.setPostPose(post.ref, postPose);
+    else streetLife?.setPostPose(post.kind, post.ref, postPose, state.stage !== "upright");
+  }
+  function knockPost(crash: CrashContact) {
+    const index = posts.find(crash.point);
+    if (index === undefined) return;
+    const before = beforeCrash ?? car;
+    const forward = before.speed < 0 ? -1 : 1;
+    const travel: PointXZ = [
+      forward * Math.sin(before.heading),
+      forward * Math.cos(before.heading),
+    ];
+    const away: PointXZ = [-crash.normal[0], -crash.normal[1]];
+    const outcome = posts.hit(index, crash.impactSpeed * 3.6, away, travel);
+    if (outcome === "none") return;
+    // A sign or lamp on the same pole bends and falls with it.
+    for (const member of posts.pole(index)) {
+      const { kind, ref, x, z } = posts.posts[member] as Post;
+      if (outcome === "broken") carGrid = withoutPost(carGrid, x, z);
+      if (kind === "signal") junctions?.darken(ref);
+      showPost(member);
+    }
+    const [x, z] = crash.point;
+    const push = crash.impactSpeed;
+    // Metal on metal: sparks fly from the bumper along the hit.
+    scrape.burst({ x, y: world.heightAt(x, z) + 0.45, z }, Math.round(12 + push * 3), [
+      travel[0] * push,
+      travel[1] * push,
+    ]);
+  }
+  /** One fixed step of the bending and falling posts: their poses, sparks and dust. */
+  function stepPosts() {
+    const { moved, bounces } = posts.step(STEP);
+    for (const index of moved) showPost(index);
+    for (const { index, rate } of bounces) {
+      const post = posts.posts[index] as Post;
+      const state = posts.state(index);
+      const [x, z] = postTip(post, state);
+      const tip = rate * post.height;
+      const ground = world.heightAt(x, z);
+      scrape.burst({ x, y: ground + 0.05, z }, Math.min(90, Math.round(tip * 6)), [
+        state.toward[0] * tip * 0.3,
+        state.toward[1] * tip * 0.3,
+      ]);
+      const dust = Math.min(24, Math.round(3 + tip * 2));
+      effects.dust({ x, y: ground, z }, dust);
+      const mx = (x + post.x) / 2;
+      const mz = (z + post.z) / 2;
+      effects.dust({ x: mx, y: world.heightAt(mx, mz), z: mz }, Math.round(dust / 2));
     }
   }
 
@@ -1031,6 +1128,7 @@ async function start() {
 
   function advance(seconds: number, steps: number) {
     ticks += steps;
+    for (let step = 0; step < steps; step++) stepPosts();
     streetSeconds += seconds;
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);

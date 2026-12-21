@@ -6,6 +6,7 @@ import {
   DEBRIS_COUNT,
   damageRates,
   debrisBurst,
+  dustParticle,
   emissionCount,
   explosionBurst,
   fireParticle,
@@ -89,4 +90,20 @@ describe("damage smoke and fire", () => {
     expect(flame.life).toBeLessThan(0.8);
     expect(flame.size0).toBeLessThan(1.2);
   });
+});
+
+test("REQ-041 dust from a fallen post is a soft grey-brown puff that spreads and fades", () => {
+  const random = createRandom(9);
+  for (let i = 0; i < 100; i++) {
+    const dust = dustParticle({ x: 1, y: 0, z: 2 }, random);
+    expect(Math.hypot(dust.x - 1, dust.z - 2)).toBeLessThanOrEqual(0.3);
+    expect(dust.y).toBeGreaterThanOrEqual(0.05);
+    expect(dust.y).toBeLessThan(0.25);
+    expect(dust).toMatchObject({ glow: false, alpha1: 0, age: 0 });
+    expect(dust.alpha0).toBeGreaterThan(0.25);
+    expect(dust.size1).toBeGreaterThan(dust.size0);
+    expect(dust.r).toBeGreaterThan(dust.b);
+    expect(dust.life).toBeGreaterThanOrEqual(1);
+    expect(dust.life).toBeLessThan(1.8);
+  }
 });

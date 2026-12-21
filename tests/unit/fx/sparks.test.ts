@@ -5,6 +5,7 @@ import type { ScrapeSource } from "../../../src/car/scrape";
 import {
   MAX_MARKS,
   MAX_SPARKS,
+  burstSpark,
   createScrapeEffects,
   launchSpark,
   sparkColor,
@@ -145,4 +146,42 @@ test("REQ-038 the corner scratches a line on the asphalt; the oldest marks go fi
   expect(effects.marks).toBe(MAX_MARKS);
   // Slot 0 now holds a new mark far down the line.
   expect(position.getZ(0)).toBeGreaterThan(100);
+});
+
+test("REQ-041 a post hit throws a burst of sparks along the hit, up and to all sides", () => {
+  const random = createRandom(5);
+  const sparks = Array.from({ length: 200 }, () =>
+    burstSpark({ x: 1, y: 0.5, z: 2 }, [10, 0], random),
+  );
+  for (const spark of sparks) {
+    expect(spark).toMatchObject({ x: 1, y: 0.5, z: 2, age: 0 });
+    expect(spark.vy).toBeGreaterThanOrEqual(1);
+    expect(spark.vy).toBeLessThan(4);
+    expect(spark.life).toBeGreaterThanOrEqual(0.3);
+    expect(spark.life).toBeLessThan(0.8);
+    // 20 to 60 % of the push plus at most 3.5 m/s to any side.
+    expect(spark.vx).toBeGreaterThanOrEqual(2 - 3.5);
+    expect(spark.vx).toBeLessThan(6 + 3.5);
+    expect(Math.abs(spark.vz)).toBeLessThan(3.5);
+  }
+  const mean = sparks.reduce((sum, { vx }) => sum + vx, 0) / sparks.length;
+  expect(mean).toBeGreaterThan(3);
+  expect(Math.min(...sparks.map(({ vz }) => vz))).toBeLessThan(-2);
+  expect(Math.max(...sparks.map(({ vz }) => vz))).toBeGreaterThan(2);
+});
+
+test("REQ-041 a burst adds its sparks to the same two draw calls, at most MAX_SPARKS", () => {
+  const group = new Group();
+  const effects = createScrapeEffects(group, () => 0);
+  effects.burst({ x: 0, y: 0.5, z: 0 }, 40, [5, 0]);
+  expect(effects.sparks).toBe(40);
+  expect(group.children.filter((child) => child.visible).map((child) => child.name)).toEqual([
+    "scrape sparks",
+    "spark streaks",
+  ]);
+  effects.burst({ x: 0, y: 0.5, z: 0 }, MAX_SPARKS, [5, 0]);
+  expect(effects.sparks).toBe(MAX_SPARKS);
+  for (let i = 0; i < 60; i++) effects.step(1 / 60, []);
+  expect(effects.sparks).toBe(0);
+  expect(group.children.some((child) => child.visible)).toBe(false);
 });

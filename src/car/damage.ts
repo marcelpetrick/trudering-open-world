@@ -6,6 +6,8 @@ export const REARM_SECONDS = 1;
 const TOLERANCE = 1e-9;
 export const DOOR_FRONT_Z = 0.78;
 export const DOOR_SEAM_Z = -0.27;
+/** A-38: a post hit below this speed (km/h) only scratches the car; other hits from 8 km/h. */
+export const POST_SCRATCH_KMH = 15;
 
 export const PANEL_NAMES = [
   "frontBumper",
@@ -231,8 +233,9 @@ export function stepDamage(
   const scrape = contact.kind === "building" || contact.kind === "fence" || kerb;
   const slide = scrape ? (contact.slideSpeed ?? 0) * dt : 0;
   const bump = !kerb && fresh && speed >= 5 - TOLERANCE;
+  const harm = contact.kind === "post" ? POST_SCRATCH_KMH : 8;
   if (bump) contacts.set(key, 0);
-  if (pose && (slide > 0.003 || (bump && speed < 8 - TOLERANCE))) {
+  if (pose && (slide > 0.003 || (bump && speed < harm - TOLERANCE))) {
     aged.wear = scratchAt(
       state.wear ?? CLEAN_WEAR,
       contact,
@@ -248,7 +251,7 @@ export function stepDamage(
       wheels: { ...wear.wheels, [wheel]: bendWheel(wear.wheels[wheel], false) },
     };
   }
-  const cost = bump ? impactCost(speed) : 0;
+  const cost = bump && speed >= harm - TOLERANCE ? impactCost(speed) : 0;
   if (cost === 0) return { state: aged };
   const health = Math.max(0, state.health - cost);
   if (pose) aged.wear = applyHit(aged.wear ?? CLEAN_WEAR, contact, pose, speed);
