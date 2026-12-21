@@ -17,7 +17,7 @@ fail() {
   exit 1
 }
 
-# The parallel lint runner uses wait -p, which requires Bash 5.1.
+# The script is tested with Bash 5.2 (CI) and 5.3; older versions are not supported.
 IFS=. read -r bash_major bash_minor _ <<<"$BASH_VERSION"
 if ((bash_major < 5 || (bash_major == 5 && bash_minor < 1))); then
   fail "Bash 5.1 or later is required (found $BASH_VERSION)"
@@ -101,18 +101,22 @@ run_lints() {
     -r requirements-dev.txt -r requirements-pipeline.txt
   start_lint "npm audit" npm audit --include=dev --audit-level=high
 
+  # Poll the jobs instead of wait -n: wait -n missed lints killed by a signal on Bash 5.3 and
+  # hung with a job list on the Bash 5.2 of CI. wait "$pid" returns the saved status of an
+  # ended job on every Bash version.
   while ((${#lint_pids[@]})); do
-    # Name the jobs: with Bash 5.3 a lint killed by a signal sometimes left the job table before
-    # wait -n saw it, and the run hung; an explicit list still finds its status.
-    if wait -n -p pid "${!lint_pids[@]}" 2>/dev/null; then
-      unset 'lint_pids[$pid]'
-    else
-      [[ -n "${pid:-}" ]] || fail "could not wait for lint jobs"
-      index="${lint_pids[$pid]}"
-      cancel_lints
-      cat -- "$results_dir/$index"
-      fail "${lint_names[$index]}"
-    fi
+    for pid in "${!lint_pids[@]}"; do
+      kill -0 "$pid" 2>/dev/null && continue
+      if wait "$pid" 2>/dev/null; then
+        unset 'lint_pids[$pid]'
+      else
+        index="${lint_pids[$pid]}"
+        cancel_lints
+        cat -- "$results_dir/$index"
+        fail "${lint_names[$index]}"
+      fi
+    done
+    ((${#lint_pids[@]})) && sleep 0.1
   done
 
   for index in "${!lint_names[@]}"; do
