@@ -105,7 +105,9 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
 });
 
 test("the car drives over 100 m and stops at a real wall with W held", async ({ page }) => {
-  test.setTimeout(60_000);
+  // Under load a frame can pass 0.5 s, and the game drops the time beyond it, so game time runs
+  // slower than wall time; the waits below are generous for that.
+  test.setTimeout(90_000);
   // 112 m normal approach to collision.bin ring 7241, edge 56 (zero-based).
   const start = { x: -38.062760783666604, z: -77.42172964357057, heading: 0.6796721337932522 };
   const wall = { x: 32.33350086212158, z: 9.689500093460083 };
@@ -142,7 +144,7 @@ test("the car drives over 100 m and stops at a real wall with W held", async ({ 
             speed: car.speed,
           };
         },
-        { timeout: 25_000 },
+        { timeout: 50_000 },
       )
       .toEqual({ travelled: expect.closeTo(109.95, 4), speed: 0 });
     const stopped = (await state(page)).car;

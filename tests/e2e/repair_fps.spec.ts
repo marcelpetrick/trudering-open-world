@@ -98,7 +98,8 @@ test("holding R repairs a crashed car by 10 % per second and stops at 100 %", as
   // Hold R: the health climbs one point at a time and the HUD says so.
   await page.keyboard.down("KeyR");
   await expect(page.locator("#mode")).toContainText("Repairing");
-  const seen = new Set<number>();
+  // The damaged value counts as seen: a small dent can be repaired before the first poll.
+  const seen = new Set<number>([damaged]);
   await expect
     .poll(
       async () => {
