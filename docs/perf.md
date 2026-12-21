@@ -273,7 +273,6 @@ owner's yes:
 | 4 | Download: load the building model in two parts (near first) and the ground photo tiles only around the player | shorter cold load | far buildings appear a moment later |
 | 5 | Slow frames: record a browser trace of one slow frame to find its cause | finds the cause of the p95 step | none |
 
-
 1. Run `npm ci` and `npx playwright install chromium`.
 2. Run `npm run bench`. Set `PW_PORT` to a free port if 4173 is in use. Set `BENCH_OUT` to choose
    the results directory. The default is `test-results/benchmark`.
