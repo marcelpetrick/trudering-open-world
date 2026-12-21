@@ -230,7 +230,49 @@ Points to discuss with the owner before more content is added: the p95 step in v
 draw-call step in v0.13.0, and the world download size. The [budget check](#check-a-performance-budget)
 now stops growth of more than 10 % in draw calls, triangles and bytes.
 
-### Measure a build
+### Where the time goes (2026-12-21)
+
+The owner asked to measure and document what can be improved, without removing anything yet.
+The profile run (`npm run perf`) draws each view with one layer hidden at a time. For this
+investigation a scratch build also timed each of those renders: the median of five renders,
+each finished with a one-pixel read (not committed). Same machine and SwiftShader as above,
+1280 × 720. Renders that change nothing differ by about ±15 %, so only larger changes count.
+
+Frame time in ms, and draw calls, with one layer hidden:
+
+| View | All | No trees | No buildings | No terrain | No player, cats and car |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Start | 1530 (154 calls) | 1003 (118) | 1196 (151) | 1254 (127) | 1619 (89) |
+| Drive | 1795 (147) | 965 (110) | 1346 (144) | 1469 (122) | 1756 (87) |
+| Junction | 1372 (84) | 1077 (51) | 1004 (81) | 1084 (66) | 1483 (78) |
+| Fly | 1020 (121) | 820 (106) | 507 (118) | 829 (88) | 936 (65) |
+
+Findings:
+
+1. **Trees cost the most frame time**: 35 % of the start view and 46 % of the drive. The
+   leaf and needle cards are drawn with transparency, so many layers of leaves cover the same
+   pixel. The realistic trees came in v0.11.0, the release where the slow frames (p95) became
+   about four times slower. That the trees cause the slow frames is likely but not yet proven.
+2. **Buildings** hold 60 % of the triangles (876,000 of 1.46 million) in 3 draw calls. They
+   cost 22 % of the start view and half of the fly view.
+3. **Draw calls** grew from 96 to 155 in v0.13.0. The player figure, the cats and the
+   player's car make 65 of the 154 calls in the start view (57 meshes), mostly the car's
+   separate damage parts. Under SwiftShader they cost little time; on a real GPU each call
+   costs CPU time in the browser.
+4. **Download**: the building model grew from 6.9 MB (v0.11.0) to 13.0 MB, and the ground photo
+   tiles add 4.5 MB. Together they explain most of the 2.4 s longer cold load.
+
+What we can improve, largest expected gain first. Nothing is changed yet; each needs the
+owner's yes:
+
+| # | Change | Expected effect | Cost to the look |
+| --- | --- | --- | --- |
+| 1 | Trees: switch to impostors earlier, fewer leaf cards in the far level, no shadows from far trees | up to a third less frame time | far trees look flatter |
+| 2 | Buildings: a far level without roof details, steps and chimneys | less triangle work, mainly when flying | far roofs look plainer |
+| 3 | Car: draw the undamaged car as one mesh and split it only when it is damaged | about 50 fewer draw calls | none |
+| 4 | Download: load the building model in two parts (near first) and the ground photo tiles only around the player | shorter cold load | far buildings appear a moment later |
+| 5 | Slow frames: record a browser trace of one slow frame to find its cause | finds the cause of the p95 step | none |
+
 
 1. Run `npm ci` and `npx playwright install chromium`.
 2. Run `npm run bench`. Set `PW_PORT` to a free port if 4173 is in use. Set `BENCH_OUT` to choose
