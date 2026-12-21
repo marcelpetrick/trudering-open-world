@@ -40,7 +40,12 @@ strict = true
 [tool.typos.default]
 # Short git commit ids such as 41ede9a in the review notes are not words.
 # CC BY-ND is the Creative Commons "no derivatives" licence.
-extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b", "CC BY-ND"]
+# REQ-053 in docs/requirements.md quotes the owner word for word, spelling slips included.
+extend-ignore-re = [
+  "\\b[0-9a-f]{7,40}\\b",
+  "CC BY-ND",
+  "buton h\\. and then one about section: who created this and url to project and the dependencie list",
+]
 
 [tool.typos.default.extend-identifiers]
 # PNGs: plural of PNG, the picture format.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-048: H opens the help overlay, H or Esc closes it, the game keeps running behind it.
+// REQ-053: I or the About button opens the separate About overlay, also from the open help.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { ABOUT } from "../../src/ui/about";
@@ -94,16 +95,35 @@ test("the help lists every key of the shared table and the touch gestures", asyn
   await expect(dialog.getByRole("cell", { name: "? button" })).toBeVisible();
   await expect(dialog.getByRole("cell", { name: "?quality=high", exact: true })).toBeVisible();
   const folder = process.env.HELP_SCREENSHOTS;
-  if (folder) await page.screenshot({ path: `${folder}/help-desktop.png` });
+  if (folder) await page.screenshot({ path: `${folder}/help.png` });
   else await page.screenshot({ path: testInfo.outputPath("help-desktop.png") });
 });
 
-test("the About part shows the maker, mail, project link, version, licence and libraries", async ({
-  page,
-}) => {
+const aboutDialog = (page: Page) => page.getByRole("dialog", { name: "About" });
+
+test("the help starts with a short paragraph on what the project is", async ({ page }) => {
   await load(page);
   await page.keyboard.press("KeyH");
   const dialog = helpDialog(page);
+  await expect(
+    dialog.getByText(/^Trudering open world is an open-world browser game/),
+  ).toBeVisible();
+  // Who made it and the libraries are in the separate About overlay, not in Help.
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await expect(dialog.getByText(ABOUT.maker)).toHaveCount(0);
+});
+
+test("REQ-053 I opens About with the maker, mail, project link, version, licence and libraries", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  const dialog = aboutDialog(page);
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("KeyI");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  await expect(dialog.getByRole("heading", { name: "About", level: 2 })).toBeVisible();
+  await expect(helpDialog(page)).toBeHidden();
   await expect(dialog.getByText(ABOUT.maker)).toBeVisible();
   const mail = dialog.getByRole("link", { name: ABOUT.mail });
   await expect(mail).toHaveAttribute("href", `mailto:${ABOUT.mail}`);
@@ -124,8 +144,104 @@ test("the About part shows the maker, mail, project link, version, licence and l
     await expect(dialog.getByText(`${name} ${wanted} — MIT`, { exact: true })).toBeVisible();
   }
   const folder = process.env.HELP_SCREENSHOTS;
-  await dialog.getByRole("button", { name: "Sources and licences" }).scrollIntoViewIfNeeded();
-  if (folder) await page.screenshot({ path: `${folder}/help-about.png` });
+  if (folder) await page.screenshot({ path: `${folder}/about.png` });
+
+  await page.keyboard.press("KeyI");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("KeyI");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // Ctrl+I is the browser's; it does not open About.
+  await page.keyboard.press("Control+KeyI");
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("REQ-053 the About button in the help opens About; focus returns to the button before", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  const sources = page.getByRole("button", { name: "Sources", exact: true });
+  await page.keyboard.press("Tab");
+  await expect(sources).toBeFocused();
+  await page.keyboard.press("KeyH");
+  const help = helpDialog(page);
+  await help.getByRole("button", { name: "About", exact: true }).click();
+  await expect(help).toBeHidden();
+  const about = aboutDialog(page);
+  await expect(about).toBeVisible();
+  await expect(about.getByRole("button", { name: "Close" })).toBeFocused();
+  await about.getByRole("button", { name: "Close" }).click();
+  await expect(about).toBeHidden();
+  await expect(sources).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("REQ-053 only one overlay is open: I in the help switches to About, H does nothing in About", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  const sources = page.getByRole("button", { name: "Sources", exact: true });
+  await page.keyboard.press("Tab");
+  await expect(sources).toBeFocused();
+  await page.keyboard.press("KeyH");
+  await expect(helpDialog(page)).toBeVisible();
+  // I closes the help and opens About, like the About button; focus returns as there.
+  await page.keyboard.press("KeyI");
+  await expect(helpDialog(page)).toBeHidden();
+  await expect(aboutDialog(page)).toBeVisible();
+  await expect(aboutDialog(page).getByRole("button", { name: "Close" })).toBeFocused();
+  await aboutDialog(page).getByRole("button", { name: "Close" }).click();
+  await expect(aboutDialog(page)).toBeHidden();
+  await expect(sources).toBeFocused();
+
+  await page.keyboard.press("KeyI");
+  await expect(aboutDialog(page)).toBeVisible();
+  await page.keyboard.press("KeyH");
+  await expect(aboutDialog(page)).toBeVisible();
+  await expect(helpDialog(page)).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(aboutDialog(page)).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("REQ-053 Space on the Close button of About closes it and is no handbrake", async ({
+  page,
+}) => {
+  const errors = await load(page);
+  await page.keyboard.press("KeyF");
+  await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+  await page.keyboard.press("KeyI");
+  const about = aboutDialog(page);
+  await expect(about.getByRole("button", { name: "Close" })).toBeFocused();
+  // The game lets the Space keyup reach the focused button while About is open.
+  await page.keyboard.press("Space");
+  await expect(about).toBeHidden();
+  // Space did not stay with the car as a handbrake: W drives off.
+  const car = () => page.evaluate(() => window.__game?.car ?? { x: 0, z: 0 });
+  const before = await car();
+  await holdFor(page, "KeyW", 1.5);
+  const after = await car();
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-053 move keys do nothing while About is open", async ({ page }) => {
+  await load(page);
+  const before = await player(page);
+  await page.keyboard.press("KeyI");
+  await expect(aboutDialog(page)).toBeVisible();
+  const from = await ticks(page);
+  await page.keyboard.down("KeyW");
+  await ticksPassed(page, from, 90);
+  await page.keyboard.up("KeyW");
+  expect(await player(page)).toEqual(before);
+  await page.keyboard.press("KeyI");
+  await expect(aboutDialog(page)).toBeHidden();
+  await holdFor(page, "KeyW", 1.5);
+  const after = await player(page);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5);
 });
 
 test("the game keeps running behind the help but ignores move keys while it is open", async ({
@@ -195,7 +311,19 @@ test("the help fits a small window and scrolls inside the dialog", async ({ page
   expect(box).not.toBeNull();
   expect((box?.y ?? -1) >= 0 && (box?.y ?? 0) + (box?.height ?? 0) <= 360).toBe(true);
   expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 390).toBe(true);
-  // The About part at the end is reachable by scrolling the dialog.
-  await dialog.getByRole("link", { name: ABOUT.mail }).scrollIntoViewIfNeeded();
-  await expect(dialog.getByRole("link", { name: ABOUT.mail })).toBeInViewport();
+  // The last table row is reachable by scrolling the dialog.
+  const last = dialog.getByRole("cell", { name: "?quality=high", exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+
+  // About fits too, and its library list at the end scrolls into view.
+  await dialog.getByRole("button", { name: "About", exact: true }).click();
+  const about = aboutDialog(page);
+  await expect(about).toBeVisible();
+  const fit = await about.boundingBox();
+  expect((fit?.y ?? -1) >= 0 && (fit?.y ?? 0) + (fit?.height ?? 0) <= 360).toBe(true);
+  expect((fit?.x ?? -1) >= 0 && (fit?.x ?? 0) + (fit?.width ?? 0) <= 390).toBe(true);
+  const three = about.getByText(/^three \d/);
+  await three.scrollIntoViewIfNeeded();
+  await expect(three).toBeInViewport();
 });

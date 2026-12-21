@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one table of controls (REQ-048). The help overlay (help.ts), the HUD hint line
+// The one table of controls (REQ-048, REQ-053). The help overlay (help.ts), the HUD hint line
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
@@ -100,6 +100,15 @@ export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: strin
     },
     hud: { walk: "H help", car: "H help", fly: "H help" },
   },
+  {
+    keys: "I",
+    codes: ["KeyI"],
+    does: {
+      walk: "show or hide About: who made the game, the project link and the libraries",
+      car: "show or hide About: who made the game, the project link and the libraries",
+      fly: "show or hide About: who made the game, the project link and the libraries",
+    },
+  },
 ];
 
 export interface TouchRow {
@@ -116,7 +125,10 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
   { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
   { gesture: "⚙ button", effect: "look sensitivity, button opacity, sound and vibration" },
-  { gesture: "? button", effect: "show or hide this help" },
+  {
+    gesture: "? button",
+    effect: "show or hide this help; its About button shows who made the game",
+  },
 ];
 
 export interface SettingRow {

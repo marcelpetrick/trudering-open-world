@@ -12,7 +12,7 @@ interface LockEntry {
 }
 
 /**
- * The runtime libraries for the help overlay (REQ-048): each entry of "dependencies" in
+ * The runtime libraries for the About overlay (REQ-048, REQ-053): each entry of "dependencies" in
  * package.json, with version and licence from package-lock.json, sorted by name. The build
  * injects the result (vite.config.ts), so the list cannot drift from the lock file.
  */

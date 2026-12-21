@@ -591,7 +591,28 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 | Double-tap and pinch the game surface. | The page stays at the same zoom; the pinch zooms the game camera. |
 | Add the game to the home screen and open it. | It opens without the browser bars. |
 
-**Quality tiers** (proposal). Use `high` for the desktop MVP. When phone tiers are added, select a tier with `?gfx=low|mid|high`. All tiers use DOP40, with 0.4 m as the finest resolution.
+#### Help and About overlays
+
+[REQ-048](requirements.md#requirements) and [REQ-053](requirements.md#requirements) (assumption A-47) give the game two dialogs. Each is an HTML `<dialog>` opened with `showModal()`, so it traps focus, closes on Esc and gives the focus back.
+
+| File | Job |
+|---|---|
+| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About and "Sources and licences" buttons, then the keys, touch and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
+| [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
+| [src/main.ts](../src/main.ts) | Mounts both dialogs and routes H, I and the touch "?" button. |
+
+How they behave:
+
+- **Open.** H or the touch "?" button opens Help. I or the About button in Help opens About. Touch screens reach About only through that button.
+- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing.
+- **Close.** Esc, the Close button or the key that opened it closes the dialog. Focus returns to where it was before the first dialog opened.
+- **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls; move keys do nothing until it closes.
+
+How it is checked: unit [help.test.ts](../tests/unit/ui/help.test.ts) and [aboutOverlay.test.ts](../tests/unit/ui/aboutOverlay.test.ts); e2e [help.spec.ts](../tests/e2e/help.spec.ts) and [touch.spec.ts](../tests/e2e/touch.spec.ts). The check is complete when both e2e files pass. To renew the README pictures, run the help tests with `HELP_SCREENSHOTS=docs/img`; they save `help.png` and `about.png` there.
+
+#### Quality tiers (proposal)
+
+Use `high` for the desktop MVP. When phone tiers are added, select a tier with `?gfx=low|mid|high`. All tiers use DOP40, with 0.4 m as the finest resolution.
 
 | Setting | `low`: phone (post-MVP) | `mid`: phone (post-MVP) | `high`: desktop |
 |---|---|---|---|

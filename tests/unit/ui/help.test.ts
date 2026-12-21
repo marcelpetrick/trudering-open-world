@@ -2,67 +2,18 @@
 import { describe, expect, it } from "vitest";
 import { ABOUT } from "../../../src/ui/about";
 import { CONTROL_ROWS, SETTING_ROWS, TOUCH_ROWS } from "../../../src/ui/controls";
-import { renderHelp } from "../../../src/ui/help";
-
-// Vitest runs before Chromium is installed, so these tests record the DOM calls.
-class TestElement {
-  readonly children: TestElement[] = [];
-  readonly attributes = new Map<string, string>();
-  readonly listeners = new Map<string, () => void>();
-  readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
-  textContent = "";
-
-  constructor(readonly tag: string) {}
-
-  append(...children: TestElement[]) {
-    this.children.push(...children);
-  }
-
-  replaceChildren(...children: TestElement[]) {
-    this.children.splice(0, this.children.length, ...children);
-  }
-
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, value);
-  }
-
-  addEventListener(type: string, listener: () => void) {
-    this.listeners.set(type, listener);
-  }
-}
-
-function all(element: TestElement, tag: string): TestElement[] {
-  return [
-    ...(element.tag === tag ? [element] : []),
-    ...element.children.flatMap((child) => all(child, tag)),
-  ];
-}
-
-function section(dialog: TestElement, title: string): TestElement {
-  const index = dialog.children.findIndex(
-    (child) => child.tag === "h3" && child.textContent === title,
-  );
-  const next = dialog.children[index + 1];
-  if (!next) throw new Error(`no section ${title}`);
-  return next;
-}
+import { PROJECT_SUMMARY, renderHelp } from "../../../src/ui/help";
+import { TestElement, all, button, section, textOf } from "./testDom";
 
 const rowsOf = (table: TestElement) =>
   all(table, "tbody")[0]?.children.map((row) => row.children.map((cell) => cell.textContent));
 
-const libraries = [
-  { name: "three", version: "0.187.0", licence: "MIT" },
-  { name: "Ünïcode-库 🌍", version: "1.0.0", licence: "ISC" },
-];
-
-function render(onSources = () => undefined) {
+function render(calls: string[] = []) {
   const container = new TestElement("div");
   container.append(new TestElement("p"));
   const dialog = renderHelp(container as unknown as HTMLElement, {
-    version: "v0.14.0",
-    libraries,
-    tools: [{ name: "vite", version: "8.4.4", licence: "MIT" }],
-    onSources,
+    onSources: () => calls.push("sources"),
+    onAbout: () => calls.push("about"),
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
@@ -88,6 +39,22 @@ describe("renderHelp", () => {
       "button",
       "Close",
       "submit",
+    ]);
+  });
+
+  it("says in a short paragraph first what the project is (REQ-053)", () => {
+    const { element } = render();
+    const [, summary, buttons] = element.children;
+    expect([summary?.tag, summary?.textContent]).toEqual(["p", PROJECT_SUMMARY]);
+    expect(PROJECT_SUMMARY).toBe(
+      "Trudering open world is an open-world browser game of Munich-Trudering and Waldtrudering. " +
+        "Its buildings, trees, terrain and streets are built from open map data of the Bavarian " +
+        "survey office and OpenStreetMap.",
+    );
+    expect(PROJECT_SUMMARY.split(". ")).toHaveLength(2);
+    expect(buttons?.children.map((child) => child.textContent)).toEqual([
+      "About",
+      "Sources and licences",
     ]);
   });
 
@@ -122,7 +89,7 @@ describe("renderHelp", () => {
     expect(first?.[1]?.attributes.has("data-empty")).toBe(false);
   });
 
-  it("explains the touch gestures and the settings", () => {
+  it("explains the touch gestures and the settings, and ends there", () => {
     const { element } = render();
     expect(rowsOf(section(element, "Touch"))).toEqual(
       TOUCH_ROWS.map(({ gesture, effect }) => [gesture, effect]),
@@ -130,74 +97,39 @@ describe("renderHelp", () => {
     expect(rowsOf(section(element, "Settings"))).toEqual(
       SETTING_ROWS.map(({ setting, effect }) => [setting, effect]),
     );
+    expect(all(element, "h3").map((heading) => heading.textContent)).toEqual([
+      "Keys",
+      "Touch",
+      "Settings",
+    ]);
+    expect(element.children.at(-1)?.tag).toBe("table");
   });
 
-  it("shows the maker, the mail link, the project link, version, licence and libraries", () => {
+  it("leaves the maker, the mail and the libraries to the About overlay (REQ-053)", () => {
     const { element } = render();
-    const about = section(element, "About");
-    const items = all(about, "li");
-    expect(items.map((item) => item.children.map((child) => child.textContent))).toEqual([
-      ["Made by ", "Marcel Petrick"],
-      ["Mail: ", "mail@marcelpetrick.it"],
-      ["Project: ", "https://github.com/marcelpetrick/trudering-open-world"],
-      ["Version: ", "v0.14.0"],
-      ["Licence: ", "GPL-3.0-or-later"],
-    ]);
-    const links = all(about, "a").map((link) => [
-      link.textContent,
-      Object.fromEntries(link.attributes),
-    ]);
-    expect(links).toEqual([
-      ["mail@marcelpetrick.it", { href: "mailto:mail@marcelpetrick.it" }],
-      [
-        "https://github.com/marcelpetrick/trudering-open-world",
-        {
-          href: "https://github.com/marcelpetrick/trudering-open-world",
-          target: "_blank",
-          rel: "noopener",
-        },
-      ],
-    ]);
+    expect(all(element, "a")).toEqual([]);
+    expect(all(element, "ul")).toEqual([]);
+    // The text of every descendant counts, also the nested Close button and table cells.
+    const text = textOf(element);
+    expect(text).toContain("Close");
+    expect(text).toContain(PROJECT_SUMMARY);
+    expect(text).not.toContain(ABOUT.maker);
+    expect(text).not.toContain(ABOUT.mail);
   });
 
-  it("lists the runtime libraries with version and licence", () => {
-    const { element } = render();
-    const list = section(element, "Libraries");
-    expect(list.tag).toBe("ul");
-    expect(list.children.map((item) => item.textContent)).toEqual([
-      "three 0.187.0 — MIT",
-      "Ünïcode-库 🌍 1.0.0 — ISC",
-    ]);
-  });
-
-  it("lists the build and test tools under Built with", () => {
-    const { element } = render();
-    const list = section(element, "Built with");
-    expect(list.tag).toBe("ul");
-    expect(list.children.map((item) => item.textContent)).toEqual(["vite 8.4.4 — MIT"]);
-  });
-
-  it("opens the Sources dialog from a button", () => {
-    let opened = 0;
-    const { element } = render(() => {
-      opened += 1;
+  it("opens About and the Sources dialog from their buttons", () => {
+    const calls: string[] = [];
+    const { element } = render(calls);
+    const about = button(element, "About");
+    const sources = button(element, "Sources and licences");
+    expect(Object.fromEntries(about.attributes)).toEqual({
+      type: "button",
+      "aria-keyshortcuts": "I",
     });
-    const button = all(element, "button").find(
-      (candidate) => candidate.textContent === "Sources and licences",
-    );
-    expect(button?.attributes.get("type")).toBe("button");
-    button?.listeners.get("click")?.();
-    expect(opened).toBe(1);
-  });
-});
-
-describe("ABOUT", () => {
-  it("holds the maker, the mail address, the project link and the licence", () => {
-    expect(ABOUT).toEqual({
-      maker: "Marcel Petrick",
-      mail: "mail@marcelpetrick.it",
-      project: "https://github.com/marcelpetrick/trudering-open-world",
-      licence: "GPL-3.0-or-later",
-    });
+    expect(Object.fromEntries(sources.attributes)).toEqual({ type: "button" });
+    about.listeners.get("click")?.();
+    expect(calls).toEqual(["about"]);
+    sources.listeners.get("click")?.();
+    expect(calls).toEqual(["about", "sources"]);
   });
 });

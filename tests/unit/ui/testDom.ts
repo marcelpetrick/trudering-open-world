@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Vitest runs before Chromium is installed, so the UI tests record the DOM calls.
+export class TestElement {
+  readonly children: TestElement[] = [];
+  readonly attributes = new Map<string, string>();
+  readonly listeners = new Map<string, () => void>();
+  readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
+  textContent = "";
+
+  constructor(readonly tag: string) {}
+
+  append(...children: TestElement[]) {
+    this.children.push(...children);
+  }
+
+  replaceChildren(...children: TestElement[]) {
+    this.children.splice(0, this.children.length, ...children);
+  }
+
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value);
+  }
+
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener);
+  }
+}
+
+/** The element and all its descendants with this tag, in document order. */
+export function all(element: TestElement, tag: string): TestElement[] {
+  return [
+    ...(element.tag === tag ? [element] : []),
+    ...element.children.flatMap((child) => all(child, tag)),
+  ];
+}
+
+/** The text of the element and of all its descendants, in document order. */
+export function textOf(element: TestElement): string {
+  return element.textContent + element.children.map(textOf).join("");
+}
+
+/** The element right after the h3 with this title. */
+export function section(dialog: TestElement, title: string): TestElement {
+  const index = dialog.children.findIndex(
+    (child) => child.tag === "h3" && child.textContent === title,
+  );
+  const next = dialog.children[index + 1];
+  if (index < 0 || !next) throw new Error(`no section ${title}`);
+  return next;
+}
+
+/** The button with this text, or an error. */
+export function button(element: TestElement, text: string): TestElement {
+  const found = all(element, "button").find((candidate) => candidate.textContent === text);
+  if (!found) throw new Error(`no button ${text}`);
+  return found;
+}

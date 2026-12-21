@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { HELP_KEY } from "../../../src/game/input";
+import { ABOUT } from "../../../src/ui/about";
+import {
+  ABOUT_KEY,
+  isAboutToggle,
+  overlayStep,
+  renderAbout,
+  type OpenOverlay,
+} from "../../../src/ui/aboutOverlay";
+import { TestElement, all, section } from "./testDom";
+
+const libraries = [
+  { name: "three", version: "0.187.0", licence: "MIT" },
+  { name: "Ünïcode-库 🌍", version: "1.0.0", licence: "ISC" },
+];
+
+function render() {
+  const container = new TestElement("div");
+  container.append(new TestElement("p"));
+  const dialog = renderAbout(container as unknown as HTMLElement, {
+    version: "v0.16.0",
+    libraries,
+    tools: [{ name: "vite", version: "8.4.4", licence: "MIT" }],
+  });
+  const [element] = container.children;
+  if (!element) throw new Error("no dialog");
+  return { container, dialog, element };
+}
+
+const press = (code: string, over: Partial<Parameters<typeof isAboutToggle>[0]> = {}) => ({
+  code,
+  repeat: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  ...over,
+});
+
+describe("renderAbout (REQ-053)", () => {
+  it("mounts its own named modal dialog with a heading bar and a close button", () => {
+    const { container, dialog, element } = render();
+    expect(container.children).toEqual([dialog]);
+    expect(element.tag).toBe("dialog");
+    expect(Object.fromEntries(element.attributes)).toEqual({
+      "aria-label": "About",
+      "aria-modal": "true",
+      class: "help about",
+    });
+    const [form] = element.children;
+    const [heading, close] = form?.children ?? [];
+    expect([form?.tag, form?.attributes.get("method")]).toEqual(["form", "dialog"]);
+    expect([heading?.tag, heading?.textContent]).toEqual(["h2", "About"]);
+    expect([close?.tag, close?.textContent, close?.attributes.get("type")]).toEqual([
+      "button",
+      "Close",
+      "submit",
+    ]);
+  });
+
+  it("shows the maker, the mail link, the project link, version and licence", () => {
+    const { element } = render();
+    const about = section(element, "Who made it");
+    expect(all(about, "li").map((item) => item.children.map((child) => child.textContent))).toEqual(
+      [
+        ["Made by ", ABOUT.maker],
+        ["Mail: ", ABOUT.mail],
+        ["Project: ", ABOUT.project],
+        ["Version: ", "v0.16.0"],
+        ["Licence: ", ABOUT.licence],
+      ],
+    );
+    expect(
+      all(about, "a").map((link) => [link.textContent, Object.fromEntries(link.attributes)]),
+    ).toEqual([
+      [ABOUT.mail, { href: `mailto:${ABOUT.mail}` }],
+      [ABOUT.project, { href: ABOUT.project, target: "_blank", rel: "noopener" }],
+    ]);
+  });
+
+  it("lists the runtime libraries and the build tools with version and licence", () => {
+    const { element } = render();
+    const runtime = section(element, "Libraries");
+    expect(runtime.tag).toBe("ul");
+    expect(runtime.children.map((item) => item.textContent)).toEqual([
+      "three 0.187.0 — MIT",
+      "Ünïcode-库 🌍 1.0.0 — ISC",
+    ]);
+    const tools = section(element, "Built with");
+    expect(tools.children.map((item) => item.textContent)).toEqual(["vite 8.4.4 — MIT"]);
+    expect(all(element, "h3").map((heading) => heading.textContent)).toEqual([
+      "Who made it",
+      "Libraries",
+      "Built with",
+    ]);
+  });
+});
+
+describe("ABOUT (REQ-053)", () => {
+  it("holds the maker, the mail address, the project link and the licence", () => {
+    expect(ABOUT).toEqual({
+      maker: "Marcel Petrick",
+      mail: "mail@marcelpetrick.it",
+      project: "https://github.com/marcelpetrick/trudering-open-world",
+      licence: "GPL-3.0-or-later",
+    });
+  });
+});
+
+describe("the About key (REQ-053, A-47)", () => {
+  it("is I, a key no other control uses", () => {
+    expect(ABOUT_KEY).toBe("KeyI");
+    expect(ABOUT_KEY).not.toBe(HELP_KEY);
+  });
+
+  it("toggles on a plain press only", () => {
+    expect(isAboutToggle(press("KeyI"))).toBe(true);
+    expect(isAboutToggle(press("KeyH"))).toBe(false);
+    expect(isAboutToggle(press("KeyI", { repeat: true }))).toBe(false);
+    expect(isAboutToggle(press("KeyI", { ctrlKey: true }))).toBe(false);
+    expect(isAboutToggle(press("KeyI", { metaKey: true }))).toBe(false);
+    expect(isAboutToggle(press("KeyI", { altKey: true }))).toBe(false);
+  });
+});
+
+describe("overlayStep: one overlay at a time (REQ-053)", () => {
+  const cases: [OpenOverlay, ReturnType<typeof press>, ReturnType<typeof overlayStep>][] = [
+    // Nothing open: H opens Help, I opens About, other keys go to the game.
+    [undefined, press("KeyH"), "open-help"],
+    [undefined, press("KeyI"), "open-about"],
+    [undefined, press("KeyW"), "game"],
+    [undefined, press("KeyI", { ctrlKey: true }), "game"],
+    [undefined, press("KeyH", { repeat: true }), "game"],
+    // Help open: H closes it; I closes it and opens About, like the About button; a held or
+    // Ctrl+I and every other key stay with the dialog.
+    ["help", press("KeyH"), "close"],
+    ["help", press("KeyI"), "open-about"],
+    ["help", press("KeyI", { repeat: true }), "dialog"],
+    ["help", press("KeyI", { ctrlKey: true }), "dialog"],
+    ["help", press("KeyW"), "dialog"],
+    // About open: I closes it; H and every other key stay with the dialog.
+    ["about", press("KeyI"), "close"],
+    ["about", press("KeyH"), "dialog"],
+    ["about", press("KeyW"), "dialog"],
+    ["about", press("KeyI", { repeat: true }), "dialog"],
+  ];
+  it.each(cases)("with %s open, %o gives %s", (open, key, step) => {
+    expect(overlayStep(open, key)).toBe(step);
+  });
+});

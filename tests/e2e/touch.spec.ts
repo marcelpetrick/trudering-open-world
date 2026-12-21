@@ -2,6 +2,7 @@
 // REQ-015: touch controls on phones and tablets (Playwright touch emulation per device).
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { ABOUT } from "../../src/ui/about";
 
 interface Box {
   x: number;
@@ -251,7 +252,7 @@ test("turning the device re-lays out the controls and resizes the canvas", async
   expect(errors).toEqual([]);
 });
 
-test("REQ-048 the ? button opens the help, which fits the screen and closes again", async ({
+test("REQ-048 REQ-053 the ? button opens the help, which fits the screen and closes again", async ({
   page,
 }) => {
   const errors = await load(page);
@@ -272,9 +273,10 @@ test("REQ-048 the ? button opens the help, which fits the screen and closes agai
   expect(fit.y).toBeGreaterThanOrEqual(0);
   expect(fit.x + fit.width).toBeLessThanOrEqual(viewport.width);
   expect(fit.y + fit.height).toBeLessThanOrEqual(viewport.height);
-  // The mail link is at the end of the dialog; it scrolls into view inside it.
-  await dialog.getByRole("link", { name: "mail@marcelpetrick.it" }).scrollIntoViewIfNeeded();
-  await expect(dialog.getByRole("link", { name: "mail@marcelpetrick.it" })).toBeInViewport();
+  // The last setting row is at the end of the dialog; it scrolls into view inside it.
+  const last = dialog.getByRole("cell", { name: "?quality=high", exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
   await dialog.evaluate((node) => node.scrollTo(0, 0));
   await expect(dialog.getByRole("heading", { name: "Help", level: 2 })).toBeInViewport();
   await shoot(
@@ -284,6 +286,24 @@ test("REQ-048 the ? button opens the help, which fits the screen and closes agai
 
   await dialog.getByRole("button", { name: "Close" }).tap();
   await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // REQ-053: the About button in the help opens About, which fits the screen too.
+  await button.tap();
+  await dialog.getByRole("button", { name: "About", exact: true }).tap();
+  await expect(dialog).toBeHidden();
+  const about = page.getByRole("dialog", { name: "About" });
+  await expect(about).toBeVisible();
+  const aboutBox = await boxOf(about);
+  expect(aboutBox.x).toBeGreaterThanOrEqual(0);
+  expect(aboutBox.y).toBeGreaterThanOrEqual(0);
+  expect(aboutBox.x + aboutBox.width).toBeLessThanOrEqual(viewport.width);
+  expect(aboutBox.y + aboutBox.height).toBeLessThanOrEqual(viewport.height);
+  const mail = about.getByRole("link", { name: ABOUT.mail });
+  await mail.scrollIntoViewIfNeeded();
+  await expect(mail).toBeInViewport();
+  await about.getByRole("button", { name: "Close" }).tap();
+  await expect(about).toBeHidden();
   await expect(button).toBeFocused();
   await button.tap();
   await expect(dialog).toBeVisible();

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isMuteToggle } from "../../../src/audio/settings";
 import { GAME_KEY_CODES } from "../../../src/game/input";
+import { isAboutToggle } from "../../../src/ui/aboutOverlay";
 import {
   CONTROL_ROWS,
   SETTING_ROWS,
@@ -27,10 +28,21 @@ describe("the shared controls table", () => {
     for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
   });
 
-  it("lists only keys that a handler reads: the game keys and M for the sound", () => {
+  it("lists only keys that a handler reads: the game keys, M for the sound and I for About", () => {
     for (const code of listed) {
-      expect(GAME_KEY_CODES.includes(code) || isMuteToggle(press(code)), code).toBe(true);
+      const read =
+        GAME_KEY_CODES.includes(code) || isMuteToggle(press(code)) || isAboutToggle(press(code));
+      expect(read, code).toBe(true);
     }
+  });
+
+  it("names I for the About overlay in every mode, without a HUD hint (REQ-053)", () => {
+    const about = "show or hide About: who made the game, the project link and the libraries";
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyI"))).toEqual({
+      keys: "I",
+      codes: ["KeyI"],
+      does: { walk: about, car: about, fly: about },
+    });
   });
 
   it("gives each key to one row only", () => {
@@ -63,6 +75,9 @@ describe("the shared controls table", () => {
       "⚙ button",
       "? button",
     ]);
+    expect(TOUCH_ROWS.at(-1)?.effect).toBe(
+      "show or hide this help; its About button shows who made the game",
+    );
     expect(SETTING_ROWS).toEqual([
       {
         setting: "?quality=low",

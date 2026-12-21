@@ -64,7 +64,6 @@ import {
   carInput,
   flyRise,
   isGameKey,
-  isHelpToggle,
   isMoveKey,
   isUseKey,
   moveInput,
@@ -144,6 +143,7 @@ import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
+import { overlayStep, renderAbout } from "./ui/aboutOverlay";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -945,23 +945,38 @@ async function start() {
   sourcesButton.addEventListener("click", openSources);
   sourcesButton.hidden = false;
 
-  // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. The game keeps
-  // running behind it; the keys and touch controls held at that moment are let go.
-  const help = renderHelp(helpContainer, {
+  // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. About (REQ-053):
+  // I or the About button in the help opens it, I or Esc closes it. Only one is open at a
+  // time: I in the help closes it first, as the About button does. The game keeps running
+  // behind them; the keys and touch controls held are let go.
+  const aboutContainer = document.createElement("div");
+  aboutContainer.id = "about";
+  helpContainer.after(aboutContainer);
+  const about = renderAbout(aboutContainer, {
     version: versionLabel.textContent,
     libraries: __LIBRARIES__,
     tools: __TOOLS__,
+  });
+  const help = renderHelp(helpContainer, {
     onSources() {
       help.close();
       openSources();
     },
+    onAbout: openAbout,
   });
-  function openHelp() {
-    if (help.open || sources.open) return;
+  function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
     touch.stick = { x: 0, y: 0 };
     touch.held.clear();
-    help.showModal();
+    dialog.showModal();
+  }
+  function openHelp() {
+    if (help.open || about.open || sources.open) return;
+    openOverlay(help);
+  }
+  function openAbout() {
+    help.close();
+    openOverlay(about);
   }
 
   // Enter and Space press a focused button only after Tab; any other game key ends that.
@@ -970,14 +985,16 @@ async function start() {
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
     if (sources.open) return;
-    if (isHelpToggle(event)) {
+    const step = overlayStep(help.open ? "help" : about.open ? "about" : undefined, event);
+    // Other keys reach the open dialog (Tab, Enter, Space press its buttons), not the game.
+    if (step === "dialog") return;
+    if (step !== "game") {
       event.preventDefault();
-      if (help.open) help.close();
-      else openHelp();
+      if (step === "close") (help.open ? help : about).close();
+      else if (step === "open-help") openOverlay(help);
+      else openAbout();
       return;
     }
-    // Other keys reach the dialog (Tab, Enter, Space press its buttons), not the game.
-    if (help.open) return;
     const route = routeKey(navigating, event.code, onControl(event));
     navigating = route.navigating;
     if (route.toPage) return;
@@ -1005,7 +1022,14 @@ async function start() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
-    if (!sources.open && !help.open && !navigating && event.code === "Space" && onControl(event)) {
+    if (
+      !sources.open &&
+      !help.open &&
+      !about.open &&
+      !navigating &&
+      event.code === "Space" &&
+      onControl(event)
+    ) {
       event.preventDefault();
     }
   });

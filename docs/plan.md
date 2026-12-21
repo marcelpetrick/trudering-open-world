@@ -125,7 +125,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | 100 % line coverage gates (REQ-045) | done (0.13.6): lines 100 % for TypeScript, Python and .mjs; Python branches 100 % |
 | Best-practice linters in the pipeline (REQ-046) | done (0.14.4): type-aware ESLint, broad Ruff rules, mypy strict, shfmt, ShellCheck, typos, zizmor, pip-audit and npm audit in all pipelines (D-027) |
 | Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
-| Help overlay on H with About: maker, mail, repo, libraries (REQ-048) | done (0.13.5): H or "?" opens keys, touch, about, libraries and build tools |
+| Help on H and About on I: controls, project, maker, mail, repo, libraries (REQ-048, REQ-053) | done (0.15.3): H shows the controls and what the project is; I or the About button opens About |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | owner said yes 2026-12-21; the 10 tiles are downloaded; pipeline work next ([tasks_add_more_map.md](tasks_add_more_map.md)) |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |

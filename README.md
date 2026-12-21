@@ -61,6 +61,7 @@
 | V | fly camera on and off | fly camera on and off | back to walking or driving |
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
+| I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
 
 | Touch | What it does |
 |---|---|
@@ -72,16 +73,18 @@
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
 | ⚙ button | look sensitivity, button opacity, sound and vibration |
-| ? button | show or hide this help |
+| ? button | show or hide this help; its About button shows who made the game |
 
 | Setting | What it does |
 |---|---|
 | ?quality=low | a flat sky and simpler light for slow devices; the browser remembers it |
 | ?quality=high | sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low |
 
-![The help overlay on H: every key per mode, the touch gestures, and who made the game](docs/img/help.png)
+![The help overlay on H: what the project is, every key per mode and the touch gestures](docs/img/help.png)
 
-On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It also shows who made the game, the project address and the libraries.
+![The About overlay on I: who made the game, the project link, the version and the libraries](docs/img/about.png)
+
+On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
 
