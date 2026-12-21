@@ -280,6 +280,9 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | Parked cars stood in the traffic lanes: "Go with B." | A-45: park only where the free width leaves room for traffic; lanes and lane lines move into it (0.14.21) |
 | 2026-12-21 | "Investigate the performance, but don't cut anything yet. Just measure and document what we can improve." | measurement task after rich city: v0.11.0 slow-frame step, v0.13.0 draw calls, download size; findings in [perf.md](perf.md#benchmark-history) |
 | 2026-12-21 | Markgrafenschule area: "Also OK and accepted", including about 50 MB of world data. | REQ-049 steps 3 to 7 start after rich city |
+| 2026-12-21 | "Shops and car repair shops like the real ones; missions such as 'buy one bread' against the clock, on foot or by car; points and a high score; tasks from pedestrians; paint the car yellow." | REQ-050, [issue #5](https://github.com/marcelpetrick/trudering-open-world/issues/5) |
+| 2026-12-21 | "Police come and hunt you down after you hit too many cars or sign posts; they need a siren; when they catch you, your car stops." | REQ-051, [issue #6](https://github.com/marcelpetrick/trudering-open-world/issues/6) |
+| 2026-12-21 | "Make it optional via a config menu: car damage on/off, police chases on/off, both on by default." | REQ-052, [issue #7](https://github.com/marcelpetrick/trudering-open-world/issues/7) |
 
 ## Risks
 
