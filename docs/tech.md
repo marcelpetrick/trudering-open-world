@@ -762,7 +762,7 @@ The owner asked for a "History" chart in the README, in the style of the owner's
 
 ### B23. NPC reactions: small state machines (REQ-028, 2026-12-16)
 
-Each traffic car and each person runs a small state machine on top of the lane driving of [REQ-026](requirements.md#requirements). There is no route planning and no learning ([A-25](requirements.md#assumptions)). The code is in `src/npc/traffic.ts` (cars), `src/npc/pedestrians.ts` (people) and `src/npc/simulation.ts` (events and the test hook). It uses only the seeded random numbers of the simulation, so the same seed gives the same states.
+Each traffic car and each person runs a small state machine on top of the lane driving of [REQ-026](requirements.md#requirements). There is no route planning and no learning ([A-25](requirements.md#assumptions-to-confirm)). The code is in `src/npc/traffic.ts` (cars), `src/npc/pedestrians.ts` (people) and `src/npc/simulation.ts` (events and the test hook). It uses only the seeded random numbers of the simulation, so the same seed gives the same states.
 
 **Cars** (`drive`, `follow`, `wait`, `pass`, `honk`):
 
@@ -1165,7 +1165,7 @@ Run the [world build](../README.md#world-data) with the local input directory to
 
 ### B31. Thrown traffic cars (REQ-039)
 
-A traffic car that the player rams leaves its lane and flies as a box with rigid-body physics ([REQ-039](requirements.md#requirements), [A-36](requirements.md#assumptions)). No physics library is used.
+A traffic car that the player rams leaves its lane and flies as a box with rigid-body physics ([REQ-039](requirements.md#requirements), [A-36](requirements.md#assumptions-to-confirm)). No physics library is used.
 
 **Modules:**
 
