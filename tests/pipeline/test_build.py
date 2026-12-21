@@ -26,6 +26,16 @@ GML = "http://www.opengis.net/gml"
 BLDG = "http://www.opengis.net/citygml/building/1.0"
 
 
+def run_pipeline(monkeypatch):
+    """Runs `python -m pipeline` in-process with the patched sys.argv.
+
+    Other tests import pipeline.__main__; drop it first, or runpy warns that the module is
+    already loaded and runs a second copy of it.
+    """
+    monkeypatch.delitem(sys.modules, "pipeline.__main__", raising=False)
+    runpy.run_module("pipeline", run_name="__main__")
+
+
 def raster(path, pixels, dtype, *, size=24, res=100, **tags):
     with rasterio.open(
         path,
@@ -247,7 +257,7 @@ def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch)
     for out in (first, second):
         arguments = ["pipeline", "build", "--raw", str(raw), "--out", str(out)]
         monkeypatch.setattr(sys, "argv", arguments)
-        runpy.run_module("pipeline", run_name="__main__")
+        run_pipeline(monkeypatch)
 
     data = (first / "signs.json").read_bytes()
     assert data == (second / "signs.json").read_bytes()
@@ -281,7 +291,7 @@ def test_build_ships_street_life_and_splits_lanes_at_a_signal(raw, tmp_path, mon
 
     out = tmp_path / "world"
     monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
-    runpy.run_module("pipeline", run_name="__main__")
+    run_pipeline(monkeypatch)
     manifest = json.loads((out / "manifest.json").read_bytes())
     assert manifest["files"]["streetlife"] == "streetlife.json"
     streetlife = json.loads((out / manifest["files"]["streetlife"]).read_bytes())
@@ -351,7 +361,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(writer, "compress", capture_source)
     out = tmp_path / "world"
     monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
-    runpy.run_module("pipeline", run_name="__main__")
+    run_pipeline(monkeypatch)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["format"] == 2
     assert manifest["crs"] == "EPSG:25832"
