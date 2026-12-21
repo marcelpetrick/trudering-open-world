@@ -69,6 +69,7 @@ Every executable line of the project's own production code runs in a test ([REQ-
 | TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | 100 % gate for `src/cats/`, reported for the full TypeScript suite |
 | `pipeline/*.mjs` | `node --test --test-coverage-lines=100 --test-coverage-branches=100` | gate: 100 % | gate: 100 % |
 | Python in `tools/`, `pipeline/`, `scripts/` | `pytest --cov-branch --cov-fail-under=100` | gate: 100 % | gate: 100 % (lines and branches count together) |
+| All three together | [tools/coverage_total.py](../tools/coverage_total.py) adds covered and total counts (no averages, no rounding before the check) and writes the README badges | gate: 99 % | gate: 97.4 % today (5,122 of 5,256), raised to 99 % when the TypeScript branch tests land |
 
 To see what a gate misses:
 

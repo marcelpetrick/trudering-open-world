@@ -213,13 +213,21 @@ if [[ "$part" != e2e ]]; then
 
   step "Pipeline script tests with coverage = 100 % lines and branches (REQ-045): node --test"
   node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
-    --test-coverage-lines=100 --test-coverage-branches=100 tests/pipeline/*.test.mjs
+    --test-coverage-lines=100 --test-coverage-branches=100 \
+    --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov tests/pipeline/*.test.mjs
 
   step "Python tests with coverage = 100 % lines and branches (REQ-045): pytest"
   cov_args=(--cov=tools)
   [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
   [[ -d scripts ]] && cov_args+=(--cov=scripts)
-  python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing --cov-fail-under=100
+  python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing \
+    --cov-report=json:coverage/python.json --cov-fail-under=100
+
+  # Branches: the floor is today's share until the remaining TypeScript branches have tests.
+  step "Repository-wide coverage >= 99 % lines, >= 97.4 % branches (REQ-045): tools/coverage_total.py"
+  python tools/coverage_total.py --reports coverage --badges coverage/badges \
+    --min-lines 99 --min-branches 97.4
 fi
 
 step "Build: vite build"

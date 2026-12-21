@@ -228,9 +228,14 @@ def test_installs_run_on_every_invocation(
         "later node --test --experimental-test-coverage"
         " --test-coverage-include=pipeline/**/*.mjs --test-coverage-lines=100"
         " --test-coverage-branches=100"
+        " --test-reporter=spec --test-reporter-destination=stdout"
+        " --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov"
         " tests/pipeline/*.test.mjs",
         f"later python -m pytest -q --cov=tools{coverage_scope}"
-        " --cov-branch --cov-report=term-missing --cov-fail-under=100",
+        " --cov-branch --cov-report=term-missing"
+        " --cov-report=json:coverage/python.json --cov-fail-under=100",
+        "later python tools/coverage_total.py --reports coverage --badges coverage/badges"
+        " --min-lines 99 --min-branches 97.4",
         "later npm run build",
         f"later npx playwright install{browser_flag} chromium",
         "later npx playwright test",

@@ -5,7 +5,8 @@
 [![Latest release](https://img.shields.io/github/v/release/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/releases)
 [![License](https://img.shields.io/github/license/marcelpetrick/trudering-open-world)](LICENSE)
 [![Play in the browser](https://img.shields.io/badge/play-in%20the%20browser-e4002b?logo=googlechrome&logoColor=white)](https://marcelpetrick.github.io/trudering-open-world/)
-[![Coverage gate: 100 % lines](https://img.shields.io/badge/coverage%20gate-100%25%20lines%20(TS%20%2B%20Python%20%2B%20mjs)-brightgreen)](docs/testing.md#coverage-gates)
+[![Line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmarcelpetrick%2Ftrudering-open-world%2Fbadges%2Flines.json)](docs/testing.md#coverage-gates)
+[![Branch coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmarcelpetrick%2Ftrudering-open-world%2Fbadges%2Fbranches.json)](docs/testing.md#coverage-gates)
 [![Tests: Vitest, pytest, Playwright](https://img.shields.io/badge/tests-Vitest%20%C2%B7%20pytest%20%C2%B7%20Playwright-6E9F18)](tests/)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/trudering-open-world)](https://github.com/marcelpetrick/trudering-open-world/commits/main)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -120,7 +121,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 100 % line coverage gate (Python and the pipeline scripts also 100 % of branches, see [testing.md](docs/testing.md#coverage-gates)), the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 100 % line coverage gate (Python and the pipeline scripts also 100 % of branches, see [testing.md](docs/testing.md#coverage-gates)). `tools/coverage_total.py` then adds up all three reports and checks the repository-wide gates of 99 % of lines and 97.4 % of branches (the branch floor rises to 99 % as tests are added). Last come the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
    Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:
@@ -134,6 +135,10 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)), split into four parallel jobs so that each ends within its time limit. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests) or `PIPELINE_PART=e2e`, and optionally `PW_SHARD=1/3` for a share of the browser tests. You can see it worked when the last line reads `localPipeline: PASS`.
+
+After all four jobs pass on `main`, a fifth job publishes the repository-wide coverage to the `badges` branch; the two coverage badges at the top read it. The `main` branch is protected: the four pipeline jobs are required checks, force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
+
+Mutation testing is set up but not part of the pipeline, by owner decision ([MD-007](docs/maintenance-deferrals.md)). Run `npm run mutation` by hand; it takes about an hour and writes `reports/mutation/`.
 
 ### Release and deploy
 
