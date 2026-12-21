@@ -22,7 +22,7 @@
     "mutation": "stryker run"
   },
   "dependencies": {
-    "three": "0.188.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-npm": "7.0.1",
