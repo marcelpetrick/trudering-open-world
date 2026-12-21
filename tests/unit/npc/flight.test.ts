@@ -108,6 +108,14 @@ describe("the push of the hit", () => {
     expect(body.vz).toBeCloseTo(10, 12);
     expect(body.vx).toBeCloseTo(0.65 * (20 / 3.6), 12);
   });
+
+  it("adds lift to a falling car without capping a throw that is still descending", () => {
+    const body = standing();
+    body.vy = -20;
+    expect(hit(body, 72, "side")).toBe(13);
+    expect(body.vx).toBe(13);
+    expect(body.vy).toBeCloseTo(-15.684, 12);
+  });
 });
 
 describe("spin", () => {
@@ -246,6 +254,15 @@ describe("rest on the ground", () => {
     expect(roof.y).toBeCloseTo(0.725, 9);
   });
 
+  it("reports a vertical drop onto one roof corner as a landing without a scrape", () => {
+    const body = standing();
+    Object.assign(body, { qz: 1, qw: 0, vy: -2 });
+    const events = stepBody(body, { groundAt: (x, z) => (x > 0 && z < 0 ? 0 : -1) });
+    expect(events).toEqual([
+      { kind: "ground", x: 0.9, y: 0, z: -2.25, speed: 2 + 9.81 * FLIGHT_STEP },
+    ]);
+  });
+
   it("stops after MAX_FLIGHT_SECONDS even if it never settles", () => {
     const body = standing();
     const restless: FlightWorld = { groundAt: () => 0 };
@@ -290,6 +307,17 @@ describe("walls", () => {
     expect(hits[0]?.speed).toBeGreaterThan(10);
     expect(body.resting).toBe(true);
     expect(body.z).toBeLessThan(6);
+  });
+
+  it("clears an overlap while moving away without recording a wall hit", () => {
+    const body = standing();
+    Object.assign(body, { y: 10, vz: -2 });
+    const events = stepBody(body, {
+      ...flat,
+      wall: () => ({ x: 0, z: -1, normal: [0, -1] }),
+    });
+    expect(events).toEqual([]);
+    expect([body.x, body.z, body.vx, body.vz]).toEqual([0, -1, 0, -2]);
   });
 });
 

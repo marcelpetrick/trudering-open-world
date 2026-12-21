@@ -201,6 +201,29 @@ describe("red hatchback model", () => {
 });
 
 describe("body motion in the model", () => {
+  it("holds the rear wheels still while the handbrake locks them", () => {
+    const model = createCarModel();
+    const moving = { ...parked, speed: 6.4 };
+    const tyres = {
+      yawRate: 0,
+      lateralAccel: 0,
+      slipAngle: 0,
+      frontSlip: 0,
+      rearSlip: 0,
+      roadSteer: 0.125,
+      rearLocked: true,
+    };
+    const angles = () => model.wheels.map(({ rolling }) => rolling.rotation.x);
+
+    updateCarModel(model, moving, 0.0625);
+    expect(angles()).toEqual([1.25, 1.25, 1.25, 1.25]);
+    updateCarModel(model, { ...moving, tyres }, 0.0625);
+    expect(angles()).toEqual([1.25, 1.25, 2.5, 2.5]);
+    expect(model.wheels.map(({ steering }) => steering.rotation.y)).toEqual([0, 0, 0.125, 0.125]);
+    updateCarModel(model, { ...moving, tyres: { ...tyres, rearLocked: false } }, 0.0625);
+    expect(angles()).toEqual([2.5, 2.5, 3.75, 3.75]);
+  });
+
   it("stays level on the first frame and while no time passes", () => {
     const model = createCarModel();
     updateCarModel(model, { ...parked, speed: 10 }, 0.5);

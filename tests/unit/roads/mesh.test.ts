@@ -11,6 +11,7 @@ import {
   Texture,
 } from "three";
 import { describe, expect, it } from "vitest";
+import { parseTerrain } from "../../../src/game/terrainHeight";
 import { mountRoadBatches, packRoadBatches } from "../../../src/roads/batches";
 import { parseRoads } from "../../../src/roads/format";
 import { ROAD_MATERIALS, createRoadMaterials, patchShader } from "../../../src/roads/materials";
@@ -128,6 +129,29 @@ describe("createRoads", () => {
   it("builds nothing for an empty file", () => {
     const empty = { meshes: [], edges: [], stats: {} };
     expect(createRoads(empty, bumpyField(), createRoadMaterials({})).children).toEqual([]);
+  });
+
+  it("still builds a kerb when its last point has no z coordinate", () => {
+    const edge = {
+      points: new Float32Array([0, 0, 1]),
+      tops: new Float32Array([0.25, 0.25]),
+      bottom: 0,
+    };
+    const flat = parseTerrain(
+      { width: 2, height: 2, xMin: 0, zMin: 0, step: 2, heightUnit: 1 },
+      new ArrayBuffer(8),
+    );
+    const view = createRoadView(
+      { tileSize: 2, meshes: [], edges: [edge], stats: {} },
+      flat,
+      createRoadMaterials({}),
+    );
+    expect(view.update(0, 0)).toBe(true);
+    const kerb = view.group.getObjectByName("roads concrete") as Mesh;
+    expect([...kerb.geometry.getAttribute("position").array]).toEqual([
+      0, 0.25, 0, 0, 0, 0, 1, 0.25, 0, 1, 0, 0,
+    ]);
+    expect(kerb.geometry.index?.array).toEqual(new Uint16Array([1, 3, 2, 1, 2, 0]));
   });
 
   it("reuses the current batch inside its selection and clears it away from the roads", () => {

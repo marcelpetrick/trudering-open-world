@@ -66,7 +66,7 @@ Every executable line of the project's own production code runs in a test ([REQ-
 
 | Code | Tool and setting | Lines | Branches |
 |---|---|---|---|
-| TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | reported only, in the same table |
+| TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | 100 % gate for `src/cats/`, reported for the full TypeScript suite |
 | `pipeline/*.mjs` | `node --test --test-coverage-lines=100 --test-coverage-branches=100` | gate: 100 % | gate: 100 % |
 | Python in `tools/`, `pipeline/`, `scripts/` | `pytest --cov-branch --cov-fail-under=100` | gate: 100 % | gate: 100 % (lines and branches count together) |
 
@@ -105,5 +105,5 @@ Before you add a file to this list, move its pure logic into a tested module. Fo
 | REQ-001 load time of 15 s | depends on the hardware | check by hand at a release |
 | REQ-003 height of 20 sampled buildings | the shipped model has no building heights to compare with | add a small table of surveyed heights |
 | Look and sound | a person has to judge them | the owner checks each release on the Pages site |
-| TypeScript branch coverage | some branches in `src/` run in no unit test; `npm test` prints the share | close them folder by folder, then add `branches: 100` to [vitest.config.ts](../vitest.config.ts) |
+| TypeScript branch coverage | Vitest covers 3,668 of 3,801 branch outcomes in `src/` (96.50 %). The largest gaps are in NPC and car code, including fallbacks for missing data and checks on generated geometry. | Run `npm test` to see coverage by folder. Check the remaining cases, then add `branches: 100` to [vitest.config.ts](../vitest.config.ts) once every measured branch runs. |
 | Mutation testing | not part of the pipeline yet | run by hand for new rules; see [maintenance-deferrals.md](maintenance-deferrals.md) |

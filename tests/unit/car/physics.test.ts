@@ -55,6 +55,23 @@ describe("engine torque curve", () => {
   });
 });
 
+test("uses a direct ratio while a retained gear is missing from the current specification", () => {
+  const state = {
+    ...parked,
+    speed: 20,
+    drive: { gear: 6, gearTime: 0, shiftTime: 0, rpm: 900, braking: false },
+  };
+  const throttle = { ...idle, throttle: 1 };
+  const missingGear = stepCar(state, throttle, { ...redHatchback, gearRatios: [3] });
+  const directGear = stepCar(state, throttle, {
+    ...redHatchback,
+    gearRatios: [3, 2, 1.5, 1.2, 1, 1],
+  });
+  expect(missingGear).toEqual(directGear);
+  expect(missingGear.drive?.gear).toBe(6);
+  expect(missingGear.drive?.rpm).toBeCloseTo((20 * 3.9 * 60) / (0.32 * 2 * Math.PI), 10);
+});
+
 /** Seconds of full throttle from rest until the speed first reaches the target. */
 function secondsTo(target: number): number {
   let car = parked;

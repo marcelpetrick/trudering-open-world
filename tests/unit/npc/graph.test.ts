@@ -51,6 +51,7 @@ describe("road graph", () => {
     if (!dot) throw new Error("missing lane");
     expect(dot.length).toBe(0);
     expect(lanePose(dot, 1)).toEqual({ x: 2, z: 2, heading: 0 });
+    expect(nearestOnLane(dot, 2, 3)).toEqual({ s: 0, offset: 0 });
   });
 
   it("gives the pose along a lane with the car heading convention", () => {
@@ -115,6 +116,9 @@ describe("road graph", () => {
     ["lane 0", { lanes: [null] }],
     ["walk", { walk: { xz: [0, 0], e: [0, 1, 0] } }],
     ["walk", { walk: { xz: [0, 0, 1, 1], e: [0, 1, 2] } }],
+    ["walk", { walk: { xz: [0, 0, 1], e: [] } }],
+    ["walk", { walk: { xz: [0, 0, 1, 1], e: [0, 1] } }],
+    ["walk", { walk: { xz: [0, 0, 1, 1], e: [0, 1, 0.5] } }],
     ["walk", { walk: null }],
   ])("rejects a bad %s", (part, change) => {
     expect(() => parseRoadGraph({ ...valid(), ...change })).toThrow(`Road graph: bad ${part}`);

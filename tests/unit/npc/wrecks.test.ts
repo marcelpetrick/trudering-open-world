@@ -164,6 +164,7 @@ describe("wreck meshes (REQ-039)", () => {
     expect(paneOf([0, 0, 1], [0, 0, 0])).toBe(2);
     expect(paneOf([0, -1, 0], [0, 1, 1])).toBe(1);
     expect(paneOf([0, -1, 0], [0, 1, -1])).toBe(2);
+    expect(paneOf([0, -1, 0], [])).toBe(1);
     expect(paneOf([0, 1, 0], [0, 0, 0])).toBe(0);
     expect(paneOf([], [])).toBe(2);
   });

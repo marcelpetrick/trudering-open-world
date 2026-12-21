@@ -78,16 +78,18 @@ function assembleRoads(
     const { repeat, repeatZ = repeat } = ROAD_MATERIALS[mesh.material];
     const p = draped.positions;
     part(mesh.material).add(draped, (v) => [
-      (p[3 * v] ?? 0) / repeat,
-      -(p[3 * v + 2] ?? 0) / repeatZ,
+      (p[3 * v] as number) / repeat,
+      -(p[3 * v + 2] as number) / repeatZ,
     ]);
   }
   const faces = drapeEdges(data.edges, ground);
   if (faces.indices.length) {
     const { repeat } = ROAD_MATERIALS.concrete;
     const p = faces.positions;
-    const along = faces.along ?? new Float32Array();
-    part("concrete").add(faces, (v) => [(along[v] ?? 0) / repeat, (p[3 * v + 1] ?? 0) / repeat]);
+    part("concrete").add(faces, (v) => [
+      (faces.along[v] as number) / repeat,
+      (p[3 * v + 1] as number) / repeat,
+    ]);
   }
   const group = new Group();
   group.name = "roads";
@@ -106,7 +108,7 @@ function edgeBounds(run: EdgeRun): [number, number, number, number] {
   let right = -Infinity;
   let bottom = -Infinity;
   for (let k = 0; k < run.points.length; k += 2) {
-    const x = run.points[k] ?? 0;
+    const x = run.points[k] as number;
     const z = run.points[k + 1] ?? 0;
     left = Math.min(left, x);
     right = Math.max(right, x);

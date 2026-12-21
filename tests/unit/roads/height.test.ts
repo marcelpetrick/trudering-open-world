@@ -121,4 +121,25 @@ describe("road surface query", () => {
     );
     expect(createRoadQueries([], field).surfaceAt(0.5, 0.5)).toBe("other");
   });
+
+  it("uses zero for missing vertex data and for asphalt without a lane width", () => {
+    const { heightAt, surfaceAt } = createRoadQueries(
+      [
+        {
+          x: 0,
+          z: 0,
+          material: "asphalt",
+          positions: new Float32Array([0, 2, 2, 0]),
+          lifts: new Float32Array([0.25, 0.5]),
+          indices: new Uint32Array([2, 1, 0, 1, 2]),
+        },
+      ],
+      field,
+    );
+    // Both triangles cover the origin using the absent vertex's zero coordinates and lift.
+    expect(heightAt(0, 0)).toBe(terrainTriangleHeight(field, 0, 0));
+    expect(heightAt(0.5, 0.5)).toBe(terrainTriangleHeight(field, 0.5, 0.5) + 0.1875);
+    expect(surfaceAt(0.5, 0.5)).toBe("sidewalk");
+    expect(heightAt(1.5, 1.5)).toBeUndefined();
+  });
 });

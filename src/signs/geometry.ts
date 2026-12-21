@@ -86,10 +86,10 @@ export function plateGeometry(): BufferGeometry {
     return [
       vertex(point, PLATE_THICKNESS / 2, n, EDGE),
       vertex(point, -PLATE_THICKNESS / 2, n, EDGE),
-    ];
+    ] as const;
   });
-  edge.forEach(([front = 0, back = 0], i) => {
-    const [nextFront = 0, nextBack = 0] = edge[(i + 1) % count] ?? [];
+  edge.forEach(([front, back], i) => {
+    const [nextFront, nextBack] = edge[(i + 1) % count] as (typeof edge)[number];
     index.push(front, back, nextBack, front, nextBack, nextFront);
   });
 

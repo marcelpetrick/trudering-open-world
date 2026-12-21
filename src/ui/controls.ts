@@ -16,7 +16,7 @@ export interface ControlRow {
 }
 
 /** Rows in HUD order. A new key code in game/input.ts needs a row here: a unit test checks it. */
-export const CONTROL_ROWS: readonly ControlRow[] = [
+export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: string } })[] = [
   {
     keys: "W S ↑ ↓",
     codes: ["KeyW", "KeyS", "ArrowUp", "ArrowDown"],
@@ -148,7 +148,7 @@ const cells = (...values: readonly string[]) =>
 /** The three controls tables of the README (Controls section), without a trailing newline. */
 export function controlsMarkdown(): string {
   const keys = CONTROL_ROWS.map((row) =>
-    cells(row.keys, row.does.walk ?? "", row.does.car ?? "", row.does.fly ?? ""),
+    cells(row.keys, row.does.walk, row.does.car ?? "", row.does.fly ?? ""),
   );
   const touch = TOUCH_ROWS.map((row) => cells(row.gesture, row.effect));
   const settings = SETTING_ROWS.map((row) => cells(row.setting, row.effect));

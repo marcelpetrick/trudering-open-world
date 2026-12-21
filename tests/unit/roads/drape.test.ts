@@ -184,6 +184,19 @@ const large: RoadMesh = {
 };
 
 describe("coarse drape", () => {
+  it.each([
+    ["reversed winding", [-59, -59, -58, -59, -59, -58]],
+    ["on the outer grid edge", [-56, -60, -56, -58, -56, -56]],
+  ] as const)("omits a triangle with %s", (_reason, positions) => {
+    const mesh = { ...large, positions: new Float32Array(positions) };
+    const result = drapeMesh(
+      mesh,
+      field(3, () => 1000),
+    );
+    expect(result.positions).toEqual(new Float32Array());
+    expect(result.indices).toEqual(new Uint32Array());
+  });
+
   it("keeps a triangle whole on a planar slope", () => {
     const slope = field(61, (col, row) => 1000 + 5 * col + 3 * row);
     expect(drapeMesh(large, slope).indices.length).toBe(3);
@@ -277,6 +290,38 @@ describe("coarse drape", () => {
     }
     expect(checked).toBeGreaterThan(20);
   });
+});
+
+it("keeps a flat kerb along the terrain diagonal and skips a repeated point", () => {
+  const face = drapeEdges(
+    [
+      {
+        points: new Float32Array([-60, -58, -60, -58, -58, -60]),
+        tops: new Float32Array([0.25, 0.25, 0.25]),
+        bottom: 0,
+      },
+    ],
+    field(3, () => 1000),
+  );
+  expect([...face.positions]).toEqual([
+    -60, 10.25, -58, -60, 10, -58, -58, 10.25, -60, -58, 10, -60,
+  ]);
+  expect([...face.indices]).toEqual([1, 3, 2, 1, 2, 0]);
+  expect(face.along).toEqual(new Float32Array([0, 0, Math.sqrt(8), Math.sqrt(8)]));
+});
+
+it("uses zero for a missing lift, preserving the other vertices of the triangle", () => {
+  const triangle = {
+    ...large,
+    positions: new Float32Array([-60, -60, -60, -58, -58, -60]),
+    lifts: new Float32Array([0.25, 0.5]),
+  };
+  const result = drapeMesh(
+    triangle,
+    field(3, () => 1000),
+  );
+  expect([...result.positions]).toEqual([-60, 10.25, -60, -60, 10.5, -58, -58, 10, -60]);
+  expect([...result.indices]).toEqual([0, 1, 2]);
 });
 
 it.each([

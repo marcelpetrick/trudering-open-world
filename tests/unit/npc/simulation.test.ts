@@ -25,7 +25,8 @@ describe("spawn slots", () => {
       lane(
         [
           [0, 0],
-          [0, -40],
+          [0, -20],
+          [20, -20],
         ],
         30,
         [1],
@@ -33,18 +34,18 @@ describe("spawn slots", () => {
       ),
       lane(
         [
-          [0, -40],
-          [0, -45],
+          [20, -20],
+          [25, -20],
         ],
         30,
         [],
         { j: 0 },
       ),
     ]);
-    expect(laneSlots(junctionGraph, 15).map(({ ref, at }) => [ref, at])).toEqual([
-      [0, 0],
-      [0, 15],
-      [0, 30],
+    expect(laneSlots(junctionGraph, 15)).toEqual([
+      { x: 0, z: 0, ref: 0, at: 0 },
+      { x: 0, z: -15, ref: 0, at: 15 },
+      { x: 10, z: -20, ref: 0, at: 30 },
     ]);
     const walkOnly = graphOf([], { xz: [0, 0, 200, 0, 200, 100], e: [0, 1, 0, 1, 2, 1] });
     expect(walkSlots(walkOnly.walk, 8).map(({ x, at }) => [x, at])).toEqual([

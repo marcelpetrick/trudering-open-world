@@ -635,7 +635,7 @@ function writeStance(
   out: FootPose,
   height = 0,
   slope = 0,
-): FootPose {
+): FootPose & { toe: number } {
   const fx = Math.sin(anchor.yaw);
   const fz = Math.cos(anchor.yaw);
   let pitch = 0;
@@ -665,7 +665,7 @@ function writeStance(
   out.pitch = pitch + slope;
   out.yaw = anchor.yaw;
   out.toe = toe;
-  return out;
+  return out as FootPose & { toe: number };
 }
 
 const swingStart = blankFoot();
@@ -707,7 +707,7 @@ function writeSwing(
       ? lerp(start.pitch, style.swingPitch, smooth(u / 0.5))
       : lerp(style.swingPitch, end.pitch, smooth((u - 0.5) / 0.5));
   out.yaw = lerp(start.yaw, end.yaw, k);
-  out.toe = (start.toe ?? 0) * (1 - smooth(clamp01(u / TOE_RELAX)));
+  out.toe = start.toe * (1 - smooth(clamp01(u / TOE_RELAX)));
 }
 
 /** Share of the swing over which the heel kick falls back after its peak. */

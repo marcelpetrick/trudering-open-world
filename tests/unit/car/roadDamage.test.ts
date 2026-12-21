@@ -76,4 +76,13 @@ test("raised kerbs report a wheel impact and a parallel scrape; flush edges stay
     slideSpeed: expect.closeTo(12) as number,
     normal: [-1, 0],
   });
+  expect(kerbContact(car, { ...car, z: 0.01 }, bank)).toBeUndefined();
+  // The wheel ends beyond the edge probe's reach, so the normal follows the crossing.
+  expect(kerbContact(car, { ...car, x: 0.5 }, bank)).toEqual({
+    kind: "kerb",
+    point: [1.28, -1.3],
+    impactSpeed: 30,
+    slideSpeed: 0,
+    normal: [-1, -0],
+  });
 });

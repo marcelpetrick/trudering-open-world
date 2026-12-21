@@ -37,6 +37,15 @@ describe("dents", () => {
     expect([...normals.slice(0, 3)]).toEqual([...normals.slice(3, 6)]);
   });
 
+  test("gives a folded triangle with coincident vertices zero normals", () => {
+    const original = new Float32Array([0, 0, 0, 0, 0, 0, 1, 0, 0]);
+    const positions = original.slice();
+    const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], 0.375)).toBe(3);
+    expect([...positions]).toEqual([0, 0, -0.375, 0, 0, -0.375, 1, 0, -0.125]);
+    expect([...normals]).toEqual(Array<number>(9).fill(0));
+  });
+
   test("add up over crashes but never move a vertex more than the cap", () => {
     const { positions, normals, original } = mesh();
     dentPositions(positions, normals, original, [0, 0, 0], [0, 0, -1], DENT_DEPTH);

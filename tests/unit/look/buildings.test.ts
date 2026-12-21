@@ -136,3 +136,24 @@ it("packs the roof finish and merges the raised step into the plinth mesh", () =
   expect(plinth.geometry.getAttribute("position").count).toBe(54);
   expect(plinth.geometry.getAttribute("color").getW(53)).toBe(1);
 });
+
+it("adds a raised step even when the building has no plinth mesh", () => {
+  const scene = new Group();
+  const geometry = new PlaneGeometry(6, 6).translate(3, 3, 0);
+  geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+  geometry.setAttribute("_wall", new Float32BufferAttribute([2, 2, 2, 2], 1));
+  const wall = new Mesh(geometry, new MeshBasicMaterial({ name: "Walls" }));
+  scene.add(wall);
+  const plinths = new MeshBasicMaterial();
+  const meshes = prepareLookBuildings(
+    scene,
+    { walls: new MeshBasicMaterial(), roofs: new MeshBasicMaterial(), plinths },
+    { "7": ["plaster", "#eee", "slate", 2, 2, false, [2, 1, 1, 2.1]] },
+  );
+  const [first, step] = meshes;
+  expect(meshes).toHaveLength(2);
+  expect(first).toBe(wall);
+  expect(step?.material).toBe(plinths);
+  expect(step?.geometry.getAttribute("position").count).toBe(18);
+  expect(step?.geometry.getAttribute("color").getW(17)).toBe(1);
+});

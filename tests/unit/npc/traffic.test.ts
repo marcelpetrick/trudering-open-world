@@ -163,6 +163,27 @@ describe("traffic", () => {
     expect(slowest < 4).toBe(waits);
   });
 
+  it("holds the stop line while a turn from another approach occupies the junction", () => {
+    const graph = junction({ yieldTo: [] });
+    const west = car(graph, 1, 0, 95 - half, 0);
+    const inTurn = { ...car(graph, 2, 3, 5, 0), stalled: Infinity };
+    run(graph, [west, inTurn], 1);
+    expect([west.lane, west.s, west.speed, west.state]).toEqual([0, 95 - half, 0, "wait"]);
+    run(graph, [west], DT);
+    expect(west.state).toBe("drive");
+  });
+
+  it("waits for the claim of a crashed car until it runs out of patience", () => {
+    const graph = junction({ yieldTo: [] });
+    const west = car(graph, 1, 0, 95 - half, 0);
+    const crashed = { ...car(graph, 2, 1, 60, 0), stalled: Infinity, reserved: 0 };
+    run(graph, [west, crashed], 1);
+    expect([west.s, west.speed, west.state]).toEqual([95 - half, 0, "wait"]);
+    west.waited = 60;
+    run(graph, [west, crashed], DT);
+    expect(west.state).toBe("drive");
+  });
+
   it.each([
     [60, 60],
     [60, 62],

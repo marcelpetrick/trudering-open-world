@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "vitest";
 import { Mesh } from "three";
-import { FULL_HEALTH, GLASS_NAMES, PANEL_NAMES, stepDamage } from "../../../src/car/damage";
+import {
+  CLEAN_WEAR,
+  FULL_HEALTH,
+  GLASS_NAMES,
+  PANEL_NAMES,
+  stepDamage,
+} from "../../../src/car/damage";
 import {
   createCarModel,
   dentCarModel,
@@ -80,6 +86,31 @@ test("a later dent reprojects the scratch decal onto the deformed door", () => {
   expect(scratch.children[0]).not.toBe(decal);
   syncCarDamage(model, FULL_HEALTH, 0);
   expect(scratch.children).toHaveLength(0);
+});
+
+test("bumper and right-door scratches project onto their own panels", () => {
+  const model = createCarModel();
+  const scratches = [
+    { panel: "frontBumper", at: 0, length: 0.4 },
+    { panel: "rearBumper", at: 0, length: 0.4 },
+    { panel: "frontRight", at: 0.3, length: 0.4 },
+    { panel: "frontLeft", at: 0.3, length: 0.011 },
+  ] as const;
+  const { panels } = model.damageRig;
+  syncCarDamage(model, { ...FULL_HEALTH, wear: { ...CLEAN_WEAR, scratches } }, 0);
+
+  for (const { panel } of scratches.slice(0, 3)) {
+    const { scratch, surface } = panels[panel];
+    expect(
+      scratch.children.map(({ name }) => name),
+      panel,
+    ).toEqual(["scratch decal"]);
+    const decal = scratch.children[0] as Mesh;
+    expect(decal.geometry.getAttribute("position").count, panel).toBeGreaterThan(0);
+    expect(decal.layers.mask).toBe(surface?.layers.mask);
+    expect(decal.renderOrder).toBe(3);
+  }
+  expect(panels.frontLeft.scratch.children).toEqual([]);
 });
 
 test("the inner trim follows a dent and returns with the door skin after repair", () => {

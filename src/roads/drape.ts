@@ -300,7 +300,7 @@ export function drapeEdges(
   runs: readonly EdgeRun[],
   field: HeightField,
   tolerance = DRAPE_TOLERANCE,
-): Draped {
+): Draped & { along: Float32Array } {
   const positions: number[] = [];
   const indices: number[] = [];
   const along: number[] = [];

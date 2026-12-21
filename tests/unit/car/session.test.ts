@@ -96,6 +96,7 @@ describe("car session", () => {
     expect(respawned.session).toEqual(newCarSession(spawn));
     expect(respawned.events).toEqual([{ type: "respawn", car: newCarSession(spawn).car }]);
     expect(drive(waiting.session, idle, 1).events).toEqual(respawned.events);
+    expect(stepCarSession(blocked.session, idle, grid, { spawn })).toEqual(respawned);
   });
 
   test("a 21.6 km/h crash reported by another car costs 4 % and can explode the car", () => {
@@ -185,6 +186,51 @@ describe("ground under the car (REQ-027)", () => {
     expect(ticks).toBeGreaterThan(210);
     expect(ticks).toBeLessThan(436);
   });
+
+  test("a raised kerb scrapes the rear door without charging health", () => {
+    const moving = { ...newCarSession(spawn), car: { ...spawn, speed: 6, steerAngle: 0 } };
+    const step = stepCarSession(moving, idle, open, {
+      spawn,
+      road: {
+        surfaceAt: (x) => (x < 0.8 ? "carriageway" : "sidewalk"),
+        groundAt: (x) => (x < 0.8 ? 0 : 0.12),
+      },
+    });
+    expect(step.events).toEqual([]);
+    expect(step.session.damage.health).toBe(100);
+    expect(step.session.damage.wear?.scratches).toEqual([
+      {
+        panel: "rearLeft",
+        at: expect.closeTo(-1.3, 12) as number,
+        length: expect.closeTo(step.session.car.z, 12) as number,
+      },
+    ]);
+  });
+});
+
+test("a car already sliding starts a drift timer on its first tick", () => {
+  const open = createCarCollisionGrid([]);
+  const session = newCarSession(spawn);
+  const car = {
+    ...session.car,
+    speed: 25,
+    tyres: {
+      yawRate: 0,
+      lateralAccel: 0,
+      slipAngle: 0.6,
+      frontSlip: 0,
+      rearSlip: 0,
+      roadSteer: 0,
+      rearLocked: false,
+    },
+  };
+  const first = stepCarSession({ ...session, car }, idle, open, { spawn }).session;
+  expect(first.drift).toEqual({
+    angle: expect.closeTo(0.6, 1) as number,
+    seconds: CAR_STEP_SECONDS,
+  });
+  const next = stepCarSession(first, idle, open, { spawn }).session;
+  expect(next.drift?.seconds).toBe(2 * CAR_STEP_SECONDS);
 });
 
 test("REQ-036 sustained rear slip from the tyre model bends the outer wheel", () => {

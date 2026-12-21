@@ -55,7 +55,7 @@ export interface Spark {
 /** Colour at a share t of the life: hot yellow, cooling to orange, fading to black (additive). */
 export function sparkColor(t: number): [number, number, number] {
   const glow = 1 - t * t;
-  return [0, 1, 2].map((i) => ((HOT[i] ?? 0) + ((ORANGE[i] ?? 0) - (HOT[i] ?? 0)) * t) * glow) as [
+  return ([0, 1, 2] as const).map((i) => (HOT[i] + (ORANGE[i] - HOT[i]) * t) * glow) as [
     number,
     number,
     number,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   collideCar,
   createCarCollisionGrid,
@@ -128,6 +128,24 @@ test("a courtyard stays open whichever of its vertices comes first, also one on 
   }
 });
 
+test("a clockwise footprint in a concave notch remains a separate obstacle", () => {
+  const outer = [
+    [0, 0],
+    [12, 0],
+    [12, 4],
+    [4, 4],
+    [4, 12],
+    [0, 12],
+  ] as const;
+  const grid = createCarCollisionGrid([outer, [...rectangle(7, 7, 9, 9)].reverse()]);
+  const start = { ...pose, x: 5.5, z: 8 };
+  expect(resolveCarCollision(grid, start, start)).toBe(start);
+  expect(resolveCarCollision(grid, start, { ...start, x: 6.5 })).toEqual({
+    ...start,
+    x: expect.closeTo(6.099999, 12) as number,
+  });
+});
+
 test("the rotated footprint rebounds slightly on a fast frontal impact", () => {
   const grid = createCarCollisionGrid([rectangle(5, -10, 7, 10)]);
   const entry = { ...pose, x: 2.8, heading: Math.PI / 2, speed: 10 };
@@ -146,6 +164,39 @@ test("a drifting car hits a wall at its velocity projected onto the normal", () 
   const hit = collideCar(grid, before, after, undefined, slip);
   expect(hit.contact?.impactSpeed).toBeCloseTo(10, 12);
   expect(hit.car.speed).toBeCloseTo(-1.6, 12);
+});
+
+test("a shallow slide along a wall keeps 98 percent of the speed and reports the scrape", () => {
+  const grid = createCarCollisionGrid([rectangle(-4, -10, -1, 10)]);
+  const speed = 20;
+  const slip = 0.1;
+  const observe = vi.fn();
+  for (const x of [-0.099999, -0.100001]) {
+    // Both sides of the resting clearance use the sampled sweep.
+    const start = { ...pose, x, speed };
+    const hit = collideCar(grid, start, { ...start, x: x - 0.03, z: 0.33 }, observe, slip);
+    expect(hit.car.x).toBeCloseTo(-0.099999, 12);
+    expect(hit.car.speed).toBe(19.6);
+    expect(hit.contact?.kind).toBe("building");
+    expect(hit.contact?.normal[0]).toBeCloseTo(1, 6);
+    expect(hit.contact?.normal[1]).toBeCloseTo(0, 6);
+    expect(hit.contact?.impactSpeed).toBeCloseTo(speed * Math.sin(slip), 5);
+    expect(hit.contact?.slideSpeed).toBeCloseTo(speed * Math.cos(slip), 5);
+  }
+  expect(observe.mock.calls).toEqual([
+    ["wall", 20],
+    ["wall", 20],
+  ]);
+});
+
+test("the scene observer receives the incoming speed at a trunk", () => {
+  const grid = createCarCollisionGrid([], [{ x: 0, z: 3, radius: 0.25 }]);
+  const start = { ...pose, speed: 10 };
+  const observe = vi.fn();
+  const hit = collideCar(grid, start, { ...start, z: 1 }, observe);
+  expect(hit.contact?.kind).toBe("tree");
+  expect(hit.car.speed).toBe(-0.8);
+  expect(observe.mock.calls).toEqual([["trunk", 10]]);
 });
 
 test("stops an inward glancing impact and preserves motion away from a wall", () => {

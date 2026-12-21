@@ -23,7 +23,7 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
       const id = triangles.length / 9;
       const surface =
         mesh.material === "paint" ||
-        (mesh.material === "asphalt" && (mesh.across?.[2 * (indices[t] ?? 0) + 1] ?? 0) > 0)
+        (mesh.material === "asphalt" && (mesh.across?.[2 * (indices[t] as number) + 1] ?? 0) > 0)
           ? "carriageway"
           : mesh.material === "grass"
             ? "other"
@@ -56,7 +56,7 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
       }
     }
   }
-  const at = (index: number) => triangles[index] ?? 0;
+  const at = (index: number) => triangles[index] as number;
   function top(x: number, z: number) {
     let best: { lift: number; surface: RoadSurface } | undefined;
     for (const id of buckets.get(key(Math.floor(x / BUCKET), Math.floor(z / BUCKET))) ?? []) {
@@ -76,7 +76,7 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
       const w = 1 - u - v;
       if (u >= -1e-9 && v >= -1e-9 && w >= -1e-9) {
         const lift = u * at(o + 2) + v * at(o + 5) + w * at(o + 8);
-        const surface = surfaces[id] ?? "other";
+        const surface = surfaces[id] as RoadSurface;
         if (!best || lift > best.lift) best = { lift, surface };
       }
     }

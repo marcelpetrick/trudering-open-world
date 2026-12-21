@@ -46,6 +46,20 @@ test("detached panels fall, bounce, settle, and live for thirty seconds with a F
 
 const kmh = (value: number) => value / 3.6;
 
+test("a panel centred on the car has finite scatter without a radial kick", () => {
+  const debris = createPanelDebris(new Group(), () => 0);
+  const hinge = new Group();
+  hinge.position.y = 2;
+  hinge.add(new Mesh(new BoxGeometry()));
+  debris.detach("bonnet", hinge, { heading: 0, speed: 10, x: 0, z: 0 });
+  debris.step(0.125);
+  const [piece] = debris.pieces;
+  assert(piece);
+  expect(piece.name).toBe("bonnet");
+  expect(piece.x).toBeCloseTo(-0.036289831035537644, 12);
+  expect(piece.z).toBeCloseTo(0.25201838007778865, 12);
+});
+
 test("REQ-038 a torn-off door starts with the car's speed plus the push of the hit", () => {
   const parked = { heading: 0, speed: 0, x: 0, z: 0 };
   const side = { normal: [-1, 0] as const, impactSpeed: kmh(80), car: parked };

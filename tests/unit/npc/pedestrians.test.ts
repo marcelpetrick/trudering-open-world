@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import {
+  PERSON_RADIUS,
   createPedestrian,
   pedestrianPose,
   stepPedestrians,
   type Pedestrian,
   type PedestrianWorld,
 } from "../../../src/npc/pedestrians";
-import { walkGraph } from "./fixtures";
+import { graphOf, walkGraph } from "./fixtures";
 
 const DT = 1 / 30;
 const { walk } = walkGraph();
@@ -109,6 +110,61 @@ describe("pedestrians", () => {
     expect(pushed.z - before.z).toBeGreaterThan(0.3);
     run([walker], 5);
     expect(Math.hypot(walker.pushX, walker.pushZ)).toBeLessThan(0.01);
+  });
+
+  it("step along positive x when the player stands at the same spot", () => {
+    const walker = person(0, 10, true, { speed: 0 });
+    run([walker], DT, world({ pushers: [{ x: 10, z: 0.4, radius: 0.3 }] }));
+    expect([walker.pushX, walker.pushZ]).toEqual([0.3 + PERSON_RADIUS, 0]);
+  });
+
+  it("drop a push into a building while keeping the walking lane offset", () => {
+    const walker = person(0, 10, true, { speed: 0 });
+    run(
+      [walker],
+      DT,
+      world({
+        pushers: [{ x: 10, z: 0.2, radius: 0.3 }],
+        insideFootprint: (_, z) => z > 0.5,
+      }),
+    );
+    expect([walker.side, walker.pushX, walker.pushZ]).toEqual([0.4, 0, 0]);
+    expect(pedestrianPose(walk, walker)).toEqual({ x: 10, z: 0.4, heading: Math.PI / 2 });
+  });
+
+  it("finish a started greeting while the walker is absent", () => {
+    const walker = person(0, 10, true);
+    run([walker], DT, world({ walker: { x: 10, z: 0.1 } }));
+    run([walker], DT);
+    expect(walker.greeting).toBeCloseTo(1.6 - 2 * DT, 12);
+    expect(pedestrianPose(walk, walker)).toEqual({ x: 10, z: 0.4, heading: Math.PI });
+  });
+
+  it("keeps a stationary pedestrian at the point of a zero-length edge", () => {
+    const { walk: point } = graphOf([], { xz: [60, 80], e: [0, 0, 0] });
+    const walker = person(0, 0, true, { speed: 0 });
+    expect(pedestrianPose(point, walker)).toEqual({ x: 6, z: 8, heading: 0 });
+  });
+
+  it("waits at a zero-length crossing when a moving car is near its single point", () => {
+    const { walk: paths } = graphOf([], { xz: [0, 0, 400, 0], e: [0, 1, 0, 1, 1, 1] });
+    const walker = person(0, 39.99, true);
+    stepPedestrians(paths, [walker], DT, world({ cars: [{ x: 40, z: -5, speed: 5 }] }));
+    expect([walker.edge, walker.t, walker.waited]).toEqual([1, 0, DT]);
+  });
+
+  it("uses the nearest exit when every side of the car is inside a building", () => {
+    const walker = person(0, 10, true, { speed: 0, side: 0 });
+    run(
+      [walker],
+      DT,
+      world({
+        boxes: [{ x: 10, z: 0, heading: 0, halfLength: 2, halfWidth: 0.9 }],
+        insideFootprint: (x, z) => Math.abs(x - 10) >= 0.9 || Math.abs(z) >= 2,
+      }),
+    );
+    const pose = pedestrianPose(walk, walker);
+    expect([pose.x, pose.z]).toEqual([11.25, 0]);
   });
 
   it("are pushed out of the player's car", () => {

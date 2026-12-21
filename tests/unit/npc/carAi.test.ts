@@ -11,6 +11,7 @@ import {
   carPose,
   createCar,
   lightsOff,
+  oppositeWidth,
   stepTraffic,
   type Obstacle,
   type TrafficCar,
@@ -25,7 +26,7 @@ const half = shape.length / 2;
 const PLAYER_RADIUS = 4.1 / 2;
 
 /** Lane 0 runs north (towards -z) at x = 1.5; lane 1 runs south at x = -1.5. */
-function twoWay(length = 400): RoadGraph {
+function twoWay(length = 400, width = 3): RoadGraph {
   return graphOf([
     lane(
       [
@@ -38,8 +39,8 @@ function twoWay(length = 400): RoadGraph {
     ),
     lane(
       [
-        [-1.5, -length],
-        [-1.5, 0],
+        [1.5 - width, -length],
+        [1.5 - width, 0],
       ],
       50,
       [],
@@ -223,6 +224,60 @@ describe("traffic car states (REQ-028)", () => {
     const waiting = car(graph, 2, 0, 100 - 2 * half - 2);
     run(graph, [blocker, waiting], 8);
     expect([waiting.state, waiting.shift]).toEqual(["wait", 0]);
+  });
+
+  it("does not mistake a parallel lane travelling the same way for an opposite lane", () => {
+    const graph = graphOf([
+      lane(
+        [
+          [1.5, 0],
+          [1.5, -400],
+        ],
+        50,
+        [],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [4.5, 0],
+          [4.5, -400],
+        ],
+        50,
+        [],
+        { to: 1 },
+      ),
+    ]);
+    expect(oppositeWidth(graph, 0, 90)).toBeUndefined();
+  });
+
+  it("waits when there is too little space beside a stalled car", () => {
+    const graph = twoWay(400, 1.5);
+    const { blocker, waiting } = queuedBehindWreck(graph);
+    run(graph, [blocker, waiting], 5);
+    expect([waiting.state, waiting.shift, waiting.pass]).toEqual(["wait", 0, undefined]);
+  });
+
+  it.each([
+    ["an obstacle", 99, "wait"],
+    ["its own reservation", 2, "pass"],
+  ] as const)("responds to %s in the opposite lane", (_, owner, state) => {
+    const graph = twoWay();
+    const { blocker, waiting } = queuedBehindWreck(graph);
+    const obstacle = { x: -1.5, z: -110, radius: 0.2, owner };
+    run(graph, [blocker, waiting], 3.2, input({ obstacles: [obstacle] }));
+    expect(waiting.state).toBe(state);
+  });
+
+  it("passes a blocking vehicle whose optional speed is absent", () => {
+    const graph = twoWay();
+    const base = playerCar(50 + half + PLAYER_RADIUS + 2);
+    const { speed, ...parked } = base;
+    expect(speed).toBe(0);
+    for (const obstacle of [parked, { ...parked, player: false, wreck: true }]) {
+      const waiting = car(graph, 1, 0, 50);
+      run(graph, [waiting], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles: [obstacle] }));
+      expect(waiting.state).toBe("pass");
+    }
   });
 
   it("waits when the wreck stands too close to the end of its lane to pass", () => {

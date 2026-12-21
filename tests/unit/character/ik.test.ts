@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { MAX_REACH, footTurn, solveLeg } from "../../../src/character/ik";
-import { SHIN, THIGH } from "../../../src/character/rig";
+import { MAX_REACH, applyPose, footTurn, solveLeg } from "../../../src/character/ik";
+import { createFigurePose } from "../../../src/character/pose";
+import { SHIN, THIGH, createRig } from "../../../src/character/rig";
 
 const down = new Vector3(0, -1, 0);
 const forward = new Vector3(0, 0, 1);
@@ -85,4 +86,14 @@ describe("footTurn", () => {
     expect(left.x).toBeCloseTo(Math.sin(0.3), 12);
     expect(footTurn(0, 0).equals(new Quaternion())).toBe(true);
   });
+});
+
+it("keeps the rest angle for an omitted wrist and applies an explicit turn", () => {
+  const rig = createRig();
+  const pose = createFigurePose();
+  delete pose.arms[0].wrist;
+  pose.arms[1].wrist = 0.125;
+  applyPose(rig, pose);
+  expect(rig.arms[0].hand.rotation.z).toBe(-0.12);
+  expect(rig.arms[1].hand.rotation.z).toBe(0.245);
 });

@@ -104,7 +104,7 @@ describe("renderHelp", () => {
     expect(rowsOf(keys)).toEqual(
       CONTROL_ROWS.map((row) => [
         row.keys,
-        row.does.walk ?? dash,
+        row.does.walk,
         row.does.car ?? dash,
         row.does.fly ?? dash,
       ]),

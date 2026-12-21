@@ -375,6 +375,36 @@ describe("NPC layer", () => {
     expect(layer.object3d.children).toHaveLength(2);
   });
 
+  it("forwards a sliding wreck's scrape without denting its mesh", () => {
+    const graph = town();
+    const onWreck = vi.fn<(fx: WreckFx) => void>();
+    const layer = createNpcLayer(graph, { heightAt: () => 0, seed: 4, onWreck });
+    const camera = above();
+    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    const target = layer.simulation.cars[0];
+    if (!target) throw new Error("no car");
+    const { x, z } = carPose(graph, target);
+    const thrown = layer.simulation.throwCar(target, 0, {
+      point: [x, z],
+      normal: [-1, 0],
+      closing: 0,
+    });
+    if (!thrown) throw new Error("no wreck");
+    const { body } = thrown.wreck;
+    Object.assign(body, { qx: 0, qy: 0, qz: 1, qw: 0, y: body.halfHeight, vx: 12, vz: 0 });
+
+    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+
+    expect(onWreck.mock.calls.map(([fx]) => fx.kind)).toEqual(["thrown", "scrape"]);
+    expect(onWreck.mock.calls[1]?.[0]).toMatchObject({
+      id: target.id,
+      paint: target.paint,
+      byPlayer: false,
+    });
+    const wreck = layer.object3d.children[2] as Mesh;
+    expect(largestDent(wreck, target.variant, target.paint)).toBe(0);
+  });
+
   it("pushes a thrown car on a slow touch without a crash (REQ-039)", () => {
     const onCrash = vi.fn();
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });

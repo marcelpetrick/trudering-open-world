@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "vitest";
 import type { CrashContact, CrashKind } from "../../../src/car/collision";
-import { FULL_HEALTH, conditionOf, driveFactor, stepDamage } from "../../../src/car/damage";
+import {
+  FULL_HEALTH,
+  conditionOf,
+  driveFactor,
+  impactCost,
+  panelState,
+  stepDamage,
+} from "../../../src/car/damage";
 import { stepRepair } from "../../../src/car/repair";
 import { bendFromDrift, wheelPull, wheelRotation } from "../../../src/car/wheelDamage";
 
@@ -19,6 +26,15 @@ const strike = (contact: CrashContact, state = FULL_HEALTH) =>
 const clear = (state: typeof FULL_HEALTH, seconds = 1) =>
   stepDamage(state, undefined, seconds).state;
 const side = { point: [0.9, 0.3], normal: [-1, 0] } as const;
+
+test("the impact curve starts at 8 km/h and caps at 100 percent", () => {
+  expect([7.99, 8, 180, 200].map(impactCost)).toEqual([0, 1, 100, 100]);
+});
+
+test("a panel with zero dent and zero hinge wear is intact", () => {
+  expect(panelState({ dent: 0, hinge: 0 })).toBe("intact");
+  expect(panelState({ dent: 0.01, hinge: 0 })).toBe("dented");
+});
 
 test.each(kinds)("A-32 uses one impact curve for %s", (kind) => {
   expect(
@@ -95,6 +111,26 @@ test("side impacts follow the panel seams and front wing damage reduces drive fo
   expect(wing.panels.mirrorLeft).toBe("torn-off");
   expect(wing.panels.frontLeft).toBe("intact");
   expect(wing.driveFactor).toBe(0.4);
+});
+
+test("a hit behind the left door seam damages the rear door and its glass", () => {
+  const { state } = strike(hit(35, { ...side, point: [0.9, -1.3] }));
+  expect(state.wear).toEqual({
+    panels: { rearLeft: { dent: 0.21, hinge: 0 } },
+    glass: { rearLeft: 1 },
+    wheels: { rearLeft: 1 },
+    scratches: [],
+  });
+});
+
+test("a crash without a car pose charges health and leaves the component wear alone", () => {
+  const damaged = strike(hit(35, side)).state;
+  const rearmed = clear(damaged);
+  const contact = hit(50);
+  const { crash, state } = stepDamage(rearmed, contact, 0);
+  expect(crash).toEqual({ ...contact, cost: 15, health: 76 });
+  expect(state.contacts).toEqual(new Map([[contact.kind, 0]]));
+  expect(state.wear).toBe(damaged.wear);
 });
 
 test("a bump and a wall scrape mark the contacted side without health loss", () => {

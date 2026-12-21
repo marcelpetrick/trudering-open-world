@@ -26,15 +26,15 @@ class Builder {
   /** Adds a flat quad a-b-c-d, turned so that its normal points away from `centre`. */
   quad(corners: readonly Vec3[], centre: Vec3, style: Style) {
     const [a, b, c, d] = corners as [Vec3, Vec3, Vec3, Vec3];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let n: Vec3 = [
-      (u[1] ?? 0) * (v[2] ?? 0) - (u[2] ?? 0) * (v[1] ?? 0),
-      (u[2] ?? 0) * (v[0] ?? 0) - (u[0] ?? 0) * (v[2] ?? 0),
-      (u[0] ?? 0) * (v[1] ?? 0) - (u[1] ?? 0) * (v[0] ?? 0),
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+    let n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const [mx, my, mz] = [
+      (a[0] + c[0]) / 2 - centre[0],
+      (a[1] + c[1]) / 2 - centre[1],
+      (a[2] + c[2]) / 2 - centre[2],
     ];
-    const mid = [0, 1, 2].map((k) => ((a[k] ?? 0) + (c[k] ?? 0)) / 2 - (centre[k] ?? 0));
-    const outward = n[0] * (mid[0] ?? 0) + n[1] * (mid[1] ?? 0) + n[2] * (mid[2] ?? 0) >= 0;
+    const outward = n[0] * mx + n[1] * my + n[2] * mz >= 0;
     const length = Math.hypot(...n) || 1;
     n = outward
       ? [n[0] / length, n[1] / length, n[2] / length]
@@ -87,10 +87,10 @@ class Builder {
     y1: number,
     faces: (side: "bottom" | "top" | "low x" | "high x" | "rear" | "front") => Style | undefined,
   ) {
-    const corner = (r: readonly number[], y: number, i: number): Vec3 => [
-      i === 0 || i === 3 ? (r[0] ?? 0) : (r[1] ?? 0),
+    const corner = (r: typeof bottom, y: number, i: number): Vec3 => [
+      i === 0 || i === 3 ? r[0] : r[1],
       y,
-      i < 2 ? (r[2] ?? 0) : (r[3] ?? 0),
+      i < 2 ? r[2] : r[3],
     ];
     const low = [0, 1, 2, 3].map((i) => corner(bottom, y0, i));
     const high = [0, 1, 2, 3].map((i) => corner(top, y1, i));

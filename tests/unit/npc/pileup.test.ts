@@ -158,14 +158,31 @@ describe("pile-up of thrown cars", () => {
     let before = 0;
     for (let t = 0; t < 60 && hit.length === 0; t++) {
       before = speed();
-      hit = pileup.step([target]);
+      hit = pileup.step([target, target]);
     }
     expect(hit).toEqual([2]);
     const second = pileup.wrecks.find(({ id }) => id === 2);
     expect(second?.body.vz).toBeGreaterThan(3);
     expect(speed()).toBeLessThan(before / 2);
     // The new wreck is not hit a second time by the same car.
-    expect(pileup.step([])).toEqual([]);
+    expect(pileup.step([target])).toEqual([]);
+    expect(pileup.wrecks.map(({ id }) => id)).toEqual([1, 2]);
+  });
+
+  it("separates overlapping cars without a chain hit when they are moving apart", () => {
+    const pileup = createPileup(flat);
+    const launch = pileup.throwCar(
+      laneCar(1, 0, 0).car,
+      { x: 0, z: 0, heading: 0 },
+      rearHit(0, 0, 40),
+    );
+    if (!launch) throw new Error("no wreck");
+    launch.wreck.body.y += 0.1;
+    const target = laneCar(2, 0, 0.5 - shape.length);
+    expect(pileup.step([target])).toEqual([]);
+    expect(pileup.wrecks.map(({ id }) => id)).toEqual([1]);
+    expect(launch.wreck.body.z).toBeCloseTo(0.5, 12);
+    expect(launch.wreck.body.vz).toBeCloseTo(0.65 * (40 / 3.6), 12);
   });
 
   it("bounces off a traffic car it cannot throw when every wreck is taken", () => {
