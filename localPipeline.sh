@@ -239,6 +239,10 @@ if [[ "$part" != checks ]]; then
   else
     npx playwright install chromium
   fi
+  if [[ "${PW_SHARD:-1/1}" == 1/* ]]; then
+    step "Performance budget: deterministic start view and bytes (REQ-001, D-025)"
+    BENCH_UPDATE=0 npx playwright test -c tests/perf/bench.config.ts budget.spec.ts
+  fi
   npx playwright test "${shard_args[@]}"
 fi
 

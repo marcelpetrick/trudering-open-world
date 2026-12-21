@@ -238,6 +238,7 @@ def test_installs_run_on_every_invocation(
         " --min-lines 99 --min-branches 99",
         "later npm run build",
         f"later npx playwright install{browser_flag} chromium",
+        "later npx playwright test -c tests/perf/bench.config.ts budget.spec.ts",
         "later npx playwright test",
     ]
     assert lint_logs(output) == [f"lint {name}" for name in LINTS]
@@ -387,6 +388,18 @@ def test_default_part_runs_every_step_and_all_browser_tests(pipeline):
     assert steps[-1] == "npx playwright test"
     assert lint_logs(output)
     assert output.rstrip().endswith("localPipeline: PASS")
+
+
+@pytest.mark.parametrize(("shard", "runs"), [("", True), ("1/3", True), ("2/3", False)])
+def test_benchmark_budget_runs_before_browser_suite_on_one_shard(pipeline, shard, runs):
+    code, output, calls = pipeline(PW_SHARD=shard)
+    assert code == 0, output
+    steps = later_steps(calls)
+    gate = "npx playwright test -c tests/perf/bench.config.ts budget.spec.ts"
+    if runs:
+        assert steps[-2] == gate
+    else:
+        assert gate not in steps
 
 
 def test_checks_part_runs_everything_but_the_browser_tests(pipeline):

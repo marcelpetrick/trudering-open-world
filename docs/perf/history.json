@@ -1,0 +1,1400 @@
+[
+  {
+    "ref": "v0.10.0",
+    "median": {
+      "jsBytes": 965011,
+      "worldBytes": 14668582,
+      "coldLoadMs": 4427.5,
+      "start": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.5999999940395355,
+        "intervalP50Ms": 883.1999999999998,
+        "intervalP95Ms": 4433.2,
+        "calls": 126,
+        "triangles": 1441395,
+        "heapBytes": 75262084,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.5999999940395355,
+        "updateP95Ms": 0.9000000059604645,
+        "intervalP50Ms": 866.6000000000004,
+        "intervalP95Ms": 4349.8,
+        "calls": 133,
+        "triangles": 1455549,
+        "heapBytes": 75451140,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.30000001192092896,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 633.2999999999993,
+        "intervalP95Ms": 3799.8,
+        "calls": 115,
+        "triangles": 1619513,
+        "heapBytes": 75119720,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 683.3999999999996,
+        "intervalP95Ms": 3666.5,
+        "calls": 61,
+        "triangles": 1102328,
+        "heapBytes": 74739836,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.10.0",
+        "commit": "93669e63b7bbeeeb7b4f0d610a68da63c07382ef",
+        "date": "2026-12-21T13:22:09.288Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 965011,
+        "worldBytes": 14668582,
+        "coldLoadMs": 4432.9000000059605,
+        "start": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 783.3999999999996,
+          "intervalP95Ms": 3583.2,
+          "calls": 126,
+          "triangles": 1441395,
+          "heapBytes": 75292352,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.5999999940395355,
+          "updateP95Ms": 0.9000000059604645,
+          "intervalP50Ms": 800,
+          "intervalP95Ms": 4283.2,
+          "calls": 133,
+          "triangles": 1450896,
+          "heapBytes": 75451140,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 616.6000000000004,
+          "intervalP95Ms": 3799.8,
+          "calls": 115,
+          "triangles": 1619513,
+          "heapBytes": 75119720,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 666.6000000000004,
+          "intervalP95Ms": 3399.8999999999996,
+          "calls": 61,
+          "triangles": 1102328,
+          "heapBytes": 74308472,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.10.0",
+        "commit": "93669e63b7bbeeeb7b4f0d610a68da63c07382ef",
+        "date": "2026-12-21T13:23:10.758Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 965011,
+        "worldBytes": 14668582,
+        "coldLoadMs": 4355.70000000298,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 883.1999999999998,
+          "intervalP95Ms": 4433.2,
+          "calls": 126,
+          "triangles": 1441395,
+          "heapBytes": 74541204,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.5999999940395355,
+          "updateP95Ms": 0.9000000059604645,
+          "intervalP50Ms": 866.6000000000004,
+          "intervalP95Ms": 4583.2,
+          "calls": 133,
+          "triangles": 1455549,
+          "heapBytes": 75432092,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.30000001192092896,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 633.2999999999993,
+          "intervalP95Ms": 3599.8,
+          "calls": 115,
+          "triangles": 1619513,
+          "heapBytes": 74887024,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 683.3999999999996,
+          "intervalP95Ms": 3733.1,
+          "calls": 61,
+          "triangles": 1102328,
+          "heapBytes": 74739836,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.10.0",
+        "commit": "93669e63b7bbeeeb7b4f0d610a68da63c07382ef",
+        "date": "2026-12-21T13:24:16.273Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 965011,
+        "worldBytes": 14668582,
+        "coldLoadMs": 4427.5,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 899.8999999999996,
+          "intervalP95Ms": 4733.2,
+          "calls": 126,
+          "triangles": 1441395,
+          "heapBytes": 75262084,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.699999988079071,
+          "updateP95Ms": 1.0999999940395355,
+          "intervalP50Ms": 899.8999999999996,
+          "intervalP95Ms": 4349.8,
+          "calls": 133,
+          "triangles": 1455549,
+          "heapBytes": 76507568,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 650,
+          "intervalP95Ms": 4116.4,
+          "calls": 115,
+          "triangles": 1619513,
+          "heapBytes": 75400064,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 699.8999999999996,
+          "intervalP95Ms": 3666.5,
+          "calls": 61,
+          "triangles": 1102328,
+          "heapBytes": 74752612,
+          "intervals": 12
+        }
+      }
+    ]
+  },
+  {
+    "ref": "v0.11.0",
+    "median": {
+      "jsBytes": 1004544,
+      "worldBytes": 14668582,
+      "coldLoadMs": 5036.100000008941,
+      "start": {
+        "updateP50Ms": 0.30000001192092896,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 1066.5999999999985,
+        "intervalP95Ms": 17032.7,
+        "calls": 85,
+        "triangles": 1099129,
+        "heapBytes": 77999988,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.6000000089406967,
+        "updateP95Ms": 1,
+        "intervalP50Ms": 1133.2999999999993,
+        "intervalP95Ms": 17949.3,
+        "calls": 94,
+        "triangles": 1211008,
+        "heapBytes": 78190420,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.29999999701976776,
+        "updateP95Ms": 0.4000000059604645,
+        "intervalP50Ms": 683.2999999999993,
+        "intervalP95Ms": 11749.599999999999,
+        "calls": 77,
+        "triangles": 1308433,
+        "heapBytes": 77372592,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.29999999701976776,
+        "updateP95Ms": 0.4000000059604645,
+        "intervalP50Ms": 833.3000000000011,
+        "intervalP95Ms": 13116.1,
+        "calls": 57,
+        "triangles": 1013020,
+        "heapBytes": 77220012,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.11.0",
+        "commit": "50e32d818a81faa791087f3503a7545ff35432dd",
+        "date": "2026-12-21T13:25:25.258Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1004544,
+        "worldBytes": 14668582,
+        "coldLoadMs": 5223.800000011921,
+        "start": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 1049.9000000000015,
+          "intervalP95Ms": 16582.7,
+          "calls": 85,
+          "triangles": 1099129,
+          "heapBytes": 78149476,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.6000000089406967,
+          "updateP95Ms": 1,
+          "intervalP50Ms": 1133.2999999999993,
+          "intervalP95Ms": 17832.699999999997,
+          "calls": 94,
+          "triangles": 1230434,
+          "heapBytes": 77742700,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 683.2999999999993,
+          "intervalP95Ms": 11666.2,
+          "calls": 77,
+          "triangles": 1308433,
+          "heapBytes": 77372592,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 816.7000000000007,
+          "intervalP95Ms": 13232.900000000001,
+          "calls": 57,
+          "triangles": 1013020,
+          "heapBytes": 77530720,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.11.0",
+        "commit": "50e32d818a81faa791087f3503a7545ff35432dd",
+        "date": "2026-12-21T13:27:22.897Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1004544,
+        "worldBytes": 14668582,
+        "coldLoadMs": 5036.100000008941,
+        "start": {
+          "updateP50Ms": 0.30000001192092896,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 1066.7000000000007,
+          "intervalP95Ms": 17032.7,
+          "calls": 85,
+          "triangles": 1099129,
+          "heapBytes": 77999988,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.5999999940395355,
+          "updateP95Ms": 1.4000000059604645,
+          "intervalP50Ms": 1133.2999999999993,
+          "intervalP95Ms": 17999.3,
+          "calls": 94,
+          "triangles": 1210321,
+          "heapBytes": 78190420,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 683.2000000000007,
+          "intervalP95Ms": 11766.1,
+          "calls": 77,
+          "triangles": 1308433,
+          "heapBytes": 77359876,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 850,
+          "intervalP95Ms": 13049.400000000001,
+          "calls": 57,
+          "triangles": 1013020,
+          "heapBytes": 77145300,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.11.0",
+        "commit": "50e32d818a81faa791087f3503a7545ff35432dd",
+        "date": "2026-12-21T13:29:22.197Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1004544,
+        "worldBytes": 14668582,
+        "coldLoadMs": 4989.9000000059605,
+        "start": {
+          "updateP50Ms": 0.30000001192092896,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 1066.5999999999985,
+          "intervalP95Ms": 17032.7,
+          "calls": 85,
+          "triangles": 1099593,
+          "heapBytes": 77899364,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.6000000089406967,
+          "updateP95Ms": 1,
+          "intervalP50Ms": 1166.699999999997,
+          "intervalP95Ms": 17949.3,
+          "calls": 94,
+          "triangles": 1211008,
+          "heapBytes": 79344060,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 683.2999999999993,
+          "intervalP95Ms": 11749.599999999999,
+          "calls": 77,
+          "triangles": 1308433,
+          "heapBytes": 77736756,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.4000000059604645,
+          "intervalP50Ms": 833.3000000000011,
+          "intervalP95Ms": 13116.1,
+          "calls": 57,
+          "triangles": 1013020,
+          "heapBytes": 77220012,
+          "intervals": 12
+        }
+      }
+    ]
+  },
+  {
+    "ref": "v0.12.0",
+    "median": {
+      "jsBytes": 1089820,
+      "worldBytes": 24493236,
+      "coldLoadMs": 6029.5,
+      "start": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 933.4000000000015,
+        "intervalP95Ms": 16132.7,
+        "calls": 96,
+        "triangles": 1240737,
+        "heapBytes": 82507536,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.6000000089406967,
+        "updateP95Ms": 1,
+        "intervalP50Ms": 1016.7000000000007,
+        "intervalP95Ms": 17132.6,
+        "calls": 99,
+        "triangles": 1308627,
+        "heapBytes": 82722212,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.29999999701976776,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 583.2999999999993,
+        "intervalP95Ms": 11033,
+        "calls": 76,
+        "triangles": 1065104,
+        "heapBytes": 82271224,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 816.7000000000007,
+        "intervalP95Ms": 13849.500000000002,
+        "calls": 66,
+        "triangles": 1280175,
+        "heapBytes": 82397760,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.12.0",
+        "commit": "c68940ea7cba7c9375d81809bc6f53c4bad51efd",
+        "date": "2026-12-21T13:31:22.831Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1089820,
+        "worldBytes": 24493236,
+        "coldLoadMs": 6759.5,
+        "start": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 949.8999999999978,
+          "intervalP95Ms": 15766,
+          "calls": 96,
+          "triangles": 1240737,
+          "heapBytes": 82507536,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.6000000089406967,
+          "updateP95Ms": 1,
+          "intervalP50Ms": 1016.6999999999971,
+          "intervalP95Ms": 17132.6,
+          "calls": 99,
+          "triangles": 1308187,
+          "heapBytes": 82677340,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 583.2999999999993,
+          "intervalP95Ms": 11033,
+          "calls": 76,
+          "triangles": 1065104,
+          "heapBytes": 82271224,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 816.7000000000007,
+          "intervalP95Ms": 13849.500000000002,
+          "calls": 66,
+          "triangles": 1280175,
+          "heapBytes": 82397760,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.12.0",
+        "commit": "c68940ea7cba7c9375d81809bc6f53c4bad51efd",
+        "date": "2026-12-21T13:33:21.268Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1089820,
+        "worldBytes": 24493236,
+        "coldLoadMs": 6029.5,
+        "start": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 933.2999999999993,
+          "intervalP95Ms": 16299.300000000001,
+          "calls": 96,
+          "triangles": 1240737,
+          "heapBytes": 82206044,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.6000000089406967,
+          "updateP95Ms": 0.9000000059604645,
+          "intervalP50Ms": 1033.2999999999993,
+          "intervalP95Ms": 16949.3,
+          "calls": 99,
+          "triangles": 1309791,
+          "heapBytes": 82722212,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 583.2999999999993,
+          "intervalP95Ms": 11132.9,
+          "calls": 76,
+          "triangles": 1065104,
+          "heapBytes": 82138024,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 816.7000000000007,
+          "intervalP95Ms": 13749.400000000001,
+          "calls": 66,
+          "triangles": 1280175,
+          "heapBytes": 82426232,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.12.0",
+        "commit": "c68940ea7cba7c9375d81809bc6f53c4bad51efd",
+        "date": "2026-12-21T13:35:19.551Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1089820,
+        "worldBytes": 24493236,
+        "coldLoadMs": 5686.4000000059605,
+        "start": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 933.4000000000015,
+          "intervalP95Ms": 16132.7,
+          "calls": 96,
+          "triangles": 1240737,
+          "heapBytes": 82873240,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.5999999940395355,
+          "updateP95Ms": 1.3999999910593033,
+          "intervalP50Ms": 1016.7000000000007,
+          "intervalP95Ms": 17249.399999999998,
+          "calls": 99,
+          "triangles": 1308627,
+          "heapBytes": 83433980,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 583.3999999999978,
+          "intervalP95Ms": 11016.2,
+          "calls": 76,
+          "triangles": 1065104,
+          "heapBytes": 82281472,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 833.3000000000029,
+          "intervalP95Ms": 13899.499999999998,
+          "calls": 66,
+          "triangles": 1280175,
+          "heapBytes": 82391380,
+          "intervals": 12
+        }
+      }
+    ]
+  },
+  {
+    "ref": "v0.13.0",
+    "median": {
+      "jsBytes": 1129584,
+      "worldBytes": 24493229,
+      "coldLoadMs": 6309.70000000298,
+      "start": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.5999999940395355,
+        "intervalP50Ms": 999.9000000000015,
+        "intervalP95Ms": 17165.899999999998,
+        "calls": 155,
+        "triangles": 1250965,
+        "heapBytes": 85445304,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.7000000029802322,
+        "updateP95Ms": 1.1000000089406967,
+        "intervalP50Ms": 1149.8999999999978,
+        "intervalP95Ms": 17699.3,
+        "calls": 169,
+        "triangles": 1317791,
+        "heapBytes": 85798788,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.30000001192092896,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 600,
+        "intervalP95Ms": 11449.6,
+        "calls": 125,
+        "triangles": 1082618,
+        "heapBytes": 85108256,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 883.2999999999993,
+        "intervalP95Ms": 14582.699999999999,
+        "calls": 84,
+        "triangles": 1277437,
+        "heapBytes": 84263188,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.13.0",
+        "commit": "f7a880192615137996ad2b0661c5b3e0cecf2bd2",
+        "date": "2026-12-21T13:37:19.466Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1129584,
+        "worldBytes": 24493229,
+        "coldLoadMs": 6881.79999999702,
+        "start": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 983.4000000000015,
+          "intervalP95Ms": 16466,
+          "calls": 155,
+          "triangles": 1250501,
+          "heapBytes": 85445304,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7000000029802322,
+          "updateP95Ms": 1.2000000029802322,
+          "intervalP50Ms": 1100,
+          "intervalP95Ms": 17699.3,
+          "calls": 169,
+          "triangles": 1318479,
+          "heapBytes": 85538560,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.30000001192092896,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 600,
+          "intervalP95Ms": 11399.6,
+          "calls": 125,
+          "triangles": 1082618,
+          "heapBytes": 85108256,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 866.7000000000007,
+          "intervalP95Ms": 14516,
+          "calls": 84,
+          "triangles": 1277437,
+          "heapBytes": 84897356,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.13.0",
+        "commit": "f7a880192615137996ad2b0661c5b3e0cecf2bd2",
+        "date": "2026-12-21T13:39:22.862Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1129584,
+        "worldBytes": 24493229,
+        "coldLoadMs": 6229.100000008941,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 999.9000000000015,
+          "intervalP95Ms": 17182.7,
+          "calls": 155,
+          "triangles": 1250965,
+          "heapBytes": 84984960,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7000000029802322,
+          "updateP95Ms": 1.1000000089406967,
+          "intervalP50Ms": 1149.8999999999978,
+          "intervalP95Ms": 17665.9,
+          "calls": 169,
+          "triangles": 1317735,
+          "heapBytes": 87374444,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.29999999701976776,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 599.9000000000015,
+          "intervalP95Ms": 11449.6,
+          "calls": 125,
+          "triangles": 1082618,
+          "heapBytes": 85279748,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 883.2999999999993,
+          "intervalP95Ms": 14582.699999999999,
+          "calls": 84,
+          "triangles": 1277437,
+          "heapBytes": 84263188,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.13.0",
+        "commit": "f7a880192615137996ad2b0661c5b3e0cecf2bd2",
+        "date": "2026-12-21T13:41:26.427Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1129584,
+        "worldBytes": 24493229,
+        "coldLoadMs": 6309.70000000298,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 1000,
+          "intervalP95Ms": 17165.899999999998,
+          "calls": 155,
+          "triangles": 1250965,
+          "heapBytes": 85872568,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7000000029802322,
+          "updateP95Ms": 1.1000000089406967,
+          "intervalP50Ms": 1166.5999999999985,
+          "intervalP95Ms": 17932.6,
+          "calls": 169,
+          "triangles": 1317791,
+          "heapBytes": 85798788,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.30000001192092896,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 600,
+          "intervalP95Ms": 12499.5,
+          "calls": 125,
+          "triangles": 1082618,
+          "heapBytes": 85063236,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 883.2999999999993,
+          "intervalP95Ms": 14666.100000000002,
+          "calls": 84,
+          "triangles": 1277437,
+          "heapBytes": 84224304,
+          "intervals": 12
+        }
+      }
+    ]
+  },
+  {
+    "ref": "v0.14.0",
+    "median": {
+      "jsBytes": 1196562,
+      "worldBytes": 27660994,
+      "coldLoadMs": 6828,
+      "start": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.6000000089406967,
+        "intervalP50Ms": 1083.199999999997,
+        "intervalP95Ms": 17816,
+        "calls": 155,
+        "triangles": 1464867,
+        "heapBytes": 95145808,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.7999999970197678,
+        "updateP95Ms": 1.5999999940395355,
+        "intervalP50Ms": 1183.2999999999956,
+        "intervalP95Ms": 18865.899999999998,
+        "calls": 169,
+        "triangles": 1517270,
+        "heapBytes": 95263224,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 700,
+        "intervalP95Ms": 12599.5,
+        "calls": 125,
+        "triangles": 1299864,
+        "heapBytes": 94890568,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 966.6000000000022,
+        "intervalP95Ms": 15816.100000000002,
+        "calls": 84,
+        "triangles": 1541735,
+        "heapBytes": 94331200,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.14.0",
+        "commit": "987bae0941abed3ec9dd14acbc7887bf66965089",
+        "date": "2026-12-21T13:43:34.965Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196562,
+        "worldBytes": 27660994,
+        "coldLoadMs": 7842.9000000059605,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.6000000089406967,
+          "intervalP50Ms": 1116.5999999999985,
+          "intervalP95Ms": 17449.3,
+          "calls": 155,
+          "triangles": 1464867,
+          "heapBytes": 94687672,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7999999970197678,
+          "updateP95Ms": 3.5,
+          "intervalP50Ms": 1183.2999999999956,
+          "intervalP95Ms": 20065.8,
+          "calls": 169,
+          "triangles": 1517434,
+          "heapBytes": 95263224,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 733.2999999999993,
+          "intervalP95Ms": 12666.099999999999,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 94890568,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 999.9000000000015,
+          "intervalP95Ms": 16182.699999999999,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 93953012,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.14.0",
+        "commit": "987bae0941abed3ec9dd14acbc7887bf66965089",
+        "date": "2026-12-21T13:45:53.435Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196562,
+        "worldBytes": 27660994,
+        "coldLoadMs": 6828,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 1066.6000000000022,
+          "intervalP95Ms": 17816,
+          "calls": 155,
+          "triangles": 1464867,
+          "heapBytes": 95334352,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7999999970197678,
+          "updateP95Ms": 1.5999999940395355,
+          "intervalP50Ms": 1183.2999999999956,
+          "intervalP95Ms": 18865.899999999998,
+          "calls": 169,
+          "triangles": 1517270,
+          "heapBytes": 95880440,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 700,
+          "intervalP95Ms": 12432.8,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 94805836,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 966.5999999999985,
+          "intervalP95Ms": 15816.100000000002,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 94331200,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.14.0",
+        "commit": "987bae0941abed3ec9dd14acbc7887bf66965089",
+        "date": "2026-12-21T13:48:07.816Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196562,
+        "worldBytes": 27660994,
+        "coldLoadMs": 6702.4000000059605,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.6000000089406967,
+          "intervalP50Ms": 1083.199999999997,
+          "intervalP95Ms": 17832.6,
+          "calls": 155,
+          "triangles": 1464759,
+          "heapBytes": 95145808,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7000000029802322,
+          "updateP95Ms": 1.5,
+          "intervalP50Ms": 1199.9000000000015,
+          "intervalP95Ms": 18465.9,
+          "calls": 169,
+          "triangles": 1517238,
+          "heapBytes": 94527360,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 700,
+          "intervalP95Ms": 12599.5,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 95338032,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 966.6000000000022,
+          "intervalP95Ms": 15816,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 94425296,
+          "intervals": 12
+        }
+      }
+    ]
+  },
+  {
+    "ref": "main",
+    "median": {
+      "jsBytes": 1196432,
+      "worldBytes": 27660994,
+      "coldLoadMs": 6877.9000000059605,
+      "start": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.5999999940395355,
+        "intervalP50Ms": 1083.2999999999993,
+        "intervalP95Ms": 17849.4,
+        "calls": 155,
+        "triangles": 1464867,
+        "heapBytes": 95289496,
+        "intervals": 12
+      },
+      "drive": {
+        "updateP50Ms": 0.7999999970197678,
+        "updateP95Ms": 1.5999999940395355,
+        "intervalP50Ms": 1216.5,
+        "intervalP95Ms": 18549.3,
+        "calls": 169,
+        "triangles": 1517264,
+        "heapBytes": 95186356,
+        "intervals": 12
+      },
+      "fly": {
+        "updateP50Ms": 0.3999999910593033,
+        "updateP95Ms": 0.5,
+        "intervalP50Ms": 699.9000000000015,
+        "intervalP95Ms": 12432.9,
+        "calls": 125,
+        "triangles": 1299864,
+        "heapBytes": 94882652,
+        "intervals": 12
+      },
+      "junction": {
+        "updateP50Ms": 0.4000000059604645,
+        "updateP95Ms": 0.5999999940395355,
+        "intervalP50Ms": 966.7000000000007,
+        "intervalP95Ms": 15799.300000000001,
+        "calls": 84,
+        "triangles": 1541735,
+        "heapBytes": 94943960,
+        "intervals": 12
+      }
+    },
+    "runs": [
+      {
+        "version": "0.14.17",
+        "commit": "a4fd098f4ae8899f0092277118dea7a793fafdf5",
+        "date": "2026-12-21T13:50:24.155Z",
+        "run": 1,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196432,
+        "worldBytes": 27660994,
+        "coldLoadMs": 7462.20000000298,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 1083.2999999999993,
+          "intervalP95Ms": 17349.300000000003,
+          "calls": 155,
+          "triangles": 1464867,
+          "heapBytes": 95498512,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7999999970197678,
+          "updateP95Ms": 1.5999999940395355,
+          "intervalP50Ms": 1216.5,
+          "intervalP95Ms": 18499.300000000003,
+          "calls": 170,
+          "triangles": 1516626,
+          "heapBytes": 95480712,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 699.8999999999978,
+          "intervalP95Ms": 12432.9,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 95187068,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 966.5999999999985,
+          "intervalP95Ms": 15766.1,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 94943960,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.14.17",
+        "commit": "a4fd098f4ae8899f0092277118dea7a793fafdf5",
+        "date": "2026-12-21T13:52:38.236Z",
+        "run": 2,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196432,
+        "worldBytes": 27660994,
+        "coldLoadMs": 6834.4000000059605,
+        "start": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 1083.2000000000007,
+          "intervalP95Ms": 17849.4,
+          "calls": 155,
+          "triangles": 1464759,
+          "heapBytes": 95211192,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7000000029802322,
+          "updateP95Ms": 1.199999988079071,
+          "intervalP50Ms": 1166.7000000000007,
+          "intervalP95Ms": 18549.3,
+          "calls": 169,
+          "triangles": 1517270,
+          "heapBytes": 94635180,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 699.9000000000015,
+          "intervalP95Ms": 12399.400000000001,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 94882652,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.4000000059604645,
+          "updateP95Ms": 0.5999999940395355,
+          "intervalP50Ms": 966.7000000000007,
+          "intervalP95Ms": 15799.300000000001,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 94539272,
+          "intervals": 12
+        }
+      },
+      {
+        "version": "0.14.17",
+        "commit": "a4fd098f4ae8899f0092277118dea7a793fafdf5",
+        "date": "2026-12-21T13:54:52.412Z",
+        "run": 3,
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i9-12900H",
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "7.3.9-1-MANJARO",
+          "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        },
+        "browser": "161.0.8219.4",
+        "viewport": {
+          "width": 960,
+          "height": 540
+        },
+        "jsBytes": 1196432,
+        "worldBytes": 27660994,
+        "coldLoadMs": 6877.9000000059605,
+        "start": {
+          "updateP50Ms": 0.5,
+          "updateP95Ms": 0.7000000029802322,
+          "intervalP50Ms": 1250,
+          "intervalP95Ms": 18799.2,
+          "calls": 155,
+          "triangles": 1464867,
+          "heapBytes": 95289496,
+          "intervals": 12
+        },
+        "drive": {
+          "updateP50Ms": 0.7999999970197678,
+          "updateP95Ms": 3.0999999940395355,
+          "intervalP50Ms": 1300,
+          "intervalP95Ms": 19849.199999999997,
+          "calls": 169,
+          "triangles": 1517264,
+          "heapBytes": 95186356,
+          "intervals": 12
+        },
+        "fly": {
+          "updateP50Ms": 0.3999999910593033,
+          "updateP95Ms": 0.5,
+          "intervalP50Ms": 766.7000000000007,
+          "intervalP95Ms": 13299.400000000001,
+          "calls": 125,
+          "triangles": 1299864,
+          "heapBytes": 94177388,
+          "intervals": 12
+        },
+        "junction": {
+          "updateP50Ms": 0.5,
+          "updateP95Ms": 0.6000000089406967,
+          "intervalP50Ms": 1083.300000000003,
+          "intervalP95Ms": 17365.9,
+          "calls": 84,
+          "triangles": 1541735,
+          "heapBytes": 94994584,
+          "intervals": 12
+        }
+      }
+    ]
+  }
+]

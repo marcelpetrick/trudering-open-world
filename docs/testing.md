@@ -48,6 +48,7 @@ This page says which tests the project has, when to write which, and how the pip
 | [check_requirement_tests.py](../tools/check_requirement_tests.py) | a done requirement names no test, a linked test is missing, or no runner collects a test file |
 | Reference pictures | more than 1 % of the pixels differ |
 | Frame budget | the start view needs more draw calls or triangles than the limit in [smoke.spec.ts](../tests/e2e/smoke.spec.ts) |
+| [Performance regression budget](perf.md#check-a-performance-budget) | start-view draw calls or triangles, built JavaScript bytes, or shipped world bytes grow by more than 10 % over the [baseline](../tests/perf/baseline.json) |
 
 Run one level alone while you work:
 

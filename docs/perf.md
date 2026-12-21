@@ -173,3 +173,126 @@ The roof batch adds 122,070 triangles. The entrance steps add 34,596 triangles t
 The fixed [parked-car scene](../tests/e2e/scenes/street.spec.ts) rendered 1,535,646 triangles. Its check uses 1,689,211 triangles, the measured count plus 10 % rounded up.
 
 The [high-quality start check](../tests/e2e/look.spec.ts) saw 175 calls and 1,608,034 triangles while the first static shadow map was built. The [shared browser budget](../tests/e2e/helpers/budget.ts) allows 1,768,838 triangles under D-025. The reporting targets stay at 150 calls and 1.5 million triangles.
+
+## Benchmark history
+
+[REQ-001](requirements.md#requirements) · [D-025](decisions.md#decisions)
+
+On 2026-12-21 the owner asked for repeatable measurements and a record of how performance
+changes over time. Review larger workloads before accepting them. Keep the timing history and
+use the deterministic start view and file sizes for the regression check.
+
+### Results on 2026-12-21
+
+All six rows ran one after another on the same idle laptop (Intel i9-12900H, Linux), with
+Chromium 161 and SwiftShader. SwiftShader draws on the CPU, so one frame takes about a second.
+Compare the rows with each other. Do not read the frame times as frame rates on a real GPU.
+Each value is the median of three runs. The [history JSON](perf/history.json) holds every run.
+
+![Benchmark history: frame interval, draw calls and cold load per release](img/perf-history.png)
+
+Start view and downloads:
+
+| Version | Cold load (s) | Update p50 / p95 (ms) | Frame interval p50 / p95 (ms) | Draw calls | Triangles | Heap (MiB) | JavaScript bytes | World bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v0.10.0 | 4.43 | 0.40 / 0.60 | 883 / 4433 | 126 | 1,441,395 | 71.8 | 965,011 | 14,668,582 |
+| v0.11.0 | 5.04 | 0.30 / 0.50 | 1067 / 17033 | 85 | 1,099,129 | 74.4 | 1,004,544 | 14,668,582 |
+| v0.12.0 | 6.03 | 0.40 / 0.50 | 933 / 16133 | 96 | 1,240,737 | 78.7 | 1,089,820 | 24,493,236 |
+| v0.13.0 | 6.31 | 0.40 / 0.60 | 1000 / 17166 | 155 | 1,250,965 | 81.5 | 1,129,584 | 24,493,229 |
+| v0.14.0 | 6.83 | 0.40 / 0.60 | 1083 / 17816 | 155 | 1,464,867 | 90.7 | 1,196,562 | 27,660,994 |
+| main (0.14.17) | 6.88 | 0.40 / 0.60 | 1083 / 17849 | 155 | 1,464,867 | 90.9 | 1,196,432 | 27,660,994 |
+
+Frame interval p50 / p95 in ms for the other views:
+
+| Version | Drive | Fly | Junction |
+| --- | ---: | ---: | ---: |
+| v0.10.0 | 867 / 4350 | 633 / 3800 | 683 / 3666 |
+| v0.11.0 | 1133 / 17949 | 683 / 11750 | 833 / 13116 |
+| v0.12.0 | 1017 / 17133 | 583 / 11033 | 817 / 13850 |
+| v0.13.0 | 1150 / 17699 | 600 / 11450 | 883 / 14583 |
+| v0.14.0 | 1183 / 18866 | 700 / 12600 | 967 / 15816 |
+| main | 1216 / 18549 | 700 / 12433 | 967 / 15799 |
+
+What changed from v0.10.0 to main:
+
+- Cold load grew by 55 %, from 4.4 s to 6.9 s. The world files nearly doubled, from 14.7 MB to
+  27.7 MB. In v0.12.0 the building model grew by 3.6 MB and 14 ground photo tiles added
+  4.5 MB. In v0.14.0 the building model grew by 2.5 MB (roofs and entrance steps) and the road
+  file by 0.6 MB.
+- The median frame interval grew by 23 % in the start view and by 40 % in the drive view.
+- The slowest frames (p95) became about four times slower in v0.11.0 and stayed there. Find
+  the cause of this step first.
+- Draw calls in the start view rose from 96 to 155 in v0.13.0. Triangles rose by 214,000 in
+  v0.14.0.
+- The heap after garbage collection grew by 27 %, from 72 MiB to 91 MiB.
+
+Points to discuss with the owner before more content is added: the p95 step in v0.11.0, the
+draw-call step in v0.13.0, and the world download size. The [budget check](#check-a-performance-budget)
+now stops growth of more than 10 % in draw calls, triangles and bytes.
+
+### Measure a build
+
+1. Run `npm ci` and `npx playwright install chromium`.
+2. Run `npm run bench`. Set `PW_PORT` to a free port if 4173 is in use. Set `BENCH_OUT` to choose
+   the results directory. The default is `test-results/benchmark`.
+3. Wait for the three `run-*.json` files and `median.json`. Read the machine, renderer, browser,
+   time and commit in each run. Compare each metric using its median across the three runs.
+
+The command builds the minified production game once and uses one headless Chromium worker,
+SwiftShader, a 960 × 540 viewport, DPR 1 and low quality. Chromium runs with audio muted. Each
+cold load uses a fresh browser context and measures navigation start to the game's
+`world-ready` mark, which it sets immediately before `window.__ready`. The server runs locally.
+Use the acceptance conditions in REQ-001 for the separate 50 Mbit/s test.
+
+The four scenes use fresh browser contexts and the game's seeded traffic. The profiler sets the
+start, fly and junction poses and advances the game by fixed steps before measurement.
+The drive starts at 50 km/h on Turnerstraße with full throttle and restarts the segment after
+180 simulation ticks. The junction settles for 360 ticks. The other views settle for 60 ticks.
+The benchmark waits for the setup draws to finish before it starts the live sample of at
+least 12 submit intervals. CPU update samples include callbacks that skip a draw. Submit interval measures the spacing between frames that pass the GPU fence.
+The JSON records median and p95 for both, median draw calls and triangles, and V8 used heap in
+bytes after garbage collection. Render time, traffic during the live window and heap vary with
+scheduling. File sizes are raw bytes, summed across `dist/assets/**/*.js` and
+`web/public/world/`.
+
+### Check a performance budget
+
+1. Run `./localPipeline.sh`. The full local run and the first browser shard on GitHub check the
+   budget with SwiftShader. The browser check reads the same start-frame counters as the smoke
+   test, at 1280 × 720 with traffic disabled and low quality fixed.
+2. Read the actual and allowed values if the check fails. The check fails for growth strictly
+   above 10 % in draw calls, triangles, JavaScript bytes or world bytes.
+3. If the owner accepts the cost, run `npm run bench -- --update-baseline`. Check the
+   [baseline diff](../tests/perf/baseline.json). Add the old values, new values and reason here.
+   Run the pipeline again and check that the budget passes.
+
+The first baseline records 153 draw calls, 1,462,827 triangles, 1,196,432 JavaScript bytes and
+27,660,994 world bytes on main at `a4fd098`. This gate uses the built game's start frame. The
+history's start pose uses traffic and a fixed warmup, so its counts answer a different question.
+
+### Reproduce a release row
+
+Export the tag with `git archive` into an empty scratch directory. Run `npm ci` and
+`npm run build` inside the export. From the current checkout, run the following with the export
+path, the full tag commit ID and a fresh results directory.
+
+```sh
+BENCH_APP=/path/to/export BENCH_COMMIT=full-commit-id BENCH_OUT=/path/to/results \
+  npx playwright test -c tests/perf/bench.config.ts bench.spec.ts
+```
+
+For v0.10.0, first build the unchanged export with `npm run build -- --outDir original-dist`.
+Apply the [v0.10.0 profiler patch](perf/v0.10.0-profile.patch) to the export with `patch -p1`
+and create the export's `src/perf` directory. Copy the profiler there under the same name.
+[frameProfile.ts](../src/perf/frameProfile.ts)
+Then build its instrumented `dist` and set `BENCH_ASSETS` to the absolute path to the
+export's `original-dist/assets`. The v0.10.0 timing samples include the backported probes.
+Every row uses the world files and pinned game dependencies from its own revision.
+
+The [history JSON](perf/history.json) contains the three raw runs and the per-metric medians.
+To redraw the figure, use the Matplotlib version the pipeline installs alongside the
+development requirements. [requirements-pipeline.txt](../requirements-pipeline.txt)
+
+```sh
+.venv/bin/python tools/bench_history.py docs/perf/history.json docs/img/perf-history.png
+```

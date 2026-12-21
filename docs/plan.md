@@ -276,6 +276,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "The new download for the Markgrafenschule maps shall be done too." | REQ-049: 5 DGM1 and 5 DOP40 tiles downloaded (107 MB), step 1 |
 | 2026-12-21 | "How much effort is it to add more map? Describe it with steps and an effort estimate." | [tasks_add_more_map.md](tasks_add_more_map.md) |
 | 2026-12-21 | "Delegate to subagents first; two subagents at most." | rich city (REQ-018) runs as a subagent task; REQ-049 pipeline work follows |
+| 2026-12-21 | "Measure performance with a benchmark and document it. We shall get faster over time, not much slower. Discuss features that add drag." | `npm run bench`, [benchmark history](perf.md#benchmark-history) for v0.10.0 to main, 10 % budget check in the pipeline (REQ-001, D-025) |
 
 ## Risks
 

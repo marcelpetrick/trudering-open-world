@@ -1,0 +1,140 @@
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -64,6 +64,7 @@
+   stepWalker,
+   type WalkerWorld,
+ } from "./game/walker";
++import { createFrameProfile } from "./perf/frameProfile";
+ import { loadWorld } from "./loadWorld";
+ import { createNpcLayer, loadRoadGraph } from "./npc";
+ import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
+@@ -108,6 +109,10 @@
+ 
+ async function start() {
+   const testBuild = import.meta.env.MODE === "scene-test";
++  const profile = new URLSearchParams(location.search).has("profile")
++    ? createFrameProfile(() => performance.now())
++    : undefined;
++  let submitted: number | undefined;
+   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
+   installShadowPatch();
+   const renderer = new WebGLRenderer({ antialias: true });
+@@ -269,6 +274,18 @@
+           elbow: -character.rig.arms[0].fore.rotation.x,
+         };
+       },
++      get profile() {
++        if (!profile) return undefined;
++        return {
++          sections: profile.summary(),
++          reset() {
++            profile.reset();
++            submitted = undefined;
++          },
++          prepare: prepareProfile,
++          resume: runAnimation,
++        };
++      },
+       get render() {
+         const { calls, triangles } = renderer.info.render;
+         return { calls, triangles };
+@@ -652,6 +669,33 @@
+     if (shake) camera.position.sub(shake);
+   }
+ 
++  async function prepareProfile(pose: "start" | "drive" | "junction" | "fly") {
++    let warmupTicks = 60;
++    if (pose === "drive") {
++      setMode({ ground: "car", flying: false });
++      resetCar(carSpawn, 50 / 3.6);
++      keys.add("KeyW");
++    } else if (pose === "junction") {
++      walker = spawnWalker(6, -360, -Math.PI * 0.75, walkerWorld);
++      previousWalker = walker;
++      orbit = { ...orbit, yaw: walker.heading };
++      warmupTicks = 360;
++    } else if (pose === "fly") {
++      setMode({ ground: "walk", flying: true });
++      camera.position.copy(controls.target).add(new Vector3(220, 240, 300));
++    }
++    for (let tick = 0; tick < warmupTicks; tick++) advance(STEP, 1);
++    keys.clear();
++    updateTrees(ticks * STEP);
++    await world.roads?.update(camera.position.x, camera.position.z);
++    draw();
++    draw();
++    ready();
++    const debug = gl.getExtension("WEBGL_debug_renderer_info");
++    const rendererName = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
++    return { renderer: String(rendererName), ticks };
++  }
++
+   if (testBuild) {
+     const errors: number[] = [];
+     async function present() {
+@@ -805,32 +849,45 @@
+     }
+   }
+ 
++  if (profile) return;
+   const startEye = cameraPosition(
+     orbit,
+     { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
+     world.heightAt,
+   );
+   await world.roads?.update(startEye.x, startEye.z);
+-  let previous = performance.now();
+-  // The page is ready once the GPU has finished the first frame.
+-  let drawn = 0;
+-  renderer.setAnimationLoop((now) => {
+-    const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
+-    previous = now;
+-    updateTrees(now / 1000);
+-    const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
+-    rest = frame.rest;
+-    advance(seconds, frame.steps);
+-    if (gpuBusy()) return;
+-    draw();
+-    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+-    if (drawn === 1) {
+-      const { calls, triangles } = renderer.info.render;
+-      startRender = { calls, triangles };
+-      ready();
+-    }
+-    drawn = Math.min(drawn + 1, 2);
+-  });
++  runAnimation();
++
++  function runAnimation() {
++    let previous = performance.now();
++    // The page is ready once the GPU has finished the first frame.
++    let drawn = 0;
++    renderer.setAnimationLoop((now) => {
++      const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
++      previous = now;
++      profile?.begin("update");
++      updateTrees(now / 1000);
++      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
++      rest = frame.rest;
++      advance(seconds, frame.steps);
++      profile?.end("update");
++      if (gpuBusy()) return;
++      draw();
++      if (profile) {
++        profile.add("calls", renderer.info.render.calls);
++        profile.add("triangles", renderer.info.render.triangles);
++        if (submitted !== undefined) profile.add("interval", now - submitted);
++        submitted = now;
++      }
++      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
++      if (drawn === 1) {
++        const { calls, triangles } = renderer.info.render;
++        startRender = { calls, triangles };
++        ready();
++      }
++      drawn = Math.min(drawn + 1, 2);
++    });
++  }
+ }
+ 
+ void start().catch((error: unknown) => {
