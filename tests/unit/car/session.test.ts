@@ -186,3 +186,17 @@ describe("ground under the car (REQ-027)", () => {
     expect(ticks).toBeLessThan(436);
   });
 });
+
+test("REQ-036 sustained rear slip from the tyre model bends the outer wheel", () => {
+  const open = createCarCollisionGrid([]);
+  let session = newCarSession(spawn);
+  session = { ...session, car: { ...session.car, speed: 120 / 3.6 } };
+  const slide = { ...idle, steer: 1, handbrake: true };
+  for (let tick = 0; tick < 180; tick++) {
+    session = stepCarSession(session, slide, open, { spawn }).session;
+  }
+  expect(session.car.speed * 3.6).toBeGreaterThan(60);
+  expect(session.drift?.angle).toBeGreaterThan((25 * Math.PI) / 180);
+  expect(session.damage.wear?.wheels.rearRight).toBe(1);
+  expect(session.damage.wear?.wheels.rearLeft).toBeUndefined();
+});

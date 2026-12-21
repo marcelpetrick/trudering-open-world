@@ -13,6 +13,7 @@ import {
   type EngineVoice,
 } from "./engine";
 import { finite } from "./finite";
+import type { RoadSurface } from "../roads/height";
 import type { Random } from "./random";
 
 /**
@@ -28,6 +29,8 @@ export interface AudioCarState {
   readonly gear: number;
   readonly speed: number;
   readonly slip: number;
+  readonly brakeSlip?: number | undefined;
+  readonly surface?: RoadSurface | undefined;
 }
 
 export type ShiftEvent = "up" | "down" | "reverse" | "neutral";
@@ -57,6 +60,7 @@ export interface CarSoundFrame {
   readonly starter: number;
   readonly brake: BrakeSound;
   readonly skid: number;
+  readonly tyres: TyreSound;
   readonly wind: Wind;
   readonly whine: Whine;
   /** Offsets of overrun pops within this frame, in seconds. */
@@ -67,6 +71,32 @@ export interface BrakeSound {
   readonly squealGain: number;
   readonly squealHz: number;
   readonly absDepth: number;
+}
+
+interface TyreSound {
+  readonly gain: number;
+  readonly cutoffHz: number;
+  readonly toneHz: number;
+}
+
+const TYRE_SURFACES = {
+  carriageway: { gain: 0.044, cutoffHz: 850, toneHz: 1050 },
+  sidewalk: { gain: 0.068, cutoffHz: 540, toneHz: 780 },
+  other: { gain: 0.092, cutoffHz: 320, toneHz: 550 },
+} satisfies Record<RoadSurface, TyreSound>;
+
+export type ImpactSound = "crash" | "glass" | "debris";
+
+const IMPACT_SOUNDS = {
+  crash: { gain: 0.65, hz: 180, pitchRise: 180, decay: 0.1, tail: 0.2 },
+  glass: { gain: 0.22, hz: 4200, pitchRise: 2200, decay: 0.08, tail: 0.16 },
+  debris: { gain: 0.38, hz: 1100, pitchRise: 750, decay: 0.08, tail: 0.2 },
+};
+
+export function impactVoice(sound: ImpactSound, speed: number) {
+  const share = clamp(finite(speed) / 30, 0, 1);
+  const { gain, hz, pitchRise, decay, tail } = IMPACT_SOUNDS[sound];
+  return { gain: gain * share, hz: hz + pitchRise * share, decay: decay + tail * share };
 }
 
 export interface Wind {
@@ -192,6 +222,8 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
     gear: finite(state.gear, lastGear),
     speed: finite(state.speed),
     slip: finite(state.slip),
+    brakeSlip: state.brakeSlip === undefined ? undefined : finite(state.brakeSlip),
+    surface: state.surface,
   };
 }
 
@@ -226,6 +258,8 @@ export function stepCarSound(
   const overrun = load < LIFTED ? memory.overrun + dt : 0;
   const speed = Math.abs(state.speed);
   const decel = dt > 0 && state.brake > 0 ? Math.max(0, (Math.abs(memory.speed) - speed) / dt) : 0;
+  const tyre = TYRE_SURFACES[state.surface ?? "carriageway"];
+  const brakeLoad = state.brake > 0 ? (state.brakeSlip ?? decel / maxBrakeDecel) : 0;
   return {
     memory: {
       speed: state.speed,
@@ -242,7 +276,8 @@ export function stepCarSound(
     voice: engineVoice(rpm, load, spec),
     engineLevel: memory.running ? engineLevel(engineTime) : 0,
     starter: memory.running ? starterLevel(engineTime) : 0,
-    brake: brakeSound(decel, speed, maxBrakeDecel),
+    brake: brakeSound(brakeLoad * maxBrakeDecel, speed, maxBrakeDecel),
+    tyres: { ...tyre, gain: tyre.gain * clamp(speed / 40, 0, 1) },
     skid: skidGain(state.slip, speed),
     wind: wind(speed),
     whine: reverseWhine(state.gear, rpm, speed),

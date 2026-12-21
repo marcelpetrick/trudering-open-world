@@ -20,7 +20,13 @@ import {
 } from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Material } from "three";
-import { restingBody, stepBodyMotion, type BodyMotion } from "./bodyMotion";
+import {
+  restingBody,
+  stepBodyMotion,
+  stepGroundMotion,
+  type BodyMotion,
+  type GroundMotion,
+} from "./bodyMotion";
 import type { PointXZ } from "./collision";
 import { DENT_DEPTH, dentPositions } from "./dents";
 import {
@@ -84,6 +90,7 @@ export interface CarWheel {
 /** What updateCarModel remembers between frames to derive accelerations from the car state. */
 interface Motion {
   body: BodyMotion;
+  ground?: GroundMotion;
   speed: number;
   heading: number;
   ready: boolean;
@@ -815,17 +822,25 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   model.root.position.z = state.z;
   model.root.rotation.y = state.heading;
 
-  model.damageRig.steering.rotation.z = -3.7 * state.steerAngle;
+  const steer = state.tyres?.roadSteer ?? state.steerAngle;
+  model.damageRig.steering.rotation.z = -3.7 * steer;
   for (const { steering, rolling, front } of model.wheels) {
-    steering.rotation.y = front ? state.steerAngle : 0;
-    rolling.rotation.x = (rolling.rotation.x + (state.speed * dt) / TIRE_RADIUS) % (2 * Math.PI);
+    steering.rotation.y = front ? steer : 0;
+    if (front || !state.tyres?.rearLocked) {
+      rolling.rotation.x = (rolling.rotation.x + (state.speed * dt) / TIRE_RADIUS) % (2 * Math.PI);
+    }
   }
 
   const { motion } = model;
   if (motion.ready && dt > 0) {
     const longAccel = (state.speed - motion.speed) / dt;
     const yawRate = turnBetween(motion.heading, state.heading) / dt;
-    motion.body = stepBodyMotion(motion.body, longAccel, state.speed * yawRate, dt);
+    motion.body = stepBodyMotion(
+      motion.body,
+      longAccel,
+      state.tyres?.lateralAccel ?? state.speed * yawRate,
+      dt,
+    );
   }
   motion.speed = state.speed;
   motion.heading = state.heading;
@@ -875,7 +890,11 @@ export function syncCarDamage(
  * each wheel rises or drops so its tyre touches the ground under it, and the body tilts by
  * the slope between the wheels. Call it after updateCarModel.
  */
-export function groundCarModel(model: CarModel, groundAt: (x: number, z: number) => number): void {
+export function groundCarModel(
+  model: CarModel,
+  groundAt: (x: number, z: number) => number,
+  dt = 0,
+): void {
   const { root, body, wheels, motion } = model;
   const { x, z } = root.position;
   const sin = Math.sin(root.rotation.y);
@@ -898,8 +917,14 @@ export function groundCarModel(model: CarModel, groundAt: (x: number, z: number)
     if (wheel.front) front += height / 2;
     else rear += height / 2;
   }
-  body.position.y = PIVOT_HEIGHT + (left + right) / 2;
+  const ground = {
+    heave: centre + (left + right) / 2,
+    pitch: Math.atan2(front - rear, 2 * HALF_WHEELBASE),
+    roll: Math.atan2(left - right, 2 * HALF_TRACK),
+  };
+  motion.ground = stepGroundMotion(motion.ground, ground, dt);
+  body.position.y = PIVOT_HEIGHT + (motion.ground.heave - centre);
   // Nose up is a negative turn about x; a higher left side is a positive turn about z.
-  body.rotation.x = 0 - (motion.body.pitch + Math.atan2(front - rear, 2 * HALF_WHEELBASE));
-  body.rotation.z = motion.body.roll + motion.sway + Math.atan2(left - right, 2 * HALF_TRACK);
+  body.rotation.x = 0 - (motion.body.pitch + motion.ground.pitch);
+  body.rotation.z = motion.body.roll + motion.sway + motion.ground.roll;
 }

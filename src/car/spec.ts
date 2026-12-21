@@ -4,8 +4,17 @@ export interface VehicleSpec {
   /** Forward speed limit in m/s: 200 km/h (owner 2026-12-15). */
   readonly maxSpeed: number;
   readonly reverseMaxSpeed: number;
+  /** Service-brake deceleration through 60 km/h and at 75 km/h, in m/s². */
   readonly brakeDecel: number;
+  readonly peakBrakeDecel: number;
   readonly handbrakeDecel: number;
+  /** Longitudinal deceleration with only the rear axle locked, in m/s². */
+  readonly lockedRearDecel: number;
+  /** Slip angles at the lateral grip peaks, in radians. */
+  readonly frontPeakSlip: number;
+  readonly rearPeakSlip: number;
+  /** Radius of gyration about the vertical axis, in metres. */
+  readonly yawRadius: number;
   readonly wheelBase: number;
   /** Distance from the footprint centre back to the rear axle. */
   readonly rearAxleOffset: number;
@@ -55,7 +64,12 @@ export const redHatchback: VehicleSpec = {
   maxSpeed: 200 / 3.6,
   reverseMaxSpeed: 4,
   brakeDecel: 7.5,
+  peakBrakeDecel: 11.5,
   handbrakeDecel: 10,
+  lockedRearDecel: 3.5,
+  frontPeakSlip: 0.09,
+  rearPeakSlip: 0.14,
+  yawRadius: 1.12,
   wheelBase: 2.6,
   rearAxleOffset: 1.3,
   maxSteerAngle: 0.53,

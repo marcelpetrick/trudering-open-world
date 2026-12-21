@@ -306,8 +306,9 @@ test("an off-centre building hit reports a point on the narrow wall it touched",
 
 test("turning the front corner into a wall counts the corner's inward speed", () => {
   const grid = createCarCollisionGrid([rectangle(0.93, -5, 2, 5)]);
-  const before = { ...pose, speed: 4.9, steerAngle: redHatchback.maxSteerAngle };
-  const next = stepCar(before, { ...fullThrottle, steer: 1 });
+  const before = { ...pose, speed: 4.9 };
+  // Prescribe the sweep so the test isolates contact speed from the steering model.
+  const next = { ...before, x: 0.025, z: 0.083, heading: 0.019 };
   const { contact } = collideCar(grid, before, next);
   expect(contact?.normal).toEqual([-1, 0]);
   // The contact is a little before the end of the tick, so use the end pose only roughly.
@@ -370,17 +371,20 @@ test("resolveCarCollision returns the pose of collideCar", () => {
   expect(resolveCarCollision(grid, before, next)).toEqual(collideCar(grid, before, next).car);
 });
 
-const turningAtTopSpeed: CarState = {
-  ...pose,
-  speed: 200 / 3.6,
-  drive: { gear: 6, gearTime: 0.8, shiftTime: 0, rpm: 5625, braking: false },
+const turningAtTopSpeed: CarState = { ...pose, speed: 200 / 3.6 };
+// A grazing sweep shared by the tree and wedge fixtures.
+const topSpeedSweep: CarState = {
+  ...turningAtTopSpeed,
+  x: 0.002577611073590077,
+  z: 0.9259242065216633,
+  heading: 0.001462090767374111,
 };
 
 test("a turning car at 200 km/h hits a trunk its corner touches only between two samples", () => {
   // The front corner enters the trunk at about 0.08 % of the tick and leaves it by 0.6 %.
   const tree = { x: -1.149570910586564, z: 2.0652726094051106, radius: 0.25 };
   const grid = createCarCollisionGrid([], [tree]);
-  const next = stepCar(turningAtTopSpeed, { ...fullThrottle, steer: 1 });
+  const next = topSpeedSweep;
   const { car, contact } = collideCar(grid, turningAtTopSpeed, next);
   expect(contact?.kind).toBe("tree");
   expect(contact?.impactSpeed).toBeGreaterThan(2.85);
@@ -398,7 +402,7 @@ test("a turning car at 200 km/h hits a building corner it clips only between two
     [-1.4016143351040162, 1.7667846545454395],
   ] as const;
   const grid = createCarCollisionGrid([wedge]);
-  const next = stepCar(turningAtTopSpeed, { ...fullThrottle, steer: 1 });
+  const next = topSpeedSweep;
   for (const amount of [0.25, 0.5, 0.75, 1]) {
     const sample = {
       ...next,

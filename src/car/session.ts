@@ -16,7 +16,7 @@ import {
   type CarState,
 } from "./physics";
 import { redHatchback } from "./spec";
-import { bendFromDrift, driftAngle, wheelPull } from "./wheelDamage";
+import { bendFromDrift, driftAngle, hardDrift, wheelPull } from "./wheelDamage";
 
 /** The burnt wreck stays this long (s) before the new car appears. */
 export const WRECK_SECONDS = 8;
@@ -94,24 +94,22 @@ export function stepCarSession(
   }
   const ground = options.surfaceAt?.(session.car.x, session.car.z) ?? "carriageway";
   const { damage, car: previous } = session;
-  const { gripLimit, maxSteerAngle, wheelBase } = redHatchback;
-  const angle = driftAngle(previous.speed, input.steer, maxSteerAngle, gripLimit, wheelBase);
-  const drifting = Math.abs(angle) > (25 * Math.PI) / 180 && Math.abs(previous.speed) > 60 / 3.6;
-  const held =
-    drifting && Math.sign(angle) === Math.sign(session.drift?.angle ?? 0)
-      ? (session.drift?.seconds ?? 0)
-      : 0;
-  const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
-  const slip = drifting ? angle : 0;
   const proposal = stepCar(
     previous,
     input,
     redHatchback,
     surfaceTraction(ground) * driveFactor(damage),
     wheelPull(damage),
-    slip,
+    surfaceTraction(ground),
   );
-  const { car, contact, obstacle } = collideCar(grid, previous, proposal, options.observe, slip);
+  const angle = driftAngle(proposal);
+  const drifting = hardDrift(previous.speed, angle);
+  const held =
+    drifting && Math.sign(angle) === Math.sign(session.drift?.angle ?? 0)
+      ? (session.drift?.seconds ?? 0)
+      : 0;
+  const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
+  const { car, contact, obstacle } = collideCar(grid, previous, proposal, options.observe, angle);
   const kerb = !contact && options.road ? kerbContact(previous, car, options.road) : undefined;
   const resolved = stepDamage(
     bendFromDrift(damage, previous.speed, drift.angle, drift.seconds),

@@ -39,14 +39,13 @@ function drive(kmh: number, steer: number, pull: number, ticks = 120) {
   return car;
 }
 
-test("REQ-038 a dangling wheel stays drivable: opposite lock beats its pull up to 40 km/h", () => {
+test("REQ-038 a dangling wheel stays drivable: opposite lock beats its pull around town", () => {
   const pull = 6 * DEG;
   expect(drive(40, 0, pull).heading).toBeGreaterThan(0.3);
   expect(drive(40, -1, pull).heading).toBeLessThan(-0.15);
   expect(drive(20, -1, pull).heading).toBeLessThan(-1);
   expect(drive(40, 0, 0).heading).toBe(0);
-  // Above about 42 km/h the grip limit narrows the lock below 6 degrees.
-  expect(drive(50, -1, pull, 30).heading).toBeGreaterThan(0);
+  expect(drive(50, -1, pull, 30).heading).toBeLessThan(0);
 });
 
 test("A-35 the model hangs a dangling wheel, sways the body, and stands straight after repair", () => {

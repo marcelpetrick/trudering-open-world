@@ -33,6 +33,47 @@ function spring(angle: number, rate: number, target: number, dt: number): [numbe
   return [angle + nextRate * dt, nextRate];
 }
 
+type GroundPose = { readonly heave: number; readonly pitch: number; readonly roll: number };
+
+export interface GroundMotion extends BodyMotion {
+  readonly heave: number;
+  readonly heaveRate: number;
+}
+
+/** Spring the body towards the height and slope at the four tyre contacts. */
+export function stepGroundMotion(
+  motion: GroundMotion | undefined,
+  target: GroundPose,
+  dt: number,
+): GroundMotion {
+  if (!motion || dt <= 0) return { ...target, heaveRate: 0, pitchRate: 0, rollRate: 0 };
+  const steps = substeps(dt);
+  let { heave, heaveRate, pitch, pitchRate, roll, rollRate } = motion;
+  const step = dt / steps;
+  for (let index = 0; index < steps; index++) {
+    [heave, heaveRate] = spring(heave, heaveRate, target.heave, step);
+    [pitch, pitchRate] = spring(pitch, pitchRate, target.pitch, step);
+    [roll, rollRate] = spring(roll, rollRate, target.roll, step);
+  }
+  return { heave, heaveRate, pitch, pitchRate, roll, rollRate };
+}
+
+function substeps(dt: number): number {
+  return Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(dt / MAX_STEP - 1e-9)));
+}
+
+function limitedSpring(
+  angle: number,
+  rate: number,
+  target: number,
+  limit: number,
+  dt: number,
+): [number, number] {
+  const [next, nextRate] = spring(angle, rate, target, dt);
+  const bounded = clamp(next, -limit, limit);
+  return [bounded, next === bounded ? nextRate : 0];
+}
+
 /**
  * Advance the spring by dt seconds. longAccel is the forward acceleration and latAccel the
  * acceleration to the left, both in m/s².
@@ -47,12 +88,12 @@ export function stepBodyMotion(
   // A crash stops the car in one tick; the angle limits keep that spike in bounds.
   const pitchTarget = clamp(PITCH_GAIN * longAccel, -MAX_PITCH, MAX_PITCH);
   const rollTarget = clamp(ROLL_GAIN * latAccel, -MAX_ROLL, MAX_ROLL);
-  const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(dt / MAX_STEP - 1e-9)));
+  const steps = substeps(dt);
   const step = dt / steps;
   let { pitch, pitchRate, roll, rollRate } = motion;
   for (let index = 0; index < steps; index++) {
-    [pitch, pitchRate] = spring(pitch, pitchRate, pitchTarget, step);
-    [roll, rollRate] = spring(roll, rollRate, rollTarget, step);
+    [pitch, pitchRate] = limitedSpring(pitch, pitchRate, pitchTarget, MAX_PITCH, step);
+    [roll, rollRate] = limitedSpring(roll, rollRate, rollTarget, MAX_ROLL, step);
   }
   return { pitch, pitchRate, roll, rollRate };
 }

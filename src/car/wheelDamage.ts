@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { BENT, CLEAN_WEAR, type DamageState, type WheelName } from "./damage";
+import type { CarState } from "./physics";
 
 const DEG = Math.PI / 180;
 /** A-35: camber of a dangling wheel, its swing at the wheel pace, and the body sway. */
@@ -53,18 +54,17 @@ const DRIFT_SPEED = 60 / 3.6;
 const DRIFT_ANGLE = (25 * Math.PI) / 180;
 const DRIFT_SECONDS = 1.5;
 
+export function hardDrift(speed: number, angle: number): boolean {
+  return Math.abs(speed) > DRIFT_SPEED && Math.abs(angle) > DRIFT_ANGLE + 1e-9;
+}
+
 export function bendFromDrift(
   state: DamageState,
   speed: number,
   angle: number,
   seconds: number,
 ): DamageState {
-  if (
-    Math.abs(speed) <= DRIFT_SPEED ||
-    Math.abs(angle) <= DRIFT_ANGLE + 1e-9 ||
-    seconds <= DRIFT_SECONDS + 1e-9
-  )
-    return state;
+  if (!hardDrift(speed, angle) || seconds <= DRIFT_SECONDS + 1e-9) return state;
   const wear = state.wear ?? CLEAN_WEAR;
   const outer = angle > 0 ? "rearRight" : "rearLeft";
   // A drift is no hit: it bends a straight wheel but never makes it dangle (A-35).
@@ -85,16 +85,7 @@ export function wheelRotation(phase: number, change: number) {
   return { phase: next - crossed, turns: Math.abs(crossed) };
 }
 
-/** Estimate the rear slip angle from the lateral acceleration the tyres cannot supply. */
-export function driftAngle(
-  speed: number,
-  steer: number,
-  maxSteer: number,
-  grip: number,
-  wheelbase: number,
-): number {
-  const requested = (Math.abs(speed) ** 2 * Math.tan(Math.abs(steer) * maxSteer)) / wheelbase;
-  return (
-    Math.sign(steer) * Math.atan2(Math.max(0, requested - grip) * 0.5, Math.max(1, Math.abs(speed)))
-  );
+/** The angle between the body and its actual path, for impacts and drift damage. */
+export function driftAngle(car: CarState): number {
+  return car.tyres?.slipAngle ?? 0;
 }

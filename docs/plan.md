@@ -119,7 +119,7 @@ State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.1
 | Dragging bumper with sparks, dangling wheel, flying doors (REQ-038) | done (0.13.4); holding a dangling-wheel car straight above 42 km/h goes to REQ-042 |
 | Traffic cars fly away when rammed (REQ-039) | open, after REQ-038 |
 | Posts, signs and traffic lights that break (REQ-041) | done (0.13.9): two hits bend and break posts, lamps and lights; dark lights switch the junction off (A-38) |
-| Car physics with real tyre slip, body roll, better sounds (REQ-042) | open, after the damage model |
+| Car physics with real tyre slip, body roll, better sounds (REQ-042) | done (0.13.11): tyre slip forces, suspension pitch and roll, 0–100 km/h in 7.7 s, 41 m braking, engine, tyre and crash sound made in code; a dangling-wheel car holds straight with counter-steer |
 | Realistic walking and running of the player's figure (REQ-043) | done (0.13.3): skinned figure with face, hands and clothes; heel-to-toe walk, run with flight phase, smooth blends (A-42) |
 | Testing strategy and a pipeline check that every requirement has tests (REQ-044) | done (0.12.14): [testing.md](testing.md), tools/check_requirement_tests.py |
 | 100 % line coverage gates (REQ-045) | done (0.13.6): lines 100 % for TypeScript, Python and .mjs; Python branches 100 % |

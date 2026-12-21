@@ -67,6 +67,7 @@ export function engineVoice(rpm: number, load: number, spec: EngineSpec): Engine
   const r = rpmFraction(rpm, spec);
   const l = clamp(load, 0, 1);
   const fundamentalHz = firingHz(rpm, spec.cylinders);
+  const idle = (1 - r) ** 4;
   return {
     fundamentalHz,
     rumbleHz: fundamentalHz / 2,
@@ -74,11 +75,11 @@ export function engineVoice(rpm: number, load: number, spec: EngineSpec): Engine
     lightGain: 0.2 * (1 - l) * (0.5 + 0.5 * r),
     rumbleGain: 0.25 * (1 - 0.6 * r) * (0.6 + 0.4 * l),
     intakeHz: 400 + 3 * fundamentalHz,
-    intakeGain: 0.03 + 0.12 * l * r,
+    intakeGain: 0.025 + 0.18 * l * (0.25 + 0.75 * r),
     exhaustCutoffHz: 150 + 4 * fundamentalHz + 600 * l,
-    exhaustGain: 0.04 + 0.1 * l,
+    exhaustGain: 0.035 + 0.075 * idle + 0.12 * l,
     drive: 1 + 3 * l,
-    wobbleCents: 12 * (1 - r) ** 4,
+    wobbleCents: 12 * idle,
     limiterDepth: l > 0 ? clamp((rpm - spec.redlineRpm + LIMITER_BAND) / LIMITER_BAND, 0, 1) : 0,
   };
 }

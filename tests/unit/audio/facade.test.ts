@@ -5,6 +5,7 @@ import { createGameAudio, type StartedAudio } from "../../../src/audio/facade";
 function fakeApi() {
   const calls: unknown[][] = [];
   const api: StartedAudio = {
+    impact: (...args) => void calls.push(["impact", ...args]),
     wheelThump: (...args) => void calls.push(["wheelThump", ...args]),
     wake: () => void calls.push(["wake"]),
     update: (...args) => void calls.push(["update", ...args]),
@@ -313,4 +314,19 @@ it("counts each pogo boing while silent and forwards its jump height after unloc
   audio.boing(2.5);
   expect(audio.stats.boings).toBe(2);
   expect(fake.calls).toEqual([["boing", 2.5]]);
+});
+
+it("plays impacts only after unlock and while the page can be heard", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, false);
+  expect(audio).toHaveProperty("impact");
+  audio.impact("crash", 8);
+  audio.unlock();
+  audio.impact("glass", 15);
+  audio.mute(true);
+  audio.impact("crash", 30);
+  audio.mute(false);
+  audio.setHidden(true);
+  audio.impact("debris", 30);
+  expect(fake.calls.filter(([name]) => name === "impact")).toEqual([["impact", "glass", 15]]);
 });

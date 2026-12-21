@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import * as carSound from "../../../src/audio/car";
 import {
   BLIP_RPM,
   BLIP_SECONDS,
@@ -371,4 +372,46 @@ describe("the first frame after entering the car", () => {
     );
     expect(frame.event).toBe("up");
   });
+});
+
+it("uses the measured brake slip and distinguishes ground at the same speed", () => {
+  const memory = { ...running, speed: 20 };
+  const base = { ...still, speed: 20, brake: 1 };
+  const asphalt = stepCarSound(
+    memory,
+    { ...base, surface: "carriageway", brakeSlip: 0 },
+    1 / 60,
+    DEFAULT_ENGINE,
+    fixed(0),
+  );
+  const paving = stepCarSound(
+    memory,
+    { ...base, surface: "sidewalk", brakeSlip: 0.675 },
+    1 / 60,
+    DEFAULT_ENGINE,
+    fixed(0),
+  );
+  const grass = stepCarSound(
+    memory,
+    { ...base, surface: "other", brakeSlip: 0.9, slip: 0.5 },
+    1 / 60,
+    DEFAULT_ENGINE,
+    fixed(0),
+  );
+  expect(asphalt.brake.squealGain).toBe(0);
+  expect(paving.brake.squealGain).toBeCloseTo(0.06, 10);
+  expect(grass.brake.squealGain).toBeCloseTo(0.12, 10);
+  expect(asphalt.tyres).toEqual({ gain: 0.022, cutoffHz: 850, toneHz: 1050 });
+  expect(paving.tyres).toEqual({ gain: 0.034, cutoffHz: 540, toneHz: 780 });
+  expect(grass.tyres).toEqual({ gain: 0.046, cutoffHz: 320, toneHz: 550 });
+  expect(grass.skid).toBeCloseTo(0.3, 10);
+});
+
+it("scales crash, glass and debris separately from a light tap to a hard impact", () => {
+  expect(carSound).toHaveProperty("impactVoice");
+  expect(carSound.impactVoice("crash", 0)).toEqual({ gain: 0, hz: 180, decay: 0.1 });
+  expect(carSound.impactVoice("crash", 15)).toEqual({ gain: 0.325, hz: 270, decay: 0.2 });
+  expect(carSound.impactVoice("glass", 30)).toEqual({ gain: 0.22, hz: 6400, decay: 0.24 });
+  expect(carSound.impactVoice("debris", 60)).toEqual({ gain: 0.38, hz: 1850, decay: 0.28 });
+  expect(carSound.impactVoice("glass", Number.NaN).gain).toBe(0);
 });

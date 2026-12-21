@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import * as body from "../../../src/car/bodyMotion";
 import { restingBody, stepBodyMotion, type BodyMotion } from "../../../src/car/bodyMotion";
 
 const DEG = Math.PI / 180;
@@ -72,4 +73,18 @@ describe("body pitch and roll spring", () => {
       expect(motion.roll).toBeCloseTo(4 * 0.012, 3);
     }
   });
+});
+
+it("springs towards a bump and settles back to level after it passes", () => {
+  const level = { heave: 0, pitch: 0, roll: 0 };
+  const bump = { heave: 0.12, pitch: 0.08, roll: -0.06 };
+  expect(body).toHaveProperty("stepGroundMotion");
+  const hit = body.stepGroundMotion(undefined, level, 0);
+  const rising = body.stepGroundMotion(hit, bump, 1 / 60);
+  const fraction = ((2 * Math.PI * 1.5) / 60) ** 2;
+  for (const axis of ["heave", "pitch", "roll"] as const) {
+    expect(rising[axis]).toBeCloseTo(bump[axis] * fraction, 12);
+    expect(body.stepGroundMotion(rising, level, 2)[axis]).toBeCloseTo(0, 5);
+  }
+  expect(body.stepGroundMotion(rising, bump, 0)).toMatchObject(bump);
 });

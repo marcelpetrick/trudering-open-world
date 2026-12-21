@@ -56,9 +56,9 @@ describe("engineVoice", () => {
     expect(voice.lightGain).toBeCloseTo(0.1, 10);
     expect(voice.rumbleGain).toBeCloseTo(0.15, 10);
     expect(voice.intakeHz).toBeCloseTo(485, 6);
-    expect(voice.intakeGain).toBeCloseTo(0.03, 10);
+    expect(voice.intakeGain).toBeCloseTo(0.025, 10);
     expect(voice.exhaustCutoffHz).toBeCloseTo(263.333, 3);
-    expect(voice.exhaustGain).toBeCloseTo(0.04, 10);
+    expect(voice.exhaustGain).toBeCloseTo(0.11, 10);
     expect(voice.drive).toBe(1);
     expect(voice.wobbleCents).toBe(12);
     expect(voice.limiterDepth).toBe(0);
@@ -71,9 +71,9 @@ describe("engineVoice", () => {
     expect(voice.lightGain).toBe(0);
     expect(voice.rumbleGain).toBeCloseTo(0.25 * (1 - 0.6 * r), 10);
     expect(voice.intakeHz).toBe(1000);
-    expect(voice.intakeGain).toBeCloseTo(0.03 + 0.12 * r, 10);
+    expect(voice.intakeGain).toBeCloseTo(0.025 + 0.18 * (0.25 + 0.75 * r), 10);
     expect(voice.exhaustCutoffHz).toBe(1550);
-    expect(voice.exhaustGain).toBeCloseTo(0.14, 10);
+    expect(voice.exhaustGain).toBeCloseTo(0.155 + 0.075 * (1 - r) ** 4, 10);
     expect(voice.drive).toBe(4);
     expect(voice.wobbleCents).toBeCloseTo(12 * (1 - r) ** 4, 10);
   });
@@ -114,4 +114,15 @@ describe("ignition", () => {
     expect(engineLevel(0.2)).toBe(0.3);
     expect(engineLevel(0.6)).toBe(1);
   });
+});
+
+it("uses an exhaust rumble at idle, a bright intake under load, and a darker overrun", () => {
+  const idle = engineVoice(850, 0, DEFAULT_ENGINE);
+  const pull = engineVoice(3500, 1, DEFAULT_ENGINE);
+  const overrun = engineVoice(3500, 0, DEFAULT_ENGINE);
+  expect(idle.exhaustGain).toBeCloseTo(0.11, 10);
+  expect(idle.wobbleCents).toBe(12);
+  expect(pull.intakeGain).toBeGreaterThan(0.1);
+  expect(pull.exhaustCutoffHz).toBeGreaterThan(overrun.exhaustCutoffHz + 500);
+  expect(overrun.lightGain).toBeGreaterThan(pull.lightGain);
 });

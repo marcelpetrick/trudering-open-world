@@ -5,7 +5,14 @@
  * in an OfflineAudioContext. No sound files: every sound is synthesised here.
  */
 import { SILENT, driveCurve, harmonics, hitEnvelope, whiteNoise } from "./buffers";
-import { QUIET, startEngine, stepCarSound, stopEngine, type AudioCarState } from "./car";
+import {
+  QUIET,
+  impactVoice,
+  startEngine,
+  stepCarSound,
+  stopEngine,
+  type AudioCarState,
+} from "./car";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
 import {
   createGameAudio,
@@ -190,7 +197,11 @@ export function createAudio(
 
   // Tyre skid: band-passed noise plus a wavering squeal tone.
   const skidNoise = gain(0, master);
-  noiseLoop(1.0, filter("bandpass", 1100, 3, skidNoise));
+  const skidFilter = filter("bandpass", 1100, 3, skidNoise);
+  noiseLoop(1.0, skidFilter);
+  const tyreGain = gain(0, master);
+  const tyreFilter = filter("lowpass", 850, 0.7, tyreGain);
+  noiseLoop(1.2, tyreFilter);
   const skidTone = gain(0, master);
   const skidOsc = oscillator("sine", 900, skidTone);
   oscillator("sine", 7, depth(40, skidOsc.frequency));
@@ -342,6 +353,7 @@ export function createAudio(
       chatterGain,
       skidNoise,
       skidTone,
+      tyreGain,
       windGain,
       whineGain,
       scrapeGain,
@@ -380,6 +392,10 @@ export function createAudio(
       set(chatterGain.gain, 0.15 * frame.brake.absDepth);
       set(skidNoise.gain, frame.skid);
       set(skidTone.gain, 0.3 * frame.skid);
+      set(skidOsc.frequency, frame.tyres.toneHz);
+      set(skidFilter.frequency, frame.tyres.toneHz * 1.3);
+      set(tyreFilter.frequency, frame.tyres.cutoffHz);
+      set(tyreGain.gain, frame.tyres.gain);
       set(windFilter.frequency, frame.wind.cutoffHz);
       set(windGain.gain, frame.wind.gain);
       set(whine.frequency, frame.whine.hz, PITCH_SMOOTH);
@@ -400,6 +416,30 @@ export function createAudio(
       const at = now();
       thump(at, 88, 52, 0.24 * intensity, 0.085);
       burst(at, "lowpass", 490, 0.7, 0.16 * intensity, 0.002, 0.038);
+    },
+    impact(sound, speed) {
+      const voice = impactVoice(sound, speed);
+      if (voice.gain === 0) return;
+      const at = now();
+      if (sound === "crash") {
+        thump(at, 95, 42, voice.gain, voice.decay);
+        burst(at, "lowpass", voice.hz, 0.8, voice.gain, 0.002, voice.decay);
+      } else if (sound === "glass") {
+        for (const delay of [0, 0.027, 0.062]) {
+          burst(
+            at + delay,
+            "highpass",
+            voice.hz,
+            0.8,
+            voice.gain / (1 + delay * 12),
+            0.001,
+            voice.decay,
+          );
+        }
+      } else {
+        burst(at, "bandpass", voice.hz, 3, voice.gain, 0.002, voice.decay);
+        thump(at + 0.045, 180, 90, 0.38 * voice.gain, 0.09);
+      }
     },
     honk(level: number) {
       if (level > 0) horn(now(), level);

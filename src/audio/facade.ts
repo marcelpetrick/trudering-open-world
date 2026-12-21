@@ -3,7 +3,7 @@
  * The game's handle on the sound. It creates the audio graph only on a user gesture
  * (browser autoplay rules) and never while muted, so muted test runs open no audio device.
  */
-import type { AudioCarState } from "./car";
+import type { AudioCarState, ImpactSound } from "./car";
 import type { Surface } from "./footsteps";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
@@ -17,6 +17,7 @@ export interface AudioApi {
   update(state: AudioCarState, dt: number): void;
   footstep(surface: Surface, intensity: number): void;
   wheelThump(intensity: number): void;
+  impact(sound: ImpactSound, speed: number): void;
   /** A traffic car's horn at a level 0..1 (its distance, see bridge.ts). */
   honk(gain: number): void;
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
@@ -124,6 +125,9 @@ export function createGameAudio(
     wheelThump(intensity) {
       stats = { ...stats, wheelThumps: stats.wheelThumps + 1 };
       api?.wheelThump(intensity);
+    },
+    impact(sound, speed) {
+      if (!silent()) api?.impact(sound, speed);
     },
     honk(gain) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };

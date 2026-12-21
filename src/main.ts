@@ -399,15 +399,21 @@ async function start() {
   const carModel = createCarModel();
   const phases = WHEEL_NAMES.map(() => 0);
   const separation: NonNullable<Parameters<typeof syncCarDamage>[3]> = {
-    detach: (name, hinge) => panelDebris.detach(name, hinge, car, tearHit),
-    shatter: (_name, pane) => panelDebris.shatter(pane, car),
+    detach: (name, hinge) => {
+      panelDebris.detach(name, hinge, car, tearHit);
+      audio.impact("debris", tearHit?.impactSpeed ?? Math.abs(car.speed));
+    },
+    shatter: (_name, pane) => {
+      panelDebris.shatter(pane, car);
+      audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(car.speed));
+    },
   };
   markMovers(carModel.root);
   scene.add(carModel.root);
   function placeCar(seconds: number) {
     updateCarModel(carModel, car, seconds);
     // Each tyre stands on the road, kerb or ground under it.
-    groundCarModel(carModel, world.heightAt);
+    groundCarModel(carModel, world.heightAt, seconds);
   }
   placeCar(0);
   let chase: ChaseCameraState | undefined;
@@ -504,6 +510,10 @@ async function start() {
           z: car.z,
           heading: car.heading,
           speed: car.speed,
+          ...(manual && {
+            slipAngle: car.tyres?.slipAngle ?? 0,
+            bodyPitch: carModel.motion.body.pitch,
+          }),
           gear: gearLabel(car),
           rpm: car.drive?.rpm ?? 0,
           health: session.damage.health,
@@ -778,6 +788,7 @@ async function start() {
     for (const event of events) {
       if (event.type === "crash") {
         tearHit = { ...event.crash, car: beforeCrash ?? car };
+        audio.impact("crash", event.crash.impactSpeed);
         placeCar(0);
         dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
@@ -1010,7 +1021,8 @@ async function start() {
     const travel = (car.speed * STEP) / (2 * Math.PI * redHatchback.wheelRadius);
     WHEEL_NAMES.forEach((name, index) => {
       const bent = session.damage.wear?.wheels[name] ?? 0;
-      const { phase, turns } = wheelRotation(phases[index] ?? 0, travel);
+      const locked = name.startsWith("rear") && car.tyres?.rearLocked;
+      const { phase, turns } = wheelRotation(phases[index] ?? 0, locked ? 0 : travel);
       phases[index] = phase;
       for (let turn = 0; turn < turns && bent > 0; turn++) audio.wheelThump(bent);
     });
@@ -1080,7 +1092,7 @@ async function start() {
         };
       }
     }
-    placeCar(steps * STEP);
+    if (steps > 0) placeCar(steps * STEP);
     syncCarDamage(carModel, session.damage, steps * STEP, separation);
     carModel.damageRig.driver.visible = mode.ground === "car" && session.wreck === undefined;
     profile?.end("car");
@@ -1214,7 +1226,8 @@ async function start() {
     // The engine, brakes, tyres and wind follow the car only on frames that stepped it.
     if (mode.ground === "car" && steps > 0) {
       const input = view === "car" ? carInput(keys, car.speed, touch) : DRIVERLESS;
-      audio.update(carTelemetry(car, input), steps * STEP);
+      const surface = world.roads?.surfaceAt(car.x, car.z);
+      audio.update(carTelemetry(car, input, redHatchback, surface), steps * STEP);
     }
     // REQ-038: the scrape sounds while a loose bumper drags; repair or tear-off ends it.
     if (steps > 0) {

@@ -28,14 +28,16 @@ function rearAxle(car: CarState) {
   return { x: car.x - back * Math.sin(car.heading), z: car.z - back * Math.cos(car.heading) };
 }
 
-test("full throttle reaches 200 km/h and service braking matches the spec distance", () => {
+test("full throttle reaches 200 km/h and the service brake stops the car", () => {
   expect(redHatchback.maxSpeed).toBe(200 / 3.6);
   let car = run(parked, { ...idle, throttle: 1 }, 60 * 45);
   expect(car.speed).toBe(redHatchback.maxSpeed);
-  const { z, speed } = car;
+  const { z } = car;
+  const braking = stepCar(car, { ...idle, brake: true });
+  expect(car.speed - braking.speed).toBeCloseTo(redHatchback.peakBrakeDecel * CAR_STEP_SECONDS, 12);
   car = run(car, { ...idle, brake: true }, 60 * 9);
   expect(car.speed).toBe(0);
-  expect((car.z - z) / (speed ** 2 / (2 * redHatchback.brakeDecel))).toBeCloseTo(1, 2);
+  expect(car.z).toBeGreaterThan(z);
 });
 
 describe("engine torque curve", () => {
@@ -73,10 +75,10 @@ describe("acceleration feel", () => {
     expect(seconds).toBeLessThanOrEqual(4);
   });
 
-  test("0 to 100 km/h takes about 8 s (7.5 to 8.5 s)", () => {
+  test("0 to 100 km/h takes 8 s within five percent", () => {
     const seconds = secondsTo(100 * KMH);
-    expect(seconds).toBeGreaterThanOrEqual(7.5);
-    expect(seconds).toBeLessThanOrEqual(8.5);
+    expect(seconds).toBeGreaterThanOrEqual(7.6);
+    expect(seconds).toBeLessThanOrEqual(8.4);
   });
 
   test("0 to 200 km/h takes about 30 s (28 to 32 s)", () => {
@@ -284,15 +286,15 @@ describe("controls are clamped to their supported ranges", () => {
     }
   });
 
-  test("the steering angle never exceeds the lock allowed by lateral grip", () => {
+  test("lateral acceleration stays within the grip limit", () => {
     let car: CarState = { ...parked, speed: 3, steerAngle: redHatchback.maxSteerAngle };
     for (let frame = 0; frame < 60; frame++) {
       car = stepCar({ ...car, speed: 12 }, { ...idle, steer: 1 });
-      expect(
-        (car.speed ** 2 * Math.tan(car.steerAngle)) / redHatchback.wheelBase,
-      ).toBeLessThanOrEqual(redHatchback.gripLimit + 1e-9);
+      expect(Math.abs(car.tyres?.lateralAccel ?? Infinity)).toBeLessThanOrEqual(
+        redHatchback.gripLimit,
+      );
     }
-    expect(car.steerAngle).toBeLessThan(redHatchback.maxSteerAngle);
+    expect(car.tyres?.roadSteer).toBeLessThan(redHatchback.maxSteerAngle);
   });
 });
 
@@ -358,15 +360,12 @@ test("coasting without engine braking loses speed by exactly drag and rolling re
   );
 });
 
-test("at the top speed the lock is cut so that the lateral acceleration equals the grip limit", () => {
+test("at top speed the tyres limit turning force even at full lock", () => {
   const entry = { ...parked, speed: redHatchback.maxSpeed, steerAngle: redHatchback.maxSteerAngle };
   const fast = stepCar(entry, { ...idle, throttle: 1, steer: 1 });
-  expect(fast.steerAngle).toBeLessThan(redHatchback.maxSteerAngle);
-  // The lock follows the larger of the speeds before and after the tick: here the entry speed.
-  expect((entry.speed ** 2 * Math.tan(fast.steerAngle)) / redHatchback.wheelBase).toBeCloseTo(
-    redHatchback.gripLimit,
-    12,
-  );
+  expect(fast.tyres?.roadSteer).toBeLessThan(redHatchback.maxSteerAngle);
+  expect(fast.tyres?.lateralAccel).toBeGreaterThan(0);
+  expect(fast.tyres?.lateralAccel).toBeLessThan(redHatchback.gripLimit);
   expect(fast.heading).toBeGreaterThan(0);
 });
 
@@ -387,6 +386,8 @@ describe("telemetry for the engine sound", () => {
       brake: 0,
       speed: cruising.speed,
       slip: 0,
+      brakeSlip: 0,
+      surface: "carriageway",
     });
     expect(carTelemetry(parked, { ...idle, throttle: -3, brake: true })).toMatchObject({
       rpm: redHatchback.idleRpm,
@@ -397,29 +398,32 @@ describe("telemetry for the engine sound", () => {
     expect(carTelemetry(parked, { ...idle, handbrake: true }).brake).toBe(1);
   });
 
-  test("slip is the share of the steering request beyond the grip, from 0 to 1", () => {
+  test("slip follows the simulated tyre motion", () => {
     const fast = { ...parked, speed: 30 };
-    const demand = (30 ** 2 * Math.tan(redHatchback.maxSteerAngle)) / redHatchback.wheelBase;
-    expect(carTelemetry(fast, { ...idle, steer: 1 }).slip).toBeCloseTo(
-      1 - redHatchback.gripLimit / demand,
-      12,
+    expect(carTelemetry(fast, { ...idle, steer: 1 }).slip).toBe(0);
+    const sliding = run(fast, { ...idle, steer: 1 }, 16);
+    const measured = Math.max(
+      Math.abs(sliding.tyres?.frontSlip ?? 0),
+      Math.abs(sliding.tyres?.rearSlip ?? 0),
     );
-    expect(carTelemetry(fast, { ...idle, steer: -1 }).slip).toBeCloseTo(
-      1 - redHatchback.gripLimit / demand,
-      12,
-    );
-    // A gentle turn within the grip, and a parked car with full lock, do not slide.
-    expect(carTelemetry({ ...parked, speed: 5 }, { ...idle, steer: 0.2 }).slip).toBe(0);
+    expect(measured).toBeGreaterThan(0);
+    expect(carTelemetry(sliding, idle).slip).toBeCloseTo(Math.min(1, measured / 0.5), 12);
     expect(carTelemetry(parked, { ...idle, steer: 1 }).slip).toBe(0);
   });
 
-  test("the handbrake skids a moving car (slip 0.6) but not a parked one", () => {
-    expect(carTelemetry({ ...parked, speed: 3 }, { ...idle, handbrake: true }).slip).toBe(0.6);
-    expect(carTelemetry({ ...parked, speed: -3 }, { ...idle, handbrake: true }).slip).toBe(0.6);
-    expect(carTelemetry({ ...parked, speed: 0.4 }, { ...idle, handbrake: true }).slip).toBe(0);
-    // Steering past the grip still counts when it is the larger slip.
-    const fast = { ...parked, speed: 50 };
-    expect(carTelemetry(fast, { ...idle, steer: 1, handbrake: true }).slip).toBeGreaterThan(0.9);
+  test("a moving locked rear tyre reports full slip, while a stopped car stays silent", () => {
+    const input = { ...idle, handbrake: true };
+    for (const speed of [3, -3, 50]) {
+      const locked = stepCar({ ...parked, speed }, input);
+      expect(carTelemetry(locked, input)).toMatchObject({ slip: 1, brakeSlip: 1 });
+    }
+    const almostStill = stepCar({ ...parked, speed: 0.6 }, input);
+    expect(carTelemetry(almostStill, input)).toMatchObject({ slip: 0, brakeSlip: 0 });
+    const braking = stepCar({ ...parked, speed: 50 * KMH }, { ...idle, brake: true });
+    expect(carTelemetry(braking, { ...idle, brake: true }).brakeSlip).toBeCloseTo(
+      1 - Math.sqrt(1 - 7.5 / 9.81),
+      12,
+    );
   });
 });
 
@@ -488,6 +492,7 @@ describe("drive force by ground (REQ-027, A-24)", () => {
     });
     expect(stops[0]?.speed).toBe(0);
     expect(stops[1]).toEqual(stops[0]);
-    expect(stops[0]?.z).toBeCloseTo((100 * KMH) ** 2 / (2 * redHatchback.brakeDecel), 0);
+    expect(stops[0]?.z).toBeGreaterThanOrEqual(38);
+    expect(stops[0]?.z).toBeLessThanOrEqual(42);
   });
 });
