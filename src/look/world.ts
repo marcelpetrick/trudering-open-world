@@ -2,6 +2,7 @@
 import type { Group, Mesh, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import type { WorldBounds } from "../game/worldArea";
+import { createBuildingLod } from "./buildingLod";
 import { prepareLookBuildings } from "./buildings";
 import { createFacadeMaterial, createPlinthMaterial, createRoofMaterial } from "./facadeMaterial";
 import type { TileRect } from "./format2";
@@ -68,19 +69,21 @@ export function buildLook(
     loadRadius: high ? 400 : 250,
     unloadRadius: high ? 600 : 400,
   });
-  const meshes: Mesh[] = prepareLookBuildings(
-    buildings,
-    {
-      walls: createFacadeMaterial(plaster, assets.concrete, assets.paving),
-      roofs: createRoofMaterial(roofTiles),
-      plinths: createPlinthMaterial(),
-    },
-    assets.houseStyles,
-  );
+  const materials = {
+    walls: createFacadeMaterial(plaster, assets.concrete, assets.paving),
+    roofs: createRoofMaterial(roofTiles),
+    plinths: createPlinthMaterial(),
+  };
+  const meshes: Mesh[] = prepareLookBuildings(buildings, materials, assets.houseStyles);
+  const lod = createBuildingLod(meshes, materials);
   return {
     ground: ground.group,
     buildings: meshes,
-    update: ground.update,
+    /** Streams the ground tiles and sets the building detail around the camera (x, z). */
+    update: (x: number, z: number) => {
+      ground.update(x, z);
+      lod.update(x, z);
+    },
     loaded: ground.loaded,
     settled: ground.settled,
   };

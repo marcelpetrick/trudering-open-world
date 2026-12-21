@@ -98,10 +98,11 @@ test("REQ-018 and REQ-021 measure the start view with street life", async ({ pag
   );
   expect(withStreetLife.calls).toBeGreaterThan(baseline.calls);
   // D-025 headroom over the measured 175 calls with the Markgrafenschule area (REQ-049).
-  // REQ-018 targets 150; the far building level is to bring it back (docs/perf.md).
+  // REQ-018 targets 150. The far building level (tech.md B36) keeps the calls and lowers the
+  // start view from 2,048,346 to 1,390,280 triangles; the limit is that value plus 10 %.
   expect(withStreetLife.calls).toBeLessThanOrEqual(193);
   expect(withStreetLife.triangles).toBeGreaterThan(baseline.triangles);
-  expect(withStreetLife.triangles).toBeLessThanOrEqual(2_253_181);
+  expect(withStreetLife.triangles).toBeLessThanOrEqual(1_529_308);
   // The look streams the 0.4 m ground tiles near the camera (D-023); the spawn lies in 4_1.
   expect(groundTiles).toContain("4_1.webp");
 });

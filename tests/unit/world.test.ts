@@ -440,6 +440,25 @@ describe("buildWorld with the format 2 look assets", () => {
     expect(() => world.look?.update(0, 0)).not.toThrow();
   });
 
+  it("draws the parapets near the camera only, from the same update (REQ-001)", () => {
+    const scene = new Group();
+    const wall = new Mesh(new BoxGeometry(1, 4, 1), new MeshStandardMaterial({ name: "Walls" }));
+    // Two of the twelve triangles belong to a parapet.
+    const numbers = Array.from({ length: 24 }, (_, vertex) => (vertex < 4 ? -1 : 0));
+    wall.geometry.setAttribute("_wall", new Float32BufferAttribute(numbers, 1));
+    scene.add(wall);
+    const world = buildWorld(manifest, {
+      ...rectangularAssets(),
+      terrain: terrainBytes(),
+      buildings: scene,
+      look,
+    });
+    world.look?.update(0, 0);
+    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 36 });
+    world.look?.update(5000, 0);
+    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 30 });
+  });
+
   it("maps the format 2 overview and land-class mask onto the rectangle (REQ-049)", async () => {
     const assets = rectangularAssets();
     const world = buildWorld(rectangle, {

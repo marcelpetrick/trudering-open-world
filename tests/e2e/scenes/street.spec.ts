@@ -22,8 +22,9 @@ test("REQ-001 and REQ-006 shows the parked red car on Turnerstraße", async ({ p
     // D-025: the furnished hatchback raised this close-up to 180 calls, the thirteen tree
     // types (REQ-040) to 208; the limit is the measured value plus 10 % (docs/perf.md).
     // The house trim raised the close-up to 1,535,646 triangles (REQ-033 and REQ-034), the
-    // Markgrafenschule area to 2,119,539 (REQ-049).
-    { calls: 229, triangles: 2_331_493 },
+    // Markgrafenschule area to 2,119,539 (REQ-049). The far building level (tech.md B36)
+    // lowered it to 1,463,674.
+    { calls: 229, triangles: 1_610_042 },
   );
   expect(last.car).toEqual(first.car);
   expect(last.car.speed).toBe(0);

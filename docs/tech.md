@@ -1343,3 +1343,42 @@ stays within 150 m of the circles and inside `bounds`. The terrain corners beyon
 with the base height and drop by up to 20.6 m, at least 211 m from the edge. The
 [area edge scene](../tests/e2e/scenes/area_edge.spec.ts) checks all three at the outer edge of
 the Markgrafenschule circle.
+
+### B36. Level of detail of the buildings (REQ-001, D-025)
+
+Each house draws its small parts only near the camera. [The building level](../src/look/buildingLod.ts)
+sorts the triangles while the game loads. The shipped `buildings.glb` stays as it is.
+
+| Part | Near | Far |
+| --- | --- | --- |
+| Walls and roof planes, including the 0.4 m roof overhang | drawn | drawn |
+| Chimneys, dormers, roof windows, gutters and ridge caps | drawn | left out |
+| Boards and undersides of the eaves | drawn | left out |
+| Parapets of flat roofs | drawn | left out |
+| Plinths and doorsteps | drawn | left out |
+
+**How the parts are found.** Roof details carry the colour alpha 253. Parapets carry the wall
+number −1. An underside faces down. An eave board has an upright edge of 0.12 m. All these values
+come from the [roof builder](../pipeline/details.py). A face that fits no rule stays in the far
+level, so an unknown part is never lost.
+
+**One draw call per material.** Walls, roofs and plinths stay one mesh each. An index lists the
+walls and roof planes first and then the small parts of the near cells. A cell is a 100 m square.
+When a cell changes, the game rewrites and uploads only the end of the index. The vertex buffers
+never change, so the [shadow cells](../src/shadows.ts) keep the full houses in the shadows.
+
+**Switch distance: 600 m** to the nearest edge of the cell, measured across the ground. The small
+parts stay until 650 m, so a cell at the limit does not flicker. After a jump of more than 50 m the
+game forgets the last view, so a camera position always gives the same picture.
+
+The fog alone does not hide a house at 400 m. It covers 25 % (high) or 35 % (low) there, and
+48 % or 62 % at 600 m. The change stays out of sight because most parts are smaller than one or two
+pixels on a 720-line screen and the fog lowers their contrast. [The measurements](perf.md#far-building-level-req-001)
+compare five distances.
+
+**What the far level does not change.** Windows, doors, shutters and balconies are drawn by the
+[facade shader](../src/look/facadeMaterial.ts) and cost no triangles, so they stay at every
+distance. The far roof of a flat house lies 0.3 m below the top of its wall, as in the near level.
+
+Run `npx vitest run tests/unit/look/buildingLod.test.ts`. It passes when each part is in the right
+level, the hysteresis holds and only the end of the index is uploaded.

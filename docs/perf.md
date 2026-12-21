@@ -296,6 +296,59 @@ bytes after garbage collection. Render time, traffic during the live window and 
 scheduling. File sizes are raw bytes, summed across `dist/assets/**/*.js` and
 `web/public/world/`.
 
+### Far building level (REQ-001)
+
+[REQ-001](requirements.md#requirements) · [D-025](decisions.md#decisions) ·
+[How it works](tech.md#b36-level-of-detail-of-the-buildings-req-001-d-025)
+
+The Markgrafenschule area raised the building model to 1,371,146 triangles. About 865,000 of them are
+small parts: chimneys, gutters, eave boards, parapets, plinths and steps. Since 2026-12-22 the
+game draws these parts only within 600 m of the camera.
+
+Built game, start view, 1280 × 720, low quality, traffic off:
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Draw calls | 175 | 175 | 0 |
+| Triangles | 2,048,346 | 1,390,280 | −32 % |
+| JavaScript bytes | 1,200,841 | 1,204,672 | +0.3 % |
+| World bytes | 45,050,330 | 45,050,330 | 0 |
+
+**Choice of the distance.** Each view was drawn with all parts and then with each distance, on
+high quality at 1280 × 720 (921,600 pixels). The table shows the triangles and, in brackets, the
+pixels that differ by more than 24 of 255 in a colour channel. Two pictures with all parts were
+identical in every view.
+
+| View | All parts | 300 m | 400 m | 500 m | 600 m | 700 m |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Start | 2,069,254 | 1,231,913 (2) | 1,280,166 (2) | 1,341,694 (2) | 1,411,188 (2) | 1,485,887 (2) |
+| Drive | 2,054,976 | 1,217,635 (0) | 1,265,888 (0) | 1,330,016 (0) | 1,399,111 (0) | 1,471,609 (0) |
+| Roofs, 55 m up | 2,006,207 | 1,179,670 (218) | 1,227,244 (106) | 1,287,117 (41) | 1,344,868 (10) | 1,419,204 (2) |
+| Fly, 70 m up | 2,102,358 | 1,272,375 (345) | 1,315,999 (141) | 1,379,627 (50) | 1,446,386 (9) | 1,523,015 (3) |
+| Fly, 250 m up | 1,923,618 | 1,085,677 (969) | 1,136,522 (330) | 1,198,658 (65) | 1,267,753 (13) | 1,337,584 (4) |
+
+From the street even 300 m would do. From the air 600 m is the first distance with at most 13 such
+pixels, and it keeps all five views below 1.5 million triangles.
+
+**Cost.** Sorting the triangles takes about 1.0 s while the game loads, measured in Node.js on
+the real model with a load average of 50 to 80 on 20 threads. The other steps that prepare the
+buildings took 6 s to 8 s in the same runs. An idle machine is not measured. The indices take
+16.5 MB on the GPU and in memory, next to 214 MB of building vertex data, and the lists of small
+parts take 10 MB more in memory. An update that moves the camera by 5 m takes 0.3 ms (median) and
+12 ms at worst on the busy machine.
+
+**Draw calls.** The count did not change in any measured view; the three building meshes stay one
+call each.
+
+**Test limits**, each the measured triangles plus 10 %. The call limits stay.
+
+| Test | Measured before | Measured after | New limit |
+| --- | ---: | ---: | ---: |
+| [Shared limit](../tests/e2e/helpers/budget.ts), highest start frame on high quality | 2,193,553 | 1,535,487 | 1,689,036 |
+| [Start with street life](../tests/e2e/streetlife-world.spec.ts) | 2,048,346 | 1,390,280 | 1,529,308 |
+| [Parked car close-up](../tests/e2e/scenes/street.spec.ts) | 2,119,539 | 1,463,674 | 1,610,042 |
+| [Look scene](../tests/e2e/scenes/look.spec.ts) | 2,070,425 | 1,413,171 | 1,554,489 |
+
 ### Cold load with the Markgrafenschule area (REQ-049)
 
 [REQ-001](requirements.md#requirements) asks for the 3D scene within 15 s.
@@ -337,8 +390,9 @@ or less.
 The first baseline records 153 draw calls, 1,462,827 triangles, 1,196,432 JavaScript bytes and
 27,660,994 world bytes on main at `a4fd098`. The Markgrafenschule area (REQ-049) raised it to
 175 draw calls, 2,048,346 triangles, 1,200,841 JavaScript bytes and 45,050,330 world bytes. The
-owner accepted this on 2026-12-21 (option C: "get it implemented first, then we refine"); a far
-building level is the next step to bring the cost down. The fixed frame limits in the browser
+owner accepted this on 2026-12-21 (option C: "get it implemented first, then we refine"). The
+[far building level](#far-building-level-req-001) lowered the triangles to 1,390,280 and
+kept the 175 draw calls, with 1,204,672 JavaScript bytes. The fixed frame limits in the browser
 tests use the measured values plus 10 %. This gate uses the built game's start frame. The
 history's start pose uses traffic and a fixed warmup, so its counts answer a different question.
 
