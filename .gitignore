@@ -11,6 +11,8 @@ __pycache__/
 .pip-audit-cache/
 .coverage
 coverage/
+reports/mutation/
+.stryker-tmp/
 dist/
 playwright-report/
 test-results/

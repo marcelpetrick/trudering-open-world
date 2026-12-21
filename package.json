@@ -18,7 +18,8 @@
     "e2e": "playwright test",
     "perf": "playwright test -c tests/perf/playwright.config.ts",
     "clip": "node tools/capture_clip.ts",
-    "sbom": "cyclonedx-npm --omit dev --output-format JSON --output-reproducible"
+    "sbom": "cyclonedx-npm --omit dev --output-format JSON --output-reproducible",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "three": "0.188.0"
@@ -27,6 +28,8 @@
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "24.19.5",
     "@types/three": "0.187.0",
     "@vitest/coverage-v8": "5.1.2",
@@ -40,6 +43,10 @@
     "vitest": "5.1.2"
   },
   "overrides": {
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "qs": "6.17.2",
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.20"
+    }
   }
 }

@@ -107,4 +107,4 @@ Before you add a file to this list, move its pure logic into a tested module. Fo
 | REQ-003 height of 20 sampled buildings | the shipped model has no building heights to compare with | add a small table of surveyed heights |
 | Look and sound | a person has to judge them | the owner checks each release on the Pages site |
 | TypeScript branch coverage | Vitest covers 3,668 of 3,801 branch outcomes in `src/` (96.50 %). The largest gaps are in NPC and car code, including fallbacks for missing data and checks on generated geometry. | Run `npm test` to see coverage by folder. Check the remaining cases, then add `branches: 100` to [vitest.config.ts](../vitest.config.ts) once every measured branch runs. |
-| Mutation testing | not part of the pipeline yet | run by hand for new rules; see [maintenance-deferrals.md](maintenance-deferrals.md) |
+| Mutation testing | set up with StrykerJS, but not run in the pipeline by owner decision ([MD-007](maintenance-deferrals.md)) | run `npm run mutation` by hand (45 to 60 minutes); the report is in `reports/mutation/` |

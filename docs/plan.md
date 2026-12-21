@@ -270,6 +270,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-20 | "Add a pogo stick mode for wide jumps of the avatar, cats follow along, like Commander Keen 4." "P for pogo stick", then "find nice shortcuts yourself". | REQ-047: J for the pogo stick, Space for a charged jump; P stays the picnic, step 13 |
 | 2026-12-20 | "Add a help menu, with H. It shows also the maker, mail address, project URL to go to the repo, and the used libraries." | REQ-048, step 14 |
 | 2026-12-20 | "Get all done and add it to the plan.md." | this log and the steps above |
+| 2026-12-21 | "Prepare the unit testing stuff, but don't run mutation tests. We focus on the functionality of the game first." | StrykerJS set up, not run ([MD-007](maintenance-deferrals.md)); branch coverage work goes on |
 
 ## Risks
 
