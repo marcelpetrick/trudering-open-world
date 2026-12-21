@@ -261,3 +261,16 @@ describe("pile-up of thrown cars", () => {
     expect(pileup.boxes()).toEqual([]);
   });
 });
+
+it("uses the first car shape for an unknown variant in the physics wreck", () => {
+  const pileup = createPileup(flat);
+  const pose = { x: 3, z: 4, heading: 0 };
+  const push = sideHit(3, 4, 30);
+  const car = laneCar(7, 3, 4).car;
+  const unknown = pileup.throwCar({ ...car, variant: -1 }, pose, push);
+  const first = pileup.throwCar({ ...car, id: 8, variant: 0 }, pose, push);
+  expect(first?.wreck.body.halfLength).toBe(CAR_SHAPES[0].length / 2);
+  expect(unknown?.wreck.variant).toBe(-1);
+  expect(unknown?.wreck.body).toEqual(first?.wreck.body);
+  expect(unknown?.impulse).toBeCloseTo(0.65 * (30 / 3.6), 12);
+});

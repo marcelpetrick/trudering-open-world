@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
-import type { Material, Object3D, WebGLProgramParametersWithUniforms } from "three";
+import type { BufferGeometry, Material, Object3D, WebGLProgramParametersWithUniforms } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CRASH_SPEED,
@@ -539,4 +539,42 @@ describe("NPC layer", () => {
       "Could not load /x.json (HTTP 404).",
     );
   });
+});
+
+it("draws an unchanged car footprint in black if its car record has already gone", () => {
+  const layer = createNpcLayer(town(), {
+    heightAt: () => 1,
+    seed: 4,
+    carRing: { min: 10000, max: 10001, despawn: 10002, target: 1 },
+  });
+  // A draw can consume a snapshot of boxes independently of the current list of traffic cars.
+  vi.spyOn(layer.simulation, "carBoxes").mockReturnValue([
+    { x: 0, z: 0, heading: 0, halfLength: 2, halfWidth: 1, speed: 0 },
+  ]);
+  layer.update(0, { x: 0, z: 0 }, above());
+  const [cars] = instanced(layer.object3d.children);
+  expect(cars?.count).toBe(1);
+  const geometry = cars?.geometry as BufferGeometry | undefined;
+  expect(geometry?.getAttribute("instanceVariant").getX(0)).toBe(0);
+  const paints = geometry?.getAttribute("instancePaint");
+  expect([paints?.getX(0), paints?.getY(0), paints?.getZ(0)]).toEqual([0, 0, 0]);
+});
+
+it("draws a pedestrian with a stale clothing index using the black fallback", () => {
+  const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
+  const view = { x: 0, z: 0 };
+  const camera = above();
+  layer.update(1 / 60, view, camera);
+  const person = layer.simulation.pedestrians[0];
+  if (!person) throw new Error("Missing pedestrian");
+  vi.spyOn(layer.simulation, "pedestrians", "get").mockReturnValue([
+    { ...person, look: -1 },
+    ...layer.simulation.pedestrians.slice(1),
+  ]);
+  layer.update(1 / 60, view, camera);
+  const [, people] = instanced(layer.object3d.children);
+  expect(people?.count).toBe(16);
+  const geometry = people?.geometry as BufferGeometry | undefined;
+  const tops = geometry?.getAttribute("instanceTop");
+  expect([tops?.getX(0), tops?.getY(0), tops?.getZ(0)]).toEqual([0, 0, 0]);
 });

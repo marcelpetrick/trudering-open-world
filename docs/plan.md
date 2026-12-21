@@ -163,7 +163,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 1. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
 2. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-4. TypeScript branch coverage towards 100 % (known gap in [testing.md](testing.md)): 96.50 % in 0.14.6 (from 93.95 %); the rest is mostly NPC and car fallbacks.
+4. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
 5. Drop the CI retry in `playwright.config.ts` once CI stays green.
 6. M11 streaming: load the world in tiles around the player.
 7. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.

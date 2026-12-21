@@ -425,3 +425,57 @@ describe("traffic", () => {
     expect(again?.s).toBeGreaterThan(10);
   });
 });
+
+it("passes the unknown node sentinel to the light lookup if the OSM ID is absent", () => {
+  const graph = { ...junction(), nodeIds: [] };
+  const approaching = car(graph, 1, 0, 90, 0);
+  const nodes: { id: number; heading: number }[] = [];
+  run(
+    graph,
+    [approaching],
+    DT,
+    input({
+      trafficLightState: (id, heading) => {
+        nodes.push({ id, heading });
+        return "red";
+      },
+    }),
+  );
+  expect(nodes).toEqual([{ id: -1, heading: Math.PI / 2 }]);
+});
+
+it("uses zero speed for a wreck obstacle without a velocity reading", () => {
+  const graph = straight();
+  const stopped = car(graph, 1, 0, 10, 0);
+  run(
+    graph,
+    [stopped],
+    DT,
+    input({
+      obstacles: [{ x: 0, z: -13.1, radius: 2, wreck: true }],
+    }),
+  );
+  expect(stopped.state).toBe("wait");
+  expect(stopped.speed).toBe(0);
+  expect(stopped.blocked).toBe(DT);
+});
+
+it("keeps a following lane clear when an adjacent car has no known width", () => {
+  const graph = straight();
+  const followingSpeed = (variant: number) => {
+    const passing = { ...car(graph, 1, 0, 20, 0), variant, shift: 2, stalled: 1 };
+    const follower = car(graph, 2, 0, 17, 0);
+    stepTraffic(graph, [passing, follower], DT, input());
+    return follower.speed;
+  };
+  // At this offset the hatchback reaches into the lane but a zero-width car does not.
+  expect(followingSpeed(0)).toBe(0);
+  expect(followingSpeed(-1)).toBe(IDM.maxAcceleration * DT);
+});
+
+it("falls back to lane zero when the route picker cannot select a continuation", () => {
+  const graph = junction();
+  const next = createCar(graph, { ...car(graph, 1, 0, 90, 0) }, () => -1);
+  expect(next.route).toEqual([0]);
+  expect(carPose(graph, next)).toEqual({ x: -10, z: 0, heading: Math.PI / 2 });
+});

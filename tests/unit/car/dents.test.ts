@@ -68,3 +68,30 @@ describe("dents", () => {
     expect(positions).toEqual(before);
   });
 });
+
+test("uses zero for missing trailing rest coordinates", () => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 0]);
+  const normals = new Float32Array(9);
+  const original = new Float32Array([0, 0, 0, 1, 0, 0, 0]);
+  expect(dentPositions(positions, normals, original, [0, 0, 0], [0, 1, 0], 0.25)).toBe(3);
+  expect([...positions]).toEqual([0, 0.25, 0, 1, Math.fround(1 / 12), 0, 0, 0.25, 0]);
+  expect([...normals]).toEqual([-0, 0, 0, -0, 0, 0, -0, 0, 0]);
+});
+
+test("dents a single stored vertex and gives the incomplete face zero normals", () => {
+  const positions = new Float32Array(3);
+  const normals = new Float32Array(9).fill(1);
+  expect(dentPositions(positions, normals, positions.slice(), [0, 0, 0], [0, 1, 0], 0.25)).toBe(1);
+  expect([...positions]).toEqual([0, 0.25, 0]);
+  expect([...normals]).toEqual(Array<number>(9).fill(0));
+});
+
+test.each([0, 1, 2])("rejects a vertex destination with only %i components", (length) => {
+  const positions = new Float32Array(length).fill(0.125);
+  const normals = new Float32Array(9).fill(1);
+  expect(() =>
+    dentPositions(positions, normals, new Float32Array(3), [0, 0, 0], [0, 1, 0], 0.25),
+  ).toThrow(RangeError);
+  expect([...positions]).toEqual(Array<number>(length).fill(0.125));
+  expect([...normals]).toEqual(Array<number>(9).fill(1));
+});

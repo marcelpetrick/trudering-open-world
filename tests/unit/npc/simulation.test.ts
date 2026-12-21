@@ -266,3 +266,54 @@ describe("NPC simulation", () => {
     expect(npc.cars).toHaveLength(count - 1);
   });
 });
+
+it("reports no shout text for an unrecognized line index", () => {
+  const npc = createNpcSimulation(graph, { seed: 4 });
+  npc.step(1 / 60, view());
+  const person = npc.pedestrians[0];
+  if (!person) throw new Error("Missing pedestrian");
+  person.shouting = 1;
+  person.line = 0;
+  expect(npc.states().pedestrians[0]?.shout).toBe("Hey!");
+  person.line = -1;
+  expect(npc.states().pedestrians[0]?.shout).toBeNull();
+});
+
+it("rejects a stale sidewalk spawn if its origin lies inside a building", () => {
+  const data = graphOf([], { xz: [800, 0, 960, 0], e: [0, 1, 0] });
+  const edges = [...data.walk.edges];
+  const positions: { x: number; z: number }[] = [];
+  const npc = createNpcSimulation(
+    { ...data, walk: { ...data.walk, edges } },
+    {
+      pedestrianRing: { ...PEDESTRIAN_RING, target: 1 },
+      insideFootprint: (x, z) => {
+        positions.push({ x, z });
+        return x === 80 && z === 0;
+      },
+    },
+  );
+  edges.length = 0;
+  npc.step(0, view());
+  expect(positions).toEqual(Array.from({ length: 4 }, () => ({ x: 80, z: 0 })));
+  expect(npc.states().pedestrians).toEqual([]);
+});
+
+it("throws when the cached traffic spawn refers to a removed lane", () => {
+  const data = graphOf([
+    lane(
+      [
+        [80, 0],
+        [100, 0],
+      ],
+      36,
+      [],
+      { to: 0 },
+    ),
+  ]);
+  const lanes = [...data.lanes];
+  const npc = createNpcSimulation({ ...data, lanes });
+  lanes.length = 0;
+  expect(() => npc.step(0, view())).toThrow(TypeError);
+  expect(npc.cars).toEqual([]);
+});

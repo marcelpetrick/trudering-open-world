@@ -235,7 +235,7 @@ def test_installs_run_on_every_invocation(
         " --cov-branch --cov-report=term-missing"
         " --cov-report=json:coverage/python.json --cov-fail-under=100",
         "later python tools/coverage_total.py --reports coverage --badges coverage/badges"
-        " --min-lines 99 --min-branches 97.4",
+        " --min-lines 99 --min-branches 99",
         "later npm run build",
         f"later npx playwright install{browser_flag} chromium",
         "later npx playwright test",

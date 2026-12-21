@@ -448,3 +448,12 @@ it("gives the same flight for the same input", () => {
   };
   expect(fly()).toEqual(fly());
 });
+
+it("adds no horizontal friction when a stationary flat body touches the ground", () => {
+  const body = createBody({ x: 1, z: 2, heading: 0, speed: 0 }, { ...SHAPE, height: 0 }, 0);
+  body.qx = 1;
+  body.qw = 0;
+  expect(stepBody(body, flat)).toEqual([]);
+  expect([body.x, body.z, body.vx, body.vz]).toEqual([1, 2, 0, 0]);
+  expect(bottomHeight(body, flat.groundAt)).toBeCloseTo(0, 2);
+});

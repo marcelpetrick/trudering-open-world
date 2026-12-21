@@ -190,3 +190,34 @@ describe("wreck meshes (REQ-039)", () => {
     expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
   });
 });
+
+it("fills added mesh positions with zeros when the dent snapshot is shorter", () => {
+  const { pileup } = thrown(0);
+  const parent = new Group();
+  const meshes = createWrecks(parent, new Mesh());
+  meshes.sync(pileup.wrecks);
+  const mesh = parent.children[0] as Mesh;
+  const before = Float32Array.from(mesh.geometry.getAttribute("position").array);
+  const positions = new Float32Array(before.length + 3).fill(1);
+  positions.set(before);
+  mesh.geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  meshes.dent(1, { x: 10, y: 1, z: 10, dent: [0, 0, -1], speed: 5 });
+  expect(positions.slice(0, before.length)).toEqual(before);
+  expect([...positions.slice(before.length)]).toEqual([0, 0, 0]);
+});
+
+it("reports the wreck origin when a pane has no saved position", () => {
+  const { pileup, wreck } = thrown(0, 3, 5);
+  const parent = new Group();
+  const onShatter = vi.fn<NonNullable<Parameters<typeof createWrecks>[2]>>();
+  const meshes = createWrecks(parent, new Mesh(), onShatter);
+  meshes.sync(pileup.wrecks);
+  const mesh = parent.children[0] as Mesh;
+  const size = mesh.geometry.getAttribute("position").count;
+  const panes = new Float32Array(size + 1);
+  panes[size] = 1;
+  mesh.geometry.setAttribute("pane", new BufferAttribute(panes, 1));
+  meshes.dent(1, { x: 3, y: 1, z: 7.25, dent: [0, 0, -1], speed: 10 });
+  expect(onShatter).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 0, z: 5 }, wreck.body, 1);
+  expect(mesh.geometry.index?.count).toBe(size);
+});

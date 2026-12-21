@@ -2,11 +2,13 @@
 import { expect, test } from "vitest";
 import type { CrashContact, CrashKind } from "../../../src/car/collision";
 import {
+  CLEAN_WEAR,
   FULL_HEALTH,
   conditionOf,
   driveFactor,
   impactCost,
   panelState,
+  restoreWear,
   stepDamage,
 } from "../../../src/car/damage";
 import { stepRepair } from "../../../src/car/repair";
@@ -226,4 +228,15 @@ test("front drive force reaches exactly 40 percent and repair restores component
   });
   expect(conditionOf(stepRepair(later, 0, 20, true).damage)).toEqual(conditionOf(FULL_HEALTH));
   expect(conditionOf(stepRepair(strike(hit(5)).state, 0, 0.1, true).damage).scratchCount).toBe(0);
+});
+
+test("restores a known glass damage value and resets a missing value to zero", () => {
+  const glass = Object.fromEntries([
+    ["windshield", 2],
+    ["rear", undefined],
+  ]);
+  expect(restoreWear({ ...CLEAN_WEAR, glass }, 0.25)).toEqual({
+    ...CLEAN_WEAR,
+    glass: { windshield: 1.5, rear: 0 },
+  });
 });

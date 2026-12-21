@@ -2,15 +2,17 @@
 import {
   Box3,
   BufferAttribute,
+  BufferGeometry,
   Color,
   EquirectangularReflectionMapping,
+  ExtrudeGeometry,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Raycaster,
   Vector3,
 } from "three";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { DENT_CAP, DENT_DEPTH } from "../../../src/car/dents";
 import {
   createCarModel,
@@ -18,6 +20,7 @@ import {
   repairCarModel,
   restoreCarModel,
   setCarBurn,
+  syncCarDamage,
   updateCarModel,
 } from "../../../src/car/model";
 import type { CarState } from "../../../src/car/physics";
@@ -468,4 +471,68 @@ describe("crash wear", () => {
     repairCarModel(fresh);
     expect(positionsOf(fresh)).toEqual(positionsOf(createCarModel()));
   });
+});
+
+it("eases dented vertices towards zero where a saved shape has missing components", () => {
+  const model = createCarModel();
+  const geometry = new BufferGeometry();
+  const positions = new Float32Array([0, 2, 4]);
+  const normals = new Float32Array([1]);
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 1));
+  model.wear.originals.set(new Mesh(geometry), {
+    position: new Float32Array([2]),
+    normal: new Float32Array(),
+  });
+  restoreCarModel(model, 0.5);
+  expect([...positions]).toEqual([1, 1, 2]);
+  expect([...normals]).toEqual([0.5]);
+  expect(geometry.boundingSphere?.center.toArray()).toEqual([1, 1, 2]);
+});
+
+it("sets the body pose at zero wheel phase when the wheel meshes are absent", () => {
+  const model = { ...createCarModel(), wheels: [] };
+  syncCarDamage(
+    model,
+    {
+      health: 70,
+      contacts: new Map(),
+      wear: { panels: {}, glass: {}, wheels: { frontLeft: 2 }, scratches: [] },
+    },
+    0.25,
+  );
+  expect(model.motion.seconds).toBe(0.25);
+  expect(model.motion.sway).toBeCloseTo(-Math.PI / 120, 12);
+  expect(model.body.rotation.y).toBeCloseTo(Math.PI / 180, 12);
+});
+
+it("builds the same visible roof when the extrusion supplies explicit vertex indices", () => {
+  const meshFrom = (model: ReturnType<typeof createCarModel>) => {
+    const mesh = meshesOf(model).find(({ name }) => name === "paint");
+    if (!mesh) throw new Error("Missing body paint mesh");
+    return mesh.geometry;
+  };
+  const expected = meshFrom(createCarModel());
+  const extrude = vi.spyOn(ExtrudeGeometry.prototype, "translate").mockImplementation(function (
+    this: ExtrudeGeometry,
+    x,
+    y,
+    z,
+  ) {
+    BufferGeometry.prototype.translate.call(this, x, y, z);
+    if (this.parameters.options.depth === 1.3) {
+      this.setIndex(
+        Array.from({ length: this.getAttribute("position").count }, (_, index) => index),
+      );
+    }
+    return this;
+  });
+  try {
+    const actual = meshFrom(createCarModel());
+    expect(actual.index).toBeNull();
+    expect(actual.getAttribute("position").array).toEqual(expected.getAttribute("position").array);
+    expect(actual.getAttribute("normal").array).toEqual(expected.getAttribute("normal").array);
+  } finally {
+    extrude.mockRestore();
+  }
 });

@@ -69,7 +69,7 @@ Every executable line of the project's own production code runs in a test ([REQ-
 | TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | 100 % gate for `src/cats/`, reported for the full TypeScript suite |
 | `pipeline/*.mjs` | `node --test --test-coverage-lines=100 --test-coverage-branches=100` | gate: 100 % | gate: 100 % |
 | Python in `tools/`, `pipeline/`, `scripts/` | `pytest --cov-branch --cov-fail-under=100` | gate: 100 % | gate: 100 % (lines and branches count together) |
-| All three together | [tools/coverage_total.py](../tools/coverage_total.py) adds covered and total counts (no averages, no rounding before the check) and writes the README badges | gate: 99 % | gate: 97.4 % today (5,122 of 5,256), raised to 99 % when the TypeScript branch tests land |
+| All three together | [tools/coverage_total.py](../tools/coverage_total.py) adds covered and total counts (no averages, no rounding before the check) and writes the README badges | gate: 99 % | gate: 99 % (5,205 of 5,256 on 2026-12-21) |
 
 To see what a gate misses:
 
@@ -106,5 +106,5 @@ Before you add a file to this list, move its pure logic into a tested module. Fo
 | REQ-001 load time of 15 s | depends on the hardware | check by hand at a release |
 | REQ-003 height of 20 sampled buildings | the shipped model has no building heights to compare with | add a small table of surveyed heights |
 | Look and sound | a person has to judge them | the owner checks each release on the Pages site |
-| TypeScript branch coverage | Vitest covers 3,668 of 3,801 branch outcomes in `src/` (96.50 %). The largest gaps are in NPC and car code, including fallbacks for missing data and checks on generated geometry. | Run `npm test` to see coverage by folder. Check the remaining cases, then add `branches: 100` to [vitest.config.ts](../vitest.config.ts) once every measured branch runs. |
+| TypeScript branch coverage | 51 of 3,805 branch outcomes in `src/` stay uncovered; most guard values that the callers always supply (list in [the 2026-12-20 review](reviews/2026-12-20.md)) | the repository-wide gate keeps 99 %; remove a guard only with proof that it cannot be reached |
 | Mutation testing | set up with StrykerJS, but not run in the pipeline by owner decision ([MD-007](maintenance-deferrals.md)) | run `npm run mutation` by hand (45 to 60 minutes); the report is in `reports/mutation/` |
