@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.14.0 – 2026-12-21 04:09 UTC
+
+Real street shapes, houses with doors, and crashes that send traffic flying. Streets now follow the surveyed ALKIS shapes, and no tree stands in the road. Houses have brick, clinker, wood or plaster walls, front and garage doors, shutters, balconies, chimneys and dormers. Ram a traffic car from the side and it flies, rolls and lands on its roof; sign posts, lamps and traffic lights bend at the first hit and fall at the second. A loose bumper throws sparks, a wheel can dangle, and doors fly off. The car now has tyre slip, body roll and new engine and tyre sound. The walker walks and runs with a realistic gait. Press J for a pogo stick with 8 m jumps while the cats bound along, and H for the help screen. The coverage gates are now 100 %. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: best-practice linters in the pipeline, and the Markgrafenschule area after the owner's yes to the downloads.
+
+![v0.14.0: the walker with the two cats on the zebra crossing of Turnerstraße behind the red car, a brick house with shutters and a front door on the right](img/timeline/v0.14.0.png)
+
 ## v0.13.0 – 2026-12-20 21:39 UTC
 
 Picnic, crashes with real damage, and thirteen kinds of trees. Press P on foot for tea and biscuits with the cats, even on the street. Crashes now dent the body where they hit, crack and shatter windows, bend wheels, scratch the paint along kerbs and walls, and tear off doors, bonnet and bumpers; hold R to repair it all. Spruce, blue spruce, fir, pine, larch and thuja now stand in the gardens beside beech, oak, lime, birch, maple, chestnut and fruit trees. A pipeline check makes sure every finished requirement names its tests. The screenshot comes from a software renderer, so the counter reads 0 fps. Next: real street shapes from ALKIS with no trees on the road, sparks and a dangling wheel, flying traffic cars, breakable posts, tyre physics and better sound, a more realistic walk, a pogo stick and a help screen.
