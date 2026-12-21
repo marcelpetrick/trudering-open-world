@@ -127,6 +127,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
 | Help on H and About on I: controls, project, maker, mail, repo, libraries (REQ-048, REQ-053) | done (0.15.3): H shows the controls and what the project is; I or the About button opens About |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | in the game (0.15.4), load time on an idle machine still to measure: two circles, 45.1 MB world data, 26,027 trees, 12 signal junctions; start view 175 calls and 2.05 M triangles, budget raised by the owner's option C; a far building level (0.15.5) lowers it to 1.39 M ([perf.md](perf.md#far-building-level-req-001)) |
+| Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
@@ -162,7 +163,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 
 1. Release v0.16.0 before 2026-12-22 07:10 local time with everything that is merged and green by then.
 2. Fewer draw calls (REQ-001, D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-3. Minimap (REQ-054): a 2D map of the streets around the player. Runs as a subagent task.
+3. Load time of the larger world (REQ-049): run `npm run bench` on an idle machine and compare with the 15 s of REQ-001.
 4. CI shard balance (D-026): the full-game tests from n to z run after the scene tests (0.15.2).
 5. Options menu, police chase and missions (REQ-052, REQ-051, REQ-050): after the owner's go, options menu first.
 6. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
@@ -288,7 +289,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "Make it optional via a config menu: car damage on/off, police chases on/off, both on by default." | REQ-052, [issue #7](https://github.com/marcelpetrick/trudering-open-world/issues/7) |
 | 2026-12-21 | The Markgrafenschule area raises the start view to 175 calls and 2.05 M triangles: option C, "accept now, LOD after"; "get it implemented first, then we refine". | REQ-049 merged with a raised budget (0.15.4); far building level done (0.15.5) |
 | 2026-12-21 | "Split the help menu into the real help with shortcuts and a short insight what this project is, button H, and an about section: who created this, the URL to the project and the dependency list, as a different menu." | REQ-053, done (0.15.3) |
-| 2026-12-21 | "Maybe we need a minimap feature, a 2D view of the medium distance map with streets." | REQ-054, next step 3 |
+| 2026-12-21 | "Maybe we need a minimap feature, a 2D view of the medium distance map with streets." | REQ-054, done (0.15.6): N or the touch Map button |
 | 2026-12-21 | "Parallelize work; delegate, plan and review." | two subagents at a time: help split and the review of REQ-049, then the far building level |
 | 2026-12-21 | "Cut me a new release before tomorrow morning 07:10." | v0.16.0, next step 1 |
 

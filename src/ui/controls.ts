@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one table of controls (REQ-048, REQ-053). The help overlay (help.ts), the HUD hint line
+// The one table of controls (REQ-048, REQ-053, REQ-054). The help overlay (help.ts), the HUD hint line
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
@@ -109,6 +109,15 @@ export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: strin
       fly: "show or hide About: who made the game, the project link and the libraries",
     },
   },
+  {
+    keys: "N",
+    codes: ["KeyN"],
+    does: {
+      walk: "show or hide the map of the streets around you",
+      car: "show or hide the map of the streets around you",
+      fly: "show or hide the map of the streets around you",
+    },
+  },
 ];
 
 export interface TouchRow {
@@ -124,6 +133,7 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
   { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
   { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
+  { gesture: "Map button", effect: "show or hide the map of the streets around you" },
   { gesture: "⚙ button", effect: "look sensitivity, button opacity, sound and vibration" },
   {
     gesture: "? button",

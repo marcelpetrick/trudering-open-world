@@ -146,6 +146,7 @@ import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout } from "./ui/aboutOverlay";
+import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -990,6 +991,20 @@ async function start() {
     openOverlay(about);
   }
 
+  // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode has none,
+  // so the reference pictures show the 3D view alone.
+  const minimap =
+    world.roads && new URLSearchParams(location.search).get("scene") !== "1"
+      ? createMinimap({
+          roads: world.roads,
+          container: hudHeader,
+          anchor: sourcesButton,
+          pixelRatio: window.devicePixelRatio,
+          shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
+        })
+      : undefined;
+  Object.defineProperty(window, "__minimap", { get: () => minimap?.state });
+
   // Enter and Space press a focused button only after Tab; any other game key ends that.
   let navigating = false;
   const onControl = (event: KeyboardEvent) =>
@@ -1004,6 +1019,10 @@ async function start() {
       if (step === "close") (help.open ? help : about).close();
       else if (step === "open-help") openOverlay(help);
       else openAbout();
+      return;
+    }
+    if (isMinimapToggle(event)) {
+      minimap?.toggle();
       return;
     }
     const route = routeKey(navigating, event.code, onControl(event));
@@ -1416,6 +1435,7 @@ async function start() {
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
+    minimap?.update(mode.ground === "car" ? car : walkerFrame, car);
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);

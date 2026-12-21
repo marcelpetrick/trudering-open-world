@@ -68,7 +68,8 @@
       #mode {
         font-weight: 650;
       }
-      #sources-button {
+      #sources-button,
+      #minimap-button {
         pointer-events: auto;
         margin-top: 0.45rem;
         font: inherit;
@@ -79,6 +80,57 @@
         border-radius: 0.35rem;
         padding: 0.2rem 0.6rem;
         cursor: pointer;
+      }
+      /* The minimap (REQ-054) stands in the lower right corner. It is in the page only while it
+         is shown; the footer then keeps clear of it. */
+      #minimap {
+        --map-size: 200px;
+        inset: auto clamp(0.75rem, 3vw, 1.75rem) clamp(0.75rem, 3vw, 1.75rem) auto;
+        box-sizing: border-box;
+        width: var(--map-size);
+        height: var(--map-size);
+        background: rgb(18 27 30 / 82%);
+        border-radius: 0.5rem;
+        box-shadow: 0 0 0 1px rgb(255 255 255 / 24%);
+        pointer-events: none;
+      }
+      body:not(.touch-active) .hud:has(#minimap) footer {
+        max-width: calc(100% - 200px - 3.5rem);
+      }
+      #minimap-button {
+        display: none;
+      }
+      /* On touch screens the map stands in the HUD box beside the text, so the stick and the
+         buttons keep clear of it. The Map button takes taps in a 48 px square around it. */
+      body.touch-active header:has(#minimap) {
+        position: relative;
+        box-sizing: border-box;
+        max-width: 22rem;
+        min-height: calc(120px + 1.3rem);
+        padding-right: calc(120px + 1.5rem);
+      }
+      /* The title makes room, so the buttons below the HUD stay clear of the pedals. */
+      body.touch-active header:has(#minimap) h1 {
+        display: none;
+      }
+      body.touch-active #minimap {
+        --map-size: 120px;
+        position: absolute;
+        inset: 0.65rem 0.65rem auto auto;
+      }
+      body.touch-active #minimap-button {
+        position: relative;
+        display: inline-block;
+        margin-left: 1rem;
+        min-width: 48px;
+      }
+      #minimap-button::after {
+        content: "";
+        position: absolute;
+        inset: -0.8rem 0;
+      }
+      #minimap-button[aria-pressed="true"] {
+        background: rgb(255 255 255 / 32%);
       }
       /* Touch controls (REQ-015): no key help, and the credit moves up under the header, so
          the stick and the buttons never cover HUD text. */

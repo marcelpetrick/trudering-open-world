@@ -35,6 +35,7 @@
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
+- 🗺️ **Find your way.** The [map in the corner](#controls) shows the streets around you, north up, with an arrow for you and a red mark for your car. Press **N** to hide it.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
 ![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat bounding after you](docs/img/readme-walk.png)
@@ -62,6 +63,7 @@
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
+| N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
 | Touch | What it does |
 |---|---|
@@ -72,6 +74,7 @@
 | Pogo buttons | Jump (hold for a big jump), Walk (get off) |
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
+| Map button | show or hide the map of the streets around you |
 | ⚙ button | look sensitivity, button opacity, sound and vibration |
 | ? button | show or hide this help; its About button shows who made the game |
 
@@ -83,6 +86,10 @@
 ![The help overlay on H: what the project is, every key per mode and the touch gestures](docs/img/help.png)
 
 ![The About overlay on I: who made the game, the project link, the version and the libraries](docs/img/about.png)
+
+![The start view with the map of the streets around the player in the lower right corner](docs/img/minimap.png)
+
+Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top.
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 

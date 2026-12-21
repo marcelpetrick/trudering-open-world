@@ -36,6 +36,7 @@ This page says which tests the project has, when to write which, and how the pip
 - Tests never play sound (`?volume=0` and `--mute-audio`).
 - A test changes nothing outside its own temporary folder.
 - Look at a new reference picture by eye before you commit it.
+- Scene pages (`?scene=1`) have no minimap, so a reference picture shows the 3D view alone ([REQ-054](requirements.md#requirements)). Test the map in [minimap.spec.ts](../tests/e2e/minimap.spec.ts), which loads the game without `scene`.
 
 ## What the pipeline checks
 

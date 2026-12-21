@@ -1382,3 +1382,34 @@ distance. The far roof of a flat house lies 0.3 m below the top of its wall, as 
 
 Run `npx vitest run tests/unit/look/buildingLod.test.ts`. It passes when each part is in the right
 level, the hysteresis holds and only the end of the index is uploaded.
+
+### B37. Minimap (REQ-054)
+
+The minimap shows the streets within about 300 m of the player ([REQ-054](requirements.md#requirements), [A-48](requirements.md#assumptions-to-confirm)). It is a 2D canvas over the page. It adds no library and no download.
+
+| File | Job |
+|---|---|
+| [src/ui/minimap.ts](../src/ui/minimap.ts) | The map: street tiles, markers, the N key rule, the Map button and the start rule. |
+| [src/roads/load.ts](../src/roads/load.ts) | Hands out the parsed road surfaces, so the file is not fetched and read a second time. |
+| [src/main.ts](../src/main.ts) | Creates the map, routes N, and passes the poses of the player and the car once per drawn frame. |
+| [index.html](../index.html) | The place of the map: lower right on a desktop, beside the HUD text on touch screens. |
+
+How it works:
+
+- **Streets.** The map takes the carriageway triangles of [roads.bin](../web/public/world/turnerschule/roads.bin), at their real width. One pixel of outline keeps narrow lanes visible.
+- **Cache.** Each 200 m road tile is drawn once into a bitmap of its own, when it first comes into reach. After that the map only copies up to 16 bitmaps. A tile is a whole number of pixels, so tiles meet without seams.
+- **World shape.** Places count from the first road tile. The map reads no world size, radius or origin, so it also works for the two circles of [REQ-049](requirements.md#requirements).
+- **Directions.** x is east and points right. z is south and points down. A heading of h points to (sin h, cos h).
+- **Markers.** The yellow arrow in the middle is the player, or the car while driving. The red box is the car. Beyond the edge it becomes a red dot at the edge.
+- **Redraws.** The map redraws only when a marker or the streets moved by a pixel or a heading turned by about 3 degrees. While hidden, the canvas is not in the page and nothing is drawn.
+- **Scene mode.** `?scene=1` creates no map, so the reference pictures show the 3D view alone.
+
+- **Drawn on the CPU.** The canvases ask for `willReadFrequently`, so the browser draws them without the graphics card. The first picture of 16 tiles then took 15 to 24 ms instead of 310 to 1,564 ms, and 100 redraws 12 to 19 ms instead of 171 to 282 ms (four runs each at twice the pixel density, Chromium with SwiftShader on a busy machine, 2026-12-22). The gain on a real graphics card is not measured.
+
+**Budget.** 0 extra draw calls: the start view had 152 with the map and 152 without it (Chromium with SwiftShader, 2026-12-21).
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/ui/minimap.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/minimap.spec.ts`. All tests pass. The run prints the share of Turnerstraße points that lie on a drawn street, and the draw calls with and without the map.
+3. To renew the README picture, run step 2 with `MINIMAP_SCREENSHOTS=docs/img`. It saves `minimap.png` there.

@@ -11,6 +11,7 @@ import {
   controlsMarkdown,
   hudHint,
 } from "../../../src/ui/controls";
+import { isMinimapToggle } from "../../../src/ui/minimap";
 
 const press = (code: string) => ({
   code,
@@ -28,10 +29,13 @@ describe("the shared controls table", () => {
     for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
   });
 
-  it("lists only keys that a handler reads: the game keys, M for the sound and I for About", () => {
+  it("lists only keys that a handler reads: the game keys, M (sound), I (About) and N (map)", () => {
     for (const code of listed) {
       const read =
-        GAME_KEY_CODES.includes(code) || isMuteToggle(press(code)) || isAboutToggle(press(code));
+        GAME_KEY_CODES.includes(code) ||
+        isMuteToggle(press(code)) ||
+        isAboutToggle(press(code)) ||
+        isMinimapToggle(press(code));
       expect(read, code).toBe(true);
     }
   });
@@ -42,6 +46,15 @@ describe("the shared controls table", () => {
       keys: "I",
       codes: ["KeyI"],
       does: { walk: about, car: about, fly: about },
+    });
+  });
+
+  it("names N for the minimap in every mode, without a HUD hint (REQ-054)", () => {
+    const map = "show or hide the map of the streets around you";
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyN"))).toEqual({
+      keys: "N",
+      codes: ["KeyN"],
+      does: { walk: map, car: map, fly: map },
     });
   });
 
@@ -72,6 +85,7 @@ describe("the shared controls table", () => {
       "Pogo buttons",
       "Car buttons",
       "Fly buttons",
+      "Map button",
       "⚙ button",
       "? button",
     ]);

@@ -45,6 +45,9 @@ export async function loadRoads(url: URL, field: HeightField) {
   let failed = false;
   return {
     group,
+    /** The parsed road surfaces, for the minimap (REQ-054). */
+    meshes: data.meshes,
+    tileSize: data.tileSize,
     groundAt: surfaceHeight(heightAt, field),
     surfaceAt,
     update(x: number, z: number) {
