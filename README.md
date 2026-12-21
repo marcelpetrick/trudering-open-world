@@ -33,10 +33,16 @@
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
-- **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
+- 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
 ![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat bounding after you](docs/img/readme-walk.png)
+
+![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
+
+![A rammed yellow traffic car tumbling through the air beside the dented red hatchback](docs/img/readme-crash.png)
+
+![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
 
 ## Controls
 
@@ -82,7 +88,7 @@ The **Sources** button lists every dataset and code credit. The corner of the HU
 
 ## Current state
 
-**v0.13 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
+**v0.14 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
@@ -176,7 +182,7 @@ The current version is in [VERSION](VERSION). Every commit bumps the patch numbe
 
 ## History
 
-Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to v0.13; the measured coverage points end at v0.5.
+Every release and its changelog is on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases). The chart covers the commits on `main` up to v0.14; the measured coverage points end at v0.5.
 
 ![Lines per area and line coverage over the commits on main, with release flags](docs/img/history.png)
 

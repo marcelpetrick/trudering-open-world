@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-20 at about 19:30 UTC. **Work is resumed by the owner.** **v0.12.0** is the current release (2026-12-17); the picnic (REQ-035) is on `main` for v0.13.0. Subagent runs use one account only, one after another. CI runs in four parallel jobs and is green ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md).
+State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026-12-21): ALKIS streets, the realistic walk and run, sparks and dangling wheels, breakable posts, flying traffic cars, tyre physics and car sound, houses with doors and roofs, the pogo stick, the help overlay and 100 % coverage gates. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md).
 
 | Step | State |
 |---|---|
@@ -150,30 +150,25 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | released in v0.12.0 |
 | Mute on touch screens | Sound box in the touch settings (0.11.7) | released in v0.12.0 |
 | Real streets from ALKIS (REQ-032) | merged (0.13.2) | in v0.14.0; phase 2: German markings |
-| Picnic on P (REQ-035) | merged (0.12.1) | in v0.13.0 |
-| Realistic damage model (REQ-036) | partial on `wip/damage` (local, about 47 files) | continue, review, merge, v0.13.0 |
+| Picnic on P (REQ-035) | merged (0.12.1) | released in v0.13.0 |
+| Realistic damage model (REQ-036) | merged (0.12.15) | released in v0.13.0 |
 | No trees in the road (REQ-037) | merged (0.13.2) | in v0.14.0 |
-| House materials, facade details, roofs (REQ-033, REQ-034) | requirements and decision D-024 | after the ALKIS merge |
+| House materials, facade details, roofs (REQ-033, REQ-034) | merged (0.13.10) | in v0.14.0; CC0 image sets after the owner's yes |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26); damage curve (A-32 to A-34) to judge on Pages | waiting for the owner |
 
 ### Next steps
 
-Resumed by the owner on 2026-12-20. Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit. The owner wants a new release by 2026-12-21 07:00 UTC: it ships what is merged and checked by then.
+Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. Realistic damage model (REQ-036): finish the work on `wip/damage`, then add the dragging bumper with sparks and the dangling wheel (REQ-038) and traffic cars that fly away when rammed (REQ-039); review in a fresh context, merge.
-2. ALKIS streets phase 1 fix round (REQ-032, top-notch quality) and no trees in the road (REQ-037): continue on `wip/alkis`; the eight review findings and the Wasserturmstraße width; one world rebuild; review; merge.
-3. House walls with real materials, colours, front doors, windows and facade details (REQ-033) and detailed roofs (REQ-034), after the ALKIS merge.
-4. More tree types with needle trees in gardens, and a mixed forest (REQ-040).
-5. **v0.13.0**: picnic, damage model with sparks, dangling wheel and flying traffic cars, ALKIS streets, houses, trees; README screenshots; timeline entry. If a step takes long, an earlier release ships what is merged.
-6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-7. Drop the CI retry in `playwright.config.ts`. One of the two green split runs had a flaky test (the Picnic touch button on the tablet); make it robust first.
+1. Best-practice linters in `localPipeline.sh`, so they run locally and in CI (REQ-046): in progress on `wip/lint`; merge after the release.
+2. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
+3. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
+4. Damage follow-ups: thrown cars knock over posts; a browser test for a dark junction (REQ-041); one crash voice for the player's car and thrown cars.
+5. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+6. TypeScript branch coverage towards 100 % (known gap in [testing.md](testing.md)).
+7. Drop the CI retry in `playwright.config.ts` once CI stays green.
 8. M11 streaming: load the world in tiles around the player.
 9. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
-10. 100 % line coverage gates (REQ-045).
-11. Best-practice linters in `localPipeline.sh`, so they run locally and in CI (REQ-046), after the feature merges.
-12. Second area around the Markgrafenschule (REQ-049): download the 10 tiles after the owner's yes, union of two circles in the pipeline, rebuild, then M11 streaming.
-13. Pogo stick (REQ-047).
-14. Help overlay with About section (REQ-048).
 
 ## Owner feedback log
 
