@@ -2,7 +2,9 @@
 
 This page describes how to add a new area to the world, for example the 1 km circle around the Markgrafenschule ([REQ-049](requirements.md#requirements)). It lists the steps and the effort for agentic work: subagents write and test the code, and the coordinator reviews, runs the full pipeline and merges.
 
-## What limits the map today
+> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits and sizes below describe the one-circle world. Today the world has two circles, 45.1 MB of data, 12,537 buildings and 26,027 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049) and [the requirements](requirements.md#requirements).
+
+## What limited the map before REQ-049
 
 - **One centre, one circle.** [pipeline/\_\_init\_\_.py](../pipeline/__init__.py) sets one centre (`E`, `N`), a radius of 1,000 m (`RADIUS`) and a square of ±1,100 m around it (`EXTENT`, `BOUNDS`). Eleven pipeline modules clip to that circle or square: buildings, trees, OSM, roads, road graph, signs, street life, land classes and rasters.
 - **One square height grid.** The terrain is a 1,101 × 1,101 grid with 2 m steps over that square.

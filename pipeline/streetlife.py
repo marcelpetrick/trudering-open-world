@@ -21,7 +21,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge, nearest_points
 
-from . import RADIUS, E, N
+from . import E, N, area_shape, circles, legacy_area
 from .osm import STREET, OsmElement, way_line
 from .parking import parking_sides, parking_strips
 from .roadgraph import directions
@@ -223,8 +223,8 @@ def rounded(points: Iterable[XY]) -> list[list[float]]:
     return [[round(x, 2) + 0, round(z, 2) + 0] for x, z in points]
 
 
-def read_streets(elements: Iterable[OsmElement], radius: float) -> Iterator[Street]:
-    centre = Point(0, 0)
+def read_streets(elements: Iterable[OsmElement], radius: float | None) -> Iterator[Street]:
+    disks = [(Point(x, z), r) for x, z, r in circles(radius)]
     for item in elements:
         tags = item.get("tags", {})
         kind = road_class(tags.get("highway", ""))
@@ -237,7 +237,7 @@ def read_streets(elements: Iterable[OsmElement], radius: float) -> Iterator[Stre
         ):
             continue
         line = way_line(coords)
-        if line.distance(centre) <= radius:
+        if any(line.distance(centre) <= r for centre, r in disks):
             yield Street(item["id"], nodes, line, tags, kind, carriageway_width(tags))
 
 
@@ -1279,7 +1279,7 @@ def streetlife_layers(
     footprints: Iterable[BaseGeometry],
     spawn: XY,
     *,
-    radius: float = RADIUS,
+    radius: float | None = None,
     crossing_paint: BaseGeometry | None = None,
     roadway: BaseGeometry | None = None,
     parking_area: BaseGeometry = EMPTY_PARKING,
@@ -1291,7 +1291,8 @@ def streetlife_layers(
     """
     elements: list[OsmElement] = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     streets = sorted(read_streets(elements, radius), key=lambda street: street.identifier)
-    circle = Point(0, 0).buffer(radius, quad_segs=64)
+    circle = area_shape(radius)
+    clip_placements = radius is None and not legacy_area()
     junction_arms = junctions(node_arms(streets), circle)
     crossings = list(read_crossings(elements, streets, circle))
     cuts = cut_zones(streets, junction_arms, crossings)
@@ -1316,7 +1317,12 @@ def streetlife_layers(
 
     def placeable(point: XY) -> bool:
         """Poles, signs and mapped objects stand off every carriageway and building."""
-        return not blocked(point) and not bands.intersects(Point(point))
+        spot = Point(point)
+        return (
+            (not clip_placements or circle.covers(spot))
+            and not blocked(point)
+            and not bands.intersects(spot)
+        )
 
     def place(point: XY, setback: float) -> XY | None:
         if roadway is None:
@@ -1449,7 +1455,7 @@ def build_streetlife(
     footprints: Iterable[BaseGeometry],
     spawn: XY,
     *,
-    radius: float = RADIUS,
+    radius: float | None = None,
     crossing_paint: BaseGeometry | None = None,
     roadway: BaseGeometry | None = None,
     parking_area: BaseGeometry = EMPTY_PARKING,

@@ -126,7 +126,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | Best-practice linters in the pipeline (REQ-046) | done (0.14.4): type-aware ESLint, broad Ruff rules, mypy strict, shfmt, ShellCheck, typos, zizmor, pip-audit and npm audit in all pipelines (D-027) |
 | Pogo stick on J, cats follow (REQ-047) | done (0.13.8): J rides, Space charges jumps up to 8 m, cats bound along (A-44) |
 | Help on H and About on I: controls, project, maker, mail, repo, libraries (REQ-048, REQ-053) | done (0.15.3): H shows the controls and what the project is; I or the About button opens About |
-| Second area: 1 km around the Markgrafenschule (REQ-049) | owner said yes 2026-12-21; the 10 tiles are downloaded; pipeline work next ([tasks_add_more_map.md](tasks_add_more_map.md)) |
+| Second area: 1 km around the Markgrafenschule (REQ-049) | in the game (0.15.4), load time on an idle machine still to measure: two circles, 45.1 MB world data, 26,027 trees, 12 signal junctions; start view 175 calls and 2.05 M triangles, budget raised by the owner's option C; a far building level follows ([perf.md](perf.md#check-a-performance-budget)) |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
@@ -160,13 +160,16 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. Second area around the Markgrafenschule (REQ-049): tiles downloaded on 2026-12-21; next the union of two circles in the pipeline and the rebuild ([tasks_add_more_map.md](tasks_add_more_map.md)), then M11 streaming.
-2. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
-3. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-4. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
-5. Drop the CI retry in `playwright.config.ts` once CI stays green.
-6. M11 streaming: load the world in tiles around the player.
-7. Rich city (M9, REQ-018): bicycle parking, post boxes, parked cars.
+1. Release v0.16.0 before 2026-12-22 07:10 local time with everything that is merged and green by then.
+2. Far building level (REQ-001, D-025): cheaper distant houses to bring the start view back towards 153 calls and 1.46 M triangles after REQ-049. Runs as a subagent task after REQ-049.
+3. Minimap (REQ-054): a 2D map of the streets around the player. Runs as a subagent task.
+4. CI shard balance (D-026): the full-game tests from n to z run after the scene tests (0.15.2).
+5. Options menu, police chase and missions (REQ-052, REQ-051, REQ-050): after the owner's go, options menu first.
+6. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
+7. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
+8. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
+9. Drop the CI retry in `playwright.config.ts` once CI stays green.
+10. M11 streaming: load the world in tiles around the player.
 
 ## Owner feedback log
 
@@ -283,6 +286,11 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "Shops and car repair shops like the real ones; missions such as 'buy one bread' against the clock, on foot or by car; points and a high score; tasks from pedestrians; paint the car yellow." | REQ-050, [issue #5](https://github.com/marcelpetrick/trudering-open-world/issues/5) |
 | 2026-12-21 | "Police come and hunt you down after you hit too many cars or sign posts; they need a siren; when they catch you, your car stops." | REQ-051, [issue #6](https://github.com/marcelpetrick/trudering-open-world/issues/6) |
 | 2026-12-21 | "Make it optional via a config menu: car damage on/off, police chases on/off, both on by default." | REQ-052, [issue #7](https://github.com/marcelpetrick/trudering-open-world/issues/7) |
+| 2026-12-21 | The Markgrafenschule area raises the start view to 175 calls and 2.05 M triangles: option C, "accept now, LOD after"; "get it implemented first, then we refine". | REQ-049 merged with a raised budget (0.15.4); far building level next |
+| 2026-12-21 | "Split the help menu into the real help with shortcuts and a short insight what this project is, button H, and an about section: who created this, the URL to the project and the dependency list, as a different menu." | REQ-053, done (0.15.3) |
+| 2026-12-21 | "Maybe we need a minimap feature, a 2D view of the medium distance map with streets." | REQ-054, next step 3 |
+| 2026-12-21 | "Parallelize work; delegate, plan and review." | two subagents at a time: help split and the review of REQ-049, then the far building level |
+| 2026-12-21 | "Cut me a new release before tomorrow morning 07:10." | v0.16.0, next step 1 |
 
 ## Risks
 

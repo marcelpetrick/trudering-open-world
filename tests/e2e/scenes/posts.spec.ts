@@ -4,6 +4,7 @@
 // on the manual scene clock (60 Hz ticks), so every run gives the same result.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { openScene } from "../helpers/scene";
+import { signalAt } from "../helpers/sceneWorld";
 
 /** The Reiherweg / Turnerstraße name post, 5.8 m from the car spawn. */
 const NAME_POST = { x: -83.506, z: -94.705 };
@@ -12,8 +13,10 @@ const NAME_POST = { x: -83.506, z: -94.705 };
  * left side clears the 16 m tree at (-84.5, -94.9).
  */
 const APPROACH = { x: NAME_POST.x + 0.4, z: NAME_POST.z + 0.03 + 2.05 + 3, heading: Math.PI };
-/** A car signal on the Wasserburger Landstraße (streetlife signal 30) and its approach. */
-const LIGHT = { ref: 30, x: 118.84, z: -269.24, heading: 2.2857 };
+/** A car signal on the Wasserburger Landstraße and its approach. */
+const LIGHT = { x: 118.84, z: -269.24, heading: 2.2857 };
+/** Its index in streetlife.json, found by position: the order changes when the world grows. */
+const LIGHT_REF = signalAt(LIGHT.x, LIGHT.z);
 const BENT_TILT = (20 * Math.PI) / 180;
 
 /** Draws one frame from a world camera and saves it as test output. */
@@ -70,7 +73,7 @@ test("two hits knock over the street-name post near the start and cost health ea
   expect((first.speeds[drop + 1] ?? NaN) / (first.speeds[drop] ?? NaN)).toBeGreaterThan(0.5);
   expect(first.car.health).toBe(93);
   expect(Math.min(...first.speeds)).toBeGreaterThanOrEqual(0);
-  expect(first.posts).toMatchObject({ total: 1660, bent: 1, broken: 0 });
+  expect(first.posts).toMatchObject({ total: 2877, bent: 1, broken: 0 });
   expect(first.posts.knocked).toHaveLength(1);
   const bent = first.posts.knocked[0];
   expect(bent).toMatchObject({ kind: "streetName", stage: "bent", obstacle: true, landed: false });
@@ -172,7 +175,7 @@ test("one hit at 75 km/h fells a traffic light at once; it falls, lies dark and 
       const light = game.posts.knocked.find((post) => post.kind === "signal" && post.ref === ref);
       return { struck, light, car: game.car, posts: game.posts };
     },
-    { start, heading, ref: LIGHT.ref },
+    { start, heading, ref: LIGHT_REF },
   );
   // The hit is at about 73 km/h: round(100 × (73 / 180)^1.5) = 26 points (A-32).
   expect(outcome.struck.car.health).toBe(74);

@@ -7,29 +7,27 @@ import {
   NoColorSpace,
   RepeatWrapping,
   SRGBColorSpace,
-  Vector3,
+  Vector4,
   type Texture,
 } from "three";
+import type { WorldBounds } from "../game/worldArea";
 
-/** The mask covers world X/Z in [-extent, extent], north at the top; 1 grass, 2 forest, 3 paved. */
+/** The mask covers the world bounds, north at the top; 1 grass, 2 forest, 3 paved. */
 export interface GroundDetail {
   mask: Texture;
-  extent: number;
+  bounds: WorldBounds;
   grass: Texture;
   forestFloor: Texture;
   asphalt: Texture;
 }
 
-/** The world square (metres) that an orthophoto covers: x0, z0 at its north-west corner. */
-export interface OrthoRect {
-  x0: number;
-  z0: number;
-  size: number;
-}
-
 export interface GroundOptions {
   anisotropy?: number;
   detail?: GroundDetail | undefined;
+}
+
+function imageRect({ xMin, zMin, xMax, zMax }: WorldBounds) {
+  return new Vector4(xMin, zMin, xMax - xMin, zMax - zMin);
 }
 
 /** Sets a repeating, mipmapped colour texture once (shared detail textures). */
@@ -72,7 +70,11 @@ float lookNoise(vec2 p) {
  * CC0 texture near the camera; its colour relative to its own mean modulates the photo. Two
  * texture scales and a slow noise hide the tiling.
  */
-export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: GroundOptions = {}) {
+export function createGroundMaterial(
+  photo: Texture,
+  rect: WorldBounds,
+  options: GroundOptions = {},
+) {
   const anisotropy = options.anisotropy ?? 8;
   photo.anisotropy = anisotropy;
   photo.colorSpace = SRGBColorSpace;
@@ -81,7 +83,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
   photo.needsUpdate = true;
   const material = new MeshStandardMaterial({ map: photo, roughness: 1 });
   const detail = options.detail;
-  const orthoRect = new Vector3(rect.x0, rect.z0, rect.size);
+  const orthoRect = imageRect(rect);
 
   material.customProgramCacheKey = () => (detail ? "look-ground-detail" : "look-ground");
   material.onBeforeCompile = (shader) => {
@@ -92,7 +94,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
         lookGrass: { value: detail.grass },
         lookForestFloor: { value: detail.forestFloor },
         lookAsphalt: { value: detail.asphalt },
-        lookGroundExtent: { value: detail.extent },
+        lookMaskRect: { value: imageRect(detail.bounds) },
       });
     }
     shader.vertexShader = shader.vertexShader
@@ -106,7 +108,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
         "#include <common>",
         `#include <common>
         varying vec3 lookGroundPosition;
-        uniform vec3 lookOrthoRect;
+        uniform vec4 lookOrthoRect;
         ${detail ? NOISE : ""}
         ${
           detail
@@ -114,7 +116,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
         uniform sampler2D lookGrass;
         uniform sampler2D lookForestFloor;
         uniform sampler2D lookAsphalt;
-        uniform float lookGroundExtent;
+        uniform vec4 lookMaskRect;
 
         vec3 lookDetail(sampler2D tex, vec2 a, vec2 b, vec4 gradA, vec4 gradB) {
           vec3 mean = textureLod(tex, vec2(0.5), 12.0).rgb;
@@ -129,7 +131,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
         "#include <map_fragment>",
         `vec2 lookPlace = lookGroundPosition.xz;
         vec2 lookOrthoUv = vec2((lookPlace.x - lookOrthoRect.x) / lookOrthoRect.z,
-          1.0 - (lookPlace.y - lookOrthoRect.y) / lookOrthoRect.z);
+          1.0 - (lookPlace.y - lookOrthoRect.y) / lookOrthoRect.w);
         diffuseColor *= texture2D(map, lookOrthoUv);
         ${
           detail
@@ -156,7 +158,7 @@ export function createGroundMaterial(photo: Texture, rect: OrthoRect, options: G
           // Land class weights from the four nearest mask texels (1 m), so class edges blend.
           vec2 jitter = (vec2(lookNoise(lookPlace * 0.9), lookNoise(lookPlace * 0.9 + 17.0)) - 0.5) * 1.2;
           vec2 maskSize = vec2(textureSize(lookLandClass, 0));
-          vec2 texel = (lookPlace + jitter + lookGroundExtent) * maskSize / (2.0 * lookGroundExtent) - 0.5;
+          vec2 texel = (lookPlace + jitter - lookMaskRect.xy) * maskSize / lookMaskRect.zw - 0.5;
           vec2 cellBase = floor(texel);
           vec2 cellFraction = texel - cellBase;
           vec4 weight = vec4(0.0);

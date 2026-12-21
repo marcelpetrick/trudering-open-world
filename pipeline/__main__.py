@@ -8,7 +8,7 @@ from typing import cast
 from shapely import union_all
 from shapely.geometry.base import BaseGeometry
 
-from . import CRS, EXTENT, GRID_SIZE, RADIUS, STEP, E, N
+from . import CRS, EXTENT, RADIUS, STEP, E, N, area_bounds, circles, legacy_area
 from .appearance import (
     APPEARANCE_DEFAULTS,
     OSM_CREDIT,
@@ -145,6 +145,8 @@ def build(raw: Path, out: Path) -> None:
         "roads": ("roads.bin", roads_file(layers)[0]),
         "streetlife": ("streetlife.json", encode_streetlife(streetlife)),
     }
+    height, width = ground.grid.shape
+    x_min, z_min, x_max, z_max = area_bounds()
     manifest = {
         "format": 2,
         "pipelineVersion": (Path(__file__).resolve().parents[1] / "VERSION")
@@ -161,11 +163,11 @@ def build(raw: Path, out: Path) -> None:
             "lanes": len(graph["lanes"]),
         },
         "terrain": {
-            "width": GRID_SIZE,
-            "height": GRID_SIZE,
+            "width": width,
+            "height": height,
             "step": STEP,
-            "xMin": -EXTENT,
-            "zMin": -EXTENT,
+            "xMin": x_min,
+            "zMin": z_min,
             "heightUnit": 0.01,
         },
         "spawn": starts,
@@ -174,12 +176,15 @@ def build(raw: Path, out: Path) -> None:
         "groundTiles": {
             "size": GROUND_TILE_SIZE,
             "px": GROUND_TILE_PX,
-            "xMin": -EXTENT,
-            "zMin": -EXTENT,
+            "xMin": x_min,
+            "zMin": z_min,
             "files": list(tiles),
         },
         "attribution": [*ATTRIBUTION, ALKIS_CREDIT] if use_alkis else ATTRIBUTION,
     }
+    if not legacy_area():
+        manifest["area"] = {"circles": circles()}
+        manifest["bounds"] = {"xMin": x_min, "zMin": z_min, "xMax": x_max, "zMax": z_max}
     if dates := source_dates(raw, lod2_dates, osm_path, tree_path):
         manifest["sourceDates"] = dates
     data = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode(

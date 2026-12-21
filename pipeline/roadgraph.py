@@ -13,6 +13,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import count as descending_ids
 from itertools import pairwise
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
@@ -25,7 +26,7 @@ from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points
 
-from . import EXTENT, E, N
+from . import EXTENT, E, N, area_shape, legacy_area
 from .buildings import read_buildings
 from .osm import OsmElement, way_line
 from .parking import parking_strips
@@ -301,6 +302,47 @@ def runs(item: OsmElement, radius: float) -> Iterator[tuple[list[int], list[XY]]
         yield [n for n, _ in run], [p for _, p in run]
 
 
+def clipped_segments(
+    nodes: list[int], points: list[XY], area: BaseGeometry, boundary_ids: Iterator[int]
+) -> Iterator[tuple[tuple[int, XY], tuple[int, XY]]]:
+    for (a, start), (b, end) in pairwise(zip(nodes, points, strict=True)):
+        segment = LineString([start, end])
+        if area.covers(segment):
+            yield (a, start), (b, end)
+            continue
+        limits = [
+            sorted((part.coords[0], part.coords[-1]), key=lambda xy: math.dist(start, xy))
+            for part in line_parts(segment.intersection(area))
+        ]
+        for left, right in sorted(limits, key=lambda ends: math.dist(start, ends[0])):
+            yield (
+                (a if left == start else next(boundary_ids), left),
+                (b if right == end else next(boundary_ids), right),
+            )
+
+
+def clipped_runs(
+    item: OsmElement, radius: float, area: BaseGeometry | None, boundary_ids: Iterator[int]
+) -> Iterator[tuple[list[int], list[XY]]]:
+    if area is None:
+        yield from runs(item, radius)
+        return
+    nodes = item.get("nodes", [])
+    geometry = item.get("geometry", [])
+    if len(nodes) != len(geometry) or len(nodes) < 2:
+        return
+    points = list(way_line(geometry).coords)
+    path: list[tuple[int, XY]] = []
+    for start, end in clipped_segments(nodes, points, area, boundary_ids):
+        if not path or path[-1] != start:
+            if path:
+                yield [node for node, _ in path], [point for _, point in path]
+            path = [start]
+        path.append(end)
+    if path:
+        yield [node for node, _ in path], [point for _, point in path]
+
+
 @dataclass
 class Edge:
     way: int
@@ -498,7 +540,7 @@ def build_graph(
     elements: Iterable[OsmElement],
     footprints: Iterable[BaseGeometry] = (),
     *,
-    radius: float = EXTENT,
+    radius: float | None = None,
     roadway: BaseGeometry | None = None,
     signal_stops: Mapping[tuple[int, int, int], float] | None = None,
 ) -> Graph:
@@ -513,16 +555,28 @@ def build_graph(
     elements = sorted(
         (item for item in elements if item.get("type") == "way"), key=lambda item: item.get("id", 0)
     )
+    area = area_shape() if radius is None and not legacy_area() else None
+    if area is not None:
+        prepare(area)
+    radius = EXTENT if radius is None else radius
+    # Positive OSM IDs keep their junctions. Each cut creates an independent dead end.
+    boundary_ids = descending_ids(-1, -1)
     pieces = [
         (item.get("id", 0), item["tags"], nodes, points)
         for item in elements
         if drivable(item.get("tags", {}))
-        for nodes, points in runs(item, radius)
+        for nodes, points in clipped_runs(item, radius, area, boundary_ids)
     ]
     signal_stops = signal_stops or {}
     edges = list(split_edges(pieces, {node for node, *_ in signal_stops}))
     arms = arms_of(edges)
     trims = node_trims(edges, arms)
+    if area is not None:
+        for edge in edges:
+            if all(directions(edge.tags)):
+                for node in (edge.start, edge.end):
+                    if node < 0:
+                        trims[node] = UTURN_REACH
     node_ids = sorted(arms)
     node_index = {node: i for i, node in enumerate(node_ids)}
     positions: dict[int, XY] = {}
@@ -584,7 +638,7 @@ def build_graph(
         "unit": 1 / SCALE,
         "nodes": {"id": node_ids, "xz": quantise(positions[node] for node in node_ids)},
         "lanes": records,
-        "walk": build_walk(elements, edges, arms, trims, footprints, radius, roadway),
+        "walk": build_walk(elements, edges, arms, trims, footprints, radius, roadway, area),
     }
 
 
@@ -608,13 +662,16 @@ def densify(points: Sequence[XY], step: float) -> list[XY]:
     return result
 
 
-def mapped_paths(elements: Iterable[OsmElement], radius: float) -> Iterator[tuple[list[XY], int]]:
+def mapped_paths(
+    elements: Iterable[OsmElement], radius: float, area: BaseGeometry | None = None
+) -> Iterator[tuple[list[XY], int]]:
+    boundary_ids = descending_ids(-1, -1)
     for item in elements:
         tags = item.get("tags", {})
         if tags.get("highway") not in WALKWAYS or tags.get("area") == "yes":
             continue
         kind = CROSSING if tags.get("footway") == "crossing" else WALK
-        for _, run_points in runs(item, radius):
+        for _, run_points in clipped_runs(item, radius, area, boundary_ids):
             points = dedupe(run_points)
             if len(points) >= 2:
                 yield points, kind
@@ -740,8 +797,9 @@ def build_walk(
     footprints: Iterable[BaseGeometry],
     radius: float,
     roadway: BaseGeometry | None = None,
+    area: BaseGeometry | None = None,
 ) -> WalkDocument:
-    mapped = list(mapped_paths(elements, radius))
+    mapped = list(mapped_paths(elements, radius, area))
     mapped_index = STRtree([LineString(points) for points, _ in mapped]) if mapped else None
     generated, ends = side_paths(edges, arms, trims, mapped_index)
     links = list(junction_links(arms, ends))
@@ -760,11 +818,19 @@ def build_walk(
         for piece, sort in road_parts(points, kind, roadway)
         for part in clear_parts(piece, sort, blocked)
     ]
-    return walk_document(parts, roadway)
+    if area is not None:
+        parts = [
+            (list(part.coords), kind)
+            for points, kind in parts
+            for part in line_parts(LineString(points).intersection(area))
+        ]
+    return walk_document(parts, roadway, area)
 
 
 def walk_document(
-    parts: Iterable[tuple[list[XY], int]], roadway: BaseGeometry | None = None
+    parts: Iterable[tuple[list[XY], int]],
+    roadway: BaseGeometry | None = None,
+    area: BaseGeometry | None = None,
 ) -> WalkDocument:
     owners: defaultdict[Key, set[int]] = defaultdict(set)
     edges: dict[tuple[Key, Key], int] = {}
@@ -775,7 +841,7 @@ def walk_document(
         for a, b in pairwise(keys):
             if a != b:
                 edges.setdefault((min(a, b), max(a, b)), kind)
-    snap(owners, edges, roadway)
+    snap(owners, edges, roadway, area)
     kept = keep_large_components(edges)
     vertices = sorted({key for edge in kept for key in edge})
     index = {key: i for i, key in enumerate(vertices)}
@@ -789,10 +855,11 @@ def snap(
     owners: defaultdict[Key, set[int]],
     edges: dict[tuple[Key, Key], int],
     roadway: BaseGeometry | None = None,
+    area: BaseGeometry | None = None,
 ) -> None:
     """Join each loose end to the nearest vertex of another line within SNAP.
 
-    A join never runs over the vehicle asphalt.
+    A join stays in the area and off the vehicle asphalt.
     """
     degree = Counter(key for edge in edges for key in edge)
     grid: defaultdict[Key, list[Key]] = defaultdict(list)
@@ -810,6 +877,7 @@ def snap(
             if not owners[key] & owners[end]
             and math.dist(end, key) <= SNAP
             and not on_road([end, key], roadway)
+            and (area is None or area.covers(packed_line([end, key])))
         ]
         if candidates:
             _, nearest = min(candidates)
@@ -822,7 +890,11 @@ def on_road(keys: Sequence[Key], roadway: BaseGeometry | None) -> bool:
     """True where the straight link between two vertex keys touches the vehicle asphalt."""
     if roadway is None:
         return False
-    return roadway.intersects(LineString([(x / SCALE, z / SCALE) for x, z in keys]))
+    return roadway.intersects(packed_line(keys))
+
+
+def packed_line(keys: Sequence[Key]) -> LineString:
+    return LineString([(x / SCALE, z / SCALE) for x, z in keys])
 
 
 def keep_large_components(edges: Mapping[tuple[Key, Key], int]) -> dict[tuple[Key, Key], int]:

@@ -9,11 +9,11 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from shapely import STRtree, prepare, unary_union
+from shapely import STRtree, get_parts, prepare, unary_union
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
-from . import RADIUS, E, N
+from . import RADIUS, E, N, area_shape, inside_area, legacy_area
 from .osm import OsmElement, way_line
 from .roadwidth import (
     CLASS_WIDTHS,
@@ -116,14 +116,14 @@ def read_roads(elements: Iterable[OsmElement], areas: Sequence[Polygon]) -> Iter
         yield Road(item["id"], nodes, line, name, width, fitting, joins)
 
 
-def junctions(roads: Iterable[Road], radius: float) -> Iterator[tuple[int, XY, list[Arm]]]:
+def junctions(roads: Iterable[Road], radius: float | None) -> Iterator[tuple[int, XY, list[Arm]]]:
     incidents: defaultdict[int, list[tuple[XY, Arm]]] = defaultdict(list)
     for road in roads:
         if not road.joins:
             continue
         points = list(road.line.coords)
         for i, (x, z) in enumerate(points):
-            if math.hypot(x, z) > radius:
+            if not inside_area(x, z, radius):
                 continue
             for j in (i - 1, i + 1):
                 if not 0 <= j < len(points):
@@ -198,7 +198,7 @@ def free_corners(
     arms: Iterable[Arm],
     road_index: STRtree,
     building_index: STRtree,
-    radius: float,
+    radius: float | None,
     roadway: BaseGeometry | None = None,
 ) -> Iterator[tuple[XY, float, tuple[float, float]]]:
     """Yield each usable corner as (position, direction, bounding), in corner order."""
@@ -211,7 +211,7 @@ def free_corners(
             continue
         dx, dz = corner
         px, pz = round(x + dx, 3), round(z + dz, 3)
-        if math.hypot(px, pz) > radius:
+        if not inside_area(px, pz, radius):
             continue
         if road_index.query(Point(px, pz), predicate="intersects").size:
             continue
@@ -243,7 +243,7 @@ def build_signs(
     osm_path: Path,
     footprints: Iterable[BaseGeometry],
     *,
-    radius: float = RADIUS,
+    radius: float | None = None,
     roadway: BaseGeometry | None = None,
 ) -> list[dict[str, float | list[Plate]]]:
     """Return sign records in local x, z. Footprints use EPSG:25832.
@@ -318,18 +318,30 @@ def space_out(sites: Iterable[Site]) -> list[tuple[int, XY, XY, list[Plate]]]:
 
 
 def street_lines(
-    osm_path: Path, *, radius: float = RADIUS
+    osm_path: Path, *, radius: float | None = None
 ) -> list[dict[str, str | list[list[float]]]]:
     """Return named road polylines that reach into the slice, in the local frame."""
-    centre = Point(0, 0)
+    roads = read_network(osm_path)[0]
+    if radius is not None or legacy_area():
+        centre = Point(0, 0)
+        reach = (RADIUS if radius is None else radius) + STREET_REACH
+        lines = ((road.name, road.line) for road in roads if road.line.distance(centre) <= reach)
+    else:
+        area = area_shape(margin=STREET_REACH)
+        lines = (
+            (road.name, part)
+            for road in roads
+            for part in get_parts(road.line.intersection(area))
+            if part.geom_type == "LineString" and not part.is_empty
+        )
     return [
         {
-            "name": road.name,
+            "name": name,
             # Centimetres keep the 25 m HUD reach exact to within 1 cm.
-            "points": [[round(x, 2), round(z, 2)] for x, z in road.line.coords],
+            "points": [[round(x, 2), round(z, 2)] for x, z in line.coords],
         }
-        for road in read_network(osm_path)[0]
-        if road.name and road.line.distance(centre) <= radius + STREET_REACH
+        for name, line in lines
+        if name
     ]
 
 

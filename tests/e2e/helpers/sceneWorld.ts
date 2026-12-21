@@ -16,7 +16,28 @@ function worldBytes(name: string) {
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", world), "utf8")) as {
   terrain: TerrainGrid;
   spawn: Record<"car" | "player", [number, number, number, number]>;
+  bounds: Record<"xMin" | "zMin" | "xMax" | "zMax", number>;
+  area: { circles: [x: number, z: number, radius: number][] };
+  files: { streetlife: string };
 };
+/** The playable circles (REQ-049): the Turnerschule first, then the Markgrafenschule. */
+export const areaCircles = manifest.area.circles;
+export const areaBounds = manifest.bounds;
+const signals = (
+  JSON.parse(readFileSync(new URL(manifest.files.streetlife, world), "utf8")) as {
+    signals: Point[];
+  }
+).signals;
+
+/**
+ * The index of the traffic signal at (x, z) in streetlife.json. The order changes when the
+ * world grows (REQ-049), so tests name a signal by its position.
+ */
+export function signalAt(x: number, z: number) {
+  const index = signals.findIndex((signal) => Math.hypot(signal.x - x, signal.z - z) < 0.001);
+  if (index < 0) throw new RangeError(`No signal stands at (${x}, ${z}).`);
+  return index;
+}
 const field = parseTerrain(manifest.terrain, worldBytes("terrain.bin"));
 export const terrainAt = ({ x, z }: Point) => heightAt(field, x, z);
 export const drawnTerrainAt = ({ x, z }: Point) => terrainTriangleHeight(field, x, z);
@@ -53,6 +74,20 @@ export function insideFootprint({ x, z }: Point) {
     }
   }
   return winding !== 0;
+}
+
+/**
+ * The wall whose edge midpoint lies at (x, z). The ring order in collision.bin changes when the
+ * world grows (REQ-049), so scene tests name a wall by its position.
+ */
+export function wallAt(x: number, z: number) {
+  for (const [ring, points] of rings.entries()) {
+    for (const [edge, a] of points.entries()) {
+      const b = points[(edge + 1) % points.length] as Point;
+      if (Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 0.001) return wall(ring, edge);
+    }
+  }
+  throw new RangeError(`No wall has its midpoint at (${x}, ${z}).`);
 }
 
 export function wall(ring: number, edge: number) {

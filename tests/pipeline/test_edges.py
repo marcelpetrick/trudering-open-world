@@ -344,7 +344,10 @@ def test_raster_errors_and_color():
     assert linear_rgba([0, 10, 255]) == bytes([0, 1, 255, 255])
 
 
-def test_terrain_invalid_tiles(tmp_path):
+def test_terrain_invalid_tiles(tmp_path, monkeypatch):
+    import pipeline
+
+    monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE,))
     with pytest.raises(ValueError, match="No GeoTIFF tiles"):
         terrain(tmp_path)
     tile = tmp_path / "test.tif"

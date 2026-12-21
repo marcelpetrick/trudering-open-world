@@ -3,7 +3,7 @@
 // F gets into the car, J gets off, and P still starts the picnic.
 import { expect, test, type Page } from "@playwright/test";
 import { captureSceneFailure, openScene } from "../helpers/scene";
-import { contactAt, distance, insideFootprint, wall } from "../helpers/sceneWorld";
+import { contactAt, distance, insideFootprint, wallAt } from "../helpers/sceneWorld";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 
@@ -170,8 +170,8 @@ test("REQ-047 J mounts, a charged jump covers at least 5 m and the cats bound af
 });
 
 test("REQ-047 a wall stops the stick, also in a big jump", async ({ page }) => {
-  // Facing a wall 6 m ahead (collision ring 0, edge 0 of the slice, as in movement.spec.ts).
-  const target = wall(0, 0);
+  // Facing a wall 6 m ahead: the first wall of movement.spec.ts, found by its midpoint.
+  const target = wallAt(-740.574, 328.04);
   await ready(page, target.start(6));
   const samples = await play(page, 240, {
     0: [...tap("KeyJ"), { type: "down", code: "KeyW" }, { type: "down", code: "Space" }],

@@ -105,7 +105,7 @@ test("REQ-041 only nodes with lights join a junction, and a signal without one c
   expect(none.lights(100, 0)).toBe("red");
 });
 
-test("REQ-041 the shipped slice has 8 junctions with lights, and each signal has one", () => {
+test("REQ-041 the shipped slice has 12 junctions with lights (both REQ-049 circles), and each signal has one", () => {
   const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
   const read = (name: string): unknown => JSON.parse(readFileSync(new URL(name, world), "utf8"));
   const street = read("streetlife.json") as StreetLifeData;
@@ -115,9 +115,9 @@ test("REQ-041 the shipped slice has 8 junctions with lights, and each signal has
     street.signals,
     base,
   );
-  expect(new Set(junctions.junctionOfSignal).size).toBe(8);
+  expect(new Set(junctions.junctionOfSignal).size).toBe(12);
   expect(junctions.junctionOfSignal).not.toContain(-1);
-  expect(junctions.junctionOfSignal).toHaveLength(115);
+  expect(junctions.junctionOfSignal).toHaveLength(167);
 });
 
 test("REQ-041 a car waits at the red light and drives through once its signal is knocked dark", () => {

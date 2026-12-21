@@ -15,7 +15,7 @@ from shapely.errors import GEOSException
 from shapely.geometry import GeometryCollection, MultiPoint, Polygon
 from shapely.geometry.base import BaseGeometry
 
-from . import RADIUS, E, N
+from . import E, N, inside_area
 
 GML = "{http://www.opengis.net/gml}"
 BLDG = "{http://www.opengis.net/citygml/building/1.0}"
@@ -96,7 +96,7 @@ def read_building(feature: ET.Element) -> Building | None:
             raise ValueError(f"Building {feature.get(f'{GML}id')} has no polygonal footprint")
         ground = [[points]]
     centre = footprint.centroid
-    if math.hypot(centre.x - E, centre.y - N) > RADIUS:
+    if not inside_area(centre.x - E, N - centre.y):
         return None
     base = min(h for rings in ground for ring in rings for _, _, h in ring)
     measured: str | float | None = feature.findtext(f"{BLDG}measuredHeight")

@@ -296,6 +296,33 @@ bytes after garbage collection. Render time, traffic during the live window and 
 scheduling. File sizes are raw bytes, summed across `dist/assets/**/*.js` and
 `web/public/world/`.
 
+### Cold load with the Markgrafenschule area (REQ-049)
+
+[REQ-001](requirements.md#requirements) asks for the 3D scene within 15 s.
+[REQ-049](requirements.md#requirements) grew the world files from 27.7 MB to 45.1 MB.
+
+Measured on 2026-12-21 with the cold-load steps of `npm run bench`: a fresh browser context,
+960 × 540, low quality, traffic on, a local server and SwiftShader, from navigation start to
+the `world-ready` mark. The laptop was busy with other work: load average 33 to 37 on 20
+threads. The runs alternate between the build before REQ-049 (`72dedaa`, 0.14.24) and the
+REQ-049 build.
+
+| Build | Runs in order (s) | Median (s) |
+| --- | ---: | ---: |
+| `72dedaa`, one circle | 23.0, 25.9, 30.9, 15.6 | 24.5 |
+| REQ-049, two circles | 24.6, 29.7, 31.7, 17.2 | 27.1 |
+
+- In each pair the REQ-049 build loaded 0.8 s to 3.8 s later (3 % to 15 %).
+- Both medians are above 15 s because the machine was busy. On the idle laptop, main (0.14.17)
+  loaded in 6.9 s ([results above](#results-on-2026-12-21)).
+- `npm run bench` failed on the busy machine after 4.8 min: one of the four scene views
+  waited more than 120 s for 12 frames. Whether it passes with two circles on an idle machine
+  is not yet checked.
+
+Still to do: run `npm run bench` on an idle machine and add the REQ-049 row to the
+[results](#results-on-2026-12-21). The step is complete when the row shows a cold load of 15 s
+or less.
+
 ### Check a performance budget
 
 1. Run `./localPipeline.sh`. The full local run and the first browser shard on GitHub check the
@@ -308,7 +335,11 @@ scheduling. File sizes are raw bytes, summed across `dist/assets/**/*.js` and
    Run the pipeline again and check that the budget passes.
 
 The first baseline records 153 draw calls, 1,462,827 triangles, 1,196,432 JavaScript bytes and
-27,660,994 world bytes on main at `a4fd098`. This gate uses the built game's start frame. The
+27,660,994 world bytes on main at `a4fd098`. The Markgrafenschule area (REQ-049) raised it to
+175 draw calls, 2,048,346 triangles, 1,200,841 JavaScript bytes and 45,050,330 world bytes. The
+owner accepted this on 2026-12-21 (option C: "get it implemented first, then we refine"); a far
+building level is the next step to bring the cost down. The fixed frame limits in the browser
+tests use the measured values plus 10 %. This gate uses the built game's start frame. The
 history's start pose uses traffic and a fixed warmup, so its counts answer a different question.
 
 ### Reproduce a release row

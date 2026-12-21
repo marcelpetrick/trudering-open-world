@@ -11,6 +11,7 @@ import {
   type Texture,
 } from "three";
 import { vertexHeight, type HeightField } from "./game/terrainHeight";
+import type { WorldBounds } from "./game/worldArea";
 
 /** Vertices per tile edge; tiles keep each draw call and its bounds small. */
 const TILE = 100;
@@ -42,9 +43,11 @@ class Terrain extends Group {
   }
 }
 
-/** Terrain mesh: one tile per 100 × 100 cells, with the orthophoto spread over ±extent. */
-export function createTerrain(field: HeightField, ground: Texture, extent: number) {
+/** Terrain mesh: one tile per 100 × 100 cells, with the orthophoto spread over the bounds. */
+export function createTerrain(field: HeightField, ground: Texture, bounds: WorldBounds) {
   const { width, height, step, xMin, zMin } = field.grid;
+  const photoWidth = bounds.xMax - bounds.xMin;
+  const photoDepth = bounds.zMax - bounds.zMin;
   const at = (col: number, row: number) => vertexHeight(field, col, row);
   const mesh = new Terrain();
   const material = new MeshStandardMaterial({ map: ground, roughness: 1 });
@@ -74,8 +77,8 @@ export function createTerrain(field: HeightField, ground: Texture, extent: numbe
         // A regular Three.js image texture puts the first image row at v = 1.
         uv.setXY(
           vertex,
-          (xMin + c * step + extent) / (2 * extent),
-          (extent - (zMin + r * step)) / (2 * extent),
+          (xMin + c * step - bounds.xMin) / photoWidth,
+          (bounds.zMax - (zMin + r * step)) / photoDepth,
         );
       }
       const tile = new Mesh(geometry, material);

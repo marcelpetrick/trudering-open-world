@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { Group, Mesh, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import type { WorldBounds } from "../game/worldArea";
 import { prepareLookBuildings } from "./buildings";
 import { createFacadeMaterial, createPlinthMaterial, createRoofMaterial } from "./facadeMaterial";
 import type { TileRect } from "./format2";
@@ -20,7 +21,7 @@ export interface LookAssets {
   /** Ground tiles to stream near the camera. */
   rects: TileRect[];
   /** The land-class mask and detail textures used on high. */
-  groundDetail?: Omit<GroundDetail, "extent"> | undefined;
+  groundDetail?: Omit<GroundDetail, "bounds"> | undefined;
   treeClasses: ArrayBuffer;
   plaster: Texture;
   roofTiles: Texture;
@@ -37,7 +38,7 @@ const ANISOTROPY = 8;
 /** Builds the format 2 ground and buildings with the look materials (D-023). */
 export function buildLook(
   field: HeightField,
-  extent: number,
+  bounds: WorldBounds,
   overview: Texture,
   buildings: Group,
   assets: LookAssets,
@@ -50,19 +51,15 @@ export function buildLook(
       repeatingColor(texture, ANISOTROPY);
     }
   }
-  const detail = groundDetail && { ...groundDetail, extent };
+  const detail = groundDetail && { ...groundDetail, bounds };
   const options = { anisotropy: ANISOTROPY, detail };
   const ground = createLookGround(field, {
     rects: assets.rects,
-    overview: createGroundMaterial(
-      overview,
-      { x0: -extent, z0: -extent, size: 2 * extent },
-      options,
-    ),
+    overview: createGroundMaterial(overview, bounds, options),
     tileMaterial: async (rect) =>
       createGroundMaterial(
         await assets.loadTile(rect),
-        { x0: rect.x0, z0: rect.z0, size: rect.size },
+        { xMin: rect.x0, zMin: rect.z0, xMax: rect.x0 + rect.size, zMax: rect.z0 + rect.size },
         options,
       ),
     patchCells: PATCH_CELLS,

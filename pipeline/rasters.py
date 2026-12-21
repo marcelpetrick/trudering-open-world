@@ -15,10 +15,10 @@ from rasterio.enums import Resampling
 from rasterio.merge import merge
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject
-from shapely import contains_xy
+from shapely import contains_xy, intersects_xy
 from shapely.geometry.base import BaseGeometry
 
-from . import BOUNDS, CRS, EXTENT, GRID_SIZE, STEP, E, N
+from . import CRS, EXTENT, STEP, E, N, area_bounds, area_shape, legacy_area, projected_bounds
 
 GROUND_SIZE = 4096
 GROUND_TILE_SIZE = 512
@@ -39,8 +39,9 @@ def mosaic(
             raise ValueError(f"Expected {bands} band(s) in {CRS} in {folder}")
         # Keep native pixels and a border for the filters at the slice edges.
         x_res, y_res = tiles[0].res
-        col0, row0 = (~tiles[0].transform) @ (BOUNDS[0], BOUNDS[3])
-        col1, row1 = (~tiles[0].transform) @ (BOUNDS[2], BOUNDS[1])
+        west, south, east, north = projected_bounds()
+        col0, row0 = (~tiles[0].transform) @ (west, north)
+        col1, row1 = (~tiles[0].transform) @ (east, south)
         left, top = tiles[0].transform @ (math.floor(col0) - 2, math.floor(row0) - 2)
         right, bottom = tiles[0].transform @ (math.ceil(col1) + 2, math.ceil(row1) + 2)
         return merge(
@@ -62,18 +63,25 @@ def resample(
 ) -> NDArray[np.number]:
     width, height = size
     destination = np.empty((len(source), height, width), dtype=source.dtype)
+    target = from_bounds(*bounds, width, height)
     reproject(
         source,
         destination,
         src_transform=transform,
         src_crs=CRS,
         src_nodata=nodata,
-        dst_transform=from_bounds(*bounds, width, height),
+        dst_transform=target,
         dst_crs=CRS,
         dst_nodata=nodata,
         resampling=method,
     )
-    if np.any(destination == nodata) or not np.isfinite(destination).all():
+    missing = np.any(destination == nodata, axis=0)
+    if missing.any() and not legacy_area():
+        rows, cols = np.nonzero(missing)
+        east = target.c + target.a * (cols + 0.5)
+        north = target.f + target.e * (rows + 0.5)
+        missing = intersects_xy(area_shape(), east - E, N - north)
+    if missing.any() or not np.isfinite(destination).all():
         raise ValueError("GeoTIFF tiles do not cover the world grid")
     return destination
 
@@ -82,11 +90,13 @@ def resample(
 class Terrain:
     base: int
     grid: np.ndarray
+    x_min: int = -EXTENT
+    z_min: int = -EXTENT
 
     def height(self, x: float, z: float) -> float:
         rows, cols = self.grid.shape
-        col = min(max((x + EXTENT) / STEP, 0), cols - 1)
-        row = min(max((z + EXTENT) / STEP, 0), rows - 1)
+        col = min(max((x - self.x_min) / STEP, 0), cols - 1)
+        row = min(max((z - self.z_min) / STEP, 0), rows - 1)
         i = min(int(col), cols - 2)
         j = min(int(row), rows - 2)
         u, v = col - i, row - j
@@ -104,20 +114,18 @@ def terrain(folder: Path) -> Terrain:
     source, transform = mosaic(folder, 1, "float32", nodata)
     # The vertices include both endpoints. Move the raster edges half a cell out.
     half_step = STEP / 2
-    bounds = (
-        E - EXTENT - half_step,
-        N - EXTENT - half_step,
-        E + EXTENT + half_step,
-        N + EXTENT + half_step,
-    )
-    (heights,) = resample(
-        source, transform, bounds, (GRID_SIZE, GRID_SIZE), nodata, Resampling.bilinear
-    )
-    base = math.floor(float(heights.min()))
+    x_min, z_min, x_max, z_max = area_bounds()
+    west, south, east, north = projected_bounds()
+    bounds = (west - half_step, south - half_step, east + half_step, north + half_step)
+    size = ((x_max - x_min) // STEP + 1, (z_max - z_min) // STEP + 1)
+    (heights,) = resample(source, transform, bounds, size, nodata, Resampling.bilinear)
+    valid = heights != nodata
+    base = math.floor(float(heights[valid].min()))
+    heights[~valid] = base
     values = np.rint((heights.astype("float64") - base) * 100)
     if values.max() > 65535:
         raise ValueError("Terrain elevation range exceeds Uint16 centimetres")
-    return Terrain(base, values.astype("<u2"))
+    return Terrain(base, values.astype("<u2"), x_min, z_min)
 
 
 @dataclass
@@ -126,12 +134,15 @@ class Orthophoto:
     transform: rasterio.Affine
 
     def webp(self) -> bytes:
-        pixels = self._ground_pixels(BOUNDS, (GROUND_SIZE, GROUND_SIZE))
+        west, south, east, north = bounds = projected_bounds()
+        width, height = east - west, north - south
+        scale = GROUND_SIZE / max(width, height)
+        pixels = self._ground_pixels(bounds, (round(width * scale), round(height * scale)))
         return _graded_webp(pixels, 80)
 
     def tiles(self) -> Iterator[tuple[str, bytes]]:
         """Yield tile paths and WebP bytes in row order from the north-west corner."""
-        west, south, east, north = BOUNDS
+        west, south, east, north = projected_bounds()
         size, px = GROUND_TILE_SIZE, GROUND_TILE_PX
         resolution = size / px
         for j in range(math.ceil((north - south) / size)):
@@ -151,7 +162,10 @@ class Orthophoto:
                 yield f"ground/{i}_{j}.webp", _graded_webp(pixels, 78)
 
     def _ground_pixels(self, bounds: Bounds, size: tuple[int, int]) -> NDArray[np.number]:
-        return resample(self.pixels, self.transform, bounds, size, -1, Resampling.average)
+        pixels = resample(self.pixels, self.transform, bounds, size, -1, Resampling.average)
+        # Rectangular corners beyond the source tiles have a neutral ground colour.
+        pixels[pixels == -1] = 110
+        return pixels
 
     def roof_color(self, polygon: BaseGeometry) -> bytes | None:
         """Return the median interior colour, or None when no valid pixel centre fits."""

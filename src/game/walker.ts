@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { gaitPose, spawnGait, stepGait, type GaitState } from "../character/gait";
 import { createFigurePose, lerpPose, type FigurePose } from "../character/pose";
+import type { ContainsPoint } from "./worldArea";
 
 /**
  * Movement request: forward and strafe are -1, 0 or 1 from the keys, analog from the touch
@@ -16,6 +17,18 @@ export interface MoveInput {
 export interface WalkerWorld {
   resolve(prevX: number, prevZ: number, x: number, z: number): { x: number; z: number };
   heightAt: (x: number, z: number) => number;
+}
+
+/** Keeps the walker and the pogo stick inside the area, including after collision pushes. */
+export function limitWalker(
+  resolve: WalkerWorld["resolve"],
+  contains: ContainsPoint,
+): WalkerWorld["resolve"] {
+  return (prevX, prevZ, x, z) => {
+    if (!contains(x, z)) return { x: prevX, z: prevZ };
+    const free = resolve(prevX, prevZ, x, z);
+    return contains(free.x, free.z) ? free : { x: prevX, z: prevZ };
+  };
 }
 
 export interface WalkerState {

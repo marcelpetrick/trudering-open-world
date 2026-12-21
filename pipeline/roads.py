@@ -26,7 +26,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import substring
 
-from . import EXTENT, RADIUS, STEP
+from . import EXTENT, STEP, area_shape
 from .alkis import read_parcels
 from .osm import OsmElement, way_line
 from .rasters import Terrain
@@ -195,7 +195,7 @@ class Ground:
 
     @classmethod
     def of(cls, terrain: Terrain) -> Ground:
-        return cls(terrain.grid, -EXTENT, -EXTENT, STEP)
+        return cls(terrain.grid, terrain.x_min, terrain.z_min, STEP)
 
     def heights(self, x: ArrayLike, z: ArrayLike) -> Vec:
         rows, cols = self.grid.shape
@@ -1447,8 +1447,8 @@ class SurfaceHeight:
 
 
 def road_layers(elements: Sequence[OsmElement], alkis: Path | None = None) -> Layers:
-    """The road layers of the slice circle, with district archives when supplied."""
-    area = Point(0, 0).buffer(RADIUS, quad_segs=64)
+    """The road layers of the playable area, with district archives when supplied."""
+    area = area_shape()
     ways = read_ways(elements, area)
     # Leave room to classify and round kerbs across the edge before clipping the mesh.
     parcels = None
@@ -1467,7 +1467,7 @@ def road_layers(elements: Sequence[OsmElement], alkis: Path | None = None) -> La
 
 
 def build_roads(osm_path: Path) -> tuple[bytes, dict[str, object]]:
-    """roads.bin bytes and the counts for the slice circle."""
+    """roads.bin bytes and the counts for the playable area."""
     return roads_file(road_layers(json.loads(osm_path.read_text(encoding="utf-8"))["elements"]))
 
 

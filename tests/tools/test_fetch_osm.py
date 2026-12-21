@@ -3,6 +3,7 @@
 
 import json
 import pathlib
+import re
 import runpy
 import sys
 
@@ -33,7 +34,11 @@ def no_sleep(monkeypatch):
 
 
 def test_query_uses_bbox():
-    assert "[bbox:48.098,11.63,48.14,11.715]" in fetch_osm.QUERY
+    # South, west, north, east in degrees. The coordinate transform may change the last digits.
+    [bbox] = re.findall(r"\[bbox:([^\]]+)\]", fetch_osm.QUERY)
+    assert [float(value) for value in bbox.split(",")] == pytest.approx(
+        [48.097611, 11.660169, 48.12279, 11.710483], abs=1e-6
+    )
 
 
 def test_query_fetches_the_road_details_that_are_mapped_apart_from_the_ways():

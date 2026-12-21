@@ -9,8 +9,16 @@ import sys
 import time
 
 import requests
+from rasterio.warp import transform_bounds
 
-BBOX = (48.098, 11.630, 48.140, 11.715)  # south, west, north, east
+# Support `python3 tools/fetch_osm.py` from the repository documentation.
+if not __package__:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from pipeline import CRS, projected_bounds
+
+WEST, SOUTH, EAST, NORTH = transform_bounds(CRS, "EPSG:4326", *projected_bounds())
+BBOX = (SOUTH, WEST, NORTH, EAST)
 OUT = pathlib.Path(__file__).resolve().parent.parent / "data" / "raw" / "osm.json"
 # Mirrors are tried in order; the main instance is often overloaded (HTTP 502/504).
 ENDPOINTS = [

@@ -5,6 +5,7 @@
  * scene glue in main.ts turns the events into effects, the HUD and sound.
  */
 import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
+import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
 import { driveFactor, FULL_HEALTH, stepDamage, type CrashEvent, type DamageState } from "./damage";
 import type { RoadSurface } from "../roads/height";
@@ -49,6 +50,14 @@ export function newCarSession(spawn: CarPose): CarSession {
   };
 }
 
+/** Stop at the last playable pose without adding a contact or carrying tyre slip. */
+export function limitCar(previous: CarState, next: CarState, contains?: ContainsPoint): CarState {
+  if (contains?.(next.x, next.z) !== false) return next;
+  const stopped = { ...next, x: previous.x, z: previous.z, heading: previous.heading, speed: 0 };
+  delete stopped.tyres;
+  return stopped;
+}
+
 /** Emit one crash; at 0 % the car stops dead and becomes a wreck. */
 function applyDamage(
   session: CarSession,
@@ -81,6 +90,7 @@ export function stepCarSession(
      */
     surfaceAt?: ((x: number, z: number) => RoadSurface) | undefined;
     road?: RoadProbe | undefined;
+    contains?: ContainsPoint;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -109,7 +119,12 @@ export function stepCarSession(
       ? (session.drift?.seconds ?? 0)
       : 0;
   const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
-  const { car, contact, obstacle } = collideCar(grid, previous, proposal, options.observe, angle);
+  const {
+    car: found,
+    contact,
+    obstacle,
+  } = collideCar(grid, previous, proposal, options.observe, angle);
+  const car = limitCar(previous, found, options.contains);
   const kerb = !contact && options.road ? kerbContact(previous, car, options.road) : undefined;
   const resolved = stepDamage(
     bendFromDrift(damage, previous.speed, drift.angle, drift.seconds),

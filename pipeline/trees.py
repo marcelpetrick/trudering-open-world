@@ -12,7 +12,7 @@ from shapely import STRtree, from_wkb, get_parts, intersects_xy, points, prepare
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 
-from . import RADIUS, E, N
+from . import E, N, circles, inside_area, projected_bounds
 from .osm import tree_kind
 
 TREE_RECORD = struct.Struct("<hhH")
@@ -45,7 +45,8 @@ def tree_tables(con: sqlite3.Connection) -> list[str]:
 
 def read_trees(path: Path, forest: BaseGeometry) -> tuple[bytes, bytes]:
     records, kinds = bytearray(), bytearray()
-    bounds = (E - RADIUS, E + RADIUS, N - RADIUS, N + RADIUS)
+    west, south, east, north = projected_bounds(margin=0)
+    bounds = (west, east, south, north)
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
         for table in tree_tables(con):
             query = f"""
@@ -57,7 +58,7 @@ def read_trees(path: Path, forest: BaseGeometry) -> tuple[bytes, bytes]:
             for blob, height in con.execute(query, bounds):
                 point = geopackage_point(blob)
                 x, z = point.x - E, N - point.y
-                if x * x + z * z <= RADIUS**2:
+                if inside_area(x, z):
                     records.extend(
                         TREE_RECORD.pack(
                             round(x * 10),
@@ -86,7 +87,11 @@ def closest_roadside(
     roadside: BaseGeometry,
 ) -> NDArray[np.int64] | None:
     candidates = centre + offsets
-    candidates = candidates[(candidates**2).sum(axis=1) <= (RADIUS * 10) ** 2]
+    inside = np.zeros(len(candidates), dtype=bool)
+    for x, z, radius in circles():
+        delta = candidates - (x * 10, z * 10)
+        inside |= (delta**2).sum(axis=1) <= (radius * 10) ** 2
+    candidates = candidates[inside]
     x, z = (candidates / 10).T
     candidates = candidates[intersects_xy(roadside, x, z)]
     blocked = road.query(points(candidates / 10), predicate="dwithin", distance=ROADSIDE_CLEARANCE)[

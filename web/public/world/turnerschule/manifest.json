@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.14.15",
+  "pipelineVersion": "0.14.24",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -10,23 +10,23 @@
   "radius": 1000,
   "extent": 1100,
   "counts": {
-    "buildings": 7343,
-    "trees": 11963,
-    "signs": 203,
-    "lanes": 2727
+    "buildings": 12537,
+    "trees": 26027,
+    "signs": 315,
+    "lanes": 3966
   },
   "terrain": {
-    "width": 1101,
-    "height": 1101,
+    "width": 1829,
+    "height": 1338,
     "step": 2,
-    "xMin": -1100,
+    "xMin": -2556,
     "zMin": -1100,
     "heightUnit": 0.01
   },
   "spawn": {
     "player": [
       -80.01977188079285,
-      13.403868697006928,
+      13.403868697006924,
       -91.36709781989984,
       -0.8515105130793572
     ],
@@ -101,7 +101,7 @@
   "groundTiles": {
     "size": 512,
     "px": 1280,
-    "xMin": -1100,
+    "xMin": -2556,
     "zMin": -1100,
     "files": [
       "ground/0_0.webp",
@@ -109,26 +109,49 @@
       "ground/2_0.webp",
       "ground/3_0.webp",
       "ground/4_0.webp",
+      "ground/5_0.webp",
+      "ground/6_0.webp",
+      "ground/7_0.webp",
       "ground/0_1.webp",
       "ground/1_1.webp",
       "ground/2_1.webp",
       "ground/3_1.webp",
       "ground/4_1.webp",
+      "ground/5_1.webp",
+      "ground/6_1.webp",
+      "ground/7_1.webp",
       "ground/0_2.webp",
       "ground/1_2.webp",
       "ground/2_2.webp",
       "ground/3_2.webp",
       "ground/4_2.webp",
+      "ground/5_2.webp",
+      "ground/6_2.webp",
+      "ground/7_2.webp",
       "ground/0_3.webp",
       "ground/1_3.webp",
       "ground/2_3.webp",
       "ground/3_3.webp",
       "ground/4_3.webp",
+      "ground/5_3.webp",
+      "ground/6_3.webp",
+      "ground/7_3.webp",
       "ground/0_4.webp",
       "ground/1_4.webp",
       "ground/2_4.webp",
       "ground/3_4.webp",
-      "ground/4_4.webp"
+      "ground/4_4.webp",
+      "ground/5_4.webp",
+      "ground/6_4.webp",
+      "ground/7_4.webp",
+      "ground/0_5.webp",
+      "ground/1_5.webp",
+      "ground/2_5.webp",
+      "ground/3_5.webp",
+      "ground/4_5.webp",
+      "ground/5_5.webp",
+      "ground/6_5.webp",
+      "ground/7_5.webp"
     ]
   },
   "attribution": [
@@ -176,6 +199,26 @@
       "url": "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung"
     }
   ],
+  "area": {
+    "circles": [
+      [
+        0,
+        0,
+        1000
+      ],
+      [
+        -1456,
+        474,
+        1000
+      ]
+    ]
+  },
+  "bounds": {
+    "xMin": -2556,
+    "zMin": -1100,
+    "xMax": 1100,
+    "zMax": 1574
+  },
   "sourceDates": {
     "dop40": "2024-08-24",
     "trees": "2025-02-13"

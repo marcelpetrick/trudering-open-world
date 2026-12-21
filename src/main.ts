@@ -35,6 +35,7 @@ import {
 import { carTelemetry, gearLabel, type CarState } from "./car/physics";
 import {
   ejectSpot,
+  limitCar,
   newCarSession,
   reportCarCrash,
   stepCarSession,
@@ -95,6 +96,7 @@ import {
   WALK_SPEED,
   blendWalker,
   fixedSteps,
+  limitWalker,
   spawnWalker,
   stepWalker,
   type WalkerWorld,
@@ -153,6 +155,11 @@ const EYE_HEIGHT = 1.5;
 const FAR = 1400;
 /** Fly camera speed in m/s (debug view). */
 const FLY_SPEED = 30;
+/**
+ * The fly target stays within 150 m of the playable circles. The terrain corners beyond were
+ * filled with a flat base height and drop by up to 20.6 m at least 211 m from the edge (REQ-049).
+ */
+const FLY_MARGIN = 150;
 /**
  * Longest frame time that is simulated, in seconds. Walker steps are cheap, so slow
  * frames (software WebGL draws a few per second) still move the player at real speed.
@@ -232,9 +239,10 @@ async function start() {
   // The clip capture can change the fog density and the far plane; these are the game's.
   const fog = scene.fog as FogExp2;
   const fogDensity = fog.density;
-  const far = camera.far;
-
   const world = await loadWorld(look.quality);
+  const { far, flyDistance } = world.area.viewLimits(camera.far, 500);
+  camera.far = far;
+  camera.updateProjectionMatrix();
   world.bakeTreeImpostors(renderer);
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
@@ -371,7 +379,7 @@ async function start() {
       })
     : undefined;
   if (npc) scene.add(npc.object3d);
-  const resolveWalker = () => {
+  const walkerWithTraffic = () => {
     const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer);
     if (!npc) return resolve;
     // The walker cannot walk through traffic cars either.
@@ -380,6 +388,9 @@ async function start() {
       return npc.blockWalker(free.x, free.z, RADIUS);
     };
   };
+  const resolveWalker = () => limitWalker(walkerWithTraffic(), world.area.contains);
+  const canStand = (x: number, z: number) =>
+    world.area.contains(x, z) && isStandable(world.collider, x, z, RADIUS);
   const walkerWorld: WalkerWorld = {
     resolve: resolveWalker(),
     heightAt: world.heightAt,
@@ -657,7 +668,7 @@ async function start() {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.minDistance = 2;
-  controls.maxDistance = 500;
+  controls.maxDistance = flyDistance;
   controls.enabled = false;
 
   const keys = new Set<string>();
@@ -802,7 +813,7 @@ async function start() {
       setMode(next);
       return;
     }
-    const spot = exitPlacement(car, RADIUS, (x, z) => isStandable(world.collider, x, z, RADIUS));
+    const spot = exitPlacement(car, RADIUS, canStand);
     const next = pressUse(mode, false, spot !== undefined);
     if (spot && next !== mode) {
       walkerWorld.resolve = resolveWalker();
@@ -831,7 +842,7 @@ async function start() {
         blastQueued = true;
         if (mode.ground === "car") {
           const free = (x: number, z: number) =>
-            isStandable(world.collider, x, z, RADIUS) && distanceToCar({ x, z }, car) > RADIUS;
+            canStand(x, z) && distanceToCar({ x, z }, car) > RADIUS;
           const spot =
             ejectSpot(car, free) ?? (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
           walkerWorld.resolve = resolveWalker();
@@ -1117,6 +1128,7 @@ async function start() {
             // Half the drive force off the asphalt carriageway (REQ-027).
             surfaceAt: world.roads?.surfaceAt,
             road: world.roads,
+            contains: world.area.contains,
           }),
         );
         if (session.wreck === undefined && car.speed !== 0) playWheelThumps();
@@ -1134,7 +1146,7 @@ async function start() {
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
         if (npc && session.wreck === undefined) {
-          const freed = npc.collideCar(car);
+          const freed = limitCar(car, npc.collideCar(car), world.area.contains);
           if (freed !== car) {
             session = { ...session, car: freed };
             car = freed;
@@ -1235,6 +1247,11 @@ async function start() {
         controls.target.add(movement);
       }
       controls.update();
+      const { x, z } = world.area.clampFlyTarget(controls.target.x, controls.target.z, FLY_MARGIN);
+      camera.position.x += x - controls.target.x;
+      camera.position.z += z - controls.target.z;
+      controls.target.x = x;
+      controls.target.z = z;
       lookAt.copy(controls.target);
       // A car left rolling still brakes, and a wreck burns out while the camera flies.
       moveCar(steps, false);

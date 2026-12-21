@@ -13,7 +13,7 @@ from shapely import make_valid
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 
-from . import EXTENT
+from . import area_bounds, area_shape, legacy_area
 from .osm import OsmElement, relation_polygon, way_line
 
 PAVED = {
@@ -117,12 +117,18 @@ def landclass(path: Path) -> NDArray[np.uint8]:
                 elif width:
                     shapes.append((line.buffer(width / 2), 3))
     # Local z increases south. Burn by class so roads cover vegetation and water wins.
-    return rasterize(
+    x_min, z_min, x_max, z_max = area_bounds()
+    transform = Affine.translation(x_min, z_min)
+    mask = rasterize(
         sorted(shapes, key=lambda pair: pair[1]),
-        out_shape=(2 * EXTENT, 2 * EXTENT),
-        transform=Affine.translation(-EXTENT, -EXTENT),
+        out_shape=(z_max - z_min, x_max - x_min),
+        transform=transform,
         dtype=np.uint8,
     )
+    if not legacy_area():
+        inside = rasterize([area_shape()], out_shape=mask.shape, transform=transform)
+        mask[inside == 0] = 0
+    return mask
 
 
 def landclass_png(path: Path) -> bytes:

@@ -2,31 +2,28 @@
 import { expect, test } from "@playwright/test";
 import { CAR_LENGTH } from "../../../src/car/spec";
 import { captureSceneFailure, down, runScene, tap, up } from "../helpers/scene";
-import { bodyDistance, carCorners, distance, insideFootprint, wall } from "../helpers/sceneWorld";
+import { bodyDistance, carCorners, distance, insideFootprint, wallAt } from "../helpers/sceneWorld";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 
-// Zero-based collision.bin ring and edge indices and wall midpoints, in metres.
-// The samples come from the stride-97 unit test.
+// Wall midpoints in metres. They were sampled with the stride-97 unit test from the start
+// circle; a wall is found by its midpoint, since the ring order changes when the world grows.
 const walkWalls = [
-  [0, 0, -740.574, 328.04],
-  [97, 0, -678.146, -198.027],
-  [194, 3, -718.562, -250.151],
-  [291, 0, -722.025, 101.795],
-  [582, 1, -756.104, -221.64],
-  [776, 2, -629.47, 6.452],
-  [873, 6, -602.7, -508.048],
-  [1164, 2, -823.27, 130.25],
-  [1455, 16, 74.795, 757.197],
-  [1552, 4, 162.579, 610.326],
+  [-740.574, 328.04],
+  [-678.146, -198.027],
+  [-718.562, -250.151],
+  [-722.025, 101.795],
+  [-756.104, -221.64],
+  [-629.47, 6.452],
+  [-602.7, -508.048],
+  [-823.27, 130.25],
+  [74.795, 757.197],
+  [162.579, 610.326],
 ] as const;
 
-for (const [index, [ring, edge, x, z]] of walkWalls.entries()) {
-  test(`REQ-005 walker stops at wall ${index + 1} (ring ${ring}, edge ${edge})`, async ({
-    page,
-  }, info) => {
-    const target = wall(ring, edge);
-    expect(distance(target.midpoint, { x, z })).toBeLessThan(0.001);
+for (const [index, [x, z]] of walkWalls.entries()) {
+  test(`REQ-005 walker stops at wall ${index + 1} (${x}, ${z})`, async ({ page }, info) => {
+    const target = wallAt(x, z);
     const { trace, last, atTick } = await runScene(page, info, {
       mode: "walk",
       player: target.start(2),
@@ -86,8 +83,7 @@ test("REQ-005 keeps the walker grounded uphill and downhill", async ({ page }, i
 });
 
 test("REQ-006 car stops or rebounds when it hits a wall at 30 km/h", async ({ page }, info) => {
-  const target = wall(7241, 56);
-  expect(distance(target.midpoint, { x: 32.334, z: 9.69 })).toBeLessThan(0.001);
+  const target = wallAt(32.334, 9.69);
   const { trace, first } = await runScene(page, info, {
     mode: "car",
     car: { ...target.start(CAR_LENGTH / 2 + 0.6), speedMps: 30 / 3.6 },

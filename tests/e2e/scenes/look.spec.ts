@@ -79,8 +79,9 @@ test("REQ-023 shows sky, fog, facade windows and textured ground on high", async
     info,
     { mode: "fly", returnTo: "walk", ticks: 1, inputs: [], camera: VIEWS.start },
     // D-025: the furnished hatchback raised this overhead view to 160 calls, the thirteen tree
-    // types (REQ-040) to 188; the limit is the measured value plus 10 % (docs/perf.md).
-    { calls: 207, triangles: 1_500_000 },
+    // types (REQ-040) to 188; the limit is the measured value plus 10 % (docs/perf.md). The
+    // Markgrafenschule area raised it to 2,070,425 triangles (REQ-049).
+    { calls: 207, triangles: 2_277_468 },
     "&quality=high",
   );
   expect(

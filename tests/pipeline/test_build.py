@@ -120,7 +120,10 @@ def way(coordinates, **tags):
 
 
 @pytest.fixture
-def raw(tmp_path, request):
+def raw(tmp_path, request, monkeypatch):
+    import pipeline
+
+    monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE,))
     with_dates = getattr(request, "param", True)
     raw = tmp_path / "raw"
     for folder in ("dgm1", "dop40", "lod2", "trees"):
@@ -173,6 +176,7 @@ def accessor(document, binary, index, dtype):
 
 
 def test_landclass_priorities_and_road_widths(tmp_path):
+    from pipeline import area_bounds
     from pipeline.landclass import landclass
 
     def area(x1, y1, x2, y2, **tags):
@@ -209,7 +213,8 @@ def test_landclass_priorities_and_road_widths(tmp_path):
     points = [(-23, 0), (-16, 5), (3, 5), (-5, -5), (-4, 6), (0, 0), (-16, 3)]
     points += [(-16, 4), (-16, 10), (-16, 13), (-16, -13), (-16, -16), (-16, -18)]
     points += [(14, -6), (-16, 16)]
-    assert [int(mask[1099 - y, 1100 + x]) for x, y in points] == [
+    x_min, z_min, _, _ = area_bounds()
+    assert [int(mask[-y - z_min - 1, x - x_min]) for x, y in points] == [
         0,
         1,
         2,
@@ -757,3 +762,55 @@ def test_common_date_requires_matching_valid_dates(values, expected):
     from pipeline.source_dates import common_date
 
     assert common_date(values, "%Y-%m-%d") == expected
+
+
+def test_build_rectangular_world_from_two_circles(raw, tmp_path, monkeypatch):
+    import pipeline
+    from pipeline.__main__ import build
+    from pipeline.rasters import terrain
+    from pipeline.roads import Ground
+
+    monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE, (-1456, 474, 1000)))
+    # A 50 m source grid covers the rectangle. Its eastward slope distinguishes the origins.
+    heights = np.broadcast_to(np.linspace(530, 550, 76), (56, 76)).astype("float32")
+    for folder, data in [
+        ("dgm1", heights[None]),
+        ("dop40", np.full((3, 56, 76), 128, dtype="uint8")),
+    ]:
+        with rasterio.open(
+            raw / folder / "tile.tif",
+            "w",
+            driver="GTiff",
+            width=76,
+            height=56,
+            count=len(data),
+            dtype=data.dtype,
+            crs="EPSG:25832",
+            transform=from_origin(E - 2600, N + 1150, 50, 50),
+        ) as dataset:
+            dataset.write(data)
+    root = ET.Element("CityModel")
+    for offset in (0, 1100, -1456):
+        building(root, offset)
+    ET.ElementTree(root).write(raw / "lod2" / "tile.gml", encoding="utf-8")
+    with closing(sqlite3.connect(raw / "trees" / "124028_baeume.gpkg")) as con, con:
+        con.execute(
+            'INSERT INTO "5332_trees" VALUES (4, ?, 4, 530, 10)', (point(E - 1456, N - 474),)
+        )
+        con.execute(
+            'INSERT INTO "rtree_5332_trees_geom" VALUES (4, ?, ?, ?, ?)',
+            (E - 1456, E - 1456, N - 474, N - 474),
+        )
+
+    out = tmp_path / "area"
+    build(raw, out)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["area"]["circles"] == [[0, 0, 1000], [-1456, 474, 1000]]
+    assert manifest["counts"] == {"buildings": 2, "trees": 3, "signs": 0, "lanes": 4}
+    assert manifest["groundTiles"]["xMin"] == -2556
+    assert len(manifest["groundTiles"]["files"]) == 48
+    ground = terrain(raw / "dgm1")
+    assert ground.grid.shape == (1338, 1829)
+    assert ground.height(-1456, 474) == 5.97
+    assert Ground.of(ground).heights([-1456], [474]).tolist() == [5.97]
+    assert struct.unpack_from("<hhH", (out / "trees.bin").read_bytes(), 12) == (-14560, 4740, 1000)

@@ -14,7 +14,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize
 
-from . import CRS, RADIUS, E, N
+from . import CRS, E, N, area_shape
 from .appearance import tag_text
 from .buildings import Building, polygon_parts
 from .rasters import Terrain
@@ -198,7 +198,7 @@ def spawn(
             if search.intersects(building.footprint.envelope)
         ]
     ).buffer(CLEARANCE)
-    free = roads.intersection(Point(0, 0).buffer(RADIUS)).difference(obstacles)
+    free = roads.intersection(area_shape(quad_segs=16)).difference(obstacles)
     candidates = [
         *spawn_candidates(free, obstacles),
         # Consider further points on segments where the nearest pose may hit a wall.

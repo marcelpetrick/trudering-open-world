@@ -27,13 +27,16 @@ function tiles(group: ReturnType<typeof createTerrain>) {
   return group.children.filter((child): child is Mesh => child instanceof Mesh);
 }
 
+const square = { xMin: -2, zMin: -2, xMax: 2, zMax: 2 };
+const wideBounds = { xMin: -2, zMin: -2, xMax: 200, zMax: 0 };
+
 describe("createTerrain", () => {
   const ground = new Texture();
   // Heights rise by 1 m per column (towards the east).
   const terrain = createTerrain(
     field(3, 3, (col) => 100 * col + 500),
     ground,
-    2,
+    square,
   );
   const [tile] = tiles(terrain);
 
@@ -67,7 +70,7 @@ describe("createTerrain", () => {
     const wide = createTerrain(
       field(102, 2, () => 0),
       ground,
-      200,
+      wideBounds,
     );
     const parts = tiles(wide);
     expect(parts).toHaveLength(2);
@@ -80,7 +83,7 @@ describe("createTerrain", () => {
     const terrain = createTerrain(
       field(102, 2, () => 500),
       ground,
-      200,
+      wideBounds,
     );
     const parts = tiles(terrain);
     const camera = new PerspectiveCamera(60, 1, 0.1, 40);
@@ -104,7 +107,7 @@ describe("createTerrain", () => {
     const terrain = createTerrain(
       field(3, 3, () => 500),
       ground,
-      2,
+      square,
     );
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
     camera.position.set(3, 5, 10);

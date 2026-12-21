@@ -204,7 +204,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 **Turnerschule trees and bushes ([REQ-024](requirements.md#requirements), [REQ-040](requirements.md#requirements)).** Thirteen tree types keep the measured LDBV positions and heights. Broadleaf: beech, oak, lime, birch, maple, chestnut and fruit tree. Needle: spruce, blue spruce, fir, pine, larch and thuja. Broadleaf types share the broadleaf atlas, needle types the conifer atlas. [pipeline/species.py](../pipeline/species.py) picks the type of each tree: an OSM `species`, `genus` or `leaf_type` within 3 m decides; otherwise a stable seeded choice from the mix of its place (forest, 25 m forest edge, within 4 m of a road, garden, small garden tree below 9 m), as A-37 states. The class byte goes to `tree-landclass.bin` (2 + type index). Position seeds vary the lean, turn, width and tint of each tree. About 30 % of the trees within 300 m of the start are needle trees, 73 % in the forest.
 
-Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders contain 11,963 records: the 12,062 surveyed trees less the 99 dropped from the road ([REQ-037](requirements.md#requirements)).
+Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders contain 26,027 records in the two circles of [REQ-049](requirements.md#requirements): 11,964 within 1,000 m of the Turnerschule and 14,063 only in the Markgrafenschule circle. Before REQ-049 they held 11,963: the 12,062 surveyed trees less the 99 dropped from the road ([REQ-037](requirements.md#requirements)).
 
 The renderer uses full branch and leaf geometry below 30 m, simpler geometry below 80 m, and clump cards below 250 m. Above that distance, a quad shows one of 64 baked views of its variant. The view selection also covers steep flyover angles. The three mesh levels and shadow meshes use the same wind time. Load both leaf atlases and bake the views before the first frame so tree shadows are present on the initial static map.
 
@@ -868,7 +868,8 @@ centre is within 0.5 m of the carriageway or a driveway moves to the closest poi
 decimetre grid within 3 m that lies on a verge, sidewalk or flat verge and keeps 0.52 m from
 the road. A tree with no such point is dropped. On the 2026-12-14 data, 152 trunks touched the
 road and 203 stood within 0.5 m. 104 moved and 99 were dropped; 95 of the dropped trees had
-no verge or sidewalk within 3 m. The world ships 11,963 trees. Each tree keeps its height
+no verge or sidewalk within 3 m. The world shipped 11,963 trees before REQ-049; with the
+Markgrafenschule circle it ships 26,027. Each tree keeps its height
 and its byte in `tree-landclass.bin`.
 The road mesh combines ALKIS geometry (CC BY 4.0) with
 OSM data (ODbL 1.0). Both sources are linked in the Sources dialog.
@@ -948,7 +949,7 @@ Added on 2026-12-15 after the owner asked to make the world pretty ("textures an
 3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps.
 4. Streams the 0.4 m tiles within 400 m of the camera and frees them beyond 600 m (low: 250 m and 400 m). A patch shows the 4096 px overview until its tile has loaded.
 5. Blends CC0 grass, forest floor and asphalt near the camera using the land-class mask. Two world-space texture scales and slow noise hide tiling. Forest floor covers the photographed tree tops. The mask groups all paved surfaces in class 3. Bright neutral margins in that class get a procedural paving-block pattern, a visual estimate from the orthophoto.
-6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance; since then the world ships 11,963 trees.
+6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance. The clearance left 11,963 trees; since REQ-049 the world ships 26,027 trees in two circles.
 7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 81 ground patches are culled by three.js, one level of detail each.
 
 Set quality with `?quality=low` or `?quality=high`. The browser stores the choice. See [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing) for the defaults and capability check.
@@ -1182,7 +1183,7 @@ The [appearance builder](../pipeline/appearance.py) reads OSM wall material and 
 
 The [facade shader](../src/look/facadeMaterial.ts) draws mortar joints, boards, window frames, glass, sills, shutters and balcony rails in wall coordinates. The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
 
-Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 7,343 buildings and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
+Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 12,537 buildings (7,343 of them within 1,000 m of the Turnerschule) and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
 
 ### B31. Thrown traffic cars (REQ-039)
 
@@ -1299,3 +1300,46 @@ and 1,471,165 triangles. The REQ-018 target is 150 calls. The browser check
 uses 168 calls with the D-025 margin. The close-ups use 94 calls and
 1,546,394 triangles for the stands, 93 calls and 1,484,898 triangles for
 the post box, and 115 calls and 1,566,869 triangles for the parked car.
+
+### B34. Playable area and raster bounds (REQ-049)
+
+The [world builder](../pipeline/__main__.py) keeps world objects in the union
+of the Turnerschule and Markgrafenschule circles. Their local centres are
+(0, 0) and (−1456, 474), each with a 1000 m radius. The origin remains
+E 700606, N 5332274 in EPSG:25832. Local x increases east and local z increases
+south. A building stays whole when its footprint centre is inside the area.
+Named road lines for the HUD keep up to 25 m beyond the playable edge.
+
+Read the circles from `manifest.area.circles`. Read the rectangular raster
+limits from `manifest.bounds`. The limits include 100 m of margin and round
+outward to the 2 m grid. The terrain is 1829 × 1338 vertices, including both
+ends. The far orthophoto is 4096 × 2996 pixels. Detail tiles and the land-class
+mask start at the rectangle's north-west corner. Raster pixels missing from
+the source in exterior corners use neutral ground colour or the terrain base
+height. A missing pixel inside the playable area stops the build.
+
+Build with only the Turnerschule circle to get the previous byte layout,
+including the original manifest. With the same raw inputs and repository
+version, a byte comparison against the build from `72dedaa560fc` matched all
+39 files. The two-circle manifest keeps the legacy `radius` and `extent` values.
+
+Run the [world acceptance checks](../tests/pipeline/test_world_acceptance.py)
+to verify both circles, the 50 m tolerance for placements, and the 50 MB limit.
+The checked-in build uses the existing OSM extract. The
+[OSM query](../tools/fetch_osm.py) uses the WGS84 bounds for the next extract.
+
+### B35. Reading the world area in the client (REQ-049)
+
+[The client](../src/world.ts) reads the area from `manifest.json`. `bounds` sets the
+rectangle in local metres for the ground overview and land-class mask.
+Older manifests use `-extent` to `+extent` on each axis. Terrain vertices and tile
+culling use the grid's `width`, `height`, `step`, `xMin` and `zMin`. The camera keeps
+the original range for the original square and extends it for a larger rectangle.
+
+[The movement boundary](../src/game/worldArea.ts) is the union of `area.circles`.
+Without that field, use the circle of `radius` centred at the origin. Walking,
+riding the pogo stick and driving stop at the edge of the playable area. The fly target
+stays within 150 m of the circles and inside `bounds`. The terrain corners beyond were filled
+with the base height and drop by up to 20.6 m, at least 211 m from the edge. The
+[area edge scene](../tests/e2e/scenes/area_edge.spec.ts) checks all three at the outer edge of
+the Markgrafenschule circle.
