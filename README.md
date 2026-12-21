@@ -88,7 +88,7 @@ The **Sources** button lists every dataset and code credit. The corner of the HU
 
 ## Current state
 
-**v0.14 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](media/README.md).
+**v0.14 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 

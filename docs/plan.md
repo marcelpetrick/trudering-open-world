@@ -99,7 +99,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
 | M12 street life and speed trap (REQ-021, REQ-022) | done (0.11.11): markings, two-phase lights (32 s), lamps, furniture, bus stops, speed traps; world rebuilt with the look |
-| Teaser clips of v0.5.0 in [media/](../media/README.md) | done (0.5.3) |
+| Teaser clips of v0.5.0 in [docs/media/](media/README.md) | done (0.5.3) |
 | README history chart, English only | done (0.5.4) |
 | M13 car 200 km/h, damage, dents, explosion, respawn (REQ-006, REQ-020) | done (0.5.5), released in **v0.6.0** |
 | M2b look client (REQ-023) | done (0.11.5): sky, sky light, fog, streamed ground tiles, facades with windows, roof textures; quality setting (low on phones and software renderers); start view 93 calls, 1.34 M triangles ([perf.md](perf.md)) |
@@ -182,7 +182,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-14 | Run the maintenance cycle, without mutation testing and coverage work, no Docker image | done (0.2.18) |
 | 2026-12-15 | Random pedestrians and traffic cars, procedural, so you always meet some | done: M16 (0.6.2), REQ-026, D-020 |
 | 2026-12-15 | Crashes into other cars dent them and cost us 5 % | done: car (0.5.5) and M16 (0.6.2), REQ-020 |
-| 2026-12-15 | Teaser clips for LinkedIn, named with the version | done: media/ (0.5.3) |
+| 2026-12-15 | Teaser clips for LinkedIn, named with the version | done: docs/media/ (0.5.3) |
 | 2026-12-15 | At most two subagents at once; a release about every five commits | AGENTS.md, done |
 | 2026-12-15 | Raise the 20 MB limit | done: 50 MB, D-019 (0.6.1) |
 | 2026-12-14 | About text in English only, with a tree emoji | done (GitHub settings) |

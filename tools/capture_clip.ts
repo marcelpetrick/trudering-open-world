@@ -2,7 +2,7 @@
 // Renders the two teaser clips frame by frame from the scene-test build and encodes them.
 // Usage: npm run clip [-- --only a|b] [-- --every N]
 //   --only a|b  render one version only.
-//   --every N   preview: save every Nth frame as PNG to media/preview/, no video.
+//   --every N   preview: save every Nth frame as PNG to docs/media/preview/, no video.
 // Needs ffmpeg with libx264 on the PATH. Done when it prints "clip: done".
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -159,7 +159,7 @@ async function renderClip(baseURL: string, clip: ClipVersion) {
             ...["-pix_fmt", "yuv420p", "-profile:v", "high"],
             ...["-vf", "scale=out_color_matrix=bt709:out_range=tv"],
             ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
-            ...["-movflags", "+faststart", `media/${file}.mp4`],
+            ...["-movflags", "+faststart", `docs/media/${file}.mp4`],
           ],
           { stdio: ["pipe", "inherit", "inherit"] },
         )
@@ -205,7 +205,7 @@ async function renderClip(baseURL: string, clip: ClipVersion) {
         { view, fade },
       );
       const png = await page.screenshot({ type: "png" });
-      if (frame === POSTER_FRAME) writeFileSync(`media/${file}-poster.png`, png);
+      if (frame === POSTER_FRAME) writeFileSync(`docs/media/${file}-poster.png`, png);
       if (encoder) {
         if (!encoder.stdin.write(png)) {
           await new Promise((drain) => encoder.stdin.once("drain", drain));
@@ -213,7 +213,7 @@ async function renderClip(baseURL: string, clip: ClipVersion) {
       } else {
         // Numbered 0, 1, 2 … so ffmpeg can read them as one image sequence.
         const index = String(Math.ceil(frame / every)).padStart(3, "0");
-        writeFileSync(`media/preview/${file}-${index}.png`, png);
+        writeFileSync(`docs/media/preview/${file}-${index}.png`, png);
       }
     }
     trace.push({ frame, mode: state.mode, player: state.player, car: state.car, shot });
@@ -239,7 +239,7 @@ async function renderClip(baseURL: string, clip: ClipVersion) {
   return trace.length / TICKS_PER_FRAME;
 }
 
-mkdirSync(every === 0 ? "media" : "media/preview", { recursive: true });
+mkdirSync(every === 0 ? "docs/media" : "docs/media/preview", { recursive: true });
 run("npx", ["vite", "build", "--mode", "scene-test", "--outDir", OUT_DIR, "--emptyOutDir"]);
 const server = await preview({
   mode: "scene-test",

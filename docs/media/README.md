@@ -25,7 +25,7 @@ The file names carry the game version the clips were recorded from (here v0.5.0)
 
 ## How the clips are made
 
-[tools/capture_clip.ts](../tools/capture_clip.ts) renders each frame on its
+[tools/capture_clip.ts](../../tools/capture_clip.ts) renders each frame on its
 own. It does not record the screen, so every run gives the same pictures.
 
 1. It builds the scene-test build of the game (`vite build --mode scene-test`)
@@ -37,8 +37,8 @@ own. It does not record the screen, so every run gives the same pictures.
 4. It sends each frame as PNG to ffmpeg, which encodes the MP4.
 
 The timeline (keys, camera shots, fog, text fades) is in
-[tools/clipTimeline.ts](../tools/clipTimeline.ts). Its unit test is
-[tests/unit/clipTimeline.test.ts](../tests/unit/clipTimeline.test.ts).
+[tools/clipTimeline.ts](../../tools/clipTimeline.ts). Its unit test is
+[tests/unit/clipTimeline.test.ts](../../tests/unit/clipTimeline.test.ts).
 
 ## Make the clips again
 
@@ -53,10 +53,10 @@ You need Node.js 24.2 or later and ffmpeg with `libx264` on the `PATH`.
 To render one clip only, run `npm run clip -- --only a` (4:5) or
 `npm run clip -- --only b` (9:16). To check the shots quickly, run
 `npm run clip -- --every 10`. It saves every 10th frame as PNG to
-`media/preview/` (not tracked by git) and makes no video.
+`docs/media/preview/` (not tracked by git) and makes no video.
 
 ## Check a clip
 
-Run `ffprobe -v error -show_streams media/trudering-teaser-v0.5.0-4x5.mp4`. The
+Run `ffprobe -v error -show_streams docs/media/trudering-teaser-v0.5.0-4x5.mp4`. The
 check passes when it lists exactly one stream, `codec_name=h264`, the
 expected `width` and `height`, `r_frame_rate=30/1` and `nb_frames=300`.
