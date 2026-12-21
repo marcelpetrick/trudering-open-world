@@ -39,7 +39,11 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts"],
+      testIgnore: [
+        /tests[\\/]e2e[\\/]scenes[\\/]/,
+        "**/touch.spec.ts",
+        /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
+      ],
       // Loading the world alone can take 30 s on a cold CI runner, for example in the first test
       // of a shard (D-026); tests that need more set their own limit.
       timeout: 90_000,
@@ -85,6 +89,23 @@ export default defineConfig({
           args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
         },
         baseURL: sceneURL,
+      },
+    },
+    // The second half of the full-game tests (files n to z) runs after the short scene tests, so
+    // the shards of D-026 each get a similar share of the long tests.
+    {
+      name: "chromium-late",
+      testMatch: /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
+      testIgnore: "**/touch.spec.ts",
+      // Loading the world alone can take 30 s on a cold CI runner, for example in the first test
+      // of a shard (D-026); tests that need more set their own limit.
+      timeout: 90_000,
+      use: {
+        ...devices["Desktop Chrome"],
+        // Software WebGL, so the test runs on machines without a GPU (CI).
+        launchOptions: {
+          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+        },
       },
     },
     {
