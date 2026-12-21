@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import {
+  Color,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  MeshStandardMaterial,
+  Vector3,
+  type Sphere,
+} from "three";
+import {
+  createCarCollisionGrid,
+  type CarCollisionGrid,
+  type CollisionRing,
+} from "../car/collision";
+import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
+import { createCarGeometry } from "../npc/look";
+import type { OrientedSite } from "./furniture";
+import type { HeightAt } from "./markings";
+import type { StreetVisibility } from "./instances";
+
+const variantAt = (index: number) => index % CAR_SHAPES.length;
+const yawForCar = (heading: number) => Math.PI / 2 - heading;
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** Add solid car bodies to the same swept collision grid as building walls. */
+export function withParkedCars(
+  grid: CarCollisionGrid,
+  sites: readonly OrientedSite[],
+): CarCollisionGrid {
+  if (!sites.length) return grid;
+  const rings = sites.map(([x, z, heading], index): CollisionRing => {
+    const { length, width } = CAR_SHAPES[variantAt(index)] as CarShape;
+    const c = Math.cos(heading);
+    const s = Math.sin(heading);
+    return CORNERS.map(([side, along]) => [
+      x + (c * along * length) / 2 + (s * side * width) / 2,
+      z + (s * along * length) / 2 - (c * side * width) / 2,
+    ]);
+  });
+  const parked = createCarCollisionGrid(rings, [], grid.cellSize);
+  const cells = new Map(grid.cells);
+  for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
+  return { ...grid, cells };
+}
+
+/** Draw the traffic bodies at fixed sites, using the same body and paint attributes. */
+export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: HeightAt) {
+  if (!sites.length) return;
+  const geometry = createCarGeometry();
+  geometry.computeBoundingSphere();
+  const bounds = geometry.boundingSphere as Sphere;
+  const center = new Vector3();
+  const variants = new InstancedBufferAttribute(new Float32Array(sites.length), 1);
+  const paints = new InstancedBufferAttribute(new Float32Array(sites.length * 3), 3);
+  geometry.setAttribute("instanceVariant", variants);
+  geometry.setAttribute("instancePaint", paints);
+  const material = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.6,
+    metalness: 0.05,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+attribute float variant;
+attribute float paint;
+attribute float instanceVariant;
+attribute vec3 instancePaint;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+if (abs(variant - instanceVariant) > 0.5) transformed = vec3(0.0);`,
+      )
+      .replace(
+        "#include <color_vertex>",
+        `#include <color_vertex>
+vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
+      );
+  };
+  const mesh = new InstancedMesh(geometry, material, sites.length);
+  mesh.name = "Parked cars";
+  mesh.frustumCulled = false;
+  const parked = sites.map(([x, z, heading], index) => {
+    const y = heightAt(x, z);
+    return {
+      variant: variantAt(index),
+      paint: new Color(PAINTS[index % PAINTS.length]),
+      matrix: new Matrix4().makeRotationY(yawForCar(heading)).setPosition(x, y, z),
+    };
+  });
+
+  function update(visible: StreetVisibility) {
+    let count = 0;
+    for (const car of parked) {
+      center.copy(bounds.center).applyMatrix4(car.matrix);
+      if (!visible(center, bounds.radius)) continue;
+      mesh.setMatrixAt(count, car.matrix);
+      variants.setX(count, car.variant);
+      paints.setXYZ(count, car.paint.r, car.paint.g, car.paint.b);
+      count++;
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    variants.needsUpdate = true;
+    paints.needsUpdate = true;
+  }
+  update(() => true);
+  return { mesh, update, triangles: (geometry.getAttribute("position").count * sites.length) / 3 };
+}

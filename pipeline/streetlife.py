@@ -13,15 +13,18 @@ from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Se
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
-from shapely import STRtree, prepare, unary_union
-from shapely.geometry import LineString, Point
+from shapely import STRtree, prepare, unary_union, union_all
+from shapely.affinity import affine_transform
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge, nearest_points
 
 from . import RADIUS, E, N
 from .osm import STREET, OsmElement, way_line
+from .parking import parking_sides, parking_strips
+from .roadgraph import directions
 from .roadwidth import carriageway_width, lane_count, metric_width, road_class
 
 # Higher numbers are more important roads. A lower rank gives way to a higher one.
@@ -98,6 +101,19 @@ BARRIER_CLEARANCE = 0.02
 BIN_SETBACK = 0.5
 BENCH_SETBACK = 0.6
 BOLLARD_SETBACK = 0.3
+POINT_PROP_SETBACK = 0.5
+# Allow for every traffic body, including the 4.9 by 1.9 m van and packed pose rounding.
+PARK_HALF_LENGTH = 2.47
+PARK_HALF_WIDTH = 0.97
+PARK_KERB_GAP = 1.01
+# Preserve at least 2 m of nominal driving width beside inferred residential parking.
+PARK_SPACING = 34
+PARK_START = 12
+PARK_SPAWN_GAP = 18
+PARK_EDGE_SEARCH = 3
+# A traffic car (1.9 m) on a lane centre line misses a parked car (1.94 m) beyond this distance.
+PARK_LANE_CLEARANCE = 1.95
+EMPTY_PARKING = Polygon()
 # Mapped traffic_sign codes the client can draw (src/street/signFaces.ts SIGN_CODES).
 MAPPED_SIGN_CODES = {"205", "306", "274.1", "274-50", "224"}
 # A generated sign gives way to a mapped sign of the same code this close.
@@ -284,12 +300,12 @@ def read_crossings(
     for item in elements:
         tags = item.get("tags", {})
         lights = item["type"] == "node" and tags.get("highway") == "traffic_signals"
-        if "crossing" not in tags and not lights:
+        if "crossing" not in tags and tags.get("highway") != "crossing" and not lights:
             continue
         for node in item.get("nodes", [item["id"]]):
             street, i = positions.get(node, (None, 0))
             if street and circle.contains(Point(street.line.coords[i])):
-                kind = crossing_kind(tags) if "crossing" in tags else "lights"
+                kind = "lights" if lights and "crossing" not in tags else crossing_kind(tags)
                 # The crossing record adds pedestrian heads to a car signal at the same node.
                 key = (node, "lights" if kind == "signals" else kind)
                 if key not in crossings or kind == "signals":
@@ -298,13 +314,13 @@ def read_crossings(
 
 
 def crossing_kind(tags: Mapping[str, str]) -> str:
-    if tags["crossing"] == "traffic_signals":
+    if tags.get("crossing") == "traffic_signals":
         return "signals"
     markings = tags.get("crossing:markings")
     zebra = (
         markings == "zebra"
         or tags.get("crossing_ref") == "zebra"
-        or (tags["crossing"] in ("zebra", "marked") and markings in (None, "yes"))
+        or (tags.get("crossing") in ("zebra", "marked") and markings in (None, "yes"))
     )
     return "zebra" if zebra else "plain"
 
@@ -335,11 +351,14 @@ def lane_offsets(street: Street) -> Iterator[tuple[float, list[float] | None]]:
     half = street.width / 2
     if has_lane_lines(street):
         count = street.lanes if street.oneway else max(2, street.lanes)
-        lane = street.width / count
+        forward, backward = directions(street.tags)
+        # Lines divide the width the parked cars leave; a negative offset lies to the right.
+        right, left = parking_strips(street.tags, street.width, two_way=forward and backward)
+        lane = (street.width - right - left) / count
         middle = count // 2
         for k in range(1, count):
             solid = not street.oneway and count >= 4 and k == middle and count % 2 == 0
-            yield -half + k * lane, None if solid else LANE_DASH
+            yield -half + right + k * lane, None if solid else LANE_DASH
     if street.width >= EDGE_LINE_MIN_WIDTH:
         yield -(half - EDGE_INSET), None
         yield half - EDGE_INSET, None
@@ -951,6 +970,143 @@ def mapped_points(
     return [point for item, point in tagged(elements, key, value, circle) if item["type"] == "node"]
 
 
+def point_props(
+    elements: Iterable[OsmElement],
+    circle: BaseGeometry,
+    streets: Sequence[Street],
+    place: Callable[[XY, float], XY | None],
+    amenity: str,
+) -> list[list[float]]:
+    """Pack x, z and the heading toward the road for each kept amenity node."""
+    return [
+        [*rounded([spot])[0], heading(toward_road(spot, streets))]
+        for point in mapped_points(elements, circle, "amenity", amenity)
+        if (spot := place(point, POINT_PROP_SETBACK)) and circle.covers(Point(spot))
+    ]
+
+
+def parking_kind(street: Street, side: str) -> str | None:
+    """Return the parking kind of one side, after the road-width rule of A-45."""
+    forward, backward = directions(street.tags)
+    return parking_sides(street.tags, street.width, two_way=forward and backward).get(side)
+
+
+def parking_edge(
+    point: Pair,
+    normal: Pair,
+    half_width: float,
+    surface: BaseGeometry,
+    *,
+    bay: bool,
+) -> float | None:
+    """Find the near carriageway or bay edge, stopping at any intervening verge."""
+    far = half_width + PARK_EDGE_SEARCH
+    across = LineString([point, along(point, normal, far)])
+    start = Point(point)
+    section = min(line_parts(across.intersection(surface)), key=start.distance, default=None)
+    if section is None or (not bay and section.distance(start) > BARRIER_CLEARANCE):
+        return None
+    reach = max(across.project(Point(end)) for end in section.coords)
+    # A transect that ends inside the surface has not found its kerb.
+    return reach if reach < far - BARRIER_CLEARANCE else None
+
+
+def parking_footprint(x: float, z: float, angle: float) -> Polygon:
+    forward = math.cos(angle), math.sin(angle)
+    across = right_of(forward)
+    return Polygon(
+        [
+            along((x, z), forward, length, across, width)
+            for length, width in (
+                (-PARK_HALF_LENGTH, -PARK_HALF_WIDTH),
+                (PARK_HALF_LENGTH, -PARK_HALF_WIDTH),
+                (PARK_HALF_LENGTH, PARK_HALF_WIDTH),
+                (-PARK_HALF_LENGTH, PARK_HALF_WIDTH),
+            )
+        ]
+    )
+
+
+def parked_cars(
+    streets: Iterable[Street],
+    road: BaseGeometry,
+    bays: BaseGeometry,
+    allowed: BaseGeometry,
+) -> list[list[float]]:
+    """Fit parallel, staggered cars at the kerb, with clearance along the whole body."""
+    cars: list[list[float]] = []
+    prepare(allowed)
+    for street in streets:
+        for sign, side in ((1, "right"), (-1, "left")):
+            kind = parking_kind(street, side)
+            if kind is None:
+                continue
+            surface = bays if kind == "bay" else road
+            start = PARK_START + (PARK_SPACING / 2 if sign < 0 else 0)
+            if start + PARK_HALF_LENGTH > street.line.length:
+                start = street.line.length / 2
+            for _, point, direction in stations(street.line, start, PARK_SPACING):
+                normal = right_of((direction[0] * sign, direction[1] * sign))
+                reach = parking_edge(point, normal, street.width / 2, surface, bay=kind == "bay")
+                if reach is None:
+                    continue
+                x, z = rounded([along(point, normal, reach - PARK_KERB_GAP)])[0]
+                angle = heading((direction[0] * sign, direction[1] * sign))
+                body = parking_footprint(x, z, angle)
+                if (
+                    surface.covers(body)
+                    and allowed.covers(body)
+                    and all(
+                        math.dist((x, z), car[:2]) >= 2 * PARK_HALF_LENGTH + 0.5 for car in cars
+                    )
+                ):
+                    cars.append([x, z, angle])
+    return cars
+
+
+def clear_of_lanes(cars: Iterable[list[float]], graph: Mapping[str, Any]) -> list[list[float]]:
+    """Keep the parked cars that no traffic car on a lane of the road graph would drive into."""
+    unit = float(graph["unit"])
+    lines = [
+        LineString(list(zip(points[0::2], points[1::2], strict=True)))
+        for lane in graph["lanes"]
+        if len(points := [value * unit for value in lane["p"]]) >= 4
+    ]
+    tree = STRtree(lines)
+    return [
+        car
+        for car in cars
+        if not any(
+            lines[index].distance(Point(car[0], car[1])) < PARK_LANE_CLEARANCE
+            for index in tree.query(Point(car[0], car[1]).buffer(PARK_LANE_CLEARANCE))
+        )
+    ]
+
+
+def crossing_exclusion(item: Crossing) -> BaseGeometry:
+    """Protect the full crossing, including an unmarked crossing or adjacent bay."""
+    across = right_of(street_direction(item.street, item.index))
+    reach = item.street.width / 2 + PARK_EDGE_SEARCH
+    line = LineString([along(item.point, across, -reach), along(item.point, across, reach)])
+    return line.buffer(CROSSING_HALF, cap_style="flat")
+
+
+def detached_crossing_areas(
+    elements: Iterable[OsmElement], linked: Container[int]
+) -> Iterator[BaseGeometry]:
+    """Crossings mapped separately from the driven way still reserve space for passage."""
+    for item in elements:
+        tags = item.get("tags", {})
+        if (
+            item["type"] == "node"
+            and tags.get("highway") == "crossing"
+            and item["id"] not in linked
+        ):
+            yield Point(element_point(item)).buffer(CROSSING_HALF + PARK_EDGE_SEARCH)
+        if item["type"] == "way" and tags.get("cycleway") == "crossing" and item.get("geometry"):
+            yield way_line(item["geometry"]).buffer(CROSSING_HALF)
+
+
 def sign_code(value: str) -> str | None:
     """The drawable code of the first sign in a traffic_sign value, or None."""
     first = value.replace(",", ";").split(";")[0].strip()
@@ -1126,6 +1282,8 @@ def streetlife_layers(
     radius: float = RADIUS,
     crossing_paint: BaseGeometry | None = None,
     roadway: BaseGeometry | None = None,
+    parking_area: BaseGeometry = EMPTY_PARKING,
+    parking_exclusions: BaseGeometry = EMPTY_PARKING,
 ) -> tuple[dict[str, object], dict[Approach, float]]:
     """Return the street-life document and lane approach offsets for the stop lines.
 
@@ -1138,7 +1296,11 @@ def streetlife_layers(
     crossings = list(read_crossings(elements, streets, circle))
     cuts = cut_zones(streets, junction_arms, crossings)
     signalled = signalled_junctions(crossings, junction_arms)
-    buildings = STRtree(list(footprints))
+    footprint_list = list(footprints)
+    buildings = STRtree(footprint_list)
+    building_area = union_all(
+        [affine_transform(shape, (1, 0, 0, -1, -E, N)) for shape in footprint_list]
+    )
 
     def blocked(point: XY) -> bool:
         spot = Point(E + point[0], N - point[1])
@@ -1236,12 +1398,21 @@ def streetlife_layers(
     bins = mapped_points(elements, circle, "amenity", "waste_basket")
 
     def barrier_area(width: float) -> BaseGeometry:
-        return (
-            circle
-            if roadway is None
-            else circle.difference(roadway.buffer(width / 2 + BARRIER_CLEARANCE))
-        )
+        blocked_area = union_all([bands if roadway is None else roadway, building_area])
+        return circle.difference(blocked_area.buffer(width / 2 + BARRIER_CLEARANCE))
 
+    parking_allowed = circle.difference(
+        union_all(
+            [
+                building_area.buffer(BARRIER_CLEARANCE),
+                cuts,
+                parking_exclusions,
+                Point(spawn).buffer(PARK_SPAWN_GAP),
+                *(crossing_exclusion(item) for item in crossings),
+                *detached_crossing_areas(elements, {item.node for item in crossings}),
+            ]
+        )
+    )
     return {
         "markings": markings,
         "manholes": manholes(streets, cuts, circle),
@@ -1264,6 +1435,11 @@ def streetlife_layers(
             for point in mapped_points(elements, circle, "amenity", "bench")
             if (spot := place(point, BENCH_SETBACK))
         ),
+        "bikeStands": point_props(elements, circle, streets, place, "bicycle_parking"),
+        "postBoxes": point_props(elements, circle, streets, place, "post_box"),
+        "parkedCars": parked_cars(
+            streets, bands if roadway is None else roadway, parking_area, parking_allowed
+        ),
         "speedTraps": traps,
     }, signal_stops
 
@@ -1276,10 +1452,19 @@ def build_streetlife(
     radius: float = RADIUS,
     crossing_paint: BaseGeometry | None = None,
     roadway: BaseGeometry | None = None,
+    parking_area: BaseGeometry = EMPTY_PARKING,
+    parking_exclusions: BaseGeometry = EMPTY_PARKING,
 ) -> dict[str, object]:
     """Return the street-life document."""
     return streetlife_layers(
-        osm_path, footprints, spawn, radius=radius, crossing_paint=crossing_paint, roadway=roadway
+        osm_path,
+        footprints,
+        spawn,
+        radius=radius,
+        crossing_paint=crossing_paint,
+        roadway=roadway,
+        parking_area=parking_area,
+        parking_exclusions=parking_exclusions,
     )[0]
 
 

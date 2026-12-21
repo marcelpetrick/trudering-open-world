@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Street life: markings, lights, lamps, signs, bus stops, hedges, fences, bins and speed traps.
 import {
+  Camera,
   CanvasTexture,
   CircleGeometry,
   Color,
+  Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -12,6 +14,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Sphere,
   SRGBColorSpace,
   Vector3,
 } from "three";
@@ -21,7 +24,8 @@ import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { buildFurniture, emptyStreetLife } from "./furniture";
 import type { StreetLifeData } from "./furniture";
 import { signalGroups } from "./approaches";
-import { instanceFurniture } from "./instances";
+import { instanceFurniture, type StreetVisibility } from "./instances";
+import { instanceParkedCars } from "./parkedCars";
 import { lensColor, lensMatrix, lightState } from "./lights";
 import { groundHeight, markingGeometry, markingView } from "./markings";
 import type { StreetGround } from "./markings";
@@ -90,6 +94,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     heightAt,
   );
   const props = instanceFurniture(data, heightAt, solidMaterial);
+  const parked = instanceParkedCars(data.parkedCars, heightAt);
   const solidGeometry = furniture.solid.geometry();
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
@@ -139,6 +144,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const group = new Group();
   group.name = "Street life";
   for (const part of parts) if (part) group.add(part);
+  if (parked) group.add(parked.mesh);
 
   const watch = createSpeedTrapWatch(data.speedTraps);
   const groupOf = signalGroups(data.signalApproaches);
@@ -148,6 +154,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   let state = lightState(0, flashes(0));
   let cellX = Infinity;
   let cellZ = Infinity;
+  const frustum = new Frustum();
+  const viewProjection = new Matrix4();
+  const previousProjection = new Matrix4();
+  const probe = new Sphere();
+  let hadCamera = false;
+  const lensPoint = new Vector3();
+  let lensInView: StreetVisibility = () => true;
 
   function recolor() {
     visibleLenses.forEach(({ lens }, i) =>
@@ -161,8 +174,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   recolor();
 
   function packLenses() {
+    visibleLenses = lenses.filter(({ matrix, lens }) => {
+      lensPoint.setFromMatrixPosition(matrix);
+      return lensInView(lensPoint, lens.radius);
+    });
     visibleLenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
     lights.count = visibleLenses.length;
+    lights.visible = lights.count > 0;
     lights.instanceMatrix.needsUpdate = true;
   }
 
@@ -207,6 +225,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       furniture.solid.triangles +
       furniture.faces.triangles +
       props.triangles +
+      (parked?.triangles ?? 0) +
       lenses.length * LENS_SIDES,
     /** The car aspect of signal group 0 and group 1. */
     get aspect() {
@@ -226,17 +245,33 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       state = next;
       recolor();
     },
-    /** Keep the existing instances packed when the camera enters a new cell. */
-    updateView(camera: Point2) {
-      const x = Math.round(camera.x / VIEW_CELL) * VIEW_CELL;
-      const z = Math.round(camera.z / VIEW_CELL) * VIEW_CELL;
-      if (x === cellX && z === cellZ) return;
+    /** Pack the nearby instances that can be seen, including when the view turns in place. */
+    updateView(view: Point2 | Camera) {
+      const camera = view instanceof Camera ? view : undefined;
+      const eye = view instanceof Camera ? view.position : view;
+      const x = Math.round(eye.x / VIEW_CELL) * VIEW_CELL;
+      const z = Math.round(eye.z / VIEW_CELL) * VIEW_CELL;
+      if (camera) {
+        camera.updateMatrixWorld();
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      }
+      const moved = x !== cellX || z !== cellZ;
+      const turned = Boolean(camera) !== hadCamera || !previousProjection.equals(viewProjection);
+      if (!moved && !turned) return;
+      if (moved) updateMarkings({ x, z });
       cellX = x;
       cellZ = z;
-      updateMarkings({ x, z });
-      const visible = (point: Point2) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE;
+      hadCamera = Boolean(camera);
+      previousProjection.copy(viewProjection);
+      if (camera) frustum.setFromProjectionMatrix(viewProjection);
+      const visible: StreetVisibility = (point, radius) => {
+        if (Math.hypot(point.x - x, point.z - z) > PROP_VIEW_DISTANCE) return false;
+        probe.set(point, radius);
+        return !camera || frustum.intersectsSphere(probe);
+      };
       props.update(visible);
-      visibleLenses = lenses.filter(({ lens }) => visible(lens));
+      parked?.update(visible);
+      lensInView = visible;
       packLenses();
       recolor();
     },

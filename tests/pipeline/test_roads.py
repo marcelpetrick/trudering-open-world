@@ -1041,3 +1041,21 @@ def test_crossing_and_kerb_nodes_and_carriageway_areas_reach_the_road_mesh(tmp_p
     assert stats["carriagewayM2"] == pytest.approx(
         roads.build_roads(path)[1]["carriagewayM2"] + 20 * (6.5 - 5.4), abs=0.5
     )
+
+
+def test_parking_excludes_unmarked_crossings_with_and_without_asphalt():
+    main = road(1, [(-60, 0), (60, 0)], [1, 2])
+    linked = road(2, [(0, -8), (0, 8)], [3, 4], highway="footway", footway="crossing")
+    detached = road(3, [(20, 6), (20, 10)], [5, 6], highway="footway", footway="crossing")
+    layers = build_layers([main, linked, detached], AREA)
+    assert layers.crossings == 1
+    assert layers.parking_exclusions.equals(box(-2, -8, 2, 8).union(box(18, 6, 22, 10)))
+
+
+def test_parking_excludes_filled_junction_corners():
+    east = road(1, [(0, 0), (60, 0)], [2, 3])
+    skew = road(2, [(0, 0), (40, 40)], [2, 4])
+    back = road(3, [(-40, 40), (0, 0)], [5, 2])
+    layers = build_layers([east, skew, back], AREA)
+    assert layers.parking_exclusions.covers(Point(-1, -2.6))
+    assert not layers.parking_exclusions.covers(Point(20, 0))

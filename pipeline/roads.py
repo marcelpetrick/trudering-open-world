@@ -265,6 +265,7 @@ class Layers:
     axes: list[tuple[BaseGeometry, float]] = field(default_factory=list)
     flat_verge: BaseGeometry = field(default_factory=Polygon)
     parking: BaseGeometry = field(default_factory=Polygon)
+    parking_exclusions: BaseGeometry = field(default_factory=Polygon)
 
     @cached_property
     def raised(self) -> BaseGeometry:
@@ -900,6 +901,7 @@ def build_layers(  # noqa: PLR0912, PLR0915 - one pass over the shared layer sta
     major, minor, outer, asphalt = list(areas["car"]), [], [], []
     legacy = list(major)
     junction_fills: list[BaseGeometry] = []
+    parking_exclusions: list[BaseGeometry] = []
     profiles = {}
     for way in car:
         half, left, right, is_major, fitting = profiles[way.id] = car_profile(way, mapped)
@@ -927,6 +929,8 @@ def build_layers(  # noqa: PLR0912, PLR0915 - one pass over the shared layer sta
         return (half, half), out, is_major
 
     for is_major, fill, outer_fill in junctions(car, car_widths):
+        if fill is not None:
+            parking_exclusions.append(fill)
         if fill and has_parcels:
             legacy.append(fill)
             if is_major:
@@ -980,7 +984,10 @@ def build_layers(  # noqa: PLR0912, PLR0915 - one pass over the shared layer sta
     for way in [*walks, *lone_crossings(car, walks, nodes, lambda w: profiles[w.id][0])]:
         if zone := kerb_zone(way, halves.get(way.id, FOOTWAY_WIDTH / 2)):
             zones.append(zone)
-        if way.tags.get("footway") == "crossing" and way.line.intersects(carriageway):
+        if way.tags.get("footway") != "crossing":
+            continue
+        parking_exclusions.append(buffer(way.line, max(2, halves.get(way.id, 0))))
+        if way.line.intersects(carriageway):
             crossings += 1
             if style := markings(way.tags):
                 marked += 1
@@ -1041,6 +1048,7 @@ def build_layers(  # noqa: PLR0912, PLR0915 - one pass over the shared layer sta
         [(way.line, profiles[way.id][0]) for way in car],
         cut(common(flat_verge, area), merge([road, pedestrian, verge, kerb])),
         common(parking, area),
+        common(merge(parking_exclusions), area),
     )
 
 

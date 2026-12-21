@@ -112,7 +112,7 @@ State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026
 | M3b touch controls (REQ-015) | done (0.10.6): stick, look drag, pinch zoom, buttons incl. Fix (repair), portrait and landscape |
 | M11 streaming | open: load the world in tiles around the player |
 | M6 cats (REQ-008) | done (0.8.4): two cats follow the walker, hide in the car; they keep 0.68 m from walls, so a gap under about 1.4 m makes them catch up by recovery |
-| M9 rich city | open |
+| M9 rich city | done (0.14.21) |
 | REQ-032 streets from ALKIS, phase 1 (D-022), and no trees in the road (REQ-037) | done (0.13.2): ten review findings fixed, lanes 0.9 m inside the asphalt, 104 trees moved and 99 left out (A-41) |
 | Picnic on P (REQ-035) | done (0.12.1) |
 | Realistic damage model (REQ-036) | done (0.12.15) |
@@ -145,7 +145,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Touch controls (REQ-015) | wired (0.10.6) | released in v0.11.0 |
 | Performance and streaming (M11) | first round done (0.10.5) | streaming later |
 | Browser tests skipped on CI (`walk_anim`, car shadow) | fixed: wait on the game clock (0.10.15) | drop the CI retry if hosted CI stays green |
-| Rich city (REQ-018, M9) | requirement only | after street life |
+| Rich city (REQ-018, M9) | done (0.14.21) | 20 parked cars under option B (A-45) |
 | NPC horn sound (REQ-028) | plays (0.10.7) | released in v0.11.0 |
 | Pedestrians dodge and shout (REQ-031) | done (0.11.3) | released in v0.12.0 |
 | Mute on touch screens | Sound box in the touch settings (0.11.7) | released in v0.12.0 |
@@ -277,6 +277,9 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "How much effort is it to add more map? Describe it with steps and an effort estimate." | [tasks_add_more_map.md](tasks_add_more_map.md) |
 | 2026-12-21 | "Delegate to subagents first; two subagents at most." | rich city (REQ-018) runs as a subagent task; REQ-049 pipeline work follows |
 | 2026-12-21 | "Measure performance with a benchmark and document it. We shall get faster over time, not much slower. Discuss features that add drag." | `npm run bench`, [benchmark history](perf.md#benchmark-history) for v0.10.0 to main, 10 % budget check in the pipeline (REQ-001, D-025) |
+| 2026-12-21 | Parked cars stood in the traffic lanes: "Go with B." | A-45: park only where the free width leaves room for traffic; lanes and lane lines move into it (0.14.21) |
+| 2026-12-21 | "Investigate the performance, but don't cut anything yet. Just measure and document what we can improve." | measurement task after rich city: v0.11.0 slow-frame step, v0.13.0 draw calls, download size; findings in [perf.md](perf.md#benchmark-history) |
+| 2026-12-21 | Markgrafenschule area: "Also OK and accepted", including about 50 MB of world data. | REQ-049 steps 3 to 7 start after rich city |
 
 ## Risks
 

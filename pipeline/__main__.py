@@ -3,6 +3,7 @@ import argparse
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 from shapely import union_all
 from shapely.geometry.base import BaseGeometry
@@ -29,8 +30,8 @@ from .shapes import SHAPE_TABLE_FILENAME, shape_table
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .species import assign_species
+from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
-from .streetlife import streetlife_layers
 from .trees import fit_trees, read_trees
 
 # D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
@@ -115,10 +116,20 @@ def build(raw: Path, out: Path) -> None:
     footprints = [building.footprint for building in buildings]
     car_x, _, car_z, _ = starts["car"]
     streetlife, signal_stops = streetlife_layers(
-        osm_path, footprints, (car_x, car_z), crossing_paint=layers.paint, roadway=roadway
+        osm_path,
+        footprints,
+        (car_x, car_z),
+        crossing_paint=layers.paint,
+        roadway=roadway,
+        parking_area=layers.parking,
+        parking_exclusions=layers.parking_exclusions,
     )
     # Walking links stay off the drawn vehicle asphalt except where they cross it.
     graph = build_graph(elements, footprints, roadway=roadway, signal_stops=signal_stops)
+    # The traffic lanes exist only now; a parked car must not stand on one (REQ-018, REQ-026).
+    streetlife["parkedCars"] = clear_of_lanes(
+        cast(list[list[float]], streetlife["parkedCars"]), graph
+    )
     products = {
         "terrain": ("terrain.bin", ground.grid.tobytes()),
         "ground": ("ground.webp", photo.webp()),

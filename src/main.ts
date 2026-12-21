@@ -106,6 +106,7 @@ import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
 import { withoutPost, withPosts, type CrashContact } from "./car/collision";
+import { withParkedCars } from "./street/parkedCars";
 import { emptyStreetLife } from "./street/furniture";
 import { postMatrix, postTip } from "./street/postPose";
 import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
@@ -278,7 +279,7 @@ async function start() {
   const posts = createPostField(collectPosts(streetData ?? emptyStreetLife(), streets.signs));
   let carGrid = withPosts(
     streetData
-      ? withStreetObstacles(world.carGrid, {
+      ? withStreetObstacles(withParkedCars(world.carGrid, streetData.parkedCars), {
           ...streetData,
           lamps: [],
           signs: [],
@@ -1360,7 +1361,7 @@ async function start() {
     profile?.begin("trees");
     world.updateTreeLod(camera.position);
     profile?.end("trees");
-    streetLife?.updateView(camera.position);
+    streetLife?.updateView(camera);
     profile?.begin("roads");
     void world.roads?.update(camera.position.x, camera.position.z);
     profile?.end("roads");

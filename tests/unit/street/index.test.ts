@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   InstancedMesh,
+  Matrix4,
   Mesh,
+  PerspectiveCamera,
   type BufferGeometry,
   type MeshStandardMaterial,
   type Object3D,
@@ -294,4 +296,74 @@ describe("street life", () => {
       "Could not load /missing.json (HTTP 404)",
     );
   });
+});
+
+it("instances bicycle stands and yellow post boxes at their packed sites", () => {
+  const street = createStreetLife(
+    parseStreetLife({
+      bikeStands: [
+        [1, 2, Math.PI / 2],
+        [600, 0, 0],
+      ],
+      postBoxes: [[3, 4, 0]],
+    }),
+    { terrain: (x, z) => x + z },
+    fakeCanvas(),
+  );
+  const stands = street.group.getObjectByName("Bicycle stands") as InstancedMesh;
+  const boxes = street.group.getObjectByName("Post boxes") as InstancedMesh;
+  expect(stands).toBeInstanceOf(InstancedMesh);
+  expect(boxes).toBeInstanceOf(InstancedMesh);
+  expect([stands.count, boxes.count]).toEqual([2, 1]);
+  expect(Array.from(stands.instanceMatrix.array.slice(12, 15))).toEqual([1, 3, 2]);
+  expect(Array.from(boxes.instanceMatrix.array.slice(12, 15))).toEqual([3, 7, 4]);
+  const yellow = boxes.geometry.getAttribute("color");
+  expect([yellow.getX(0), yellow.getY(0), yellow.getZ(0)]).toEqual([
+    Math.fround(0.98),
+    Math.fround(0.67),
+    Math.fround(0.02),
+  ]);
+  street.updateView({ x: 600, z: 0 });
+  expect([stands.count, boxes.count]).toEqual([1, 0]);
+});
+
+it("packs props and lenses in front of the camera when it turns in the same cell", () => {
+  const life = createStreetLife(
+    parseStreetLife({
+      lamps: [[0, -20, 0]],
+      bins: [
+        [0, 20],
+        [6, -5],
+      ],
+      parkedCars: [[0, -24, 0]],
+    }),
+    flat,
+    fakeCanvas(),
+  );
+  const camera = new PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.y = 2;
+  const counts = () =>
+    ["Street lamps", "Lights", "Bins", "Parked cars"].map(
+      (name) => (life.group.getObjectByName(name) as InstancedMesh).count,
+    );
+  camera.lookAt(0, 2, -10);
+  life.updateView(camera);
+  expect(counts()).toEqual([1, 1, 0, 1]);
+  camera.lookAt(0, 2, 10);
+  life.updateView(camera);
+  expect(counts()).toEqual([0, 0, 1, 0]);
+});
+
+it("packs a moved lamp and its lens when they enter a stationary view", () => {
+  const life = createStreetLife(parseStreetLife({ lamps: [[0, 20, 0]] }), flat, fakeCanvas());
+  const camera = new PerspectiveCamera(50, 1, 0.1, 100);
+  camera.lookAt(0, 0, -20);
+  life.updateView(camera);
+  const lamp = life.group.getObjectByName("Street lamps") as InstancedMesh;
+  const lights = life.group.getObjectByName("Lights") as InstancedMesh;
+  expect([lamp.count, lights.count]).toEqual([0, 0]);
+  life.setPostPose("lamp", 0, new Matrix4().makeTranslation(0, 0, -40), true);
+  expect([lamp.count, lights.count]).toEqual([1, 1]);
+  expect(lamp.instanceMatrix.array[14]).toBe(-20);
+  expect(lights.instanceMatrix.array[14]).toBe(-20);
 });

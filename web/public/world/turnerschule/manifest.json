@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.13.7",
+  "pipelineVersion": "0.14.15",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -177,7 +177,6 @@
     }
   ],
   "sourceDates": {
-    "dgm1": "2022-02-23",
     "dop40": "2024-08-24",
     "trees": "2025-02-13"
   }

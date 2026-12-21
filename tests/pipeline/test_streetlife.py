@@ -75,11 +75,18 @@ def test_primary_gets_solid_edge_lines_and_residential_none(build):
     ]
 
 
+def test_lane_lines_divide_the_width_parked_cars_leave(build):
+    """A 6 m street parks on one side; its centre line moves 1 m away from the parked row."""
+    street = road(5, [1, 2], [(0, 0), (50, 0)], width="6")
+    markings = build([street])["markings"]
+    assert sorted(mark["p"][0][1] for mark in markings) == [-2.7, 1, 2.7]
+
+
 @pytest.mark.parametrize(
     ("width", "offsets"), [(4.9, []), (5, [0]), (5.9, [0]), (6, [-2.7, 0, 2.7])]
 )
 def test_carriageway_width_thresholds_for_centre_and_edge_lines(build, width, offsets):
-    street = road(5, [1, 2], [(0, 0), (50, 0)], width=str(width))
+    street = road(5, [1, 2], [(0, 0), (50, 0)], width=str(width), **{"parking:both": "no"})
     markings = build([street])["markings"]
     assert sorted(mark["p"][0][1] for mark in markings) == offsets
     assert [mark["d"] for mark in markings if "d" in mark] == ([[3, 6]] if offsets else [])
@@ -919,4 +926,143 @@ def test_every_retained_signal_stop_has_its_fitted_bar(build, tmp_path):
     assert document["signalApproaches"] == [[2, 3.1416, 0]]
     assert signals(document, "car") == [
         {"x": 2.5, "z": -2.6, "heading": 0, "kind": "car", "group": 0}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("amenity", "key"), [("bicycle_parking", "bikeStands"), ("post_box", "postBoxes")]
+)
+def test_rich_city_point_placement(build, amenity, key):
+    asphalt = box(-25, -3, 25, 3)
+    objects = [
+        node(20, -12, 4, amenity=amenity, name="München"),
+        node(21, -6, 0, amenity=amenity),
+        node(22, 6, 4, amenity=amenity),
+        node(23, 12, 0, amenity=amenity),
+        node(24, 110, 4, amenity=amenity),
+        way(25, [91, 92], [(3, 8), (4, 8)], amenity=amenity),
+    ]
+    doc = build(
+        objects,
+        [local_box(5, 3.5, 7, 5), local_box(11, -4, 13, -3)],
+        roadway=asphalt.union(box(10, -5, 14, 5)),
+        radius=100,
+    )
+    assert doc[key] == [[-12, 4, 0], [-6, -3.5, 0]]
+
+
+def test_rich_city_barrier_lengths_clear_footprints_and_carriageways(build):
+    fence = way(50, [3, 4], [(-10, 4), (10, 4)], barrier="fence")
+    hedge = way(51, [5, 6], [(-10, 4), (10, 4)], barrier="hedge")
+    wall = way(52, [7, 8], [(-10, 4), (10, 4)], barrier="wall")
+    doc = build([fence, hedge, wall], [local_box(-1, 3, 1, 5)], roadway=box(7, 2, 8, 6))
+    assert {
+        key: sum(LineString(row["p"]).length for row in doc[key]) for key in ("fences", "hedges")
+    } == pytest.approx({"fences": 16.84, "hedges": 15.32})
+
+
+@pytest.mark.parametrize(
+    ("kind", "tags", "sides"),
+    [
+        ("residential", {"parking:left": "no"}, {1.99}),
+        ("residential", {"parking:both:restriction": "no_stopping"}, set()),
+        ("residential", {"parking:right:restriction": "no_parking"}, {-1.99}),
+        ("primary", {"parking:both": "lane", "parking:right": "no"}, {-1.99}),
+        ("primary", {"parking:both:orientation": "parallel"}, set()),
+    ],
+)
+def test_rich_city_parking_uses_permitted_sides(build, kind, tags, sides):
+    street = road(1, [1, 2], [(0, 0), (100, 0)], kind, width="6", **tags)
+    cars = build([street], roadway=box(0, -3, 100, 3), spawn=(-100, 0))["parkedCars"]
+    assert {z for _, z, _ in cars} == sides
+
+
+def test_rich_city_excludes_the_whole_car_at_crossings_junctions_and_buildings(build):
+    # Only one side fits on 6 m; the mapped left side keeps the exclusions there under test.
+    street = road(
+        1, [1, 2, 3, 4], [(0, 0), (12, 0), (46, 0), (100, 0)], width="6", **{"parking:left": "lane"}
+    )
+    side = road(2, [2, 6], [(12, 0), (12, 30)], width="6")
+    plain = node(3, 46, 0, highway="crossing", crossing="unmarked")
+    doc = build(
+        [street, side, plain],
+        [local_box(82, 2, 83, 2.4)],
+        roadway=box(0, -3, 100, 3).union(box(9, 0, 15, 30)),
+        parking_exclusions=box(26, -3, 27, -2.5),
+        spawn=(63, -1.7),
+    )
+    assert doc["parkedCars"] == [[97, -1.99, 3.1416], [10.01, 12, 1.5708]]
+
+
+def test_rich_city_parks_in_a_mapped_bay_only_where_the_whole_car_fits(build):
+    street = road(1, [1, 2], [(0, 0), (100, 0)], "primary", **{"parking:right": "street_side"})
+    assert build([street], spawn=(-100, 0))["parkedCars"] == []
+    bay = box(8, 3.4, 17, 5.5).union(box(43, 3.4, 50, 5.1))
+    doc = build([street], parking_area=bay, spawn=(-100, 0))
+    assert doc["parkedCars"] == [[12, 4.49, 0]]
+
+
+def test_rich_city_query_fetches_unnamed_objects_and_both_barrier_element_types():
+    from tools.fetch_osm import QUERY
+
+    selectors = {line.strip() for line in QUERY.splitlines()}
+    assert {
+        'node["highway"="street_lamp"];',
+        'node["highway"="bus_stop"];',
+        'way["highway"];',
+        'node["amenity"~"^(bench|waste_basket|bicycle_parking|post_box)$"];',
+        'node["barrier"];',
+        'way["barrier"];',
+    } <= selectors
+
+
+def test_rich_city_parking_does_not_jump_to_the_road_beyond_a_verge(build):
+    street = road(1, [1, 2], [(0, 0), (30, 0)], width="6", **{"parking:left": "no"})
+    other = box(0, 3.1, 30, 5.5)
+    roadway = box(0, -3, 30, 3).union(other)
+    assert build([street], roadway=roadway, spawn=(-100, 0))["parkedCars"] == [[12, 1.99, 0]]
+    assert build([street], roadway=other, spawn=(-100, 0))["parkedCars"] == []
+
+
+def test_rich_city_leaves_the_driving_lane_clear_and_can_park_on_a_short_street(build):
+    narrow = road(1, [1, 2], [(0, 0), (44, 0)], width="3.5")
+    assert build([narrow], spawn=(-100, 0))["parkedCars"] == []
+    short = road(2, [3, 4], [(0, 0), (20, 0)], width="6", **{"parking:right": "no"})
+    assert build([short], spawn=(-100, 0))["parkedCars"] == [[10, -1.99, 3.1416]]
+
+
+@pytest.mark.parametrize(
+    "crossing_feature",
+    [
+        node(21, 12, 0, highway="crossing"),
+        way(22, [31, 32], [(12, -6), (12, 6)], highway="cycleway", cycleway="crossing"),
+    ],
+)
+def test_rich_city_parking_avoids_crossings_without_a_shared_road_node(build, crossing_feature):
+    street = road(1, [1, 2], [(0, 0), (50, 0)], width="6", **{"parking:left": "no"})
+    rows = build([street, crossing_feature], spawn=(-100, 0))["parkedCars"]
+    assert rows == [[46, 1.99, 0]]
+
+
+def test_parked_cars_keep_clear_of_every_traffic_lane():
+    """A parked car is dropped when a traffic car on a lane centre line would touch it."""
+    # One lane along x at z = 0, in the 0.1 m units of roadgraph.json.
+    graph = {"unit": "0.1", "lanes": [{"p": [0, 0, 1000, 0]}]}
+    cars = [[50.0, 1.94, 0.0], [50.0, -1.95, 0.0], [50.0, 2.6, 0.0], [150.0, 0.0, 0.0]]
+    # 1.94 m touches; exactly 1.95 m and more is clear; a car past the lane end is clear.
+    assert streetlife.clear_of_lanes(cars, graph) == [
+        [50.0, -1.95, 0.0],
+        [50.0, 2.6, 0.0],
+        [150.0, 0.0, 0.0],
+    ]
+
+
+def test_clear_of_lanes_measures_to_the_nearest_segment_and_keeps_all_without_lanes():
+    graph = {"unit": "0.1", "lanes": [{"p": [0, 0, 100, 0, 100, 100]}, {"p": [500, 500]}]}
+    # Near the bend of the first lane (10, 0) -> (10, 10): 1.5 m from the second segment.
+    assert streetlife.clear_of_lanes([[11.5, 5.0, 0.0]], graph) == []
+    # A one-point lane has no segment and blocks nothing.
+    assert streetlife.clear_of_lanes([[50.0, 50.0, 0.0]], graph) == [[50.0, 50.0, 0.0]]
+    assert streetlife.clear_of_lanes([[1.0, 1.0, 0.0]], {"unit": "0.1", "lanes": []}) == [
+        [1.0, 1.0, 0.0]
     ]

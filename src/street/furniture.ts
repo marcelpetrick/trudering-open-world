@@ -25,6 +25,9 @@ export interface BusStopRecord {
   readonly bin: boolean;
 }
 
+/** x, z and heading in radians from +x toward +z. */
+export type OrientedSite = readonly [number, number, number];
+
 /** The content of streetlife.json (see pipeline/streetlife.py). */
 export interface StreetLifeData {
   markings: MarkingRecord[];
@@ -47,6 +50,9 @@ export interface StreetLifeData {
   bollards: XZ[];
   benches: XZ[];
   bins: XZ[];
+  bikeStands: OrientedSite[];
+  postBoxes: OrientedSite[];
+  parkedCars: OrientedSite[];
   speedTraps: SpeedTrapRecord[];
 }
 
@@ -71,6 +77,9 @@ export function emptyStreetLife(): StreetLifeData {
     bollards: [],
     benches: [],
     bins: [],
+    bikeStands: [],
+    postBoxes: [],
+    parkedCars: [],
     speedTraps: [],
   };
 }
@@ -86,6 +95,9 @@ const BIN: Rgb = [0.3, 0.33, 0.3];
 const HEDGE: Rgb = [0.18, 0.34, 0.14];
 const FENCE: Rgb = [0.42, 0.37, 0.3];
 const BOLLARD_WHITE: Rgb = [0.85, 0.85, 0.83];
+const COLLECTION_LABEL: Rgb = [0.85, 0.84, 0.77];
+const POST_YELLOW: Rgb = [0.98, 0.67, 0.02];
+const STAINLESS: Rgb = [0.56, 0.59, 0.61];
 const CAMERA: Rgb = [0.6, 0.62, 0.63];
 
 const LAMP = { height: 6.5, radius: 0.07, reach: 1.35, lensDrop: 0.205, lensRadius: 0.22 };
@@ -248,6 +260,23 @@ class Furniture {
       this.solid.box([x + side, y + 0.205, z], [0.09, 0.41, 0.38], 0, FRAME);
   }
 
+  bikeStand([x, z]: OrientedSite) {
+    const y = this.heightAt(x, z);
+    for (const offset of [-0.23, 0.23]) {
+      for (const end of [-0.38, 0.38])
+        this.solid.cylinder([x + offset, y, z + end], 0.027, 0.76, STAINLESS, 6);
+      this.solid.box([x + offset, y + 0.76, z], [0.054, 0.054, 0.814], 0, STAINLESS);
+    }
+  }
+
+  postBox([x, z]: OrientedSite) {
+    const y = this.heightAt(x, z);
+    this.solid.box([x, y + 1.22, z], [0.35, 0.55, 0.52], 0, POST_YELLOW);
+    this.solid.box([x, y + 0.47, z], [0.13, 0.94, 0.13], 0, FRAME);
+    this.solid.box([x + 0.18, y + 1.37, z], [0.012, 0.036, 0.34], 0, HOUSING);
+    this.solid.box([x + 0.18, y + 1.16, z], [0.012, 0.094, 0.22], 0, COLLECTION_LABEL);
+  }
+
   camera({ heading, camera: [x, z] }: SpeedTrapRecord, index: number) {
     const y = this.heightAt(x, z);
     const facing = heading + Math.PI;
@@ -269,6 +298,8 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.bollards.forEach((bollard) => furniture.post(bollard, BOLLARD, BOLLARD_WHITE));
   data.benches.forEach((bench) => furniture.bench(bench));
   data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));
+  data.bikeStands.forEach((stand) => furniture.bikeStand(stand));
+  data.postBoxes.forEach((box) => furniture.postBox(box));
   data.speedTraps.forEach((trap, index) => furniture.camera(trap, index));
   return {
     solid: furniture.solid,

@@ -28,6 +28,7 @@ from shapely.ops import nearest_points
 from . import EXTENT, E, N
 from .buildings import read_buildings
 from .osm import OsmElement, way_line
+from .parking import parking_strips
 from .roadwidth import carriageway_width, lane_count, road_class
 
 FORMAT = 1
@@ -267,11 +268,18 @@ def directions(tags: Mapping[str, str]) -> tuple[bool, bool]:
     return True, True
 
 
-def lane_offset(tags: Mapping[str, str], width: float, both: bool) -> float:
-    """Return the distance from the centreline to the centre of the right-hand lane."""
+def lane_offset(
+    tags: Mapping[str, str], width: float, both: bool, strips: tuple[float, float] = (0.0, 0.0)
+) -> float:
+    """Return the distance from the centreline to the centre of the right-hand lane.
+
+    Strips are the road widths (own right, own left) that parked cars take (REQ-018, A-45);
+    the lanes share the width that is left.
+    """
     lanes = lane_count(tags.get("lanes")) or 0
     total = max(lanes, 2 if both else 1)
-    return width / 2 - width / total / 2
+    right, left = strips
+    return width / 2 - right - (width - right - left) / total / 2
 
 
 def runs(item: OsmElement, radius: float) -> Iterator[tuple[list[int], list[XY]]]:
@@ -414,7 +422,7 @@ def build_lanes(
     for index, edge in enumerate(edges):
         forward, backward = directions(edge.tags)
         width = carriageway_width(edge.tags)
-        offset = lane_offset(edge.tags, width, forward and backward)
+        strips = parking_strips(edge.tags, width, two_way=forward and backward)
         maxspeed = edge.tags.get("maxspeed")
         for allowed, ahead, points, start, end in (
             (forward, "forward", edge.points, edge.start, edge.end),
@@ -423,6 +431,9 @@ def build_lanes(
             if not allowed:
                 continue
             direction = 1 if ahead == "forward" else -1
+            # Seen along its own direction, a backward lane has the way's left on its right.
+            own = strips if direction == 1 else strips[::-1]
+            offset = lane_offset(edge.tags, width, forward and backward, own)
             stop = signal_stops.get((end, edge.way, direction), trims[end])
             line = surface.fit(trimmed(offset_line(points, offset), trims[start], stop))
             speed = speed_limit(edge.tags.get(f"maxspeed:{ahead}", maxspeed), edge.kind)

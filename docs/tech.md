@@ -1227,3 +1227,54 @@ The owner asked for best-practice linters for every language, in the local pipel
 The new transitive Python packages (ast-serialize, boolean-py, CacheControl, cyclonedx-python-lib, defusedxml, filelock, librt, license-expression, markdown-it-py, mdurl, msgpack, packageurl-python, pip-api, pip-requirements-parser, py-serializable, rich, sortedcontainers, tomli, tomli-w, typing-extensions) are MIT, BSD, Apache-2.0 or PSF licensed and are compatible with GPL-3.0-or-later. They are development tools only and are not part of the release.
 
 pip-audit and npm audit ask online databases, so the lint step needs network access.
+
+### B33. Rich city street objects (REQ-018)
+
+Build the slice from the supplied OSM extract and ALKIS streets with
+`python -m pipeline build --raw <raw-directory> --out <output-directory>`.
+The [street-life builder](../pipeline/streetlife.py) writes compact rows of x, z
+and heading for the stands, post boxes and parked cars in
+[streetlife.json](../web/public/world/turnerschule/streetlife.json).
+A mapped point inside a building footprint is dropped. A point on the
+carriageway moves to the nearest sidewalk edge if the edge is at most 3 m
+away and the fitted object has clearance. Bicycle stands and post boxes use
+a 0.5 m setback. Fences and hedges follow the mapped lines inside the slice.
+They are clipped where their width would overlap buildings or carriageways.
+
+The builder checks A-10 on each side of the road. It accepts a mapped
+`parking:<side>=lane`, an older `parking:lane:<side>=parallel`, or a drawn
+bay for `parking:<side>=street_side`. It also fits parking to residential
+kerbs. The [parking rule](../pipeline/parking.py) keeps the width of A-45 free for traffic,
+and the [lane graph](../pipeline/roadgraph.py) moves the lanes into that free width. It staggers cars on opposite sides and checks a full
+4.94 m by 1.94 m rectangle, allowing for the largest [traffic body](../src/npc/carShapes.ts)
+and pose rounding. Reject the rectangle if it crosses a building, junction
+fill, crossing, or slice edge. Include unmarked and cycle crossings in this
+check. Fit to the first continuous road edge along the transect so a nearby
+road across a verge cannot supply the kerb.
+
+The [street renderer](../src/street/index.ts) instances the steel hoops,
+yellow post boxes and parked bodies. It packs objects whose bounds lie in
+the camera view, including fallen posts at their current pose.
+[Parked cars](../src/street/parkedCars.ts) reuse traffic geometry and paint.
+Their aligned bodies feed the swept collision grid, so impacts can damage
+the player's car and stop thrown wrecks.
+
+Check the [placement fixtures](../tests/pipeline/test_streetlife.py) and the
+[shipped counts](../tests/e2e/streetlife-world.spec.ts). Fence and hedge
+counts are rendered fragments after clipping. The supplied extract gives
+1,190 lamps, 63 benches, 31 bins, 10 bicycle stands, 7 post boxes,
+19 bus stops, 58 fence fragments (5,540.66 m) and 427 hedge fragments
+(9,768.38 m). The slice has 20 parked cars. Most residential streets have no `width` tag and take the
+5.4 m default, which is too narrow for a parked row beside two traffic lanes. The independent live count
+remains unverified.
+
+Open the screenshot checks for the [bicycle stands](../tests/e2e/golden/richcity-bicycle-stands.png),
+[post box](../tests/e2e/golden/richcity-post-box.png) and
+[parked car](../tests/e2e/golden/richcity-parked-car.png). Run
+`PW_PORT=51601 ./localPipeline.sh` to check the built views.
+
+The default start frame on Chromium with SwiftShader uses 152 draw calls
+and 1,471,165 triangles. The REQ-018 target is 150 calls. The browser check
+uses 168 calls with the D-025 margin. The close-ups use 94 calls and
+1,546,394 triangles for the stands, 93 calls and 1,484,898 triangles for
+the post box, and 115 calls and 1,566,869 triangles for the parked car.
