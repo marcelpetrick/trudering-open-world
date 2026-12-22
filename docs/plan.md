@@ -165,7 +165,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-3. CI shard balance (D-026): the full-game tests from n to z run after the scene tests (0.15.2).
+3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The release still runs every test in one job; split it like CI.
 4. Police chase, then missions (REQ-051, REQ-050): in progress. The options menu is done (REQ-052).
 5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).

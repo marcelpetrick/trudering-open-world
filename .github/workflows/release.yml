@@ -12,8 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # One full pipeline run from the tag takes about 30 minutes on a hosted runner (D-026).
-    timeout-minutes: 60
+    # One full pipeline run from the tag takes about an hour on a hosted runner (D-026).
+    timeout-minutes: 100
     permissions:
       contents: write
     env:

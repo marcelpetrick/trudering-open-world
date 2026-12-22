@@ -430,6 +430,19 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
     assert output.rstrip().endswith("localPipeline: PASS")
 
 
+def test_touch_part_builds_and_runs_the_browser_tests_without_the_budget(pipeline):
+    """The Playwright configuration keeps only the touch devices in this part."""
+    code, output, calls = pipeline(PIPELINE_PART="touch")
+    assert code == 0, output
+    steps = later_steps(calls)
+    assert [step for step in steps if not step.startswith("npx playwright install")] == [
+        "npm run build",
+        "npx playwright test",
+    ]
+    assert lint_logs(output) == []
+    assert output.rstrip().endswith("localPipeline: PASS")
+
+
 @pytest.mark.parametrize(
     ("settings", "message"),
     [

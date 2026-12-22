@@ -19,7 +19,11 @@ def test_configured_port(value, port):
     result = load_config(value)
     assert result.returncode == 0, result.stderr
     url = f"http://127.0.0.1:{port}/"
-    assert json.loads(result.stdout) == [url, url, f"npm run preview -- --port {port} --strictPort"]
+    assert json.loads(result.stdout)[:3] == [
+        url,
+        url,
+        f"npm run preview -- --port {port} --strictPort",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -31,9 +35,25 @@ def test_invalid_port(value):
     assert "Error: PW_PORT must be an integer from 1 to 65535" in result.stderr
 
 
-def load_config(value):
+def test_the_parts_of_ci_together_run_every_browser_project_once():
+    """D-026: the touch job takes the devices, the e2e shards take every other project."""
+    full, e2e, touch = (projects(part) for part in ("all", "e2e", "touch"))
+    assert touch == ["iphone-14", "iphone-14-landscape", "pixel-7", "ipad-pro-11"]
+    assert "chromium" in e2e
+    assert sorted(e2e + touch) == sorted(full)
+
+
+def projects(part):
+    result = load_config(None, PIPELINE_PART=part)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)[3:]
+
+
+def load_config(value, **settings):
     env = os.environ.copy()
     env.pop("PW_PORT", None)
+    env.pop("PIPELINE_PART", None)
+    env.update(settings)
     if value is not None:
         env["PW_PORT"] = value
     return subprocess.run(
@@ -45,6 +65,7 @@ def load_config(value):
               import config from './playwright.config.ts';
               console.log(JSON.stringify([
                 config.use.baseURL, config.webServer.url, config.webServer.command,
+                ...config.projects.map(({ name }) => name),
               ]));
             """,
         ],

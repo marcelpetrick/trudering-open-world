@@ -89,7 +89,7 @@ The current plan is in [docs/plan.md](docs/plan.md).
 
 ## Pipeline on GitHub (this project)
 
-CI runs the same `./localPipeline.sh` in four parallel jobs, so each one ends well within its 30-minute limit ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests) and `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`. Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all four jobs are green.
+CI runs the same `./localPipeline.sh` in five parallel jobs, so each one ends well within its 30-minute limit ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, and `PIPELINE_PART=touch` (the browser tests on touch devices). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all five jobs are green.
 
 ## Releases and deploys (this project)
 

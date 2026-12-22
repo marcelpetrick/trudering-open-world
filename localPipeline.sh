@@ -6,7 +6,8 @@
 # CI splits the same run into parallel jobs (D-026) with two settings:
 #   PIPELINE_PART=all     every step (the default; use it locally)
 #   PIPELINE_PART=checks  every step except the browser tests
-#   PIPELINE_PART=e2e     Node dependencies, build and the browser tests only
+#   PIPELINE_PART=e2e     Node dependencies, build and the browser tests without the touch devices
+#   PIPELINE_PART=touch   the same with the browser tests on the touch devices only
 #   PW_SHARD=2/3          run only this share of the browser tests
 # It stops at the first failed step with a nonzero exit code.
 # It is done when the last line reads "localPipeline: PASS".
@@ -27,8 +28,8 @@ cd "$(dirname "$0")"
 
 part="${PIPELINE_PART:-all}"
 case "$part" in
-  all | checks | e2e) ;;
-  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks or e2e)" ;;
+  all | checks | e2e | touch) ;;
+  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks, e2e or touch)" ;;
 esac
 shard_args=()
 if [[ -n "${PW_SHARD:-}" ]]; then
@@ -156,7 +157,7 @@ command -v shellcheck >/dev/null || fail "shellcheck is not installed"
 shellcheck_version="$(shellcheck --version | sed -n 2p)"
 echo "python3 ${python_version#Python }, node $node_version, $shellcheck_version"
 
-if [[ "$part" != e2e ]]; then
+if [[ "$part" == all || "$part" == checks ]]; then
   step "Python dependencies (.venv)"
   [[ ! -L .venv ]] || fail ".venv is a symlink"
   python3 -m venv --clear .venv
@@ -170,7 +171,7 @@ fi
 step "Node dependencies (npm ci)"
 npm ci --include=dev --no-audit --no-fund
 
-if [[ "$part" != e2e ]]; then
+if [[ "$part" == all || "$part" == checks ]]; then
 
   step "Lint and format checks (parallel)"
   prettier_files=() md_files=() sh_files=() yaml_files=() spell_files=()
@@ -241,7 +242,7 @@ if [[ "$part" != checks ]]; then
   else
     npx playwright install chromium
   fi
-  if [[ "${PW_SHARD:-1/1}" == 1/* ]]; then
+  if [[ "$part" != touch && "${PW_SHARD:-1/1}" == 1/* ]]; then
     step "Performance budget: deterministic start view and bytes (REQ-001, D-025)"
     BENCH_UPDATE=0 npx playwright test -c tests/perf/bench.config.ts budget.spec.ts
   fi
