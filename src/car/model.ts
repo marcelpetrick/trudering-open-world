@@ -45,11 +45,11 @@ import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./s
 import { bodySway, wheelPose } from "./wheelDamage";
 import type { CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
-import { CAR_LENGTH, CAR_WIDTH } from "./spec";
+import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./spec";
 
-const TIRE_RADIUS = 0.32;
-const HALF_TRACK = 0.78;
-const HALF_WHEELBASE = 1.3;
+const TIRE_RADIUS = redHatchback.wheelRadius;
+const HALF_TRACK = redHatchback.track / 2;
+const HALF_WHEELBASE = redHatchback.wheelBase / 2;
 /** Height of the point about which the body pitches and rolls. */
 const PIVOT_HEIGHT = 0.45;
 /** The painted body is a little narrower than the collision box; mirrors and lips fill the rest. */
@@ -844,8 +844,10 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
   }
 
   const { motion } = model;
+  // Speed along the car: in a spin it falls to 0 before the car slides on backwards.
+  const along = state.speed * Math.cos(state.tyres?.slipAngle ?? 0);
   if (motion.ready && dt > 0) {
-    const longAccel = (state.speed - motion.speed) / dt;
+    const longAccel = (along - motion.speed) / dt;
     const yawRate = turnBetween(motion.heading, state.heading) / dt;
     motion.body = stepBodyMotion(
       motion.body,
@@ -854,7 +856,7 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
       dt,
     );
   }
-  motion.speed = state.speed;
+  motion.speed = along;
   motion.heading = state.heading;
   motion.ready = true;
   // Nose up is a negative turn about x (the car faces +z). 0 - n avoids a negative zero.

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as body from "../../../src/car/bodyMotion";
 import { restingBody, stepBodyMotion, type BodyMotion } from "../../../src/car/bodyMotion";
+import { redHatchback } from "../../../src/car/spec";
 
 const DEG = Math.PI / 180;
 
@@ -21,20 +22,20 @@ describe("body pitch and roll spring", () => {
   });
 
   it("lifts the nose when accelerating and dips it when braking", () => {
-    expect(settle(3, 0, 2).pitch).toBeCloseTo(3 * 0.009, 3);
-    expect(settle(-6, 0, 2).pitch).toBeCloseTo(-6 * 0.009, 3);
+    expect(settle(3, 0, 2).pitch).toBeCloseTo(3 * 0.006, 3);
+    expect(settle(-6, 0, 2).pitch).toBeCloseTo(-6 * 0.006, 3);
     expect(settle(3, 0, 2).roll).toBe(0);
   });
 
   it("leans the left side up in a left turn and the right side up in a right turn", () => {
-    expect(settle(0, 4, 2).roll).toBeCloseTo(4 * 0.012, 3);
-    expect(settle(0, -4, 2).roll).toBeCloseTo(-4 * 0.012, 3);
+    expect(settle(0, 4, 2).roll).toBeCloseTo(4 * 0.008, 3);
+    expect(settle(0, -4, 2).roll).toBeCloseTo(-4 * 0.008, 3);
     expect(settle(0, 4, 2).pitch).toBe(0);
   });
 
   it("settles within 0.1 degrees of a constant target in 1.5 s", () => {
-    expect(Math.abs(settle(3, 0, 1.5).pitch - 3 * 0.009)).toBeLessThan(0.1 * DEG);
-    expect(Math.abs(settle(0, 4, 1.5).roll - 4 * 0.012)).toBeLessThan(0.1 * DEG);
+    expect(Math.abs(settle(3, 0, 1.5).pitch - 3 * 0.006)).toBeLessThan(0.1 * DEG);
+    expect(Math.abs(settle(0, 4, 1.5).roll - 4 * 0.008)).toBeLessThan(0.1 * DEG);
   });
 
   it("overshoots a little, as a damped spring does, but not by much", () => {
@@ -44,8 +45,8 @@ describe("body pitch and roll spring", () => {
       motion = stepBodyMotion(motion, 3, 0, 1 / 60);
       peak = Math.max(peak, motion.pitch);
     }
-    expect(peak).toBeGreaterThan(3 * 0.009);
-    expect(peak).toBeLessThan(3 * 0.009 * 1.15);
+    expect(peak).toBeGreaterThan(3 * 0.006);
+    expect(peak).toBeLessThan(3 * 0.006 * 1.15);
   });
 
   it("limits the angles to 5 degrees of pitch and 7 degrees of roll", () => {
@@ -62,17 +63,40 @@ describe("body pitch and roll spring", () => {
     expect(braking.pitch).toBeCloseTo(-5 * DEG * share, 12);
     const turning = stepBodyMotion(restingBody, 0, 400, 1 / 60);
     expect(turning.roll).toBeCloseTo(7 * DEG * share, 12);
-    // Below the limit the response follows the input: -6 m/s² asks for -0.054 rad.
-    expect(stepBodyMotion(restingBody, -6, 0, 1 / 60).pitch).toBeCloseTo(-0.054 * share, 12);
+    // Below the limit the response follows the input: -6 m/s² asks for -0.036 rad.
+    expect(stepBodyMotion(restingBody, -6, 0, 1 / 60).pitch).toBeCloseTo(-0.036 * share, 12);
   });
 
   it("stays stable for a long frame by taking small steps inside it", () => {
     for (const dt of [1 / 60, 5 / 60, 0.25, 1]) {
       const motion = settle(3, 4, 30, dt);
-      expect(motion.pitch).toBeCloseTo(3 * 0.009, 3);
-      expect(motion.roll).toBeCloseTo(4 * 0.012, 3);
+      expect(motion.pitch).toBeCloseTo(3 * 0.006, 3);
+      expect(motion.roll).toBeCloseTo(4 * 0.008, 3);
     }
   });
+});
+
+it("uses the springs of another vehicle", () => {
+  const soft = {
+    ...redHatchback.suspension,
+    rollPerAccel: 0.02,
+    pitchPerAccel: 0.01,
+    maxRoll: 0.05,
+  };
+  let motion = restingBody;
+  for (let tick = 0; tick < 240; tick++) motion = stepBodyMotion(motion, 3, 2, 1 / 60, soft);
+  expect(motion.pitch).toBeCloseTo(0.03, 4);
+  expect(motion.roll).toBeCloseTo(0.04, 4);
+  for (let tick = 0; tick < 240; tick++) motion = stepBodyMotion(motion, 0, 9, 1 / 60, soft);
+  expect(motion.roll).toBeCloseTo(0.05, 4);
+  const slow = { ...soft, frequency: 0.75 };
+  const level = { heave: 0, pitch: 0, roll: 0 };
+  const start = body.stepGroundMotion(undefined, level, 0);
+  // Half the frequency moves a quarter as far on the first tick.
+  const quick = body.stepGroundMotion(start, { ...level, heave: 1 }, 1 / 60, soft).heave;
+  expect(
+    body.stepGroundMotion(start, { ...level, heave: 1 }, 1 / 60, slow).heave / quick,
+  ).toBeCloseTo(0.25, 12);
 });
 
 it("springs towards a bump and settles back to level after it passes", () => {

@@ -71,7 +71,7 @@ test("two hits knock over the street-name post near the start and cost health ea
   expect(firstImpact).toBeGreaterThan(28);
   expect(firstImpact).toBeLessThanOrEqual(30);
   expect((first.speeds[drop + 1] ?? NaN) / (first.speeds[drop] ?? NaN)).toBeGreaterThan(0.5);
-  expect(first.car.health).toBe(93);
+  expect(first.car.health).toBe(94);
   expect(Math.min(...first.speeds)).toBeGreaterThanOrEqual(0);
   expect(first.posts).toMatchObject({ total: 2877, bent: 1, broken: 0 });
   expect(first.posts.knocked).toHaveLength(1);
@@ -113,11 +113,11 @@ test("two hits knock over the street-name post near the start and cost health ea
   });
   const impact = second.last.speed * 3.6;
   // Backing up touched nothing; the second hit alone costs the A-32 points of its speed.
-  expect(second.reversed).toBe(93);
-  expect(second.last.health).toBe(93);
+  expect(second.reversed).toBe(94);
+  expect(second.last.health).toBe(94);
   expect(impact).toBeGreaterThan(19);
   expect(impact).toBeLessThan(21);
-  expect(second.struck.health).toBe(89);
+  expect(second.struck.health).toBe(90);
   expect(second.struck.speed).toBeGreaterThan(0);
   expect(second.posts).toMatchObject({ bent: 0, broken: 1 });
   expect(second.posts.knocked[0]).toMatchObject({
@@ -129,14 +129,14 @@ test("two hits knock over the street-name post near the start and cost health ea
   });
   // A broken post no longer stops the car: it rolls on past the post.
   expect(second.car.z).toBeLessThan(NAME_POST.z - 3);
-  expect(second.car.health).toBe(89);
+  expect(second.car.health).toBe(90);
   await info.attach("name post budget", {
-    body: JSON.stringify({ bentView, firstImpact, impact, health: [93, 89] }),
+    body: JSON.stringify({ bentView, firstImpact, impact, health: [94, 90] }),
     contentType: "application/json",
   });
   console.log(
     "Name post",
-    JSON.stringify({ bentView, firstKmh: firstImpact, secondKmh: impact, health: [93, 89] }),
+    JSON.stringify({ bentView, firstKmh: firstImpact, secondKmh: impact, health: [94, 90] }),
   );
   expect(errors).toEqual([]);
 });

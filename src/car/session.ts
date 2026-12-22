@@ -19,11 +19,12 @@ import type { RoadSurface } from "../roads/height";
 import {
   CAR_STEP_SECONDS,
   stepCar,
+  surfaceGrip,
   surfaceTraction,
   type CarInput,
   type CarState,
 } from "./physics";
-import { redHatchback } from "./spec";
+import { redHatchback, type VehicleSpec } from "./spec";
 import { bendFromDrift, driftAngle, hardDrift, wheelPull } from "./wheelDamage";
 
 /** The burnt wreck stays this long (s) before the new car appears. */
@@ -100,6 +101,8 @@ export function stepCarSession(
     contains?: ContainsPoint;
     /** False with car damage switched off (REQ-052): crashes happen but leave the car as it is. */
     damage?: boolean;
+    /** The vehicle that drives; the red hatchback without it. */
+    spec?: VehicleSpec;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -113,13 +116,14 @@ export function stepCarSession(
   }
   const ground = options.surfaceAt?.(session.car.x, session.car.z) ?? "carriageway";
   const { damage, car: previous } = session;
+  const spec = options.spec ?? redHatchback;
   const proposal = stepCar(
     previous,
     input,
-    redHatchback,
-    surfaceTraction(ground) * driveFactor(damage),
+    spec,
+    surfaceTraction(ground, spec) * driveFactor(damage),
     wheelPull(damage),
-    surfaceTraction(ground),
+    surfaceGrip(ground, spec),
   );
   const angle = driftAngle(proposal);
   const drifting = hardDrift(previous.speed, angle);
@@ -132,9 +136,10 @@ export function stepCarSession(
     car: found,
     contact,
     obstacle,
-  } = collideCar(grid, previous, proposal, options.observe, angle);
+  } = collideCar(grid, previous, proposal, options.observe, proposal.tyres?.slipAngle, spec);
   const car = limitCar(previous, found, options.contains);
-  const kerb = !contact && options.road ? kerbContact(previous, car, options.road) : undefined;
+  const kerb =
+    !contact && options.road ? kerbContact(previous, car, options.road, spec) : undefined;
   const resolved = stepDamage(
     bendFromDrift(damage, previous.speed, drift.angle, drift.seconds),
     contact ?? kerb,

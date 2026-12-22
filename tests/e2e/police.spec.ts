@@ -95,6 +95,41 @@ const hitTraffic = (page: Page, id?: number) =>
     );
   }, id);
 
+/**
+ * Puts the player's car 24 m ahead of a driving traffic car, until one stops behind it. Waiting
+ * for a car to come along by itself takes minutes on a slow machine.
+ */
+async function standInTraffic(page: Page) {
+  const stopped = () =>
+    page.evaluate(() => {
+      const game = window.__game;
+      if (!game?.npc) return false;
+      const { x, z, heading } = game.car;
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      return game.npc.states.cars.some((car) => {
+        const [dx, dz] = [car.x - x, car.z - z];
+        const behind = -(dx * sin + dz * cos);
+        return car.speed < 0.5 && behind > 5 && behind < 30 && Math.abs(dx * cos - dz * sin) < 3;
+      });
+    });
+  for (let turn = 0; turn < 8; turn++) {
+    await page.waitForFunction(() => window.__game?.npc?.states.cars.some((car) => car.speed > 4));
+    const place = await page.evaluate((turn) => {
+      const cars = window.__game?.npc?.states.cars.filter((car) => car.speed > 4) ?? [];
+      const car = cars[turn % cars.length];
+      if (!car) throw new Error("no traffic car drives");
+      const { x, z, heading } = car;
+      return { x: x + 24 * Math.sin(heading), z: z + 24 * Math.cos(heading), heading };
+    }, turn);
+    await teleport(page, place);
+    for (let half = 0; half < 20; half++) {
+      await ticksPassed(page, await ticks(page), TICKS_PER_SECOND / 2);
+      if (await stopped()) return;
+    }
+  }
+  throw new Error("no traffic car stopped behind the player");
+}
+
 async function startChase(page: Page) {
   for (const id of [101, 102, 103, 104]) await hitTraffic(page, id);
   expect((await police(page)).phase).toBe("chasing");
@@ -294,21 +329,7 @@ test("REQ-051 a police car gets close through the traffic and drives through no 
   const errors = await load(page, "&npc=1");
   await drive(page);
   // The police car comes from behind. A car that stands in the lane there is in its way.
-  await page.waitForFunction(
-    () => {
-      const game = window.__game;
-      if (!game?.npc) return false;
-      const { x, z, heading } = game.car;
-      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-      return game.npc.states.cars.some((car) => {
-        const [dx, dz] = [car.x - x, car.z - z];
-        const behind = -(dx * sin + dz * cos);
-        return car.speed < 0.5 && behind > 5 && behind < 30 && Math.abs(dx * cos - dz * sin) < 3;
-      });
-    },
-    null,
-    { timeout: 150_000 },
-  );
+  await standInTraffic(page);
   await startChase(page);
   const start = await ticks(page);
   // Every frame of the chase: the way left to the player, and the draw calls.

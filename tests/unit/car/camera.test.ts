@@ -35,7 +35,10 @@ describe("updateChaseCamera", () => {
 
     expect(updateChaseCamera(moved, 15, 0, previous)).toEqual(previous);
     const halfway = updateChaseCamera(moved, 15, halfLife, previous);
-    expect(halfway.position).toEqual({ x: 14, y: 16, z: 15 });
+    // The place aims 0.07 s (0.7 m) ahead of 6 m behind the car.
+    expect(halfway.position.x).toBe(14);
+    expect(halfway.position.y).toBe(16);
+    expect(halfway.position.z).toBeCloseTo((14 + 16.7) / 2, 12);
     expect(halfway.lookAt).toEqual({ x: 14, y: 14, z: 22.75 });
     const afterTwoFrames = updateChaseCamera(moved, 15, halfLife, halfway);
     const direct = updateChaseCamera(moved, 15, 2 * halfLife, previous);
@@ -44,6 +47,61 @@ describe("updateChaseCamera", () => {
     // The field of view eases at its own rate, so it is only close.
     expect(direct.fov).toBeCloseTo(afterTwoFrames.fov, 12);
     expect(previous.position).toEqual({ x: 10, y: 14, z: 14 });
+  });
+});
+
+describe("camera on the road", () => {
+  /** Metres from the camera to the car after 5 s at one speed. */
+  function distanceAt(speed: number, dt: number) {
+    let car = { ...parked, x: 0, z: 0, speed };
+    let view = updateChaseCamera(car, 0, 0);
+    for (let time = 0; time < 5; time += dt) {
+      car = { ...car, z: car.z + speed * dt };
+      view = updateChaseCamera(car, 0, dt, view);
+    }
+    return car.z - view.position.z;
+  }
+
+  it("lets the car draw away with the speed, but less than 5 m at the top speed", () => {
+    expect(distanceAt(50 / 3.6, 1 / 60)).toBeCloseTo(6.9, 1);
+    expect(distanceAt(100 / 3.6, 1 / 60)).toBeCloseTo(7.8, 1);
+    expect(distanceAt(redHatchback.maxSpeed, 1 / 60)).toBeLessThan(11);
+  });
+
+  it("keeps about the same distance at 30, 60 and 144 frames per second", () => {
+    const distances = [30, 60, 144].map((fps) => distanceAt(100 / 3.6, 1 / fps));
+    expect(Math.max(...distances) - Math.min(...distances)).toBeLessThan(0.35);
+  });
+
+  it("turns half the way to the path of a sliding car, and does not jump when it spins", () => {
+    const slide = (speed: number, slipAngle: number) =>
+      updateChaseCamera(
+        {
+          ...parked,
+          x: 0,
+          z: 0,
+          speed,
+          tyres: {
+            yawRate: 0,
+            lateralAccel: 0,
+            slipAngle,
+            frontSlip: 0,
+            rearSlip: 0,
+            rearLocked: true,
+            roadSteer: 0,
+          },
+        },
+        0,
+        0,
+      );
+    // The nose points 0.4 rad to the left of the path, so the camera swings to the car's left.
+    expect(slide(10, 0.4).position.x).toBeCloseTo(6 * Math.sin(0.2 * Math.cos(0.4)), 12);
+    const before = slide(10, Math.PI / 2 - 0.001);
+    const after = slide(-10, -Math.PI / 2 + 0.001);
+    for (const axis of ["x", "z"] as const) {
+      expect(Math.abs(before.position[axis] - after.position[axis])).toBeLessThan(0.02);
+      expect(Math.abs(before.lookAt[axis] - after.lookAt[axis])).toBeLessThan(0.02);
+    }
   });
 });
 
@@ -56,6 +114,14 @@ describe("field of view", () => {
     expect(atSpeed(0)).toBe(55);
     expect(atSpeed(redHatchback.maxSpeed)).toBe(65);
     expect(atSpeed(3 * redHatchback.maxSpeed)).toBe(65);
+  });
+
+  it("is widest at the top speed of the vehicle that drives", () => {
+    const slow = { maxSpeed: 30 };
+    const fov = (speed: number) =>
+      updateChaseCamera({ ...parked, speed }, 0, 0, undefined, slow).fov;
+    expect(fov(15)).toBe(60);
+    expect(fov(30)).toBe(65);
   });
 
   it("widens smoothly with the speed in both directions", () => {

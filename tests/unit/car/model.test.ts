@@ -238,19 +238,40 @@ describe("body motion in the model", () => {
 
   it("lifts the nose when accelerating and dips it when braking", () => {
     const up = drive(90, (_, car) => ({ ...car, speed: car.speed + 0.05 }));
-    expect(up.body.rotation.x).toBeCloseTo(-3 * 0.009, 3);
+    expect(up.body.rotation.x).toBeCloseTo(-3 * 0.006, 3);
     const down = drive(90, (_, car) => ({ ...car, speed: car.speed - 0.1 }));
-    expect(down.body.rotation.x).toBeCloseTo(6 * 0.009, 3);
+    expect(down.body.rotation.x).toBeCloseTo(6 * 0.006, 3);
     expect(down.body.rotation.z).toBe(0);
   });
 
   it("lifts the left side in a left turn and the right side in a right turn", () => {
     const left = drive(90, (_, car) => ({ ...car, heading: car.heading + 0.01 }));
     // 10 m/s at 0.6 rad/s is 6 m/s².
-    expect(left.body.rotation.z).toBeCloseTo(6 * 0.012, 3);
+    expect(left.body.rotation.z).toBeCloseTo(6 * 0.008, 3);
     const right = drive(90, (_, car) => ({ ...car, heading: car.heading - 0.01 }));
-    expect(right.body.rotation.z).toBeCloseTo(-6 * 0.012, 3);
+    expect(right.body.rotation.z).toBeCloseTo(-6 * 0.008, 3);
     expect(left.body.rotation.x).toBe(0);
+  });
+
+  it("does not jerk the nose when a spinning car starts to slide backwards", () => {
+    const tyres = {
+      yawRate: 2,
+      lateralAccel: 0,
+      frontSlip: 0,
+      rearSlip: 0,
+      roadSteer: 0,
+      rearLocked: false,
+    };
+    const model = createCarModel();
+    // The speed changes its sign at a slip angle of 90°, but the car keeps moving the same way.
+    const slide = { ...parked, speed: 10, tyres: { ...tyres, slipAngle: Math.PI / 2 } };
+    updateCarModel(model, slide, 0);
+    updateCarModel(
+      model,
+      { ...slide, speed: -10, tyres: { ...tyres, slipAngle: -Math.PI / 2 } },
+      1 / 60,
+    );
+    expect(model.body.rotation.x).toBeCloseTo(0, 12);
   });
 
   it("feels the same turn across the wrap from +π to -π", () => {
@@ -276,7 +297,7 @@ describe("body motion in the model", () => {
 
   it("springs back to level when the car stands still, as it does after it is left rolling", () => {
     const model = drive(90, (_, car) => ({ ...car, speed: car.speed - 0.125 }));
-    expect(model.body.rotation.x).toBeGreaterThan(0.06);
+    expect(model.body.rotation.x).toBeGreaterThan(0.04);
     const standing = { ...parked, speed: 0 };
     updateCarModel(model, standing, 1 / 60);
     for (let frame = 0; frame < 120; frame++) updateCarModel(model, standing, 1 / 60);

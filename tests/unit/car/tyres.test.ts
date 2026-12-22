@@ -33,7 +33,9 @@ test("at 60 km/h a locked rear starts a drift that opposite steer catches", () =
   expect(driftAngle(sliding)).toBeGreaterThan(0.15);
   expect(sliding.tyres?.yawRate).toBeGreaterThan(0.7);
   const caught = drive(sliding, 20, { ...idle, steer: -1 });
-  expect(Math.abs(caught.tyres?.yawRate ?? 1)).toBeLessThan(0.2);
+  // Opposite steering stops the turn in a third of a second; the tail is in line after 0.75 s.
+  expect(caught.tyres?.yawRate).toBeLessThan(0.1);
+  expect(Math.abs(driftAngle(drive(sliding, 45, { ...idle, steer: -1 })))).toBeLessThan(0.08);
   const mirrored = drive(rolling, 30, { ...turn, steer: -1, handbrake: true });
   expect(driftAngle(mirrored)).toBe(-driftAngle(sliding));
   expect(mirrored.heading).toBe(-sliding.heading);
@@ -41,21 +43,23 @@ test("at 60 km/h a locked rear starts a drift that opposite steer catches", () =
   expect(Math.abs(drive(caught, 120, idle).tyres?.slipAngle ?? 1)).toBeLessThan(0.05);
 });
 
-test("the car understeers on fast entry and loses more cornering force off asphalt", () => {
+test("the car understeers on fast entry and has half the cornering force off asphalt", () => {
   const entry = { ...rolling, speed: 100 / 3.6 };
   const turn = { ...idle, steer: 1 };
-  const asphalt = drive(entry, 18, turn);
-  const offRoad = drive(entry, 18, turn, 0, 0.5);
+  const asphalt = drive(entry, 60, turn);
+  const offRoad = drive(entry, 60, turn, 0, 0.5);
   expect(asphalt.tyres?.frontSlip).toBeGreaterThan(redHatchback.frontPeakSlip);
   expect(asphalt.tyres?.rearSlip).toBeLessThan(redHatchback.rearPeakSlip);
   expect(asphalt.heading).toBeGreaterThan(offRoad.heading);
-  expect(asphalt.tyres?.lateralAccel).toBeGreaterThan(offRoad.tyres?.lateralAccel ?? Infinity);
+  const share = (offRoad.tyres?.lateralAccel ?? NaN) / (asphalt.tyres?.lateralAccel ?? NaN);
+  expect(share).toBeGreaterThan(0.35);
+  expect(share).toBeLessThan(0.55);
 });
 
 test.each([30, 60, 100, 150])("a dangling wheel can be steered straight at %i km/h", (kmh) => {
   const pull = wheelPull({ ...FULL_HEALTH, wear: { ...CLEAN_WEAR, wheels: { frontLeft: 2 } } });
   const entry = { ...rolling, speed: kmh / 3.6 };
-  expect(drive(entry, 75, idle, pull).heading).toBeGreaterThan(0.1);
+  expect(drive(entry, 75, idle, pull).heading).toBeGreaterThan(0.08);
   // Opposite lock must cross zero yaw, so a held input between the two can cancel the pull.
   expect(drive(entry, 75, { ...idle, steer: -1 }, pull).heading).toBeLessThan(-0.04);
   const steer = -pull / redHatchback.maxSteerAngle;

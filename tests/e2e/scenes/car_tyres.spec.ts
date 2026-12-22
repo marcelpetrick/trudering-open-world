@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test, type Page } from "@playwright/test";
+import { redHatchback } from "../../../src/car/spec";
 import { openScene } from "../helpers/scene";
 
 const TURNER = { x: -83.16047013745579, z: -88.89093815658724, heading: -0.9087856784207163 };
@@ -42,16 +43,22 @@ test("a 60 km/h handbrake turn slides and opposite steering catches it", async (
     ]);
     const catching = run(18);
     const caught = run(1);
+    tick([{ type: "up", code: "KeyD" }]);
+    const settling = run(60);
+    const settled = run(1);
     return {
       slide: Number(Reflect.get(sliding, "slipAngle")),
       turn: sliding.heading,
       rate: (caught.heading - catching.heading) * 60,
+      rest: (settled.heading - settling.heading) * 60,
       health: caught.health,
     };
   });
   expect(result.slide).toBeGreaterThan(0.15);
   expect(result.turn - TURNER.heading).toBeGreaterThan(0.25);
-  expect(Math.abs(result.rate)).toBeLessThan(0.25);
+  // The turn to the left has stopped, and without steering the car runs straight on.
+  expect(result.rate).toBeLessThan(0.1);
+  expect(Math.abs(result.rest)).toBeLessThan(0.05);
   expect(result.health).toBe(100);
 });
 
@@ -70,5 +77,5 @@ test("the service brake pitches the nose down", async ({ page }) => {
     };
   });
   expect(result.dip).toBeLessThan(-0.04);
-  expect(result.slowdown).toBeCloseTo((7.5 * 18) / 60, 10);
+  expect(result.slowdown).toBeCloseTo((redHatchback.brakeDecel * 18) / 60, 10);
 });

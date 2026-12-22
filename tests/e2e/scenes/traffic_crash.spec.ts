@@ -252,8 +252,9 @@ test("REQ-041 a bent signal switches its junction off: the waiting car drives th
   const [waiting] = await start(page, 600);
   if (!waiting) throw new Error("No traffic car on the lane.");
   expect(waiting.state).toBe("wait");
-  // Eastbound 0.6 m south of the queue, 2 m short of the signal: the bumper hits it at 25 km/h.
-  const pose = { x: SIGNAL.x - 2.25 - 2, z: Z0 - 0.9 - 0.8 - 0.9, heading: Math.PI / 2 };
+  // Eastbound 0.6 m south of the queue, 0.8 m short of the signal: the bumper hits it before the brake
+  // takes it below 15 km/h.
+  const pose = { x: SIGNAL.x - 2.25 - 0.8, z: Z0 - 0.9 - 0.8 - 0.9, heading: Math.PI / 2 };
   expect(await ram(page, pose, 25)).toContain("Car");
   const run = await page.evaluate(
     ({ id, X0 }) => {

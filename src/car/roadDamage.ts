@@ -8,17 +8,19 @@ import {
   type CrashContact,
 } from "./collision";
 import type { StreetLifeData } from "../street/furniture";
+import { redHatchback, type VehicleSpec } from "./spec";
 
 export interface RoadProbe {
   readonly surfaceAt: (x: number, z: number) => RoadSurface;
   readonly groundAt: (x: number, z: number) => number;
 }
 
+/** Side and end of the car at which each tyre stands. */
 const TYRES = [
-  [-0.78, -1.3],
-  [0.78, -1.3],
-  [-0.78, 1.3],
-  [0.78, 1.3],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
 ] as const;
 
 /** Crossing a raised sidewalk edge; grade changes and flush crossings are free. */
@@ -26,6 +28,7 @@ export function kerbContact(
   before: CarState,
   after: CarState,
   road: RoadProbe,
+  spec: Pick<VehicleSpec, "track" | "wheelBase"> = redHatchback,
 ): CrashContact | undefined {
   const x = after.x - before.x;
   const z = after.z - before.z;
@@ -36,7 +39,9 @@ export function kerbContact(
       car.x + side * Math.cos(car.heading) + along * Math.sin(car.heading),
       car.z - side * Math.sin(car.heading) + along * Math.cos(car.heading),
     ] as const;
-  const contacts = TYRES.flatMap(([side, along]): CrashContact[] => {
+  const contacts = TYRES.flatMap(([sideways, end]): CrashContact[] => {
+    const side = (sideways * spec.track) / 2;
+    const along = (end * spec.wheelBase) / 2;
     const from = at(before, side, along);
     const point = at(after, side, along);
     const fromSurface = road.surfaceAt(...from);

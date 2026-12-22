@@ -74,7 +74,7 @@ describe("carAudioOptions", () => {
   it("gives the sound the idle, redline and braking of the car", () => {
     expect(carAudioOptions(redHatchback)).toEqual({
       engine: { idleRpm: 900, redlineRpm: 6800, cylinders: 4 },
-      brakeDecel: 7.5,
+      brakeDecel: 9.7,
     });
   });
 });

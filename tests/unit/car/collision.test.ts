@@ -363,9 +363,9 @@ test("turning the front corner into a wall counts the corner's inward speed", ()
   const { contact } = collideCar(grid, before, next);
   expect(contact?.normal).toEqual([-1, 0]);
   // The contact is a little before the end of the tick, so use the end pose only roughly.
-  const cornerZFromRear = (contact?.point[1] ?? NaN) - next.z + 1.3 * Math.cos(next.heading);
+  const cornerAhead = (contact?.point[1] ?? NaN) - next.z;
   expect(contact?.impactSpeed).toBeCloseTo(
-    next.speed * Math.sin(next.heading) + 60 * next.heading * cornerZFromRear,
+    next.speed * Math.sin(next.heading) + 60 * next.heading * cornerAhead,
     2,
   );
   expect(contact?.impactSpeed).toBeGreaterThan(2);
@@ -439,7 +439,7 @@ test("a turning car at 200 km/h hits a trunk its corner touches only between two
   const { car, contact } = collideCar(grid, turningAtTopSpeed, next);
   expect(contact?.kind).toBe("tree");
   expect(contact?.impactSpeed).toBeGreaterThan(2.85);
-  expect(contact?.impactSpeed).toBeLessThan(3);
+  expect(contact?.impactSpeed).toBeLessThan(3.1);
   expect(Math.hypot(...(contact?.normal ?? [0, 0]))).toBeCloseTo(1, 12);
   expect(car).not.toBe(next);
   expect(collideCar(grid, car, car).contact).toBeUndefined();
@@ -496,10 +496,11 @@ describe("the impact speed is the speed at the moment of contact", () => {
   test("braking from just above 2 m/s into a wall 2 mm ahead still counts as a crash", () => {
     const before = { ...pose, speed: 2.05 };
     const next = stepCar(before, { ...fullThrottle, throttle: 0, brake: true });
-    expect(next.speed).toBeCloseTo(1.925, 12);
+    const slowed = redHatchback.brakeDecel / 60;
+    expect(next.speed).toBeCloseTo(2.05 - slowed, 12);
     const { contact } = collideCar(wall(0.002), before, next);
     expect(contact?.impactSpeed).toBeGreaterThanOrEqual(MIN_IMPACT_SPEED);
-    expect(contact?.impactSpeed).toBeCloseTo(2.05 - 0.125 * (0.002 / next.z), 6);
+    expect(contact?.impactSpeed).toBeCloseTo(2.05 - slowed * (0.002 / next.z), 6);
   });
 
   test("accelerating past 5 km/h only after the contact is a touch", () => {

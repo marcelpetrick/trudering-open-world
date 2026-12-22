@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CarState } from "./physics";
-import { redHatchback } from "./spec";
+import { redHatchback, type VehicleSpec } from "./spec";
 
 interface CameraPoint {
   x: number;
@@ -25,10 +25,14 @@ const targetHeight = 1;
 const lookAheadSeconds = 0.35;
 const smoothingRate = 7;
 const fovRate = 3;
+/** The camera aims this far (s) ahead of its place, so the car draws away only half as far. */
+const leadSeconds = 0.07;
+/** In a slide the camera turns this share of the way from the car's heading to its path. */
+const pathShare = 0.5;
 
 /** The field of view for a speed: smoothstep from rest to the top speed. */
-function targetFov(speed: number): number {
-  const fraction = Math.min(1, Math.abs(speed) / redHatchback.maxSpeed);
+function targetFov(speed: number, maxSpeed: number): number {
+  const fraction = Math.min(1, Math.abs(speed) / maxSpeed);
   return CHASE_BASE_FOV + (CHASE_MAX_FOV - CHASE_BASE_FOV) * fraction ** 2 * (3 - 2 * fraction);
 }
 
@@ -40,16 +44,25 @@ function interpolate(from: CameraPoint, to: CameraPoint, amount: number): Camera
   };
 }
 
-/** Sample the chase camera using render delta in seconds and ground height at the car. */
+/**
+ * Sample the chase camera using render delta in seconds and ground height at the car. In a slide
+ * it looks between the heading and the path, so the road ahead stays in view.
+ */
 export function updateChaseCamera(
-  car: Pick<CarState, "x" | "z" | "heading" | "speed">,
+  car: Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres">,
   groundY: number,
   dt: number,
   previous?: ChaseCameraState,
+  spec: Pick<VehicleSpec, "maxSpeed"> = redHatchback,
 ): ChaseCameraState {
-  const forwardX = Math.sin(car.heading);
-  const forwardZ = Math.cos(car.heading);
-  const lookAhead = car.speed * lookAheadSeconds;
+  const slip = car.tyres?.slipAngle ?? 0;
+  // The slip angle changes its sign with the speed when a spinning car starts to slide
+  // backwards. The cosine takes both to 0 there, so the view does not jump.
+  const along = car.speed * Math.cos(slip);
+  const view = car.heading - pathShare * slip * Math.cos(slip);
+  const forwardX = Math.sin(view);
+  const forwardZ = Math.cos(view);
+  const lookAhead = along * lookAheadSeconds;
   const position = {
     x: car.x - forwardX * followDistance,
     y: groundY + cameraHeight,
@@ -61,15 +74,16 @@ export function updateChaseCamera(
     z: car.z + forwardZ * lookAhead,
   };
 
-  if (previous === undefined) {
-    return { position, lookAt, fov: targetFov(car.speed) };
-  }
+  const fov = targetFov(car.speed, spec.maxSpeed);
+  if (previous === undefined) return { position, lookAt, fov };
+  position.x += forwardX * along * leadSeconds;
+  position.z += forwardZ * along * leadSeconds;
 
   const amount = -Math.expm1(-smoothingRate * dt);
   const fovAmount = -Math.expm1(-fovRate * dt);
   return {
     position: interpolate(previous.position, position, amount),
     lookAt: interpolate(previous.lookAt, lookAt, amount),
-    fov: previous.fov + (targetFov(car.speed) - previous.fov) * fovAmount,
+    fov: previous.fov + (fov - previous.fov) * fovAmount,
   };
 }

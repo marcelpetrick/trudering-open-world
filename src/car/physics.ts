@@ -55,6 +55,11 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** A pedal or steering command from -1 to 1; a value that is not a number counts as 0. */
+function command(value: number): number {
+  return Number.isNaN(value) ? 0 : clamp(value, -1, 1);
+}
+
 function approach(value: number, target: number, maxChange: number): number {
   return value + clamp(target - value, -maxChange, maxChange);
 }
@@ -67,14 +72,15 @@ export function gearLabel(state: Pick<CarState, "drive">): string {
 
 /** Engine torque in N·m: the curve, linear between its points and flat beyond both ends. */
 export function engineTorque(rpm: number, curve: VehicleSpec["torqueCurve"]): number {
-  const [first, ...rest] = curve;
-  let [lowRpm, lowTorque] = first ?? [0, 0];
-  if (rpm <= lowRpm) return lowTorque;
-  for (const [highRpm, highTorque] of rest) {
+  let lowRpm = -Infinity;
+  let lowTorque = curve[0]?.[1] ?? 0;
+  for (const [highRpm, highTorque] of curve) {
     if (rpm <= highRpm) {
+      if (lowRpm === -Infinity) return highTorque;
       return lowTorque + ((highTorque - lowTorque) * (rpm - lowRpm)) / (highRpm - lowRpm);
     }
-    [lowRpm, lowTorque] = [highRpm, highTorque];
+    lowRpm = highRpm;
+    lowTorque = highTorque;
   }
   return lowTorque;
 }
@@ -109,7 +115,10 @@ function selectGear(
   if (gear < 0 || drive.shiftTime > 0 || drive.gearTime < spec.minGearTime) return drive;
   const rpm = wheelRpm(speed, gear, spec);
   const upshift = spec.upshiftLightRpm + (spec.upshiftFullRpm - spec.upshiftLightRpm) * gas;
-  const downshift = gas < GAS || braking ? spec.downshiftCoastRpm : spec.downshiftDriveRpm;
+  const downshift =
+    gas < GAS || braking
+      ? spec.downshiftCoastRpm
+      : spec.downshiftDriveRpm + (spec.kickdownRpm - spec.downshiftDriveRpm) * gas;
   if (gas >= GAS && !braking && rpm >= upshift && gear < spec.gearRatios.length) {
     return { gear: gear + 1, gearTime: 0, shiftTime: spec.shiftPause };
   }
@@ -129,8 +138,13 @@ function engineRpm(speed: number, gear: number, gas: number, spec: VehicleSpec):
  * Share of the engine drive force that the ground passes on (REQ-027, assumption A-24): all of
  * it on the asphalt carriageway, half on a sidewalk, grass or any other ground.
  */
-export function surfaceTraction(surface: RoadSurface): number {
-  return surface === "carriageway" ? 1 : 0.5;
+export function surfaceTraction(surface: RoadSurface, spec: VehicleSpec = redHatchback): number {
+  return spec.ground[surface].drive;
+}
+
+/** Share of the side grip on a kind of ground. */
+export function surfaceGrip(surface: RoadSurface, spec: VehicleSpec = redHatchback): number {
+  return spec.ground[surface].grip;
 }
 
 /** Speed after one tick of engine, resistances and engine braking. */
@@ -143,18 +157,17 @@ function driveSpeed(
   spec: VehicleSpec,
   traction: number,
 ): number {
-  const ratio = totalRatio(gear, spec);
-  const wheelForce = (torque: number) => (torque * ratio * spec.efficiency) / spec.wheelRadius;
+  const perTorque = (totalRatio(gear, spec) * spec.efficiency) / spec.wheelRadius;
   const direction = gear < 0 ? -1 : 1;
   let force = 0;
   if (shifting) {
     force = 0;
   } else if (gas > 0) {
-    force = wheelForce(engineTorque(rpm, spec.torqueCurve) * gas) * traction;
+    force = engineTorque(rpm, spec.torqueCurve) * gas * perTorque * traction;
     if (wheelRpm(speed, gear, spec) >= spec.redlineRpm) force = 0;
     force *= direction;
   } else if (Math.abs(speed) > CRAWL) {
-    force = -Math.sign(speed) * wheelForce(rpm * spec.engineBrakeTorquePerRpm);
+    force = -Math.sign(speed) * rpm * spec.engineBrakeTorquePerRpm * perTorque;
   }
   const heading = Math.sign(speed);
   const resistance =
@@ -164,7 +177,12 @@ function driveSpeed(
   // Resistances and engine braking stop the car; they never reverse it.
   const pushing = force !== 0 && Math.sign(force) !== -heading;
   const crossed = heading !== 0 && Math.sign(next) !== heading && !pushing;
-  return clamp(crossed ? 0 : next, -spec.reverseMaxSpeed, spec.maxSpeed);
+  // After a spin the car may slide backwards faster than the reverse gear drives it.
+  return clamp(
+    crossed ? 0 : next,
+    Math.min(-spec.reverseMaxSpeed, speed),
+    Math.max(spec.maxSpeed, speed),
+  );
 }
 
 /** Engine and tyre values for the engine sound (src/audio), once per tick. */
@@ -195,12 +213,28 @@ export interface TyreState {
   readonly rearLocked: boolean;
   readonly brakeSlip?: number;
   readonly roadSteer: number;
+  /** Share of the weight that braking has moved to the front axle; negative on the gas. */
+  readonly loadShift?: number;
 }
 
-const PARKING_SPEED = 4;
+/** Up to this speed (m/s) a car that does not slide rolls exactly where its wheels point. */
+const PARKING_SPEED = 2;
+/** The handbrake only turns the car above this speed (m/s); below it stops the car. */
+const HANDBRAKE_TURN_SPEED = 4;
 const LOCK_SPEED = 0.5;
 const TYRE_STEPS = 4;
-const SLIDING_GRIP = 0.8;
+/** Sideways motion (m/s) at the tyres that still counts as rolling at parking speed. */
+const ROLLING_SLIP = 0.4;
+/** A car that moves this little sideways (m/s, rad/s) runs straight again. */
+const SETTLED = 1e-6;
+/** The springs move the load to the other axle at this rate (1/s). */
+const LOAD_RATE = 8;
+/** Most of the weight that braking or driving moves from one axle to the other. */
+const MAX_LOAD_SHIFT = 0.25;
+/** In a slide the front wheels turn at most this many times as fast as the driver steers. */
+const WHEEL_SWING = 2;
+/** Below this grip the tyre maths would divide by almost nothing. */
+const MIN_GRIP = 0.05;
 
 export function carTelemetry(
   state: CarState,
@@ -228,104 +262,222 @@ export function carTelemetry(
 }
 
 /** Quadratic rise to the peak, then a short fall to sliding grip. */
-export function tyreForce(slip: number, peakSlip: number, peakForce: number): number {
+export function tyreForce(
+  slip: number,
+  peakSlip: number,
+  peakForce: number,
+  slidingGrip = redHatchback.slidingGrip,
+): number {
   const share = Math.abs(slip) / peakSlip;
-  const grip = share <= 1 ? share * (2 - share) : Math.max(SLIDING_GRIP, 1 - 0.1 * (share - 1));
+  const grip = share <= 1 ? share * (2 - share) : Math.max(slidingGrip, 1 - 0.1 * (share - 1));
   return Math.sign(slip) * grip * peakForce;
 }
 
-type PlanarMotion = Pick<CarState, "x" | "z" | "heading"> & { tyres: TyreState };
+/** Side grip left at a tyre that already uses `force` of its `limit` along its rolling direction. */
+function sideShare(force: number, limit: number): number {
+  return Math.sqrt(1 - Math.min(1, Math.abs(force) / limit) ** 2);
+}
 
-/** Integrate the lateral forces at the front and rear axle in the car's frame. */
-function corner(
-  state: CarState,
-  speed: number,
-  dt: number,
-  steer: number,
-  rearLocked: boolean,
-  grip: number,
-  spec: VehicleSpec,
-): PlanarMotion {
+type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
+/** The new state while the step still fills it in. */
+type Moved = Omit<Mutable<CarState>, "tyres"> & { tyres: Mutable<TyreState> };
+
+/** Forces and pedals of one tick, per kg of car (m/s²). One object is reused, so a step makes none. */
+const tick = {
+  roadSteer: 0,
+  /** Acceleration along the car from the pedals and the resistances. */
+  along: 0,
+  /** Brake deceleration on all wheels, or 0. */
+  brake: 0,
+  /** The rear wheels are locked, and they alone slow the car. */
+  rearOnly: false,
+  rearLocked: false,
+  grip: 1,
+  loadShift: 0,
+};
+
+/** Integrate the tyre forces at the front and rear axle in the car's frame. */
+function corner(state: CarState, spec: VehicleSpec): Moved {
+  const { roadSteer, along, brake, rearOnly, rearLocked, grip, loadShift } = tick;
   const rear = spec.rearAxleOffset;
   const front = spec.wheelBase - rear;
-  const maxAccel = spec.gripLimit * grip;
-  const rearShare = front / spec.wheelBase;
-  const step = dt / TYRE_STEPS;
+  const frontShare = rear / spec.wheelBase + loadShift;
+  const rearShare = 1 - frontShare;
+  const frontBraked = sideShare(brake, spec.tractionLimit);
+  const rearBraked = sideShare(brake * spec.rearBrakeUse, spec.tractionLimit);
+  const slideGrip = spec.gripLimit * grip * rearShare * spec.slidingGrip;
+  const frontLimit = spec.tractionLimit * grip * frontShare;
+  const rearLimit = spec.tractionLimit * grip * rearShare;
+  // Traction control gives the driven tyres only what is left beside their side grip.
+  const driveLimit =
+    Math.sqrt(1 - spec.steerReserve ** 2) /
+    Math.max(spec.frontDriveShare / frontLimit, (1 - spec.frontDriveShare) / rearLimit);
+  const pedal = brake > 0 ? 0 : along;
+  const spared = Math.min(pedal, driveLimit) - pedal;
+  const step = CAR_STEP_SECONDS / TYRE_STEPS;
+  const stability = rearLocked ? 0 : spec.stability;
+  const cos = Math.cos(roadSteer);
+  const sin = Math.sin(roadSteer);
   let { x, z, heading } = state;
-  let { slipAngle = 0, yawRate = 0 } = state.tyres ?? {};
-  let frontSlip = 0;
-  let rearSlip = 0;
+  let { yawRate = 0, frontSlip = 0, rearSlip = 0 } = state.tyres ?? {};
+  let vx = state.speed * Math.cos(state.tyres?.slipAngle ?? 0);
+  let vy = 0 - state.speed * Math.sin(state.tyres?.slipAngle ?? 0);
   let lateralAccel = 0;
-  for (let tick = 0; tick < TYRE_STEPS; tick++) {
-    const forwardSpeed = Math.max(LOCK_SPEED, speed * Math.cos(slipAngle));
-    const lateralSpeed = 0 - speed * Math.sin(slipAngle);
-    frontSlip = steer - Math.atan2(lateralSpeed + front * yawRate, forwardSpeed);
-    rearSlip = 0 - Math.atan2(lateralSpeed - rear * yawRate, forwardSpeed);
-    const frontAccel = tyreForce(frontSlip, spec.frontPeakSlip, maxAccel * (1 - rearShare));
-    // A locked contact patch slides along its combined forward and sideways velocity.
-    const rearAccel = rearLocked
-      ? maxAccel * rearShare * SLIDING_GRIP * Math.sin(rearSlip)
-      : tyreForce(rearSlip, spec.rearPeakSlip, maxAccel * rearShare);
-    lateralAccel = frontAccel + rearAccel;
-    yawRate += ((front * frontAccel - rear * rearAccel) / spec.yawRadius ** 2) * step;
-    // Rotate the velocity towards the side force, then express it in the turning car frame.
-    // The longitudinal step supplies its magnitude, so a slide cannot create extra travel.
-    const velocityTurn = ((lateralAccel * Math.cos(slipAngle)) / speed) * step;
-    const middle = heading - slipAngle + velocityTurn / 2;
-    x += speed * Math.sin(middle) * step;
-    z += speed * Math.cos(middle) * step;
-    slipAngle = clamp(slipAngle + yawRate * step - velocityTurn, -Math.PI / 2, Math.PI / 2);
-    heading += yawRate * step;
+  for (let index = 0; index < TYRE_STEPS; index++) {
+    const used = Math.max(
+      Math.abs(frontSlip) / spec.frontPeakSlip,
+      Math.abs(rearSlip) / spec.rearPeakSlip,
+    );
+    const drive = pedal + spared * Math.min(1, used) ** 2;
+    const frontDrive = drive * spec.frontDriveShare;
+    const rearDrive = drive - frontDrive;
+    const frontSide = frontBraked * Math.max(spec.steerReserve, sideShare(frontDrive, frontLimit));
+    const rearSide = rearBraked * Math.max(spec.steerReserve, sideShare(rearDrive, rearLimit));
+
+    // Motion of each contact patch along and across its wheel.
+    const frontSideways = vy + front * yawRate;
+    const rearSideways = vy - rear * yawRate;
+    const frontRoll = Math.abs(vx * cos + frontSideways * sin);
+    frontSlip = 0 - Math.atan2(frontSideways * cos - vx * sin, Math.max(LOCK_SPEED, frontRoll));
+    rearSlip = 0 - Math.atan2(rearSideways, Math.max(LOCK_SPEED, Math.abs(vx)));
+    const frontForce = tyreForce(
+      frontSlip,
+      spec.frontPeakSlip,
+      spec.gripLimit * spec.frontGrip * grip * frontShare * frontSide,
+      spec.slidingGrip,
+    );
+    let rearForce = tyreForce(
+      rearSlip,
+      spec.rearPeakSlip,
+      spec.gripLimit * grip * rearShare * rearSide,
+      spec.slidingGrip,
+    );
+    let rearDrag = 0;
+    if (rearLocked) {
+      // A locked contact patch slides against its whole velocity, along and across the car.
+      const patchSpeed = Math.max(LOCK_SPEED, Math.hypot(vx, rearSideways));
+      rearForce = (-slideGrip * rearSideways) / patchSpeed;
+      if (rearOnly) rearDrag = (-slideGrip * vx) / patchSpeed;
+    }
+
+    const frontAcross = frontForce * cos + frontDrive * sin;
+    lateralAccel = frontAcross + rearForce;
+    const pedals = brake > 0 ? approach(vx, 0, brake * step) - vx : drive * step;
+    const dvx = pedals + (rearDrag - frontForce * sin - frontDrive * (1 - cos)) * step;
+    const dvy = lateralAccel * step;
+    // Stability control: brake the turn of the car against its path, so a slide builds up slowly
+    // and does not swing over to the other side. The handbrake switches it off.
+    const path = (vx * dvy - vy * dvx) / Math.max(PARKING_SPEED ** 2, vx ** 2 + vy ** 2);
+    const swing = yawRate * step - path;
+    const meanX = vx + dvx / 2;
+    const meanY = vy + dvy / 2;
+    x += (meanX * Math.sin(heading) + meanY * Math.cos(heading)) * step;
+    z += (meanX * Math.cos(heading) - meanY * Math.sin(heading)) * step;
+    yawRate +=
+      ((front * frontAcross - rear * rearForce) / spec.yawRadius ** 2) * step - stability * swing;
+    // The car turns under its velocity: the turn moves speed between vx and vy and adds none.
+    const turn = yawRate * step;
+    const turnedX = (vx + dvx) * Math.cos(turn) + (vy + dvy) * Math.sin(turn);
+    vy = (vy + dvy) * Math.cos(turn) - (vx + dvx) * Math.sin(turn);
+    vx = turnedX;
+    heading += turn;
   }
+  if (roadSteer === 0 && Math.abs(vy) < SETTLED && Math.abs(yawRate) < SETTLED) vy = yawRate = 0;
+  const direction = vx < 0 ? -1 : 1;
   return {
     x,
     z,
     heading,
+    speed: direction * Math.hypot(vx, vy),
+    steerAngle: state.steerAngle,
     tyres: {
       yawRate,
       lateralAccel,
-      slipAngle,
+      slipAngle: Math.atan2(0 - vy * direction, Math.abs(vx)),
       frontSlip,
       rearSlip,
       rearLocked,
-      roadSteer: steer,
+      roadSteer,
+      loadShift,
     },
   };
 }
 
-/** At parking speeds, let the rear axle roll along its heading. This also handles reverse. */
-function park(
-  state: CarState,
-  distance: number,
-  roadSteer: number,
-  rearLocked: boolean,
-  spec: VehicleSpec,
-): PlanarMotion {
-  const yaw = (distance * Math.tan(roadSteer)) / spec.wheelBase;
+/** The slip angle at the car centre when both axles roll without sliding. */
+function rollingAngle(roadSteer: number, spec: VehicleSpec): number {
+  return 0 - Math.atan((spec.rearAxleOffset * Math.tan(roadSteer)) / spec.wheelBase);
+}
+
+/** The rear axle rolls along its heading: straight on, and at parking speed in either direction. */
+function park(state: CarState, speed: number, distance: number, spec: VehicleSpec): Moved {
+  const { roadSteer, rearLocked, loadShift } = tick;
+  const slipAngle = rollingAngle(roadSteer, spec);
+  const curve = (Math.cos(slipAngle) * Math.tan(roadSteer)) / spec.wheelBase;
+  const yaw = distance * curve;
   const middle = state.heading + yaw / 2;
-  const chord = yaw === 0 ? distance : distance * (Math.sin(yaw / 2) / (yaw / 2));
   const heading = state.heading + yaw;
-  const rearX = state.x - spec.rearAxleOffset * Math.sin(state.heading) + chord * Math.sin(middle);
-  const rearZ = state.z - spec.rearAxleOffset * Math.cos(state.heading) + chord * Math.cos(middle);
+  const rear = spec.rearAxleOffset;
+  // The rear axle rolls a little less far than the car centre, along a chord of its circle.
+  const rolled = distance * Math.cos(slipAngle);
+  const chord = yaw === 0 ? rolled : rolled * (Math.sin(yaw / 2) / (yaw / 2));
+  const rearX = state.x - rear * Math.sin(state.heading) + chord * Math.sin(middle);
+  const rearZ = state.z - rear * Math.cos(state.heading) + chord * Math.cos(middle);
   return {
-    x: rearX + spec.rearAxleOffset * Math.sin(heading),
-    z: rearZ + spec.rearAxleOffset * Math.cos(heading),
+    x: rearX + rear * Math.sin(heading),
+    z: rearZ + rear * Math.cos(heading),
     heading,
+    speed,
+    steerAngle: state.steerAngle,
+    // The motion of the turn goes on without a jump when the tyre model takes over.
     tyres: {
-      yawRate: 0,
-      lateralAccel: 0,
-      slipAngle: 0,
+      yawRate: speed * curve,
+      lateralAccel: speed ** 2 * curve,
+      slipAngle: speed === 0 ? 0 : slipAngle,
       frontSlip: 0,
       rearSlip: 0,
       rearLocked,
       roadSteer,
+      loadShift: speed === 0 ? 0 : loadShift,
     },
   };
 }
 
+/** True when the car rolls where its wheels point, so that no tyre has to slide. */
+function rolls(state: CarState, spec: VehicleSpec): boolean {
+  const { speed, tyres } = state;
+  const yawRate = tyres?.yawRate ?? 0;
+  const slipAngle = tyres?.slipAngle ?? 0;
+  if (tick.roadSteer === 0 && yawRate === 0 && slipAngle === 0) return true;
+  if (Math.abs(speed) > PARKING_SPEED) return false;
+  if (!tyres || Math.abs(speed) <= CRAWL) return true;
+  const angle = rollingAngle(tick.roadSteer, spec);
+  const turn = (speed * Math.cos(angle) * Math.tan(tick.roadSteer)) / spec.wheelBase;
+  const sideways = speed * (Math.sin(slipAngle) - Math.sin(angle));
+  return Math.abs(sideways) + spec.rearAxleOffset * Math.abs(yawRate - turn) < ROLLING_SLIP;
+}
+
+/** The angle of the front wheels on the road for a steering command (steer) at this speed. */
+function steerOnRoad(state: CarState, steer: number, pull: number, spec: VehicleSpec): number {
+  const { speed } = state;
+  const lock = (spec.wheelBase * spec.steerAccel) / Math.max(speed ** 2, 1) + spec.steerSlip;
+  const share = Math.min(1, lock / spec.maxSteerAngle);
+  // The pull comes before the speed share, so opposite steering always has room to cancel it.
+  const wanted = (steer + pull) * share;
+  // The front wheels follow the path of a sliding car by themselves, as their caster makes them do.
+  const slip = tick.rearLocked || speed < 0 ? 0 : (state.tyres?.slipAngle ?? 0);
+  const slide = slip * clamp(Math.abs(slip) / spec.slideFree - 1, 0, 1);
+  const limit = spec.maxSteerAngle + Math.abs(pull);
+  const target = clamp(wanted - spec.counterSteer * slide, -limit, limit);
+  // The wheels take a moment to swing over when a slide begins or the handbrake lets go.
+  const swing = WHEEL_SWING * spec.steerSpeed * CAR_STEP_SECONDS;
+  return approach(state.tyres?.roadSteer ?? target, target, swing);
+}
+
 /**
  * Advance one 60 Hz tick. The caller owns the fixed-step accumulator. traction scales only the
- * engine drive force (see surfaceTraction); braking, engine braking and resistance stay.
+ * engine drive force (see surfaceTraction) and grip only the side forces (see surfaceGrip);
+ * braking, engine braking and resistance stay. The state returned is new. Apart from it a tick
+ * allocates nothing, except the drive state on the first tick and at a gear change.
  */
 export function stepCar(
   state: CarState,
@@ -335,20 +487,15 @@ export function stepCar(
   pull = 0,
   grip = 1,
 ): CarState {
-  const serviceBrake =
-    spec.brakeDecel +
-    (spec.peakBrakeDecel - spec.brakeDecel) * clamp((Math.abs(state.speed) * 3.6 - 60) / 15, 0, 1);
+  const throttle = command(input.throttle);
+  const steer = command(input.steer);
   const slipAngle = state.tyres?.slipAngle ?? 0;
   // Keep the quick straight-line and parking stop. A handbrake turn leaves front grip to steer.
-  const turning = input.steer !== 0 || Math.abs(slipAngle) > 0.08;
-  const rearOnly = input.handbrake && !input.brake && turning && state.speed > PARKING_SPEED;
-  const brake = rearOnly
-    ? spec.lockedRearDecel
-    : input.handbrake
-      ? spec.handbrakeDecel
-      : serviceBrake;
+  const turning = steer !== 0 || Math.abs(slipAngle) > spec.slideFree;
+  const rearOnly =
+    input.handbrake && !input.brake && turning && Math.abs(state.speed) > HANDBRAKE_TURN_SPEED;
+  const brake = input.handbrake ? spec.handbrakeDecel : spec.brakeDecel;
   const braking = input.brake || input.handbrake;
-  const throttle = clamp(input.throttle, -1, 1);
   const before: DriveState = state.drive ?? {
     gear: 1,
     gearTime: 0,
@@ -359,47 +506,61 @@ export function stepCar(
   const { gear, gearTime, shiftTime } = selectGear(before, state.speed, throttle, braking, spec);
   const gas = gear > 0 ? Math.max(0, throttle) : Math.max(0, -throttle);
   const rpm = engineRpm(state.speed, gear, gas, spec);
-  const speed = braking
-    ? approach(state.speed, 0, brake * CAR_STEP_SECONDS)
-    : driveSpeed(state.speed, gear, gas, rpm, shiftTime > 0, spec, traction);
-  const drive: DriveState = {
+
+  const target = steer * spec.maxSteerAngle;
+  const rate = Math.min(
+    spec.steerSpeed,
+    spec.steerEase * Math.abs(target - state.steerAngle) + spec.steerSettle,
+  );
+  const steerAngle = approach(state.steerAngle, target, rate * CAR_STEP_SECONDS);
+
+  tick.rearLocked = input.handbrake && Math.abs(state.speed) >= LOCK_SPEED;
+  tick.roadSteer = steerOnRoad(state, steerAngle, pull, spec);
+  tick.grip = Math.max(MIN_GRIP, grip);
+  tick.rearOnly = rearOnly;
+  tick.brake = braking && !rearOnly ? brake : 0;
+
+  // Speed along the car after the pedals and the resistances, before the tyres turn it.
+  const rolling = rolls(state, spec);
+  const along = rolling ? state.speed : state.speed * Math.cos(slipAngle);
+  const pushed = rearOnly
+    ? along
+    : braking
+      ? approach(along, 0, brake * CAR_STEP_SECONDS)
+      : driveSpeed(along, gear, gas, rpm, shiftTime > 0, spec, traction);
+  tick.along = (pushed - along) / CAR_STEP_SECONDS;
+  const shift = (0 - tick.along * spec.massHeight) / (spec.wheelBase * GRAVITY);
+  const loadShift = state.tyres?.loadShift ?? 0;
+  tick.loadShift = clamp(
+    loadShift + (shift - loadShift) * LOAD_RATE * CAR_STEP_SECONDS,
+    -MAX_LOAD_SHIFT,
+    MAX_LOAD_SHIFT,
+  );
+
+  let moved: Moved;
+  if (rolling) {
+    const movingTime = braking
+      ? Math.min(CAR_STEP_SECONDS, Math.abs(along) / brake)
+      : CAR_STEP_SECONDS;
+    moved = park(state, pushed, ((along + pushed) / 2) * movingTime, spec);
+  } else {
+    moved = corner(state, spec);
+  }
+  moved.steerAngle = steerAngle;
+  // Invert the rising part of the tyre curve at the requested braking force.
+  const slowed =
+    braking && Math.abs(moved.speed) >= LOCK_SPEED
+      ? Math.abs(moved.speed - state.speed) / (CAR_STEP_SECONDS * spec.tractionLimit * tick.grip)
+      : 0;
+  moved.tyres.brakeSlip = 1 - Math.sqrt(1 - Math.min(1, slowed));
+  moved.drive = {
     gear,
     // Capped: only "held long enough" matters, so a parked car keeps one state.
     gearTime: Math.min(gearTime + CAR_STEP_SECONDS, spec.minGearTime),
     shiftTime: Math.max(0, shiftTime - CAR_STEP_SECONDS),
     rpm,
     // Lit only while the service brake slows the car; a stopped car is dark.
-    braking: input.brake && speed !== 0,
+    braking: input.brake && moved.speed !== 0,
   };
-  const movingTime = braking
-    ? Math.min(CAR_STEP_SECONDS, Math.abs(state.speed) / brake)
-    : CAR_STEP_SECONDS;
-  const distance = ((state.speed + speed) / 2) * movingTime;
-
-  const average = (state.speed + speed) / 2;
-  const sensitivity = Math.min(1, 0.06 / spec.maxSteerAngle + 58 / Math.max(average ** 2, 1));
-  const target = clamp(input.steer, -1, 1) * spec.maxSteerAngle;
-  const rate = Math.min(
-    spec.steerSpeed / sensitivity,
-    (spec.steerEase * Math.abs(target - state.steerAngle) + spec.steerSettle) / sensitivity,
-  );
-  const steerAngle = approach(state.steerAngle, target, rate * CAR_STEP_SECONDS);
-
-  // Apply the pull before speed sensitivity so opposite steering always has room to cancel it.
-  // Give opposite lock more travel to point the front tyres along a developing slide.
-  const catchShare =
-    steerAngle * slipAngle < 0 ? clamp((Math.abs(slipAngle) - 0.08) / 0.16, 0, 1) : 0;
-  const roadSteer = (steerAngle + pull) * (sensitivity + (1 - sensitivity) * catchShare);
-  const rearLocked = input.handbrake && Math.abs(speed) >= LOCK_SPEED;
-  const motion =
-    average <= PARKING_SPEED
-      ? park(state, distance, roadSteer, rearLocked, spec)
-      : corner(state, average, movingTime, roadSteer, rearLocked, grip, spec);
-  // Invert the rising part of the tyre curve at the requested braking force.
-  const brakeDemand =
-    braking && Math.abs(speed) >= LOCK_SPEED
-      ? Math.abs(speed - state.speed) / (CAR_STEP_SECONDS * GRAVITY * grip)
-      : 0;
-  const brakeSlip = 1 - Math.sqrt(1 - Math.min(1, brakeDemand));
-  return { ...motion, tyres: { ...motion.tyres, brakeSlip }, speed, steerAngle, drive };
+  return moved;
 }

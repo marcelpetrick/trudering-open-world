@@ -218,12 +218,52 @@ Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the bu
 
 ### B9. Vehicles
 
-The REQ-042 review found that the kinematic bicycle set yaw directly from steering and speed. Grip capped steering, the handbrake only slowed the car, and the rear axle followed the heading. The damage system estimated drift from steering demand above 60 km/h. The body springs changed the visible pose and terrain slopes moved the body directly. The steering cap also made the 6° dangling-wheel pull impossible to cancel above about 42 km/h.
+The first version of the car was a kinematic bicycle. The review for [REQ-042](requirements.md#requirements) replaced it with tyres that slide. A second review on 2026-12-22 measured how the car handles and tuned it again ([A-54](requirements.md#assumptions-to-confirm)).
 
-- [Car physics](../src/car/physics.ts) runs at 60 Hz. The dynamic single-track model uses the front and rear axle slip angles to compute side force. Each tyre curve rises to a peak and falls to 80 % of peak grip in a sustained slide. The front saturates first on fast corner entry. Side force changes the direction of travel, and the difference between the axle forces turns the car. Below 4 m/s and in reverse, the rear axle rolls along its heading so parking remains predictable.
-- The carriageway has full lateral grip. The sidewalk and other ground have half. Press **Space** in a turn to lock the rear axle. Release it and steer against the turn to catch the slide. Steering has enough travel to cancel the pull of a dangling wheel at any driving speed.
-- The hatchback has six gears and a 200 km/h limit. Service braking keeps 7.5 m/s² through 60 km/h and rises to 11.5 m/s² at 75 km/h to meet the 100 km/h stopping distance in A-11.
-- The wheels follow the four ground contacts. Damped springs move the body over kerbs and bumps. Acceleration lifts the nose, braking dips it, and cornering rolls the body outward. The acceleration-driven pitch and roll stay within 5° and 7° respectively. The engine and tyre sounds follow the measured car state. [Procedural audio](#b20-sound-procedural-web-audio-2026-12-15)
+- [Car physics](../src/car/physics.ts) runs at 60 Hz with four tyre steps in each tick. The dynamic single-track model computes the side force of the front and rear axle from their slip angles. Each tyre curve rises to a peak and falls to 80 % of it in a long slide. The front axle has 90 % of the grip of the rear one, so the car pushes wide before its tail lets go.
+- One grip budget: a tyre that brakes or drives has less side grip left. Under full braking the front tyres keep 44 % of it, so the car still steers. Traction control keeps 75 % for steering on the gas. Braking moves up to 20 % of the weight to the front axle.
+- Below 2 m/s the wheels roll exactly where they point. The turn rate and the slip angle go on without a jump when the tyre model takes over.
+- A slide costs speed, also on the gas. In a slide the front wheels follow the path of the car by themselves, at most twice as fast as the driver steers, and stability control brakes the swing of the tail. The handbrake switches both off. A spin can turn past 90° and slide on backwards.
+- The full steering lock shrinks with the speed. It asks for a little more than the front tyres can give, so a key held down drives at the grip limit.
+- The carriageway has full side grip. The sidewalk and other ground have half. Press **Space** in a turn to lock the rear axle. Release it, and the car catches itself; steer against the turn to catch it sooner. Steering has enough travel to cancel the pull of a dangling wheel at any driving speed.
+- The hatchback has six gears and a 200 km/h limit. Full throttle shifts down below 3500 rpm. The service brake gives 9.7 m/s² at every speed and on every ground.
+- The wheels follow the four ground contacts. Damped springs move the body over kerbs and bumps. Acceleration lifts the nose, braking dips it, and cornering rolls the body outward, by 0.34° and 0.46° for each m/s². The acceleration-driven pitch and roll stay within 5° and 7°. The engine and tyre sounds follow the measured car state ([procedural audio](#b20-sound-procedural-web-audio-2026-12-15)).
+- The [chase camera](../src/car/camera.ts) lets the car draw away half as far as before. In a slide it looks between the heading and the path, so the road ahead stays in view.
+
+**One object per vehicle.** Every number that makes a vehicle drive differently is in one `VehicleSpec` object in [spec.ts](../src/car/spec.ts): size, mass, engine, gears, tyres, grip and drive force for each ground, brakes, steering and body springs. To add a vehicle:
+
+1. Write a second `VehicleSpec`. Keep `rearPeakSlip` below `frontPeakSlip` and `frontGrip` below 1. Otherwise the car becomes unstable at speed.
+2. Pass it as `spec` to `stepCarSession`, and to `updateChaseCamera` and `carTelemetry`. [main.ts](../src/main.ts) and [model.ts](../src/car/model.ts) still use the red hatchback.
+3. Give it its own model. Run the [handling tests](../tests/unit/car/handling.test.ts) with the new spec.
+
+**Measured handling.** The values come from the 60 Hz simulation on flat asphalt. The real values are estimates for a compact car of about 190 PS on dry asphalt, not measurements from a source.
+
+| Property | Real car (estimate) | Before | Now |
+|---|---|---|---|
+| 0–50 and 0–100 km/h | 3.2 s and 7.5 s | 3.5 s and 7.7 s | unchanged |
+| Top speed | 230 km/h | 200 km/h ([D-013](decisions.md#decisions)) | unchanged |
+| Braking from 50 and 100 km/h | 10 m and 38 m | 12.9 m and 41.4 m | 9.9 m and 39.8 m |
+| Side grip, steady circle at 50 and 100 km/h | 0.85–0.95 g | 0.47 g and 0.21 g | 0.85 g and 0.85 g |
+| Tightest circle at 30, 50 and 100 km/h (radius) | 8, 22 and 88 m | 16, 43 and 381 m | 9, 23 and 90 m |
+| Full lock at 30, 50 and 100 km/h: time to 90 % of the turn rate | 0.2–0.4 s | 0.30, 0.12 and 0.02 s (at 50 and 100 it then faded) | 0.38, 0.25 and 0.17 s |
+| Turn after a 0.3 s tap at 50 and 100 km/h, once the key is up | under 8° | 12° and 92° | 7° and 5° |
+| Largest slip angle, A and D in turn at 80 km/h | under 5° | 19° | 3° |
+| Turning circle, outer front wheel | 10.9 m | 11.7 m | unchanged |
+| Lifting off: 50 to 30 km/h in 4th gear | 8–14 s | 18.8 s | 13.2 s |
+| Jump of the turn rate from rolling to the tyre model | none | 50°/s in one tick at 14.5 km/h | 0.3°/s |
+| 60° slide at 60 km/h with full throttle | slows down | ends at 121 km/h | caught at 63 km/h |
+| Slide of 26° after the handbrake, steering against it | caught in 1–2 s | not caught in 5 s | caught in 1.4 s |
+| Handbrake and full lock at 60 km/h for 3 s | half a turn | 253°, stuck at 90° of slip | half a turn, then it slides on backwards |
+| Load on the front axle under full braking | +20 % of the weight | none | +20 % |
+| Camera distance at 100 and 200 km/h (6 m at rest) | – | 9.7 and 13.5 m | 7.8 and 9.6 m |
+
+**Checked and left as it is.**
+
+- *Slopes:* half of the street samples are flatter than 0.5 %, and 99 % are flatter than 2.2 % (0.2 m/s²). The car has no slope force. A vehicle for steep banks would need one.
+- *Traction on the driven wheels:* in first gear a real car of this kind would spin its wheels. Limiting the force there would break the factor of two of [REQ-027](requirements.md#requirements), so on a straight line the full drive force always reaches the road.
+- *Braking off the road:* a real car needs about twice the distance on grass. REQ-027 asks for the same braking on every ground, so it stays the same.
+- *Kerbs:* a kerb moves the body and can bend a wheel ([A-40](requirements.md#assumptions-to-confirm)). It does not slow the car.
+- *Frame rate:* the car moves in fixed steps, so the drive is the same at any frame rate. It is drawn at its last step. On screens faster than 60 Hz it moves in 60 Hz steps.
 
 - **Motorbike (deferred, D-003):** proposed design for later.
   - Same longitudinal model.

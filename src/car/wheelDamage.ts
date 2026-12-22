@@ -85,7 +85,11 @@ export function wheelRotation(phase: number, change: number) {
   return { phase: next - crossed, turns: Math.abs(crossed) };
 }
 
-/** The angle between the body and its actual path, for impacts and drift damage. */
+/**
+ * The angle between the body and its path, for drift damage. It keeps its sign while a spinning
+ * car turns through 90° and slides on backwards: positive when the car slides to its right.
+ */
 export function driftAngle(car: CarState): number {
-  return car.tyres?.slipAngle ?? 0;
+  const angle = car.tyres?.slipAngle ?? 0;
+  return car.speed < 0 ? 0 - angle : angle;
 }

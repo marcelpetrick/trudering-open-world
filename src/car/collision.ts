@@ -2,7 +2,7 @@
 import { ShapeUtils, Vector2 } from "three";
 import { TRUNK_RADIUS, type Point } from "../game/collision";
 import { CAR_STEP_SECONDS, type CarState } from "./physics";
-import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./spec";
+import { redHatchback, type VehicleSpec } from "./spec";
 
 export type PointXZ = readonly [x: number, z: number];
 export type CollisionRing = readonly PointXZ[];
@@ -31,8 +31,11 @@ export interface CarCollisionGrid {
   readonly cells: ReadonlyMap<string, readonly Obstacle[]>;
 }
 
-const halfWidth = CAR_WIDTH / 2;
-const halfLength = CAR_LENGTH / 2;
+/** The box of the vehicle that collideCar moves; it sets these before it uses them. */
+let halfWidth = 0;
+let halfLength = 0;
+/** Largest distance (m) of a box point from the car centre. */
+let cornerReach = 0;
 const slop = 1e-6;
 const epsilon = 1e-9;
 
@@ -453,8 +456,6 @@ const MIN_ADVANCE = 0.001;
 const RESTING_GAP = 1e-5;
 /** Most clearance advances in one tick; after them the sweep tests fixed samples. */
 const MAX_ADVANCES = 64;
-/** Largest distance (m) of a box point from the car centre. */
-const CORNER_REACH = Math.hypot(halfWidth, halfLength);
 
 /** Snap the car's support point to a real outline, including the walls around courtyards. */
 function nearestBoundary(point: PointXZ, rings: CollisionRing[]): PointXZ {
@@ -510,16 +511,15 @@ function pushOut(
     const { translation, obstacle } = found;
     const distance = Math.hypot(...translation);
     const normal: PointXZ = [translation[0] / distance, translation[1] / distance];
-    const forward: PointXZ = [Math.sin(car.heading), Math.cos(car.heading)];
     car = {
       ...car,
       x: car.x + translation[0] + slop * normal[0],
       z: car.z + translation[1] + slop * normal[1],
     };
     const point = contactPoint(car, normal, obstacle);
-    const rear = redHatchback.rearAxleOffset;
-    const offsetX = point[0] - car.x + rear * forward[0];
-    const offsetZ = point[1] - car.z + rear * forward[1];
+    // The speed and the slip angle belong to the car centre, so the turn goes around it.
+    const offsetX = point[0] - car.x;
+    const offsetZ = point[1] - car.z;
     const travelHeading = car.heading - slipAngle;
     const velocity: PointXZ = [
       car.speed * Math.sin(travelHeading) + yawRate * offsetZ,
@@ -567,10 +567,10 @@ function nearbyPieces(grid: CarCollisionGrid, from: CarState, to: CarState): Pie
     [to.x, to.z],
   ]);
   const bounds = {
-    minX: reach.minX - CORNER_REACH,
-    minZ: reach.minZ - CORNER_REACH,
-    maxX: reach.maxX + CORNER_REACH,
-    maxZ: reach.maxZ + CORNER_REACH,
+    minX: reach.minX - cornerReach,
+    minZ: reach.minZ - cornerReach,
+    maxX: reach.maxX + cornerReach,
+    maxZ: reach.maxZ + cornerReach,
   };
   const obstacles = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
@@ -663,7 +663,7 @@ function clearShare(pieces: readonly Piece[], car: CarState, motion: Motion): nu
   for (const piece of pieces) {
     const { distance, normal } = gap(box, piece);
     if (distance <= 0) return 0;
-    const closing = -dot(motion.shift, normal) + Math.abs(motion.turn) * CORNER_REACH;
+    const closing = -dot(motion.shift, normal) + Math.abs(motion.turn) * cornerReach;
     if (closing > 0) share = Math.min(share, distance / closing);
   }
   return share;
@@ -738,13 +738,17 @@ export function collideCar(
   proposed: CarState,
   observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
   slipAngle = 0,
+  spec: Pick<VehicleSpec, "length" | "width"> = redHatchback,
 ): CollisionResult {
+  halfWidth = spec.width / 2;
+  halfLength = spec.length / 2;
+  cornerReach = Math.hypot(halfWidth, halfLength);
   const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
   const turn = proposed.heading - previous.heading;
   const motion: Motion = {
     shift,
     turn,
-    travel: Math.hypot(...shift) + Math.abs(turn) * CORNER_REACH,
+    travel: Math.hypot(...shift) + Math.abs(turn) * cornerReach,
   };
   const poseAt = (share: number): CarState =>
     share === 1

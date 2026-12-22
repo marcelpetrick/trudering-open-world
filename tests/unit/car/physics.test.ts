@@ -34,7 +34,7 @@ test("full throttle reaches 200 km/h and the service brake stops the car", () =>
   expect(car.speed).toBe(redHatchback.maxSpeed);
   const { z } = car;
   const braking = stepCar(car, { ...idle, brake: true });
-  expect(car.speed - braking.speed).toBeCloseTo(redHatchback.peakBrakeDecel * CAR_STEP_SECONDS, 12);
+  expect(car.speed - braking.speed).toBeCloseTo(redHatchback.brakeDecel * CAR_STEP_SECONDS, 12);
   car = run(car, { ...idle, brake: true }, 60 * 9);
   expect(car.speed).toBe(0);
   expect(car.z).toBeGreaterThan(z);
@@ -177,10 +177,10 @@ describe("acceleration feel", () => {
     expect(cruising.speed - coast.speed).toBeGreaterThan(2 * rolling);
     expect(cruising.speed - coast.speed).toBeLessThan(1.5);
     expect(coast.speed).toBeGreaterThan(0);
-    // The same coast without engine braking loses about 0.43 m/s, the engine adds about 0.47.
+    // The same coast without engine braking loses about 0.43 m/s, the engine adds about 0.92.
     const free = run(cruising, idle, 60, { ...redHatchback, engineBrakeTorquePerRpm: 0 });
-    expect(free.speed - coast.speed).toBeGreaterThan(0.4);
-    expect(free.speed - coast.speed).toBeLessThan(0.55);
+    expect(free.speed - coast.speed).toBeGreaterThan(0.85);
+    expect(free.speed - coast.speed).toBeLessThan(1);
   });
 
   test("lifting off and pulsing the throttle does not hunt between gears", () => {
@@ -208,10 +208,10 @@ describe("acceleration feel", () => {
     }
     expect(car.speed).toBe(0);
     expect(car.drive?.gear).toBe(1);
-    // Third to second near 8.5 m/s (1500 rpm in third), second to first well before the stop.
+    // Third to second near 8.5 m/s (1500 rpm in third), second to first just before the stop.
     expect(shifts.map(({ gear }) => gear)).toEqual([2, 1]);
     expect(shifts[0]?.speed).toBeGreaterThan(8);
-    expect(shifts[1]?.speed).toBeGreaterThan(2);
+    expect(shifts[1]?.speed).toBeGreaterThan(0.5);
   });
 
   test("the brake lights are on while the brake slows the car, not at rest or with the handbrake", () => {
@@ -438,7 +438,7 @@ describe("telemetry for the engine sound", () => {
     expect(carTelemetry(almostStill, input)).toMatchObject({ slip: 0, brakeSlip: 0 });
     const braking = stepCar({ ...parked, speed: 50 * KMH }, { ...idle, brake: true });
     expect(carTelemetry(braking, { ...idle, brake: true }).brakeSlip).toBeCloseTo(
-      1 - Math.sqrt(1 - 7.5 / 9.81),
+      1 - Math.sqrt(1 - 9.7 / 10.8),
       12,
     );
   });
