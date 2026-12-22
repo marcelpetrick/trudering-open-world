@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 16:00 UTC. **v0.17.0** is the current release (2026-12-22): an options menu, police chases with a recorded siren, and a list of every asset with its licence. The missions (REQ-050) are finished and come with v0.18.0. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-22 at about 16:30 UTC. **v0.18.0** is the current release (2026-12-22): timed errands to real shops with points and a high score, shop signs and a paint shop (REQ-050). v0.17.0 brought the options menu and the police chases. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
