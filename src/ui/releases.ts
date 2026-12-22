@@ -14,6 +14,12 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.19.0",
+    changes: [
+      "What's new: every release with its date and time. Press L, or open it from the help.",
+    ],
+  },
+  {
     version: "0.18.0",
     released: "2026-12-22T17:42:52Z",
     changes: [

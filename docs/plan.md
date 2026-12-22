@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 16:30 UTC. **v0.18.0** is the current release (2026-12-22): timed errands to real shops with points and a high score, shop signs and a paint shop (REQ-050). v0.17.0 brought the options menu and the police chases. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-22 at about 18:00 UTC. **v0.19.0** is the current release (2026-12-22): What's new lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
