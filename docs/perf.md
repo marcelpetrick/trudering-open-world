@@ -379,12 +379,23 @@ REQ-049 build.
 - Both medians are above 15 s because the machine was busy. On the idle laptop, main (0.14.17)
   loaded in 6.9 s ([results above](#results-on-2026-12-21)).
 - `npm run bench` failed on the busy machine after 4.8 min: one of the four scene views
-  waited more than 120 s for 12 frames. Whether it passes with two circles on an idle machine
-  is not yet checked.
+  waited more than 120 s for 12 frames.
 
-Still to do: run `npm run bench` on an idle machine and add the REQ-049 row to the
-[results](#results-on-2026-12-21). The step is complete when the row shows a cold load of 15 s
-or less.
+On 2026-12-22 the whole `npm run bench` passed on the idle laptop (load average 1.8 at the start) with
+two circles, version 0.16.7. Each value is the median of three runs:
+
+| Measurement | main (0.14.17), one circle | 0.16.7, two circles |
+| --- | ---: | ---: |
+| Cold load (s) | 6.88 | 9.49 |
+| Start view: draw calls | 155 | 177 |
+| Start view: triangles | 1,464,867 | 1,392,320 |
+| Heap (MiB) | 90.9 | 148.7 |
+| World bytes | 27,660,994 | 45,050,330 |
+
+The cold load stays below 15 s with a local server. On a 50 Mbit/s line, downloading all
+45 MB takes about 7 s (calculated). If none of it overlaps with the rest of the load, the total is
+about 17 s, above the 15 s of REQ-001. SwiftShader draws on the CPU, so a real graphics card should
+load faster. Not verified: the load over a 50 Mbit/s line on a computer with a graphics card.
 
 ### Check a performance budget
 

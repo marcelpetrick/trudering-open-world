@@ -114,6 +114,7 @@ The **Sources** button lists every dataset and code credit. The corner of the HU
 | [docs/research.md](docs/research.md) | Public data sources (OSM, Bavarian LoD2 buildings, terrain, orthophotos, single trees, GTFS) |
 | [docs/tech.md](docs/tech.md) | The technical plan: stack, data pipeline, rendering and performance |
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
+| [docs/assets.md](docs/assets.md) | Sources, authors and licences of all data, textures, sounds and libraries, with links |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
 | [docs/improvement_ideas.md](docs/improvement_ideas.md) | Open data we could add for a more real Trudering |
@@ -239,4 +240,4 @@ The code and documentation text are GPL-3.0-or-later; see [LICENSE](LICENSE).
 
 The map and screenshot images in `docs/img/` contain third-party data. LDBV data: Data source: Bavarian Surveying Administration (Bayerische Vermessungsverwaltung), www.geodaten.bayern.de, CC BY 4.0, modified. Map data © OpenStreetMap contributors, available under the ODbL. These images are not under the GPL.
 
-Data licences are listed in [docs/research.md](docs/research.md). Map data © OpenStreetMap contributors, available under the ODbL. Base geodata: Bavarian Surveying Administration (Bayerische Vermessungsverwaltung), www.geodaten.bayern.de, CC BY 4.0.
+[docs/assets.md](docs/assets.md) lists the source, author and licence of every data set, texture, sound and library. Map data © OpenStreetMap contributors, available under the ODbL. Base geodata: Bavarian Surveying Administration (Bayerische Vermessungsverwaltung), www.geodaten.bayern.de, CC BY 4.0.
