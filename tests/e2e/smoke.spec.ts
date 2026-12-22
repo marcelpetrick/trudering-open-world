@@ -51,7 +51,7 @@ function peak(samples: Sample[]) {
 }
 
 test("the Turnerschule preview loads the world and reports ready", async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -61,7 +61,7 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const withRoads = await page.evaluate(() => window.__game?.startRender);
   expect(withRoads).toEqual({ calls: expect.any(Number), triangles: expect.any(Number) });
 
@@ -85,7 +85,7 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
     await route.fulfill({ response, json: manifest });
   });
   await page.reload();
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const withoutRoads = await page.evaluate(() => window.__game?.startRender);
   if (!withoutRoads) throw new Error("Missing start-view render statistics");
   const calls = withRoads.calls - withoutRoads.calls;

@@ -14,7 +14,7 @@ async function open(page: Page, query: string) {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto(`./${query}`);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   return errors;
 }
 
@@ -29,7 +29,7 @@ const stored = (page: Page) =>
 
 test("REQ-019 M mutes and unmutes, the HUD shows it, and the choice is kept", async ({ page }) => {
   // Two page loads with software WebGL.
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = await open(page, "?volume=0");
   const label = page.locator("#sound");
   // An automated browser starts muted and opens no audio context.
@@ -55,7 +55,7 @@ test("REQ-019 M mutes and unmutes, the HUD shows it, and the choice is kept", as
   await expect(label).toHaveText("Sound on (M)");
   await expect.poll(async () => (await audio(page)).probe?.state).toBe("running");
   await page.reload();
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await expect(label).toHaveText("Sound on (M)");
   expect(await audio(page)).toMatchObject({ muted: false, started: false });
   expect(errors).toEqual([]);
@@ -112,7 +112,7 @@ test("REQ-019 the first key press starts the audio; the engine follows the car",
 test("REQ-019 walking makes one footstep per footfall, by the ground under the foot", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = await open(page, "?mute=0&volume=0");
   await page.keyboard.down("KeyW");
   await expect

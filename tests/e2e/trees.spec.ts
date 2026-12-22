@@ -143,7 +143,7 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
 test("loads both leaf atlases and draws tree shadows in the first shadow map", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -160,7 +160,7 @@ test("loads both leaf atlases and draws tree shadows in the first shadow map", a
     "image/webp",
     "image/webp",
   ]);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const drawn = (await frames()).length;
   await expect
     .poll(async () => (await frames()).length, { timeout: 30_000 })
@@ -178,24 +178,24 @@ test("loads both leaf atlases and draws tree shadows in the first shadow map", a
 test("a broken atlas is logged and keeps the trees hidden without stopping the game", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.route("**/textures/trees/broadleaf.webp", (route) => route.abort());
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await expect
     .poll(() => errors.filter((text) => text.startsWith("Tree atlas broadleaf did not load")))
     .toHaveLength(1);
 });
 
 test("the fly view zoomed out over the trees stays within the frame budget", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const frames = await recordDrawnFrames(page);
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await page.keyboard.press("KeyV");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("fly");
   await page.mouse.move(640, 360);

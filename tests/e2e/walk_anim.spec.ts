@@ -30,7 +30,7 @@ test("the figure walks, runs and stands in side view within the frame budget", a
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   // Zoom the walk camera in on the figure.
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, -700);

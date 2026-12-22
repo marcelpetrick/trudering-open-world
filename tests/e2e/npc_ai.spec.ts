@@ -14,7 +14,7 @@ async function start(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("./?npc=1&teleport");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   // The player gets into the car at the spawn; teleports then move the car with them.
   await page.keyboard.press("KeyF");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");

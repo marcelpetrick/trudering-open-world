@@ -105,7 +105,7 @@ async function start(page: Page, path = "./", failedLoads = false) {
     if (message.type() === "warning") warnings.push(message.text());
   });
   await page.goto(path);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   return { errors, warnings };
 }
 
@@ -191,7 +191,7 @@ test("the post at the spawn junction is drawn and the HUD names Turnerstraße (s
   const sign: Point = [post?.x ?? NaN, post?.z ?? NaN];
   const [eyeX, eyeZ] = along(sign, [-93, -83], 15);
   await page.goto(`./?view=${[eyeX, 18, eyeZ, sign[0], 16.4, sign[1]].join(",")}`);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const screenshot = await shoot(page, testInfo, "signs-hud.png");
 
   // The known post shows on screen: its upper plate is dark blue where the camera sees it.

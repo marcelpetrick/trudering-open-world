@@ -10,7 +10,7 @@ const health = (page: Page) => page.evaluate(() => window.__game?.car.health ?? 
 
 test("the HUD shows frames per second that change over time", async ({ page }) => {
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const label = page.locator("#fps");
   await expect(label).toHaveText(/^\d+ fps · \d+\.\d ms$/, { timeout: 15_000 });
   const first = await page.evaluate(() => window.__game?.fps);
@@ -26,7 +26,7 @@ test("the frames per second match the frames actually drawn", async ({ page }) =
   // drawn frames, not in seconds.
   test.setTimeout(180_000);
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await expect(page.locator("#fps")).toHaveText(/fps/, { timeout: 15_000 });
   // Until 6 more frames are drawn, count them and average the HUD readings. On a busy GPU the game
   // skips drawing some animation frames; the counter must show the drawn ones, not the callbacks.
@@ -78,7 +78,7 @@ test("holding R repairs a crashed car by 10 % per second and stops at 100 %", as
     });
   });
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await page.keyboard.press("KeyF");
   await expect(page.locator("#mode")).toHaveText("Car · 0 km/h");
   await expect(page.locator("#controls")).toContainText("R repair");

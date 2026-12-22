@@ -27,7 +27,7 @@ async function load(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   return errors;
 }
 
@@ -42,7 +42,7 @@ async function state(page: Page) {
 
 test("F gets into the red car, W drives it, F gets out beside it", async ({ page }, testInfo) => {
   // A long route that waits for distances; with the road meshes it nears 30 s on CI.
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const errors = await load(page);
   const start = await state(page);
   expect(start.mode).toBe("walk");
@@ -107,7 +107,7 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
 test("the car drives over 100 m and stops at a real wall with W held", async ({ page }) => {
   // Under load a frame can pass 0.5 s, and the game drops the time beyond it, so game time runs
   // slower than wall time; the waits below are generous for that.
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   // 112 m normal approach to collision.bin ring 7241, edge 56 (zero-based).
   const start = { x: -38.062760783666604, z: -77.42172964357057, heading: 0.6796721337932522 };
   const wall = { x: 32.33350086212158, z: 9.689500093460083 };

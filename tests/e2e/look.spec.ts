@@ -58,7 +58,7 @@ test("low quality is the default on a software renderer and draws straight to th
   const files: string[] = [];
   page.on("request", (request) => files.push(new URL(request.url()).pathname));
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const quality = await page.evaluate(
     () => (window as unknown as { __look: { quality: string } }).__look.quality,
   );
@@ -90,5 +90,5 @@ test("falls back to low when the GPU cannot render the sky environment", async (
     { timeout: 25_000 },
   );
   expect(await quality.jsonValue()).toBe("low");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
 });

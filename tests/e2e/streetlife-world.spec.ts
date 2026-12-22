@@ -62,7 +62,7 @@ test("REQ-021 each signal approach of the built slice controls one traffic lane"
 });
 
 test("REQ-018 and REQ-021 measure the start view with street life", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   const errors: string[] = [];
   const groundTiles = new Set<string>();
   page.on("console", (message) => {
@@ -75,7 +75,7 @@ test("REQ-018 and REQ-021 measure the start view with street life", async ({ pag
   async function startRender() {
     await expect
       .poll(async () => errors.length > 0 || (await page.evaluate(() => window.__ready === true)), {
-        timeout: 30_000,
+        timeout: 60_000,
       })
       .toBe(true);
     expect(errors).toEqual([]);

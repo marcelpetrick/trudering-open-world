@@ -27,7 +27,7 @@ test("holding W walks the player and never into a footprint", async ({ page }, t
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await expect(page.locator("#controls")).toHaveText(
     "WASD walk · Shift run · drag to look · F car · J pogo · P picnic · V fly · H help",
   );
@@ -88,7 +88,7 @@ test("drag turns the walk direction, V toggles the fly camera, the wheel zooms",
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const player = async () => {
     const { x = NaN, z = NaN } = await page.evaluate(() => ({ ...window.__game?.player }));
     return { x, z };

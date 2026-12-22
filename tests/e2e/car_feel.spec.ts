@@ -37,7 +37,7 @@ async function openCar(page: Page) {
     });
   });
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await page.keyboard.press("KeyF");
   await expect(page.locator("#mode")).toHaveText("Car · 0 km/h");
   return errors;
@@ -67,7 +67,7 @@ function simulatedDistanceAt(speed: number): number {
 test("W from rest accelerates along the simulated curve to 50 km/h in a high-revving first gear", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = await openCar(page);
   const origin = await car(page);
   const rest = await page.screenshot({ path: testInfo.outputPath("car2_parked.png") });
@@ -107,7 +107,7 @@ test("W from rest accelerates along the simulated curve to 50 km/h in a high-rev
 });
 
 test("S brakes from 50 km/h to a stop within the spec distance", async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const errors = await openCar(page);
   const origin = await car(page);
   const travelled = (state: { x: number; z: number }) =>
@@ -135,10 +135,11 @@ test("S brakes from 50 km/h to a stop within the spec distance", async ({ page }
     furthest = Math.max(furthest, ahead(state));
     return state.speed;
   };
-  await expect.poll(sample, { timeout: 10_000, intervals: [5] }).toBeLessThan(0.25 * KMH_50);
+  // Wall-clock limits for a slow CI runner; the distance check below uses game time only.
+  await expect.poll(sample, { timeout: 40_000, intervals: [5] }).toBeLessThan(0.25 * KMH_50);
   const shot = await page.screenshot({ path: testInfo.outputPath("car2_braking.png") });
   await testInfo.attach("braking", { body: shot, contentType: "image/png" });
-  await expect.poll(sample, { timeout: 10_000, intervals: [5] }).toBeLessThan(0.3);
+  await expect.poll(sample, { timeout: 40_000, intervals: [5] }).toBeLessThan(0.3);
   const stopped = await car(page);
   await page.keyboard.up("KeyS");
 
@@ -151,7 +152,7 @@ test("S brakes from 50 km/h to a stop within the spec distance", async ({ page }
 });
 
 test("S from rest drives backwards, slowly, and W stops it", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = await openCar(page);
   const origin = await car(page);
   await page.keyboard.down("KeyS");
@@ -175,7 +176,7 @@ test("S from rest drives backwards, slowly, and W stops it", async ({ page }) =>
 test("the chase view widens the live field of view with speed, and the walk view restores it", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = await openCar(page);
   const view = async () => {
     const state = await page.evaluate(() => window.__game?.camera);

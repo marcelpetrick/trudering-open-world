@@ -124,7 +124,7 @@ test("REQ-027 the car reaches 50 km/h on the street in half the time it needs on
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("./?teleport");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const teleport = (pose: typeof ROAD) =>
     page.evaluate(
       ({ x, z, heading }) =>

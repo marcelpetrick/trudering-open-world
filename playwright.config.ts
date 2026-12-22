@@ -44,9 +44,9 @@ export default defineConfig({
         "**/touch.spec.ts",
         /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
       ],
-      // Loading the world alone can take 30 s on a cold CI runner, for example in the first test
-      // of a shard (D-026); tests that need more set their own limit.
-      timeout: 90_000,
+      // Loading the world alone can take 40 s on a slow CI runner, and the tests wait up to 60 s
+      // for it (D-026); tests that need more set their own limit.
+      timeout: 120_000,
       use: {
         ...devices["Desktop Chrome"],
         // Software WebGL, so the test runs on machines without a GPU (CI).
@@ -97,9 +97,9 @@ export default defineConfig({
       name: "chromium-late",
       testMatch: /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
       testIgnore: "**/touch.spec.ts",
-      // Loading the world alone can take 30 s on a cold CI runner, for example in the first test
-      // of a shard (D-026); tests that need more set their own limit.
-      timeout: 90_000,
+      // Loading the world alone can take 40 s on a slow CI runner, and the tests wait up to 60 s
+      // for it (D-026); tests that need more set their own limit.
+      timeout: 120_000,
       use: {
         ...devices["Desktop Chrome"],
         // Software WebGL, so the test runs on machines without a GPU (CI).

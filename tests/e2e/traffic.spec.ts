@@ -6,9 +6,9 @@ import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 test("REQ-026 traffic cars and pedestrians fill the streets around the player", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.goto("./?npc=1");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   // The ring fills at once around the start point.
   await expect
     .poll(() => page.evaluate(() => window.__game?.npc?.cars ?? 0), { timeout: 20_000 })
@@ -31,6 +31,6 @@ test("REQ-026 traffic cars and pedestrians fill the streets around the player", 
 
 test("REQ-026 traffic stays off in browser tests unless asked for", async ({ page }) => {
   await page.goto("./");
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   expect(await page.evaluate(() => window.__game?.npc)).toBeUndefined();
 });
