@@ -203,6 +203,7 @@ test("REQ-052 a tree crash costs nothing with car damage off and costs health wi
     wreck: false,
     explosions: 0,
     scratchCount: 0,
+    dentedParts: 0,
     driveFactor: 1,
     panelDebris: 0,
     glassShards: 0,
@@ -222,6 +223,7 @@ test("REQ-052 a tree crash costs nothing with car damage off and costs health wi
   const dented = await car(page);
   expect(dented.health).toBe(100 - costly.cost);
   expect(dented.panels.bonnet).not.toBe("intact");
+  expect(dented.dentedParts).toBeGreaterThan(0);
 
   // Off again: the damage from before stays, and the next crash adds nothing.
   await page.keyboard.press("KeyO");

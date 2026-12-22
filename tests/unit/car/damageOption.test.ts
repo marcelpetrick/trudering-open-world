@@ -15,6 +15,7 @@ import {
   newCarSession,
   reportCarCrash,
   stepCarSession,
+  WRECK_SECONDS,
   type CarEvent,
   type CarSession,
 } from "../../../src/car/session";
@@ -213,9 +214,17 @@ describe("car damage off (REQ-052)", () => {
   });
 
   test("a wreck burns out and respawns also with damage off", () => {
-    const wreck: CarSession = { ...newCarSession(spawn), damage: { ...worn, health: 0 }, wreck: 8 };
-    const step = stepCarSession(wreck, idle, empty, { spawn, damage: false });
-    expect(step.session).toEqual(newCarSession(spawn));
-    expect(CAR_STEP_SECONDS).toBeCloseTo(1 / 60, 12);
+    let session: CarSession = {
+      ...newCarSession(spawn),
+      damage: { ...worn, health: 0 },
+      wreck: 0,
+    };
+    let ticks = 0;
+    while (session.wreck !== undefined && ticks < 1000) {
+      session = stepCarSession(session, idle, empty, { spawn, damage: false }).session;
+      ticks += 1;
+    }
+    expect(ticks).toBe(Math.round(WRECK_SECONDS / CAR_STEP_SECONDS));
+    expect(session).toEqual(newCarSession(spawn));
   });
 });

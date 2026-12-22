@@ -568,6 +568,7 @@ async function start() {
           ...conditionOf(session.damage),
           panelDebris: panelDebris.count,
           glassShards: panelDebris.shards,
+          dentedParts: carModel.wear.originals.size,
           debris: panelDebris.pieces,
           sparks: scrape.sparks,
           scrapeMarks: scrape.marks,

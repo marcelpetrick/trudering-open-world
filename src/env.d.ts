@@ -142,6 +142,8 @@ interface Window {
     readonly car: ReturnType<typeof import("./car/damage").conditionOf> & {
       readonly panelDebris: number;
       readonly glassShards: number;
+      /** Body parts whose shape a crash has changed; 0 on a whole car. */
+      readonly dentedParts: number;
       /** Torn-off panels on the ground or in the air: name and centre; resting once still. */
       readonly debris: readonly {
         readonly name: string;
