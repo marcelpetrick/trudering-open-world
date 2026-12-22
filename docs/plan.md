@@ -9,7 +9,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 - Each milestone is split into tasks.
 - **Branch review (owner 2026-12-15, "review yourself"):** before each merge, the coordinator also runs a risk-based branch review of the branch against `main`. It ranks up to ten findings (severity, file, line) for code and architecture. This comes in addition to the fresh-context review below. You can see it is done when the findings and their fixes or reasons are written in [reviews/](reviews/2026-12-14.md) before the merge commit.
 - **Clean up after each merge (owner 2026-12-15, "clean up temporary files in between"):** the coordinator removes the task worktree, the packages installed in it (`node_modules`, Python virtual environment, browser caches made for the task) and the scratch downloads of the task. You can see it is done when `git worktree list` shows no `wip/` entry, the worktree folder is gone, and the scratch folder holds no download of that task. If the sandbox blocks `git worktree remove`, the coordinator tells the owner the command to run.
-- Each task runs as a **subagent** in its own git worktree and gets a written brief: outcome, files it may touch, checks that must pass. One task runs at a time.
+- Each task runs as a **subagent** in its own git worktree and gets a written brief: outcome, files it may touch, checks that must pass. Up to four tasks run at the same time when their files do not overlap.
 - Subagents never commit. The coordinator then does three things:
   1. reviews the diff in a fresh context;
   2. re-runs `./localPipeline.sh`;
@@ -163,12 +163,29 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 ### Next steps
 
-Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
+Up to four subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
+
+#### Plan for v0.20.0 (owner wishes of 2026-12-22)
+
+| Step | Task | Done when | State |
+|---|---|---|---|
+| 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 runs |
+| 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | runs |
+| 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | runs |
+| 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | runs |
+| 5 | Traffic lights that are easy to find and see (REQ-021) | pictures at three junctions show them from the driver's seat | runs |
+| 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | next free place |
+| 7 | Offroad buggy (REQ-056) | slower than the red car on the street, faster on grass and slopes | after step 3, same files |
+| 8 | Release v0.20.0 | live, with What's new and a timeline entry | after steps 1 to 7 |
+
+**Owner decision needed:** the download of the textures from step 4. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
+
+#### After v0.20.0
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0; split it like CI.
-4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall. Police (REQ-051): let the traffic make way for the siren, after the owner's choice.
+4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall.
 5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 7. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
@@ -302,6 +319,15 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-22 | "Document where the sources came from, the sounds and assets, and their licence, with links." | done: [assets.md](assets.md) |
 | 2026-12-22 | "Get all green and clean temporary files too." | done after v0.18.0 and v0.19.0: CI is green, and the worktrees, branches and scratch files of the tasks are gone |
 | 2026-12-22 | "We also want a changelog with short bullet points for each release in the deployed game, so that I can review quickly what is new, with the date and time of the release." | done (0.18.1, REQ-055), comes with v0.19.0 |
+| 2026-12-22 | "Three times a branch review with up to twenty findings for code, architecture and documentation, and fix all findings." | v0.20.0 step 1 |
+| 2026-12-22 | "Use up to four subagents", with a suitable model for each task. | [AGENTS.md](../AGENTS.md), subagent workflow, point 7 |
+| 2026-12-22 | "Make the houses less ugly, try to perfect the textures, and find real textures under a usable licence. No copyright breaking." | v0.20.0 step 4 |
+| 2026-12-22 | "Where are the traffic lights? I did not see them." | v0.20.0 step 5: the nearest stand about 300 m from the start and 350 m from the Markgrafenschule |
+| 2026-12-22 | "Make the cops drive around queues and follow the real car." | v0.20.0 step 2 |
+| 2026-12-22 | "Review the car's driving physics. Make it better." | v0.20.0 step 3 |
+| 2026-12-22 | "Add an offroad buggy. It does not drive as fast as the red car, but has great offroad capabilities." | v0.20.0 step 7, REQ-056 |
+| 2026-12-22 | "For the fly mode a toy airplane, not just bodyless flying; and clipping at trees or the ground, no going through them." | v0.20.0 step 6, REQ-057 |
+| 2026-12-22 | "Write a plan, update plan.md and AGENTS.md, and review yourself." | the plan above |
 
 ## Risks
 

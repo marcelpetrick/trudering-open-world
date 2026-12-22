@@ -70,15 +70,16 @@ Keep editable Mermaid blocks in version-controlled Markdown. State each diagramâ
 
 ## Subagent workflow (this project)
 
-Run implementation and review tasks as subagents, one at a time:
+Run implementation and review tasks as subagents, up to four at a time:
 
+0. **Plan.** For a group of owner wishes, first write the plan in [docs/plan.md](docs/plan.md): what each task delivers, the order, the decisions the owner must make, and the risks. Check the plan against the code before the work starts, and correct it when a check proves it wrong.
 1. **Prepare.** Create a git worktree on a `wip/<task>` branch from `main`.
 2. **Brief.** Write a brief with the outcome, the files the subagent may touch, the checks that must pass, and a report format (result, files, evidence, open points).
 3. **Run.** The subagent works only in its worktree. It never commits, pushes or tags.
 4. **Check.** The coordinator reads the report and the diff, re-runs `./localPipeline.sh`, and has the change reviewed in a fresh context.
 5. **Commit.** The coordinator commits on `main` (Conventional Commit, requirement ID, patch bump), pushes, and removes the worktree.
 6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
-7. **Parallel work.** Use only the subagent accounts the owner currently allows. At most two subagents run at the same time, and only when their file scopes do not overlap. Each brief lists the files it may touch.
+7. **Parallel work.** Use only the subagent accounts the owner currently allows. At most four subagents run at the same time (owner, 2026-12-22), and only when their file scopes do not overlap. Each brief lists the files it may touch.
 8. **Clean up.** After each merge, remove the worktree, its installed packages and any downloads and scratch files of the task.
 9. **Owner feedback.** Every new owner wish goes into the feedback log in [docs/plan.md](docs/plan.md) with the step that handles it. The coordinator updates the status table after each merge.
 10. **Git safety.** A subagent works and runs its checks only in its own worktree. It never sets `GIT_DIR` or `GIT_WORK_TREE`, never uses `git stash`, and never copies the repository elsewhere. After each run the coordinator checks that `git config --get core.worktree` prints nothing ([incident](docs/reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)).
