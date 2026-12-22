@@ -19,6 +19,7 @@ function fakeApi() {
     boing: (...args) => void calls.push(["boing", ...args]),
     crash: (...args) => void calls.push(["crash", ...args]),
     siren: (...args) => void calls.push(["siren", ...args]),
+    propeller: (...args) => void calls.push(["propeller", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
       state: "running",
@@ -323,6 +324,7 @@ describe("createGameAudio", () => {
       lastShoutGain: 0,
       lastScrapeGain: 0,
       sirenLevel: 0,
+      propellerLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -347,6 +349,7 @@ describe("createGameAudio", () => {
       lastShoutGain: 0.3,
       lastScrapeGain: 0,
       sirenLevel: 0,
+      propellerLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -483,5 +486,43 @@ describe("the siren of the police car (REQ-051)", () => {
     audio.siren(10);
     expect(audio.stats.sirenLevel).toBe(1);
     expect(fake.calls.at(-1)).toEqual(["siren", 10]);
+  });
+});
+
+describe("the propeller of the toy airplane (REQ-057)", () => {
+  it("counts its level before the start and forwards the power after it", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.propeller(1);
+    expect([audio.stats.propellerLevel, fake.calls]).toEqual([1, []]);
+    audio.unlock();
+    fake.calls.length = 0;
+    const before = audio.stats;
+    audio.propeller(1);
+    expect(audio.stats).toBe(before);
+    audio.propeller(undefined);
+    expect(audio.stats.propellerLevel).toBe(0);
+    expect(fake.calls).toEqual([
+      ["propeller", 1],
+      ["propeller", undefined],
+    ]);
+  });
+
+  it("ends at once when the sound is muted or the tab is hidden, and stays silent", () => {
+    for (const silence of ["mute", "setHidden"] as const) {
+      const fake = fakeApi();
+      const audio = createGameAudio(fake.start, false);
+      audio.unlock();
+      audio.propeller(0.5);
+      fake.calls.length = 0;
+      audio[silence](true);
+      expect(audio.stats.propellerLevel).toBe(0);
+      expect(fake.calls).toEqual([["propeller", undefined], ["mute", true], ["suspend"]]);
+      audio.propeller(0.5);
+      expect(fake.calls.at(-1)).toEqual(["propeller", undefined]);
+      audio[silence](false);
+      audio.propeller(0.5);
+      expect(audio.stats.propellerLevel).toBeGreaterThan(0);
+    }
   });
 });

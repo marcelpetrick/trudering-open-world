@@ -143,6 +143,7 @@ Status on 2026-12-14: a first preview of the Turnerschule world is built. The "V
   - The time is the one at which GitHub published the release. The release build cannot know it, so the build shows the time at which its pipeline started, about an hour earlier. The real time goes into the file after the release and shows from the next deploy on.
   - The dates are in English, like the rest of the game. The browser names the time zone: "CET" in Munich, "GMT-5" in New York.
   - The owner can judge on Pages.
+- **A-56** REQ-057: these numbers are first guesses. The airplane flies 22 m/s, with Shift 45 m/s, and at most 200 m above the ground. Space climbs and C sinks, because Shift is taken by the speed. The player sits in the airplane. V lands them at the free place nearest to the point below; by car, V goes back to the car. In a tree the crown is solid, single leaf tips are not.
 
 ## Challenged points
 

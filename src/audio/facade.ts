@@ -6,6 +6,7 @@
 import type { AudioCarState, ImpactSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { Surface } from "./footsteps";
+import { propellerLevel } from "./propeller";
 import { sirenGain, type SirenVoice } from "./siren";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
@@ -33,6 +34,8 @@ export interface AudioApi {
   crash(kind: CrashKind, gain: number): void;
   /** REQ-051: the siren this many metres away, or undefined while it is off; once per frame. */
   siren(distance: number | undefined): void;
+  /** REQ-057: the airplane's power 0..1, or undefined while none flies; once per frame. */
+  propeller(power: number | undefined): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -65,6 +68,8 @@ export interface AudioStats {
   readonly lastScrapeGain: number;
   /** REQ-051: level 0..1 of the siren now; 0 while muted or in a hidden tab. */
   readonly sirenLevel: number;
+  /** REQ-057: level 0..1 of the propeller now; 0 while muted or in a hidden tab. */
+  readonly propellerLevel: number;
   readonly crashes: number;
   readonly lastCrashGain: number;
   /** Impact sounds of the player's car asked for (crash, glass, debris). */
@@ -127,6 +132,7 @@ export function createGameAudio(
     lastShoutGain: 0,
     lastScrapeGain: 0,
     sirenLevel: 0,
+    propellerLevel: 0,
     crashes: 0,
     lastCrashGain: 0,
     impacts: 0,
@@ -148,9 +154,16 @@ export function createGameAudio(
     if (sirenLevel !== stats.sirenLevel) stats = { ...stats, sirenLevel };
     api?.siren(heard);
   };
+  const propeller = (power: number | undefined) => {
+    const heard = silent() ? undefined : power;
+    const level = propellerLevel(heard);
+    if (level !== stats.propellerLevel) stats = { ...stats, propellerLevel: level };
+    api?.propeller(heard);
+  };
   const apply = () => {
-    // A hidden tab draws no frames, so no later call would end the siren.
+    // A hidden tab draws no frames, so no later call would end the siren or the propeller.
     if (silent() && stats.sirenLevel > 0) siren(undefined);
+    if (silent() && stats.propellerLevel > 0) propeller(undefined);
     if (!api) return;
     api.mute(silent());
     if (silent()) api.suspend();
@@ -189,6 +202,7 @@ export function createGameAudio(
       api?.scrape(voice);
     },
     siren,
+    propeller,
     crash(kind, gain, hitCrash = false) {
       stats = { ...stats, crashes: stats.crashes + 1, lastCrashGain: gain };
       if (hitCrash) hit = louderHit(hit, { source: "crash", kind, level: gain });

@@ -107,12 +107,14 @@ export function buildWorld(
     : undefined;
   const buildings = look ? look.buildings : prepareBuildings(assets.buildings);
   const group = new Group();
-  const forest = createTreeMeshes([...trees, ...bushes], groundAt, treeTextures);
+  const plants = [...trees, ...bushes];
+  const forest = createTreeMeshes(plants, groundAt, treeTextures);
+  const shadows = shadowCells(buildings);
   // Format 1 culls its terrain tiles by hand (D-021); the look's patches cull per level.
   const terrain: Group & { updateVisibility?: (camera: Camera) => void } = look
     ? look.ground
     : createTerrain(field, assets.ground, area.bounds);
-  group.add(terrain, assets.buildings, ...forest.meshes, ...shadowCells(buildings));
+  group.add(terrain, assets.buildings, ...forest.meshes, ...shadows);
   return {
     group,
     area,
@@ -125,6 +127,8 @@ export function buildWorld(
     carSpawn: manifest.spawn.car,
     attribution: look ? [...manifest.attribution, ...lookTextureCredits] : manifest.attribution,
     look,
+    /** What the airplane cannot fly through (REQ-057): the house triangles, trees and bushes. */
+    solids: { houses: shadows.map(({ geometry }) => geometry), plants },
     /** The drawn parts by kind, for the profiling run (tests/perf). */
     layers: { terrain, buildings: assets.buildings, trees: forest.meshes },
   };

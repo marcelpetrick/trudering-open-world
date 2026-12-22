@@ -49,6 +49,22 @@ export interface TreeInstance {
   centre: Vector3;
 }
 
+/** How a plant is drawn: its variant, its width in metres per unit of width, its turn and lean. */
+export function plantShape(record: PlantRecord) {
+  const { x, z, height } = record;
+  const seed = positionSeed(x, z);
+  return {
+    seed,
+    variant:
+      record.kind === "bush"
+        ? BUSH_VARIANT
+        : (record.variant ?? pickVariant(record.kind, height, fraction(seed, 6))),
+    yaw: fraction(seed, 1) * Math.PI * 2,
+    width: height * (0.88 + 0.24 * fraction(seed, 2)),
+    lean: ((0.4 + 2.2 * fraction(seed, 3)) * Math.PI) / 180,
+  };
+}
+
 export function createTreeInstances(
   records: readonly PlantRecord[],
   heightAt: HeightAt,
@@ -60,20 +76,14 @@ export function createTreeInstances(
 
   return records.map((record) => {
     const { x, z, height } = record;
-    const seed = positionSeed(x, z);
-    const yaw = fraction(seed, 1) * Math.PI * 2;
-    const width = height * (0.88 + 0.24 * fraction(seed, 2));
-    const lean = ((0.4 + 2.2 * fraction(seed, 3)) * Math.PI) / 180;
+    const { seed, variant, yaw, width, lean } = plantShape(record);
     orientation.setFromEuler(angles.set(lean, yaw, 0));
     const ground = heightAt(x, z);
     position.set(x, ground, z);
     scale.set(width, height, width);
 
     return {
-      variant:
-        record.kind === "bush"
-          ? BUSH_VARIANT
-          : (record.variant ?? pickVariant(record.kind, height, fraction(seed, 6))),
+      variant,
       matrix: new Matrix4().compose(position, orientation, scale),
       // A pale tint shifts the atlas colours a little per tree.
       colour: new Color().setHSL(

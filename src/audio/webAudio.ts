@@ -26,6 +26,7 @@ import {
 } from "./facade";
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
+import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
 import { createSiren, type SirenRecording } from "./siren";
 import {
@@ -351,6 +352,8 @@ export function createAudio(
   // Its own voice, so it also sounds on foot (REQ-051).
   options.siren?.decode(ctx);
   const siren = createSiren(ctx, master, options.siren);
+  // REQ-057: it makes its nodes on the first flight.
+  const propeller = createPropeller(ctx, master);
 
   const silenceCar = () => {
     set(engineOut.gain, 0, SPIN_DOWN);
@@ -481,6 +484,7 @@ export function createAudio(
       }
     },
     siren: (distance) => siren.play(distance),
+    propeller: (power) => propeller.play(power),
     boing(height: number) {
       boing(now(), height);
     },

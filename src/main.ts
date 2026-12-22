@@ -9,13 +9,11 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
-  Spherical,
   Vector2,
   Vector3,
   WebGLRenderer,
   type Object3D,
 } from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
 import { carAudioOptions, groundSurface, honkGain, landings } from "./audio/bridge";
 import { sirenCredit } from "./audio/credits";
@@ -94,7 +92,14 @@ import {
   walkerCollision,
   type Mode,
 } from "./game/mode";
-import { cameraPosition, orbitDrag, orbitTurn, orbitZoom, type Orbit } from "./game/orbitCamera";
+import {
+  DRAG_RATE,
+  cameraPosition,
+  orbitDrag,
+  orbitTurn,
+  orbitZoom,
+  type Orbit,
+} from "./game/orbitCamera";
 import {
   RADIUS,
   RUN_SPEED,
@@ -129,6 +134,23 @@ import { postMatrix, postTip } from "./street/postPose";
 import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
+import {
+  newPlaneCamera,
+  turnPlaneCamera,
+  updatePlaneCamera,
+  zoomPlaneCamera,
+} from "./plane/camera";
+import {
+  blendPlane,
+  bumpStrength,
+  launchPlane,
+  stepPlane,
+  type PlaneInput,
+  type PlaneWorld,
+} from "./plane/flight";
+import { landingSpot } from "./plane/landing";
+import { createPlaneModel } from "./plane/model";
+import { createSolids } from "./plane/solids";
 import { createPogoModel, soleHeight } from "./pogo/model";
 import {
   blendPogo,
@@ -156,7 +178,7 @@ import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadow
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
 import { createSpeedOverlay, parseStreetLife } from "./street";
-import { clampPitch, soundToggles } from "./touch/core";
+import { soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
@@ -176,13 +198,13 @@ import { collectSources, renderSources } from "./ui/sources";
 const EYE_HEIGHT = 1.5;
 /** Far clip plane before the look sets its own (src/look/atmosphere.ts). */
 const FAR = 1400;
-/** Fly camera speed in m/s (debug view). */
-const FLY_SPEED = 30;
 /**
- * The fly target stays within 150 m of the playable circles. The terrain corners beyond were
+ * The airplane stays within 150 m of the playable circles. The terrain corners beyond were
  * filled with a flat base height and drop by up to 20.6 m at least 211 m from the edge (REQ-049).
  */
 const FLY_MARGIN = 150;
+/** The plane landed this near (m) to its start leaves the player where they were (REQ-057). */
+const SAME_PLACE = 3;
 /**
  * Longest frame time that is simulated, in seconds. Walker steps are cheap, so slow
  * frames (software WebGL draws a few per second) still move the player at real speed.
@@ -282,9 +304,7 @@ async function start() {
   const shops = manual
     ? Promise.resolve([])
     : loadShops(world.files, world.manifestUrl, (text) => console.warn(text));
-  const { far, flyDistance } = world.area.viewLimits(camera.far, 500);
-  camera.far = far;
-  camera.updateProjectionMatrix();
+  const { far } = camera;
   world.bakeTreeImpostors(renderer);
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
@@ -512,6 +532,25 @@ async function start() {
   let previousPogo: PogoState | undefined;
   const pogoFrame: PogoFrame = { x: 0, y: 0, z: 0, heading: 0, spring: 0 };
   const riderPose = createFigurePose();
+  // The toy airplane (REQ-057): in the air while flight is set. Fly mode without it is a camera
+  // that stands still (?view, ?profile and the scenes of the tests).
+  const planeModel = createPlaneModel();
+  markMovers(planeModel.group);
+  planeModel.group.visible = false;
+  scene.add(planeModel.group);
+  const planeWorld: PlaneWorld = {
+    solids: createSolids({ ...world.solids, groundAt: world.heightAt }),
+    limit(spot) {
+      if (world.area.contains(spot.x, spot.z)) return;
+      Object.assign(spot, world.area.clampFlyTarget(spot.x, spot.z, FLY_MARGIN));
+    },
+  };
+  let flight: ReturnType<typeof takeOff> | undefined;
+  function takeOff(from: { x: number; z: number }, heading: number) {
+    const plane = launchPlane(from, heading, planeWorld);
+    const pose = { ...plane.last };
+    return { plane, pose, view: newPlaneCamera(heading), start: { x: plane.x, z: plane.z } };
+  }
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
     pogo = undefined;
@@ -610,6 +649,17 @@ async function start() {
             spring: springCompression(pogo),
           }
         );
+      },
+      get plane() {
+        if (!flight) return undefined;
+        const { x, y, z, heading, pitch, bank, vx, vy, vz } = flight.plane;
+        return {
+          ...{ x, y, z, heading, pitch, bank },
+          speed: Math.hypot(vx, vy, vz),
+          groundY: world.heightAt(x, z),
+          visible: planeModel.group.visible,
+          level: audio.stats.propellerLevel,
+        };
       },
       get fps() {
         return fps;
@@ -775,12 +825,13 @@ async function start() {
     });
   }
 
-  // Fly mode (V): the free camera of the preview, for looking around the slice.
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.minDistance = 2;
-  controls.maxDistance = flyDistance;
-  controls.enabled = false;
+  const lookAt = new Vector3();
+  /** Points the camera of the fly mode without a plane; it stays there. */
+  function placeCamera({ eye, target }: SceneCamera) {
+    camera.position.set(eye.x, eye.y, eye.z);
+    lookAt.set(target.x, target.y, target.z);
+    camera.lookAt(lookAt);
+  }
 
   const keys = new Set<string>();
   // Touch controls (REQ-015): the stick walks and steers, a drag on the right looks, a pinch
@@ -789,17 +840,6 @@ async function start() {
     stick: { x: 0, y: 0 },
     held: new Set(),
   };
-  const flyOffset = new Vector3();
-  const flyAngles = new Spherical();
-  /** Turns the fly camera around its target (radians) and zooms it like the wheel. */
-  function turnFly(yaw: number, pitch: number, zoom: number) {
-    flyAngles.setFromVector3(flyOffset.subVectors(camera.position, controls.target));
-    flyAngles.theta += yaw;
-    flyAngles.phi = Math.PI / 2 - clampPitch(Math.PI / 2 - flyAngles.phi + pitch);
-    const radius = flyAngles.radius * Math.exp(zoom / 1000);
-    flyAngles.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, radius));
-    camera.position.copy(controls.target).add(flyOffset.setFromSpherical(flyAngles));
-  }
   const touchControls: TouchControls = mountTouchControls(
     document.body,
     {
@@ -810,12 +850,12 @@ async function start() {
       look({ yaw, pitch }) {
         const view = currentMode(mode);
         if (view === "walk") orbit = orbitTurn(orbit, yaw, pitch);
-        else if (view === "fly") turnFly(yaw, pitch, 0);
+        else if (flight) turnPlaneCamera(flight.view, yaw, pitch);
       },
       zoom(delta) {
         const view = currentMode(mode);
         if (view === "walk") orbit = orbitZoom(orbit, delta);
-        else if (view === "fly") turnFly(0, 0, delta);
+        else if (flight) zoomPlaneCamera(flight.view, delta);
       },
       button(action, pressed) {
         if (
@@ -828,7 +868,7 @@ async function start() {
           action === "paint"
         ) {
           if (!pressed) return;
-          if (action === "fly") setMode(pressFly(mode));
+          if (action === "fly") toggleFlight();
           else if (action === "picnic") togglePicnic();
           else if (action === "pogo") togglePogo();
           else if (action === "errand") missions?.press();
@@ -860,13 +900,39 @@ async function start() {
     audio.setMode(mode.ground);
     const view = currentMode(mode);
     if (view !== "walk") picnic = endPicnic(picnic);
-    controls.enabled = view === "fly";
-    if (view === "fly") {
-      const focus = mode.ground === "car" ? car : walker;
-      controls.target.set(focus.x, world.heightAt(focus.x, focus.z) + EYE_HEIGHT, focus.z);
-    }
-    character.group.visible = mode.ground === "walk";
+    if (view !== "fly") flight = undefined;
+    planeModel.group.visible = flight !== undefined;
+    // The player sits in the plane.
+    character.group.visible = mode.ground === "walk" && !flight;
     chase = undefined;
+  }
+  /** V or the touch Fly button (REQ-057): the airplane takes off here, or lands. */
+  function toggleFlight() {
+    const next = pressFly(mode);
+    if (next.flying) {
+      const driving = mode.ground === "car";
+      const { x, z } = driving ? car : (pogo ?? walker);
+      flight = takeOff({ x, z }, driving ? car.heading : orbit.yaw);
+    } else if (flight && mode.ground === "walk") {
+      land(flight);
+    }
+    setMode(next);
+  }
+  /** The player gets out on free ground near the point below; a car waits where it stands. */
+  function land({ plane, start }: NonNullable<typeof flight>) {
+    if (Math.hypot(plane.x - start.x, plane.z - start.z) < SAME_PLACE) return;
+    const free = (x: number, z: number) => canStand(x, z) && distanceToCar({ x, z }, car) > RADIUS;
+    const spot = landingSpot(world.area.clampFlyTarget(plane.x, plane.z, 0), free);
+    if (!spot) return;
+    walkerWorld.resolve = resolveWalker();
+    walker = spawnWalker(spot.x, spot.z, plane.heading, walkerWorld);
+    previousWalker = walker;
+    blendWalker(walker, walker, 0, walkerFrame);
+    orbit = { ...orbit, yaw: plane.heading };
+    // The pogo stick comes along (REQ-047).
+    if (!pogo) return;
+    pogo = mountPogo(walker, walkerWorld);
+    previousPogo = pogo;
   }
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
@@ -915,8 +981,9 @@ async function start() {
   const fixedView = parseView(location.search);
   if (fixedView) {
     setMode(pressFly(mode));
-    camera.position.set(...fixedView.position);
-    controls.target.set(...fixedView.target);
+    const [x, y, z] = fixedView.position;
+    const [tx, ty, tz] = fixedView.target;
+    placeCamera({ eye: { x, y, z }, target: { x: tx, y: ty, z: tz } });
   }
 
   // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
@@ -1214,11 +1281,12 @@ async function start() {
       event.code === PICNIC_KEY ||
       event.code === POGO_KEY ||
       event.code === ERRAND_KEY ||
-      event.code === PAINT_KEY ||
+      // C sinks while flying (REQ-057).
+      (event.code === PAINT_KEY && !mode.flying) ||
       isUseKey(event.code)
     ) {
       if (event.repeat) return;
-      if (event.code === FLY_KEY) setMode(pressFly(mode));
+      if (event.code === FLY_KEY) toggleFlight();
       else if (event.code === PICNIC_KEY) togglePicnic();
       else if (event.code === POGO_KEY) togglePogo();
       else if (event.code === ERRAND_KEY) missions?.press();
@@ -1241,17 +1309,20 @@ async function start() {
   });
   window.addEventListener("blur", () => keys.clear());
 
-  // Walk mode: drag to look around the player, wheel to zoom.
+  // On foot and in the airplane: drag to look around, wheel to zoom.
   let drag: { id: number; x: number; y: number } | undefined;
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (event) => {
-    if (currentMode(mode) !== "walk" || event.button !== 0) return;
+    if ((currentMode(mode) !== "walk" && !flight) || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (drag?.id !== event.pointerId) return;
-    orbit = orbitDrag(orbit, event.clientX - drag.x, event.clientY - drag.y);
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (flight) turnPlaneCamera(flight.view, -dx * DRAG_RATE, dy * DRAG_RATE);
+    else orbit = orbitDrag(orbit, dx, dy);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
   const endDrag = () => {
@@ -1262,9 +1333,10 @@ async function start() {
   canvas.addEventListener(
     "wheel",
     (event) => {
-      if (currentMode(mode) !== "walk") return;
+      if (currentMode(mode) !== "walk" && !flight) return;
       event.preventDefault();
-      orbit = orbitZoom(orbit, event.deltaY);
+      if (flight) zoomPlaneCamera(flight.view, event.deltaY);
+      else orbit = orbitZoom(orbit, event.deltaY);
     },
     { passive: false },
   );
@@ -1280,10 +1352,6 @@ async function start() {
     return false;
   }
 
-  const forward = new Vector3();
-  const right = new Vector3();
-  const movement = new Vector3();
-  const lookAt = new Vector3();
   let effectSeconds = 0;
   function playWheelThumps() {
     const travel = (car.speed * STEP) / (2 * Math.PI * redHatchback.wheelRadius);
@@ -1453,12 +1521,28 @@ async function start() {
 
   /** Puts the stick under the figure and the figure on its pegs; hidden off the stick. */
   function placeStick() {
-    stick.group.visible = pogo !== undefined && mode.ground === "walk";
+    stick.group.visible = pogo !== undefined && mode.ground === "walk" && !flight;
     if (!pogo) return;
     character.group.position.y = pogoFrame.y + soleHeight(pogoFrame.spring);
     stick.group.position.set(pogoFrame.x, pogoFrame.y, pogoFrame.z);
     stick.group.rotation.y = pogoFrame.heading;
     stick.update(pogoFrame.spring);
+  }
+
+  /** Fixed steps of the airplane, its model, sound and camera (REQ-057). */
+  function flyPlane(seconds: number, steps: number, now: NonNullable<typeof flight>) {
+    const { plane, pose, view } = now;
+    const { forward, strafe, run } = moveInput(keys, touch);
+    const input: PlaneInput = { forward, turn: strafe, rise: flyRise(keys, touch), fast: run };
+    for (let step = 0; step < steps; step++) {
+      stepPlane(plane, input, planeWorld);
+      effects.bump(bumpStrength(plane.bump));
+    }
+    blendPlane(plane, rest / STEP, pose);
+    planeModel.update(pose, plane.power, seconds);
+    const steering = forward !== 0 || strafe !== 0 || input.rise !== 0;
+    updatePlaneCamera(view, pose, seconds, steering, planeWorld.solids);
+    placeCamera(view);
   }
 
   function advance(seconds: number, steps: number) {
@@ -1484,26 +1568,8 @@ async function start() {
     // The chase view widens with speed; the walk and fly views use the base view.
     if (view !== "car") setFov(CHASE_BASE_FOV);
     if (view === "fly") {
-      const rise = flyRise(touch);
-      if (input.forward !== 0 || input.strafe !== 0 || rise !== 0) {
-        camera.getWorldDirection(forward);
-        right.crossVectors(forward, camera.up).normalize();
-        movement.copy(forward).multiplyScalar(input.forward).addScaledVector(right, input.strafe);
-        // A touch stick short of full deflection flies slower.
-        const share = Math.min(1, Math.hypot(input.forward, input.strafe));
-        movement.normalize().multiplyScalar(FLY_SPEED * seconds * share);
-        movement.y += rise * FLY_SPEED * seconds;
-        camera.position.add(movement);
-        controls.target.add(movement);
-      }
-      controls.update();
-      const { x, z } = world.area.clampFlyTarget(controls.target.x, controls.target.z, FLY_MARGIN);
-      camera.position.x += x - controls.target.x;
-      camera.position.z += z - controls.target.z;
-      controls.target.x = x;
-      controls.target.z = z;
-      lookAt.copy(controls.target);
-      // A car left rolling still brakes, and a wreck burns out while the camera flies.
+      if (flight) flyPlane(seconds, steps, flight);
+      // A car left rolling still brakes, and a wreck burns out while the player flies.
       moveCar(steps, view);
     } else {
       if (view === "car") {
@@ -1565,6 +1631,7 @@ async function start() {
       const [dragging] = scraping;
       audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
     }
+    audio.propeller(flight?.plane.power);
     if (patrol) {
       policeModel?.update(patrol.pose, patrol.flashing, ticks * STEP);
       policeBanner?.show(patrol.phase);
@@ -1604,7 +1671,7 @@ async function start() {
 
     const focus =
       view === "fly"
-        ? camera.position
+        ? (flight?.pose ?? camera.position)
         : mode.ground === "car"
           ? carModel.root.position
           : character.group.position;
@@ -1660,8 +1727,8 @@ async function start() {
     blastQueued = false;
     effectSeconds = 0;
     const view = currentMode(mode);
-    const shake = view === "fly" ? undefined : effects.shake();
-    // The free fly camera keeps its place; the others are set anew each frame.
+    // The fly camera without a plane keeps its place; the others are set anew each frame.
+    const shake = view === "fly" && !flight ? undefined : effects.shake();
     if (shake) camera.position.add(shake);
     profile?.begin("trees");
     world.updateTreeLod(camera.position);
@@ -1684,7 +1751,8 @@ async function start() {
       const view = missions.frame();
       touchControls.setMissions(errandButton(view), view.workshop !== undefined);
     }
-    minimap?.update(mode.ground === "car" ? car : walkerFrame, car, patrol?.pose, missions?.map);
+    const mapped = mode.ground === "car" ? car : walkerFrame;
+    minimap?.update(flight?.pose ?? mapped, car, patrol?.pose, missions?.map);
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);
@@ -1770,7 +1838,8 @@ async function start() {
       warmupTicks = 360;
     } else if (pose === "fly") {
       setMode({ ground: "walk", flying: true });
-      camera.position.copy(controls.target).add(new Vector3(220, 240, 300));
+      const target = { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z };
+      placeCamera({ eye: { x: target.x + 220, y: target.y + 240, z: target.z + 300 }, target });
     }
 
     for (let tick = 0; tick < warmupTicks; tick++) advance(STEP, 1);
@@ -1843,12 +1912,6 @@ async function start() {
       };
     }
 
-    function placeCamera(pose: SceneCamera) {
-      camera.position.set(pose.eye.x, pose.eye.y, pose.eye.z);
-      lookAt.set(pose.target.x, pose.target.y, pose.target.z);
-      camera.lookAt(lookAt);
-    }
-
     const pressed = new Set<string>();
     function press(keyEvents: readonly SceneKey[]) {
       for (const { type, code } of keyEvents) {
@@ -1899,10 +1962,7 @@ async function start() {
           ? { ground: spec.returnTo, flying: true }
           : { ground: spec.mode, flying: false },
       );
-      if (spec.mode === "fly") {
-        placeCamera(spec.camera);
-        controls.target.copy(lookAt);
-      }
+      if (spec.mode === "fly") placeCamera(spec.camera);
       rest = frameRest * STEP;
       advance(0, 0);
       contacts = [];

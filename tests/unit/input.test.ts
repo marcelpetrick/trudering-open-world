@@ -208,10 +208,17 @@ describe("touch input (REQ-015)", () => {
     expect(carInput(new Set(), 4, touch(0, 0)).handbrake).toBe(false);
   });
   it("rises and sinks in fly with the up and down buttons", () => {
-    expect(flyRise(NO_TOUCH)).toBe(0);
-    expect(flyRise(touch(0, 0, "ascend"))).toBe(1);
-    expect(flyRise(touch(0, 0, "descend"))).toBe(-1);
-    expect(flyRise(touch(0, 0, "ascend", "descend"))).toBe(0);
+    const none = new Set<string>();
+    expect(flyRise(none)).toBe(0);
+    expect(flyRise(none, touch(0, 0, "ascend"))).toBe(1);
+    expect(flyRise(none, touch(0, 0, "descend"))).toBe(-1);
+    expect(flyRise(none, touch(0, 0, "ascend", "descend"))).toBe(0);
+  });
+  it("rises with Space and sinks with C in fly (REQ-057)", () => {
+    expect(flyRise(new Set(["Space"]))).toBe(1);
+    expect(flyRise(new Set(["KeyC"]))).toBe(-1);
+    expect(flyRise(new Set(["Space", "KeyC"]))).toBe(0);
+    expect(flyRise(new Set(["Space"]), touch(0, 0, "ascend"))).toBe(1);
   });
 });
 

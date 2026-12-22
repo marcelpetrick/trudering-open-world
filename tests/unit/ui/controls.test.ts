@@ -82,7 +82,7 @@ describe("the shared controls table", () => {
     });
   });
 
-  it("names E for the errands and C for the paint shop, without a HUD hint (REQ-050)", () => {
+  it("names E for the errands and C for the paint shop, which sinks in fly (REQ-050, REQ-057)", () => {
     const again =
       "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result";
     expect(clock(CONFIRM_STEPS / 60)).toBe("0:03");
@@ -98,7 +98,8 @@ describe("the shared controls table", () => {
     expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyC"))).toEqual({
       keys: "C",
       codes: ["KeyC"],
-      does: { car: "paint the car at a car repair shop" },
+      does: { car: "paint the car at a car repair shop", fly: "sink (hold)" },
+      hud: { fly: "C down" },
     });
   });
 
@@ -166,7 +167,9 @@ describe("the HUD hint line", () => {
     expect(hudHint("car")).toBe(
       "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly · H help",
     );
-    expect(hudHint("fly")).toBe("WASD fly · drag to look · V back · H help");
+    expect(hudHint("fly")).toBe(
+      "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
+    );
   });
 });
 
@@ -180,7 +183,7 @@ describe("the README", () => {
     const markdown = controlsMarkdown();
     expect(markdown).toContain("| Key | Walking | Driving | Flying |");
     expect(markdown).toContain("| J | get on or off the pogo stick | | |");
-    expect(markdown).toContain("| C | | paint the car at a car repair shop | |");
+    expect(markdown).toContain("| C | | paint the car at a car repair shop | sink (hold) |");
     expect(markdown).toContain("| Touch | What it does |");
     expect(markdown).toContain("| Setting | What it does |");
     expect(markdown.endsWith("\n")).toBe(false);

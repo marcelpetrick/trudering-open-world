@@ -88,7 +88,7 @@ const HINT_MS = 8000;
 
 const LABELS = {
   run: ["Run", "Run"],
-  fly: ["Fly", "Fly camera"],
+  fly: ["Fly", "Start the toy airplane"],
   picnic: ["Picnic", "Picnic"],
   pogo: ["Pogo", "Pogo stick"],
   jump: ["Jump", "Hold to charge a big jump"],
@@ -136,7 +136,7 @@ const MARKUP = `
     ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
-    ${button("fly", "", ["Walk", "Leave the fly camera"])}${button("ascend")}${button("descend")}
+    ${button("fly", "", ["Walk", "Land the toy airplane"])}${button("ascend")}${button("descend")}
   </div>
   <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" aria-label="Car controls">
     ${button("repair", "touch-wide")}${button("paint")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(

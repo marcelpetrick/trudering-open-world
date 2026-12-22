@@ -561,7 +561,7 @@ Use a service worker (Workbox, MIT) with cache-first for versioned world files.
 | [src/touch/dom.ts](../src/touch/dom.ts) | The overlay: listens to touch pointers on the page, draws the stick and buttons, and calls the game's sink. |
 | [src/touch/touch.css](../src/touch/touch.css) | The look: semi-transparent, rounded, blurred buttons; 48 CSS px or more; safe-area margins. |
 | [src/game/input.ts](../src/game/input.ts) | Adds the stick and the held buttons to the key input: walk, steer, gas, brake, handbrake, fly up and down. |
-| [src/main.ts](../src/main.ts) | Mounts the overlay on `document.body` and turns look and pinch into the walk orbit or the fly camera. |
+| [src/main.ts](../src/main.ts) | Mounts the overlay on `document.body` and turns look and pinch into the walk orbit or the view of the airplane. |
 
 How the controls behave:
 
@@ -1142,7 +1142,7 @@ would cover only 5.7 m. With Shift the stick moves at 5.6 m/s, so a full jump co
 - **P** on the stick gets off and lays out the picnic.
 - **F** gets off only when it gets into the car. Out of reach of the car, the player stays on
   the stick.
-- **V** pauses the stick while the fly camera is on.
+- **V** starts the toy airplane; the stick is gone after the landing.
 - Getting off in the air puts the walker on the ground below the stick.
 
 **The stick and the rider.** [model.ts](../src/pogo/model.ts) builds a rubber tip, a steel
@@ -1334,12 +1334,12 @@ The checked-in build uses the existing OSM extract. The
 rectangle in local metres for the ground overview and land-class mask.
 Older manifests use `-extent` to `+extent` on each axis. Terrain vertices and tile
 culling use the grid's `width`, `height`, `step`, `xMin` and `zMin`. The view
-range stays 1,400 m for every world size. For a larger rectangle only the fly zoom distance
-grows (`viewLimits` in [worldArea.ts](../src/game/worldArea.ts)).
+range stays 1,400 m for every world size. It never grows: the fog hides what lies
+further away.
 
 [The movement boundary](../src/game/worldArea.ts) is the union of `area.circles`.
 Without that field, use the circle of `radius` centred at the origin. Walking,
-riding the pogo stick and driving stop at the edge of the playable area. The fly target
+riding the pogo stick and driving stop at the edge of the playable area. The airplane
 stays within 150 m of the circles and inside `bounds`. The terrain corners beyond were filled
 with the base height and drop by up to 20.6 m, at least 211 m from the edge. The
 [area edge scene](../tests/e2e/scenes/area_edge.spec.ts) checks all three at the outer edge of
@@ -1662,3 +1662,27 @@ Where the time of an entry comes from:
 2. Run `npm run build`, then `npx playwright test tests/e2e/changelog.spec.ts`. All tests pass.
 3. Run `export RELEASE_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"` and repeat step 2. All tests pass. Then run `unset RELEASE_TIME`.
 4. Run `RELEASE_TIME=now npm run build`. It stops with "RELEASE_TIME must be a UTC time".
+
+### B42. Toy airplane (REQ-057)
+
+**V** starts a yellow toy airplane and lands it again ([REQ-057](requirements.md#requirements), [A-56](requirements.md#assumptions-to-confirm)). It is a toy: it hovers without input, never stalls and never breaks.
+
+| File | Job |
+|---|---|
+| [src/plane/flight.ts](../src/plane/flight.ts) | The flight in fixed 60 Hz steps: speed, climb, turn, bank, contacts and take-off. |
+| [src/plane/solids.ts](../src/plane/solids.ts) | What is solid: the ground, the triangles of the houses, and the trees and bushes. |
+| [src/plane/outline.ts](../src/plane/outline.ts) | The radius of trunk and crown at each height, per kind of tree. |
+| [src/plane/camera.ts](../src/plane/camera.ts) | The view behind the airplane. It stops in front of walls, crowns and the ground. |
+| [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to the point below the airplane. |
+| [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
+| [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
+
+**Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places. At a wall the airplane slides along and turns away from it.
+
+**Trees.** The crown is solid up to its mean radius. Single leaf tips may brush a wing. When the model of a tree changes, the outline test prints the new numbers.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/plane tests/unit/audio/propeller.test.ts`. All tests pass. They fly the airplane at the real houses, trees and ground.
+2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. The test passes.
+3. Press **V**, hold **W** and fly into a house. The airplane stops at the wall and slides along it.

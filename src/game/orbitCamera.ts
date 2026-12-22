@@ -17,7 +17,7 @@ export const MAX_DISTANCE = 12;
 const MIN_PITCH = -0.35;
 const MAX_PITCH = 1.35;
 /** Radians per dragged pixel. */
-const DRAG_RATE = 0.005;
+export const DRAG_RATE = 0.005;
 /** Zoom factor e^(rate × wheel delta). */
 const ZOOM_RATE = 0.001;
 /** Smallest height of the camera above the ground in metres. */

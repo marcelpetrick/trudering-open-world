@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-049: at the outer edge of the Markgrafenschule circle, far from the Turnerschule circle,
-// the walker and the car stop inside the area, and the fly target stays within 150 m of the
-// circles and inside the bounds.
+// the walker and the car stop inside the area, and the airplane (REQ-057) stays within 150 m of
+// the circles and inside the bounds.
 import { expect, test } from "@playwright/test";
-import { captureSceneFailure, down, runScene } from "../helpers/scene";
-import { areaBounds, areaCircles, terrainAt } from "../helpers/sceneWorld";
+import { captureSceneFailure, down, runScene, tap } from "../helpers/scene";
+import { areaBounds, areaCircles } from "../helpers/sceneWorld";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 
@@ -27,13 +27,8 @@ function outward(degrees: number, distance: number) {
   return { x: centreX + distance * ux, z: centreZ + distance * uz, heading: Math.atan2(ux, uz) };
 }
 
-/** A level fly camera 20 m behind the target, both 40 m above the ground at the target. */
-function levelCamera(degrees: number, distance: number) {
-  const eye = outward(degrees, distance - 20);
-  const target = outward(degrees, distance);
-  const y = terrainAt(target) + 40;
-  return { eye: { x: eye.x, y, z: eye.z }, target: { x: target.x, y, z: target.z } };
-}
+/** Take off near the edge, climb above the trees and fly outwards at full speed. */
+const FLIGHT = [...tap("KeyV"), down("Space", 1), down("ShiftLeft", 1), down("KeyW", 30)];
 
 test("REQ-049 the walker runs out of the Markgrafenschule circle and stops at its edge", async ({
   page,
@@ -67,32 +62,30 @@ test("REQ-049 the car drives out of the Markgrafenschule circle and stops at its
   expect(trace.every(({ mode, contacts }) => mode === "car" && contacts.length === 0)).toBe(true);
 });
 
-test("REQ-049 the fly target stops 150 m beyond the Markgrafenschule circle", async ({
+test("REQ-049 REQ-057 the airplane stops 150 m beyond the Markgrafenschule circle", async ({
   page,
 }, info) => {
-  const { first, last, trace } = await runScene(page, info, {
-    mode: "fly",
-    returnTo: "walk",
-    camera: levelCamera(FLY_SOUTH_WEST, radius + FLY_MARGIN - 30),
-    ticks: 120,
-    inputs: [down("KeyW")],
+  const { last, trace } = await runScene(page, info, {
+    mode: "walk",
+    player: outward(FLY_SOUTH_WEST, radius - 3),
+    ticks: 300,
+    inputs: FLIGHT,
   });
-  expect(fromCentre(first.camera.target)).toBeCloseTo(radius + FLY_MARGIN - 30, 3);
-  // Without the margin the 60 m flight ends 30 m beyond it.
   expect(
-    trace.filter(({ camera }) => fromCentre(camera.target) > radius + FLY_MARGIN + 1e-6),
+    trace.slice(1).filter(({ camera }) => fromCentre(camera.target) > radius + FLY_MARGIN + 1e-6),
   ).toEqual([]);
   expect(fromCentre(last.camera.target)).toBeGreaterThan(radius + FLY_MARGIN - 0.1);
-  expect(trace.every(({ mode }) => mode === "fly")).toBe(true);
+  expect(trace.slice(1).every(({ mode }) => mode === "fly")).toBe(true);
 });
 
-test("REQ-049 the fly target stops at the west bounds of the world", async ({ page }, info) => {
+test("REQ-049 REQ-057 the airplane stops at the west bounds of the world", async ({
+  page,
+}, info) => {
   const { last, trace } = await runScene(page, info, {
-    mode: "fly",
-    returnTo: "walk",
-    camera: levelCamera(180, radius + 70),
-    ticks: 120,
-    inputs: [down("KeyW")],
+    mode: "walk",
+    player: outward(180, radius - 3),
+    ticks: 300,
+    inputs: FLIGHT,
   });
   const { xMin, zMin, xMax, zMax } = areaBounds;
   expect(
@@ -100,5 +93,5 @@ test("REQ-049 the fly target stops at the west bounds of the world", async ({ pa
       return target.x < xMin || target.x > xMax || target.z < zMin || target.z > zMax;
     }),
   ).toEqual([]);
-  expect(last.camera.target.x).toBe(xMin);
+  expect(last.camera.target.x).toBeCloseTo(xMin, 6);
 });

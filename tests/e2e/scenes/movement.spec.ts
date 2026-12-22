@@ -198,13 +198,11 @@ test("REQ-005 flies up and returns to a grounded walker with V", async ({ page }
 
 test("REQ-006 flies up and resumes the parked car with V", async ({ page }, info) => {
   const { first, last, trace, atTick } = await runScene(page, info, {
-    mode: "fly",
-    returnTo: "car",
-    camera: { eye: { x: -83, y: 19, z: -95 }, target: { x: -83, y: 22, z: -89 } },
+    mode: "car",
     ticks: 120,
-    inputs: [down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
+    inputs: [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
   });
-  expect(trace.slice(0, 46).every(({ mode }) => mode === "fly")).toBe(true);
+  expect(trace.slice(1, 46).every(({ mode }) => mode === "fly")).toBe(true);
   expect(atTick(45).camera.eye.y - first.camera.eye.y).toBeGreaterThanOrEqual(3);
   expect(trace.slice(46).every(({ mode }) => mode === "car")).toBe(true);
   expect(last.camera.target.y).toBeGreaterThan(last.car.y);

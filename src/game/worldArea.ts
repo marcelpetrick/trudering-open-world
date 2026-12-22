@@ -47,8 +47,6 @@ function nearestInCircles(circles: readonly Circle[], x: number, z: number, marg
 export function readWorldArea({ extent, radius, bounds, area }: WorldShape) {
   const rect = bounds ?? { xMin: -extent, zMin: -extent, xMax: extent, zMax: extent };
   const circles: readonly Circle[] = area?.circles ?? [[0, 0, radius]];
-  const diagonal = Math.hypot(rect.xMax - rect.xMin, rect.zMax - rect.zMin);
-  const originalDiagonal = Math.hypot(2 * extent, 2 * extent);
   return {
     bounds: rect,
     contains: (x: number, z: number) =>
@@ -63,12 +61,6 @@ export function readWorldArea({ extent, radius, bounds, area }: WorldShape) {
         x: MathUtils.clamp(near.x, rect.xMin, rect.xMax),
         z: MathUtils.clamp(near.z, rect.zMin, rect.zMax),
       };
-    },
-    viewLimits(far: number, flyDistance: number) {
-      // Keep the original zoom for the one-circle world. The horizon never grows: the fog leaves
-      // under 1 % visibility at the original far plane, so drawing further adds cost and no view.
-      if (diagonal <= originalDiagonal) return { far, flyDistance };
-      return { far, flyDistance: (diagonal / originalDiagonal) * flyDistance };
     },
   };
 }

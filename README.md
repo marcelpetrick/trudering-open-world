@@ -32,7 +32,8 @@
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
-- 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. Fly over 1 km around the Turnerschule and 1 km around the Markgrafenschule.
+- 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around the Turnerschule and 1 km around the Markgrafenschule.
+- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to land.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
@@ -53,17 +54,17 @@
 | Key | Walking | Driving | Flying |
 |---|---|---|---|
 | W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
-| A D ← → | step left and right | steer | fly left and right |
-| Shift | run; on the pogo stick: bounce faster | | |
+| A D ← → | step left and right | steer | turn left and right |
+| Shift | run; on the pogo stick: bounce faster | | fly faster |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
-| Space | on the pogo stick: hold to charge a big jump | handbrake | |
+| Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 3 m | repair the car, +10 % per second | |
 | F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
 | E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
-| C | | paint the car at a car repair shop | |
-| V | fly camera on and off | fly camera on and off | back to walking or driving |
+| C | | paint the car at a car repair shop | sink (hold) |
+| V | start the toy airplane | start the toy airplane | land near the point below, or go back to driving |
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
@@ -73,13 +74,13 @@
 
 | Touch | What it does |
 |---|---|
-| Stick on the left | walk or steer; push it far to run |
+| Stick on the left | walk, steer or fly; push it far to run or to fly faster |
 | Drag on the right | look around |
 | Pinch | zoom |
 | Walk buttons | Car (get in), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Walk (get off) |
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
-| Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
+| Fly buttons | ▲ and ▼ fly up and down, Walk lands |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
 | ⚙ button | look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases |

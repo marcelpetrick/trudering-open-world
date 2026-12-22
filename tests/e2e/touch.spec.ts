@@ -114,7 +114,7 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   await expect(page.locator(".touch-controls")).toBeVisible();
   await expect(page.locator(".key-help")).toBeHidden();
   await expect(page.getByRole("button", { name: "Get in the car" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Fly camera" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start the toy airplane" })).toBeVisible();
   for (const element of ["body", "canvas"]) {
     expect(await page.locator(element).evaluate((node) => getComputedStyle(node).touchAction)).toBe(
       "none",
@@ -199,7 +199,7 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   await expect.poll(async () => (await game(page)).mode).toBe("walk");
 
   // Fly: up and down show only in fly; holding up is a held button.
-  await page.getByRole("button", { name: "Fly camera" }).tap();
+  await page.getByRole("button", { name: "Start the toy airplane" }).tap();
   await expect.poll(async () => (await game(page)).mode).toBe("fly");
   const up = await centre(page.getByRole("button", { name: "Fly up" }));
   await expect(page.getByRole("button", { name: "Fly down" })).toBeVisible();
@@ -207,7 +207,7 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   expect((await game(page)).touch.held).toEqual(["ascend"]);
   await touch.end();
   expect((await game(page)).touch.held).toEqual([]);
-  await page.getByRole("button", { name: "Leave the fly camera" }).tap();
+  await page.getByRole("button", { name: "Land the toy airplane" }).tap();
   await expect.poll(async () => (await game(page)).mode).toBe("walk");
 
   // The page never scrolls.
@@ -264,10 +264,10 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
   const modes = [
     { mode: "walk", taps: [], shows: "Get in the car" },
     { mode: "pogo", taps: ["Pogo stick"], shows: "Hold to charge a big jump" },
-    { mode: "fly", taps: ["Get off the pogo stick", "Fly camera"], shows: "Fly up" },
+    { mode: "fly", taps: ["Get off the pogo stick", "Start the toy airplane"], shows: "Fly up" },
     {
       mode: "car",
-      taps: ["Leave the fly camera", "Get in the car"],
+      taps: ["Land the toy airplane", "Get in the car"],
       shows: "Hold to repair the car",
     },
   ] as const;

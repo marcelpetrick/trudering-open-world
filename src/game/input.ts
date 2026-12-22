@@ -10,7 +10,7 @@ const RUN = ["ShiftLeft", "ShiftRight"];
 const HANDBRAKE = ["Space"];
 /** Get in and out of the car. */
 const USE = ["KeyF", "Enter", "NumpadEnter"];
-/** Toggles the fly camera (debug view). */
+/** Starts and lands the toy airplane (REQ-057). */
 export const FLY_KEY = "KeyV";
 /** Sets up or packs away a picnic on foot (REQ-035). */
 export const PICNIC_KEY = "KeyP";
@@ -22,7 +22,7 @@ export const REPAIR_KEY = "KeyR";
 export const HELP_KEY = "KeyH";
 /** Accepts the offered errand; twice within 3 s it stops the running one (REQ-050). */
 export const ERRAND_KEY = "KeyE";
-/** Opens the paint shop while the car stands at a car repair shop (REQ-050). */
+/** Opens the paint shop while the car stands at a car repair shop (REQ-050); sinks in fly. */
 export const PAINT_KEY = "KeyC";
 /** Keys that press a focused button or link. */
 const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
@@ -106,9 +106,12 @@ export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TO
   return pressed.has("Space") || touch.held.has("jump");
 }
 
-/** Fly camera: 1 rises, -1 sinks (touch up and down buttons). */
-export function flyRise(touch: TouchInput): number {
-  return Number(touch.held.has("ascend")) - Number(touch.held.has("descend"));
+/** The airplane (REQ-057): 1 rises, -1 sinks (Space and C, or the touch up and down buttons). */
+export function flyRise(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): number {
+  return (
+    Number(pressed.has("Space") || touch.held.has("ascend")) -
+    Number(pressed.has(PAINT_KEY) || touch.held.has("descend"))
+  );
 }
 
 /**

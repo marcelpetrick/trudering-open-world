@@ -19,6 +19,7 @@ type SceneInput = Readonly<{
   code:
     | "KeyW"
     | "KeyA"
+    | "KeyC"
     | "KeyS"
     | "KeyD"
     | "ShiftLeft"
@@ -121,6 +122,19 @@ interface Window {
           readonly lastJump: number;
           readonly spring: number;
         }
+      | undefined;
+    /**
+     * REQ-057: the toy airplane, undefined while none flies. The middle of its ball, its pose
+     * (rad), its speed (m/s), the ground below, whether it is drawn, and the propeller sound (0 to
+     * 1; 0 while muted).
+     */
+    readonly plane:
+      | (import("./plane/flight").PlanePose & {
+          readonly speed: number;
+          readonly groundY: number;
+          readonly visible: boolean;
+          readonly level: number;
+        })
       | undefined;
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;

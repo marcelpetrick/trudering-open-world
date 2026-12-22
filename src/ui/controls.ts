@@ -30,14 +30,14 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "A D ← →",
     codes: ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"],
-    does: { walk: "step left and right", car: "steer", fly: "fly left and right" },
+    does: { walk: "step left and right", car: "steer", fly: "turn left and right" },
     hud: { car: "A/D steer" },
   },
   {
     keys: "Shift",
     codes: ["ShiftLeft", "ShiftRight"],
-    does: { walk: "run; on the pogo stick: bounce faster" },
-    hud: { walk: "Shift run" },
+    does: { walk: "run; on the pogo stick: bounce faster", fly: "fly faster" },
+    hud: { walk: "Shift run", fly: "Shift faster" },
   },
   {
     keys: "Mouse drag, wheel",
@@ -48,8 +48,12 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "Space",
     codes: ["Space"],
-    does: { walk: "on the pogo stick: hold to charge a big jump", car: "handbrake" },
-    hud: { car: "Space handbrake" },
+    does: {
+      walk: "on the pogo stick: hold to charge a big jump",
+      car: "handbrake",
+      fly: "climb (hold)",
+    },
+    hud: { car: "Space handbrake", fly: "Space up" },
   },
   {
     keys: "R (hold)",
@@ -87,17 +91,18 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "C",
     codes: ["KeyC"],
-    does: { car: "paint the car at a car repair shop" },
+    does: { car: "paint the car at a car repair shop", fly: "sink (hold)" },
+    hud: { fly: "C down" },
   },
   {
     keys: "V",
     codes: ["KeyV"],
     does: {
-      walk: "fly camera on and off",
-      car: "fly camera on and off",
-      fly: "back to walking or driving",
+      walk: "start the toy airplane",
+      car: "start the toy airplane",
+      fly: "land near the point below, or go back to driving",
     },
-    hud: { walk: "V fly", car: "V fly", fly: "V back" },
+    hud: { walk: "V fly", car: "V fly", fly: "V land" },
   },
   {
     keys: "M",
@@ -158,7 +163,10 @@ export interface TouchRow {
 }
 
 export const TOUCH_ROWS: readonly TouchRow[] = [
-  { gesture: "Stick on the left", effect: "walk or steer; push it far to run" },
+  {
+    gesture: "Stick on the left",
+    effect: "walk, steer or fly; push it far to run or to fly faster",
+  },
   { gesture: "Drag on the right", effect: "look around" },
   { gesture: "Pinch", effect: "zoom" },
   { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic, Pogo" },
@@ -167,7 +175,7 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
     gesture: "Car buttons",
     effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
   },
-  { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
+  { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk lands" },
   {
     gesture: "Errand button",
     effect: "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",

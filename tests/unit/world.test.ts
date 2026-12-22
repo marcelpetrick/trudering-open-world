@@ -87,10 +87,9 @@ describe("manifest area (REQ-049)", () => {
     expect(world.area.bounds).toEqual({ xMin: -4, zMin: -4, xMax: 4, zMax: 4 });
     expect(world.area.contains(0, -3)).toBe(true);
     expect(world.area.contains(3, -1)).toBe(false);
-    expect(world.area.viewLimits(1400, 500)).toEqual({ far: 1400, flyDistance: 500 });
   });
 
-  it("uses both circles and the explicit bounds for the larger view and fly target", () => {
+  it("uses both circles and the explicit bounds", () => {
     const { area } = buildWorld(rectangle, rectangularAssets());
     expect(area.bounds).toEqual(bounds);
     expect(area.contains(0, -3)).toBe(true);
@@ -101,11 +100,6 @@ describe("manifest area (REQ-049)", () => {
     expect(area.contains(5, 0)).toBe(false);
     expect(area.contains(0, -5)).toBe(false);
     expect(area.contains(-4, 7)).toBe(false);
-    // The fog hides everything beyond the original range, so a larger map keeps it (REQ-049).
-    expect(area.viewLimits(10, 2)).toEqual({
-      far: 10,
-      flyDistance: (Math.hypot(12, 10) / Math.hypot(8, 8)) * 2,
-    });
   });
 
   it("keeps the fly target within the circles plus a margin and inside the bounds", () => {
@@ -280,6 +274,17 @@ describe("buildWorld", () => {
     const vertices = cells.map((cell) => cell.geometry.getAttribute("position").count);
     expect(vertices.reduce((sum, count) => sum + count, 0)).toBe(72);
     expect(cells.every((cell) => cell.castShadow && cell.layers.mask === 4)).toBe(true);
+    // REQ-057: the airplane collides with the same triangles.
+    expect(world.solids.houses).toEqual(cells.map(({ geometry }) => geometry));
+    expect(world.solids.houses.every(({ boundingSphere }) => boundingSphere !== null)).toBe(true);
+  });
+
+  it("hands every drawn tree to the airplane (REQ-057)", () => {
+    expect(world.solids.plants.slice(0, 3).map(({ x, z, height }) => [x, z, height])).toEqual([
+      [0, 0, 12],
+      [1, 0, 12],
+      [2, 0, 12],
+    ]);
   });
 
   it("names the drawn layers for the profiling run", () => {
