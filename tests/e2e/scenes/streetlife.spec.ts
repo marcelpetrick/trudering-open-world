@@ -56,8 +56,8 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   const [x, z, heading] = lamp;
   const signalGround = contactAt(signal);
   const lens = {
-    x: signal.x + 0.265 * Math.cos(signal.heading),
-    z: signal.z + 0.265 * Math.sin(signal.heading),
+    x: signal.x + 0.305 * Math.cos(signal.heading),
+    z: signal.z + 0.305 * Math.sin(signal.heading),
   };
   const paint = { x: 116.89, z: -270.265 };
   const view = {
@@ -84,7 +84,7 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   });
   await info.attach(filename, { body: png, contentType: "image/png" });
   const [redLens, paintPixels, lampPixels] = await pixelRatios(page, png, [
-    { ...probe(view, { ...lens, y: signalGround + 3.17 }, 5), colour: "signalRed" },
+    { ...probe(view, { ...lens, y: signalGround + 3.62 }, 5), colour: "signalRed" },
     { ...probe(view, { ...paint, y: contactAt(paint) + 0.02 }, 5), colour: "paint" },
     {
       ...probe(
@@ -114,7 +114,7 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   expect(green).toEqual(["red", "green"]);
   const [greenLens] = await pixelRatios(page, await page.screenshot(), [
     {
-      ...probe(view, { ...lens, y: signalGround + 2.63 }, 5),
+      ...probe(view, { ...lens, y: signalGround + 2.88 }, 5),
       colour: "signalGreen",
     },
   ]);
