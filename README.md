@@ -93,13 +93,13 @@ Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 
-![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways](docs/img/touch-landscape.png)
+![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways with the map open](docs/img/touch-landscape.png)
 
 The **Sources** button lists every dataset and code credit. The corner of the HUD shows the frames per second.
 
 ## Current state
 
-**v0.14 playable preview.** Explore the Turnerschule area, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
+**v0.16 playable preview.** Explore the areas around the Turnerschule and the Markgrafenschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 

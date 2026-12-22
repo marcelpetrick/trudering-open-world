@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-21 at about 03:10 UTC. **v0.14.0** is the current release (2026-12-21): ALKIS streets, the realistic walk and run, sparks and dangling wheels, breakable posts, flying traffic cars, tyre physics and car sound, houses with doors and roofs, the pogo stick, the help overlay and 100 % coverage gates. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md).
+State on 2026-12-22 at about 00:30 UTC. **v0.16.0** is the current release (2026-12-22): the Markgrafenschule area, a minimap, Help and About as two overlays, a far building level and evenly shared CI browser jobs. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md).
 
 | Step | State |
 |---|---|
