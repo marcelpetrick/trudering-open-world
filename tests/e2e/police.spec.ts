@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: four hits start a police chase, a catch holds the car for 5 s, an escape ends it.
 // REQ-052: with police chases off no chase starts, and turning them off ends a running one.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { CAR_WIDTH } from "../../src/car/spec";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS } from "./helpers/budget";
-import { coveredControls, overlaps } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
 import { TICKS_PER_SECOND, ticks, ticksPassed } from "./helpers/simTime";
 
 const CHASE_TEXT = "Polizei: Bitte anhalten!";
@@ -459,26 +459,27 @@ test("REQ-051 the generated siren sounds when the recording cannot be decoded", 
   expect(errors).toEqual([]);
 });
 
-/** The banner lies on the screen, clear of the touch buttons, the HUD texts and the map. */
+/**
+ * The banner lies on the screen, clear of the touch buttons, the HUD texts and the map. All boxes
+ * are of one moment: the button of an errand (REQ-050) goes when the car leaves the start.
+ */
 async function expectBannerClear(page: Page, text: string, label: string) {
-  await expect(banner(page)).toHaveText(text);
-  const box = await banner(page).boundingBox();
-  const screen = page.viewportSize();
-  if (!box || !screen) throw new Error("no banner");
-  expect(box.x, label).toBeGreaterThanOrEqual(0);
-  expect(box.y, label).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width, label).toBeLessThanOrEqual(screen.width);
-  expect(box.y + box.height, label).toBeLessThanOrEqual(screen.height);
-  const others: Locator = page.locator(
-    "header, footer, #minimap, .touch-controls :is(button, summary):visible",
-  );
-  for (const other of await others.all()) {
-    const taken = await other.boundingBox();
-    if (!taken) continue;
-    const name = (await other.getAttribute("aria-label")) ?? (await other.textContent());
-    expect(overlaps(box, taken), `${label}: ${name ?? ""}`).toBe(false);
-  }
-  expect((await coveredControls(page)).pairs, label).toEqual([]);
+  const look = async () => {
+    const parts = await shownParts(
+      page,
+      "#police-banner, header, footer, #minimap, .touch-controls :is(button, summary)",
+    );
+    return {
+      text: parts.find(({ name }) => name === "police-banner")?.text,
+      // On a touch screen the map stands in the header.
+      pairs: overlappingPairs(parts).filter((pair) => pair !== "header / minimap"),
+      outside: outsideScreen(page, parts),
+    };
+  };
+  // The buttons follow a new screen size, or a button that goes, within a frame.
+  await expect
+    .poll(look, { message: label, timeout: 60_000 })
+    .toEqual({ text, pairs: [], outside: [] });
 }
 
 test.describe("a phone", () => {
@@ -499,6 +500,8 @@ test.describe("a phone", () => {
     // A slow machine needs longer for all the screen sizes than the police car to the street.
     await teleport(page, YARD);
     await startChase(page);
+    // The offer of the errand ends here. Its button was there before, so the buttons change now.
+    await expect(page.locator('[data-touch-button="errand"]')).toBeHidden({ timeout: 60_000 });
     const map = page.getByRole("button", { name: "Map", exact: true });
     for (const open of [false, true]) {
       if (open) await map.tap();
@@ -513,7 +516,6 @@ test.describe("a phone", () => {
         await page.setViewportSize({ width, height });
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
         const label = `${width} x ${height}, map ${open ? "open" : "closed"}`;
-        await expect.poll(async () => (await coveredControls(page)).pairs).toEqual([]);
         await expectBannerClear(page, CHASE_TEXT, label);
       }
     }

@@ -59,13 +59,20 @@ describe("the signs in the street", () => {
   const shops = PLACE_KINDS.map((kind, index) =>
     place(kind, 100 * index, 0, { sign: { x: 100 * index, z: 8, heading: -Math.PI / 2 } }),
   );
-  function build(places = shops) {
+  /** Houses with a front at z = 8, one per shop; each reaches 10 m to both sides of its sign. */
+  const longWalls = (x: number, z: number) => z > 8 && Math.abs(x - 100 * Math.round(x / 100)) < 10;
+  function build(places = shops, inHouse = longWalls) {
     const context = {
       ...fakeContext(),
       measureText: (text: string) => ({ width: 40 * text.length }),
     };
     const canvas = fakeCanvas(context);
-    const mesh = createShopSigns(places, { heightAt: (x) => x / 100, canvas, anisotropy: 8 });
+    const mesh = createShopSigns(places, {
+      heightAt: (x) => x / 100,
+      inHouse,
+      canvas,
+      anisotropy: 8,
+    });
     return { mesh, canvas, calls: context.calls };
   }
 
@@ -149,10 +156,45 @@ describe("the signs in the street", () => {
     expect(positions.getX(lowU)).toBeCloseTo(200 + SIGN_SIZE.width / 2, 3);
   });
 
+  /** The ends of the sign of the third shop, which has its place at x = 200. */
+  function ends(inHouse: (x: number, z: number) => boolean) {
+    const { geometry } = build([shops[2] as (typeof shops)[number]], inHouse).mesh;
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox as NonNullable<BufferGeometry["boundingBox"]>;
+    return { from: min.x, to: max.x, middle: (min.x + max.x) / 2 };
+  }
+  const wall = (from: number, to: number) => (x: number, z: number) =>
+    z > 8 && x >= from && x <= to;
+
+  it("move along the wall until both ends are on it", () => {
+    const west = ends(wall(199.3, 210));
+    expect(west.from).toBeGreaterThanOrEqual(199.3);
+    expect(west.from).toBeLessThan(199.5);
+    expect(west.to - west.from).toBeCloseTo(SIGN_SIZE.width, 3);
+    const east = ends(wall(190, 200.7));
+    expect(east.to).toBeLessThanOrEqual(200.7);
+    expect(east.to).toBeGreaterThan(200.5);
+    // Both corners are near: the sign takes the free place between them.
+    const tight = ends(wall(199.3, 202.9));
+    expect(tight.from).toBeGreaterThanOrEqual(199.3);
+    expect(tight.to).toBeLessThanOrEqual(202.9);
+  });
+
+  it("stay at their place on a long wall, and in the middle of a wall that is too short", () => {
+    expect(ends(wall(198.2, 201.8)).middle).toBeCloseTo(200, 3);
+    expect(ends(wall(199.5, 201.5)).middle).toBeCloseTo(200.5, 1);
+  });
+
+  it("stop at an inner corner, where another wall comes out", () => {
+    const wing = (x: number, z: number) => wall(190, 210)(x, z) || (x > 201 && x < 210 && z > 0);
+    expect(ends(wing).to).toBeLessThanOrEqual(201);
+    expect(ends(wing).to).toBeGreaterThan(200.8);
+  });
+
   it("need a 2D canvas", () => {
     const canvas = fakeCanvas(null) as Parameters<typeof createShopSigns>[1]["canvas"];
-    expect(() => createShopSigns(shops, { heightAt: () => 0, canvas, anisotropy: 1 })).toThrow(
-      "The shop signs need a 2D canvas.",
-    );
+    expect(() =>
+      createShopSigns(shops, { heightAt: () => 0, inHouse: longWalls, canvas, anisotropy: 1 }),
+    ).toThrow("The shop signs need a 2D canvas.");
   });
 });

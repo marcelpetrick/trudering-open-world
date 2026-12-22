@@ -363,6 +363,25 @@ export function mountTouchControls(
 
   for (const target of buttons) {
     const action = target.dataset.touchButton as TouchButton;
+    const tap = () => {
+      vibrate();
+      sink.button(action, true);
+      sink.button(action, false);
+    };
+    // Paint opens a dialog under the finger (REQ-050). It waits for the click, which is the end of
+    // the tap: after a press the dialog itself would get that click and choose a colour.
+    if (action === "paint") {
+      target.addEventListener(
+        "click",
+        () => {
+          // As for the help button below: the dialog gives the focus back.
+          target.focus();
+          tap();
+        },
+        { signal },
+      );
+      continue;
+    }
     target.addEventListener(
       "pointerdown",
       (event) => {
@@ -383,10 +402,7 @@ export function mountTouchControls(
       "click",
       (event) => {
         // Keyboard and assistive activation have no preceding pointer press.
-        if (!enabled || event.detail !== 0) return;
-        vibrate();
-        sink.button(action, true);
-        sink.button(action, false);
+        if (enabled && event.detail === 0) tap();
       },
       { signal },
     );

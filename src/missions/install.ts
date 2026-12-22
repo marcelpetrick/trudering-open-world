@@ -27,6 +27,8 @@ export interface MissionGameOptions {
   /** The start position of the player. */
   readonly home: Spot;
   readonly heightAt: (x: number, z: number) => number;
+  /** True inside the footprint of a house; the signs stay on its walls. */
+  readonly inHouse: (x: number, z: number) => boolean;
   /** The pedestrians now. */
   readonly people: () => readonly Person[];
   /** A getter, because reading window.localStorage itself can throw. */
@@ -65,7 +67,7 @@ export interface MissionGame {
 
 /** Without places there are no missions, no signs and nothing on the page. */
 export function installMissions(options: MissionGameOptions): MissionGame | undefined {
-  const { places, home, heightAt, canvas, anisotropy } = options;
+  const { places, home, heightAt, inHouse, canvas, anisotropy } = options;
   if (places.length === 0) return undefined;
   const scores = createHighScores(options.storage);
   const director = createDirector({
@@ -77,7 +79,8 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
     people: options.people,
   });
   const marker = createTargetMarker(heightAt);
-  options.scene.add(createShopSigns(places, { heightAt, canvas, anisotropy }), marker.mesh);
+  const signs = createShopSigns(places, { heightAt, inHouse, canvas, anisotropy });
+  options.scene.add(signs, marker.mesh);
   const hud = createMissionHud(options.header);
   const box = createMissionResult(options.header, director.closeResult);
   return {

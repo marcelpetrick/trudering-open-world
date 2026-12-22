@@ -72,7 +72,8 @@ describe("the shared controls table", () => {
   });
 
   it("names E for the errands and C for the paint shop, without a HUD hint (REQ-050)", () => {
-    const again = "press it twice within 3 s to stop the running errand";
+    const again =
+      "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result";
     expect(clock(CONFIRM_STEPS / 60)).toBe("0:03");
     expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyE"))).toEqual({
       keys: "E",

@@ -60,7 +60,7 @@
 | F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
-| E | accept the offered errand; press it twice within 3 s to stop the running errand | accept the offered errand; press it twice within 3 s to stop the running errand | press it twice within 3 s to stop the running errand |
+| E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
 | C | | paint the car at a car repair shop | |
 | V | fly camera on and off | fly camera on and off | back to walking or driving |
 | M | sound off and on | sound off and on | sound off and on |

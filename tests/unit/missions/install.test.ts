@@ -29,6 +29,7 @@ function setup(places: Place[] = [BAKERY, WORKSHOP]) {
     lanes: longStreetLanes(),
     home: { x: 0, z: 0 },
     heightAt: () => 13,
+    inHouse: (_x, z) => z > 8,
     people: () => [],
     storage: () => storage,
     scene,

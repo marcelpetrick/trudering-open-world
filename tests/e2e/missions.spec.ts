@@ -2,9 +2,10 @@
 // REQ-050: timed errands on foot and by car, their points and high scores, the paint shop and the
 // tasks of pedestrians, in the built game. The waits count game ticks, never wall-clock time.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { PAINT_STORAGE_KEY } from "../../src/missions/paint";
 import { HIGH_SCORE_KEY, type HighScore } from "../../src/missions/score";
 import { MAX_CALLS } from "./helpers/budget";
-import { overlaps } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
 import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */
@@ -77,25 +78,63 @@ async function drive(page: Page) {
   await expect.poll(async () => (await game(page)).mode).toBe("car");
 }
 
-/** Goes to each checkpoint in turn and checks the line, the marker and the announcement. */
-async function visitAll(page: Page, who: "walker" | "car") {
+/**
+ * Waits for the result of an errand, and reads it with its box in the page itself: the box closes
+ * after 12 s of game time, so it may be gone when the next call of a test arrives. `key` is a key
+ * that is pressed at that moment.
+ */
+const nextResult = (page: Page, key?: string) =>
+  page
+    .waitForFunction(
+      (key) => {
+        const box = document.querySelector("#mission-result");
+        const { result, scores } = window.__game?.missions ?? {};
+        if (!result || !scores || !box?.checkVisibility()) return undefined;
+        const shown = {
+          result,
+          scores,
+          text: box.textContent,
+          items: [...box.querySelectorAll("li")].map(({ textContent }) => textContent),
+          news: document.querySelector("#mission-news")?.textContent,
+        };
+        if (key) window.dispatchEvent(new KeyboardEvent("keydown", { code: key }));
+        return { ...shown, open: window.__game?.missions?.result !== undefined };
+      },
+      key,
+      { timeout: 60_000 },
+    )
+    .then(async (handle) => {
+      const shown = await handle.jsonValue();
+      if (!shown) throw new Error("no result");
+      return shown;
+    });
+
+/**
+ * Goes to each checkpoint in turn and checks the line, the marker and the announcement. Returns
+ * the result; `key` is pressed as soon as its box shows.
+ */
+async function visitAll(page: Page, who: "walker" | "car", key?: string) {
   const { errand } = await missions(page);
   if (!errand) throw new Error("no errand");
+  const last = errand.checkpoints.length - 1;
   for (const [index, spot] of errand.checkpoints.entries()) {
     const before = await missions(page);
     expect(before).toMatchObject({ phase: "running", reached: index, target: spot });
     await expect(page.locator("#mission")).toContainText(`→ ${spot.name} · `);
     await expect.poll(async () => (await missions(page)).marker).toEqual({ x: spot.x, z: spot.z });
+    if (index === last) break;
     await put(page, who, spot);
-    if (index + 1 < errand.checkpoints.length) {
-      await expect.poll(async () => (await missions(page)).reached).toBe(index + 1);
-      await expect(page.locator("#mission-news")).toContainText(`${spot.name} reached.`);
-    }
+    await expect.poll(async () => (await missions(page)).reached).toBe(index + 1);
+    await expect(page.locator("#mission-news")).toContainText(`${spot.name} reached.`);
   }
-  await phase(page, "finished");
+  const [result] = await Promise.all([
+    nextResult(page, key),
+    put(page, who, errand.checkpoints[last] as Spot),
+  ]);
+  return result;
 }
 
-test("REQ-050 an errand on foot: offer, checkpoints, points and a high score after a reload", async ({
+test("REQ-050 an errand on foot and a car repair shop: points, high score and colour stay after a reload", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -124,10 +163,8 @@ test("REQ-050 an errand on foot: offer, checkpoints, points and a high score aft
   const { player } = await game(page);
   expect(Math.hypot(player.x - STREET.x, player.z - STREET.z)).toBeGreaterThan(20);
 
-  await visitAll(page, "walker");
+  const { result, scores, text, items, news, open } = await visitAll(page, "walker", "Escape");
   const passed = (await ticks(page)) - from;
-  const { result, scores } = await missions(page);
-  if (!result) throw new Error("no result");
   // The clock is game time. One frame holds at most 30 steps, and the waits add some frames.
   expect(result.seconds).toBeGreaterThan(7);
   expect(result.seconds * TICKS_PER_SECOND).toBeLessThanOrEqual(passed + 30);
@@ -135,60 +172,131 @@ test("REQ-050 an errand on foot: offer, checkpoints, points and a high score aft
   expect(result.points).toBeGreaterThan(0);
   expect(result.rank).toBe(1);
   expect(scores).toHaveLength(1);
-  const box = page.getByRole("region", { name: "Errand result" });
-  await expect(box).toContainText(`Points${result.points}`);
-  await expect(box.getByRole("listitem")).toHaveText([new RegExp(`^${result.points} · `)]);
-  await expect(page.locator("#mission-news")).toContainText(`${result.points} points.`);
-  await page.keyboard.press("Escape");
-  await expect(box).toBeHidden();
+  expect(text).toContain(`Points${result.points}`);
+  expect(items).toEqual([expect.stringMatching(new RegExp(`^${result.points} · `))]);
+  expect(news).toContain(`${result.points} points.`);
+  // Esc has closed the box.
+  expect(open).toBe(false);
+  await expect(page.locator("#mission-result")).toBeHidden();
   // The signs and the marker were compiled while the game loaded.
   expect((await game(page)).shaderPrograms).toBe(shaderPrograms);
+
+  const dialog = page.getByRole("dialog", { name: "Paint the car" });
+  await drive(page);
+  // Away from a workshop the key does nothing.
+  await page.keyboard.press("KeyC");
+  await expect(dialog).toBeHidden();
+  expect((await game(page)).car.colour).toBe(RED);
+  await put(page, "car", WORKSHOP, 1.6);
+  await expect(line).toHaveText("Press C to paint the car");
+  await expect(page.locator("#mission-news")).toHaveText(
+    "Sinan Medinelli can paint your car. Press C to choose a colour.",
+  );
+  await page.keyboard.press("KeyC");
+  await expect(dialog.getByRole("radio", { name: "Red" })).toBeChecked();
+  await expect(dialog.getByRole("radio")).toHaveCount(10);
+  await dialog.getByText("Turquoise").click();
+  await expect.poll(async () => (await game(page)).car.colour).toBe(TURQUOISE);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 
   await page.reload();
   await ready(page);
   expect((await missions(page)).scores).toEqual(scores);
+  expect((await game(page)).car.colour).toBe(TURQUOISE);
   expect(problems).toEqual([]);
 });
 
-test("REQ-050 an errand by car, and the result closes by itself", async ({ page }) => {
+/** The steps of the game and those of the errand clock, at one moment. */
+const clocks = (page: Page) =>
+  page.evaluate(() => {
+    const { ticks, missions } = window.__game ?? {};
+    if (ticks === undefined || !missions) throw new Error("no missions in the test hook");
+    return { game: ticks, errand: Math.round(missions.seconds * 60) };
+  });
+
+/**
+ * Presses E in the page and returns the text of the errand once it asks for the second press. The
+ * question holds for 3 s of game time, and a busy GPU can draw no frame in that time. Then the
+ * page presses E again: without an open question that only asks anew.
+ */
+const askToStop = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string>((done) => {
+        const look = () => {
+          const text = document.querySelector("#mission")?.textContent ?? "";
+          if (text.includes("again")) {
+            done(text);
+            return;
+          }
+          if (!window.__game?.missions?.confirming) {
+            window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
+
+test("REQ-050 the clock runs on the pogo stick and in the fly view, two presses stop an errand, and one by car", async ({
+  page,
+}) => {
   test.setTimeout(240_000);
   const problems = await load(page);
+  await accept(page);
+  const pogo = () => page.evaluate(() => window.__game?.pogo !== undefined);
+  const flying = async () => (await game(page)).mode === "fly";
+  for (const [what, key, on] of [
+    ["on the pogo stick", "KeyJ", pogo],
+    ["in the fly view", "KeyV", flying],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(on, { message: what }).toBe(true);
+    const before = await clocks(page);
+    await ticksPassed(page, before.game, 30);
+    const after = await clocks(page);
+    // One step of the clock for each step of the game.
+    expect(after.errand - before.errand, what).toBe(after.game - before.game);
+    await page.keyboard.press(key);
+    await expect.poll(on, { message: what }).toBe(false);
+  }
+
+  const line = page.locator("#mission");
+  expect(await askToStop(page)).toContain("Press E again to stop the errand");
+  await ticksPassed(page, await ticks(page), 3 * TICKS_PER_SECOND + 1);
+  expect(await missions(page)).toMatchObject({ phase: "running", confirming: false });
+  await drawnNow(page);
+  await expect(line).not.toContainText("again");
+  // Both presses at one moment, so they are less than 3 s apart on every machine.
+  const presses = await page.evaluate(() =>
+    [1, 2].map(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+      const { confirming, ended, scores } = window.__game?.missions ?? {};
+      return { confirming, ended, scores };
+    }),
+  );
+  expect(presses).toEqual([
+    { confirming: true, ended: undefined, scores: [] },
+    { confirming: false, ended: "aborted", scores: [] },
+  ]);
+  await expect(page.locator("#mission-news")).not.toContainText("again");
+  await expect.poll(async () => (await missions(page)).marker).toBeUndefined();
+
   await accept(page);
   await drive(page);
   await put(page, "car", STREET, STREET.heading, 50 / 3.6);
   await holdFor(page, "KeyW", 4);
   const { car } = await game(page);
   expect(Math.hypot(car.x - STREET.x, car.z - STREET.z)).toBeGreaterThan(40);
-
-  await visitAll(page, "car");
-  const { result } = await missions(page);
-  expect(result?.points).toBeGreaterThan(0);
-  expect(result?.targetSeconds).toBeGreaterThan(0);
-  await expect(page.getByRole("region", { name: "Errand result" })).toBeVisible();
+  const { result, open } = await visitAll(page, "car");
+  expect(result.points).toBeGreaterThan(0);
+  expect(result.targetSeconds).toBeGreaterThan(0);
+  // The result closes by itself.
+  expect(open).toBe(true);
   await expect.poll(async () => (await missions(page)).result, { timeout: 90_000 }).toBeUndefined();
-  await expect(page.getByRole("region", { name: "Errand result" })).toBeHidden();
+  await expect(page.locator("#mission-result")).toBeHidden();
   expect((await game(page)).calls).toBeLessThanOrEqual(MAX_CALLS);
-  expect(problems).toEqual([]);
-});
-
-test("REQ-050 only a second press within 3 s stops an errand", async ({ page }) => {
-  test.setTimeout(240_000);
-  const problems = await load(page);
-  await accept(page);
-  const line = page.locator("#mission");
-  await page.keyboard.press("KeyE");
-  await expect(line).toContainText("Press E again to stop the errand");
-  await ticksPassed(page, await ticks(page), 3 * TICKS_PER_SECOND + 1);
-  expect(await missions(page)).toMatchObject({ phase: "running", confirming: false });
-  await drawnNow(page);
-  await expect(line).not.toContainText("again");
-  await page.keyboard.press("KeyE");
-  await page.keyboard.press("KeyE");
-  const { phase: now, ended, scores } = await missions(page);
-  expect(["idle", "offered"]).toContain(now);
-  expect({ ended, scores }).toEqual({ ended: "aborted", scores: [] });
-  await expect(page.locator("#mission-news")).not.toContainText("again");
-  await expect.poll(async () => (await missions(page)).marker).toBeUndefined();
   expect(problems).toEqual([]);
 });
 
@@ -246,36 +354,6 @@ test("REQ-050 neither a police catch nor a wreck ends an errand", async ({ page 
   expect(problems).toEqual([]);
 });
 
-test("REQ-050 a car repair shop paints the car, also for the next visit", async ({ page }) => {
-  test.setTimeout(240_000);
-  const problems = await load(page);
-  const dialog = page.getByRole("dialog", { name: "Paint the car" });
-  await drive(page);
-  // Away from a workshop the key does nothing.
-  await page.keyboard.press("KeyC");
-  await expect(dialog).toBeHidden();
-  expect((await game(page)).car.colour).toBe(RED);
-  await put(page, "car", WORKSHOP, 1.6);
-  await expect(page.locator("#mission")).toHaveText("Press C to paint the car", {
-    timeout: 60_000,
-  });
-  await expect(page.locator("#mission-news")).toHaveText(
-    "Sinan Medinelli can paint your car. Press C to choose a colour.",
-  );
-  await page.keyboard.press("KeyC");
-  await expect(dialog.getByRole("radio", { name: "Red" })).toBeChecked();
-  await expect(dialog.getByRole("radio")).toHaveCount(10);
-  await dialog.getByText("Turquoise").click();
-  await expect.poll(async () => (await game(page)).car.colour).toBe(TURQUOISE);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-
-  await page.reload();
-  await ready(page);
-  expect((await game(page)).car.colour).toBe(TURQUOISE);
-  expect(problems).toEqual([]);
-});
-
 test("REQ-050 a pedestrian asks a player who stands near", async ({ page }) => {
   test.setTimeout(240_000);
   const problems = await load(page, "&npc=1");
@@ -295,22 +373,29 @@ test("REQ-050 a pedestrian asks a player who stands near", async ({ page }) => {
       __teleport("walker", person.x + 1.5 * sin, person.z + 1.5 * cos, person.heading + Math.PI);
       return person.id;
     });
+  /** Accepts at the moment of the offer: the pedestrian walks on. */
+  const acceptTask = () =>
+    page.evaluate(() => {
+      const { from, errand } = window.__game?.missions ?? {};
+      if (from !== "person") return undefined;
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+      return { offer: errand, phase: window.__game?.missions?.phase };
+    });
+  let accepted: Awaited<ReturnType<typeof acceptTask>>;
   await expect
     .poll(
       async () => {
-        if ((await missions(page)).from === "person") return "person";
         if ((await meet()) === undefined) return "nobody";
         await ticksPassed(page, await ticks(page), 15);
-        return (await missions(page)).from;
+        accepted = await acceptTask();
+        return accepted ? "person" : "no offer";
       },
       { timeout: 150_000, intervals: [100] },
     )
     .toBe("person");
-  const { errand } = await missions(page);
-  expect(errand?.id).toBe("school");
-  await page.keyboard.press("KeyE");
-  await phase(page, "running");
-  expect((await missions(page)).errand).toEqual(errand);
+  expect(accepted?.offer?.id).toBe("school");
+  expect(accepted?.phase).toBe("running");
+  expect((await missions(page)).errand).toEqual(accepted?.offer);
   expect(problems).toEqual([]);
 });
 
@@ -350,46 +435,41 @@ const FULL_LIST: HighScore[] = [950, 900, 850, 800, 750].map((points) => ({
   targetSeconds: 300,
 }));
 
-/** No part of the HUD covers another one or a touch button, and each is on the screen. */
-async function expectClear(page: Page, label: string) {
-  const touch = await page.evaluate(() => document.body.classList.contains("touch-active"));
+/** The parts of the HUD and the touch buttons. */
+const HUD_PARTS =
+  "header, footer, #police-banner, #minimap, #mission, #mission-result, .touch-controls :is(button, summary)";
+
+/** What the HUD shows, what covers another part and what stands off the screen, at one moment. */
+async function layoutNow(page: Page, touch: boolean) {
+  const parts = await shownParts(page, HUD_PARTS);
   // On a touch screen the errand, the result and the map stand in the HUD box.
-  const parts = touch
-    ? "header, footer, #police-banner, .touch-controls :is(button, summary)"
-    : "header, footer, #police-banner, #minimap, #mission, #mission-result";
-  const size = page.viewportSize();
-  if (!size) throw new Error("no viewport");
-  const boxes = await page.locator(parts).evaluateAll((elements) =>
-    // The buttons in the closed settings have a box too.
-    elements
-      .filter((element) => element.checkVisibility())
-      .map((element) => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        const name = element.getAttribute("aria-label") ?? element.id;
-        return { name: name || element.tagName.toLowerCase(), x, y, width, height };
-      }),
-  );
-  const shown = boxes.filter(({ width, height }) => width > 0 && height > 0);
-  const pairs = shown.flatMap((a, index) =>
-    shown.slice(index + 1).flatMap((b) => (overlaps(a, b) ? [`${a.name} / ${b.name}`] : [])),
-  );
-  const outside = shown.filter(
-    ({ x, y, width, height }) =>
-      x < 0 || y < 0 || x + width > size.width || y + height > size.height,
-  );
-  expect({ pairs, outside: outside.map(({ name }) => name) }, label).toEqual({
-    pairs: [],
-    outside: [],
-  });
-  const names = shown.map(({ name }) => name);
-  expect(names, label).toContain("police-banner");
+  const inBox = ["minimap", "mission", "mission-result"];
+  const outer = touch ? parts.filter(({ name }) => !inBox.includes(name)) : parts;
+  return {
+    shown: parts.map(({ name }) => name),
+    pairs: overlappingPairs(outer),
+    outside: outsideScreen(page, parts),
+  };
 }
 
-/** The offer, the running errand at a workshop and the result, each with the police banner. */
+/**
+ * The offer, the running errand at a workshop and the result, each with the police banner. No part
+ * of the HUD covers another one or a touch button, and each is on the screen.
+ */
 async function throughAnErrand(
   page: Page,
   sizes: readonly (readonly [number, number])[],
-  press: (what: "errand" | "car") => Promise<void>,
+  {
+    touch,
+    press,
+    running = () => Promise.resolve(),
+    atWorkshop = () => Promise.resolve(),
+  }: {
+    touch: boolean;
+    press: (what: "errand" | "car") => Promise<void>;
+    running?: () => Promise<void>;
+    atWorkshop?: () => Promise<void>;
+  },
 ) {
   await page.addInitScript(([key, list]) => window.localStorage.setItem(key, list), [
     HIGH_SCORE_KEY,
@@ -402,42 +482,74 @@ async function throughAnErrand(
     if (!banner) throw new Error("no banner");
     banner.textContent = "Polizei: Bitte anhalten!";
   });
-  const everySize = async (what: string) => {
+  /** `again` brings the part back when it has closed by itself. */
+  const everySize = async (what: string, part: string, again?: () => Promise<void>) => {
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await drawnNow(page);
       await drawnNow(page);
-      await expectClear(page, `${what}, ${width} x ${height}`);
+      let layout = await layoutNow(page, touch);
+      while (again && !layout.shown.includes(part)) {
+        await again();
+        await drawnNow(page);
+        layout = await layoutNow(page, touch);
+      }
+      const label = `${what}, ${width} x ${height}`;
+      expect(layout.shown, label).toEqual(expect.arrayContaining(["police-banner", part]));
+      expect(layout, label).toMatchObject({ pairs: [], outside: [] });
     }
   };
+  const start = async () => {
+    await phase(page, "offered");
+    await press("errand");
+    await phase(page, "running");
+  };
+  /** By car, without a metre driven: such a result does not enter the list. */
+  const finish = async () => {
+    const { errand } = await missions(page);
+    if (!errand) throw new Error("no errand");
+    for (const spot of errand.checkpoints) {
+      await put(page, "car", spot);
+      await ticksPassed(page, await ticks(page), 2);
+    }
+    await page.waitForFunction(() => window.__game?.missions?.phase !== "running", null, {
+      timeout: 60_000,
+    });
+  };
   await phase(page, "offered");
-  await everySize("offer");
-  await press("errand");
-  await phase(page, "running");
-  const { errand } = await missions(page);
-  if (!errand) throw new Error("no errand");
+  const home = (await missions(page)).errand?.start;
+  if (!home) throw new Error("no errand");
+  await everySize("offer", "mission");
+  await start();
+  await running();
   await press("car");
   await expect.poll(async () => (await game(page)).mode).toBe("car");
   await put(page, "car", WORKSHOP, 1.6);
   await expect.poll(async () => (await missions(page)).workshop?.name).toBe("Sinan Medinelli");
-  await everySize("running at a workshop");
-  for (const spot of errand.checkpoints) {
-    await put(page, "car", spot);
-    await ticksPassed(page, await ticks(page), 2);
-  }
-  await phase(page, "finished");
-  await expect(page.getByRole("region", { name: "Errand result" })).toBeVisible();
-  await expect(page.locator("#mission-result li")).toHaveCount(FULL_LIST.length);
-  await everySize("result");
-  // It was open the whole time.
-  await expect(page.getByRole("region", { name: "Errand result" })).toBeVisible();
+  await everySize("running at a workshop", "mission");
+  await atWorkshop();
+  await finish();
+  await everySize("result", "mission-result", async () => {
+    await put(page, "car", home);
+    await start();
+    await finish();
+  });
+  expect((await missions(page)).scores).toEqual(FULL_LIST);
   expect(problems).toEqual([]);
 }
 
 test("REQ-050 on a desktop the errand covers no other part of the HUD", async ({ page }) => {
   test.setTimeout(240_000);
-  await throughAnErrand(page, [[1280, 720]], (what) =>
-    page.keyboard.press(what === "errand" ? "KeyE" : "KeyF"),
+  await throughAnErrand(
+    page,
+    [
+      [1280, 720],
+      [900, 700],
+    ],
+    {
+      touch: false,
+      press: (what) => page.keyboard.press(what === "errand" ? "KeyE" : "KeyF"),
+    },
   );
 });
 
@@ -453,7 +565,66 @@ test.describe("a phone", () => {
     page,
   }) => {
     test.setTimeout(360_000);
+    // What each tap clicks. The page can change under the finger before the click comes.
+    await page.addInitScript(() => {
+      const clicks: string[] = [];
+      Object.assign(window, { clicks });
+      window.addEventListener(
+        "click",
+        ({ target }) => {
+          const control = (target as Element).closest("button, a, summary, label, input");
+          if (control) clicks.push(control.getAttribute("aria-label") ?? control.textContent);
+        },
+        { capture: true },
+      );
+    });
+    const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
     let mapOpen = false;
+
+    /** Taps Stop on one spot until the errand ends, and returns what each touch did at once. */
+    const stopByTouch = async () => {
+      await page.evaluate(() => {
+        const touches: object[] = [];
+        Object.assign(window, { touches });
+        window.addEventListener("pointerdown", () => {
+          const { confirming, ended } = window.__game?.missions ?? {};
+          touches.push({ confirming, ended });
+        });
+      });
+      const box = await page.getByRole("button", { name: "Stop the errand" }).boundingBox();
+      if (!box) throw new Error("no Stop button");
+      const ended = async () => (await missions(page)).ended === "aborted";
+      // On a slow machine two taps can be more than 3 s apart. Then the next one asks again.
+      do {
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      } while (!(await ended()));
+      return page.evaluate(() => (window as unknown as { touches: object[] }).touches);
+    };
+
+    /** One tap on Paint opens the dialog and chooses nothing. */
+    const openPaintShop = async () => {
+      const dialog = page.getByRole("dialog", { name: "Paint the car" });
+      for (const [width, height] of [
+        [360, 640],
+        [640, 320],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await drawnNow(page);
+        await drawnNow(page);
+        await tap("Paint the car");
+        await expect(dialog).toBeVisible();
+        await drawnNow(page);
+        const label = `${width} x ${height}`;
+        expect((await game(page)).car.colour, label).toBe(RED);
+        await expect(dialog.getByRole("radio", { name: "Red" }), label).toBeChecked();
+        const stored = await page.evaluate((key) => localStorage.getItem(key), PAINT_STORAGE_KEY);
+        expect(stored, label).toBeNull();
+        await dialog.getByRole("button", { name: "Close" }).tap();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByRole("button", { name: "Paint the car" }), label).toBeFocused();
+      }
+    };
+
     await throughAnErrand(
       page,
       [
@@ -462,12 +633,37 @@ test.describe("a phone", () => {
         [640, 320],
         [360, 640],
       ],
-      async (what) => {
-        const name = what === "errand" ? "Accept the errand" : "Get in the car";
-        if (!mapOpen) await page.getByRole("button", { name: "Map", exact: true }).tap();
-        mapOpen = true;
-        await page.getByRole("button", { name }).tap();
+      {
+        touch: true,
+        async press(what) {
+          if (!mapOpen) await tap("Map");
+          mapOpen = true;
+          await tap(what === "errand" ? "Accept the errand" : "Get in the car");
+        },
+        async running() {
+          const touches = await stopByTouch();
+          expect(touches.length).toBeGreaterThanOrEqual(2);
+          expect(touches[0]).toEqual({ confirming: true, ended: undefined });
+          expect(touches.at(-1)).toEqual({ confirming: false, ended: "aborted" });
+          await phase(page, "offered");
+          await tap("Accept the errand");
+          await phase(page, "running");
+        },
+        atWorkshop: openPaintShop,
       },
     );
+    const clicks = await page.evaluate(() => (window as unknown as { clicks: string[] }).clicks);
+    // Under the finger Accept turns into Stop, and the car button into the gas pedal. Both act on
+    // the press alone, so the click of the same tap does nothing there.
+    const tapped = [
+      "Map",
+      "Accept the errand",
+      "Stop the errand",
+      "Get in the car",
+      "Gas pedal",
+      "Paint the car",
+      "Close",
+    ];
+    expect(clicks.filter((name) => !tapped.includes(name))).toEqual([]);
   });
 });

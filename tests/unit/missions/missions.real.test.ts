@@ -16,6 +16,7 @@ import {
 import { paintShopAt } from "../../../src/missions/paint";
 import { parseShops, type Spot } from "../../../src/missions/places";
 import { pointsFor, targetSeconds } from "../../../src/missions/score";
+import { createShopSigns } from "../../../src/missions/shopSigns";
 import { createStreets } from "../../../src/missions/streets";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { isStandable } from "../../../src/game/mode";
@@ -23,6 +24,7 @@ import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
 import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src/npc/graph";
 import { createRng } from "../../../src/npc/rng";
+import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
 
 // Counts the lanes that a look-up measures; the functions themselves stay the same.
 vi.mock("../../../src/npc/graph", async (load) => {
@@ -106,6 +108,27 @@ describe("the places of the area", () => {
     const collider = createCollider(parseCollision(bytes("collision.bin")), trees);
     const blocked = places.filter(({ visit }) => !isStandable(collider, visit.x, visit.z, RADIUS));
     expect(blocked).toEqual([]);
+  });
+
+  it("have no sign that hangs in the air past a corner of its house", () => {
+    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin")), []);
+    const hanging = places.filter((place) => {
+      const canvas = fakeCanvas({ ...fakeContext(), measureText: () => ({ width: 100 }) });
+      const mesh = createShopSigns([place], {
+        heightAt: () => 0,
+        inHouse: insideFootprint,
+        canvas,
+        anisotropy: 1,
+      });
+      // The last four corners are those of the face. The wall is 0.16 m behind it.
+      const { array } = mesh.geometry.getAttribute("position");
+      const { heading } = place.sign;
+      return [0, 1, 2, 3].some((corner) => {
+        const [x = NaN, , z = NaN] = array.slice(array.length - 12 + 3 * corner);
+        return !insideFootprint(x - 0.26 * Math.cos(heading), z - 0.26 * Math.sin(heading));
+      });
+    });
+    expect(hanging.map(({ name }) => name)).toEqual([]);
   });
 
   it("have a paint shop at every car repair shop", () => {

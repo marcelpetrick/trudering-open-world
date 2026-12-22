@@ -169,8 +169,9 @@
           padding: 0.35em 1em;
         }
       }
-      /* The errand (REQ-050): a box of its own below the HUD box, narrow, so it stays left of the
-         banners. On a touch screen it stands in the HUD box, so the buttons keep clear of it. */
+      /* The errand (REQ-050): a box of its own below the HUD box. It gets narrower with the window,
+         so it stays left of the banners: the half of a banner and the margin take 11.5rem. On a
+         touch screen it stands in the HUD box, so the buttons keep clear of it. */
       header {
         position: relative;
       }
@@ -180,7 +181,7 @@
         left: 0;
         box-sizing: border-box;
         width: max-content;
-        max-width: 21rem;
+        max-width: clamp(9rem, calc(50vw - 11.5rem), 21rem);
         padding: 0.5rem 0.85rem;
         background: rgb(18 27 30 / 88%);
         border: 1px solid rgb(255 255 255 / 24%);

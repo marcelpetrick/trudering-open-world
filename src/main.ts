@@ -453,6 +453,7 @@ async function start() {
       lanes: lanes.lanes,
       home: { x: world.spawn[0], z: world.spawn[2] },
       heightAt: world.heightAt,
+      inHouse: world.collider.insideFootprint,
       people: () => (npc ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []),
       storage: () => window.localStorage,
       scene,

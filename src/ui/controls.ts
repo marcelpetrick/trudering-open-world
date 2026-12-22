@@ -79,9 +79,9 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     keys: "E",
     codes: ["KeyE"],
     does: {
-      walk: "accept the offered errand; press it twice within 3 s to stop the running errand",
-      car: "accept the offered errand; press it twice within 3 s to stop the running errand",
-      fly: "press it twice within 3 s to stop the running errand",
+      walk: "accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
+      car: "accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
+      fly: "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
     },
   },
   {

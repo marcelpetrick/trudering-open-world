@@ -4,7 +4,7 @@
 import { CanvasTexture, Color, Mesh, MeshStandardMaterial, SRGBColorSpace } from "three";
 import { splitInTwo } from "../signs/layout";
 import { MeshBuilder, yawFor, type Rgb, type Vec3 } from "../street/geometry";
-import type { Place, PlaceKind } from "./places";
+import type { Place, PlaceKind, Spot } from "./places";
 
 /** Metres; the height is that of the middle of a sign above the ground. */
 export const SIGN_SIZE = { width: 3.2, height: 0.9 } as const;
@@ -13,6 +13,11 @@ const DEPTH = 0.12;
 /** The gap to the wall, and between the box and its printed face (m). */
 const GAP = 0.03;
 const FACE = 0.01;
+/** A sign keeps this far from a corner of its house (m). */
+const CORNER_GAP = 0.1;
+/** The wall is looked up in steps of this length, this far behind and before its front (m). */
+const WALL_STEP = 0.05;
+const WALL_DEPTH = 0.1;
 
 /** One sign in the texture, in pixels. */
 export const SIGN_CELL = { width: 512, height: 144 } as const;
@@ -103,15 +108,54 @@ function paintSign(context: SignPainter, { kind, name }: Place, x: number, y: nu
   });
 }
 
+/** True inside the footprint of a house. */
+type InHouse = (x: number, z: number) => boolean;
+
+/** The straight wall on one side of a spot in metres, at most `most`; `side` is 1 or -1. */
+function wallBeside(
+  { x, z, heading }: Place["sign"],
+  side: number,
+  most: number,
+  inHouse: InHouse,
+) {
+  const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+  const steps = Math.round(most / WALL_STEP);
+  for (let step = 1; step <= steps; step++) {
+    const along = side * step * WALL_STEP;
+    const [wallX, wallZ] = [x - along * sin, z + along * cos];
+    const behind = inHouse(wallX - WALL_DEPTH * cos, wallZ - WALL_DEPTH * sin);
+    const before = inHouse(wallX + WALL_DEPTH * cos, wallZ + WALL_DEPTH * sin);
+    if (!behind || before) return (step - 1) * WALL_STEP;
+  }
+  return most;
+}
+
+/**
+ * The middle of a sign on its wall. The map gives a spot that can lie 0.75 m from a corner of the
+ * house. There the sign moves along the wall until its end is on the wall too, so the text keeps
+ * its size. On a wall that is too short it stands in the middle.
+ */
+function onWall(sign: Place["sign"], inHouse: InHouse): Spot {
+  const need = SIGN_SIZE.width / 2 + CORNER_GAP;
+  const [left, right] = [-1, 1].map((side) => wallBeside(sign, side, 2 * need, inHouse)) as [
+    number,
+    number,
+  ];
+  const [least, most] = [need - left, right - need];
+  const move = least > most ? (least + most) / 2 : Math.min(Math.max(0, least), most);
+  return { x: sign.x - move * Math.sin(sign.heading), z: sign.z + move * Math.cos(sign.heading) };
+}
+
 export interface ShopSignOptions {
   readonly heightAt: (x: number, z: number) => number;
+  readonly inHouse: InHouse;
   readonly canvas: SignCanvas;
   readonly anisotropy: number;
 }
 
 export function createShopSigns(
   places: readonly Place[],
-  { heightAt, canvas, anisotropy }: ShopSignOptions,
+  { heightAt, inHouse, canvas, anisotropy }: ShopSignOptions,
 ): Mesh {
   const { width, height, cells } = signCells(places.length);
   canvas.width = width;
@@ -129,11 +173,12 @@ export function createShopSigns(
     const place = places[index] as Place;
     paintSign(context, place, x, y);
     const { heading } = place.sign;
-    const middle = heightAt(place.sign.x, place.sign.z) + SIGN_HEIGHT;
+    const spot = onWall(place.sign, inHouse);
+    const middle = heightAt(spot.x, spot.z) + SIGN_HEIGHT;
     const before = (metres: number): Vec3 => [
-      place.sign.x + metres * Math.cos(heading),
+      spot.x + metres * Math.cos(heading),
       middle,
-      place.sign.z + metres * Math.sin(heading),
+      spot.z + metres * Math.sin(heading),
     ];
     const side = new Color(KINDS[place.kind].colour).toArray() as unknown as Rgb;
     builder.box(before(GAP + DEPTH / 2), [wide, high, DEPTH], yawFor(heading), side, [
