@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "@playwright/test";
 
-test("REQ-001 production build ignores ?scene=1 and keeps its animation loop", async ({ page }) => {
+test("REQ-001 REQ-054 production build ignores ?scene=1: animation loop and map stay", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -9,7 +11,12 @@ test("REQ-001 production build ignores ?scene=1 and keeps its animation loop", a
   });
   await page.goto("./?scene=1");
   await page.waitForFunction(() => window.__ready === true);
-  await expect(page.locator("canvas")).toBeVisible();
+  // The 3D canvas; the minimap has a canvas of its own inside the HUD.
+  await expect(page.locator("body > canvas")).toBeVisible();
+  // REQ-054: only the scene-test build leaves out the map.
+  await expect(
+    page.getByRole("img", { name: "Map of the streets around you, north up" }),
+  ).toBeVisible();
   const hooks = await page.evaluate(() => ({
     scene: typeof window.__game?.runScene,
     graphics: typeof window.__game?.graphics,

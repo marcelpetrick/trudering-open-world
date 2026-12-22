@@ -225,17 +225,9 @@ test("REQ-054 the map adds no more than 2 draw calls to the 3D view", async ({ p
   const without = await calls();
   console.log(`Draw calls: ${withMap} with the map, ${without} without.`);
   expect(without).toBeGreaterThan(0);
+  // A 2D canvas adds no WebGL call. This check guards against a later move of the map into the
+  // 3D scene.
   expect(withMap - without).toBeLessThanOrEqual(2);
-});
-
-test("REQ-054 scene mode has no map, so the reference pictures stay as they are", async ({
-  page,
-}) => {
-  await load(page, "?scene=1");
-  await expect(page.locator("canvas")).toHaveCount(1);
-  await page.keyboard.press("KeyN");
-  await expect(page.locator("canvas")).toHaveCount(1);
-  expect(await page.evaluate(() => window.__minimap)).toBeUndefined();
 });
 
 /** Every pair of a touch button with a HUD box or another touch button that overlap. */

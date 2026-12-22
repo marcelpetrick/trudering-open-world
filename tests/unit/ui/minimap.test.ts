@@ -101,7 +101,9 @@ class TestNode {
     child.parent = this;
   }
   after(sibling: TestNode) {
-    this.parent?.append(sibling);
+    const siblings = this.parent?.children;
+    siblings?.splice(siblings.indexOf(this) + 1, 0, sibling);
+    sibling.parent = this.parent;
   }
   remove() {
     this.parent?.children.splice(this.parent.children.indexOf(this), 1);
@@ -141,6 +143,8 @@ function setup(
   const container = new TestNode("header", page);
   const anchor = new TestNode("button", page);
   container.append(anchor);
+  // The health bar stands behind the anchor in the HUD; the Map button goes between them.
+  container.append(new TestNode("div", page));
   const minimap = createMinimap({
     roads: { tileSize: 200, meshes },
     container: container as unknown as HTMLElement,
@@ -269,7 +273,7 @@ describe("the map", () => {
 
   it("is a labelled picture beside a labelled button", () => {
     const { container, canvas, button } = setup();
-    expect(container.children.map(({ tag }) => tag)).toEqual(["button", "button", "canvas"]);
+    expect(container.children.map(({ tag }) => tag)).toEqual(["button", "button", "div", "canvas"]);
     expect(canvas.attributes.get("id")).toBe("minimap");
     expect(canvas.attributes.get("role")).toBe("img");
     expect(canvas.attributes.get("aria-label")).toBe("Map of the streets around you, north up");

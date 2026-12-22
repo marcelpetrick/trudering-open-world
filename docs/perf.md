@@ -262,7 +262,8 @@ Findings:
 4. **Download**: the building model grew from 6.9 MB (v0.11.0) to 13.0 MB, and the ground photo
    tiles add 4.5 MB. Together they explain most of the 2.4 s longer cold load.
 
-What we can improve, largest expected gain first. Nothing is changed yet; each needs the
+What we can improve, largest expected gain first. Row 2 is done since 2026-12-22 (the
+[far building level](#far-building-level-req-001)). The others are not changed yet; each needs the
 owner's yes:
 
 | # | Change | Expected effect | Cost to the look |
@@ -317,7 +318,8 @@ Built game, start view, 1280 × 720, low quality, traffic off:
 **Choice of the distance.** Each view was drawn with all parts and then with each distance, on
 high quality at 1280 × 720 (921,600 pixels). The table shows the triangles and, in brackets, the
 pixels that differ by more than 24 of 255 in a colour channel. Two pictures with all parts were
-identical in every view.
+identical in every view. A scratch build with an adjustable distance made these pictures (not
+committed).
 
 | View | All parts | 300 m | 400 m | 500 m | 600 m | 700 m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -327,15 +329,23 @@ identical in every view.
 | Fly, 70 m up | 2,102,358 | 1,272,375 (345) | 1,315,999 (141) | 1,379,627 (50) | 1,446,386 (9) | 1,523,015 (3) |
 | Fly, 250 m up | 1,923,618 | 1,085,677 (969) | 1,136,522 (330) | 1,198,658 (65) | 1,267,753 (13) | 1,337,584 (4) |
 
+The build before this change and the final build were compared too, at 960 × 540 (518,400 pixels).
+The start, parked-car and brick views are identical. The street-front view differs in 8 pixels,
+the roof close-up in 27 and the roofs view in 957, by at most 31 of 255.
+
 From the street even 300 m would do. From the air 600 m is the first distance with at most 13 such
 pixels, and it keeps all five views below 1.5 million triangles.
 
 **Cost.** Sorting the triangles takes about 1.0 s while the game loads, measured in Node.js on
-the real model with a load average of 50 to 80 on 20 threads. The other steps that prepare the
+the real model with a load average of 50 to 80 on 20 threads (scratch script, not committed). The other steps that prepare the
 buildings took 6 s to 8 s in the same runs. An idle machine is not measured. The indices take
 16.5 MB on the GPU and in memory, next to 214 MB of building vertex data, and the lists of small
 parts take 10 MB more in memory. An update that moves the camera by 5 m takes 0.3 ms (median) and
 12 ms at worst on the busy machine.
+
+When a cell changes, the game uploads the near part of all three indices again, not only the
+changed cell. That is about 2.8 MB per change, with 9 changes per second at 200 km/h (calculated
+in the review, not measured). The GPU cost of these uploads is not measured.
 
 **Draw calls.** The count did not change in any measured view; the three building meshes stay one
 call each.

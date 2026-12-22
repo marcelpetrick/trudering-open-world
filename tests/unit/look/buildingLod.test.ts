@@ -56,7 +56,7 @@ function drawn({ geometry, visible }: Mesh) {
   return first.map((vertex) => vertex / 3);
 }
 
-/** A focus that far east of the 200 m wide edge of the cell at the origin. */
+/** The x of a camera that far east of the cell at the origin. */
 const eastOf = (distance: number) => DETAIL_CELL + distance;
 
 describe("building level of detail (REQ-001)", () => {

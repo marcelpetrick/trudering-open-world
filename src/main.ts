@@ -991,10 +991,10 @@ async function start() {
     openOverlay(about);
   }
 
-  // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode has none,
-  // so the reference pictures show the 3D view alone.
+  // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
+  // test build has none, so the reference pictures show the 3D view alone.
   const minimap =
-    world.roads && new URLSearchParams(location.search).get("scene") !== "1"
+    world.roads && !manual
       ? createMinimap({
           roads: world.roads,
           container: hudHeader,

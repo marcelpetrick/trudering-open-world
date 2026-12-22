@@ -1333,8 +1333,9 @@ The checked-in build uses the existing OSM extract. The
 [The client](../src/world.ts) reads the area from `manifest.json`. `bounds` sets the
 rectangle in local metres for the ground overview and land-class mask.
 Older manifests use `-extent` to `+extent` on each axis. Terrain vertices and tile
-culling use the grid's `width`, `height`, `step`, `xMin` and `zMin`. The camera keeps
-the original range for the original square and extends it for a larger rectangle.
+culling use the grid's `width`, `height`, `step`, `xMin` and `zMin`. The view
+range stays 1,400 m for every world size. For a larger rectangle only the fly zoom distance
+grows (`viewLimits` in [worldArea.ts](../src/game/worldArea.ts)).
 
 [The movement boundary](../src/game/worldArea.ts) is the union of `area.circles`.
 Without that field, use the circle of `radius` centred at the origin. Walking,
@@ -1402,12 +1403,11 @@ How it works:
 - **Directions.** x is east and points right. z is south and points down. A heading of h points to (sin h, cos h).
 - **Markers.** The yellow arrow in the middle is the player, or the car while driving. The red box is the car. Beyond the edge it becomes a red dot at the edge.
 - **Redraws.** The map redraws only when a marker or the streets moved by a pixel or a heading turned by about 3 degrees. While hidden, the canvas is not in the page and nothing is drawn.
-- **Scene mode.** `?scene=1` creates no map, so the reference pictures show the 3D view alone.
+- **Scene mode.** In the scene-test build `?scene=1` creates no map, so the reference pictures show the 3D view alone. The released game ignores `?scene=1` and keeps the map.
 
 - **Drawn on the CPU.** The canvases ask for `willReadFrequently`, so the browser draws them without the graphics card. The first picture of 16 tiles then took 15 to 24 ms instead of 310 to 1,564 ms, and 100 redraws 12 to 19 ms instead of 171 to 282 ms (four runs each at twice the pixel density, Chromium with SwiftShader on a busy machine, 2026-12-22). The gain on a real graphics card is not measured.
 
-**Budget.** 0 extra draw calls: the start view had 152 with the map and 152 without it (Chromium with SwiftShader, 2026-12-21).
-
+**Budget.** 0 extra draw calls: the start view has 175 with the map and 175 without it (Chromium with SwiftShader, 2026-12-22).
 **Check it.**
 
 1. Run `npx vitest run tests/unit/ui/minimap.test.ts`. All tests pass.
