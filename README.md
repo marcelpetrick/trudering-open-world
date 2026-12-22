@@ -24,6 +24,7 @@
 ## Highlights
 
 - 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds and a police car comes with blue lights and a recorded siren. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases or car damage off.
+- 🥖 **Run errands against the clock.** Fetch bread from a real bakery nearby, or groceries or medicine, and hurry home on foot, on the pogo stick or by car. [Collect points](#controls) for your list of best results. Seven car repair shops paint your car in ten colours.
 - 🦘 **Pogo stick.** Press **J** on foot and bounce along; hold **Space** for an 8 m leap over the lawn while the cats bound after you.
 - 🏠 **Houses with character.** Street-facing front doors, garage doors, brick, clinker, wood and plaster walls, shutters and balconies, and roofs with gutters, chimneys and dormers.
 - 🧺 **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
@@ -112,6 +113,8 @@ Press O and clear Police chases to turn the chases off.
 ![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
 
 Errands wait at your start place: bread from the bakery, groceries or medicine, and home again. Press **E** there, or tap **Errand**, and the clock runs. The violet way on the map and the violet beam in the street lead you to the next stop, on foot, on the pogo stick or in the car. In the car, stop there. Stand still next to a pedestrian and you may get a task for a school. At the end you see your points and your five best results, stored only in your browser. Press **E** twice to give up. Drive to a car repair shop, stop and press **C**, or tap **Paint**, to give your car a new colour. The shops are real ones, with their names from the map.
+
+![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of a bakery, the clock and the distance below the HUD box, and the walker with the two cats](docs/img/errand.png)
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 

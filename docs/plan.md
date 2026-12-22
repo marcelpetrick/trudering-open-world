@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 14:30 UTC. **v0.17.0** is the current release (2026-12-22): an options menu, police chases with a recorded siren, and a list of every asset with its licence. The missions (REQ-050) are being connected to the game. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-22 at about 16:00 UTC. **v0.17.0** is the current release (2026-12-22): an options menu, police chases with a recorded siren, and a list of every asset with its licence. The missions (REQ-050) are finished and come with v0.18.0. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
@@ -129,10 +129,11 @@ State on 2026-12-22 at about 14:30 UTC. **v0.17.0** is the current release (2026
 | Second area: 1 km around the Markgrafenschule (REQ-049) | done (0.15.4), cold load 9.5 s on an idle machine: two circles, 45.1 MB world data, 26,027 trees, 12 signal junctions; start view 175 calls and 2.05 M triangles, budget raised by the owner's option C; a far building level (0.15.5) lowers it to 1.39 M ([perf.md](perf.md#far-building-level-req-001)) |
 | Options menu (REQ-052) | done (0.16.6): O or the touch Game options button turns car damage and police chases on and off |
 | Police chase (REQ-051) | done (0.16.13): four hits within 30 s start a chase with blue lights and a recorded siren; rules in README and Help; a player who stops in a queue is not always caught (A-50) |
+| Missions (REQ-050) | done (0.17.8): timed errands to 13 real shops and home, a way to school from pedestrians, points and a high score, shop signs, and a paint shop at seven car repair shops (A-51) |
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
-| CI in four parallel jobs (REQ-012, D-026) | done (0.12.8): green, about 10.5 min per run |
+| CI in five parallel jobs (REQ-012, D-026) | done (0.17.2): the longest job takes 19 min of its 30; four jobs since 0.12.8 |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory, updated 2026-12-17)
@@ -163,10 +164,10 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015).
+1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The release still runs every test in one job; split it like CI.
-4. Police chase, then missions (REQ-051, REQ-050): in progress. The options menu is done (REQ-052).
+4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall. Police (REQ-051): let the traffic make way for the siren, after the owner's choice.
 5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 7. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
@@ -294,7 +295,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "Parallelize work; delegate, plan and review." | two subagents at a time: help split and the review of REQ-049, then the far building level |
 | 2026-12-21 | "Cut me a new release before tomorrow morning 07:10." | v0.16.0 |
 | 2026-12-22 | The open Pillow advisory: "ok, ignore". | done (0.16.5): the audit ignores this one ID until a fixed Pillow is out ([MD-009](maintenance-deferrals.md)) |
-| 2026-12-22 | "Start with the options menu and get it done", then police and missions. | options menu done (0.16.6, REQ-052): O or the touch Game options button; its police switch takes effect with REQ-051, then REQ-050 |
+| 2026-12-22 | "Start with the options menu and get it done", then police and missions. | options menu done (0.16.6, REQ-052): O or the touch Game options button; police chases done (0.16.13, REQ-051), missions done (0.17.8, REQ-050) |
 | 2026-12-22 | "Write the police rules down so people can follow along", and a police chase photo in the README. | done (0.16.12): a table in README and in the Help overlay, and a picture |
 | 2026-12-22 | "Police cars shall get a siren, use Creative Commons sounds." The owner approved the file WWS Policecarsiren (CC BY 4.0). | done (0.16.12): a loop cut from the recording, the generated siren as fallback |
 | 2026-12-22 | "Document where the sources came from, the sounds and assets, and their licence, with links." | done: [assets.md](assets.md) |
