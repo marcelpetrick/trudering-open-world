@@ -26,6 +26,11 @@ describe("the releases in the game (REQ-055)", () => {
     expect(releaseProblems(RELEASES, VERSION)).toEqual([]);
   });
 
+  it("have no time in the future, which would stop the next release build", () => {
+    const now = new Date().toISOString();
+    expect(RELEASES.filter(({ released }) => released !== undefined && released > now)).toEqual([]);
+  });
+
   it("start with v0.2.0 and leave out the three versions that were never published", () => {
     const versions = RELEASES.map(({ version }) => version);
     expect(versions.at(-1)).toBe("0.2.0");

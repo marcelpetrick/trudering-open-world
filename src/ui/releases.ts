@@ -16,18 +16,18 @@ export const RELEASES: readonly Release[] = [
   {
     version: "0.18.0",
     changes: [
-      "Run errands against the clock: bread, groceries or medicine from real shops. Press E.",
+      "Fetch bread, groceries or medicine against the clock. Press E at your start place.",
       "Get points for each errand and beat your own best results.",
       "A violet way on the map and a violet beam in the street show the next stop.",
-      "Stand still next to a pedestrian and you may get a task for a school.",
-      "Seven car repair shops paint your car in ten colours. Press C there, or tap Paint.",
+      "Stand still next to a pedestrian: they may ask you to take a lunch box to a school.",
+      "Drive to one of seven car repair shops and press C, or tap Paint, for a new colour.",
     ],
   },
   {
     version: "0.17.0",
     released: "2026-12-22T14:49:32Z",
     changes: [
-      "Hit four cars, signs or lamps within 30 seconds and the police chase you with a siren.",
+      "Hit four cars, signs, lamps or traffic lights in 30 seconds and the police chase you.",
       "Get away from the police, or they hold your car for five seconds.",
       "Press O for the options: turn police chases or car damage off.",
       "On a phone held sideways, the repair button no longer covers other buttons.",
@@ -56,10 +56,10 @@ export const RELEASES: readonly Release[] = [
     released: "2026-12-21T04:09:29Z",
     changes: [
       "Houses have front doors, garage doors, shutters, balconies, chimneys and dormers.",
-      "Ram a traffic car from the side and it flies, rolls over and lands on its roof.",
+      "Ram a traffic car hard from the side: it flies, rolls over and can land on its roof.",
       "Signs, lamps and traffic lights bend at the first hit and fall at the second.",
       "The car slides and leans in bends, with new engine and tyre sounds.",
-      "Press J for a pogo stick with jumps of up to 8 m, and H for the help.",
+      "Press J for a pogo stick: hold Space to jump 2.5 m high. Press H for the help.",
     ],
   },
   {
