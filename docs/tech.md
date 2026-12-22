@@ -175,7 +175,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
 - **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** sound made in the browser with the Web Audio API, with no sound files: engine, gear shifts, brakes, skid, wind and footsteps ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
+- **audio/:** sound made in the browser with the Web Audio API; the police siren is the only recording ([assets.md](assets.md#sounds)): engine, gear shifts, brakes, skid, wind and footsteps ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -449,7 +449,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
    - oriented box against building footprints;
    - chase camera;
    - press **F** near the car to enter or leave it.
-5. **Sounds:** engine, car door and footsteps, made in the browser ([B20](#b20-sound-procedural-web-audio-2026-12-15)). No sound files.
+5. **Sounds:** engine, car door and footsteps, made in the browser ([B20](#b20-sound-procedural-web-audio-2026-12-15)). No sound files; the recorded police siren came later ([B39](#b39-police-chase-req-051)).
 6. **Cats:** not in the first prototype (vision V-06 comes next). The asset exists: the Vuena low-poly cat, CC0, with 12 clips including walk, run and sit. It can be tinted ginger or white and scaled chubby or slim.
 
 **Minimal asset set** (CC0, except EZ-Tree, which is MIT; licences verified on the source pages on 2026-12-14):
@@ -704,7 +704,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 | Option | Verdict |
 |---|---|
-| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency and no sound files, and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
+| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency and no sound files (the police siren of REQ-051 is the one later exception), and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
 | [Tone.js](https://github.com/Tonejs/Tone.js) 15.1.22 (MIT, maintained) | Good synth and scheduling toolkit, but built for music. It would add a dependency for a few oscillators, filters and gains that the API already has. |
 | [howler.js](https://github.com/goldfire/howler.js) 2.2.4 (MIT, last release 2023) with CC0 samples | Plays sound files well, but an engine made from loops needs many recordings to cover idle to redline under load and off load. No release since 2023. |
 | three.js `Audio` / `PositionalAudio` (already a dependency) | Only a thin wrapper around the same API. Useful later for 3D position (other cars, the cats). |
