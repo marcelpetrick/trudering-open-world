@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.16.0 – 2026-12-22 01:21 UTC
+
+A second area, a map and a clearer help. The world now also covers 1 km around the Markgrafenschule. A minimap shows the streets around the player; press N, or tap Map on a phone, to show or hide it. The help on H lists the keys, and About on I names the author, the project address and the libraries. Far houses drop their small parts beyond 600 m, which takes the start view from 2.05 to 1.39 million triangles. The screenshot comes from a software renderer, so the counter reads 1 fps. Next: the load time of the larger world on an idle machine (REQ-049), then the options menu, police chases and missions (issues #5 to #7) after the owner's go.
+
+![v0.16.0: the walker with the two cats on the zebra crossing of Turnerstraße behind the red car, with the minimap in the lower right corner](img/timeline/v0.16.0.png)
+
 ## v0.15.0 – 2026-12-21 16:45 UTC
 
 A richer city and a benchmark. Bicycle stands, yellow post boxes and fences stand at their mapped places. Parked cars stand at the kerb only where the street leaves room for two traffic lanes, and the traffic lanes and lane lines move aside for them, so no traffic car drives through a parked one. `npm run bench` measures a build, and the [benchmark history](perf.md#benchmark-history) compares every release since v0.10.0; the pipeline now fails when draw calls, triangles or download size grow by more than 10 %. The trees cost the most frame time. The screenshot comes from a software renderer, so the counter reads 1 fps. Next: the Markgrafenschule area (REQ-049), then the options menu, police chases and missions (issues #5 to #7) after the owner's go.
