@@ -87,6 +87,9 @@ export function emptyStreetLife(): StreetLifeData {
 const POLE: Rgb = [0.42, 0.44, 0.46];
 const SIGNAL_POLE: Rgb = [0.3, 0.31, 0.32];
 const HOUSING: Rgb = [0.05, 0.05, 0.05];
+const WHITE_EDGE: Rgb = [0.85, 0.86, 0.86];
+/** The height of a signal post in metres. */
+export const SIGNAL_HEIGHT = { car: 3.9, ped: 2.9 } as const;
 const BUTTON: Rgb = [0.95, 0.75, 0.1];
 const FRAME: Rgb = [0.25, 0.27, 0.3];
 const GLASS: Rgb = [0.62, 0.72, 0.78];
@@ -169,11 +172,26 @@ class Furniture {
   signal({ x, z, heading, kind, group }: SignalRecord) {
     const y = this.heightAt(x, z);
     const car = kind === "car";
-    const [height, middle, size, pitch, radius] = car
-      ? [3.5, 2.9, [0.3, 0.9, 0.2] as Vec3, 0.27, 0.1]
-      : [2.9, 2.35, [0.24, 0.52, 0.18] as Vec3, 0.13, 0.09];
-    const forward = car ? 0.16 : 0.14;
-    this.solid.cylinder([x, y, z], 0.06, height, SIGNAL_POLE);
+    // The lenses are 30 cm (cars) and 24 cm (walkers) wide, as on German main roads.
+    const [middle, size, pitch, radius] = car
+      ? [3.25, [0.42, 1.2, 0.22] as Vec3, 0.37, 0.15]
+      : [2.45, [0.32, 0.68, 0.2] as Vec3, 0.16, 0.12];
+    const forward = car ? 0.19 : 0.16;
+    this.solid.cylinder([x, y, z], 0.06, SIGNAL_HEIGHT[kind], SIGNAL_POLE);
+    if (car) {
+      // The contrast board: black, with a white edge towards the traffic.
+      for (const [offset, width, tall, colour] of [
+        [0.09, 0.7, 1.5, HOUSING],
+        [0.105, 0.7, 1.5, WHITE_EDGE],
+        [0.12, 0.6, 1.4, HOUSING],
+      ] as const)
+        this.solid.box(
+          ahead(x, z, heading, offset, y + middle),
+          [width, tall, 0.02],
+          yawFor(heading),
+          colour,
+        );
+    }
     this.solid.box(ahead(x, z, heading, forward, y + middle), size, yawFor(heading), HOUSING);
     const front = forward + size[2] / 2 + 0.005;
     const kinds: LensKind[] = car ? ["red", "amber", "green"] : ["pedRed", "pedGreen"];

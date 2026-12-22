@@ -49,7 +49,7 @@ describe("REQ-041 knocked posts in the street life", () => {
     expect(placed("Signals (car)", 0)).toEqual([0, 0, 5]);
     expect(placed("Signals (car)", 1)).toEqual([20, 0, 6]);
     expect([4, 5, 6].map((lens) => placed("Lights", lens)[0])).toEqual(
-      [20.265, 20.265, 20.265].map(Math.fround),
+      [20.305, 20.305, 20.305].map(Math.fround),
     );
     expect(placed("Lights", 1)[2]).toBeCloseTo(5, 6);
     life.setPostPose("signal", 1, shift, false);

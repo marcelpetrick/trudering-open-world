@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The minimap (REQ-054, A-48): the streets within about 300 m of the player, north up, with
-// markers for the player, the car, the police car of a chase (REQ-051) and the way of an errand
+// markers for the traffic lights (REQ-021), the player, the car, the police car of a chase (REQ-051) and the way of an errand
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
@@ -31,6 +31,10 @@ const ERRAND = "#b45cff";
 const ROUTE_WIDTH = 3;
 const ROUTE_OUTLINE = 5;
 const OUTLINE = "#10191c";
+/** The lamps of the traffic light mark, from the top. */
+const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
+/** Signal posts nearer than this (m) to each other belong to one junction. */
+const JUNCTION_SPAN = 45;
 
 export interface MapPoint {
   readonly x: number;
@@ -72,6 +76,8 @@ export interface MinimapState {
   readonly police: MapMarker | undefined;
   /** REQ-050: the goal of an errand, in the same units. */
   readonly goal: MapMarker | undefined;
+  /** REQ-021: junctions with traffic lights on the map as last drawn. */
+  readonly lights: number;
   /** Road tiles on the map as last drawn. */
   readonly tiles: number;
   /** Scale of the canvas in its own pixels. */
@@ -84,6 +90,8 @@ export interface MinimapOptions {
   readonly container: HTMLElement;
   /** The Map button for touch screens goes behind this element. */
   readonly anchor: HTMLElement;
+  /** REQ-021: the junctions with traffic lights. */
+  readonly lights?: readonly MapPoint[];
   /** Device pixels per CSS pixel. */
   readonly pixelRatio: number;
   readonly shown: boolean;
@@ -101,6 +109,26 @@ declare global {
     /** Read-only view of the minimap for the end-to-end tests; undefined without a map. */
     readonly __minimap?: MinimapState;
   }
+}
+
+/**
+ * REQ-021: one place per junction with traffic lights: the middle of all signal posts that
+ * stand within JUNCTION_SPAN of the first one.
+ */
+export function lightJunctions(signals: readonly MapPoint[]): MapPoint[] {
+  const junctions: MapPoint[][] = [];
+  for (const signal of signals) {
+    const known = junctions.find(([first]) => {
+      const { x, z } = first as MapPoint;
+      return Math.hypot(x - signal.x, z - signal.z) < JUNCTION_SPAN;
+    });
+    if (known) known.push(signal);
+    else junctions.push([signal]);
+  }
+  return junctions.map((posts) => ({
+    x: posts.reduce((sum, { x }) => sum + x, 0) / posts.length,
+    z: posts.reduce((sum, { z }) => sum + z, 0) / posts.length,
+  }));
 }
 
 /** True for a plain press of N; Ctrl+N and the other shortcuts stay with the browser. */
@@ -205,6 +233,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   let painted = "";
   let paintedRoute: MapErrand["route"];
   let tileCount = 0;
+  let lightCount = 0;
 
   function bitmapOf(tile: StreetTile): HTMLCanvasElement {
     const known = bitmaps.get(tile);
@@ -312,6 +341,20 @@ export function createMinimap(options: MinimapOptions): Minimap {
       tileCount += 1;
     }
 
+    lightCount = 0;
+    for (const light of options.lights ?? []) {
+      const x = (light.x - player.x) * scale;
+      const y = (light.z - player.z) * scale;
+      if (Math.max(Math.abs(x), Math.abs(y)) > middle) continue;
+      lightCount += 1;
+      shape(middle + x, middle + y, 0, OUTLINE, () => context.rect(-3, -7, 6, 14));
+      LAMPS.forEach((colour, lamp) => {
+        context.beginPath();
+        context.arc(0, 4 * lamp - 4, 1.7, 0, 2 * Math.PI);
+        context.fillStyle = colour;
+        context.fill();
+      });
+    }
     if (errand?.route) drawRoute(player, errand.route);
     if (goal) {
       // A diamond, so the goal differs from the round marks also without its colour.
@@ -373,6 +416,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
         car: place(latest?.car),
         police: place(latest?.police),
         goal: place(latest?.errand?.goal),
+        lights: lightCount,
         tiles: tileCount,
         pixelsPerMetre: scale,
       };

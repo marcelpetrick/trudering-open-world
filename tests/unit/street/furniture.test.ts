@@ -22,11 +22,13 @@ describe("street furniture", () => {
     const { solid, lenses } = only({
       signals: [{ x: 0, z: 0, heading: Math.PI / 2, kind: "car", group: 1 }],
     });
-    expect(solid.triangles).toBe(16 + 12);
+    // Pole, contrast board (black, white edge, black) and housing.
+    expect(solid.triangles).toBe(16 + 3 * 12 + 12);
     expect(lenses.map((lens) => lens.kind)).toEqual(["red", "amber", "green"]);
-    expect(lenses.map((lens) => +lens.y.toFixed(6))).toEqual([4.17, 3.9, 3.63]);
+    expect(lenses.map((lens) => lens.radius)).toEqual([0.15, 0.15, 0.15]);
+    expect(lenses.map((lens) => +lens.y.toFixed(6))).toEqual([4.62, 4.25, 3.88]);
     expect(lenses[0]).toMatchObject({ group: 1, heading: Math.PI / 2, down: false });
-    expect(lenses[0]?.z).toBeCloseTo(0.265, 12);
+    expect(lenses[0]?.z).toBeCloseTo(0.305, 12);
   });
 
   it("builds a pedestrian signal with a push button", () => {
@@ -35,8 +37,8 @@ describe("street furniture", () => {
     });
     expect(solid.triangles).toBe(16 + 12 + 12);
     expect(lenses.map((lens) => [lens.kind, +lens.y.toFixed(6)])).toEqual([
-      ["pedRed", 3.48],
-      ["pedGreen", 3.22],
+      ["pedRed", 3.61],
+      ["pedGreen", 3.29],
     ]);
   });
 

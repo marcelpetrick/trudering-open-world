@@ -118,7 +118,7 @@ describe("REQ-041 posts of the street", () => {
       { kind: "lamp", ref: 0, x: 1, z: 2, radius: 0.07, height: 6.5, arm: 0.5 },
       { kind: "sign", ref: 0, x: 3, z: 4, radius: 0.04, height: 3.1, face: 1 },
       { kind: "bollard", ref: 0, x: 5, z: 6, radius: 0.08, height: 0.9 },
-      { kind: "signal", ref: 0, x: 7, z: 8, radius: 0.075, height: 3.5, arm: 2 },
+      { kind: "signal", ref: 0, x: 7, z: 8, radius: 0.075, height: 3.9, arm: 2 },
       { kind: "signal", ref: 1, x: 9, z: 10, radius: 0.075, height: 2.9, arm: 3 },
       { kind: "streetName", ref: 0, x: 11, z: 12, radius: 0.03, height: 2.83 },
     ]);
@@ -129,7 +129,7 @@ describe("REQ-041 post field", () => {
   const posts: Post[] = [
     lamp,
     { kind: "streetName", ref: 0, x: 10, z: 0, radius: 0.03, height: 2.83 },
-    { kind: "signal", ref: 4, x: 20, z: 0, radius: 0.075, height: 3.5, arm: 0 },
+    { kind: "signal", ref: 4, x: 20, z: 0, radius: 0.075, height: 3.9, arm: 0 },
   ];
 
   it("finds the post a crash touched from its contact point", () => {

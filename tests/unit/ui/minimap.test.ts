@@ -9,6 +9,7 @@ import {
   createMinimap,
   edgeMarker,
   isMinimapToggle,
+  lightJunctions,
   minimapDefault,
   streetTiles,
   type MinimapOptions,
@@ -135,7 +136,7 @@ function tile(x: number, z: number, halfWidth = 3): RoadMesh {
 }
 
 function setup(
-  options: Partial<Pick<MinimapOptions, "pixelRatio" | "shown">> = {},
+  options: Partial<Pick<MinimapOptions, "pixelRatio" | "shown" | "lights">> = {},
   meshes = [tile(-100, -100)],
   has2d = true,
 ) {
@@ -433,6 +434,40 @@ describe("the map", () => {
     expect(count()).toBe(1);
     expect(context.named("arc")).toEqual([]);
     expect(minimap.state.police).toBeUndefined();
+  });
+
+  it("marks the junctions with traffic lights that lie on the map (REQ-021)", () => {
+    const lights = [
+      { x: 100, z: -50 },
+      { x: 298, z: 0 },
+      { x: 0, z: 300 },
+    ];
+    const { minimap, canvas } = setup({ lights });
+    const { context } = canvas;
+    expect(minimap.state.lights).toBe(0);
+    minimap.update(at(0, 0), at(20, 0));
+    expect(minimap.state.lights).toBe(2);
+    // 0.335 pixels per metre: the mark stands at its junction, below the car and the player.
+    const [first] = context.named("setTransform");
+    expect(first?.slice(4)).toEqual([expect.closeTo(133.5, 9), expect.closeTo(83.25, 9)]);
+    // Red over amber over green.
+    expect(context.named("arc").slice(0, 3)).toEqual(
+      [-4, 0, 4].map((y) => [0, y, 1.7, 0, 2 * Math.PI]),
+    );
+    const colours = context.named("fill").map(([colour]) => colour);
+    expect(new Set(colours.slice(0, 4)).size).toBe(4);
+    expect(colours.slice(4, 8)).toEqual(colours.slice(0, 4));
+    minimap.update(at(1000, 0), at(20, 0));
+    expect(minimap.state.lights).toBe(0);
+  });
+
+  it("puts one mark in the middle of the posts of a junction (REQ-021)", () => {
+    expect(lightJunctions([])).toEqual([]);
+    const posts = [at(0, 0), at(44, 0), at(10, 30), at(45, 0)];
+    expect(lightJunctions(posts)).toEqual([
+      { x: 18, z: 10 },
+      { x: 45, z: 0 },
+    ]);
   });
 
   it("shows the way of an errand and a mark at its goal (REQ-050)", () => {

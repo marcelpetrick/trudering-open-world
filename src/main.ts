@@ -163,7 +163,7 @@ import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { renderChangelog, withBuildTime } from "./ui/changelogOverlay";
-import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
+import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
 import { renderPaint } from "./ui/paintOverlay";
@@ -1172,6 +1172,7 @@ async function start() {
           roads: world.roads,
           container: hudHeader,
           anchor: sourcesButton,
+          lights: lightJunctions(streetData?.signals ?? []),
           pixelRatio: window.devicePixelRatio,
           shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
         })
