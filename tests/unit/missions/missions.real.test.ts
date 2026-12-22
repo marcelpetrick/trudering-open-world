@@ -21,7 +21,7 @@ import { createCollider, parseCollision } from "../../../src/game/collision";
 import { isStandable } from "../../../src/game/mode";
 import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
-import { nearestOnLane, parseRoadGraph } from "../../../src/npc/graph";
+import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src/npc/graph";
 import { createRng } from "../../../src/npc/rng";
 
 // Counts the lanes that a look-up measures; the functions themselves stay the same.
@@ -47,10 +47,16 @@ const places = parseShops(read(manifest.files.shops));
 const { lanes } = parseRoadGraph(read(manifest.files.roadgraph));
 const streets = createStreets(lanes);
 
+/** The distance of a spot from a lane. */
+function gapTo(lane: Lane, { x, z }: Spot): number {
+  const pose = lanePose(lane, nearestOnLane(lane, x, z).s);
+  return Math.hypot(pose.x - x, pose.z - z);
+}
+
 /** Metres along the streets to the start by map ID, with the map data of 2026-12-14. */
 const DISTANCES = {
   bakery: {
-    "node/11190413637": 996,
+    "node/11190413637": 937,
     "node/270507125": 2003,
     "node/457351088": 1040,
     "node/4881999481": 742,
@@ -69,11 +75,11 @@ const DISTANCES = {
     "node/270586935": 666,
   },
   car_repair: {
-    "node/1893291870": 1129,
-    "node/2445052811": 856,
-    "node/2683126816": 834,
+    "node/1893291870": 1124,
+    "node/2445052811": 880,
+    "node/2683126816": 842,
     "node/330914385": 1024,
-    "node/3833349980": 411,
+    "node/3833349980": 408,
     "node/670707759": 1369,
     "way/41107579": 2356,
   },
@@ -106,13 +112,63 @@ describe("the places of the area", () => {
     const shops = places.filter(({ kind }) => kind === "car_repair");
     expect(shops).toHaveLength(7);
     for (const shop of shops) {
-      expect(paintShopAt({ mode: "car", ...shop.visit, speed: 0 }, places)).toBe(shop);
+      expect(paintShopAt({ mode: "car", pogo: false, ...shop.visit, speed: 0 }, places)).toBe(shop);
     }
+  });
+});
+
+describe("the car at a workshop: finding #1 of the second review", () => {
+  it("can be painted on the lane nearest to the sign", () => {
+    const paintedAt = places
+      .filter(({ kind }) => kind === "car_repair")
+      .map((shop) => {
+        const { x, z } = shop.sign;
+        const [nearest] = lanes
+          .map((lane) => ({ lane, gap: gapTo(lane, shop.sign) }))
+          .toSorted((a, b) => a.gap - b.gap);
+        if (!nearest) throw new Error("No lane");
+        const { s } = nearestOnLane(nearest.lane, x, z);
+        // The metres that the car rolls on from the spot nearest to the sign.
+        const rolled = [0, 1, -1].find((metres) => {
+          const spot = lanePose(nearest.lane, s + metres);
+          const car = { mode: "car", pogo: false, x: spot.x, z: spot.z, speed: 0 } as const;
+          return paintShopAt(car, places) === shop;
+        });
+        return [shop.name, rolled === undefined ? "out of reach" : Math.abs(rolled)];
+      });
+    // No free lane lies within 15 m of the sign of AR, and that spot is 10.14 m from its point.
+    expect(Object.fromEntries(paintedAt)).toEqual({
+      "Autodienst Vrdoljak": 0,
+      "Automobilforum Kuttendreier": 0,
+      "Sinan Medinelli": 0,
+      "Nabholz Reifendienste": 0,
+      "B&G Fahrzeugtechnik": 0,
+      "Autohaus Erwin Schott GmbH": 0,
+      AR: 1,
+    });
   });
 });
 
 describe("the errands from the start", () => {
   const errands = errandsFrom(home, places, streets);
+
+  it("never send a walker onto a lane or to a workshop", { timeout: 60_000 }, () => {
+    const seeds = Array.from({ length: 25 }, (_, seed) => seed);
+    for (const id of ERRAND_IDS) {
+      for (const seed of seeds) {
+        const errand = errands.choose(id, createRng(seed));
+        if (!errand) throw new Error(`No errand ${id}`);
+        const { place, checkpoints } = errand;
+        expect(place.kind).not.toBe("car_repair");
+        const [first] = checkpoints;
+        expect(first).toEqual({ name: place.name, ...place.visit });
+      }
+    }
+    const targets = places.filter(({ kind }) => kind !== "car_repair");
+    const gaps = targets.map(({ visit }) => Math.min(...lanes.map((lane) => gapTo(lane, visit))));
+    expect(gaps).toHaveLength(15);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1.5);
+  });
 
   it("are bread, groceries, medicine and the way to school", () => {
     expect(ERRAND_IDS).toEqual(["bread", "groceries", "medicine", "school"]);
@@ -136,7 +192,7 @@ describe("the errands from the start", () => {
     if (!errand) throw new Error("No errand");
     const offered = offerMission(errand);
     const at = (spot: Spot) =>
-      acceptMission(offered, { mode: "walk", x: spot.x, z: spot.z, speed: 0 }).phase;
+      acceptMission(offered, { mode: "walk", pogo: false, x: spot.x, z: spot.z, speed: 0 }).phase;
     expect(at(errand.place.visit)).toBe("offered");
     expect(at(home)).toBe("running");
   });
@@ -170,7 +226,12 @@ describe("the errands from the start", () => {
         player.x += Math.sin(view.heading) * pace * STEP;
         player.z += Math.cos(view.heading) * pace * STEP;
       }
-      const { mission: next, event } = stepMission(now, { mode, ...player, speed: pace });
+      const { mission: next, event } = stepMission(now, {
+        mode,
+        pogo: false,
+        ...player,
+        speed: pace,
+      });
       if (event) events.push(event);
       now = next;
     }
@@ -191,7 +252,7 @@ describe("the errands from the start", () => {
     (id, _name, mode, speed) => {
       const errand = errands.choose(id, createRng(7));
       if (!errand) throw new Error(`No errand ${id}`);
-      const start = acceptMission(offerMission(errand), { mode, x, z, speed: 0 });
+      const start = acceptMission(offerMission(errand), { mode, pogo: false, x, z, speed: 0 });
       const { mission, events } = follow(start, mode, speed);
       expect(events).toEqual(id === "school" ? ["finished"] : ["checkpoint", "finished"]);
       if (mission.phase !== "finished") throw new Error("The mission did not finish.");
@@ -203,21 +264,62 @@ describe("the errands from the start", () => {
     },
   );
 
+  const boxes = lanes.map((lane) => ({
+    lane,
+    minX: Math.min(...lane.xs) - 1e-6,
+    maxX: Math.max(...lane.xs) + 1e-6,
+    minZ: Math.min(...lane.zs) - 1e-6,
+    maxZ: Math.max(...lane.zs) + 1e-6,
+  }));
+
   /**
-   * The seconds of a clean drive along a route: at most 50 km/h, 3 m/s² to speed up, 4 m/s² to
-   * brake and at most 5 m/s² to the side in the bends. It starts and ends at a stop.
+   * The speed limit of each leg of a route, read from the lane under it and not from the route.
+   * The first and the last leg beside the street take the limit of the lane next to them.
    */
-  function cleanDrive(route: readonly Spot[]): number {
-    const spots: Spot[] = [];
+  function limitsUnder(route: readonly Spot[]): number[] {
+    const under = route.slice(1).map((to, index) => {
+      const from = route[index] as Spot;
+      const middle = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+      const speeds = boxes
+        .filter(
+          ({ minX, maxX, minZ, maxZ }) =>
+            middle.x >= minX && middle.x <= maxX && middle.z >= minZ && middle.z <= maxZ,
+        )
+        .filter(({ lane }) => [from, middle, to].every((spot) => gapTo(lane, spot) < 1e-6))
+        .map(({ lane }) => lane.speed);
+      return speeds.length > 0 ? Math.min(...speeds) : undefined;
+    });
+    const known = (index: number) =>
+      under.slice(0, index + 1).findLast((speed) => speed !== undefined) ??
+      under.find((speed) => speed !== undefined);
+    return under.map((_, index) => known(index) as number);
+  }
+
+  /**
+   * The seconds of a clean drive along a route: never above the limits of its legs in m/s, 3 m/s²
+   * to speed up, 4 m/s² to brake and at most 5 m/s² to the side in the bends. It starts and ends
+   * at a stop.
+   */
+  function cleanDrive(route: readonly Spot[], limits: readonly number[]): number {
+    const spots: (Spot & { limit: number; step: number })[] = [];
     route.slice(1).forEach((to, index) => {
       const from = route[index] as Spot;
-      const parts = Math.max(1, Math.round(Math.hypot(to.x - from.x, to.z - from.z)));
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      const parts = Math.max(1, Math.round(length));
       for (let part = 0; part < parts; part++) {
         const share = part / parts;
-        spots.push({ x: from.x + (to.x - from.x) * share, z: from.z + (to.z - from.z) * share });
+        spots.push({
+          x: from.x + (to.x - from.x) * share,
+          z: from.z + (to.z - from.z) * share,
+          limit: limits[index] as number,
+          step: length / parts,
+        });
       }
     });
-    const spot = (index: number) => spots[Math.min(Math.max(index, 0), spots.length - 1)] as Spot;
+    const end = route.at(-1) as Spot;
+    spots.push({ x: end.x, z: end.z, limit: limits.at(-1) as number, step: 0 });
+    type Along = (typeof spots)[number];
+    const spot = (index: number) => spots[Math.min(Math.max(index, 0), spots.length - 1)] as Along;
     const speeds = spots.map((here, index) => {
       if (index === 0 || index === spots.length - 1) return 0;
       const before = spot(index - 5);
@@ -226,45 +328,61 @@ describe("the errands from the start", () => {
         Math.atan2(after.x - here.x, after.z - here.z) -
         Math.atan2(here.x - before.x, here.z - before.z);
       const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) / 5;
-      return Math.min(50 / 3.6, Math.max(4, Math.sqrt(5 / Math.max(bend, 1e-6))));
+      const inBend = Math.max(4, Math.sqrt(5 / Math.max(bend, 1e-6)));
+      return Math.min(spot(index - 1).limit, here.limit, inBend);
     });
-    const limit = (index: number, from: number, gain: number) => {
+    const slow = (index: number, from: number, gain: number) => {
       const reached = Math.sqrt((speeds[from] as number) ** 2 + 2 * gain);
       speeds[index] = Math.min(speeds[index] as number, reached);
     };
-    for (let i = 1; i < speeds.length; i++) limit(i, i - 1, 3);
-    for (let i = speeds.length - 2; i >= 0; i--) limit(i, i + 1, 4);
+    for (let i = 1; i < speeds.length; i++) slow(i, i - 1, 3 * spot(i - 1).step);
+    for (let i = speeds.length - 2; i >= 0; i--) slow(i, i + 1, 4 * spot(i).step);
     return speeds
       .slice(1)
-      .reduce((sum, speed, index) => sum + 2 / (speed + (speeds[index] as number)), 0);
+      .reduce(
+        (sum, speed, index) => sum + (2 * spot(index).step) / (speed + (speeds[index] as number)),
+        0,
+      );
   }
 
-  it.each([100, 200, 500, 1000, 3000])(
-    "stay below the full points for a clean drive on a straight street of %d m",
-    (metres) => {
-      const seconds =
-        10 +
-        cleanDrive([
-          { x: 0, z: 0 },
-          { x: metres, z: 0 },
-        ]);
-      const way = { streetMetres: metres, checkpoints: [{}] };
-      const points = pointsFor(seconds, targetSeconds(way, { footMetres: 0, carMetres: metres }));
-      expect(points).toBeGreaterThanOrEqual(940);
-      expect(points).toBeLessThanOrEqual(967);
-    },
-  );
+  const byCar = (carMetres: number) => ({ footMetres: 0, pogoMetres: 0, carMetres });
+
+  // These figures and the ones of the next test stand in the points table of docs/tech.md B40.
+  it.each([
+    [30, 977, 961, 942, 933, 925],
+    [50, 962, 952, 939, 932, 925],
+  ])("score like a run at a limit of %d km/h on a straight street", (kmh, ...expected) => {
+    const limit = kmh / 3.6;
+    const points = [100, 200, 500, 1000, 3000].map((metres) => {
+      const straight = [
+        { x: 0, z: 0 },
+        { x: metres, z: 0 },
+      ];
+      const seconds = 10 + cleanDrive(straight, [limit]);
+      const way = { streetMetres: metres, limitSeconds: metres / limit, checkpoints: [{}] };
+      return pointsFor(seconds, targetSeconds(way, byCar(metres)));
+    });
+    expect(points).toEqual(expected);
+  });
 
   /** Kreitmaier, about 350 m from the gate of the Turnerschule. */
   const met = { x: 13.7, z: -345.7 };
 
   it.each([
-    ["the errands from the start", home, ["bakery", "supermarket", "pharmacy"], 1500, 12],
-    ["the way to school from the start", home, ["school"], 3000, 1],
-    ["the way to school from Kreitmaier", met, ["school"], 3000, 2],
+    [
+      "the errands from the start",
+      home,
+      ["bakery", "supermarket", "pharmacy"],
+      1500,
+      12,
+      [910, 934],
+      [968, 1000],
+    ],
+    ["the way to school from the start", home, ["school"], 3000, 1, [917, 917], [1000, 1000]],
+    ["the way to school from Kreitmaier", met, ["school"], 3000, 2, [907, 908], [994, 1000]],
   ] as const)(
-    "give about 900 to 950 points for a clean drive: %s",
-    (_name, start, kinds, far, count) => {
+    "give at least 900 points for a clean drive that keeps the limits: %s",
+    (_name, start, kinds, far, count, atLimits, at50) => {
       const toStart = streets.toward(start);
       const drives = places.flatMap(({ kind, name, visit }) => {
         const out = streets.toward(visit).from(start.x, start.z);
@@ -275,14 +393,28 @@ describe("the errands from the start", () => {
         }
         const legs = kind === "school" ? [out] : [out, back];
         const metres = legs.reduce((sum, leg) => sum + leg.metres, 0);
+        const limitSeconds = legs.reduce((sum, leg) => sum + leg.seconds, 0);
         // 10 s to get in and to turn round.
-        const seconds = legs.reduce((sum, leg) => sum + cleanDrive(leg.points), 10);
-        const way = { streetMetres: metres, checkpoints: legs };
-        const points = pointsFor(seconds, targetSeconds(way, { footMetres: 0, carMetres: metres }));
-        return [{ name, points }];
+        const score = (limits: (route: readonly Spot[]) => number[]) => {
+          const seconds = legs.reduce(
+            (sum, leg) => sum + cleanDrive(leg.points, limits(leg.points)),
+            10,
+          );
+          const way = { streetMetres: metres, limitSeconds, checkpoints: legs };
+          return pointsFor(seconds, targetSeconds(way, byCar(metres)));
+        };
+        return [
+          { kept: score(limitsUnder), fast: score((route) => route.slice(1).map(() => 50 / 3.6)) },
+        ];
       });
       expect(drives).toHaveLength(count);
-      expect(drives.filter(({ points }) => points < 880 || points > 950)).toEqual([]);
+      const range = (points: readonly number[]) => [Math.min(...points), Math.max(...points)];
+      const kept = range(drives.map((drive) => drive.kept));
+      // A steady run gives 921.
+      expect(kept[0]).toBeGreaterThanOrEqual(900);
+      expect(kept).toEqual(atLimits);
+      // At up to 50 km/h everywhere, also in the streets with a limit of 30 km/h.
+      expect(range(drives.map((drive) => drive.fast))).toEqual(at50);
     },
   );
 });

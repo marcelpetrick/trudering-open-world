@@ -22,7 +22,10 @@ export interface Place extends Spot {
    * streetlife.json, and points away from the wall.
    */
   readonly sign: Spot & { readonly heading: number };
-  /** A free spot at the street in front of the sign; checkpoints and the paint shop use it. */
+  /**
+   * A free spot at the street in front of the sign. It is a checkpoint of the errands, or the point
+   * where a workshop paints the car. That point can lie on a lane, so no walker is sent there.
+   */
   readonly visit: Spot;
 }
 

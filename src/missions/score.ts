@@ -5,8 +5,10 @@ import { ERRAND_IDS, type ErrandId } from "./errands";
 
 /** Seconds per metre at 3 m/s on foot: a run is 4 m/s, a walk 1.4 m/s. */
 const FOOT_PACE = 1 / 3;
-/** Seconds per metre at 36 km/h in the car. */
-const CAR_PACE = 1 / 10;
+/** Seconds per metre on the pogo stick: its fast hop of 5.6 m/s scores as much as a run. */
+const POGO_PACE = 1 / 4.2;
+/** The car gets this many times the time at the speed limits: the slack that a run has on foot. */
+const CAR_SLACK = 4 / 3;
 /** Seconds to get in and to turn the car, and to brake and stop at each checkpoint. */
 const GET_IN_SECONDS = 10;
 const STOP_SECONDS = 12;
@@ -19,28 +21,36 @@ const NOTHING_AT = 2.5;
 /** The metres that the player moved during an errand. */
 export interface Moved {
   readonly footMetres: number;
+  readonly pogoMetres: number;
   readonly carMetres: number;
 }
 
 /** The part of an errand that sets its target time. */
 interface Way {
   readonly streetMetres: number;
+  /** The seconds for the street metres at the speed limits. */
+  readonly limitSeconds: number;
   readonly checkpoints: readonly unknown[];
 }
 
 /**
  * The fair time for the metres moved, together at most the way over the streets. So neither a
- * shorter way nor a detour makes the target easier. The time to get in and to stop counts by the
- * share of the way in the car.
+ * shorter way nor a detour makes the target easier. The time of the whole drive, with the time to
+ * get in and to stop, counts by the share of the way in the car.
  */
-export function targetSeconds({ streetMetres, checkpoints }: Way, moved: Moved): number {
+export function targetSeconds(way: Way, moved: Moved): number {
+  const { streetMetres, limitSeconds, checkpoints } = way;
   const driven = Math.min(moved.carMetres, streetMetres);
-  const walked = Math.min(moved.footMetres, streetMetres - driven);
-  const fixed = GET_IN_SECONDS + STOP_SECONDS * checkpoints.length;
-  return driven * CAR_PACE + (fixed * driven) / streetMetres + walked * FOOT_PACE;
+  const hopped = Math.min(moved.pogoMetres, streetMetres - driven);
+  const walked = Math.min(moved.footMetres, streetMetres - driven - hopped);
+  const drive = CAR_SLACK * limitSeconds + GET_IN_SECONDS + STOP_SECONDS * checkpoints.length;
+  return (drive * driven) / streetMetres + hopped * POGO_PACE + walked * FOOT_PACE;
 }
 
-/** 921 points for a steady run, 1000 from 0.6 times the target time on, 0 from 2.5 times on. */
+/**
+ * 921 points for a steady run or fast hops on the pogo stick, 1000 from 0.6 times the target time
+ * on, 0 from 2.5 times on.
+ */
 export function pointsFor(seconds: number, target: number): number {
   const share = (NOTHING_AT - seconds / target) / (NOTHING_AT - FULL_AT);
   return Math.round(MAX_POINTS * Math.min(Math.max(share, 0), 1));

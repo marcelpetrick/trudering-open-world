@@ -20,6 +20,11 @@ const SAME = 0.05;
 export interface StreetRoute {
   /** Length in metres, with the ways to and from the street. */
   readonly metres: number;
+  /**
+   * The time in seconds at the speed limits of its lanes. The ways to and from the street take the
+   * limit of the lane beside them.
+   */
+  readonly seconds: number;
   /** From the start to the target, both included. */
   readonly points: readonly Spot[];
 }
@@ -102,8 +107,13 @@ class Queue {
   }
 }
 
+/** A point of a route with the speed limit (m/s) on the way to it. */
+interface Mark extends Spot {
+  readonly limit: number;
+}
+
 /** The points of a lane between two distances along it, in the direction of travel. */
-function stretch(lane: Lane, from: number, to: number): Spot[] {
+function stretch(lane: Lane, from: number, to: number): Mark[] {
   const low = Math.min(from, to);
   const high = Math.max(from, to);
   const inner = Array.from(lane.along, (along, index) => ({
@@ -114,22 +124,25 @@ function stretch(lane: Lane, from: number, to: number): Spot[] {
   const points = [lanePose(lane, low), ...inner, lanePose(lane, high)].map(({ x, z }) => ({
     x,
     z,
+    limit: lane.speed,
   }));
   return from <= to ? points : points.reverse();
 }
 
 /** Drops points on the spot of the one before and measures the rest. */
-function measured(points: readonly Spot[]): StreetRoute {
+function measured(points: readonly Mark[]): StreetRoute {
   let metres = 0;
+  let seconds = 0;
   const kept: Spot[] = [];
-  for (const point of points) {
-    const last = kept.at(-1) ?? point;
-    const step = Math.hypot(point.x - last.x, point.z - last.z);
+  for (const { x, z, limit } of points) {
+    const last = kept.at(-1) ?? { x, z };
+    const step = Math.hypot(x - last.x, z - last.z);
     if (kept.length > 0 && step < SAME) continue;
     metres += step;
-    kept.push(point);
+    seconds += step / limit;
+    kept.push({ x, z });
   }
-  return { metres, points: kept };
+  return { metres, seconds, points: kept };
 }
 
 export function createStreets(lanes: readonly Lane[]): Streets {
@@ -215,15 +228,18 @@ export function createStreets(lanes: readonly Lane[]): Streets {
         }
       }
       if (!best) return undefined;
-      const points = [{ x, z }, ...stretch(lanes[best.join.lane] as Lane, best.join.s, best.exit)];
+      const first = lanes[best.join.lane] as Lane;
+      let limit = first.speed;
+      const points = [{ x, z, limit }, ...stretch(first, best.join.s, best.exit)];
       for (let step = best.next; step;) {
         const lane = lanes[step.lane] as Lane;
         const start = step.forward ? 0 : lane.length;
         const end = step.to?.s ?? lane.length - start;
         points.push(...stretch(lane, start, end));
+        limit = lane.speed;
         step = step.to ? undefined : steps.get(cornerOf(step.lane, step.forward));
       }
-      points.push({ x: target.x, z: target.z });
+      points.push({ x: target.x, z: target.z, limit });
       return measured(points);
     }
     return { from };

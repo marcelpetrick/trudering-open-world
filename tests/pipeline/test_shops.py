@@ -268,6 +268,26 @@ def test_a_mapped_path_is_a_sidewalk_that_comes_before_every_lane():
 
 
 @pytest.mark.parametrize(
+    ("tags", "yard", "expected"),
+    [
+        (SIDEWALK, -7.5, (5, -11)),
+        ({"highway": "path", "path": "sidewalk"}, -7.5, (5, -11)),
+        ({"highway": "footway"}, -7.5, (5, -7.5)),
+        # Within 15 m of the sign every path is good enough.
+        (SIDEWALK, -6.5, (5, -6.5)),
+    ],
+)
+def test_beyond_15_m_the_sidewalk_of_a_street_comes_before_a_path_in_a_yard(tags, yard, expected):
+    world = files(lanes=[lane(-50, -13, 50, -13)], paths=[(-50, yard, 50, yard)])
+    mapped = [outline([(-50, -11), (50, -11)], **tags)]
+    assert visit(world, mapped=mapped) == pytest.approx(expected, abs=0.5)
+    # Nobody walks to a workshop, and a school may lie on a path of its own.
+    for kind in ("car_repair", "school"):
+        _, found = sign_and_visit([node(5, 10, building=kind, shop=kind, name="W"), *mapped], world)
+        assert found == (5, yard), kind
+
+
+@pytest.mark.parametrize(
     ("tags", "expected"),
     [
         ({"highway": "path"}, True),
@@ -321,21 +341,57 @@ def test_the_visit_point_lies_within_60_degrees_of_the_front_of_the_wall():
     assert beside(6.5) == (5, 3.5)
 
 
+def sign_and_visit(elements, world):
+    [place], _ = shops(elements, world)
+    return (place["sign"]["x"], place["sign"]["z"]), (place["visit"]["x"], place["visit"]["z"])
+
+
 @pytest.mark.parametrize(
-    ("east", "sign", "expected"),
+    ("north", "east", "sign", "expected"),
     [
-        (25, (10, 9), (25, 9)),
-        # Both walls are out of reach now, so the nearest wall keeps the sign.
-        (25.1, (8.5, 8), (25.1, -2)),
+        # Within 15 m the wall nearest to the shop wins, even with the longer way to its sidewalk.
+        (-7, 12, (8.5, 8), (8.5, -7)),
+        (-7.1, 12, (10, 9), (12, 9)),
+        (-7.1, 25, (10, 9), (25, 9)),
+        # Farther away the shortest way wins, whichever wall it starts at.
+        (-7.2, 25.1, (10, 9), (25.1, 9)),
+        (-7.1, 25.2, (8.5, 8), (8.5, -7.1)),
+        # At the same distance the nearer wall wins.
+        (-7.5, 25.5, (8.5, 8), (8.5, -7.5)),
     ],
 )
-def test_a_wall_with_a_sidewalk_within_15_m_comes_first(east, sign, expected):
-    # The north wall is nearer to the shop, but its sidewalk is 25 m away.
-    north = [lane(-50, -20, east + 3, -20, [1]), lane(east + 3, -20, east + 3, 50)]
-    paths = [(-49.5, -17, 40.5, -17), (east, -9, east, 50)]
-    [place], _ = shops([node(8.5, 9, shop="bakery", name="B")], files(lanes=north, paths=paths))
-    assert (place["sign"]["x"], place["sign"]["z"]) == sign
-    assert (place["visit"]["x"], place["visit"]["z"]) == expected
+def test_the_nearest_wall_wins_within_15_m_and_the_shortest_way_beyond(north, east, sign, expected):
+    # The north wall is 1 m from the shop, the east wall 1.5 m.
+    streets = [
+        lane(-50, north - 3, east + 3, north - 3, [1]),
+        lane(east + 3, north - 3, east + 3, 50),
+    ]
+    paths = [(-49.5, north, 8.5, north), (east, 9, east, 50)]
+    world = files(lanes=streets, paths=paths)
+    assert sign_and_visit([node(8.5, 9, shop="bakery", name="B")], world) == (sign, expected)
+
+
+@pytest.mark.parametrize(
+    ("kind", "street", "sidewalk", "expected"),
+    [
+        ("bakery", 1.5, 4, (5, 4)),
+        # Only a car uses the point of a workshop, so it lies on the lane.
+        ("car_repair", 1.5, 4, (5, 1.5)),
+        ("car_repair", -7, -3, (5, -7)),
+        ("car_repair", -7.1, -3, (5, -3)),
+    ],
+)
+def test_a_workshop_takes_a_lane_within_15_m_of_its_sign_first(kind, street, sidewalk, expected):
+    world = files(lanes=[lane(-50, street, 50, street)], paths=[(-50, sidewalk, 50, sidewalk)])
+    assert sign_and_visit([node(5, 10, shop=kind, name="W")], world) == ((5, 8), expected)
+
+
+def test_a_workshop_takes_the_lane_at_its_nearest_wall():
+    # The lane behind the house is only 2 m from the back wall.
+    ring = [lane(-50, 1.5, 50, 1.5, [1]), lane(50, 1.5, 50, 20, [2]), lane(50, 20, -50, 20)]
+    world = files(lanes=ring)
+    found = sign_and_visit([node(5, 10, shop="car_repair", name="W")], world)
+    assert found == ((5, 8), (5, 1.5))
 
 
 def test_a_hand_made_school_gets_its_name_and_its_street_front(schools):
@@ -357,6 +413,19 @@ def test_a_hand_made_school_gets_its_name_and_its_street_front(schools):
         }
     ]
     assert left_out == [LeftOut("way/6", "school", "", "no name on the map")]
+
+
+def test_a_hand_made_school_keeps_the_wall_that_its_front_names(schools):
+    corners = [(1, 9), (9, 9), (9, 17), (1, 17), (1, 9)]
+    school = [outline(corners, 5, building="school")]
+    schools["way/5"] = HandMade("Turnerschule", (3, 7))
+    # The sidewalk in the east is 20 m from its wall, the one in the north 30 m from the front.
+    streets = [lane(-50, -25, 33, -25, [1]), lane(33, -25, 33, 50)]
+    east = (30, 9, 30, 50)
+    world = files(lanes=streets, paths=[(-50, -22, 20, -22), east])
+    assert sign_and_visit(school, world) == ((3, 8), (3, -22))
+    with pytest.raises(ValueError, match=r"^Turnerschule \(way/5\): no free point beside a lane"):
+        build_shops(school, files(lanes=[lane(33, 5, 33, 50)], paths=[east]), START)
 
 
 @pytest.mark.parametrize(

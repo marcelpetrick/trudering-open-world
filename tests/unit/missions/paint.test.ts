@@ -71,7 +71,13 @@ describe("the paint shop", () => {
   const near = place("car_repair", 0, 0);
   const next = place("car_repair", 12, 0);
   const places = [place("bakery", 0, 0), near, next];
-  const car = (x: number, kmh = 0) => ({ mode: "car" as const, x, z: 0, speed: kmh * KMH });
+  const car = (x: number, kmh = 0) => ({
+    mode: "car" as const,
+    pogo: false,
+    x,
+    z: 0,
+    speed: kmh * KMH,
+  });
 
   it.each([
     ["at 10 m", car(-10), near],

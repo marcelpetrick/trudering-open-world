@@ -11,6 +11,7 @@ function counted(route?: (x: number, z: number) => StreetRoute | undefined) {
     route ??
       ((x: number, z: number) => ({
         metres: 100 - x,
+        seconds: (100 - x) / 10,
         points: [
           { x, z },
           { x: 100, z: 0 },
@@ -40,6 +41,7 @@ describe("the guide", () => {
   it("points to a spot 15 m ahead on the route, past the first corner", () => {
     const corner = counted(() => ({
       metres: 109,
+      seconds: 11,
       points: [
         { x: 0, z: 0 },
         { x: 0, z: 9 },
@@ -54,6 +56,7 @@ describe("the guide", () => {
   it("points to the target when it is nearer than that", () => {
     const { streets } = counted(() => ({
       metres: 5,
+      seconds: 1,
       points: [
         { x: 0, z: 0 },
         { x: -3, z: -4 },
@@ -111,9 +114,10 @@ describe("the guide", () => {
   });
 
   it("points north at the target itself", () => {
-    const { streets } = counted((x, z) => ({ metres: 0, points: [{ x, z }] }));
+    const { streets } = counted((x, z) => ({ metres: 0, seconds: 0, points: [{ x, z }] }));
     expect(createGuide(streets).step({ x: 100, z: 0 }, EAST)).toEqual({
       metres: 0,
+      seconds: 0,
       points: [{ x: 100, z: 0 }],
       heading: 0,
     });

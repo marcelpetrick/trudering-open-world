@@ -2,7 +2,7 @@
 // REQ-050: points by time against a fair target time, and the local high score list.
 import { describe, expect, it, vi } from "vitest";
 import { RUN_SPEED, WALK_SPEED } from "../../../src/game/walker";
-import { POGO_RUN_SPEED } from "../../../src/pogo/physics";
+import { POGO_RUN_SPEED, POGO_SPEED } from "../../../src/pogo/physics";
 import {
   createHighScores,
   HIGH_SCORE_KEY,
@@ -13,11 +13,18 @@ import {
 } from "../../../src/missions/score";
 import { blocked, memory } from "./fixtures";
 
-/** An errand of so many street metres: 1 checkpoint for a one-way task, 2 for there and back. */
-const target = (streetMetres: number, moved: Partial<Moved>, checkpoints = 2) =>
+/**
+ * An errand of so many street metres: 1 checkpoint for a one-way task, 2 for there and back. The
+ * limit of 48 km/h gives the car 1 s per 10 m.
+ */
+const target = (streetMetres: number, moved: Partial<Moved>, checkpoints = 2, kmh = 48) =>
   targetSeconds(
-    { streetMetres, checkpoints: Array.from({ length: checkpoints }, () => ({})) },
-    { footMetres: 0, carMetres: 0, ...moved },
+    {
+      streetMetres,
+      limitSeconds: streetMetres / (kmh / 3.6),
+      checkpoints: Array.from({ length: checkpoints }, () => ({})),
+    },
+    { footMetres: 0, pogoMetres: 0, carMetres: 0, ...moved },
   );
 
 describe("the target time", () => {
@@ -25,15 +32,24 @@ describe("the target time", () => {
     expect(target(900, { footMetres: 900 })).toBeCloseTo(300, 9);
   });
 
-  it("is 1 s per 10 m in the car, 10 s to get in and 12 s per checkpoint", () => {
+  it("is 1 s per 4.2 m on the pogo stick", () => {
+    expect(target(840, { pogoMetres: 840 })).toBeCloseTo(200, 9);
+  });
+
+  it("is 4/3 of the time at the limits in the car, 10 s to get in and 12 s per checkpoint", () => {
     expect(target(900, { carMetres: 900 })).toBeCloseTo(90 + 34, 9);
     expect(target(900, { carMetres: 900 }, 1)).toBeCloseTo(90 + 22, 9);
+    // 900 m take 108 s at 30 km/h.
+    expect(target(900, { carMetres: 900 }, 2, 30)).toBeCloseTo(144 + 34, 9);
+    expect(target(900, { carMetres: 450 }, 2, 30)).toBeCloseTo((144 + 34) / 2, 9);
   });
 
   it("mixes both by the metres moved; the fixed time goes by the share of the car", () => {
     expect(target(900, { carMetres: 300, footMetres: 600 })).toBeCloseTo(30 + 34 / 3 + 200, 9);
     // A metre in the car is not worth the whole fixed time.
     expect(target(900, { carMetres: 1, footMetres: 899 })).toBeLessThan(300);
+    const all = { carMetres: 300, pogoMetres: 420, footMetres: 180 };
+    expect(target(900, all)).toBeCloseTo(30 + 34 / 3 + 100 + 60, 9);
   });
 
   it("counts only metres that the player moved", () => {
@@ -47,6 +63,10 @@ describe("the target time", () => {
     expect(target(900, { carMetres: 5000, footMetres: 500 })).toBeCloseTo(124, 9);
     expect(target(900, { footMetres: 901 })).toBeCloseTo(300, 9);
     expect(target(900, { carMetres: 300, footMetres: 5000 })).toBeCloseTo(230 + 34 / 3, 9);
+    expect(target(840, { pogoMetres: 841 })).toBeCloseTo(200, 9);
+    // The car counts first, then the stick, then the walk.
+    expect(target(900, { carMetres: 900, pogoMetres: 500 })).toBeCloseTo(124, 9);
+    expect(target(840, { pogoMetres: 420, footMetres: 5000 })).toBeCloseTo(100 + 140, 9);
   });
 });
 
@@ -75,11 +95,22 @@ describe("the points", () => {
       const onFoot = (speed: number) =>
         pointsFor(metres / speed, target(metres, { footMetres: metres }));
       expect(onFoot(RUN_SPEED)).toBe(921);
-      // The full points need a quarter more speed than a run, such as on the pogo stick.
+      // The full points need a quarter more speed than a run.
       expect(onFoot(RUN_SPEED * 1.24)).toBeLessThan(1000);
       expect(onFoot(RUN_SPEED * 1.25)).toBe(1000);
-      expect(onFoot(POGO_RUN_SPEED)).toBe(1000);
       expect(onFoot(WALK_SPEED)).toBe(188);
+    },
+  );
+
+  it.each([100, 400, 1000, 3000])(
+    "on the pogo stick over %d m are as many as for a run: finding #2 of the second review",
+    (metres) => {
+      const onStick = (speed: number) =>
+        pointsFor(metres / speed, target(metres, { pogoMetres: metres }));
+      expect(onStick(POGO_RUN_SPEED)).toBe(921);
+      // The speed that the review measured on flat ground.
+      expect(onStick(5.56)).toBe(918);
+      expect(onStick(POGO_SPEED)).toBe(432);
     },
   );
 

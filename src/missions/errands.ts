@@ -8,7 +8,8 @@ export const ERRAND_IDS = ["bread", "groceries", "medicine", "school"] as const;
 export type ErrandId = (typeof ERRAND_IDS)[number];
 
 interface ErrandKind {
-  readonly place: PlaceKind;
+  /** Not a workshop: its visit point can lie on a lane, where a walker is in the way of the cars. */
+  readonly place: Exclude<PlaceKind, "car_repair">;
   readonly text: (name: string) => string;
   /** The errand ends at the start; the task of a pedestrian ends at the place. */
   readonly andBack: boolean;
@@ -61,6 +62,8 @@ export interface Errand {
   readonly checkpoints: readonly Checkpoint[];
   /** The whole way over the streets in metres, for the target time. */
   readonly streetMetres: number;
+  /** The seconds for that way at the speed limits, for the target time of the car. */
+  readonly limitSeconds: number;
 }
 
 export interface Errands {
@@ -78,10 +81,10 @@ export interface Errands {
  */
 export function errandsFrom(start: Spot, places: readonly Place[], streets: Streets): Errands {
   const toStart = streets.toward(start);
-  const known = places.map((place) => ({
-    place,
-    back: Math.round(toStart.from(place.visit.x, place.visit.z)?.metres ?? Infinity),
-  }));
+  const known = places.flatMap((place) => {
+    const route = toStart.from(place.visit.x, place.visit.z);
+    return route ? [{ place, back: Math.round(route.metres), backSeconds: route.seconds }] : [];
+  });
   const choices = (id: ErrandId) => {
     const { place: kind, reach } = ERRAND_KINDS[id];
     return known.filter(
@@ -95,7 +98,7 @@ export function errandsFrom(start: Spot, places: readonly Place[], streets: Stre
       const found = choices(id);
       const choice = found[rng.int(found.length)];
       if (!choice) return undefined;
-      const { place, back } = choice;
+      const { place, back, backSeconds } = choice;
       const { text, andBack } = ERRAND_KINDS[id];
       // Every lane works in both directions, so a way back means that there is a way out.
       const out = streets.toward(place.visit).from(start.x, start.z) as StreetRoute;
@@ -109,6 +112,7 @@ export function errandsFrom(start: Spot, places: readonly Place[], streets: Stre
           ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),
         ],
         streetMetres: Math.round(out.metres) + (andBack ? back : 0),
+        limitSeconds: out.seconds + (andBack ? backSeconds : 0),
       };
     },
   };

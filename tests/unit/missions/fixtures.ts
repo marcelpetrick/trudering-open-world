@@ -57,6 +57,8 @@ export function breadErrand(): Errand {
       { name: "Home", x: 0, z: 0 },
     ],
     streetMetres: 600,
+    // 48 km/h.
+    limitSeconds: 45,
   };
 }
 

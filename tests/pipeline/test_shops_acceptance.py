@@ -149,12 +149,12 @@ def test_visit_points_lie_near_the_sign(places):
         for name, visit in spots(places, "visit").items()
         if signs[name].distance(visit) > 15
     }
-    # No nearer sidewalk or path in front of these signs is free and has a lane within 8 m.
+    # The shortest way over all walls within 15 m of the place, with two exceptions: Rewe has 19.6 m
+    # to a yard path without a drawn pavement, and the Turnerschule keeps the wall at its gate.
     assert far == {
-        "Bachmeier": 23.1,
+        "Bachmeier": 20.1,
         "Traublinger": 38.3,
         "Rewe": 22.0,
-        "Sinan Medinelli": 23.5,
         "Nabholz Reifendienste": 15.2,
         "AR": 17.5,
         "Turnerschule": 50.6,
@@ -162,18 +162,32 @@ def test_visit_points_lie_near_the_sign(places):
     }
 
 
-def test_no_visit_point_lies_in_a_lane(places, files):
+def test_only_workshops_have_their_visit_point_on_a_lane(places, files):
     lanes = lane_lines(json.loads(files["roadgraph"]))
+    kinds = {place["name"]: place["kind"] for place in places}
+    signs = spots(places, "sign")
+    on_a_lane = set()
     for name, visit in spots(places, "visit").items():
-        assert min(lane.distance(visit) for lane in lanes) >= 1.5, name
+        gap = min(lane.distance(visit) for lane in lanes)
+        if kinds[name] == "car_repair" and gap <= 0.01:
+            assert signs[name].distance(visit) <= 15, name
+            on_a_lane.add(name)
+        else:
+            assert gap >= 1.5, name
+    # The other three have no free lane within 15 m of their sign.
+    assert on_a_lane == {
+        "Autodienst Vrdoljak",
+        "Automobilforum Kuttendreier",
+        "Sinan Medinelli",
+        "B&G Fahrzeugtechnik",
+    }
 
 
 def test_the_pavement_in_front_of_an_errand_shop_counts_for_its_checkpoint(places, pavement):
     """A walker reaches the checkpoint within 6 m, so without a step toward the road."""
     checked = 0
     for place in places:
-        # Bachmeier stands on a square that the game does not draw as a sidewalk.
-        if place["kind"] in {"car_repair", "school"} or place["name"] == "Bachmeier":
+        if place["kind"] in {"car_repair", "school"}:
             continue
         sign = np.array([place["sign"]["x"], place["sign"]["z"]])
         front = np.array([math.cos(place["sign"]["heading"]), math.sin(place["sign"]["heading"])])
@@ -185,4 +199,4 @@ def test_the_pavement_in_front_of_an_errand_shop_counts_for_its_checkpoint(place
         visit = place["visit"]["x"], place["visit"]["z"]
         assert math.dist(nearest, visit) <= 6, place["name"]
         checked += 1
-    assert checked == 12
+    assert checked == 13

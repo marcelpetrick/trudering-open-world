@@ -75,6 +75,7 @@ describe("the offered errands", () => {
 describe("a chosen errand", () => {
   it("goes to the shop and back home", () => {
     const errand = errandsFrom(HOME, all, streets).choose("bread", createRng(1));
+    expect(errand?.limitSeconds).toBeCloseTo(806 / (30 / 3.6), 6);
     expect(errand).toEqual({
       id: "bread",
       text: "Buy bread at bakery 400 and bring it home.",
@@ -86,6 +87,7 @@ describe("a chosen errand", () => {
       ],
       // Out on the eastbound lane, 3 m to the side at both ends, and back on the westbound lane.
       streetMetres: 806,
+      limitSeconds: expect.any(Number) as number,
     });
   });
 
@@ -103,6 +105,7 @@ describe("a chosen errand", () => {
     expect(task?.start).toEqual(met);
     expect(task?.checkpoints).toEqual([{ name: "school 700", x: 700, z: -1.5 }]);
     expect(task?.streetMetres).toBe(603);
+    expect(task?.limitSeconds).toBeCloseTo(603 / (30 / 3.6), 6);
   });
 
   it("picks the place with the seed: the same seed, the same place", () => {

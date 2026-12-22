@@ -16,8 +16,15 @@ import { pointsFor, targetSeconds } from "../../../src/missions/score";
 import { breadErrand } from "./fixtures";
 
 const KMH = 1 / 3.6;
-const foot = (x: number, z = 0): MissionPlayer => ({ mode: "walk", x, z, speed: 4 });
-const car = (x: number, z = 0, kmh = 0): MissionPlayer => ({ mode: "car", x, z, speed: kmh * KMH });
+const foot = (x: number, z = 0): MissionPlayer => ({ mode: "walk", pogo: false, x, z, speed: 4 });
+const stick = (x: number, z = 0): MissionPlayer => ({ ...foot(x, z), pogo: true });
+const car = (x: number, z = 0, kmh = 0): MissionPlayer => ({
+  mode: "car",
+  pogo: false,
+  x,
+  z,
+  speed: kmh * KMH,
+});
 const running = (player = foot(0)) => acceptMission(offerMission(breadErrand()), player);
 
 /** Steps a mission along the players, one per 60 Hz tick; collects the events. */
@@ -142,7 +149,11 @@ describe("the clock and the result", () => {
     const { mission, events } = play(running(), [...there, ...back]);
     expect(events).toEqual(["checkpoint", "finished"]);
     // Every move here is a jump of more than 2 m, so there is no target and there are no points.
-    const target = targetSeconds(breadErrand(), { footMetres: 0, carMetres: 0 });
+    const target = targetSeconds(breadErrand(), {
+      footMetres: 0,
+      pogoMetres: 0,
+      carMetres: 0,
+    });
     expect(target).toBe(0);
     expect(mission).toEqual({
       phase: "finished",
@@ -166,8 +177,8 @@ describe("the clock and the result", () => {
       player(from + Math.sign(to - from) * i),
     );
   const drive = (x: number) => car(x, 0, 5);
-  const target = (footMetres: number, carMetres: number) =>
-    targetSeconds(breadErrand(), { footMetres, carMetres });
+  const target = (footMetres: number, carMetres: number, pogoMetres = 0) =>
+    targetSeconds(breadErrand(), { footMetres, pogoMetres, carMetres });
 
   it("sets the target by the metres moved on foot and in the car", () => {
     // A checkpoint counts 6 m before the shop and before home on foot, and 10 m in the car.
@@ -181,6 +192,23 @@ describe("the clock and the result", () => {
   it("counts both after a change from foot to car", () => {
     const both = finish([...line(foot, 0, 300), ...line(drive, 300, 0)]);
     expect(both.targetSeconds).toBeCloseTo(target(300, 290), 9);
+  });
+
+  it("counts the metres on the pogo stick on their own", () => {
+    const hopped = finish([...line(stick, 0, 300), ...line(stick, 300, 0)], stick(0));
+    expect(hopped.targetSeconds).toBeCloseTo(target(0, 0, 594), 9);
+    expect(hopped.points).toBe(pointsFor(hopped.seconds, target(0, 0, 594)));
+    // On the stick to the shop and on foot back home.
+    const both = finish([...line(stick, 0, 300), ...line(foot, 300, 0)], stick(0));
+    expect(both.targetSeconds).toBeCloseTo(target(294, 0, 300), 9);
+  });
+
+  it("does not count the stick in the car or in the fly view", () => {
+    const inCar = (x: number) => ({ ...drive(x), pogo: true });
+    const driven = finish([...line(inCar, 0, 300), ...line(inCar, 300, 0)], inCar(0));
+    expect(driven.targetSeconds).toBeCloseTo(target(0, 590), 9);
+    const fly = (x: number): MissionPlayer => ({ ...stick(x), mode: "fly" });
+    expect(finish([fly(100), fly(101), fly(102), foot(300), foot(0)]).targetSeconds).toBe(0);
   });
 
   it("counts a move in every direction", () => {
@@ -205,7 +233,7 @@ describe("the clock and the result", () => {
   });
 
   it("does not count the step into or out of the car, or a flight", () => {
-    const fly = (x: number): MissionPlayer => ({ mode: "fly", x, z: 0, speed: 0 });
+    const fly = (x: number): MissionPlayer => ({ ...foot(x), mode: "fly", speed: 0 });
     const steps = [car(100), foot(101), car(102), fly(103), fly(104), foot(300), foot(0)];
     expect(finish(steps).targetSeconds).toBe(0);
   });

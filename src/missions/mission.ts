@@ -22,6 +22,8 @@ const STEPS_PER_SECOND = Math.round(1 / STEP);
 /** The player in one step; in the car this is the pose and the signed speed (m/s) of the car. */
 export interface MissionPlayer extends Spot {
   readonly mode: Mode;
+  /** On the pogo stick; it counts only on foot. */
+  readonly pogo: boolean;
   readonly speed: number;
 }
 
@@ -73,7 +75,7 @@ export function canAccept(mission: Mission, player: MissionPlayer): boolean {
 export function acceptMission(mission: Mission, player: MissionPlayer): Mission {
   if (!canAccept(mission, player)) return mission;
   const { errand } = mission;
-  const moved: Moved = { footMetres: 0, carMetres: 0 };
+  const moved: Moved = { footMetres: 0, pogoMetres: 0, carMetres: 0 };
   return { phase: "running", errand, steps: 0, splits: [], ...moved, last: { ...player } };
 }
 
@@ -122,8 +124,10 @@ export function stepMission(mission: Mission, player: MissionPlayer): MissionSte
   if (mission.phase !== "running") return { mission };
   const { errand } = mission;
   const metres = stepMetres(player, mission.last);
+  const onFoot = player.mode === "walk" ? metres : 0;
   const moved: Moved = {
-    footMetres: mission.footMetres + (player.mode === "walk" ? metres : 0),
+    footMetres: mission.footMetres + (player.pogo ? 0 : onFoot),
+    pogoMetres: mission.pogoMetres + (player.pogo ? onFoot : 0),
     carMetres: mission.carMetres + (player.mode === "car" ? metres : 0),
   };
   const next = { ...mission, ...moved, steps: mission.steps + 1, last: { ...player } };

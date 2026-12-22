@@ -63,6 +63,50 @@ describe("a route on one street", () => {
   });
 });
 
+describe("the time at the speed limits", () => {
+  /** 100 m at 36 km/h, then 100 m at 18 km/h to the south. */
+  const town = createStreets(
+    graphOf([
+      lane(
+        [
+          [0, 0],
+          [100, 0],
+        ],
+        36,
+        [1],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [100, 0],
+          [100, 100],
+        ],
+        18,
+        [],
+        { to: 0 },
+      ),
+    ]).lanes,
+  );
+
+  it("adds up the limits of the lanes on the way", () => {
+    expect(town.toward({ x: 100, z: 100 }).from(0, 0)?.seconds).toBeCloseTo(10 + 20, 9);
+    expect(town.toward({ x: 50, z: 0 }).from(0, 0)?.seconds).toBeCloseTo(5, 9);
+    // The limits hold against the direction of a lane too.
+    expect(town.toward({ x: 0, z: 0 }).from(100, 100)?.seconds).toBeCloseTo(30, 9);
+  });
+
+  it("takes the limit of the first and the last lane for the ways beside the street", () => {
+    // 5 m to the first lane at 10 m/s, and 5 m from the last lane at 5 m/s.
+    const way = town.toward({ x: 105, z: 100 }).from(0, -5);
+    expect(way?.metres).toBeCloseTo(210, 9);
+    expect(way?.seconds).toBeCloseTo(0.5 + 30 + 1, 9);
+  });
+
+  it("is 0 at the target itself", () => {
+    expect(town.toward({ x: 5, z: 0 }).from(5, 0)?.seconds).toBe(0);
+  });
+});
+
 describe("a route over several lanes", () => {
   it("takes the shorter way", () => {
     // Two ways from (0, 0) to (100, 0): straight on 100 m, or a bow of 300 m.
