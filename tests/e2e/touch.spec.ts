@@ -3,13 +3,7 @@
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 import { ABOUT } from "../../src/ui/about";
-
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import { coveredControls, overlaps, type Box } from "./helpers/layout";
 
 async function load(page: Page, search = "") {
   const errors: string[] = [];
@@ -62,10 +56,6 @@ function fingers(cdp: CDPSession) {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     },
   };
-}
-
-function overlaps(a: Box, b: Box): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
 async function boxOf(locator: Locator): Promise<Box> {
@@ -249,6 +239,58 @@ test("turning the device re-lays out the controls and resizes the canvas", async
   expect(arc.x + arc.width).toBeLessThanOrEqual(turned.width);
   expect(arc.y + arc.height).toBeLessThanOrEqual(turned.height);
   await shoot(page, `touch-${portrait ? "landscape" : "portrait"}.png`);
+  expect(errors).toEqual([]);
+});
+
+/** Small phones, sideways and upright, next to the device of the project. */
+const SMALL_PHONES = [
+  { width: 750, height: 340 },
+  { width: 667, height: 375 },
+  { width: 640, height: 360 },
+  { width: 360, height: 640 },
+] as const;
+
+test("REQ-015 no touch button covers another button or the HUD in any mode, map open or closed", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page, "?volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const device = page.viewportSize();
+  if (!device) throw new Error("no viewport");
+  const map = page.getByRole("button", { name: "Map", exact: true });
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+  // The buttons to tap to reach each mode from the one before, and a button only it shows.
+  const modes = [
+    { mode: "walk", taps: [], shows: "Get in the car" },
+    { mode: "pogo", taps: ["Pogo stick"], shows: "Hold to charge a big jump" },
+    { mode: "fly", taps: ["Get off the pogo stick", "Fly camera"], shows: "Fly up" },
+    {
+      mode: "car",
+      taps: ["Leave the fly camera", "Get in the car"],
+      shows: "Hold to repair the car",
+    },
+  ] as const;
+  for (const { mode, taps, shows } of modes) {
+    for (const name of taps) await press(name);
+    await expect(page.getByRole("button", { name: shows, exact: true })).toBeVisible();
+    for (const open of [false, true]) {
+      if (open) await map.tap();
+      await expect(map).toHaveAttribute("aria-pressed", String(open));
+      for (const size of [device, ...SMALL_PHONES]) {
+        await page.setViewportSize(size);
+        const label = `${mode}, ${size.width} x ${size.height}, map ${open ? "open" : "closed"}`;
+        // The controls follow the new size within one frame.
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        await expect
+          .poll(async () => (await coveredControls(page)).pairs, { message: label })
+          .toEqual([]);
+        await test.step(label, () => expectCleanLayout(page));
+      }
+      await page.setViewportSize(device);
+    }
+    await map.tap();
+  }
   expect(errors).toEqual([]);
 });
 

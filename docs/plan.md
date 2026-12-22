@@ -161,7 +161,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-1. On a phone held sideways, move the repair button in the car clear of the settings, help and fullscreen buttons (REQ-015).
+1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015).
 2. Fewer draw calls (REQ-001, D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 3. Load time of the larger world (REQ-049): run `npm run bench` on an idle machine and compare with the 15 s of REQ-001.
 4. CI shard balance (D-026): the full-game tests from n to z run after the scene tests (0.15.2).

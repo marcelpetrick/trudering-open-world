@@ -130,6 +130,22 @@ body.touch-active {
   grid-column: 1 / -1;
 }
 
+/* A phone held sideways is too short for three rows below the top buttons: repair stands left
+   of exit, and brake and gas keep their place under the thumb. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .touch-pedals {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .touch-wide {
+    grid-column: 1;
+  }
+
+  .touch-pedals [data-touch-button="brake"] {
+    grid-column: 2;
+  }
+}
+
 .touch-settings {
   position: relative;
   pointer-events: auto;

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { MinimapState } from "../../src/ui/minimap";
+import { coveredControls, overlaps } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
@@ -40,16 +41,6 @@ const picture = (page: Page) =>
 
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
-
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-const overlaps = (a: Box, b: Box) =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 test("REQ-054 a desktop shows the map in a corner; N hides and shows it, not in an overlay", async ({
   page,
@@ -230,25 +221,6 @@ test("REQ-054 the map adds no more than 2 draw calls to the 3D view", async ({ p
   expect(withMap - without).toBeLessThanOrEqual(2);
 });
 
-/** Every pair of a touch button with a HUD box or another touch button that overlap. */
-async function coveredControls(page: Page) {
-  const boxes: { label: string; box: Box }[] = [];
-  const pairs: string[] = [];
-  for (const element of await page
-    .locator("header, footer, .touch-controls :is(button, summary):visible")
-    .all()) {
-    const box = await element.boundingBox();
-    if (!box) throw new Error("no box");
-    const label =
-      (await element.getAttribute("aria-label")) ??
-      (await element.evaluate(({ tagName }) => tagName.toLowerCase()));
-    for (const other of boxes)
-      if (overlaps(box, other.box)) pairs.push(`${other.label} / ${label}`);
-    boxes.push({ label, box });
-  }
-  return { count: boxes.length, pairs };
-}
-
 /** The map stands inside the HUD box, beside its text and buttons. */
 async function expectMapBesideText(page: Page) {
   const boxOf = async (selector: string) => {
@@ -334,6 +306,7 @@ for (const [name, viewport] of [
       const without = await coveredControls(page);
       console.log(`Covered in the car: ${JSON.stringify({ withMap, without })}`);
       expect(without.count).toBeGreaterThan(9);
+      expect(without.pairs).toEqual([]);
       expect(withMap).toEqual(without);
       expect(errors).toEqual([]);
     });
