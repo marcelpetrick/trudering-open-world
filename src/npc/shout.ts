@@ -27,7 +27,7 @@ export const SHOUT_LINES = [
   "Das crazy, Bro!",
   "Cringe, ey!",
   "Skibidi bremsen!",
-  "Bist du ein NPC?",
+  "Voll der NPC!",
   "Goofy Fahrstil!",
   "Führerschein?!",
 ] as const;
