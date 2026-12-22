@@ -2,7 +2,8 @@
 /**
  * Web Audio glue: builds the node graph and plays what the pure modules compute
  * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
- * in an OfflineAudioContext. No sound files: every sound is synthesised here.
+ * in an OfflineAudioContext. Every sound is synthesised here; only the police siren is a
+ * recording (siren.ts).
  */
 import { SILENT, driveCurve, harmonics, hitEnvelope, whiteNoise } from "./buffers";
 import {
@@ -26,7 +27,7 @@ import {
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
 import { createRandom } from "./random";
-import { createSiren } from "./siren";
+import { createSiren, type SirenRecording } from "./siren";
 import {
   MASTER_VOLUME,
   initialMuted,
@@ -44,6 +45,8 @@ export interface AudioOptions {
   readonly engine?: EngineSpec;
   /** Strongest braking of the car in m/s²; squeal and ABS scale with it. */
   readonly brakeDecel?: number;
+  /** The recorded police siren (REQ-051); without it the generated one plays. */
+  readonly siren?: SirenRecording;
 }
 
 /** Time constant of parameter changes, in seconds. */
@@ -345,6 +348,9 @@ export function createAudio(
 
   let mode: AudioMode = "walk";
   let memory = QUIET;
+  // Its own voice, so it also sounds on foot (REQ-051).
+  options.siren?.decode(ctx);
+  const siren = createSiren(ctx, master, options.siren);
 
   const silenceCar = () => {
     set(engineOut.gain, 0, SPIN_DOWN);
@@ -474,8 +480,7 @@ export function createAudio(
         burst(at + 0.06, "lowpass", 980, 1.1, 0.035, 0.08, 0.6);
       }
     },
-    // Its own voice, so it also sounds on foot (REQ-051).
-    siren: createSiren(ctx, master),
+    siren: (distance) => siren.play(distance),
     boing(height: number) {
       boing(now(), height);
     },
@@ -485,6 +490,7 @@ export function createAudio(
         engineHz: growl.frequency.value,
         engineLevel: engineOut.gain.value,
         windGain: windGain.gain.value,
+        siren: siren.voice,
       };
     },
     setMode(next: AudioMode) {

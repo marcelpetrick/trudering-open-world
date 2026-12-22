@@ -94,13 +94,26 @@ Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at
 
 Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Both are on at first, and the browser remembers your choice.
 
-Hit four cars, signs, lamps or traffic lights within 30 seconds and the police chase you, with blue lights and a siren. Stop, or get out of the car, near the police car and you are caught: your car stands still for 5 seconds, then you drive on. Get more than 250 m away for 15 seconds, or hold out for 2 minutes, and you escape. The blue dot on the map is the police car.
+Crash too often and the police chase you, with blue lights and a siren. The blue dot on the map is the police car.
+
+| Police chase | Rule |
+|---|---|
+| Chase starts | 4 hits on cars, signs, lamps or traffic lights within 30 s |
+| Caught | police within 7 m while you drive under 10 km/h for 1.5 s, or you get out near them |
+| After a catch | your car is held for 5 s, then play goes on |
+| You escape | more than 250 m away for 15 s, or after 2 minutes |
+
+Press O and clear Police chases to turn the chases off.
+
+![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways with the map open](docs/img/touch-landscape.png)
 
-The **Sources** button lists every dataset and code credit. The corner of the HUD shows the frames per second.
+The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled.
+
+The **Sources** button lists every dataset, sound and code credit. The corner of the HUD shows the frames per second.
 
 ## Current state
 

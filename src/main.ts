@@ -18,7 +18,9 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import version from "../VERSION?raw";
 import { carAudioOptions, groundSurface, honkGain, landings } from "./audio/bridge";
+import { sirenCredit } from "./audio/credits";
 import { stepIntensity } from "./audio/footsteps";
+import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
 import { conditionOf, stepDamage, WHEEL_NAMES } from "./car/damage";
@@ -200,7 +202,19 @@ const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
 // M or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
-const audio = browserAudio(window, carAudioOptions(redHatchback), (muted) => muteViews.set(muted));
+// The recorded siren loads once the game is ready; without it a generated one plays (REQ-051).
+const sirenRecording = createSirenRecording(async () => {
+  const response = await fetch(
+    new URL(sirenCredit.file, new URL(import.meta.env.BASE_URL, document.baseURI)),
+  );
+  if (!response.ok) throw new Error(`Could not load the siren (HTTP ${response.status}).`);
+  return response.arrayBuffer();
+});
+const audio = browserAudio(
+  window,
+  { ...carAudioOptions(redHatchback), siren: sirenRecording },
+  (muted) => muteViews.set(muted),
+);
 const muteViews = createMuteViews(audio.muted);
 muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
 // The choices of the options menu (REQ-052). Read gameOptions.current where a choice counts:
@@ -1888,6 +1902,7 @@ async function start() {
         const { calls, triangles } = renderer.info.render;
         startRender = { calls, triangles };
         ready();
+        if (patrol) sirenRecording.load();
       }
       drawn = Math.min(drawn + 1, 2);
     });

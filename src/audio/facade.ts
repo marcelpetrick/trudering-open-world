@@ -6,7 +6,7 @@
 import type { AudioCarState, ImpactSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { Surface } from "./footsteps";
-import { sirenGain } from "./siren";
+import { sirenGain, type SirenVoice } from "./siren";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
 
@@ -46,6 +46,8 @@ export interface AudioProbe {
   /** Level of the engine voice, 0 while the engine is off. */
   readonly engineLevel: number;
   readonly windGain: number;
+  /** REQ-051: the recorded or the generated siren while it sounds, else undefined. */
+  readonly siren: SirenVoice | undefined;
 }
 
 /** What reached the sound so far, counted also while muted or before the start. */

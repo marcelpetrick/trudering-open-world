@@ -3,6 +3,7 @@
 // REQ-053: I or the About button opens the separate About overlay, also from the open help.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { POLICE_NOTE, policeRows } from "../../src/police/table";
 import { ABOUT } from "../../src/ui/about";
 import { CONTROL_ROWS } from "../../src/ui/controls";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
@@ -97,6 +98,20 @@ test("the help lists every key of the shared table and the touch gestures", asyn
   const folder = process.env.HELP_SCREENSHOTS;
   if (folder) await page.screenshot({ path: `${folder}/help.png` });
   else await page.screenshot({ path: testInfo.outputPath("help-desktop.png") });
+});
+
+test("REQ-051 the help explains the police chase and how to turn it off", async ({ page }) => {
+  await load(page);
+  await page.keyboard.press("KeyH");
+  const dialog = helpDialog(page);
+  await expect(dialog.getByRole("heading", { name: "Police chase", level: 3 })).toBeVisible();
+  for (const [when, rule] of policeRows()) {
+    const line = dialog
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: when, exact: true }) });
+    await expect(line.getByRole("cell", { name: rule, exact: true })).toBeVisible();
+  }
+  await expect(dialog.getByText(POLICE_NOTE)).toBeVisible();
 });
 
 const aboutDialog = (page: Page) => page.getByRole("dialog", { name: "About" });

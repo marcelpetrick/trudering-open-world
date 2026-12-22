@@ -202,7 +202,8 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   // The five CC0 textures of the look (src/look/credits.ts) are listed too.
   await expect(dialog.getByRole("link", { name: "Plastered Wall 02", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
-    attribution.length + treeCredits.length + 2 + 5,
+    // The siren recording (src/audio/credits.ts), three.js and the game itself, then the look.
+    attribution.length + treeCredits.length + 3 + 5,
   );
 
   await page.keyboard.press("KeyF");

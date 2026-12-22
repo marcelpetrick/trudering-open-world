@@ -47,6 +47,10 @@ const police = (page: Page) =>
 
 const banner = (page: Page) => page.locator("#police-banner");
 
+/** The siren that sounds now: the recording, the generated one, or none. */
+const sirenVoice = (page: Page) => page.evaluate(() => window.__game?.audio.probe?.siren);
+const SIREN_FILE = "**/sounds/police-siren.wav";
+
 async function drive(page: Page) {
   await page.keyboard.press("KeyF");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
@@ -365,8 +369,10 @@ test("REQ-051 the siren follows the distance, sounds on foot too, and M silences
   page,
 }) => {
   test.setTimeout(240_000);
+  const file = page.waitForResponse(SIREN_FILE);
   // ?volume=0 keeps the started sound silent.
   const errors = await load(page, "&mute=0&volume=0");
+  expect((await file).status()).toBe(200);
   await drive(page);
   await expect
     .poll(() => page.evaluate(() => window.__game?.audio.probe?.state), { timeout: 60_000 })
@@ -380,11 +386,32 @@ test("REQ-051 the siren follows the distance, sounds on foot too, and M silences
   expect((await police(page)).phase).toBe("chasing");
   await page.keyboard.press("KeyM");
   await expect.poll(siren, { timeout: 60_000 }).toBeGreaterThan(far);
+  // The browser has decoded the recording, and it plays.
+  expect(await sirenVoice(page)).toBe("recording");
   await page.keyboard.press("KeyF");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("walk");
   const { phase: now, siren: level } = await police(page);
   // Getting out next to the police car is a catch, and then the siren stops.
   expect([now, level > 0]).toEqual([now, now === "chasing"]);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-051 the generated siren sounds when the recording cannot be decoded", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.route(SIREN_FILE, (route) => route.fulfill({ status: 200, body: "not a sound" }));
+  const file = page.waitForResponse(SIREN_FILE);
+  const errors = await load(page, "&mute=0&volume=0");
+  await file;
+  await drive(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.audio.probe?.state), { timeout: 60_000 })
+    .toBe("running");
+  expect(await sirenVoice(page)).toBeUndefined();
+  await startChase(page);
+  await expect.poll(() => sirenVoice(page), { timeout: 60_000 }).toBe("generated");
+  expect((await police(page)).siren).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 

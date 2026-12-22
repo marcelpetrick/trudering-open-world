@@ -20,7 +20,13 @@ function fakeApi() {
     crash: (...args) => void calls.push(["crash", ...args]),
     siren: (...args) => void calls.push(["siren", ...args]),
     suspend: () => void calls.push(["suspend"]),
-    probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
+    probe: () => ({
+      state: "running",
+      engineHz: 30,
+      engineLevel: 1,
+      windGain: 0,
+      siren: "recording",
+    }),
   };
   let starts = 0;
   const start = () => {
@@ -365,7 +371,13 @@ describe("createGameAudio", () => {
     const audio = createGameAudio(fake.start, false);
     expect(audio.probe()).toBeUndefined();
     audio.unlock();
-    expect(audio.probe()).toEqual({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 });
+    expect(audio.probe()).toEqual({
+      state: "running",
+      engineHz: 30,
+      engineLevel: 1,
+      windGain: 0,
+      siren: "recording",
+    });
   });
 });
 

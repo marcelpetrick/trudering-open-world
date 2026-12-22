@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { ABOUT } from "../../../src/ui/about";
+import { POLICE_HEADS, POLICE_NOTE, policeRows } from "../../../src/police/table";
 import { CONTROL_ROWS, SETTING_ROWS, TOUCH_ROWS } from "../../../src/ui/controls";
 import { PROJECT_SUMMARY, renderHelp } from "../../../src/ui/help";
 import { TestElement, all, button, section, textOf } from "./testDom";
@@ -102,9 +103,19 @@ describe("renderHelp", () => {
     expect(all(element, "h3").map((heading) => heading.textContent)).toEqual([
       "Keys",
       "Touch",
+      "Police chase",
       "Settings",
     ]);
     expect(element.children.at(-1)?.tag).toBe("table");
+  });
+
+  it("explains the police chase with the rows of the README and how to turn it off (REQ-051)", () => {
+    const { element } = render();
+    const rules = section(element, "Police chase");
+    expect(all(rules, "th").map((cell) => cell.textContent)).toEqual(POLICE_HEADS);
+    expect(rowsOf(rules)).toEqual(policeRows());
+    const note = element.children[element.children.indexOf(rules) + 1];
+    expect([note?.tag, note?.textContent]).toEqual(["p", POLICE_NOTE]);
   });
 
   it("leaves the maker, the mail and the libraries to the About overlay (REQ-053)", () => {

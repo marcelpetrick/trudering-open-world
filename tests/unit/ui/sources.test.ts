@@ -28,6 +28,12 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
       licence: "CC0 1.0",
       url: `https://ambientcg.com/a/LeafSet${id}`,
     })),
+    {
+      what: "Police siren",
+      text: "WWS Policecarsiren by Work With Sounds / Konrad Gutkowski, changed: cut to a loop, mono, resampled",
+      licence: "CC BY 4.0",
+      url: "https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg",
+    },
     osm,
     {
       what: "three.js",
@@ -46,7 +52,7 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 5);
+  expect(sources).toHaveLength(manifest.attribution.length + 6);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url },

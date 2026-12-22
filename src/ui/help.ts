@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { POLICE_HEADS, POLICE_NOTE, policeRows } from "../police/table";
 import { CONTROL_ROWS, SETTING_ROWS, TOUCH_ROWS } from "./controls";
 
 export interface HelpModel {
@@ -95,6 +96,9 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
       ["Touch", "What it does"],
       TOUCH_ROWS.map(({ gesture, effect }) => [gesture, effect]),
     ),
+    make("h3", "Police chase"),
+    table(POLICE_HEADS, policeRows()),
+    make("p", POLICE_NOTE),
     make("h3", "Settings"),
     table(
       ["Setting", "What it does"],

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { POLICE } from "../../../src/police/rules";
+import { POLICE_HEADS, POLICE_NOTE, policeMarkdown, policeRows } from "../../../src/police/table";
+
+describe("the police rules for the player (REQ-051)", () => {
+  it("says when a chase starts and how it ends, with the numbers of the rules", () => {
+    expect(policeRows()).toEqual([
+      ["Chase starts", "4 hits on cars, signs, lamps or traffic lights within 30 s"],
+      [
+        "Caught",
+        "police within 7 m while you drive under 10 km/h for 1.5 s, or you get out near them",
+      ],
+      ["After a catch", "your car is held for 5 s, then play goes on"],
+      ["You escape", "more than 250 m away for 15 s, or after 2 minutes"],
+    ]);
+    expect(POLICE_NOTE).toBe("Press O and clear Police chases to turn the chases off.");
+  });
+
+  it("reads every number from the constants, so a changed rule changes the table", () => {
+    const other = policeRows({
+      ...POLICE,
+      hitsToStart: 11,
+      hitWindow: 12,
+      catchRange: 13,
+      catchSpeed: 14 / 3.6,
+      catchTime: 15.5,
+      holdTime: 16,
+      escapeRange: 17,
+      escapeTime: 18,
+      chaseTime: 19 * 60,
+    });
+    const numbers = other.map(([, rule]) => rule.match(/[\d.]+/g));
+    expect(numbers).toEqual([["11", "12"], ["13", "14", "15.5"], ["16"], ["17", "18", "19"]]);
+  });
+
+  it("stands in the README word for word", () => {
+    const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+    expect(readme).toContain(policeMarkdown());
+    expect(policeMarkdown().split("\n")).toEqual([
+      "| Police chase | Rule |",
+      "|---|---|",
+      ...policeRows().map(([when, rule]) => `| ${when} | ${rule} |`),
+      "",
+      POLICE_NOTE,
+    ]);
+    expect(POLICE_HEADS).toEqual(["Police chase", "Rule"]);
+  });
+});

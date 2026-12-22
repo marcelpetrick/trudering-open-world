@@ -75,7 +75,15 @@ Brick, clinker and wood walls, windows, sign faces, clouds and sky have no image
 
 | Sound | Source | Licence |
 |---|---|---|
-| engine, tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+| engine, tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second siren for when the recording does not load | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+
+One sound is a recording. It is in [web/public/sounds/](../web/public/sounds/).
+
+| File | Source | Author | Licence | What was changed |
+|---|---|---|---|---|
+| `sounds/police-siren.wav` | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg), the siren of a police car of the city of Essen | Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | cut to a loop, mono, resampled: one two-tone period of 1.46 s, cross-faded at the seam, 22,050 Hz, 16-bit, by [our script](../tools/cut_siren_loop.py) |
+
+The credit is also in `sounds/police-siren.LICENSE.txt` beside the sound, in the game under **Sources** and in the [README](../README.md#controls).
 
 ## Models and characters
 

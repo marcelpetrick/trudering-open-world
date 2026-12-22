@@ -1,0 +1,11 @@
+police-siren.wav
+
+Title:    WWS Policecarsiren (the siren of a police car of the city of Essen)
+Author:   Work With Sounds / Konrad Gutkowski
+Source:   https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg
+Licence:  Creative Commons Attribution 4.0 International (CC BY 4.0)
+          https://creativecommons.org/licenses/by/4.0/
+Changes:  cut to a loop, mono, resampled (one two-tone period of 1.46 s, cross-faded at the seam,
+          22,050 Hz, 16-bit WAV)
+
+This licence is for police-siren.wav only. The game itself is GPL-3.0-or-later.

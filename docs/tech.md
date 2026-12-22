@@ -1453,7 +1453,10 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/model.ts](../src/police/model.ts) | The car body, the word POLIZEI and the two blue lights. |
 | [src/police/patrol.ts](../src/police/patrol.ts) | Puts rules and driver together for the game: hits, steps, the hold, the lights, the siren distance and the solid body. |
 | [src/police/sight.ts](../src/police/sight.ts) | Whether the camera sees a place, so the police car appears out of view. |
-| [src/audio/siren.ts](../src/audio/siren.ts) | The two-tone siren. |
+| [src/police/table.ts](../src/police/table.ts) | The rules in words for the player: the table in Help and in the [README](../README.md#controls). |
+| [src/audio/siren.ts](../src/audio/siren.ts) | The siren: the loop of the recording, or two generated tones without it. |
+| [src/audio/credits.ts](../src/audio/credits.ts) | The credit of the recording for the Sources dialog. |
+| [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
 | [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner: "Polizei: Bitte anhalten!" during the chase, "Polizei: Angehalten!" during the hold. |
 | [src/main.ts](../src/main.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
 
@@ -1482,7 +1485,8 @@ How it works:
 - **Leaving.** It drives off at 50 km/h and goes once it is out of view and 60 m away. Out of view it also goes after 20 s without 8 m of progress, also when no way leads on or its street ends. In view it goes at 300 m. After 60 s it goes in any case.
 - **Start without a dropped frame.** The first steps of the first chase take several times as long as later ones. `warmUp` of the driver runs a trial chase of 4 s of game time (about 30 ms of computing) while the game loads. It changes nothing in the game and takes no random numbers. The hidden model is in the scene when the game compiles its materials, so the first show of the police car makes no new shader program.
 - **Model.** The body is the hatchback of the traffic cars in silver. The letters are flat faces, so there is no picture to load. The car carries no coat of arms. Each blue light is on for 0.35 s in turn.
-- **Siren.** 440 and 585 Hz take turns every 0.75 s. It is full up to 25 m and silent from 400 m. It has no Doppler shift, like the other sounds of the game. It plays into the master volume, so mute and volume count.
+- **Loop.** One two-tone period is 32,275 samples (1.4637 s), found by correlation at 2.30 s, where two periods in a row match by 0.968. The seam lies inside the low tone. There the first 0.1 s fade from the sound that follows the period in the recording, so the step from the end to the start is a step of the recording. To cut it again, follow `python3 tools/cut_siren_loop.py --help`. It is done when it prints the start and the length.
+- **Siren.** It loops [a recording](assets.md#sounds) of a German police car, `web/public/sounds/police-siren.wav` (65 kB). The page fetches it once the game is ready. If it does not load or decode, two generated tones of 440 and 585 Hz take turns every 0.75 s. The choice is made each time the siren starts, so a running siren never changes its voice. The recording gets the level 0.5 and the generated tones 0.2: that is about the same loudness (A-weighted). The siren is full up to 25 m and silent from 400 m. It has no Doppler shift, like the other sounds of the game. It plays into the master volume, so mute and volume count.
 
 In the game:
 
@@ -1494,7 +1498,7 @@ In the game:
 - **Map.** The police car is a blue dot, at the edge when it is out of reach.
 - **Banner.** It has the role `status`, so a screen reader says each new text. On a phone it lies left below the header, or below the round buttons when the phone is upright.
 - **Scene mode.** In the scene-test build `?scene=1` has no police, so the reference pictures stay the same.
-- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the police car and the level of the siren.
+- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the police car and the level of the siren. `window.__game.audio.probe.siren` says `recording` or `generated` while it sounds.
 
 **Budget.** 4 draw calls and 512 triangles while the car shows, counted from its meshes: 3 for the camera and 1 for the shadow of the body. The game showed the same: 152 calls with the police car in view and 148 after it had gone, in the same view (Chromium with SwiftShader, 2026-12-22). The limits are 6 and 6,000. A hidden car costs none. The siren holds audio nodes only while it is heard.
 
