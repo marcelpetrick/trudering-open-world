@@ -8,9 +8,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from shapely import STRtree, get_coordinates, polygons, segmentize
 from shapely.geometry import LineString, Point, Polygon
 
-from pipeline.shops import SOURCES, connected_lanes, lane_lines, rings
+from pipeline.roads import POSITION_SCALE, decode
+from pipeline.shops import SCHOOLS, SOURCES, connected_lanes, lane_lines, rings
 from pipeline.trees import TREE_FIELDS
 
 WORLD = Path(__file__).resolve().parents[2] / "web/public/world/turnerschule"
@@ -38,6 +40,18 @@ def places(manifest):
     return document["places"]
 
 
+@pytest.fixture(scope="module")
+def pavement(manifest):
+    """The triangles of the drawn sidewalks."""
+    _, meshes, _ = decode((WORLD / manifest["files"]["roads"]).read_bytes())
+    parts = [
+        polygons((np.asarray(mesh.tile) + mesh.positions / POSITION_SCALE)[mesh.indices])
+        for mesh in meshes
+        if mesh.material == "paving"
+    ]
+    return STRtree(np.concatenate(parts))
+
+
 def spots(places, key):
     return {place["name"]: Point(place[key]["x"], place[key]["z"]) for place in places}
 
@@ -47,12 +61,17 @@ def test_the_manifest_lists_the_shops(manifest):
 
 
 def test_the_shipped_places_per_kind(places):
-    # Map data of 2026-12-14. The schools of the area have no name on the map.
+    # Map data of 2026-12-14. The schools have no name on the map; their names stand in SCHOOLS.
     assert Counter(place["kind"] for place in places) == {
         "bakery": 7,
         "supermarket": 4,
         "pharmacy": 2,
         "car_repair": 7,
+        "school": 2,
+    }
+    assert {place["id"]: place["name"] for place in places if place["kind"] == "school"} == {
+        "way/27597492": "Turnerschule",
+        "way/24889597": "Markgrafenschule",
     }
     assert len({place["id"] for place in places}) == len(places)
     assert all(place["name"].strip() for place in places)
@@ -95,6 +114,7 @@ def test_visit_points_are_free_and_in_front_of_the_sign(places, houses, files):
     trunks = np.column_stack((trees["x"], trees["z"])) / 10
     parked = np.array(life["parkedCars"])[:, :2]
     signs = spots(places, "sign")
+    by_hand = {school.name for school in SCHOOLS.values()}
     for name, visit in spots(places, "visit").items():
         # The walker has a radius of 0.3 m and a trunk 0.25 m.
         assert min(house.distance(visit) for house in houses) >= 0.59, name
@@ -103,7 +123,7 @@ def test_visit_points_are_free_and_in_front_of_the_sign(places, houses, files):
         at = (visit.x, visit.y)
         assert np.linalg.norm(trunks - at, axis=1).min() >= 0.59, name
         assert np.linalg.norm(parked - at, axis=1).min() >= 2.4, name
-        assert signs[name].distance(visit) <= 40.01, name
+        assert signs[name].distance(visit) <= (60.01 if name in by_hand else 40.01), name
         # Start at least 0.2 m in front of the wall, so the wall of the sign itself does not count.
         start = LineString([signs[name], visit]).interpolate(0.4)
         sight = LineString([start, visit])
@@ -120,3 +140,49 @@ def test_a_car_reaches_every_visit_point_from_the_start(manifest, places, files)
     streets = [lanes[i] for i in connected_lanes(graph, home)]
     for name, visit in spots(places, "visit").items():
         assert min(street.distance(visit) for street in streets) <= 8.01, name
+
+
+def test_visit_points_lie_near_the_sign(places):
+    signs = spots(places, "sign")
+    far = {
+        name: round(signs[name].distance(visit), 1)
+        for name, visit in spots(places, "visit").items()
+        if signs[name].distance(visit) > 15
+    }
+    # No nearer sidewalk or path in front of these signs is free and has a lane within 8 m.
+    assert far == {
+        "Bachmeier": 23.1,
+        "Traublinger": 38.3,
+        "Rewe": 22.0,
+        "Sinan Medinelli": 23.5,
+        "Nabholz Reifendienste": 15.2,
+        "AR": 17.5,
+        "Turnerschule": 50.6,
+        "Markgrafenschule": 20.4,
+    }
+
+
+def test_no_visit_point_lies_in_a_lane(places, files):
+    lanes = lane_lines(json.loads(files["roadgraph"]))
+    for name, visit in spots(places, "visit").items():
+        assert min(lane.distance(visit) for lane in lanes) >= 1.5, name
+
+
+def test_the_pavement_in_front_of_an_errand_shop_counts_for_its_checkpoint(places, pavement):
+    """A walker reaches the checkpoint within 6 m, so without a step toward the road."""
+    checked = 0
+    for place in places:
+        # Bachmeier stands on a square that the game does not draw as a sidewalk.
+        if place["kind"] in {"car_repair", "school"} or place["name"] == "Bachmeier":
+            continue
+        sign = np.array([place["sign"]["x"], place["sign"]["z"]])
+        front = np.array([math.cos(place["sign"]["heading"]), math.sin(place["sign"]["heading"])])
+        near = pavement.query(Point(sign), predicate="dwithin", distance=45)
+        points = get_coordinates(segmentize(pavement.geometries[near], 0.5))
+        distance = np.linalg.norm(points - sign, axis=1)
+        points = points[(points - sign) @ front >= distance / 2]
+        nearest = points[np.linalg.norm(points - sign, axis=1).argmin()]
+        visit = place["visit"]["x"], place["visit"]["z"]
+        assert math.dist(nearest, visit) <= 6, place["name"]
+        checked += 1
+    assert checked == 12

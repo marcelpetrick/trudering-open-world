@@ -2,67 +2,101 @@
 // REQ-050: points by time against a fair target time, and the local high score list.
 import { describe, expect, it, vi } from "vitest";
 import { RUN_SPEED, WALK_SPEED } from "../../../src/game/walker";
+import { POGO_RUN_SPEED } from "../../../src/pogo/physics";
 import {
   createHighScores,
   HIGH_SCORE_KEY,
   pointsFor,
   targetSeconds,
   type HighScore,
+  type Moved,
 } from "../../../src/missions/score";
 import { blocked, memory } from "./fixtures";
 
-const KMH = 1 / 3.6;
+/** An errand of so many street metres: 1 checkpoint for a one-way task, 2 for there and back. */
+const target = (streetMetres: number, moved: Partial<Moved>, checkpoints = 2) =>
+  targetSeconds(
+    { streetMetres, checkpoints: Array.from({ length: checkpoints }, () => ({})) },
+    { footMetres: 0, carMetres: 0, ...moved },
+  );
 
 describe("the target time", () => {
-  it("is 15 s plus 1 s per 3 m on foot", () => {
-    expect(targetSeconds(900, 0)).toBeCloseTo(315, 9);
+  it("is 1 s per 3 m on foot", () => {
+    expect(target(900, { footMetres: 900 })).toBeCloseTo(300, 9);
   });
 
-  it("is 15 s plus 1 s per 10 m in the car", () => {
-    expect(targetSeconds(900, 900)).toBeCloseTo(105, 9);
+  it("is 1 s per 10 m in the car, 10 s to get in and 12 s per checkpoint", () => {
+    expect(target(900, { carMetres: 900 })).toBeCloseTo(90 + 34, 9);
+    expect(target(900, { carMetres: 900 }, 1)).toBeCloseTo(90 + 22, 9);
   });
 
-  it("mixes both by the metres driven", () => {
-    expect(targetSeconds(900, 300)).toBeCloseTo(15 + 30 + 200, 9);
+  it("mixes both by the metres moved; the fixed time goes by the share of the car", () => {
+    expect(target(900, { carMetres: 300, footMetres: 600 })).toBeCloseTo(30 + 34 / 3 + 200, 9);
+    // A metre in the car is not worth the whole fixed time.
+    expect(target(900, { carMetres: 1, footMetres: 899 })).toBeLessThan(300);
   });
 
-  it("does not fall any more when the car drives a longer way than the streets need", () => {
-    expect(targetSeconds(900, 901)).toBeCloseTo(105, 9);
-    expect(targetSeconds(900, 5000)).toBeCloseTo(105, 9);
+  it("counts only metres that the player moved", () => {
+    expect(target(2000, { carMetres: 1600 })).toBeCloseTo(160 + 27.2, 9);
+    expect(target(2000, { carMetres: 1600, footMetres: 100 })).toBeCloseTo(160 + 27.2 + 100 / 3, 9);
+    expect(target(2000, {})).toBe(0);
+  });
+
+  it("does not grow with a detour past the way over the streets", () => {
+    expect(target(900, { carMetres: 901 })).toBeCloseTo(124, 9);
+    expect(target(900, { carMetres: 5000, footMetres: 500 })).toBeCloseTo(124, 9);
+    expect(target(900, { footMetres: 901 })).toBeCloseTo(300, 9);
+    expect(target(900, { carMetres: 300, footMetres: 5000 })).toBeCloseTo(230 + 34 / 3, 9);
   });
 });
 
 describe("the points", () => {
   it.each([
     [1, 1000],
-    [75, 1000],
-    [76, 994],
-    [100, 857],
-    [162.5, 500],
-    [249, 6],
+    [60, 1000],
+    [61, 995],
+    [75, 921],
+    [100, 789],
+    [155, 500],
+    [249, 5],
     [250, 0],
     [900, 0],
   ])("for %d s against a target of 100 s are %d", (seconds, points) => {
     expect(pointsFor(seconds, 100)).toBe(points);
   });
 
-  it.each([400, 1000, 3000])("are fair on foot and by car over %d m", (metres) => {
-    const onFoot = (speed: number) => pointsFor(metres / speed, targetSeconds(metres, 0));
-    const byCar = (kmh: number) => pointsFor(metres / (kmh * KMH), targetSeconds(metres, metres));
-    // Running all the way and driving at 48 km/h on average both give the full points.
-    expect(onFoot(RUN_SPEED)).toBe(1000);
-    expect(byCar(48)).toBe(1000);
-    // A walk and a slow drive still give some points.
-    expect(onFoot(WALK_SPEED)).toBeGreaterThan(150);
-    expect(onFoot(WALK_SPEED)).toBeLessThan(500);
-    expect(byCar(18)).toBeGreaterThan(250);
-    expect(byCar(18)).toBeLessThan(600);
+  it("are 0 without a target, as after a flight to every checkpoint", () => {
+    expect(pointsFor(5, 0)).toBe(0);
+  });
+
+  it.each([100, 400, 1000, 3000])(
+    "on foot over %d m are 921 for a run without a stop",
+    (metres) => {
+      const onFoot = (speed: number) =>
+        pointsFor(metres / speed, target(metres, { footMetres: metres }));
+      expect(onFoot(RUN_SPEED)).toBe(921);
+      // The full points need a quarter more speed than a run, such as on the pogo stick.
+      expect(onFoot(RUN_SPEED * 1.24)).toBeLessThan(1000);
+      expect(onFoot(RUN_SPEED * 1.25)).toBe(1000);
+      expect(onFoot(POGO_RUN_SPEED)).toBe(1000);
+      expect(onFoot(WALK_SPEED)).toBe(188);
+    },
+  );
+
+  it("do not reward a drive that cuts the way short: finding #3 of the review", () => {
+    // 2000 m over the streets in 230 s, or 1600 m across open ground in the same time.
+    const streets = pointsFor(230, target(2000, { carMetres: 2000 }));
+    const short = pointsFor(230, target(2000, { carMetres: 1600 }));
+    expect(streets).toBe(798);
+    expect(short).toBe(669);
   });
 
   it("never grow with a detour, on foot or in the car", () => {
-    const direct = pointsFor(150, targetSeconds(1000, 1000));
-    expect(pointsFor(150 + 100 / RUN_SPEED, targetSeconds(1000, 1000))).toBeLessThan(direct);
-    expect(pointsFor(150, targetSeconds(1000, 1200))).toBe(direct);
+    const run = (metres: number) =>
+      pointsFor(metres / RUN_SPEED, target(1000, { footMetres: metres }));
+    expect(run(1100)).toBeLessThan(run(1000));
+    const drive = (metres: number) => pointsFor(metres / 12, target(1000, { carMetres: metres }));
+    expect(drive(1200)).toBeLessThan(drive(1000));
   });
 });
 
@@ -71,6 +105,7 @@ const score = (points: number, seconds = 60, place = "Kreitmaier"): HighScore =>
   place,
   points,
   seconds,
+  targetSeconds: 80,
 });
 
 describe("the high score list", () => {
@@ -86,7 +121,15 @@ describe("the high score list", () => {
     expect(JSON.parse(storage.values.get(HIGH_SCORE_KEY) ?? "")).toEqual(scores.list);
   });
 
-  it("puts the shorter time first at equal points and the older entry first at equal times", () => {
+  it("puts the better time against its target first at equal points", () => {
+    const scores = createHighScores(() => memory());
+    // 40 of 80 s is better than 30 of 50 s, though it took longer: a near shop has no advantage.
+    scores.add({ ...score(1000, 30, "near"), targetSeconds: 50 });
+    expect(scores.add({ ...score(1000, 40, "far"), targetSeconds: 80 })).toBe(1);
+    expect(scores.list.map(({ place }) => place)).toEqual(["far", "near"]);
+  });
+
+  it("puts the shorter time first at equal targets and the older entry first at equal times", () => {
     const scores = createHighScores(() => memory());
     scores.add(score(500, 60, "first"));
     expect(scores.add(score(500, 60, "second"))).toBe(2);
@@ -106,6 +149,14 @@ describe("the high score list", () => {
     expect(scores.list.at(-1)?.points).toBe(101);
   });
 
+  it("takes no result without a target time, which a reload would drop", () => {
+    const storage = memory();
+    const scores = createHighScores(() => storage);
+    expect(scores.add({ ...score(0), targetSeconds: 0 })).toBeUndefined();
+    expect(scores.list).toEqual([]);
+    expect(storage.values.size).toBe(0);
+  });
+
   it("is there again after a reload, with names in any script", () => {
     const storage = memory();
     createHighScores(() => storage).add(score(800, 71.5, "Bäckerei Müller 🥨"));
@@ -123,6 +174,8 @@ describe("the high score list", () => {
     ["no time", JSON.stringify([{ ...score(1), seconds: null }])],
     ["a time as text", JSON.stringify([{ ...score(1), seconds: "60" }])],
     ["a time of 0 s", JSON.stringify([score(1, 0)])],
+    ["no target time", JSON.stringify([{ ...score(1), targetSeconds: undefined }])],
+    ["a target time of 0 s", JSON.stringify([{ ...score(1), targetSeconds: 0 }])],
     ["no place", JSON.stringify([{ ...score(1), place: 5 }])],
     ["an unknown errand", JSON.stringify([{ ...score(1), errand: "bank" }])],
   ])("is empty with a broken storage: %s", (_name, stored) => {

@@ -49,6 +49,16 @@ describe("the offered errands", () => {
     expect(errands.offered.includes("bread")).toBe(taken);
   });
 
+  it.each([
+    [99, false],
+    [100, true],
+    [3000, true],
+    [3001, false],
+  ])("take a school at the street distance %d m: %s", (x, taken) => {
+    const errands = errandsFrom(HOME, [at("school", x)], longStreet(4000));
+    expect(errands.offered.includes("school")).toBe(taken);
+  });
+
   it("measure along the street, not as the crow flies", () => {
     // 150 m along the street and 60 m beside it.
     const aside = place("bakery", 150, -61.5);
@@ -69,6 +79,7 @@ describe("a chosen errand", () => {
       id: "bread",
       text: "Buy bread at bakery 400 and bring it home.",
       place: all[0],
+      start: HOME,
       checkpoints: [
         { name: "bakery 400", x: 400, z: -1.5 },
         { name: "Home", x: 0, z: -1.5 },
@@ -89,6 +100,7 @@ describe("a chosen errand", () => {
   it("ends at the school for the task of a pedestrian", () => {
     const met = { x: 100, z: 1.5 };
     const task = errandsFrom(met, all, streets).choose("school", createRng(1));
+    expect(task?.start).toEqual(met);
     expect(task?.checkpoints).toEqual([{ name: "school 700", x: 700, z: -1.5 }]);
     expect(task?.streetMetres).toBe(603);
   });

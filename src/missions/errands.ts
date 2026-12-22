@@ -12,34 +12,40 @@ interface ErrandKind {
   readonly text: (name: string) => string;
   /** The errand ends at the start; the task of a pedestrian ends at the place. */
   readonly andBack: boolean;
+  /** The nearest and the farthest place, in metres along the streets. */
+  readonly reach: readonly [min: number, max: number];
 }
+
+const SHOP_REACH = [200, 1500] as const;
+/** The way to school is one way, and the area has only two schools about 2.5 km apart. */
+const SCHOOL_REACH = [100, 3000] as const;
 
 const ERRAND_KINDS: Readonly<Record<ErrandId, ErrandKind>> = {
   bread: {
     place: "bakery",
     text: (name) => `Buy bread at ${name} and bring it home.`,
     andBack: true,
+    reach: SHOP_REACH,
   },
   groceries: {
     place: "supermarket",
     text: (name) => `Buy groceries at ${name} and bring them home.`,
     andBack: true,
+    reach: SHOP_REACH,
   },
   medicine: {
     place: "pharmacy",
     text: (name) => `Fetch medicine from ${name} and bring it home.`,
     andBack: true,
+    reach: SHOP_REACH,
   },
   school: {
     place: "school",
     text: (name) => `Take a forgotten lunch box to ${name}.`,
     andBack: false,
+    reach: SCHOOL_REACH,
   },
 };
-
-/** The nearest and the farthest place of an errand, in metres along the streets. */
-export const MIN_STREET_METRES = 200;
-export const MAX_STREET_METRES = 1500;
 
 export interface Checkpoint extends Spot {
   readonly name: string;
@@ -49,6 +55,8 @@ export interface Errand {
   readonly id: ErrandId;
   readonly text: string;
   readonly place: Place;
+  /** The errand can be accepted only here. */
+  readonly start: Spot;
   /** In this order; the last one ends the errand. */
   readonly checkpoints: readonly Checkpoint[];
   /** The whole way over the streets in metres, for the target time. */
@@ -70,12 +78,16 @@ export interface Errands {
  */
 export function errandsFrom(start: Spot, places: readonly Place[], streets: Streets): Errands {
   const toStart = streets.toward(start);
-  const inReach = places.flatMap((place) => {
-    const back = Math.round(toStart.from(place.visit.x, place.visit.z)?.metres ?? Infinity);
-    return back >= MIN_STREET_METRES && back <= MAX_STREET_METRES ? [{ place, back }] : [];
-  });
-  const choices = (id: ErrandId) =>
-    inReach.filter(({ place }) => place.kind === ERRAND_KINDS[id].place);
+  const known = places.map((place) => ({
+    place,
+    back: Math.round(toStart.from(place.visit.x, place.visit.z)?.metres ?? Infinity),
+  }));
+  const choices = (id: ErrandId) => {
+    const { place: kind, reach } = ERRAND_KINDS[id];
+    return known.filter(
+      ({ place, back }) => place.kind === kind && back >= reach[0] && back <= reach[1],
+    );
+  };
   return {
     offered: ERRAND_IDS.filter((id) => choices(id).length > 0),
     missing: ERRAND_IDS.filter((id) => choices(id).length === 0),
@@ -91,6 +103,7 @@ export function errandsFrom(start: Spot, places: readonly Place[], streets: Stre
         id,
         text: text(place.name),
         place,
+        start: { x: start.x, z: start.z },
         checkpoints: [
           { name: place.name, x: place.visit.x, z: place.visit.z },
           ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),

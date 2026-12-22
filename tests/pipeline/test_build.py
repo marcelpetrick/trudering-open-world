@@ -124,6 +124,8 @@ def raw(tmp_path, request, monkeypatch):
     import pipeline
 
     monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE,))
+    # This small world has no schools.
+    monkeypatch.setattr("pipeline.shops.SCHOOLS", {})
     with_dates = getattr(request, "param", True)
     raw = tmp_path / "raw"
     for folder in ("dgm1", "dop40", "lod2", "trees"):

@@ -1529,40 +1529,63 @@ The missions are timed errands to real shops ([REQ-050](requirements.md#requirem
 2. Read the printed list. It gives the number of places per kind and each place that was left out, with the reason.
 3. Run `git status web`. Only `shops.json` and `manifest.json` may show. The full build writes the same `shops.json`.
 
-**Which places count.** A place needs a name on the map and must lie inside the playable area. The kinds are bakery, supermarket, pharmacy, car repair shop and school. A car dealer counts as a car repair shop when its `service` tag lists `repair`. Names are plain text. There are no logos and no brand colours.
+**Which places count.** A place needs a name and must lie inside the playable area. The name comes from the map, except for the two schools below. The kinds are bakery, supermarket, pharmacy, car repair shop and school. A car dealer counts as a car repair shop when its `service` tag lists `repair`. Names are plain text. There are no logos and no brand colours.
 
-**Sign and visit point.** The sign hangs on the wall nearest to the place that faces a reachable street. The visit point is the nearest spot on a sidewalk or a lane that passes all these checks:
+**Schools.** The map has the two schools as buildings without a name. So `SCHOOLS` in [pipeline/shops.py](../pipeline/shops.py) names them by hand, each with a point in front of its street wall:
 
-- It lies at most 40 m from the sign, within 60 degrees of the front of the wall, with no house between.
+- Turnerschule: way 27597492, the main building. The sign faces the gate at Turnerstraße.
+- Markgrafenschule: way 24889597, tagged `school=elementary`, 64 m from the centre of the second circle (A-46). The sign faces Markgrafenstraße.
+
+When a map update loses one of these ways, the build stops with its name, its way ID and the reason. Find the new way on the map and correct `SCHOOLS`.
+
+**Sign and visit point.** The visit point lies on a sidewalk: a mapped `highway=path` or `highway=footway`, or a path of the walking graph. Crossings, private ways, bridges and tunnels do not count. `roadgraph.json` leaves out `highway=path`, so the pipeline reads the sidewalks of Wasserburger Landstraße from the map data. The search takes the first hit of this list. In each step it tries the walls within 15 m of the place, the nearest wall first:
+
+1. A sidewalk at most 15 m from the sign.
+2. A sidewalk at most 40 m from the sign, or 60 m for the two schools.
+3. A lane within the same distance. No place needs this today.
+
+The sign hangs on the wall that gives the hit. The visit point is the nearest point that passes all these checks:
+
+- It lies within 60 degrees of the front of the wall, with no house between.
+- On a sidewalk, it lies at least 1.5 m from the middle of each lane, so no passing car touches the player.
 - It lies 0.6 m from houses, fences, hedges, trees and street furniture, 2.5 m from the centre of a parked car, and outside closed fences.
 - A lane lies within 8 m, with no house, fence or hedge between. That lane connects to the start.
 - It lies at least 5 m inside the rim of the area, where the walker and the car stop.
 
 A place without such a point is left out.
 
+These visit points lie more than 15 m from their sign, because no nearer sidewalk passes the checks: Turnerschule 50.6 m, Traublinger 38.3 m, Sinan Medinelli 23.5 m, Bachmeier 23.1 m, Rewe 22.0 m, Markgrafenschule 20.4 m, AR 17.5 m and Nabholz Reifendienste 15.2 m.
+
 **Street distance.** The player may turn round anywhere, so each lane works in both directions. In the search, a metre against a lane counts as 1.5 m. A route therefore stays on the right-hand lane where it can. The distance shown is always the true length. The search runs once per target and takes about 1 ms. A route from the player then takes about 0.1 ms (Node 26 on the development machine, 2026-12-22).
 
-**Errands.** Bread, groceries and medicine go from the start position to a shop and back home. The school task ends at the school. A seeded random number picks a place that is 200 to 1500 m from the start along the streets. An errand without such a place is left out. Today this is the school task: the school buildings of the area have no name on the map.
+**Errands.** Bread, groceries and medicine go from the start position to a shop and back home. A seeded random number picks a shop that is 200 to 1500 m from the start along the streets. The school task is one way: it starts at the pedestrian and ends at a school 100 to 3000 m away. An errand without such a place is left out. The gate of the Turnerschule is 26 m from the start position, so a school task from there always goes to the Markgrafenschule (2451 m).
+
+**Start.** An errand starts only within reach of its start: the same distance and speed as at a checkpoint. The target time covers the whole way, so nobody can accept it at the shop.
 
 **Checkpoints.** A checkpoint counts within 6 m on foot. In the car it counts within 10 m and below 10 km/h. It does not count in the fly view, but the clock runs on. The clock counts fixed 60 Hz steps of the game, so it stands still when the game does not step.
 
 **Points.** The target time in seconds is
 
 ```text
-target = 15 + (metres driven) / 10 + (other street metres) / 3
-points = 1000 × (2.5 − time / target) / 1.75, limited to 0 … 1000
+target = driven / 10 + (10 + 12 × checkpoints) × driven / street + walked / 3
+points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 ```
 
-- *Street metres* is the whole way of the errand over the streets. *Metres driven* counts at most that way.
-- Running all the way (4 m/s) and driving at 48 km/h on average both give 1000 points. So neither way of travel has an advantage.
-- Reaching the target time gives 857 points. From 2.5 times the target time on there are 0 points.
-- Each metre driven replaces one metre on foot. A detour never makes the target longer, so it never adds points.
+- *Driven* and *walked* are the metres that the player really moved in the car and on foot. *Street* is the whole way of the errand over the streets. Driven and walked together count at most that way, driven first. So neither a shorter way nor a detour makes the target easier.
+- Getting in and turning takes 10 s, and each stop at a checkpoint 12 s. This time counts by the share of the way in the car.
+- A step of more than 2 m, getting in or out, and the fly view count no metres.
+- A steady run (4 m/s) without a stop gives 921 points at every distance. A walk (1.4 m/s) gives 188.
+- A clean drive at up to 50 km/h gives 905 to 926 points for the errands from the start position, and 886 to 905 for three ways to school. On a straight street without bends it gives 940 (3000 m) to 967 points (100 m). This is a calculation without traffic: 3 m/s² to speed up, 4 m/s² to brake, 5 m/s² to the side in the bends, and 10 s to get in.
+- 1000 points need 0.6 times the target time. On foot this is 5 m/s, a quarter faster than a run. The fast pogo stick (5.6 m/s) reaches it at every distance; the slow one (2.5 m/s) gives 684 points.
+- Reaching the target time gives 789 points. From 2.5 times the target time on there are 0 points.
 
-**Storage.** `trudering-open-world.mission-scores` holds the ten best results as JSON. `trudering-open-world.car-colour` holds the id of the car colour, such as `red`. Blocked or broken storage gives an empty list and the first red.
+**High score.** More points come first. Equal points are sorted by the time divided by the target time, so a near shop has no advantage.
 
-**Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has seven of them. The nearest one is 395 m from the start.
+**Storage.** `trudering-open-world.mission-scores` holds the ten best results as JSON, each with its time and its target time. A result without a target time (the player only jumped or flew) does not enter the list. `trudering-open-world.car-colour` holds the id of the car colour, such as `red`. Blocked or broken storage gives an empty list and the first red.
+
+**Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has seven of them. The nearest one is 411 m from the start.
 
 **Check it.**
 
 1. Run `python -m pytest tests/pipeline/test_shops.py tests/pipeline/test_shops_acceptance.py`. All tests pass. The second file checks the shipped `shops.json`.
-2. Run `npx vitest run tests/unit/missions`. All tests pass. [missions.real.test.ts](../tests/unit/missions/missions.real.test.ts) checks the distances on the shipped map, and finishes one errand on foot and each offered errand by car.
+2. Run `npx vitest run tests/unit/missions`. All tests pass. [missions.real.test.ts](../tests/unit/missions/missions.real.test.ts) checks the distances and the points on the shipped map, finishes two errands on foot and each offered errand by car, and counts the lanes that a search and a look-up examine.

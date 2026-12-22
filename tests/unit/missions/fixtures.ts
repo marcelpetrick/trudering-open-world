@@ -51,6 +51,7 @@ export function breadErrand(): Errand {
     id: "bread",
     text: "Buy bread",
     place: shop,
+    start: { x: 0, z: 0 },
     checkpoints: [
       { name: "Shop", x: 300, z: 0 },
       { name: "Home", x: 0, z: 0 },

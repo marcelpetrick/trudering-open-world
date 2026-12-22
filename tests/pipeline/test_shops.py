@@ -13,10 +13,12 @@ from shapely.geometry import LineString, Polygon, box
 
 from pipeline import E, N
 from pipeline.shops import (
+    HandMade,
     LeftOut,
     build_shops,
     centre,
     connected_lanes,
+    is_sidewalk,
     place_kind,
     report,
     rings,
@@ -34,6 +36,14 @@ LIFE_KEYS = [
 ]
 # The shop house stands south of the street; its front wall faces north (-z).
 HOUSE = box(0, 8, 10, 18)
+
+
+@pytest.fixture(autouse=True)
+def schools(monkeypatch):
+    """No hand-made schools, unless a test adds them."""
+    table: dict[str, HandMade] = {}
+    monkeypatch.setattr("pipeline.shops.SCHOOLS", table)
+    return table
 
 
 def lonlat(x, z):
@@ -62,9 +72,9 @@ def lane(x1, z1, x2, z2, following=()):
     return {"p": [round(v * 10) for v in (x1, z1, x2, z2)], "v": 30, "next": list(following)}
 
 
-def walk(*edges):
+def walk(*edges, kind=0):
     flat = [round(v * 10) for edge in edges for v in edge]
-    return {"xz": flat, "e": [v for i in range(len(edges)) for v in (2 * i, 2 * i + 1, 0)]}
+    return {"xz": flat, "e": [v for i in range(len(edges)) for v in (2 * i, 2 * i + 1, kind)]}
 
 
 STREET = [lane(-50, 1.5, 50, 1.5, [1]), lane(50, -1.5, -50, -1.5)]
@@ -89,9 +99,9 @@ def shops(elements, world):
     return places, left_out
 
 
-def visit(world, spot=(5, 10)):
+def visit(world, spot=(5, 10), mapped=()):
     """The visit point of a bakery in the house, or the reason why it is left out."""
-    places, left_out = shops([node(*spot, shop="bakery", name="Bäckerei")], world)
+    places, left_out = shops([node(*spot, shop="bakery", name="Bäckerei"), *mapped], world)
     if left_out:
         return left_out[0].reason
     return places[0]["visit"]["x"], places[0]["visit"]["z"]
@@ -226,7 +236,9 @@ def test_places_without_a_name_or_a_house_are_left_out():
         # A closed fence makes a yard, even where a lane runs through it.
         ({"fences": [{"p": [[0, 0], [10, 0], [10, 5], [0, 5], [0, 0]], "h": 1}]}, (-1, 4)),
         # A fence between the sidewalk and the lane: only the lane itself is left.
-        ({"fences": [{"p": [[-30, 3], [40, 3]], "h": 1}]}, (5, 1.5)),
+        ({"fences": [{"p": [[-60, 3], [60, 3]], "h": 1}]}, (5, 1.5)),
+        # The sidewalk beyond the end of the fence comes before the nearer lane.
+        ({"fences": [{"p": [[-30, 3], [40, 3]], "h": 1}]}, (-31, 4)),
         # A row of houses between the sidewalk and the lane.
         ({"houses": [HOUSE, box(-60, 2.2, 60, 3)]}, NO_POINT),
         # A footpath more than 8 m from a lane does not count.
@@ -237,6 +249,137 @@ def test_places_without_a_name_or_a_house_are_left_out():
 def test_the_visit_point_is_free_and_beside_a_lane(change, expected):
     depth = change.get("houses", [HOUSE])[0].bounds[1] + 2
     assert visit(files(**change), (5, depth)) == expected
+
+
+SIDEWALK = {"highway": "path", "footway": "sidewalk", "foot": "designated"}
+
+
+def test_a_mapped_path_is_a_sidewalk_that_comes_before_every_lane():
+    def with_path(z, **tags):
+        mapped = [outline([(-50, z), (50, z)], **SIDEWALK | tags)]
+        return visit(files(paths=()), mapped=mapped)
+
+    assert visit(files(paths=())) == (5, 1.5)
+    # The points stand up to 1 m apart along the path.
+    assert with_path(4) == pytest.approx((5, 4), abs=0.5)
+    # The sidewalk across the street is farther away than both lanes.
+    assert with_path(-4) == pytest.approx((5, -4), abs=0.5)
+    assert with_path(4, access="private") == (5, 1.5)
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ({"highway": "path"}, True),
+        ({"highway": "footway"}, True),
+        (SIDEWALK | {"bicycle": "designated", "segregated": "yes"}, True),
+        ({"highway": "footway", "access": "customers", "tunnel": "no", "layer": "0"}, True),
+        ({"highway": "residential"}, False),
+        ({"highway": "cycleway"}, False),
+        ({"highway": "steps"}, False),
+        ({"building": "yes"}, False),
+        ({"highway": "footway", "footway": "crossing"}, False),
+        ({"highway": "path", "path": "crossing"}, False),
+        ({"highway": "footway", "access": "private"}, False),
+        ({"highway": "footway", "access": "no"}, False),
+        ({"highway": "path", "foot": "no"}, False),
+        ({"highway": "path", "foot": "private"}, False),
+        ({"highway": "footway", "area": "yes"}, False),
+        ({"highway": "footway", "tunnel": "building_passage"}, False),
+        ({"highway": "footway", "indoor": "yes"}, False),
+        ({"highway": "footway", "bridge": "yes"}, False),
+        ({"highway": "footway", "layer": "-1"}, False),
+    ],
+)
+def test_is_sidewalk(tags, expected):
+    assert is_sidewalk(tags) is expected
+
+
+def test_a_crossing_of_the_walking_graph_is_no_sidewalk():
+    world = files()
+    graph = json.loads(world["roadgraph"])
+    seen = []
+    for kind in (0, 1):
+        graph["walk"] = walk((5, 6, 5, -6), kind=kind)
+        seen.append(visit(world | {"roadgraph": json.dumps(graph).encode()}))
+    assert seen == [(5, 6), (5, 1.5)]
+
+
+def test_a_sidewalk_point_stays_out_of_the_way_of_the_cars():
+    # The middle of the nearest lane lies at z = 1.5.
+    assert visit(files(paths=[(-50, 3.1, 50, 3.1)])) == (5, 3.1)
+    assert visit(files(paths=[(-50, 2.9, 50, 2.9)])) == (5, 1.5)
+
+
+def test_the_visit_point_lies_within_60_degrees_of_the_front_of_the_wall():
+    def beside(z):
+        # A short path beside the sign at (5, 8), nearer than the sidewalk in front of it.
+        return visit(files(paths=[(-50, 3.5, 50, 3.5), (8, z, 12, z)]))
+
+    # 3 m to the side: 56 degrees off the front at z = 6, and 63 degrees at z = 6.5.
+    assert beside(6) == (8, 6)
+    assert beside(6.5) == (5, 3.5)
+
+
+@pytest.mark.parametrize(
+    ("east", "sign", "expected"),
+    [
+        (25, (10, 9), (25, 9)),
+        # Both walls are out of reach now, so the nearest wall keeps the sign.
+        (25.1, (8.5, 8), (25.1, -2)),
+    ],
+)
+def test_a_wall_with_a_sidewalk_within_15_m_comes_first(east, sign, expected):
+    # The north wall is nearer to the shop, but its sidewalk is 25 m away.
+    north = [lane(-50, -20, east + 3, -20, [1]), lane(east + 3, -20, east + 3, 50)]
+    paths = [(-49.5, -17, 40.5, -17), (east, -9, east, 50)]
+    [place], _ = shops([node(8.5, 9, shop="bakery", name="B")], files(lanes=north, paths=paths))
+    assert (place["sign"]["x"], place["sign"]["z"]) == sign
+    assert (place["visit"]["x"], place["visit"]["z"]) == expected
+
+
+def test_a_hand_made_school_gets_its_name_and_its_street_front(schools):
+    corners = [(1, 9), (9, 9), (9, 17), (1, 17), (1, 9)]
+    # The street is 50 m from the front wall, and a second school has no name.
+    world = files(lanes=[lane(-50, -41, 50, -41)], paths=[(-50, -42.9, 50, -42.9)])
+    elements = [outline(corners, 5, building="school"), outline(corners, 6, building="school")]
+    schools["way/5"] = HandMade("Turnerschule", (3, 7))
+    places, left_out = shops(elements, world)
+    assert places == [
+        {
+            "id": "way/5",
+            "kind": "school",
+            "name": "Turnerschule",
+            "x": 5,
+            "z": 13,
+            "sign": {"x": 3, "z": 8, "heading": round(-math.pi / 2, 4)},
+            "visit": {"x": 3, "z": -42.9},
+        }
+    ]
+    assert left_out == [LeftOut("way/6", "school", "", "no name on the map")]
+
+
+@pytest.mark.parametrize(
+    ("element", "reason"),
+    [
+        (node(5, 10, 5, amenity="school"), "the map has no school with this ID in the area"),
+        (
+            outline([(1, 9), (9, 9), (9, 17), (1, 9)], 5, building="yes"),
+            "the map has no school with this ID in the area",
+        ),
+        (
+            outline([(1, 40), (9, 40), (9, 49), (1, 40)], 5, building="school"),
+            "no building within 10 m",
+        ),
+    ],
+)
+def test_a_hand_made_school_that_the_map_loses_stops_the_build(schools, element, reason):
+    schools["way/5"] = HandMade("Turnerschule", (3, 7) if "no building" not in reason else (3, 50))
+    with pytest.raises(ValueError, match=r"^Turnerschule \(way/5\): ") as error:
+        build_shops([element], files(), START)
+    assert str(error.value) == (
+        f"Turnerschule (way/5): {reason}. Check SCHOOLS in pipeline/shops.py against the map."
+    )
 
 
 def test_the_visit_point_lies_within_40_m():
@@ -267,7 +410,7 @@ def test_a_wall_against_the_neighbour_gives_way_to_the_open_wall():
 
 
 def test_walker_and_car_cannot_reach_the_rim_of_the_area():
-    around = town(files(), START)
+    around = town([], files(), START)
     assert around.free((994.9, 0))
     assert not around.free((995.1, 0))
 
@@ -296,7 +439,7 @@ def test_report_counts_the_kinds_and_names_what_is_missing():
     ]
 
 
-def test_update_world_adds_one_file_and_one_manifest_entry(tmp_path):
+def test_update_world_adds_one_file_and_one_manifest_entry(tmp_path, schools):
     raw, world = tmp_path / "raw", tmp_path / "world"
     raw.mkdir()
     world.mkdir()
@@ -323,3 +466,9 @@ def test_update_world_adds_one_file_and_one_manifest_entry(tmp_path):
     # A second run changes nothing.
     assert update_world(raw, world) == text
     assert (world / "manifest.json").read_bytes() == written
+    # A school that the map lost stops the command before it writes anything.
+    schools["way/5"] = HandMade("Turnerschule", (3, 7))
+    with pytest.raises(ValueError, match=r"^Turnerschule \(way/5\): the map has no school"):
+        update_world(raw, world)
+    assert (world / "manifest.json").read_bytes() == written
+    assert (world / "shops.json").read_bytes() == data

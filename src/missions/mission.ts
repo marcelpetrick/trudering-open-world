@@ -8,14 +8,14 @@ import type { Mode } from "../game/mode";
 import { STEP } from "../game/walker";
 import type { Checkpoint, Errand } from "./errands";
 import type { Spot } from "./places";
-import { pointsFor, targetSeconds } from "./score";
+import { pointsFor, targetSeconds, type Moved } from "./score";
 
 /** A checkpoint counts within this distance (m) on foot and in the car. */
 export const FOOT_REACH = 6;
 export const CAR_REACH = 10;
 /** The car must be slower than this (m/s): 10 km/h. */
 export const CAR_STOP_SPEED = 10 / 3.6;
-/** A longer move in one step is a jump, such as a new car at the start, and no drive (m). */
+/** A longer move in one step is a jump, such as a new car at the start, and does not count (m). */
 const MAX_STEP_METRES = 2;
 const STEPS_PER_SECOND = Math.round(1 / STEP);
 
@@ -25,14 +25,14 @@ export interface MissionPlayer extends Spot {
   readonly speed: number;
 }
 
-interface Running {
+interface Running extends Moved {
   readonly phase: "running";
   readonly errand: Errand;
   readonly steps: number;
   /** The seconds at each checkpoint reached so far. */
   readonly splits: readonly number[];
-  readonly carMetres: number;
-  readonly last?: Spot;
+  /** The player one step ago. */
+  readonly last: MissionPlayer;
 }
 
 interface Finished {
@@ -61,10 +61,20 @@ export function offerMission(errand: Errand): Mission {
   return { phase: "offered", errand };
 }
 
-/** Starts the clock of an offered mission. */
-export function acceptMission(mission: Mission): Mission {
-  if (mission.phase !== "offered") return mission;
-  return { phase: "running", errand: mission.errand, steps: 0, splits: [], carMetres: 0 };
+/**
+ * True for an offered mission with the player within reach of its start, as at a checkpoint. The
+ * target time covers the whole way, so nobody may start halfway.
+ */
+export function canAccept(mission: Mission, player: MissionPlayer): boolean {
+  return mission.phase === "offered" && reaches(player, mission.errand.start);
+}
+
+/** Starts the clock of an offered mission; without canAccept it returns the same mission. */
+export function acceptMission(mission: Mission, player: MissionPlayer): Mission {
+  if (!canAccept(mission, player)) return mission;
+  const { errand } = mission;
+  const moved: Moved = { footMetres: 0, carMetres: 0 };
+  return { phase: "running", errand, steps: 0, splits: [], ...moved, last: { ...player } };
 }
 
 /** Declines an offer or gives up a running mission. */
@@ -101,19 +111,22 @@ function reaches(player: MissionPlayer, spot: Spot): boolean {
   return Math.hypot(player.x - spot.x, player.z - spot.z) <= FOOT_REACH;
 }
 
-function drivenMetres(player: MissionPlayer, last: Spot | undefined): number {
-  if (player.mode !== "car" || !last) return 0;
+/** The metres of one step; getting in or out of the car and a jump count nothing. */
+function stepMetres(player: MissionPlayer, last: MissionPlayer): number {
   const metres = Math.hypot(player.x - last.x, player.z - last.z);
-  return metres > MAX_STEP_METRES ? 0 : metres;
+  return player.mode !== last.mode || metres > MAX_STEP_METRES ? 0 : metres;
 }
 
 /** One fixed 60 Hz step. Only a running mission changes. */
 export function stepMission(mission: Mission, player: MissionPlayer): MissionStep {
   if (mission.phase !== "running") return { mission };
   const { errand } = mission;
-  const carMetres = mission.carMetres + drivenMetres(player, mission.last);
-  const last = { x: player.x, z: player.z };
-  const next = { ...mission, steps: mission.steps + 1, carMetres, last };
+  const metres = stepMetres(player, mission.last);
+  const moved: Moved = {
+    footMetres: mission.footMetres + (player.mode === "walk" ? metres : 0),
+    carMetres: mission.carMetres + (player.mode === "car" ? metres : 0),
+  };
+  const next = { ...mission, ...moved, steps: mission.steps + 1, last: { ...player } };
   const target = missionTarget(mission) as Checkpoint;
   if (!reaches(player, target)) return { mission: next };
   const seconds = missionSeconds(next);
@@ -121,7 +134,7 @@ export function stepMission(mission: Mission, player: MissionPlayer): MissionSte
   if (splits.length < errand.checkpoints.length) {
     return { mission: { ...next, splits }, event: "checkpoint" };
   }
-  const fair = targetSeconds(errand.streetMetres, carMetres);
+  const fair = targetSeconds(errand, moved);
   const points = pointsFor(seconds, fair);
   return {
     mission: { phase: "finished", errand, seconds, splits, targetSeconds: fair, points },

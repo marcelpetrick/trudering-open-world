@@ -28,6 +28,7 @@ from shapely.ops import nearest_points
 
 from . import area_shape, inside_area
 from .osm import LonLat, OsmElement, way_line
+from .roadgraph import NO_ACCESS, WALK
 from .trees import TREE_FIELDS
 
 FORMAT = 1
@@ -48,8 +49,12 @@ MIN_WALL = 1.5
 SIGN_INSET = 0.75
 # The wall is open where a point this far in front of it lies in no other building.
 WALL_GAP = 0.3
+# A wall with a sidewalk this close to its sign comes before the nearer walls without one.
+NEAR = 15
 # The visit point lies at most this far from the sign, within 60 degrees of the wall's front.
 VISIT_REACH = 40
+# A hand-made school may stand farther back behind its school yard.
+SCHOOL_REACH = 60
 FRONT = 0.5
 # Candidates stand this far apart along sidewalks and lanes.
 VISIT_STEP = 1
@@ -59,10 +64,32 @@ CLEARANCE = 0.6
 PARKED_RADIUS = 2.5
 # A car on a lane this close can serve the visit point.
 LANE_REACH = 8
+# A sidewalk point stays this far from the middle of a lane: half a car (0.9 m), the walker (0.3 m)
+# and 0.3 m to spare.
+LANE_GAP = 1.5
 # Walker and car stop at the rim of the area, so visit points keep away from it.
 AREA_MARGIN = 5
 
 XY = tuple[float, float]
+
+
+class HandMade(NamedTuple):
+    """A place that the map does not name: its name and a point in front of its street wall."""
+
+    name: str
+    front: XY
+
+
+# The map has both schools as buildings without a name, so the names stand here by hand. The front
+# is chosen by hand too: these buildings are large, and the wall nearest to their centre faces a
+# yard or another school building.
+SCHOOLS: dict[str, HandMade] = {
+    # The main building. This gable faces the gate at Turnerstraße.
+    "way/27597492": HandMade("Turnerschule", (-34, -54)),
+    # Tagged school=elementary, 64 m from the centre of the second circle (A-46). This corner
+    # faces Markgrafenstraße.
+    "way/24889597": HandMade("Markgrafenschule", (-1455.5, 426.5)),
+}
 
 
 class SignSpot(TypedDict):
@@ -140,14 +167,40 @@ def lane_lines(graph: Mapping[str, Any]) -> list[LineString]:
     ]
 
 
+def is_sidewalk(tags: Mapping[str, str]) -> bool:
+    """True for a mapped path or footway at street level that is open to walkers.
+
+    The walking graph leaves out highway=path, which is how the sidewalks of the main road are
+    mapped.
+    """
+    return (
+        tags.get("highway") in {"footway", "path"}
+        and "crossing" not in {tags.get("footway"), tags.get("path")}
+        and not {tags.get("access"), tags.get("foot")} & NO_ACCESS
+        and all(tags.get(key, "no") == "no" for key in ("area", "bridge", "indoor", "tunnel"))
+        and tags.get("layer", "0") == "0"
+    )
+
+
+def mapped_sidewalks(elements: Iterable[OsmElement]) -> list[LineString]:
+    return [
+        way_line(item["geometry"])
+        for item in elements
+        if is_sidewalk(item.get("tags", {})) and len(item.get("geometry", [])) > 1
+    ]
+
+
 def walk_lines(graph: Mapping[str, Any]) -> list[LineString]:
+    """The paths of the walking graph without its crossings, which lie on the lanes."""
     unit, xz, edges = graph["unit"], graph["walk"]["xz"], graph["walk"]["e"]
 
     def vertex(i: int) -> XY:
         return xz[2 * i] * unit, xz[2 * i + 1] * unit
 
     return [
-        LineString([vertex(a), vertex(b)]) for a, b in zip(edges[::3], edges[1::3], strict=True)
+        LineString([vertex(a), vertex(b)])
+        for a, b, kind in zip(edges[::3], edges[1::3], edges[2::3], strict=True)
+        if kind == WALK
     ]
 
 
@@ -186,7 +239,7 @@ class Town:
     yards: STRtree
     obstacles: STRtree
     lanes: STRtree
-    ways: STRtree
+    sidewalks: STRtree
     area: BaseGeometry
 
     def house_near(self, x: float, z: float) -> Polygon | None:
@@ -217,27 +270,20 @@ class Town:
             for link in links
         )
 
-    def candidates(self, sign: XY) -> list[XY]:
-        """Points along the sidewalks and lanes within reach of the sign, the nearest first."""
-        near = self.ways.query(Point(sign), predicate="dwithin", distance=VISIT_REACH)
-        points = {
-            (round(x, 2), round(z, 2))
-            for i in near
-            for x, z in self.ways.geometries[i].segmentize(VISIT_STEP).coords
-        }
-        return sorted(
-            (point for point in points if math.dist(point, sign) <= VISIT_REACH),
-            key=lambda point: (math.dist(point, sign), point),
-        )
+    def in_lane(self, point: XY) -> bool:
+        """True where a passing car would touch a walker."""
+        near = self.lanes.query(Point(point), predicate="dwithin", distance=LANE_GAP)
+        return bool(near.size)
 
-    def visit_point(self, sign: XY, normal: XY) -> XY | None:
-        """The nearest free point in front of the wall that a car can reach."""
+    def visit_point(self, sign: XY, normal: XY, lines: STRtree, reach: float) -> XY | None:
+        """The nearest free point on the lines in front of the wall that a car can reach."""
         start = sign[0] + normal[0] * WALL_GAP, sign[1] + normal[1] * WALL_GAP
-        for point in self.candidates(sign):
+        for point in candidates(sign, lines, reach):
             dx, dz = point[0] - sign[0], point[1] - sign[1]
             if (
                 dx * normal[0] + dz * normal[1] >= FRONT * math.hypot(dx, dz)
                 and self.free(point)
+                and (lines is self.lanes or not self.in_lane(point))
                 and self.beside_lane(point)
                 and not self.houses.query(LineString([start, point]), predicate="intersects").size
             ):
@@ -245,8 +291,21 @@ class Town:
         return None
 
 
-def town(files: Mapping[str, bytes], start: XY) -> Town:
-    """Read the shipped files. Lanes count only when they connect to the start position."""
+def candidates(sign: XY, lines: STRtree, reach: float) -> list[XY]:
+    """Points along the lines within reach of the sign, the nearest first."""
+    points = {
+        (round(x, 2), round(z, 2))
+        for i in lines.query(Point(sign), predicate="dwithin", distance=reach)
+        for x, z in lines.geometries[i].segmentize(VISIT_STEP).coords
+    }
+    return sorted(
+        (point for point in points if math.dist(point, sign) <= reach),
+        key=lambda point: (math.dist(point, sign), point),
+    )
+
+
+def town(elements: Iterable[OsmElement], files: Mapping[str, bytes], start: XY) -> Town:
+    """Read the map and the shipped files. Only lanes with a link to the start position count."""
     graph, life = json.loads(files["roadgraph"]), json.loads(files["streetlife"])
     lanes = lane_lines(graph)
     home = min(range(len(lanes)), key=lambda i: lanes[i].distance(Point(start)))
@@ -262,7 +321,7 @@ def town(files: Mapping[str, bytes], start: XY) -> Town:
         yards=STRtree([Polygon(fence) for fence in fences if fence.is_ring]),
         obstacles=STRtree([*fences, *trunks, *post_points(life), *parked]),
         lanes=STRtree(connected),
-        ways=STRtree([*walk_lines(graph), *connected]),
+        sidewalks=STRtree([*walk_lines(graph), *mapped_sidewalks(elements)]),
         area=area_shape(margin=-AREA_MARGIN),
     )
 
@@ -287,29 +346,45 @@ def named(item: OsmElement) -> str:
     return " ".join(unicodedata.normalize("NFC", name).split())
 
 
-def fit(place: XY, around: Town) -> tuple[SignSpot, Spot] | str:
+def fit(place: XY, around: Town, reach: float) -> tuple[SignSpot, Spot] | str:
     """The sign and the visit point of a place, or the reason why it has none."""
     house = around.house_near(*place)
     if house is None:
         return f"no building within {HOUSE_REACH} m"
-    for sign, normal in walls(house, *place):
-        visit = around.visit_point(sign, normal)
-        if visit is not None:
-            # Adding 0 turns -0.0 into 0.0, so a wall that faces west always gets +pi.
-            heading = round(math.atan2(normal[1] + 0, normal[0] + 0), 4)
-            x, z = round(sign[0], 2), round(sign[1], 2)
-            return {"x": x, "z": z, "heading": heading}, {"x": visit[0], "z": visit[1]}
-    return f"no free point beside a lane within {VISIT_REACH} m in front of a wall"
+    # A sidewalk near the sign first, then a sidewalk farther away, and a lane only without both.
+    for lines, far in ((around.sidewalks, NEAR), (around.sidewalks, reach), (around.lanes, reach)):
+        for sign, normal in walls(house, *place):
+            visit = around.visit_point(sign, normal, lines, far)
+            if visit is not None:
+                # Adding 0 turns -0.0 into 0.0, so a wall that faces west always gets +pi.
+                heading = round(math.atan2(normal[1] + 0, normal[0] + 0), 4)
+                x, z = round(sign[0], 2), round(sign[1], 2)
+                return {"x": x, "z": z, "heading": heading}, {"x": visit[0], "z": visit[1]}
+    return f"no free point beside a lane within {reach} m in front of a wall"
+
+
+def check_schools(places: Iterable[Place], left_out: Iterable[LeftOut]) -> None:
+    """Stop with a clear error when a map update loses the building of a hand-made school."""
+    found = {place["id"] for place in places}
+    reasons = {item.identifier: item.reason for item in left_out}
+    for identifier, school in SCHOOLS.items():
+        if identifier not in found:
+            reason = reasons.get(identifier, "the map has no school with this ID in the area")
+            raise ValueError(
+                f"{school.name} ({identifier}): {reason}. "
+                "Check SCHOOLS in pipeline/shops.py against the map."
+            )
 
 
 def build_shops(
-    elements: Iterable[OsmElement], files: Mapping[str, bytes], start: XY
+    elements: Sequence[OsmElement], files: Mapping[str, bytes], start: XY
 ) -> tuple[bytes, list[Place], list[LeftOut]]:
     """The bytes of shops.json, its places and the mapped places that it leaves out.
 
     `files` holds the shipped bytes of SOURCES. `start` is the start position of the player.
+    A map without one of the SCHOOLS raises a ValueError.
     """
-    around = town(files, start)
+    around = town(elements, files, start)
     places: list[Place] = []
     left_out: list[LeftOut] = []
     for item in elements:
@@ -318,7 +393,12 @@ def build_shops(
         if kind is None or spot is None or not inside_area(*spot):
             continue
         identifier, name = f"{item['type']}/{item['id']}", named(item)
-        found = fit(spot, around) if name else "no name on the map"
+        found: tuple[SignSpot, Spot] | str = "no name on the map"
+        if school := SCHOOLS.get(identifier):
+            name = school.name
+            found = fit(school.front, around, SCHOOL_REACH)
+        elif name:
+            found = fit(spot, around, VISIT_REACH)
         if isinstance(found, str):
             left_out.append(LeftOut(identifier, kind, name, found))
             continue
@@ -335,6 +415,7 @@ def build_shops(
                 "visit": visit,
             }
         )
+    check_schools(places, left_out)
     places.sort(key=lambda place: (KINDS.index(place["kind"]), place["id"]))
     text = json.dumps(
         {"format": FORMAT, "places": places},
