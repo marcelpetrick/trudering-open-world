@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.17.0 – 2026-12-22 14:50 UTC
+
+Police chases and an options menu. Hit four cars, signs, lamps or traffic lights within 30 seconds and a police car comes with blue lights and a recorded siren. It holds you for five seconds when it catches you; get 250 m away or hold out for two minutes to escape. The [README](../README.md#controls) and the help list the rules. Press O to turn police chases or car damage off. [assets.md](assets.md) now names the source, author and licence of every sound, texture and dataset. The screenshot comes from a laptop's own graphics this time, at 30 fps. Next: errands to real shops with points, a high score and a paint shop (REQ-050).
+
+![v0.17.0: the walker with the two cats on the zebra crossing of Turnerstraße behind the red car, with the minimap in the lower right corner](img/timeline/v0.17.0.png)
+
 ## v0.16.0 – 2026-12-22 01:21 UTC
 
 A second area, a map and a clearer help. The world now also covers 1 km around the Markgrafenschule. A minimap shows the streets around the player; press N, or tap Map on a phone, to show or hide it. The help on H lists the keys, and About on I names the author, the project address and the libraries. Far houses drop their small parts beyond 600 m, which takes the start view from 2.05 to 1.39 million triangles. The screenshot comes from a software renderer, so the counter reads 1 fps. Next: the load time of the larger world on an idle machine (REQ-049), then the options menu, police chases and missions (issues #5 to #7) after the owner's go.
