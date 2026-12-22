@@ -164,7 +164,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 Two subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015).
-2. Load time over a 50 Mbit/s line (REQ-001): measure it with a graphics card; the world files grew to 45 MB. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
+2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 3. CI shard balance (D-026): the full-game tests from n to z run after the scene tests (0.15.2).
 4. Police chase, then missions (REQ-051, REQ-050): in progress. The options menu is done (REQ-052).
 5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.

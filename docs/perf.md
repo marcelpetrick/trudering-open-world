@@ -392,10 +392,19 @@ two circles, version 0.16.7. Each value is the median of three runs:
 | Heap (MiB) | 90.9 | 148.7 |
 | World bytes | 27,660,994 | 45,050,330 |
 
-The cold load stays below 15 s with a local server. On a 50 Mbit/s line, downloading all
-45 MB takes about 7 s (calculated). If none of it overlaps with the rest of the load, the total is
-about 17 s, above the 15 s of REQ-001. SwiftShader draws on the CPU, so a real graphics card should
-load faster. Not verified: the load over a 50 Mbit/s line on a computer with a graphics card.
+The cold load stays below 15 s with a local server. It does not on a 50 Mbit/s line. Measured on
+2026-12-22 with v0.17.0 on the laptop's Intel Iris Xe graphics (ANGLE on OpenGL ES), headless
+Chromium, 1280 × 720, default quality, a line of 50 Mbit/s and 20 ms simulated by the browser, other
+work running (load average 10 to 11 on 20 threads):
+
+| Line | Runs in order (s) | Median (s) |
+| --- | ---: | ---: |
+| 50 Mbit/s | 17.2, 15.6, 17.8 | 17.2 |
+| local server, no limit | 12.1 | 12.1 |
+
+About 36 MB arrive before the scene is ready. The goal of 15 s (REQ-001) is missed by about 2 s on
+this busy laptop. Still to do: repeat it on an idle machine, then load less before the first
+picture, for example the far area after the start.
 
 ### Check a performance budget
 
