@@ -465,6 +465,7 @@ def test_every_lint_runs_with_its_strict_settings_and_file_list(pipeline, tmp_pa
         "typos ci.yml localPipeline.sh notes.md tool.py",
         "zizmor --offline .github/workflows",
         "pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache"
+        " --ignore-vuln CVE-2026-137940"
         " -r requirements-dev.txt -r requirements-pipeline.txt",
         "npm audit --include=dev --audit-level=high",
     ]

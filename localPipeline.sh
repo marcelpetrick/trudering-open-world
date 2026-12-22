@@ -97,8 +97,10 @@ run_lints() {
   start_lint "typos" typos "${spell_files[@]}"
   start_lint "zizmor" zizmor --offline .github/workflows
   # A cache inside the checkout: platformdirs refuses a home folder that others can write.
+  # One accepted advisory: Pillow ImageMath, unused here, no fixed version yet. Remove the
+  # exception with the next Pillow release (docs/maintenance-deferrals.md, MD-009).
   start_lint "pip-audit" pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache \
-    -r requirements-dev.txt -r requirements-pipeline.txt
+    --ignore-vuln CVE-2026-137940 -r requirements-dev.txt -r requirements-pipeline.txt
   start_lint "npm audit" npm audit --include=dev --audit-level=high
 
   # Poll the jobs instead of wait -n: wait -n missed lints killed by a signal on Bash 5.3 and
