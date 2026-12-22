@@ -58,6 +58,7 @@ jobs:
           (cd dist && zip -r -X "../release/trudering-open-world-$TAG.zip" .)
           npm pkg set version="$(cat VERSION)"
           npm run --silent sbom > "release/trudering-open-world-$TAG.sbom.cdx.json"
+          .venv/bin/python tools/spdx_sbom.py "release/trudering-open-world-$TAG.spdx.json"
           python3 tools/changelog.py "$TAG" > "release/CHANGELOG-$TAG.md"
           (cd release && sha256sum -- *.zip *.json *.md > SHA256SUMS)
           cat release/SHA256SUMS

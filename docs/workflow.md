@@ -43,7 +43,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    git tag -a "$tag" -m "Release $tag" && git push origin "refs/tags/$tag"
    ```
 
-4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Wait for the build and deploy jobs to pass. The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog.
+4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Wait for the build and deploy jobs to pass. The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. To check the SPDX file yourself, run `.venv/bin/pyspdxtools -i <file>.spdx.json`; it prints nothing when the file is valid.
 5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag. Record the screenshot in the [deployment timeline](timeline.md).
 6. Write the time of the release into its entry in [src/ui/releases.ts](../src/ui/releases.ts), for example `released: "2026-12-22T14:49:32Z"`. This command prints it:
 

@@ -237,6 +237,7 @@ def test_installs_run_on_every_invocation(
         f"later python -m pytest -q --cov=tools{coverage_scope}"
         " --cov-branch --cov-report=term-missing"
         " --cov-report=json:coverage/python.json --cov-fail-under=100",
+        "later python tools/spdx_sbom.py coverage/sbom.spdx.json",
         "later python tools/coverage_total.py --reports coverage --badges coverage/badges"
         " --min-lines 99 --min-branches 99",
         "later npm run build",

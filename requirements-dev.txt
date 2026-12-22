@@ -19,7 +19,7 @@ packaging==26.4
 pathspec==1.1.1
 platformdirs==4.16.0
 pluggy==1.7.0
-Pygments==2.21.0
+Pygments==2.21.1
 pytokens==0.4.1
 PyYAML==6.0.5
 # Static analysis and audit tools (REQ-046, D-027).
@@ -52,3 +52,11 @@ sortedcontainers==2.4.0
 tomli==2.5.0
 tomli-w==1.2.0
 typing-extensions==4.16.0
+# Validator of the SPDX project for the SBOM (REQ-060) and its transitive dependencies.
+spdx-tools==0.8.5
+beartype==0.23.1
+ply==3.11
+rdflib==7.6.0
+semantic-version==2.10.0
+uritools==7.0.3
+xmltodict==1.1.1

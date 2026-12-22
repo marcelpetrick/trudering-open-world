@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 18:00 UTC. **v0.19.0** is the current release (2026-12-22): What's new lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Two subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-22 at about 22:30 UTC. **v0.19.0** is the current release (2026-12-22): What's new lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
@@ -134,7 +134,7 @@ State on 2026-12-22 at about 18:00 UTC. **v0.19.0** is the current release (2026
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
-| CI in five parallel jobs (REQ-012, D-026) | done (0.17.2): the longest job takes 19 min of its 30; four jobs since 0.12.8 |
+| CI in five parallel jobs (REQ-012, D-026) | done (0.17.2): the longest job took 27 min of its 30 on 2026-12-22, see [next steps](#next-steps); four jobs since 0.12.8 |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory, updated 2026-12-17)
@@ -335,6 +335,8 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 2026-12-22 | "A menu where you select the car: red car, buggy or a tank. Model them all realistically, with a different driving feeling, and you can choose the colour." | v0.21.0 step 11, REQ-058 |
 | 2026-12-22 | "More pedestrians, if the engine allows." | step 8, REQ-026 |
 | 2026-12-22 | "Review all buildings. Fences and hedges are destructible by car, not like hard walls. Only houses are indestructible." | steps 7 and 9, REQ-059 |
+| 2026-12-22 | "Create an SBOM in SPDX format and check if it is valid." | done (0.19.7), REQ-060: each release carries it, and the pipeline stops when it is not valid |
+| 2026-12-22 | "Review the pipeline and the GitHub Actions and get all up to date." | done (0.19.8): the eight actions were up to date; two packages updated, the rest is on hold for a reason ([MD-001, MD-002, MD-008](maintenance-deferrals.md)) |
 | 2026-12-22 | "Plan ahead and get all my wishes done, and release a new version online." | the plan above; v0.20.0 first, v0.21.0 with the vehicles |
 | 2026-12-22 | "Write a plan, update plan.md and AGENTS.md, and review yourself." | the plan above |
 

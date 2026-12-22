@@ -319,7 +319,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **Workflows today:**
 
 - `ci.yml` runs `./localPipeline.sh` on every push and pull request, split into five parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, and `PIPELINE_PART=touch` (the browser tests on touch devices). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (100 minutes limit), publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (100 minutes limit), publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
 
 **Workflows planned for the larger map:**
@@ -597,9 +597,9 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 
 | File | Job |
 |---|---|
-| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options and "Sources and licences" buttons, then the keys, touch and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
+| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
-| [src/main.ts](../src/main.ts) | Mounts both dialogs and routes H, I and the touch "?" button. |
+| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), C (paint shop) and the touch "?" button. |
 
 How they behave:
 
@@ -1469,7 +1469,7 @@ The rules:
 | Police car appears | 80 to 150 m away on a street, out of view where possible. |
 | Top speed | 90 km/h. |
 | Caught | Within 7 m and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. |
-| Hold | 5 s. Then the hit list is empty and no chase starts for 20 s. |
+| Hold | 5 s. Then the hit list is empty and no chase starts for 20 s, and not before the police car has gone. |
 | Escaped | Farther than 250 m for 15 s, or 120 s in total. |
 | Chases off, on foot or on the pogo stick | No hit counts. Turning chases off also ends a running chase at once. |
 

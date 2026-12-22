@@ -227,6 +227,9 @@ if [[ "$part" == all || "$part" == checks ]]; then
   python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing \
     --cov-report=json:coverage/python.json --cov-fail-under=100
 
+  step "SBOM: a valid SPDX 2.3 file (REQ-060): tools/spdx_sbom.py"
+  python tools/spdx_sbom.py coverage/sbom.spdx.json
+
   step "Repository-wide coverage >= 99 % of lines and branches (REQ-045): tools/coverage_total.py"
   python tools/coverage_total.py --reports coverage --badges coverage/badges \
     --min-lines 99 --min-branches 99

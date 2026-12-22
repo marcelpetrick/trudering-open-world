@@ -182,7 +182,7 @@ Mutation testing is set up but not part of the pipeline, by owner decision ([MD-
 
 ### Release and deploy
 
-Bump [VERSION](VERSION) to the next minor version, commit the change, then tag that commit `vX.Y.Z` and push the tag. The [release workflow](.github/workflows/release.yml) builds once from the tag, publishes the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases), and deploys the same build to the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/). Follow the [release checklist](docs/workflow.md#release-and-deploy) to verify both outcomes.
+Bump [VERSION](VERSION) to the next minor version, commit the change, then tag that commit `vX.Y.Z` and push the tag. The [release workflow](.github/workflows/release.yml) builds once from the tag, publishes the build zip, `SHA256SUMS`, an SBOM (list of the shipped software) in SPDX and CycloneDX format and a changelog on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases), and deploys the same build to the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/). Follow the [release checklist](docs/workflow.md#release-and-deploy) to verify both outcomes.
 
 ## World data
 
