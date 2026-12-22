@@ -233,12 +233,38 @@
         min-height: 2.4rem;
         cursor: pointer;
       }
-      dialog.help button + button {
-        margin-left: 0.6rem;
+      /* The buttons at the top of the help wrap on a narrow phone and keep their distance. */
+      dialog.help p:has(button) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
       }
       dialog.help ul {
         padding-left: 1.2rem;
         overflow-wrap: anywhere;
+      }
+      /* Options overlay (REQ-052): each label is a 48 px target for a finger. */
+      dialog.options {
+        width: min(28rem, calc(100vw - 1.5rem));
+      }
+      dialog.options label {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        min-height: 3rem;
+        margin-top: 0.4rem;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      dialog.options input {
+        width: 1.4rem;
+        height: 1.4rem;
+        margin: 0;
+      }
+      dialog.options p {
+        margin: 0;
+        padding-left: 2.1rem;
+        color: #d3ddd8;
       }
       @media (max-width: 40rem) {
         dialog.help thead {

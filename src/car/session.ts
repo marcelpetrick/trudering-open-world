@@ -7,7 +7,14 @@
 import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
 import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
-import { driveFactor, FULL_HEALTH, stepDamage, type CrashEvent, type DamageState } from "./damage";
+import {
+  driveFactor,
+  FULL_HEALTH,
+  stepDamage,
+  withoutDamage,
+  type CrashEvent,
+  type DamageState,
+} from "./damage";
 import type { RoadSurface } from "../roads/height";
 import {
   CAR_STEP_SECONDS,
@@ -91,6 +98,8 @@ export function stepCarSession(
     surfaceAt?: ((x: number, z: number) => RoadSurface) | undefined;
     road?: RoadProbe | undefined;
     contains?: ContainsPoint;
+    /** False with car damage switched off (REQ-052): crashes happen but leave the car as it is. */
+    damage?: boolean;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -133,17 +142,26 @@ export function stepCarSession(
     obstacle ?? kerb?.kind,
     car,
   );
-  return applyDamage({ ...session, drift }, car, resolved);
+  return applyDamage(
+    { ...session, drift },
+    car,
+    options.damage === false ? withoutDamage(damage, resolved) : resolved,
+  );
 }
 
-/** A new crash from traffic. The traffic detector calls this once when a contact begins. */
-export function reportCarCrash(session: CarSession, contact: CrashContact): SessionStep {
+/**
+ * A new crash from traffic. The traffic detector calls this once when a contact begins. With
+ * `harmful` false (car damage off, REQ-052) the crash leaves the car as it is.
+ */
+export function reportCarCrash(
+  session: CarSession,
+  contact: CrashContact,
+  harmful = true,
+): SessionStep {
   if (session.wreck !== undefined) return { session, events: [] };
-  return applyDamage(
-    session,
-    session.car,
-    stepDamage(session.damage, contact, 0, contact.kind, session.car),
-  );
+  const { car, damage } = session;
+  const resolved = stepDamage(damage, contact, 0, contact.kind, car);
+  return applyDamage(session, car, harmful ? resolved : withoutDamage(damage, resolved));
 }
 
 /** Distances (m) from the car centre at which the player may land after the explosion. */

@@ -126,24 +126,37 @@ describe("the About key (REQ-053, A-47)", () => {
 
 describe("overlayStep: one overlay at a time (REQ-053)", () => {
   const cases: [OpenOverlay, ReturnType<typeof press>, ReturnType<typeof overlayStep>][] = [
-    // Nothing open: H opens Help, I opens About, other keys go to the game.
+    // Nothing open: H opens Help, I About, O the options (REQ-052); other keys go to the game.
     [undefined, press("KeyH"), "open-help"],
     [undefined, press("KeyI"), "open-about"],
+    [undefined, press("KeyO"), "open-options"],
+    [undefined, press("KeyO", { ctrlKey: true }), "game"],
+    [undefined, press("KeyO", { repeat: true }), "game"],
     [undefined, press("KeyW"), "game"],
     [undefined, press("KeyI", { ctrlKey: true }), "game"],
     [undefined, press("KeyH", { repeat: true }), "game"],
-    // Help open: H closes it; I closes it and opens About, like the About button; a held or
-    // Ctrl+I and every other key stay with the dialog.
+    // Help open: H closes it; I and O close it and open About and the options, like the buttons
+    // in the help; a held or Ctrl+I and every other key stay with the dialog.
     ["help", press("KeyH"), "close"],
     ["help", press("KeyI"), "open-about"],
     ["help", press("KeyI", { repeat: true }), "dialog"],
     ["help", press("KeyI", { ctrlKey: true }), "dialog"],
+    ["help", press("KeyO"), "open-options"],
+    ["help", press("KeyO", { ctrlKey: true }), "dialog"],
     ["help", press("KeyW"), "dialog"],
-    // About open: I closes it; H and every other key stay with the dialog.
+    // About open: I closes it; H, O and every other key stay with the dialog.
     ["about", press("KeyI"), "close"],
     ["about", press("KeyH"), "dialog"],
+    ["about", press("KeyO"), "dialog"],
     ["about", press("KeyW"), "dialog"],
     ["about", press("KeyI", { repeat: true }), "dialog"],
+    // Options open: O closes it; H, I and every other key stay with the dialog.
+    ["options", press("KeyO"), "close"],
+    ["options", press("KeyO", { repeat: true }), "dialog"],
+    ["options", press("KeyO", { metaKey: true }), "dialog"],
+    ["options", press("KeyH"), "dialog"],
+    ["options", press("KeyI"), "dialog"],
+    ["options", press("Space"), "dialog"],
   ];
   it.each(cases)("with %s open, %o gives %s", (open, key, step) => {
     expect(overlayStep(open, key)).toBe(step);

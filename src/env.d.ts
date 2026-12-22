@@ -169,6 +169,8 @@ interface Window {
       /** Road surface under the car centre (REQ-027); undefined without road data. */
       readonly surface: import("./roads/height").RoadSurface | undefined;
     };
+    /** REQ-052: the choices of the options menu now. */
+    readonly options: import("./game/options").GameOptions;
     /** Fixed 60 Hz simulation steps since the world loaded. */
     readonly ticks: number;
     /** Frames drawn so far, and the simulation steps at the last one. */

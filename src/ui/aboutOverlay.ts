@@ -4,6 +4,7 @@
 import { isHelpToggle } from "../game/input";
 import { ABOUT } from "./about";
 import type { Library } from "./libraries";
+import { isOptionsToggle } from "./optionsOverlay";
 
 /** The key that shows or hides About (A-47). It is not a game key: the game never reads it. */
 export const ABOUT_KEY = "KeyI";
@@ -30,21 +31,26 @@ export function isAboutToggle(key: KeyPress): boolean {
 }
 
 /** The overlay that is open now, if any. */
-export type OpenOverlay = "help" | "about" | undefined;
+export type OpenOverlay = "help" | "about" | "options" | undefined;
+
+const TOGGLES = { help: isHelpToggle, about: isAboutToggle, options: isOptionsToggle } as const;
 
 /**
- * What a key press does while at most one overlay is open: open Help or About, close the
- * open one with its own key, leave the key to the open dialog, or pass it to the game.
- * I in the help opens About, as the About button does; the caller closes the help first.
+ * What a key press does while at most one overlay is open: open Help, About or the options
+ * (REQ-052), close the open one with its own key, leave the key to the open dialog, or pass it
+ * to the game. I and O in the help open About and the options, as the buttons there do; the
+ * caller closes the help first.
  */
 export function overlayStep(
   open: OpenOverlay,
   key: KeyPress,
-): "open-help" | "open-about" | "close" | "dialog" | "game" {
-  if (open === "help" && isAboutToggle(key)) return "open-about";
-  if (open) return (open === "help" ? isHelpToggle : isAboutToggle)(key) ? "close" : "dialog";
-  if (isHelpToggle(key)) return "open-help";
-  return isAboutToggle(key) ? "open-about" : "game";
+): "open-help" | "open-about" | "open-options" | "close" | "dialog" | "game" {
+  if (open && TOGGLES[open](key)) return "close";
+  if (open === "about" || open === "options") return "dialog";
+  if (isAboutToggle(key)) return "open-about";
+  if (isOptionsToggle(key)) return "open-options";
+  if (open) return "dialog";
+  return isHelpToggle(key) ? "open-help" : "game";
 }
 
 /**

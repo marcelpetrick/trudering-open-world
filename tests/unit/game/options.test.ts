@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-052, A-49: the choices of the options menu, their defaults and their storage.
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_OPTIONS,
+  OPTION_STORAGE_KEYS,
+  createOptions,
+  readOptions,
+  type GameOptions,
+} from "../../../src/game/options";
+
+/** A storage in memory with the two calls that the options use. */
+function memory(start: Record<string, string> = {}) {
+  const values = new Map(Object.entries(start));
+  return {
+    values,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  };
+}
+
+const blocked = (): never => {
+  throw new Error("SecurityError: storage is blocked");
+};
+
+describe("the stored options (REQ-052)", () => {
+  it("has car damage and police chases on by default", () => {
+    expect(DEFAULT_OPTIONS).toEqual({ carDamage: true, policeChases: true });
+    expect(readOptions(() => memory())).toEqual({ carDamage: true, policeChases: true });
+  });
+
+  it("uses one key of the game per option", () => {
+    expect(OPTION_STORAGE_KEYS).toEqual({
+      carDamage: "trudering-open-world.car-damage",
+      policeChases: "trudering-open-world.police-chases",
+    });
+  });
+
+  const cases: [string, Record<string, string>, GameOptions][] = [
+    ["both off", { carDamage: "0", policeChases: "0" }, { carDamage: false, policeChases: false }],
+    ["both on", { carDamage: "1", policeChases: "1" }, { carDamage: true, policeChases: true }],
+    ["damage off only", { carDamage: "0" }, { carDamage: false, policeChases: true }],
+    ["police off only", { policeChases: "0" }, { carDamage: true, policeChases: false }],
+    [
+      "broken values",
+      { carDamage: "false", policeChases: "🚓" },
+      { carDamage: true, policeChases: true },
+    ],
+  ];
+  it.each(cases)("reads %s", (_name, stored, expected) => {
+    const storage = memory(
+      Object.fromEntries(
+        Object.entries(stored).map(([name, value]) => [
+          OPTION_STORAGE_KEYS[name as keyof GameOptions],
+          value,
+        ]),
+      ),
+    );
+    expect(readOptions(() => storage)).toEqual(expected);
+  });
+
+  it("falls back to the defaults when the browser blocks the storage or a read", () => {
+    expect(readOptions(blocked)).toEqual(DEFAULT_OPTIONS);
+    expect(readOptions(() => ({ getItem: blocked }))).toEqual(DEFAULT_OPTIONS);
+  });
+});
+
+describe("createOptions (REQ-052)", () => {
+  it("applies a change at once, stores it and keeps the other option", () => {
+    const storage = memory();
+    const options = createOptions(() => storage);
+    expect(options.current).toEqual({ carDamage: true, policeChases: true });
+
+    options.set("carDamage", false);
+    expect(options.current).toEqual({ carDamage: false, policeChases: true });
+    expect([...storage.values]).toEqual([["trudering-open-world.car-damage", "0"]]);
+
+    options.set("policeChases", false);
+    options.set("carDamage", true);
+    expect(options.current).toEqual({ carDamage: true, policeChases: false });
+    expect([...storage.values]).toEqual([
+      ["trudering-open-world.car-damage", "1"],
+      ["trudering-open-world.police-chases", "0"],
+    ]);
+  });
+
+  it("starts with the stored choices, as after a reload", () => {
+    const storage = memory();
+    createOptions(() => storage).set("policeChases", false);
+    expect(createOptions(() => storage).current).toEqual({ carDamage: true, policeChases: false });
+  });
+
+  it("still applies a change when the storage is blocked or full", () => {
+    const setItem = vi.fn(blocked);
+    for (const storage of [blocked, () => ({ getItem: () => null, setItem })]) {
+      const options = createOptions(storage);
+      expect(options.current).toEqual(DEFAULT_OPTIONS);
+      options.set("carDamage", false);
+      expect(options.current).toEqual({ carDamage: false, policeChases: true });
+    }
+    expect(setItem).toHaveBeenCalledExactlyOnceWith("trudering-open-world.car-damage", "0");
+  });
+});

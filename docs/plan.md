@@ -293,7 +293,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-21 | "Parallelize work; delegate, plan and review." | two subagents at a time: help split and the review of REQ-049, then the far building level |
 | 2026-12-21 | "Cut me a new release before tomorrow morning 07:10." | v0.16.0 |
 | 2026-12-22 | The open Pillow advisory: "ok, ignore". | done (0.16.5): the audit ignores this one ID until a fixed Pillow is out ([MD-009](maintenance-deferrals.md)) |
-| 2026-12-22 | "Start with the options menu and get it done", then police and missions. | REQ-052 first, then REQ-051 and REQ-050 |
+| 2026-12-22 | "Start with the options menu and get it done", then police and missions. | REQ-052 done (0.16.6): O or the touch Game options button; next REQ-051, then REQ-050 |
 
 ## Risks
 

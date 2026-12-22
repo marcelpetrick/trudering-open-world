@@ -12,6 +12,7 @@ import {
   hudHint,
 } from "../../../src/ui/controls";
 import { isMinimapToggle } from "../../../src/ui/minimap";
+import { isOptionsToggle } from "../../../src/ui/optionsOverlay";
 
 const press = (code: string) => ({
   code,
@@ -29,12 +30,13 @@ describe("the shared controls table", () => {
     for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
   });
 
-  it("lists only keys that a handler reads: the game keys, M (sound), I (About) and N (map)", () => {
+  it("lists only keys that a handler reads: the game keys, M (sound), I (About), O (options) and N (map)", () => {
     for (const code of listed) {
       const read =
         GAME_KEY_CODES.includes(code) ||
         isMuteToggle(press(code)) ||
         isAboutToggle(press(code)) ||
+        isOptionsToggle(press(code)) ||
         isMinimapToggle(press(code));
       expect(read, code).toBe(true);
     }
@@ -46,6 +48,15 @@ describe("the shared controls table", () => {
       keys: "I",
       codes: ["KeyI"],
       does: { walk: about, car: about, fly: about },
+    });
+  });
+
+  it("names O for the options in every mode, without a HUD hint (REQ-052)", () => {
+    const options = "show or hide the options: car damage and police chases";
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyO"))).toEqual({
+      keys: "O",
+      codes: ["KeyO"],
+      does: { walk: options, car: options, fly: options },
     });
   });
 
@@ -89,9 +100,10 @@ describe("the shared controls table", () => {
       "⚙ button",
       "? button",
     ]);
-    expect(TOUCH_ROWS.at(-1)?.effect).toBe(
-      "show or hide this help; its About button shows who made the game",
-    );
+    expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
+      "look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases",
+      "show or hide this help; its About button shows who made the game, its Options button opens the options",
+    ]);
     expect(SETTING_ROWS).toEqual([
       {
         setting: "?quality=low",

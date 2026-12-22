@@ -262,6 +262,20 @@ export function stepDamage(
   return { state: { ...aged, health }, crash: { ...contact, cost, health } };
 }
 
+/**
+ * Car damage off (REQ-052): the hit of a step still counts as a crash and starts the cooldown,
+ * but it costs nothing, and the car keeps the health and the wear it had before the step.
+ */
+export function withoutDamage(
+  before: DamageState,
+  { state, crash }: ReturnType<typeof stepDamage>,
+): ReturnType<typeof stepDamage> {
+  const kept = { ...before, contacts: state.contacts };
+  return crash
+    ? { state: kept, crash: { ...crash, cost: 0, health: before.health } }
+    : { state: kept };
+}
+
 /** Moves components back through their damage stages as missing health is restored. */
 export function restoreWear(wear: WearState | undefined, fraction: number): WearState | undefined {
   if (!wear || fraction >= 1) return undefined;

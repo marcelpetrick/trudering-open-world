@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-052, A-49: the Options overlay and its key.
+import { describe, expect, it } from "vitest";
+import { DEFAULT_OPTIONS, type GameOptions } from "../../../src/game/options";
+import { OPTIONS_KEY, isOptionsToggle, renderOptions } from "../../../src/ui/optionsOverlay";
+import { TestElement, all, textOf } from "./testDom";
+
+function render(options: GameOptions = DEFAULT_OPTIONS) {
+  const container = new TestElement("div");
+  container.append(new TestElement("p"));
+  const calls: [keyof GameOptions, boolean][] = [];
+  const dialog = renderOptions(container as unknown as HTMLElement, {
+    options,
+    onChange: (name, on) => calls.push([name, on]),
+  });
+  const [element] = container.children;
+  if (!element) throw new Error("no dialog");
+  const [damage, police] = all(element, "input");
+  if (!damage || !police) throw new Error("no checkboxes");
+  return { container, dialog, element, calls, damage, police };
+}
+
+const press = (code: string, over: Partial<Parameters<typeof isOptionsToggle>[0]> = {}) => ({
+  code,
+  repeat: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  ...over,
+});
+
+describe("renderOptions (REQ-052)", () => {
+  it("mounts one named modal dialog with a heading bar and a close button", () => {
+    const { container, dialog, element } = render();
+    expect(container.children).toEqual([dialog]);
+    expect(element.tag).toBe("dialog");
+    expect(Object.fromEntries(element.attributes)).toEqual({
+      "aria-label": "Options",
+      "aria-modal": "true",
+      class: "help options",
+    });
+    const [form] = element.children;
+    const [heading, close] = form?.children ?? [];
+    expect([form?.tag, form?.attributes.get("method")]).toEqual(["form", "dialog"]);
+    expect([heading?.tag, heading?.textContent]).toEqual(["h2", "Options"]);
+    expect([close?.tag, close?.textContent, close?.attributes.get("type")]).toEqual([
+      "button",
+      "Close",
+      "submit",
+    ]);
+    // Enter on a checkbox must not submit the form and close the dialog.
+    expect(form && all(form, "input")).toEqual([]);
+  });
+
+  it("has a native checkbox inside its label for each option, with a note", () => {
+    const { element } = render();
+    const labels = all(element, "label");
+    expect(labels.map(textOf)).toEqual(["Car damage", "Police chases"]);
+    expect(labels.map((label) => label.children.map(({ tag }) => tag))).toEqual([
+      ["input", "span"],
+      ["input", "span"],
+    ]);
+    expect(all(element, "input").map((input) => Object.fromEntries(input.attributes))).toEqual([
+      { type: "checkbox", name: "carDamage", "aria-describedby": "option-carDamage" },
+      { type: "checkbox", name: "policeChases", "aria-describedby": "option-policeChases" },
+    ]);
+    const notes = all(element, "p");
+    expect(notes.map((note) => [note.attributes.get("id"), note.textContent])).toEqual([
+      [
+        "option-carDamage",
+        "Off: crashes no longer harm your car. Damage it already has stays until you repair it.",
+      ],
+      [
+        "option-policeChases",
+        "The police come in a later version. The game keeps your choice for them.",
+      ],
+    ]);
+  });
+
+  it("shows the current choices", () => {
+    const both = render();
+    expect([both.damage.checked, both.police.checked]).toEqual([true, true]);
+    const damageOff = render({ carDamage: false, policeChases: true });
+    expect([damageOff.damage.checked, damageOff.police.checked]).toEqual([false, true]);
+    const policeOff = render({ carDamage: true, policeChases: false });
+    expect([policeOff.damage.checked, policeOff.police.checked]).toEqual([true, false]);
+  });
+
+  it("reports each change of a checkbox at once", () => {
+    const { damage, police, calls } = render();
+    damage.checked = false;
+    damage.listeners.get("change")?.();
+    police.checked = false;
+    police.listeners.get("change")?.();
+    damage.checked = true;
+    damage.listeners.get("change")?.();
+    expect(calls).toEqual([
+      ["carDamage", false],
+      ["policeChases", false],
+      ["carDamage", true],
+    ]);
+  });
+});
+
+describe("the Options key (REQ-052, A-49)", () => {
+  it("is O and toggles on a plain press only", () => {
+    expect(OPTIONS_KEY).toBe("KeyO");
+    expect(isOptionsToggle(press("KeyO"))).toBe(true);
+    expect(isOptionsToggle(press("KeyI"))).toBe(false);
+    expect(isOptionsToggle(press("KeyO", { repeat: true }))).toBe(false);
+    expect(isOptionsToggle(press("KeyO", { ctrlKey: true }))).toBe(false);
+    expect(isOptionsToggle(press("KeyO", { metaKey: true }))).toBe(false);
+    expect(isOptionsToggle(press("KeyO", { altKey: true }))).toBe(false);
+  });
+});

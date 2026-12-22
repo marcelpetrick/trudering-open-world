@@ -63,6 +63,7 @@
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
+| O | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
 | Touch | What it does |
@@ -75,8 +76,8 @@
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
 | Map button | show or hide the map of the streets around you |
-| ⚙ button | look sensitivity, button opacity, sound and vibration |
-| ? button | show or hide this help; its About button shows who made the game |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases |
+| ? button | show or hide this help; its About button shows who made the game, its Options button opens the options |
 
 | Setting | What it does |
 |---|---|
@@ -90,6 +91,8 @@
 ![The start view with the map of the streets around the player in the lower right corner](docs/img/minimap.png)
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top.
+
+Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. The **Police chases** box is ready for the police, who come in a later version. Both are on at first, and the browser remembers your choice.
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 

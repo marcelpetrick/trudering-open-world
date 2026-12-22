@@ -6,6 +6,8 @@ export interface HelpModel {
   onSources(): void;
   /** The caller closes help and opens the About overlay (REQ-053). */
   onAbout(): void;
+  /** The caller closes help and opens the Options overlay (REQ-052). */
+  onOptions(): void;
 }
 
 /** The short paragraph at the top of the help on what the project is (REQ-053). */
@@ -70,9 +72,12 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
 
   const about = button("About", () => model.onAbout());
   about.setAttribute("aria-keyshortcuts", "I");
+  const options = button("Options", () => model.onOptions());
+  options.setAttribute("aria-keyshortcuts", "O");
   const buttons = make("p");
   buttons.append(
     about,
+    options,
     button("Sources and licences", () => model.onSources()),
   );
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one table of controls (REQ-048, REQ-053, REQ-054). The help overlay (help.ts), the HUD hint line
+// The one table of controls (REQ-048, REQ-052, REQ-053, REQ-054). The help overlay (help.ts), the HUD hint line
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
@@ -110,6 +110,15 @@ export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: strin
     },
   },
   {
+    keys: "O",
+    codes: ["KeyO"],
+    does: {
+      walk: "show or hide the options: car damage and police chases",
+      car: "show or hide the options: car damage and police chases",
+      fly: "show or hide the options: car damage and police chases",
+    },
+  },
+  {
     keys: "N",
     codes: ["KeyN"],
     does: {
@@ -134,10 +143,15 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
   { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
   { gesture: "Map button", effect: "show or hide the map of the streets around you" },
-  { gesture: "⚙ button", effect: "look sensitivity, button opacity, sound and vibration" },
+  {
+    gesture: "⚙ button",
+    effect:
+      "look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases",
+  },
   {
     gesture: "? button",
-    effect: "show or hide this help; its About button shows who made the game",
+    effect:
+      "show or hide this help; its About button shows who made the game, its Options button opens the options",
   },
 ];
 

@@ -597,14 +597,14 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 
 | File | Job |
 |---|---|
-| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About and "Sources and licences" buttons, then the keys, touch and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
+| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options and "Sources and licences" buttons, then the keys, touch and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
 | [src/main.ts](../src/main.ts) | Mounts both dialogs and routes H, I and the touch "?" button. |
 
 How they behave:
 
 - **Open.** H or the touch "?" button opens Help. I or the About button in Help opens About. Touch screens reach About only through that button.
-- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing.
+- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)).
 - **Close.** Esc, the Close button or the key that opened it closes the dialog. Focus returns to where it was before the first dialog opened.
 - **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls; move keys do nothing until it closes.
 
@@ -1413,3 +1413,28 @@ How it works:
 1. Run `npx vitest run tests/unit/ui/minimap.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/minimap.spec.ts`. All tests pass. The run prints the share of Turnerstraße points that lie on a drawn street, and the draw calls with and without the map.
 3. To renew the README picture, run step 2 with `MINIMAP_SCREENSHOTS=docs/img`. It saves `minimap.png` there.
+
+### B38. Options menu (REQ-052)
+
+The options turn car damage and police chases on and off ([REQ-052](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). Both are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+
+| File | Job |
+|---|---|
+| [src/game/options.ts](../src/game/options.ts) | The choices: defaults, reading and storing. It has no page code. |
+| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with two checkboxes, and the O key rule. |
+| [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | The rule for which overlay a key opens or closes. |
+| [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
+| [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
+| [src/main.ts](../src/main.ts) | Mounts the dialog, routes O and passes the choices to the car. |
+
+How it works:
+
+- **Read a choice.** Read `gameOptions.current.carDamage` or `gameOptions.current.policeChases` at the moment it counts. Do not keep a copy: a change counts from the next step on.
+- **Police.** No code reads `policeChases` yet. The police of [REQ-051](requirements.md#requirements) must check it before a chase starts.
+- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage` and `trudering-open-world.police-chases`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
+- **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/game tests/unit/car/damageOption.test.ts tests/unit/ui`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/options.spec.ts`. All tests pass.

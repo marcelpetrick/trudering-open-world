@@ -14,6 +14,7 @@ function render(calls: string[] = []) {
   const dialog = renderHelp(container as unknown as HTMLElement, {
     onSources: () => calls.push("sources"),
     onAbout: () => calls.push("about"),
+    onOptions: () => calls.push("options"),
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
@@ -54,6 +55,7 @@ describe("renderHelp", () => {
     expect(PROJECT_SUMMARY.split(". ")).toHaveLength(2);
     expect(buttons?.children.map((child) => child.textContent)).toEqual([
       "About",
+      "Options",
       "Sources and licences",
     ]);
   });
@@ -117,19 +119,26 @@ describe("renderHelp", () => {
     expect(text).not.toContain(ABOUT.mail);
   });
 
-  it("opens About and the Sources dialog from their buttons", () => {
+  it("opens About, the options and the Sources dialog from their buttons", () => {
     const calls: string[] = [];
     const { element } = render(calls);
     const about = button(element, "About");
+    const options = button(element, "Options");
     const sources = button(element, "Sources and licences");
     expect(Object.fromEntries(about.attributes)).toEqual({
       type: "button",
       "aria-keyshortcuts": "I",
+    });
+    expect(Object.fromEntries(options.attributes)).toEqual({
+      type: "button",
+      "aria-keyshortcuts": "O",
     });
     expect(Object.fromEntries(sources.attributes)).toEqual({ type: "button" });
     about.listeners.get("click")?.();
     expect(calls).toEqual(["about"]);
     sources.listeners.get("click")?.();
     expect(calls).toEqual(["about", "sources"]);
+    options.listeners.get("click")?.();
+    expect(calls).toEqual(["about", "sources", "options"]);
   });
 });

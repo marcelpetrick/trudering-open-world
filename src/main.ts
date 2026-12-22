@@ -71,6 +71,7 @@ import {
   routeKey,
   type TouchInput,
 } from "./game/input";
+import { createOptions } from "./game/options";
 import { canRepair, stepRepair } from "./car/repair";
 import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
 import {
@@ -145,8 +146,9 @@ import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
-import { overlayStep, renderAbout } from "./ui/aboutOverlay";
+import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
+import { renderOptions } from "./ui/optionsOverlay";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -194,6 +196,9 @@ versionLabel.textContent = `v${version.trim()}`;
 const audio = browserAudio(window, carAudioOptions(redHatchback), (muted) => muteViews.set(muted));
 const muteViews = createMuteViews(audio.muted);
 muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
+// The choices of the options menu (REQ-052). Read gameOptions.current where a choice counts:
+// carDamage for the player's car, policeChases before a chase starts (REQ-051).
+const gameOptions = createOptions(() => window.localStorage);
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
@@ -572,6 +577,9 @@ async function start() {
           surface: world.roads?.surfaceAt(car.x, car.z),
         };
       },
+      get options() {
+        return gameOptions.current;
+      },
       get ticks() {
         return ticks;
       },
@@ -729,6 +737,7 @@ async function start() {
         audio.unlock();
       },
       help: openHelp,
+      options: openOptions,
     },
     { hud: () => [hudHeader, hudFooter] },
   );
@@ -833,7 +842,8 @@ async function start() {
         tearHit = { ...event.crash, car: beforeCrash ?? car };
         audio.impact("crash", event.crash.impactSpeed);
         placeCar(0);
-        dentCarModel(carModel, car, event.crash);
+        // With car damage off a crash costs nothing and leaves no dent (REQ-052).
+        if (event.crash.cost > 0) dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
         if (event.crash.kind === "post") knockPostByCar(event.crash);
       } else if (event.type === "explode") {
@@ -943,7 +953,7 @@ async function start() {
     // REQ-039: a strong hit shakes the camera, briefly and a little.
     effects.bump(crashStrength(detail.impactSpeed));
     beforeCrash = car;
-    applySession(reportCarCrash(session, detail));
+    applySession(reportCarCrash(session, detail, gameOptions.current.carDamage));
   });
 
   // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
@@ -958,9 +968,10 @@ async function start() {
   sourcesButton.hidden = false;
 
   // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. About (REQ-053):
-  // I or the About button in the help opens it, I or Esc closes it. Only one is open at a
-  // time: I in the help closes it first, as the About button does. The game keeps running
-  // behind them; the keys and touch controls held are let go.
+  // I or the About button in the help opens it, I or Esc closes it. Options (REQ-052): the same
+  // with O, the Options button in the help and Game options in the touch settings. Only one is
+  // open at a time: I and O in the help close it first, as its buttons do. The game keeps
+  // running behind them; the keys and touch controls held are let go.
   const aboutContainer = document.createElement("div");
   aboutContainer.id = "about";
   helpContainer.after(aboutContainer);
@@ -969,13 +980,26 @@ async function start() {
     libraries: __LIBRARIES__,
     tools: __TOOLS__,
   });
+  const optionsContainer = document.createElement("div");
+  optionsContainer.id = "options";
+  aboutContainer.after(optionsContainer);
+  const optionsMenu = renderOptions(optionsContainer, {
+    options: gameOptions.current,
+    onChange(name, on) {
+      gameOptions.set(name, on);
+    },
+  });
   const help = renderHelp(helpContainer, {
     onSources() {
       help.close();
       openSources();
     },
     onAbout: openAbout,
+    onOptions: openOptions,
   });
+  const overlays = { help, about, options: optionsMenu };
+  const openName = (): OpenOverlay =>
+    (["help", "about", "options"] as const).find((name) => overlays[name].open);
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
     touch.stick = { x: 0, y: 0 };
@@ -983,12 +1007,16 @@ async function start() {
     dialog.showModal();
   }
   function openHelp() {
-    if (help.open || about.open || sources.open) return;
+    if (openName() || sources.open) return;
     openOverlay(help);
   }
   function openAbout() {
     help.close();
     openOverlay(about);
+  }
+  function openOptions() {
+    help.close();
+    openOverlay(optionsMenu);
   }
 
   // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
@@ -1011,13 +1039,15 @@ async function start() {
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
     if (sources.open) return;
-    const step = overlayStep(help.open ? "help" : about.open ? "about" : undefined, event);
+    const open = openName();
+    const step = overlayStep(open, event);
     // Other keys reach the open dialog (Tab, Enter, Space press its buttons), not the game.
     if (step === "dialog") return;
     if (step !== "game") {
       event.preventDefault();
-      if (step === "close") (help.open ? help : about).close();
+      if (open && step === "close") overlays[open].close();
       else if (step === "open-help") openOverlay(help);
+      else if (step === "open-options") openOptions();
       else openAbout();
       return;
     }
@@ -1052,14 +1082,7 @@ async function start() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
-    if (
-      !sources.open &&
-      !help.open &&
-      !about.open &&
-      !navigating &&
-      event.code === "Space" &&
-      onControl(event)
-    ) {
+    if (!sources.open && !openName() && !navigating && event.code === "Space" && onControl(event)) {
       event.preventDefault();
     }
   });
@@ -1148,6 +1171,7 @@ async function start() {
             surfaceAt: world.roads?.surfaceAt,
             road: world.roads,
             contains: world.area.contains,
+            damage: gameOptions.current.carDamage,
           }),
         );
         if (session.wreck === undefined && car.speed !== 0) playWheelThumps();

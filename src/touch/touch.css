@@ -157,11 +157,15 @@ body.touch-active {
   top: calc(100% + 8px);
   display: grid;
   gap: 10px;
-  width: min(220px, 60vw);
+  /* It ends left of the two buttons beside ⚙ (120 px); 24 px of padding stand inside. */
+  width: min(220px, calc(100vw - var(--touch-left) - var(--touch-right) - 144px));
   padding: 12px;
   border-radius: 14px;
   background: rgb(18 27 30 / 92%);
   touch-action: pan-y;
+  /* On a short screen the panel scrolls inside: 56 px down to it and 24 px of padding. */
+  max-height: calc(100dvh - var(--touch-column-top, var(--touch-top)) - 80px - var(--touch-bottom));
+  overflow-y: auto;
 }
 
 .touch-settings-panel label {
@@ -179,6 +183,24 @@ body.touch-active {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 16px;
+}
+
+/* A phone held sideways has the width for two columns, so the whole panel shows at once. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .touch-settings-panel {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    width: min(360px, calc(100vw - var(--touch-left) - var(--touch-right) - 144px));
+  }
+
+  .touch-settings-panel p {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Opens the game options (REQ-052). */
+.touch-options {
+  min-height: 48px;
 }
 
 .touch-settings-panel p {
