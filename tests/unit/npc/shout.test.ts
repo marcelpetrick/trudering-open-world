@@ -6,10 +6,11 @@ import { SHOUT_LINES, SHOUT_SECONDS, shoutLine } from "../../../src/npc/shout";
 const graphemes = (text: string) => [...new Intl.Segmenter("de").segment(text)].length;
 
 describe("shout lines (REQ-031)", () => {
-  it("are short, friendly German and Bavarian lines in normalised Unicode", () => {
+  it("are short, friendly lines, old and young, in normalised Unicode", () => {
     expect(SHOUT_LINES).toEqual(
       expect.arrayContaining(["Hey!", "Pass doch auf!", "Spinnst du?", "Langsam!", "Obacht!"]),
     );
+    expect(SHOUT_LINES).toEqual(expect.arrayContaining(["Six seven!", "Digga, was?!", "Bruh!"]));
     expect(new Set(SHOUT_LINES).size).toBe(SHOUT_LINES.length);
     for (const line of SHOUT_LINES) {
       expect(line.normalize("NFC")).toBe(line);
@@ -42,7 +43,7 @@ describe("shout lines (REQ-031)", () => {
 
   it("gives known lines for known inputs", () => {
     expect([shoutLine(1, 1), shoutLine(2, 1), shoutLine(1, 2), shoutLine(3, 1)]).toEqual([
-      7, 0, 9, 6,
+      19, 22, 13, 6,
     ]);
   });
 });

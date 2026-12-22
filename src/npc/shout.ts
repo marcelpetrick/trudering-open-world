@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * What a person shouts at the driver who made them jump aside (REQ-031): short, friendly
- * German and Bavarian lines, friendly enough for all ages (A-29).
+ * What a person shouts at the driver who made them jump aside (REQ-031): short lines in German,
+ * Bavarian and the slang of the young, friendly enough for all ages (A-29).
  */
 
 /** The lines, in NFC Unicode; at most 16 graphemes each, so they fit one bubble. */
@@ -16,6 +16,20 @@ export const SHOUT_LINES = [
   "Ned so schnell!",
   "Vorsicht!",
   "Gemütlich!",
+  "Six seven!",
+  "Digga, was?!",
+  "Bruh!",
+  "Alter, chill!",
+  "Sheesh!",
+  "Kein Rizz!",
+  "Aura minus 1000!",
+  "Voll lost!",
+  "Das crazy, Bro!",
+  "Cringe, ey!",
+  "Skibidi bremsen!",
+  "Bist du ein NPC?",
+  "Goofy Fahrstil!",
+  "Führerschein?!",
 ] as const;
 
 /** A bubble with the line stays this long, in seconds. */
