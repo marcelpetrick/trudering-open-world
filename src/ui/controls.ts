@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one table of controls (REQ-048, REQ-050, REQ-052 to REQ-054). The help overlay (help.ts), the HUD hint line
+// The one table of controls (REQ-048, REQ-050, REQ-052 to REQ-055). The help overlay (help.ts), the HUD hint line
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
@@ -133,6 +133,15 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     },
   },
   {
+    keys: "L",
+    codes: ["KeyL"],
+    does: {
+      walk: "show or hide What's new: every release with its date and time",
+      car: "show or hide What's new: every release with its date and time",
+      fly: "show or hide What's new: every release with its date and time",
+    },
+  },
+  {
     keys: "N",
     codes: ["KeyN"],
     does: {
@@ -172,7 +181,7 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   {
     gesture: "? button",
     effect:
-      "show or hide this help; its About button shows who made the game, its Options button opens the options",
+      "show or hide this help; its About button shows who made the game, its Options button opens the options, its What's new button lists the releases",
   },
 ];
 

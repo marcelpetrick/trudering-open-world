@@ -11,6 +11,7 @@ import {
   controlsMarkdown,
   hudHint,
 } from "../../../src/ui/controls";
+import { isChangelogToggle } from "../../../src/ui/changelogOverlay";
 import { isMinimapToggle } from "../../../src/ui/minimap";
 import { isOptionsToggle } from "../../../src/ui/optionsOverlay";
 import { clock } from "../../../src/ui/missionText";
@@ -32,13 +33,14 @@ describe("the shared controls table", () => {
     for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
   });
 
-  it("lists only keys that a handler reads: the game keys, M (sound), I (About), O (options) and N (map)", () => {
+  it("lists only keys that a handler reads: the game keys, M (sound), I (About), O (options), L (What's new) and N (map)", () => {
     for (const code of listed) {
       const read =
         GAME_KEY_CODES.includes(code) ||
         isMuteToggle(press(code)) ||
         isAboutToggle(press(code)) ||
         isOptionsToggle(press(code)) ||
+        isChangelogToggle(press(code)) ||
         isMinimapToggle(press(code));
       expect(read, code).toBe(true);
     }
@@ -59,6 +61,15 @@ describe("the shared controls table", () => {
       keys: "O",
       codes: ["KeyO"],
       does: { walk: options, car: options, fly: options },
+    });
+  });
+
+  it("names L for What's new in every mode, without a HUD hint (REQ-055)", () => {
+    const news = "show or hide What's new: every release with its date and time";
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyL"))).toEqual({
+      keys: "L",
+      codes: ["KeyL"],
+      does: { walk: news, car: news, fly: news },
     });
   });
 
@@ -131,7 +142,7 @@ describe("the shared controls table", () => {
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
       "look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases",
-      "show or hide this help; its About button shows who made the game, its Options button opens the options",
+      "show or hide this help; its About button shows who made the game, its Options button opens the options, its What's new button lists the releases",
     ]);
     expect(SETTING_ROWS).toEqual([
       {

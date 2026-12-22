@@ -130,6 +130,7 @@ State on 2026-12-22 at about 16:30 UTC. **v0.18.0** is the current release (2026
 | Options menu (REQ-052) | done (0.16.6): O or the touch Game options button turns car damage and police chases on and off |
 | Police chase (REQ-051) | done (0.16.13): four hits within 30 s start a chase with blue lights and a recorded siren; rules in README and Help; a player who stops in a queue is not always caught (A-50) |
 | Missions (REQ-050) | done (0.17.8): timed errands to 13 real shops and home, a way to school from pedestrians, points and a high score, shop signs, and a paint shop at seven car repair shops (A-51) |
+| What's new: every release with date, time and bullets (REQ-055) | done (0.18.1): L or the What's new button in Help (A-52) |
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
@@ -300,6 +301,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-22 | "Police cars shall get a siren, use Creative Commons sounds." The owner approved the file WWS Policecarsiren (CC BY 4.0). | done (0.16.12): a loop cut from the recording, the generated siren as fallback |
 | 2026-12-22 | "Document where the sources came from, the sounds and assets, and their licence, with links." | done: [assets.md](assets.md) |
 | 2026-12-22 | "Get all green and clean temporary files too." | after the release of the police chase |
+| 2026-12-22 | "We also want a changelog with short bullet points for each release in the deployed game, so that I can review quickly what is new, with the date and time of the release." | done (0.18.1, REQ-055), comes with v0.19.0 |
 
 ## Risks
 

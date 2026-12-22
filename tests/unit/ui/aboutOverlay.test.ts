@@ -126,10 +126,14 @@ describe("the About key (REQ-053, A-47)", () => {
 
 describe("overlayStep: one overlay at a time (REQ-053)", () => {
   const cases: [OpenOverlay, ReturnType<typeof press>, ReturnType<typeof overlayStep>][] = [
-    // Nothing open: H opens Help, I About, O the options (REQ-052); other keys go to the game.
+    // Nothing open: H opens Help, I About, O the options (REQ-052), L What's new (REQ-055);
+    // other keys go to the game.
     [undefined, press("KeyH"), "open-help"],
     [undefined, press("KeyI"), "open-about"],
     [undefined, press("KeyO"), "open-options"],
+    [undefined, press("KeyL"), "open-changelog"],
+    [undefined, press("KeyL", { ctrlKey: true }), "game"],
+    [undefined, press("KeyL", { repeat: true }), "game"],
     [undefined, press("KeyO", { ctrlKey: true }), "game"],
     [undefined, press("KeyO", { repeat: true }), "game"],
     [undefined, press("KeyW"), "game"],
@@ -157,6 +161,18 @@ describe("overlayStep: one overlay at a time (REQ-053)", () => {
     ["options", press("KeyH"), "dialog"],
     ["options", press("KeyI"), "dialog"],
     ["options", press("Space"), "dialog"],
+    // What's new (REQ-055): L closes it, and in the help L opens it; elsewhere L does nothing.
+    ["help", press("KeyL"), "open-changelog"],
+    ["help", press("KeyL", { ctrlKey: true }), "dialog"],
+    ["changelog", press("KeyL"), "close"],
+    ["changelog", press("KeyL", { repeat: true }), "dialog"],
+    ["changelog", press("KeyH"), "dialog"],
+    ["changelog", press("KeyI"), "dialog"],
+    ["changelog", press("KeyO"), "dialog"],
+    ["changelog", press("KeyW"), "dialog"],
+    ["about", press("KeyL"), "dialog"],
+    ["options", press("KeyL"), "dialog"],
+    ["paint", press("KeyL"), "dialog"],
     // The paint shop (REQ-050): C opens it in the game only, where a workshop is near.
     [undefined, press("KeyC"), "game"],
     ["help", press("KeyC"), "dialog"],

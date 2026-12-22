@@ -16,6 +16,7 @@ function render(calls: string[] = []) {
     onSources: () => calls.push("sources"),
     onAbout: () => calls.push("about"),
     onOptions: () => calls.push("options"),
+    onChangelog: () => calls.push("changelog"),
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
@@ -57,6 +58,7 @@ describe("renderHelp", () => {
     expect(buttons?.children.map((child) => child.textContent)).toEqual([
       "About",
       "Options",
+      "What's new",
       "Sources and licences",
     ]);
   });
@@ -130,7 +132,7 @@ describe("renderHelp", () => {
     expect(text).not.toContain(ABOUT.mail);
   });
 
-  it("opens About, the options and the Sources dialog from their buttons", () => {
+  it("opens About, the options, What's new and the Sources dialog from their buttons", () => {
     const calls: string[] = [];
     const { element } = render(calls);
     const about = button(element, "About");
@@ -151,5 +153,12 @@ describe("renderHelp", () => {
     expect(calls).toEqual(["about", "sources"]);
     options.listeners.get("click")?.();
     expect(calls).toEqual(["about", "sources", "options"]);
+    const news = button(element, "What's new");
+    expect(Object.fromEntries(news.attributes)).toEqual({
+      type: "button",
+      "aria-keyshortcuts": "L",
+    });
+    news.listeners.get("click")?.();
+    expect(calls).toEqual(["about", "sources", "options", "changelog"]);
   });
 });

@@ -5,6 +5,8 @@ declare const __APP_VERSION__: string;
 declare const __LIBRARIES__: readonly import("./ui/libraries").Library[];
 /** Build and test tools (devDependencies) with version and licence, injected by vite.config.ts. */
 declare const __TOOLS__: readonly import("./ui/libraries").Library[];
+/** UTC time of the release build, injected by vite.config.ts (REQ-055); null in other builds. */
+declare const __RELEASE_TIME__: string | null;
 
 type SceneVector = Readonly<{ x: number; y: number; z: number }>;
 type SceneCamera = Readonly<{ eye: SceneVector; target: SceneVector }>;

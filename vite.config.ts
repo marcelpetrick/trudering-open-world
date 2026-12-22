@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { buildTools, runtimeLibraries } from "./src/ui/libraries.ts";
+import { buildReleaseTime } from "./src/ui/releaseCheck.ts";
+import { RELEASES } from "./src/ui/releases.ts";
 
 const version = readFileSync(new URL("./VERSION", import.meta.url), "utf8").trim();
 const readJson = (name: string) =>
@@ -12,6 +14,8 @@ const lock = readJson("./package-lock.json");
 const libraries = runtimeLibraries(pkg, lock);
 // The build and test tools for its "Built with" list.
 const tools = buildTools(pkg, lock);
+// The release workflow sets RELEASE_TIME for What's new (REQ-055); a wrong value stops the build.
+const releaseTime = buildReleaseTime(process.env["RELEASE_TIME"], RELEASES);
 
 export default defineConfig({
   // Relative asset paths, so the build works under /trudering-open-world/ on GitHub Pages.
@@ -22,6 +26,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
     __LIBRARIES__: JSON.stringify(libraries),
     __TOOLS__: JSON.stringify(tools),
+    __RELEASE_TIME__: JSON.stringify(releaseTime),
   },
   build: {
     // three.js gets its own chunk, so a game update does not make browsers load it again. That

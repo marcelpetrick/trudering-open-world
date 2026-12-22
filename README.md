@@ -68,6 +68,7 @@
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
 | O | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases |
+| L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
 | Touch | What it does |
@@ -82,7 +83,7 @@
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
 | ⚙ button | look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases |
-| ? button | show or hide this help; its About button shows who made the game, its Options button opens the options |
+| ? button | show or hide this help; its About button shows who made the game, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
 |---|---|
@@ -116,7 +117,7 @@ Errands wait at your start place: bread from the bakery, groceries or medicine, 
 
 ![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of a bakery, the clock and the distance below the HUD box, and the walker with the two cats](docs/img/errand.png)
 
-On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
+On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries. Press **L**, or the **What's new** button in the help, to see what each release brought and when.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways with the map open](docs/img/touch-landscape.png)
 

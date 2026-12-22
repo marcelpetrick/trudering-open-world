@@ -96,9 +96,10 @@ CI runs the same `./localPipeline.sh` in five parallel jobs, so each one ends we
 GitHub Pages deploys only from a release. To release and deploy:
 
 1. Set `VERSION` to the next minor version (for example `0.3.0`) and commit it as `chore(release): ...`.
-2. Run `./localPipeline.sh` and push `main`.
-3. Tag the commit `v<version>` and push the tag.
-4. The release workflow builds once, publishes the GitHub release with its assets, and deploys the same build to Pages.
+2. In the same commit, add the entry of the version to [src/ui/releases.ts](src/ui/releases.ts): 1 to 5 bullets for players, no time. After the release, write its time there ([how](docs/workflow.md#release-and-deploy)).
+3. Run `./localPipeline.sh` and push `main`.
+4. Tag the commit `v<version>` and push the tag.
+5. The release workflow builds once, publishes the GitHub release with its assets, and deploys the same build to Pages.
 
 The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the HUD.
 

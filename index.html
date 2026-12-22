@@ -460,6 +460,25 @@
         padding-left: 2.1rem;
         color: #d3ddd8;
       }
+      /* What's new (REQ-055): each version with its date and time on one line, if it fits. */
+      dialog.changelog {
+        width: min(38rem, calc(100vw - 1.5rem));
+      }
+      dialog.changelog h3 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.7rem;
+        font-size: 1rem;
+      }
+      dialog.changelog h3 :last-child {
+        font-size: 0.85rem;
+        font-weight: 400;
+        color: #d3ddd8;
+      }
+      dialog.changelog ul {
+        margin: 0;
+      }
       /* Paint shop (REQ-050): two columns of 48 px targets. */
       dialog.paint {
         width: min(28rem, calc(100vw - 1.5rem));

@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Every published release and what is new in it for the player (REQ-055), newest first.
+// Add the entry with the release commit, without a time: the release build supplies it. After
+// the release, write the time of the GitHub release here (docs/workflow.md, "Release and deploy").
+// v0.6.0, v0.7.0 and v0.9.0 were never published; the next release brought what is in them.
+
+export interface Release {
+  readonly version: string;
+  /** When GitHub published it, in UTC; only the newest entry may lack it. */
+  readonly released?: string;
+  /** 1 to 5 bullets of at most 90 characters on what a player can see or do. */
+  readonly changes: readonly string[];
+}
+
+export const RELEASES: readonly Release[] = [
+  {
+    version: "0.18.0",
+    changes: [
+      "Run errands against the clock: bread, groceries or medicine from real shops. Press E.",
+      "Get points for each errand and beat your own best results.",
+      "A violet way on the map and a violet beam in the street show the next stop.",
+      "Stand still next to a pedestrian and you may get a task for a school.",
+      "Seven car repair shops paint your car in ten colours. Press C there, or tap Paint.",
+    ],
+  },
+  {
+    version: "0.17.0",
+    released: "2026-12-22T14:49:32Z",
+    changes: [
+      "Hit four cars, signs or lamps within 30 seconds and the police chase you with a siren.",
+      "Get away from the police, or they hold your car for five seconds.",
+      "Press O for the options: turn police chases or car damage off.",
+      "On a phone held sideways, the repair button no longer covers other buttons.",
+    ],
+  },
+  {
+    version: "0.16.0",
+    released: "2026-12-22T01:21:30Z",
+    changes: [
+      "A second area to explore: 1 km around the Markgrafenschule.",
+      "A map shows the streets around you. Press N, or tap Map on a phone.",
+      "Press I to see who made the game, the project address and the libraries.",
+    ],
+  },
+  {
+    version: "0.15.0",
+    released: "2026-12-21T17:02:45Z",
+    changes: [
+      "Bicycle stands and yellow post boxes stand at their real places.",
+      "Cars park at the kerb where the street leaves room, and traffic keeps clear of them.",
+      "A car that you send flying can knock over posts at the roadside.",
+    ],
+  },
+  {
+    version: "0.14.0",
+    released: "2026-12-21T04:09:29Z",
+    changes: [
+      "Houses have front doors, garage doors, shutters, balconies, chimneys and dormers.",
+      "Ram a traffic car from the side and it flies, rolls over and lands on its roof.",
+      "Signs, lamps and traffic lights bend at the first hit and fall at the second.",
+      "The car slides and leans in bends, with new engine and tyre sounds.",
+      "Press J for a pogo stick with jumps of up to 8 m, and H for the help.",
+    ],
+  },
+  {
+    version: "0.13.0",
+    released: "2026-12-20T21:39:39Z",
+    changes: [
+      "Press P on foot for a picnic with the two cats, even in the middle of the street.",
+      "Crashes dent the car where it was hit, break windows and tear off doors and bumpers.",
+      "Hard hits bend the wheels, and walls scratch the paint. Hold R to repair it all.",
+      "Thirteen kinds of trees, with needle trees in the gardens too.",
+    ],
+  },
+  {
+    version: "0.12.0",
+    released: "2026-12-17T09:24:59Z",
+    changes: [
+      "A real sky with haze, houses with windows, and textures on roofs and ground.",
+      "Streets have markings, lamps, benches, hedges and bus stops.",
+      "Traffic lights work, and the traffic cars stop at red.",
+      "Two speed traps flash red when you drive past faster than 50 km/h.",
+      "Pedestrians always jump aside in time and shout at you.",
+    ],
+  },
+  {
+    version: "0.11.0",
+    released: "2026-12-16T15:15:22Z",
+    changes: [
+      "Play on phones and tablets: a stick to move, a drag to look and big buttons.",
+      "Hear the engine, the brakes, your footsteps and car horns. Press M to mute.",
+      "New trees and bushes with real-looking leaves and needles.",
+      "Hold R to repair the car.",
+      "The box at the top shows the frames per second.",
+    ],
+  },
+  {
+    version: "0.10.0",
+    released: "2026-12-16T12:47:06Z",
+    changes: [
+      "Real streets with asphalt, kerbs, sidewalks and zebra crossings.",
+      "Two cats follow you on foot: a chubby red one and a skinny white one.",
+      "Traffic cars pass a car that blocks their lane when the other lane is free.",
+      "Pedestrians jump aside, stop to look at a crash and wave at you.",
+      "The car speeds up twice as fast on the street as on other ground.",
+    ],
+  },
+  {
+    version: "0.8.0",
+    released: "2026-12-15T23:04:59Z",
+    changes: [
+      "The car reaches 200 km/h and has six gears.",
+      "Crashes dent the car and cost health. At 0 % it explodes, and you get a new one.",
+      "Traffic cars drive through the streets and take turns at junctions.",
+      "Pedestrians walk along the streets.",
+    ],
+  },
+  {
+    version: "0.5.0",
+    released: "2026-12-15T21:04:24Z",
+    changes: [
+      "Blue and white street-name signs stand at the junctions, as in Munich.",
+      "The box at the top names the street you are on.",
+      "You walk, run and turn more naturally.",
+    ],
+  },
+  {
+    version: "0.4.0",
+    released: "2026-12-15T10:13:36Z",
+    changes: [
+      "Drive the red car: press F next to it to get in, and F to get out.",
+      "Walls and tree trunks stop the car.",
+      "New trees that show more detail when you come close.",
+      "The Sources button lists where the map data comes from.",
+    ],
+  },
+  {
+    version: "0.3.0",
+    released: "2026-12-15T08:38:26Z",
+    changes: [
+      "Walk through the area with W, A, S and D. Hold Shift to run.",
+      "Houses and tree trunks stop you.",
+      "Press V to fly, and V again to walk.",
+    ],
+  },
+  {
+    version: "0.2.0",
+    released: "2026-12-14T15:04:36Z",
+    changes: [
+      "First preview: the real houses, ground and trees 1 km around the Turnerschule.",
+      "Fly over the area with W, A, S and D. Drag to look around.",
+    ],
+  },
+];

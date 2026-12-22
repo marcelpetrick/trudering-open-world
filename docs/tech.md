@@ -1635,3 +1635,30 @@ points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 1. Run `python -m pytest tests/pipeline/test_shops.py tests/pipeline/test_shops_acceptance.py`. All tests pass. The second file checks the shipped `shops.json`.
 2. Run `npx vitest run tests/unit/missions`. All tests pass. [missions.real.test.ts](../tests/unit/missions/missions.real.test.ts) checks the distances, the points and the paint shops on the shipped map, finishes two errands on foot and each offered errand by car, and counts the lanes that a search and a look-up examine.
 3. Run `npm run build`, then `npx playwright test tests/e2e/missions.spec.ts`. All tests pass.
+
+### B41. What's new (REQ-055)
+
+The dialog lists every published release with its date, time and a few bullets ([REQ-055](requirements.md#requirements), [A-52](requirements.md#assumptions-to-confirm)). It is an HTML `<dialog>` like Help and About. It adds no library and no draw call.
+
+| File | Job |
+|---|---|
+| [src/ui/releases.ts](../src/ui/releases.ts) | The releases, newest first: version, time in UTC and bullets. |
+| [src/ui/releaseCheck.ts](../src/ui/releaseCheck.ts) | The rules for this list and for `RELEASE_TIME`. The build and the tests use it; it is not in the page. |
+| [src/ui/changelogOverlay.ts](../src/ui/changelogOverlay.ts) | The dialog, the L key rule and the time in the time zone of the player. |
+| [vite.config.ts](../vite.config.ts) | Checks `RELEASE_TIME` and puts it into the page as `__RELEASE_TIME__`. |
+| [release.yml](../.github/workflows/release.yml) | Sets `RELEASE_TIME` to the UTC time at which the pipeline starts. |
+
+Where the time of an entry comes from:
+
+1. The time in `releases.ts`, if there is one.
+2. Else, for the entry of the built version, `RELEASE_TIME`.
+3. Else the dialog shows "not released yet".
+
+`RELEASE_TIME` must look like `2026-12-22T14:49:32Z` and lie after the last release in the file. Every other value, also an empty one, stops the build. Only the newest entry may lack a time, so the time of a release must be in the file before the next entry can go in. [Release and deploy](workflow.md#release-and-deploy) has the steps.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/ui`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/changelog.spec.ts`. All tests pass.
+3. Run `export RELEASE_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"` and repeat step 2. All tests pass. Then run `unset RELEASE_TIME`.
+4. Run `RELEASE_TIME=now npm run build`. It stops with "RELEASE_TIME must be a UTC time".

@@ -35,7 +35,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 ## Release and deploy
 
 1. Check that the [`github-pages` environment](https://github.com/marcelpetrick/trudering-open-world/settings/environments) allows the tag pattern `v*`.
-2. On `main`, bump [VERSION](../VERSION) to the next minor version with patch zero. Run `./localPipeline.sh` and wait for `localPipeline: PASS`. Commit the version change and push `main`.
+2. On `main`, bump [VERSION](../VERSION) to the next minor version with patch zero. In the same commit, add the entry of this version at the top of [src/ui/releases.ts](../src/ui/releases.ts): 1 to 5 bullets of at most 90 characters on what a player can see or do, without `released`. The unit tests fail without the entry. Run `./localPipeline.sh` and wait for `localPipeline: PASS`. Commit the version change and push `main`.
 3. From the release commit, create and push the tag `vX.Y.Z` using the exact value in `VERSION`.
 
    ```sh
@@ -45,5 +45,12 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 
 4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Wait for the build and deploy jobs to pass. The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, a CycloneDX SBOM and a changelog.
 5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag. Record the screenshot in the [deployment timeline](timeline.md).
+6. Write the time of the release into its entry in [src/ui/releases.ts](../src/ui/releases.ts), for example `released: "2026-12-22T14:49:32Z"`. This command prints it:
+
+   ```sh
+   gh release view "v0.17.0" --json publishedAt --jq .publishedAt
+   ```
+
+   Use the tag of your release. Commit the change and push `main`. It is done when `npx vitest run tests/unit/ui/releases.test.ts` passes. Until the next deploy, What's new on the site shows the start time of the release build. If GitHub never published the release, delete its entry and move the bullets to the next one.
 
 The [release workflow](../.github/workflows/release.yml) packages and uploads the same `dist/` in its build job. The deploy job publishes that artifact after the release is created. The separate Pages workflow was removed so the site follows release tags. Branch pushes still run CI.

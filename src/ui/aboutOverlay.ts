@@ -3,6 +3,7 @@
 // It is a dialog of its own; I or the About button opens it, also from the open help.
 import { isHelpToggle } from "../game/input";
 import { ABOUT } from "./about";
+import { isChangelogToggle } from "./changelogOverlay";
 import type { Library } from "./libraries";
 import { isOptionsToggle } from "./optionsOverlay";
 import { isPaintToggle } from "./paintOverlay";
@@ -32,29 +33,32 @@ export function isAboutToggle(key: KeyPress): boolean {
 }
 
 /** The overlay that is open now, if any. */
-export type OpenOverlay = "help" | "about" | "options" | "paint" | undefined;
+export type OpenOverlay = "help" | "about" | "options" | "changelog" | "paint" | undefined;
 
 const TOGGLES = {
   help: isHelpToggle,
   about: isAboutToggle,
   options: isOptionsToggle,
+  changelog: isChangelogToggle,
   paint: isPaintToggle,
 } as const;
 
 /**
- * What a key press does while at most one overlay is open: open Help, About or the options
- * (REQ-052), close the open one with its own key, leave the key to the open dialog, or pass it
- * to the game. I and O in the help open About and the options, as the buttons there do; the
- * caller closes the help first. The game opens the paint shop (REQ-050): C works only near one.
+ * What a key press does while at most one overlay is open: open Help, About, the options
+ * (REQ-052) or What's new (REQ-055), close the open one with its own key, leave the key to the
+ * open dialog, or pass it to the game. I, O and L in the help open About, the options and
+ * What's new, as the buttons there do; the caller closes the help first. The game opens the
+ * paint shop (REQ-050): C works only near one.
  */
 export function overlayStep(
   open: OpenOverlay,
   key: KeyPress,
-): "open-help" | "open-about" | "open-options" | "close" | "dialog" | "game" {
+): "open-help" | "open-about" | "open-options" | "open-changelog" | "close" | "dialog" | "game" {
   if (open && TOGGLES[open](key)) return "close";
   if (open && open !== "help") return "dialog";
   if (isAboutToggle(key)) return "open-about";
   if (isOptionsToggle(key)) return "open-options";
+  if (isChangelogToggle(key)) return "open-changelog";
   if (open) return "dialog";
   return isHelpToggle(key) ? "open-help" : "game";
 }

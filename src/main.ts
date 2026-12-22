@@ -162,11 +162,13 @@ import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
+import { renderChangelog, withBuildTime } from "./ui/changelogOverlay";
 import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
 import { renderPaint } from "./ui/paintOverlay";
 import { createPoliceBanner } from "./ui/policeBanner";
+import { RELEASES } from "./ui/releases";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -1082,9 +1084,10 @@ async function start() {
 
   // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. About (REQ-053):
   // I or the About button in the help opens it, I or Esc closes it. Options (REQ-052): the same
-  // with O, the Options button in the help and Game options in the touch settings. Only one is
-  // open at a time: I and O in the help close it first, as its buttons do. The game keeps
-  // running behind them; the keys and touch controls held are let go.
+  // with O, the Options button in the help and Game options in the touch settings. What's new
+  // (REQ-055): the same with L and its button in the help. Only one is open at a time: I, O and L
+  // in the help close it first, as its buttons do. The game keeps running behind them; the keys
+  // and touch controls held are let go.
   const aboutContainer = document.createElement("div");
   aboutContainer.id = "about";
   helpContainer.after(aboutContainer);
@@ -1102,9 +1105,15 @@ async function start() {
       gameOptions.set(name, on);
     },
   });
+  const changelogContainer = document.createElement("div");
+  changelogContainer.id = "changelog";
+  optionsContainer.after(changelogContainer);
+  const changelog = renderChangelog(changelogContainer, {
+    releases: withBuildTime(RELEASES, version.trim(), __RELEASE_TIME__),
+  });
   const paintContainer = document.createElement("div");
   paintContainer.id = "paint";
-  optionsContainer.after(paintContainer);
+  changelogContainer.after(paintContainer);
   const paintShop = renderPaint(paintContainer, {
     colours: CAR_COLOURS,
     chosen: carPaint?.current.id ?? "",
@@ -1121,10 +1130,13 @@ async function start() {
     },
     onAbout: openAbout,
     onOptions: openOptions,
+    onChangelog: openChangelog,
   });
-  const overlays = { help, about, options: optionsMenu, paint: paintShop };
+  const overlays = { help, about, options: optionsMenu, changelog, paint: paintShop };
   const openName = (): OpenOverlay =>
-    (["help", "about", "options", "paint"] as const).find((name) => overlays[name].open);
+    (["help", "about", "options", "changelog", "paint"] as const).find(
+      (name) => overlays[name].open,
+    );
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
     touch.stick = { x: 0, y: 0 };
@@ -1142,6 +1154,10 @@ async function start() {
   function openOptions() {
     help.close();
     openOverlay(optionsMenu);
+  }
+  function openChangelog() {
+    help.close();
+    openOverlay(changelog);
   }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
@@ -1177,6 +1193,7 @@ async function start() {
       if (open && step === "close") overlays[open].close();
       else if (step === "open-help") openOverlay(help);
       else if (step === "open-options") openOptions();
+      else if (step === "open-changelog") openChangelog();
       else openAbout();
       return;
     }

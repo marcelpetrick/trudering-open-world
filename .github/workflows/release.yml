@@ -46,8 +46,12 @@ jobs:
             echo "Tag $TAG does not match VERSION $version" >&2
             exit 1
           fi
+      # The build shows this time (UTC) at the new version in What's new (REQ-055).
       - name: Run ./localPipeline.sh
-        run: ./localPipeline.sh
+        run: |
+          RELEASE_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export RELEASE_TIME
+          ./localPipeline.sh
       - name: Package the release files
         run: |
           mkdir -p release
