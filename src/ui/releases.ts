@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.18.0",
+    released: "2026-12-22T17:42:52Z",
     changes: [
       "Fetch bread, groceries or medicine against the clock. Press E at your start place.",
       "Get points for each errand and beat your own best results.",

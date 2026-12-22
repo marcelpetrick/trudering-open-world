@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.18.0 – 2026-12-22 17:43 UTC
+
+Errands against the clock. Fetch bread, groceries or medicine from 13 real shops and hurry home on foot, on the pogo stick or by car; a violet way on the map and a beam in the street lead you. You get points and a list of your best results. Pedestrians may ask you to take a lunch box to a school, and seven car repair shops paint your car in ten colours. The [README](../README.md#controls) explains it. The screenshot shows an errand three seconds after the start. Next: What's new, a list of every release in the game (REQ-055).
+
+![v0.18.0: the walker with the two cats behind the red car on Turnerstraße, the clock and the distance of a bread errand below the HUD box, and the violet way to the bakery on the minimap](img/timeline/v0.18.0.png)
+
 ## v0.17.0 – 2026-12-22 14:50 UTC
 
 Police chases and an options menu. Hit four cars, signs, lamps or traffic lights within 30 seconds and a police car comes with blue lights and a recorded siren. It holds you for five seconds when it catches you; get 250 m away or hold out for two minutes to escape. The [README](../README.md#controls) and the help list the rules. Press O to turn police chases or car damage off. [assets.md](assets.md) now names the source, author and licence of every sound, texture and dataset. The screenshot comes from a laptop's own graphics this time, at 30 fps. Next: errands to real shops with points, a high score and a paint shop (REQ-050).
