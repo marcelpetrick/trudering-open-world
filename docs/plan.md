@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 00:30 UTC. **v0.16.0** is the current release (2026-12-22): the Markgrafenschule area, a minimap, Help and About as two overlays, a far building level and evenly shared CI browser jobs. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md).
+State on 2026-12-22 at about 14:30 UTC. **v0.17.0** is the current release (2026-12-22): an options menu, police chases with a recorded siren, and a list of every asset with its licence. The missions (REQ-050) are being connected to the game. Two subagents run at once, and the coordinator reviews and merges. CI runs in four parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
