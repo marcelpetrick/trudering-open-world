@@ -27,6 +27,9 @@ from .roadgraph import build_graph
 from .roadgraph import encode as encode_graph
 from .roads import road_layers, roads_file
 from .shapes import SHAPE_TABLE_FILENAME, shape_table
+from .shops import FILENAME as SHOPS_FILENAME
+from .shops import SOURCES as SHOP_SOURCES
+from .shops import build_shops, report, update_world
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .species import assign_species
@@ -145,6 +148,11 @@ def build(raw: Path, out: Path) -> None:
         "roads": ("roads.bin", roads_file(layers)[0]),
         "streetlife": ("streetlife.json", encode_streetlife(streetlife)),
     }
+    player_x, _, player_z, _ = starts["player"]
+    shops, places, left_out = build_shops(
+        elements, {key: products[key][1] for key in SHOP_SOURCES}, (player_x, player_z)
+    )
+    products["shops"] = (SHOPS_FILENAME, shops)
     height, width = ground.grid.shape
     x_min, z_min, x_max, z_max = area_bounds()
     manifest = {
@@ -209,6 +217,7 @@ def build(raw: Path, out: Path) -> None:
     print(
         f"{len(appearance):,} OSM matches, {len(buildings) - len(appearance):,} unmatched buildings"
     )
+    print(report(places, left_out))
 
 
 def main() -> None:
@@ -217,8 +226,14 @@ def main() -> None:
     command = subcommands.add_parser("build", help="build the Turnerschule world")
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True)
+    command = subcommands.add_parser("shops", help="build only shops.json for a built world")
+    command.add_argument("--raw", type=Path, required=True)
+    command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
     args = parser.parse_args()
-    build(args.raw, args.out)
+    if args.command == "shops":
+        print(update_world(args.raw, args.out))
+    else:
+        build(args.raw, args.out)
 
 
 if __name__ == "__main__":

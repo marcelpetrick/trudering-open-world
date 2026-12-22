@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The errands and the task of a pedestrian (REQ-050): what to do, and at which real place.
+import type { Rng } from "../npc/rng";
+import type { Place, PlaceKind, Spot } from "./places";
+import type { StreetRoute, Streets } from "./streets";
+
+export const ERRAND_IDS = ["bread", "groceries", "medicine", "school"] as const;
+export type ErrandId = (typeof ERRAND_IDS)[number];
+
+interface ErrandKind {
+  readonly place: PlaceKind;
+  readonly text: (name: string) => string;
+  /** The errand ends at the start; the task of a pedestrian ends at the place. */
+  readonly andBack: boolean;
+}
+
+const ERRAND_KINDS: Readonly<Record<ErrandId, ErrandKind>> = {
+  bread: {
+    place: "bakery",
+    text: (name) => `Buy bread at ${name} and bring it home.`,
+    andBack: true,
+  },
+  groceries: {
+    place: "supermarket",
+    text: (name) => `Buy groceries at ${name} and bring them home.`,
+    andBack: true,
+  },
+  medicine: {
+    place: "pharmacy",
+    text: (name) => `Fetch medicine from ${name} and bring it home.`,
+    andBack: true,
+  },
+  school: {
+    place: "school",
+    text: (name) => `Take a forgotten lunch box to ${name}.`,
+    andBack: false,
+  },
+};
+
+/** The nearest and the farthest place of an errand, in metres along the streets. */
+export const MIN_STREET_METRES = 200;
+export const MAX_STREET_METRES = 1500;
+
+export interface Checkpoint extends Spot {
+  readonly name: string;
+}
+
+export interface Errand {
+  readonly id: ErrandId;
+  readonly text: string;
+  readonly place: Place;
+  /** In this order; the last one ends the errand. */
+  readonly checkpoints: readonly Checkpoint[];
+  /** The whole way over the streets in metres, for the target time. */
+  readonly streetMetres: number;
+}
+
+export interface Errands {
+  /** The errands with a place in reach. */
+  readonly offered: readonly ErrandId[];
+  /** The errands without one; the game leaves them out. */
+  readonly missing: readonly ErrandId[];
+  /** Picks a place with the seeded random numbers; undefined for a missing errand. */
+  choose(id: ErrandId, rng: Rng): Errand | undefined;
+}
+
+/**
+ * The errands from a start: the home of the player, or the spot where a pedestrian asks for help.
+ * The street distance of a place is the length of the way from its visit point to the start.
+ */
+export function errandsFrom(start: Spot, places: readonly Place[], streets: Streets): Errands {
+  const toStart = streets.toward(start);
+  const inReach = places.flatMap((place) => {
+    const back = Math.round(toStart.from(place.visit.x, place.visit.z)?.metres ?? Infinity);
+    return back >= MIN_STREET_METRES && back <= MAX_STREET_METRES ? [{ place, back }] : [];
+  });
+  const choices = (id: ErrandId) =>
+    inReach.filter(({ place }) => place.kind === ERRAND_KINDS[id].place);
+  return {
+    offered: ERRAND_IDS.filter((id) => choices(id).length > 0),
+    missing: ERRAND_IDS.filter((id) => choices(id).length === 0),
+    choose(id, rng) {
+      const found = choices(id);
+      const choice = found[rng.int(found.length)];
+      if (!choice) return undefined;
+      const { place, back } = choice;
+      const { text, andBack } = ERRAND_KINDS[id];
+      // Every lane works in both directions, so a way back means that there is a way out.
+      const out = streets.toward(place.visit).from(start.x, start.z) as StreetRoute;
+      return {
+        id,
+        text: text(place.name),
+        place,
+        checkpoints: [
+          { name: place.name, x: place.visit.x, z: place.visit.z },
+          ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),
+        ],
+        streetMetres: Math.round(out.metres) + (andBack ? back : 0),
+      };
+    },
+  };
+}

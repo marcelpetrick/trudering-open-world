@@ -1507,3 +1507,62 @@ In the game:
 1. Run `npx vitest run tests/unit/police tests/unit/audio tests/unit/npc tests/unit/ui`. All tests pass.
 2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places and on 4 routes. It is never inside a house or an obstacle.
 3. Run `npm run build`, then `npx playwright test tests/e2e/police.spec.ts`. All tests pass.
+
+### B40. Missions: places and rules (REQ-050)
+
+The missions are timed errands to real shops ([REQ-050](requirements.md#requirements)). This section covers the data and the rules. They have no page code and draw nothing. They add no library and no download from another site.
+
+| File | Job |
+|---|---|
+| [pipeline/shops.py](../pipeline/shops.py) | Finds the places in the map data and writes [shops.json](../web/public/world/turnerschule/shops.json). |
+| [src/missions/places.ts](../src/missions/places.ts) | Reads and checks `shops.json`. Broken or missing data gives no places, so no missions. |
+| [src/missions/streets.ts](../src/missions/streets.ts) | Street distances and routes over the lane graph. |
+| [src/missions/errands.ts](../src/missions/errands.ts) | The errands, and the choice of a real place. |
+| [src/missions/mission.ts](../src/missions/mission.ts) | The state machine: offered, running, finished, aborted. |
+| [src/missions/score.ts](../src/missions/score.ts) | Target time, points and the ten best results. |
+| [src/missions/paint.ts](../src/missions/paint.ts) | Car colours, the stored choice and the paint shop rule. |
+| [src/missions/guide.ts](../src/missions/guide.ts) | The route, distance and direction to the next checkpoint. |
+
+**Build `shops.json` alone.**
+
+1. Run `python -m pipeline shops --raw RAW --out web/public/world/turnerschule`. RAW is the folder with `osm.json`.
+2. Read the printed list. It gives the number of places per kind and each place that was left out, with the reason.
+3. Run `git status web`. Only `shops.json` and `manifest.json` may show. The full build writes the same `shops.json`.
+
+**Which places count.** A place needs a name on the map and must lie inside the playable area. The kinds are bakery, supermarket, pharmacy, car repair shop and school. A car dealer counts as a car repair shop when its `service` tag lists `repair`. Names are plain text. There are no logos and no brand colours.
+
+**Sign and visit point.** The sign hangs on the wall nearest to the place that faces a reachable street. The visit point is the nearest spot on a sidewalk or a lane that passes all these checks:
+
+- It lies at most 40 m from the sign, within 60 degrees of the front of the wall, with no house between.
+- It lies 0.6 m from houses, fences, hedges, trees and street furniture, 2.5 m from the centre of a parked car, and outside closed fences.
+- A lane lies within 8 m, with no house, fence or hedge between. That lane connects to the start.
+- It lies at least 5 m inside the rim of the area, where the walker and the car stop.
+
+A place without such a point is left out.
+
+**Street distance.** The player may turn round anywhere, so each lane works in both directions. In the search, a metre against a lane counts as 1.5 m. A route therefore stays on the right-hand lane where it can. The distance shown is always the true length. The search runs once per target and takes about 1 ms. A route from the player then takes about 0.1 ms (Node 26 on the development machine, 2026-12-22).
+
+**Errands.** Bread, groceries and medicine go from the start position to a shop and back home. The school task ends at the school. A seeded random number picks a place that is 200 to 1500 m from the start along the streets. An errand without such a place is left out. Today this is the school task: the school buildings of the area have no name on the map.
+
+**Checkpoints.** A checkpoint counts within 6 m on foot. In the car it counts within 10 m and below 10 km/h. It does not count in the fly view, but the clock runs on. The clock counts fixed 60 Hz steps of the game, so it stands still when the game does not step.
+
+**Points.** The target time in seconds is
+
+```text
+target = 15 + (metres driven) / 10 + (other street metres) / 3
+points = 1000 × (2.5 − time / target) / 1.75, limited to 0 … 1000
+```
+
+- *Street metres* is the whole way of the errand over the streets. *Metres driven* counts at most that way.
+- Running all the way (4 m/s) and driving at 48 km/h on average both give 1000 points. So neither way of travel has an advantage.
+- Reaching the target time gives 857 points. From 2.5 times the target time on there are 0 points.
+- Each metre driven replaces one metre on foot. A detour never makes the target longer, so it never adds points.
+
+**Storage.** `trudering-open-world.mission-scores` holds the ten best results as JSON. `trudering-open-world.car-colour` holds the id of the car colour, such as `red`. Blocked or broken storage gives an empty list and the first red.
+
+**Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has seven of them. The nearest one is 395 m from the start.
+
+**Check it.**
+
+1. Run `python -m pytest tests/pipeline/test_shops.py tests/pipeline/test_shops_acceptance.py`. All tests pass. The second file checks the shipped `shops.json`.
+2. Run `npx vitest run tests/unit/missions`. All tests pass. [missions.real.test.ts](../tests/unit/missions/missions.real.test.ts) checks the distances on the shipped map, and finishes one errand on foot and each offered errand by car.

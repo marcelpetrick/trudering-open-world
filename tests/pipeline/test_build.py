@@ -318,6 +318,36 @@ def test_build_ships_street_life_and_splits_lanes_at_a_signal(raw, tmp_path, mon
     assert sorted(arrivals) == [[-30, 415], [30, 385]]
 
 
+def test_the_shops_command_makes_the_same_files_as_the_build(raw, tmp_path, monkeypatch, capsys):
+    """REQ-050: shops.json can be built alone and leaves every other file as it is."""
+    osm_path = raw / "osm.json"
+    osm = json.loads(osm_path.read_text(encoding="utf-8"))
+    [spot, _] = way([(25, 21), (26, 21)])["geometry"]
+    tags = {"shop": "bakery", "name": "Bäckerei Müller"}
+    osm["elements"].append({"type": "node", "id": 7, "tags": tags} | spot)
+    osm_path.write_text(json.dumps(osm), encoding="utf-8")
+    out = tmp_path / "world"
+    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    run_pipeline(monkeypatch)
+    built = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+    [place] = json.loads(built[out / "shops.json"])["places"]
+    # The house of the fixture stands 15 m north of the street, so its sign faces south (+z).
+    assert (place["name"], place["sign"]) == (
+        "Bäckerei Müller",
+        {"x": 25, "z": -20, "heading": round(math.pi / 2, 4)},
+    )
+
+    (out / "shops.json").unlink()
+    manifest = json.loads(built[out / "manifest.json"])
+    del manifest["files"]["shops"]
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["pipeline", "shops", "--raw", str(raw), "--out", str(out)])
+    run_pipeline(monkeypatch)
+    assert {path: path.read_bytes() for path in out.rglob("*") if path.is_file()} == built
+    assert "Places for missions: bakery 1," in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("raw", [False], indirect=True)
 def test_world_build_moves_a_tree_to_its_alkis_roadside(raw, tmp_path, capsys):
     from shapely.geometry import box
@@ -397,7 +427,10 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "roadgraph": "roadgraph.json",
         "roads": "roads.bin",
         "streetlife": "streetlife.json",
+        "shops": "shops.json",
     }
+    assert (out / "shops.json").read_bytes() == b'{"format":1,"places":[]}'
+    assert "bakery 0, supermarket 0, pharmacy 0, car_repair 0, school 0; 0 left out" in sizes
     header, meshes, edges = decode((out / manifest["files"]["roads"]).read_bytes())
     assert header["stats"]["carriagewayKm"] == 0.1
     assert {mesh.material for mesh in meshes} == {"asphalt"}

@@ -50,7 +50,8 @@
     "signs": "signs.json",
     "roadgraph": "roadgraph.json",
     "roads": "roads.bin",
-    "streetlife": "streetlife.json"
+    "streetlife": "streetlife.json",
+    "shops": "shops.json"
   },
   "buildingAppearance": {
     "profiles": {
