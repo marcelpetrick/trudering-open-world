@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The rules of the police chase (REQ-051) as a pure state machine. Call recordHit for each hit
+ * of the player's car and stepChase once per fixed 60 Hz step; drive.ts moves the police car.
+ *
+ * idle -> chasing: the fourth counted hit within 30 s.
+ * chasing -> caught: stopped near the police car, or the player left the car close to it.
+ * chasing -> leaving: far away for 15 s, or 120 s in total.
+ * caught -> leaving: after the hold of 5 s.
+ * leaving -> idle: the police car has gone.
+ * any -> idle: chases are turned off (REQ-052).
+ */
+import { nearestOnBox, type Box } from "../npc/collision";
+import { POLICE, steps } from "./rules";
+
+export type ChasePhase = "idle" | "chasing" | "caught" | "leaving";
+
+/** What the banner says while the player's car is held. */
+export const CAUGHT_TEXT = "Polizei: Angehalten!";
+
+/** One counted hit: the object (see hitKey) and the step in which it was hit. */
+export interface CountedHit {
+  readonly key: string;
+  readonly at: number;
+}
+
+export interface ChaseState {
+  readonly phase: ChasePhase;
+  /** Fixed steps since the start: the game time of the rules. */
+  readonly step: number;
+  /** Counted hits of the last 30 s, oldest first. */
+  readonly hits: readonly CountedHit[];
+  /** Steps in this phase. */
+  readonly inPhase: number;
+  /** Steps in a row in which the player was slow and close to the police car. */
+  readonly close: number;
+  /** Steps in a row in which the player was far away. */
+  readonly far: number;
+  /** No chase starts before this step. */
+  readonly quietUntil: number;
+  /** The player drove the car in the last step. */
+  readonly driving: boolean;
+}
+
+export interface ChaseView {
+  /** The setting of REQ-052: false turns chases off. */
+  readonly enabled: () => boolean;
+  /** True in the car; false on foot and on the pogo stick. */
+  readonly driving: boolean;
+  /** The car while driving, else the walker; speed in m/s (signed). */
+  readonly player: { readonly x: number; readonly z: number; readonly speed: number };
+  /** The police car, or undefined while there is none. */
+  readonly police: { readonly x: number; readonly z: number } | undefined;
+}
+
+export const NO_CHASE: ChaseState = {
+  phase: "idle",
+  step: 0,
+  hits: [],
+  inPhase: 0,
+  close: 0,
+  far: 0,
+  quietUntil: 0,
+  driving: false,
+};
+
+/** What the player's car hit. Bollards are posts too, but they are not in the rule. */
+export type HitKind = "traffic" | "parked" | "sign" | "streetName" | "lamp" | "signal" | "bollard";
+
+/**
+ * The name of a hit object, or undefined when it does not count. `id` is the traffic car's id,
+ * the parked car's index, or the first post of the pole (a sign on a lamp post is one object).
+ */
+export function hitKey(kind: HitKind, id: number): string | undefined {
+  if (kind === "bollard") return undefined;
+  return kind === "traffic" || kind === "parked" ? `${kind}:${id}` : `post:${id}`;
+}
+
+/** A crash point this close to the outline of a parked car belongs to it. */
+const OUTLINE = 0.02;
+
+/**
+ * The index of the parked car whose outline a crash point touches. The collision grid holds
+ * parked cars as plain walls, so a crash there does not say that it was a car.
+ */
+export function parkedCarAt(
+  boxes: readonly Box[],
+  [x, z]: readonly [number, number],
+): number | undefined {
+  const index = boxes.findIndex((box) => {
+    const near = nearestOnBox(box, x, z);
+    return Math.hypot(near.x - x, near.z - z) <= OUTLINE;
+  });
+  return index < 0 ? undefined : index;
+}
+
+function enter(state: ChaseState, phase: ChasePhase): ChaseState {
+  return { ...state, phase, inPhase: 0, close: 0, far: 0 };
+}
+
+/**
+ * Counts a hit of the player's car (REQ-051). The fourth one within 30 s starts a chase,
+ * except in the quiet time after a catch or while the last police car still drives off.
+ */
+export function recordHit(
+  state: ChaseState,
+  key: string | undefined,
+  view: Pick<ChaseView, "enabled" | "driving">,
+): ChaseState {
+  if (key === undefined || !view.driving || !view.enabled()) return state;
+  if (state.phase === "chasing" || state.phase === "caught") return state;
+  const last = state.hits.findLast((hit) => hit.key === key);
+  if (last && state.step - last.at < steps(POLICE.sameObjectAgain)) return state;
+  const hits = [...state.hits, { key, at: state.step }];
+  const starts =
+    state.phase === "idle" && hits.length >= POLICE.hitsToStart && state.step >= state.quietUntil;
+  // The hits of this chase are used up: the next chase needs four new ones.
+  return starts ? { ...enter(state, "chasing"), hits: [], driving: true } : { ...state, hits };
+}
+
+/** One step of a running chase: caught, escaped, or on it goes. */
+function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
+  const { player, police } = view;
+  const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
+  let { close, far } = state;
+  if (distance !== undefined) {
+    const slow = Math.abs(player.speed) < POLICE.catchSpeed;
+    close = slow && distance <= POLICE.catchRange ? close + 1 : 0;
+    far = distance > POLICE.escapeRange ? far + 1 : 0;
+    const gotOut = wasDriving && !view.driving && distance <= POLICE.leaveCarRange;
+    if (gotOut || close >= steps(POLICE.catchTime)) return enter(state, "caught");
+  }
+  if (far >= steps(POLICE.escapeTime) || state.inPhase >= steps(POLICE.chaseTime)) {
+    return enter(state, "leaving");
+  }
+  return { ...state, close, far };
+}
+
+/** One fixed step of 1/60 s. */
+export function stepChase(state: ChaseState, view: ChaseView): ChaseState {
+  const step = state.step + 1;
+  if (!view.enabled()) return { ...NO_CHASE, step, quietUntil: state.quietUntil };
+  const next: ChaseState = {
+    ...state,
+    step,
+    inPhase: state.inPhase + 1,
+    driving: view.driving,
+    hits: state.hits.filter(({ at }) => step - at <= steps(POLICE.hitWindow)),
+  };
+  if (state.phase === "chasing") return chase(next, state.driving, view);
+  if (state.phase === "caught" && next.inPhase >= steps(POLICE.holdTime)) {
+    return { ...enter(next, "leaving"), hits: [], quietUntil: step + steps(POLICE.quietTime) };
+  }
+  if (state.phase === "leaving" && !view.police) return enter(next, "idle");
+  return next;
+}

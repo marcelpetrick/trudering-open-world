@@ -1438,3 +1438,49 @@ How it works:
 
 1. Run `npx vitest run tests/unit/game tests/unit/car/damageOption.test.ts tests/unit/ui`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/options.spec.ts`. All tests pass.
+
+### B39. Police chase parts (REQ-051)
+
+Four hits within 30 s start a police chase ([REQ-051](requirements.md#requirements)). This section covers the parts of it: rules, driving, model and siren. Each part works without the scene and without the page, so the tests run them alone. The game connects them in [src/main.ts](../src/main.ts) in a later step.
+
+| File | Job |
+|---|---|
+| [src/police/rules.ts](../src/police/rules.ts) | The numbers of the rules and of the driving in one object, `POLICE`. |
+| [src/police/chase.ts](../src/police/chase.ts) | The rules: counts hits and goes from idle to chasing, caught and leaving. |
+| [src/police/route.ts](../src/police/route.ts) | The way along the lanes to a place, over the lane data of the traffic. |
+| [src/police/steer.ts](../src/police/steer.ts) | Steering and speed of the police car. |
+| [src/police/drive.ts](../src/police/drive.ts) | The police car: appears, follows its way, passes other cars, avoids walls, drives off. |
+| [src/police/model.ts](../src/police/model.ts) | The car body, the word POLIZEI and the two blue lights. |
+| [src/audio/siren.ts](../src/audio/siren.ts) | The two-tone siren. |
+
+The rules:
+
+| Rule | Value |
+|---|---|
+| Start | 4 counted hits within 30 s. The same object counts again after 5 s. |
+| What counts | Traffic cars, parked cars, signs, street names, lamps and traffic lights. Bollards do not count. |
+| Police car appears | 80 to 150 m away on a street, out of view where possible. |
+| Top speed | 90 km/h. |
+| Caught | Within 7 m and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. |
+| Hold | 5 s. Then the hit list is empty and no chase starts for 20 s. |
+| Escaped | Farther than 250 m for 15 s, or 120 s in total. |
+| Chases off, on foot or on the pogo stick | No hit counts. Turning chases off also ends a running chase at once. |
+
+How it works:
+
+- **Fixed steps.** Rules and driving advance one 60 Hz step per call. Times are counted in whole steps, so a slow computer gets the same chase.
+- **Way.** The driver finds the cheapest way over the lanes to the player and looks again every second. Some streets can only be left, or are cut off at the edge of the area. Then it comes over the next street within 30 or 60 m. Within 25 m with a free line it drives straight at the player. It looks for that line every tenth step and keeps the answer in between. The look tests boxes of the size of the car, end to end along the line. One collision sweep over the same line costs about 3 ms at a place with many houses, the boxes cost about 0.1 ms.
+- **Walls.** The police car uses the same collision grid as the player's car. It cannot enter houses, trees, fences or posts. Its height is the ground height at its place. Across due north its heading jumps from 180 to -180 degrees. The collision check gets the small turn instead, so the car touches nothing beside it.
+- **Stuck.** It backs off after 0.6 s of standing still against something, and after 3 s behind another car. With less than 8 m of progress in 8 s it starts again at an unseen place, if nobody sees it now. The same counts when no way leads to the player. Turning on the spot counts as progress in pieces of 0.5 rad, up to half a turn, so an unseen turn is not cut off.
+- **Limit: yards.** The police car leaves its lane only for a free straight line of at most 25 m. A player who stands in a yard off the street can stay uncaught. The police car then waits on the street, and the chase ends after 120 s. There is no search for a way through yards.
+- **Leaving.** It drives off at 50 km/h and goes once it is out of view and 60 m away. Out of view it also goes after 20 s without 8 m of progress, also when no way leads on or its street ends. In view it goes at 300 m. After 60 s it goes in any case.
+- **Start without a dropped frame.** The first steps of the first chase take several times as long as later ones. `warmUp` of the driver runs a trial chase of 4 s of game time (about 30 ms of computing) while the game loads. It changes nothing in the game and takes no random numbers.
+- **Model.** The body is the hatchback of the traffic cars in silver. The letters are flat faces, so there is no picture to load. The car carries no coat of arms. Each blue light is on for 0.35 s in turn.
+- **Siren.** 440 and 585 Hz take turns every 0.75 s. It is full up to 25 m and silent from 400 m. It has no Doppler shift, like the other sounds of the game. It plays into the master volume, so mute and volume count.
+
+**Budget.** 4 draw calls and 512 triangles while the car shows, counted from its meshes: 3 for the camera and 1 for the shadow of the body. The limits are 6 and 6,000. The count in the running game is not measured yet. A hidden car costs none. The siren holds audio nodes only while it is heard.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/police tests/unit/audio/siren.test.ts`. All tests pass.
+2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places and on 4 routes. It is never inside a house or an obstacle.
