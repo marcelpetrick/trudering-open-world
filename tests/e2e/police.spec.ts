@@ -114,8 +114,9 @@ async function phase(page: Page, wanted: string, seconds: number) {
 
 /** Waits until the police car is on the road. */
 async function carShows(page: Page) {
+  // It shows with a drawn frame, see the blue dot below.
   await page.waitForFunction(() => window.__game?.police?.car !== undefined, null, {
-    timeout: 60_000,
+    timeout: 120_000,
   });
 }
 
@@ -149,10 +150,13 @@ test("REQ-051 a lamp, a sign, a traffic light and a parked car start a chase wit
   const away = Math.hypot(car.x - player.x, car.z - player.z);
   expect(away).toBeGreaterThan(20);
   expect(away).toBeLessThanOrEqual(POLICE.spawnMax);
-  // The blue dot is where the police car is.
-  await expect.poll(() => page.evaluate(() => window.__minimap?.police)).toBeDefined();
-  // It drives to the player.
-  await phase(page, "caught", 60);
+  await Promise.all([
+    // The blue dot is where the police car is. The map changes only with a drawn frame, and a
+    // machine without a graphics card can need more than 10 s for one, so the catch can be first.
+    page.waitForFunction(() => window.__minimap?.police !== undefined, null, { timeout: 120_000 }),
+    // It drives to the player.
+    phase(page, "caught", 60),
+  ]);
   expect(await page.evaluate(() => window.__game?.render.calls ?? Infinity)).toBeLessThanOrEqual(
     MAX_CALLS,
   );
