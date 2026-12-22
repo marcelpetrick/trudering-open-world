@@ -134,6 +134,8 @@ export interface NpcView {
   readonly z: number;
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
   readonly car?: MovingCar | undefined;
+  /** REQ-051: the police car of a chase. Traffic waits behind it and people jump aside. */
+  readonly police?: (Box & { readonly speed: number }) | undefined;
   /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
   readonly picnic?:
     | { readonly x: number; readonly z: number; readonly yaw: number; readonly halfSize: number }
@@ -248,7 +250,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         const pose = carPose(graph, car);
         return Math.hypot(pose.x - slot.x, pose.z - slot.z) < CAR_SPACING;
       }) ||
-      pileup.wrecks.some(({ body }) => Math.hypot(body.x - slot.x, body.z - slot.z) < CAR_SPACING);
+      pileup.wrecks.some(
+        ({ body }) => Math.hypot(body.x - slot.x, body.z - slot.z) < CAR_SPACING,
+      ) ||
+      (view.police && Math.hypot(view.police.x - slot.x, view.police.z - slot.z) < CAR_SPACING);
     if (crowded) return;
     const lane = graph.lanes[slot.ref];
     const start = {
@@ -362,6 +367,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       speed: view.car.speed,
       box: { heading: view.car.heading, halfLength: CAR_LENGTH / 2, halfWidth: CAR_WIDTH / 2 },
     };
+    const { police } = view;
     const picnic = view.picnic;
     const blanket = picnic && {
       x: picnic.x,
@@ -408,6 +414,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       if (blanket) obstacles.push(blanket);
       else if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
       if (playerCar) obstacles.push(playerCar);
+      if (police) {
+        const { x, z, heading, speed, halfLength, halfWidth } = police;
+        const body = { heading, halfLength, halfWidth };
+        obstacles.push({ x, z, radius: halfLength, speed, box: body });
+      }
       cars = stepTraffic(graph, cars, dt, {
         obstacles,
         trafficLightState: lights,
@@ -428,8 +439,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         insideFootprint: inside,
         cars: cars.map((car) => ({ ...carPose(graph, car), speed: car.speed })),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
-        boxes: playerBox ? [playerBox, ...wrecks] : wrecks,
-        threats: wrecks.map(threatOf),
+        boxes: [...(playerBox ? [playerBox] : []), ...(police ? [police] : []), ...wrecks],
+        threats: [...(police ? [police] : []), ...wrecks.map(threatOf)],
         playerCar: view.car,
         walker: picnic ? undefined : view.walker,
         picnic,

@@ -382,6 +382,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       if (crashed) {
         const crash: NpcCrash = {
           kind: "car",
+          id: target.id,
           point: result.point,
           normal: result.normal,
           impactSpeed: result.impact,

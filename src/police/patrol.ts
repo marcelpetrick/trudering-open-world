@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The police chase as the game uses it (REQ-051): it puts the rules (chase.ts) and the driver
+ * (drive.ts) together. main.ts reports the hits of the player's car, calls step once per fixed
+ * 60 Hz step and shows what comes out: the police car, the hold, the lights and the siren.
+ */
+import {
+  circleOutOfBox,
+  resolveCarAgainstBoxes,
+  type Box,
+  type MovingCar,
+  type Velocity,
+} from "../npc/collision";
+import { hitKey, NO_CHASE, recordHit, stepChase, type ChasePhase, type HitKind } from "./chase";
+import {
+  HALF_LENGTH,
+  HALF_WIDTH,
+  type PoliceDriver,
+  type PolicePose,
+  type PoliceView,
+} from "./drive";
+
+export interface PatrolView extends Omit<PoliceView, "boxes"> {
+  /** True in the car, also while the fly camera looks at it. */
+  readonly driving: boolean;
+  /** Every other car as a solid box; asked for only during a chase. */
+  readonly boxes: () => PoliceView["boxes"];
+}
+
+/** The unit [x, z] a car moves in: along its heading, or against it in reverse. */
+export function travelOf({ heading, speed }: Pick<MovingCar, "heading" | "speed">) {
+  const forward = speed < 0 ? -1 : 1;
+  return [forward * Math.sin(heading), forward * Math.cos(heading)] as const;
+}
+
+/** `enabled` reads the choice of REQ-052 each time it counts. */
+export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => boolean) {
+  let chase = NO_CHASE;
+  let pose: PolicePose | undefined;
+  const box = (): (Box & Velocity) | undefined =>
+    pose && {
+      x: pose.x,
+      z: pose.z,
+      heading: pose.heading,
+      speed: pose.speed,
+      halfLength: HALF_LENGTH,
+      halfWidth: HALF_WIDTH,
+    };
+
+  return {
+    get phase(): ChasePhase {
+      return chase.phase;
+    },
+    /** Counted hits of the last 30 s; a chase uses them up. */
+    get hits(): number {
+      return chase.hits.length;
+    },
+    /** The police car, or undefined while there is none. */
+    get pose(): PolicePose | undefined {
+      return pose;
+    },
+    /** The body of the police car, for whoever must not drive or walk through it. */
+    get box() {
+      return box();
+    },
+    /** The player's car must stand still. */
+    get held(): boolean {
+      return chase.phase === "caught";
+    },
+    /** The blue lights are on; it drives off without them. */
+    get flashing(): boolean {
+      return chase.phase === "chasing" || chase.phase === "caught";
+    },
+    /** The player's car hit something; see hitKey for the `id`. */
+    hit(kind: HitKind, id: number, driving: boolean): void {
+      chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
+    },
+    /** One fixed step of 1/60 s. */
+    step({ driving, player, boxes, canSee }: PatrolView): void {
+      // With chases off the driver drops its car in this step too.
+      const phase = enabled() ? chase.phase : "idle";
+      pose = driver.step(phase, { player, boxes: phase === "idle" ? [] : boxes(), canSee });
+      chase = stepChase(chase, { enabled, driving, player, police: pose });
+    },
+    /** How far the siren is from a listener; undefined while it is off. */
+    distance(ear: { readonly x: number; readonly z: number }): number | undefined {
+      if (chase.phase !== "chasing" || !pose) return undefined;
+      return Math.hypot(pose.x - ear.x, pose.z - ear.z);
+    },
+    /** The player's car moved out of the police car, or undefined when they do not touch. */
+    stopCar<T extends MovingCar>(car: T): T | undefined {
+      const body = box();
+      if (!body) return undefined;
+      const { car: freed, hit } = resolveCarAgainstBoxes(car, [body], HALF_LENGTH, HALF_WIDTH);
+      return hit < 0 ? undefined : freed;
+    },
+    /** The walker moved out of the police car, or undefined when they do not touch. */
+    stopWalker(x: number, z: number, radius: number): { x: number; z: number } | undefined {
+      const body = box();
+      return body && circleOutOfBox(x, z, radius, body);
+    },
+  };
+}
+
+export type Patrol = ReturnType<typeof createPatrol>;

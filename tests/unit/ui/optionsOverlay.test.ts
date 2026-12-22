@@ -72,7 +72,7 @@ describe("renderOptions (REQ-052)", () => {
       ],
       [
         "option-policeChases",
-        "The police come in a later version. The game keeps your choice for them.",
+        "Four crashes into cars, signs, lamps or traffic lights within 30 s start a police chase; off, no chase starts and a running one ends.",
       ],
     ]);
   });

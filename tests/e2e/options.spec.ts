@@ -85,7 +85,7 @@ test("REQ-052 O opens the options, O and Esc close them, and only one overlay is
   await page.keyboard.press("KeyO");
   await expect(options).toBeVisible();
   await expect(options).toHaveAttribute("aria-modal", "true");
-  await expect(options.getByText(/^The police come in a later version/)).toBeVisible();
+  await expect(options.getByText(/start a police chase; off, no chase starts/)).toBeVisible();
   // H and I do nothing here; W does not move the player.
   await page.keyboard.press("KeyH");
   await page.keyboard.press("KeyI");
@@ -134,7 +134,9 @@ test("REQ-052 both options are on at first, work with the keyboard and stay afte
   await expect(damageBox(page)).toBeChecked();
   await expect(policeBox(page)).toBeChecked();
   await expect(damageBox(page)).toHaveAccessibleDescription(/crashes no longer harm your car/);
-  await expect(policeBox(page)).toHaveAccessibleDescription(/come in a later version/);
+  await expect(policeBox(page)).toHaveAccessibleDescription(
+    /start a police chase; off, no chase starts/,
+  );
 
   await page.keyboard.press("Tab");
   await expect(damageBox(page)).toBeFocused();

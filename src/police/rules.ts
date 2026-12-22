@@ -116,8 +116,11 @@ export const POLICE = {
   ownCar: 3,
   /** The lane beside must be free this far ahead to pass. */
   passRange: 30,
-  /** On a one-way street it passes this far to the left, if walls and trees leave room. */
-  passOneWay: 2.6,
+  /**
+   * It passes at least this far to the left, if walls and trees leave room: on a one-way street,
+   * and on a narrow one, whose lanes lie closer together than two cars need.
+   */
+  passLeast: 2.6,
   /** Sideways speed to the opposite lane and back. */
   passShift: 4,
 

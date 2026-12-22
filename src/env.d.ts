@@ -71,7 +71,13 @@ type SceneCapture = Readonly<{
 }>;
 interface WindowEventMap {
   /** A contact event from the traffic system, emitted once when the crash starts. */
-  "traffic-crash": CustomEvent<import("./car/collision").CrashContact & { kind: "car" }>;
+  "traffic-crash": CustomEvent<
+    import("./car/collision").CrashContact & {
+      kind: "car";
+      /** The hit traffic car; a crash without it is not a counted hit (REQ-051). */
+      id?: number;
+    }
+  >;
   /** Crash damage, explosion or respawn of the player's vehicle. */
   "car-event": CustomEvent<import("./car/session").CarEvent>;
 }
@@ -127,6 +133,8 @@ interface Window {
     };
     readonly startRender: { readonly calls: number; readonly triangles: number } | undefined;
     readonly render: { readonly calls: number; readonly triangles: number };
+    /** Compiled shader programs; a new one in play means a dropped frame. */
+    readonly shaderPrograms: number;
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;
     /** Car pose and walker visibility in the last drawn mover shadow map. */
@@ -171,6 +179,19 @@ interface Window {
       /** Road surface under the car centre (REQ-027); undefined without road data. */
       readonly surface: import("./roads/height").RoadSurface | undefined;
     };
+    /**
+     * REQ-051: the police chase; undefined in scene mode. The phase, the counted hits of the last
+     * 30 s, the police car as drawn, and the siren level (0 to 1; 0 while muted).
+     */
+    readonly police:
+      | {
+          readonly phase: import("./police/chase").ChasePhase;
+          readonly hits: number;
+          readonly car:
+            { readonly x: number; readonly z: number; readonly heading: number } | undefined;
+          readonly siren: number;
+        }
+      | undefined;
     /** REQ-052: the choices of the options menu now. */
     readonly options: import("./game/options").GameOptions;
     /** Fixed 60 Hz simulation steps since the world loaded. */

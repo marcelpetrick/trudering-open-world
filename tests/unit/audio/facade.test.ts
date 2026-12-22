@@ -18,6 +18,7 @@ function fakeApi() {
     scrape: (...args) => void calls.push(["scrape", ...args]),
     boing: (...args) => void calls.push(["boing", ...args]),
     crash: (...args) => void calls.push(["crash", ...args]),
+    siren: (...args) => void calls.push(["siren", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({ state: "running", engineHz: 30, engineLevel: 1, windGain: 0 }),
   };
@@ -315,6 +316,7 @@ describe("createGameAudio", () => {
       lastHonkGain: 0,
       lastShoutGain: 0,
       lastScrapeGain: 0,
+      sirenLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -338,6 +340,7 @@ describe("createGameAudio", () => {
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
       lastScrapeGain: 0,
+      sirenLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -420,4 +423,53 @@ it("plays impacts only after unlock and while the page can be heard", () => {
   audio.setHidden(true);
   audio.impact("debris", 30);
   expect(fake.calls.filter(([name]) => name === "impact")).toEqual([["impact", "glass", 15]]);
+});
+
+describe("the siren of the police car (REQ-051)", () => {
+  it("counts its level before the start and forwards the distance after it", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.siren(10);
+    expect([audio.stats.sirenLevel, fake.calls]).toEqual([1, []]);
+    audio.unlock();
+    fake.calls.length = 0;
+    const before = audio.stats;
+    audio.siren(20);
+    // The same level keeps the same stats: it is called once per frame.
+    expect(audio.stats).toBe(before);
+    audio.siren(200);
+    expect(audio.stats.sirenLevel).toBeCloseTo((0.125 - 0.0625) / (1 - 0.0625), 12);
+    audio.siren(undefined);
+    expect(audio.stats.sirenLevel).toBe(0);
+    expect(fake.calls).toEqual([
+      ["siren", 20],
+      ["siren", 200],
+      ["siren", undefined],
+    ]);
+  });
+
+  it.each([
+    ["muted", (audio: ReturnType<typeof createGameAudio>, on: boolean) => audio.mute(on)],
+    [
+      "in a hidden tab",
+      (audio: ReturnType<typeof createGameAudio>, on: boolean) => audio.setHidden(on),
+    ],
+  ])("ends at once and stays silent while %s", (_, silence) => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.siren(10);
+    fake.calls.length = 0;
+    // No frame comes in a hidden tab, so the siren must end here.
+    silence(audio, true);
+    expect(audio.stats.sirenLevel).toBe(0);
+    expect(fake.calls).toEqual([["siren", undefined], ["mute", true], ["suspend"]]);
+    audio.siren(10);
+    expect(audio.stats.sirenLevel).toBe(0);
+    expect(fake.calls.at(-1)).toEqual(["siren", undefined]);
+    silence(audio, false);
+    audio.siren(10);
+    expect(audio.stats.sirenLevel).toBe(1);
+    expect(fake.calls.at(-1)).toEqual(["siren", 10]);
+  });
 });

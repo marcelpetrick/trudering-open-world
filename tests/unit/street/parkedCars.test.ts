@@ -3,7 +3,8 @@ import { Color, InstancedMesh, type BufferGeometry, type MeshStandardMaterial } 
 import { expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import { PAINTS } from "../../../src/npc/carShapes";
-import { withParkedCars } from "../../../src/street/parkedCars";
+import { parkedCarAt } from "../../../src/police/chase";
+import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
 import { fakeCanvas } from "./fakeCanvas";
 
@@ -54,4 +55,37 @@ it("adds a solid aligned with the visible body and preserves existing trunk coll
   expect(hit(2)?.kind).toBe("building");
   expect(hit(5)).toBeUndefined();
   expect(hit(9)?.kind).toBe("tree");
+});
+
+it("finds the parked car of a crash by the box that the grid stands for (REQ-051)", () => {
+  const sites = [
+    [0, 0, 0],
+    [30, 0, 0.7],
+    [60, 0, Math.PI / 2],
+    [90, 0, -2.1],
+  ] as const;
+  const boxes = parkedBoxes(sites);
+  expect(boxes[0]).toEqual({
+    x: 0,
+    z: 0,
+    heading: Math.PI / 2,
+    halfLength: 1.95,
+    halfWidth: 0.86,
+  });
+  const grid = withParkedCars(createCarCollisionGrid([], []), sites);
+  sites.forEach(([x, z], index) => {
+    for (let k = 0; k < 8; k++) {
+      const heading = (k * Math.PI) / 4;
+      const from = {
+        x: x - 8 * Math.sin(heading),
+        z: z - 8 * Math.cos(heading),
+        heading,
+        speed: 10,
+        steerAngle: 0,
+      };
+      const { contact } = collideCar(grid, from, { ...from, x, z });
+      if (!contact) throw new Error("no contact");
+      expect(parkedCarAt(boxes, [contact.point[0], contact.point[1]])).toBe(index);
+    }
+  });
 });

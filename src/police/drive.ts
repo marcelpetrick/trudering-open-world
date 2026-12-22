@@ -317,7 +317,9 @@ export function createPoliceDriver(world: PoliceWorld) {
     const beside = -2 * HALF_LENGTH;
     let target = 0;
     if (boxAhead(legs, boxes, 0, beside, trafficRange)) {
-      const width = oppositeWidth(graph, state.track.lane, state.track.s) ?? POLICE.passOneWay;
+      // On a narrow street the opposite lane is closer than the width that two cars need.
+      const opposite = oppositeWidth(graph, state.track.lane, state.track.s) ?? 0;
+      const width = Math.max(opposite, POLICE.passLeast);
       if (!boxAhead(legs, boxes, width, beside, passRange)) target = width;
     }
     state.shift = approach(state.shift, target, passShift / stepsPerSecond);

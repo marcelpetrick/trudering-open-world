@@ -398,6 +398,43 @@ describe("the map", () => {
     expect(canvas.context.named("arc")).toHaveLength(1);
   });
 
+  it("shows the police car as a blue dot during a chase, also at the edge (REQ-051)", () => {
+    const { minimap, canvas } = setup();
+    const { context } = canvas;
+    const count = () => context.named("clearRect").length;
+    minimap.update(at(0, 0), at(20, 0));
+    expect(minimap.state.police).toBeUndefined();
+    const plain = new Set(context.named("fill").map(([colour]) => colour));
+    context.calls.length = 0;
+
+    minimap.update(at(0, 0), at(20, 0), { x: 100, z: -50 });
+    expect(count()).toBe(1);
+    expect(context.named("arc")).toEqual([[0, 0, 4, 0, 2 * Math.PI]]);
+    // 0.335 pixels per metre; the dot is drawn after the car and before the player.
+    const [, dot] = context.named("setTransform");
+    expect(dot?.slice(4)).toEqual([expect.closeTo(133.5, 9), expect.closeTo(83.25, 9)]);
+    const colours = context.named("fill").map(([colour]) => colour);
+    expect(colours).toHaveLength(3);
+    expect(plain.has(colours[1])).toBe(false);
+    expect(minimap.state.police).toEqual({
+      x: expect.closeTo(133.5, 9) as number,
+      y: expect.closeTo(83.25, 9) as number,
+      inside: true,
+    });
+
+    minimap.update(at(0, 0), at(20, 0), { x: 100, z: -50 });
+    expect(count()).toBe(1);
+    minimap.update(at(0, 0), at(20, 0), { x: 1000, z: 0 });
+    expect(count()).toBe(2);
+    expect(minimap.state.police).toEqual({ x: 194, y: 100, inside: false });
+    // The dot goes with the police car.
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(20, 0));
+    expect(count()).toBe(1);
+    expect(context.named("arc")).toEqual([]);
+    expect(minimap.state.police).toBeUndefined();
+  });
+
   it("redraws only when something on it moved", () => {
     const { minimap, canvas } = setup();
     const frames = () => canvas.context.named("clearRect").length;

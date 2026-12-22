@@ -14,6 +14,7 @@ import {
   type CollisionRing,
 } from "../car/collision";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
+import type { Box } from "../npc/collision";
 import { createCarGeometry } from "../npc/look";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
@@ -27,6 +28,14 @@ const CORNERS = [
   [1, 1],
   [-1, 1],
 ] as const;
+
+/** The outline of each parked car, to tell which one a crash touched (REQ-051). */
+export function parkedBoxes(sites: readonly OrientedSite[]): Box[] {
+  return sites.map(([x, z, heading], index) => {
+    const { length, width } = CAR_SHAPES[variantAt(index)] as CarShape;
+    return { x, z, heading: yawForCar(heading), halfLength: length / 2, halfWidth: width / 2 };
+  });
+}
 
 /** Add solid car bodies to the same swept collision grid as building walls. */
 export function withParkedCars(

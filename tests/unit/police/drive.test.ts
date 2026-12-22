@@ -23,15 +23,15 @@ import { graphOf, lane, straight } from "../npc/fixtures";
 
 type Box = PoliceView["boxes"][number];
 
-/** One street from z = -600 to 600: southwards at x = -1.5, back northwards at x = 1.5. */
-function street(): RoadGraph {
+/** One street from z = -600 to 600: southwards at x = -side, back northwards at x = side. */
+function street(side = 1.5): RoadGraph {
   const south = [
-    [-1.5, -600],
-    [-1.5, 600],
+    [-side, -600],
+    [-side, 600],
   ] as const;
   const north = [
-    [1.5, 600],
-    [1.5, -600],
+    [side, 600],
+    [side, -600],
   ] as const;
   return graphOf([lane(south, 50, [1], { to: 0 }), lane(north, 50, [0], { to: 1 })]);
 }
@@ -386,6 +386,19 @@ describe("other cars (REQ-051)", () => {
     expect(beside.length).toBeGreaterThan(0);
     for (const { x } of beside) expect(x).toBeGreaterThan(0.3);
     expect(distance(last(poses), seen.player)).toBeLessThan(7);
+  });
+
+  it("passes a queue on a narrow street, whose lanes lie closer together than two cars", () => {
+    const player = { x: -0.7, z: 0, heading: 0, speed: 0 };
+    const queue = [car(-0.7, -40), car(-0.7, -33), car(-0.7, -26)];
+    const seen = view({ player, boxes: queue, canSee: north });
+    const poses = clear(driver({ graph: street(0.7) }), 12, seen);
+    expect(jumps(poses)).toEqual([]);
+    const beside = poses.filter(({ z }) => z > -40 && z < -26);
+    expect(beside.length).toBeGreaterThan(0);
+    // Two half widths, the free width between them, and the lane at -0.7.
+    for (const { x } of beside) expect(x).toBeGreaterThan(-0.7 + 0.9 + HALF_WIDTH);
+    expect(distance(last(poses), player)).toBeLessThan(7);
   });
 
   it("waits behind it while the opposite lane is taken, and goes on when it is free", () => {

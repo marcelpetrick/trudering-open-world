@@ -22,7 +22,7 @@ const ROWS: readonly { name: keyof GameOptions; label: string; note: string }[] 
   {
     name: "policeChases",
     label: "Police chases",
-    note: "The police come in a later version. The game keeps your choice for them.",
+    note: "Four crashes into cars, signs, lamps or traffic lights within 30 s start a police chase; off, no chase starts and a running one ends.",
   },
 ];
 

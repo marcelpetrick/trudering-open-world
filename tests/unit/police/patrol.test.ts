@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-051: the chase as the game sees it: hits, the police car, the hold and the solid body.
+import { describe, expect, it } from "vitest";
+import type { ChasePhase } from "../../../src/police/chase";
+import type { PolicePose, PoliceView } from "../../../src/police/drive";
+import { createPatrol, travelOf, type PatrolView } from "../../../src/police/patrol";
+import { POLICE, steps } from "../../../src/police/rules";
+
+const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
+
+function setup(pose: PolicePose | undefined = POSE) {
+  const seen: { phase: ChasePhase; view: PoliceView }[] = [];
+  const world: { enabled: boolean; pose: PolicePose | undefined } = { enabled: true, pose };
+  const patrol = createPatrol(
+    {
+      step(phase, view) {
+        seen.push({ phase, view });
+        return phase === "idle" ? undefined : world.pose;
+      },
+    },
+    () => world.enabled,
+  );
+  let asked = 0;
+  const box = { x: 9, z: 9, heading: 0, halfLength: 2, halfWidth: 1, speed: 3 };
+  const view: PatrolView = {
+    driving: true,
+    player: { x: 0, z: 0, heading: 0, speed: 0 },
+    boxes: () => {
+      asked += 1;
+      return [box];
+    },
+    canSee: () => true,
+  };
+  const start = () => {
+    for (const id of [1, 2, 3, 4]) patrol.hit("traffic", id, true);
+  };
+  return { patrol, seen, world, view, box, start, asked: () => asked };
+}
+
+describe("the patrol (REQ-051)", () => {
+  it("is idle at first, without a car, a hold or a look at the traffic", () => {
+    const { patrol, seen, view, asked } = setup();
+    patrol.step(view);
+    expect(patrol.phase).toBe("idle");
+    expect([patrol.hits, patrol.held, patrol.flashing]).toEqual([0, false, false]);
+    expect([patrol.pose, patrol.box]).toEqual([undefined, undefined]);
+    expect(seen.map(({ phase }) => phase)).toEqual(["idle"]);
+    expect(asked()).toBe(0);
+  });
+
+  it("counts different objects and starts the chase with the fourth", () => {
+    const { patrol } = setup();
+    patrol.hit("traffic", 1, true);
+    patrol.hit("traffic", 1, true);
+    patrol.hit("bollard", 2, true);
+    patrol.hit("lamp", 3, false);
+    expect(patrol.hits).toBe(1);
+    patrol.hit("parked", 1, true);
+    patrol.hit("sign", 1, true);
+    expect([patrol.phase, patrol.hits]).toEqual(["idle", 3]);
+    patrol.hit("signal", 2, true);
+    expect([patrol.phase, patrol.hits]).toEqual(["chasing", 0]);
+  });
+
+  it("hands the player, the traffic and the view to the driver while the chase runs", () => {
+    const { patrol, seen, view, box, start, asked } = setup();
+    start();
+    patrol.step(view);
+    expect(seen[0]?.phase).toBe("chasing");
+    expect(seen[0]?.view).toEqual({ player: view.player, boxes: [box], canSee: view.canSee });
+    expect(asked()).toBe(1);
+    expect(patrol.pose).toBe(POSE);
+    expect(patrol.flashing).toBe(true);
+    expect(patrol.box).toEqual({
+      x: 0,
+      z: 5,
+      heading: 0,
+      speed: 0,
+      halfLength: 2.05,
+      halfWidth: 0.9,
+    });
+  });
+
+  it("holds the player for 5 s after a catch, then lets go with the lights off", () => {
+    const { patrol, view, start } = setup();
+    start();
+    for (let i = 0; i < steps(POLICE.catchTime) - 1; i++) patrol.step(view);
+    expect([patrol.phase, patrol.held]).toEqual(["chasing", false]);
+    patrol.step(view);
+    expect([patrol.phase, patrol.held, patrol.flashing]).toEqual(["caught", true, true]);
+    for (let i = 0; i < steps(POLICE.holdTime) - 1; i++) patrol.step(view);
+    expect(patrol.held).toBe(true);
+    patrol.step(view);
+    expect([patrol.phase, patrol.held, patrol.flashing]).toEqual(["leaving", false, false]);
+    expect(patrol.pose).toBe(POSE);
+  });
+
+  it("ends a running chase and drops the car in the first step with chases off", () => {
+    const { patrol, seen, world, view, start } = setup();
+    start();
+    patrol.step(view);
+    world.enabled = false;
+    patrol.step(view);
+    // The driver hears it too, so the next chase starts at a new place.
+    expect(seen.map(({ phase }) => phase)).toEqual(["chasing", "idle"]);
+    expect([patrol.phase, patrol.pose, patrol.box]).toEqual(["idle", undefined, undefined]);
+    start();
+    expect([patrol.phase, patrol.hits]).toEqual(["idle", 0]);
+  });
+
+  it("gives the distance to the police car only while it chases, for the siren", () => {
+    const { patrol, world, view, start } = setup();
+    expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
+    start();
+    expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
+    patrol.step(view);
+    expect(patrol.distance({ x: 3, z: 1 })).toBe(5);
+    world.pose = undefined;
+    patrol.step(view);
+    expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
+    world.pose = POSE;
+    for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
+    expect(patrol.phase).toBe("caught");
+    expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
+  });
+
+  it("is solid for the player's car and for the walker", () => {
+    const { patrol, view, start } = setup();
+    const car = { x: 0, z: 1.9, heading: 0, speed: 8, extra: "kept" };
+    expect(patrol.stopCar(car)).toBeUndefined();
+    expect(patrol.stopWalker(0, 5, 0.3)).toBeUndefined();
+    start();
+    patrol.step(view);
+    const stopped = patrol.stopCar(car);
+    // Nose to tail: two half lengths of 2.05 m between the centres.
+    expect(stopped?.z).toBeCloseTo(5 - 4.1, 5);
+    expect(stopped?.x).toBe(0);
+    expect(stopped?.speed).toBeCloseTo(-0.64, 9);
+    expect(stopped?.extra).toBe("kept");
+    expect(patrol.stopCar({ ...car, z: 0.8 })).toBeUndefined();
+    expect(patrol.stopWalker(0.8, 5, 0.3)).toEqual({ x: 1.2, z: 5 });
+    expect(patrol.stopWalker(1.3, 5, 0.3)).toBeUndefined();
+  });
+});
+
+describe("travelOf", () => {
+  it("is the direction the car drives, also backwards", () => {
+    const [x, z] = travelOf({ heading: Math.PI / 2, speed: 3 });
+    expect([x, z]).toEqual([1, expect.closeTo(0, 12)]);
+    expect(travelOf({ heading: 0, speed: 0 })).toEqual([0, 1]);
+    const back = travelOf({ heading: Math.PI / 2, speed: -3 });
+    expect(back).toEqual([-1, expect.closeTo(0, 12)]);
+  });
+});

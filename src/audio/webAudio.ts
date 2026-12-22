@@ -26,6 +26,7 @@ import {
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
 import { createRandom } from "./random";
+import { createSiren } from "./siren";
 import {
   MASTER_VOLUME,
   initialMuted,
@@ -473,6 +474,8 @@ export function createAudio(
         burst(at + 0.06, "lowpass", 980, 1.1, 0.035, 0.08, 0.6);
       }
     },
+    // Its own voice, so it also sounds on foot (REQ-051).
+    siren: createSiren(ctx, master),
     boing(height: number) {
       boing(now(), height);
     },

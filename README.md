@@ -92,7 +92,9 @@
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top.
 
-Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. The **Police chases** box is ready for the police, who come in a later version. Both are on at first, and the browser remembers your choice.
+Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Both are on at first, and the browser remembers your choice.
+
+Hit four cars, signs, lamps or traffic lights within 30 seconds and the police chase you, with blue lights and a siren. Stop, or get out of the car, near the police car and you are caught: your car stands still for 5 seconds, then you drive on. Get more than 250 m away for 15 seconds, or hold out for 2 minutes, and you escape. The blue dot on the map is the police car.
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 

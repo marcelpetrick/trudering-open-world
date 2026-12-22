@@ -156,6 +156,7 @@ describe("NPC layer", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
     layer.update(1 / 60, { x: 0, z: 0 }, camera());
     const [box] = layer.simulation.carBoxes();
+    const id = layer.simulation.cars[0]?.id;
     if (!box) throw new Error("no car");
     const x = box.x + 3.5 * Math.sin(box.heading);
     const z = box.z + 3.5 * Math.cos(box.heading);
@@ -165,6 +166,9 @@ describe("NPC layer", () => {
     const crash = onCrash.mock.calls[0]?.[0];
     if (!crash) throw new Error("no crash");
     expect(crash.kind).toBe("car");
+    // The hit car by its id, for the hits of REQ-051.
+    expect(id).toBeGreaterThan(0);
+    expect(crash.id).toBe(id);
     expect(crash.impactSpeed).toBeGreaterThan(8);
     expect(crash.normal[0]).toBeCloseTo(Math.sin(box.heading), 9);
     expect(crash.normal[1]).toBeCloseTo(Math.cos(box.heading), 9);

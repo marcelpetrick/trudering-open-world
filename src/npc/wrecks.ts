@@ -15,6 +15,8 @@ export { MAX_WRECKS } from "./pileup";
 /** A crash of the player's car into an NPC car, in the form of the player's damage model. */
 export interface NpcCrash {
   readonly kind: "car";
+  /** The hit car; a thrown car keeps its id (REQ-051 counts each car once in a while). */
+  readonly id: number;
   /** World [x, z] of the contact on the NPC car. */
   readonly point: readonly [number, number];
   /** Unit [x, z] from the NPC car towards the player's car. */

@@ -43,7 +43,7 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
-import { redHatchback } from "./car/spec";
+import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./car/spec";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { gridWall } from "./car/wreckWall";
 import { withStreetObstacles } from "./car/roadDamage";
@@ -107,8 +107,14 @@ import { installLook } from "./look/install";
 import { parseView } from "./look/view";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
-import { withoutPost, withPosts, type CrashContact } from "./car/collision";
-import { withParkedCars } from "./street/parkedCars";
+import { collideCar, withoutPost, withPosts, type CrashContact } from "./car/collision";
+import { createRng } from "./npc/rng";
+import { parkedCarAt, type HitKind } from "./police/chase";
+import { createPoliceDriver } from "./police/drive";
+import { createPoliceModel } from "./police/model";
+import { createPatrol, travelOf } from "./police/patrol";
+import { createSight } from "./police/sight";
+import { parkedBoxes, withParkedCars } from "./street/parkedCars";
 import { emptyStreetLife } from "./street/furniture";
 import { postMatrix, postTip } from "./street/postPose";
 import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
@@ -149,6 +155,7 @@ import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
 import { renderOptions } from "./ui/optionsOverlay";
+import { createPoliceBanner } from "./ui/policeBanner";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
 
@@ -330,9 +337,12 @@ async function start() {
   const wreckFx = createWreckFxPlanner();
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
-  const roadGraph = npcWanted
-    ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
-    : undefined;
+  // The police drive on the same lanes (REQ-051), also while a browser test runs without traffic.
+  const lanes =
+    npcWanted || !manual
+      ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
+      : undefined;
+  const roadGraph = npcWanted ? lanes : undefined;
   // REQ-041: a bent or broken signal switches its junction off for traffic.
   const junctions =
     roadGraph &&
@@ -385,13 +395,36 @@ async function start() {
       })
     : undefined;
   if (npc) scene.add(npc.object3d);
+  // REQ-051: the police chase. Scene mode has none, so its reference pictures stay the same. The
+  // trial chase of warmUp and the hidden model take the slow first steps into the loading time.
+  const sight = createSight(camera, world.heightAt);
+  const policeRandom = createRng(2);
+  const policeDriver =
+    lanes && !manual
+      ? createPoliceDriver({
+          graph: lanes,
+          grid: () => carGrid,
+          heightAt: world.heightAt,
+          contains: world.area.contains,
+          pick: (count) => policeRandom.int(count),
+        })
+      : undefined;
+  policeDriver?.warmUp({ x: carX, z: carZ });
+  const patrol = policeDriver && createPatrol(policeDriver, () => gameOptions.current.policeChases);
+  const policeModel = patrol && createPoliceModel();
+  if (policeModel) {
+    markMovers(policeModel.group);
+    scene.add(policeModel.group);
+  }
+  const policeBanner = patrol && createPoliceBanner(document.body);
+  const parkedCars = parkedBoxes(streetData?.parkedCars ?? []);
   const walkerWithTraffic = () => {
     const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer);
-    if (!npc) return resolve;
-    // The walker cannot walk through traffic cars either.
+    // The walker cannot walk through traffic cars and the police car either.
     return (prevX: number, prevZ: number, x: number, z: number) => {
       const free = resolve(prevX, prevZ, x, z);
-      return npc.blockWalker(free.x, free.z, RADIUS);
+      const clear = npc?.blockWalker(free.x, free.z, RADIUS) ?? free;
+      return patrol?.stopWalker(clear.x, clear.z, RADIUS) ?? clear;
     };
   };
   const resolveWalker = () => limitWalker(walkerWithTraffic(), world.area.contains);
@@ -543,6 +576,9 @@ async function start() {
         const { calls, triangles } = renderer.info.render;
         return { calls, triangles };
       },
+      get shaderPrograms() {
+        return renderer.info.programs?.length ?? 0;
+      },
       get startRender() {
         return startRender;
       },
@@ -580,6 +616,17 @@ async function start() {
       },
       get options() {
         return gameOptions.current;
+      },
+      get police() {
+        if (!patrol || !policeModel) return undefined;
+        const { group } = policeModel;
+        const { x, z } = group.position;
+        return {
+          phase: patrol.phase,
+          hits: patrol.hits,
+          car: group.visible ? { x, z, heading: group.rotation.y } : undefined,
+          siren: audio.stats.sirenLevel,
+        };
       },
       get ticks() {
         return ticks;
@@ -847,6 +894,10 @@ async function start() {
         if (event.crash.cost > 0) dentCarModel(carModel, car, event.crash);
         syncCarDamage(carModel, session.damage, 0, separation);
         if (event.crash.kind === "post") knockPostByCar(event.crash);
+        // Parked cars are walls of the car grid, so the crash point tells which one it was.
+        const parked =
+          event.crash.kind === "building" ? parkedCarAt(parkedCars, event.crash.point) : undefined;
+        if (parked !== undefined) countHit("parked", parked);
       } else if (event.type === "explode") {
         explosions += 1;
         setCarBurn(carModel, 1);
@@ -879,6 +930,11 @@ async function start() {
       showControls(currentMode(mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
     }
+  }
+
+  /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
+  function countHit(kind: HitKind, id: number) {
+    patrol?.hit(kind, id, mode.ground === "car");
   }
 
   // REQ-041: a crash into a post bends or breaks it; a broken post leaves the car grid.
@@ -914,13 +970,12 @@ async function start() {
     return outcome;
   }
   function knockPostByCar(crash: CrashContact) {
-    const before = beforeCrash ?? car;
-    const forward = before.speed < 0 ? -1 : 1;
-    const travel: PointXZ = [
-      forward * Math.sin(before.heading),
-      forward * Math.cos(before.heading),
-    ];
-    knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
+    const index = posts.find(crash.point);
+    const travel = travelOf(beforeCrash ?? car);
+    const outcome = knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
+    if (index === undefined || outcome === "none") return;
+    // Every post of a pole counts as the same object.
+    countHit((posts.posts[index] as Post).kind, posts.pole(index)[0] as number);
   }
   /** One fixed step of the bending and falling posts: their poses, sparks and dust. */
   function stepPosts() {
@@ -953,6 +1008,7 @@ async function start() {
   window.addEventListener("traffic-crash", ({ detail }) => {
     // REQ-039: a strong hit shakes the camera, briefly and a little.
     effects.bump(crashStrength(detail.impactSpeed));
+    if (detail.id !== undefined) countHit("traffic", detail.id);
     beforeCrash = car;
     applySession(reportCarCrash(session, detail, gameOptions.current.carDamage));
   });
@@ -1153,14 +1209,41 @@ async function start() {
     scrape.step(STEP, scraping);
   }
 
+  /** Every car the police car must not drive through: traffic, thrown cars, the player's car. */
+  const otherCars = () => [
+    ...(npc?.simulation.carBoxes() ?? []),
+    ...(npc?.simulation.wreckBoxes().filter(({ low }) => low) ?? []),
+    {
+      x: car.x,
+      z: car.z,
+      heading: car.heading,
+      speed: car.speed,
+      halfLength: CAR_LENGTH / 2,
+      halfWidth: CAR_WIDTH / 2,
+    },
+  ];
+
+  /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
+  function stepPolice() {
+    if (!patrol) return;
+    const driving = mode.ground === "car";
+    const player = driving ? car : walker;
+    patrol.step({ driving, player, boxes: otherCars, canSee: sight.canSee });
+    const { pose } = patrol;
+    // The police car knocks posts over by the rules of the player's car (REQ-041).
+    if (!pose?.post) return;
+    knockPost(pose.post.point, pose.post.normal, pose.post.impactSpeed, travelOf(pose));
+  }
+
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, driving: boolean) {
     profile?.begin("car");
     if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
+        const start = car;
         const previousCar = driving && session.wreck === undefined ? car : undefined;
-        const input = driving ? carInput(keys, car.speed, touch) : DRIVERLESS;
+        const input = driving && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
         beforeCrash = car;
         applySession(
           stepCarSession(session, input, carGrid, {
@@ -1196,12 +1279,20 @@ async function start() {
             car = freed;
           }
         }
+        // The police car is solid too; the way out of it never leads into a wall.
+        const stopped = session.wreck === undefined ? patrol?.stopCar(car) : undefined;
+        if (stopped) {
+          car = limitCar(start, collideCar(carGrid, start, stopped).car, world.area.contains);
+          session = { ...session, car };
+        }
+        stepPolice();
       }
       if (!driving) walkerWorld.resolve = resolveWalker();
     } else {
       for (let step = 0; step < steps; step++) {
         panelDebris.step(STEP);
         stepScrape();
+        stepPolice();
       }
       if (session.damage.contacts.size > 0) {
         session = {
@@ -1258,6 +1349,7 @@ async function start() {
 
   function advance(seconds: number, steps: number) {
     ticks += steps;
+    sight.refresh();
     for (let step = 0; step < steps; step++) stepPosts();
     streetSeconds += seconds;
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
@@ -1348,7 +1440,7 @@ async function start() {
     profile?.end("walker");
     // The engine, brakes, tyres and wind follow the car only on frames that stepped it.
     if (mode.ground === "car" && steps > 0) {
-      const input = view === "car" ? carInput(keys, car.speed, touch) : DRIVERLESS;
+      const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(car.x, car.z);
       audio.update(carTelemetry(car, input, redHatchback, surface), steps * STEP);
     }
@@ -1356,6 +1448,11 @@ async function start() {
     if (steps > 0) {
       const [dragging] = scraping;
       audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
+    }
+    if (patrol) {
+      policeModel?.update(patrol.pose, patrol.flashing, ticks * STEP);
+      policeBanner?.show(patrol.phase);
+      audio.siren(patrol.distance(mode.ground === "car" ? car : walker));
     }
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
@@ -1411,7 +1508,14 @@ async function start() {
             };
       npc.update(
         seconds,
-        { x: focus.x, z: focus.z, walker: walking, car, picnic: obstacle },
+        {
+          x: focus.x,
+          z: focus.z,
+          walker: walking,
+          car,
+          police: patrol?.box,
+          picnic: obstacle,
+        },
         camera,
       );
       profile?.end("npc");
@@ -1460,7 +1564,7 @@ async function start() {
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
-    minimap?.update(mode.ground === "car" ? car : walkerFrame, car);
+    minimap?.update(mode.ground === "car" ? car : walkerFrame, car, patrol?.pose);
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);

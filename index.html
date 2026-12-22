@@ -132,6 +132,39 @@
       #minimap-button[aria-pressed="true"] {
         background: rgb(255 255 255 / 32%);
       }
+      /* The banner of a police chase (REQ-051), below the notice of the speed trap. It is always
+         in the page for screen readers; without a text it shows nothing. */
+      #police-banner {
+        position: fixed;
+        top: calc(18% + 3.75rem);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 31;
+        border-radius: 6px;
+        background: rgb(11 79 168 / 90%);
+        color: #ffffff;
+        font:
+          bold 20px system-ui,
+          sans-serif;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      #police-banner:not(:empty) {
+        padding: 0.6em 1em;
+      }
+      /* On a phone it takes the free space: left below the header, or below the round buttons. */
+      @media (orientation: landscape) and (max-height: 30rem) {
+        body.touch-active #police-banner {
+          top: 11.75rem;
+          left: max(0.75rem, env(safe-area-inset-left));
+          transform: none;
+        }
+      }
+      @media (orientation: portrait) and (max-width: 40rem) {
+        body.touch-active #police-banner {
+          top: 22.25rem;
+        }
+      }
       /* Touch controls (REQ-015): no key help, and the credit moves up under the header, so
          the stick and the buttons never cover HUD text. */
       body.touch-active .key-help {

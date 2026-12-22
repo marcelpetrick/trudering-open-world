@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The minimap (REQ-054, A-48): the streets within about 300 m of the player, north up, with
-// markers for the player and the red car. It is a 2D canvas over the page, so it adds no draw
-// call to the 3D view. The streets are the carriageway triangles of the loaded road file; each
-// road tile is drawn once into a bitmap of its own and then only copied.
+// markers for the player, the red car and the police car of a chase (REQ-051). It is a 2D canvas
+// over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
+// of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
+// copied.
 import type { RoadData, RoadMesh } from "../roads/format";
 
 /** The key that shows or hides the map (A-48). It is not a game key: the game never reads it. */
@@ -22,6 +23,7 @@ const HEADING_STEPS = 20;
 
 const STREET = "#c3cfc9";
 const CAR = "#ff4a3d";
+const POLICE = "#3f8cff";
 const PLAYER = "#ffdc72";
 const OUTLINE = "#10191c";
 
@@ -53,6 +55,8 @@ export interface MinimapState {
   readonly player: MapPoint | undefined;
   /** The red car, in CSS pixels from the top left corner of the map. */
   readonly car: MapMarker | undefined;
+  /** REQ-051: the police car during a chase, in the same units. */
+  readonly police: MapMarker | undefined;
   /** Road tiles on the map as last drawn. */
   readonly tiles: number;
   /** Scale of the canvas in its own pixels. */
@@ -74,7 +78,7 @@ export interface Minimap {
   readonly state: MinimapState;
   toggle(): void;
   /** Call it once per drawn frame; it draws only when something on the map moved. */
-  update(player: MapPose, car: MapPose): void;
+  update(player: MapPose, car: MapPose, police?: MapPoint): void;
 }
 
 declare global {
@@ -175,7 +179,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   const context = context2d(canvas);
 
   let shown = options.shown;
-  let latest: { player: MapPose; car: MapPose } | undefined;
+  let latest: { player: MapPose; car: MapPose; police: MapPoint | undefined } | undefined;
   let painted = "";
   let tileCount = 0;
 
@@ -206,8 +210,8 @@ export function createMinimap(options: MinimapOptions): Minimap {
     return bitmap;
   }
 
-  /** The car in canvas pixels from the middle of the map. */
-  function carMarker(player: MapPose, car: MapPose): MapMarker {
+  /** A car in canvas pixels from the middle of the map. */
+  function carMarker(player: MapPose, car: MapPoint): MapMarker {
     return edgeMarker(
       (car.x - player.x) * scale,
       (car.z - player.z) * scale,
@@ -231,10 +235,11 @@ export function createMinimap(options: MinimapOptions): Minimap {
 
   function paint() {
     if (!latest || !shown) return;
-    const { player, car } = latest;
+    const { player, car, police } = latest;
     const left = Math.round((player.x - origin.x) * scale);
     const top = Math.round((player.z - origin.z) * scale);
     const marker = carMarker(player, car);
+    const patrol = police && carMarker(player, police);
     const next = [
       left,
       top,
@@ -242,6 +247,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
       Math.round(marker.y),
       Math.round(player.heading * HEADING_STEPS),
       Math.round(car.heading * HEADING_STEPS),
+      ...(patrol ? [Math.round(patrol.x), Math.round(patrol.y)] : []),
     ].join();
     if (next === painted) return;
     painted = next;
@@ -259,13 +265,15 @@ export function createMinimap(options: MinimapOptions): Minimap {
       tileCount += 1;
     }
 
+    const dot = () => context.arc(0, 0, 4, 0, 2 * Math.PI);
     const carX = middle + marker.x;
     const carY = middle + marker.y;
     if (marker.inside) {
       shape(carX, carY, canvasAngle(car.heading), CAR, () => context.rect(-4.5, -8, 9, 16));
     } else {
-      shape(carX, carY, 0, CAR, () => context.arc(0, 0, 4, 0, 2 * Math.PI));
+      shape(carX, carY, 0, CAR, dot);
     }
+    if (patrol) shape(middle + patrol.x, middle + patrol.y, 0, POLICE, dot);
     shape(middle, middle, canvasAngle(player.heading), PLAYER, () => {
       context.moveTo(0, -6.5);
       context.lineTo(4, 5);
@@ -300,22 +308,23 @@ export function createMinimap(options: MinimapOptions): Minimap {
 
   return {
     get state() {
-      const marker = latest && carMarker(latest.player, latest.car);
+      const place = (car: MapPoint | undefined) => {
+        if (!latest || !car) return undefined;
+        const { x, y, inside } = carMarker(latest.player, car);
+        return { x: (middle + x) / ratio, y: (middle + y) / ratio, inside };
+      };
       return {
         shown,
         player: latest && { x: latest.player.x, z: latest.player.z },
-        car: marker && {
-          x: (middle + marker.x) / ratio,
-          y: (middle + marker.y) / ratio,
-          inside: marker.inside,
-        },
+        car: place(latest?.car),
+        police: place(latest?.police),
         tiles: tileCount,
         pixelsPerMetre: scale,
       };
     },
     toggle,
-    update(player, car) {
-      latest = { player, car };
+    update(player, car, police) {
+      latest = { player, car, police };
       paint();
     },
   };
