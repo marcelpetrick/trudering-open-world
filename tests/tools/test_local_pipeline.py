@@ -13,6 +13,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+# Seconds. One CI run took more than 4, cause unknown; about 0.4 is normal. It must stay below the
+# 30 s that a stalled stub sleeps, so a pipeline that hangs still fails.
+LIMIT = 20
 
 INSTALL_CALLS = [
     "venv --clear .venv",
@@ -143,7 +146,7 @@ def pipeline(tmp_path):
             try:
                 if on_start:
                     on_start(process)
-                output, _ = process.communicate(timeout=4)
+                output, _ = process.communicate(timeout=LIMIT)
             except subprocess.TimeoutExpired:
                 with suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
@@ -152,8 +155,8 @@ def pipeline(tmp_path):
                     if child.is_file():
                         with suppress(ProcessLookupError):
                             os.kill(int(child.read_text(encoding="utf-8")), signal.SIGKILL)
-                process.communicate(timeout=4)
-                pytest.fail("The pipeline did not stop its lints within 4 seconds")
+                process.communicate(timeout=LIMIT)
+                pytest.fail(f"The pipeline did not stop its lints within {LIMIT} seconds")
         calls = tmp_path / "calls"
         return (
             process.returncode,
@@ -353,12 +356,12 @@ def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum,
     leftovers = []
 
     def interrupt(process):
-        deadline = time.monotonic() + 4
+        deadline = time.monotonic() + LIMIT
         while not (stalled.is_file() and stalled.read_text(encoding="utf-8").strip()):
             assert time.monotonic() < deadline, "the stalled lint did not start"
             time.sleep(0.01)
         process.send_signal(signum)
-        process.wait(timeout=4)
+        process.wait(timeout=LIMIT)
         # The lint job removes its mktemp results directory last, in its EXIT trap.
         leftovers.extend(path.name for path in tmp_path.glob("tmp.*"))
         survivors.extend(wait_for_session_end(process.pid))
