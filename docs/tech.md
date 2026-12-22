@@ -1510,7 +1510,7 @@ In the game:
 
 ### B40. Missions: places and rules (REQ-050)
 
-The missions are timed errands to real shops ([REQ-050](requirements.md#requirements)). This section covers the data and the rules. They have no page code and draw nothing. They add no library and no download from another site.
+The missions are timed errands to real shops ([REQ-050](requirements.md#requirements)). This section covers the data, the rules and how they show in the game. They add no library and no download from another site.
 
 | File | Job |
 |---|---|
@@ -1522,6 +1522,13 @@ The missions are timed errands to real shops ([REQ-050](requirements.md#requirem
 | [src/missions/score.ts](../src/missions/score.ts) | Target time, points and the ten best results. |
 | [src/missions/paint.ts](../src/missions/paint.ts) | Car colours, the stored choice and the paint shop rule. |
 | [src/missions/guide.ts](../src/missions/guide.ts) | The route, distance and direction to the next checkpoint. |
+| [src/missions/director.ts](../src/missions/director.ts) | One game: which errand is offered, the running one, its result and the workshop beside the car. |
+| [src/missions/people.ts](../src/missions/people.ts) | The pedestrians who can ask the player. |
+| [src/missions/load.ts](../src/missions/load.ts) | Fetches `shops.json`. |
+| [src/missions/install.ts](../src/missions/install.ts) | Joins the director with the page, the map and the scene. [main.ts](../src/main.ts) uses only this. |
+| [src/missions/shopSigns.ts](../src/missions/shopSigns.ts), [marker.ts](../src/missions/marker.ts) | The signs at the shops, and the marker at the next checkpoint. |
+| [src/ui/missionText.ts](../src/ui/missionText.ts), [missionHud.ts](../src/ui/missionHud.ts), [missionResult.ts](../src/ui/missionResult.ts) | The texts, the line in the HUD and the result box. |
+| [src/ui/paintOverlay.ts](../src/ui/paintOverlay.ts) | The dialog of the paint shop. |
 
 **Build `shops.json` alone.**
 
@@ -1609,7 +1616,21 @@ points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 
 **Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has seven of them. The nearest one is 408 m from the start. A car that stops on the lane nearest to the sign, at the spot nearest to the sign, can be painted at six of them. At AR that spot is 10.14 m from the visit point, so the car has to roll up to 1 m further.
 
+**In the game.** The errand steps with the fixed 60 Hz steps of the game, after the player has moved. Offers and workshops are looked up every tenth step. The page and the marker change once per frame.
+
+- *Keys.* E accepts an errand, stops a running one with a second press within 3 s, and closes the result. C opens the paint shop. Touch screens have an Errand or Stop button and a Paint button.
+- *Offers.* At the start position, bread, groceries and medicine take turns. On foot, a pedestrian within 3 m offers the way to school when the player stands (below 0.5 m/s). The offer holds until the pedestrian is more than 10 m away, jumps aside or is gone.
+- *Map.* The minimap shows a diamond at the target and the route as a line. While an errand waits at the start position, the diamond stands there.
+- *Marker.* A see-through beam, 40 m high, stands at the next checkpoint, with a pointer above the ground. It is one mesh.
+- *Signs.* All signs are one mesh with one texture. Each sign is 3.2 m × 0.9 m, with its middle 2.8 m above the ground. A long name goes on two lines and gets smaller until it fits.
+- *Draw calls.* The signs add one call to the start view (175 to 176), a running errand at most one more for the marker. Both materials are compiled while the game loads.
+- *Screen readers.* Offer, start, checkpoint, end and workshop are announced once each in a status region. The line with the clock is not a live region.
+- *Phones.* The line and the result stand in the HUD box, so the touch buttons move down below it. The result takes the place of the other HUD texts until it closes. The banner of a police chase follows the height of the HUD box.
+- *Off.* In scene mode, and when `shops.json` is missing or broken, there are no missions, no signs and no texts.
+- *Tests.* `window.__game.missions` holds the state: phase, errand, target, clock, result, high scores, marker and number of signs.
+
 **Check it.**
 
 1. Run `python -m pytest tests/pipeline/test_shops.py tests/pipeline/test_shops_acceptance.py`. All tests pass. The second file checks the shipped `shops.json`.
 2. Run `npx vitest run tests/unit/missions`. All tests pass. [missions.real.test.ts](../tests/unit/missions/missions.real.test.ts) checks the distances, the points and the paint shops on the shipped map, finishes two errands on foot and each offered errand by car, and counts the lanes that a search and a look-up examine.
+3. Run `npm run build`, then `npx playwright test tests/e2e/missions.spec.ts`. All tests pass.

@@ -32,6 +32,8 @@ export function fakeContext(): Painter & { calls: Call[] } {
   };
 }
 
-export function fakeCanvas(context: Painter | null = fakeContext()) {
+export function fakeCanvas<T extends Painter = Painter>(
+  context: T | null = fakeContext() as Painter as T,
+) {
   return { width: 0, height: 0, getContext: () => context };
 }

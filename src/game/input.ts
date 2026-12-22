@@ -20,6 +20,10 @@ export const POGO_KEY = "KeyJ";
 export const REPAIR_KEY = "KeyR";
 /** Shows or hides the help overlay (REQ-048). Esc closes it too, by the dialog itself. */
 export const HELP_KEY = "KeyH";
+/** Accepts the offered errand; twice within 3 s it stops the running one (REQ-050). */
+export const ERRAND_KEY = "KeyE";
+/** Opens the paint shop while the car stands at a car repair shop (REQ-050). */
+export const PAINT_KEY = "KeyC";
 /** Keys that press a focused button or link. */
 const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
@@ -37,6 +41,8 @@ const GAME_KEYS = new Set([
   POGO_KEY,
   REPAIR_KEY,
   HELP_KEY,
+  ERRAND_KEY,
+  PAINT_KEY,
 ]);
 
 /** Every key code the game handles; the help table must list each one (src/ui/controls.ts). */

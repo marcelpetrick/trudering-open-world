@@ -206,7 +206,17 @@ export function buildCabin(paint: MeshPhysicalMaterial) {
     ],
     "pillars",
   );
-  return { interior, structure, steering, driver };
+  // The painted bars have the paint as a vertex colour, so a new paint goes into their vertices.
+  const colours = structure.geometry.getAttribute("color");
+  const own = new Color(paint.color.getHex());
+  const painted = Array.from({ length: colours.count }, (_, index) => index).filter(
+    (index) => colours.getX(index) === Math.fround(own.r),
+  );
+  const repaint = ({ r, g, b }: Color) => {
+    for (const index of painted) colours.setXYZ(index, r, g, b);
+    colours.needsUpdate = true;
+  };
+  return { interior, structure, steering, driver, repaint };
 }
 
 export function createDoorLiner(left: boolean, front: boolean) {

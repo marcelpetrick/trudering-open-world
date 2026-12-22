@@ -13,6 +13,8 @@ import {
 } from "../../../src/ui/controls";
 import { isMinimapToggle } from "../../../src/ui/minimap";
 import { isOptionsToggle } from "../../../src/ui/optionsOverlay";
+import { clock } from "../../../src/ui/missionText";
+import { CONFIRM_STEPS } from "../../../src/missions/director";
 
 const press = (code: string) => ({
   code,
@@ -69,6 +71,25 @@ describe("the shared controls table", () => {
     });
   });
 
+  it("names E for the errands and C for the paint shop, without a HUD hint (REQ-050)", () => {
+    const again = "press it twice within 3 s to stop the running errand";
+    expect(clock(CONFIRM_STEPS / 60)).toBe("0:03");
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyE"))).toEqual({
+      keys: "E",
+      codes: ["KeyE"],
+      does: {
+        walk: `accept the offered errand; ${again}`,
+        car: `accept the offered errand; ${again}`,
+        fly: again,
+      },
+    });
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyC"))).toEqual({
+      keys: "C",
+      codes: ["KeyC"],
+      does: { car: "paint the car at a car repair shop" },
+    });
+  });
+
   it("gives each key to one row only", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
@@ -96,10 +117,17 @@ describe("the shared controls table", () => {
       "Pogo buttons",
       "Car buttons",
       "Fly buttons",
+      "Errand button",
       "Map button",
       "⚙ button",
       "? button",
     ]);
+    expect(TOUCH_ROWS.find((row) => row.gesture === "Errand button")?.effect).toBe(
+      "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+    );
+    expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
+      "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+    );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
       "look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases",
       "show or hide this help; its About button shows who made the game, its Options button opens the options",
@@ -140,6 +168,7 @@ describe("the README", () => {
     const markdown = controlsMarkdown();
     expect(markdown).toContain("| Key | Walking | Driving | Flying |");
     expect(markdown).toContain("| J | get on or off the pogo stick | | |");
+    expect(markdown).toContain("| C | | paint the car at a car repair shop | |");
     expect(markdown).toContain("| Touch | What it does |");
     expect(markdown).toContain("| Setting | What it does |");
     expect(markdown.endsWith("\n")).toBe(false);

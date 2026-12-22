@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one table of controls (REQ-048, REQ-052, REQ-053, REQ-054). The help overlay (help.ts), the HUD hint line
+// The one table of controls (REQ-048, REQ-050, REQ-052 to REQ-054). The help overlay (help.ts), the HUD hint line
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
@@ -16,7 +16,7 @@ export interface ControlRow {
 }
 
 /** Rows in HUD order. A new key code in game/input.ts needs a row here: a unit test checks it. */
-export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: string } })[] = [
+export const CONTROL_ROWS: readonly ControlRow[] = [
   {
     keys: "W S ↑ ↓",
     codes: ["KeyW", "KeyS", "ArrowUp", "ArrowDown"],
@@ -74,6 +74,20 @@ export const CONTROL_ROWS: readonly (ControlRow & { does: { readonly walk: strin
     codes: ["KeyP"],
     does: { walk: "set up or pack away a picnic (gets off the pogo stick first)" },
     hud: { walk: "P picnic" },
+  },
+  {
+    keys: "E",
+    codes: ["KeyE"],
+    does: {
+      walk: "accept the offered errand; press it twice within 3 s to stop the running errand",
+      car: "accept the offered errand; press it twice within 3 s to stop the running errand",
+      fly: "press it twice within 3 s to stop the running errand",
+    },
+  },
+  {
+    keys: "C",
+    codes: ["KeyC"],
+    does: { car: "paint the car at a car repair shop" },
   },
   {
     keys: "V",
@@ -140,8 +154,15 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   { gesture: "Pinch", effect: "zoom" },
   { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic, Pogo" },
   { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
-  { gesture: "Car buttons", effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair)" },
+  {
+    gesture: "Car buttons",
+    effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+  },
   { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk goes back" },
+  {
+    gesture: "Errand button",
+    effect: "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+  },
   { gesture: "Map button", effect: "show or hide the map of the streets around you" },
   {
     gesture: "⚙ button",
@@ -184,7 +205,7 @@ const cells = (...values: readonly string[]) =>
 /** The three controls tables of the README (Controls section), without a trailing newline. */
 export function controlsMarkdown(): string {
   const keys = CONTROL_ROWS.map((row) =>
-    cells(row.keys, row.does.walk, row.does.car ?? "", row.does.fly ?? ""),
+    cells(row.keys, row.does.walk ?? "", row.does.car ?? "", row.does.fly ?? ""),
   );
   const touch = TOUCH_ROWS.map((row) => cells(row.gesture, row.effect));
   const settings = SETTING_ROWS.map((row) => cells(row.setting, row.effect));

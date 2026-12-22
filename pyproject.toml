@@ -61,6 +61,8 @@ lod = "lod"
 ned = "ned"
 # metalness: the Three.js material property.
 metalness = "metalness"
+# Supermarkt: German for supermarket, on the shop signs (REQ-050).
+supermarkt = "supermarkt"
 
 [tool.black]
 line-length = 100

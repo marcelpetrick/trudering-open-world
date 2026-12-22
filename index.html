@@ -105,7 +105,7 @@
       body.touch-active header:has(#minimap) {
         position: relative;
         box-sizing: border-box;
-        max-width: 22rem;
+        max-width: min(22rem, 100%);
         min-height: calc(120px + 1.3rem);
         padding-right: calc(120px + 1.5rem);
       }
@@ -155,15 +155,175 @@
       /* On a phone it takes the free space: left below the header, or below the round buttons. */
       @media (orientation: landscape) and (max-height: 30rem) {
         body.touch-active #police-banner {
-          top: 11.75rem;
+          top: calc(var(--touch-header-bottom) + 8px);
           left: max(0.75rem, env(safe-area-inset-left));
           transform: none;
         }
       }
       @media (orientation: portrait) and (max-width: 40rem) {
         body.touch-active #police-banner {
-          top: 22.25rem;
+          top: calc(var(--touch-column-top) + 52px);
+          font-size: 17px;
         }
+        body.touch-active #police-banner:not(:empty) {
+          padding: 0.35em 1em;
+        }
+      }
+      /* The errand (REQ-050): a box of its own below the HUD box, narrow, so it stays left of the
+         banners. On a touch screen it stands in the HUD box, so the buttons keep clear of it. */
+      header {
+        position: relative;
+      }
+      #mission {
+        position: absolute;
+        top: calc(100% + 0.5rem);
+        left: 0;
+        box-sizing: border-box;
+        width: max-content;
+        max-width: 21rem;
+        padding: 0.5rem 0.85rem;
+        background: rgb(18 27 30 / 88%);
+        border: 1px solid rgb(255 255 255 / 24%);
+        border-left: 4px solid #b45cff;
+        border-radius: 0.5rem;
+        font-size: 0.9rem;
+      }
+      #mission p {
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+      }
+      #mission p:first-child {
+        font-weight: 650;
+      }
+      #mission p + p {
+        margin-top: 0.15rem;
+        font-size: 0.8rem;
+        color: #ffdc72;
+      }
+      /* Only screen readers get this text. */
+      #mission-news {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      body.touch-active #mission {
+        position: static;
+        width: 0;
+        min-width: 100%;
+        max-width: none;
+        margin-top: 0.45rem;
+        padding: 0 0 0 0.5rem;
+        border-width: 0 0 0 3px;
+        border-radius: 0;
+        background: none;
+        font-size: 0.8rem;
+      }
+      /* The bar gets shorter instead, so the text stays on one line beside the map. */
+      body.touch-active #car-health span {
+        white-space: nowrap;
+      }
+      body.touch-active header:has(#mission:not([hidden])) h1 {
+        display: none;
+      }
+      /* The result of an errand stands above the credit in the lower left corner. On a touch
+         screen it takes the place of the HUD text until it closes. */
+      #mission-result {
+        position: fixed;
+        z-index: 25;
+        left: clamp(0.75rem, 3vw, 1.75rem);
+        bottom: calc(clamp(0.75rem, 3vw, 1.75rem) + 4.5rem);
+        box-sizing: border-box;
+        width: min(21rem, calc(100vw - 1.5rem));
+        padding: 0.75rem 1rem;
+        background: rgb(18 27 30 / 94%);
+        border: 1px solid rgb(255 255 255 / 24%);
+        border-left: 4px solid #b45cff;
+        border-radius: 0.5rem;
+        font-size: 0.85rem;
+      }
+      #mission-result > div:first-child {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #mission-result h2 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      #mission-result h3 {
+        margin: 0.6rem 0 0.2rem;
+        font-size: 0.85rem;
+      }
+      #mission-result button {
+        font: inherit;
+        color: inherit;
+        background: rgb(255 255 255 / 12%);
+        border: 1px solid rgb(255 255 255 / 30%);
+        border-radius: 0.35rem;
+        padding: 0.35rem 0.9rem;
+        min-height: 2.4rem;
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      #mission-result dl {
+        display: flex;
+        gap: 1.2rem;
+        margin: 0.4rem 0 0;
+      }
+      #mission-result dt {
+        font-size: 0.75rem;
+        color: #d3ddd8;
+      }
+      #mission-result dd {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+      }
+      #mission-result ol {
+        margin: 0;
+        padding: 0;
+        list-style-position: inside;
+      }
+      #mission-result li {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #mission-result li[aria-current] {
+        font-weight: 650;
+        color: #ffdc72;
+      }
+      body.touch-active #mission-result {
+        position: static;
+        width: auto;
+        padding: 0;
+        background: none;
+        border: 0;
+        font-size: 0.8rem;
+        line-height: 1.2;
+      }
+      body.touch-active #mission-result dl {
+        margin: 0;
+      }
+      body.touch-active #mission-result h3 {
+        margin: 0.3rem 0 0.1rem;
+      }
+      body.touch-active header:has(#mission-result:not([hidden])) {
+        width: 20rem;
+        max-width: 100%;
+        min-height: 0;
+        box-sizing: border-box;
+        padding-right: 0.85rem;
+      }
+      body.touch-active
+        header:has(#mission-result:not([hidden]))
+        > :not(#mission-result, #mission-news) {
+        display: none;
       }
       /* Touch controls (REQ-015): no key help, and the credit moves up under the header, so
          the stick and the buttons never cover HUD text. */
@@ -298,6 +458,40 @@
         margin: 0;
         padding-left: 2.1rem;
         color: #d3ddd8;
+      }
+      /* Paint shop (REQ-050): two columns of 48 px targets. */
+      dialog.paint {
+        width: min(28rem, calc(100vw - 1.5rem));
+      }
+      dialog.paint fieldset {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        margin: 0.6rem 0 0;
+        padding: 0;
+        border: 0;
+      }
+      dialog.paint legend {
+        padding: 0;
+        color: #d3ddd8;
+      }
+      dialog.paint label {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        min-height: 3rem;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      dialog.paint input {
+        width: 1.3rem;
+        height: 1.3rem;
+        margin: 0;
+      }
+      dialog.paint label span:nth-child(2) {
+        width: 1.6rem;
+        height: 1.6rem;
+        border: 1px solid rgb(255 255 255 / 60%);
+        border-radius: 0.35rem;
       }
       @media (max-width: 40rem) {
         dialog.help thead {

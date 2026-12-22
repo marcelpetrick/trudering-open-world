@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-050: a sign with the kind and the name at every shop, in one draw call.
+import { BufferGeometry, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from "three";
+import { describe, expect, it } from "vitest";
+import { PLACE_KINDS } from "../../../src/missions/places";
+import {
+  SIGN_CELL,
+  SIGN_HEIGHT,
+  SIGN_SIZE,
+  createShopSigns,
+  layoutShopSign,
+  signCells,
+} from "../../../src/missions/shopSigns";
+import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
+import { place } from "./fixtures";
+
+/** Every grapheme is 0.6 em wide. */
+const measure = (text: string) => 0.6 * [...new Intl.Segmenter("de").segment(text)].length;
+
+describe("the text of a sign", () => {
+  it("keeps a short name in one big line", () => {
+    expect(layoutShopSign("Penny", measure)).toEqual({ lines: ["Penny"], font: 64 });
+  });
+
+  it("shrinks a longer name, then breaks it in two at a space or hyphen, and never cuts it", () => {
+    const shorter = layoutShopSign("Backstube Wünsche", measure);
+    expect(shorter.lines).toEqual(["Backstube Wünsche"]);
+    expect(shorter.font).toBeCloseTo(464 / (17 * 0.6), 9);
+    expect(layoutShopSign("Automobilforum Kuttendreier", measure)).toEqual({
+      lines: ["Automobilforum", "Kuttendreier"],
+      font: 40,
+    });
+    const endless = "Donaudampfschifffahrtsgesellschaftskapitän";
+    expect(layoutShopSign(endless, measure).lines).toEqual([endless]);
+    expect(layoutShopSign(endless, measure).font).toBeCloseTo(464 / (endless.length * 0.6), 9);
+    const wide = layoutShopSign("Fahrzeugaufbereitungsmeisterbetrieb Übermüller", measure);
+    expect(wide.lines).toEqual(["Fahrzeugaufbereitungsmeisterbetrieb", "Übermüller"]);
+    expect(wide.font).toBeCloseTo(464 / (35 * 0.6), 9);
+  });
+
+  it("composes accents, so a decomposed umlaut is one character", () => {
+    expect(layoutShopSign("Aumu\u0308ller 👩‍🍳", measure).lines).toEqual(["Aum\u00fcller 👩‍🍳"]);
+  });
+});
+
+describe("the texture atlas", () => {
+  it("gives every sign its own cell inside the canvas, below no other", () => {
+    const { width, height, cells } = signCells(5);
+    expect([width, height]).toEqual([2 * SIGN_CELL.width, 3 * SIGN_CELL.height + 16]);
+    expect(new Set(cells.map(({ x, y }) => `${x} ${y}`)).size).toBe(5);
+    for (const { x, y } of cells) {
+      expect(x + SIGN_CELL.width).toBeLessThanOrEqual(width);
+      expect(y + SIGN_CELL.height).toBeLessThanOrEqual(height - 16);
+    }
+  });
+});
+
+describe("the signs in the street", () => {
+  const shops = PLACE_KINDS.map((kind, index) =>
+    place(kind, 100 * index, 0, { sign: { x: 100 * index, z: 8, heading: -Math.PI / 2 } }),
+  );
+  function build(places = shops) {
+    const context = {
+      ...fakeContext(),
+      measureText: (text: string) => ({ width: 40 * text.length }),
+    };
+    const canvas = fakeCanvas(context);
+    const mesh = createShopSigns(places, { heightAt: (x) => x / 100, canvas, anisotropy: 8 });
+    return { mesh, canvas, calls: context.calls };
+  }
+
+  it("are one mesh with one texture and no shadow of their own", () => {
+    const { mesh, canvas } = build();
+    expect(mesh).toBeInstanceOf(Mesh);
+    expect([mesh.name, mesh.castShadow, mesh.children]).toEqual(["Shop signs", false, []]);
+    const material = mesh.material as MeshStandardMaterial;
+    expect(material).toBeInstanceOf(MeshStandardMaterial);
+    expect(material.vertexColors).toBe(true);
+    const map = material.map as Texture;
+    expect([map.colorSpace, map.anisotropy, map.image]).toEqual([SRGBColorSpace, 8, canvas]);
+    const { width, height } = signCells(shops.length);
+    expect([canvas.width, canvas.height]).toEqual([width, height]);
+  });
+
+  it("show the German kind and the name from the map", () => {
+    const { calls } = build();
+    const texts = calls.filter(([name]) => name === "fillText").map(([, text]) => text);
+    expect(texts).toEqual([
+      "Bäckerei",
+      "bakery 0",
+      "Supermarkt",
+      "supermarket 100",
+      "Apotheke",
+      "pharmacy 200",
+      "Autowerkstatt",
+      "car_repair 300",
+      "Schule",
+      "school 400",
+    ]);
+    // The box around a face takes its colour from a white strip in the lower left corner.
+    expect(calls.find(([name]) => name === "fillRect")).toEqual([
+      "fillRect",
+      0,
+      signCells(shops.length).height - 16,
+      2 * SIGN_CELL.width,
+      16,
+    ]);
+  });
+
+  it("write a long name on two lines below the kind", () => {
+    const [shop] = shops;
+    const { calls } = build([
+      { ...(shop as (typeof shops)[number]), name: "Ludwig Stocker Hofpfisterei Trudering" },
+    ]);
+    const middle = SIGN_CELL.width / 2;
+    expect(calls.filter(([name]) => name === "fillText").map((call) => call.slice(1, 4))).toEqual([
+      ["Bäckerei", middle, 30],
+      ["Ludwig Stocker", middle, 74],
+      ["Hofpfisterei Trudering", middle, 118],
+    ]);
+  });
+
+  it("stand just before the wall, above the heads, and face the street", () => {
+    const { mesh } = build([shops[2] as (typeof shops)[number]]);
+    const { geometry } = mesh as { geometry: BufferGeometry };
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox as NonNullable<BufferGeometry["boundingBox"]>;
+    // The wall is at z = 8 and the sign faces north (-z); the ground there is 2 m high.
+    expect(max.x - min.x).toBeCloseTo(SIGN_SIZE.width, 3);
+    expect((min.x + max.x) / 2).toBeCloseTo(200, 3);
+    expect(max.y - min.y).toBeCloseTo(SIGN_SIZE.height, 5);
+    expect((min.y + max.y) / 2).toBeCloseTo(2 + SIGN_HEIGHT, 5);
+    expect(max.z).toBeLessThanOrEqual(8);
+    expect(min.z).toBeGreaterThan(7.7);
+    // The face with the text is the frontmost one.
+    const normals = geometry.getAttribute("normal");
+    const positions = geometry.getAttribute("position");
+    const uvs = geometry.getAttribute("uv");
+    const front = Array.from({ length: positions.count }, (_, index) => index).filter(
+      (index) => Math.abs(positions.getZ(index) - min.z) < 1e-6,
+    );
+    expect(front).toHaveLength(4);
+    for (const index of front) {
+      expect(normals.getZ(index)).toBeCloseTo(-1, 5);
+      expect(uvs.getX(index) + uvs.getY(index)).toBeGreaterThan(0);
+    }
+    // Seen from the street, the text runs from the left (east) to the right (west).
+    const lowU = front.toSorted((a, b) => uvs.getX(a) - uvs.getX(b))[0] as number;
+    expect(positions.getX(lowU)).toBeCloseTo(200 + SIGN_SIZE.width / 2, 3);
+  });
+
+  it("need a 2D canvas", () => {
+    const canvas = fakeCanvas(null) as Parameters<typeof createShopSigns>[1]["canvas"];
+    expect(() => createShopSigns(shops, { heightAt: () => 0, canvas, anisotropy: 1 })).toThrow(
+      "The shop signs need a 2D canvas.",
+    );
+  });
+});

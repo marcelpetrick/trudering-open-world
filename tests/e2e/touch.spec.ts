@@ -274,6 +274,11 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
   for (const { mode, taps, shows } of modes) {
     for (const name of taps) await press(name);
     await expect(page.getByRole("button", { name: shows, exact: true })).toBeVisible();
+    // The offer of an errand (REQ-050) ends in the fly view, which takes its button away.
+    await expect(page.locator('[data-touch-button="errand"]')).toBeVisible({
+      visible: mode !== "fly",
+      timeout: 30_000,
+    });
     for (const open of [false, true]) {
       if (open) await map.tap();
       await expect(map).toHaveAttribute("aria-pressed", String(open));

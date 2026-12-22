@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-050: the errand in the HUD box, and the one region that a screen reader reads out.
+import { describe, expect, it } from "vitest";
+import type { MissionView } from "../../../src/missions/director";
+import { createMissionHud } from "../../../src/ui/missionHud";
+import { breadErrand } from "../missions/fixtures";
+import { TestElement } from "./testDom";
+
+const errand = breadErrand();
+const offered = {
+  phase: "offered",
+  errand,
+  confirming: false,
+  news: { kind: "offer", errand },
+} as unknown as MissionView;
+const idle = { phase: "idle", confirming: false } as unknown as MissionView;
+
+function setup() {
+  const header = new TestElement("header");
+  const hud = createMissionHud(header as unknown as HTMLElement);
+  const [box, status] = header.children as [TestElement, TestElement];
+  const [line, hint] = box.children as [TestElement, TestElement];
+  return { header, hud, box, status, line, hint };
+}
+
+describe("the errand in the HUD (REQ-050)", () => {
+  it("has a hidden box and a status region that is there before its first text", () => {
+    const { header, box, status, line, hint } = setup();
+    expect(header.children).toHaveLength(2);
+    expect(box.attributes.get("id")).toBe("mission");
+    expect(box.hidden).toBe(true);
+    expect([line.tag, hint.tag]).toEqual(["p", "p"]);
+    expect(Object.fromEntries(status.attributes)).toEqual({ id: "mission-news", role: "status" });
+    // The clock runs in the box, so the box itself is not read out.
+    expect(box.attributes.has("role")).toBe(false);
+    expect(box.attributes.has("aria-live")).toBe(false);
+  });
+
+  it("shows the line and the hint, and hides the box when both are empty", () => {
+    const { hud, box, line, hint, status } = setup();
+    hud.show(offered, false);
+    expect(box.hidden).toBe(false);
+    expect([line.textContent, hint.textContent]).toEqual(["Buy bread", "Press E to accept"]);
+    expect([line.hidden, hint.hidden]).toEqual([false, false]);
+    expect(status.textContent).toBe("New errand: Buy bread Press E to accept.");
+    hud.show({ ...offered, phase: "running", target: errand.checkpoints[0], seconds: 5 }, true);
+    expect([line.textContent, hint.hidden]).toEqual(["Bread → Shop · 0:05", true]);
+    hud.show(idle, false);
+    expect([box.hidden, line.hidden, hint.hidden]).toEqual([true, true, true]);
+  });
+
+  it("writes a text only when it changes, and each event once", () => {
+    const { hud, line, status } = setup();
+    const written: string[] = [];
+    for (const element of [line, status]) {
+      let text = "";
+      Object.defineProperty(element, "textContent", {
+        get: () => text,
+        set: (next: string) => {
+          text = next;
+          written.push(next);
+        },
+      });
+    }
+    const running = { ...offered, phase: "running", target: errand.checkpoints[0] } as MissionView;
+    hud.show({ ...running, seconds: 5 }, false);
+    hud.show({ ...running, seconds: 5.9 }, false);
+    hud.show({ ...running, seconds: 6 }, true);
+    expect(written).toEqual([
+      "Bread → Shop · 0:05",
+      "New errand: Buy bread Press E to accept.",
+      "Bread → Shop · 0:06",
+    ]);
+  });
+});

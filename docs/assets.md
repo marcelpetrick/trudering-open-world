@@ -52,6 +52,7 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 | `roadgraph.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `signs.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `streetlife.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
+| `shops.json` | OpenStreetMap (names and places of the shops, ODbL), LoD2 (walls for the signs) |
 
 ## Textures
 

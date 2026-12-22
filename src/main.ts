@@ -31,6 +31,7 @@ import {
   repairCarModel,
   restoreCarModel,
   setCarBurn,
+  setCarPaint,
   syncCarDamage,
   updateCarModel,
 } from "./car/model";
@@ -59,7 +60,9 @@ import { crashStrength } from "./fx/shake";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import {
+  ERRAND_KEY,
   FLY_KEY,
+  PAINT_KEY,
   PICNIC_KEY,
   POGO_KEY,
   jumpHeld,
@@ -107,6 +110,10 @@ import {
 import { loadWorld } from "./loadWorld";
 import { installLook } from "./look/install";
 import { parseView } from "./look/view";
+import { installMissions } from "./missions/install";
+import { loadShops } from "./missions/load";
+import { CAR_COLOURS, createCarPaint } from "./missions/paint";
+import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, withoutPost, withPosts, type CrashContact } from "./car/collision";
@@ -156,7 +163,9 @@ import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { createMinimap, isMinimapToggle, minimapDefault } from "./ui/minimap";
+import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
+import { renderPaint } from "./ui/paintOverlay";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
@@ -267,6 +276,10 @@ async function start() {
   const fog = scene.fog as FogExp2;
   const fogDensity = fog.density;
   const world = await loadWorld(look.quality);
+  // REQ-050: the shops load beside the rest. Scene mode has no missions.
+  const shops = manual
+    ? Promise.resolve([])
+    : loadShops(world.files, world.manifestUrl, (text) => console.warn(text));
   const { far, flyDistance } = world.area.viewLimits(camera.far, 500);
   camera.far = far;
   camera.updateProjectionMatrix();
@@ -431,6 +444,23 @@ async function start() {
     scene.add(policeModel.group);
   }
   const policeBanner = patrol && createPoliceBanner(document.body);
+  // REQ-050: timed errands, signs at the shops and the paint shop. The signs and the hidden marker
+  // are in the scene before the shaders are compiled.
+  const missions =
+    lanes &&
+    installMissions({
+      places: await shops,
+      lanes: lanes.lanes,
+      home: { x: world.spawn[0], z: world.spawn[2] },
+      heightAt: world.heightAt,
+      people: () => (npc ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []),
+      storage: () => window.localStorage,
+      scene,
+      header: hudHeader,
+      canvas: document.createElement("canvas"),
+      anisotropy: renderer.capabilities.getMaxAnisotropy(),
+      touch: () => document.body.classList.contains("touch-active"),
+    });
   const parkedCars = parkedBoxes(streetData?.parkedCars ?? []);
   const walkerWithTraffic = () => {
     const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer);
@@ -505,6 +535,8 @@ async function start() {
   };
   markMovers(carModel.root);
   scene.add(carModel.root);
+  const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
+  if (carPaint) setCarPaint(carModel, carPaint.current.hex);
   function placeCar(seconds: number) {
     updateCarModel(carModel, car, seconds);
     // Each tyre stands on the road, kerb or ground under it.
@@ -626,7 +658,11 @@ async function start() {
           explosions,
           respawns,
           surface: world.roads?.surfaceAt(car.x, car.z),
+          colour: carModel.wear.looks[0]?.material.color.getHex(),
         };
+      },
+      get missions() {
+        return missions?.state;
       },
       get options() {
         return gameOptions.current;
@@ -784,12 +820,16 @@ async function start() {
           action === "enterCar" ||
           action === "exitCar" ||
           action === "picnic" ||
-          action === "pogo"
+          action === "pogo" ||
+          action === "errand" ||
+          action === "paint"
         ) {
           if (!pressed) return;
           if (action === "fly") setMode(pressFly(mode));
           else if (action === "picnic") togglePicnic();
           else if (action === "pogo") togglePogo();
+          else if (action === "errand") missions?.press();
+          else if (action === "paint") openPaint();
           else useCar();
         } else if (pressed) touch.held.add(action);
         else touch.held.delete(action);
@@ -1061,6 +1101,18 @@ async function start() {
       gameOptions.set(name, on);
     },
   });
+  const paintContainer = document.createElement("div");
+  paintContainer.id = "paint";
+  optionsContainer.after(paintContainer);
+  const paintShop = renderPaint(paintContainer, {
+    colours: CAR_COLOURS,
+    chosen: carPaint?.current.id ?? "",
+    onChoose(id) {
+      if (!carPaint) return;
+      carPaint.set(id);
+      setCarPaint(carModel, carPaint.current.hex);
+    },
+  });
   const help = renderHelp(helpContainer, {
     onSources() {
       help.close();
@@ -1069,9 +1121,9 @@ async function start() {
     onAbout: openAbout,
     onOptions: openOptions,
   });
-  const overlays = { help, about, options: optionsMenu };
+  const overlays = { help, about, options: optionsMenu, paint: paintShop };
   const openName = (): OpenOverlay =>
-    (["help", "about", "options"] as const).find((name) => overlays[name].open);
+    (["help", "about", "options", "paint"] as const).find((name) => overlays[name].open);
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
     touch.stick = { x: 0, y: 0 };
@@ -1089,6 +1141,10 @@ async function start() {
   function openOptions() {
     help.close();
     openOverlay(optionsMenu);
+  }
+  /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
+  function openPaint() {
+    if (missions?.state.workshop && !openName() && !sources.open) openOverlay(paintShop);
   }
 
   // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
@@ -1123,6 +1179,8 @@ async function start() {
       else openAbout();
       return;
     }
+    // Esc closes the result of an errand while no dialog is open (REQ-050).
+    if (event.code === "Escape" && missions?.closeResult()) return;
     if (isMinimapToggle(event)) {
       minimap?.toggle();
       return;
@@ -1136,12 +1194,16 @@ async function start() {
       event.code === FLY_KEY ||
       event.code === PICNIC_KEY ||
       event.code === POGO_KEY ||
+      event.code === ERRAND_KEY ||
+      event.code === PAINT_KEY ||
       isUseKey(event.code)
     ) {
       if (event.repeat) return;
       if (event.code === FLY_KEY) setMode(pressFly(mode));
       else if (event.code === PICNIC_KEY) togglePicnic();
       else if (event.code === POGO_KEY) togglePogo();
+      else if (event.code === ERRAND_KEY) missions?.press();
+      else if (event.code === PAINT_KEY) openPaint();
       else useCar();
       return;
     }
@@ -1252,9 +1314,24 @@ async function start() {
     knockPost(pose.post.point, pose.post.normal, pose.post.impactSpeed, travelOf(pose));
   }
 
+  /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
+  function stepMissions() {
+    if (!missions) return;
+    const { x, z } = mode.ground === "car" ? car : (pogo ?? walker);
+    const speed =
+      mode.ground === "car" ? car.speed : pogo ? Math.hypot(pogo.vx, pogo.vz) : walker.speed;
+    missions.step({ mode: currentMode(mode), pogo: pogo !== undefined, x, z, speed });
+  }
+
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
-  function moveCar(steps: number, driving: boolean) {
+  function moveCar(steps: number, view: Mode) {
+    const driving = view === "car";
+    // On foot the steps of the walker, which come after these, step the missions.
+    const stepOthers = () => {
+      stepPolice();
+      if (view !== "walk") stepMissions();
+    };
     profile?.begin("car");
     if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
@@ -1302,14 +1379,14 @@ async function start() {
           car = limitCar(start, collideCar(carGrid, start, stopped).car, world.area.contains);
           session = { ...session, car };
         }
-        stepPolice();
+        stepOthers();
       }
       if (!driving) walkerWorld.resolve = resolveWalker();
     } else {
       for (let step = 0; step < steps; step++) {
         panelDebris.step(STEP);
         stepScrape();
-        stepPolice();
+        stepOthers();
       }
       if (session.damage.contacts.size > 0) {
         session = {
@@ -1335,6 +1412,7 @@ async function start() {
       previousPogo = pogo;
       pogo = stepPogo(pogo, input, orbit.yaw, walkerWorld);
       if (pogo.bounces > previousPogo.bounces) audio.boing(pogo.lastJump);
+      stepMissions();
     }
     const { x, z, vx, vz, heading } = pogo;
     walker = {
@@ -1407,22 +1485,24 @@ async function start() {
       controls.target.z = z;
       lookAt.copy(controls.target);
       // A car left rolling still brakes, and a wreck burns out while the camera flies.
-      moveCar(steps, false);
+      moveCar(steps, view);
     } else {
       if (view === "car") {
-        moveCar(steps, true);
+        moveCar(steps, view);
         chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
         setFov(chase.fov);
         camera.position.set(chase.position.x, chase.position.y, chase.position.z);
         lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
         camera.lookAt(lookAt);
       } else {
-        moveCar(steps, false);
+        moveCar(steps, view);
         profile?.begin("walker");
         if (pogo) {
           bounce(steps, { ...input, jump: jumpHeld(keys, touch) });
         } else {
-          for (let step = picnicSteps; step < steps; step++) {
+          for (let step = 0; step < steps; step++) {
+            stepMissions();
+            if (step < picnicSteps) continue;
             previousWalker = walker;
             walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
             for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
@@ -1581,7 +1661,11 @@ async function start() {
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
-    minimap?.update(mode.ground === "car" ? car : walkerFrame, car, patrol?.pose);
+    if (missions) {
+      const view = missions.frame();
+      touchControls.setMissions(errandButton(view), view.workshop !== undefined);
+    }
+    minimap?.update(mode.ground === "car" ? car : walkerFrame, car, patrol?.pose, missions?.map);
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);

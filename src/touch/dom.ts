@@ -40,7 +40,9 @@ export type TouchButton =
   | "accelerate"
   | "brake"
   | "handbrake"
-  | "repair";
+  | "repair"
+  | "errand"
+  | "paint";
 
 export interface TouchSink {
   /** Full stick state. Positive x is right and negative y is forward. */
@@ -69,6 +71,8 @@ export interface TouchControls {
   setDisplayMode(mode: TouchDisplayMode): void;
   /** Shows the mute state (M or the Sound box) in the Sound box. */
   setMuted(muted: boolean): void;
+  /** The label of the errand button and whether the paint button shows (REQ-050). */
+  setMissions(errand: string | undefined, paint: boolean): void;
   dispose(): void;
 }
 
@@ -96,6 +100,8 @@ const LABELS = {
   brake: ["Brake", "Brake pedal"],
   handbrake: ["Hand&shy;brake", "Handbrake"],
   repair: ["Fix", "Hold to repair the car"],
+  errand: ["Errand", "Errand"],
+  paint: ["Paint", "Paint the car"],
 } satisfies Record<TouchButton, [string, string]>;
 
 function button(action: TouchButton, extra = "", [text, label] = LABELS[action]): string {
@@ -121,6 +127,7 @@ const MARKUP = `
         <p data-install>For fullscreen, add the game to the Home Screen from the browser menu.</p>
       </div>
     </details>
+    ${button("errand", "touch-errand")}
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
     ${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
@@ -132,7 +139,7 @@ const MARKUP = `
     ${button("fly", "", ["Walk", "Leave the fly camera"])}${button("ascend")}${button("descend")}
   </div>
   <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" aria-label="Car controls">
-    ${button("repair", "touch-wide")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(
+    ${button("repair", "touch-wide")}${button("paint")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(
       "accelerate",
       "touch-primary",
     )}
@@ -183,6 +190,10 @@ export function mountTouchControls(
   const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-touch-button]");
   const groups = panel.querySelectorAll<HTMLElement>("[data-touch-mode]");
   const enterCar = required(panel, '[data-touch-button="enterCar"]') as HTMLButtonElement;
+  const errandButton = required(panel, '[data-touch-button="errand"]') as HTMLButtonElement;
+  const paintButton = required(panel, '[data-touch-button="paint"]') as HTMLButtonElement;
+  errandButton.hidden = true;
+  paintButton.hidden = true;
   const stick = required(panel, ".touch-stick") as HTMLElement;
   const knob = required(stick, "span") as HTMLElement;
   const top = required(panel, ".touch-top") as HTMLElement;
@@ -211,6 +222,7 @@ export function mountTouchControls(
   function layout(): void {
     const arc = [...groups].find((group) => !group.hidden);
     const safe = getComputedStyle(safeProbe);
+    const hud = options.hud().map(box);
     const result = layoutTouch({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -220,12 +232,14 @@ export function mountTouchControls(
         bottom: parseFloat(safe.paddingBottom),
         left: parseFloat(safe.paddingLeft),
       },
-      hud: options.hud().map(box),
+      hud,
       column: top.getBoundingClientRect().width,
       arc: arc ? box(arc) : { left: window.innerWidth, top: 0, right: 0, bottom: 0 },
     });
     stickZone = result.stickZone;
-    panel.style.setProperty("--touch-column-top", `${result.columnTop}px`);
+    // On the root, so the banner of a police chase follows them too.
+    root.style.setProperty("--touch-column-top", `${result.columnTop}px`);
+    root.style.setProperty("--touch-header-bottom", `${hud[0]?.bottom ?? 0}px`);
     rotate.hidden = !rotateHint(result.portrait, iphone, rotateDismissed);
   }
 
@@ -516,6 +530,21 @@ export function mountTouchControls(
     },
     setMuted(muted) {
       sound.checked = !muted;
+    },
+    setMissions(errand, paint) {
+      const label = errand ?? "";
+      if (errandButton.hidden === (label === "") && paintButton.hidden === !paint) {
+        if (label === "" || errandButton.textContent === label) return;
+      }
+      errandButton.hidden = label === "";
+      errandButton.textContent = label;
+      errandButton.setAttribute(
+        "aria-label",
+        label === "Stop" ? "Stop the errand" : "Accept the errand",
+      );
+      paintButton.hidden = !paint;
+      // The row at the top and the pedals have a new size.
+      updateDisplay();
     },
     dispose() {
       listeners.abort();

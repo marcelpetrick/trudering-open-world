@@ -28,7 +28,7 @@ export function streetNameGraphemes(name: string): string[] {
 }
 
 /** Split after a hyphen or at a space so that the wider line is as narrow as possible. */
-function splitInTwo(text: string, measure: (text: string) => number): string[] {
+export function splitInTwo(text: string, measure: (text: string) => number): string[] {
   const graphemes = streetNameGraphemes(text);
   let best = [text];
   let bestWidth = Infinity;

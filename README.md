@@ -60,6 +60,8 @@
 | F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
+| E | accept the offered errand; press it twice within 3 s to stop the running errand | accept the offered errand; press it twice within 3 s to stop the running errand | press it twice within 3 s to stop the running errand |
+| C | | paint the car at a car repair shop | |
 | V | fly camera on and off | fly camera on and off | back to walking or driving |
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
@@ -74,8 +76,9 @@
 | Pinch | zoom |
 | Walk buttons | Car (get in), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Walk (get off) |
-| Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair) |
+| Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk goes back |
+| Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
 | ⚙ button | look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases |
 | ? button | show or hide this help; its About button shows who made the game, its Options button opens the options |
@@ -107,6 +110,8 @@ Crash too often and the police chase you, with blue lights and a siren. The blue
 Press O and clear Police chases to turn the chases off.
 
 ![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
+
+Errands wait at your start place: bread from the bakery, groceries or medicine, and home again. Press **E** there, or tap **Errand**, and the clock runs. The violet way on the map and the violet beam in the street lead you to the next stop, on foot, on the pogo stick or in the car. In the car, stop there. Stand still next to a pedestrian and you may get a task for a school. At the end you see your points and your five best results, stored only in your browser. Press **E** twice to give up. Drive to a car repair shop, stop and press **C**, or tap **Paint**, to give your car a new colour. The shops are real ones, with their names from the map.
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries.
 

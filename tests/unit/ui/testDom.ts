@@ -6,8 +6,9 @@ export class TestElement {
   readonly listeners = new Map<string, () => void>();
   readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
   textContent = "";
-  /** The state of a checkbox. */
+  /** The state of a checkbox or a radio button. */
   checked = false;
+  hidden = false;
 
   constructor(readonly tag: string) {}
 

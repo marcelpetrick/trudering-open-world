@@ -178,7 +178,14 @@ interface Window {
       readonly respawns: number;
       /** Road surface under the car centre (REQ-027); undefined without road data. */
       readonly surface: import("./roads/height").RoadSurface | undefined;
+      /** REQ-050: the paint now (sRGB hex); burnt black on a wreck. */
+      readonly colour: number | undefined;
     };
+    /**
+     * REQ-050: the missions as the page and the scene show them; undefined in scene mode and in a
+     * world without shops.json.
+     */
+    readonly missions: import("./missions/install").MissionState | undefined;
     /**
      * REQ-051: the police chase; undefined in scene mode. The phase, the counted hits of the last
      * 30 s, the police car as drawn, the siren level (0 to 1; 0 while muted),

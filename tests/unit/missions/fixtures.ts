@@ -19,29 +19,31 @@ export function place(kind: PlaceKind, x: number, z: number, change: Partial<Pla
 }
 
 /** One long two-way street along z = 0: lane 0 runs east at z = 1.5, lane 1 west at z = -1.5. */
+export function longStreetLanes(half = 3000) {
+  return graphOf([
+    lane(
+      [
+        [-half, 1.5],
+        [half, 1.5],
+      ],
+      30,
+      [],
+      { to: 0 },
+    ),
+    lane(
+      [
+        [half, -1.5],
+        [-half, -1.5],
+      ],
+      30,
+      [],
+      { to: 1 },
+    ),
+  ]).lanes;
+}
+
 export function longStreet(half = 3000) {
-  return createStreets(
-    graphOf([
-      lane(
-        [
-          [-half, 1.5],
-          [half, 1.5],
-        ],
-        30,
-        [],
-        { to: 0 },
-      ),
-      lane(
-        [
-          [half, -1.5],
-          [-half, -1.5],
-        ],
-        30,
-        [],
-        { to: 1 },
-      ),
-    ]).lanes,
-  );
+  return createStreets(longStreetLanes(half));
 }
 
 /** Fetch something 300 m to the east and bring it home. */

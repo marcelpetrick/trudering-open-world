@@ -111,6 +111,8 @@ interface Wear {
     metalness: number;
     clearcoat: number;
   }[];
+  /** The latest burn, from 0 (new) to 1 (a wreck). */
+  burn: number;
 }
 
 export interface CarModel {
@@ -123,6 +125,8 @@ export interface CarModel {
   readonly motion: Motion;
   readonly wear: Wear;
   readonly damageRig: DamageRig;
+  /** Paints the window pillars, which have the paint as a vertex colour (cabin.ts). */
+  readonly repaintPillars: (colour: Color) => void;
 }
 
 /** Fraction of the widest body width at a height and a distance along the car. */
@@ -669,8 +673,9 @@ export function createCarModel(): CarModel {
     wheels,
     taillight,
     motion: { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0 },
-    wear: { shell: dentable, originals: new Map(), looks },
+    wear: { shell: dentable, originals: new Map(), looks, burn: 0 },
     damageRig,
+    repaintPillars: cabin.repaint,
   };
 }
 
@@ -753,6 +758,7 @@ export function dentCarModel(
 
 /** Darkens every material towards burnt black: 0 is new, 1 is a burnt-out wreck. */
 export function setCarBurn(model: CarModel, amount: number): void {
+  model.wear.burn = amount;
   for (const look of model.wear.looks) {
     const { material } = look;
     material.color.lerpColors(look.color, CHAR, amount);
@@ -762,6 +768,14 @@ export function setCarBurn(model: CarModel, amount: number): void {
     if (material instanceof MeshPhysicalMaterial)
       material.clearcoat = look.clearcoat * (1 - amount);
   }
+}
+
+/** Paints the car (REQ-050); the paint stays through burning, repair and a new car. */
+export function setCarPaint(model: CarModel, hex: number): void {
+  const [paint] = model.wear.looks;
+  paint?.color.setHex(hex);
+  model.repaintPillars(new Color(hex));
+  setCarBurn(model, model.wear.burn);
 }
 
 /** Undoes every dent and the burn: the respawned car is new. */

@@ -435,6 +435,60 @@ describe("the map", () => {
     expect(minimap.state.police).toBeUndefined();
   });
 
+  it("shows the way of an errand and a mark at its goal (REQ-050)", () => {
+    const { minimap, canvas } = setup({ pixelRatio: 2 });
+    const { context } = canvas;
+    const count = () => context.named("clearRect").length;
+    minimap.update(at(0, 0), at(20, 0));
+    expect(minimap.state.goal).toBeUndefined();
+    const plain = context.calls.length;
+    const colours = new Set(context.named("fill").map(([colour]) => colour));
+    context.calls.length = 0;
+
+    const route = [at(0, 0), at(0, 20), at(100, 20)];
+    const errand = { goal: { x: 100, z: 20 }, route };
+    minimap.update(at(0, 0), at(20, 0), undefined, errand);
+    expect(count()).toBe(1);
+    // 0.665 pixels per metre from the middle of the map; the route lies below every marker.
+    expect(context.named("moveTo")[0]).toEqual([200, 200]);
+    expect(context.named("lineTo").slice(0, 2)).toEqual([
+      [200, 200 + 20 * 0.665],
+      [200 + 100 * 0.665, 200 + 20 * 0.665],
+    ]);
+    const lines = context.calls.filter(([name]) => name === "stroke").slice(0, 2);
+    expect(lines.map(([, , width]) => width)).toEqual([10, 6]);
+    expect(lines[0]?.[1]).not.toBe(lines[1]?.[1]);
+    const goal = context.named("setTransform").at(-4);
+    expect(goal?.slice(4)).toEqual([expect.closeTo(266.5, 9), expect.closeTo(213.3, 9)]);
+    const [mark] = context.named("fill").map(([colour]) => colour);
+    expect(colours.has(mark)).toBe(false);
+    expect(mark).toBe(lines[1]?.[1]);
+    expect(minimap.state.goal).toEqual({
+      x: expect.closeTo(133.25, 9) as number,
+      y: expect.closeTo(106.65, 9) as number,
+      inside: true,
+    });
+
+    // The same way in the same place is not drawn again; a new one is.
+    minimap.update(at(0, 0), at(20, 0), undefined, { ...errand });
+    expect(count()).toBe(1);
+    minimap.update(at(0, 0), at(20, 0), undefined, { ...errand, route: [...route] });
+    expect(count()).toBe(2);
+    minimap.update(at(0, 0), at(20, 0), undefined, { ...errand, goal: { x: 1000, z: 0 } });
+    expect(count()).toBe(3);
+    expect(minimap.state.goal).toEqual({ x: 194, y: 100, inside: false });
+
+    // Without a route only the goal shows; without an errand the map is as before.
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(20, 0), undefined, { goal: { x: 0, z: 0 }, route: undefined });
+    expect(count()).toBe(1);
+    expect(context.named("stroke").every(([, width]) => width === 1)).toBe(true);
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(20, 0));
+    expect(context.calls).toHaveLength(plain);
+    expect(minimap.state.goal).toBeUndefined();
+  });
+
   it("redraws only when something on it moved", () => {
     const { minimap, canvas } = setup();
     const frames = () => canvas.context.named("clearRect").length;

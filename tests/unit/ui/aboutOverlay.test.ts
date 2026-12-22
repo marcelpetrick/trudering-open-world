@@ -157,6 +157,14 @@ describe("overlayStep: one overlay at a time (REQ-053)", () => {
     ["options", press("KeyH"), "dialog"],
     ["options", press("KeyI"), "dialog"],
     ["options", press("Space"), "dialog"],
+    // The paint shop (REQ-050): C opens it in the game only, where a workshop is near.
+    [undefined, press("KeyC"), "game"],
+    ["help", press("KeyC"), "dialog"],
+    ["paint", press("KeyC"), "close"],
+    ["paint", press("KeyC", { ctrlKey: true }), "dialog"],
+    ["paint", press("KeyH"), "dialog"],
+    ["paint", press("KeyI"), "dialog"],
+    ["paint", press("KeyO"), "dialog"],
   ];
   it.each(cases)("with %s open, %o gives %s", (open, key, step) => {
     expect(overlayStep(open, key)).toBe(step);
