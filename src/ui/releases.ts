@@ -14,6 +14,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.20.0",
+    changes: [
+      "Traffic lights are bigger and brighter, with a white edge.",
+      "The map marks each junction with traffic lights. Press N, or tap Map on a phone.",
+      "Drive at people and hear what the young shout, such as Six seven! or Digga, was?!",
+    ],
+  },
+  {
     version: "0.19.0",
     released: "2026-12-22T19:45:03Z",
     changes: [
