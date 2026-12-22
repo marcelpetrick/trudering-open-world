@@ -5,6 +5,7 @@
  * 60 Hz step and shows what comes out: the police car, the hold, the lights and the siren.
  */
 import {
+  boxGap,
   circleOutOfBox,
   resolveCarAgainstBoxes,
   type Box,
@@ -25,6 +26,8 @@ export interface PatrolView extends Omit<PoliceView, "boxes"> {
   readonly driving: boolean;
   /** Every other car as a solid box; asked for only during a chase. */
   readonly boxes: () => PoliceView["boxes"];
+  /** The traffic cars on their own, to measure the gap to them. */
+  readonly traffic: () => readonly Box[];
 }
 
 /** The unit [x, z] a car moves in: along its heading, or against it in reverse. */
@@ -37,6 +40,7 @@ export function travelOf({ heading, speed }: Pick<MovingCar, "heading" | "speed"
 export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => boolean) {
   let chase = NO_CHASE;
   let pose: PolicePose | undefined;
+  let gap: number | undefined;
   const box = (): (Box & Velocity) | undefined =>
     pose && {
       x: pose.x,
@@ -63,6 +67,13 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
     get box() {
       return box();
     },
+    /**
+     * The smallest gap (m) to a traffic car in any step since the police car came, below 0 for
+     * an overlap; undefined without a police car or traffic. The browser tests read it.
+     */
+    get gap(): number | undefined {
+      return gap;
+    },
     /** The player's car must stand still. */
     get held(): boolean {
       return chase.phase === "caught";
@@ -76,11 +87,14 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
       chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
     },
     /** One fixed step of 1/60 s. */
-    step({ driving, player, boxes, canSee }: PatrolView): void {
+    step({ driving, player, boxes, traffic, canSee }: PatrolView): void {
       // With chases off the driver drops its car in this step too.
       const phase = enabled() ? chase.phase : "idle";
       pose = driver.step(phase, { player, boxes: phase === "idle" ? [] : boxes(), canSee });
       chase = stepChase(chase, { enabled, driving, player, police: pose });
+      const body = box();
+      if (!body) gap = undefined;
+      else for (const car of traffic()) gap = Math.min(gap ?? Infinity, boxGap(body, car));
     },
     /** How far the siren is from a listener; undefined while it is off. */
     distance(ear: { readonly x: number; readonly z: number }): number | undefined {

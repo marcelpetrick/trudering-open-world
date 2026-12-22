@@ -181,7 +181,9 @@ interface Window {
     };
     /**
      * REQ-051: the police chase; undefined in scene mode. The phase, the counted hits of the last
-     * 30 s, the police car as drawn, and the siren level (0 to 1; 0 while muted).
+     * 30 s, the police car as drawn, the siren level (0 to 1; 0 while muted),
+     * and the smallest gap to a traffic car in any step since the police car came (m; below 0 for
+     * an overlap).
      */
     readonly police:
       | {
@@ -190,6 +192,7 @@ interface Window {
           readonly car:
             { readonly x: number; readonly z: number; readonly heading: number } | undefined;
           readonly siren: number;
+          readonly gap: number | undefined;
         }
       | undefined;
     /** REQ-052: the choices of the options menu now. */

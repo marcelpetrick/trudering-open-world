@@ -2,6 +2,7 @@
 // REQ-052, A-49: the Options overlay and its key.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS, type GameOptions } from "../../../src/game/options";
+import { POLICE } from "../../../src/police/rules";
 import { OPTIONS_KEY, isOptionsToggle, renderOptions } from "../../../src/ui/optionsOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
@@ -52,6 +53,7 @@ describe("renderOptions (REQ-052)", () => {
     expect(form && all(form, "input")).toEqual([]);
   });
 
+  // The note reads the numbers of the rules, so it stays true when a rule changes.
   it("has a native checkbox inside its label for each option, with a note", () => {
     const { element } = render();
     const labels = all(element, "label");
@@ -72,7 +74,7 @@ describe("renderOptions (REQ-052)", () => {
       ],
       [
         "option-policeChases",
-        "Four crashes into cars, signs, lamps or traffic lights within 30 s start a police chase; off, no chase starts and a running one ends.",
+        `${POLICE.hitsToStart} crashes into cars, signs, lamps or traffic lights within ${POLICE.hitWindow} s start a police chase; off, no chase starts and a running one ends.`,
       ],
     ]);
   });

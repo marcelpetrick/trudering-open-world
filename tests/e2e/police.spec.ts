@@ -26,6 +26,11 @@ const RUNS: readonly (Pose & { readonly what: string })[] = [
 ];
 /** A street about 1 km from the start: the police car needs far more than 15 s to get there. */
 const FAR_STREET: Pose = { x: 1085, z: -700, heading: 0 };
+/** A yard 47 m from the start: the police car waits on the street, so the chase goes on for 120 s. */
+const YARD: Pose = { x: -42.4, z: -65.7, heading: 0 };
+
+/** The sound on but at volume 0, for the siren: a muted siren has the level 0 at any time. */
+const SOUND_ON = "&mute=0&volume=0";
 
 async function load(page: Page, search = "") {
   const errors: string[] = [];
@@ -44,6 +49,10 @@ const police = (page: Page) =>
     if (!state) throw new Error("no police in the test hook");
     return state;
   });
+
+/** Waits until the siren is heard, so that a level of 0 later means that it has stopped. */
+const sirenSounds = (page: Page) =>
+  expect.poll(async () => (await police(page)).siren, { timeout: 60_000 }).toBeGreaterThan(0);
 
 const banner = (page: Page) => page.locator("#police-banner");
 
@@ -114,12 +123,12 @@ test("REQ-051 a lamp, a sign, a traffic light and a parked car start a chase wit
   page,
 }) => {
   test.setTimeout(240_000);
-  const errors = await load(page);
+  const errors = await load(page, SOUND_ON);
   expect(await police(page)).toEqual({ phase: "idle", hits: 0, car: undefined, siren: 0 });
   await expect(banner(page)).toHaveText("");
   await drive(page);
   for (const [index, run] of RUNS.entries()) {
-    expect((await police(page)).phase, run.what).toBe("idle");
+    expect(await police(page), run.what).toMatchObject({ phase: "idle", siren: 0 });
     // A crash counts after a second without contact.
     await ticksPassed(page, await ticks(page), 70);
     await teleport(page, run, 30);
@@ -133,6 +142,7 @@ test("REQ-051 a lamp, a sign, a traffic light and a parked car start a chase wit
   await expect(banner(page)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: CHASE_TEXT })).toBeVisible();
   await carShows(page);
+  await sirenSounds(page);
   const { car } = await police(page);
   const player = await page.evaluate(() => window.__game?.car);
   if (!car || !player) throw new Error("no cars");
@@ -151,7 +161,7 @@ test("REQ-051 a lamp, a sign, a traffic light and a parked car start a chase wit
 
 test("REQ-051 a catch holds the car for 5 s with a banner, then play goes on", async ({ page }) => {
   test.setTimeout(240_000);
-  const errors = await load(page);
+  const errors = await load(page, SOUND_ON);
   await drive(page);
   // Without car damage the hits of this test leave no scratches, which have their own program.
   await page.keyboard.press("KeyO");
@@ -215,6 +225,7 @@ test("REQ-051 a catch holds the car for 5 s with a banner, then play goes on", a
   ).toEqual(new Set([JSON.stringify([first.x, first.z, 0, CAUGHT_TEXT])]));
   expect(new Set(chasing.map(({ text }) => text))).toEqual(new Set([CHASE_TEXT]));
   // The siren sounds only during the chase.
+  expect(Math.max(...chasing.map(({ siren }) => siren))).toBeGreaterThan(0);
   expect(Math.max(...[...caught, ...leaving].map(({ siren }) => siren))).toBe(0);
   // The police car was compiled while the game loaded: its first show makes no new program.
   expect(await page.evaluate(() => window.__game?.shaderPrograms)).toBe(programs);
@@ -229,13 +240,13 @@ test("REQ-051 the police car is solid for the player's car and for the walker", 
   await drive(page);
   await startChase(page);
   await carShows(page);
-  const away = (who: "car" | "player") =>
-    page.evaluate((who) => {
+  const walkerAway = () =>
+    page.evaluate(() => {
       const game = window.__game;
       const car = game?.police?.car;
       if (!car) throw new Error("no police car");
-      return Math.hypot(car.x - game[who].x, car.z - game[who].z);
-    }, who);
+      return Math.hypot(car.x - game.player.x, car.z - game.player.z);
+    });
   /** Puts the player half a metre beside the middle of the police car. */
   const putInside = (who: "car" | "walker") =>
     page.evaluate((who) => {
@@ -244,43 +255,67 @@ test("REQ-051 the police car is solid for the player's car and for the walker", 
       const { __teleport: put } = window as unknown as {
         __teleport: (who: string, x: number, z: number, heading: number) => void;
       };
-      put(who, car.x + 0.5 * Math.cos(car.heading), car.z - 0.5 * Math.sin(car.heading), 0);
+      const x = car.x + 0.5 * Math.cos(car.heading);
+      const z = car.z - 0.5 * Math.sin(car.heading);
+      put(who, x, z, car.heading);
+      return { police: car, player: { x, z } };
     }, who);
-  await putInside("car");
-  await phase(page, "caught", 10);
-  expect(await away("car")).toBeGreaterThan(CAR_WIDTH - 0.05);
+  // The police car stands during the hold, so only the player's car can make room.
+  await phase(page, "caught", 60);
+  const before = await putInside("car");
+  await ticksPassed(page, await ticks(page), 2);
+  const after = await page.evaluate(() => {
+    const game = window.__game;
+    return { phase: game?.police?.phase, police: game?.police?.car, player: game?.car };
+  });
+  if (!after.police || !after.player) throw new Error("no cars");
+  expect(after.phase).toBe("caught");
+  const moved = (from: { x: number; z: number }, to: { x: number; z: number }) =>
+    Math.hypot(to.x - from.x, to.z - from.z);
+  expect(moved(before.police, after.police)).toBeLessThan(0.05);
+  expect(moved(before.player, after.player)).toBeGreaterThan(CAR_WIDTH - 0.5 - 0.05);
+  expect(moved(after.police, after.player)).toBeGreaterThan(CAR_WIDTH - 0.05);
   await page.keyboard.press("KeyF");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("walk");
   await putInside("walker");
   await ticksPassed(page, await ticks(page), 2);
-  expect(await away("player")).toBeGreaterThan(CAR_WIDTH / 2);
+  expect(await walkerAway()).toBeGreaterThan(CAR_WIDTH / 2);
   expect(errors).toEqual([]);
 });
 
 test("REQ-051 a police car gets close through the traffic and drives through no car", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const errors = await load(page, "&npc=1");
   await drive(page);
-  await expect
-    .poll(() => page.evaluate(() => window.__game?.npc?.states.cars.length ?? 0), {
-      timeout: 60_000,
-    })
-    .toBeGreaterThanOrEqual(4);
+  // The police car comes from behind. A car that stands in the lane there is in its way.
+  await page.waitForFunction(
+    () => {
+      const game = window.__game;
+      if (!game?.npc) return false;
+      const { x, z, heading } = game.car;
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      return game.npc.states.cars.some((car) => {
+        const [dx, dz] = [car.x - x, car.z - z];
+        const behind = -(dx * sin + dz * cos);
+        return car.speed < 0.5 && behind > 5 && behind < 30 && Math.abs(dx * cos - dz * sin) < 3;
+      });
+    },
+    null,
+    { timeout: 150_000 },
+  );
   await startChase(page);
-  // Every frame of the chase: the way left to the player, and the gap to the nearest traffic car.
+  const start = await ticks(page);
+  // Every frame of the chase: the way left to the player, and the draw calls.
   await page.evaluate(() => {
-    const seen = { nearest: Infinity, gap: Infinity, calls: 0 };
+    const seen = { nearest: Infinity, calls: 0 };
     Object.assign(window, { chaseSeen: seen });
     const look = () => {
       const game = window.__game;
       const car = game?.police?.car;
       if (car) {
         seen.nearest = Math.min(seen.nearest, Math.hypot(car.x - game.car.x, car.z - game.car.z));
-        for (const { x, z } of game.npc?.states.cars ?? []) {
-          seen.gap = Math.min(seen.gap, Math.hypot(x - car.x, z - car.z));
-        }
         seen.calls = Math.max(seen.calls, game.render.calls);
       }
       requestAnimationFrame(look);
@@ -289,16 +324,24 @@ test("REQ-051 a police car gets close through the traffic and drives through no 
   });
   const seen = () =>
     page.evaluate(
-      () =>
-        (window as unknown as { chaseSeen: { nearest: number; gap: number; calls: number } })
-          .chaseSeen,
+      () => (window as unknown as { chaseSeen: { nearest: number; calls: number } }).chaseSeen,
     );
   // It appears at least spawnMin away. A queue behind the player can keep it from the last metres.
   await expect
     .poll(async () => (await seen()).nearest, { timeout: 120_000 })
     .toBeLessThan(POLICE.spawnMin / 2);
-  const { gap, calls } = await seen();
-  expect(gap).toBeGreaterThan(CAR_WIDTH - 0.05);
+  // Without a car in its way it needs 8 s for the whole way to the player.
+  await page.waitForFunction(
+    (until) => window.__game?.police?.phase !== "chasing" || window.__game.ticks >= until,
+    start + 15 * TICKS_PER_SECOND,
+    { timeout: 120_000 },
+  );
+  // The game measures the gap in every fixed step, also between two drawn frames.
+  const { gap } = await police(page);
+  expect(gap).toBeGreaterThan(-0.05);
+  // A traffic car was close: the police car had to get past it or wait behind it.
+  expect(gap).toBeLessThan(5);
+  const { calls } = await seen();
   expect(calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(errors).toEqual([]);
 });
@@ -307,10 +350,11 @@ test("REQ-051 a player who is far away for 15 s escapes and the police car goes"
   page,
 }) => {
   test.setTimeout(240_000);
-  const errors = await load(page);
+  const errors = await load(page, SOUND_ON);
   await drive(page);
   await startChase(page);
   await carShows(page);
+  await sirenSounds(page);
   await teleport(page, FAR_STREET);
   const start = await ticks(page);
   await page.waitForFunction(() => window.__game?.police?.phase !== "chasing", null, {
@@ -330,7 +374,7 @@ test("REQ-052 with police chases off no chase starts, and turning them off ends 
   page,
 }) => {
   test.setTimeout(240_000);
-  const errors = await load(page);
+  const errors = await load(page, SOUND_ON);
   const box = page.getByRole("checkbox", { name: "Police chases", exact: true });
   const toggle = async () => {
     await page.keyboard.press("KeyO");
@@ -354,6 +398,7 @@ test("REQ-052 with police chases off no chase starts, and turning them off ends 
   for (const id of [8, 9, 10]) await hitTraffic(page, id);
   expect((await police(page)).phase).toBe("chasing");
   await carShows(page);
+  await sirenSounds(page);
   await page.keyboard.press("KeyO");
   await expect(box).toBeChecked();
   await box.click();
@@ -370,8 +415,7 @@ test("REQ-051 the siren follows the distance, sounds on foot too, and M silences
 }) => {
   test.setTimeout(240_000);
   const file = page.waitForResponse(SIREN_FILE);
-  // ?volume=0 keeps the started sound silent.
-  const errors = await load(page, "&mute=0&volume=0");
+  const errors = await load(page, SOUND_ON);
   expect((await file).status()).toBe(200);
   await drive(page);
   await expect
@@ -402,7 +446,7 @@ test("REQ-051 the generated siren sounds when the recording cannot be decoded", 
   test.setTimeout(240_000);
   await page.route(SIREN_FILE, (route) => route.fulfill({ status: 200, body: "not a sound" }));
   const file = page.waitForResponse(SIREN_FILE);
-  const errors = await load(page, "&mute=0&volume=0");
+  const errors = await load(page, SOUND_ON);
   await file;
   await drive(page);
   await expect
@@ -450,6 +494,10 @@ test.describe("a phone", () => {
     const errors = await load(page);
     await page.getByRole("button", { name: "Get in the car" }).tap();
     await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+    const street = await page.evaluate(() => window.__game?.car);
+    if (!street) throw new Error("window.__game is not set");
+    // A slow machine needs longer for all the screen sizes than the police car to the street.
+    await teleport(page, YARD);
     await startChase(page);
     const map = page.getByRole("button", { name: "Map", exact: true });
     for (const open of [false, true]) {
@@ -470,6 +518,7 @@ test.describe("a phone", () => {
       }
     }
     await page.setViewportSize({ width: 640, height: 320 });
+    await teleport(page, street);
     await phase(page, "caught", 60);
     await expectBannerClear(page, CAUGHT_TEXT, "caught");
     await page.screenshot({ path: test.info().outputPath("police-phone.png") });

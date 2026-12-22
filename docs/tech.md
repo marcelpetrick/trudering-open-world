@@ -1498,7 +1498,7 @@ In the game:
 - **Map.** The police car is a blue dot, at the edge when it is out of reach.
 - **Banner.** It has the role `status`, so a screen reader says each new text. On a phone it lies left below the header, or below the round buttons when the phone is upright.
 - **Scene mode.** In the scene-test build `?scene=1` has no police, so the reference pictures stay the same.
-- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the police car and the level of the siren. `window.__game.audio.probe.siren` says `recording` or `generated` while it sounds.
+- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the police car, the level of the siren and `gap`. That is the smallest gap to a traffic car in any fixed step since the police car came, below 0 for an overlap. It is measured to the traffic itself, not to the list of cars that the police car gets, so a car missing from that list shows. `window.__game.audio.probe.siren` says `recording` or `generated` while it sounds.
 
 **Budget.** 4 draw calls and 512 triangles while the car shows, counted from its meshes: 3 for the camera and 1 for the shadow of the body. The game showed the same: 152 calls with the police car in view and 148 after it had gone, in the same view (Chromium with SwiftShader, 2026-12-22). The limits are 6 and 6,000. A hidden car costs none. The siren holds audio nodes only while it is heard.
 

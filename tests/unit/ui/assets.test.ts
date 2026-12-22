@@ -41,6 +41,11 @@ describe("docs/assets.md", () => {
     const own = "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE";
     const missing = credits.filter(({ url }) => url !== own && !assets.includes(`(${url})`));
     expect(missing).toEqual([]);
+    // The game links the same licence texts as this file.
+    const unlinked = credits.filter(
+      ({ licenceUrl }) => licenceUrl !== own && !assets.includes(`(${licenceUrl ?? "none"})`),
+    );
+    expect(unlinked).toEqual([]);
   });
 
   test("names every runtime library", () => {

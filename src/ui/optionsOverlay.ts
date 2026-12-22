@@ -2,6 +2,7 @@
 // The Options overlay (REQ-052, A-49): car damage and police chases on and off. O, the Options
 // button in the help or the Game options button of the touch settings opens it.
 import type { GameOptions } from "../game/options";
+import { POLICE } from "../police/rules";
 
 /** The key that shows or hides the options (A-49). It is not a game key: the game never reads it. */
 export const OPTIONS_KEY = "KeyO";
@@ -22,7 +23,7 @@ const ROWS: readonly { name: keyof GameOptions; label: string; note: string }[] 
   {
     name: "policeChases",
     label: "Police chases",
-    note: "Four crashes into cars, signs, lamps or traffic lights within 30 s start a police chase; off, no chase starts and a running one ends.",
+    note: `${POLICE.hitsToStart} crashes into cars, signs, lamps or traffic lights within ${POLICE.hitWindow} s start a police chase; off, no chase starts and a running one ends.`,
   },
 ];
 

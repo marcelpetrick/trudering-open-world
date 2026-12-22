@@ -7,7 +7,18 @@ export interface SourceEntry {
   readonly text: string;
   readonly licence: string;
   readonly url: string;
+  /** The text of the licence; without it the dialog links the licences it knows by name. */
+  readonly licenceUrl?: string;
 }
+
+const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
+/** Public addresses of the licences, by the names in the credits; docs/assets.md has the same. */
+const LICENCE_URLS: Readonly<Record<string, string>> = {
+  "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
+  CC0,
+  "CC0 1.0": CC0,
+  "ODbL 1.0": "https://opendatacommons.org/licenses/odbl/1-0/",
+};
 
 const codeAndAssetCredits: readonly SourceEntry[] = [
   ...treeCredits,
@@ -17,21 +28,25 @@ const codeAndAssetCredits: readonly SourceEntry[] = [
     text: "three.js authors",
     licence: "MIT",
     url: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+    licenceUrl: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
   },
   {
     what: "Trudering Open World",
     text: "Project code and original assets",
     licence: "GPL-3.0-or-later",
     url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
+    licenceUrl: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
   },
 ];
 
 /** Keep the first credit for each dataset or asset name, using the manifest for data credits. */
 export function collectSources(manifest: { attribution: readonly SourceEntry[] }): SourceEntry[] {
   const credits = new Map<string, SourceEntry>();
-  for (const { what, text, licence, url } of [...manifest.attribution, ...codeAndAssetCredits]) {
+  for (const entry of [...manifest.attribution, ...codeAndAssetCredits]) {
+    const { what, text, licence, url, licenceUrl = LICENCE_URLS[licence] } = entry;
     const name = what.normalize();
-    if (!credits.has(name)) credits.set(name, { what, text, licence, url });
+    if (credits.has(name)) continue;
+    credits.set(name, { what, text, licence, url, ...(licenceUrl && { licenceUrl }) });
   }
   return [...credits.entries()]
     .sort(([left], [right]) => left.localeCompare(right, "en"))
@@ -56,20 +71,22 @@ export function renderSources(
   close.textContent = "Close";
   form.append(close);
 
-  const list = document.createElement("ul");
-  for (const { what, text, licence, url } of entries) {
-    const item = document.createElement("li");
+  /** A link to an external address, else plain text. */
+  const part = (text: string, url = "") => {
     const external = /^https?:\/\//i.test(url);
-    const label = document.createElement(external ? "a" : "span");
+    const element = document.createElement(external ? "a" : "span");
     if (external) {
-      label.setAttribute("href", url);
-      label.setAttribute("target", "_blank");
-      label.setAttribute("rel", "noopener");
+      element.setAttribute("href", url);
+      element.setAttribute("target", "_blank");
+      element.setAttribute("rel", "noopener");
     }
-    label.textContent = what;
-    const credit = document.createElement("span");
-    credit.textContent = ` — ${text} (${licence})`;
-    item.append(label, credit);
+    element.textContent = text;
+    return element;
+  };
+  const list = document.createElement("ul");
+  for (const { what, text, licence, url, licenceUrl } of entries) {
+    const item = document.createElement("li");
+    item.append(part(what, url), part(` — ${text} (`), part(licence, licenceUrl), part(")"));
     list.append(item);
   }
 

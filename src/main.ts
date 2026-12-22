@@ -640,6 +640,7 @@ async function start() {
           hits: patrol.hits,
           car: group.visible ? { x, z, heading: group.rotation.y } : undefined,
           siren: audio.stats.sirenLevel,
+          gap: patrol.gap,
         };
       },
       get ticks() {
@@ -1223,9 +1224,10 @@ async function start() {
     scrape.step(STEP, scraping);
   }
 
+  const trafficCars = () => npc?.simulation.carBoxes() ?? [];
   /** Every car the police car must not drive through: traffic, thrown cars, the player's car. */
   const otherCars = () => [
-    ...(npc?.simulation.carBoxes() ?? []),
+    ...trafficCars(),
     ...(npc?.simulation.wreckBoxes().filter(({ low }) => low) ?? []),
     {
       x: car.x,
@@ -1242,7 +1244,8 @@ async function start() {
     if (!patrol) return;
     const driving = mode.ground === "car";
     const player = driving ? car : walker;
-    patrol.step({ driving, player, boxes: otherCars, canSee: sight.canSee });
+    const { canSee } = sight;
+    patrol.step({ driving, player, boxes: otherCars, traffic: trafficCars, canSee });
     const { pose } = patrol;
     // The police car knocks posts over by the rules of the player's car (REQ-041).
     if (!pose?.post) return;

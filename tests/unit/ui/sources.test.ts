@@ -10,6 +10,7 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
     licence: "CC BY 4.0",
     url: "https://www.geodaten.bayern.de",
   });
+  const ccBy = { licenceUrl: "https://creativecommons.org/licenses/by/4.0/" };
   const trees = Object.freeze({ ...dgm, what: "Einzelbäume" });
   const osm = Object.freeze({
     what: "Street spawn points and forest extent",
@@ -20,34 +21,47 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
   const attribution = Object.freeze([osm, trees, dgm, { ...trees, what: "Einzelba\u0308ume" }]);
 
   expect(collectSources({ attribution })).toEqual([
-    dgm,
-    trees,
+    { ...dgm, ...ccBy },
+    { ...trees, ...ccBy },
     ...["014", "019", "024"].map((id) => ({
       what: `Leaf texture LeafSet${id}`,
       text: "ambientCG, Lennart Demes",
       licence: "CC0 1.0",
       url: `https://ambientcg.com/a/LeafSet${id}`,
+      licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
     })),
     {
       what: "Police siren",
       text: "WWS Policecarsiren by Work With Sounds / Konrad Gutkowski, changed: cut to a loop, mono, resampled",
       licence: "CC BY 4.0",
       url: "https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg",
+      ...ccBy,
     },
-    osm,
+    { ...osm, licenceUrl: "https://opendatacommons.org/licenses/odbl/1-0/" },
     {
       what: "three.js",
       text: "three.js authors",
       licence: "MIT",
       url: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+      licenceUrl: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
     },
     {
       what: "Trudering Open World",
       text: "Project code and original assets",
       licence: "GPL-3.0-or-later",
       url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
+      licenceUrl: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
     },
   ]);
+});
+
+it("keeps the licence link of an entry and adds none for an unknown licence", () => {
+  const entry = { what: "A", text: "B", licence: "CC BY 4.0", url: "https://example.org" };
+  const own = { ...entry, licenceUrl: "https://example.org/licence" };
+  const unknown = { ...entry, what: "C", licence: "Own terms" };
+  const sources = collectSources({ attribution: [own, unknown] });
+  expect(sources.find(({ what }) => what === "A")).toEqual(own);
+  expect(sources.find(({ what }) => what === "C")).toStrictEqual(unknown);
 });
 
 it("credits each dataset in the shipped manifest exactly once", () => {
@@ -55,7 +69,7 @@ it("credits each dataset in the shipped manifest exactly once", () => {
   expect(sources).toHaveLength(manifest.attribution.length + 6);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
-      { what, text, licence, url },
+      { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },
     ]);
   }
 });
@@ -86,9 +100,21 @@ it("builds a named dialog with a list, external credit links and a close button"
   const container = new TestElement("div");
   container.append(new TestElement("p"));
   const entries = [
-    { what: "地図 🌍", text: "Données", licence: "CC BY 4.0", url: "https://example.org/map" },
+    {
+      what: "地図 🌍",
+      text: "Données",
+      licence: "CC BY 4.0",
+      url: "https://example.org/map",
+      licenceUrl: "https://example.org/by",
+    },
     { what: "Archive", text: "Details", licence: "CC0", url: "http://example.org/archive" },
-    { what: "Notes", text: "<em>Credit</em>", licence: "MIT", url: "data:text/html,test" },
+    {
+      what: "Notes",
+      text: "<em>Credit</em>",
+      licence: "MIT",
+      url: "data:text/html,test",
+      licenceUrl: "data:text/html,licence",
+    },
   ];
 
   const dialog = renderSources(container as unknown as HTMLElement, entries);
@@ -105,29 +131,32 @@ it("builds a named dialog with a list, external credit links and a close button"
   );
   expect(list?.tag).toBe("ul");
   expect(
-    list?.children.map(({ tag, children: [label, credit] }) => [
+    list?.children.map(({ tag, children }) => [
       tag,
-      label?.tag,
-      label?.textContent,
-      Object.fromEntries(label?.attributes ?? []),
-      credit?.textContent,
+      ...children.map((part) => [part.tag, part.textContent, Object.fromEntries(part.attributes)]),
     ]),
   ).toEqual([
     [
       "li",
-      "a",
-      "地図 🌍",
-      { href: "https://example.org/map", target: "_blank", rel: "noopener" },
-      " — Données (CC BY 4.0)",
+      ["a", "地図 🌍", { href: "https://example.org/map", target: "_blank", rel: "noopener" }],
+      ["span", " — Données (", {}],
+      ["a", "CC BY 4.0", { href: "https://example.org/by", target: "_blank", rel: "noopener" }],
+      ["span", ")", {}],
     ],
     [
       "li",
-      "a",
-      "Archive",
-      { href: "http://example.org/archive", target: "_blank", rel: "noopener" },
-      " — Details (CC0)",
+      ["a", "Archive", { href: "http://example.org/archive", target: "_blank", rel: "noopener" }],
+      ["span", " — Details (", {}],
+      ["span", "CC0", {}],
+      ["span", ")", {}],
     ],
-    ["li", "span", "Notes", {}, " — <em>Credit</em> (MIT)"],
+    [
+      "li",
+      ["span", "Notes", {}],
+      ["span", " — <em>Credit</em> (", {}],
+      ["span", "MIT", {}],
+      ["span", ")", {}],
+    ],
   ]);
 });
 

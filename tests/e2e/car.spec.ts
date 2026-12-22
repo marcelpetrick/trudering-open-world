@@ -3,6 +3,7 @@
 // REQ-009: the Sources button opens the dialog with every dataset credit.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { sirenCredit } from "../../src/audio/credits";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
@@ -195,6 +196,18 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
       dialog.getByRole("listitem").filter({ has: page.getByRole("link", name) }),
     ).toHaveText(`${what} — ${text} (${licence})`);
   }
+  // The licence of a credit is a link too, as CC BY 4.0 asks for the siren.
+  const siren = dialog
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: sirenCredit.what, exact: true }) });
+  await expect(siren.getByRole("link", { name: "CC BY 4.0", exact: true })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by/4.0/",
+  );
+  // Every entry links its source and its licence.
+  await expect(dialog.getByRole("listitem").getByRole("link")).toHaveCount(
+    2 * (await dialog.getByRole("listitem").count()),
+  );
   await expect(dialog.getByRole("link", { name: "three.js", exact: true })).toBeVisible();
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),

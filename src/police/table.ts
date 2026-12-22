@@ -36,7 +36,7 @@ export function policeRows(rules: Rules = POLICE): readonly (readonly [string, s
     ],
     [
       "Caught",
-      `police within ${rules.catchRange} m while you drive under ${kmh} km/h for ${rules.catchTime} s, or you get out near them`,
+      `police within ${rules.catchRange} m while you move slower than ${kmh} km/h for ${rules.catchTime} s, or you get out near them`,
     ],
     ["After a catch", `your car is held for ${rules.holdTime} s, then play goes on`],
     [

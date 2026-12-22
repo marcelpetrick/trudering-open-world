@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: the chase as the game sees it: hits, the police car, the hold and the solid body.
 import { describe, expect, it } from "vitest";
+import type { Box } from "../../../src/npc/collision";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose, PoliceView } from "../../../src/police/drive";
 import { createPatrol, travelOf, type PatrolView } from "../../../src/police/patrol";
@@ -10,7 +11,11 @@ const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
 
 function setup(pose: PolicePose | undefined = POSE) {
   const seen: { phase: ChasePhase; view: PoliceView }[] = [];
-  const world: { enabled: boolean; pose: PolicePose | undefined } = { enabled: true, pose };
+  const world: { enabled: boolean; pose: PolicePose | undefined; traffic: Box[] } = {
+    enabled: true,
+    pose,
+    traffic: [],
+  };
   const patrol = createPatrol(
     {
       step(phase, view) {
@@ -29,6 +34,7 @@ function setup(pose: PolicePose | undefined = POSE) {
       asked += 1;
       return [box];
     },
+    traffic: () => world.traffic,
     canSee: () => true,
   };
   const start = () => {
@@ -122,6 +128,31 @@ describe("the patrol (REQ-051)", () => {
     for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
     expect(patrol.phase).toBe("caught");
     expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
+  });
+
+  it("records the smallest gap to the traffic in every step while the police car is there", () => {
+    const { patrol, world, view, start } = setup();
+    // Ahead of the police car at z = 5: two half lengths of 2.05 m and 2 m lie between them.
+    const ahead = (z: number) => ({ x: 0, z, heading: 0, halfLength: 2, halfWidth: 1 });
+    world.traffic = [ahead(10)];
+    patrol.step(view);
+    expect(patrol.gap).toBeUndefined();
+    start();
+    world.traffic = [];
+    patrol.step(view);
+    expect(patrol.gap).toBeUndefined();
+    world.traffic = [ahead(20), ahead(10)];
+    patrol.step(view);
+    expect(patrol.gap).toBeCloseTo(0.95, 9);
+    // One step inside a car stays on record.
+    world.traffic = [ahead(9)];
+    patrol.step(view);
+    world.traffic = [ahead(20)];
+    patrol.step(view);
+    expect(patrol.gap).toBeCloseTo(-0.05, 9);
+    world.enabled = false;
+    patrol.step(view);
+    expect(patrol.gap).toBeUndefined();
   });
 
   it("is solid for the player's car and for the walker", () => {

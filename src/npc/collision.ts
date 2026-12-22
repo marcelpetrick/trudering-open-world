@@ -65,6 +65,15 @@ function reach(box: Box, [ux, uz]: [number, number]) {
   return box.halfLength * Math.abs(fx * ux + fz * uz) + box.halfWidth * Math.abs(rx * ux + rz * uz);
 }
 
+/** The free way (m) between two boxes along the best axis; below 0 when they overlap. */
+export function boxGap(a: Box, b: Box): number {
+  const gaps = [...axes(a), ...axes(b)].map((axis) => {
+    const distance = (b.x - a.x) * axis[0] + (b.z - a.z) * axis[1];
+    return Math.abs(distance) - reach(a, axis) - reach(b, axis);
+  });
+  return Math.max(...gaps);
+}
+
 /** Separating-axis test of two boxes; undefined when they do not overlap. */
 export function boxContact(a: Box, b: Box): Contact | undefined {
   let best: Contact | undefined;

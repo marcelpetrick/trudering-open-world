@@ -14,7 +14,7 @@ How to keep it complete:
 | Licence | What it asks for | Used for |
 |---|---|---|
 | [GPL-3.0-or-later](../LICENSE) | share changes under the same licence | the project's own code, texts and models |
-| [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | name the source, link the licence, say what was changed | Bavarian survey data |
+| [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | name the source, link the licence, say what was changed | Bavarian survey data, the siren recording |
 | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | name OpenStreetMap; share a derived database under the same licence | OpenStreetMap data |
 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | nothing; we name the authors anyway | textures |
 | MIT | keep the copyright notice | libraries |

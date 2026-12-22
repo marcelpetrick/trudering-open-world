@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boxContact,
+  boxGap,
   circleExits,
   circleOutOfBox,
   keepSpeed,
@@ -12,6 +13,14 @@ import {
 const box = (x: number, z: number, heading = 0) => ({ x, z, heading, halfLength: 2, halfWidth: 1 });
 
 describe("NPC car collision", () => {
+  it("measures the gap between two boxes, below 0 when they overlap", () => {
+    expect(boxGap(box(0, 0), box(2.5, 0))).toBeCloseTo(0.5, 12);
+    expect(boxGap(box(0, 0), box(0, -5))).toBeCloseTo(1, 12);
+    expect(boxGap(box(0, 0), box(3.1, 0, Math.PI / 2))).toBeCloseTo(0.1, 12);
+    expect(boxGap(box(0, 0), box(1.5, 0))).toBeCloseTo(-0.5, 12);
+    expect(boxGap(box(3, 4), box(3, 4))).toBeCloseTo(-2, 12);
+  });
+
   it("finds the smallest push between two overlapping boxes", () => {
     // Side by side along x: the overlap is 0.5 m on the x axis, pushing a to -x.
     const contact = boxContact(box(0, 0), box(1.5, 0));

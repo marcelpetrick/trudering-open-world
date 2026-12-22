@@ -99,7 +99,7 @@ Crash too often and the police chase you, with blue lights and a siren. The blue
 | Police chase | Rule |
 |---|---|
 | Chase starts | 4 hits on cars, signs, lamps or traffic lights within 30 s |
-| Caught | police within 7 m while you drive under 10 km/h for 1.5 s, or you get out near them |
+| Caught | police within 7 m while you move slower than 10 km/h for 1.5 s, or you get out near them |
 | After a catch | your car is held for 5 s, then play goes on |
 | You escape | more than 250 m away for 15 s, or after 2 minutes |
 

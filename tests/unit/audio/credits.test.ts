@@ -16,9 +16,11 @@ describe("the credit of the recorded siren (REQ-009, REQ-051)", () => {
       text: "WWS Policecarsiren by Work With Sounds / Konrad Gutkowski, changed: cut to a loop, mono, resampled",
       licence: "CC BY 4.0",
       url: "https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg",
+      licenceUrl: LICENCE,
     });
-    const { what, text, licence, url } = sirenCredit;
-    expect(collectSources({ attribution: [] })).toContainEqual({ what, text, licence, url });
+    const { file, ...credit } = sirenCredit;
+    expect(file).toBe("sounds/police-siren.wav");
+    expect(collectSources({ attribution: [] })).toContainEqual(credit);
   });
 
   it("ships the sound with a licence file that says the same", () => {

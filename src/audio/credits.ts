@@ -12,4 +12,5 @@ export const sirenCredit = {
   text: "WWS Policecarsiren by Work With Sounds / Konrad Gutkowski, changed: cut to a loop, mono, resampled",
   licence: "CC BY 4.0",
   url: "https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg",
+  licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
 } as const satisfies SourceEntry & { readonly file: string };
