@@ -165,7 +165,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Up to four subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-#### Plan for v0.20.0 (owner wishes of 2026-12-22)
+#### Plan for v0.20.0 and v0.21.0 (owner wishes of 2026-12-22)
 
 | Step | Task | Done when | State |
 |---|---|---|---|
@@ -175,8 +175,12 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | runs |
 | 5 | Traffic lights that are easy to find and see (REQ-021) | pictures at three junctions show them from the driver's seat | runs |
 | 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | next free place |
-| 7 | Offroad buggy (REQ-056) | slower than the red car on the street, faster on grass and slopes | after step 3, same files |
-| 8 | Release v0.20.0 | live, with What's new and a timeline entry | after steps 1 to 7 |
+| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | next free place |
+| 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
+| 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | after step 4 |
+| 10 | Release v0.20.0 | live, with What's new and a timeline entry | after steps 1 to 9; a step that is not green moves to v0.21.0 |
+| 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | after step 3, same files |
+| 12 | Review rounds 2 and 3, then release v0.21.0 | no open finding; live | last |
 
 **Owner decision needed:** the download of the textures from step 4. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
 
@@ -327,6 +331,11 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 2026-12-22 | "Review the car's driving physics. Make it better." | v0.20.0 step 3 |
 | 2026-12-22 | "Add an offroad buggy. It does not drive as fast as the red car, but has great offroad capabilities." | v0.20.0 step 7, REQ-056 |
 | 2026-12-22 | "For the fly mode a toy airplane, not just bodyless flying; and clipping at trees or the ground, no going through them." | v0.20.0 step 6, REQ-057 |
+| 2026-12-22 | "Make the pedestrians yell something when you try to drive over them, more funny youth sayings like 6-7." | done (0.19.3, REQ-031) |
+| 2026-12-22 | "A menu where you select the car: red car, buggy or a tank. Model them all realistically, with a different driving feeling, and you can choose the colour." | v0.21.0 step 11, REQ-058 |
+| 2026-12-22 | "More pedestrians, if the engine allows." | step 8, REQ-026 |
+| 2026-12-22 | "Review all buildings. Fences and hedges are destructible by car, not like hard walls. Only houses are indestructible." | steps 7 and 9, REQ-059 |
+| 2026-12-22 | "Plan ahead and get all my wishes done, and release a new version online." | the plan above; v0.20.0 first, v0.21.0 with the vehicles |
 | 2026-12-22 | "Write a plan, update plan.md and AGENTS.md, and review yourself." | the plan above |
 
 ## Risks
