@@ -167,7 +167,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The release still runs every test in one job; split it like CI.
+3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0; split it like CI.
 4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall. Police (REQ-051): let the traffic make way for the siren, after the owner's choice.
 5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
@@ -300,7 +300,7 @@ Two subagents run at the same time when their files do not overlap; the coordina
 | 2026-12-22 | "Write the police rules down so people can follow along", and a police chase photo in the README. | done (0.16.12): a table in README and in the Help overlay, and a picture |
 | 2026-12-22 | "Police cars shall get a siren, use Creative Commons sounds." The owner approved the file WWS Policecarsiren (CC BY 4.0). | done (0.16.12): a loop cut from the recording, the generated siren as fallback |
 | 2026-12-22 | "Document where the sources came from, the sounds and assets, and their licence, with links." | done: [assets.md](assets.md) |
-| 2026-12-22 | "Get all green and clean temporary files too." | after the release of the police chase |
+| 2026-12-22 | "Get all green and clean temporary files too." | done after v0.18.0 and v0.19.0: CI is green, and the worktrees, branches and scratch files of the tasks are gone |
 | 2026-12-22 | "We also want a changelog with short bullet points for each release in the deployed game, so that I can review quickly what is new, with the date and time of the release." | done (0.18.1, REQ-055), comes with v0.19.0 |
 
 ## Risks

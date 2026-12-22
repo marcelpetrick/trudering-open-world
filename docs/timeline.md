@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.19.0 – 2026-12-22 19:46 UTC
+
+What's new in the game. Press L, or tap the button in the help, and read every release with its date, time and a few short bullets, newest first. The times are in your own time zone. Next: a shorter load time over a 50 Mbit/s line (REQ-001).
+
+![v0.19.0: the What's new list over the start view, from v0.19.0 down to v0.14.0, each with date, time and bullets](img/timeline/v0.19.0.png)
+
 ## v0.18.0 – 2026-12-22 17:43 UTC
 
 Errands against the clock. Fetch bread, groceries or medicine from 13 real shops and hurry home on foot, on the pogo stick or by car; a violet way on the map and a beam in the street lead you. You get points and a list of your best results. Pedestrians may ask you to take a lunch box to a school, and seven car repair shops paint your car in ten colours. The [README](../README.md#controls) explains it. The screenshot shows an errand three seconds after the start. Next: What's new, a list of every release in the game (REQ-055).
