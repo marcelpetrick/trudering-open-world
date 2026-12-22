@@ -285,7 +285,8 @@ for (const [name, viewport] of [
       const errors = await load(page);
       const gear = page.locator(".touch-settings summary");
       await expect(gear).toBeVisible();
-      expect((await coveredControls(page)).pairs).toEqual([]);
+      // The buttons follow the HUD box one frame later.
+      await expect.poll(async () => (await coveredControls(page)).pairs).toEqual([]);
       await gear.tap();
       await expectOnScreen(page, page.locator(".touch-settings-panel"));
       const button = page.getByRole("button", { name: "Game options", exact: true });

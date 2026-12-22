@@ -254,6 +254,10 @@ for (const [name, viewport] of [
     }) => {
       test.setTimeout(240_000);
       const errors = await load(page, "?teleport");
+      // The buttons follow a HUD box of a new height one frame later.
+      const controlsFollow = async () => {
+        for (let frame = 0; frame < 2; frame++) await drawnNow(page);
+      };
       const map = picture(page);
       const button = page.getByRole("button", { name: "Map", exact: true });
       await expect(button).toBeVisible();
@@ -296,12 +300,14 @@ for (const [name, viewport] of [
       }, after.player);
       await page.getByRole("button", { name: "Get in the car" }).tap();
       await expect(page.locator("#car-health")).toBeVisible();
+      await controlsFollow();
       await expectMapBesideText(page);
       const withMap = await coveredControls(page);
       await page.screenshot({ path: test.info().outputPath(`minimap-${name}-car.png`) });
 
       await button.tap();
       await expect(map).toBeHidden();
+      await controlsFollow();
       // The map pushes no button under another one.
       const without = await coveredControls(page);
       console.log(`Covered in the car: ${JSON.stringify({ withMap, without })}`);
