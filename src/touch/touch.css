@@ -162,6 +162,18 @@ body.touch-active {
   }
 }
 
+/* The smallest phones held sideways: with the map open the HUD box reaches 364 px, and a wide font
+   makes the buttons wider. They stand closer together, so repair stays clear of the box. */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .touch-pedals {
+    column-gap: 8px;
+  }
+
+  .touch-pedals button {
+    padding-inline: 6px;
+  }
+}
+
 .touch-settings {
   position: relative;
   pointer-events: auto;
