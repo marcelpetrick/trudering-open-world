@@ -111,6 +111,8 @@ export default defineConfig({
     {
       name: "production",
       testMatch: "**/scenes/production.spec.ts",
+      // It loads the whole world too, see chromium-late.
+      timeout: 120_000,
       use: {
         ...devices["Desktop Chrome"],
         launchOptions: {
