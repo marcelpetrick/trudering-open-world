@@ -169,7 +169,7 @@ Up to four subagents run at the same time when their files do not overlap; the c
 
 | Step | Task | Done when | State |
 |---|---|---|---|
-| 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 done: 7 findings; round 2 done: 10 findings, fixes in work |
+| 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | 7, 10 and 7 findings; all fixed except the cost of felled trees, in work, see [2026-12-23](reviews/2026-12-23.md) |
 | 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | done (0.21.2), review findings fixed (0.21.6) |
 | 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | done (0.20.3) |
 | 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | done (0.21.3) |
