@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-039: the sound of a thrown car. A hit is a low thump with crunching metal, a landing a
- * dull thud and broken glass a bright tinkle. The parts are played by the sound graph
- * (webAudio.ts) with its thump and noise burst voices. The crash of the car the player's car
- * hits and that car's own impact voice (car.ts) are one hit: only the louder one plays.
+ * dull thud and broken glass a bright tinkle. REQ-059 adds cracking wood and rustling leaves.
+ * The parts are played by the sound graph (webAudio.ts) with its thump and noise burst voices.
+ * The crash of the car the player's car hits and that car's own impact voice (car.ts) are one
+ * hit: only the louder one plays.
  */
 import { honkGain } from "./bridge";
 import { impactLevel } from "./car";
 
-export type CrashKind = "metal" | "ground" | "glass";
+export type CrashKind = "metal" | "ground" | "glass" | "wood" | "leaves";
 
 /** Contacts slower than this (m/s) make no sound. */
 export const CRASH_QUIET = 2;
@@ -83,6 +84,16 @@ const RECIPES: Readonly<Record<CrashKind, Recipe>> = {
     ["highpass", 0, 3800, 0.9, 0.2, 0.001, 0.08],
     ["bandpass", 0.03, 5200, 4, 0.12, 0.001, 0.2],
     ["bandpass", 0.09, 6800, 5, 0.07, 0.001, 0.25],
+  ],
+  wood: [
+    ["thump", 0, 150, 75, 0.45, 0.09],
+    ["bandpass", 0, 950, 1.6, 0.5, 0.001, 0.07],
+    ["bandpass", 0.04, 1700, 2.4, 0.35, 0.001, 0.05],
+    ["bandpass", 0.09, 1200, 2, 0.25, 0.001, 0.08],
+  ],
+  leaves: [
+    ["highpass", 0, 2600, 0.6, 0.22, 0.015, 0.3],
+    ["bandpass", 0.04, 1900, 0.8, 0.18, 0.03, 0.4],
   ],
 };
 

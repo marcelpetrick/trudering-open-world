@@ -121,6 +121,9 @@ export function buildWorld(
     heightAt: groundAt,
     bakeTreeImpostors: forest.bakeAtlas,
     updateTreeLod: forest.updateLod,
+    /** The trees with a trunk, and the pose of a felled one by its row (REQ-059). */
+    trees,
+    setTreePose: forest.setPose,
     collider,
     carGrid: createWorldCarGrid(rings, trees),
     spawn: manifest.spawn.player,

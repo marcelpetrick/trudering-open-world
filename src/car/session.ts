@@ -4,7 +4,8 @@
  * car at the spawn point after the wreck has burnt out (owner 2026-12-15). Pure state: the
  * scene glue in main.ts turns the events into effects, the HUD and sound.
  */
-import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
+import { driveThrough, type Breaks, type Broken } from "./breakThrough";
+import { collideCar, withoutPost, type CarCollisionGrid, type CrashContact } from "./collision";
 import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
 import {
@@ -80,6 +81,30 @@ function applyDamage(
 }
 
 /**
+ * REQ-059: the damage of everything that gave way in one step. Each is a hit of its own, so it
+ * neither waits for the cooldown (A-12) nor starts it: a house right behind a hedge still counts.
+ */
+function applyBroken(
+  session: CarSession,
+  car: CarState,
+  broken: readonly Broken[],
+  harmful: boolean,
+): SessionStep {
+  let current = session;
+  const events: CarEvent[] = [];
+  for (const { contact, obstacle } of broken) {
+    const { damage } = current;
+    const hit = stepDamage({ ...damage, contacts: new Map() }, contact, 0, obstacle, car);
+    const kept = { ...hit, state: { ...hit.state, contacts: damage.contacts } };
+    const step = applyDamage(current, car, harmful ? kept : withoutDamage(damage, kept));
+    events.push(...step.events);
+    current = step.session;
+    if (current.wreck !== undefined) break;
+  }
+  return { session: current, events };
+}
+
+/**
  * One 60 Hz tick. A wreck ignores the input; once it has burnt for WRECK_SECONDS and the
  * spawn point is free (canRespawn), a new car stands there.
  */
@@ -103,6 +128,8 @@ export function stepCarSession(
     damage?: boolean;
     /** The vehicle that drives; the red hatchback without it. */
     spec?: VehicleSpec;
+    /** REQ-059: breaks what the car runs into; without it every obstacle holds. */
+    breaks?: Breaks | undefined;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -132,26 +159,36 @@ export function stepCarSession(
       ? (session.drift?.seconds ?? 0)
       : 0;
   const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
-  const {
-    car: found,
-    contact,
-    obstacle,
-  } = collideCar(grid, previous, proposal, options.observe, proposal.tyres?.slipAngle, spec);
+  const { result, broken } = driveThrough(
+    (from, to, without) => {
+      const post = without as { readonly x: number; readonly z: number } | undefined;
+      const solid = post ? withoutPost(grid, post.x, post.z) : grid;
+      return collideCar(solid, from, to, options.observe, proposal.tyres?.slipAngle, spec);
+    },
+    previous,
+    proposal,
+    options.breaks,
+  );
+  const { car: found, contact, obstacle } = result;
   const car = limitCar(previous, found, options.contains);
+  const through = applyBroken(session, car, broken, options.damage !== false);
+  if (through.session.wreck !== undefined) return through;
+  const worn = through.session.damage;
   const kerb =
     !contact && options.road ? kerbContact(previous, car, options.road, spec) : undefined;
   const resolved = stepDamage(
-    bendFromDrift(damage, previous.speed, drift.angle, drift.seconds),
+    bendFromDrift(worn, previous.speed, drift.angle, drift.seconds),
     contact ?? kerb,
     CAR_STEP_SECONDS,
     obstacle ?? kerb?.kind,
     car,
   );
-  return applyDamage(
+  const after = applyDamage(
     { ...session, drift },
     car,
-    options.damage === false ? withoutDamage(damage, resolved) : resolved,
+    options.damage === false ? withoutDamage(worn, resolved) : resolved,
   );
+  return { ...after, events: [...through.events, ...after.events] };
 }
 
 /**

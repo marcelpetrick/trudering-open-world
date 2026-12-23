@@ -5,7 +5,7 @@ import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
 import type { Point2 } from "./speedTrap";
 
-/** `post` names a breakable post, such as "lamp:3" (REQ-041). */
+/** `post` names what can break, such as "lamp:3" (REQ-041) or "bench:3" (REQ-059). */
 type Site = Point2 & { heading?: number; group?: number; post?: string };
 interface Placed {
   site: Site;
@@ -84,29 +84,33 @@ export function instanceFurniture(
   add(
     "Benches",
     { benches: [[0, 0]] },
-    data.benches.map(([x, z]) => ({ x, z })),
+    data.benches.map(([x, z], i) => ({ x, z, post: `bench:${i}` })),
   );
   add(
     "Bins",
     { bins: [[0, 0]] },
-    data.bins.map(([x, z]) => ({ x, z })),
+    data.bins.map(([x, z], i) => ({ x, z, post: `bin:${i}` })),
   );
   add(
     "Bicycle stands",
     { bikeStands: [[0, 0, 0]] },
-    data.bikeStands.map(([x, z, heading]) => ({ x, z, heading })),
+    data.bikeStands.map(([x, z, heading], i) => ({ x, z, heading, post: `bikeStand:${i}` })),
   );
   add(
     "Post boxes",
     { postBoxes: [[0, 0, 0]] },
-    data.postBoxes.map(([x, z, heading]) => ({ x, z, heading })),
+    data.postBoxes.map(([x, z, heading], i) => ({ x, z, heading, post: `postBox:${i}` })),
   );
   add(
     "Bollards",
     { bollards: [[0, 0]] },
     data.bollards.map(([x, z], i) => ({ x, z, post: `bollard:${i}` })),
   );
-  for (const part of ["shelter", "bench", "bin"] as const) {
+  for (const [part, name] of [
+    ["shelter", "stopShelter"],
+    ["bench", "stopBench"],
+    ["bin", "stopBin"],
+  ] as const) {
     add(
       `Bus stop ${part}`,
       {
@@ -114,7 +118,9 @@ export function instanceFurniture(
           { x: 0, z: 0, heading: 0, shelter: false, bench: false, bin: false, [part]: true },
         ],
       },
-      data.busStops.filter((stop) => stop[part]),
+      data.busStops
+        .map((stop, i) => ({ ...stop, post: `${name}:${i}` }))
+        .filter((stop) => stop[part]),
     );
   }
   add(
@@ -122,7 +128,12 @@ export function instanceFurniture(
     {
       speedTraps: [{ x: 0, z: 0, heading: 0, camera: [0, 0], limit: 50, reach: 10 }],
     },
-    data.speedTraps.map(({ camera: [x, z], heading }) => ({ x, z, heading })),
+    data.speedTraps.map(({ camera: [x, z], heading }, i) => ({
+      x,
+      z,
+      heading,
+      post: `camera:${i}`,
+    })),
   );
 
   function pack({ mesh, instances, bounds }: Batch) {

@@ -29,7 +29,7 @@ function smaller(a: number, b: number): number {
  * The turn about the pole (three.js rotation about +y) that a fallen post makes, so a lamp
  * arm or a signal head lies flat across the fall and a sign face lies along it.
  */
-export function postSpin(post: Post, toward: PointXZ): number {
+export function postSpin(post: Pick<Post, "arm" | "face">, toward: PointXZ): number {
   const fall = Math.atan2(toward[1], toward[0]);
   if (post.arm !== undefined) {
     const turn = smaller(wrap(fall + Math.PI / 2 - post.arm), wrap(fall - Math.PI / 2 - post.arm));
@@ -44,9 +44,27 @@ export function postSpin(post: Post, toward: PointXZ): number {
 const axis = new Vector3();
 const turn = new Matrix4();
 
+/** Something that stands on its foot and can fall over it. */
+export interface Standing extends Pick<Post, "x" | "z" | "arm" | "face"> {
+  /** Height of its middle over the ground when it lies, in m. */
+  readonly lift: number;
+  /** Angle from the vertical at which it lies (rad); a quarter turn when missing. */
+  readonly lying?: number;
+}
+
 /** The matrix that moves a post from where it stands to its pose in `state`. */
 export function postMatrix(
   post: Post,
+  state: PostState,
+  groundAt: (x: number, z: number) => number,
+  target = new Matrix4(),
+): Matrix4 {
+  return fallMatrix({ ...post, lift: LIFT[post.kind] }, state, groundAt, target);
+}
+
+/** The same for anything that falls by the rules of a post (REQ-059). */
+export function fallMatrix(
+  post: Standing,
   state: PostState,
   groundAt: (x: number, z: number) => number,
   target = new Matrix4(),
@@ -56,8 +74,10 @@ export function postMatrix(
   const footY = groundAt(post.x, post.z);
   const x = post.x + tx * state.slide;
   const z = post.z + tz * state.slide;
-  target.makeTranslation(x, groundAt(x, z) + LIFT[post.kind] * fallen, z);
-  target.multiply(turn.makeRotationAxis(axis.set(tz, 0, -tx), state.tilt));
+  target.makeTranslation(x, groundAt(x, z) + post.lift * fallen, z);
+  target.multiply(
+    turn.makeRotationAxis(axis.set(tz, 0, -tx), (state.tilt * (post.lying ?? LYING)) / LYING),
+  );
   target.multiply(turn.makeRotationY(postSpin(post, state.toward) * fallen));
   return target.multiply(turn.makeTranslation(-post.x, -footY, -post.z));
 }

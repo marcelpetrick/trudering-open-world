@@ -95,6 +95,8 @@ export interface Collider {
     radius: number,
     observe?: (obstacle: SceneObstacle) => void,
   ): Point;
+  /** Takes the trunk of a felled tree away (REQ-059); `x` and `z` are its place in the data. */
+  readonly removeTrunk: (x: number, z: number) => void;
 }
 
 /** The walls of a closed ring, from each point to the next; zero-length walls are dropped. */
@@ -279,6 +281,18 @@ export function createCollider(rings: readonly Point[][], trunks: readonly Point
       if (clear && !insideFootprint(px, pz)) return { x: px, z: pz };
       observe?.("blocked");
       return { x: prevX, z: prevZ };
+    },
+    removeTrunk(x, z) {
+      eachCell(
+        x - TRUNK_RADIUS,
+        z - TRUNK_RADIUS,
+        x + TRUNK_RADIUS,
+        z + TRUNK_RADIUS,
+        (cell) => {
+          cell.trunks = cell.trunks.filter((trunk) => trunk.x !== x || trunk.z !== z);
+        },
+        false,
+      );
     },
   };
 }

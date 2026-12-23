@@ -47,7 +47,6 @@ import {
 import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./car/spec";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { gridWall } from "./car/wreckWall";
-import { withStreetObstacles } from "./car/roadDamage";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
@@ -129,7 +128,10 @@ import { createPoliceModel } from "./police/model";
 import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
 import { parkedBoxes, withParkedCars } from "./street/parkedCars";
+import { createBreakables } from "./street/breakables";
+import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
+import { createPieces } from "./street/pieces";
 import { postMatrix, postTip } from "./street/postPose";
 import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
@@ -345,21 +347,34 @@ async function start() {
     url: signsUrl(world.files, world.manifestUrl),
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
-  // REQ-041: the posts that can be knocked over. They are obstacles of the car grid (the
-  // street obstacles without their posts, then every post once) until they break.
-  const posts = createPostField(collectPosts(streetData ?? emptyStreetLife(), streets.signs));
-  let carGrid = withPosts(
-    streetData
-      ? withStreetObstacles(withParkedCars(world.carGrid, streetData.parkedCars), {
-          ...streetData,
-          lamps: [],
-          signs: [],
-          bollards: [],
-          signals: [],
-        })
-      : world.carGrid,
-    posts.posts.map(({ x, z, radius }) => ({ x, z, radius })),
-  );
+  // REQ-041: the posts that can be knocked over. They are obstacles of the car grid until they
+  // break, as is everything else that is no house (REQ-059).
+  const streetObjects = streetData ?? emptyStreetLife();
+  const posts = createPostField(collectPosts(streetObjects, streets.signs));
+  const breakables = createBreakables({
+    grid: withPosts(
+      withParkedCars(world.carGrid, streetObjects.parkedCars),
+      posts.posts.map(({ x, z, radius }) => ({ x, z, radius })),
+    ),
+    street: streetObjects,
+    trees: world.trees,
+    groundAt: world.heightAt,
+  });
+  const pieces = createPieces(world.heightAt);
+  scene.add(pieces.mesh);
+  const breaking = createBreakScene({
+    breakables,
+    pieces,
+    heightAt: world.heightAt,
+    mass: redHatchback.mass,
+    setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
+    setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
+    setTreePose: world.setTreePose,
+    removeTrunk: world.collider.removeTrunk,
+    dust: (at, count) => effects.dust(at, count),
+    sound: (kind, level) => audio.crash(kind, level),
+    refreshShadows: () => (sun.shadow.needsUpdate = true),
+  });
   // The red car waits at its spawn; it keeps its pose while the player walks. Crashes cost
   // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
   const [carX, , carZ, carHeading] = world.carSpawn;
@@ -417,7 +432,7 @@ async function start() {
         // REQ-031: the speech bubble atlas.
         canvas: document.createElement("canvas"),
         // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly.
-        wall: gridWall(() => carGrid),
+        wall: gridWall(() => breakables.grid),
         // REQ-041: they knock posts over by the same rules as the player's car.
         knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
         onWreck: (fx) => {
@@ -453,7 +468,7 @@ async function start() {
     lanes && !manual
       ? createPoliceDriver({
           graph: lanes,
-          grid: () => carGrid,
+          grid: () => breakables.grid,
           heightAt: world.heightAt,
           contains: world.area.contains,
           pick: (count) => policeRandom.int(count),
@@ -777,9 +792,22 @@ async function start() {
           knocked: posts.knocked().map((index) => {
             const { kind, ref, x, z } = posts.posts[index] as Post;
             const { stage, tilt, landed } = posts.state(index);
-            const obstacle = withoutPost(carGrid, x, z) !== carGrid;
+            const obstacle = withoutPost(breakables.grid, x, z) !== breakables.grid;
             return { kind, ref, x, z, stage, tilt, landed, obstacle };
           }),
+        };
+      },
+      get broken() {
+        return {
+          pieces: pieces.count,
+          things: breakables.breaks.map(({ kind, point: [x, z], speed, barrier, fallen }) => ({
+            kind,
+            x,
+            z,
+            kmh: speed * 3.6,
+            ...(barrier && { from: barrier.from, to: barrier.to }),
+            ...(fallen && { tilt: fallen.state.tilt, landed: fallen.state.landed }),
+          })),
         };
       },
       get effects() {
@@ -1083,7 +1111,7 @@ async function start() {
     // A sign or lamp on the same pole bends and falls with it.
     for (const member of posts.pole(index)) {
       const { kind, ref, x, z } = posts.posts[member] as Post;
-      if (outcome === "broken") carGrid = withoutPost(carGrid, x, z);
+      if (outcome === "broken") breakables.dropPost(x, z);
       if (kind === "signal") junctions?.darken(ref);
       showPost(member);
     }
@@ -1428,7 +1456,8 @@ async function start() {
         const input = driving && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
         beforeCrash = car;
         applySession(
-          stepCarSession(session, input, carGrid, {
+          stepCarSession(session, input, breakables.grid, {
+            breaks: breaking.breaks,
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
             canRespawn: distanceToCar(walker, carSpawn) > RADIUS,
@@ -1464,7 +1493,11 @@ async function start() {
         // The police car is solid too; the way out of it never leads into a wall.
         const stopped = session.wreck === undefined ? patrol?.stopCar(car) : undefined;
         if (stopped) {
-          car = limitCar(start, collideCar(carGrid, start, stopped).car, world.area.contains);
+          car = limitCar(
+            start,
+            collideCar(breakables.grid, start, stopped).car,
+            world.area.contains,
+          );
           session = { ...session, car };
         }
         stepOthers();
@@ -1550,7 +1583,10 @@ async function start() {
   function advance(seconds: number, steps: number) {
     ticks += steps;
     sight.refresh();
-    for (let step = 0; step < steps; step++) stepPosts();
+    for (let step = 0; step < steps; step++) {
+      stepPosts();
+      breaking.step(STEP);
+    }
     streetSeconds += seconds;
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);

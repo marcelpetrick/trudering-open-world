@@ -128,6 +128,8 @@ class Furniture {
   readonly faces = new MeshBuilder();
   readonly lenses: LensRecord[] = [];
   readonly signRanges: SignRange[] = [];
+  /** The first vertex of the box of each hedge and fence piece (see barrierPieces). */
+  readonly barrierStarts: number[] = [];
 
   constructor(private readonly heightAt: HeightAt) {}
 
@@ -262,6 +264,7 @@ class Furniture {
       const height = h + Math.abs(ya - yb);
       const centre: Vec3 = [(ax + bx) / 2, Math.min(ya, yb) + height / 2, (az + bz) / 2];
       const yaw = yawFor(Math.atan2(bz - az, bx - ax));
+      this.barrierStarts.push(this.solid.vertexCount);
       this.solid.box(centre, [width, height, length], yaw, color, ["bottom"]);
     }
   }
@@ -324,5 +327,6 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
     faces: furniture.faces,
     lenses: furniture.lenses,
     signRanges: furniture.signRanges,
+    barrierStarts: furniture.barrierStarts,
   };
 }

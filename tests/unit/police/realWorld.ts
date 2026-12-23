@@ -3,12 +3,12 @@
 /** The shipped world as the game builds it for cars: lanes, houses, trees, fences and posts. */
 import { readFileSync } from "node:fs";
 import { createWorldCarGrid, withPosts } from "../../../src/car/collision";
-import { withStreetObstacles } from "../../../src/car/roadDamage";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { parseTrees } from "../../../src/game/trees";
 import { readWorldArea, type WorldShape } from "../../../src/game/worldArea";
 import { repackTrees } from "../../../src/look/format2";
 import { parseRoadGraph } from "../../../src/npc/graph";
+import { createBreakables } from "../../../src/street/breakables";
 import type { StreetLifeData } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import { collectPosts } from "../../../src/street/posts";
@@ -26,11 +26,15 @@ export function loadRealWorld() {
   const rings = parseCollision(binary("collision.bin"));
   const trees = parseTrees(repackTrees(binary("trees.bin"), binary("tree-landclass.bin")));
   const cars = withParkedCars(createWorldCarGrid(rings, trees), street.parkedCars);
-  const barriers = { ...street, lamps: [], signs: [], bollards: [], signals: [] };
-  const grid = withPosts(withStreetObstacles(cars, barriers), collectPosts(street, []));
+  const posted = withPosts(cars, collectPosts(street, []));
+  const breakables = createBreakables({ grid: posted, street, trees, groundAt: () => 0 });
   return {
     graph: parseRoadGraph(json("roadgraph.json")),
-    grid,
+    grid: breakables.grid,
+    breakables,
+    street,
+    rings,
+    trees,
     collider: createCollider(rings, trees),
     contains: readWorldArea(manifest).contains,
     carSpawn: manifest.spawn.car,

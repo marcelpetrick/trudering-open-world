@@ -302,7 +302,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 1,660 posts of the slice are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
 - Watch the first hit of 15 km/h or more bend the post away from the car. It swings past 20° on a damped spring and settles at 20°. The second such hit, or one hit of 70 km/h or more, breaks it.
 - Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
-- The car keeps 60 % of its speed at a post, where a tree stops it. A broken post leaves the car grid, so the car rolls on over it.
+- The car keeps 60 % of its speed at a post. A broken post leaves the car grid, so the car rolls on over it.
 - Posts less than 0.25 m apart stand on one pole, such as a traffic sign mapped 4 cm from a name post or a lamp on a signal mast. A hit bends or breaks all of them together.
 - A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 8 junctions for any reach from 28 m to 31 m, and each of the 115 signals belongs to one.
 - A thrown traffic car knocks posts over by the same rules ([B31](#b31-thrown-traffic-cars-req-039)).
@@ -311,6 +311,59 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - Read the state in the test hook: `window.__game.posts` gives `total`, `bent`, `broken` and each knocked post with its stage, tilt and whether it still blocks the car.
 
 The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg name post with two hits (29 km/h costs 7 points, 20 km/h costs 4) and fell a traffic light with one hit from a 75 km/h start (26 points). The start view used 153 calls and 1,306,161 triangles; the peak over the start frames was 174 calls and 1,409,542 triangles. The high-quality bent-post close-up used 148 calls and 1,285,620 triangles; the fallen-light view used 145 calls and 1,314,995 triangles.
+
+#### Only houses hold (REQ-059)
+
+Every obstacle of the car that is not a house gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
+
+| Obstacle | Count | In the car grid | Drawn as |
+|---|---:|---|---|
+| Fence | 65 lines, 241 straight pieces, 6.5 km | thin box per stretch | one box per piece in the street mesh |
+| Hedge | 507 lines, 1,207 straight pieces, 11.8 km | 0.8 m wide box per stretch | one box per piece in the street mesh |
+| Tree, 9 m or higher | 20,259 | trunk circle | instance |
+| Tree below 9 m | 5,768 | trunk circle | instance |
+| Bench | 164 (34 at bus stops) | box | instance |
+| Bin | 112 (46 at bus stops) | circle | instance |
+| Bus shelter | 23 | box | instance |
+| Bicycle stand | 42 | box | instance |
+| Post box | 15 | box | instance |
+| Speed camera | 2 | circle | instance |
+| Posts (lamps, signs, signals, name posts, bollards) | 2,877 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
+| Parked car | 46 | box | instance; holds |
+| Houses, garages and other buildings | 12,537 outlines | outline | holds |
+| Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
+
+Benches, bins, shelters, stands, post boxes and cameras did not stop the car before. Bushes and shop signs on house walls still have no collision.
+
+**The one table.** [breakRules.ts](../src/street/breakRules.ts) holds every number. *Keeps* is the share of the speed that the car keeps. *Harm* is the share of the health that the same speed costs at a house wall ([A-32](requirements.md#assumptions-to-confirm)).
+
+| Obstacle | Breaks from | Keeps | Harm | Sound |
+|---|---:|---:|---:|---|
+| Fence | 15 km/h | 95 % | 20 % | wood |
+| Hedge | 15 km/h | 93 % | 15 % | leaves |
+| Garden wall | 35 km/h | 60 % | 100 % | thud |
+| Tree below 9 m | 35 km/h | 60 % | 80 % | wood |
+| Tree, 9 m or higher | 60 km/h | 35 % | 100 % | wood |
+| Bench | 15 km/h | 90 % | 40 % | wood |
+| Bin | 10 km/h | 95 % | 20 % | metal |
+| Bus shelter | 35 km/h | 75 % | 80 % | glass |
+| Bicycle stand | 25 km/h | 85 % | 60 % | metal |
+| Post box | 25 km/h | 80 % | 60 % | metal |
+| Speed camera | 35 km/h | 75 % | 80 % | metal |
+
+- **Other vehicles.** The numbers hold for the mass of the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. A heavier vehicle also loses less speed. A tank of 40 t fells a big tree from 11 km/h. Pass the mass to `strike` in [breakables.ts](../src/street/breakables.ts), or as `mass` to [breakScene.ts](../src/street/breakScene.ts).
+- **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
+- **A stretch.** The car tears 2 to 3.5 m out of a fence or hedge, by its width and angle. A rest below 0.5 m goes too. Along one hedge or fence only the first stretch costs health, until the car was clear of it for 1 s.
+- **Falling.** A tree falls the way the car drives, up to 25° to the side on which it stands, and lies along the ground. Furniture slides on and falls by the rules of a post.
+- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
+- **After the break.** The thing leaves the one grid that the player's car, thrown cars and the police share. A felled trunk also leaves the grid of the walker and the cats. Everything stands again when the page loads again.
+- **Police and options.** None of these counts for a [police chase](#b39-police-chase-req-051). With car damage off, things break and the car stays whole.
+- **The airplane.** It still meets a felled tree where it stood, because it has its own shapes ([B42](#b42-toy-airplane-req-057)).
+- Read `window.__game.broken` for the pieces and everything broken so far.
+
+**Cost.** Measured on 2026-12-23 with SwiftShader and a load average of about 100 on 20 threads, so the times are high. The script time of one 60 Hz step was 0.6 to 0.8 ms on a free road. With a break it was 4 to 10 ms (median of a run). Driving along a fence tore 27 stretches on 87 m; the longest step took 95 ms. That was the first dent of the car, which takes as long at a tree that holds (100 ms). The longest later step with a break took 31 ms. Frame times on a real graphics card are not measured.
+
+The [browser test](../tests/e2e/scenes/breakables.spec.ts) drives through a fence, a hedge and a tree on the real map, and into a house at 200 km/h.
 
 ### B10. The cats (walking companions)
 
@@ -1518,7 +1571,7 @@ How it works:
 
 - **Fixed steps.** Rules and driving advance one 60 Hz step per call. Times are counted in whole steps, so a slow computer gets the same chase.
 - **Way.** The driver finds the cheapest way over the lanes to the player and looks again every second. Some streets can only be left, or are cut off at the edge of the area. Then it comes over the next street within 30 or 60 m. Within 25 m with a free line it drives straight at the player. It looks for that line every tenth step and keeps the answer in between. The look tests boxes of the size of the car, end to end along the line. One collision sweep over the same line costs about 3 ms at a place with many houses, the boxes cost about 0.1 ms.
-- **Walls.** The police car uses the same collision grid as the player's car. It cannot enter houses, trees, fences or posts. Its height is the ground height at its place. Across due north its heading jumps from 180 to -180 degrees. The collision check gets the small turn instead, so the car touches nothing beside it.
+- **Walls.** The police car uses the same collision grid as the player's car. It cannot enter houses, trees, fences or posts. What the player broke no longer stops it ([REQ-059](#only-houses-hold-req-059)). Its height is the ground height at its place. Across due north its heading jumps from 180 to -180 degrees. The collision check gets the small turn instead, so the car touches nothing beside it.
 - **Stuck.** It backs off after 0.6 s of standing still against something, and after 3 s behind another car. With less than 8 m of progress in 8 s it starts again at an unseen place, if nobody sees it now. The same counts when no way leads to the player. Turning on the spot counts as progress in pieces of 0.5 rad, up to half a turn, so an unseen turn is not cut off.
 - **Other cars.** It passes a standing car or a queue on the left when that side is free for 30 m, also in a one-way street. It moves at least 2.6 m aside, because the lanes of a narrow street lie closer together than two cars need. If the side is taken, it waits.
 - **Limit: queues.** A player who stops in the middle of a narrow street blocks it, and the traffic queues in both directions. The police car can then stand behind the queue until the chase ends after 120 s. A one-off simulation on the real map with traffic (2026-12-22) caught a player who stopped at the start point in 33 of 40 runs. Over 61 places on the lanes it caught 56 of 61 players, and 60 of 61 without traffic.

@@ -1,61 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "vitest";
-import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
-import { kerbContact, withStreetObstacles } from "../../../src/car/roadDamage";
-import { emptyStreetLife } from "../../../src/street/furniture";
+import { kerbContact } from "../../../src/car/roadDamage";
 
 const car = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
-
-test("mapped fences and posts report the normal of their first impact", () => {
-  const street = emptyStreetLife();
-  street.fences.push(
-    {
-      p: [
-        [-1, 4],
-        [1, 4],
-      ],
-      h: 1.2,
-    },
-    {
-      p: [
-        [0, 0],
-        [0, 0],
-      ],
-      h: 1,
-    },
-  );
-  street.hedges.push(
-    {
-      p: [
-        [59, 4],
-        [61, 4],
-      ],
-      h: 0.1,
-    },
-    {
-      p: [
-        [49, 4],
-        [51, 4],
-      ],
-      h: 1.2,
-    },
-  );
-  street.lamps.push([10, 4, 0]);
-  street.signs.push([20, 4, 0, "test"]);
-  street.bollards.push([30, 4]);
-  street.signals.push({ x: 40, z: 4, heading: 0, kind: "car", group: 0 });
-  const grid = withStreetObstacles(createCarCollisionGrid([]), street);
-  const collide = (x: number) => collideCar(grid, { ...car, x }, { ...car, x, z: 5, speed: 20 });
-  expect(collide(0).contact).toMatchObject({ kind: "fence", normal: [0, -1] });
-  for (const x of [10, 20, 30, 40]) {
-    const contact = collide(x).contact;
-    expect(contact?.kind).toBe("post");
-    expect(Math.abs(contact?.normal[0] ?? NaN)).toBe(0);
-    expect(contact?.normal[1]).toBe(-1);
-  }
-  expect(collide(50).contact).toMatchObject({ kind: "fence", normal: [0, -1] });
-  expect(collide(60).contact).toBeUndefined();
-});
 
 test("raised kerbs report a wheel impact and a parallel scrape; flush edges stay free", () => {
   const bank = {

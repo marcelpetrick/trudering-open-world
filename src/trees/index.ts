@@ -5,7 +5,14 @@
  * of that level; updateLod sorts the trees again after the camera has moved 2 m. Trees within
  * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer.
  */
-import { InstancedBufferAttribute, InstancedMesh, SRGBColorSpace, Texture, Vector3 } from "three";
+import {
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  SRGBColorSpace,
+  Texture,
+  Vector3,
+} from "three";
 import type { BufferAttribute, BufferGeometry, Material } from "three";
 import { STATIC_SHADOW_LAYER } from "../shadows";
 import { createTreeGeometry } from "./geometry";
@@ -45,7 +52,12 @@ export function createTreeMeshes(
 ) {
   const instances = createTreeInstances(records, heightAt);
   if (instances.length === 0)
-    return { meshes: [], updateLod: () => undefined, bakeAtlas: () => undefined };
+    return {
+      meshes: [],
+      updateLod: () => undefined,
+      bakeAtlas: () => undefined,
+      setPose: () => undefined,
+    };
   for (const texture of [textures.broadleaf, textures.conifer]) texture.colorSpace = SRGBColorSpace;
   const foliage = {
     broadleaf: createFoliageMaterial(textures.broadleaf),
@@ -120,12 +132,32 @@ export function createTreeMeshes(
     level: levels[instance.variant] as Level,
   }));
   let sorted: Vector3 | undefined;
+  /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
+  const stood = new Map<number, Matrix4>();
 
   return {
     meshes,
     /** Bakes far views during world setup, before drawing the scene or its shadows. */
     bakeAtlas: (renderer: BakeRenderer) => {
       if (ready) bakeImpostors(renderer, bake);
+    },
+    /**
+     * Moves a felled tree (REQ-059) by `pose` from where it stood, in the slots that show it now
+     * and in every later sort. It keeps its level of detail and its draw calls.
+     */
+    setPose: (index: number, pose: Matrix4) => {
+      const { instance } = trees[index] as (typeof trees)[number];
+      const first = stood.get(index) ?? instance.matrix.clone();
+      stood.set(index, first);
+      instance.matrix.multiplyMatrices(pose, first);
+      for (const [mesh, { plants }] of contents) {
+        // Slots behind the drawn ones keep their tree too, and a later sort relies on that.
+        for (let slot = plants.indexOf(instance); slot >= 0;) {
+          mesh.setMatrixAt(slot, instance.matrix);
+          upload(mesh.instanceMatrix, slot, slot + 1);
+          slot = plants.indexOf(instance, slot + 1);
+        }
+      }
     },
     /** Sorts the trees by distance to the camera. */
     updateLod: (camera: Vector3) => {

@@ -173,3 +173,31 @@ describe("resolve", () => {
     expect(next.x).toBeCloseTo(10.3, 6);
   });
 });
+
+describe("removeTrunk (REQ-059)", () => {
+  // The first trunk stands on the border of four grid cells.
+  const trunks = [
+    { x: 16, z: 16 },
+    { x: 16.4, z: 16 },
+  ];
+  it("lets the walker pass where the tree stood, and keeps its neighbour", () => {
+    const collider = createCollider([], trunks);
+    expect(collider.resolve(15.4, 16, 15.6, 16, 0.3).x).toBeCloseTo(15.45, 6);
+    collider.removeTrunk(16, 16);
+    expect(collider.resolve(15.4, 16, 15.6, 16, 0.3)).toEqual({ x: 15.6, z: 16 });
+    expect(collider.resolve(15.7, 16, 15.95, 16, 0.3).x).toBeCloseTo(15.85, 6);
+    for (const [x, z] of [
+      [15.5, 15.5],
+      [15.5, 16.5],
+    ] as const)
+      expect(collider.clearance(x, z, 5)).toBeCloseTo(Math.hypot(0.9, 0.5) - TRUNK_RADIUS, 6);
+  });
+  it("changes nothing where no trunk has that exact place", () => {
+    const collider = createCollider([square(0, 0, 10)], trunks);
+    collider.removeTrunk(16, 16.1);
+    collider.removeTrunk(16.1, 16);
+    collider.removeTrunk(500, 500);
+    expect(collider.clearance(15, 16, 5)).toBeCloseTo(0.75, 6);
+    expect(collider.clearance(12, 5, 5)).toBeCloseTo(2, 6);
+  });
+});

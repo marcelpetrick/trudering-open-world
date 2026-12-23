@@ -73,6 +73,27 @@ describe("crashSound", () => {
       },
     ]);
   });
+  it("is a crack of three short snaps for wood and a soft rustle for leaves (REQ-059)", () => {
+    const burst = (
+      type: string,
+      at: number,
+      hz: number,
+      q: number,
+      peak: number,
+      attack: number,
+      decay: number,
+    ) => ({ kind: "burst", at, type, hz, q, peak, attack, decay });
+    expect(crashSound("wood", 1)).toEqual([
+      { kind: "thump", at: 0, hz: 150, endHz: 75, peak: 0.45, decay: 0.09 },
+      burst("bandpass", 0, 950, 1.6, 0.5, 0.001, 0.07),
+      burst("bandpass", 0.04, 1700, 2.4, 0.35, 0.001, 0.05),
+      burst("bandpass", 0.09, 1200, 2, 0.25, 0.001, 0.08),
+    ]);
+    expect(crashSound("leaves", 1)).toEqual([
+      burst("highpass", 0, 2600, 0.6, 0.22, 0.015, 0.3),
+      burst("bandpass", 0.04, 1900, 0.8, 0.18, 0.03, 0.4),
+    ]);
+  });
   it("is a dull thud for a landing and a bright tinkle for glass", () => {
     expect(crashSound("ground", 1)).toEqual([
       { kind: "thump", at: 0, hz: 55, endHz: 35, peak: 0.7, decay: 0.3 },

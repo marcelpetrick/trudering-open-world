@@ -314,6 +314,23 @@ interface Window {
         readonly obstacle: boolean;
       }[];
     };
+    /**
+     * REQ-059: the pieces that fly or lie, and everything broken in order: where the car touched it,
+     * the speed into it, the ends of a torn fence or hedge, and how far a fallen thing leans (rad).
+     */
+    readonly broken: {
+      readonly pieces: number;
+      readonly things: readonly {
+        readonly kind: import("./street/breakRules").BreakKind;
+        readonly x: number;
+        readonly z: number;
+        readonly kmh: number;
+        readonly from?: readonly [number, number];
+        readonly to?: readonly [number, number];
+        readonly tilt?: number;
+        readonly landed?: boolean;
+      }[];
+    };
     /** The car aspect of signal groups 0 and 1, as drawn and as obeyed by traffic cars. */
     readonly streetLife?: Pick<import("./street").StreetLife, "aspect"> | undefined;
     /**

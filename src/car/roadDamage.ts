@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { RoadSurface } from "../roads/height";
 import { CAR_STEP_SECONDS, type CarState } from "./physics";
-import {
-  createCarCollisionGrid,
-  type CarCollisionGrid,
-  type CollisionRing,
-  type CrashContact,
-} from "./collision";
-import type { StreetLifeData } from "../street/furniture";
+import type { CrashContact } from "./collision";
 import { redHatchback, type VehicleSpec } from "./spec";
 
 export interface RoadProbe {
@@ -75,46 +69,4 @@ export function kerbContact(
     return [{ kind: "kerb", point, normal, impactSpeed, slideSpeed }];
   });
   return contacts.sort((a, b) => b.impactSpeed - a.impactSpeed)[0];
-}
-
-/** Adds mapped barriers and thin posts to the same swept collision grid as walls and trunks. */
-export function withStreetObstacles(
-  grid: CarCollisionGrid,
-  street: StreetLifeData,
-): CarCollisionGrid {
-  const fences: CollisionRing[] = [...street.fences, ...street.hedges].flatMap(
-    ({ p, h }, barrier) =>
-      p.flatMap(([ax, az], i): CollisionRing[] => {
-        const end = p[i + 1];
-        if (!end) return [];
-        const [x, z] = end;
-        const length = Math.hypot(x - ax, z - az);
-        if (length < 0.01 || h < 0.2) return [];
-        const width = barrier < street.fences.length ? 0.025 : 0.4;
-        const dx = ((z - az) / length) * width;
-        const dz = ((ax - x) / length) * width;
-        return [
-          [
-            [ax + dx, az + dz],
-            [x + dx, z + dz],
-            [x - dx, z - dz],
-            [ax - dx, az - dz],
-          ],
-        ];
-      }),
-  );
-  const posts = [
-    ...street.lamps.map(([x, z]) => ({ x, z, radius: 0.07 })),
-    ...street.signs.map(([x, z]) => ({ x, z, radius: 0.04 })),
-    ...street.bollards.map(([x, z]) => ({ x, z, radius: 0.08 })),
-    ...street.signals.map(({ x, z }) => ({ x, z, radius: 0.075 })),
-  ];
-  const cells = new Map(grid.cells);
-  for (const added of [
-    createCarCollisionGrid(fences, [], grid.cellSize, "fence"),
-    createCarCollisionGrid([], posts, grid.cellSize, "post"),
-  ]) {
-    for (const [key, items] of added.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
-  }
-  return { ...grid, cells };
 }

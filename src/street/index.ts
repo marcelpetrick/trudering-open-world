@@ -21,6 +21,8 @@ import {
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
+import { createBarrierMesh, reserveBoxes, uploadVertices } from "./barrierMesh";
+import { barrierPieces, spareBoxes, type Stretch } from "./barriers";
 import { buildFurniture, emptyStreetLife } from "./furniture";
 import type { StreetLifeData } from "./furniture";
 import { signalGroups } from "./approaches";
@@ -95,7 +97,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   );
   const props = instanceFurniture(data, heightAt, solidMaterial);
   const parked = instanceParkedCars(data.parkedCars, heightAt);
+  // REQ-059: spare boxes for the rests of torn fences and hedges.
+  const pieces = barrierPieces(data);
+  const spares = spareBoxes(pieces);
+  const solidTriangles = furniture.solid.triangles;
+  reserveBoxes(furniture.solid, spares);
   const solidGeometry = furniture.solid.geometry();
+  const barriers = createBarrierMesh(solidGeometry, pieces, furniture.barrierStarts, spares);
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
@@ -111,7 +119,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [
     mesh("Road markings", lines, paint, lineTriangles),
-    mesh("Street furniture", solidGeometry, solidMaterial, furniture.solid.triangles),
+    mesh("Street furniture", solidGeometry, solidMaterial, solidTriangles),
     mesh(
       "Traffic signs",
       faceGeometry,
@@ -212,9 +220,20 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
           .normalize();
         point.toArray(normal.array, i * 3);
       }
-      position.needsUpdate = true;
-      normal.needsUpdate = true;
+      uploadVertices(geometry, ["position", "normal"], first, end - first);
     }
+  }
+
+  /** Moves the instance `name` and its lenses by `pose`; dark lenses are unlit. */
+  function moveNamed(name: string, pose: Matrix4, isDark: boolean) {
+    props.setPose(name, pose);
+    for (const entry of lenses) {
+      if (entry.lens.post === name) entry.matrix.multiplyMatrices(pose, entry.base);
+    }
+    packLenses();
+    if (isDark) dark.add(name);
+    else dark.delete(name);
+    recolor();
   }
 
   return {
@@ -222,7 +241,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     drawCalls: group.children.length,
     triangles:
       lineTriangles +
-      furniture.solid.triangles +
+      solidTriangles +
       furniture.faces.triangles +
       props.triangles +
       (parked?.triangles ?? 0) +
@@ -284,17 +303,15 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
         moveSign(ref, pose);
         return;
       }
-      const post = `${kind}:${ref}`;
-      props.setPose(post, pose);
-      for (const entry of lenses) {
-        if (entry.lens.post === post) entry.matrix.multiplyMatrices(pose, entry.base);
-      }
-      packLenses();
-      if (isDark) dark.add(post);
-      else dark.delete(post);
-      recolor();
+      moveNamed(`${kind}:${ref}`, pose, isDark);
     },
-    /** Checks one car tick against the cameras; returns the hit to show in the HUD. */
+    /** Moves a broken piece of furniture (REQ-059) by `pose`, named as in things.ts. */
+    setThingPose(name: string, pose: Matrix4) {
+      moveNamed(name, pose, true);
+    },
+    /** Shows only the stretches of a fence or hedge piece that stand (REQ-059, barriers.ts). */
+    setBarrier: (ref: number, standing: readonly Stretch[]) => barriers.set(ref, standing),
+    /** Checks one car tick against the cameras that stand; returns the hit to show in the HUD. */
     observeCar(
       previous: Point2,
       next: Point2,
@@ -303,7 +320,9 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       afterSpeed = beforeSpeed,
     ): SpeedTrapHit | null {
       const hit = watch.observe(previous, next, beforeSpeed, now, afterSpeed);
-      if (hit) flashedAt[hit.index] = now;
+      // A camera that was knocked over takes no pictures (REQ-059).
+      if (!hit || dark.has(`camera:${hit.index}`)) return null;
+      flashedAt[hit.index] = now;
       return hit;
     },
     /** Opacity of the red full-screen flash at `now` (ms). */

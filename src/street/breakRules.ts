@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-059: only houses are indestructible. This is the one table of what it takes to break the
+ * other obstacles of the car (A-57). The limits hold for the red car; a heavier vehicle needs
+ * less speed and loses less of it. Posts have their own rules (posts.ts, REQ-041).
+ */
+import type { CrashKind } from "../audio/crash";
+import { redHatchback } from "../car/spec";
+
+export type BreakKind =
+  | "fence"
+  | "hedge"
+  | "wall"
+  | "smallTree"
+  | "bigTree"
+  | "bench"
+  | "bin"
+  | "busShelter"
+  | "bikeStand"
+  | "postBox"
+  | "camera";
+
+export interface BreakRule {
+  /** Least speed into the obstacle that breaks it, in km/h. */
+  readonly kmh: number;
+  /** Share of its speed that the car keeps. */
+  readonly keep: number;
+  /** Share of the health that a hit of this speed costs at a house wall (A-32). */
+  readonly harm: number;
+  readonly sound: CrashKind;
+}
+
+/** The numbers hold for this mass, in kg. */
+export const REFERENCE_MASS = redHatchback.mass;
+
+/** A tree of this height (m) or more is a big one. */
+export const BIG_TREE = 9;
+
+export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
+  fence: { kmh: 15, keep: 0.95, harm: 0.2, sound: "wood" },
+  hedge: { kmh: 15, keep: 0.93, harm: 0.15, sound: "leaves" },
+  wall: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
+  smallTree: { kmh: 35, keep: 0.6, harm: 0.8, sound: "wood" },
+  bigTree: { kmh: 60, keep: 0.35, harm: 1, sound: "wood" },
+  bench: { kmh: 15, keep: 0.9, harm: 0.4, sound: "wood" },
+  bin: { kmh: 10, keep: 0.95, harm: 0.2, sound: "metal" },
+  busShelter: { kmh: 35, keep: 0.75, harm: 0.8, sound: "glass" },
+  bikeStand: { kmh: 25, keep: 0.85, harm: 0.6, sound: "metal" },
+  postBox: { kmh: 25, keep: 0.8, harm: 0.6, sound: "metal" },
+  camera: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
+};
+
+const TOLERANCE = 1e-9;
+
+export function treeKind(height: number): "smallTree" | "bigTree" {
+  return height < BIG_TREE ? "smallTree" : "bigTree";
+}
+
+/** Breaking takes the same energy from every vehicle, so the limit falls with the root of its mass. */
+export function breakLimit(kind: BreakKind, mass: number): number {
+  return BREAK_RULES[kind].kmh * Math.sqrt(REFERENCE_MASS / mass);
+}
+
+/** True when a vehicle of `mass` kg that drives into the obstacle at `kmh` breaks it. */
+export function breaksAt(kind: BreakKind, kmh: number, mass: number): boolean {
+  return kmh >= breakLimit(kind, mass) - TOLERANCE;
+}
+
+/** The share of its speed a vehicle keeps: it shares its momentum with what it carries along. */
+export function speedKept(kind: BreakKind, mass: number): number {
+  const carried = REFERENCE_MASS * (1 / BREAK_RULES[kind].keep - 1);
+  return mass / (mass + carried);
+}
+
+/** The speed that costs `harm` times the health of `speed`: the A-32 curve has the power 1.5. */
+export function softened(kind: BreakKind, speed: number): number {
+  return speed * BREAK_RULES[kind].harm ** (2 / 3);
+}

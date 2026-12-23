@@ -45,6 +45,53 @@ describe("tree meshes", () => {
     expect(empty.meshes).toEqual([]);
     expect(() => empty.updateLod(camera)).not.toThrow();
     expect(() => empty.bakeAtlas({} as BakeRenderer)).not.toThrow();
+    expect(() => empty.setPose(0, new Matrix4())).not.toThrow();
+  });
+
+  describe("setPose lays a felled tree down (REQ-059)", () => {
+    /** The matrices in the drawn slots of every mesh whose name passes. */
+    const drawn = (meshes: InstancedMesh[], part: string) =>
+      meshes
+        .filter(({ name }) => name.includes(part))
+        .flatMap((mesh) =>
+          Array.from({ length: mesh.count }, (_, slot) => {
+            const matrix = new Matrix4();
+            mesh.getMatrixAt(slot, matrix);
+            return matrix.toArray();
+          }),
+        );
+    const rounded = (matrix: Matrix4) => matrix.toArray().map(Math.fround);
+    const pose = new Matrix4().makeRotationX(1.4).setPosition(3, 0.5, -2);
+
+    it("moves the tree and its shadow at once, from where it stood, and no other tree", () => {
+      const first = createTreeInstances(records, () => 0).map(({ matrix }) => matrix);
+      const { meshes, updateLod, setPose } = createTreeMeshes(records, () => 0, loaded());
+      updateLod(camera);
+      setPose(0, new Matrix4().makeRotationX(0.3));
+      setPose(0, pose);
+      const lying = rounded(new Matrix4().multiplyMatrices(pose, first[0] as Matrix4));
+      const standing = rounded(first[0] as Matrix4);
+      for (const part of ["lod", "shadow"]) {
+        expect(drawn(meshes, part)).toContainEqual(lying);
+        expect(drawn(meshes, part)).not.toContainEqual(standing);
+      }
+      expect(drawn(meshes, "lod")).toContainEqual(rounded(first[1] as Matrix4));
+      expect(drawn(meshes, "impostors")).toEqual([rounded(first[4] as Matrix4)]);
+    });
+
+    it("keeps the tree down when it changes its level, also through a slot not drawn", () => {
+      const first = createTreeInstances(records, () => 0).map(({ matrix }) => matrix);
+      const { meshes, updateLod, setPose } = createTreeMeshes(records, () => 0, loaded());
+      const far = new Vector3(100, 6, -50);
+      updateLod(camera);
+      // Tree 4 leaves the impostors, but its old slot still holds its old matrix.
+      updateLod(far);
+      setPose(4, pose);
+      const lying = rounded(new Matrix4().multiplyMatrices(pose, first[4] as Matrix4));
+      expect(drawn(meshes, "lod")).toContainEqual(lying);
+      updateLod(camera);
+      expect(drawn(meshes, "impostors")).toEqual([lying]);
+    });
   });
 
   it("creates three levels and a shadow stand-in per variant in use, and one impostor mesh", () => {
