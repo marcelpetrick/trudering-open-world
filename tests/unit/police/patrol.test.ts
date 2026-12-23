@@ -111,6 +111,19 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.pose).toBe(POSE);
   });
 
+  it("does not catch the airplane, and catches its pilot after the landing (REQ-057)", () => {
+    const { patrol, view, start } = setup();
+    start();
+    patrol.step(view);
+    // The start from the wheel, 5 m from the police car, and then hovering above it.
+    const air = { ...view, driving: false, afoot: false };
+    for (let i = 0; i < steps(10); i++) patrol.step(air);
+    expect([patrol.phase, patrol.held]).toEqual(["chasing", false]);
+    // Landed on foot at the same place, the normal rules hold.
+    for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step({ ...air, afoot: true });
+    expect(patrol.phase).toBe("caught");
+  });
+
   it("ends a running chase and drops the car in the first step with chases off", () => {
     const { patrol, seen, world, view, start } = setup();
     start();
@@ -131,6 +144,8 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();
     patrol.step(view);
     expect(patrol.distance({ x: 3, z: 1 })).toBe(5);
+    // From the airplane 12 m up (REQ-057).
+    expect(patrol.distance({ x: 3, z: 1, height: 12 })).toBe(13);
     world.pose = undefined;
     patrol.step(view);
     expect(patrol.distance({ x: 3, z: 1 })).toBeUndefined();

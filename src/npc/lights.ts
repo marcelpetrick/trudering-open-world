@@ -3,7 +3,7 @@
  * REQ-041: a bent or broken traffic light goes dark, and traffic treats its junction as one
  * without lights (the give-way rules of REQ-026 then apply). A junction is a group of nodes
  * with lights whose centres lie within JUNCTION_REACH of each other (docs/tech.md, B9). On the shipped
- * slice this gives 8 junctions, the same from 28 m to 31 m, and every signal is nearer to a
+ * slice this gives 12 junctions, the same from 28 m to 31 m, and every signal is nearer to a
  * node of its own junction than to any other junction by more than 10 m.
  */
 import type { RoadGraph } from "./graph";

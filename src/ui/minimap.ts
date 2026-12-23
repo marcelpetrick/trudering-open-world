@@ -33,8 +33,6 @@ const ROUTE_OUTLINE = 5;
 const OUTLINE = "#10191c";
 /** The lamps of the traffic light mark, from the top. */
 const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
-/** Signal posts nearer than this (m) to each other belong to one junction. */
-const JUNCTION_SPAN = 45;
 
 export interface MapPoint {
   readonly x: number;
@@ -112,20 +110,23 @@ declare global {
 }
 
 /**
- * REQ-021: one place per junction with traffic lights: the middle of all signal posts that
- * stand within JUNCTION_SPAN of the first one.
+ * REQ-021: one place per junction with traffic lights: the middle of its signal posts. The
+ * junction of each post is that of the traffic (junctionOfSignal in src/npc/lights.ts); a post
+ * without one (below 0) has no mark.
  */
-export function lightJunctions(signals: readonly MapPoint[]): MapPoint[] {
-  const junctions: MapPoint[][] = [];
-  for (const signal of signals) {
-    const known = junctions.find(([first]) => {
-      const { x, z } = first as MapPoint;
-      return Math.hypot(x - signal.x, z - signal.z) < JUNCTION_SPAN;
-    });
-    if (known) known.push(signal);
-    else junctions.push([signal]);
-  }
-  return junctions.map((posts) => ({
+export function lightJunctions(
+  signals: readonly MapPoint[],
+  junctionOf: readonly number[],
+): MapPoint[] {
+  const junctions = new Map<number, MapPoint[]>();
+  signals.forEach((signal, index) => {
+    const junction = junctionOf[index] ?? -1;
+    if (junction < 0) return;
+    const posts = junctions.get(junction);
+    if (posts) posts.push(signal);
+    else junctions.set(junction, [signal]);
+  });
+  return [...junctions.values()].map((posts) => ({
     x: posts.reduce((sum, { x }) => sum + x, 0) / posts.length,
     z: posts.reduce((sum, { z }) => sum + z, 0) / posts.length,
   }));

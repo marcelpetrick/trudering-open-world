@@ -38,6 +38,7 @@ export function policeRows(rules: Rules = POLICE): readonly (readonly [string, s
       "Caught",
       `police within ${rules.catchRange} m while you move slower than ${kmh} km/h for ${rules.catchTime} s, or you get out near them`,
     ],
+    ["In the airplane", "the police follow but cannot catch you; you escape as on the ground"],
     ["After a catch", `your car is held for ${rules.holdTime} s, then play goes on`],
     [
       "You escape",

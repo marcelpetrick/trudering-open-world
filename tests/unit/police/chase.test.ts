@@ -177,6 +177,39 @@ describe("catch (REQ-051)", () => {
   });
 });
 
+describe("a chase of the airplane (REQ-057, A-56)", () => {
+  const air = { ...slow, driving: false, flying: true };
+
+  it("never catches it in the air, however slow and close it is", () => {
+    const above = run(chasing(), steps(20), view(0, air));
+    expect(above).toMatchObject({ phase: "chasing", close: 0 });
+  });
+
+  it("does not take the start from the wheel for getting out", () => {
+    const driving = stepChase(chasing(), view(5));
+    expect(stepChase(driving, view(5, air)).phase).toBe("chasing");
+  });
+
+  it("gets away by distance or time, as the car does", () => {
+    const almost = run(chasing(), steps(15) - 1, view(250.01, air));
+    expect(almost.phase).toBe("chasing");
+    expect(stepChase(almost, view(250.01, air)).phase).toBe("leaving");
+    const long = run(chasing(), steps(120) - 1, view(50, air));
+    expect(long.phase).toBe("chasing");
+    expect(stepChase(long, view(50, air)).phase).toBe("leaving");
+  });
+
+  it("follows the normal rules after the landing, on foot and in the car", () => {
+    const flown = run(chasing(), steps(20), view(5, air));
+    for (const driving of [false, true]) {
+      const landed = { ...slow, driving };
+      const almost = run(flown, steps(1.5) - 1, view(5, landed));
+      expect(almost).toMatchObject({ phase: "chasing", close: 89, driving });
+      expect(stepChase(almost, view(5, landed)).phase).toBe("caught");
+    }
+  });
+});
+
 describe("escape (REQ-051)", () => {
   it("needs more than 250 m for 15 s in a row", () => {
     const almost = run(chasing(), steps(15) - 1, view(250.01));

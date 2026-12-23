@@ -5,7 +5,7 @@
  *
  * idle -> chasing: the fourth counted hit within 30 s.
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
- * chasing -> leaving: far away for 15 s, or 120 s in total.
+ * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
  * caught -> leaving: after the hold of 5 s.
  * leaving -> idle: the police car has gone.
  * any -> idle: chases are turned off (REQ-052).
@@ -45,9 +45,11 @@ export interface ChaseState {
 export interface ChaseView {
   /** The setting of REQ-052: false turns chases off. */
   readonly enabled: () => boolean;
-  /** True in the car; false on foot and on the pogo stick. */
+  /** True in the car; false on foot, on the pogo stick and in the airplane. */
   readonly driving: boolean;
-  /** The car while driving, else the walker; speed in m/s (signed). */
+  /** True in the airplane: nobody is caught in the air (REQ-057, A-56). */
+  readonly flying?: boolean | undefined;
+  /** The car, the walker or the airplane over the ground; speed in m/s (signed). */
   readonly player: { readonly x: number; readonly z: number; readonly speed: number };
   /** The police car, or undefined while there is none. */
   readonly police: { readonly x: number; readonly z: number } | undefined;
@@ -122,14 +124,14 @@ export function recordHit(
 
 /** One step of a running chase: caught, escaped, or on it goes. */
 function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
-  const { player, police, longer = 0 } = view;
+  const { player, police, longer = 0, flying = false } = view;
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
   let { close, far } = state;
   if (distance !== undefined) {
-    const slow = Math.abs(player.speed) < POLICE.catchSpeed;
+    const slow = !flying && Math.abs(player.speed) < POLICE.catchSpeed;
     close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;
     far = distance > POLICE.escapeRange ? far + 1 : 0;
-    const gotOut = wasDriving && !view.driving && distance <= POLICE.leaveCarRange;
+    const gotOut = wasDriving && !view.driving && !flying && distance <= POLICE.leaveCarRange;
     if (gotOut || close >= steps(POLICE.catchTime)) return enter(state, "caught");
   }
   if (far >= steps(POLICE.escapeTime) || state.inPhase >= steps(POLICE.chaseTime)) {

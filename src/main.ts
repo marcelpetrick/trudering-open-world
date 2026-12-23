@@ -68,6 +68,7 @@ import {
   type TouchInput,
 } from "./game/input";
 import { createOptions } from "./game/options";
+import { onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
 import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
@@ -394,10 +395,23 @@ async function start() {
     ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
         contacts.push({ actor: "car", obstacle, incomingSpeedMps })
     : undefined;
+  /** Where the player is now, and whether they walk, drive or fly (REQ-057). */
+  const playerNow = () =>
+    playerPlace({
+      ground: mode.ground,
+      walker,
+      car,
+      pogo,
+      seated: picnic.phase === "sitting",
+      plane: flight?.plane,
+      groundAt: world.heightAt,
+    });
+  /** The same as drawn between two steps, for the sun, the traffic area and the map. */
+  const playerDrawn = () => flight?.pose ?? (playerNow().state === "car" ? car : walkerFrame);
   // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1.
   const earDistance = (x: number, z: number) => {
-    const ear = mode.ground === "car" ? car : walker;
-    return Math.hypot(x - ear.x, z - ear.z);
+    const ear = playerEar(playerNow());
+    return Math.hypot(x - ear.x, z - ear.z, ear.height);
   };
   const wreckFx = createWreckFxPlanner();
   const npcWanted =
@@ -408,11 +422,12 @@ async function start() {
       ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
       : undefined;
   const roadGraph = npcWanted ? lanes : undefined;
-  // REQ-041: a bent or broken signal switches its junction off for traffic.
+  // REQ-041: a bent or broken signal switches its junction off for traffic. The map marks the same
+  // junctions (REQ-021), also without traffic.
   const junctions =
-    roadGraph &&
+    lanes &&
     createJunctionLights(
-      roadGraph,
+      lanes,
       (streetData?.signalApproaches ?? []).map(([node]) => node),
       streetData?.signals ?? [],
       (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
@@ -592,7 +607,9 @@ async function start() {
   function takeOff(from: { x: number; z: number }, heading: number) {
     const plane = launchPlane(from, heading, planeWorld);
     const pose = { ...plane.last };
-    return { plane, pose, view: newPlaneCamera(heading), start: { x: plane.x, z: plane.z } };
+    const start = { x: plane.x, z: plane.z };
+    // The place to land is set once the vehicle has exploded: V then leads beside its wreck.
+    return { plane, pose, view: newPlaneCamera(heading), start, toWreck: false };
   }
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
@@ -1010,7 +1027,7 @@ async function start() {
       const driving = mode.ground === "car";
       const from = driving ? planeStart(car, vehicle.spec) : (pogo ?? walker);
       flight = takeOff(from, driving ? car.heading : orbit.yaw);
-    } else if (flight && mode.ground === "walk") {
+    } else if (flight && mode.ground === "walk" && !flight.toWreck) {
       land(flight);
     }
     setMode(next);
@@ -1148,7 +1165,9 @@ async function start() {
             ...orbit,
             yaw: Math.atan2(car.x - walker.x, car.z - walker.z) + Math.PI / 6,
           };
-          setMode(START_MODE);
+          // In the airplane the player flies on (REQ-057).
+          if (flight) flight.toWreck = true;
+          setMode({ ...START_MODE, flying: flight !== undefined });
         }
       } else {
         respawns += 1;
@@ -1166,7 +1185,7 @@ async function start() {
 
   /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
   function countHit(kind: HitKind, id: number) {
-    patrol?.hit(kind, id, mode.ground === "car");
+    patrol?.hit(kind, id, playerNow().state === "car");
   }
 
   // REQ-041: a crash into a post bends or breaks it; a broken post leaves the car grid.
@@ -1393,7 +1412,7 @@ async function start() {
           roads: world.roads,
           container: hudHeader,
           anchor: sourcesButton,
-          lights: lightJunctions(streetData?.signals ?? []),
+          lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
           pixelRatio: window.devicePixelRatio,
           shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
         })
@@ -1560,16 +1579,14 @@ async function start() {
   /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
   function stepPolice() {
     if (!patrol) return;
-    const driving = mode.ground === "car";
-    const player = driving ? car : walker;
-    // In the airplane the place where the player took off is empty (REQ-057).
-    const afoot = !driving && !flight;
+    const player = playerNow();
+    const driving = player.state === "car";
     const { canSee } = sight;
     patrol.step({
       driving,
       player,
       longer: driving ? longerBy(vehicle.spec) : 0,
-      afoot,
+      afoot: onFoot(player),
       blanket: picnicBlanket(),
       boxes: otherCars,
       people: peopleNear,
@@ -1585,10 +1602,8 @@ async function start() {
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
   function stepMissions() {
     if (!missions) return;
-    const { x, z } = mode.ground === "car" ? car : (pogo ?? walker);
-    const speed =
-      mode.ground === "car" ? car.speed : pogo ? Math.hypot(pogo.vx, pogo.vz) : walker.speed;
-    missions.step({ mode: currentMode(mode), pogo: pogo !== undefined, x, z, speed });
+    const { state, x, z, speed } = playerNow();
+    missions.step({ mode: currentMode(mode), pogo: state === "pogo", x, z, speed });
   }
 
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
@@ -1838,7 +1853,7 @@ async function start() {
     if (patrol) {
       policeModel?.update(patrol.pose, patrol.flashing, ticks * STEP);
       policeBanner?.show(patrol.phase);
-      audio.siren(patrol.distance(mode.ground === "car" ? car : walker));
+      audio.siren(patrol.distance(playerEar(playerNow())));
     }
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
@@ -1874,17 +1889,11 @@ async function start() {
     speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
     profile?.end("streets");
 
-    const focus =
-      view === "fly"
-        ? (flight?.pose ?? camera.position)
-        : mode.ground === "car"
-          ? vehicle.root.position
-          : character.group.position;
+    const focus = view === "fly" && !flight ? camera.position : playerDrawn();
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
     if (npc) {
       profile?.begin("npc");
       camera.updateMatrixWorld();
-      const walking = mode.ground === "walk" ? walker : undefined;
       const obstacle =
         picnic.phase === "idle"
           ? undefined
@@ -1899,7 +1908,7 @@ async function start() {
         {
           x: focus.x,
           z: focus.z,
-          walker: walking,
+          walker: onFoot(playerNow()) ? walker : undefined,
           car,
           vehicle: vehicle.spec,
           police: patrol?.box,
@@ -1959,8 +1968,7 @@ async function start() {
       const view = missions.frame();
       touchControls.setMissions(errandButton(view), view.workshop !== undefined);
     }
-    const mapped = mode.ground === "car" ? car : walkerFrame;
-    minimap?.update(flight?.pose ?? mapped, car, patrol?.pose, missions?.map);
+    minimap?.update(playerDrawn(), car, patrol?.pose, missions?.map);
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);

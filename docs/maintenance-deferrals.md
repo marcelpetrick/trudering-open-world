@@ -4,7 +4,7 @@ This register lists dependency updates and warnings that the maintenance cycle c
 Each entry names the blocking check. Recheck every entry in the next maintenance cycle.
 Close an entry only when the check passes with the update applied.
 
-Last check: 2026-12-21, on the branch state after `./localPipeline.sh` passed.
+Last check: 2026-12-22 for MD-001 and MD-009. All other entries: 2026-12-21, on the branch state after `./localPipeline.sh` passed.
 
 | ID | Item | Blocker and evidence | Impact | Recommended option | Status | Next review |
 |---|---|---|---|---|---|---|

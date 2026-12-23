@@ -24,7 +24,7 @@ import {
 import { peopleBoxes } from "./space";
 
 export interface PatrolView extends Omit<PoliceView, "boxes" | "people"> {
-  /** True in the car, also while the fly camera looks at it. */
+  /** True in the car. A player who neither drives nor is afoot sits in the airplane. */
   readonly driving: boolean;
   /** Every other car as a solid box; asked for only during a chase. */
   readonly boxes: () => PoliceView["boxes"];
@@ -111,15 +111,20 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
         people: idle ? [] : soft(),
         canSee,
       });
-      chase = stepChase(chase, { enabled, driving, player, longer, police: pose });
+      const flying = !driving && !afoot;
+      chase = stepChase(chase, { enabled, driving, flying, player, longer, police: pose });
       const body = box();
       if (!body) gap = undefined;
       else for (const car of traffic()) gap = Math.min(gap ?? Infinity, boxGap(body, car));
     },
-    /** How far the siren is from a listener; undefined while it is off. */
-    distance(ear: { readonly x: number; readonly z: number }): number | undefined {
+    /** How far the siren is from a listener, who may fly; undefined while it is off. */
+    distance(ear: {
+      readonly x: number;
+      readonly z: number;
+      readonly height?: number;
+    }): number | undefined {
       if (chase.phase !== "chasing" || !pose) return undefined;
-      return Math.hypot(pose.x - ear.x, pose.z - ear.z);
+      return Math.hypot(pose.x - ear.x, pose.z - ear.z, ear.height ?? 0);
     },
     /** The player's car moved out of the police car, or undefined when they do not touch. */
     stopCar<T extends MovingCar>(

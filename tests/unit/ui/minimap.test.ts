@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-054: the minimap draws the streets around the player from the road triangles, north up.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parseRoadGraph } from "../../../src/npc/graph";
+import { createJunctionLights } from "../../../src/npc/lights";
+import { parseStreetLife } from "../../../src/street";
 import { parseRoads, type RoadMesh } from "../../../src/roads/format";
 import {
   MAP_RADIUS,
@@ -462,12 +466,33 @@ describe("the map", () => {
   });
 
   it("puts one mark in the middle of the posts of a junction (REQ-021)", () => {
-    expect(lightJunctions([])).toEqual([]);
-    const posts = [at(0, 0), at(44, 0), at(10, 30), at(45, 0)];
-    expect(lightJunctions(posts)).toEqual([
-      { x: 18, z: 10 },
-      { x: 45, z: 0 },
+    expect(lightJunctions([], [])).toEqual([]);
+    // The traffic says which junction a post belongs to, however far apart the posts stand.
+    const posts = [at(0, 0), at(44, 0), at(10, 30), at(90, 0), at(46, 30)];
+    expect(lightJunctions(posts, [0, 0, 0, 1, 0])).toEqual([
+      { x: 25, z: 15 },
+      { x: 90, z: 0 },
     ]);
+    // A post without a junction has no mark.
+    expect(lightJunctions(posts, [-1, -1, -1, 0, -1])).toEqual([{ x: 90, z: 0 }]);
+    expect(lightJunctions(posts, [])).toEqual([]);
+  });
+
+  it("marks each of the 12 junctions of the shipped map once (REQ-021)", () => {
+    const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
+    const read = (name: string): unknown => JSON.parse(readFileSync(new URL(name, world), "utf8"));
+    const { signals, signalApproaches } = parseStreetLife(read("streetlife.json"));
+    const { junctionOfSignal } = createJunctionLights(
+      parseRoadGraph(read("roadgraph.json")),
+      signalApproaches.map(([node]) => node),
+      signals,
+      () => "off",
+    );
+    const marks = lightJunctions(signals, junctionOfSignal);
+    expect(marks).toHaveLength(12);
+    // The wide junction that had three marks, 32 to 41 m apart, has one.
+    const near = marks.filter(({ x, z }) => Math.hypot(x - 123, z + 298) < 60);
+    expect(near).toHaveLength(1);
   });
 
   it("shows the way of an errand and a mark at its goal (REQ-050)", () => {

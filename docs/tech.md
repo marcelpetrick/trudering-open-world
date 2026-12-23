@@ -346,7 +346,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
 - The car keeps 60 % of its speed at a post. A broken post leaves the car grid, so the car rolls on over it.
 - Posts less than 0.25 m apart stand on one pole, such as a traffic sign mapped 4 cm from a name post or a lamp on a signal mast. A hit bends or breaks all of them together.
-- A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 8 junctions for any reach from 28 m to 31 m, and each of the 115 signals belongs to one.
+- A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 12 junctions for any reach from 28 m to 31 m, and each of the 167 signals belongs to one.
 - A thrown traffic car knocks posts over by the same rules ([B31](#b31-thrown-traffic-cars-req-039)).
 - Reload the page to stand every post up again. Nothing is saved.
 - One matrix per post moves all of its parts. Lamps, signals, bollards and name posts stay instanced: only the matrix of that instance and its lenses change. Traffic signs are batched in two meshes, so the vertices of that sign move. Bending and falling add no draw call; the sparks and dust use the existing spark and particle draws while they live.
@@ -760,14 +760,14 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 
 | File | Job |
 |---|---|
-| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
+| [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, Vehicles, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
-| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), C (paint shop) and the touch "?" button. |
+| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), G (vehicles), C (paint shop) and the touch "?" button. |
 
 How they behave:
 
 - **Open.** H or the touch "?" button opens Help. I or the About button in Help opens About. Touch screens reach About only through that button.
-- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)).
+- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)), and the [vehicle menu](#red-car-buggy-and-tank-req-056-and-req-058) with G.
 - **Close.** Esc, the Close button or the key that opened it closes the dialog. Focus returns to where it was before the first dialog opened.
 - **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls; move keys do nothing until it closes.
 
@@ -1652,10 +1652,10 @@ The rules:
 | What counts | Traffic cars, parked cars, signs, street names, lamps and traffic lights. Bollards do not count. |
 | Police car appears | 80 to 150 m away on a street, out of view where possible. |
 | Top speed | 90 km/h. |
-| Caught | Within 7 m (8.8 m from the middle of the tank) and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. |
+| Caught | Within 7 m (8.8 m from the middle of the tank) and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. Never in the airplane. |
 | Hold | 5 s. Then the hit list is empty and no chase starts for 20 s, and not before the police car has gone. |
 | Escaped | Farther than 250 m for 15 s, or 120 s in total. |
-| Chases off, on foot or on the pogo stick | No hit counts. Turning chases off also ends a running chase at once. |
+| Chases off, on foot, on the pogo stick or in the airplane | No hit counts. Turning chases off also ends a running chase at once. |
 
 How it works:
 
@@ -1668,6 +1668,7 @@ How it works:
 - **Other cars.** It passes a standing car or a queue on the left when that side is free of cars and walls for 30 m, also in a one-way street. It moves at least 2.6 m aside, because the lanes of a narrow street lie closer together than two cars need. Without room there it searches a way of its own ([A-53](requirements.md#assumptions-to-confirm)).
 - **Longer vehicles.** `longerBy` in [space.ts](../src/police/space.ts) says how much farther the tank reaches than the red car (1.8 m; the buggy is shorter and counts 0). The stop behind the player, the goal of the search and the catch all grow by it ([test](../tests/unit/police/vehicleSize.test.ts)).
 - **People.** Pedestrians, a player on foot and the blanket of the picnic are solid in every phase. The car plans round them, and it stops when it would touch them. In the airplane the player is not on the ground, so nothing is solid there.
+- **The airplane.** In flight the police follow the place below the airplane ([A-56](requirements.md#assumptions-to-confirm)). They never catch it in the air, and the start from the wheel does not count as getting out. It escapes by distance or time, as the car does. After the landing the normal rules hold ([test](../tests/unit/police/chase.test.ts)).
 - **Turning round.** It turns to the side that it began with, forwards and in reverse, until the way is in front of it. On a street 9 m wide this takes less than 6 s after a player has passed at 100 km/h.
 - **Limit: closed yards.** A place without a gap wide enough for a car stays a hiding place. The police car waits on the street and searches again every 8 s.
 - **Measured (2026-12-23).** Chases on the real map that reach a standing player within 60 s, 60 seeded starts each, before and after A-53:
@@ -1878,6 +1879,10 @@ Where the time of an entry comes from:
 
 **Start by a vehicle.** From the wheel of the red car the airplane starts above the car. The buggy and the tank are too high for that, so there it starts beside the vehicle (`planeStart` in [mode.ts](../src/game/mode.ts), [test](../tests/unit/game/vehicleSize.test.ts)).
 
+**Where the player is.** `playerPlace` in [playerPlace.ts](../src/game/playerPlace.ts) gives the one answer: on foot, on the pogo stick, at the picnic, in the car or in the airplane, with the place, the height and the speed. The traffic, the police, the errands, the map and what the player hears of the street ask it. In the airplane the figure and the vehicle wait on the ground, and nobody is there ([test](../tests/unit/game/playerPlace.test.ts)). So do not read `mode.ground` or the walker to find the player: they say where **V** leads back to. Two things of the waiting vehicle still follow `mode.ground`: its engine and track sound, and the driver drawn in it. The street name takes the airplane from `streetFocus` in [streetName.ts](../src/ui/streetName.ts).
+
+**The empty vehicle.** It can roll on, crash and explode while the player flies. Its hits do not count for a police chase. After an explosion the player flies on, and **V** leads to a free place beside the wreck ([test](../tests/e2e/plane.spec.ts)).
+
 **Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places.
 
 **The flight goes on.** At a wall the airplane slides along it and turns away from it. The edge of the world works like a wall. In a corner it follows the wall that leads out. While it sinks, a roof steeper than 26° counts as a wall, because **W** cannot push the airplane up there against **C**. Between a wall, a crown and the ground there can be no free place ahead at all. So [escape.ts](../src/plane/escape.ts) keeps the last 64 free places of the way. When the airplane stays within 0.6 m for 14 steps while **W** is held, it goes back 3 m along these places and tries another course. In a narrow garden with **C** held it can circle for some seconds. The [flight test](../tests/unit/plane/solids.real.test.ts) flies 900 times for 20 s, with **W**+**C**+**Shift**, with **W** and with random keys. The airplane never stays within 0.25 m for more than 0.5 s while **W** is held.
@@ -1891,7 +1896,7 @@ Where the time of an entry comes from:
 **Check it.**
 
 1. Run `npx vitest run tests/unit/plane tests/unit/audio/propeller.test.ts`. All tests pass. They fly the airplane at the real houses, trees and ground.
-2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. The test passes.
+2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. All tests pass.
 3. Press **V**, hold **W** and fly into a house. The airplane slides along the wall and flies on.
 
 ### B43. World audit: what stands wrong (REQ-033 and REQ-059)

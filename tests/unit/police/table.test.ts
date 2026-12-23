@@ -12,6 +12,7 @@ describe("the police rules for the player (REQ-051)", () => {
         "Caught",
         "police within 7 m while you move slower than 10 km/h for 1.5 s, or you get out near them",
       ],
+      ["In the airplane", "the police follow but cannot catch you; you escape as on the ground"],
       ["After a catch", "your car is held for 5 s, then play goes on"],
       ["You escape", "more than 250 m away for 15 s, or after 2 minutes"],
     ]);
@@ -32,7 +33,7 @@ describe("the police rules for the player (REQ-051)", () => {
       chaseTime: 19 * 60,
     });
     const numbers = other.map(([, rule]) => rule.match(/[\d.]+/g));
-    expect(numbers).toEqual([["11", "12"], ["13", "14", "15.5"], ["16"], ["17", "18", "19"]]);
+    expect(numbers).toEqual([["11", "12"], ["13", "14", "15.5"], null, ["16"], ["17", "18", "19"]]);
   });
 
   it("stands in the README word for word", () => {
