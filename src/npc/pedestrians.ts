@@ -77,6 +77,8 @@ export interface Threat {
   readonly speed: number;
   /** Half the width of the band it sweeps (m); the player's car width without it. */
   readonly halfWidth?: number | undefined;
+  /** Half the length of the player's vehicle (m); the red car's without it. */
+  readonly halfLength?: number | undefined;
 }
 
 export interface PedestrianWorld {
@@ -89,9 +91,7 @@ export interface PedestrianWorld {
   /** The player's car. */
   readonly boxes: readonly Box[];
   /** The player's car with its speed in m/s (signed, positive forwards). */
-  readonly playerCar?:
-    | { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number }
-    | undefined;
+  readonly playerCar?: Threat | undefined;
   /**
    * REQ-039: thrown traffic cars, each with the heading it moves in (not the one it faces) and
    * its speed. People jump from their path as from the player's car.
@@ -134,8 +134,6 @@ const JUMP_MARGIN = 0.6;
 export const JUMP_SECONDS = 0.4;
 /** The jump ends at least this long (s) before the car arrives. */
 export const FLEE_LEAD = 0.2;
-/** From the player's car centre to the front of its body and on to a person's centre, in m. */
-const CAR_REACH = CAR_LENGTH / 2 + PERSON_RADIUS;
 /** People stand aside while the car comes within this distance (m) of them ... */
 const HOLD_BAND = FLEE_PATH + JUMP_MARGIN + 1;
 /** ... until its back has passed them, and for this long (s) after that. */
@@ -202,8 +200,9 @@ export function createPedestrian(
  * The distance (m) at which the player's car at `speed` m/s scares people: far enough for
  * the jump to end FLEE_LEAD before the car's front reaches them, and at least FLEE_RANGE.
  */
-export function fleeRange(speed: number): number {
-  return Math.max(FLEE_RANGE, Math.abs(speed) * (JUMP_SECONDS + FLEE_LEAD) + CAR_REACH);
+export function fleeRange(speed: number, halfLength = CAR_LENGTH / 2): number {
+  const reach = halfLength + PERSON_RADIUS;
+  return Math.max(FLEE_RANGE, Math.abs(speed) * (JUMP_SECONDS + FLEE_LEAD) + reach);
 }
 
 /** What the person does now (REQ-028). */
@@ -321,8 +320,8 @@ function push(person: Pedestrian, x: number, z: number) {
 
 /**
  * Where the person stands relative to the player's car or a thrown car (REQ-039) when it comes
- * at them within the flee range and within `band` m of the line it moves along, with its centre
- * less than `behind` m past them: the direction it moves in, and the person's offset to the
+ * at them within the flee range and within `band` m of the line it moves along: with `passing`
+ * until its back has passed them, else only while its centre is before them. It returns the direction it moves in, and the person's offset to the
  * left of that line. Undefined when no car is a danger.
  */
 function threat(
@@ -330,37 +329,45 @@ function threat(
   person: Pedestrian,
   world: PedestrianWorld,
   band: number,
-  behind: number,
+  passing: boolean,
 ) {
   const cars = world.playerCar ? [world.playerCar, ...(world.threats ?? [])] : world.threats;
   for (const car of cars ?? []) {
-    const danger = threatOf(car, walk, person, band, behind);
+    const danger = threatOf(car, walk, person, band, passing);
     if (danger) return danger;
   }
   return undefined;
 }
 
-function threatOf(car: Threat, walk: WalkGraph, person: Pedestrian, band: number, behind: number) {
+function threatOf(
+  car: Threat,
+  walk: WalkGraph,
+  person: Pedestrian,
+  band: number,
+  passing: boolean,
+) {
   if (Math.abs(car.speed) <= FLEE_SPEED) return undefined;
   // A wider car (a thrown car sliding sideways) widens the band and the jump.
   const wider = Math.max(0, (car.halfWidth ?? CAR_WIDTH / 2) - CAR_WIDTH / 2);
   const here = pedestrianPose(walk, person);
   const dx = here.x - car.x;
   const dz = here.z - car.z;
-  if (Math.hypot(dx, dz) > fleeRange(car.speed)) return undefined;
+  const halfLength = car.halfLength ?? CAR_LENGTH / 2;
+  if (Math.hypot(dx, dz) > fleeRange(car.speed, halfLength)) return undefined;
   // The direction the car moves in, and its left (cos h, -sin h) for that direction.
   const sign = Math.sign(car.speed);
   const fx = Math.sin(car.heading) * sign;
   const fz = Math.cos(car.heading) * sign;
   const along = dx * fx + dz * fz;
   const left = dx * fz - dz * fx;
+  const behind = passing ? halfLength + PERSON_RADIUS : 0;
   if (along <= -behind || Math.abs(left) > band + wider) return undefined;
   return { here, fx, fz, left, wider };
 }
 
 /** Starts a jump away from the line of the player's car, if it comes at the person. */
 function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
-  const danger = threat(walk, person, world, FLEE_PATH, 0);
+  const danger = threat(walk, person, world, FLEE_PATH, false);
   if (!danger) return false;
   const { here, fx, fz, left, wider } = danger;
   // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls
@@ -394,7 +401,7 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     person.dodgeZ += person.jumpZ * moving;
     person.fleeing = Math.max(0, person.fleeing - dt);
     // After the jump they stay aside while the car still comes at them.
-    if (moving === 0 && threat(walk, person, world, HOLD_BAND, CAR_REACH)) {
+    if (moving === 0 && threat(walk, person, world, HOLD_BAND, true)) {
       person.fleeing = Math.max(person.fleeing, HOLD_SECONDS);
     }
     person.looking = 0;

@@ -11,6 +11,8 @@ export interface HelpModel {
   onOptions(): void;
   /** The caller closes help and opens the What's new overlay (REQ-055). */
   onChangelog(): void;
+  /** The caller closes help and opens the vehicle menu (REQ-058). */
+  onVehicles(): void;
 }
 
 /** The short paragraph at the top of the help on what the project is (REQ-053). */
@@ -79,9 +81,12 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
   options.setAttribute("aria-keyshortcuts", "O");
   const changelog = button("What's new", () => model.onChangelog());
   changelog.setAttribute("aria-keyshortcuts", "L");
+  const vehicles = button("Vehicles", () => model.onVehicles());
+  vehicles.setAttribute("aria-keyshortcuts", "G");
   const buttons = make("p");
   buttons.append(
     about,
+    vehicles,
     options,
     changelog,
     button("Sources and licences", () => model.onSources()),

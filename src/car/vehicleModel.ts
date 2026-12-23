@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/** What the game does with the model of any vehicle (REQ-058); one of them is drawn at a time. */
+import type { Group, MeshStandardMaterial } from "three";
+import { MeshPhysicalMaterial } from "three";
+import type { BodyMotion } from "./bodyMotion";
+import type { CrashEvent, DamageState } from "./damage";
+import { setCarBurn, type Wear } from "./model";
+import type { CarState } from "./physics";
+import type { VehicleSpec } from "./spec";
+import type { Separation } from "./surfaceDamage";
+
+type Pose = Pick<CarState, "x" | "z" | "heading">;
+
+export interface VehicleModel {
+  readonly spec: VehicleSpec;
+  readonly root: Group;
+  readonly motion: { readonly body: BodyMotion };
+  readonly wear: Wear;
+  /** True when its bumpers and panels come loose, drag and fly off (REQ-036, REQ-038). */
+  readonly panelsComeOff: boolean;
+  /** Puts it on the ground at the pose, with springs and wheels moved by dt seconds. */
+  place(car: CarState, groundAt: (x: number, z: number) => number, dt: number): void;
+  showDamage(damage: DamageState, dt: number, separation?: Separation): void;
+  dent(car: Pose, crash: Pick<CrashEvent, "point" | "normal" | "impactSpeed">): void;
+  /** Moves the dents back by a share, as the repair does. */
+  restore(share: number): void;
+  /** As new: after the explosion and for a new vehicle. */
+  repair(): void;
+  /** A burnt-out wreck. */
+  burn(): void;
+  paint(hex: number): void;
+  /** Shows the driver. */
+  seat(driver: boolean): void;
+}
+
+/** The look of every material as built, the paint first (see Wear). */
+export function looksOf(materials: readonly MeshStandardMaterial[]): Wear["looks"] {
+  return materials.map((material) => ({
+    material,
+    color: material.color.clone(),
+    emissive: material.emissive.clone(),
+    roughness: material.roughness,
+    metalness: material.metalness,
+    clearcoat: material instanceof MeshPhysicalMaterial ? material.clearcoat : 0,
+  }));
+}
+
+/** Share of the burnt look just before the end. */
+const SOOT = 0.5;
+
+/** The buggy and the tank get darker with every lost health point; at 0 % they are burnt out. */
+export function showSoot(model: { readonly wear: Wear }, health: number): void {
+  const amount = health <= 0 ? 1 : (SOOT * (100 - health)) / 100;
+  if (amount !== model.wear.burn) setCarBurn(model, amount);
+}

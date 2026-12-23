@@ -311,6 +311,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     },
     /** Shows only the stretches of a fence or hedge piece that stand (REQ-059, barriers.ts). */
     setBarrier: (ref: number, standing: readonly Stretch[]) => barriers.set(ref, standing),
+    /** REQ-058: the tank has rolled over the parked car with this index. */
+    crushParkedCar(index: number) {
+      parked?.crush(index);
+      parked?.update(lensInView);
+    },
     /** Checks one car tick against the cameras that stand; returns the hit to show in the HUD. */
     observeCar(
       previous: Point2,

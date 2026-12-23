@@ -47,6 +47,16 @@ describe("the paint dialog (REQ-050)", () => {
     );
   });
 
+  it("marks a colour that was chosen in the vehicle menu (REQ-058)", () => {
+    const container = new TestElement("div");
+    const model = { colours: CAR_COLOURS, chosen: "red", onChoose: vi.fn() };
+    const paint = renderPaint(container as unknown as HTMLElement, model);
+    paint.showColour("blue");
+    const marked = all(container, "input").filter(({ checked }) => checked);
+    expect(marked.map(({ attributes }) => attributes.get("value"))).toEqual(["blue"]);
+    expect(model.onChoose).not.toHaveBeenCalled();
+  });
+
   it("reports a colour at once", () => {
     const { dialog, onChoose } = render();
     all(dialog, "input")[3]?.listeners.get("change")?.();

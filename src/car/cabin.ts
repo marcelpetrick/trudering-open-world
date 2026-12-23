@@ -60,16 +60,18 @@ export function paneGeometry(name: GlassName): BufferGeometry {
   return geometry;
 }
 
-type Part = readonly [BufferGeometry, number];
+export type Part = readonly [BufferGeometry, number];
 const dark = 0x22262a;
 const steel = 0x697077;
 const cloth = 0x3e454c;
 const leather = 0x292c30;
 
-function colored(parts: readonly Part[], name: string) {
+export function colored(parts: readonly Part[], name: string) {
   const geometry = mergeGeometries(
     parts.map(([original, color]) => {
       const part = original.index ? original.toNonIndexed() : original;
+      // No texture lies on these parts, and plates without uv must merge with boxes that have it.
+      part.deleteAttribute("uv");
       const vertex = new Color(color);
       const colors = new Float32Array(part.getAttribute("position").count * 3);
       for (let index = 0; index < colors.length; index += 3) vertex.toArray(colors, index);
@@ -85,7 +87,7 @@ function colored(parts: readonly Part[], name: string) {
   return mesh;
 }
 
-const padded = (width: number, height: number, length: number, radius: number) =>
+export const padded = (width: number, height: number, length: number, radius: number) =>
   new RoundedBoxGeometry(width, height, length, 2, radius);
 
 function bar(a: Corner, b: Corner, width: number, depth = width) {
@@ -99,7 +101,7 @@ function bar(a: Corner, b: Corner, width: number, depth = width) {
   return geometry.applyMatrix4(pivot.matrix).translate(...start.lerp(end, 0.5).toArray());
 }
 
-function limb(a: Corner, b: Corner, radius: number) {
+export function limb(a: Corner, b: Corner, radius: number) {
   const start = new Vector3(...a);
   const end = new Vector3(...b);
   const direction = end.clone().sub(start);
@@ -111,7 +113,7 @@ function limb(a: Corner, b: Corner, radius: number) {
     .translate(...start.lerp(end, 0.5).toArray());
 }
 
-function seat(x: number, z: number, width: number): Part[] {
+export function seat(x: number, z: number, width: number): Part[] {
   return [
     [padded(width, 0.14, 0.49, 0.065).translate(x, 0.56, z), leather],
     [padded(width * 0.72, 0.032, 0.41, 0.015).translate(x, 0.634, z + 0.012), cloth],
@@ -131,25 +133,9 @@ function seat(x: number, z: number, width: number): Part[] {
   ];
 }
 
-export function buildCabin(paint: MeshPhysicalMaterial) {
-  const interior = colored(
-    [
-      [padded(1.48, 0.13, 2.73, 0.06).translate(0, 0.368, -0.47), dark],
-      [padded(1.43, 0.27, 0.38, 0.08).translate(0, 0.77, 0.7), dark],
-      [padded(1.35, 0.023, 0.026, 0.01).translate(0, 0.81, 0.505), steel],
-      [padded(0.39, 0.1, 0.12, 0.04).translate(0.35, 0.907, 0.62), dark],
-      [padded(0.29, 0.07, 0.014, 0.005).translate(0.35, 0.905, 0.554), 0x334a60],
-      [padded(0.22, 0.27, 0.84, 0.06).translate(0, 0.52, 0.23), dark],
-      [padded(0.11, 0.05, 0.13, 0.02).translate(0, 0.67, 0.22), leather],
-      [new CylinderGeometry(0.012, 0.016, 0.16, 10).rotateX(-0.24).translate(0, 0.73, 0.22), steel],
-      [new SphereGeometry(0.037, 12, 8).translate(0, 0.81, 0.2), dark],
-      [padded(0.42, 0.2, 0.48, 0.07).translate(0, 0.57, 1.38), steel],
-      [padded(1.15, 0.13, 0.57, 0.04).translate(0, 0.39, 1.38), dark],
-      ...[-0.365, 0.365].flatMap((x) => [...seat(x, -0.13, 0.43), ...seat(x, -1.06, 0.48)]),
-    ],
-    "interior",
-  );
-  const steering = colored(
+/** The steering wheel, facing the driver behind it. */
+export function steeringWheel() {
+  return colored(
     [
       [new TorusGeometry(0.131, 0.015, 8, 24), dark],
       [new CylinderGeometry(0.049, 0.054, 0.03, 12).rotateX(Math.PI / 2), leather],
@@ -158,9 +144,11 @@ export function buildCabin(paint: MeshPhysicalMaterial) {
     ],
     "steering wheel",
   );
-  steering.position.set(0.345, 0.927, 0.455);
-  steering.rotation.x = 0.28;
-  const driver = colored(
+}
+
+/** The driver at the wheel, on the left seat (x 0.35 m) with the hips at 0.65 m. */
+export function driverFigure() {
+  return colored(
     [
       [padded(0.31, 0.38, 0.18, 0.075).rotateX(-0.12).translate(0.35, 0.87, -0.225), 0x294351],
       [new CylinderGeometry(0.047, 0.05, 0.08, 12).translate(0.35, 1.066, -0.23), 0xb77b5d],
@@ -189,6 +177,30 @@ export function buildCabin(paint: MeshPhysicalMaterial) {
     ],
     "driver",
   );
+}
+
+export function buildCabin(paint: MeshPhysicalMaterial) {
+  const interior = colored(
+    [
+      [padded(1.48, 0.13, 2.73, 0.06).translate(0, 0.368, -0.47), dark],
+      [padded(1.43, 0.27, 0.38, 0.08).translate(0, 0.77, 0.7), dark],
+      [padded(1.35, 0.023, 0.026, 0.01).translate(0, 0.81, 0.505), steel],
+      [padded(0.39, 0.1, 0.12, 0.04).translate(0.35, 0.907, 0.62), dark],
+      [padded(0.29, 0.07, 0.014, 0.005).translate(0.35, 0.905, 0.554), 0x334a60],
+      [padded(0.22, 0.27, 0.84, 0.06).translate(0, 0.52, 0.23), dark],
+      [padded(0.11, 0.05, 0.13, 0.02).translate(0, 0.67, 0.22), leather],
+      [new CylinderGeometry(0.012, 0.016, 0.16, 10).rotateX(-0.24).translate(0, 0.73, 0.22), steel],
+      [new SphereGeometry(0.037, 12, 8).translate(0, 0.81, 0.2), dark],
+      [padded(0.42, 0.2, 0.48, 0.07).translate(0, 0.57, 1.38), steel],
+      [padded(1.15, 0.13, 0.57, 0.04).translate(0, 0.39, 1.38), dark],
+      ...[-0.365, 0.365].flatMap((x) => [...seat(x, -0.13, 0.43), ...seat(x, -1.06, 0.48)]),
+    ],
+    "interior",
+  );
+  const steering = steeringWheel();
+  steering.position.set(0.345, 0.927, 0.455);
+  steering.rotation.x = 0.28;
+  const driver = driverFigure();
   const structure = colored(
     [
       ...[1, -1].flatMap((s): Part[] => {

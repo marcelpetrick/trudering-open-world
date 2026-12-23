@@ -56,6 +56,8 @@ export interface TouchSink {
   help?(): void;
   /** The Game options button in the settings asks for the options overlay (REQ-052). */
   options?(): void;
+  /** The Vehicles button in the settings asks for the vehicle menu (REQ-058). */
+  vehicles?(): void;
   /** The Sound box in the settings changed (REQ-019): true turns the sound on. */
   sound?(on: boolean): void;
 }
@@ -123,7 +125,10 @@ const MARKUP = `
           <label><input name="sound" type="checkbox"> Sound</label>
           <label><input name="haptics" type="checkbox" checked> Vibration</label>
         </div>
-        <button type="button" class="touch-button touch-options" data-options>Game options</button>
+        <div class="touch-settings-pair">
+          <button type="button" class="touch-button touch-options" data-vehicles>Vehicles</button>
+          <button type="button" class="touch-button touch-options" data-options>Game options</button>
+        </div>
         <p data-install>For fullscreen, add the game to the Home Screen from the browser menu.</p>
       </div>
     </details>
@@ -202,6 +207,7 @@ export function mountTouchControls(
   const fullscreen = required(panel, "[data-fullscreen]") as HTMLButtonElement;
   const helpButton = required(panel, "[data-help]") as HTMLButtonElement;
   const optionsButton = required(panel, "[data-options]") as HTMLButtonElement;
+  const vehiclesButton = required(panel, "[data-vehicles]") as HTMLButtonElement;
   const install = required(panel, "[data-install]") as HTMLElement;
   const sensitivity = required(panel, '[name="sensitivity"]') as HTMLInputElement;
   const opacity = required(panel, '[name="opacity"]') as HTMLInputElement;
@@ -525,6 +531,14 @@ export function mountTouchControls(
     () => {
       optionsButton.focus();
       sink.options?.();
+    },
+    { signal },
+  );
+  vehiclesButton.addEventListener(
+    "click",
+    () => {
+      vehiclesButton.focus();
+      sink.vehicles?.();
     },
     { signal },
   );

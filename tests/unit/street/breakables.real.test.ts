@@ -33,6 +33,7 @@ function run(x: number, z: number, heading: number, kmh: number, before = 3, aft
       ...result.car,
       speed: from.speed,
       mass: redHatchback.mass,
+      width: redHatchback.width,
     });
   return { result, done };
 }

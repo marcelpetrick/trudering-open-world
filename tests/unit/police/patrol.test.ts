@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: the chase as the game sees it: hits, the police car, the hold and the solid body.
+import { tank } from "../../../src/car/spec";
 import { describe, expect, it } from "vitest";
 import type { Box } from "../../../src/npc/collision";
 import type { ChasePhase } from "../../../src/police/chase";
@@ -178,6 +179,8 @@ describe("the patrol (REQ-051)", () => {
     expect(stopped?.speed).toBeCloseTo(-0.64, 9);
     expect(stopped?.extra).toBe("kept");
     expect(patrol.stopCar({ ...car, z: 0.8 })).toBeUndefined();
+    // A longer vehicle (REQ-058) touches it earlier.
+    expect(patrol.stopCar({ ...car, z: 0.8 }, tank)?.z).toBeCloseTo(5 - 2.05 - tank.length / 2, 5);
     expect(patrol.stopWalker(0.8, 5, 0.3)).toEqual({ x: 1.2, z: 5 });
     expect(patrol.stopWalker(1.3, 5, 0.3)).toBeUndefined();
   });

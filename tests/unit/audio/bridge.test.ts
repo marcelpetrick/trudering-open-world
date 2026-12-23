@@ -10,7 +10,7 @@ import {
   honkGain,
   landings,
 } from "../../../src/audio/bridge";
-import { redHatchback } from "../../../src/car/spec";
+import { buggy, redHatchback, tank } from "../../../src/car/spec";
 
 /** Two feet in the figure frame: the left 0.1 m to the side and 0.3 m ahead, the right behind. */
 const feet = (left: boolean, right: boolean) => ({
@@ -71,6 +71,9 @@ describe("honkGain", () => {
 });
 
 describe("carAudioOptions", () => {
+  it("takes the cylinders of each vehicle, so each engine has its own pitch (REQ-058)", () => {
+    expect([buggy, tank].map((spec) => carAudioOptions(spec).engine.cylinders)).toEqual([2, 12]);
+  });
   it("gives the sound the idle, redline and braking of the car", () => {
     expect(carAudioOptions(redHatchback)).toEqual({
       engine: { idleRpm: 900, redlineRpm: 6800, cylinders: 4 },

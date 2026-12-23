@@ -59,6 +59,8 @@ export interface PoliceWorld {
 export interface PoliceView {
   /** Whom to chase: the player's car while driving, else the walker. Speed in m/s, signed. */
   readonly player: Motion;
+  /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
+  readonly longer?: number | undefined;
   /** Every other car as a solid box: traffic, thrown cars and the player's car. */
   readonly boxes: readonly (Box & Velocity)[];
   /** The people, and what they sit on: the police car stops before them and never pushes. */
@@ -443,8 +445,8 @@ export function createPoliceDriver(world: PoliceWorld) {
    * True when the car fits all along the straight line to its stop before a place. The boxes
    * tested touch each other, so together they cover the whole strip.
    */
-  function lineIsFree(car: Motion, to: Place, bodies: readonly Solid[]): boolean {
-    const length = between(car, to) - POLICE.stopRange;
+  function lineIsFree(car: Motion, to: Place, bodies: readonly Solid[], stop: number): boolean {
+    const length = between(car, to) - stop;
     const heading = Math.atan2(to.x - car.x, to.z - car.z);
     const pieces = Math.max(1, Math.ceil(length / CAR_LENGTH));
     for (let i = 0; i <= pieces; i++) {
@@ -457,7 +459,9 @@ export function createPoliceDriver(world: PoliceWorld) {
   }
 
   /** Straight at the player: close, and nothing solid in between at the last look. */
-  function seesPlayer(state: Unit, player: Motion, bodies: readonly Solid[]): boolean {
+  function seesPlayer(state: Unit, view: PoliceView, bodies: readonly Solid[]): boolean {
+    const { player, longer = 0 } = view;
+    const stop = POLICE.stopRange + longer;
     const distance = between(state.car, player);
     if (distance > (state.direct ? POLICE.directKeep : POLICE.directRange)) return false;
     if (clock >= state.lookAt) {
@@ -470,13 +474,13 @@ export function createPoliceDriver(world: PoliceWorld) {
       const lead = (moves ? [soon, 0] : [0]).find((seconds) => {
         const to = later(player, seconds);
         const ahead = !comes && Math.cos(Math.atan2(to.x - x, to.z - z) - heading) > 0.5;
-        return (ahead || !moves) && lineIsFree(state.car, to, bodies);
+        return (ahead || !moves) && lineIsFree(state.car, to, bodies, stop);
       });
       state.clear = lead !== undefined;
       state.lead = lead ?? 0;
       state.lookAt = clock + steps(POLICE.lookTime);
     }
-    return state.clear || distance <= POLICE.stopRange;
+    return state.clear || distance <= stop;
   }
 
   /** The way that the car drives to a place on its lane behind the queue. */
@@ -560,7 +564,7 @@ export function createPoliceDriver(world: PoliceWorld) {
       return;
     }
     if (clock < state.detourAt) return;
-    const { player } = view;
+    const { player, longer = 0 } = view;
     const near = !leaving && between(car, player) <= POLICE.nearRange;
     if (trail) {
       const there = later(player, POLICE.foresight);
@@ -572,7 +576,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const off = stopped || aside > POLICE.offLane;
     if (near && clock >= state.missedUntil && (state.held || state.apart || off || trail)) {
       const goal = { ...later(player, POLICE.foresight), player: true, endSpeed: 0 };
-      startDetour(state, goal, POLICE.arrived - 0.5, () => true, view);
+      startDetour(state, goal, POLICE.arrived + longer - 0.5, () => true, view);
     } else if (state.held || off) {
       const spot = off
         ? { ...roads.poseAt(roads.legs(field, state.track, POLICE.wayAhead), 12), reach: 3 }
@@ -631,12 +635,15 @@ export function createPoliceDriver(world: PoliceWorld) {
     return pursue(state.car, aim, speed, state.side);
   }
 
-  function planDirect(state: Unit, player: Motion): Plan {
+  function planDirect(state: Unit, { player, longer = 0 }: PoliceView): Plan {
     const { car, lead } = state;
     const distance = between(car, player);
     const heading = Math.atan2(player.x - car.x, player.z - car.z);
     const away = Math.max(0, player.speed * Math.cos(player.heading - heading));
-    const speed = Math.min(POLICE.maxSpeed, away + brakeSpeed(distance - POLICE.stopRange));
+    const speed = Math.min(
+      POLICE.maxSpeed,
+      away + brakeSpeed(distance - POLICE.stopRange - longer),
+    );
     const aim = later(player, lead);
     return { drive: steerTo(state, aim, speed), aim };
   }
@@ -772,19 +779,19 @@ export function createPoliceDriver(world: PoliceWorld) {
   /** What the car wants in this step: straight on, its own way, or the lanes. */
   function planStep(state: Unit, phase: ChasePhase, view: PoliceView): Plan {
     const chasing = phase === "chasing";
-    const { player } = view;
+    const { player, longer = 0 } = view;
     const bodies = [
       ...(chasing ? view.boxes.filter((box) => between(box, player) > POLICE.ownCar) : view.boxes),
       ...view.people,
     ];
-    state.direct = chasing && seesPlayer(state, player, bodies);
-    const beside = between(state.car, player) <= POLICE.arrived;
+    state.direct = chasing && seesPlayer(state, view, bodies);
+    const beside = between(state.car, player) <= POLICE.arrived + longer;
     const stops = Math.abs(player.speed) < POLICE.catchSpeed;
     let plan: Plan = { drive: STOP };
     if (state.direct || phase === "caught" || (chasing && beside && stops)) {
       state.trail = undefined;
       state.detour = undefined;
-      if (state.direct) plan = backOff(state, planDirect(state, player));
+      if (state.direct) plan = backOff(state, planDirect(state, view));
     } else {
       seekWay(state, view, bodies, !chasing);
       plan = planTrail(state, bodies) ?? backOff(state, planLanes(state, bodies, !chasing));

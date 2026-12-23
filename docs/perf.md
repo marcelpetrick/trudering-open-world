@@ -160,6 +160,24 @@ measured value plus 10 %. The overhead start view of
 their shared limit in [helpers/budget.ts](../tests/e2e/helpers/budget.ts) is 206. Merging the tree meshes into one
 batched mesh per level is the way back below 150 when performance work starts.
 
+## Vehicles (REQ-056, REQ-058)
+
+One vehicle of the player is in the scene at a time. The buggy costs less than the red car. The tank has 1 % more triangles and an eighth of the draw calls. The limits of the browser tests stay as they are. The counts come from the meshes of each model at rest, without the shadow pass.
+
+| Model | Draw calls | Triangles |
+|---|---:|---:|
+| Red car | 55 | 38,556 |
+| Buggy | 25 | 29,958 |
+| Tank | 7 | 38,968 |
+
+The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the start point at 640 × 400 and checks the frame against the shared limits (206 calls, 1,689,036 triangles). Measured on 2026-12-23 with SwiftShader, one frame each, shadows included. What is in view differs a little from run to run.
+
+| Vehicle | Draw calls | Triangles |
+|---|---:|---:|
+| Red car | 186 | 1,469,600 |
+| Buggy | 158 | 1,472,742 |
+| Tank | 142 | 1,527,290 |
+
 ## House facades and roofs (REQ-033 and REQ-034)
 
 Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.

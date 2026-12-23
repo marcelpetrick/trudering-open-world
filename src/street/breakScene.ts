@@ -7,6 +7,7 @@ import { Matrix4 } from "three";
 import type { CrashKind } from "../audio/crash";
 import { crashLevel } from "../audio/crash";
 import type { Breaks } from "../car/breakThrough";
+import type { VehicleSpec } from "../car/spec";
 import type { Break, Breakables, Fallen } from "./breakables";
 import { BREAK_RULES } from "./breakRules";
 import type { Stretch } from "./barriers";
@@ -17,8 +18,8 @@ export interface BreakSceneOptions {
   readonly breakables: Breakables;
   readonly pieces: Pick<Pieces, "burst" | "step">;
   readonly heightAt: (x: number, z: number) => number;
-  /** Mass of the player's car, in kg. */
-  readonly mass: number;
+  /** The vehicle that the player drives now (REQ-058). */
+  readonly vehicle: () => Pick<VehicleSpec, "mass" | "width">;
   setBarrier(ref: number, standing: readonly Stretch[]): void;
   setThingPose(name: string, pose: Matrix4): void;
   setTreePose(tree: number, pose: Matrix4): void;
@@ -70,7 +71,8 @@ export function createBreakScene(options: BreakSceneOptions) {
 
   /** The rule for the player's car (stepCarSession): breaks an obstacle or lets it hold. */
   const breaks: Breaks = (obstacle, contact, car, earlier) => {
-    const done = breakables.strike(obstacle, contact, { ...car, mass: options.mass }, earlier);
+    const { mass, width } = options.vehicle();
+    const done = breakables.strike(obstacle, contact, { ...car, mass, width }, earlier);
     if (done) show(done);
     return done;
   };

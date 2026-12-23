@@ -513,6 +513,25 @@
         border: 1px solid rgb(255 255 255 / 60%);
         border-radius: 0.35rem;
       }
+      /* Vehicle menu (REQ-058): the colours look as in the paint shop; each vehicle has a row. */
+      dialog.vehicles .vehicle-list {
+        display: block;
+      }
+      dialog.vehicles .vehicle-list strong {
+        flex: 1;
+      }
+      dialog.vehicles .vehicle-list span {
+        font-variant-numeric: tabular-nums;
+      }
+      dialog.vehicles p {
+        margin: 0;
+        padding-left: 1.9rem;
+        color: #d3ddd8;
+      }
+      dialog.vehicles p[role="status"] {
+        padding: 0.4rem 0 0;
+        color: #ffdc72;
+      }
       @media (max-width: 40rem) {
         dialog.help thead {
           position: absolute;

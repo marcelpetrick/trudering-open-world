@@ -3,6 +3,7 @@
  * What the game tells the sound (REQ-019, REQ-028): the ground under the walker, the feet that
  * land in a step, how loud a honk is at its distance, and the engine of the player's car. Pure.
  */
+import type { CarState } from "../car/physics";
 import type { VehicleSpec } from "../car/spec";
 import type { RoadSurface } from "../roads/height";
 import type { EngineSpec } from "./engine";
@@ -12,8 +13,6 @@ import type { Surface } from "./footsteps";
 export const HONK_NEAR = 5;
 /** A honk this far away or farther is not heard, in metres. */
 export const HONK_FAR = 250;
-/** The red hatchback has a four-cylinder engine. */
-const CYLINDERS = 4;
 
 /** Footstep sound for the road surface under the foot; grass off the road or without roads. */
 export function groundSurface(road: RoadSurface | undefined): Surface {
@@ -55,13 +54,26 @@ export function honkGain(distance: number): number {
   return HONK_NEAR / Math.max(distance, HONK_NEAR);
 }
 
-/** Engine and braking of the sound, taken from the car. */
-export function carAudioOptions(spec: Pick<VehicleSpec, "idleRpm" | "redlineRpm" | "brakeDecel">): {
-  engine: EngineSpec;
-  brakeDecel: number;
-} {
+/** The engine and the brakes of a vehicle, for its sound. */
+export interface VehicleSound {
+  readonly engine: EngineSpec;
+  readonly brakeDecel: number;
+}
+
+export function carAudioOptions(
+  spec: Pick<VehicleSpec, "idleRpm" | "redlineRpm" | "brakeDecel" | "cylinders">,
+): VehicleSound {
   return {
-    engine: { idleRpm: spec.idleRpm, redlineRpm: spec.redlineRpm, cylinders: CYLINDERS },
+    engine: { idleRpm: spec.idleRpm, redlineRpm: spec.redlineRpm, cylinders: spec.cylinders },
     brakeDecel: spec.brakeDecel,
   };
+}
+
+/** Speed (m/s) of the faster track, also of a tank that turns on the spot; undefined on wheels. */
+export function trackSpeed(
+  spec: Pick<VehicleSpec, "tracks" | "track">,
+  car: Pick<CarState, "speed" | "tyres">,
+): number | undefined {
+  if (!spec.tracks) return undefined;
+  return Math.abs(car.speed) + (Math.abs(car.tyres?.yawRate ?? 0) * spec.track) / 2;
 }

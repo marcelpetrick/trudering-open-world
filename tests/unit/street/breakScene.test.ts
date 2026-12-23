@@ -3,6 +3,7 @@
 import { Matrix4, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
+import { redHatchback } from "../../../src/car/spec";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import { emptyStreetLife } from "../../../src/street/furniture";
@@ -47,7 +48,8 @@ function setup() {
     refreshShadows: vi.fn(),
   };
   const pieces = { burst: vi.fn(), step: vi.fn() };
-  const scene = createBreakScene({ breakables, pieces, heightAt: () => 2, mass: 1250, ...calls });
+  const vehicle = () => redHatchback;
+  const scene = createBreakScene({ breakables, pieces, heightAt: () => 2, vehicle, ...calls });
   /** Drives square at (x, 0) and returns what the car keeps, or undefined. */
   const hit = (x: number, kmh: number) => {
     const from = { x, z: -4, heading: 0, speed: kmh / 3.6, steerAngle: 0 };
@@ -66,11 +68,11 @@ it("tears a hedge: leaves fly along the opening, it rustles, and the drawn hedge
   expect(hit(25, 50)?.keep).toBeCloseTo(0.93, 12);
   const [kind, source] = pieces.burst.mock.calls[0] as [string, { from: number[]; to: number[] }];
   expect(kind).toBe("hedge");
-  expect([source.from[0], source.to[0]].map((x) => +(x ?? 0).toFixed(6))).toEqual([23.8, 26.2]);
+  expect([source.from[0], source.to[0]].map((x) => +(x ?? 0).toFixed(6))).toEqual([23.7, 26.3]);
   expect(sound.mock.calls).toEqual([["leaves", expect.closeTo(0.25 + 0.75 * 0.5, 9)]]);
   expect(setBarrier).toHaveBeenCalledWith(0, [
-    [0, expect.closeTo(3.8, 9)],
-    [expect.closeTo(6.2, 9), 10],
+    [0, expect.closeTo(3.7, 9)],
+    [expect.closeTo(6.3, 9), 10],
   ]);
   expect(dust).toHaveBeenCalledTimes(1);
   expect(removeTrunk).not.toHaveBeenCalled();

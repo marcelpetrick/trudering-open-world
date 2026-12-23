@@ -19,7 +19,7 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Material } from "three";
+import type { Material, Object3D } from "three";
 import {
   restingBody,
   stepBodyMotion,
@@ -45,7 +45,7 @@ import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./s
 import { bodySway, wheelPose } from "./wheelDamage";
 import type { CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
-import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./spec";
+import { CAR_LENGTH, CAR_WIDTH, redHatchback, type VehicleSpec } from "./spec";
 
 const TIRE_RADIUS = redHatchback.wheelRadius;
 const HALF_TRACK = redHatchback.track / 2;
@@ -88,7 +88,7 @@ export interface CarWheel {
 }
 
 /** What updateCarModel remembers between frames to derive accelerations from the car state. */
-interface Motion {
+export interface Motion {
   body: BodyMotion;
   ground?: GroundMotion;
   speed: number;
@@ -97,10 +97,12 @@ interface Motion {
   seconds: number;
   /** Roll of the body from dangling wheels (A-35), added on top of the springs and slope. */
   sway: number;
+  /** Ground height under each wheel at the last frame, for the hop at a kerb (REQ-056). */
+  heights?: readonly number[];
 }
 
 /** Crash wear: the dentable body meshes with their first shape, and every material's look. */
-interface Wear {
+export interface Wear {
   readonly shell: readonly Mesh[];
   readonly originals: Map<Mesh, { position: Float32Array; normal: Float32Array }>;
   readonly looks: readonly {
@@ -115,7 +117,13 @@ interface Wear {
   burn: number;
 }
 
-export interface CarModel {
+/** What moves with the wheels and the springs: shared by the red car and the buggy. */
+export interface Chassis {
+  readonly spec: VehicleSpec;
+  /** Height of the point about which the body pitches and rolls. */
+  readonly pivotHeight: number;
+  /** The steering wheel in the cabin. */
+  readonly steeringWheel: Object3D;
   readonly root: Group;
   /** Pitches and rolls on its springs. The four wheels are not part of it. */
   readonly body: Group;
@@ -123,10 +131,17 @@ export interface CarModel {
   /** Glows brighter while the brake pedal is pressed. */
   readonly taillight: MeshStandardMaterial;
   readonly motion: Motion;
+}
+
+export interface CarModel extends Chassis {
   readonly wear: Wear;
   readonly damageRig: DamageRig;
   /** Paints the window pillars, which have the paint as a vertex colour (cabin.ts). */
   readonly repaintPillars: (colour: Color) => void;
+}
+
+export function newMotion(): Motion {
+  return { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0 };
 }
 
 /** Fraction of the widest body width at a height and a distance along the car. */
@@ -668,11 +683,14 @@ export function createCarModel(): CarModel {
     }),
   );
   return {
+    spec: redHatchback,
+    pivotHeight: PIVOT_HEIGHT,
+    steeringWheel: cabin.steering,
     root,
     body,
     wheels,
     taillight,
-    motion: { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0 },
+    motion: newMotion(),
     wear: { shell: dentable, originals: new Map(), looks, burn: 0 },
     damageRig,
     repaintPillars: cabin.repaint,
@@ -715,7 +733,7 @@ const BLACK = new Color(0);
  * from the obstacle to the car); the car is the pose at the crash. Returns the moved vertices.
  */
 export function dentCarModel(
-  model: CarModel,
+  model: Pick<CarModel, "wear">,
   car: Pick<CarState, "x" | "z" | "heading">,
   crash: { point: PointXZ; normal: PointXZ; impactSpeed?: number },
 ): number {
@@ -757,7 +775,7 @@ export function dentCarModel(
 }
 
 /** Darkens every material towards burnt black: 0 is new, 1 is a burnt-out wreck. */
-export function setCarBurn(model: CarModel, amount: number): void {
+export function setCarBurn(model: Pick<CarModel, "wear">, amount: number): void {
   model.wear.burn = amount;
   for (const look of model.wear.looks) {
     const { material } = look;
@@ -771,10 +789,13 @@ export function setCarBurn(model: CarModel, amount: number): void {
 }
 
 /** Paints the car (REQ-050); the paint stays through burning, repair and a new car. */
-export function setCarPaint(model: CarModel, hex: number): void {
+export function setCarPaint(
+  model: Pick<CarModel, "wear"> & Partial<Pick<CarModel, "repaintPillars">>,
+  hex: number,
+): void {
   const [paint] = model.wear.looks;
   paint?.color.setHex(hex);
-  model.repaintPillars(new Color(hex));
+  model.repaintPillars?.(new Color(hex));
   setCarBurn(model, model.wear.burn);
 }
 
@@ -789,7 +810,7 @@ export function repairCarModel(model: CarModel): void {
  * Moves every dent the given share of the way back to the original shape (REQ-030): 0 keeps
  * it, 1 undoes it. The burn stays; a burnt wreck is never repaired.
  */
-export function restoreCarModel(model: CarModel, share: number): void {
+export function restoreCarModel(model: Pick<CarModel, "wear">, share: number): void {
   if (share >= 1) {
     for (const [mesh, original] of model.wear.originals) {
       const position = mesh.geometry.getAttribute("position");
@@ -829,17 +850,18 @@ function turnBetween(from: number, to: number): number {
  * Applies planar motion and the body motion of the last dt seconds. Set root.position.y to
  * the road height separately.
  */
-export function updateCarModel(model: CarModel, state: CarState, dt: number): void {
+export function updateCarModel(model: Chassis, state: CarState, dt: number): void {
   model.root.position.x = state.x;
   model.root.position.z = state.z;
   model.root.rotation.y = state.heading;
 
   const steer = state.tyres?.roadSteer ?? state.steerAngle;
-  model.damageRig.steering.rotation.z = -3.7 * steer;
+  model.steeringWheel.rotation.z = -3.7 * steer;
   for (const { steering, rolling, front } of model.wheels) {
     steering.rotation.y = front ? steer : 0;
     if (front || !state.tyres?.rearLocked) {
-      rolling.rotation.x = (rolling.rotation.x + (state.speed * dt) / TIRE_RADIUS) % (2 * Math.PI);
+      rolling.rotation.x =
+        (rolling.rotation.x + (state.speed * dt) / model.spec.wheelRadius) % (2 * Math.PI);
     }
   }
 
@@ -854,6 +876,7 @@ export function updateCarModel(model: CarModel, state: CarState, dt: number): vo
       longAccel,
       state.tyres?.lateralAccel ?? state.speed * yawRate,
       dt,
+      model.spec.suspension,
     );
   }
   motion.speed = along;
@@ -884,6 +907,11 @@ export function syncCarDamage(
     separation,
   );
   settleBumpers(model, wear);
+  poseWheels(model, wear);
+}
+
+/** Camber, wobble and sway of bent and dangling wheels. */
+export function poseWheels(model: Chassis, wear: WearState): void {
   // Every value is set, not added: this runs more than once in some frames.
   model.wheels.forEach(({ name, rolling, steering }) => {
     const side = Math.sign(steering.position.x);
@@ -895,8 +923,36 @@ export function syncCarDamage(
     rolling.position.x = side * pose.shift;
   });
   const sway = bodySway(wear.wheels, model.wheels[0]?.rolling.rotation.x ?? 0);
-  motion.sway = sway.roll;
+  model.motion.sway = sway.roll;
   model.body.rotation.y = sway.yaw;
+}
+
+/** The wheels of a jumping body hang this far (m) below their place at rest. */
+const DROOP = 0.14;
+/** Rise by run that still counts as a slope, not as a kerb; a smaller step (m) is no kerb. */
+const KERB_SLOPE = 0.25;
+const KERB_STEP = 0.02;
+/** The full kick comes from this speed (m/s) on, and it is never faster than MAX_KICK (m/s). */
+const FULL_KICK = 30 / 3.6;
+const MAX_KICK = 2.4;
+
+/**
+ * Upward speed (m/s) that the body gets when its wheels climb a kerb in a frame of dt seconds
+ * (REQ-056): kerbHop for each metre of the mean step, less when it rolls slowly.
+ */
+export function kerbKick(
+  before: readonly number[],
+  after: readonly number[],
+  speed: number,
+  dt: number,
+  { kerbHop }: Pick<VehicleSpec, "kerbHop">,
+): number {
+  const slope = KERB_SLOPE * speed * dt;
+  const steps = after.map((height, i) =>
+    Math.max(0, height - (before[i] ?? height) - slope - KERB_STEP),
+  );
+  const mean = steps.reduce((sum, step) => sum + step, 0) / after.length;
+  return Math.min(MAX_KICK, kerbHop * mean * Math.min(1, speed / FULL_KICK));
 }
 
 /**
@@ -905,11 +961,11 @@ export function syncCarDamage(
  * the slope between the wheels. Call it after updateCarModel.
  */
 export function groundCarModel(
-  model: CarModel,
+  model: Chassis,
   groundAt: (x: number, z: number) => number,
   dt = 0,
 ): void {
-  const { root, body, wheels, motion } = model;
+  const { root, body, wheels, motion, spec, pivotHeight } = model;
   const { x, z } = root.position;
   const sin = Math.sin(root.rotation.y);
   const cos = Math.cos(root.rotation.y);
@@ -919,13 +975,15 @@ export function groundCarModel(
   let right = 0;
   let front = 0;
   let rear = 0;
+  const heights: number[] = [];
   for (const wheel of wheels) {
     const { position } = wheel.steering;
     // The same turn about y as root.rotation.y.
     const height =
       groundAt(x + position.x * cos + position.z * sin, z - position.x * sin + position.z * cos) -
       centre;
-    position.y = TIRE_RADIUS + height;
+    heights.push(centre + height);
+    position.y = spec.wheelRadius + height;
     if (position.x > 0) left += height / 2;
     else right += height / 2;
     if (wheel.front) front += height / 2;
@@ -933,11 +991,20 @@ export function groundCarModel(
   }
   const ground = {
     heave: centre + (left + right) / 2,
-    pitch: Math.atan2(front - rear, 2 * HALF_WHEELBASE),
-    roll: Math.atan2(left - right, 2 * HALF_TRACK),
+    pitch: Math.atan2(front - rear, spec.wheelBase),
+    roll: Math.atan2(left - right, spec.track),
   };
-  motion.ground = stepGroundMotion(motion.ground, ground, dt);
-  body.position.y = PIVOT_HEIGHT + (motion.ground.heave - centre);
+  motion.ground = stepGroundMotion(motion.ground, ground, dt, spec.suspension);
+  if (spec.kerbHop > 0) {
+    const kick = kerbKick(motion.heights ?? heights, heights, Math.abs(motion.speed), dt, spec);
+    motion.ground = { ...motion.ground, heaveRate: motion.ground.heaveRate + kick };
+    motion.heights = heights;
+    // A body that jumps lifts its wheels once the springs are all the way out.
+    const lifted = motion.ground.heave - centre - DROOP;
+    for (const { steering } of wheels)
+      steering.position.y = Math.max(steering.position.y, spec.wheelRadius + lifted);
+  }
+  body.position.y = pivotHeight + (motion.ground.heave - centre);
   // Nose up is a negative turn about x; a higher left side is a positive turn about z.
   body.rotation.x = 0 - (motion.body.pitch + motion.ground.pitch);
   body.rotation.z = motion.body.roll + motion.sway + motion.ground.roll;

@@ -7,7 +7,7 @@
 import { Mesh, MeshStandardMaterial, type BufferAttribute, type Object3D } from "three";
 import { fromBodyFrame, toBodyFrame, type Body } from "./flight";
 import { HAZARD_OFF, HAZARD_ON, createWreckGeometry, prepareWreckShapes } from "./look";
-import type { Wreck } from "./pileup";
+import { crushScale, type Wreck } from "./pileup";
 import { applyDent, dentDepth, hazardLit } from "./wreck";
 
 export { MAX_WRECKS } from "./pileup";
@@ -81,8 +81,10 @@ function setLamps(wreck: Shown, lit: boolean) {
 }
 
 /** The mesh stands on its bottom centre; the body turns about the centre of its box. */
-function place(wreck: Shown) {
+function place(wreck: Shown, crushed: number) {
   const { body, mesh } = wreck;
+  // It stands upright while a tank presses it down (REQ-058).
+  mesh.scale.y = crushScale(crushed);
   const [x, y, z] = fromBodyFrame(body, 0, -body.halfHeight, 0);
   mesh.position.set(x, y, z);
   mesh.quaternion.set(body.qx, body.qy, body.qz, body.qw);
@@ -199,7 +201,7 @@ export function createWrecks(
       for (const wreck of wrecks) {
         const item = shown.get(wreck.id) ?? create(wreck);
         item.body = wreck.body;
-        place(item);
+        place(item, wreck.crushed ?? 0);
       }
     },
     /** Dents the wreck at the hit and cracks or shatters the pane there. */

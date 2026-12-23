@@ -72,7 +72,11 @@ export function speedKept(kind: BreakKind, mass: number): number {
   return mass / (mass + carried);
 }
 
-/** The speed that costs `harm` times the health of `speed`: the A-32 curve has the power 1.5. */
-export function softened(kind: BreakKind, speed: number): number {
-  return speed * BREAK_RULES[kind].harm ** (2 / 3);
+/**
+ * The speed that costs `harm` times the health of `speed`: the A-32 curve has the power 1.5. A
+ * vehicle feels a break by the speed that it loses, so a light one takes more harm and the tank none.
+ */
+export function softened(kind: BreakKind, speed: number, mass: number): number {
+  const { harm, keep } = BREAK_RULES[kind];
+  return speed * harm ** (2 / 3) * ((1 - speedKept(kind, mass)) / (1 - keep));
 }

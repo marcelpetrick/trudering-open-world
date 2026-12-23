@@ -183,6 +183,8 @@ interface Window {
       readonly z: number;
       readonly heading: number;
       readonly speed: number;
+      /** REQ-058: the vehicle that the player drives. */
+      readonly vehicle: import("./car/spec").VehicleId;
       /** "R" or the forward gear, and the engine speed in rpm. */
       readonly gear: string;
       readonly rpm: number;

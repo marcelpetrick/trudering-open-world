@@ -20,6 +20,8 @@ function fakeApi() {
     crash: (...args) => void calls.push(["crash", ...args]),
     siren: (...args) => void calls.push(["siren", ...args]),
     propeller: (...args) => void calls.push(["propeller", ...args]),
+    tracks: (...args) => void calls.push(["tracks", ...args]),
+    vehicle: (...args) => void calls.push(["vehicle", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
       state: "running",
@@ -325,6 +327,7 @@ describe("createGameAudio", () => {
       lastScrapeGain: 0,
       sirenLevel: 0,
       propellerLevel: 0,
+      trackLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -350,6 +353,7 @@ describe("createGameAudio", () => {
       lastScrapeGain: 0,
       sirenLevel: 0,
       propellerLevel: 0,
+      trackLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -523,6 +527,56 @@ describe("the propeller of the toy airplane (REQ-057)", () => {
       audio[silence](false);
       audio.propeller(0.5);
       expect(audio.stats.propellerLevel).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("the vehicle and its tracks (REQ-058)", () => {
+  const sound = { engine: { idleRpm: 700, redlineRpm: 2600, cylinders: 12 }, brakeDecel: 6 };
+
+  it("gives the engine of the vehicle to the sound, also when it starts later", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.vehicle(sound);
+    expect(fake.calls).toEqual([]);
+    audio.unlock();
+    expect(fake.calls).toEqual([
+      ["mute", false],
+      ["vehicle", sound],
+      ["setMode", "walk"],
+    ]);
+    audio.vehicle(sound);
+    expect(fake.calls.at(-1)).toEqual(["vehicle", sound]);
+  });
+
+  it("counts the track level before the start and forwards the speed after it", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.tracks(60 / 3.6);
+    expect([audio.stats.trackLevel, fake.calls]).toEqual([1, []]);
+    audio.unlock();
+    fake.calls.length = 0;
+    const before = audio.stats;
+    audio.tracks(60 / 3.6);
+    expect(audio.stats).toBe(before);
+    audio.tracks(undefined);
+    expect(audio.stats.trackLevel).toBe(0);
+    expect(fake.calls).toEqual([
+      ["tracks", 60 / 3.6],
+      ["tracks", undefined],
+    ]);
+  });
+
+  it("ends the rattle at once when the sound is muted or the tab is hidden", () => {
+    for (const silence of ["mute", "setHidden"] as const) {
+      const fake = fakeApi();
+      const audio = createGameAudio(fake.start, false);
+      audio.unlock();
+      audio.tracks(5);
+      fake.calls.length = 0;
+      audio[silence](true);
+      expect(audio.stats.trackLevel).toBe(0);
+      expect(fake.calls).toEqual([["tracks", undefined], ["mute", true], ["suspend"]]);
     }
   });
 });

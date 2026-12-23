@@ -138,6 +138,15 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     },
   },
   {
+    keys: "G",
+    codes: ["KeyG"],
+    does: {
+      walk: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+      car: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+      fly: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+    },
+  },
+  {
     keys: "L",
     codes: ["KeyL"],
     does: {
@@ -184,12 +193,12 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   {
     gesture: "⚙ button",
     effect:
-      "look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage and police chases",
   },
   {
     gesture: "? button",
     effect:
-      "show or hide this help; its About button shows who made the game, its Options button opens the options, its What's new button lists the releases",
+      "show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
   },
 ];
 

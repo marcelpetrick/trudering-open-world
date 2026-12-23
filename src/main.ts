@@ -4,6 +4,7 @@
 // and src/car/.
 import {
   FogExp2,
+  Group,
   HemisphereLight,
   Matrix4,
   PCFShadowMap,
@@ -15,24 +16,14 @@ import {
   type Object3D,
 } from "three";
 import version from "../VERSION?raw";
-import { carAudioOptions, groundSurface, honkGain, landings } from "./audio/bridge";
+import { carAudioOptions, groundSurface, honkGain, landings, trackSpeed } from "./audio/bridge";
 import { sirenCredit } from "./audio/credits";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
+import { crushPush } from "./car/crush";
 import { conditionOf, stepDamage, WHEEL_NAMES } from "./car/damage";
-import {
-  createCarModel,
-  dentCarModel,
-  groundCarModel,
-  repairCarModel,
-  restoreCarModel,
-  setCarBurn,
-  setCarPaint,
-  syncCarDamage,
-  updateCarModel,
-} from "./car/model";
 import { carTelemetry, gearLabel, type CarState } from "./car/physics";
 import {
   ejectSpot,
@@ -44,7 +35,9 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
-import { CAR_LENGTH, CAR_WIDTH, redHatchback } from "./car/spec";
+import { VEHICLES, redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./car/spec";
+import type { VehicleModel } from "./car/vehicleModel";
+import { createVehicleModel } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { gridWall } from "./car/wreckWall";
 import { wheelRotation } from "./car/wheelDamage";
@@ -74,6 +67,7 @@ import {
   type TouchInput,
 } from "./game/input";
 import { createOptions } from "./game/options";
+import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
 import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
 import {
@@ -86,6 +80,7 @@ import {
   exitPlacement,
   hudText,
   isStandable,
+  planeStart,
   pressFly,
   pressUse,
   walkerCollision,
@@ -120,13 +115,14 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
-import { collideCar, withPosts, type CrashContact } from "./car/collision";
+import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createPoliceDriver } from "./police/drive";
 import { createPoliceModel } from "./police/model";
 import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
+import { longerBy } from "./police/space";
 import { parkedBoxes, withParkedCars } from "./street/parkedCars";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
@@ -192,6 +188,7 @@ import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "
 import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
 import { renderPaint } from "./ui/paintOverlay";
+import { renderVehicles } from "./ui/vehicleOverlay";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { RELEASES } from "./ui/releases";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
@@ -213,9 +210,6 @@ const SAME_PLACE = 3;
  * frames (software WebGL draws a few per second) still move the player at real speed.
  */
 const MAX_FRAME = 0.5;
-/** Height (m) above the road and distance (m) ahead of the car centre of the engine smoke. */
-const ENGINE_HEIGHT = 0.9;
-const ENGINE_AHEAD = 1.3;
 
 function requireElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
@@ -366,7 +360,7 @@ async function start() {
     breakables,
     pieces,
     heightAt: world.heightAt,
-    mass: redHatchback.mass,
+    vehicle: () => vehicle.spec,
     setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
     setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
     setTreePose: world.setTreePose,
@@ -500,9 +494,27 @@ async function start() {
       anisotropy: renderer.capabilities.getMaxAnisotropy(),
       touch: () => document.body.classList.contains("touch-active"),
     });
+  // REQ-058: the chosen vehicle. Only its model is in the scene; each is made when first chosen.
+  const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
+  const vehicleModels = new Map<VehicleId, VehicleModel>();
+  const garage = new Group();
+  function showVehicle({ id }: VehicleSpec) {
+    let model = vehicleModels.get(id);
+    if (!model) {
+      model = createVehicleModel(id);
+      markMovers(model.root);
+      vehicleModels.set(id, model);
+    }
+    if (carPaint) model.paint(carPaint.current.hex);
+    garage.add(model.root);
+    audio.vehicle(carAudioOptions(model.spec));
+    return model;
+  }
+  const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
+  let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
   const parkedCars = parkedBoxes(streetData?.parkedCars ?? []);
   const walkerWithTraffic = () => {
-    const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer);
+    const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer, vehicle.spec);
     // The walker cannot walk through traffic cars and the police car either.
     return (prevX: number, prevZ: number, x: number, z: number) => {
       const free = resolve(prevX, prevZ, x, z);
@@ -518,7 +530,9 @@ async function start() {
     heightAt: world.heightAt,
   };
   const [spawnX, , spawnZ, heading] = world.spawn;
-  let walker = spawnWalker(spawnX, spawnZ, heading, walkerWorld);
+  // A stored tank is so long that the player starts beside it.
+  const start = stepAside({ x: spawnX, z: spawnZ }, car, vehicle.spec, RADIUS, canStand);
+  let walker = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
   let previousWalker = walker;
   // Time left over after the last fixed step; the walker is drawn between steps by it.
   let rest = 0;
@@ -554,6 +568,9 @@ async function start() {
   markMovers(planeModel.group);
   planeModel.group.visible = false;
   scene.add(planeModel.group);
+  // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
+  // vehicle before the police car would compile one more when the police car first shows.
+  scene.add(garage);
   const planeWorld: PlaneWorld = {
     solids: createSolids({ ...world.solids, groundAt: world.heightAt }),
     limit(spot) {
@@ -579,9 +596,8 @@ async function start() {
     return { x, y, z };
   }
 
-  const carModel = createCarModel();
   const phases = WHEEL_NAMES.map(() => 0);
-  const separation: NonNullable<Parameters<typeof syncCarDamage>[3]> = {
+  const separation: NonNullable<Parameters<VehicleModel["showDamage"]>[2]> = {
     detach: (name, hinge) => {
       panelDebris.detach(name, hinge, car, tearHit);
       audio.impact("debris", tearHit?.impactSpeed ?? Math.abs(car.speed));
@@ -591,15 +607,7 @@ async function start() {
       audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(car.speed));
     },
   };
-  markMovers(carModel.root);
-  scene.add(carModel.root);
-  const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
-  if (carPaint) setCarPaint(carModel, carPaint.current.hex);
-  function placeCar(seconds: number) {
-    updateCarModel(carModel, car, seconds);
-    // Each tyre stands on the road, kerb or ground under it.
-    groundCarModel(carModel, world.heightAt, seconds);
-  }
+  const placeCar = (seconds: number) => vehicle.place(car, world.heightAt, seconds);
   placeCar(0);
   let chase: ChaseCameraState | undefined;
   /** Sets the field of view of the projection, and the particle size that depends on it. */
@@ -615,7 +623,37 @@ async function start() {
     session = { ...session, car: { ...session.car, speed } };
     car = session.car;
     phases.fill(0);
-    repairCarModel(carModel);
+    vehicle.repair();
+  }
+  /** REQ-058: a new vehicle in place of the old one. Returns why it cannot be changed here. */
+  function changeVehicle(id: string): string | undefined {
+    const next = vehicleSpec(id);
+    if (next === vehicle.spec) return undefined;
+    // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
+    const free = (x: number, z: number) =>
+      picnic.phase === IDLE_PICNIC.phase && !pogo && canStand(x, z);
+    const aside = mode.ground === "walk" ? stepAside(walker, car, next, RADIUS, free) : walker;
+    const problem = swapProblem(car, next, {
+      wrecked: session.wreck !== undefined,
+      // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
+      blocked: (spec) =>
+        isBlocked(breakables.grid, car, spec, spec.crushes ? breakables.gives : undefined),
+      others: [...(npc?.simulation.carBoxes() ?? []), ...(patrol?.box ? [patrol.box] : [])],
+      walkerFits: () => aside !== undefined,
+    });
+    if (problem) return problem;
+    vehicleChoice?.set(id);
+    garage.remove(vehicle.root);
+    vehicle = showVehicle(next);
+    resetCar(car);
+    placeCar(0);
+    walkerWorld.resolve = resolveWalker();
+    if (aside && aside !== walker) {
+      walker = spawnWalker(aside.x, aside.z, walker.heading, walkerWorld);
+      previousWalker = walker;
+    }
+    chase = undefined;
+    return undefined;
   }
 
   let mode = START_MODE;
@@ -711,15 +749,16 @@ async function start() {
           speed: car.speed,
           ...(manual && {
             slipAngle: car.tyres?.slipAngle ?? 0,
-            bodyPitch: carModel.motion.body.pitch,
+            bodyPitch: vehicle.motion.body.pitch,
           }),
+          vehicle: vehicle.spec.id,
           gear: gearLabel(car),
           rpm: car.drive?.rpm ?? 0,
           health: session.damage.health,
           ...conditionOf(session.damage),
           panelDebris: panelDebris.count,
           glassShards: panelDebris.shards,
-          dentedParts: carModel.wear.originals.size,
+          dentedParts: vehicle.wear.originals.size,
           debris: panelDebris.pieces,
           sparks: scrape.sparks,
           scrapeMarks: scrape.marks,
@@ -727,7 +766,7 @@ async function start() {
           explosions,
           respawns,
           surface: world.roads?.surfaceAt(car.x, car.z),
-          colour: carModel.wear.looks[0]?.material.color.getHex(),
+          colour: vehicle.wear.looks[0]?.material.color.getHex(),
         };
       },
       get missions() {
@@ -913,6 +952,7 @@ async function start() {
       },
       help: openHelp,
       options: openOptions,
+      vehicles: openVehicles,
     },
     { hud: () => [hudHeader, hudFooter] },
   );
@@ -940,8 +980,8 @@ async function start() {
     const next = pressFly(mode);
     if (next.flying) {
       const driving = mode.ground === "car";
-      const { x, z } = driving ? car : (pogo ?? walker);
-      flight = takeOff({ x, z }, driving ? car.heading : orbit.yaw);
+      const from = driving ? planeStart(car, vehicle.spec) : (pogo ?? walker);
+      flight = takeOff(from, driving ? car.heading : orbit.yaw);
     } else if (flight && mode.ground === "walk") {
       land(flight);
     }
@@ -950,7 +990,8 @@ async function start() {
   /** The player gets out on free ground near the point below; a car waits where it stands. */
   function land({ plane, start }: NonNullable<typeof flight>) {
     if (Math.hypot(plane.x - start.x, plane.z - start.z) < SAME_PLACE) return;
-    const free = (x: number, z: number) => canStand(x, z) && distanceToCar({ x, z }, car) > RADIUS;
+    const free = (x: number, z: number) =>
+      canStand(x, z) && distanceToCar({ x, z }, car, vehicle.spec) > RADIUS;
     const spot = landingSpot(world.area.clampFlyTarget(plane.x, plane.z, 0), free);
     if (!spot) return;
     walkerWorld.resolve = resolveWalker();
@@ -1020,12 +1061,16 @@ async function start() {
   function useCar() {
     if (mode.ground === "walk") {
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
-      const next = pressUse(mode, canEnterCar(walker, car) && session.wreck === undefined, false);
+      const next = pressUse(
+        mode,
+        canEnterCar(walker, car, vehicle.spec) && session.wreck === undefined,
+        false,
+      );
       if (next !== mode) leavePogo();
       setMode(next);
       return;
     }
-    const spot = exitPlacement(car, RADIUS, canStand);
+    const spot = exitPlacement(car, RADIUS, canStand, vehicle.spec);
     const next = pressUse(mode, false, spot !== undefined);
     if (spot && next !== mode) {
       walkerWorld.resolve = resolveWalker();
@@ -1045,23 +1090,26 @@ async function start() {
         audio.impact("crash", event.crash.impactSpeed);
         placeCar(0);
         // With car damage off a crash costs nothing and leaves no dent (REQ-052).
-        if (event.crash.cost > 0) dentCarModel(carModel, car, event.crash);
-        syncCarDamage(carModel, session.damage, 0, separation);
+        if (event.crash.cost > 0) vehicle.dent(car, event.crash);
+        vehicle.showDamage(session.damage, 0, separation);
         if (event.crash.kind === "post") knockPostByCar(event.crash);
         // Parked cars are walls of the car grid, so the crash point tells which one it was.
         const parked =
           event.crash.kind === "building" ? parkedCarAt(parkedCars, event.crash.point) : undefined;
         if (parked !== undefined) countHit("parked", parked);
+      } else if (event.type === "crush") {
+        crushThing(event);
       } else if (event.type === "explode") {
         explosions += 1;
-        setCarBurn(carModel, 1);
+        vehicle.burn();
         effects.explode({ x: car.x, y: world.heightAt(car.x, car.z), z: car.z }, world.heightAt);
         blastQueued = true;
         if (mode.ground === "car") {
           const free = (x: number, z: number) =>
-            canStand(x, z) && distanceToCar({ x, z }, car) > RADIUS;
+            canStand(x, z) && distanceToCar({ x, z }, car, vehicle.spec) > RADIUS;
           const spot =
-            ejectSpot(car, free) ?? (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
+            ejectSpot(car, free, vehicle.spec) ??
+            (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
           walkerWorld.resolve = resolveWalker();
           walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
           previousWalker = walker;
@@ -1074,7 +1122,7 @@ async function start() {
         }
       } else {
         respawns += 1;
-        repairCarModel(carModel);
+        vehicle.repair();
         phases.fill(0);
         effects.clear();
         blastQueued = false;
@@ -1153,6 +1201,27 @@ async function start() {
     }
   }
 
+  // REQ-058: a post or a parked car under the tank leaves the car grid, so it is crushed once.
+  function crushThing(event: Extract<CarEvent, { type: "crush" }>) {
+    const { kind, x, z, speed, obstacle } = event;
+    const travel = travelOf(car);
+    const impactSpeed = crushPush(kind, speed);
+    breakables.drop(obstacle);
+    effects.bump(crashStrength(speed) / 2);
+    if (kind === "post") {
+      const post = posts.posts.find((one) => Math.hypot(one.x - x, one.z - z) < 0.01);
+      if (!post) return;
+      const point = [x - travel[0] * post.radius, z - travel[1] * post.radius] as const;
+      knockPostByCar({ kind, point, normal: [-travel[0], -travel[1]], impactSpeed });
+      return;
+    }
+    effects.dust({ x, y: world.heightAt(x, z), z }, 14);
+    const index = parkedCars.findIndex((box) => Math.hypot(box.x - x, box.z - z) < 0.1);
+    streetLife?.crushParkedCar(index);
+    audio.impact("crash", impactSpeed);
+    countHit("parked", index);
+  }
+
   function applySession(step: ReturnType<typeof stepCarSession>) {
     session = step.session;
     car = session.car;
@@ -1164,7 +1233,7 @@ async function start() {
     effects.bump(crashStrength(detail.impactSpeed));
     if (detail.id !== undefined) countHit("traffic", detail.id);
     beforeCrash = car;
-    applySession(reportCarCrash(session, detail, gameOptions.current.carDamage));
+    applySession(reportCarCrash(session, detail, gameOptions.current.carDamage, vehicle.spec));
   });
 
   // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
@@ -1213,10 +1282,27 @@ async function start() {
   const paintShop = renderPaint(paintContainer, {
     colours: CAR_COLOURS,
     chosen: carPaint?.current.id ?? "",
-    onChoose(id) {
-      if (!carPaint) return;
-      carPaint.set(id);
-      setCarPaint(carModel, carPaint.current.hex);
+    onChoose: chooseColour,
+  });
+  /** REQ-050, REQ-058: the paint shop and the vehicle menu change the same colour. */
+  function chooseColour(id: string) {
+    if (!carPaint) return;
+    carPaint.set(id);
+    vehicle.paint(carPaint.current.hex);
+    paintShop.showColour(id);
+    vehicleMenu.showColour(id);
+  }
+  const vehiclesContainer = document.createElement("div");
+  vehiclesContainer.id = "vehicles";
+  paintContainer.after(vehiclesContainer);
+  const vehicleMenu = renderVehicles(vehiclesContainer, {
+    vehicles: VEHICLES,
+    chosen: vehicle.spec.id,
+    onVehicle: changeVehicle,
+    colour: {
+      colours: CAR_COLOURS,
+      chosen: carPaint?.current.id ?? "",
+      onChoose: chooseColour,
     },
   });
   const help = renderHelp(helpContainer, {
@@ -1227,10 +1313,14 @@ async function start() {
     onAbout: openAbout,
     onOptions: openOptions,
     onChangelog: openChangelog,
+    onVehicles: openVehicles,
   });
-  const overlays = { help, about, options: optionsMenu, changelog, paint: paintShop };
+  const overlays = {
+    ...{ help, about, options: optionsMenu, changelog },
+    ...{ paint: paintShop, vehicles: vehicleMenu },
+  };
   const openName = (): OpenOverlay =>
-    (["help", "about", "options", "changelog", "paint"] as const).find(
+    (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
       (name) => overlays[name].open,
     );
   function openOverlay(dialog: HTMLDialogElement) {
@@ -1254,6 +1344,10 @@ async function start() {
   function openChangelog() {
     help.close();
     openOverlay(changelog);
+  }
+  function openVehicles() {
+    help.close();
+    openOverlay(vehicleMenu);
   }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
@@ -1291,6 +1385,7 @@ async function start() {
       else if (step === "open-help") openOverlay(help);
       else if (step === "open-options") openOptions();
       else if (step === "open-changelog") openChangelog();
+      else if (step === "open-vehicles") openVehicles();
       else openAbout();
       return;
     }
@@ -1383,7 +1478,7 @@ async function start() {
 
   let effectSeconds = 0;
   function playWheelThumps() {
-    const travel = (car.speed * STEP) / (2 * Math.PI * redHatchback.wheelRadius);
+    const travel = (car.speed * STEP) / (2 * Math.PI * vehicle.spec.wheelRadius);
     WHEEL_NAMES.forEach((name, index) => {
       const bent = session.damage.wear?.wheels[name] ?? 0;
       const locked = name.startsWith("rear") && car.tyres?.rearLocked;
@@ -1396,7 +1491,7 @@ async function start() {
   /** One fixed step of the sparks and road marks of the loose bumpers (REQ-038). */
   function stepScrape() {
     scraping =
-      session.wreck === undefined
+      session.wreck === undefined && vehicle.panelsComeOff
         ? scrapeSources(session.damage, car, world.roads?.surfaceAt ?? (() => "carriageway"))
         : [];
     scrape.step(STEP, scraping);
@@ -1412,8 +1507,8 @@ async function start() {
       z: car.z,
       heading: car.heading,
       speed: car.speed,
-      halfLength: CAR_LENGTH / 2,
-      halfWidth: CAR_WIDTH / 2,
+      halfLength: vehicle.spec.length / 2,
+      halfWidth: vehicle.spec.width / 2,
     },
   ];
 
@@ -1441,6 +1536,7 @@ async function start() {
     patrol.step({
       driving,
       player,
+      longer: driving ? longerBy(vehicle.spec) : 0,
       afoot,
       blanket,
       boxes: otherCars,
@@ -1484,16 +1580,18 @@ async function start() {
             breaks: breaking.breaks,
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
-            canRespawn: distanceToCar(walker, carSpawn) > RADIUS,
+            canRespawn: distanceToCar(walker, carSpawn, vehicle.spec) > RADIUS,
             observe: recordCar,
             // Half the drive force off the asphalt carriageway (REQ-027).
             surfaceAt: world.roads?.surfaceAt,
             road: world.roads,
             contains: world.area.contains,
             damage: gameOptions.current.carDamage,
+            spec: vehicle.spec,
           }),
         );
-        if (session.wreck === undefined && car.speed !== 0) playWheelThumps();
+        if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks)
+          playWheelThumps();
         panelDebris.step(STEP);
         stepScrape();
         if (previousCar && session.wreck === undefined) {
@@ -1508,20 +1606,25 @@ async function start() {
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
         if (npc && session.wreck === undefined) {
-          const freed = limitCar(car, npc.collideCar(car), world.area.contains);
+          const freed = limitCar(car, npc.collideCar(car, vehicle.spec), world.area.contains);
           if (freed !== car) {
             session = { ...session, car: freed };
             car = freed;
           }
         }
         // The police car is solid too; the way out of it never leads into a wall.
-        const stopped = session.wreck === undefined ? patrol?.stopCar(car) : undefined;
+        const stopped =
+          session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
         if (stopped) {
-          car = limitCar(
+          const { car: clear } = collideCar(
+            breakables.grid,
             start,
-            collideCar(breakables.grid, start, stopped).car,
-            world.area.contains,
+            stopped,
+            undefined,
+            0,
+            vehicle.spec,
           );
+          car = limitCar(start, clear, world.area.contains);
           session = { ...session, car };
         }
         stepOthers();
@@ -1541,8 +1644,8 @@ async function start() {
       }
     }
     if (steps > 0) placeCar(steps * STEP);
-    syncCarDamage(carModel, session.damage, steps * STEP, separation);
-    carModel.damageRig.driver.visible = mode.ground === "car" && session.wreck === undefined;
+    vehicle.showDamage(session.damage, steps * STEP, separation);
+    vehicle.seat(mode.ground === "car" && session.wreck === undefined);
     profile?.end("car");
   }
 
@@ -1639,7 +1742,7 @@ async function start() {
       planeWorld.solids.warmUp(player.x, player.z);
       if (view === "car") {
         moveCar(steps, view);
-        chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
+        chase = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
         setFov(chase.fov);
         camera.position.set(chase.position.x, chase.position.y, chase.position.z);
         lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
@@ -1689,7 +1792,7 @@ async function start() {
     if (mode.ground === "car" && steps > 0) {
       const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(car.x, car.z);
-      audio.update(carTelemetry(car, input, redHatchback, surface), steps * STEP);
+      audio.update(carTelemetry(car, input, vehicle.spec, surface), steps * STEP);
     }
     // REQ-038: the scrape sounds while a loose bumper drags; repair or tear-off ends it.
     if (steps > 0) {
@@ -1697,6 +1800,7 @@ async function start() {
       audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
     }
     audio.propeller(flight?.plane.power);
+    if (steps > 0) audio.tracks(mode.ground === "car" ? trackSpeed(vehicle.spec, car) : undefined);
     if (patrol) {
       policeModel?.update(patrol.pose, patrol.flashing, ticks * STEP);
       policeBanner?.show(patrol.phase);
@@ -1705,15 +1809,17 @@ async function start() {
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
       repairPressed(keys, touch) &&
-      canRepair(view, distanceToCar(walker, car), session.wreck !== undefined);
+      canRepair(view, distanceToCar(walker, car, vehicle.spec), session.wreck !== undefined);
     const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
     repairCarry = repair.carry;
     if (repair.fraction > 0) {
       session = { ...session, damage: repair.damage };
-      restoreCarModel(carModel, repair.fraction);
-      syncCarDamage(carModel, session.damage, 0);
+      vehicle.restore(repair.fraction);
+      vehicle.showDamage(session.damage, 0);
     }
-    const hud = hudText(view, car.speed, pogo !== undefined) + (repairHeld ? " · Repairing" : "");
+    const hud =
+      hudText(view, car.speed, pogo !== undefined, vehicle.spec.id) +
+      (repairHeld ? " · Repairing" : "");
     if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
     healthBar.set(session.damage.health, view === "car" || repairHeld);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
@@ -1738,7 +1844,7 @@ async function start() {
       view === "fly"
         ? (flight?.pose ?? camera.position)
         : mode.ground === "car"
-          ? carModel.root.position
+          ? vehicle.root.position
           : character.group.position;
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
     if (npc) {
@@ -1761,6 +1867,7 @@ async function start() {
           z: focus.z,
           walker: walking,
           car,
+          vehicle: vehicle.spec,
           police: patrol?.box,
           picnic: obstacle,
         },
@@ -1779,12 +1886,13 @@ async function start() {
   }
 
   function draw() {
-    const engineX = car.x + ENGINE_AHEAD * Math.sin(car.heading);
-    const engineZ = car.z + ENGINE_AHEAD * Math.cos(car.heading);
+    const { engineAt } = vehicle.spec;
+    const engineX = car.x + engineAt.ahead * Math.sin(car.heading);
+    const engineZ = car.z + engineAt.ahead * Math.cos(car.heading);
     // Keep the flash alive for the first drawn frame, even when the GPU skips frames.
     effects.update(blastQueued ? 0 : effectSeconds, {
       x: engineX,
-      y: world.heightAt(engineX, engineZ) + ENGINE_HEIGHT,
+      y: world.heightAt(engineX, engineZ) + engineAt.height,
       z: engineZ,
       health: session.damage.health,
       wreck: session.wreck !== undefined,
@@ -1853,7 +1961,7 @@ async function start() {
         for (const part of shown) part.visible = false;
         return () => shown.forEach((part) => (part.visible = true));
       };
-    const movers = [character.group, cats.group, carModel.root, stick.group];
+    const movers = [character.group, cats.group, vehicle.root, stick.group];
     const groups = {
       terrain: [world.layers.terrain],
       buildings: [world.layers.buildings],
@@ -1958,7 +2066,7 @@ async function start() {
         },
         car: {
           x: car.x,
-          y: carModel.root.position.y,
+          y: vehicle.root.position.y,
           z: car.z,
           heading: car.heading,
           speed: car.speed,

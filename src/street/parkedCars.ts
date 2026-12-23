@@ -29,6 +29,9 @@ const CORNERS = [
   [-1, 1],
 ] as const;
 
+/** What is left of a car under the tank: a third of its height, pressed out a little. */
+const FLATTENED = new Matrix4().makeScale(1.06, 0.34, 1.03);
+
 /** The outline of each parked car, to tell which one a crash touched (REQ-051). */
 export function parkedBoxes(sites: readonly OrientedSite[]): Box[] {
   return sites.map(([x, z, heading], index) => {
@@ -52,7 +55,7 @@ export function withParkedCars(
       z + (s * along * length) / 2 - (c * side * width) / 2,
     ]);
   });
-  const parked = createCarCollisionGrid(rings, [], grid.cellSize);
+  const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked");
   const cells = new Map(grid.cells);
   for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
   return { ...grid, cells };
@@ -124,5 +127,13 @@ vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
     paints.needsUpdate = true;
   }
   update(() => true);
-  return { mesh, update, triangles: (geometry.getAttribute("position").count * sites.length) / 3 };
+  return {
+    mesh,
+    update,
+    /** REQ-058: the tank has rolled over this car; it stays flat. Call update after it. */
+    crush(index: number) {
+      parked[index]?.matrix.multiply(FLATTENED);
+    },
+    triangles: (geometry.getAttribute("position").count * sites.length) / 3,
+  };
 }

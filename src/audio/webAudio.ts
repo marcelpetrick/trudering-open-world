@@ -29,6 +29,7 @@ import { stepRecipe, type Surface } from "./footsteps";
 import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
 import { createSiren, type SirenRecording } from "./siren";
+import { createTrackRattle } from "./tracks";
 import {
   MASTER_VOLUME,
   initialMuted,
@@ -79,7 +80,8 @@ export function createAudio(
   options: AudioOptions = {},
 ): AudioApi & { probe(): AudioProbe } {
   const volume = options.volume ?? MASTER_VOLUME;
-  const spec = options.engine ?? DEFAULT_ENGINE;
+  let spec = options.engine ?? DEFAULT_ENGINE;
+  let brakeDecel = options.brakeDecel;
   const random = createRandom(options.seed ?? 1);
   const noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * NOISE_SECONDS), ctx.sampleRate);
   noise.copyToChannel(whiteNoise(noise.length, random), 0);
@@ -354,6 +356,8 @@ export function createAudio(
   const siren = createSiren(ctx, master, options.siren);
   // REQ-057: it makes its nodes on the first flight.
   const propeller = createPropeller(ctx, master);
+  // REQ-058: it makes its nodes when the tank first moves.
+  const rattle = createTrackRattle(ctx, master, noise);
 
   const silenceCar = () => {
     set(engineOut.gain, 0, SPIN_DOWN);
@@ -377,7 +381,7 @@ export function createAudio(
   return {
     update(state: AudioCarState, dt: number) {
       if (mode !== "car") return;
-      const frame = stepCarSound(memory, state, dt, spec, random, options.brakeDecel);
+      const frame = stepCarSound(memory, state, dt, spec, random, brakeDecel);
       memory = frame.memory;
       const voice = frame.voice;
       set(growl.frequency, voice.fundamentalHz, PITCH_SMOOTH);
@@ -485,6 +489,13 @@ export function createAudio(
     },
     siren: (distance) => siren.play(distance),
     propeller: (power) => propeller.play(power),
+    tracks: (speed) => rattle.play(speed),
+    vehicle(sound) {
+      spec = sound.engine;
+      brakeDecel = sound.brakeDecel;
+      // The new engine starts with its own starter and flare.
+      if (mode === "car") memory = startEngine(QUIET);
+    },
     boing(height: number) {
       boing(now(), height);
     },

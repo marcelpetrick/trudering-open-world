@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { RoadSurface } from "../roads/height";
 import { redHatchback } from "./spec";
-import type { VehicleSpec } from "./spec";
+import type { Tracks, VehicleSpec } from "./spec";
 
 export const CAR_STEP_SECONDS = 1 / 60;
 
@@ -142,6 +142,19 @@ export function surfaceTraction(surface: RoadSurface, spec: VehicleSpec = redHat
   return spec.ground[surface].drive;
 }
 
+/** Slopes up to this one (4 %) are not felt; from the second one on the whole weight pulls. */
+const SLOPE_FELT = 0.04;
+const SLOPE_FULL = 0.08;
+
+/**
+ * Pull of the weight against the direction the vehicle faces, in m/s², on a slope (rise by run,
+ * positive uphill). The streets are flatter than 4 %, so they drive like flat ones (A-58).
+ */
+export function gradeForce(slope: number): number {
+  const felt = clamp((Math.abs(slope) - SLOPE_FELT) / (SLOPE_FULL - SLOPE_FELT), 0, 1);
+  return felt === 0 ? 0 : (felt * GRAVITY * slope) / Math.hypot(1, slope);
+}
+
 /** Share of the side grip on a kind of ground. */
 export function surfaceGrip(surface: RoadSurface, spec: VehicleSpec = redHatchback): number {
   return spec.ground[surface].grip;
@@ -156,6 +169,7 @@ function driveSpeed(
   shifting: boolean,
   spec: VehicleSpec,
   traction: number,
+  slope: number,
 ): number {
   const perTorque = (totalRatio(gear, spec) * spec.efficiency) / spec.wheelRadius;
   const direction = gear < 0 ? -1 : 1;
@@ -173,9 +187,15 @@ function driveSpeed(
   const resistance =
     heading *
     (0.5 * AIR_DENSITY * spec.dragArea * speed ** 2 + spec.rollingCoeff * spec.mass * GRAVITY);
-  const next = speed + ((force - resistance) / spec.mass) * CAR_STEP_SECONDS;
-  // Resistances and engine braking stop the car; they never reverse it.
-  const pushing = force !== 0 && Math.sign(force) !== -heading;
+  const grade = gradeForce(slope) * spec.mass;
+  // At rest the automatic gearbox and the brakes hold the car on a slope that it cannot climb.
+  if (heading === 0 && force * direction <= Math.max(0, grade * direction)) return 0;
+  // The spinning parts weigh most in first gear.
+  const spin = totalRatio(gear, spec) / totalRatio(1, spec);
+  const moved = spec.mass * (1 + (spec.inertia - 1) * spin ** 2);
+  const next = speed + ((force - resistance - grade) / moved) * CAR_STEP_SECONDS;
+  // Resistances, engine braking and a slope stop the car; they never reverse it.
+  const pushing = grade === 0 && force !== 0 && Math.sign(force) !== -heading;
   const crossed = heading !== 0 && Math.sign(next) !== heading && !pushing;
   // After a spin the car may slide backwards faster than the reverse gear drives it.
   return clamp(
@@ -239,6 +259,8 @@ const WHEEL_SWING = 2;
  */
 const LOCKING = 2;
 const LOCKED = 4;
+/** Throttle that a tank needs to turn on the spot, for the engine speed. */
+const TURN_EFFORT = 0.6;
 /** Below this grip the tyre maths would divide by almost nothing. */
 const MIN_GRIP = 0.05;
 
@@ -495,9 +517,46 @@ function steerOnRoad(state: CarState, steer: number, pull: number, spec: Vehicle
 }
 
 /**
+ * A tracked hull: the tracks run at different speeds, so it turns towards the steered side also
+ * at rest and in reverse. The turn costs speed, and the tracks never slide.
+ */
+function crawl(state: CarState, speed: number, steer: number, tracks: Tracks): Moved {
+  const most = Math.min(tracks.turnRate, tracks.sideAccel / Math.max(Math.abs(speed), 1));
+  const yawRate = approach(
+    state.tyres?.yawRate ?? 0,
+    steer * most,
+    tracks.turnAccel * CAR_STEP_SECONDS,
+  );
+  const share = Math.abs(yawRate) / tracks.turnRate;
+  const drag = tracks.drag * share * Math.min(1, Math.abs(speed) / PARKING_SPEED);
+  const slowed = approach(speed, 0, drag * CAR_STEP_SECONDS);
+  const turn = yawRate * CAR_STEP_SECONDS;
+  const middle = state.heading + turn / 2;
+  const distance = ((state.speed + slowed) / 2) * CAR_STEP_SECONDS;
+  return {
+    x: state.x + distance * Math.sin(middle),
+    z: state.z + distance * Math.cos(middle),
+    heading: state.heading + turn,
+    speed: slowed,
+    steerAngle: state.steerAngle,
+    tyres: {
+      yawRate,
+      lateralAccel: slowed * yawRate,
+      slipAngle: 0,
+      frontSlip: 0,
+      rearSlip: 0,
+      rearLocked: false,
+      roadSteer: 0,
+      loadShift: 0,
+    },
+  };
+}
+
+/**
  * Advance one 60 Hz tick. The caller owns the fixed-step accumulator. traction scales only the
  * engine drive force (see surfaceTraction) and grip only the side forces (see surfaceGrip);
- * braking, engine braking and resistance stay. The state returned is new. Apart from it a tick
+ * braking, engine braking and resistance stay. slope is the rise of the ground by its run along
+ * the vehicle, positive uphill (see gradeForce). The state returned is new. Apart from it a tick
  * allocates nothing, except the drive state on the first tick and at a gear change.
  */
 export function stepCar(
@@ -507,6 +566,7 @@ export function stepCar(
   traction = 1,
   pull = 0,
   grip = 1,
+  slope = 0,
 ): CarState {
   const throttle = command(input.throttle);
   const steer = command(input.steer);
@@ -526,7 +586,13 @@ export function stepCar(
   };
   const { gear, gearTime, shiftTime } = selectGear(before, state.speed, throttle, braking, spec);
   const gas = gear > 0 ? Math.max(0, throttle) : Math.max(0, -throttle);
-  const rpm = engineRpm(state.speed, gear, gas, spec);
+  // The engine of a tank also works for the turn.
+  const rpm = engineRpm(
+    state.speed,
+    gear,
+    spec.tracks ? Math.max(gas, TURN_EFFORT * Math.abs(steer)) : gas,
+    spec,
+  );
 
   const target = steer * spec.maxSteerAngle;
   const rate = Math.min(
@@ -549,7 +615,7 @@ export function stepCar(
     ? along
     : braking
       ? approach(along, 0, brake * CAR_STEP_SECONDS)
-      : driveSpeed(along, gear, gas, rpm, shiftTime > 0, spec, traction);
+      : driveSpeed(along, gear, gas, rpm, shiftTime > 0, spec, traction, slope);
   tick.along = (pushed - along) / CAR_STEP_SECONDS;
   const shift = (0 - tick.along * spec.massHeight) / (spec.wheelBase * GRAVITY);
   const loadShift = state.tyres?.loadShift ?? 0;
@@ -560,7 +626,11 @@ export function stepCar(
   );
 
   let moved: Moved;
-  if (rolling) {
+  if (spec.tracks) {
+    // The handbrake holds both tracks.
+    const turned = input.handbrake ? 0 : (steerAngle + pull) / spec.maxSteerAngle;
+    moved = crawl(state, pushed, turned, spec.tracks);
+  } else if (rolling) {
     const movingTime = braking
       ? Math.min(CAR_STEP_SECONDS, Math.abs(along) / brake)
       : CAR_STEP_SECONDS;

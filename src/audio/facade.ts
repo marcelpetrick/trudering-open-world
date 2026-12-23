@@ -3,11 +3,13 @@
  * The game's handle on the sound. It creates the audio graph only on a user gesture
  * (browser autoplay rules) and never while muted, so muted test runs open no audio device.
  */
+import type { VehicleSound } from "./bridge";
 import type { AudioCarState, ImpactSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { Surface } from "./footsteps";
 import { propellerLevel } from "./propeller";
 import { sirenGain, type SirenVoice } from "./siren";
+import { trackLevel } from "./tracks";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
 
@@ -36,6 +38,10 @@ export interface AudioApi {
   siren(distance: number | undefined): void;
   /** REQ-057: the airplane's power 0..1, or undefined while none flies; once per frame. */
   propeller(power: number | undefined): void;
+  /** REQ-058: the player changed to a vehicle with this engine and these brakes. */
+  vehicle(sound: VehicleSound): void;
+  /** REQ-058: speed of the tank tracks in m/s, or undefined without them; once per frame. */
+  tracks(speed: number | undefined): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -70,6 +76,8 @@ export interface AudioStats {
   readonly sirenLevel: number;
   /** REQ-057: level 0..1 of the propeller now; 0 while muted or in a hidden tab. */
   readonly propellerLevel: number;
+  /** REQ-058: level 0..1 of the track rattle now; 0 while muted or in a hidden tab. */
+  readonly trackLevel: number;
   readonly crashes: number;
   readonly lastCrashGain: number;
   /** Impact sounds of the player's car asked for (crash, glass, debris). */
@@ -133,6 +141,7 @@ export function createGameAudio(
     lastScrapeGain: 0,
     sirenLevel: 0,
     propellerLevel: 0,
+    trackLevel: 0,
     crashes: 0,
     lastCrashGain: 0,
     impacts: 0,
@@ -145,6 +154,7 @@ export function createGameAudio(
   let hidden = false;
   let failed = false;
   let mode: AudioMode = "walk";
+  let vehicle: VehicleSound | undefined;
   /** Muted by the player or hidden by the browser: no sound and no CPU use. */
   const silent = () => muted || hidden;
   /** A silent siren holds no sound nodes, so it gets no distance then. */
@@ -160,10 +170,17 @@ export function createGameAudio(
     if (level !== stats.propellerLevel) stats = { ...stats, propellerLevel: level };
     api?.propeller(heard);
   };
+  const tracks = (speed: number | undefined) => {
+    const heard = silent() ? undefined : speed;
+    const level = trackLevel(heard);
+    if (level !== stats.trackLevel) stats = { ...stats, trackLevel: level };
+    api?.tracks(heard);
+  };
   const apply = () => {
-    // A hidden tab draws no frames, so no later call would end the siren or the propeller.
+    // A hidden tab draws no frames, so no later call would end these loops.
     if (silent() && stats.sirenLevel > 0) siren(undefined);
     if (silent() && stats.propellerLevel > 0) propeller(undefined);
+    if (silent() && stats.trackLevel > 0) tracks(undefined);
     if (!api) return;
     api.mute(silent());
     if (silent()) api.suspend();
@@ -203,6 +220,11 @@ export function createGameAudio(
     },
     siren,
     propeller,
+    tracks,
+    vehicle(sound) {
+      vehicle = sound;
+      api?.vehicle(sound);
+    },
     crash(kind, gain, hitCrash = false) {
       stats = { ...stats, crashes: stats.crashes + 1, lastCrashGain: gain };
       if (hitCrash) hit = louderHit(hit, { source: "crash", kind, level: gain });
@@ -248,6 +270,7 @@ export function createGameAudio(
         return;
       }
       api.mute(false);
+      if (vehicle) api.vehicle(vehicle);
       api.setMode(mode);
     },
     toggleMute() {

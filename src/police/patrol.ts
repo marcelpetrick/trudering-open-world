@@ -12,6 +12,7 @@ import {
   type MovingCar,
   type Velocity,
 } from "../npc/collision";
+import { redHatchback, type VehicleSpec } from "../car/spec";
 import { hitKey, NO_CHASE, recordHit, stepChase, type ChasePhase, type HitKind } from "./chase";
 import {
   HALF_LENGTH,
@@ -95,7 +96,7 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
     },
     /** One fixed step of 1/60 s. */
     step(view: PatrolView): void {
-      const { driving, player, boxes, people, traffic, canSee, afoot, blanket } = view;
+      const { driving, player, longer, boxes, people, traffic, canSee, afoot, blanket } = view;
       // With chases off the driver drops its car in this step too.
       const phase = enabled() ? chase.phase : "idle";
       const idle = phase === "idle";
@@ -105,11 +106,12 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
       ];
       pose = driver.step(phase, {
         player,
+        longer,
         boxes: idle ? [] : boxes(),
         people: idle ? [] : soft(),
         canSee,
       });
-      chase = stepChase(chase, { enabled, driving, player, police: pose });
+      chase = stepChase(chase, { enabled, driving, player, longer, police: pose });
       const body = box();
       if (!body) gap = undefined;
       else for (const car of traffic()) gap = Math.min(gap ?? Infinity, boxGap(body, car));
@@ -120,10 +122,13 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
       return Math.hypot(pose.x - ear.x, pose.z - ear.z);
     },
     /** The player's car moved out of the police car, or undefined when they do not touch. */
-    stopCar<T extends MovingCar>(car: T): T | undefined {
+    stopCar<T extends MovingCar>(
+      car: T,
+      { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
+    ): T | undefined {
       const body = box();
       if (!body) return undefined;
-      const { car: freed, hit } = resolveCarAgainstBoxes(car, [body], HALF_LENGTH, HALF_WIDTH);
+      const { car: freed, hit } = resolveCarAgainstBoxes(car, [body], length / 2, width / 2);
       return hit < 0 ? undefined : freed;
     },
     /** The walker moved out of the police car, or undefined when they do not touch. */

@@ -88,27 +88,27 @@ describe("stretches", () => {
     ]);
   });
 
-  it("opens 2.4 m around the middle of the car on a square hit", () => {
+  it("opens 2.6 m around the middle of the car on a square hit", () => {
     const [from, to] = openingAt(line(100), [0, 100], [50, 0], carAt(50), 1.8);
-    expect(from).toBeCloseTo(48.8, 9);
-    expect(to).toBeCloseTo(51.2, 9);
+    expect(from).toBeCloseTo(48.7, 9);
+    expect(to).toBeCloseTo(51.3, 9);
   });
 
   it("follows the middle of the car when a corner touches first, and holds the contact", () => {
     // The left front corner touches at 50.9; the middle of the car crosses the line at 50.
     const [from, to] = openingAt(line(100), [0, 100], [50.9, 0], carAt(50), 1.8);
-    expect(from).toBeCloseTo(48.8, 9);
-    expect(to).toBeCloseTo(51.2, 9);
+    expect(from).toBeCloseTo(48.7, 9);
+    expect(to).toBeCloseTo(51.3, 9);
     // A middle that is far away cannot pull the opening off the contact point.
     const far = openingAt(line(100), [0, 100], [50, 0], carAt(20), 1.8);
-    expect(far[0]).toBeCloseTo(47.9, 9);
-    expect(far[1]).toBeCloseTo(50.3, 9);
+    expect(far[0]).toBeCloseTo(47.8, 9);
+    expect(far[1]).toBeCloseTo(50.4, 9);
   });
 
   it("opens wider on a slanting hit, at most 3.5 m, also along the line", () => {
     const at = (degrees: number) =>
       size(openingAt(line(100), [0, 100], [50, 0], carAt(50, degrees), 1.8));
-    expect(at(60)).toBeCloseTo(1.8 / Math.sin(Math.PI / 3) + 0.6, 9);
+    expect(at(60)).toBeCloseTo(1.8 / Math.sin(Math.PI / 3) + 0.8, 9);
     expect(at(-60)).toBeCloseTo(at(60), 9);
     expect(at(20)).toBe(3.5);
     expect(at(0)).toBe(3.5);
@@ -116,10 +116,17 @@ describe("stretches", () => {
     expect(size(openingAt(line(100), [0, 100], [50, 0], carAt(50), 0.8))).toBe(2);
   });
 
+  it("opens the width of the tank and 0.8 m, also on a slanting hit (REQ-058)", () => {
+    const at = (degrees: number) =>
+      size(openingAt(line(100), [0, 100], [50, 0], carAt(50, degrees), 3.7));
+    expect(at(90)).toBeCloseTo(4.5, 9);
+    expect(at(20)).toBeCloseTo(4.5, 9);
+  });
+
   it("stays on the stretch that was hit", () => {
-    expect(openingAt(line(100), [10, 100], [10, 0], carAt(10), 1.8)).toEqual([10, 12.4]);
+    expect(openingAt(line(100), [10, 100], [10, 0], carAt(10), 1.8)).toEqual([10, 12.6]);
     const end = openingAt(line(100), [0, 90], [90, 0], carAt(90), 1.8);
-    expect([+end[0].toFixed(9), end[1]]).toEqual([87.6, 90]);
+    expect([+end[0].toFixed(9), end[1]]).toEqual([87.4, 90]);
     expect(openingAt(line(1), [0, 1], [0.5, 0], carAt(0.5), 1.8)).toEqual([0, 1]);
   });
 

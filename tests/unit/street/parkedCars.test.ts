@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, InstancedMesh, type BufferGeometry, type MeshStandardMaterial } from "three";
-import { expect, it } from "vitest";
+import {
+  Color,
+  InstancedMesh,
+  Matrix4,
+  type BufferGeometry,
+  type MeshStandardMaterial,
+} from "three";
+import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import { PAINTS } from "../../../src/npc/carShapes";
 import { parkedCarAt } from "../../../src/police/chase";
@@ -87,5 +93,31 @@ it("finds the parked car of a crash by the box that the grid stands for (REQ-051
       if (!contact) throw new Error("no contact");
       expect(parkedCarAt(boxes, [contact.point[0], contact.point[1]])).toBe(index);
     }
+  });
+});
+
+describe("things that the tank rolls over (REQ-058)", () => {
+  it("presses that parked car flat where it stands, and it stays flat in a new view", () => {
+    const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+    const cars = life.group.getObjectByName("Parked cars") as InstancedMesh;
+    const heights = () =>
+      Array.from({ length: cars.count }, (_, i) => {
+        const matrix = new Matrix4();
+        cars.getMatrixAt(i, matrix);
+        return [matrix.elements[12], matrix.elements[13], matrix.elements[5]];
+      });
+    life.crushParkedCar(1);
+    const flat = Math.fround(0.34);
+    expect(heights()).toEqual([
+      [7, 3, 1],
+      [600, 3, flat],
+    ]);
+    life.updateView({ x: 600, z: 0 });
+    expect(heights()).toEqual([[600, 3, flat]]);
+    // A car that is not there changes nothing, also in a street without parked cars.
+    life.crushParkedCar(-1);
+    expect(heights()).toEqual([[600, 3, flat]]);
+    const empty = createStreetLife(parseStreetLife({}), { terrain: () => 3 }, fakeCanvas());
+    expect(() => empty.crushParkedCar(0)).not.toThrow();
   });
 });

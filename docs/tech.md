@@ -230,13 +230,13 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 - The wheels follow the four ground contacts. Damped springs move the body over kerbs and bumps. Acceleration lifts the nose, braking dips it, and cornering rolls the body outward, by 0.34° and 0.46° for each m/s². The acceleration-driven pitch and roll stay within 5° and 7°. The engine and tyre sounds follow the measured car state ([procedural audio](#b20-sound-procedural-web-audio-2026-12-15)).
 - The [chase camera](../src/car/camera.ts) lets the car draw away half as far as before. In a slide it looks between the heading and the path, so the road ahead stays in view.
 
-**One object per vehicle.** Every number that makes a vehicle drive differently is in one `VehicleSpec` object in [spec.ts](../src/car/spec.ts): size, mass, engine, gears, tyres, grip and drive force for each ground, brakes, steering and body springs. To add a vehicle:
+**One object per vehicle.** Every number that makes a vehicle drive differently is in one `VehicleSpec` object in [spec.ts](../src/car/spec.ts): size, mass, engine, gears, tyres, grip and drive force for each ground, brakes, steering, body springs, camera, sound and whether it crushes posts and cars. What it breaks follows from its mass ([REQ-059](#only-houses-hold-req-059)). There are three: the red hatchback, the buggy and the tank. To add another vehicle:
 
-1. Write a second `VehicleSpec`. Keep `rearPeakSlip` below `frontPeakSlip` and `frontGrip` below 1. Otherwise the car becomes unstable at speed.
-2. Pass it as `spec` to `stepCarSession`, and to `updateChaseCamera` and `carTelemetry`. [main.ts](../src/main.ts) and [model.ts](../src/car/model.ts) still use the red hatchback.
-3. Give it its own model. Run the [handling tests](../tests/unit/car/handling.test.ts) with the new spec.
+1. Write a `VehicleSpec` and add it to `VEHICLES`. Keep `rearPeakSlip` below `frontPeakSlip` and `frontGrip` below 1. Otherwise the car becomes unstable at speed.
+2. Write its model as a `VehicleModel` ([vehicleModel.ts](../src/car/vehicleModel.ts)) and add it to [vehicles.ts](../src/car/vehicles.ts). The menu, the camera, the collisions, the sound and the map take the rest from the spec.
+3. Run the [vehicle tests](../tests/unit/car/vehicles.test.ts) and add its row to the table below.
 
-**Measured handling.** The values come from the 60 Hz simulation on flat asphalt. The real values are estimates for a compact car of about 190 PS on dry asphalt, not measurements from a source. The last column is what the [handling](../tests/unit/car/handling.test.ts), [car](../tests/unit/car/physics.test.ts) and [camera](../tests/unit/car/camera.test.ts) tests accept. Change a limit in both places.
+**Measured handling of the red car.** The values come from the 60 Hz simulation on flat asphalt. The real values are estimates for a compact car of about 190 PS on dry asphalt, not measurements from a source. The last column is what the [handling](../tests/unit/car/handling.test.ts), [car](../tests/unit/car/physics.test.ts) and [camera](../tests/unit/car/camera.test.ts) tests accept. Change a limit in both places.
 
 | Property | Real car (estimate) | Before | Now | Pass limit in the tests |
 |---|---|---|---|---|
@@ -260,10 +260,10 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 
 **Checked and left as it is.**
 
-- *Slopes:* half of the street samples are flatter than 0.5 %, and 99 % are flatter than 2.2 % (0.2 m/s²). The car has no slope force. A vehicle for steep banks would need one.
+- *Slopes:* half of the street samples are flatter than 0.5 %, and 99 % are flatter than 2.2 % (0.2 m/s²). Up to a slope of 4 % the car feels nothing, so it drives on the streets as before. From 8 % the whole weight pulls, and the pull fades in between. A vehicle that cannot climb stands; it does not roll back.
 - *Traction on the driven wheels:* in first gear a real car of this kind would spin its wheels. Limiting the force there would break the factor of two of [REQ-027](requirements.md#requirements), so on a straight line the full drive force always reaches the road.
 - *Braking off the road:* a real car needs about twice the distance on grass. REQ-027 asks for the same braking on every ground, so it stays the same.
-- *Kerbs:* a kerb moves the body and can bend a wheel ([A-40](requirements.md#assumptions-to-confirm)). It does not slow the car.
+- *Kerbs:* a kerb moves the body and can bend a wheel ([A-40](requirements.md#assumptions-to-confirm)). It does not slow the car. The buggy jumps: from 30 km/h a kerb throws its body up on its long springs, and kerbs bend nothing on the buggy and the tank.
 - *Frame rate:* the car moves in fixed steps, so the drive is the same at any frame rate. It is drawn at its last step. On screens faster than 60 Hz it moves in 60 Hz steps.
 
 - **Motorbike (deferred, D-003):** proposed design for later.
@@ -273,8 +273,46 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
   - Optional wheelie when the throttle is pressed hard at low speed.
   - Single-track collision: a capsule.
   - Rider and bike are Blender GLBs (or procedural first, Blender later).
-- **More cars later:** add vehicle spec entries, colours and a garage menu; AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
+- **More cars later:** AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
 - **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?as=car&car=sedan`).
+
+#### Red car, buggy and tank (REQ-056 and REQ-058)
+
+Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice counts at once: the new vehicle stands where the old one stood ([rules](../src/game/vehicleChoice.ts), [A-58](requirements.md#assumptions-to-confirm)). The browser keeps the vehicle and the colour.
+
+**Measured driving.** The values come from the 60 Hz simulation on a flat plane, from rest with the pedal held down. The [vehicle tests](../tests/unit/car/vehicles.test.ts) check them within limits.
+
+| Property | Red car | Buggy | Tank |
+|---|---:|---:|---:|
+| Mass | 1,250 kg | 760 kg | 60,000 kg |
+| Length × width | 4.1 × 1.8 m | 3.5 × 1.9 m | 7.7 × 3.7 m |
+| Top speed on the street | 200 km/h | 110 km/h | 60 km/h |
+| Top speed on grass | 185 km/h | 110 km/h | 60 km/h |
+| 0–30 km/h, street and grass | 2.3 and 4.8 s | 2.1 and 2.2 s | 6.5 and 7.3 s |
+| 0–50 km/h, street and grass | 3.5 and 7.3 s | 3.5 and 3.7 s | 17.3 and 20.1 s |
+| 0–100 km/h, street and grass | 7.7 and 15.8 s | 10.3 and 10.9 s | – |
+| Side grip in a steady circle at 50 km/h, street and grass | 0.83 and 0.41 g | 0.73 and 0.62 g | tracks, no slide |
+| Turning circle of the vehicle's middle | 9.2 m | 7.4 m | on the spot, once round in 9.8 s |
+| Steepest slope from rest, street and grass | 38 and 17 % | 67 and 62 % | 62 and 53 % |
+| Braking from 50 km/h | 9.9 m | 11.8 m | 16.1 m |
+| A kerb | bends a wheel from 40 km/h | the body jumps, fully from 30 km/h | no effect |
+| Share of the crash damage | 100 % | 100 % | 15 % |
+
+On grass the buggy is ahead of the red car for the first 20 s. After that the red car is faster, because its own top speed stays as it was.
+
+**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 8.7 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Houses and the police car stop the tank. People jump aside as with the car (REQ-031).
+
+**Models.** Every shape is made in code. The counts are for the whole vehicle at the closest view.
+
+| Vehicle | Draw calls | Triangles | Code |
+|---|---:|---:|---|
+| Red car | 55 | 38,556 | [model.ts](../src/car/model.ts) |
+| Buggy: tubular frame, roll cage, springs, coarse tyres, roof lights, driver | 25 | 29,958 | [buggy.ts](../src/car/buggy.ts) |
+| Tank: hull, turret, gun, 14 road wheels, tracks with single links | 7 | 38,968 | [tank.ts](../src/car/tank.ts) |
+
+Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off.
+
+**Sound.** The pitch of the engine follows its number of cylinders: four in the red car, two in the buggy, twelve in the tank. The [tracks](../src/audio/tracks.ts) rattle with the speed of the links.
 
 #### Damage and repair (REQ-020, REQ-036 and REQ-038)
 
@@ -329,7 +367,7 @@ Every obstacle of the car that is not a house or a parked car gives way when it 
 | Post box | 15 | box | instance |
 | Speed camera | 2 | circle | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | 2,877 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
-| Parked car | 46 | box | instance; holds |
+| Parked car | 46 | box | instance; only the tank presses it flat |
 | Houses, garages and other buildings | 12,537 outlines | outline | holds |
 | Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
 
@@ -351,9 +389,23 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 | Post box | 25 km/h | 80 % | 60 % | metal |
 | Speed camera | 35 km/h | 75 % | 80 % | metal |
 
-- **Other vehicles.** The numbers hold for the mass of the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. A heavier vehicle also loses less speed. A tank of 40 t fells a big tree from 11 km/h. Pass the mass to `strike` in [breakables.ts](../src/street/breakables.ts), or as `mass` to [breakScene.ts](../src/street/breakScene.ts).
+**Limits per vehicle.** The table above holds for the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. The [rules test](../tests/unit/street/breakRules.test.ts) checks these numbers.
+
+| Obstacle | Red car (1,250 kg) | Buggy (760 kg) | Tank (60 t) |
+|---|---:|---:|---:|
+| Bin | 10 km/h | 12.8 km/h | 1.4 km/h |
+| Fence, hedge, bench | 15 km/h | 19.2 km/h | 2.2 km/h |
+| Bicycle stand, post box | 25 km/h | 32.1 km/h | 3.6 km/h |
+| Tree below 9 m, garden wall, bus shelter, speed camera | 35 km/h | 44.9 km/h | 5.1 km/h |
+| Tree, 9 m or higher | 60 km/h | 76.9 km/h | 8.7 km/h |
+| Post ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | bends at 15, breaks at 70 km/h | bends at 15, breaks at 70 km/h | any speed |
+| Parked car | holds | holds | any speed |
+| House, garage | holds | holds | holds |
+
+- **Speed and harm.** A heavier vehicle keeps more of its speed. The harm follows the speed that the vehicle loses, so the buggy takes more than the red car, and the tank none. To let another vehicle break things, pass its `VehicleSpec` to [breakScene.ts](../src/street/breakScene.ts); the mass and the width come from there.
+- **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight. A house still blocks the change. A tank that drives slower than the limit is held: back off and take a run.
 - **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
-- **A stretch.** The car tears 2 to 3.5 m out of a fence or hedge, by its width and angle. A rest below 0.5 m goes too. Along one hedge or fence only the first stretch costs health, until the car was clear of it for 1 s.
+- **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m goes too. Along one hedge or fence only the first stretch costs health, until the car was clear of it for 1 s.
 - **Falling.** A tree falls the way the car drives, up to 25° to the side on which it stands, and lies along the ground. Furniture slides on and falls by the rules of a post.
 - **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
 - **After the break.** The thing leaves the one grid that the player's car, thrown cars and the police share. A felled trunk also leaves the grid of the walker and the cats. Everything stands again when the page loads again.
@@ -1570,7 +1622,7 @@ The rules:
 | What counts | Traffic cars, parked cars, signs, street names, lamps and traffic lights. Bollards do not count. |
 | Police car appears | 80 to 150 m away on a street, out of view where possible. |
 | Top speed | 90 km/h. |
-| Caught | Within 7 m and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. |
+| Caught | Within 7 m (8.8 m from the middle of the tank) and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. |
 | Hold | 5 s. Then the hit list is empty and no chase starts for 20 s, and not before the police car has gone. |
 | Escaped | Farther than 250 m for 15 s, or 120 s in total. |
 | Chases off, on foot or on the pogo stick | No hit counts. Turning chases off also ends a running chase at once. |
@@ -1584,6 +1636,7 @@ How it works:
 - **Walls.** The police car uses the same collision grid as the player's car. It cannot enter houses, trees, fences or posts. What the player broke no longer stops it ([REQ-059](#only-houses-hold-req-059)). Its height is the ground height at its place. Across due north its heading jumps from 180 to -180 degrees. The collision check gets the small turn instead, so the car touches nothing beside it.
 - **Stuck.** It backs off after 0.6 s of standing still against something, and after 3 s behind another car. With less than 8 m of progress in 8 s it starts again at an unseen place, if nobody sees it now. The same counts when no way leads to the player. When something solid stops it beside its lane, it searches a way of its own. Turning on the spot counts as progress in pieces of 0.5 rad, up to half a turn, so an unseen turn is not cut off.
 - **Other cars.** It passes a standing car or a queue on the left when that side is free of cars and walls for 30 m, also in a one-way street. It moves at least 2.6 m aside, because the lanes of a narrow street lie closer together than two cars need. Without room there it searches a way of its own ([A-53](requirements.md#assumptions-to-confirm)).
+- **Longer vehicles.** `longerBy` in [space.ts](../src/police/space.ts) says how much farther the tank reaches than the red car (1.8 m; the buggy is shorter and counts 0). The stop behind the player, the goal of the search and the catch all grow by it ([test](../tests/unit/police/vehicleSize.test.ts)).
 - **People.** Pedestrians, a player on foot and the blanket of the picnic are solid in every phase. The car plans round them, and it stops when it would touch them. In the airplane the player is not on the ground, so nothing is solid there.
 - **Turning round.** It turns to the side that it began with, forwards and in reverse, until the way is in front of it. On a street 9 m wide this takes less than 6 s after a player has passed at 100 km/h.
 - **Limit: closed yards.** A place without a gap wide enough for a car stays a hiding place. The police car waits on the street and searches again every 8 s.
@@ -1792,6 +1845,8 @@ Where the time of an entry comes from:
 | [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to the point below the airplane. |
 | [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
 | [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
+
+**Start by a vehicle.** From the wheel of the red car the airplane starts above the car. The buggy and the tank are too high for that, so there it starts beside the vehicle (`planeStart` in [mode.ts](../src/game/mode.ts), [test](../tests/unit/game/vehicleSize.test.ts)).
 
 **Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places.
 

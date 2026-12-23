@@ -105,7 +105,7 @@ The credit is also in `sounds/police-siren.LICENSE.txt` beside the sound, in the
 
 ## Models and characters
 
-The red car, the traffic cars, the player, the pedestrians, the two cats, the trees, the pogo stick, the picnic, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
+The red car, the buggy, the tank, the traffic cars, the player, the pedestrians, the two cats, the trees, the pogo stick, the picnic, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
 
 ## Fonts and icons
 

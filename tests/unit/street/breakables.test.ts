@@ -3,13 +3,13 @@
 // free after a break. The houses hold at 200 km/h.
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
-import { CAR_LENGTH, redHatchback } from "../../../src/car/spec";
+import { buggy, CAR_LENGTH, redHatchback, tank } from "../../../src/car/spec";
 import { createBreakables, type Hitter } from "../../../src/street/breakables";
 import { clearOfWalls } from "../../../src/police/space";
 import { emptyStreetLife, type StreetLifeData } from "../../../src/street/furniture";
 import type { BreakKind } from "../../../src/street/breakRules";
 
-const mass = redHatchback.mass;
+const { mass, width } = redHatchback;
 const flat = () => 0;
 const stop = { shelter: false, bench: false, bin: false };
 
@@ -81,7 +81,7 @@ function hit(field: ReturnType<typeof world>, kmh: number, x = 0, heavy = mass) 
   const from = { x, z: -4, heading: 0, speed, steerAngle: 0 };
   const result = collideCar(field.grid, from, { ...from, z: 4 });
   if (!result.contact) return { result, done: undefined };
-  const car: Hitter = { ...result.car, speed, mass: heavy };
+  const car: Hitter = { ...result.car, speed, mass: heavy, width };
   return { result, done: field.strike(result.obstacle, result.contact, car) };
 }
 const free = (field: ReturnType<typeof world>, x = 0) => {
@@ -111,10 +111,10 @@ describe("REQ-059 every kind on both sides of its limit", () => {
     expect(["fence", "tree"]).toContain(contact?.kind);
   });
 
-  it("breaks a big tree from 11 km/h with a tank, and not at 60 with a buggy", () => {
-    expect(hit(world("bigTree"), 11, 0, 40_000).done?.keep).toBeGreaterThan(0.94);
-    expect(hit(world("bigTree"), 10.5, 0, 40_000).done).toBeUndefined();
-    expect(hit(world("bigTree"), 60, 0, 700).done).toBeUndefined();
+  it("breaks a big tree from 8.7 km/h with the tank, and not at 76 with the buggy (REQ-058)", () => {
+    expect(hit(world("bigTree"), 8.7, 0, tank.mass).done?.keep).toBeGreaterThan(0.94);
+    expect(hit(world("bigTree"), 8.6, 0, tank.mass).done).toBeUndefined();
+    expect(hit(world("bigTree"), 76, 0, buggy.mass).done).toBeUndefined();
   });
 
   it("judges the second obstacle of a step by the speed before the first", () => {
@@ -123,7 +123,7 @@ describe("REQ-059 every kind on both sides of its limit", () => {
       const from = { x: 0, z: -4, heading: 0, speed: 14.5 / 3.6, steerAngle: 0 };
       const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z: 4 });
       if (!contact) throw new Error("The car must meet the fence");
-      return field.strike(obstacle, contact, { ...car, speed: from.speed, mass }, earlier);
+      return field.strike(obstacle, contact, { ...car, speed: from.speed, mass, width }, earlier);
     };
     expect(strike(1)).toBeUndefined();
     expect(strike(0.95)).toMatchObject({ kind: "fence" });
@@ -141,14 +141,40 @@ describe("REQ-059 what holds", () => {
     const grid = withPosts(createCarCollisionGrid([house]), [{ x: 40, z: 0, radius: 0.07 }]);
     const field = createBreakables({ grid, street: emptyStreetLife(), trees: [], groundAt: flat });
     for (const x of [0, 40]) {
-      expect(hit(field, 200, x, 40_000).result.contact).toBeDefined();
-      expect(hit(field, 200, x, 40_000).done).toBeUndefined();
+      expect(hit(field, 200, x, tank.mass).result.contact).toBeDefined();
+      expect(hit(field, 200, x, tank.mass).done).toBeUndefined();
       expect(free(field, x)).toBe(false);
     }
     // A post leaves the grid by its own rules (REQ-041), and the rest stays.
     field.dropPost(40, 0);
     expect(free(field, 40)).toBe(true);
     expect(free(field, 0)).toBe(false);
+  });
+
+  it("knows what gives way, and takes out what the tank rolled over in a new grid (REQ-058)", () => {
+    const item = (field: ReturnType<typeof world>) => {
+      const from = { x: 0, z: -4, heading: 0, speed: 5, steerAngle: 0 };
+      return collideCar(field.grid, from, { ...from, z: 4 }).obstacle ?? {};
+    };
+    for (const [kind] of LIMITS) {
+      const field = world(kind);
+      expect(field.gives(item(field))).toBe(true);
+    }
+    const posts = withPosts(createCarCollisionGrid([house]), [{ x: 0, z: -2, radius: 0.07 }]);
+    const field = createBreakables({
+      grid: posts,
+      street: emptyStreetLife(),
+      trees: [],
+      groundAt: flat,
+    });
+    const post = item(field);
+    const { grid } = field;
+    expect(field.gives(post)).toBe(false);
+    field.drop(post);
+    expect(field.grid).not.toBe(grid);
+    // The house behind the post is next, and it does not give way either.
+    expect(item(field)).not.toBe(post);
+    expect(field.gives(item(field))).toBe(false);
   });
 
   it("a trunk that is not in the list of trees holds", () => {
@@ -181,14 +207,14 @@ describe("REQ-059 what holds", () => {
 });
 
 describe("REQ-059 a stretch of a fence", () => {
-  it("opens 2.4 m where it is hit; the rest stands and breaks on its own", () => {
+  it("opens 2.6 m where it is hit; the rest stands and breaks on its own", () => {
     const field = world("fence");
     const first = hit(field, 50);
     expect(first.done?.barrier?.ref).toBe(0);
-    expect(first.done?.barrier?.from[0]).toBeCloseTo(-1.2, 9);
-    expect(first.done?.barrier?.to[0]).toBeCloseTo(1.2, 9);
+    expect(first.done?.barrier?.from[0]).toBeCloseTo(-1.3, 9);
+    expect(first.done?.barrier?.to[0]).toBeCloseTo(1.3, 9);
     expect(first.done?.barrier?.standing.flat().map((m) => +m.toFixed(9))).toEqual([
-      0, 18.8, 21.2, 40,
+      0, 18.7, 21.3, 40,
     ]);
     expect([0, 0.2, 3, -3, 15].map((x) => free(field, x))).toEqual([
       true,
@@ -202,7 +228,7 @@ describe("REQ-059 a stretch of a fence", () => {
     // Right at the edge the stretch opens to its end, without a stump.
     const third = hit(field, 50, -2.5);
     expect(third.done?.barrier?.standing).toHaveLength(3);
-    expect(third.done?.barrier?.to[0]).toBeCloseTo(-1.2, 9);
+    expect(third.done?.barrier?.to[0]).toBeCloseTo(-1.3, 9);
     expect([-2.5, -1, 0, 10].every((x) => free(field, x))).toBe(true);
     expect([-6, 5, 15].some((x) => free(field, x))).toBe(false);
   });
@@ -275,7 +301,7 @@ describe("REQ-059 a stretch of a fence", () => {
       const item = near.find(({ bounds }) => bounds.minX < x && x < bounds.maxX);
       if (!item) throw new Error("No hedge stands there");
       const contact = { kind: "fence", point: [x, -0.4], normal: [0, -1] } as const;
-      const car = { x, z: -2.5, heading: 0, speed: 14, mass };
+      const car = { x, z: -2.5, heading: 0, speed: 14, mass, width };
       return field.strike(item, { ...contact, impactSpeed: 14 }, car);
     };
     const cuts = hedges.map((_, i) => cut(i * 12 + 5) !== undefined);
@@ -330,7 +356,7 @@ describe("REQ-059 falling", () => {
     const from = { x: 0, z: 4, heading: 0, speed: -4, steerAngle: 0 };
     const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z: -4 });
     if (!contact) throw new Error("The car must meet the bin");
-    const done = field.strike(obstacle, contact, { ...car, speed: -4, mass, width: 1.8 });
+    const done = field.strike(obstacle, contact, { ...car, speed: -4, mass, width });
     expect(done?.travel[1]).toBe(-1);
     expect(done?.fallen?.state.toward[1]).toBeCloseTo(-1, 9);
   });

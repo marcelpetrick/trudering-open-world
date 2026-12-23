@@ -22,20 +22,44 @@ interface Footprint {
   bounds: Bounds;
   triangles: CollisionRing[];
   rings: CollisionRing[];
-  kind?: "fence";
+  kind?: "fence" | "parked";
 }
 type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds; kind?: "post" });
+
+/** What the collision test needs to know of a vehicle. */
+export type VehicleBody = Pick<VehicleSpec, "length" | "width" | "crushes">;
 
 export interface CarCollisionGrid {
   readonly cellSize: number;
   readonly cells: ReadonlyMap<string, readonly Obstacle[]>;
 }
 
-/** The box of the vehicle that collideCar moves; it sets these before it uses them. */
+/**
+ * What a crushing vehicle rolls over at any speed (REQ-058). Everything else gives way by the
+ * rules of REQ-059 (src/street/breakables.ts), or holds.
+ */
+export type CrushKind = "post" | "parked";
+
+const kindOf = (obstacle: Obstacle) =>
+  obstacle.kind ?? ("triangles" in obstacle ? "building" : "tree");
+const crushable = ({ kind }: Obstacle) => kind === "post" || kind === "parked";
+
+/** The vehicle that collideCar moves; it sets these before it uses them. */
 let halfWidth = 0;
 let halfLength = 0;
+/** It rolls over posts and parked cars, so they do not stop it. */
+let crushes = false;
 /** The one obstacle that this move leaves out. */
 let skipped: object | undefined;
+
+function setVehicle(spec: VehicleBody, without?: object) {
+  halfWidth = spec.width / 2;
+  halfLength = spec.length / 2;
+  crushes = spec.crushes;
+  skipped = without;
+}
+
+const blocks = (obstacle: Obstacle) => obstacle !== skipped && !(crushes && crushable(obstacle));
 /** Largest distance (m) of a box point from the car centre. */
 let cornerReach = 0;
 const slop = 1e-6;
@@ -155,13 +179,13 @@ export function createCarCollisionGrid(
   rings: readonly CollisionRing[],
   trunks: readonly TrunkCircle[] = [],
   cellSize = 12,
-  kind?: "fence" | "post",
+  kind?: "fence" | "post" | "parked",
 ): CarCollisionGrid {
   if (!Number.isFinite(cellSize) || cellSize <= 0)
     throw new RangeError("Invalid car collision cell size");
   const cells = new Map<string, Obstacle[]>();
   const obstacles: Obstacle[] = triangulateRings(rings).map((part) =>
-    kind === "fence" ? { ...part, kind } : part,
+    kind === "fence" || kind === "parked" ? { ...part, kind } : part,
   );
   for (const trunk of trunks) {
     const { x, z, radius } = trunk;
@@ -367,7 +391,12 @@ function corners(car: CarState): PointXZ[] {
   return cornerOffsets(car.heading).map(([x, z]): PointXZ => [car.x + x, car.z + z]);
 }
 
-function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
+/** The first thing in the way of the box; `matters` leaves out what does not count. */
+function overlap(
+  grid: CarCollisionGrid,
+  car: CarState,
+  matters: (obstacle: Obstacle) => boolean = blocks,
+): Overlap | undefined {
   const right: PointXZ = [Math.cos(car.heading), -Math.sin(car.heading)];
   const forward: PointXZ = [Math.sin(car.heading), Math.cos(car.heading)];
   const centre: PointXZ = [car.x, car.z];
@@ -376,7 +405,7 @@ function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   const candidates = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
     for (const obstacle of grid.cells.get(key) ?? []) {
-      if (obstacle !== skipped) candidates.add(obstacle);
+      if (matters(obstacle)) candidates.add(obstacle);
     }
   }
   for (const obstacle of candidates) {
@@ -516,7 +545,9 @@ function pushOut(
     const alongWall = Math.abs(cross(normal, velocity));
     // Speed is along the heading. At an oblique impact only stopping or reversing
     // can remove the inward component without adding a sideways velocity.
-    const kind = obstacle.kind ?? ("triangles" in obstacle ? "building" : "tree");
+    const known = kindOf(obstacle);
+    // A parked car is as hard as a wall; the crash point tells which one it was (REQ-051).
+    const kind = known === "parked" ? "building" : known;
     const sliding =
       (kind === "building" || kind === "fence") &&
       alongWall > 1 &&
@@ -562,7 +593,7 @@ function nearbyPieces(grid: CarCollisionGrid, from: CarState, to: CarState): Pie
   const obstacles = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
     for (const obstacle of grid.cells.get(key) ?? []) {
-      if (obstacle !== skipped) obstacles.add(obstacle);
+      if (blocks(obstacle)) obstacles.add(obstacle);
     }
   }
   return [...obstacles].flatMap((obstacle): Piece[] =>
@@ -728,12 +759,10 @@ export function collideCar(
   proposed: CarState,
   observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
   slipAngle = 0,
-  spec: Pick<VehicleSpec, "length" | "width"> = redHatchback,
+  spec: VehicleBody = redHatchback,
   without?: object,
 ): CollisionResult {
-  halfWidth = spec.width / 2;
-  halfLength = spec.length / 2;
-  skipped = without;
+  setVehicle(spec, without);
   cornerReach = Math.hypot(halfWidth, halfLength);
   const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
   const turn = proposed.heading - previous.heading;
@@ -778,6 +807,71 @@ export function collideCar(
   observe?.("triangles" in found.obstacle ? "wall" : "trunk", Math.abs(pose.speed));
   if (!car) observe?.("blocked", Math.abs(proposed.speed));
   return { car: car ?? { ...free, speed: 0 }, contact, obstacle: found.obstacle };
+}
+
+/**
+ * True when the vehicle at this pose touches something that stops it. `gives` tells what breaks
+ * under it all the same (gives of src/street/breakables.ts).
+ */
+export function isBlocked(
+  grid: CarCollisionGrid,
+  car: CarState,
+  spec: VehicleBody,
+  gives: (obstacle: object) => boolean = () => false,
+): boolean {
+  setVehicle(spec);
+  return overlap(grid, car, (obstacle) => blocks(obstacle) && !gives(obstacle)) !== undefined;
+}
+
+/** Everything that counts under the vehicle where it stands now. */
+function under(
+  grid: CarCollisionGrid,
+  car: CarState,
+  spec: VehicleBody,
+  counts: (obstacle: Obstacle) => boolean,
+): Obstacle[] {
+  setVehicle(spec);
+  const found = new Set<Obstacle>();
+  for (;;) {
+    const hit = overlap(grid, car, (obstacle) => counts(obstacle) && !found.has(obstacle));
+    if (!hit) return [...found];
+    found.add(hit.obstacle);
+  }
+}
+
+/** A thing under a vehicle that crushes it. */
+export interface RolledOver {
+  readonly kind: CrushKind;
+  /** The middle of the thing. */
+  readonly x: number;
+  readonly z: number;
+  /** For drop of src/street/breakables.ts: out of the grid, so that it is crushed once. */
+  readonly obstacle: object;
+}
+
+/** The posts and parked cars under the vehicle where it stands now. */
+export function rolledOver(grid: CarCollisionGrid, car: CarState, spec: VehicleBody): RolledOver[] {
+  return under(grid, car, spec, crushable).map((obstacle) => {
+    const { minX, maxX, minZ, maxZ } = obstacle.bounds;
+    return {
+      kind: obstacle.kind as CrushKind,
+      x: (minX + maxX) / 2,
+      z: (minZ + maxZ) / 2,
+      obstacle,
+    };
+  });
+}
+
+/** What the vehicle stands on and does not crush, each with its point next to the middle of the vehicle. */
+export function standsOn(grid: CarCollisionGrid, car: CarState, spec: VehicleBody) {
+  return under(grid, car, spec, (obstacle) => !crushable(obstacle)).map((obstacle) => {
+    const { minX, maxX, minZ, maxZ } = obstacle.bounds;
+    const point: PointXZ = [
+      Math.min(maxX, Math.max(minX, car.x)),
+      Math.min(maxZ, Math.max(minZ, car.z)),
+    ];
+    return { obstacle, point };
+  });
 }
 
 /** Resolve one fixed-step move. A free previous pose is the fallback when obstacles trap the box. */

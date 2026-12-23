@@ -19,11 +19,7 @@ export interface ChaseCameraState {
 export const CHASE_BASE_FOV = 55;
 export const CHASE_MAX_FOV = 65;
 
-const followDistance = 6;
-const cameraHeight = 3;
-const targetHeight = 1;
 const lookAheadSeconds = 0.35;
-const smoothingRate = 7;
 const fovRate = 3;
 /** The camera aims this far (s) ahead of its place, so the car draws away only half as far. */
 const leadSeconds = 0.07;
@@ -53,8 +49,9 @@ export function updateChaseCamera(
   groundY: number,
   dt: number,
   previous?: ChaseCameraState,
-  spec: Pick<VehicleSpec, "maxSpeed"> = redHatchback,
+  spec: Pick<VehicleSpec, "maxSpeed" | "camera"> = redHatchback,
 ): ChaseCameraState {
+  const { distance, height, target, rate } = spec.camera;
   const slip = car.tyres?.slipAngle ?? 0;
   // The slip angle changes its sign with the speed when a spinning car starts to slide
   // backwards. The cosine takes both to 0 there, so the view does not jump.
@@ -64,13 +61,13 @@ export function updateChaseCamera(
   const forwardZ = Math.cos(view);
   const lookAhead = along * lookAheadSeconds;
   const position = {
-    x: car.x - forwardX * followDistance,
-    y: groundY + cameraHeight,
-    z: car.z - forwardZ * followDistance,
+    x: car.x - forwardX * distance,
+    y: groundY + height,
+    z: car.z - forwardZ * distance,
   };
   const lookAt = {
     x: car.x + forwardX * lookAhead,
-    y: groundY + targetHeight,
+    y: groundY + target,
     z: car.z + forwardZ * lookAhead,
   };
 
@@ -79,7 +76,7 @@ export function updateChaseCamera(
   position.x += forwardX * along * leadSeconds;
   position.z += forwardZ * along * leadSeconds;
 
-  const amount = -Math.expm1(-smoothingRate * dt);
+  const amount = -Math.expm1(-rate * dt);
   const fovAmount = -Math.expm1(-fovRate * dt);
   return {
     position: interpolate(previous.position, position, amount),

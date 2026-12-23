@@ -20,6 +20,8 @@ import {
   type Camera,
   type Material,
 } from "three";
+import { keepRolling } from "../car/crush";
+import { redHatchback } from "../car/spec";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
 import { keepSpeed, type MovingCar } from "./collision";
 import type { Body, FlightWorld } from "./flight";
@@ -27,7 +29,12 @@ import { parseRoadGraph, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
 import { HIP_HEIGHT, SHOULDER_HEIGHT, createCarGeometry, createFigureGeometry } from "./look";
 import { armRaise, pedestrianMoving, pedestrianPose } from "./pedestrians";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "./simulation";
+import {
+  createNpcSimulation,
+  type NpcOptions,
+  type NpcView,
+  type PlayerVehicle,
+} from "./simulation";
 import type { WreckEvent } from "./pileup";
 import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
 import { createWrecks, type NpcCrash } from "./wrecks";
@@ -333,6 +340,26 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     }
   }
 
+  function reportCrash(crash: NpcCrash) {
+    // People nearby stop and look (REQ-028).
+    simulation.alarm(crash.point[0], crash.point[1]);
+    options.onCrash?.(crash);
+  }
+
+  /** REQ-058: a tank keeps its place and most of its speed on top of a car. */
+  function rollOver<T extends MovingCar>(car: T, vehicle: PlayerVehicle): T {
+    ramming = true;
+    const crushed = simulation.crushCars(car, vehicle);
+    ramming = false;
+    let next = car;
+    for (const { id, point, normal, closing } of crushed) {
+      next = { ...next, speed: next.speed * keepRolling("parked", vehicle) };
+      if (closing >= CRASH_SPEED)
+        reportCrash({ kind: "car", id, point, normal, impactSpeed: closing });
+    }
+    return next;
+  }
+
   return {
     object3d,
     simulation,
@@ -363,15 +390,20 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
      * wreck again, and goes to onCrash once. The player's car keeps the part of its speed that
      * the push leaves; any touch of a wreck pushes it.
      */
-    collideCar<T extends MovingCar>(car: T): T {
-      const result = simulation.collideCar(car);
+    collideCar<T extends MovingCar>(car: T, vehicle: PlayerVehicle = redHatchback): T {
+      if (vehicle.crushes) return rollOver(car, vehicle);
+      const result = simulation.collideCar(car, vehicle);
       const target = result.hit ?? result.wreck;
       if (!target) return result.car;
       const last = contacts.get(target.id);
       contacts.set(target.id, time);
       const fresh = last === undefined || time - last >= REARM_SECONDS - 1e-9;
       const crashed = fresh && result.impact >= CRASH_SPEED;
-      const push = { point: result.point, normal: result.normal, closing: result.impact };
+      // The rules of a hit are for two cars of one mass (A-36); a heavier vehicle pushes harder
+      // and loses less.
+      const share = vehicle.mass / (vehicle.mass + redHatchback.mass);
+      const closing = result.impact * 2 * share;
+      const push = { point: result.point, normal: result.normal, closing };
       let impulse: number | undefined;
       ramming = true;
       if (result.wreck) impulse = simulation.pushWreck(result.wreck, push, crashed);
@@ -380,19 +412,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       }
       ramming = false;
       if (crashed) {
-        const crash: NpcCrash = {
-          kind: "car",
-          id: target.id,
-          point: result.point,
-          normal: result.normal,
-          impactSpeed: result.impact,
-        };
-        // People nearby stop and look (REQ-028).
-        simulation.alarm(crash.point[0], crash.point[1]);
-        options.onCrash?.(crash);
+        const { point, normal, impact } = result;
+        reportCrash({ kind: "car", id: target.id, point, normal, impactSpeed: impact });
       }
       if (impulse === undefined) return result.car;
-      return { ...result.car, speed: keepSpeed(car, result.normal, impulse) };
+      const lost = (impulse * redHatchback.mass) / vehicle.mass;
+      return { ...result.car, speed: keepSpeed(car, result.normal, lost) };
     },
     blockWalker: (x: number, z: number, radius: number) => simulation.blockWalker(x, z, radius),
     get stats() {

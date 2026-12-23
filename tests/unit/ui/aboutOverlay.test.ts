@@ -181,6 +181,14 @@ describe("overlayStep: one overlay at a time (REQ-053)", () => {
     ["paint", press("KeyH"), "dialog"],
     ["paint", press("KeyI"), "dialog"],
     ["paint", press("KeyO"), "dialog"],
+    // The vehicle menu (REQ-058): G opens it in the game and from the help, and closes it.
+    [undefined, press("KeyG"), "open-vehicles"],
+    [undefined, press("KeyG", { ctrlKey: true }), "game"],
+    ["help", press("KeyG"), "open-vehicles"],
+    ["vehicles", press("KeyG"), "close"],
+    ["vehicles", press("KeyG", { repeat: true }), "dialog"],
+    ["vehicles", press("KeyC"), "dialog"],
+    ["options", press("KeyG"), "dialog"],
   ];
   it.each(cases)("with %s open, %o gives %s", (open, key, step) => {
     expect(overlayStep(open, key)).toBe(step);

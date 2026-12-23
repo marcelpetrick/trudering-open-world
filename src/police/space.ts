@@ -13,6 +13,14 @@ import type { Pose } from "../npc/graph";
 export const HALF_LENGTH = CAR_LENGTH / 2;
 export const HALF_WIDTH = CAR_WIDTH / 2;
 
+/**
+ * How much farther out (m) the front of a vehicle is than that of the red car (REQ-058). The
+ * ranges of the rules hold from the middle of the red car; a longer vehicle adds this.
+ */
+export function longerBy({ length }: { readonly length: number }): number {
+  return Math.max(0, (length - CAR_LENGTH) / 2);
+}
+
 /** A person as a round body of this radius. */
 const PERSON = 0.3;
 

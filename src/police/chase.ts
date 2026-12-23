@@ -51,6 +51,8 @@ export interface ChaseView {
   readonly player: { readonly x: number; readonly z: number; readonly speed: number };
   /** The police car, or undefined while there is none. */
   readonly police: { readonly x: number; readonly z: number } | undefined;
+  /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
+  readonly longer?: number | undefined;
 }
 
 export const NO_CHASE: ChaseState = {
@@ -120,12 +122,12 @@ export function recordHit(
 
 /** One step of a running chase: caught, escaped, or on it goes. */
 function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
-  const { player, police } = view;
+  const { player, police, longer = 0 } = view;
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
   let { close, far } = state;
   if (distance !== undefined) {
     const slow = Math.abs(player.speed) < POLICE.catchSpeed;
-    close = slow && distance <= POLICE.catchRange ? close + 1 : 0;
+    close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;
     far = distance > POLICE.escapeRange ? far + 1 : 0;
     const gotOut = wasDriving && !view.driving && distance <= POLICE.leaveCarRange;
     if (gotOut || close >= steps(POLICE.catchTime)) return enter(state, "caught");

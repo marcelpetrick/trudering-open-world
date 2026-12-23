@@ -10,6 +10,7 @@ import { boxContact, nearestOnBox, type Box, type Velocity } from "./collision";
 import {
   RESTITUTION,
   bodyBox,
+  bodyHeading,
   bottomHeight,
   createBody,
   pushBody,
@@ -32,6 +33,11 @@ export const KEEP_HIT_SECONDS = 1;
 export const CLEARS_CARS = 1.4;
 /** Height (m) of a bumper above the ground, where cars touch. */
 export const BUMPER_HEIGHT = 0.55;
+/** A tank presses a car flat in this time (s), down to this share of its height (REQ-058). */
+export const CRUSH_SECONDS = 0.35;
+const FLAT_SHARE = 0.34;
+/** The tank pushes a car along with this share of its speed before it is on top. */
+const CRUSH_PUSH = 0.45;
 /** A wreck slower than this (m/s) does not hit traffic cars. */
 const MOVING = 0.5;
 
@@ -63,6 +69,13 @@ export interface Wreck {
   unseen: number;
   /** Simulated seconds of the last hit. */
   hitAt: number;
+  /** How far a tank has pressed it down, from 0 to 1; undefined without a tank. */
+  crushed?: number;
+}
+
+/** Share of its height that a car keeps while a tank rolls over it. */
+export function crushScale(crushed: number): number {
+  return 1 - (1 - FLAT_SHARE) * crushed;
 }
 
 /** A throw, a new hit, or a landing, wall hit or scrape of a wreck (see FlightEvent). */
@@ -187,6 +200,27 @@ export function createPileup(
     get wrecks(): readonly Wreck[] {
       return wrecks;
     },
+    /**
+     * REQ-058: a tank rolls over the wreck. It stands on its wheels, slides on with a part of
+     * the tank's speed (vx, vz) and is pressed flat.
+     */
+    crush(wreck: Wreck, push: Push, [vx, vz]: readonly [number, number]) {
+      const { body } = wreck;
+      const heading = bodyHeading(body);
+      Object.assign(body, {
+        y: world.groundAt(body.x, body.z) + body.halfHeight,
+        ...{ vx: vx * CRUSH_PUSH, vy: 0, vz: vz * CRUSH_PUSH, wx: 0, wy: 0, wz: 0 },
+        ...{ qx: 0, qy: Math.sin(heading / 2), qz: 0, qw: Math.cos(heading / 2) },
+        ...{ resting: false, still: 0, face: "wheels" },
+      });
+      wreck.crushed = 0;
+      wreck.hitAt = time;
+      report("hit", wreck.id, push);
+    },
+    /** Takes away the oldest wreck when no more may be made, so that the next throw works. */
+    forceRoom() {
+      if (!makeRoom()) wrecks = wrecks.slice(1);
+    },
     has(id: number) {
       return wrecks.some((wreck) => wreck.id === id);
     },
@@ -214,6 +248,8 @@ export function createPileup(
       time += FLIGHT_STEP;
       const thrown: number[] = [];
       for (const wreck of [...wrecks]) {
+        if (wreck.crushed !== undefined)
+          wreck.crushed = Math.min(1, wreck.crushed + FLIGHT_STEP / CRUSH_SECONDS);
         for (const event of stepBody(wreck.body, world)) {
           const { normal, ...rest } = event;
           const dent = normal ? ([normal[0], 0, normal[1]] as const) : ([0, 1, 0] as const);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The glue between walking, driving the red car and the fly camera (REQ-006). */
 import type { CarInput, CarState } from "../car/physics";
-import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import { redHatchback, type VehicleId, type VehicleSpec } from "../car/spec";
 import { hudHint } from "../ui/controls";
 import { createCollider, type Collider, type Point } from "./collision";
 import { STEP } from "./walker";
@@ -15,6 +15,8 @@ export interface ModeState {
 }
 
 export type CarPose = Pick<CarState, "x" | "z" | "heading">;
+/** The footprint of the vehicle. */
+type Size = Pick<VehicleSpec, "length" | "width">;
 
 export const START_MODE: ModeState = { ground: "walk", flying: false };
 /** Input of a car without a driver: the handbrake is on, so it brakes to a stop by itself. */
@@ -52,18 +54,18 @@ function carToWorld(car: CarPose, side: number, along: number): Point {
 }
 
 /** Distance from a point to the car body (its footprint box); 0 inside. */
-export function distanceToCar(point: Point, car: CarPose): number {
+export function distanceToCar(point: Point, car: CarPose, size: Size = redHatchback): number {
   const dx = point.x - car.x;
   const dz = point.z - car.z;
   const sin = Math.sin(car.heading);
   const cos = Math.cos(car.heading);
-  const side = Math.abs(dx * cos - dz * sin) - CAR_WIDTH / 2;
-  const along = Math.abs(dx * sin + dz * cos) - CAR_LENGTH / 2;
+  const side = Math.abs(dx * cos - dz * sin) - size.width / 2;
+  const along = Math.abs(dx * sin + dz * cos) - size.length / 2;
   return Math.hypot(Math.max(side, 0), Math.max(along, 0));
 }
 
-export function canEnterCar(point: Point, car: CarPose): boolean {
-  return distanceToCar(point, car) <= ENTER_DISTANCE + ENTER_TOLERANCE;
+export function canEnterCar(point: Point, car: CarPose, size?: Size): boolean {
+  return distanceToCar(point, car, size) <= ENTER_DISTANCE + ENTER_TOLERANCE;
 }
 
 /** Resolve walking against the parked car and the static world. Rebuild when the car parks. */
@@ -72,9 +74,10 @@ export function walkerCollision(
   car: CarPose,
   radius: number,
   observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
+  size: Size = redHatchback,
 ) {
-  const halfWidth = CAR_WIDTH / 2;
-  const halfLength = CAR_LENGTH / 2;
+  const halfWidth = size.width / 2;
+  const halfLength = size.length / 2;
   const parked = createCollider(
     [
       [
@@ -94,7 +97,7 @@ export function walkerCollision(
     if (contact && (clearOfCar.x !== x || clearOfCar.z !== z)) contact("blocked");
     const position = collider.resolve(prevX, prevZ, clearOfCar.x, clearOfCar.z, radius, contact);
     // A nearby wall or trunk can push the capsule back into the car.
-    if (distanceToCar(position, car) >= radius - 1e-6) return position;
+    if (distanceToCar(position, car, size) >= radius - 1e-6) return position;
     contact?.("blocked");
     return { x: prevX, z: prevZ };
   };
@@ -113,9 +116,10 @@ export function exitPlacement(
   car: CarPose,
   radius: number,
   isFree: (x: number, z: number) => boolean,
+  size: Size = redHatchback,
 ): Point | undefined {
-  const side = CAR_WIDTH / 2 + radius + EXIT_GAP;
-  const end = CAR_LENGTH / 2 + radius + EXIT_GAP;
+  const side = size.width / 2 + radius + EXIT_GAP;
+  const end = size.length / 2 + radius + EXIT_GAP;
   const spots: [number, number][] = [
     [side, DOOR_AHEAD],
     [-side, DOOR_AHEAD],
@@ -129,16 +133,34 @@ export function exitPlacement(
   return undefined;
 }
 
+/** The airplane starts with its belly this high (m), src/plane/flight.ts. */
+const PLANE_BELLY = 1.55;
+/** From the side of a high vehicle to the middle of the airplane beside it (m). */
+export const PLANE_CLEARANCE = 1.3;
+
+/** Where the airplane starts (REQ-057): over the vehicle, or beside one that is higher than that. */
+export function planeStart(car: CarPose, size: Size & Pick<VehicleSpec, "height">): Point {
+  if (size.height <= PLANE_BELLY) return { x: car.x, z: car.z };
+  return carToWorld(car, size.width / 2 + PLANE_CLEARANCE, 0);
+}
+
 /** Speed in whole km/h, without the sign. */
 export function speedKmh(speed: number): number {
   return Math.round(Math.abs(speed) * 3.6);
 }
 
 const MODE_NAMES: Record<Mode, string> = { walk: "Walk", car: "Car", fly: "Fly" };
+/** The word for each vehicle in the HUD (REQ-058). */
+const VEHICLE_NAMES: Record<VehicleId, string> = { hatchback: "Car", buggy: "Buggy", tank: "Tank" };
 
 /** The HUD mode line: the mode, and the speed while driving; "Pogo" on the stick (REQ-047). */
-export function hudText(mode: Mode, speed: number, pogo = false): string {
-  if (mode === "car") return `Car · ${speedKmh(speed)} km/h`;
+export function hudText(
+  mode: Mode,
+  speed: number,
+  pogo = false,
+  vehicle: VehicleId = "hatchback",
+): string {
+  if (mode === "car") return `${VEHICLE_NAMES[vehicle]} · ${speedKmh(speed)} km/h`;
   return pogo && mode === "walk" ? "Pogo" : MODE_NAMES[mode];
 }
 

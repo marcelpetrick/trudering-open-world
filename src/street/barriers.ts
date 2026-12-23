@@ -19,10 +19,13 @@ export interface BarrierPiece {
 /** A stretch that stands, in m from the start of its piece. */
 export type Stretch = readonly [from: number, to: number];
 
-/** Shortest and longest opening, and the room it leaves beside the car (m). */
+/**
+ * Shortest and longest opening for a car, and the room it leaves beside the vehicle (m). With this
+ * room the police car, 1.8 m wide with 0.25 m to spare on each side, finds its way through.
+ */
 const MIN_OPENING = 2;
 const MAX_OPENING = 3.5;
-const ROOM = 0.6;
+const ROOM = 0.8;
 /** A rest shorter than this (m) goes with the opening. */
 const MIN_REST = 0.5;
 /** Barriers lower than this (m) do not stop a car. */
@@ -94,9 +97,11 @@ export function openingAt(
   const forward = [Math.sin(car.heading), Math.cos(car.heading)] as const;
   const across = forward[1] * ux - forward[0] * uz;
   const beside = forward[0] * ux + forward[1] * uz;
-  // Almost along the line the track never ends; the longest opening holds then.
+  // Almost along the line the track never ends; the longest opening holds then. The tank is wider
+  // than that, so its opening is as wide as the tank with some room.
   const steep = Math.max(Math.abs(across), 1e-3);
-  const size = Math.min(MAX_OPENING, Math.max(MIN_OPENING, width / steep + ROOM), to - from);
+  const longest = Math.max(MAX_OPENING, width + ROOM);
+  const size = Math.min(longest, Math.max(MIN_OPENING, width / steep + ROOM), to - from);
   const touched = along(contact[0], contact[1]);
   const middle =
     along(car.x, car.z) - (off(car.x, car.z) / (Math.sign(across) * steep || steep)) * beside;

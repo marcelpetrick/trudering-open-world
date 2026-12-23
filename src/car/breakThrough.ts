@@ -4,7 +4,14 @@
  * step, at the contact, so a second fence right behind the first one breaks too: the crash
  * events of the damage model come at most once a second (A-12).
  */
-import type { CollisionResult, CrashContact } from "./collision";
+import {
+  standsOn,
+  type CarCollisionGrid,
+  type CollisionResult,
+  type CrashContact,
+  type VehicleBody,
+} from "./collision";
+import { WEIGHT_PUSH } from "./crush";
 import type { CarState } from "./physics";
 
 /** What an obstacle that gave way does to the car. */
@@ -64,4 +71,24 @@ export function driveThrough(
     broken.push({ obstacle, contact: { ...contact, impactSpeed: gave.impact } });
     kept *= gave.keep;
   }
+}
+
+/**
+ * REQ-058: a tank that was put on a hedge or a tree (the vehicle menu, a stored tank at the start)
+ * breaks it with its weight. A house holds. A long fence needs more than one opening.
+ */
+export function breakUnder(
+  grid: CarCollisionGrid,
+  car: CarState,
+  spec: VehicleBody,
+  breaks: Breaks,
+): void {
+  const normal = [-Math.sin(car.heading), -Math.cos(car.heading)] as const;
+  const contact = { kind: "fence", normal, impactSpeed: WEIGHT_PUSH } as const;
+  let gave: boolean;
+  do {
+    gave = false;
+    for (const { obstacle, point } of standsOn(grid, car, spec))
+      if (breaks(obstacle, { ...contact, point }, car, 1)) gave = true;
+  } while (gave);
 }

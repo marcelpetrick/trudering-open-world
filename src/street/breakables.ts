@@ -13,7 +13,6 @@ import {
 } from "../car/collision";
 import type { GaveWay } from "../car/breakThrough";
 import type { CarState } from "../car/physics";
-import { CAR_WIDTH } from "../car/spec";
 import {
   barrierPieces,
   cutStretch,
@@ -42,7 +41,7 @@ export interface TreeSite {
 /** A vehicle that breaks things: its pose and speed at the hit, its mass (kg) and width (m). */
 export type Hitter = Pick<CarState, "x" | "z" | "heading" | "speed"> & {
   readonly mass: number;
-  readonly width?: number;
+  readonly width: number;
 };
 
 /** Furniture or a tree that fell; `name` is the one of its instance, `tree` the row of the tree. */
@@ -205,7 +204,7 @@ export function createBreakables(options: {
   ): Fallen {
     solids.remove(item);
     const { tree, height, x, z } = what;
-    const toward = fallDirection(car, travel, x, z, car.width ?? CAR_WIDTH);
+    const toward = fallDirection(car, travel, x, z, car.width);
     const grown = tree !== undefined;
     const fallen: Fallen = {
       ...what,
@@ -228,7 +227,7 @@ export function createBreakables(options: {
   function tear(item: GridItem, contact: CrashContact, car: Hitter) {
     const { ref, stretch } = stretches.get(item) as { ref: number; stretch: Stretch };
     const piece = pieces[ref] as BarrierPiece;
-    const opening = openingAt(piece, stretch, contact.point, car, car.width ?? CAR_WIDTH);
+    const opening = openingAt(piece, stretch, contact.point, car, car.width);
     const rests = cutStretch(stretch, opening);
     const before = standing.get(ref) ?? [stretch];
     const others = before.filter(([from]) => from !== stretch[0]);
@@ -252,6 +251,13 @@ export function createBreakables(options: {
     get grid() {
       return solids.grid;
     },
+    /** Takes a thing that the tank has rolled over out of the grid (REQ-058). */
+    drop(obstacle: object) {
+      solids.remove(obstacle as GridItem);
+    },
+    /** True for what breaks when it is hit hard enough: no house, no parked car and no post. */
+    gives: (obstacle: object): boolean =>
+      things.has(obstacle) || stretches.has(obstacle) || treeOf(obstacle as GridItem) !== undefined,
     /** True while a post at x, z stops a car (REQ-041). */
     hasPost: (x: number, z: number): boolean => solids.circlesAt("post", x, z).length > 0,
     /** Takes the broken posts at x, z out of the grid (REQ-041). */
@@ -278,7 +284,7 @@ export function createBreakables(options: {
       const way = Math.sign(car.speed) || 1;
       const travel: PointXZ = [way * Math.sin(car.heading), way * Math.cos(car.heading)];
       const hit = { kind, point: contact.point, speed, travel, keep: speedKept(kind, car.mass) };
-      let impact = softened(kind, speed);
+      let impact = softened(kind, speed, car.mass);
       let done: Break;
       if (line) {
         const barrier = tear(item, contact, car);

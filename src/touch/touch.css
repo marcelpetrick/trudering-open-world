@@ -226,9 +226,18 @@ body.touch-active {
   }
 }
 
-/* Opens the game options (REQ-052). */
+/* Vehicles and Game options side by side, so the panel fits an upright phone without scrolling. */
+.touch-settings-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Opens the vehicle menu (REQ-058) or the game options (REQ-052). */
 .touch-options {
+  min-width: 0;
   min-height: 48px;
+  padding: 0 4px;
 }
 
 .touch-settings-panel p {

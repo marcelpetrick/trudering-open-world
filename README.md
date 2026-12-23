@@ -15,7 +15,7 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-> **TL;DR** Munich-Trudering as a free open-world game in your browser: 12,537 real buildings and 26,027 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into the red hatchback, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
+> **TL;DR** Munich-Trudering as a free open-world game in your browser: 12,537 real buildings and 26,027 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into a red hatchback, a buggy or a tank, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
@@ -38,6 +38,7 @@
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell a tree at 60 km/h. The gaps stay open until you reload the page.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
+- 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
 - 🗺️ **Find your way.** The [map in the corner](#controls) shows the streets around you, north up, with an arrow for you and a red mark for your car. Press **N** to hide it.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
@@ -47,6 +48,8 @@
 ![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
 
 ![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
+
+![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
 
 ![A rammed yellow traffic car tumbling through the air beside the dented red hatchback](docs/img/readme-crash.png)
 
@@ -72,6 +75,7 @@
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
 | O | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases |
+| G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -86,8 +90,8 @@
 | Fly buttons | ▲ and ▼ fly up and down, Walk lands |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Game options opens the options: car damage and police chases |
-| ? button | show or hide this help; its About button shows who made the game, its Options button opens the options, its What's new button lists the releases |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage and police chases |
+| ? button | show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
 |---|---|

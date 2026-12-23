@@ -117,7 +117,7 @@ describe("field of view", () => {
   });
 
   it("is widest at the top speed of the vehicle that drives", () => {
-    const slow = { maxSpeed: 30 };
+    const slow = { ...redHatchback, maxSpeed: 30 };
     const fov = (speed: number) =>
       updateChaseCamera({ ...parked, speed }, 0, 0, undefined, slow).fov;
     expect(fov(15)).toBe(60);

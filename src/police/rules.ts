@@ -16,7 +16,10 @@ export const POLICE = {
   sameObjectAgain: 5,
 
   // Catch.
-  /** The police car is this close and the player slower than catchSpeed for catchTime. */
+  /**
+   * The police car is this close and the player slower than catchSpeed for catchTime. A vehicle
+   * longer than the red car adds the difference to this, to stopRange and to arrived (space.ts).
+   */
   catchRange: 7,
   catchSpeed: 10 / 3.6,
   catchTime: 1.5,

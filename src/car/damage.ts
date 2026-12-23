@@ -215,13 +215,18 @@ function scratchAt(wear: WearState, contact: CrashContact, pose: Pose, length: n
   };
 }
 
-/** A continuous contact shares one cooldown across all obstacle types (A-12 and A-22). */
+/**
+ * A continuous contact shares one cooldown across all obstacle types (A-12 and A-22). `share` is
+ * the part of the damage that the vehicle takes (damageShare of its spec); a crash costs at least
+ * one point.
+ */
 export function stepDamage(
   state: DamageState,
   contact: CrashContact | undefined,
   dt: number,
   key: ContactKey | undefined = contact?.kind,
   pose?: Pose,
+  share = 1,
 ): { state: DamageState; crash?: CrashEvent } {
   const contacts = new Map<ContactKey, number>();
   const kerb = contact?.kind === "kerb";
@@ -255,10 +260,10 @@ export function stepDamage(
       wheels: { ...wear.wheels, [wheel]: bendWheel(wear.wheels[wheel], false) },
     };
   }
-  const cost = bump && speed >= harm - TOLERANCE ? impactCost(speed) : 0;
+  const cost = bump && speed >= harm - TOLERANCE ? Math.ceil(impactCost(speed) * share) : 0;
   if (cost === 0) return { state: aged };
   const health = Math.max(0, state.health - cost);
-  if (pose) aged.wear = applyHit(aged.wear ?? CLEAN_WEAR, contact, pose, speed);
+  if (pose) aged.wear = applyHit(aged.wear ?? CLEAN_WEAR, contact, pose, speed * share);
   return { state: { ...aged, health }, crash: { ...contact, cost, health } };
 }
 

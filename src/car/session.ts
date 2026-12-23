@@ -4,8 +4,15 @@
  * car at the spawn point after the wreck has burnt out (owner 2026-12-15). Pure state: the
  * scene glue in main.ts turns the events into effects, the HUD and sound.
  */
-import { driveThrough, type Breaks, type Broken } from "./breakThrough";
-import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
+import { breakUnder, driveThrough, type Breaks, type Broken } from "./breakThrough";
+import {
+  collideCar,
+  rolledOver,
+  type CarCollisionGrid,
+  type CrashContact,
+  type RolledOver,
+} from "./collision";
+import { keepRolling } from "./crush";
 import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
 import {
@@ -44,7 +51,9 @@ export interface CarSession {
 export type CarEvent =
   | { readonly type: "crash"; readonly crash: CrashEvent }
   | { readonly type: "explode"; readonly x: number; readonly z: number; readonly heading: number }
-  | { readonly type: "respawn"; readonly car: CarState };
+  | { readonly type: "respawn"; readonly car: CarState }
+  /** REQ-058: it rolled over a post or a parked car at `speed` m/s; take it out of the grid. */
+  | (RolledOver & { readonly type: "crush"; readonly speed: number });
 
 interface SessionStep {
   readonly session: CarSession;
@@ -80,6 +89,13 @@ function applyDamage(
   return { session: { car: { ...car, speed: 0 }, damage, wreck: 0 }, events };
 }
 
+/** Rise by run of the ground from the rear to the front axle. */
+function slopeUnder(car: CarPose, { wheelBase }: VehicleSpec, groundAt: RoadProbe["groundAt"]) {
+  const x = (Math.sin(car.heading) * wheelBase) / 2;
+  const z = (Math.cos(car.heading) * wheelBase) / 2;
+  return (groundAt(car.x + x, car.z + z) - groundAt(car.x - x, car.z - z)) / wheelBase;
+}
+
 /**
  * REQ-059: the damage of everything that gave way in one step. Each is a hit of its own, so it
  * neither waits for the cooldown (A-12) nor starts it: a house right behind a hedge still counts.
@@ -89,12 +105,20 @@ function applyBroken(
   car: CarState,
   broken: readonly Broken[],
   harmful: boolean,
+  { damageShare }: VehicleSpec,
 ): SessionStep {
   let current = session;
   const events: CarEvent[] = [];
   for (const { contact, obstacle } of broken) {
     const { damage } = current;
-    const hit = stepDamage({ ...damage, contacts: new Map() }, contact, 0, obstacle, car);
+    const hit = stepDamage(
+      { ...damage, contacts: new Map() },
+      contact,
+      0,
+      obstacle,
+      car,
+      damageShare,
+    );
     const kept = { ...hit, state: { ...hit.state, contacts: damage.contacts } };
     const step = applyDamage(current, car, harmful ? kept : withoutDamage(damage, kept));
     events.push(...step.events);
@@ -151,6 +175,7 @@ export function stepCarSession(
     surfaceTraction(ground, spec) * driveFactor(damage),
     wheelPull(damage),
     surfaceGrip(ground, spec),
+    options.road && slopeUnder(previous, spec, options.road.groundAt),
   );
   const angle = driftAngle(proposal);
   const drifting = hardDrift(previous.speed, angle);
@@ -159,6 +184,7 @@ export function stepCarSession(
       ? (session.drift?.seconds ?? 0)
       : 0;
   const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
+  if (spec.crushes && options.breaks) breakUnder(grid, previous, spec, options.breaks);
   const { result, broken } = driveThrough(
     (from, to, without) =>
       collideCar(grid, from, to, options.observe, proposal.tyres?.slipAngle, spec, without),
@@ -167,25 +193,33 @@ export function stepCarSession(
     options.breaks,
   );
   const { car: found, contact, obstacle } = result;
-  const car = limitCar(previous, found, options.contains);
-  const through = applyBroken(session, car, broken, options.damage !== false);
+  const limited = limitCar(previous, found, options.contains);
+  const crushed = spec.crushes ? rolledOver(grid, limited, spec) : [];
+  const keep = crushed.reduce((share, { kind }) => share * keepRolling(kind, spec), 1);
+  const car = keep < 1 ? { ...limited, speed: limited.speed * keep } : limited;
+  const through = applyBroken(session, car, broken, options.damage !== false, spec);
   if (through.session.wreck !== undefined) return through;
   const worn = through.session.damage;
   const kerb =
-    !contact && options.road ? kerbContact(previous, car, options.road, spec) : undefined;
+    !contact && options.road && spec.kerbHurts
+      ? kerbContact(previous, car, options.road, spec)
+      : undefined;
   const resolved = stepDamage(
     bendFromDrift(worn, previous.speed, drift.angle, drift.seconds),
     contact ?? kerb,
     CAR_STEP_SECONDS,
     obstacle ?? kerb?.kind,
     car,
+    spec.damageShare,
   );
   const after = applyDamage(
     { ...session, drift },
     car,
     options.damage === false ? withoutDamage(worn, resolved) : resolved,
   );
-  return { ...after, events: [...through.events, ...after.events] };
+  const speed = Math.abs(limited.speed);
+  const flat = crushed.map((thing): CarEvent => ({ ...thing, type: "crush", speed }));
+  return { ...after, events: [...through.events, ...flat, ...after.events] };
 }
 
 /**
@@ -196,14 +230,15 @@ export function reportCarCrash(
   session: CarSession,
   contact: CrashContact,
   harmful = true,
+  { damageShare }: Pick<VehicleSpec, "damageShare"> = redHatchback,
 ): SessionStep {
   if (session.wreck !== undefined) return { session, events: [] };
   const { car, damage } = session;
-  const resolved = stepDamage(damage, contact, 0, contact.kind, car);
+  const resolved = stepDamage(damage, contact, 0, contact.kind, car, damageShare);
   return applyDamage(session, car, harmful ? resolved : withoutDamage(damage, resolved));
 }
 
-/** Distances (m) from the car centre at which the player may land after the explosion. */
+/** Distances (m) from the middle of the red car at which the player may land after the explosion. */
 const EJECT_RINGS = [3, 4.5, 6, 9];
 /** Directions in car space, the driver's side (local +x) first. */
 const EJECT_DIRECTIONS = [0, 4, 2, 6, 1, 7, 3, 5].map((step) => (step * Math.PI) / 4);
@@ -215,11 +250,15 @@ const EJECT_DIRECTIONS = [0, 4, 2, 6, 1, 7, 3, 5].map((step) => (step * Math.PI)
 export function ejectSpot(
   car: CarPose,
   isFree: (x: number, z: number) => boolean,
+  { length }: Pick<VehicleSpec, "length"> = redHatchback,
 ): { x: number; z: number } | undefined {
   const sin = Math.sin(car.heading);
   const cos = Math.cos(car.heading);
-  const spots = EJECT_RINGS.flatMap((distance) =>
+  // A longer vehicle throws the player as much farther out.
+  const longer = Math.max(0, length - redHatchback.length) / 2;
+  const spots = EJECT_RINGS.flatMap((ring) =>
     EJECT_DIRECTIONS.map((angle) => {
+      const distance = ring + longer;
       const side = distance * Math.cos(angle);
       const along = distance * Math.sin(angle);
       return { x: car.x + side * cos + along * sin, z: car.z - side * sin + along * cos };

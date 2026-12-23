@@ -3,9 +3,10 @@
  * Traffic and pedestrians around the player: spawning in a ring, stepping, and the contacts
  * with the player's car and the walker. No three.js here; index.ts draws the result.
  */
-import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import { redHatchback, type VehicleSpec } from "../car/spec";
 import { CAR_SHAPES, PAINTS } from "./carShapes";
 import {
+  boxContact,
   circleOutOfBox,
   nearestOnBox,
   resolveCarAgainstBoxes,
@@ -14,6 +15,7 @@ import {
 } from "./collision";
 import {
   FLIGHT_STEP,
+  bodyBox,
   bodyHeading,
   bottomHeight,
   type Face,
@@ -30,7 +32,7 @@ import {
   type Pedestrian,
   type PedestrianEvent,
 } from "./pedestrians";
-import { createPileup, type LaneCar, type Wreck, type WreckEvent } from "./pileup";
+import { CLEARS_CARS, createPileup, type LaneCar, type Wreck, type WreckEvent } from "./pileup";
 import { createRng } from "./rng";
 import { SHOUT_LINES } from "./shout";
 import {
@@ -134,6 +136,8 @@ export interface NpcView {
   readonly z: number;
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
   readonly car?: MovingCar | undefined;
+  /** The vehicle that `car` is; the red car without it. */
+  readonly vehicle?: PlayerVehicle | undefined;
   /** REQ-051: the police car of a chase. Traffic waits behind it and people jump aside. */
   readonly police?: (Box & { readonly speed: number }) | undefined;
   /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
@@ -145,6 +149,11 @@ export interface NpcView {
    * removed (REQ-026). Without it, every place counts as out of view.
    */
   readonly canSee?: ((x: number, z: number) => boolean) | undefined;
+}
+
+/** A car that a tank has begun to roll over: the contact and its id. */
+export interface CrushedCar extends Push {
+  readonly id: number;
 }
 
 /** The player's car after the contacts with NPC cars, and the car it hit hardest. */
@@ -162,6 +171,9 @@ export interface NpcContact<T> {
   /** REQ-039: the thrown car the player's car touched instead of a traffic car. */
   readonly wreck: Wreck | undefined;
 }
+
+/** What the traffic needs to know of the player's vehicle (REQ-058). */
+export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "crushes">;
 
 /** Longest simulation step in s; longer frames are split. */
 const MAX_STEP = 1 / 30;
@@ -354,18 +366,17 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     }
     const steps = Math.max(1, Math.ceil(seconds / MAX_STEP - 1e-9));
     const dt = seconds / steps;
-    const playerBox = view.car && {
-      ...view.car,
-      halfLength: CAR_LENGTH / 2,
-      halfWidth: CAR_WIDTH / 2,
-    };
+    const { length, width } = view.vehicle ?? redHatchback;
+    const halfLength = length / 2;
+    const halfWidth = width / 2;
+    const playerBox = view.car && { ...view.car, halfLength, halfWidth };
     const playerCar = view.car && {
       x: view.car.x,
       z: view.car.z,
-      radius: CAR_LENGTH / 2,
+      radius: halfLength,
       player: true,
       speed: view.car.speed,
-      box: { heading: view.car.heading, halfLength: CAR_LENGTH / 2, halfWidth: CAR_WIDTH / 2 },
+      box: { heading: view.car.heading, halfLength, halfWidth },
     };
     const { police } = view;
     const picnic = view.picnic;
@@ -415,9 +426,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       else if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
       if (playerCar) obstacles.push(playerCar);
       if (police) {
-        const { x, z, heading, speed, halfLength, halfWidth } = police;
-        const body = { heading, halfLength, halfWidth };
-        obstacles.push({ x, z, radius: halfLength, speed, box: body });
+        const { x, z, heading, speed } = police;
+        const body = { heading, halfLength: police.halfLength, halfWidth: police.halfWidth };
+        obstacles.push({ x, z, radius: police.halfLength, speed, box: body });
       }
       cars = stepTraffic(graph, cars, dt, {
         obstacles,
@@ -441,7 +452,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
         boxes: [...(playerBox ? [playerBox] : []), ...(police ? [police] : []), ...wrecks],
         threats: [...(police ? [police] : []), ...wrecks.map(threatOf)],
-        playerCar: view.car,
+        playerCar: playerBox,
         walker: picnic ? undefined : view.walker,
         picnic,
         crashes,
@@ -503,11 +514,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      * Frees the player's car from NPC cars; a hit car stands still for a while. `point` is
      * where the hit car was touched, `normal` points from it to the player's car.
      */
-    collideCar<T extends MovingCar>(car: T): NpcContact<T> {
+    collideCar<T extends MovingCar>(
+      car: T,
+      { length, width }: PlayerVehicle = redHatchback,
+    ): NpcContact<T> {
       const boxes = carBoxes();
       const wrecks = lowWrecks();
       const all = [...boxes, ...wrecks];
-      const result = resolveCarAgainstBoxes(car, all, CAR_LENGTH / 2, CAR_WIDTH / 2);
+      const result = resolveCarAgainstBoxes(car, all, length / 2, width / 2);
       const hit = cars[result.hit];
       const box = all[result.hit];
       const hitSpeed = hit?.speed ?? 0;
@@ -535,6 +549,36 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const thrown = pileup.throwCar({ ...car, speed }, pose, push);
       if (thrown) cars = cars.filter((other) => other !== car);
       return thrown;
+    },
+    /**
+     * REQ-058: a tank rolls over every car that it touches: a traffic car leaves its lane, and
+     * all of them are pressed flat. Returns the contact with each car that was not flat yet.
+     */
+    crushCars(car: MovingCar, { length, width }: PlayerVehicle): CrushedCar[] {
+      const hull = { ...car, halfLength: length / 2, halfWidth: width / 2 };
+      const vx = car.speed * Math.sin(car.heading);
+      const vz = car.speed * Math.cos(car.heading);
+      const contactWith = (box: Box): Push | undefined => {
+        const contact = boxContact(hull, box);
+        if (!contact) return undefined;
+        const { x, z } = nearestOnBox(box, car.x, car.z);
+        return { point: [x, z], normal: [contact.nx, contact.nz], closing: Math.abs(car.speed) };
+      };
+      const crushed: CrushedCar[] = [];
+      for (const { car: hit, box } of laneCars()) {
+        const push = contactWith(box);
+        if (!push) continue;
+        pileup.forceRoom();
+        pileup.throwCar(hit, box, push);
+        cars = cars.filter(({ id }) => id !== hit.id);
+      }
+      for (const wreck of pileup.wrecks) {
+        const push = wreck.crushed === undefined && contactWith(bodyBox(wreck.body));
+        if (!push || bottomHeight(wreck.body, groundAt) > CLEARS_CARS) continue;
+        pileup.crush(wreck, push, [vx, vz]);
+        crushed.push({ ...push, id: wreck.id });
+      }
+      return crushed;
     },
     /** REQ-039: pushes a thrown car the player's car touches (a crash when `crash` is true). */
     pushWreck(wreck: Wreck, push: Push, crash = true) {
