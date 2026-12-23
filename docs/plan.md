@@ -193,14 +193,15 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | in work |
 | 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | waits for the owner's yes to the files |
 | 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | in work |
-| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area joins the world; the pitches and the school can be recognised | open |
+| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | open |
 | 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | open |
 | 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | open |
 | 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | open |
 | 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | open |
 | 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | open |
 | 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | open |
-| 14 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
+| 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | open |
+| 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 
@@ -371,6 +372,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-23 | "Leaving the airplane always leaves you on foot. With S you can summon the car." | REQ-071, step 11; S walks backwards on foot, so S is tapped twice |
 | 2026-12-23 | "Make the FPS display more visible, with a graph of the last 10 seconds, updated once per second. Let the user set the font size of all menus, for high-resolution screens." | REQ-072, step 12 |
 | 2026-12-23 | "Review the whole architecture and code, profile, plan the bottlenecks of typical scenes, make it testable, and remove them in three iterations. Report before and now. The same kind of pretty, but more fluid." | REQ-073, step 13; the numbers of v0.23.0 are the "before" |
+| 2026-12-23 | "Run the repository maintenance and the dependency update. Make sure the whole game is testable and the pipeline covers this. Fix everything the branch review finds." | REQ-074, step 14; the review is step 15 |
 
 ## Risks
 

@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.23.0 – 2026-12-23 22:02 UTC
+
+Choose what you drive. Press G for the red car, an offroad buggy or a tank, each with its own way of driving and in ten colours. Up to 200 people walk the sidewalks. Hedges have leaves, fences have boards or wire, and trees fall beside the car. Parked cars slide when you hit them, and the traffic finds its way round. The screenshot shows the yellow buggy on Turnerstraße. Next: police officers who get out, a map with the route, a speedometer, and rooms behind the doors.
+
+![v0.23.0: a yellow offroad buggy with a roll cage and large tires drives down Turnerstraße, a white car ahead and a brick house on the right](img/timeline/v0.23.0.png)
+
 ## v0.22.0 – 2026-12-23 13:39 UTC
 
 Houses have real plaster, brick, wood and roof tiles, and windows with frames. Fences, hedges, trees and benches break when the car hits them; only houses hold. The police drive round queues, over the sidewalk and into yards. The screenshot shows the red car in the gap that it has just broken, with planks in the air and a house ahead. Next: a menu with the red car, an offroad buggy and a tank, more people on the sidewalks, and hedges and fences that look real.
