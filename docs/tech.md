@@ -465,7 +465,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **Workflows today:**
 
 - `ci.yml` runs `./localPipeline.sh` on every push and pull request, split into five parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, and `PIPELINE_PART=touch` (the browser tests on touch devices). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (100 minutes limit), publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (150 minutes limit), publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
 
 **Workflows planned for the larger map:**

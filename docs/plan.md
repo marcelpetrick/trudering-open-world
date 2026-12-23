@@ -188,7 +188,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0; split it like CI.
+3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0 and 77 for v0.22.0, so the limit is 150 since then; split it like CI.
 4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall.
 5. CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
