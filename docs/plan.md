@@ -184,7 +184,17 @@ Up to four subagents run at the same time when their files do not overlap; the c
 
 The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 2), and police that are too hard to escape (chases are simulated before and after).
 
-#### After v0.23.0
+#### Plan for v0.24.0 (owner wishes of 2026-12-23)
+
+| Step | Task | Done when | State |
+|---|---|---|---|
+| 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | in work |
+| 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | in work |
+| 3 | Review of both in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
+
+**Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
+
+#### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 2. CI time (D-026): the touch devices run in a job of their own (0.17.2). The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0 and 77 for v0.22.0, so the limit is 150 since then; split it like CI.
@@ -338,6 +348,9 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-22 | "Review the pipeline and the GitHub Actions and get all up to date." | done (0.19.8): the eight actions were up to date; two packages updated, the rest is on hold for a reason ([MD-001, MD-002, MD-008](maintenance-deferrals.md)) |
 | 2026-12-22 | "Plan ahead and get all my wishes done, and release a new version online." | the plan above; v0.20.0 first, the vehicles come with v0.23.0 |
 | 2026-12-22 | "Write a plan, update plan.md and AGENTS.md, and review yourself." | the plan above |
+| 2026-12-23 | "When the police hunts you, make one or two cars appear. When they stopped you, policemen get out of the car and beat your avatar, which also gets out of the car." | REQ-061 in v0.24.0, step 1; slapstick as in a cartoon, no blood, with an option to turn it off |
+| 2026-12-23 | "Make the small minimap turn head up, like a ship, so you know where to turn." | REQ-062 in v0.24.0, step 2 |
+| 2026-12-23 | "With button M show the big zoomed map with the route to the goal." | REQ-063 in v0.24.0, step 2; mute moves from M to another key |
 
 ## Risks
 
