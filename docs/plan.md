@@ -190,7 +190,8 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 |---|---|---|---|
 | 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | in work |
 | 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | in work |
-| 3 | Review of both in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
+| 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | in work |
+| 4 | Review of all three in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 
@@ -351,6 +352,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-23 | "When the police hunts you, make one or two cars appear. When they stopped you, policemen get out of the car and beat your avatar, which also gets out of the car." | REQ-061 in v0.24.0, step 1; slapstick as in a cartoon, no blood, with an option to turn it off |
 | 2026-12-23 | "Make the small minimap turn head up, like a ship, so you know where to turn." | REQ-062 in v0.24.0, step 2 |
 | 2026-12-23 | "With button M show the big zoomed map with the route to the goal." | REQ-063 in v0.24.0, step 2; mute moves from M to another key |
+| 2026-12-23 | "Add a speed head-up display with a scale like cars have, odometer, Geschwindigkeitsmesser, which shows how fast you drive." | REQ-064 in v0.24.0, step 3 |
 
 ## Risks
 
