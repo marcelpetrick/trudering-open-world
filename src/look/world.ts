@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { Group, Mesh, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import { terrainTriangleHeight } from "../roads/drape";
 import type { WorldBounds } from "../game/worldArea";
 import { createBuildingLod } from "./buildingLod";
 import { prepareLookBuildings } from "./buildings";
@@ -74,7 +75,9 @@ export function buildLook(
     roofs: createRoofMaterial(surfaces),
     plinths: createPlinthMaterial(surfaces),
   };
-  const meshes: Mesh[] = prepareLookBuildings(buildings, materials, assets.houseStyles);
+  const meshes: Mesh[] = prepareLookBuildings(buildings, materials, assets.houseStyles, (x, z) =>
+    terrainTriangleHeight(field, x, z),
+  );
   const lod = createBuildingLod(meshes, materials);
   return {
     ground: ground.group,

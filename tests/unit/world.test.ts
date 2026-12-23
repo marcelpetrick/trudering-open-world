@@ -10,9 +10,11 @@ import {
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  PlaneGeometry,
   SRGBColorSpace,
   Texture,
   Vector3,
+  type Box3,
   type LOD,
   type Object3D,
   type WebGLProgramParametersWithUniforms,
@@ -461,6 +463,24 @@ describe("buildWorld with the format 2 look assets", () => {
     expect(wall.geometry.drawRange).toEqual({ start: 0, count: 36 });
     world.look?.update(5000, 0);
     expect(wall.geometry.drawRange).toEqual({ start: 0, count: 30 });
+  });
+
+  it("pulls a plinth down to the drawn terrain below it (REQ-059, A-60)", () => {
+    const scene = new Group();
+    const band = new PlaneGeometry(2, 0.7).translate(0, 14.05, -2);
+    const plinth = new Mesh(band, new MeshStandardMaterial({ name: "Plinths" }));
+    scene.add(plinth);
+    buildWorld(manifest, {
+      ...rectangularAssets(),
+      terrain: terrainBytes(),
+      buildings: scene,
+      look,
+    });
+    plinth.geometry.computeBoundingBox();
+    const { min, max } = plinth.geometry.boundingBox as Box3;
+    // The terrain rises from 10 m at z -4 to 18 m at z 4, so it lies at 12 m here.
+    expect(min.y).toBeCloseTo(11.95, 4);
+    expect(max.y).toBeCloseTo(14.4, 4);
   });
 
   it("maps the format 2 overview and land-class mask onto the rectangle (REQ-049)", async () => {

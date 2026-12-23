@@ -8,6 +8,7 @@ import {
   type Mesh,
 } from "three";
 import { facadeColor, windowGrid } from "./facade";
+import { doorLift, type GroundAt } from "./houseFit";
 import { buildingSeed } from "./houseRules";
 import { BALCONIES, SHUTTERS, WALL_MATERIALS, type HouseStyles } from "./houseStyle";
 
@@ -40,17 +41,26 @@ interface Wall {
   tangent: Vector3;
 }
 
-function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: number) {
-  const offset = tangent.clone().multiplyScalar(width / 2 + 0.15);
-  const out = new Vector3(-tangent.z, 0, tangent.x).multiplyScalar(0.43);
+/** Height of the lower edge of a house door and of a garage door above the base, in metres. */
+export const DOOR_SILL = 0.4;
+export const GARAGE_SILL = 0.04;
+
+/** The step is this much wider than the door on each side, and this deep, in metres. */
+const STEP_ASIDE = 0.15;
+const STEP_DEPTH = 0.43;
+
+/** The step below a door at `origin`, 40 cm high; its sides go down to the height `foot`. */
+function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: number, foot: number) {
+  const offset = tangent.clone().multiplyScalar(width / 2 + STEP_ASIDE);
+  const out = new Vector3(-tangent.z, 0, tangent.x).multiplyScalar(STEP_DEPTH);
   const left = origin.clone().sub(offset);
   const right = origin.clone().add(offset);
   const backLeft = left.clone().setY(left.y + 0.4);
   const backRight = right.clone().setY(right.y + 0.4);
   const frontLeft = backLeft.clone().add(out);
   const frontRight = backRight.clone().add(out);
-  const bottomLeft = left.add(out);
-  const bottomRight = right.add(out);
+  const bottomLeft = left.add(out).setY(foot);
+  const bottomRight = right.add(out).setY(foot);
   for (const point of [
     backLeft,
     frontLeft,
@@ -80,8 +90,14 @@ function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: num
  * Format 2 supplies per-wall UV and per-building IDs/storeys. For legacy data,
  * shared triangle indices recover each wall. Common corners share a colour
  * anchor, while window heights come from each wall's own vertical extent.
+ * With `groundAt`, a door on a slope moves up to the ground in front of it (A-60).
  */
-export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, steps: number[] = []) {
+export function prepareFacadeGeometry(
+  mesh: Mesh,
+  styles: HouseStyles = {},
+  steps: number[] = [],
+  groundAt?: GroundAt,
+) {
   const geometry = mesh.geometry;
   const index = geometry.getIndex();
   if (!index) throw new Error("Prepare facade coordinates before removing wall indices.");
@@ -150,7 +166,8 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
   const palette = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
   // Finish, shutters, balcony and seed: whole numbers, so the shader can round them safely.
   const finish = new Uint8BufferAttribute(new Uint8Array(points.length * 4), 4);
-  const opening = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
+  // Middle along the wall, width, height (negative for a garage) and lift above the usual place.
+  const opening = new Float32BufferAttribute(new Float32Array(points.length * 4), 4);
   const color = new Color();
   for (const { indices, tangent } of walls.values()) {
     const first = indices[0] as number;
@@ -178,11 +195,41 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
     const authoredDoor = style ? style[6] : null;
     const door = authoredDoor && wallIds?.getX(first) === authoredDoor[0] ? authoredDoor : null;
     const doorU = door ? door[1] + (uv ? 0 : start) : 0;
-    if (style && door && !style[5]) {
+    let lift: number | undefined;
+    if (style && door) {
+      const garage = style[5];
+      const heightOf = (vertex: number) =>
+        uv?.getY(vertex) ?? (points[vertex] as Vector3).y - baseY;
       const point = (points[first] as Vector3).clone();
-      point.y -= uv?.getY(first) ?? point.y - baseY;
+      point.y -= heightOf(first);
       point.addScaledVector(tangent, doorU - projectU(first));
-      doorstep(steps, point, tangent, door[2]);
+      const ground = groundAt?.(point.x - tangent.z * 0.5, point.z + tangent.x * 0.5);
+      // Under a gable the lower of the two sides counts.
+      const top = Math.min(
+        ...[-1, 1].map((side) =>
+          Math.max(
+            ...indices
+              .filter((vertex) => side * (projectU(vertex) - doorU) >= 0)
+              .map((vertex) => heightOf(vertex)),
+          ),
+        ),
+      );
+      const sill = garage ? GARAGE_SILL : DOOR_SILL;
+      const slope = ground === undefined ? 0 : ground - point.y;
+      lift = doorLift(slope, top, { sill, height: door[3] });
+      if (lift !== undefined && !garage) {
+        point.y += lift;
+        // On lower ground the front of the step reaches 10 cm into it.
+        const front = [-1, 0, 1].map((side) => {
+          const u = side * (door[2] / 2 + STEP_ASIDE);
+          return groundAt?.(
+            point.x + tangent.x * u - tangent.z * STEP_DEPTH,
+            point.z + tangent.z * u + tangent.x * STEP_DEPTH,
+          );
+        });
+        const foot = Math.min(point.y, ...front.map((height = Infinity) => height - 0.1));
+        doorstep(steps, point, tangent, door[2], foot);
+      }
     }
     if (style) color.setStyle(style[1]);
     else color.setHex(ids ? facadeColor(building, 0) : facadeColor(min.x, min.z));
@@ -207,7 +254,8 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
         Number(style?.[4] === BALCONIES),
         seed,
       );
-      if (door) opening.setXYZ(vertex, doorU - start, door[2], style?.[5] ? -door[3] : door[3]);
+      if (door && lift !== undefined)
+        opening.setXYZW(vertex, doorU - start, door[2], style?.[5] ? -door[3] : door[3], lift);
     }
   }
   geometry.setAttribute("lookFacadeLayout", layout);

@@ -8,8 +8,8 @@ import { parseTrees } from "../../../src/game/trees";
 import { readWorldArea, type WorldShape } from "../../../src/game/worldArea";
 import { repackTrees } from "../../../src/look/format2";
 import { parseRoadGraph } from "../../../src/npc/graph";
+import { parseStreetLife } from "../../../src/street";
 import { createBreakables } from "../../../src/street/breakables";
-import type { StreetLifeData } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import { collectPosts } from "../../../src/street/posts";
 
@@ -22,7 +22,7 @@ function binary(name: string) {
 
 export function loadRealWorld() {
   const manifest = json("manifest.json") as WorldShape & { spawn: { car: number[] } };
-  const street = json("streetlife.json") as StreetLifeData;
+  const street = parseStreetLife(json("streetlife.json"));
   const rings = parseCollision(binary("collision.bin"));
   const trees = parseTrees(repackTrees(binary("trees.bin"), binary("tree-landclass.bin")));
   const cars = withParkedCars(createWorldCarGrid(rings, trees), street.parkedCars);

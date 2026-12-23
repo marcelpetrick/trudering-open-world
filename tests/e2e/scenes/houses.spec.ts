@@ -170,3 +170,28 @@ test("REQ-033 draws a finish without its image and stays within 16 texture units
   // plaster-smooth, plaster-rough, brick, clinker, wood, plinth
   expect(ready).toEqual([1, 1, 0, 1, 1, 1]);
 });
+
+test("REQ-059 draws no scraps of windows above the top storey (A-60)", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  // The long wall of a school with three storeys and 1.5 m of plain wall above them. A rounding
+  // error in the shader once drew a fourth row of windows here, as black and white noise.
+  const camera = {
+    eye: { x: -1442, y: 23.6, z: 397.7 },
+    target: { x: -1434.2, y: 23.6, z: 406.8 },
+  };
+  await runScene(
+    page,
+    info,
+    { mode: "fly", returnTo: "walk", ticks: 1, inputs: [], camera },
+    { calls: 225, triangles: 2_500_000 },
+    "&quality=high",
+  );
+  await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
+  await page.evaluate((view) => window.__game?.capture?.frame({ camera: view }), camera);
+  const picture = await page.locator("canvas").screenshot({ animations: "disabled", scale: "css" });
+  await info.attach("top storey", { body: picture, contentType: "image/png" });
+  const wall = { left: 10, top: 236, width: 920, height: 48 };
+  const outliers = await outlierShare(page, picture, wall);
+  console.log(`Pixels that stand out above the top storey: ${(outliers * 100).toFixed(2)} %`);
+  expect(outliers, "window scraps above the top storey").toBeLessThan(0.005);
+});

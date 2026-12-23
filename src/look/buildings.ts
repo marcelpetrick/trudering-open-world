@@ -12,6 +12,14 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { prepareFacadeGeometry } from "./facadeGeometry";
 import { materialRole, type MaterialRole } from "./format2";
+import {
+  isolateShafts,
+  nestedBuildings,
+  readFootprints,
+  sinkPlinth,
+  withoutBuildings,
+  type GroundAt,
+} from "./houseFit";
 import { ROOF_MATERIALS, type HouseStyles } from "./houseStyle";
 
 export interface BuildingMaterials {
@@ -50,33 +58,53 @@ function mergeParts(scene: Group, parts: Mesh[]): Mesh[] {
   return [first];
 }
 
+/** The meshes of one building part, before they are changed. */
+function meshesOf(scene: Group, wanted: MaterialRole): Mesh[] {
+  const found: Mesh[] = [];
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    const part = object as Mesh;
+    if (materialRole((part.material as Material).name) === wanted) found.push(part);
+  });
+  return found;
+}
+
 /**
  * Prepares the format 2 building meshes: walls get their facade layout while still indexed,
  * then every part is flattened to triangles with face normals, and the parts of each
  * material are merged. The material follows the glTF material name ("Walls", "Roofs",
  * "Plinths"); other parts keep theirs. Shadows are cast by the shadow cells (D-012), so the
  * meshes only receive them.
+ *
+ * Buildings inside another one are left out, and shafts become plain (REQ-059, A-60). With
+ * `groundAt`, the plinths, steps and doors follow the drawn ground.
  */
 export function prepareLookBuildings(
   scene: Group,
   materials: BuildingMaterials,
   styles: HouseStyles = {},
+  groundAt?: GroundAt,
 ): Mesh[] {
   scene.updateMatrixWorld(true);
+  const footprints = readFootprints(meshesOf(scene, "walls"));
+  const nested = nestedBuildings(footprints);
+  const fitted = isolateShafts(footprints, styles);
   const steps: number[] = [];
   const byRole = new Map<MaterialRole, Mesh[]>();
   scene.traverse((object) => {
     if (!(object instanceof Mesh)) return;
     const part = object as Mesh;
     const role = materialRole((part.material as Material).name);
-    if (role === "walls") prepareFacadeGeometry(part, styles, steps);
+    withoutBuildings(part.geometry, nested);
+    if (role === "walls") prepareFacadeGeometry(part, fitted, steps, groundAt);
+    if (role === "plinths" && groundAt) sinkPlinth(part, groundAt);
     if (role === "roofs") {
       const ids = part.geometry.getAttribute("_building") as BufferAttribute | undefined;
       const count = part.geometry.getAttribute("position").count;
       const roof = new Float32Array(count);
       if (ids) {
         for (let i = 0; i < count; i++) {
-          const style = styles[ids.getX(i)];
+          const style = fitted[ids.getX(i)];
           if (style) roof[i] = ROOF_MATERIALS[style[2]];
         }
       }

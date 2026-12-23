@@ -52,6 +52,22 @@ describe("street life", () => {
     expect(canvasFits).toBe(true);
   });
 
+  it("clears the furniture of two bus stops that stands in a house and on a lane (A-60)", () => {
+    const stop = { heading: 0, shelter: true, bench: true, bin: true };
+    const [inHouse, onLane, other] = [
+      [-40.19, 400.75],
+      [294.34, -709.52],
+      [-40.19, 402],
+    ].map(([x = 0, z = 0]) => ({ ...stop, x, z }));
+    const { busStops } = parseStreetLife({ busStops: [inHouse, onLane, other] });
+    // The list keeps its length and order: names such as stopBin:27 count on it.
+    expect(busStops).toEqual([
+      { ...inHouse, shelter: false, bench: false, bin: false },
+      { ...onLane, bin: false },
+      other,
+    ]);
+  });
+
   it("draws one mesh for each used batch", () => {
     const canvas = fakeCanvas();
     const life = createStreetLife(data, flat, canvas);

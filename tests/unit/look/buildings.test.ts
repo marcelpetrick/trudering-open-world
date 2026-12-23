@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   BoxGeometry,
+  type BufferGeometry,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -11,6 +12,8 @@ import {
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { prepareLookBuildings } from "../../../src/look/buildings";
+import { ROOF_MATERIALS } from "../../../src/look/houseStyle";
+import { box, walls } from "./houseBoxes";
 
 function part(name: string, attributes: Record<string, number> = {}) {
   const geometry = new BoxGeometry(2, 6, 2);
@@ -156,4 +159,48 @@ it("adds a raised step even when the building has no plinth mesh", () => {
   expect(step?.material).toBe(plinths);
   expect(step?.geometry.getAttribute("position").count).toBe(18);
   expect(step?.geometry.getAttribute("color").getW(17)).toBe(1);
+});
+
+it("fits the houses to the ground and to each other (REQ-059, A-60)", () => {
+  function town() {
+    // A house, a building inside it, and a shaft at its wall.
+    const wall = walls(box(1, 0, 0, 20, 20, 12), box(2, 0, 5, 6, 6, 9), box(3, 20, 4, 1, 1, 9));
+    const roof = new Mesh(new PlaneGeometry(1, 1, 1, 5));
+    const ids = Array.from({ length: 12 }, (_, i) => 1 + Math.floor(i / 4));
+    roof.geometry.setAttribute("_building", new Float32BufferAttribute(ids, 1));
+    roof.geometry.setIndex([0, 1, 2, 4, 5, 6, 8, 9, 10]);
+    const plinth = new Mesh(new PlaneGeometry(6, 0.7).translate(3, 5.05, 0));
+    [wall, roof, plinth].forEach((mesh, i) => {
+      mesh.material = new MeshBasicMaterial({ name: ["Walls", "Roofs", "Plinths"][i] as string });
+    });
+    return new Group().add(wall, roof, plinth);
+  }
+  const prepare = (ground?: () => number) =>
+    prepareLookBuildings(
+      town(),
+      {
+        walls: new MeshBasicMaterial(),
+        roofs: new MeshBasicMaterial(),
+        plinths: new MeshBasicMaterial(),
+      },
+      {
+        "1": ["plaster", "#eee", "slate", 2, 2, false, null],
+        "2": ["brick", "#a53", "metal", 2, 2, false, null],
+        "3": ["brick", "#a53", "metal", 2, 2, false, null],
+      },
+      ground,
+    ).map(({ geometry }) => geometry);
+  const [wall, roof, plinth] = prepare(() => 4) as [BufferGeometry, BufferGeometry, BufferGeometry];
+  expect(new Set(wall.getAttribute("_building").array)).toEqual(new Set([1, 3]));
+  expect([...roof.getAttribute("_building").array]).toEqual([1, 1, 1, 3, 3, 3]);
+  // The shaft takes the roof of the house, not its own.
+  const slate = ROOF_MATERIALS.slate;
+  expect([...roof.getAttribute("lookRoofStyle").array]).toEqual(Array(6).fill(slate));
+  const lowest = ({ boundingBox }: BufferGeometry) => boundingBox?.min.y;
+  plinth.computeBoundingBox();
+  expect(lowest(plinth)).toBeCloseTo(3.95, 5);
+  // Without the ground the plinth keeps its height.
+  const level = prepare()[2] as BufferGeometry;
+  level.computeBoundingBox();
+  expect(lowest(level)).toBeCloseTo(4.7, 5);
 });

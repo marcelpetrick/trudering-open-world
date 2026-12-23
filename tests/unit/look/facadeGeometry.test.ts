@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { facadeColor } from "../../../src/look/facade";
 import { prepareFacadeGeometry } from "../../../src/look/facadeGeometry";
 import { buildingSeed } from "../../../src/look/houseRules";
+import type { HouseStyles } from "../../../src/look/houseStyle";
 
 function wall(height: number) {
   const mesh = new Mesh(new PlaneGeometry(6, height).translate(3, height / 2, 0));
@@ -173,7 +174,7 @@ it("packs the authored material, street door and shutters consistently across th
   });
   const door = mesh.geometry.getAttribute("lookDoor");
   expect([...door.array]).toEqual(
-    Array.from({ length: 4 }, () => [1.5, 1, Math.fround(2.1)]).flat(),
+    Array.from({ length: 4 }, () => [1.5, 1, Math.fround(2.1), 0]).flat(),
   );
   const style = mesh.geometry.getAttribute("lookWallStyle");
   // Brick, shutters, no balcony, and the number of the building for its small differences.
@@ -189,7 +190,7 @@ it("packs the authored material, street door and shutters consistently across th
   prepareFacadeGeometry(mesh, {
     "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 1.5, 1, 2.1]],
   });
-  expect([...mesh.geometry.getAttribute("lookDoor").array]).toEqual(Array(12).fill(0));
+  expect([...mesh.geometry.getAttribute("lookDoor").array]).toEqual(Array(16).fill(0));
 });
 
 it.each([
@@ -245,4 +246,46 @@ it("places a raised doorstep in front of the chosen wall and leaves garage thres
   expect(points).toEqual([]);
   expect(mesh.geometry.getAttribute("lookDoor").getZ(0)).toBeCloseTo(-2.1);
   expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(0);
+});
+
+describe("REQ-059 a door on a slope (A-60)", () => {
+  const style = (garage = false): HouseStyles => ({
+    "7": ["brick", "#12ab34", "roof_tiles", 2, 1, garage, [2, 2, 1, 2.1]],
+  });
+  function fitted(ground: (x: number, z: number) => number, garage = false) {
+    const mesh = wall(6);
+    mesh.geometry.deleteAttribute("uv");
+    mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+    mesh.geometry.setAttribute("_wall", new Float32BufferAttribute([2, 2, 2, 2], 1));
+    const steps: number[] = [];
+    prepareFacadeGeometry(mesh, style(garage), steps, ground);
+    const heights = steps.filter((_, i) => i % 3 === 1);
+    return {
+      door: [...mesh.geometry.getAttribute("lookDoor").array.slice(0, 4)],
+      steps: [...new Set(heights.map((y) => +y.toFixed(6)))].sort((a, b) => a - b),
+    };
+  }
+
+  it("lifts the door and its step to the ground half a metre in front of it", () => {
+    // The wall starts at x 1, so the door stands at x 3; it opens towards +z.
+    const { door, steps } = fitted((x, z) => (x === 3 ? 2.6 * z : 1.2));
+    expect(door).toEqual([2, 1, Math.fround(2.1), 1]);
+    expect(steps).toEqual([1, 1.4]);
+  });
+
+  it("leaves the door on level ground and draws the step down to lower ground", () => {
+    expect(fitted(() => 0.1)).toEqual({ door: [2, 1, Math.fround(2.1), 0], steps: [0, 0.4] });
+    expect(fitted(() => -0.8).steps).toEqual([-0.9, 0.4]);
+    // The lowest front corner counts: it lies 0.65 m beside the middle of the door.
+    expect(fitted((x) => (x > 3.6 ? -0.5 : 0)).steps).toEqual([-0.6, 0.4]);
+    expect(fitted((x) => (x < 2.4 ? -0.5 : 0)).steps).toEqual([-0.6, 0.4]);
+  });
+
+  it("lifts a garage door too, without a step", () => {
+    expect(fitted(() => 1.3, true)).toEqual({ door: [2, 1, -Math.fround(2.1), 1], steps: [] });
+  });
+
+  it("draws no door where the wall ends in the ground", () => {
+    expect(fitted(() => 5.8)).toEqual({ door: [0, 0, 0, 0], steps: [] });
+  });
 });

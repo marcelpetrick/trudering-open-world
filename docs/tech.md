@@ -360,9 +360,9 @@ Every obstacle of the car that is not a house or a parked car gives way when it 
 | Hedge | 507 lines, 1,207 straight pieces, 11.8 km | 0.8 m wide box per stretch | one box per piece in the street mesh |
 | Tree, 9 m or higher | 20,259 | trunk circle | instance |
 | Tree below 9 m | 5,768 | trunk circle | instance |
-| Bench | 164 (34 at bus stops) | box | instance |
-| Bin | 112 (46 at bus stops) | circle | instance |
-| Bus shelter | 23 | box | instance |
+| Bench | 163 (33 at bus stops) | box | instance |
+| Bin | 110 (44 at bus stops) | circle | instance |
+| Bus shelter | 22 | box | instance |
 | Bicycle stand | 42 | box | instance |
 | Post box | 15 | box | instance |
 | Speed camera | 2 | circle | instance |
@@ -1863,3 +1863,41 @@ Where the time of an entry comes from:
 1. Run `npx vitest run tests/unit/plane tests/unit/audio/propeller.test.ts`. All tests pass. They fly the airplane at the real houses, trees and ground.
 2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. The test passes.
 3. Press **V**, hold **W** and fly into a house. The airplane slides along the wall and flies on.
+
+### B43. World audit: what stands wrong (REQ-059)
+
+A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world files and counts what stands wrong. The [checks](../tests/unit/look/worldAudit.ts) are pure functions, and [small examples](../tests/unit/look/worldAudit.test.ts) test each one. A count that changes fails the test. Change it only together with this table.
+
+| Check | Data | Drawn | By eye |
+|---|---:|---:|---|
+| Corner more than 0.5 m in the ground | 1,244 | 1,244 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
+| Corner more than 0.5 m above the ground | 19 | 19 | The plinth now reaches the ground; the walls stay level. |
+| Door more than 0.5 m in the ground | 354 | 3 | Wrong. The door and its step move up the wall. Three low walls leave no more room; at least half of the door shows. |
+| Gap of more than 2 cm below a plinth or step | 2,926 edges | 0 | Wrong. The lower edges follow the ground. |
+| Outlines that share more than 1 m² | 4 pairs | 2 pairs | Two buildings lay inside another one and showed through it; they are not drawn. |
+| Outline less than 1 m from the centre line of a lane | 10 | 10 | Narrow roads at house walls. One outline touches the line. |
+| Building with a corner on the carriageway | 180 | 180 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
+| Lower than 2 m | 55 | 55 | Terraces and low walls. |
+| Higher than 40 m | 0 | 0 | |
+| Less than 6 m² of ground | 198 | 198 | 23 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall of the house beside them. |
+| House without a door | 29 | 49 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
+| Door not on a wall that looks at the street | 1,802 of 5,218 | 1,802 | Wrong, but only a new world build can move the doors. |
+| Door that opens into a neighbour | 49 | 49 | Mostly sheds; the door is hidden. |
+| Furniture in a house | 1 stop | 0 | The shelter, bench and bin of one bus stop. They are left out. |
+| Trunk in or at a building | 4 | 4 | Sheds below a crown. |
+| Bin on the carriageway | 1 | 0 | The bin of another bus stop. It is left out. |
+| Post, bench or bin less than 1 m from the centre line of a lane | 8 | 8 | They stand beside the carriageway, where the lane cuts a corner. |
+| Trunk less than 1 m from the centre line of a lane | 18 | 18 | Beside the carriageway too. |
+| Fence or hedge in a house, on a lane | 0, 1 | 0, 1 | The end of one fence, 25 cm long. |
+
+A house in this table has at least one storey, is at least 3.5 m high and is no garage.
+
+- [houseFit.ts](../src/look/houseFit.ts) repairs the houses while they load ([A-60](requirements.md#assumptions-to-confirm)). The data files and the outlines for collisions do not change.
+- [facadeMaterial.ts](../src/look/facadeMaterial.ts) rounds the number of storeys. Before, a rounding error drew scraps of windows on the plain wall above the top storey. 5,797 buildings have a wall that ends more than 1 m above their top storey; not each one showed them. A [picture test](../tests/e2e/scenes/houses.spec.ts) checks one of them.
+- [parseStreetLife](../src/street/index.ts) repairs the two bus stops, so the picture and the collisions agree.
+- The repairs make the preparation of the houses about 0.6 s longer while the game loads: 2.1 s instead of 1.4 s, measured in Node.js on a busy desktop.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/look`. All tests pass.
+2. To list every finding with its place, run `WORLD_AUDIT=/tmp/world-audit.json npx vitest run tests/unit/look/worldAudit.real.test.ts`. The file lists the worst of each check first.

@@ -51,10 +51,10 @@ describe("REQ-059 the shipped map", () => {
       hedge: 1207,
     });
     expect(count(collectThings(world.street).map(({ kind }) => kind))).toEqual({
-      bench: 164,
+      bench: 163,
       bikeStand: 42,
-      bin: 112,
-      busShelter: 23,
+      bin: 110,
+      busShelter: 22,
       camera: 2,
       postBox: 15,
     });

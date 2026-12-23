@@ -24,7 +24,7 @@ import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { createBarrierMesh, reserveBoxes, uploadVertices } from "./barrierMesh";
 import { barrierPieces, spareBoxes, type Stretch } from "./barriers";
 import { buildFurniture, emptyStreetLife } from "./furniture";
-import type { StreetLifeData } from "./furniture";
+import type { BusStopRecord, StreetLifeData } from "./furniture";
 import { signalGroups } from "./approaches";
 import { instanceFurniture, type StreetVisibility } from "./instances";
 import { instanceParkedCars } from "./parkedCars";
@@ -57,11 +57,27 @@ const LENS_SIDES = 6;
 const VIEW_CELL = 16;
 const PROP_VIEW_DISTANCE = 400;
 
-/** Fills missing lists, so an older or partial file still loads. */
+/** What is left out at bus stops of the world data, found by position (REQ-059, A-60). */
+const STOP_REPAIRS: readonly Partial<BusStopRecord>[] = [
+  // The survey has this shelter as a building, so all three would stand in its walls.
+  { x: -40.19, z: 400.75, shelter: false, bench: false, bin: false },
+  // Its bin would stand on the carriageway.
+  { x: 294.34, z: -709.52, bin: false },
+];
+
+/**
+ * Fills missing lists, so an older or partial file still loads, and repairs two bus stops. The
+ * stops keep their order, because names such as "stopBin:27" count on it.
+ */
 export function parseStreetLife(json: unknown): StreetLifeData {
   if (typeof json !== "object" || json === null)
     throw new Error("streetlife.json must hold an object");
-  return { ...emptyStreetLife(), ...(json as Partial<StreetLifeData>) };
+  const data = { ...emptyStreetLife(), ...(json as Partial<StreetLifeData>) };
+  const busStops = data.busStops.map((stop) => ({
+    ...stop,
+    ...STOP_REPAIRS.find(({ x, z }) => x === stop.x && z === stop.z),
+  }));
+  return { ...data, busStops };
 }
 
 function mesh(

@@ -2,6 +2,7 @@
 // needs a GPU: feeds facade vertex attributes into Three.js WebGL material shaders.
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
 import { STOREY_HEIGHT } from "./facade";
+import { DOOR_SILL, GARAGE_SILL } from "./facadeGeometry";
 import { WALL_SURFACES, type HouseSurfaces } from "./surfaces";
 
 const LAYER = Object.fromEntries(WALL_SURFACES.map((name, layer) => [name, layer])) as Record<
@@ -148,11 +149,11 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         attribute vec4 lookFacadeLayout;
         attribute vec3 lookFacadeColor;
         attribute vec4 lookWallStyle;
-        attribute vec3 lookDoor;
+        attribute vec4 lookDoor;
         varying vec4 vLookFacadeLayout;
         varying vec3 vLookFacadeColor;
         varying vec4 vLookWallStyle;
-        varying vec3 vLookDoor;`,
+        varying vec4 vLookDoor;`,
       )
       .replace(
         "#include <begin_vertex>",
@@ -169,7 +170,7 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         varying vec4 vLookFacadeLayout;
         varying vec3 vLookFacadeColor;
         varying vec4 vLookWallStyle;
-        varying vec3 vLookDoor;
+        varying vec4 vLookDoor;
         ${surfaceShader(surfaces.relief)}`,
       )
       .replace(
@@ -194,7 +195,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         vec2 slide = -vec2(dot(eye, lookRight), dot(eye, lookUp)) / max(dot(eye, lookOut), 0.2);
 
         float garage = step(vLookDoor.z, -0.5);
-        float threshold = mix(0.4, 0.04, garage);
+        // On a slope the door stands higher in the wall (vLookDoor.w).
+        float threshold = mix(${DOOR_SILL.toFixed(2)}, ${GARAGE_SILL.toFixed(2)}, garage) + vLookDoor.w;
         vec2 doorHalf = vec2(vLookDoor.y, abs(vLookDoor.z)) * 0.5;
         vec2 doorCell = uv - vec2(vLookDoor.x, doorHalf.y + threshold);
         float hasDoor = step(0.5, vLookDoor.y);
@@ -202,7 +204,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         float doorway = lookBox(doorCell, doorHalf, metreAA) * hasDoor;
 
         float bay = max(vLookFacadeLayout.z, 0.01);
-        float storeys = vLookFacadeLayout.w;
+        // A whole number, rounded: 3.0000001 storeys would draw scraps of a fourth.
+        float storeys = floor(vLookFacadeLayout.w + 0.5);
         float storey = floor(facadeV / ${STOREY});
         float column = floor(uv.x / bay);
         vec2 cell = vec2(uv.x - (column + 0.5) * bay, facadeV - (storey + 0.52) * ${STOREY});
@@ -218,9 +221,11 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
           windowHalf.y = 1.06;
           cell.y += 0.36;
         }
-        // A ground-floor window bay whose glass or shutters would touch the door gives way to it.
+        // A window whose glass or shutters would touch the door gives way to it.
         float windowReach = windowHalf.x * (1.0 + shuttered) + 0.16;
-        float doorBay = hasDoor * (1.0 - step(0.5, storey)) *
+        float windowMiddle = (storey + 0.52) * ${STOREY} - 0.36 * french;
+        float doorBay = hasDoor *
+          (1.0 - step(doorHalf.y + 0.08 + windowHalf.y + 0.16, abs(windowMiddle - doorHalf.y - threshold))) *
           (1.0 - step(doorHalf.x + 0.09 + windowReach, abs((column + 0.5) * bay - vLookDoor.x)));
         float windowVisible = step(0.0, facadeV) * (1.0 - step(storeys, storey)) *
           step(1.35, bay) * (1.0 - casing) * (1.0 - doorBay);
@@ -337,7 +342,7 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         leafColour *= 1.0 - 0.45 * smoothstep(doorHalf.y - 0.22, doorHalf.y, leafCell.y);
         surface = mix(surface, mix(casingColour * 0.45, leafColour, leafInside), doorway);
         float doorGlass = light * leafInside * doorway * (1.0 - garage);
-        float stepFace = lookBox(uv - vec2(vLookDoor.x, 0.31), vec2(doorHalf.x + 0.12, 0.09), metreAA)
+        float stepFace = lookBox(uv - vec2(vLookDoor.x, 0.31 + vLookDoor.w), vec2(doorHalf.x + 0.12, 0.09), metreAA)
           * hasDoor * (1.0 - garage);
         surface = mix(surface, vec3(0.42, 0.40, 0.36) * lookSurface(${LAYER.plinth}, uv / 1.5), stepFace);
 
