@@ -172,6 +172,18 @@ The roof batch adds 122,070 triangles. The entrance steps add 34,596 triangles t
 
 The fixed [parked-car scene](../tests/e2e/scenes/street.spec.ts) rendered 1,535,646 triangles. Its check uses 1,689,211 triangles, the measured count plus 10 % rounded up.
 
+On 2026-12-23 the houses got image finishes, deeper windows and calmer colours ([A-55](requirements.md#assumptions-to-confirm)). Ten fixed views at 1280 × 720 on high have the same draw calls and triangles as before, for example 150 calls and 1,399,228 triangles in the street view. The change costs:
+
+- **Download:** 928 kB for 14 images on high, 468 kB for 7 images on low. It starts with the first frame. Two older house images (220 kB) are gone.
+- **Graphics memory:** about 28 MB on high and 14 MB on low (calculated: RGBA with mipmaps).
+- **Texture units:** 6 for walls and plinths, 7 for roofs, of 16.
+- **Frame time:** walls that fill the picture cost more per pixel. The table shows the fastest of 9 alternating frames in SwiftShader at 960 × 540. The machine was busy and single frames varied by a factor of up to twelve, so read it as a hint. It is not measured on a real graphics card or a phone. Check it there before the release.
+
+| View | High before | High after | Low before | Low after |
+|---|---:|---:|---:|---:|
+| 5 m in front of a block of flats | 4,616 ms | 4,790 ms | 2,185 ms | 2,349 ms |
+| Terraced houses across the street | 3,957 ms | 4,865 ms | 2,453 ms | 2,368 ms |
+
 The [high-quality start check](../tests/e2e/look.spec.ts) saw 175 calls and 1,608,034 triangles while the first static shadow map was built. The [shared browser budget](../tests/e2e/helpers/budget.ts) allows 1,768,838 triangles under D-025. The reporting targets stay at 150 calls and 1.5 million triangles.
 
 ## Benchmark history

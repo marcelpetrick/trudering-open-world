@@ -3,7 +3,8 @@
 // through it; buildLook (world.ts) and the format 2 helpers are unit-tested.
 import { TextureLoader } from "three";
 import type { Manifest } from "../world";
-import { houseSurfaceTextures, lookTextures } from "./credits";
+import { HOUSE_TEXTURES, lookTextures } from "./credits";
+import { localStyles, type OsmRows } from "./houseRules";
 import type { HouseStyles } from "./houseStyle";
 import { isFormat2, tileRects } from "./format2";
 import type { QualitySetting } from "./quality";
@@ -14,7 +15,8 @@ async function loadHouseStyles(response: Response): Promise<HouseStyles | undefi
   const source = response.headers.has("content-encoding")
     ? response
     : new Response(response.body?.pipeThrough(new DecompressionStream("gzip")));
-  return ((await source.json()) as { facades?: HouseStyles }).facades;
+  const { facades, rows = {} } = (await source.json()) as { facades?: HouseStyles; rows?: OsmRows };
+  return facades && localStyles(facades, rows);
 }
 
 /** Loads the format 2 extras (mask, tree classes, CC0 textures); undefined for format 1. */
@@ -28,11 +30,9 @@ export async function loadLookAssets(
   const { groundTiles, files } = manifest;
   const loader = new TextureLoader();
   const at = (path: string) => new URL(path, manifestUrl).href;
-  const textures = { ...lookTextures, ...houseSurfaceTextures };
-  const texture = (name: keyof typeof textures) =>
-    loader.loadAsync(
-      new URL(import.meta.env.BASE_URL + textures[name].path, document.baseURI).href,
-    );
+  const image = (path: string) =>
+    loader.loadAsync(new URL(import.meta.env.BASE_URL + path, document.baseURI).href);
+  const texture = (name: keyof typeof lookTextures) => image(lookTextures[name].path);
   async function loadGroundDetail() {
     const [mask, grass, forestFloor, asphalt] = await Promise.all([
       loader.loadAsync(at(files.landclass)),
@@ -43,24 +43,16 @@ export async function loadLookAssets(
     return { mask, grass, forestFloor, asphalt };
   }
   const appearance = files.buildingAppearance;
-  const [treeClasses, plaster, roofTiles, concrete, paving, groundDetail, houseStyles] =
-    await Promise.all([
-      fetchFile(new URL(files.treeClasses, manifestUrl)).then((response) => response.arrayBuffer()),
-      texture("plaster"),
-      texture("roofTiles"),
-      appearance ? texture("concrete") : undefined,
-      appearance ? texture("paving") : undefined,
-      quality === "high" ? loadGroundDetail() : undefined,
-      appearance ? fetchFile(new URL(appearance, manifestUrl)).then(loadHouseStyles) : undefined,
-    ]);
+  const [treeClasses, groundDetail, houseStyles] = await Promise.all([
+    fetchFile(new URL(files.treeClasses, manifestUrl)).then((response) => response.arrayBuffer()),
+    quality === "high" ? loadGroundDetail() : undefined,
+    appearance ? fetchFile(new URL(appearance, manifestUrl)).then(loadHouseStyles) : undefined,
+  ]);
   return {
     quality,
     rects: tileRects(groundTiles),
     treeClasses,
-    plaster,
-    roofTiles,
-    concrete,
-    paving,
+    loadSurface: (name) => image(`${HOUSE_TEXTURES}${name}.webp`),
     houseStyles,
     groundDetail,
     loadTile: (rect) => loader.loadAsync(at(rect.file)),

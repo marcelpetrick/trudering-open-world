@@ -63,11 +63,19 @@ test("low quality is the default on a software renderer and draws straight to th
     () => (window as unknown as { __look: { quality: string } }).__look.quality,
   );
   expect(quality).toBe("low");
-  // The look textures lie directly in /textures/; roads/ and trees/ hold the other layers' ones.
-  expect(files.filter((file) => /^\/textures\/[^/]+$/.test(file)).sort()).toEqual([
-    "/textures/plaster.webp",
-    "/textures/roof-tiles.webp",
-  ]);
+  // The ground textures lie directly in /textures/. The houses load their colours, but no relief.
+  expect(files.filter((file) => /^\/textures\/[^/]+$/.test(file))).toEqual([]);
+  await expect
+    .poll(() => files.filter((file) => file.startsWith("/textures/houses/")).sort())
+    .toEqual([
+      "/textures/houses/brick.webp",
+      "/textures/houses/clinker.webp",
+      "/textures/houses/plaster-rough.webp",
+      "/textures/houses/plaster-smooth.webp",
+      "/textures/houses/plinth.webp",
+      "/textures/houses/roof-tiles.webp",
+      "/textures/houses/wood.webp",
+    ]);
   expect(files).not.toContain("/world/turnerschule/landclass.png");
 });
 

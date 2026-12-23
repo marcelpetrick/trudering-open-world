@@ -1,22 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { SourceEntry } from "../ui/sources";
+import type { ROOF_SURFACE, WALL_SURFACES } from "./surfaces";
 
 export const lookTextures = {
-  plaster: {
-    path: "textures/plaster.webp",
-    what: "Plastered Wall 02",
-    text: "Charlotte Baglioni",
-    licence: "CC0",
-    url: "https://polyhaven.com/a/plastered_wall_02",
-  },
-  roofTiles: {
-    path: "textures/roof-tiles.webp",
-    what: "Clay Roof Tiles",
-    text: "Amal Kumar",
-    licence: "CC0",
-    url: "https://polyhaven.com/a/clay_roof_tiles",
-  },
   asphalt: {
     path: "textures/asphalt.webp",
     what: "Asphalt 02",
@@ -40,9 +27,29 @@ export const lookTextures = {
   },
 } as const satisfies Record<string, SourceEntry & { readonly path: string }>;
 
-export const lookTextureCredits = Object.values(lookTextures);
+const polyHaven = (what: string, text: string, page: string) => ({
+  what,
+  text,
+  licence: "CC0",
+  url: `https://polyhaven.com/a/${page}`,
+});
 
-export const houseSurfaceTextures = {
-  concrete: { path: "textures/roads/concrete.webp" },
-  paving: { path: "textures/roads/paving.webp" },
-} as const;
+/** The images of the house finishes: `<name>.webp` and `<name>-normal.webp` in HOUSE_TEXTURES. */
+export const HOUSE_TEXTURES = "textures/houses/";
+export const houseTextures: Record<
+  (typeof WALL_SURFACES)[number] | typeof ROOF_SURFACE,
+  SourceEntry
+> = {
+  "plaster-smooth": polyHaven("Beige Wall 001", "Dimitrios Savva, Rico Cilliers", "beige_wall_001"),
+  "plaster-rough": polyHaven("Beige Wall 002", "Dimitrios Savva, Rico Cilliers", "beige_wall_002"),
+  brick: polyHaven("Red Bricks 04", "Rob Tuytel", "red_bricks_04"),
+  clinker: polyHaven("Factory Brick", "Rob Tuytel", "factory_brick"),
+  wood: polyHaven("Brown Planks 05", "Rob Tuytel", "brown_planks_05"),
+  plinth: polyHaven("Plaster Grey 04", "Rob Tuytel", "plaster_grey_04"),
+  "roof-tiles": polyHaven("Grey Roof 01", "Rob Tuytel", "grey_roof_01"),
+};
+
+export const lookTextureCredits: SourceEntry[] = [
+  ...Object.values(houseTextures),
+  ...Object.values(lookTextures),
+];

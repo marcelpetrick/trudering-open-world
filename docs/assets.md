@@ -60,8 +60,13 @@ All of them are CC0 1.0. We scaled them and saved them as WebP. Licence pages: [
 
 | File in [web/public/textures/](../web/public/textures/) | Source | Author |
 |---|---|---|
-| `plaster.webp` | [Plastered Wall 02](https://polyhaven.com/a/plastered_wall_02) | Charlotte Baglioni, Poly Haven |
-| `roof-tiles.webp` | [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) | Amal Kumar, Poly Haven |
+| `houses/plaster-smooth.webp`, `houses/plaster-smooth-normal.webp` | [Beige Wall 001](https://polyhaven.com/a/beige_wall_001) | Dimitrios Savva, Rico Cilliers, Poly Haven |
+| `houses/plaster-rough.webp`, `houses/plaster-rough-normal.webp` | [Beige Wall 002](https://polyhaven.com/a/beige_wall_002) | Dimitrios Savva, Rico Cilliers, Poly Haven |
+| `houses/brick.webp`, `houses/brick-normal.webp` | [Red Bricks 04](https://polyhaven.com/a/red_bricks_04) | Rob Tuytel, Poly Haven |
+| `houses/clinker.webp`, `houses/clinker-normal.webp` | [Factory Brick](https://polyhaven.com/a/factory_brick) | Rob Tuytel, Poly Haven |
+| `houses/wood.webp`, `houses/wood-normal.webp` | [Brown Planks 05](https://polyhaven.com/a/brown_planks_05) | Rob Tuytel, Poly Haven |
+| `houses/plinth.webp`, `houses/plinth-normal.webp` | [Plaster Grey 04](https://polyhaven.com/a/plaster_grey_04) | Rob Tuytel, Poly Haven |
+| `houses/roof-tiles.webp`, `houses/roof-tiles-normal.webp` | [Grey Roof 01](https://polyhaven.com/a/grey_roof_01) | Rob Tuytel, Poly Haven |
 | `asphalt.webp` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel, Poly Haven |
 | `grass.webp` | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni, Poly Haven |
 | `forest-floor.webp` | [Forest Floor](https://polyhaven.com/a/forest_floor) | eye-candy.xyz, Poly Haven |
@@ -70,7 +75,19 @@ All of them are CC0 1.0. We scaled them and saved them as WebP. Licence pages: [
 | `roads/concrete.webp` | [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) | Rob Tuytel, Poly Haven |
 | `trees/broadleaf.webp`, `trees/conifer.webp` | leaf scans [LeafSet014](https://ambientcg.com/a/LeafSet014), [LeafSet019](https://ambientcg.com/a/LeafSet019), [LeafSet024](https://ambientcg.com/a/LeafSet024); the bark is drawn by [our script](../tools/build_tree_atlases.py) | Lennart Demes, ambientCG |
 
-Brick, clinker and wood walls, windows, sign faces, clouds and sky have no image files. The game draws them in code.
+Windows, doors, shutters, sign faces, clouds and sky have no image files. The game draws them in code.
+
+### How the house images were made
+
+The images in `houses/` hold brightness, not colour: the wall and roof colours come from the map data. Two files belong to each finish: `<name>.webp` (brightness and a weak tint, mean 0.35 in linear light) and `<name>-normal.webp` (relief). Walls have 512 × 512 pixels, roof tiles 1024 × 1024. Together the 14 files have 928 kB.
+
+To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in one folder and run `tools/house_textures.sh <that folder> web/public/textures/houses`. It needs ImageMagick 7. It is done when `git status` shows no changed image. The script does this:
+
+1. Colour: change to linear light (`-colorspace RGB`), scale, and divide by a blurred copy of the image. That removes large patches, for example the brown ones in Factory Brick. Multiply by 0.35 and change back to sRGB.
+2. Lower the saturation: Red Bricks 04 to 28 %, Factory Brick to 60 %, Brown Planks 05 to 80 %, Plaster Grey 04 to 50 %. Use grey for both Beige Walls and Grey Roof 01. Raise the contrast of the Beige Walls (power 4 and 3).
+3. Beige Wall 002 is a strip of 4:1 that does not repeat upwards. Blend its upper and lower edge into a copy shifted by half its height, then stack it four times. Give every row and every column of both Beige Walls the same mean, in the colour and in the relief. Without that, faint bands show on white walls.
+4. Relief: scale, and move the mean of red and green to 50 %, so a flat wall points straight out.
+5. Save as WebP: colour with quality 80 to 85, relief with quality 80 to 90 and `-define webp:use-sharp-yuv=1`.
 
 ## Sounds
 

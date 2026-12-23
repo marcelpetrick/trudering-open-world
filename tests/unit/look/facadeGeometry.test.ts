@@ -3,6 +3,7 @@ import { Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
 import { expect, it } from "vitest";
 import { facadeColor } from "../../../src/look/facade";
 import { prepareFacadeGeometry } from "../../../src/look/facadeGeometry";
+import { buildingSeed } from "../../../src/look/houseRules";
 
 function wall(height: number) {
   const mesh = new Mesh(new PlaneGeometry(6, height).translate(3, height / 2, 0));
@@ -175,7 +176,10 @@ it("packs the authored material, street door and shutters consistently across th
     Array.from({ length: 4 }, () => [1.5, 1, Math.fround(2.1)]).flat(),
   );
   const style = mesh.geometry.getAttribute("lookWallStyle");
-  expect([...style.array]).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+  // Brick, shutters, no balcony, and the number of the building for its small differences.
+  const seed = buildingSeed(7);
+  expect(seed).toBeGreaterThan(0);
+  expect([...style.array]).toEqual(Array.from({ length: 4 }, () => [1, 1, 0, seed]).flat());
   expect([...mesh.geometry.getAttribute("lookFacadeColor").array.slice(0, 3)]).toEqual(
     new Color("#12ab34").toArray().map(Math.fround),
   );
@@ -186,6 +190,31 @@ it("packs the authored material, street door and shutters consistently across th
     "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 1.5, 1, 2.1]],
   });
   expect([...mesh.geometry.getAttribute("lookDoor").array]).toEqual(Array(12).fill(0));
+});
+
+it.each([
+  { details: 0, shutters: 0, balcony: 0 },
+  { details: 1, shutters: 1, balcony: 0 },
+  { details: 2, shutters: 0, balcony: 1 },
+])(
+  "keeps shutters and balconies in values of their own, so rounding cannot mix them ($details)",
+  ({ details, shutters, balcony }) => {
+    const mesh = wall(6);
+    mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+    prepareFacadeGeometry(mesh, {
+      "7": ["clinker", "#12ab34", "roof_tiles", 2, details, false, null],
+    });
+    const style = mesh.geometry.getAttribute("lookWallStyle");
+    expect([style.getX(3), style.getY(3), style.getZ(3)]).toEqual([2, shutters, balcony]);
+  },
+);
+
+it("gives a building without an appearance row plain plaster and its own number", () => {
+  const mesh = wall(6);
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([9, 9, 9, 9], 1));
+  prepareFacadeGeometry(mesh);
+  const style = mesh.geometry.getAttribute("lookWallStyle");
+  expect([...style.array.slice(0, 4)]).toEqual([0, 0, 0, buildingSeed(9)]);
 });
 
 it("places a raised doorstep in front of the chosen wall and leaves garage thresholds flat", () => {

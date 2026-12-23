@@ -417,8 +417,7 @@ describe("buildWorld with the format 2 look assets", () => {
     quality: "high",
     rects: [],
     treeClasses: new ArrayBuffer(0),
-    plaster: new Texture(),
-    roofTiles: new Texture(),
+    loadSurface: () => Promise.reject(new Error("no house textures here")),
     groundDetail: {
       mask: new Texture(),
       asphalt: new Texture(),
@@ -497,8 +496,13 @@ describe("buildWorld with the format 2 look assets", () => {
   it("adds the CC0 texture credits to the sources (REQ-009)", () => {
     expect(world.attribution.map(({ what }) => what)).toEqual([
       "DGM1 terrain",
-      "Plastered Wall 02",
-      "Clay Roof Tiles",
+      "Beige Wall 001",
+      "Beige Wall 002",
+      "Red Bricks 04",
+      "Factory Brick",
+      "Brown Planks 05",
+      "Plaster Grey 04",
+      "Grey Roof 01",
       "Asphalt 02",
       "Leafy Grass",
       "Forest Floor",

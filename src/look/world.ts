@@ -15,6 +15,7 @@ import {
 } from "./groundMaterial";
 import type { HouseStyles } from "./houseStyle";
 import type { QualitySetting } from "./quality";
+import { createHouseSurfaces, type LoadSurface } from "./surfaces";
 
 /** The format 2 extras loaded next to the slice (src/look/load.ts). */
 export interface LookAssets {
@@ -24,10 +25,8 @@ export interface LookAssets {
   /** The land-class mask and detail textures used on high. */
   groundDetail?: Omit<GroundDetail, "bounds"> | undefined;
   treeClasses: ArrayBuffer;
-  plaster: Texture;
-  roofTiles: Texture;
-  concrete?: Texture | undefined;
-  paving?: Texture | undefined;
+  /** Loads an image of the walls and roofs by name; the houses are drawn without it until then. */
+  loadSurface: LoadSurface;
   houseStyles?: HouseStyles | undefined;
   loadTile(rect: TileRect): Promise<Texture>;
 }
@@ -44,7 +43,7 @@ export function buildLook(
   buildings: Group,
   assets: LookAssets,
 ) {
-  const { groundDetail, plaster, roofTiles } = assets;
+  const { groundDetail } = assets;
   const high = assets.quality === "high";
   if (groundDetail) {
     prepareMask(groundDetail.mask);
@@ -69,10 +68,11 @@ export function buildLook(
     loadRadius: high ? 400 : 250,
     unloadRadius: high ? 600 : 400,
   });
+  const surfaces = createHouseSurfaces(assets.loadSurface, high);
   const materials = {
-    walls: createFacadeMaterial(plaster, assets.concrete, assets.paving),
-    roofs: createRoofMaterial(roofTiles),
-    plinths: createPlinthMaterial(),
+    walls: createFacadeMaterial(surfaces),
+    roofs: createRoofMaterial(surfaces),
+    plinths: createPlinthMaterial(surfaces),
   };
   const meshes: Mesh[] = prepareLookBuildings(buildings, materials, assets.houseStyles);
   const lod = createBuildingLod(meshes, materials);
@@ -81,10 +81,14 @@ export function buildLook(
     buildings: meshes,
     /** Streams the ground tiles and sets the building detail around the camera (x, z). */
     update: (x: number, z: number) => {
+      surfaces.start();
       ground.update(x, z);
       lod.update(x, z);
     },
     loaded: ground.loaded,
-    settled: ground.settled,
+    /** Resolves when the ground tiles in reach and the house textures are loaded. */
+    settled: async () => {
+      await Promise.all([ground.settled(), surfaces.settled()]);
+    },
   };
 }

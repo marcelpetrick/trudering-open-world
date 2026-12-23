@@ -212,11 +212,12 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),
   ).toBeVisible();
-  // The five CC0 textures of the look (src/look/credits.ts) are listed too.
-  await expect(dialog.getByRole("link", { name: "Plastered Wall 02", exact: true })).toBeVisible();
+  // The ten CC0 textures of the look (src/look/credits.ts) are listed too: three for the ground
+  // and seven for the houses.
+  await expect(dialog.getByRole("link", { name: "Beige Wall 001", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
     // The siren recording (src/audio/credits.ts), three.js and the game itself, then the look.
-    attribution.length + treeCredits.length + 3 + 5,
+    attribution.length + treeCredits.length + 3 + 10,
   );
 
   await page.keyboard.press("KeyF");

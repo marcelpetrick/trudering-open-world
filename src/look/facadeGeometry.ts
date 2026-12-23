@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, Float32BufferAttribute, Vector3, type BufferAttribute, type Mesh } from "three";
+import {
+  Color,
+  Float32BufferAttribute,
+  Uint8BufferAttribute,
+  Vector3,
+  type BufferAttribute,
+  type Mesh,
+} from "three";
 import { facadeColor, windowGrid } from "./facade";
-import { WALL_MATERIALS, type HouseStyles } from "./houseStyle";
+import { buildingSeed } from "./houseRules";
+import { BALCONIES, SHUTTERS, WALL_MATERIALS, type HouseStyles } from "./houseStyle";
 
 function components(count: number) {
   const parent = Int32Array.from({ length: count }, (_, index) => index);
@@ -140,7 +148,8 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
 
   const layout = new Float32BufferAttribute(new Float32Array(points.length * 4), 4);
   const palette = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
-  const finish = new Float32BufferAttribute(new Float32Array(points.length * 2), 2);
+  // Finish, shutters, balcony and seed: whole numbers, so the shader can round them safely.
+  const finish = new Uint8BufferAttribute(new Uint8Array(points.length * 4), 4);
   const opening = new Float32BufferAttribute(new Float32Array(points.length * 3), 3);
   const color = new Color();
   for (const { indices, tangent } of walls.values()) {
@@ -165,6 +174,7 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
     const height = (ids ? max.y : wallMaxY) - baseY;
     const grid = windowGrid(end - start, height);
     const style = ids && styles[building];
+    const seed = buildingSeed(building);
     const authoredDoor = style ? style[6] : null;
     const door = authoredDoor && wallIds?.getX(first) === authoredDoor[0] ? authoredDoor : null;
     const doorU = door ? door[1] + (uv ? 0 : start) : 0;
@@ -190,7 +200,13 @@ export function prepareFacadeGeometry(mesh: Mesh, styles: HouseStyles = {}, step
           : (storeys?.getX(vertex) ?? grid.storeyCount),
       );
       palette.setXYZ(vertex, color.r, color.g, color.b);
-      if (style) finish.setXY(vertex, WALL_MATERIALS[style[0]], style[4]);
+      finish.setXYZW(
+        vertex,
+        style ? WALL_MATERIALS[style[0]] : 0,
+        Number(style?.[4] === SHUTTERS),
+        Number(style?.[4] === BALCONIES),
+        seed,
+      );
       if (door) opening.setXYZ(vertex, doorU - start, door[2], style?.[5] ? -door[3] : door[3]);
     }
   }
