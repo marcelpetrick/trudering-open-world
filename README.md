@@ -185,7 +185,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
 
 GitHub Actions run the same script on every push and pull request ([ci.yml](.github/workflows/ci.yml)), split into six parallel jobs so that each ends within its time limit. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests), `PIPELINE_PART=touch` (the browser tests on phones and a tablet), `PIPELINE_PART=scenes` (the scenes, except driving and movement) or `PIPELINE_PART=e2e` (the other browser tests), and optionally `PW_SHARD=1/3` for a share of the browser tests. You can see it worked when the last line reads `localPipeline: PASS`.
 
-After all jobs pass on `main`, a last job publishes the repository-wide coverage to the `badges` branch; the two coverage badges at the top read it. The `main` branch is protected: the `checks` and `e2e` jobs are required checks, force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
+After all jobs pass on `main`, a last job publishes the repository-wide coverage to the `badges` branch; the two coverage badges at the top read it. The `main` branch is protected: the `checks` and `e2e` jobs are required checks (`touch` and `scenes` run too, but do not block yet), force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
 
 Mutation testing is set up but not part of the pipeline, by owner decision ([MD-007](docs/maintenance-deferrals.md)). Run `npm run mutation` by hand; it takes about an hour and writes `reports/mutation/`.
 

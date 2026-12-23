@@ -59,7 +59,7 @@ def test_scenes_with_a_reference_picture_never_run_beside_the_full_game():
     assert not beside & pictures
 
 
-# The jobs of ci.yml. The first five names are required checks on GitHub, so they must not change.
+# The jobs of ci.yml. The checks and e2e names are required checks on GitHub: do not change them.
 JOBS = [
     ("checks", None),
     ("e2e", "1/3"),
