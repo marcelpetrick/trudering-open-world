@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-23 at about 07:30 UTC. **v0.21.0** is the current release: a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-23 at about 12:00 UTC. **v0.22.0** is the current release: houses with real materials, fences, hedges and trees that break, and police that drive round queues (REQ-033, REQ-059, REQ-051). v0.21.0 brought a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
@@ -178,7 +178,7 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | done (0.21.1), review findings in work |
 | 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
 | 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | runs |
-| 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7 to 9 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
+| 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7; steps 8 and 9 move to v0.23.0 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
 | 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | built, being joined with step 7 |
 | 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | last |
 
