@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type Project } from "@playwright/test";
 
 const configuredPort = process.env["PW_PORT"] ?? "4173";
 const port = Number(configuredPort);
@@ -12,6 +12,43 @@ const sceneURL = `http://127.0.0.1:${scenePort}/`;
 
 const TOUCH_DEVICES = ["iPhone 14", "iPhone 14 landscape", "Pixel 7", "iPad Pro 11"] as const;
 const projectName = (device: string) => device.toLowerCase().replaceAll(" ", "-");
+
+/** The whole game in desktop Chrome with software WebGL, so it runs without a GPU (CI). */
+const FULL_GAME = {
+  // Loading the world alone can take 40 s on a slow CI runner, and the tests wait up to 60 s
+  // for it (D-026); tests that need more set their own limit.
+  timeout: 120_000,
+  use: {
+    ...devices["Desktop Chrome"],
+    launchOptions: {
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+    },
+  },
+};
+
+/** The scenes that drive and walk; none of them compares a picture. */
+const MOTION_SCENES = /[\\/]scenes[\\/](car_\w+|movement)\.spec\.ts$/;
+
+/** Scenes with a fixed camera and a manual clock, one at a time. */
+const SCENE = {
+  workers: 1,
+  // Generous limits for a loaded machine; a scene still stops after 5 s of game time.
+  timeout: 120_000,
+  expect: { timeout: 30_000 },
+  dependencies: ["scene-build"],
+  snapshotPathTemplate: "{testDir}/golden/{arg}{ext}",
+  use: {
+    ...devices["Desktop Chrome"],
+    viewport: { width: 960, height: 540 },
+    deviceScaleFactor: 1,
+    // The scene hooks save screenshots only when a test fails.
+    screenshot: "off" as const,
+    launchOptions: {
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
+    },
+    baseURL: sceneURL,
+  },
+} satisfies Project;
 
 const config = defineConfig({
   testDir: "tests/e2e",
@@ -40,21 +77,8 @@ const config = defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: [
-        /tests[\\/]e2e[\\/]scenes[\\/]/,
-        "**/touch.spec.ts",
-        /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
-      ],
-      // Loading the world alone can take 40 s on a slow CI runner, and the tests wait up to 60 s
-      // for it (D-026); tests that need more set their own limit.
-      timeout: 120_000,
-      use: {
-        ...devices["Desktop Chrome"],
-        // Software WebGL, so the test runs on machines without a GPU (CI).
-        launchOptions: {
-          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
-        },
-      },
+      testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts"],
+      ...FULL_GAME,
     },
     // Touch emulation (REQ-015) on phones and a tablet, in Chromium for every device.
     ...TOUCH_DEVICES.map((device) => ({
@@ -73,53 +97,16 @@ const config = defineConfig({
     {
       name: "scenes",
       testMatch: "**/scenes/*.spec.ts",
-      testIgnore: "**/scenes/production.spec.ts",
-      workers: 1,
-      // Generous limits for a loaded machine; a scene still stops after 5 s of game time.
-      timeout: 120_000,
-      expect: { timeout: 30_000 },
-      dependencies: ["scene-build"],
-      snapshotPathTemplate: "{testDir}/golden/{arg}{ext}",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 960, height: 540 },
-        deviceScaleFactor: 1,
-        // The scene hooks save screenshots only when a test fails.
-        screenshot: "off",
-        launchOptions: {
-          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
-        },
-        baseURL: sceneURL,
-      },
+      testIgnore: ["**/scenes/production.spec.ts", MOTION_SCENES],
+      ...SCENE,
     },
-    // The second half of the full-game tests (files n to z) runs after the short scene tests, so
-    // the shards of D-026 each get a similar share of the long tests.
-    {
-      name: "chromium-late",
-      testMatch: /tests[\\/]e2e[\\/][n-z][^\\/]*\.spec\.ts$/,
-      testIgnore: "**/touch.spec.ts",
-      // Loading the world alone can take 40 s on a slow CI runner, and the tests wait up to 60 s
-      // for it (D-026); tests that need more set their own limit.
-      timeout: 120_000,
-      use: {
-        ...devices["Desktop Chrome"],
-        // Software WebGL, so the test runs on machines without a GPU (CI).
-        launchOptions: {
-          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
-        },
-      },
-    },
+    // About 10 minutes of scenes without a reference picture. In CI they run beside the last
+    // full-game tests, so that the job with the other scenes stays short (D-026).
+    { name: "scenes-motion", testMatch: MOTION_SCENES, ...SCENE },
     {
       name: "production",
       testMatch: "**/scenes/production.spec.ts",
-      // It loads the whole world too, see chromium-late.
-      timeout: 120_000,
-      use: {
-        ...devices["Desktop Chrome"],
-        launchOptions: {
-          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"],
-        },
-      },
+      ...FULL_GAME,
     },
   ],
   webServer: {
@@ -130,11 +117,20 @@ const config = defineConfig({
   },
 });
 
-// CI runs the touch devices in a job of their own (D-026); a local run has every project.
-const part = process.env["PIPELINE_PART"];
-if (part === "touch" || part === "e2e") {
-  const touch = new Set<string | undefined>(TOUCH_DEVICES.map(projectName));
-  config.projects = config.projects?.filter(({ name }) => touch.has(name) === (part === "touch"));
+// CI runs these projects in jobs of their own (D-026), and the e2e shards run all others. A local
+// run has every project. The build for the scenes has no tests; it goes wherever scenes run.
+const PARTS: Record<string, readonly string[]> = {
+  touch: TOUCH_DEVICES.map(projectName),
+  scenes: ["scenes", "production"],
+};
+const part = process.env["PIPELINE_PART"] ?? "all";
+const own = PARTS[part];
+if (own || part === "e2e") {
+  const elsewhere = Object.values(PARTS).flat();
+  config.projects = config.projects?.filter(({ name = "" }) => {
+    if (name === "scene-build") return part !== "touch";
+    return own ? own.includes(name) : !elsewhere.includes(name);
+  });
 }
 
 export default config;

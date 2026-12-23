@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs the full local pipeline on every push and pull request (REQ-012), split into
 # parallel jobs so that each one ends well within its time limit (D-026):
-# one job for every check except the browser tests, three browser-test shards, and one job for
-# the browser tests on touch devices.
+# one job for every check except the browser tests, three browser-test shards, one job for the
+# browser tests on touch devices, and one for the scenes with a fixed view.
 name: CI
 
 on:
@@ -34,6 +34,7 @@ jobs:
           - part: e2e
             shard: 3/3
           - part: touch
+          - part: scenes
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

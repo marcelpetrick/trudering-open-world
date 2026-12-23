@@ -6,8 +6,9 @@
 # CI splits the same run into parallel jobs (D-026) with two settings:
 #   PIPELINE_PART=all     every step (the default; use it locally)
 #   PIPELINE_PART=checks  every step except the browser tests
-#   PIPELINE_PART=e2e     Node dependencies, build and the browser tests without the touch devices
+#   PIPELINE_PART=e2e     Node dependencies, build and the browser tests of no other part
 #   PIPELINE_PART=touch   the same with the browser tests on the touch devices only
+#   PIPELINE_PART=scenes  the same with the scenes only, except driving and movement
 #   PW_SHARD=2/3          run only this share of the browser tests
 # It stops at the first failed step with a nonzero exit code.
 # It is done when the last line reads "localPipeline: PASS".
@@ -28,8 +29,8 @@ cd "$(dirname "$0")"
 
 part="${PIPELINE_PART:-all}"
 case "$part" in
-  all | checks | e2e | touch) ;;
-  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks, e2e or touch)" ;;
+  all | checks | e2e | touch | scenes) ;;
+  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks, e2e, touch or scenes)" ;;
 esac
 shard_args=()
 if [[ -n "${PW_SHARD:-}" ]]; then
@@ -245,7 +246,7 @@ if [[ "$part" != checks ]]; then
   else
     npx playwright install chromium
   fi
-  if [[ "$part" != touch && "${PW_SHARD:-1/1}" == 1/* ]]; then
+  if [[ ("$part" == all || "$part" == e2e) && "${PW_SHARD:-1/1}" == 1/* ]]; then
     step "Performance budget: deterministic start view and bytes (REQ-001, D-025)"
     BENCH_UPDATE=0 npx playwright test -c tests/perf/bench.config.ts budget.spec.ts
   fi

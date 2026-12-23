@@ -115,6 +115,7 @@ import { loadShops } from "./missions/load";
 import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph } from "./npc";
+import { busyPlaces, crowdRing } from "./npc/crowd";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
@@ -421,6 +422,9 @@ async function start() {
         seed: 1,
         heightAt: world.heightAt,
         insideFootprint: world.collider.insideFootprint,
+        // REQ-026, A-59: how many people walk around the player, and where most of them are.
+        pedestrianRing: crowdRing(look.quality, location.search),
+        busyPlaces: busyPlaces(await shops, streetData?.busStops ?? []),
         trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
         // Traffic sends the relative impact speed to the damage model.
         onCrash: (crash) =>

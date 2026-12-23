@@ -25,10 +25,10 @@ import { redHatchback } from "../car/spec";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
 import { closingFor, keepSpeed, lossFor, type MovingCar } from "./collision";
 import type { Body, FlightWorld } from "./flight";
-import { parseRoadGraph, type RoadGraph } from "./graph";
+import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
 import { HIP_HEIGHT, SHOULDER_HEIGHT, createCarGeometry, createFigureGeometry } from "./look";
-import { armRaise, pedestrianMoving, pedestrianPose } from "./pedestrians";
+import { armRaise, pedestrianMoving, writePose, type Pedestrian } from "./pedestrians";
 import {
   createNpcSimulation,
   type NpcOptions,
@@ -97,12 +97,14 @@ const REARM_SECONDS = 1;
 const PANEL_SPEED = 40 / 3.6;
 const PANELS = 2;
 
-const TOPS = [
-  0x2b4c7e, 0xa33a3a, 0x3f6f4a, 0xd9cfc1, 0x4a4a4f, 0xc28d2c, 0x7b4f8c, 0x1f2a36, 0xe2e2df,
-];
-const LEGS = [0x2a3548, 0x3b3b3e, 0x6b5b45, 0x1d1f24, 0x56657a, 0x8a7f6e];
-const SKINS = [0xf1c7a5, 0xe0ac86, 0xc68a62, 0x9a6440, 0x6e4529];
-const HAIRS = [0x2b1d14, 0x5a3c22, 0x8c6a3e, 0xc9b27a, 0x9a9a96, 0x1a1a1a];
+/** Colours in the working colour space, converted once. */
+const palette = (...hexes: number[]) => hexes.map((hex) => new Color(hex));
+const TOPS = palette(
+  ...[0x2b4c7e, 0xa33a3a, 0x3f6f4a, 0xd9cfc1, 0x4a4a4f, 0xc28d2c, 0x7b4f8c, 0x1f2a36, 0xe2e2df],
+);
+const LEGS = palette(0x2a3548, 0x3b3b3e, 0x6b5b45, 0x1d1f24, 0x56657a, 0x8a7f6e);
+const SKINS = palette(0xf1c7a5, 0xe0ac86, 0xc68a62, 0x9a6440, 0x6e4529);
+const HAIRS = palette(0x2b1d14, 0x5a3c22, 0x8c6a3e, 0xc9b27a, 0x9a9a96, 0x1a1a1a);
 
 const CAR_HEADER = `
 attribute float variant;
@@ -208,14 +210,21 @@ function createMesh(
 }
 
 const colour = new Color();
+const BLACK = new Color(0);
 function setColour(
   target: InstancedBufferAttribute,
   slot: number,
-  palette: readonly number[],
+  palette: readonly Color[],
   pick: number,
 ) {
-  colour.setHex(palette[pick % palette.length] ?? 0);
-  target.setXYZ(slot, colour.r, colour.g, colour.b);
+  const { r, g, b } = palette[pick % palette.length] ?? BLACK;
+  target.setXYZ(slot, r, g, b);
+}
+
+/** A person as drawn: their pose and the ground under them. */
+interface PersonItem extends Pose {
+  y: number;
+  person: Pedestrian;
 }
 
 export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
@@ -286,6 +295,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   let time = 0;
   let stepMs = 0;
 
+  /** Used again in every frame, so that many people make no garbage. */
+  const drawn: PersonItem[] = [];
+
   function draw(camera: Camera) {
     const eye = camera.position;
     const carMatrices = cars.instanceMatrix.array as Float32Array;
@@ -299,9 +311,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       paints.setXYZ(slot, colour.r, colour.g, colour.b);
     });
     const personMatrices = people.instanceMatrix.array as Float32Array;
-    const personItems = simulation.pedestrians.map((person) => {
-      const { x, z, heading } = pedestrianPose(graph.walk, person);
-      return { x, y: options.heightAt(x, z), z, heading, person };
+    const personItems = simulation.pedestrians.map((person, i) => {
+      const item = (drawn[i] ??= { x: 0, y: 0, z: 0, heading: 0, person });
+      writePose(graph.walk, person, item);
+      item.y = options.heightAt(item.x, item.z);
+      item.person = person;
+      return item;
     });
     people.count = packInstances(personItems, eye, frustum, DRAW_DISTANCE, 1.2, (item, slot) => {
       const { person } = item;

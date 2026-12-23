@@ -22,18 +22,30 @@ import {
   type FlightWorld,
   type Push,
 } from "./flight";
-import type { RoadGraph } from "./graph";
+import {
+  SLOT_SPACING,
+  crowdSize,
+  crowdSlots,
+  edgeShares,
+  groupPlaces,
+  groupSize,
+  pickCrowdSlot,
+  type BusyPlace,
+  type CrowdSlot,
+} from "./crowd";
+import type { Pose, RoadGraph } from "./graph";
 import {
   PERSON_RADIUS,
   createPedestrian,
   pedestrianPose,
   pedestrianState,
   stepPedestrians,
+  writePose,
   type Pedestrian,
   type PedestrianEvent,
 } from "./pedestrians";
 import { CLEARS_CARS, createPileup, type LaneCar, type Wreck, type WreckEvent } from "./pileup";
-import { createRng } from "./rng";
+import { createRng, mixSeed } from "./rng";
 import { SHOUT_LINES } from "./shout";
 import {
   CAR_RING,
@@ -43,7 +55,6 @@ import {
   createSlotGrid,
   laneSlots,
   slotsInRing,
-  walkSlots,
   type Ring,
 } from "./spawn";
 import {
@@ -63,7 +74,10 @@ export interface NpcOptions {
   readonly insideFootprint?: (x: number, z: number) => boolean;
   readonly trafficLightState?: TrafficLightState;
   readonly carRing?: Ring;
+  /** Its target is the most people at once; quiet places hold fewer (A-59). */
   readonly pedestrianRing?: Ring;
+  /** Shops, schools and bus stops, where more people walk (A-59). */
+  readonly busyPlaces?: readonly BusyPlace[];
   /** Called when a traffic car honks at the player (REQ-028), for the sound. */
   readonly onHonk?: (event: NpcEvent) => void;
   /** Called when a person jumps aside from the player's car and shouts (REQ-031). */
@@ -181,8 +195,9 @@ export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "cru
 const MAX_STEP = 1 / 30;
 /** Seconds between spawn checks. */
 const SPAWN_PERIOD = 0.25;
-/** Spawn tries per check once the ring is filled. */
+/** Spawn tries per check once the ring is filled; for people enough to follow a fast car. */
 const TOP_UP_TRIES = 2;
+const PERSON_TRIES = 12;
 /** A new car keeps this far from other cars, a new person from other people. */
 const CAR_SPACING = 25;
 const PERSON_SPACING = 3;
@@ -205,19 +220,29 @@ function threatOf(box: Box & { readonly vx: number; readonly vz: number }) {
   return { x: box.x, z: box.z, heading, speed: Math.hypot(box.vx, box.vz), halfWidth };
 }
 
+/** The place of the person at hand. */
+const spot: Pose = { x: 0, z: 0, heading: 0 };
+
 export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) {
-  const rng = createRng(options.seed ?? 1);
+  const seed = options.seed ?? 1;
+  const rng = createRng(seed);
+  // People draw their own numbers, so their count (low or high quality) never changes the cars.
+  const crowdRng = createRng(mixSeed(seed, 26));
   const pick = (count: number) => rng.int(count);
   const inside = options.insideFootprint ?? (() => false);
   const lights = options.trafficLightState ?? lightsOff;
   const carRing = options.carRing ?? CAR_RING;
   const personRing = options.pedestrianRing ?? PEDESTRIAN_RING;
   const carGrid = createSlotGrid(laneSlots(graph));
-  const walkGrid = createSlotGrid(walkSlots(graph.walk));
+  const walkingSlots = crowdSlots(graph, options.busyPlaces ?? []);
+  const walkGrid = createSlotGrid(walkingSlots);
+  const busy = edgeShares(graph, walkingSlots);
   let cars: TrafficCar[] = [];
   let people: Pedestrian[] = [];
   let nextId = 1;
   let clock = SPAWN_PERIOD;
+  /** Where the player was at the last spawn check. */
+  let checked = { x: Infinity, z: Infinity };
   let time = 0;
   const events: NpcEvent[] = [];
   /** Crashes reported since the last step. */
@@ -282,28 +307,60 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     cars.push(createCar(graph, start, pick));
   }
 
-  function spawnPerson(view: NpcView, filling: boolean) {
-    const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
-    const slot = chooseSlot(hidden(ring, view, filling), view.x, view.z, pick);
+  /**
+   * Starts one person or a small group somewhere along one of the slots, at most `room` people.
+   * They start out of view and outside the near edge of the ring; after a jump also in view.
+   */
+  function spawnPeople(slots: readonly CrowdSlot[], view: NpcView, room: number, jumped: boolean) {
+    const slot = pickCrowdSlot(slots, view.x, view.z, crowdRng.next);
     if (!slot) return;
-    const forward = rng.next() < 0.5;
+    const forward = crowdRng.next() < 0.5;
     const length = graph.walk.edges[slot.ref]?.length ?? 0;
-    const person = createPedestrian(
-      nextId++,
-      slot.ref,
-      forward ? slot.at : length - slot.at,
-      forward,
-      rng.range(1.1, 1.6),
-      rng.range(0.35, 0.6),
-      rng.int(2 ** 30),
-    );
-    const pose = pedestrianPose(graph.walk, person);
-    if (inside(pose.x, pose.z)) return;
-    const crowded = people.some((other) => {
-      const there = pedestrianPose(graph.walk, other);
-      return Math.hypot(there.x - pose.x, there.z - pose.z) < PERSON_SPACING;
+    const along = Math.min(length, slot.at + crowdRng.range(0, SLOT_SPACING));
+    const at = forward ? along : length - along;
+    const speed = crowdRng.range(1.1, 1.6);
+    const side = crowdRng.range(0.35, 0.6);
+    const size = Math.min(groupSize(crowdRng.next), room);
+    let first: Pedestrian | undefined;
+    for (const place of groupPlaces(size, side)) {
+      const look = crowdRng.int(2 ** 30);
+      const t = Math.max(0, at - place.back);
+      const person = createPedestrian(nextId, slot.ref, t, forward, speed, place.side, look);
+      const { x, z } = pedestrianPose(graph.walk, person);
+      const seen = !jumped && (view.canSee?.(x, z) ?? false);
+      if (seen || inside(x, z) || Math.hypot(x - view.x, z - view.z) < personRing.min) continue;
+      if (first) {
+        person.mate = first;
+        person.back = place.back;
+      } else {
+        if (crowded(x, z)) return;
+        first = person;
+      }
+      nextId++;
+      people.push(person);
+    }
+  }
+
+  /** True when somebody is within PERSON_SPACING m of (x, z). */
+  function crowded(x: number, z: number) {
+    return people.some((other) => {
+      const there = writePose(graph.walk, other, spot);
+      return Math.hypot(there.x - x, there.z - z) < PERSON_SPACING;
     });
-    if (!crowded) people.push(person);
+  }
+
+  /** Fills the ring with as many people as its streets hold (A-59). */
+  function populatePeople(view: NpcView) {
+    // The start and a jump of the player change the whole picture: the ring fills at once and
+    // may put people in view. Otherwise nobody appears in view, also where no one was before.
+    const jumped = Math.hypot(view.x - checked.x, view.z - checked.z) > personRing.min;
+    checked = { x: view.x, z: view.z };
+    const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
+    const target = crowdSize(ring, personRing.target);
+    const tries = jumped ? 4 * target : PERSON_TRIES;
+    for (let i = 0; i < tries && people.length < target; i++) {
+      spawnPeople(ring, view, target - people.length, jumped);
+    }
   }
 
   function populate(view: NpcView) {
@@ -314,19 +371,25 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       return near(pose.x, pose.z, carRing);
     });
     people = people.filter((person) => {
-      const pose = pedestrianPose(graph.walk, person);
+      const pose = writePose(graph.walk, person, spot);
       return near(pose.x, pose.z, personRing);
     });
     // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
-    // A ring that is filled at once may put cars and people in view; a top-up may not.
+    // A ring that is filled at once may put cars in view; a top-up may not.
     const carFill = cars.length === 0;
     const carTries = carFill ? 4 * carRing.target : TOP_UP_TRIES;
     for (let i = 0; i < carTries && cars.length < carRing.target; i++) spawnCar(view, carFill);
-    const personFill = people.length === 0;
-    const personTries = personFill ? 4 * personRing.target : TOP_UP_TRIES;
-    for (let i = 0; i < personTries && people.length < personRing.target; i++) {
-      spawnPerson(view, personFill);
-    }
+    populatePeople(view);
+  }
+
+  /** Everybody as an obstacle for cars, in objects that are used again in every step. */
+  const bodies: (Pose & { readonly radius: number })[] = [];
+  function peopleInTheWay(): Obstacle[] {
+    return people.map((person, i) => {
+      const body = (bodies[i] ??= { x: 0, z: 0, heading: 0, radius: PERSON_RADIUS });
+      writePose(graph.walk, person, body);
+      return body;
+    });
   }
 
   function carBoxes(): (Box & { speed: number })[] {
@@ -419,10 +482,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         stepWrecks();
       }
       const wrecks = lowWrecks();
-      const obstacles: Obstacle[] = people.map((person) => ({
-        ...pedestrianPose(graph.walk, person),
-        radius: PERSON_RADIUS,
-      }));
+      const obstacles = peopleInTheWay();
       for (const box of wrecks) {
         obstacles.push({
           x: box.x,
@@ -458,7 +518,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       }
       passing = now;
       stepPedestrians(graph.walk, people, dt, {
-        random: rng.next,
+        random: crowdRng.next,
+        busy,
         insideFootprint: inside,
         cars: cars.map((car) => ({ ...carPose(graph, car), speed: car.speed })),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],

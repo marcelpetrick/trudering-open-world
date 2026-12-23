@@ -177,8 +177,12 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     expect(npc.pedestrians.length).toBeGreaterThan(2);
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
-    // From the west side (-x) at 80 km/h: it flies east, over the path.
+    // From the west side (-x) at 80 km/h: it flies east, over the path, where somebody walks.
     const pose = carPose(graph, car);
+    const [person] = npc.pedestrians;
+    if (!person) throw new Error("no person");
+    const along = -85 - pose.z;
+    person.t = person.forward ? along : 30 - along;
     const player = {
       x: pose.x - 0.9 - CAR_LENGTH / 2 + 0.15,
       z: pose.z,

@@ -209,21 +209,55 @@ export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
   };
 }
 
+/** The rectangle around a lane in the ground plane. */
+interface Bounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+const laneBounds = new WeakMap<Lane, Bounds>();
+
+/** The rectangle around a lane, worked out once per lane. */
+function boundsOf(lane: Lane): Bounds {
+  let bounds = laneBounds.get(lane);
+  if (!bounds) {
+    bounds = {
+      minX: Math.min(...lane.xs),
+      maxX: Math.max(...lane.xs),
+      minZ: Math.min(...lane.zs),
+      maxZ: Math.max(...lane.zs),
+    };
+    laneBounds.set(lane, bounds);
+  }
+  return bounds;
+}
+
+/** True when the obstacle is too far from the lane to be in the way of a car on it. */
+function clearOf({ minX, maxX, minZ, maxZ }: Bounds, obstacle: Obstacle, shift: number) {
+  const { x, z, radius, box } = obstacle;
+  const reach = box ? Math.max(radius, Math.hypot(box.halfLength, box.halfWidth)) : radius;
+  const margin = LANE_HALF_WIDTH + Math.abs(shift) + reach;
+  return x < minX - margin || x > maxX + margin || z < minZ - margin || z > maxZ + margin;
+}
+
 interface Stretch {
   readonly index: number;
   readonly lane: Lane;
+  readonly bounds: Bounds;
   /** Distance from the car centre to the start of the lane (negative for its own lane). */
   readonly start: number;
 }
 
 function stretches(graph: RoadGraph, car: TrafficCar): Stretch[] {
   const own = laneAt(graph, car.lane);
-  const path: Stretch[] = [{ index: car.lane, lane: own, start: -car.s }];
+  const path: Stretch[] = [{ index: car.lane, lane: own, bounds: boundsOf(own), start: -car.s }];
   let start = own.length - car.s;
   for (const index of car.route) {
     if (start > LOOKAHEAD) break;
     const lane = laneAt(graph, index);
-    path.push({ index, lane, start });
+    path.push({ index, lane, bounds: boundsOf(lane), start });
     start += lane.length;
   }
   return path;
@@ -255,6 +289,38 @@ function canStop(car: TrafficCar, distance: number) {
   return car.speed ** 2 / (2 * STOP_BRAKING) <= distance + 0.5;
 }
 
+/** The approach lane the car is on or comes to next, or undefined before a dead end. */
+function approachOf(graph: RoadGraph, car: TrafficCar) {
+  return [car.lane, ...car.route].find((lane) => !laneAt(graph, lane).junction);
+}
+
+/** The junction node the car comes to next, or undefined before a dead end. */
+function nodeAhead(graph: RoadGraph, car: TrafficCar) {
+  const index = approachOf(graph, car);
+  return index === undefined ? undefined : laneAt(graph, index).node;
+}
+
+/**
+ * True when the other car is behind this one on the approach `index` or comes to it. It cannot
+ * get past, so its claim of the junction must not hold this car: both would stand for good.
+ */
+function queuesBehind(graph: RoadGraph, car: TrafficCar, other: TrafficCar, index: number) {
+  if (car.lane !== index || approachOf(graph, other) !== index) return false;
+  return other.lane !== index || other.s < car.s;
+}
+
+/**
+ * True when both cars have waited long enough, and the other one stands in a junction and waits
+ * for the junction this car stands in. The car with the lower number then goes first, or both
+ * would stand there for good.
+ */
+function goesFirst(graph: RoadGraph, car: TrafficCar, other: TrafficCar) {
+  if (car.id > other.id || car.waited <= PATIENCE || other.waited <= PATIENCE) return false;
+  const [here, there] = [laneAt(graph, car.lane), laneAt(graph, other.lane)];
+  if (!here.junction || !there.junction) return false;
+  return nodeAhead(graph, other) === here.node;
+}
+
 /** True if the car must stop at the end of the approach lane `index`. */
 function mustStop(
   graph: RoadGraph,
@@ -271,10 +337,11 @@ function mustStop(
   if (light === "red" || light === "amber") return true;
   const patient = car.waited <= PATIENCE + (car.id % 4) * 0.7;
   for (const other of cars) {
-    if (other === car) continue;
+    if (other === car || goesFirst(graph, car, other)) continue;
     // First come, first served: another car has claimed this junction. A crashed car that
     // holds its claim is passed once the waiting car has run out of patience.
-    if (other.reserved === lane.node && (other.stalled === 0 || patient)) return true;
+    const claimed = other.reserved === lane.node && !queuesBehind(graph, car, other, index);
+    if (claimed && (other.stalled === 0 || patient)) return true;
     const at = laneAt(graph, other.lane);
     // A car crossing the junction from another approach keeps it busy.
     if (at.junction && at.node === lane.node && at.from !== index) return true;
@@ -345,8 +412,12 @@ function obstacleGap(
   let nearest: Obstacle | undefined;
   for (const obstacle of obstacles) {
     if (obstacle.owner === car.id) continue;
-    if (Math.hypot(obstacle.x - pose.x, obstacle.z - pose.z) > LOOKAHEAD) continue;
-    for (const { lane, start } of path) {
+    const dx = obstacle.x - pose.x;
+    const dz = obstacle.z - pose.z;
+    if (dx * dx + dz * dz > LOOKAHEAD * LOOKAHEAD) continue;
+    for (const { lane, bounds, start } of path) {
+      // Most people are on a sidewalk away from the route: a cheap test spares the exact one.
+      if (clearOf(bounds, obstacle, shift)) continue;
       const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
       if (!inTheWay(lane, hit, obstacle, shift)) continue;
       const distance = start + hit.s;
@@ -570,7 +641,8 @@ export function stepTraffic(
   input: TrafficInput,
 ): TrafficCar[] {
   const placed = cars.map((car) => ({ car, pose: carPose(graph, car) }));
-  const obstacles = [...input.obstacles, ...passObstacles(graph, placed)];
+  const passing = passObstacles(graph, placed);
+  const obstacles = passing.length > 0 ? [...input.obstacles, ...passing] : input.obstacles;
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);

@@ -481,7 +481,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 
 **Workflows today:**
 
-- `ci.yml` runs `./localPipeline.sh` on every push and pull request, split into five parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, and `PIPELINE_PART=touch` (the browser tests on touch devices). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
+- `ci.yml` runs `./localPipeline.sh` on every push and pull request, split into six parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests, then the driving and movement scenes), `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the other scenes and the production check). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
 - `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (150 minutes limit), publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
 
@@ -915,8 +915,10 @@ Time rule: a scene is at most 300 ticks (5 s of game time). The hook steps the g
 Run the scene suite after installing the locked browser:
 
 ```sh
-npx playwright test --project=scenes
+npx playwright test --project=scenes --project=scenes-motion
 ```
+
+The project `scenes-motion` has the driving and movement scenes, `scenes` all others and every reference picture.
 
 Update the reference on the CI browser and OS after an intentional visual change. Inspect [street.png](../tests/e2e/golden/street.png) before committing it.
 
@@ -985,6 +987,17 @@ The wave uses the existing instanced figure. The per-instance walk attribute get
 - **Shout.** Each jump starts a shout. The line comes from a list of ten short German and Bavarian lines (for example "Hey!", "Pass doch auf!", "Obacht!"). `shoutLine(id, jump)` picks it from the person's ID and the count of their jumps, so the same seed gives the same lines. The bubble shows for 2 s.
 - **Bubbles.** All lines are drawn once into a canvas atlas, one row per line. One instanced quad mesh shows every bubble 2.3 m above the feet, turned to the camera in the vertex shader. It is hidden while nobody shouts, so it costs one draw call and 2 triangles per bubble only then. Bubbles further than 90 m from the camera are not drawn.
 - **Sound.** The simulation calls `onShout` with the place of the jump. `main.ts` passes it to `audio.shout(level)` at the honk's distance level (`honkGain`). The sound is a short sawtooth voice (190 to 310 Hz, rising then falling over 0.38 s) through two band-pass formants at 800 Hz and 1200 Hz, like a shouted "a".
+
+**How many people, and where (REQ-026, [A-59](requirements.md#assumptions-to-confirm)).** The code is in `src/npc/crowd.ts`.
+
+- **Shares.** Every 8 m of walking path has a slot with a share. A side street has 1, a main street (50 km/h or more, within 25 m) and a bus stop (20 m) have 3, a shop (40 m) and a school (70 m) have 4. The busiest reason counts, not the sum. The places come from `shops.json` (without car repair shops) and `streetlife.json`.
+- **Number.** The slots 60 m to 180 m from the player hold 0.4 people per share, at most the limit of the quality setting: 100 on low, 200 on high. The start point holds 180 people, Wasserburger Landstraße 116 and the Markgrafenschule 110.
+- **Start.** A new person starts at a random point of a slot. The slot is the nearer of two picks by share. Four times per second up to 12 tries fill the ring, so it keeps up with a fast car. Each start point itself is checked against the view and the 60 m. Only at the start and after a jump of the player of more than 60 m may people start in view.
+- **Ways.** At a corner people choose the next path in proportion to its mean share. Where that path is quieter, they turn round as often as it is quieter: at the end of a main street two of three. Without this rule a main street was soon as empty as a side street. A crossing never turns anybody round.
+- **Groups.** A start is one person (70 %), a pair (22 %) or three people (8 %). The others keep to the first of the group: they walk up to 30 % faster or slower until they are beside them, and take the same way at each corner.
+- **Own random numbers.** People draw from their own seeded numbers. So the cars start and turn the same on low and on high quality; only people in their way slow them down.
+- **Cost.** The neighbour check uses a 1 m hash grid, not every pair. A car tests a rectangle around each lane before it measures the distance of a person to the lane. A step allocates no list or place per person. All people are still one draw call with 108 triangles each. A coarser far figure would save at most about 4,000 triangles and cost one more draw call, so there is none; people beyond 120 m do not swing their legs, as before. Numbers: [perf.md](perf.md#more-pedestrians-req-026).
+- **Cars at neighbouring junctions.** Two cars could wait for each other for good: each stood in the junction the other one waited for. After 4 s the car with the lower number now goes first. A car behind could also claim the next junction before the car in front of it, and both stood for good (183 s in a simulation). Its claim no longer holds the car in front.
 
 **Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, so a horn sound can be added later. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
 

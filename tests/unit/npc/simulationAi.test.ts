@@ -5,9 +5,12 @@ import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { SHOUT_LINES, SHOUT_SECONDS, shoutLine } from "../../../src/npc/shout";
 import { createNpcSimulation, type NpcEvent, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { graphOf, lane, straight, town } from "./fixtures";
 
 const graph = town();
+/** A handful of people is enough here and keeps the tests fast. */
+const FEW = { ...PEDESTRIAN_RING, target: 16 };
 const DT = 1 / 30;
 /** Longer than the look, so the person walks again. */
 const LOOK_PAUSE = 3.5;
@@ -15,7 +18,11 @@ const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, 
 
 /** A simulation with its ring filled around the origin, and its first car. */
 function started(onHonk?: (event: NpcEvent) => void) {
-  const npc = createNpcSimulation(graph, { seed: 4, ...(onHonk ? { onHonk } : {}) });
+  const npc = createNpcSimulation(graph, {
+    seed: 4,
+    pedestrianRing: FEW,
+    ...(onHonk ? { onHonk } : {}),
+  });
   npc.step(DT, view());
   const [first] = npc.cars;
   if (!first) throw new Error("no car");
@@ -239,7 +246,11 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
 
   it("a person who jumps aside shouts: a line in the states and onShout (REQ-031)", () => {
     const shouts: NpcEvent[] = [];
-    const npc = createNpcSimulation(graph, { seed: 4, onShout: (event) => shouts.push(event) });
+    const npc = createNpcSimulation(graph, {
+      seed: 4,
+      pedestrianRing: FEW,
+      onShout: (event) => shouts.push(event),
+    });
     npc.step(DT, view());
     const [person] = npc.pedestrians;
     if (!person) throw new Error("no people");
@@ -258,7 +269,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     npc.step(SHOUT_SECONDS + 0.1, view());
     expect(shown()?.shout).toBeNull();
     // Without onShout a jump still works.
-    const quiet = createNpcSimulation(graph, { seed: 4 });
+    const quiet = createNpcSimulation(graph, { seed: 4, pedestrianRing: FEW });
     quiet.step(DT, view());
     quiet.step(DT, view(car.x, car.z, { car }));
     expect(quiet.states().pedestrians[0]?.state).toBe("flee");

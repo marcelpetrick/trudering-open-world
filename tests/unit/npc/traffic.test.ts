@@ -16,6 +16,7 @@ import {
 import { graphOf, junction, lane, straight } from "./fixtures";
 
 const DT = 1 / 30;
+type LaneEnd = { to: number } | { j: number };
 const half = CAR_SHAPES[0].length / 2;
 
 function input(change: Partial<TrafficInput> = {}): TrafficInput {
@@ -325,6 +326,104 @@ describe("traffic", () => {
     expect(left).toEqual([]);
   });
 
+  /**
+   * Junction 0 around x = 0 and junction 1 around x = 12 with 2 m of road between them: a car
+   * that waits for the next junction still stands in the last one and keeps it claimed. The
+   * lanes 0 to 3 lead east, the lanes 4 to 7 west; `west` is the node that lane 5 leads to.
+   */
+  function neighbours(west: number) {
+    const road = (from: number, to: number, z: number, next: number[], end: LaneEnd) =>
+      lane(
+        [
+          [from, z],
+          [to, z],
+        ],
+        30,
+        next,
+        end,
+      );
+    return graphOf([
+      road(-5, 5, 0, [1], { j: 0 }),
+      road(5, 7, 0, [2], { to: 1 }),
+      road(7, 17, 0, [3], { j: 1 }),
+      road(17, 118, 0, [], { to: 2 }),
+      road(17, 7, -3, [5], { j: 1 }),
+      road(7, 5, -3, [6], { to: west }),
+      road(5, -5, -3, [7], { j: west }),
+      road(-5, -106, -3, [], { to: 2 }),
+    ]);
+  }
+
+  it.each([
+    [0, 0],
+    [0, 5],
+    [5, 0],
+  ])(
+    "two cars that wait for each other in neighbouring junctions both get out (waited %i s and %i s)",
+    (waited, other) => {
+      const graph = neighbours(0);
+      const east = { ...car(graph, 1, 0, 7, 0), reserved: 0, waited };
+      const west = { ...car(graph, 2, 4, 7, 0), reserved: 1, waited: other };
+      const order: number[] = [];
+      let first: { time: number; other: number | undefined } | undefined;
+      run(graph, [east, west], 30, input(), (cars, time) => {
+        const lanes = new Map(cars.map(({ id, lane: at }) => [id, at]));
+        for (const [id, at] of lanes) {
+          if ((at === 3 || at === 7) && !order.includes(id)) order.push(id);
+        }
+        if (lanes.get(1) === 2) first ??= { time, other: lanes.get(2) };
+      });
+      // Both first run out of patience (4 s); then the lower number goes, and the other one
+      // waits in its junction until its way is free.
+      expect(order).toEqual([1, 2]);
+      expect(first?.other).toBe(4);
+      expect(first?.time).toBeGreaterThan(4);
+      expect(first?.time).toBeLessThan(10);
+    },
+  );
+
+  it("a claim of the car behind never holds the first car of the queue", () => {
+    // Junction 0, then an approach of 9 m to junction 1. The car behind still stands in
+    // junction 0 and has already claimed junction 1.
+    const row = (from: number, to: number, next: number[], end: LaneEnd) =>
+      lane(
+        [
+          [from, 0],
+          [to, 0],
+        ],
+        30,
+        next,
+        end,
+      );
+    const queue = graphOf([
+      row(-10, 0, [1], { j: 0 }),
+      row(0, 9, [2], { to: 1 }),
+      row(9, 19, [3], { j: 1 }),
+      row(19, 119, [], { to: 2 }),
+    ]);
+    const front = car(queue, 1, 1, 4.5, 0);
+    const behind = { ...car(queue, 2, 0, 9, 0), reserved: 1 };
+    let first: number | undefined;
+    run(queue, [front, behind], 20, input(), (cars, time) => {
+      if (cars.some(({ id, lane: at }) => id === 1 && at === 3)) first ??= time;
+    });
+    expect(first).toBeLessThan(10);
+    // A claim of the car ahead on the same approach still holds the car behind it.
+    const ahead = { ...car(queue, 1, 1, 6.5, 0), reserved: 1, stalled: 60 };
+    const waits = run(queue, [ahead, car(queue, 2, 0, 3, 0)], 3, input());
+    expect(waits.map(({ lane: at }) => at)).toEqual([1, 0]);
+  });
+
+  it("keeps waiting for a car in the next junction that waits for a red light, not for it", () => {
+    const graph = neighbours(2);
+    const east = { ...car(graph, 1, 0, 7, 0), reserved: 0 };
+    const west = { ...car(graph, 2, 4, 7, 0), reserved: 1 };
+    // Node 2 (OSM 300) is red for the western car.
+    const trafficLightState = (node: number): LightState => (node === 300 ? "red" : "off");
+    const cars = run(graph, [east, west], 30, input({ trafficLightState }));
+    expect(cars.map(({ lane: at }) => at)).toEqual([0, 4]);
+  });
+
   it("stops at a red light and drives on at green", () => {
     const graph = junction({ yieldTo: [] });
     let state: LightState = "red";
@@ -370,6 +469,47 @@ describe("traffic", () => {
     const beside: Obstacle = { x: 4, z: -60, radius: 0.4 };
     const [passed] = run(graph, [car(graph, 1, 0, 0, 13)], 15, input({ obstacles: [beside] }));
     expect(passed?.s).toBeGreaterThan(100);
+  });
+
+  it("ignores a person who stands beyond the end of a lane that the car turns off", () => {
+    // A T-junction: the car comes from the west and turns north. The person stands on the far
+    // sidewalk, 12 m past the end of the western lane and exactly in line with it.
+    const turn = graphOf([
+      lane(
+        [
+          [-100, 0],
+          [-5, 0],
+        ],
+        30,
+        [1],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [-5, 0],
+          [0, -5],
+        ],
+        30,
+        [2],
+        { j: 0 },
+      ),
+      lane(
+        [
+          [0, -5],
+          [0, -200],
+        ],
+        30,
+        [],
+        { to: 1 },
+      ),
+    ]);
+    const across: Obstacle = { x: 7, z: 0, radius: 0.3 };
+    const [passed] = run(turn, [car(turn, 1, 0, 40, 8)], 15, input({ obstacles: [across] }));
+    expect(passed?.lane).toBe(2);
+    // On the lane itself, just before its end, the person still stops the car.
+    const onLane: Obstacle = { x: -6, z: 0, radius: 0.3 };
+    const [stopped] = run(turn, [car(turn, 1, 0, 40, 8)], 15, input({ obstacles: [onLane] }));
+    expect([stopped?.lane, (stopped?.speed ?? 1) < 0.05]).toEqual([0, true]);
   });
 
   it("ignores obstacles behind it and far away", () => {

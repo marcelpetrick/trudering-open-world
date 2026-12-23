@@ -109,7 +109,7 @@ describe("NPC layer", () => {
     expect(cars?.count).toBeGreaterThan(0);
     expect(people?.count).toBeGreaterThan(0);
     expect(layer.stats.cars).toBe(10);
-    expect(layer.stats.pedestrians).toBe(16);
+    expect(layer.stats.pedestrians).toBe(100);
     expect(layer.stats.drawnCars).toBe(cars?.count);
     expect(layer.stats.stepMs).toBeGreaterThanOrEqual(0);
     // Instances stand on the ground from heightAt.
@@ -577,7 +577,7 @@ it("draws a pedestrian with a stale clothing index using the black fallback", ()
   ]);
   layer.update(1 / 60, view, camera);
   const [, people] = instanced(layer.object3d.children);
-  expect(people?.count).toBe(16);
+  expect(people?.count).toBe(100);
   const geometry = people?.geometry as BufferGeometry | undefined;
   const tops = geometry?.getAttribute("instanceTop");
   expect([tops?.getX(0), tops?.getY(0), tops?.getZ(0)]).toEqual([0, 0, 0]);

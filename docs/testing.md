@@ -16,8 +16,8 @@ This page says which tests the project has, when to write which, and how the pip
 | Pipeline unit and integration | The world build on small fixtures: roads, signs, trees, buildings | pytest, `node --test` | [tests/pipeline/](../tests/pipeline/) | every run |
 | Acceptance on the shipped data | The real world files: counts, positions, shares of tree types | pytest, Vitest | [test_world_acceptance.py](../tests/pipeline/test_world_acceptance.py), [collision.real.test.ts](../tests/unit/collision.real.test.ts) | every run |
 | Tools | The project's own scripts, such as the version and licence checks | pytest | [tests/tools/](../tests/tools/) | every run |
-| End to end | A player's journey in the built game: walk, drive, crash, repair, picnic, touch controls | Playwright | [tests/e2e/](../tests/e2e/) | every run, three parallel parts and one part for the touch devices on GitHub |
-| Scenes | A fixed camera and a manual clock: exact behaviour and reference pictures | Playwright | [tests/e2e/scenes/](../tests/e2e/scenes/) | every run |
+| End to end | A player's journey in the built game: walk, drive, crash, repair, picnic, touch controls | Playwright | [tests/e2e/](../tests/e2e/) | every run; on GitHub in three shards, and one job for the touch devices |
+| Scenes | A fixed camera and a manual clock: exact behaviour and reference pictures | Playwright | [tests/e2e/scenes/](../tests/e2e/scenes/) | every run; on GitHub in a job of their own, driving and movement with the full-game tests |
 | Performance | Frame time on a real graphics card | Playwright | [tests/perf/](../tests/perf/) | by hand, see [perf.md](perf.md) |
 
 ## Which test to write

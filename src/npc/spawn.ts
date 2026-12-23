@@ -8,13 +8,13 @@ export interface Ring {
   readonly max: number;
   /** Beyond this distance an NPC is removed. */
   readonly despawn: number;
-  /** How many to keep in the ring. */
+  /** How many to keep in the ring, at most. */
   readonly target: number;
 }
 
 // REQ-026: new ones appear 60 to 180 m away and out of view; beyond 200 m they go.
 export const CAR_RING: Ring = { min: 60, max: 180, despawn: 200, target: 10 };
-export const PEDESTRIAN_RING: Ring = { min: 60, max: 180, despawn: 200, target: 16 };
+export const PEDESTRIAN_RING: Ring = { min: 60, max: 180, despawn: 200, target: 100 };
 
 export interface Slot {
   readonly x: number;
@@ -25,9 +25,9 @@ export interface Slot {
   readonly at: number;
 }
 
-export interface SlotGrid {
+export interface SlotGrid<T extends Slot = Slot> {
   readonly cell: number;
-  readonly cells: ReadonlyMap<string, readonly Slot[]>;
+  readonly cells: ReadonlyMap<string, readonly T[]>;
 }
 
 /** Slots every `spacing` metres along the approach lanes (not inside junctions). */
@@ -70,8 +70,8 @@ export function walkSlots(walk: WalkGraph, spacing = 8): Slot[] {
 
 const key = (cx: number, cz: number) => `${cx},${cz}`;
 
-export function createSlotGrid(slots: readonly Slot[], cell = 50): SlotGrid {
-  const cells = new Map<string, Slot[]>();
+export function createSlotGrid<T extends Slot>(slots: readonly T[], cell = 50): SlotGrid<T> {
+  const cells = new Map<string, T[]>();
   for (const slot of slots) {
     const name = key(Math.floor(slot.x / cell), Math.floor(slot.z / cell));
     const bucket = cells.get(name) ?? [];
@@ -82,8 +82,13 @@ export function createSlotGrid(slots: readonly Slot[], cell = 50): SlotGrid {
 }
 
 /** The slots between ring.min and ring.max from (x, z). */
-export function slotsInRing(grid: SlotGrid, x: number, z: number, ring: Ring): Slot[] {
-  const found: Slot[] = [];
+export function slotsInRing<T extends Slot>(
+  grid: SlotGrid<T>,
+  x: number,
+  z: number,
+  ring: Ring,
+): T[] {
+  const found: T[] = [];
   const { cell } = grid;
   for (let cx = Math.floor((x - ring.max) / cell); cx <= Math.floor((x + ring.max) / cell); cx++) {
     for (

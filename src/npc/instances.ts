@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Packing of the visible NPCs into instance buffers. */
-import { Sphere, Vector3 } from "three";
+import { Sphere } from "three";
 
 /** Writes a turn about y by `heading` and a position as a column-major 4x4 matrix. */
 export function writeTransform(
@@ -39,7 +39,8 @@ export function packInstances<
   let count = 0;
   for (const item of items) {
     if (Math.hypot(item.x - eye.x, item.z - eye.z) > maxDistance) continue;
-    sphere.set(new Vector3(item.x, item.y + 1, item.z), radius);
+    sphere.center.set(item.x, item.y + 1, item.z);
+    sphere.radius = radius;
     if (frustum && !frustum.intersectsSphere(sphere)) continue;
     write(item, count++);
   }

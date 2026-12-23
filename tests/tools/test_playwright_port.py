@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,11 +37,74 @@ def test_invalid_port(value):
 
 
 def test_the_parts_of_ci_together_run_every_browser_project_once():
-    """D-026: the touch job takes the devices, the e2e shards take every other project."""
-    full, e2e, touch = (projects(part) for part in ("all", "e2e", "touch"))
+    """D-026: the touch and scenes jobs take their projects, the e2e shards take the others."""
+    full, e2e, touch, scenes = (projects(part) for part in ("all", "e2e", "touch", "scenes"))
     assert touch == ["iphone-14", "iphone-14-landscape", "pixel-7", "ipad-pro-11"]
-    assert "chromium" in e2e
-    assert sorted(e2e + touch) == sorted(full)
+    assert scenes == ["scene-build", "scenes", "production"]
+    assert e2e == ["scene-build", "chromium", "scenes-motion"]
+    # The build for the scenes has no tests of its own, so both parts may have it.
+    assert sorted([*e2e, *touch, *scenes[1:]]) == sorted(full)
+
+
+def test_scenes_with_a_reference_picture_never_run_beside_the_full_game():
+    """D-026: a busy second worker can delay a picture, so these scenes have their own job."""
+    beside = set(re.findall(r"(\S+\.spec\.ts):", "\n".join(browser_tests("e2e"))))
+    assert "smoke.spec.ts" in beside
+    pictures = {
+        str(path.relative_to(ROOT / "tests/e2e"))
+        for path in (ROOT / "tests/e2e/scenes").glob("*.spec.ts")
+        if "toHaveScreenshot" in path.read_text(encoding="utf-8")
+    }
+    assert len(pictures) >= 5
+    assert not beside & pictures
+
+
+# The jobs of ci.yml. The first five names are required checks on GitHub, so they must not change.
+JOBS = [
+    ("checks", None),
+    ("e2e", "1/3"),
+    ("e2e", "2/3"),
+    ("e2e", "3/3"),
+    ("touch", None),
+    ("scenes", None),
+]
+
+
+def test_ci_starts_each_job_once():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    jobs = re.findall(r"- part: (\w+)(?:\n +shard: (\d/\d))?\n", workflow)
+    assert [(part, shard or None) for part, shard in jobs] == JOBS
+    shard = "${{ matrix.shard && format(' {0}', matrix.shard) || '' }}"
+    assert f"    name: localPipeline.sh (${{{{ matrix.part }}}}{shard})\n" in workflow
+
+
+def test_every_browser_test_runs_in_exactly_one_job():
+    everything = browser_tests("all")
+    jobs = [browser_tests(part, shard) for part, shard in JOBS if part != "checks"]
+    assert all(jobs)
+    assert len(everything) == len(set(everything))
+    assert sorted(test for job in jobs for test in job) == sorted(everything)
+
+
+def browser_tests(part, shard=None):
+    """The tests that localPipeline.sh runs with these settings, as Playwright lists them."""
+    env = os.environ.copy()
+    env.pop("PW_PORT", None)
+    env["PIPELINE_PART"] = part
+    shard_args = [f"--shard={shard}"] if shard else []
+    result = subprocess.run(
+        ["npx", "playwright", "test", "--list", *shard_args],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = (line.strip() for line in result.stdout.splitlines())
+    return [line for line in lines if line.startswith("[")]
 
 
 def projects(part):

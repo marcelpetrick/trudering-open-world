@@ -404,6 +404,103 @@ call each.
 | [Parked car close-up](../tests/e2e/scenes/street.spec.ts) | 2,119,539 | 1,463,674 | 1,610,042 |
 | [Look scene](../tests/e2e/scenes/look.spec.ts) | 2,070,425 | 1,413,171 | 1,554,489 |
 
+### More pedestrians (REQ-026)
+
+[REQ-026](requirements.md#requirements) · [A-59](requirements.md#assumptions-to-confirm) ·
+[How it works](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)
+
+Up to 100 people walk around the player on low quality and 200 on high. Before this change there
+were 16. The table shows the time of the traffic and people per frame in ms (median): one simulation
+step and the packing for the picture. It reads 0.21.0 → the same version with this change, with 10 cars.
+
+Built game (not minified), low quality, 1280 × 720, SwiftShader, 2026-12-23. In brackets: the number of people
+where the streets hold fewer than asked for.
+
+| People | Start | Wasserburger Landstraße (x 144, z −293) | Markgrafenschule (x −1456, z 474) |
+| ---: | ---: | ---: | ---: |
+| 16 | 0.37 → 0.39 | 0.35 → 0.32 | 0.35 → 0.27 |
+| 30 | 0.55 → 0.39 | 0.45 → 0.37 | 0.43 → 0.34 |
+| 60 | 0.68 → 0.63 | 0.70 → 0.50 | 0.88 → 0.51 |
+| 100 | 1.15 → 0.68 | 1.00 → 0.56 | 1.32 → 0.63 |
+| 150 | 1.80 → 0.90 | 1.33 → 0.81 (116) | 1.85 → 0.71 (110) |
+| 200 | 1.77 → 1.11 (179) | 1.41 → 0.96 (116) | 2.78 → 0.76 (110) |
+
+High quality:
+
+| People | Start | Wasserburger Landstraße | Markgrafenschule |
+| ---: | ---: | ---: | ---: |
+| 16 | 0.30 → 0.34 | 0.30 → 0.31 | 0.35 → 0.26 |
+| 30 | 0.34 → 0.36 | 0.40 → 0.34 | 0.44 → 0.34 |
+| 60 | 0.45 → 0.47 | 0.62 → 0.47 | 0.69 → 0.49 |
+| 100 | 1.15 → 0.72 | 0.84 → 0.58 | 1.08 → 0.65 |
+| 150 | 1.24 → 0.96 | 1.19 → 0.82 (116) | 1.85 → 0.77 (110) |
+| 200 | 1.99 → 1.07 (179) | 1.53 → 0.88 (116) | 2.58 → 0.79 (110) |
+
+Low quality with the CPU slowed down four times, as a stand-in for a phone:
+
+| People | Start | Wasserburger Landstraße | Markgrafenschule |
+| ---: | ---: | ---: | ---: |
+| 16 | 0.91 → 0.95 | 1.09 → 1.10 | 1.07 → 1.16 |
+| 30 | 1.05 → 0.83 | 1.54 → 1.05 | 1.85 → 1.31 |
+| 100 | 4.01 → 2.02 | 3.52 → 2.33 | 5.50 → 2.67 |
+| 200 | 7.29 → 4.18 (179) | 8.12 → 3.67 (116) | 11.89 → 3.15 (110) |
+
+Measured again on 2026-12-23 on 0.22.1, which has the vehicles and the breakable things. The two builds took
+turns, so both had the same load (22 to 46 before, 20 to 41 after):
+
+| Quality | People | Start | Wasserburger Landstraße | Markgrafenschule |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 16 | 0.34 → 0.31 | 0.33 → 0.28 | 0.30 → 0.27 |
+| Low | 100 | 1.12 → 0.65 | 1.01 → 0.66 | 1.25 → 0.65 |
+| Low | 200 | 2.57 → 1.04 (179) | 1.56 → 0.88 (116) | 2.85 → 0.77 (110) |
+| High | 16 | 0.39 → 0.30 | 0.35 → 0.27 | 0.31 → 0.26 |
+| High | 100 | 1.29 → 0.66 | 1.06 → 0.67 | 1.24 → 0.66 |
+| High | 200 | 2.08 → 1.03 (179) | 2.21 → 0.86 (116) | 6.04 → 0.75 (110) |
+| Low, CPU slowed 4 times | 16 | 0.94 → 0.85 | 1.18 → 1.03 | 1.25 → 1.05 |
+| Low, CPU slowed 4 times | 100 | 3.78 → 1.79 | 4.26 → 2.60 | 5.96 → 2.56 |
+| Low, CPU slowed 4 times | 200 | 7.47 → 3.74 (179) | 6.63 → 3.23 (116) | 11.92 → 2.88 (110) |
+
+- **After the last changes** (people keep to busy streets, and a queue of cars no longer blocks itself) the cost is the same: 200 people
+  on high quality take 1.06, 0.89 and 0.76 ms, 100 on low quality with the slowed CPU 1.22, 2.68 and 2.87 ms.
+- **People near the player.** Nobody starts within 60 m (REQ-026), so a street fills up in the first minute. Mean
+  number within 60 m of a standing player after 10 s and after 60 s, 3 seeds, simulated:
+
+  | Limit | Start | Wasserburger Landstraße | Markgrafenschule |
+  | ---: | ---: | ---: | ---: |
+  | 16 | 1, then 5 | 1, then 2 | 1, then 5 |
+  | 100 | 6, then 23 | 2, then 9 | 5, then 33 |
+  | 200 | 7, then 35 | 3, then 8 | 5, then 36 |
+
+- **Loading.** To work out how busy each of the 20,293 places on the map is takes 15 ms to 27 ms once, at the start
+  (Node on the same laptop). The first version took 52 ms to 71 ms.
+- **Noise.** Other work ran on the laptop. The load average on 20 threads was 15 to 29 for 0.21.0 and
+  30 to 63 for the new build, so the load does not explain the gain. In the slowed runs it was 22 to
+  53 for 0.21.0, with the highest values at 100 and 200 people, and 27 to 42 for the new build. There the gain at 200 people
+  is partly the load.
+- **Picture.** The people stay one draw call. The highest frame at the start needs
+  1,538,143 triangles with 16 people in 0.21.0 and 1,539,763 with 179 people now, on high quality. The limit of the browser tests is
+  1,689,036. The draw calls are the same.
+- **Choice for high quality: 200.** This is the most that was measured. At the start point the people and cars take
+  1.07 ms of the 16.7 ms of a frame.
+- **Choice for low quality: 100.** On the slowed CPU 100 people take 2.02 ms to 2.67 ms, 200 up to 4.18 ms. Phones
+  need that time for the other work of the frame.
+- **Main streets.** 60 s to 150 s after the start the simulation has 4.0 people per 100 m of side street, 8.3
+  on main streets and at bus stops, and 11.4 at shops and schools (limit 200, mean of 12 places along the main streets, 2 seeds). The
+  numbers are below the 3 and 4 times of A-59, because people still walk on into the side streets. At
+  Wasserburger Landstraße the factor is only 1.4 to 2: just 252 m of its walking paths within 180 m are close to a lane.
+- **Traffic.** More people cross the streets, so cars wait more often. In 4 simulated minutes (3 seeds,
+  no player in the way) the mean speed falls with 16, 100 and 200 people from 21 to 17 to 16 km/h at the start, from
+  23 to 19 to 18 km/h on the Landstraße and from 18 to 14 to 14 km/h at the school. The longest stop was
+  33 s with 100 people (at the school) and 10.5 s with 16.
+- **Not measured: a real graphics card.** This run had no access to one. To check it on the reference
+  laptop:
+  1. Open the game with `?profile&people=200` (any number from 1 to 200).
+  2. Run `__game.profile.resume()` in the browser console. The game starts to move.
+  3. Wait 20 seconds. Read `__game.profile.sections.interval` (time between two frames) and
+     `__game.profile.sections.npc` (this table).
+  4. Do the same with `people=16`. The check passes when the p50 of `interval` stays at or below
+     16.7 ms.
+
 ### Cold load with the Markgrafenschule area (REQ-049)
 
 [REQ-001](requirements.md#requirements) asks for the 3D scene within 15 s.
