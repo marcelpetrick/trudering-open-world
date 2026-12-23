@@ -6,7 +6,7 @@
  */
 import type { CarCollisionGrid } from "../car/collision";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
-import type { Box, Velocity } from "../npc/collision";
+import { boxGap, type Box } from "../npc/collision";
 import type { Pose } from "../npc/graph";
 
 /** The box of the police car. */
@@ -18,9 +18,11 @@ const PERSON = 0.3;
 
 export interface Solid extends Box {
   readonly speed: number;
+  /** A round body: `halfLength` is its radius, and its heading does not matter. */
+  readonly round?: true;
 }
 
-/** People as small boxes that stand. */
+/** People as small round bodies that stand. */
 export function peopleBoxes(people: readonly { readonly x: number; readonly z: number }[]) {
   return people.map(({ x, z }): Solid => ({
     x,
@@ -29,11 +31,13 @@ export function peopleBoxes(people: readonly { readonly x: number; readonly z: n
     speed: 0,
     halfLength: PERSON,
     halfWidth: PERSON,
+    round: true,
   }));
 }
 
 /** The box with the ground that it covers in the next `seconds`, in front of it. */
-export function swept(box: Box & Velocity, seconds: number): Solid {
+export function swept(box: Solid, seconds: number): Solid {
+  if (box.speed === 0) return box;
   const way = (box.speed * seconds) / 2;
   return {
     x: box.x + Math.sin(box.heading) * way,
@@ -51,6 +55,7 @@ interface Size {
   readonly wide: number;
 }
 const CAR: Size = { long: HALF_LENGTH, wide: HALF_WIDTH };
+const CAR_BOX = { halfLength: HALF_LENGTH, halfWidth: HALF_WIDTH };
 
 type Point = readonly [x: number, z: number];
 type Obstacles = NonNullable<ReturnType<CarCollisionGrid["cells"]["get"]>>;
@@ -136,9 +141,21 @@ export function clearOfWalls(
   return true;
 }
 
+/** The way (m) from the car at a pose to a body; below 0 when they touch, and lower the deeper. */
+export function gapToBody(body: Solid, pose: Pose): number {
+  if (!body.round) return boxGap({ ...pose, ...CAR_BOX }, body);
+  const { x, z, heading } = pose;
+  const [dx, dz] = [body.x - x, body.z - z];
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const along = Math.abs(dx * sin + dz * cos) - HALF_LENGTH;
+  const aside = Math.abs(dx * cos - dz * sin) - HALF_WIDTH;
+  const outside = Math.hypot(Math.max(0, along), Math.max(0, aside));
+  return outside + Math.min(0, Math.max(along, aside)) - body.halfLength;
+}
+
 /** True when a body at a pose, else the car, keeps `margin` metres from every box. */
 export function clearOfBoxes(
-  boxes: readonly Box[],
+  boxes: readonly (Box & Pick<Solid, "round">)[],
   pose: Pose,
   margin: number,
   size = CAR,
@@ -153,6 +170,12 @@ export function clearOfBoxes(
     const dz = box.z - z;
     const reach = long + wide + box.halfLength + box.halfWidth;
     if (dx * dx + dz * dz >= reach * reach) continue;
+    if (box.round) {
+      const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
+      const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
+      if (Math.hypot(along, aside) >= box.halfLength) continue;
+      return false;
+    }
     const boxSin = Math.sin(box.heading);
     const boxCos = Math.cos(box.heading);
     const along = Math.abs(sin * boxSin + cos * boxCos);

@@ -168,16 +168,18 @@ describe("round a queue (REQ-051, A-53)", () => {
   }, 30_000);
 });
 
+/** A yard east of the street. Its gate is 5 m wide, from z = -15 to -10. */
+const YARD = [
+  wall(8, 9, -10, 60),
+  wall(8, 9, -60, -15),
+  wall(8, 40, 60, 61),
+  wall(8, 40, -61, -60),
+  wall(40, 41, -61, 61),
+];
+
 describe("after the player off the street (REQ-051, A-53)", () => {
   it("finds the way through the gate of a yard", () => {
-    // The yard lies east of the street. Its gate is 5 m wide, 15 m north of the player.
-    const grid = createCarCollisionGrid([
-      wall(8, 9, -10, 60),
-      wall(8, 9, -60, -15),
-      wall(8, 40, 60, 61),
-      wall(8, 40, -61, -60),
-      wall(40, 41, -61, 61),
-    ]);
+    const grid = createCarCollisionGrid(YARD);
     const player = { x: 22, z: 5, heading: 0, speed: 0 };
     const seen = view({ player, canSee: north });
     const poses = there(run(driver({ grid: () => grid }), 40, seen));
@@ -222,14 +224,30 @@ describe("after the player off the street (REQ-051, A-53)", () => {
     expect(headingFor(4)).toBeGreaterThan(headingFor(0) + 0.02);
   });
 
+  it.each([
+    ["while it searches a way into the yard", 2],
+    ["on its way into the yard", 90],
+  ])("turns away when the chase ends %s", (_when, after) => {
+    const grid = createCarCollisionGrid(YARD);
+    const police = driver({ grid: () => grid });
+    const player = { x: 30, z: 5, heading: 0, speed: 0 };
+    const seen = view({ player, canSee: () => true });
+    let pose = last(run(police, 1 / 60, seen));
+    // From 45 m on it looks for a way to the player's car itself.
+    while (distance(pose, player) >= 44) pose = last(run(police, 1 / 60, seen));
+    pose = last(run(police, after / 60, seen));
+    const gap = distance(pose, player);
+    expect(pose.x).toBeLessThan(8);
+    const poses = there(run(police, 20, seen, "leaving"));
+    expectDriven([pose, ...poses], [], grid);
+    // It rolls on a little while it brakes, but it does not come into the yard.
+    expect(Math.min(...poses.map((at) => distance(at, player)))).toBeGreaterThan(gap - 10);
+    expect(Math.max(...poses.map(({ x }) => x))).toBeLessThan(8);
+    expect(distance(last(poses), player)).toBeGreaterThan(gap + 30);
+  });
+
   it("drives back to the street when the player is gone from the yard", () => {
-    const grid = createCarCollisionGrid([
-      wall(8, 9, -10, 60),
-      wall(8, 9, -60, -15),
-      wall(8, 40, 60, 61),
-      wall(8, 40, -61, -60),
-      wall(40, 41, -61, 61),
-    ]);
+    const grid = createCarCollisionGrid(YARD);
     const police = driver({ grid: () => grid });
     const yard = { x: 22, z: 5, heading: 0, speed: 0 };
     const inside = there(run(police, 40, view({ player: yard, canSee: north })));

@@ -21,7 +21,15 @@ import type { ChasePhase } from "./chase";
 import { createDetour, followTrail, type Detour, type Trail } from "./detour";
 import { createRoads, LANE_SPACING, type LaneSpot, type Leg, type WayField } from "./route";
 import { POLICE, steps } from "./rules";
-import { clearOfBoxes, clearOfWalls, HALF_LENGTH, HALF_WIDTH, swept, type Solid } from "./space";
+import {
+  clearOfBoxes,
+  clearOfWalls,
+  gapToBody,
+  HALF_LENGTH,
+  HALF_WIDTH,
+  swept,
+  type Solid,
+} from "./space";
 import {
   approach,
   asideOf,
@@ -155,6 +163,8 @@ interface Unit {
   lookAt: number;
   /** Steps in a row in which it stood although it wanted to drive. */
   stalled: number;
+  /** Until this step it counts as pressed against another car, which may creep on. */
+  pressedUntil: number;
   /** Steps left of backing off, and the curve of it. */
   backing: number;
   /** Something stopped it, so it backs off. Else it backs off to turn. */
@@ -266,6 +276,7 @@ export function createPoliceDriver(world: PoliceWorld) {
       clear: false,
       lookAt: clock,
       stalled: 0,
+      pressedUntil: 0,
       backing: 0,
       blocked: false,
       onward: 0,
@@ -530,6 +541,9 @@ export function createPoliceDriver(world: PoliceWorld) {
    * there, else to the lane behind the queue, or back to the lane.
    */
   function seekWay(state: Unit, view: PoliceView, bodies: readonly Solid[], leaving: boolean) {
+    // The chase is over, so it no longer goes to the player.
+    if (leaving && state.detour?.goal.player) state.detour = undefined;
+    if (leaving && state.trail?.goal.player) leaveTrail(state);
     const { car, detour, trail } = state;
     if (detour) {
       const found = detour.search.look();
@@ -659,7 +673,9 @@ export function createPoliceDriver(world: PoliceWorld) {
       state.backing = 0;
       return plan;
     }
-    state.stalled = Math.abs(car.speed) < POLICE.standing ? state.stalled + 1 : 0;
+    const speed = Math.abs(car.speed);
+    const pressed = clock <= state.pressedUntil && speed < POLICE.crawlSpeed;
+    state.stalled = pressed || speed < POLICE.standing ? state.stalled + 1 : 0;
     const stalled = state.stalled >= steps(plan.waits ? POLICE.waitTime : POLICE.stallTime);
     if (stalled) state.stalled = 0;
     state.onward = Math.max(0, state.onward - 1);
@@ -689,10 +705,16 @@ export function createPoliceDriver(world: PoliceWorld) {
     const free = collideCar(world.grid(), before, wanted);
     let { car } = free;
     const touched = resolveCarAgainstBoxes(car, view.boxes, HALF_LENGTH, HALF_WIDTH);
-    if (touched.hit >= 0) car = collideCar(world.grid(), before, touched.car).car;
-    // It stops at people. From someone whom it touches already it may drive away.
-    const touches = (at: Pose) => !clearOfBoxes(view.people, at, 0);
-    if (touches(car) && !touches(before)) car = { ...before, speed: 0 };
+    if (touched.hit >= 0) {
+      car = collideCar(world.grid(), before, touched.car).car;
+      const other = view.boxes[touched.hit] as Box;
+      const own = between(other, view.player) <= POLICE.ownCar;
+      if (!own) state.pressedUntil = clock + steps(POLICE.lookTime);
+    }
+    // It stops at people. From someone whom it touches already it may drive away, not closer.
+    const moved = car;
+    const pushes = (body: Solid) => gapToBody(body, moved) < Math.min(0, gapToBody(body, before));
+    if (view.people.some(pushes)) car = { ...before, speed: 0 };
     const { x, z, heading, speed } = limitCar(before, car, world.contains);
     state.turned += wrapAngle(heading - before.heading);
     state.car = { x, z, heading: wrapAngle(heading), speed };

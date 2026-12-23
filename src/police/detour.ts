@@ -46,7 +46,7 @@ const HASTE = 2.5;
 /** Two places in the same square metre and in the same of 24 directions are one. */
 const DIRECTIONS = 24;
 const SPAN = 512;
-/** Near the start the car may touch what it touches now, so there it is tested more closely. */
+/** Near the start the car may stand close to a wall, so there each piece is tested more closely. */
 const START = 4;
 const CLOSELY = [0.05, 0.1, 0.25, 0.5, 1];
 const LOOSELY = [1];
@@ -82,6 +82,7 @@ function createFlood({ start, target, reach, open }: DetourTask) {
     /** Floods up to `count` squares; true once it is done. */
     run(count: number): boolean {
       for (let i = 0; i < count; i++) {
+        if (next >= POLICE.floodSquares) return true;
         const square = squares[next++];
         if (!square || square.step > last) return true;
         const { x, z, step } = square;

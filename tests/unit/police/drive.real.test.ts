@@ -23,7 +23,7 @@ import {
   type PolicePose,
 } from "../../../src/police/drive";
 import { POLICE } from "../../../src/police/rules";
-import { clearOfWalls, peopleBoxes } from "../../../src/police/space";
+import { clearOfWalls, gapToBody, peopleBoxes } from "../../../src/police/space";
 import type { Motion } from "../../../src/police/steer";
 import { loadRealWorld } from "./realWorld";
 import { car as carBox, type Box } from "./street";
@@ -78,7 +78,8 @@ function chase(
       if (moved > 0.6) seen.jumps += canSee(pose.x, pose.z) ? 1 : 0;
       if (moved > 0.6) seen.moved += 1;
       const body = { ...pose, halfLength: HALF_LENGTH, halfWidth: HALF_WIDTH };
-      for (const box of [...cars, ...people]) seen.gap = Math.min(seen.gap, boxGap(body, box));
+      for (const box of cars) seen.gap = Math.min(seen.gap, boxGap(body, box));
+      for (const person of people) seen.gap = Math.min(seen.gap, gapToBody(person, pose));
     }
     before = pose;
     state = stepChase(state, { ...settings, player, police: pose });

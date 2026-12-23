@@ -28,12 +28,12 @@ const gapTo = (pose: PolicePose, body: Box) =>
   boxGap({ ...pose, halfLength: HALF_LENGTH, halfWidth: HALF_WIDTH }, body);
 
 /** A chase of a car on the street, up to the step in which the police car drives off. */
-function untilLeaving() {
-  const patrol = createPatrol(driver({ graph: oneWay }), () => true);
+function untilLeaving(graph = oneWay, player = PLAYER_CAR) {
+  const patrol = createPatrol(driver({ graph }), () => true);
   const view: PatrolView = {
     driving: true,
     afoot: false,
-    player: PLAYER_CAR,
+    player,
     blanket: undefined,
     boxes: () => [],
     people: () => [],
@@ -58,6 +58,44 @@ function driveOff({ patrol, view }: ReturnType<typeof untilLeaving>, changes: Pa
   throw new Error("the police car stays");
 }
 
+/**
+ * A walker leans on the police car when it drives off, on a street at an angle (degrees) to the
+ * axes. Returns how far the police car pushed them (m), and whether it went.
+ */
+function pushedAt(angle: number, along: number, aside: number) {
+  const heading = (angle * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const at = (s: number) => [sin * s, cos * s] as const;
+  const graph = graphOf([lane([at(-600), at(600)], 50, [], { to: 0 })]);
+  const own = { x: 0, z: 0, heading, speed: 0 };
+  const { patrol, view } = untilLeaving(graph, own);
+  const { pose } = patrol;
+  if (!pose) throw new Error("no police car");
+  const [ahead, left] = [Math.sin(pose.heading), Math.cos(pose.heading)];
+  let walker = {
+    ...own,
+    x: pose.x + ahead * along + left * aside,
+    z: pose.z + left * along - ahead * aside,
+  };
+  let pushed = 0;
+  for (let i = 0; i <= steps(POLICE.leaveTime); i++) {
+    const free = patrol.stopWalker(walker.x, walker.z, 0.3);
+    if (free) {
+      pushed += distance(free, walker);
+      walker = { ...walker, ...free };
+    }
+    patrol.step({
+      ...view,
+      driving: false,
+      afoot: true,
+      player: walker,
+      boxes: () => [car(0, 0, { heading })],
+    });
+    if (!patrol.pose) return { pushed, gone: true };
+  }
+  return { pushed, gone: false };
+}
+
 /** On the only lane, some metres south of the player's car: the police car leaves this way. */
 const onItsWay = (metres: number) => ({ ...PLAYER_CAR, z: metres });
 
@@ -73,6 +111,20 @@ describe("a player on foot (REQ-051, A-53)", () => {
         jumps: [],
       });
       expect(Math.max(...poses.map((pose) => distance(pose, player)))).toBeGreaterThan(59);
+    }
+  });
+
+  // Leaning: 1 cm inside the reach of a body of 0.3 m at the bumper or the door.
+  it.each([
+    ["rear", -(HALF_LENGTH + 0.29), 0],
+    ["front", HALF_LENGTH + 0.29, 0],
+    ["left side", 0, HALF_WIDTH + 0.29],
+    ["right side", 0, -(HALF_WIDTH + 0.29)],
+  ])("is not pushed when they lean on its %s, on a street at any angle", (_where, along, aside) => {
+    for (const angle of [0, 30, 45]) {
+      const { pushed, gone } = pushedAt(angle, along, aside);
+      // The first centimetre is their own: they stand that far inside when it starts.
+      expect({ angle, far: pushed > 0.011, gone }).toEqual({ angle, far: false, gone: true });
     }
   });
 

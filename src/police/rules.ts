@@ -145,6 +145,8 @@ export const POLICE = {
   detourMargin: 0.25,
   /** Squares flooded in one step. */
   floodShare: 200,
+  /** Squares flooded in one search at most. Some yards of the real map need more than 60,000. */
+  floodSquares: 120_000,
   /** Places looked at in one step, and in one search at most. */
   detourShare: 20,
   detourPlaces: 2500,
