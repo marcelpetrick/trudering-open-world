@@ -5,7 +5,7 @@
  * scene glue in main.ts turns the events into effects, the HUD and sound.
  */
 import { driveThrough, type Breaks, type Broken } from "./breakThrough";
-import { collideCar, withoutPost, type CarCollisionGrid, type CrashContact } from "./collision";
+import { collideCar, type CarCollisionGrid, type CrashContact } from "./collision";
 import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
 import {
@@ -160,11 +160,8 @@ export function stepCarSession(
       : 0;
   const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
   const { result, broken } = driveThrough(
-    (from, to, without) => {
-      const post = without as { readonly x: number; readonly z: number } | undefined;
-      const solid = post ? withoutPost(grid, post.x, post.z) : grid;
-      return collideCar(solid, from, to, options.observe, proposal.tyres?.slipAngle, spec);
-    },
+    (from, to, without) =>
+      collideCar(grid, from, to, options.observe, proposal.tyres?.slipAngle, spec, without),
     previous,
     proposal,
     options.breaks,

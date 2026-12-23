@@ -299,7 +299,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 
 #### Posts that can be knocked over (REQ-041)
 
-- Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 1,660 posts of the slice are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
+- Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 2,877 posts of the world are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
 - Watch the first hit of 15 km/h or more bend the post away from the car. It swings past 20° on a damped spring and settles at 20°. The second such hit, or one hit of 70 km/h or more, breaks it.
 - Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
 - The car keeps 60 % of its speed at a post. A broken post leaves the car grid, so the car rolls on over it.
@@ -314,7 +314,7 @@ The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg na
 
 #### Only houses hold (REQ-059)
 
-Every obstacle of the car that is not a house gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
+Every obstacle of the car that is not a house or a parked car gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
 
 | Obstacle | Count | In the car grid | Drawn as |
 |---|---:|---|---|

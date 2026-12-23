@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-039: a thrown car stops at the obstacles of the car collision grid.
 import { describe, expect, it } from "vitest";
-import { createCarCollisionGrid, withPosts, withoutPost } from "../../../src/car/collision";
+import { createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { gridWall } from "../../../src/car/wreckWall";
 
 describe("gridWall", () => {
@@ -36,12 +36,6 @@ describe("gridWall", () => {
     expect(stop?.post?.[1]).toBeCloseTo(6 - 0.07, 6);
     const front = gridWall(() => house)({ x: 0, z: 0, heading: 0 }, { x: 0, z: 12, heading: 0 });
     expect(front).not.toHaveProperty("post");
-    expect(
-      gridWall(() => withoutPost(grid, 0, 6))(
-        { x: 0, z: 0, heading: 0 },
-        { x: 0, z: 5, heading: 0 },
-      ),
-    ).toBeUndefined();
   });
   it("reads the current grid each time (posts that break leave it)", () => {
     let grid = house;

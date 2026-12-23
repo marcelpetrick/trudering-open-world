@@ -2,10 +2,12 @@
 // REQ-039 and REQ-041: a thrown traffic car knocks posts over by the A-38 rules of the player's
 // car. The pile-up, the car collision grid and the post field work together as in the game.
 import { describe, expect, it } from "vitest";
-import { createCarCollisionGrid, withPosts, withoutPost } from "../../../src/car/collision";
+import { createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { gridWall } from "../../../src/car/wreckWall";
 import { createPileup } from "../../../src/npc/pileup";
 import { FLIGHT_STEP } from "../../../src/npc/flight";
+import { createBreakables } from "../../../src/street/breakables";
+import { emptyStreetLife } from "../../../src/street/furniture";
 import { createPostField, type Post } from "../../../src/street/posts";
 
 /** A signal 2.5 m north of a traffic car that stands at the origin facing east. */
@@ -13,13 +15,18 @@ const SIGNAL: Post = { kind: "signal", ref: 0, x: 0, z: 2.5, radius: 0.075, heig
 
 function scene() {
   const posts = createPostField([SIGNAL]);
-  let grid = withPosts(createCarCollisionGrid([]), [SIGNAL]);
+  const solids = createBreakables({
+    grid: withPosts(createCarCollisionGrid([]), [SIGNAL]),
+    street: emptyStreetLife(),
+    trees: [],
+    groundAt: () => 0,
+  });
   const pileup = createPileup({
     groundAt: () => 0,
-    wall: gridWall(() => grid),
+    wall: gridWall(() => solids.grid),
     knock: ({ point, normal, speed, travel }) => {
       const struck = posts.strike(point, normal, speed, travel);
-      if (struck?.outcome === "broken") grid = withoutPost(grid, SIGNAL.x, SIGNAL.z);
+      if (struck?.outcome === "broken") solids.dropPost(SIGNAL.x, SIGNAL.z);
       return struck?.outcome ?? "none";
     },
   });

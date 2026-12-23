@@ -34,6 +34,8 @@ export interface CarCollisionGrid {
 /** The box of the vehicle that collideCar moves; it sets these before it uses them. */
 let halfWidth = 0;
 let halfLength = 0;
+/** The one obstacle that this move leaves out. */
+let skipped: object | undefined;
 /** Largest distance (m) of a box point from the car centre. */
 let cornerReach = 0;
 const slop = 1e-6;
@@ -193,23 +195,6 @@ export function withPosts(grid: CarCollisionGrid, posts: readonly TrunkCircle[])
     cells.set(key, [...(cells.get(key) ?? []), ...items]);
   }
   return { ...grid, cells };
-}
-
-/** The grid without the post circles centred on x, z (a broken post, REQ-041). */
-export function withoutPost(grid: CarCollisionGrid, x: number, z: number): CarCollisionGrid {
-  const gone = (item: Obstacle) =>
-    item.kind === "post" && "radius" in item && item.x === x && item.z === z;
-  const cells = new Map(grid.cells);
-  let removed = false;
-  for (const [key, items] of grid.cells) {
-    if (!items.some(gone)) continue;
-    cells.set(
-      key,
-      items.filter((item) => !gone(item)),
-    );
-    removed = true;
-  }
-  return removed ? { ...grid, cells } : grid;
 }
 
 /** The car grid of the world: the walker's footprint rings and trunk circles, one source of data. */
@@ -390,7 +375,9 @@ function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   const bounds = boundsOf(offsets.map(([x, z]) => [x + car.x, z + car.z]));
   const candidates = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
-    for (const obstacle of grid.cells.get(key) ?? []) candidates.add(obstacle);
+    for (const obstacle of grid.cells.get(key) ?? []) {
+      if (obstacle !== skipped) candidates.add(obstacle);
+    }
   }
   for (const obstacle of candidates) {
     const other = obstacle.bounds;
@@ -409,7 +396,7 @@ function overlap(grid: CarCollisionGrid, car: CarState): Overlap | undefined {
   }
 }
 
-/** REQ-041: the share of its speed a car keeps when it hits a post (a tree stops it). */
+/** REQ-041: the share of its speed a car keeps when it hits a post. */
 export const POST_KEEP = 0.6;
 
 export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb";
@@ -574,7 +561,9 @@ function nearbyPieces(grid: CarCollisionGrid, from: CarState, to: CarState): Pie
   };
   const obstacles = new Set<Obstacle>();
   for (const key of cellKeys(bounds, grid.cellSize)) {
-    for (const obstacle of grid.cells.get(key) ?? []) obstacles.add(obstacle);
+    for (const obstacle of grid.cells.get(key) ?? []) {
+      if (obstacle !== skipped) obstacles.add(obstacle);
+    }
   }
   return [...obstacles].flatMap((obstacle): Piece[] =>
     "triangles" in obstacle ? obstacle.triangles : [obstacle],
@@ -731,6 +720,7 @@ function sweep(
 /**
  * Resolve one fixed-step move and report its first contact. A free previous pose is the
  * fallback when obstacles trap the box. The contact uses the pose and the speed at the entry.
+ * The move passes through the obstacle `without`, as if it were not there.
  */
 export function collideCar(
   grid: CarCollisionGrid,
@@ -739,9 +729,11 @@ export function collideCar(
   observe?: (obstacle: SceneObstacle, incomingSpeedMps: number) => void,
   slipAngle = 0,
   spec: Pick<VehicleSpec, "length" | "width"> = redHatchback,
+  without?: object,
 ): CollisionResult {
   halfWidth = spec.width / 2;
   halfLength = spec.length / 2;
+  skipped = without;
   cornerReach = Math.hypot(halfWidth, halfLength);
   const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
   const turn = proposed.heading - previous.heading;

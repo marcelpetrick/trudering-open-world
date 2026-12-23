@@ -7,7 +7,6 @@
  */
 import {
   createCarCollisionGrid,
-  withoutPost,
   type CarCollisionGrid,
   type CollisionRing,
   type CrashContact,
@@ -91,30 +90,30 @@ const CLEAR_SECONDS = 1;
 const placeKey = (x: number, z: number) => `${x},${z}`;
 
 /** The grid with its own cells, so that one obstacle can come and go without a copy of them all. */
-function editable(source: CarCollisionGrid) {
-  let grid = source;
-  let cells: Map<string, readonly GridItem[]>;
-  function use(next: CarCollisionGrid) {
-    cells = new Map(next.cells);
-    grid = { cellSize: next.cellSize, cells };
-  }
+function editable({ cellSize, cells: source }: CarCollisionGrid) {
+  const cells = new Map<string, readonly GridItem[]>(source);
+  let grid: CarCollisionGrid = { cellSize, cells };
   /** A new object after every change: the police keep what they looked up per grid (space.ts). */
   const changed = () => {
-    grid = { cellSize: grid.cellSize, cells };
+    grid = { cellSize, cells };
   };
-  use(source);
+  const cell = (value: number) => Math.floor(value / cellSize);
   return {
     get grid() {
       return grid;
     },
-    use,
+    /** The circles of this kind that are centred on x, z. */
+    circlesAt: (kind: GridItem["kind"], x: number, z: number) =>
+      (cells.get(`${cell(x)},${cell(z)}`) ?? []).filter(
+        (item) => item.kind === kind && "radius" in item && item.x === x && item.z === z,
+      ),
     /** Adds one outline or circle and returns its obstacle; none for an outline without an area. */
     add(footprint: number | CollisionRing, x: number, z: number, kind?: "fence") {
       const round = typeof footprint === "number";
       const alone = createCarCollisionGrid(
         round ? [] : [footprint],
         round ? [{ x, z, radius: footprint }] : [],
-        grid.cellSize,
+        cellSize,
         kind,
       );
       let added: GridItem | undefined;
@@ -127,7 +126,6 @@ function editable(source: CarCollisionGrid) {
     },
     remove(item: GridItem) {
       const { bounds } = item;
-      const cell = (value: number) => Math.floor(value / grid.cellSize);
       for (let x = cell(bounds.minX); x <= cell(bounds.maxX); x++) {
         for (let z = cell(bounds.minZ); z <= cell(bounds.maxZ); z++) {
           const key = `${x},${z}`;
@@ -254,9 +252,11 @@ export function createBreakables(options: {
     get grid() {
       return solids.grid;
     },
-    /** Takes a broken post out of the grid (REQ-041). */
+    /** True while a post at x, z stops a car (REQ-041). */
+    hasPost: (x: number, z: number): boolean => solids.circlesAt("post", x, z).length > 0,
+    /** Takes the broken posts at x, z out of the grid (REQ-041). */
     dropPost(x: number, z: number) {
-      solids.use(withoutPost(solids.grid, x, z));
+      for (const post of solids.circlesAt("post", x, z)) solids.remove(post);
     },
     /**
      * A contact of a vehicle with an obstacle of the grid. Breaks it and returns what happened, or

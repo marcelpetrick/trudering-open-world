@@ -120,7 +120,7 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
-import { collideCar, withoutPost, withPosts, type CrashContact } from "./car/collision";
+import { collideCar, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createPoliceDriver } from "./police/drive";
@@ -792,7 +792,7 @@ async function start() {
           knocked: posts.knocked().map((index) => {
             const { kind, ref, x, z } = posts.posts[index] as Post;
             const { stage, tilt, landed } = posts.state(index);
-            const obstacle = withoutPost(breakables.grid, x, z) !== breakables.grid;
+            const obstacle = breakables.hasPost(x, z);
             return { kind, ref, x, z, stage, tilt, landed, obstacle };
           }),
         };
