@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-23 at about 12:00 UTC. **v0.22.0** is the current release: houses with real materials, fences, hedges and trees that break, and police that drive round queues (REQ-033, REQ-059, REQ-051). v0.21.0 brought a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-23 at about 12:00 UTC. **v0.22.0** is the current release: houses with real materials, fences, hedges and trees that break, and police that drive round queues (REQ-033, REQ-059, REQ-051). v0.21.0 brought a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in six parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md), [2026-12-23](reviews/2026-12-23.md).
 
 | Step | State |
 |---|---|
@@ -134,7 +134,7 @@ State on 2026-12-23 at about 12:00 UTC. **v0.22.0** is the current release: hous
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); real CC0 images since 0.21.3 (A-55) |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
-| CI in five parallel jobs (REQ-012, D-026) | done (0.17.2): the longest job took 27 min of its 30 on 2026-12-22, see [next steps](#next-steps); four jobs since 0.12.8 |
+| CI in six parallel jobs (REQ-012, D-026) | done (0.22.8): a job of its own for the scenes; five jobs since 0.17.2, four since 0.12.8 |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory, updated 2026-12-17)
@@ -169,17 +169,17 @@ Up to four subagents run at the same time when their files do not overlap; the c
 
 | Step | Task | Done when | State |
 |---|---|---|---|
-| 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 done: 7 findings |
-| 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | done (0.21.2), review findings in work |
+| 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 done: 7 findings; round 2 done: 10 findings, fixes in work |
+| 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | done (0.21.2), review findings fixed (0.21.6) |
 | 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | done (0.20.3) |
 | 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | done (0.21.3) |
 | 5 | Traffic lights that are easy to find and see (REQ-021) | pictures at three junctions show them from the driver's seat | done (0.19.4) |
 | 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | done (0.20.2) |
-| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | done (0.21.1), review findings in work |
-| 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
-| 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | runs |
+| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | done (0.21.1); real hedges and fences, trees that fall aside and parked cars that slide (0.22.6) |
+| 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | done: shouts (0.19.3), up to 200 people (0.22.8) |
+| 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | done (0.22.2, 0.22.5); what needs a new world build is in [B43](tech.md#b43-world-audit-what-stands-wrong-req-033-and-req-059) |
 | 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7; steps 8 and 9 move to v0.23.0 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
-| 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | built, being joined with step 7 |
+| 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | done (0.22.1), review findings fixed (0.22.7) |
 | 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | last |
 
 The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
@@ -188,7 +188,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0 and 77 for v0.22.0, so the limit is 150 since then; split it like CI.
+3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0 and 77 for v0.22.0, so the limit is 150 since then; split it like CI.
 4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall.
 5. CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
@@ -329,7 +329,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-22 | "Where are the traffic lights? I did not see them." | step 5: the nearest stand about 300 m from the start and 350 m from the Markgrafenschule |
 | 2026-12-22 | "Make the cops drive around queues and follow the real car." | step 2 |
 | 2026-12-22 | "Review the car's driving physics. Make it better." | step 3 |
-| 2026-12-22 | "Add an offroad buggy. It does not drive as fast as the red car, but has great offroad capabilities." | step 7, REQ-056 |
+| 2026-12-22 | "Add an offroad buggy. It does not drive as fast as the red car, but has great offroad capabilities." | step 11, REQ-056 |
 | 2026-12-22 | "For the fly mode a toy airplane, not just bodyless flying; and clipping at trees or the ground, no going through them." | step 6, REQ-057 |
 | 2026-12-22 | "Make the pedestrians yell something when you try to drive over them, more funny youth sayings like 6-7." | done (0.19.3, REQ-031) |
 | 2026-12-22 | "A menu where you select the car: red car, buggy or a tank. Model them all realistically, with a different driving feeling, and you can choose the colour." | step 11, REQ-058 |
@@ -337,7 +337,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-22 | "Review all buildings. Fences and hedges are destructible by car, not like hard walls. Only houses are indestructible." | steps 7 and 9, REQ-059 |
 | 2026-12-22 | "Create an SBOM in SPDX format and check if it is valid." | done (0.19.7), REQ-060: each release carries it, and the pipeline stops when it is not valid |
 | 2026-12-22 | "Review the pipeline and the GitHub Actions and get all up to date." | done (0.19.8): the eight actions were up to date; two packages updated, the rest is on hold for a reason ([MD-001, MD-002, MD-008](maintenance-deferrals.md)) |
-| 2026-12-22 | "Plan ahead and get all my wishes done, and release a new version online." | the plan above; v0.20.0 first, the vehicles come with v0.22.0 |
+| 2026-12-22 | "Plan ahead and get all my wishes done, and release a new version online." | the plan above; v0.20.0 first, the vehicles come with v0.23.0 |
 | 2026-12-22 | "Write a plan, update plan.md and AGENTS.md, and review yourself." | the plan above |
 
 ## Risks
