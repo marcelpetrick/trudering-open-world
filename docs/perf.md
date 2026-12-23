@@ -191,7 +191,7 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 - **Graphics memory:** one more vertex attribute in the mesh of the street furniture, 16 bytes per vertex. The boxes of the fences and hedges with the spare ones take 0.8 MB of it (calculated).
 - **Download:** the scripts are 5 kB larger with gzip, together with the shoved cars and felled trunks. No image is loaded.
 - **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map. Both end when it is towed away.
-- **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. It is not measured on a real graphics card or a phone. Check it there before the release.
+- **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. On the laptop's Intel Iris Xe the frame time with them in view was the same before and after, about 17 ms at 60 Hz. A phone is not measured.
 
 ### Many felled trees
 
@@ -223,7 +223,7 @@ On 2026-12-23 the houses got image finishes, deeper windows and calmer colours (
 - **Download:** 928 kB for 14 images on high, 468 kB for 7 images on low. It starts with the first frame. Two older house images (220 kB) are gone.
 - **Graphics memory:** about 28 MB on high and 14 MB on low (calculated: RGBA with mipmaps).
 - **Texture units:** 6 for walls and plinths, 7 for roofs, of 16.
-- **Frame time:** walls that fill the picture cost more per pixel. The table shows the fastest of 9 alternating frames in SwiftShader at 960 × 540. The machine was busy and single frames varied by a factor of up to twelve, so read it as a hint. It is not measured on a real graphics card or a phone. Check it there before the release.
+- **Frame time:** walls that fill the picture cost more per pixel. The table shows the fastest of 9 alternating frames in SwiftShader at 960 × 540. The machine was busy and single frames varied by a factor of up to twelve, so read it as a hint. On the laptop's Intel Iris Xe v0.22.0 needs 10 ms per frame on average at three places with houses in view ([more pedestrians](#more-pedestrians-req-026)). A phone is not measured.
 
 | View | High before | High after | Low before | Low after |
 |---|---:|---:|---:|---:|
@@ -528,14 +528,19 @@ turns, so both had the same load (22 to 46 before, 20 to 41 after):
 - **Cost of these rules.** One simulation step at the start point with 200 people and 10 cars takes 0.22 to 0.23 ms,
   it was 0.13 to 0.14 ms (Node.js, median, the two versions took turns three times). With 300 pieces of trunks around it takes
   0.66 ms, it was 12.9 ms.
-- **Not measured: a real graphics card.** This run had no access to one. To check it on the reference
-  laptop:
-  1. Open the game with `?profile&people=200` (any number from 1 to 200).
-  2. Run `__game.profile.resume()` in the browser console. The game starts to move.
-  3. Wait 20 seconds. Read `__game.profile.sections.interval` (time between two frames) and
-     `__game.profile.sections.npc` (this table).
-  4. Do the same with `people=16`. The check passes when the p50 of `interval` stays at or below
-     16.7 ms.
+- **On a real graphics card.** On 2026-12-23 on the laptop's Intel Iris Xe (headless Chromium, 1280 × 720, no
+  vertical sync), v0.22.0 with 16 people and 0.22.19 with up to 200 (high) or 100 (low) ran in turn, three
+  times each, 700 frames per place:
+
+  | Place | High, 16 people | High, 200 people | Low, 16 people | Low, 100 people |
+  |---|---:|---:|---:|---:|
+  | Start | 10.0 to 10.1 ms | 10.2 to 10.4 ms | 9.9 to 10.1 ms | 10.0 to 10.6 ms |
+  | School | 9.9 to 10.8 ms | 10.1 to 10.4 ms | 9.9 to 10.0 ms | 10.0 to 10.1 ms |
+  | Shops | 9.8 to 9.9 ms | 10.0 to 10.1 ms | 9.7 to 9.9 ms | 9.9 to 10.0 ms |
+
+  The table shows the mean time between two frames. The 95th percentile was 19 to 22 ms in both versions. The
+  browser seems to stop at about 100 frames per second, so the crowd costs less than what is left at that
+  rate. A phone is not measured.
 
 ### Cold load with the Markgrafenschule area (REQ-049)
 

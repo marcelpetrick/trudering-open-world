@@ -193,6 +193,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
 6. Drop the CI retry in `playwright.config.ts` once CI stays green.
 7. M11 streaming: load the world in tiles around the player.
+8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the traffic cars and the people get finer models (they look blocky beside the new houses)? Shall the `touch` and `scenes` jobs become required checks (D-026)? Which numbers in A-51 to A-60 need a change?
 
 ## Owner feedback log
 
