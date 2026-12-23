@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-22 at about 22:30 UTC. **v0.20.0** is the current release: bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
+State on 2026-12-23 at about 07:30 UTC. **v0.21.0** is the current release: a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in five parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md).
 
 | Step | State |
 |---|---|
@@ -165,7 +165,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 
 Up to four subagents run at the same time when their files do not overlap; the coordinator works alongside, reviews, and takes over when an account reaches its limit.
 
-#### Plan for v0.20.0 to v0.22.0 (owner wishes of 2026-12-22)
+#### Plan for v0.20.0 to v0.23.0 (owner wishes of 2026-12-22)
 
 | Step | Task | Done when | State |
 |---|---|---|---|
@@ -178,13 +178,13 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | runs |
 | 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
 | 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | after step 4 |
-| 10 | Release v0.20.0 with step 5 and the shouts; release v0.21.0 with steps 2 to 4 and 6 to 9 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
+| 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7 to 9 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
 | 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | after step 3, same files |
-| 12 | Review rounds 2 and 3, then release v0.22.0 | no open finding; live | last |
+| 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | last |
 
 The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
 
-#### After v0.22.0
+#### After v0.23.0
 
 1. On an upright phone 340 px wide, in the car with the map open, the HUD box runs 9 px past the right screen edge (REQ-015). In a desktop window 600 px high, the police banner overlaps the HUD box while driving (REQ-051).
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.

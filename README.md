@@ -45,6 +45,8 @@
 
 ![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
 
+![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
+
 ![A rammed yellow traffic car tumbling through the air beside the dented red hatchback](docs/img/readme-crash.png)
 
 ![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
@@ -128,7 +130,7 @@ The **Sources** button lists every dataset, sound and code credit. The corner of
 
 ## Current state
 
-**v0.20 playable preview.** Explore the areas around the Turnerschule and the Markgrafenschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
+**v0.21 playable preview.** Explore the areas around the Turnerschule and the Markgrafenschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 
