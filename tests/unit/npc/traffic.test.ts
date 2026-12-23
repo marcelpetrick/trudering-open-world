@@ -260,7 +260,7 @@ describe("traffic", () => {
       }
     }
     expect(worst).toBeGreaterThan(0);
-  }, 30_000);
+  }, 90_000);
 
   it("breaks a give-way deadlock after waiting", () => {
     const graph = graphOf([

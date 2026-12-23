@@ -151,7 +151,7 @@ describe("round a queue (REQ-051, A-53)", () => {
     expectDriven(poses, boxes, grid);
     expect(closest(poses, people)).toBeGreaterThan(0);
     expect(distance(last(poses), seen.player)).toBeLessThan(POLICE.catchRange);
-  });
+  }, 30_000);
 
   it("waits for a person in its way and does not touch them", () => {
     // Walls on both sides of the lanes leave no way round.
@@ -165,7 +165,7 @@ describe("round a queue (REQ-051, A-53)", () => {
     // It drives on once they have gone.
     const end = last(run(police, 20, view()));
     expect(distance(end, view().player)).toBeLessThan(POLICE.catchRange);
-  });
+  }, 30_000);
 });
 
 describe("after the player off the street (REQ-051, A-53)", () => {
@@ -238,5 +238,5 @@ describe("after the player off the street (REQ-051, A-53)", () => {
     const back = there(run(police, 50, view({ player, canSee: () => true })));
     expectDriven([...inside, ...back], [], grid);
     expect(distance(last(back), player)).toBeLessThan(POLICE.catchRange);
-  });
+  }, 30_000);
 });

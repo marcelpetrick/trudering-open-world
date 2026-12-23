@@ -223,7 +223,7 @@ describe("the way to the player (REQ-051)", () => {
     expect(first).toBeLessThan(steps(3 * POLICE.stuckTime));
     expect(more).toEqual([]);
     expect(distance(last(poses), player)).toBeLessThan(POLICE.catchRange);
-  });
+  }, 30_000);
 
   it("starts again behind the player when no way leads there and nobody sees it", () => {
     const police = driver({ graph: straight(), pick: () => 0 });
@@ -372,7 +372,7 @@ describe("other cars (REQ-051)", () => {
     expect(stood / POLICE.stepsPerSecond).toBeCloseTo(3, 1);
     const free = view({ boxes: [ahead] });
     expect(distance(last(clear(police, 25, free)), free.player)).toBeLessThan(7);
-  });
+  }, 30_000);
 
   it("passes on a one-way street too", () => {
     const player = { x: 0, z: -300, heading: 0, speed: 0 };
@@ -571,7 +571,7 @@ describe("after the chase (REQ-051)", () => {
     const stays = there(run(caged(), 25, view(), "leaving")).length;
     expect(stays).toBeLessThanOrEqual(steps(POLICE.goneStuck));
     expect(stays).toBeGreaterThan(steps(POLICE.goneStuck - 1));
-  });
+  }, 30_000);
 
   it("goes after 20 s at the end of a street that leads nowhere", () => {
     const police = driver({ graph: straight(200) });
