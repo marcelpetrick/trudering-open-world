@@ -7,7 +7,7 @@ import { circleOutOfBox } from "../../../src/npc/collision";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
-import { graphOf, town } from "./fixtures";
+import { graphOf, lane, town } from "./fixtures";
 
 const graph = town();
 /** One spawn check. */
@@ -56,7 +56,8 @@ describe("the crowd around the player (REQ-026, A-59)", () => {
     expect(near([{ x: 105, z: 50, kind: "shop" }])).toBeGreaterThan(2 * near([]));
   });
 
-  it("keeps a busy street busy: people do not spread evenly over time", () => {
+  // 200 simulated seconds: longer than the usual limit on a busy machine with coverage.
+  it("keeps a busy street busy: people do not spread evenly over time", { timeout: 30_000 }, () => {
     // Paths every 50 m with a turn at each corner, and shops along the one at x = 100.
     const line = [-200, -150, -100, -50, 0, 50, 100, 150, 200];
     const xz = line.flatMap((x) => line.flatMap((z) => [10 * x, 10 * z]));
@@ -136,6 +137,98 @@ describe("the crowd around the player (REQ-026, A-59)", () => {
       const [a, b] = [pedestrianPose(graph.walk, person), pedestrianPose(graph.walk, mate)];
       expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(1.3);
     }
+  });
+
+  /** True on the +x or +z side of the middle of a path: there walks a part of most groups. */
+  const farSide = (x: number, z: number) => {
+    const off = (v: number) => ((v - 5 + 650) % 100) - 50;
+    return Math.abs(off(x)) < 2 ? off(x) > 0.01 : off(z) > 0.01;
+  };
+
+  it("starts the others of a group beside or behind the first, never inside a house", () => {
+    const npc = crowd(150, { insideFootprint: farSide });
+    npc.step(0, view());
+    const members = npc.pedestrians.filter(({ mate }) => mate);
+    expect(members.length).toBeGreaterThan(2);
+    const free = crowd(150);
+    free.step(0, view());
+    const all = [...members, ...free.pedestrians.filter(({ mate }) => mate)];
+    for (const { mate, back, t } of all) expect(back).toBeCloseTo((mate?.t ?? 0) - t, 9);
+    expect(new Set(all.map(({ back }) => back))).toEqual(new Set([0, 0.9]));
+    for (const person of npc.pedestrians) {
+      const { x, z } = pedestrianPose(graph.walk, person);
+      expect(farSide(x, z)).toBe(false);
+    }
+  });
+
+  it("starts the others of a group out of view too", () => {
+    const npc = crowd(150);
+    const known = new Set<number>();
+    for (let x = -900; x <= -300; x += 10) {
+      npc.step(CHECK, view(x, 0, { canSee: farSide }));
+      for (const person of npc.pedestrians) {
+        if (known.has(person.id)) continue;
+        known.add(person.id);
+        // They have walked along the path since they came, not across it.
+        const { x: px, z: pz } = pedestrianPose(graph.walk, person);
+        expect(farSide(px, pz)).toBe(false);
+      }
+    }
+    expect(known.size).toBeGreaterThan(50);
+  });
+
+  it("walks on alone when the first of the group has left the simulation", () => {
+    const npc = crowd(150);
+    npc.step(0, view());
+    const other = npc.pedestrians.find(({ mate }) => mate);
+    const first = other?.mate;
+    if (!other || !first) throw new Error("no group");
+    // The first is far away at the end of the same path, which is 1,200 m long.
+    first.t += first.t > 600 ? -590 : 590;
+    npc.step(CHECK, view());
+    expect(npc.pedestrians).not.toContain(first);
+    expect(npc.pedestrians).toContain(other);
+    expect([other.mate, other.back]).toEqual([undefined, undefined]);
+  });
+
+  it("walks round a traffic car that stands in its way (REQ-026)", () => {
+    // The path runs along the lane, 1 m beside its middle.
+    const lanes = [
+      lane(
+        [
+          [0, 0],
+          [0, -400],
+        ],
+        30,
+        [],
+        { to: 0 },
+      ),
+    ];
+    const road = graphOf(lanes, { xz: [10, 0, 10, -4000], e: [0, 1, 0] });
+    const npc = createNpcSimulation(road, {
+      seed: 4,
+      carRing: { min: 40, max: 150, despawn: 400, target: 1 },
+      pedestrianRing: { ...PEDESTRIAN_RING, target: 60 },
+      busyPlaces: [50, 100, 150, 200, 250, 300, 350].map((z) => ({ x: 0, z: -z, kind: "shop" })),
+    });
+    npc.step(0, view(0, -200));
+    const [car] = npc.cars;
+    if (!car) throw new Error("no car");
+    Object.assign(car, { s: 230, speed: 0, stalled: Infinity });
+    const passed = new Set<number>();
+    let touched = 0;
+    for (let i = 0; i < 60 / DT; i++) {
+      npc.step(DT, view(0, -200));
+      const [box] = npc.carBoxes();
+      if (!box) throw new Error("the car left");
+      for (const person of npc.pedestrians) {
+        const { x, z } = pedestrianPose(road.walk, person);
+        if (Math.abs(z - box.z) < 1) passed.add(person.id);
+        if (i > 30 && circleOutOfBox(x, z, PERSON_RADIUS, box)) touched++;
+      }
+    }
+    expect(passed.size).toBeGreaterThan(5);
+    expect(touched).toBe(0);
   });
 
   it("never puts anybody in view while the player moves into a street, only after a jump", () => {
@@ -269,7 +362,8 @@ describe("the crowd around the player (REQ-026, A-59)", () => {
     const size = { halfLength: vehicle.length / 2, halfWidth: vehicle.width / 2 };
     const near = new Set<number>();
     let touched = 0;
-    for (let x = 20; x < Math.min(320, 20 + 60 * speed); x += speed * DT) {
+    // It starts before the path, not on top of somebody.
+    for (let x = -6; x < Math.min(320, 60 * speed); x += speed * DT) {
       const car = { x, z: 0, heading: Math.PI / 2, speed };
       npc.step(DT, view(x, 0, { car, vehicle }));
       for (const person of npc.pedestrians) {

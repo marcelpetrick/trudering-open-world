@@ -152,6 +152,31 @@ describe("what lies on the street (REQ-059)", () => {
     expect(passes(-2)).toBe(0);
   });
 
+  it("is no obstacle for cars where it lies beside the street, but people keep out of it", () => {
+    const npc = createNpcSimulation(straight(), {
+      carRing: { min: 20, max: 30, despawn: 400, target: 1 },
+      pedestrianRing: nobody,
+    });
+    const beside = { ...trunk(0, -130), offStreet: true };
+    npc.step(DT, { x: 0, z: -100, lying: [beside] });
+    const [car] = npc.cars;
+    if (!car) throw new Error("it keeps new cars away");
+    Object.assign(car, { s: 100, speed: 30 / 3.6 });
+    npc.step(6, { x: 0, z: -100, lying: [beside] });
+    expect(car.s).toBeGreaterThan(140);
+
+    const graph = town();
+    const crowd = createNpcSimulation(graph, { seed: 4 });
+    crowd.step(DT, { x: 0, z: 0 });
+    const [person] = crowd.pedestrians;
+    if (!person) throw new Error("no people");
+    const here = pedestrianPose(graph.walk, person);
+    const onTop = { ...trunk(here.x + 0.2, here.z), offStreet: true };
+    crowd.step(0.3, { x: 0, z: 0, lying: [onTop] });
+    const { x, z } = pedestrianPose(graph.walk, person);
+    expect(circleOutOfBox(x, z, PERSON_RADIUS, onTop)).toBeUndefined();
+  });
+
   it("keeps new cars 25 m away and people out of it", () => {
     const spawned = (lying: readonly Box[]) => {
       const npc = createNpcSimulation(straight(), {
@@ -172,7 +197,7 @@ describe("what lies on the street (REQ-059)", () => {
     if (!person) throw new Error("no people");
     const here = pedestrianPose(graph.walk, person);
     const onTop = trunk(here.x + 0.2, here.z);
-    npc.step(DT, { x: 0, z: 0, lying: [onTop] });
+    npc.step(0.3, { x: 0, z: 0, lying: [onTop] });
     const moved = pedestrianPose(graph.walk, person);
     expect(circleOutOfBox(moved.x, moved.z, PERSON_RADIUS, onTop)).toBeUndefined();
   });

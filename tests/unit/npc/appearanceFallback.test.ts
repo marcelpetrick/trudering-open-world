@@ -9,7 +9,7 @@ it("keeps an NPC with an unknown paint and shape visible as a point in the conta
     lane(
       [
         [80, 0],
-        [100, 0],
+        [120, 0],
       ],
       36,
       [],

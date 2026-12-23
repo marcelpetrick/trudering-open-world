@@ -3,11 +3,36 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 
-/** Below 5 ms. A busy machine can interrupt a single step, so a later step may show it. */
+/** How many steps are measured: enough that a few slow ones do not decide. */
+const STEPS = 31;
+/** The steps must come within this many frames: a game that stands still fails, and soon. */
+const FRAMES = 300;
+
+/**
+ * The median of the next steps is below 5 ms. A busy machine may interrupt single steps, but a
+ * step that is slow as a rule fails, also when one of them happens to be fast.
+ */
 async function expectCheapStep(page: Page) {
-  await expect
-    .poll(() => page.evaluate(() => window.__game?.npc?.stepMs ?? Infinity), { timeout: 10_000 })
-    .toBeLessThan(5);
+  const times = await page.evaluate(
+    ([count, frames]) =>
+      new Promise<number[]>((resolve) => {
+        const seen: number[] = [];
+        let left = frames;
+        const look = () => {
+          const time = window.__game?.npc?.stepMs ?? Infinity;
+          // The page may draw a frame without a step: the time is still the one seen before.
+          if (time !== seen.at(-1)) seen.push(time);
+          if (seen.length < count && --left > 0) requestAnimationFrame(look);
+          else resolve(seen);
+        };
+        look();
+      }),
+    [STEPS, FRAMES] as const,
+  );
+  expect(times.length, "steps of the traffic and people seen").toBe(STEPS);
+  const median = times.sort((a, b) => a - b)[(STEPS - 1) / 2];
+  console.log(`NPC step: median ${median?.toFixed(2)} ms, longest ${times.at(-1)?.toFixed(2)} ms`);
+  expect(median).toBeLessThan(5);
 }
 
 test("REQ-026 traffic cars and pedestrians fill the streets around the player", async ({

@@ -7,7 +7,7 @@
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver.
  */
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
-import { circleExits, circleOutOfBox, type Box } from "./collision";
+import { circleExits, circleOutOfBox, type Box, type Velocity } from "./collision";
 import type { Pose, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 
@@ -61,9 +61,12 @@ export interface Pedestrian {
   shouting: number;
   line: number;
   shouts: number;
+  /** True while they walk round something, and the seconds they have got nowhere. */
+  detour: boolean;
+  held: number;
   /** A-59: the person this one walks with, and how far (m) behind them. */
-  mate?: Pedestrian;
-  back?: number;
+  mate?: Pedestrian | undefined;
+  back?: number | undefined;
 }
 
 export interface Pusher {
@@ -84,17 +87,23 @@ export interface Threat {
   readonly halfLength?: number | undefined;
 }
 
+/** Something people keep out of; without a speed it stands still. */
+export type Solid = Box & Partial<Velocity>;
+
 export interface PedestrianWorld {
   /** A number in [0, 1), from the seeded random numbers. */
   random: () => number;
   insideFootprint(x: number, z: number): boolean;
   /** How busy each path is (A-59): people choose between paths in this proportion. */
   readonly busy?: ArrayLike<number> | undefined;
-  readonly cars: readonly { readonly x: number; readonly z: number; readonly speed: number }[];
+  /** The cars of the traffic. With a size, people keep out of them. */
+  readonly cars: readonly ({ readonly x: number; readonly z: number; readonly speed: number } & (
+    Box | { readonly halfLength?: undefined }
+  ))[];
   /** The walker and others who push people aside. */
   readonly pushers: readonly Pusher[];
-  /** The player's car. */
-  readonly boxes: readonly Box[];
+  /** The player's car, thrown cars and what lies on the street. */
+  readonly boxes: readonly Solid[];
   /** The player's car with its speed in m/s (signed, positive forwards). */
   readonly playerCar?: Threat | undefined;
   /**
@@ -152,6 +161,24 @@ const HOLD_BAND = FLEE_PATH + JUMP_MARGIN + 1;
 const HOLD_SECONDS = 0.5;
 /** Nobody stands closer than this (m) to the player's car body (REQ-031). */
 const CAR_GAP = 0.05;
+
+// A-59: how people get round what stands in their way. Faster things scare them (FLEE_SPEED).
+/** Nobody comes closer than this (m) to somebody else by their own step. */
+const NO_CLOSER = 0.35;
+/** Nobody moves faster than this (m/s), 0.28 m in a step, except away from a fast car. */
+const FASTEST_MOVE = 8.5;
+/** People see a thing in their way from this distance (m) ... */
+const LOOK_AHEAD = 2.5;
+/** ... leave this much room (m) between it and their body ... */
+const WIDE_BERTH = 0.1;
+/** ... and turn round when they would have to go farther aside than this (m) ... */
+const LONGEST_DETOUR = 4;
+/** ... or have got nowhere for this long (s). */
+const HELD_SECONDS = 6;
+/** Where a house closes the straight way, a step turns by the first of these angles (rad) that is open. */
+const ROUND_CORNER = [0.6, -0.6, 1.2, -1.2];
+/** Somebody who creeps along at less than this share of their speed gets nowhere. */
+const SLOWEST_WALK = 0.1;
 const FLEE_SECONDS = 1.2;
 /** The jump fades out with this rate (1/s) after the flee. */
 const DODGE_FADE = 1.2;
@@ -208,6 +235,8 @@ export function createPedestrian(
     shouting: 0,
     line: 0,
     shouts: 0,
+    detour: false,
+    held: 0,
   };
 }
 
@@ -322,7 +351,136 @@ function mateEdge(walk: WalkGraph, { mate, edge, forward }: Pedestrian, vertex: 
   return (mate.forward ? taken?.a : taken?.b) === vertex ? mate.edge : undefined;
 }
 
-function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
+/** The place of the person before a change of their path. */
+const corner: Pose = { x: 0, z: 0, heading: 0 };
+
+/** Changes the path of the person; they stay where they are and drift to their new side of it. */
+function changePath(walk: WalkGraph, person: Pedestrian, change: () => void) {
+  writePose(walk, person, corner);
+  change();
+  const { x, z } = writePose(walk, person, spot);
+  person.dodgeX += corner.x - x;
+  person.dodgeZ += corner.z - z;
+}
+
+function turnRound(walk: WalkGraph, person: Pedestrian) {
+  person.held = 0;
+  changePath(walk, person, () => {
+    person.t = (walk.edges[person.edge]?.length ?? 0) - person.t;
+    person.forward = !person.forward;
+  });
+}
+
+const nothing: readonly never[] = [];
+
+/** The boxes that may be within `reach` m of (x, z). Most people have none, so it costs little. */
+function nearTo<T extends Box>(boxes: readonly T[], x: number, z: number, reach: number) {
+  let near: T[] | undefined;
+  for (const box of boxes) {
+    const far = reach + box.halfLength + box.halfWidth;
+    if ((box.x - x) ** 2 + (box.z - z) ** 2 < far * far) (near ??= []).push(box);
+  }
+  return near ?? nothing;
+}
+
+/** A rectangle along the path: how far it reaches along it and to the right of it. */
+interface Span {
+  from: number;
+  to: number;
+  left: number;
+  right: number;
+}
+
+/** The things that block the band from `low` to `high`, joined where nobody fits between them. */
+function blockade(spans: readonly Span[], low: number, high: number): Span | undefined {
+  let all: Span | undefined;
+  let rest = spans;
+  for (;;) {
+    const [left, right] = all ? [all.left, all.right] : [low, high];
+    const next = rest.find((span) => span.left < right && span.right > left);
+    if (!next) return all;
+    rest = rest.filter((span) => span !== next);
+    all = {
+      from: Math.min(next.from, all?.from ?? Infinity),
+      to: Math.max(next.to, all?.to ?? -Infinity),
+      left: Math.min(next.left, all?.left ?? Infinity),
+      right: Math.max(next.right, all?.right ?? -Infinity),
+    };
+  }
+}
+
+/**
+ * Leads the person round what stands in their way, on the nearer side that is open, or turns them
+ * round when both are closed. Returns how far (m) they may walk along the path meanwhile.
+ */
+function walkRound(
+  walk: WalkGraph,
+  person: Pedestrian,
+  dt: number,
+  world: PedestrianWorld,
+  still: readonly Box[],
+): number {
+  person.detour = false;
+  const { x, z } = writePose(walk, person, spot);
+  const near = nearTo(still, x, z, LOOK_AHEAD + PERSON_RADIUS + WIDE_BERTH);
+  if (near.length === 0) return Infinity;
+  const from = endVertex(walk, person, false);
+  const to = endVertex(walk, person, true);
+  const [ax, az] = [walk.xs[from] as number, walk.zs[from] as number];
+  const heading = Math.atan2((walk.xs[to] as number) - ax, (walk.zs[to] as number) - az);
+  const [dx, dz] = [Math.sin(heading), Math.cos(heading)];
+  const along = (x - ax) * dx + (z - az) * dz;
+  const aside = (z - az) * dx - (x - ax) * dz;
+  const seen = Math.min(along + LOOK_AHEAD, walk.edges[person.edge]?.length ?? 0) + PERSON_RADIUS;
+  const spans = near
+    .map((box): Span => {
+      const [sin, cos] = [Math.sin(box.heading - heading), Math.cos(box.heading - heading)];
+      const wide = PERSON_RADIUS + WIDE_BERTH;
+      const long = box.halfLength * Math.abs(cos) + box.halfWidth * Math.abs(sin) + wide;
+      const across = box.halfLength * Math.abs(sin) + box.halfWidth * Math.abs(cos) + wide;
+      const at = (box.x - ax) * dx + (box.z - az) * dz;
+      const side = (box.z - az) * dx - (box.x - ax) * dz;
+      return { from: at - long, to: at + long, left: side - across, right: side + across };
+    })
+    .filter((span) => span.to > along && span.from < seen);
+  const block = blockade(spans, Math.min(person.side, aside), Math.max(person.side, aside));
+  if (!block) return Infinity;
+  const open = (side: number) =>
+    Math.abs(side - person.side) <= LONGEST_DETOUR &&
+    [Math.max(along, block.from), block.to].every(
+      (at) => !world.insideFootprint(ax + dx * at - dz * side, az + dz * at + dx * side),
+    );
+  const cost = (side: number) => Math.abs(side - aside) + Math.abs(side - person.side);
+  const before = along <= block.from;
+  // Where the thing is on their right, they leave room for people who come the other way.
+  const leftWays = [block.left - PERSONAL_SPACE, block.left];
+  const rightWays = [block.right];
+  const leftFirst = before
+    ? cost(block.left) < cost(block.right)
+    : aside < (block.left + block.right) / 2;
+  const [first, second] = leftFirst ? [leftWays, rightWays] : [rightWays, leftWays];
+  const way = (before ? [...first, ...second] : first).find(open);
+  if (way === undefined) {
+    // Beside it they walk on to its end.
+    if (before) turnRound(walk, person);
+    return Infinity;
+  }
+  person.detour = true;
+  const left = way - aside;
+  const step = Math.min(Math.abs(left), person.speed * dt) * Math.sign(left);
+  person.dodgeX -= dz * step;
+  person.dodgeZ += dx * step;
+  const past = aside <= block.left + CAR_GAP || aside >= block.right - CAR_GAP;
+  return past ? Infinity : Math.max(0, block.from - along);
+}
+
+function walkOn(
+  walk: WalkGraph,
+  person: Pedestrian,
+  dt: number,
+  world: PedestrianWorld,
+  still: readonly Box[],
+) {
   if (person.waited > 0) {
     if (person.waited < MAX_WAIT && carsNear(walk, person.edge, world)) {
       person.waited += dt;
@@ -330,16 +488,22 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     }
     person.waited = 0;
   }
-  const way = person.speed * pace(person) * dt;
+  const free = walkRound(walk, person, dt, world, still);
+  const way = Math.min(free, person.speed * pace(person) * dt);
   person.t += way;
   person.phase = (person.phase + (way * 2 * Math.PI) / STRIDE) % (2 * Math.PI);
   let length = walk.edges[person.edge]?.length ?? 0;
   while (person.t >= length) {
     const vertex = endVertex(walk, person, true);
     const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person.edge, world);
-    person.t -= length;
-    person.edge = edge;
-    person.forward = walk.edges[edge]?.a === vertex;
+    const rest = person.t - length;
+    person.t = length;
+    changePath(walk, person, () => {
+      person.t = 0;
+      person.edge = edge;
+      person.forward = walk.edges[edge]?.a === vertex;
+    });
+    person.t = rest;
     length = walk.edges[edge]?.length ?? 0;
     if (walk.edges[edge]?.crossing && carsNear(walk, edge, world)) {
       person.t = 0;
@@ -450,7 +614,7 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     person.greeting = 0;
     return true;
   }
-  const fade = Math.exp(-DODGE_FADE * dt);
+  const fade = person.detour ? 1 : Math.exp(-DODGE_FADE * dt);
   person.dodgeX *= fade;
   person.dodgeZ *= fade;
   const pose = writePose(walk, person, spot);
@@ -507,6 +671,9 @@ let xs = new Float64Array(0);
 let zs = new Float64Array(0);
 let edgesBefore = new Int32Array(0);
 let tBefore = new Float64Array(0);
+let phaseBefore = new Float64Array(0);
+let xsBefore = new Float64Array(0);
+let zsBefore = new Float64Array(0);
 let forwardBefore = new Uint8Array(0);
 
 function makeRoom(count: number) {
@@ -516,6 +683,9 @@ function makeRoom(count: number) {
   zs = new Float64Array(count);
   edgesBefore = new Int32Array(count);
   tBefore = new Float64Array(count);
+  phaseBefore = new Float64Array(count);
+  xsBefore = new Float64Array(count);
+  zsBefore = new Float64Array(count);
   forwardBefore = new Uint8Array(count);
 }
 
@@ -585,6 +755,148 @@ function leaveBuilding(walk: WalkGraph, person: Pedestrian, i: number, world: Pe
   person.heading += Math.PI;
 }
 
+/** Puts everybody into the grid at their places in xs and zs. */
+function fillGrid(count: number) {
+  heads.fill(-1);
+  for (let i = 0; i < count; i++) {
+    const bucket = bucketOf(
+      Math.floor((xs[i] as number) / CELL),
+      Math.floor((zs[i] as number) / CELL),
+    );
+    links[i] = heads[bucket] as number;
+    heads[bucket] = i;
+  }
+}
+
+/**
+ * True when a step of person i to (x, z) ends too close to somebody. A step away from them is fine.
+ * The grid holds the places before the step; nobody has gone farther than a cell since then.
+ */
+function crowds(i: number, x: number, z: number) {
+  const cx = Math.floor(x / CELL);
+  const cz = Math.floor(z / CELL);
+  for (let nx = cx - 1; nx <= cx + 1; nx++) {
+    for (let nz = cz - 1; nz <= cz + 1; nz++) {
+      for (let j = heads[bucketOf(nx, nz)] as number; j >= 0; j = links[j] as number) {
+        if (j === i) continue;
+        const [ox, oz] = [xs[j] as number, zs[j] as number];
+        const after = Math.hypot(x - ox, z - oz);
+        if (after >= NO_CLOSER) continue;
+        if (after < Math.hypot((xs[i] as number) - ox, (zs[i] as number) - oz)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+const speedOf = ({ speed = 0, vx = 0, vz = 0 }: Solid) =>
+  Math.max(Math.abs(speed), Math.hypot(vx, vz));
+
+/** What people walk round, what they only keep out of, and what they must get away from. */
+interface Solids {
+  readonly still: readonly Solid[];
+  readonly solid: readonly Solid[];
+  readonly fast: readonly Solid[];
+}
+
+function solidsOf({ boxes, cars }: PedestrianWorld): Solids {
+  const traffic = cars.filter(
+    (car): car is Box & { speed: number } => car.halfLength !== undefined,
+  );
+  const slow = (box: Solid) => speedOf(box) <= FLEE_SPEED;
+  const still = [...boxes, ...traffic].filter(slow);
+  return {
+    still,
+    solid: [...still, ...traffic.filter((car) => !slow(car))],
+    fast: boxes.filter((box) => !slow(box)),
+  };
+}
+
+const touches = (x: number, z: number, box: Box) =>
+  circleOutOfBox(x, z, PERSON_RADIUS + CAR_GAP - 1e-6, box) !== undefined;
+
+/**
+ * Ends the step of person i at a place that is not too far away, outside every house and thing,
+ * and not too close to somebody else. Without such a place they stay where they were.
+ */
+function settle(
+  walk: WalkGraph,
+  person: Pedestrian,
+  i: number,
+  dt: number,
+  world: PedestrianWorld,
+  solid: readonly Solid[],
+) {
+  const fromX = xs[i] as number;
+  const fromZ = zs[i] as number;
+  const wish = writePose(walk, person, corner);
+  let { x, z } = wish;
+  const near = nearTo(solid, fromX, fromZ, 2);
+  const jumps = person.fleeing > 0;
+  if (near.length === 0) {
+    // The usual case: nothing near, a short step, and nobody else there (no house, see above).
+    const far = (x - fromX) ** 2 + (z - fromZ) ** 2 > (FASTEST_MOVE * dt) ** 2;
+    if (jumps || (!far && !crowds(i, x, z))) return;
+  }
+  const under = near.filter((box) => touches(fromX, fromZ, box));
+  const shorten = () => {
+    const share = (FASTEST_MOVE * dt) / Math.hypot(x - fromX, z - fromZ);
+    if (jumps || !(share < 1)) return;
+    x = fromX + (x - fromX) * share;
+    z = fromZ + (z - fromZ) * share;
+  };
+  shorten();
+  if (world.insideFootprint(x, z)) {
+    const [dx, dz] = [x - fromX, z - fromZ];
+    for (const turn of ROUND_CORNER) {
+      const toX = fromX + dx * Math.cos(turn) + dz * Math.sin(turn);
+      const toZ = fromZ + dz * Math.cos(turn) - dx * Math.sin(turn);
+      if (world.insideFootprint(toX, toZ)) continue;
+      [x, z] = [toX, toZ];
+      break;
+    }
+  }
+  for (const box of near) {
+    // Somebody whom it has come to lie on goes to the nearest side without a house.
+    const exits = under.includes(box) ? circleExits(x, z, PERSON_RADIUS + CAR_GAP, box) : [];
+    const out =
+      exits.find((exit) => !world.insideFootprint(exit.x, exit.z)) ??
+      circleOutOfBox(x, z, PERSON_RADIUS + CAR_GAP, box);
+    if (out) ({ x, z } = out);
+  }
+  shorten();
+  const pushed = under.some((box) => speedOf(box) > 0);
+  const barred =
+    near.some((box) => !under.includes(box) && touches(x, z, box)) ||
+    (under.length === 0 && world.insideFootprint(x, z) && !world.insideFootprint(fromX, fromZ)) ||
+    (!jumps && !pushed && crowds(i, x, z));
+  if (barred) {
+    person.edge = edgesBefore[i] as number;
+    person.forward = forwardBefore[i] === 1;
+    person.t = tBefore[i] as number;
+    person.phase = phaseBefore[i] as number;
+    [x, z] = [fromX, fromZ];
+  } else if (person.edge === edgesBefore[i] && person.forward === (forwardBefore[i] === 1)) {
+    // What holds them back on their way takes back the way that they have walked in this step.
+    const { heading } = person;
+    const back = (x - wish.x) * Math.sin(heading) + (z - wish.z) * Math.cos(heading);
+    const walked = person.t - (tBefore[i] as number);
+    person.t -= Math.max(0, Math.min(walked, -back));
+  }
+  const now = writePose(walk, person, spot);
+  person.dodgeX += x - now.x;
+  person.dodgeZ += z - now.z;
+  // A push that the dodge has taken back is spent: else it grows to its limit and stops working.
+  const { pushX, pushZ } = person;
+  const against = -(pushX * person.dodgeX + pushZ * person.dodgeZ);
+  if (!barred || against <= 0) return;
+  const spent = Math.min(1, against / (pushX ** 2 + pushZ ** 2));
+  person.pushX -= spent * pushX;
+  person.pushZ -= spent * pushZ;
+  person.dodgeX += spent * pushX;
+  person.dodgeZ += spent * pushZ;
+}
+
 /** Moves everyone by dt seconds. */
 export function stepPedestrians(
   walk: WalkGraph,
@@ -593,12 +905,18 @@ export function stepPedestrians(
   world: PedestrianWorld,
 ): void {
   makeRoom(people.length);
+  const solids = solidsOf(world);
   const fade = Math.exp(-PUSH_FADE * dt);
   for (const [i, person] of people.entries()) {
+    if (person.held > HELD_SECONDS) turnRound(walk, person);
+    const before = writePose(walk, person, spot);
+    xsBefore[i] = before.x;
+    zsBefore[i] = before.z;
     edgesBefore[i] = person.edge;
     tBefore[i] = person.t;
+    phaseBefore[i] = person.phase;
     forwardBefore[i] = person.forward ? 1 : 0;
-    if (!react(walk, person, dt, world)) walkOn(walk, person, dt, world);
+    if (!react(walk, person, dt, world)) walkOn(walk, person, dt, world, solids.still);
     person.pushX *= fade;
     person.pushZ *= fade;
     const { x, z } = writePose(walk, person, spot);
@@ -617,20 +935,25 @@ export function stepPedestrians(
       push(person, ux * (free - distance), uz * (free - distance));
     }
   }
+  xs.set(xsBefore);
+  zs.set(zsBefore);
+  fillGrid(people.length);
   for (const [i, person] of people.entries()) {
-    for (const box of world.boxes) {
-      const { x, z } = writePose(walk, person, spot);
-      const out = circleOutOfBox(x, z, PERSON_RADIUS, box);
-      if (out) push(person, out.x - x, out.z - z);
-    }
     const strength = Math.hypot(person.pushX, person.pushZ);
     if (strength > MAX_PUSH) {
       person.pushX *= MAX_PUSH / strength;
       person.pushZ *= MAX_PUSH / strength;
     }
     leaveBuilding(walk, person, i, world);
+    settle(walk, person, i, dt, world, solids.solid);
+    for (const box of solids.fast) keepClear(walk, person, box, world);
+    const { x, z } = writePose(walk, person, spot);
+    xs[i] = x;
+    zs[i] = z;
+    const walked = person.t - (tBefore[i] as number);
+    const stands = person.edge === edgesBefore[i] && walked < SLOWEST_WALK * person.speed * dt;
+    person.held = stands && pedestrianMoving(person) ? person.held + dt : 0;
   }
-  for (const person of people) for (const box of world.boxes) keepClear(walk, person, box, world);
 }
 
 /**

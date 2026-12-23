@@ -502,9 +502,32 @@ turns, so both had the same load (22 to 46 before, 20 to 41 after):
   numbers are below the 3 and 4 times of A-59, because people still walk on into the side streets. At
   Wasserburger Landstraße the factor is only 1.4 to 2: just 252 m of its walking paths within 180 m are close to a lane.
 - **Traffic.** More people cross the streets, so cars wait more often. In 4 simulated minutes (3 seeds,
-  no player in the way) the mean speed falls with 16, 100 and 200 people from 21 to 17 to 16 km/h at the start, from
-  23 to 19 to 18 km/h on the Landstraße and from 18 to 14 to 14 km/h at the school. The longest stop was
-  33 s with 100 people (at the school) and 10.5 s with 16.
+  no player in the way, version 0.22.1) the mean speed fell with 16, 100 and 200 people from 21 to 17 to 16 km/h at
+  the start, from 23 to 19 to 18 km/h on the Landstraße and from 18 to 14 to 14 km/h at the school.
+- **Long stops.** Runs of 4 minutes are too short to find cars that wait for each other for good. So 36 places on the
+  map ran for 30 simulated minutes each, with 200 people, 10 cars and 3 seeds: 108 runs, no player in the way
+  ([rules](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
+
+  | 108 runs of 30 minutes | 0.22.10 | Now |
+  | --- | ---: | ---: |
+  | Runs with a stop longer than 120 s | 9 | 0 |
+  | Runs with cars that stand at the end since more than 120 s | 9 | 0 |
+  | Longest stop | 1,712 s | 77 s |
+  | Mean speed, all runs | 16.1 km/h | 17.2 km/h |
+  | Mean speed, the 99 runs that never locked in 0.22.10 | 17.0 km/h | 17.5 km/h |
+  | Pairs of cars that overlapped by more than 0.3 m | 314 | 178 |
+  | People inside a car that drives (looked at once per second) | 2,637 | 9 |
+  | Steps of a person longer than 0.3 m | 743,588 | 0 |
+
+  Three of the 108 runs still had a stop of more than 60 s. Single runs became slower, at most by 1.8 km/h (x −1967,
+  z 807). These are at large junctions with lights, where cars now wait at the first red light more often.
+- **People at a thing.** 8 simulated minutes, 200 people, 6 runs each with a tank across and along the sidewalk, a trunk
+  and a shoved car. Pairs closer than 0.35 m, counted in every step: 41,831, 24,124, 399 and 1,376 before, none
+  now. The longest step was 4.4 m and is 0.24 m. The longest time that somebody stands there was 50 s and is 6 s. In
+  215 runs at 43 places it is 12.4 s, still without a pair closer than 0.35 m.
+- **Cost of these rules.** One simulation step at the start point with 200 people and 10 cars takes 0.22 to 0.23 ms,
+  it was 0.13 to 0.14 ms (Node.js, median, the two versions took turns three times). With 300 pieces of trunks around it takes
+  0.66 ms, it was 12.9 ms.
 - **Not measured: a real graphics card.** This run had no access to one. To check it on the reference
   laptop:
   1. Open the game with `?profile&people=200` (any number from 1 to 200).

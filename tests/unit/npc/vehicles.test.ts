@@ -93,9 +93,10 @@ describe("people and the tank (REQ-031)", () => {
       npc.step(DT, { x: 0, z: 0 });
       const [first] = npc.states().pedestrians;
       if (!first) throw new Error("nobody");
+      for (const person of npc.pedestrians) person.speed = 0;
       // Parked 3.2 m along: beside the red car's bumper, under the front of the tank.
       const car = { x: first.x, z: first.z - 3.2, heading: 0, speed: 0 };
-      npc.step(DT, { x: 0, z: 0, car, ...(vehicle && { vehicle }) });
+      for (let i = 0; i < 12; i++) npc.step(DT, { x: 0, z: 0, car, ...(vehicle && { vehicle }) });
       const now = npc.states().pedestrians.find(({ id }) => id === first.id);
       return Math.hypot((now?.x ?? 0) - first.x, (now?.z ?? 0) - first.z);
     };

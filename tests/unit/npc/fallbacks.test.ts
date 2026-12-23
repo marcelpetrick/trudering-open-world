@@ -177,7 +177,8 @@ it("resumes walking on a surviving path when an old edge or a linked edge is mis
   const person = createPedestrian(1, 0, 3.5, true, 2, 0, 0);
   stepPedestrians(walk, [person], 0.5, noTraffic);
   expect([person.edge, person.t, person.forward]).toEqual([0, 0.5, true]);
-  expect(pedestrianPose(walk, person)).toEqual({ x: 0.5, z: 0, heading: Math.PI / 2 });
+  // They stay where they were at the end of the old edge and drift to the new one.
+  expect(pedestrianPose(walk, person)).toEqual({ x: 4.5, z: 0, heading: Math.PI / 2 });
 
   person.edge = 2;
   person.t = 0;

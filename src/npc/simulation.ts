@@ -34,7 +34,7 @@ import {
   type BusyPlace,
   type CrowdSlot,
 } from "./crowd";
-import type { Pose, RoadGraph } from "./graph";
+import type { Lane, Pose, RoadGraph } from "./graph";
 import {
   PERSON_RADIUS,
   createPedestrian,
@@ -145,8 +145,9 @@ export interface NpcStates {
   }[];
 }
 
-/** Something that lies in the way of the traffic (REQ-059). */
+/** Something that lies around (REQ-059). Off the street only people have it in their way. */
 export interface Lying extends Box {
+  readonly offStreet?: boolean;
   /** The body of a shoved car while it slides: traffic cars stop it, and it pushes them. */
   readonly sliding?: Body;
 }
@@ -208,6 +209,8 @@ const PERSON_TRIES = 12;
 /** A new car keeps this far from other cars, a new person from other people. */
 const CAR_SPACING = 25;
 const PERSON_SPACING = 3;
+/** Metres of lane that a new car needs ahead of it. */
+const STOP_ROOM = 15;
 /** The walker as an obstacle for cars. */
 const WALKER_RADIUS = 0.5;
 /** A shoved car that touches a traffic car slower than this (m/s) only stops at it. */
@@ -229,6 +232,8 @@ function threatOf(box: Box & { readonly vx: number; readonly vz: number }) {
   return { x: box.x, z: box.z, heading, speed: Math.hypot(box.vx, box.vz), halfWidth };
 }
 
+const onRoad = ({ offStreet }: Lying) => !offStreet;
+
 /** The place of the person at hand. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
 
@@ -242,7 +247,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   const lights = options.trafficLightState ?? lightsOff;
   const carRing = options.carRing ?? CAR_RING;
   const personRing = options.pedestrianRing ?? PEDESTRIAN_RING;
-  const carGrid = createSlotGrid(laneSlots(graph));
+  // A new car already drives, so it needs room to stop before the junction at the end of its lane.
+  const roomToStop = ({ ref, at }: Slot) => (graph.lanes[ref] as Lane).length - at >= STOP_ROOM;
+  const carGrid = createSlotGrid(laneSlots(graph).filter(roomToStop));
   const walkingSlots = crowdSlots(graph, options.busyPlaces ?? []);
   const walkGrid = createSlotGrid(walkingSlots);
   const busy = edgeShares(graph, walkingSlots);
@@ -293,7 +300,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const ring = hidden(slotsInRing(carGrid, view.x, view.z, carRing), view, filling);
     const slot = chooseSlot(ring, view.x, view.z, pick);
     if (!slot) return;
-    const inTheWay = [...(view.police ? [view.police] : []), ...(view.lying ?? [])];
+    const inTheWay = [...(view.police ? [view.police] : []), ...(view.lying ?? []).filter(onRoad)];
     const crowded =
       cars.some((car) => {
         const pose = carPose(graph, car);
@@ -383,6 +390,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const pose = writePose(graph.walk, person, spot);
       return near(pose.x, pose.z, personRing);
     });
+    // Without the first of their group people walk on alone.
+    const here = new Set(people);
+    for (const person of people) {
+      if (!person.mate || here.has(person.mate)) continue;
+      person.mate = undefined;
+      person.back = undefined;
+    }
     // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
     // A ring that is filled at once may put cars in view; a top-up may not.
     const carFill = cars.length === 0;
@@ -479,7 +493,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       box: { heading: view.car.heading, halfLength, halfWidth },
     };
     const { police, lying = [] } = view;
-    const solid = lying.map((box): Obstacle => ({
+    const solid = lying.filter(onRoad).map((box): Obstacle => ({
       x: box.x,
       z: box.z,
       radius: box.halfLength,
@@ -557,13 +571,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         random: crowdRng.next,
         busy,
         insideFootprint: inside,
-        cars: cars.map((car) => ({ ...carPose(graph, car), speed: car.speed })),
+        cars: carBoxes(),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
         boxes: [
           ...(playerBox ? [playerBox] : []),
           ...(police ? [police] : []),
           ...wrecks,
-          ...lying,
+          ...lying.filter(({ x, z }) => Math.hypot(x - view.x, z - view.z) < personRing.despawn),
         ],
         threats: [...(police ? [police] : []), ...wrecks.map(threatOf)],
         playerCar: playerBox,

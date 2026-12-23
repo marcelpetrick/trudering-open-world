@@ -77,7 +77,7 @@ function drive({ kmh, people, startX, z = 0, seconds, insideFootprint }: Drive) 
       insideFootprint: insideFootprint ?? (() => false),
       cars: [],
       pushers: [],
-      boxes: [box],
+      boxes: [{ ...box, speed }],
       playerCar: { x: box.x, z: box.z, heading: box.heading, speed },
       onEvent: (event) => events.push(event),
     };
@@ -113,7 +113,7 @@ describe("people never under a thrown traffic car (REQ-039)", () => {
         insideFootprint: () => false,
         cars: [],
         pushers: [],
-        boxes: [box],
+        boxes: [{ ...box, vx: speed, vz: 0 }],
         threats: [{ x: box.x, z: box.z, heading: Math.PI / 2, speed }],
         onEvent: (event) => events.push(event),
       });

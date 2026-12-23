@@ -450,6 +450,30 @@ describe("REQ-059 falling", () => {
     );
   });
 
+  it("a trunk is in the way of people along its whole length, of the traffic on the street only", () => {
+    const pieces = (onStreet: (x: number, z: number) => boolean) => {
+      const trees = [{ x: 0, z: 0, height: 16 }];
+      const grid = createCarCollisionGrid([], [{ x: 0, z: 0, radius: 0.25 }]);
+      const street = emptyStreetLife();
+      const field = createBreakables({ grid, street, trees, groundAt: flat, onStreet });
+      hit(field, 70);
+      settle(field);
+      return field.lying();
+    };
+    const all = pieces(() => true);
+    expect(all.length).toBeGreaterThan(4);
+    expect(all.some(({ offStreet }) => offStreet)).toBe(false);
+    const middle = all[2];
+    if (!middle) throw new Error("no trunk");
+    const reach = Math.hypot(middle.x, middle.z) + 0.1;
+    const part = pieces((x, z) => Math.hypot(x, z) < reach);
+    // The same pieces, and those beside the street carry a mark for the traffic.
+    const place = ({ x, z }: { x: number; z: number }) => [x, z];
+    expect(part.map(place)).toEqual(all.map(place));
+    expect(part.map(({ offStreet }) => offStreet === true)).toEqual(all.map((_, i) => i > 2));
+    expect(pieces(() => false).every(({ offStreet }) => offStreet)).toBe(true);
+  });
+
   it("furniture slides on and lies flat", () => {
     const field = world("bench");
     const bench = hit(field, 40).done?.fallen;

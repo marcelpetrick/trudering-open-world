@@ -408,19 +408,55 @@ describe("traffic", () => {
       if (cars.some(({ id, lane: at }) => id === 1 && at === 3)) first ??= time;
     });
     expect(first).toBeLessThan(10);
-    // A claim of the car ahead on the same approach still holds the car behind it.
-    const ahead = { ...car(queue, 1, 1, 6.5, 0), reserved: 1, stalled: 60 };
-    const waits = run(queue, [ahead, car(queue, 2, 0, 3, 0)], 3, input());
-    expect(waits.map(({ lane: at }) => at)).toEqual([1, 0]);
   });
 
-  it("keeps waiting for a car in the next junction that waits for a red light, not for it", () => {
+  it.each([
+    ["ahead", 60, 75, false],
+    ["behind", 75, 60, true],
+  ])(
+    "a claim of the car %s decides alone when both stand side by side on the approach",
+    (_, own, claimer, goes) => {
+      // The other car passes on the opposite lane, 3 m to the left, so it is nobody's leader. It
+      // stands there with its claim; only the order of the two on the approach differs.
+      const graph = junction({ yieldTo: [] });
+      const other = { ...car(graph, 1, 0, claimer, 0), reserved: 0, shift: 3, stalled: 60 };
+      const [, asks] = run(graph, [other, car(graph, 2, 0, own, 0)], 3.5, input());
+      const limit = asks?.speed ?? 0;
+      const [, free] = run(
+        graph,
+        [{ ...other, reserved: undefined }, car(graph, 2, 0, own, 0)],
+        3.5,
+      );
+      expect(limit === free?.speed).toBe(goes);
+      expect(asks?.waitsFor).toBeUndefined();
+    },
+  );
+
+  it("sees an obstacle at the very edge of its way, also while it passes and across a lane", () => {
+    // A car that stands 3 m left of its lane: somebody 0.25 m beyond its half width of 1.3 m.
+    const graph = straight(400, 50);
+    const speedWith = (obstacle: Obstacle, shift: number) => {
+      const passing = { ...car(graph, 1, 0, 20, 5), shift, pass: { width: shift, until: 300 } };
+      return run(graph, [passing], DT, input({ obstacles: [obstacle] }))[0]?.speed ?? 0;
+    };
+    // The lane leads north, so its left is west.
+    const person = (x: number): Obstacle => ({ x, z: -26, radius: 0.3 });
+    expect(speedWith(person(-3 - 1.3 - 0.25), 3)).toBeLessThan(5);
+    expect(speedWith(person(-3 - 1.3 - 0.35), 3)).toBeGreaterThan(5);
+    // A box reaches as far as its diagonal (4.123 m) when a corner points at the lane.
+    const box = { heading: Math.atan2(4, 1), halfLength: 4, halfWidth: 1 };
+    const across = (x: number): Obstacle => ({ x, z: -30, radius: 4, box });
+    expect(speedWith(across(1.3 + 4.1), 0)).toBeLessThan(5);
+    expect(speedWith(across(1.3 + 4.15), 0)).toBeGreaterThan(5);
+  });
+
+  it("keeps waiting for a car in the next junction that waits for somebody, not for it", () => {
     const graph = neighbours(2);
     const east = { ...car(graph, 1, 0, 7, 0), reserved: 0 };
     const west = { ...car(graph, 2, 4, 7, 0), reserved: 1 };
-    // Node 2 (OSM 300) is red for the western car.
-    const trafficLightState = (node: number): LightState => (node === 300 ? "red" : "off");
-    const cars = run(graph, [east, west], 30, input({ trafficLightState }));
+    // Somebody stands before the western car.
+    const obstacles = [{ x: 7, z: -3, radius: 0.3 }];
+    const cars = run(graph, [east, west], 30, input({ obstacles }));
     expect(cars.map(({ lane: at }) => at)).toEqual([0, 4]);
   });
 

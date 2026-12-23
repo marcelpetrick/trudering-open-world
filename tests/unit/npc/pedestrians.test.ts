@@ -105,7 +105,7 @@ describe("pedestrians", () => {
   it("step aside for the player and let the push fade", () => {
     const walker = person(0, 10, true, { speed: 0 });
     const before = pedestrianPose(walk, walker);
-    run([walker], DT, world({ pushers: [{ x: before.x, z: before.z - 0.2, radius: 0.3 }] }));
+    run([walker], 3 * DT, world({ pushers: [{ x: before.x, z: before.z - 0.2, radius: 0.3 }] }));
     const pushed = pedestrianPose(walk, walker);
     expect(pushed.z - before.z).toBeGreaterThan(0.3);
     run([walker], 5);
@@ -157,7 +157,7 @@ describe("pedestrians", () => {
     const walker = person(0, 10, true, { speed: 0, side: 0 });
     run(
       [walker],
-      DT,
+      0.3,
       world({
         boxes: [{ x: 10, z: 0, heading: 0, halfLength: 2, halfWidth: 0.9 }],
         insideFootprint: (x, z) => Math.abs(x - 10) >= 0.9 || Math.abs(z) >= 2,
@@ -198,6 +198,20 @@ describe("pedestrians", () => {
     const walker = person(0, 10, true, { speed: 0, pushX: 5, pushZ: 0 });
     run([walker], DT);
     expect(Math.hypot(walker.pushX, walker.pushZ)).toBeCloseTo(1.5, 9);
+  });
+
+  it("push a neighbour once, also where two cells of the grid share a bucket", () => {
+    // The cells (11, 38) and (12, 39) share one: both are looked at for somebody in either.
+    const { walk: path } = graphOf([], { xz: [100, 380, 200, 380], e: [0, 1, 0] });
+    const [a, b] = [1.2, 1.7].map((t, id) => ({
+      ...person(0, t, true, { speed: 0, side: 0.5 }),
+      id,
+    })) as [Pedestrian, Pedestrian];
+    stepPedestrians(path, [a, b], DT, world());
+    const [pa, pb] = [pedestrianPose(path, a), pedestrianPose(path, b)];
+    // 0.5 m apart, so each gives way by half of what is missing to 0.7 m.
+    const numbers = [pa.x, pa.z, pb.x, pb.z];
+    [11.1, 38.5, 11.8, 38.5].forEach((want, i) => expect(numbers[i]).toBeCloseTo(want, 9));
   });
 
   it("separate two people standing on the same spot", () => {

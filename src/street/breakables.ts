@@ -83,6 +83,8 @@ interface Felled {
   aside: Aside;
   /** What of the trunk lies on a street, in short pieces. */
   across: readonly Box[];
+  /** The rest of these pieces: in the way of people, not of the traffic. */
+  beside: readonly Lying[];
   /** The clock when it first lay on the street; undefined beside it. */
   since: number | undefined;
   /** Its foot, its middle and its top, for the view. */
@@ -247,6 +249,8 @@ export function createBreakables(options: {
   let felled: Felled[] = [];
   /** The trunks on a street as boxes; undefined after one of them has moved. */
   let trunks: readonly Box[] | undefined;
+  /** The pieces beside the streets, for people; undefined after a trunk has moved. */
+  let beside: readonly Lying[] | undefined;
   /** The felled trees of these boxes. */
   let blockers: readonly Felled[] = [];
   /** The trunks that can move, in the order of `felled`, and the vehicle for which they were found. */
@@ -294,7 +298,7 @@ export function createBreakables(options: {
     };
     falling.add(fallen);
     if (grown) {
-      const one = { fallen, aside: way.aside, across: [], since: undefined, ends: [] };
+      const one = { fallen, aside: way.aside, across: [], beside: [], since: undefined, ends: [] };
       felled.push(one);
       near?.felled.push(one);
     }
@@ -361,7 +365,12 @@ export function createBreakables(options: {
   /** Looks again where a trunk lies that has moved, and since when it is on a street. */
   function track(one: Felled) {
     const before = one.across.length;
-    one.across = stemPieces(one.fallen).filter(({ x, z }) => onStreet(x, z));
+    const pieces = stemPieces(one.fallen).map((piece): Lying =>
+      onStreet(piece.x, piece.z) ? piece : { ...piece, offStreet: true },
+    );
+    one.across = pieces.filter(({ offStreet }) => !offStreet);
+    one.beside = pieces.filter(({ offStreet }) => offStreet);
+    beside = undefined;
     one.since = one.across.length > 0 ? (one.since ?? clock) : undefined;
     one.ends = outline(one.fallen);
     if (before + one.across.length > 0) trunks = undefined;
@@ -396,7 +405,7 @@ export function createBreakables(options: {
       const gone = blockers.filter(({ since, ends }) => mayGo(since as number, ends, canSee));
       if (gone.length === 0) return [];
       felled = felled.filter((one) => !gone.includes(one));
-      trunks = near = undefined;
+      trunks = near = beside = undefined;
       return gone.map(({ fallen }) => fallen);
     },
     /** Tows the shoved cars off the streets by the same rule. Returns their rows. */
@@ -416,9 +425,10 @@ export function createBreakables(options: {
     standingCars: (): readonly Box[] => parked.boxes.filter((_, index) => parked.stands(index)),
     /** The parked cars that were shoved away, for the picture. */
     shoved: () => parked.shoved,
-    /** What may lie in the way of the traffic: trunks on a street and shoved cars, but no flat ones. */
+    /** What may lie in the way: trunks, marked off the street, and shoved cars, but no flat ones. */
     lying: (): readonly Lying[] => [
       ...onStreets(),
+      ...(beside ??= felled.flatMap((one) => one.beside)),
       ...parked.shoved
         .filter(({ id }) => parked.stands(id))
         .map(({ id, body }) => ({

@@ -79,7 +79,7 @@ describe("the police car among the traffic (REQ-051)", () => {
 
     const here = pedestrianPose(graph.walk, two);
     const onTop = { x: here.x + 0.2, z: here.z, heading: 0, speed: 0, ...box };
-    npc.step(DT, { x: 0, z: 0, police: onTop });
+    npc.step(0.3, { x: 0, z: 0, police: onTop });
     const moved = pedestrianPose(graph.walk, two);
     expect(circleOutOfBox(moved.x, moved.z, PERSON_RADIUS, onTop)).toBeUndefined();
   });
