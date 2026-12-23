@@ -3,7 +3,7 @@
  * The camera behind and above the toy airplane (REQ-057). A drag turns the view around the plane;
  * once it flies on, the view swings back behind it. The eye moves out from the plane like a small
  * ball and stops at the first wall, crown or ground, so it is never inside a house or below the
- * ground.
+ * ground. When something is right behind the plane, the view goes over it or beside it.
  */
 import { orbitTurn, type Orbit } from "../game/orbitCamera";
 import type { PlanePose } from "./flight";
@@ -19,6 +19,24 @@ const LIFT = 0.4;
 /** Distance between two tested places of the eye, in metres. */
 const PROBE = 0.3;
 const FREE = 1e-4;
+/** With less way than this behind the plane the view goes around the obstacle, in metres. */
+const ROOM = 3;
+/** Ways around it: turn and lift of the view in radians, the first one is the plain view. */
+const DETOURS = [
+  [0, 0],
+  [0, 0.4],
+  [0, 0.8],
+  [0, 1.2],
+  [0.7, 0.2],
+  [-0.7, 0.2],
+  [1.4, 0.2],
+  [-1.4, 0.2],
+] as const;
+const DETOUR_RATE = 8;
+/** The view never gets steeper than this from above. */
+const STEEPEST = 1.5;
+/** Nearer than this the plane is not drawn, in metres. */
+const CLOSE = 1.5;
 /** How fast the view follows a turn, moves back out and swings behind the plane, per second. */
 const FOLLOW_RATE = 4.5;
 const OUT_RATE = 2.5;
@@ -34,6 +52,8 @@ export interface PlaneCamera {
   /** Distance of the eye now: shorter than the wish in front of an obstacle. */
   boom: number;
   sinceDrag: number;
+  /** The way around an obstacle behind the plane: its place in DETOURS, and the view now. */
+  readonly detour: { index: number; yaw: number; pitch: number };
   readonly eye: { x: number; y: number; z: number };
   readonly target: { x: number; y: number; z: number };
 }
@@ -44,6 +64,7 @@ export function newPlaneCamera(heading: number): PlaneCamera {
     follow: heading,
     boom: START.distance,
     sinceDrag: Infinity,
+    detour: { index: 0, yaw: 0, pitch: 0 },
     eye: { x: 0, y: 0, z: 0 },
     target: { x: 0, y: 0, z: 0 },
   };
@@ -64,6 +85,55 @@ export function zoomPlaneCamera(camera: PlaneCamera, delta: number): void {
 }
 
 const share = (rate: number, seconds: number) => 1 - Math.exp(-rate * seconds);
+/** Closes a part of the gap; the last thousandth of a radian at once, so that it ends. */
+const approach = (from: number, to: number, part: number) =>
+  Math.abs(to - from) < 1e-3 ? to : from + (to - from) * part;
+
+const way = { x: 0, y: 0, z: 0 };
+/** Sets `way` to the direction from the plane to the eye. */
+function wayTo(yaw: number, pitch: number) {
+  way.x = -Math.sin(yaw) * Math.cos(pitch);
+  way.y = Math.sin(pitch);
+  way.z = -Math.cos(yaw) * Math.cos(pitch);
+}
+
+/** How far the eye gets out from the target along `way`, at most `most`. */
+function freeWay(target: PlaneCamera["target"], most: number, solids: Pick<Solids, "touch">) {
+  let free = 0;
+  while (free < most) {
+    const next = Math.min(most, free + PROBE);
+    const x = target.x + next * way.x;
+    const y = target.y + next * way.y;
+    const z = target.z + next * way.z;
+    if (solids.touch(x, y, z, EYE_RADIUS) > FREE) break;
+    free = next;
+  }
+  return free;
+}
+
+/**
+ * Picks the way around an obstacle right behind the plane: over it first, else beside it. Keeps
+ * the last one as long as it has room, so the view does not swing to and fro.
+ */
+function evade({ look, follow, target, detour }: PlaneCamera, solids: Pick<Solids, "touch">) {
+  const room = (index: number) => {
+    const [yaw, pitch] = DETOURS[index] as (typeof DETOURS)[number];
+    wayTo(follow + look.yaw + yaw, Math.min(STEEPEST, look.pitch + pitch));
+    return freeWay(target, ROOM, solids);
+  };
+  if (room(0) >= ROOM) return 0;
+  if (detour.index > 0 && room(detour.index) >= ROOM) return detour.index;
+  let best = 0;
+  let most = 0;
+  for (let index = 1; index < DETOURS.length; index++) {
+    const free = room(index);
+    if (free <= most) continue;
+    best = index;
+    most = free;
+    if (free >= ROOM) break;
+  }
+  return best;
+}
 
 /** Moves `eye` and `target` on by one frame; `moving` tells whether the player steers. */
 export function updatePlaneCamera(
@@ -79,26 +149,34 @@ export function updatePlaneCamera(
     const { yaw } = camera.look;
     camera.look = { ...camera.look, yaw: yaw - yaw * share(SWING_RATE, seconds) };
   }
-  const { look, eye, target } = camera;
+  const { look, eye, target, detour } = camera;
   target.x = pose.x;
   target.y = pose.y + LIFT;
   target.z = pose.z;
-  const yaw = camera.follow + look.yaw;
-  const bx = -Math.sin(yaw) * Math.cos(look.pitch);
-  const by = Math.sin(look.pitch);
-  const bz = -Math.cos(yaw) * Math.cos(look.pitch);
-  let free = 0;
-  while (free < look.distance) {
-    const next = Math.min(look.distance, free + PROBE);
-    const x = target.x + next * bx;
-    const y = target.y + next * by;
-    const z = target.z + next * bz;
-    if (solids.touch(x, y, z, EYE_RADIUS) > FREE) break;
-    free = next;
+  const aim = () => {
+    wayTo(camera.follow + look.yaw + detour.yaw, Math.min(STEEPEST, look.pitch + detour.pitch));
+    return freeWay(target, look.distance, solids);
+  };
+  let free = aim();
+  // Most frames have room behind the plane and end here, at no extra cost.
+  if (free < ROOM || detour.index > 0) {
+    detour.index = evade(camera, solids);
+  }
+  const [yaw, pitch] = DETOURS[detour.index] as (typeof DETOURS)[number];
+  if (yaw !== detour.yaw || pitch !== detour.pitch) {
+    const part = share(DETOUR_RATE, seconds);
+    detour.yaw = approach(detour.yaw, yaw, part);
+    detour.pitch = approach(detour.pitch, pitch, part);
+    free = aim();
   }
   camera.boom += (look.distance - camera.boom) * share(OUT_RATE, seconds);
   camera.boom = Math.min(camera.boom, free);
-  eye.x = target.x + camera.boom * bx;
-  eye.y = target.y + camera.boom * by;
-  eye.z = target.z + camera.boom * bz;
+  eye.x = target.x + camera.boom * way.x;
+  eye.y = target.y + camera.boom * way.y;
+  eye.z = target.z + camera.boom * way.z;
+}
+
+/** False while the eye is so near that the pilot and the wings would fill the view. */
+export function showsPlane({ boom }: PlaneCamera): boolean {
+  return boom >= CLOSE;
 }

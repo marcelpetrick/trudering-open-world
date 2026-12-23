@@ -35,6 +35,13 @@ test("at 60 km/h a locked rear starts a drift that opposite steer catches", () =
   const caught = drive(sliding, 20, { ...idle, steer: -1 });
   // Opposite steering stops the turn in a third of a second; the tail is in line after 0.75 s.
   expect(caught.tyres?.yawRate).toBeLessThan(0.1);
+  // D is still held, so the car then turns to the other side: at first gently, and never faster
+  // than 1.2 rad/s. That is a bend, not a swing of the tail.
+  expect(caught.tyres?.yawRate).toBeGreaterThan(-0.5);
+  for (let ticks = 21; ticks <= 90; ticks++) {
+    const { tyres } = drive(sliding, ticks, { ...idle, steer: -1 });
+    expect(tyres?.yawRate).toBeGreaterThan(-1.2);
+  }
   expect(Math.abs(driftAngle(drive(sliding, 45, { ...idle, steer: -1 })))).toBeLessThan(0.08);
   const mirrored = drive(rolling, 30, { ...turn, steer: -1, handbrake: true });
   expect(driftAngle(mirrored)).toBe(-driftAngle(sliding));

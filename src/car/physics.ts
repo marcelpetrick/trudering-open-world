@@ -233,6 +233,12 @@ const LOAD_RATE = 8;
 const MAX_LOAD_SHIFT = 0.25;
 /** In a slide the front wheels turn at most this many times as fast as the driver steers. */
 const WHEEL_SWING = 2;
+/**
+ * Braked wheels stop turning when the rear tyres slip this many times as much as at their peak:
+ * from the first value on they lock step by step, and from the second one on fully.
+ */
+const LOCKING = 2;
+const LOCKED = 4;
 /** Below this grip the tyre maths would divide by almost nothing. */
 const MIN_GRIP = 0.05;
 
@@ -289,6 +295,8 @@ const tick = {
   along: 0,
   /** Brake deceleration on all wheels, or 0. */
   brake: 0,
+  /** The service brake is pressed: in a deep slide its wheels lock. */
+  service: false,
   /** The rear wheels are locked, and they alone slow the car. */
   rearOnly: false,
   rearLocked: false,
@@ -298,7 +306,7 @@ const tick = {
 
 /** Integrate the tyre forces at the front and rear axle in the car's frame. */
 function corner(state: CarState, spec: VehicleSpec): Moved {
-  const { roadSteer, along, brake, rearOnly, rearLocked, grip, loadShift } = tick;
+  const { roadSteer, along, brake, service, rearOnly, rearLocked, grip, loadShift } = tick;
   const rear = spec.rearAxleOffset;
   const front = spec.wheelBase - rear;
   const frontShare = rear / spec.wheelBase + loadShift;
@@ -352,18 +360,31 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
       spec.gripLimit * grip * rearShare * rearSide,
       spec.slidingGrip,
     );
+    // In a deep slide the braked wheels lock. A locked tyre does not steer or hold the car in its
+    // lane: it brakes against the whole velocity of its contact patch, along and across the car.
+    const deep = (Math.abs(rearSlip) / spec.rearPeakSlip - LOCKING) / (LOCKED - LOCKING);
+    const locked = service ? clamp(deep, 0, 1) : 0;
+    const frontLock = brake * locked * frontShare;
+    const rearLock = rearLocked ? 0 : brake * locked * rearShare;
+    const frontPull = frontLock / Math.max(LOCK_SPEED, Math.hypot(vx, frontSideways));
+    const rearPull = rearLock / Math.max(LOCK_SPEED, Math.hypot(vx, rearSideways));
     let rearDrag = 0;
     if (rearLocked) {
       // A locked contact patch slides against its whole velocity, along and across the car.
       const patchSpeed = Math.max(LOCK_SPEED, Math.hypot(vx, rearSideways));
       rearForce = (-slideGrip * rearSideways) / patchSpeed;
       if (rearOnly) rearDrag = (-slideGrip * vx) / patchSpeed;
+    } else {
+      rearForce = rearForce * (1 - locked) - rearPull * rearSideways;
     }
+    const frontRolling = frontForce * (1 - locked);
 
-    const frontAcross = frontForce * cos + frontDrive * sin;
+    const frontAcross = frontRolling * cos + frontDrive * sin - frontPull * frontSideways;
     lateralAccel = frontAcross + rearForce;
-    const pedals = brake > 0 ? approach(vx, 0, brake * step) - vx : drive * step;
-    const dvx = pedals + (rearDrag - frontForce * sin - frontDrive * (1 - cos)) * step;
+    const rollingBrake = brake - frontLock - rearLock;
+    const pedals = brake > 0 ? approach(vx, 0, rollingBrake * step) - vx : drive * step;
+    const drag = rearDrag - (frontPull + rearPull) * vx;
+    const dvx = pedals + (drag - frontRolling * sin - frontDrive * (1 - cos)) * step;
     const dvy = lateralAccel * step;
     // Stability control: brake the turn of the car against its path, so a slide builds up slowly
     // and does not swing over to the other side. The handbrake switches it off.
@@ -519,6 +540,7 @@ export function stepCar(
   tick.grip = Math.max(MIN_GRIP, grip);
   tick.rearOnly = rearOnly;
   tick.brake = braking && !rearOnly ? brake : 0;
+  tick.service = input.brake;
 
   // Speed along the car after the pedals and the resistances, before the tyres turn it.
   const rolling = rolls(state, spec);

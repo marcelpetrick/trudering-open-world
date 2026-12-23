@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: the toy airplane flies, banks and climbs, and never gets into anything solid.
+import { BoxGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { STEP } from "../../../src/game/walker";
 import {
@@ -16,8 +17,9 @@ import {
   type PlaneInput,
 } from "../../../src/plane/flight";
 import { TRUNK_RADIUS } from "../../../src/game/collision";
+import type { SolidSource } from "../../../src/plane/solids";
 import { treeVariants } from "../../../src/trees/variants";
-import { DIVE, FULL, fly, house, inBox, solidsOf } from "./fixtures";
+import { createStandstill, DIVE, FULL, fly, house, inBox, solidsOf } from "./fixtures";
 
 const open = { solids: solidsOf({}) };
 function run(input: PlaneInput, steps: number, y = 50) {
@@ -101,7 +103,10 @@ describe("REQ-057 flying", () => {
       stepPlane(plane, FULL, world);
       expect(plane.z).toBeLessThanOrEqual(10);
     }
-    expect(plane.z).toBe(10);
+    // It meets the edge like a wall: it flies on along it, and touches nothing to shake the view.
+    expect(plane.z).toBeGreaterThan(5);
+    expect(Math.abs(plane.x)).toBeGreaterThan(20);
+    expect(plane.bump).toBe(0);
   });
 
   it("shakes a little on a hit, and not while it slides", () => {
@@ -210,15 +215,86 @@ describe("REQ-057 the plane never gets into anything", () => {
     const heading = -Math.PI / 4;
     const { plane } = fly({ x: 20, y: 5, z: 10, heading }, FULL, source, 600, (x, y, z) => {
       expect(inBox(west, x, y, z) || inBox(south, x, y, z)).toBe(false);
-      expect(x).toBeGreaterThan(PLANE_RADIUS - 1e-3);
-      expect(z).toBeLessThan(30 - PLANE_RADIUS + 1e-3);
+      // Beside a wall the ball keeps its radius away; past its end the plane may fly round it.
+      if (z > 0) expect(x).toBeGreaterThan(PLANE_RADIUS - 1e-3);
+      if (x > 0) expect(z).toBeLessThan(30 - PLANE_RADIUS + 1e-3);
     });
-    // It does not hang there: turning round flies out again.
-    const solids = solidsOf(source);
-    for (let step = 0; step < 240; step++) {
-      stepPlane(plane, { ...FULL, turn: step < 100 ? 1 : 0 }, { solids });
-    }
+    // It does not hang there: it turns round by itself and flies out again.
     expect(Math.hypot(plane.x - 1, plane.z - 29)).toBeGreaterThan(20);
+  });
+
+  /** The longest standstill in seconds while the keys are held. */
+  const hang = (
+    from: Parameters<typeof fly>[0],
+    input: PlaneInput,
+    source: Partial<SolidSource>,
+  ) => {
+    const standstill = createStandstill();
+    let longest = 0;
+    const { plane } = fly(from, input, source, 1200, (x, y, z) => {
+      longest = standstill({ x, y, z }, true);
+    });
+    return { plane, longest };
+  };
+
+  it("flies out of a dead end again", () => {
+    // Two walls run together, 2.2 m apart at the open end; the ball is 2.1 m wide.
+    const west = house({ x0: -8, x1: 0, z0: 0, z1: 40, top: 30 }).rotateY(0.06);
+    const east = house({ x0: 2.4, x1: 10, z0: 0, z1: 40, top: 30 }).rotateY(-0.02);
+    for (const wall of [west, east]) wall.computeBoundingSphere();
+    for (const input of [FULL, DIVE, { ...FULL, fast: false }]) {
+      const { longest } = hang({ x: 1.2, y: 5, z: -12 }, input, { houses: [west, east] });
+      expect(longest).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it("flies out from under a low roof that slants down to the ground", () => {
+    const shed = new BoxGeometry(12, 0.2, 14).toNonIndexed();
+    // Its underside is 4 m high at the open end and meets the ground at the other.
+    shed.rotateX(0.3).translate(0, 2, 20).computeBoundingSphere();
+    for (const x of [0, 2, -3]) {
+      const { longest } = hang({ x, y: 1.2, z: 0 }, DIVE, { houses: [shed] });
+      expect(longest, `from ${x}`).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it("stays in a cage that has no way out, and rattles in it", () => {
+    const walls = [
+      { x0: -5, x1: -1.2, z0: -5, z1: 5, top: 9 },
+      { x0: 1.2, x1: 5, z0: -5, z1: 5, top: 9 },
+      { x0: -5, x1: 5, z0: -5, z1: -1.2, top: 9 },
+      { x0: -5, x1: 5, z0: 1.2, z1: 5, top: 9 },
+    ];
+    fly({ x: 0, y: 3, z: 0 }, FULL, { houses: walls.map(house) }, 300, (x, _y, z) => {
+      expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThan(0.16);
+    });
+  });
+
+  it("goes back from place to place when nothing in between is free", () => {
+    const solids = solidsOf({});
+    const plane = newPlane(0, 50, 0, 0);
+    for (let step = 0; step < 120; step++) stepPlane(plane, FULL, { solids });
+    const { z } = plane;
+    const shut = { ...solids, touch: () => 1 };
+    const path = [z];
+    // It hangs for a quarter of a second, then it is back on the way that it came.
+    for (let step = 0; step < 24; step++) {
+      stepPlane(plane, FULL, { solids: shut });
+      path.push(plane.z);
+    }
+    expect(path[14]).toBe(z);
+    expect(plane.z).toBeLessThan(z - 2);
+    expect(plane.x).toBe(0);
+    const jumps = path.slice(1).map((place, i) => (path[i] as number) - place);
+    expect(Math.min(...jumps)).toBe(0);
+    expect(Math.max(...jumps)).toBeLessThanOrEqual(PLANE_RADIUS);
+  });
+
+  it("slides along a roof that W cannot push it up against C", () => {
+    const groundAt = (_x: number, z: number) => Math.max(0, 0.8 * (z - 20));
+    for (const input of [DIVE, { ...DIVE, fast: false }]) {
+      expect(hang({ x: 0, y: 3, z: 0 }, input, { groundAt }).longest).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it("flies on after every hit: it slides off to the side of what it hit", () => {
@@ -252,6 +328,20 @@ describe("REQ-057 the plane never gets into anything", () => {
       () => undefined,
     );
     expect(plane.heading).toBeCloseTo(run({ ...FULL, turn: 0.2 }, 90).heading + 0.1, 10);
+  });
+
+  it("slides along a wall to the side that the player steers to", () => {
+    const solids = solidsOf({ houses: [house(block)] });
+    for (const turn of [1, -1]) {
+      // The nose leans to the other side, so without a rudder it slides that way.
+      const plane = newPlane(0, 5, 20, 0.3 * turn);
+      for (let step = 0; step < 40; step++) stepPlane(plane, FULL, { solids });
+      const { x } = plane;
+      expect(plane.vx * turn).toBeGreaterThan(1);
+      // Right is -x here, because the plane flies south.
+      for (let step = 0; step < 40; step++) stepPlane(plane, { ...FULL, turn }, { solids });
+      expect((plane.x - x) * turn).toBeLessThan(0);
+    }
   });
 
   const oak = { x: 0, z: 30, height: 20, kind: 1, variant: 1 } as const;

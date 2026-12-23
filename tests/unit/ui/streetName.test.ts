@@ -6,9 +6,15 @@ const walker = { x: 1, z: 2 };
 const car = { x: 30, z: -40 };
 
 describe("HUD street name", () => {
-  it("follows the walker on foot and the car while driving, also under the fly camera", () => {
-    expect(streetFocus("walk", walker, car)).toBe(walker);
-    expect(streetFocus("car", walker, car)).toBe(car);
+  it("follows the walker on foot and the car while driving", () => {
+    expect(streetFocus("walk", walker, car, undefined)).toBe(walker);
+    expect(streetFocus("car", walker, car, undefined)).toBe(car);
+  });
+
+  it("follows the airplane in the air, wherever the player took off (REQ-057)", () => {
+    const plane = { x: -7, z: 9 };
+    expect(streetFocus("walk", walker, car, plane)).toBe(plane);
+    expect(streetFocus("car", walker, car, plane)).toBe(plane);
   });
 
   it("shows the name, and nothing when no named road is near", () => {

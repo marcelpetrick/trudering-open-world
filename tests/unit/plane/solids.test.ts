@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-057: the houses and trees around the player are ready before the airplane takes off.
+import type { BufferGeometry } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { house, PLANE_RADIUS, solidsOf } from "./fixtures";
+
+/** A row of houses along x, 20 m apart, each its own cell. */
+const row = () => [0, 20, 40, 200].map((x) => house({ x0: x, x1: x + 8, z0: 0, z1: 8, top: 9 }));
+/** Which houses of the row stop a ball at their west wall: these are sorted. */
+const ready = (solids: ReturnType<typeof solidsOf>) =>
+  [0, 20, 40, 200].filter((x) => solids.touch(x - 0.5, 5, 4, PLANE_RADIUS) > 0);
+
+describe("REQ-057 the solids are sorted ahead of the take-off", () => {
+  it("sorts one house cell per frame, the nearest first, and none far away", () => {
+    const solids = solidsOf({ houses: row() });
+    const seen = [ready(solids)];
+    for (let frame = 0; frame < 5; frame++) {
+      solids.warmUp(0, 0);
+      seen.push(ready(solids));
+    }
+    expect(seen).toEqual([[], [0], [0, 20], [0, 20, 40], [0, 20, 40], [0, 20, 40]]);
+  });
+
+  it("sorts everything near at once when V comes before that", () => {
+    const solids = solidsOf({ houses: row() });
+    solids.prepare(0, 0);
+    expect(ready(solids)).toEqual([0, 20, 40]);
+  });
+
+  it("then grows the nine patches of plants around, one per frame", () => {
+    const groundAt = vi.fn(() => 0);
+    const plants = [-64, 0, 64, 128].map((x) => ({ x: x + 5, z: 5, height: 9, kind: 1 }) as const);
+    const houses: BufferGeometry[] = [];
+    const solids = solidsOf({ houses, plants, groundAt });
+    const grown = [];
+    for (let frame = 0; frame < 12; frame++) {
+      solids.warmUp(10, 10);
+      grown.push(groundAt.mock.calls.length);
+    }
+    // One plant in each patch of the middle row; the fourth plant is out of reach.
+    expect(grown).toEqual([0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3]);
+  });
+});

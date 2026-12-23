@@ -62,10 +62,10 @@ test("REQ-049 the car drives out of the Markgrafenschule circle and stops at its
   expect(trace.every(({ mode, contacts }) => mode === "car" && contacts.length === 0)).toBe(true);
 });
 
-test("REQ-049 REQ-057 the airplane stops 150 m beyond the Markgrafenschule circle", async ({
+test("REQ-049 REQ-057 the airplane goes no further than 150 m beyond the Markgrafenschule circle", async ({
   page,
 }, info) => {
-  const { last, trace } = await runScene(page, info, {
+  const { trace } = await runScene(page, info, {
     mode: "walk",
     player: outward(FLY_SOUTH_WEST, radius - 3),
     ticks: 300,
@@ -74,11 +74,13 @@ test("REQ-049 REQ-057 the airplane stops 150 m beyond the Markgrafenschule circl
   expect(
     trace.slice(1).filter(({ camera }) => fromCentre(camera.target) > radius + FLY_MARGIN + 1e-6),
   ).toEqual([]);
-  expect(fromCentre(last.camera.target)).toBeGreaterThan(radius + FLY_MARGIN - 0.1);
+  // It gets there, and then flies on along the edge as along a wall.
+  const farthest = Math.max(...trace.slice(1).map(({ camera }) => fromCentre(camera.target)));
+  expect(farthest).toBeGreaterThan(radius + FLY_MARGIN - 0.1);
   expect(trace.slice(1).every(({ mode }) => mode === "fly")).toBe(true);
 });
 
-test("REQ-049 REQ-057 the airplane stops at the west bounds of the world", async ({
+test("REQ-049 REQ-057 the airplane flies on along the west bounds of the world", async ({
   page,
 }, info) => {
   const { last, trace } = await runScene(page, info, {
@@ -93,5 +95,8 @@ test("REQ-049 REQ-057 the airplane stops at the west bounds of the world", async
       return target.x < xMin || target.x > xMax || target.z < zMin || target.z > zMax;
     }),
   ).toEqual([]);
-  expect(last.camera.target.x).toBeCloseTo(xMin, 6);
+  const along = trace.filter(({ camera: { target } }) => Math.abs(target.x - xMin) < 1e-6);
+  expect(along.length).toBeGreaterThan(0);
+  const [reached] = along as [(typeof along)[number]];
+  expect(Math.abs(last.camera.target.z - reached.camera.target.z)).toBeGreaterThan(5);
 });

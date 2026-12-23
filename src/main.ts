@@ -136,6 +136,7 @@ import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
 import {
   newPlaneCamera,
+  showsPlane,
   turnPlaneCamera,
   updatePlaneCamera,
   zoomPlaneCamera,
@@ -1542,6 +1543,7 @@ async function start() {
     planeModel.update(pose, plane.power, seconds);
     const steering = forward !== 0 || strafe !== 0 || input.rise !== 0;
     updatePlaneCamera(view, pose, seconds, steering, planeWorld.solids);
+    planeModel.group.visible = showsPlane(view);
     placeCamera(view);
   }
 
@@ -1572,6 +1574,9 @@ async function start() {
       // A car left rolling still brakes, and a wreck burns out while the player flies.
       moveCar(steps, view);
     } else {
+      // The houses and trees around are ready when V starts the airplane (REQ-057).
+      const player = view === "car" ? car : walker;
+      planeWorld.solids.warmUp(player.x, player.z);
       if (view === "car") {
         moveCar(steps, view);
         chase = updateChaseCamera(car, carModel.root.position.y, seconds, chase);
@@ -1664,7 +1669,7 @@ async function start() {
     profile?.end("cats");
 
     profile?.begin("streets");
-    streets.update(camera.position, mode.ground, walker, car, performance.now());
+    streets.update(camera.position, mode.ground, walker, car, flight?.plane, performance.now());
     streetLife?.update(streetSeconds, streetNow);
     speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
     profile?.end("streets");

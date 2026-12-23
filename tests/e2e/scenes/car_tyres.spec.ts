@@ -56,8 +56,10 @@ test("a 60 km/h handbrake turn slides and opposite steering catches it", async (
   });
   expect(result.slide).toBeGreaterThan(0.15);
   expect(result.turn - TURNER.heading).toBeGreaterThan(0.25);
-  // The turn to the left has stopped, and without steering the car runs straight on.
+  // The turn to the left has stopped. D is still held, so the car may turn to the right already,
+  // but slower than a bend at full lock. Without steering it runs straight on.
   expect(result.rate).toBeLessThan(0.1);
+  expect(result.rate).toBeGreaterThan(-0.6);
   expect(Math.abs(result.rest)).toBeLessThan(0.05);
   expect(result.health).toBe(100);
 });

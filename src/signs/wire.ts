@@ -92,16 +92,17 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
     signs,
     /** Moves a bent or fallen post by a pose from where it stands (REQ-041). */
     setPostPose: built.setPostPose,
-    /** Draws the posts near the camera and shows the street of the car or the walker. */
+    /** Draws the posts near the camera and shows the street of the plane, the car or the walker. */
     update(
       cameraPos: { x: number; y: number; z: number },
       ground: ModeState["ground"],
       walker: Position,
       car: Position,
+      plane: Position | undefined,
       nowMs: number,
     ) {
       built.update(cameraPos);
-      const focus = streetFocus(ground, walker, car);
+      const focus = streetFocus(ground, walker, car, plane);
       showStreetName(label, nameAt(focus.x, focus.z, nowMs));
     },
   };

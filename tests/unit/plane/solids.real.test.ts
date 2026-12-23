@@ -1,43 +1,113 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference types="node" />
-// REQ-057 acceptance: 60 low flights at top speed through the shipped streets, gardens and roofs
-// never cross a drawn house triangle, the ground or a trunk, and always go on.
+// REQ-057 acceptance: 900 low flights of 20 s through the shipped streets, gardens and roofs never
+// cross a drawn house triangle, the ground or a plant, and never stand still while W is held.
 import { readFileSync } from "node:fs";
-import { Box3, Mesh, Ray, Vector3 } from "three";
+import { Mesh, Ray, Vector3 } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 import { parseTrees } from "../../../src/game/trees";
+import { fitsBounds, readWorldArea, type WorldShape } from "../../../src/game/worldArea";
 import { repackTrees } from "../../../src/look/format2";
-import { FAST_SPEED, launchPlane, PLANE_RADIUS, stepPlane } from "../../../src/plane/flight";
-import { createSolids } from "../../../src/plane/solids";
+import {
+  launchPlane,
+  PLANE_RADIUS,
+  stepPlane,
+  type Plane,
+  type PlaneInput,
+} from "../../../src/plane/flight";
+import { createSolids, type Solids } from "../../../src/plane/solids";
+import { parseRoads } from "../../../src/roads/format";
+import { createRoadQueries } from "../../../src/roads/height";
 import { shadowCells } from "../../../src/shadows";
+import { createBushRecords, type PlantRecord } from "../../../src/trees/instances";
+import { createStandstill } from "./fixtures";
 
 const folder = new URL("../../../web/public/world/turnerschule/", import.meta.url);
 function binary(name: string) {
   const bytes = readFileSync(new URL(name, folder));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")) as {
+const manifest = JSON.parse(
+  readFileSync(new URL("manifest.json", folder), "utf8"),
+) as WorldShape & {
   terrain: TerrainGrid;
-  files: { terrain: string };
+  files: { terrain: string; roads: string };
 };
+const area = readWorldArea(manifest);
 const field = parseTerrain(manifest.terrain, binary(manifest.files.terrain));
 const groundAt = (x: number, z: number) => heightAt(field, x, z);
 const trees = parseTrees(repackTrees(binary("trees.bin"), binary("tree-landclass.bin")));
 const collider = createCollider(parseCollision(binary("collision.bin")), trees);
+const roads = createRoadQueries(parseRoads(binary(manifest.files.roads)).meshes, field);
+/** The bushes of the game: the same rule as in buildWorld (src/world.ts). */
+const bushes = createBushRecords(trees, (x, z, radius) => {
+  if (!fitsBounds(area.bounds, x, z, radius)) return false;
+  if (collider.insideFootprint(x, z) || collider.clearance(x, z, radius) < radius) return false;
+  const rim = [
+    [x, z],
+    [x - radius, z],
+    [x + radius, z],
+    [x, z - radius],
+    [x, z + radius],
+  ] as const;
+  return rim.every(([px, pz]) => roads.surfaceAt(px, pz) === "other");
+});
+/** The edge of the world as main.ts sets it. */
+const limit = (spot: { x: number; z: number }) => {
+  if (area.contains(spot.x, spot.z)) return;
+  Object.assign(spot, area.clampFlyTarget(spot.x, spot.z, 150));
+};
 
-/** The same sequence in every run. */
-let seed = 57;
-function random() {
-  seed = (seed * 48_271) % 2_147_483_647;
-  return seed / 2_147_483_647;
+const FLIGHTS = 300;
+const STEPS = 20 * 60;
+const CELL = 4;
+const cellKey = (x: number, z: number) =>
+  (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
+function sorted<T>() {
+  const cells = new Map<number, T[]>();
+  return {
+    at: (x: number, z: number) => cells.get(cellKey(x, z)) ?? [],
+    add(item: T, x0: number, x1: number, z0: number, z1: number) {
+      for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) {
+        for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) {
+          const key = cellKey(x * CELL, z * CELL);
+          const cell = cells.get(key);
+          if (cell) cell.push(item);
+          else cells.set(key, [item]);
+        }
+      }
+    },
+  };
 }
 
+type Input = (step: number, random: () => number) => PlaneInput;
+/** Turns, height and speed change every half second; W is held for most of the time. */
+function randomInput(): Input {
+  let input: PlaneInput = { forward: 1, turn: 0, rise: 0, fast: false };
+  return (step, random) => {
+    if (step % 30 > 0) return input;
+    const key = () => Math.floor(random() * 3) - 1;
+    const forward = random() < 0.8 ? 1 : key();
+    input = { forward, turn: key(), rise: key(), fast: random() < 0.5 };
+    return input;
+  };
+}
+const keys: readonly (readonly [string, Input, number])[] = [
+  ["W, C and Shift", () => ({ forward: 1, turn: 0, rise: -1, fast: true }), 1000],
+  ["W alone", () => ({ forward: 1, turn: 0, rise: 0, fast: false }), 100],
+  ["random keys", randomInput(), 300],
+];
+
 describe("REQ-057 the plane in the shipped world", () => {
-  let cells: Mesh[] = [];
+  let solids: Solids;
+  /** The house triangles again, found without the code under test. */
+  const triangles = sorted<readonly [Vector3, Vector3, Vector3]>();
+  const plants = sorted<PlantRecord>();
+
   beforeAll(async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const { scene } = await loader.parseAsync(binary("buildings.glb"), "");
@@ -48,89 +118,118 @@ describe("REQ-057 the plane in the shipped world", () => {
       if (mesh.geometry.index) mesh.geometry = mesh.geometry.toNonIndexed();
       meshes.push(mesh);
     });
-    cells = shadowCells(meshes);
+    const houses = shadowCells(meshes).map(({ geometry }) => geometry);
+    for (const house of houses) {
+      const { array } = house.getAttribute("position");
+      for (let i = 0; i < array.length; i += 9) {
+        const corner = (at: number) => new Vector3().fromArray(array, i + at);
+        const [a, b, c] = [corner(0), corner(3), corner(6)];
+        const [x, z] = [
+          [a.x, b.x, c.x],
+          [a.z, b.z, c.z],
+        ] as const;
+        triangles.add([a, b, c], Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z));
+      }
+    }
+    for (const plant of [...trees, ...bushes]) {
+      const reach = 2 * PLANE_RADIUS;
+      plants.add(plant, plant.x - reach, plant.x + reach, plant.z - reach, plant.z + reach);
+    }
+    solids = createSolids({ houses, plants: [...trees, ...bushes], groundAt });
   }, 60_000);
 
-  /** The triangles (nine numbers each) whose box touches the box around the path. */
-  function near(path: readonly Vector3[], triangles: ArrayLike<number>) {
-    const at = (i: number) => triangles[i] as number;
-    const box = new Box3().setFromPoints([...path]);
-    const found: number[] = [];
-    for (let t = 0; t < triangles.length; t += 9) {
-      if (Math.max(at(t), at(t + 3), at(t + 6)) < box.min.x) continue;
-      if (Math.min(at(t), at(t + 3), at(t + 6)) > box.max.x) continue;
-      if (Math.max(at(t + 2), at(t + 5), at(t + 8)) < box.min.z) continue;
-      if (Math.min(at(t + 2), at(t + 5), at(t + 8)) > box.max.z) continue;
-      for (let i = t; i < t + 9; i++) found.push(at(i));
-    }
-    return found;
-  }
-
-  /** How often the path goes through a triangle. */
-  function crossings(path: readonly Vector3[]) {
-    const ray = new Ray();
-    const [a, b, c, hit] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-    const around = cells.flatMap(({ geometry }) =>
-      near(path, geometry.getAttribute("position").array),
-    );
+  const ray = new Ray();
+  const from = new Vector3();
+  const to = new Vector3();
+  const hit = new Vector3();
+  /** How many house triangles lie between two places. */
+  function crossings(a: Vector3, b: Vector3) {
+    const length = a.distanceTo(b);
+    if (length === 0) return 0;
+    ray.origin.copy(a);
+    ray.direction.copy(b).sub(a).divideScalar(length);
     let count = 0;
-    for (let i = 1; i < path.length; i++) {
-      const [from, to] = [path[i - 1], path[i]] as [Vector3, Vector3];
-      const length = from.distanceTo(to);
-      if (length === 0) continue;
-      ray.set(from, to.clone().sub(from).divideScalar(length));
-      const triangles = near([from, to], around);
-      for (let t = 0; t < triangles.length; t += 9) {
-        a.fromArray(triangles, t);
-        b.fromArray(triangles, t + 3);
-        c.fromArray(triangles, t + 6);
-        if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceTo(from) <= length) count++;
+    // A move is far shorter than a cell, so its box touches four cells at most.
+    const cells = new Set([triangles.at(a.x, a.z), triangles.at(b.x, b.z)]);
+    cells.add(triangles.at(a.x, b.z)).add(triangles.at(b.x, a.z));
+    const [low, high] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+    for (const cell of cells) {
+      for (const [p, q, r] of cell) {
+        if (Math.max(p.y, q.y, r.y) < low || Math.min(p.y, q.y, r.y) > high) continue;
+        if (ray.intersectTriangle(p, q, r, false, hit) && hit.distanceTo(a) <= length) count++;
       }
     }
     return count;
   }
 
-  it("never crosses a wall, a roof, the ground or a trunk, and never hangs", () => {
-    const solids = createSolids({
-      houses: cells.map((cell) => cell.geometry),
-      plants: trees,
-      groundAt,
-    });
-    let hits = 0;
-    let flights = 0;
-    while (flights < 60) {
-      const x = (random() - 0.5) * 1600;
-      const z = (random() - 0.5) * 1600;
-      const heading = random() * 2 * Math.PI;
-      if (collider.insideFootprint(x, z)) continue;
-      const label = `flight ${flights++} from ${x.toFixed(1)}, ${z.toFixed(1)} at ${heading.toFixed(2)}`;
-      const plane = launchPlane({ x, z }, heading, { solids });
-      const path = [new Vector3(plane.x, plane.y, plane.z)];
-      const around = trees.filter((tree) => Math.hypot(tree.x - x, tree.z - z) < 7 * FAST_SPEED);
-      let lowest = Infinity;
-      let nearest = Infinity;
-      for (let step = 0; step < 360; step++) {
-        // Down to the street and along it, with short climbs over low roofs.
-        const rise = step % 120 < 90 ? -1 : 1;
-        stepPlane(plane, { forward: 1, turn: 0, rise, fast: true }, { solids });
-        if (plane.bump > 4) hits++;
-        path.push(new Vector3(plane.x, plane.y, plane.z));
-        lowest = Math.min(lowest, plane.y - groundAt(plane.x, plane.z));
-        for (const tree of around) {
-          const away = Math.hypot(plane.x - tree.x, plane.z - tree.z);
-          if (away > nearest) continue;
-          const up = plane.y - groundAt(tree.x, tree.z);
-          // Trunks lean a little; low down they stand where the data puts them.
-          if (up < 3 && up < tree.height) nearest = away;
-        }
-      }
-      expect(lowest, label).toBeGreaterThan(0.95 * PLANE_RADIUS);
-      expect(nearest, label).toBeGreaterThan(0.9 * PLANE_RADIUS);
-      expect(crossings(path), label).toBe(0);
-      const second = path.slice(-120).map((place) => place.distanceTo(path.at(-1) as Vector3));
-      expect(Math.max(...second), `${label} goes on`).toBeGreaterThan(5);
+  /** Distance from the middle of the plane to the nearest trunk (up to 3 m) or bush middle. */
+  function toPlant({ x, y, z }: Plane) {
+    let nearest = Infinity;
+    for (const plant of plants.at(x, z)) {
+      const up = y - groundAt(plant.x, plant.z);
+      const high = plant.kind === "bush" ? plant.height / 2 : Math.min(up, 3, plant.height / 2);
+      nearest = Math.min(nearest, Math.hypot(x - plant.x, up - high, z - plant.z));
     }
-    // The flights did meet something.
-    expect(hits).toBeGreaterThan(60);
-  }, 120_000);
+    return nearest;
+  }
+
+  it.each(keys)(
+    "%s: 300 flights of 20 s pass through nothing and never hang",
+    (_, input, most) => {
+      /** The same sequence in every run. */
+      let seed = 57;
+      const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+      let plane: Plane | undefined;
+      let farthest = 0;
+      let crossed = 0;
+      /** Checks the last move: how far it went and what lies in between. */
+      function moved() {
+        if (!plane) return;
+        to.set(plane.x, plane.y, plane.z);
+        farthest = Math.max(farthest, from.distanceTo(to));
+        crossed += crossings(from, to);
+        from.copy(to);
+      }
+      // Each touch belongs to one move, so between two of them the plane moves once at most.
+      const touch: Solids["touch"] = (...ball) => {
+        moved();
+        return solids.touch(...ball);
+      };
+      const world = { solids: { ...solids, touch }, limit };
+      let hits = 0;
+      let flights = 0;
+      while (flights < FLIGHTS) {
+        const x = (random() - 0.5) * 1600;
+        const z = (random() - 0.5) * 1600;
+        const heading = random() * 2 * Math.PI;
+        if (collider.insideFootprint(x, z)) continue;
+        const label = `flight ${flights++} from ${x.toFixed(1)}, ${z.toFixed(1)} at ${heading.toFixed(2)}`;
+        plane = undefined;
+        plane = launchPlane({ x, z }, heading, world);
+        from.set(plane.x, plane.y, plane.z);
+        farthest = crossed = 0;
+        const standstill = createStandstill();
+        let lowest = Infinity;
+        let nearest = Infinity;
+        let longest = 0;
+        for (let step = 0; step < STEPS; step++) {
+          const now = input(step, random);
+          stepPlane(plane, now, world);
+          moved();
+          if (plane.bump > 4) hits++;
+          lowest = Math.min(lowest, plane.y - groundAt(plane.x, plane.z));
+          nearest = Math.min(nearest, toPlant(plane));
+          longest = Math.max(longest, standstill(plane, now.forward > 0));
+        }
+        expect(crossed, label).toBe(0);
+        expect(farthest, `${label}: longest move`).toBeLessThanOrEqual(PLANE_RADIUS);
+        expect(lowest, label).toBeGreaterThan(0.95 * PLANE_RADIUS);
+        expect(nearest, label).toBeGreaterThan(0.9 * PLANE_RADIUS);
+        expect(longest, `${label}: longest standstill in s`).toBeLessThanOrEqual(0.5);
+      }
+      // The flights did meet something.
+      expect(hits).toBeGreaterThan(most);
+    },
+    120_000,
+  );
 });

@@ -336,8 +336,28 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
     }
   }
 
-  function sort(house: House) {
-    house.squares ??= sortTriangles(house.position);
+  const sort = (house: House) => (house.squares = sortTriangles(house.position));
+
+  /**
+   * Sorts every house cell within `now` metres and the nearest other one within AHEAD. True when
+   * there was one of these others left.
+   */
+  function sortAround(x: number, z: number, now: number) {
+    let next: House | undefined;
+    let nearest = AHEAD;
+    for (const house of houses) {
+      if (house.squares) continue;
+      const dx = x - house.x;
+      const dz = z - house.z;
+      const distance = Math.sqrt(dx * dx + dz * dz) - house.reach;
+      if (distance < now) sort(house);
+      else if (distance < nearest) {
+        nearest = distance;
+        next = house;
+      }
+    }
+    if (next) sort(next);
+    return next !== undefined;
   }
 
   return {
@@ -345,20 +365,22 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
     groundAt,
     /** Call before touch() whenever the ball has moved: sorts the house cells near (x, z). */
     prepare(x: number, z: number) {
-      let next: House | undefined;
-      let nearest = AHEAD;
-      for (const house of houses) {
-        if (house.squares) continue;
-        const dx = x - house.x;
-        const dz = z - house.z;
-        const distance = Math.sqrt(dx * dx + dz * dz) - house.reach;
-        if (distance < NEAR) sort(house);
-        else if (distance < nearest) {
-          nearest = distance;
-          next = house;
-        }
+      sortAround(x, z, NEAR);
+    },
+    /**
+     * Call once per frame while no plane flies: sorts one house cell and grows one patch of plants
+     * near the player, the nearest first, so that the take-off finds them ready.
+     */
+    warmUp(x: number, z: number) {
+      if (sortAround(x, z, -Infinity)) return;
+      const px = Math.floor(x / PATCH);
+      const pz = Math.floor(z / PATCH);
+      for (let i = 0; i < 9; i++) {
+        const [cx, cz] = [px + (i % 3) - 1, pz + Math.floor(i / 3) - 1];
+        if (grown.has(patchKey(cx, cz))) continue;
+        patchAt(cx, cz);
+        return;
       }
-      if (next) sort(next);
     },
     /**
      * How deep a ball sits in the surface it is deepest in; 0 when it is free. `contact` holds

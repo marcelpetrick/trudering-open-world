@@ -10,6 +10,7 @@
  * Heading 0 looks along +z (south) and grows to the left; the bank is positive in a right turn.
  */
 import { STEP } from "../game/walker";
+import { dropPlace, gapTo, keepPlace, lastPlace, newTrail, watch, type Trail } from "./escape";
 import type { Solids } from "./solids";
 
 /** The ball around the model, in metres (the model test keeps every part inside it). */
@@ -44,12 +45,22 @@ const SLOP = 1e-4;
 const BOUNCE = 0.3;
 /** A surface leaning less than this out of the vertical is in the way, not a slope to glide up. */
 const STEEP = 0.5;
+/** While the plane sinks, W cannot push it up a slope steeper than this: that is in the way too. */
+const SINK_STEEP = 0.9;
 /** A surface with less slant than this has no side to turn away to: ground or a flat ceiling. */
 const LEVEL = 0.1;
 /** The nose turns away from it until it points into it by less than this share. */
 const FACING = 0.15;
+/** Speed on the way back out of a pocket, in m/s. */
+const RETREAT = 10;
+/** A place this near is reached, in metres. */
+const THERE = 1e-6;
 /** Steps after a contact in which the plane still turns to the same side. */
 const DODGE = 30;
+/** Two walls touched within this many steps are a corner. */
+const RECENT = 10;
+/** Normals closer than this (cosine) belong to the same wall. */
+const SAME = 0.95;
 /** Take-off: height of the ball above the ground, clear of parked cars, and the climb after it. */
 const START_HEIGHT = 2.6;
 const CRUISE_HEIGHT = 12;
@@ -101,6 +112,8 @@ export interface Plane extends PlanePose {
   readonly dodge: { nx: number; nz: number; side: number; steps: number };
   /** The pose one step ago. */
   readonly last: PlanePose;
+  /** The last free places, for the way back out of a pocket. */
+  readonly trail: Trail;
 }
 
 export interface PlaneWorld {
@@ -126,9 +139,11 @@ export function newPlane(x: number, y: number, z: number, heading: number): Plan
     bump: 0,
     dodge: { nx: 0, nz: 0, side: 1, steps: 0 },
     last: { x, y, z, heading, pitch: 0, bank: 0 },
+    trail: newTrail(x, y, z),
   };
 }
 
+type Normal = Pick<Solids["contact"], "nx" | "ny" | "nz">;
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
 /** The share of a gap that is closed in one step at a rate per second. */
 const share = (rate: number) => 1 - Math.exp(-rate * STEP);
@@ -145,18 +160,23 @@ function climbSpeed(plane: Plane, { rise, fast }: PlaneInput, groundAt: Solids["
   return clamp(rise, 1) * (fast ? FAST_CLIMB : CLIMB);
 }
 
-/** The rudder: the player's, else away from what is in the way, so that the flight goes on. */
-function rudder({ dodge, heading }: Plane, { turn, forward }: PlaneInput): number {
-  if (turn !== 0 || forward <= 0 || dodge.steps === 0) return clamp(turn, 1);
+/** True while W pushes the nose into what was touched last. */
+function blocked({ dodge, heading }: Plane, forward: number): boolean {
+  if (forward <= 0 || dodge.steps === 0) return false;
   dodge.steps--;
-  const facing = -(Math.sin(heading) * dodge.nx + Math.cos(heading) * dodge.nz);
-  return facing > FACING ? dodge.side : 0;
+  return -(Math.sin(heading) * dodge.nx + Math.cos(heading) * dodge.nz) > FACING;
 }
 
-/** Notes a touched wall or overhang. In a corner the side stays: the plane turns right round. */
-function remember({ dodge, heading }: Plane, { nx, ny, nz }: Solids["contact"]) {
+/**
+ * Notes a touched wall or overhang. In a corner the side stays: the plane turns right round. Of
+ * the two walls of a corner, the one counts whose way along it does not lead into the other.
+ */
+function remember({ dodge, heading, vy }: Plane, { nx, ny, nz }: Normal) {
   const across = Math.sqrt(nx * nx + nz * nz);
-  if (ny > STEEP || across < LEVEL) return;
+  if (ny > (vy < 0 ? SINK_STEEP : STEEP) || across < LEVEL) return;
+  const same = nx * dodge.nx + nz * dodge.nz > SAME * across;
+  const back = dodge.side * (nz * dodge.nx - nx * dodge.nz) < 0;
+  if (dodge.steps > DODGE - RECENT && !same && back) return;
   if (dodge.steps === 0) {
     dodge.side = nz * Math.sin(heading) - nx * Math.cos(heading) < 0 ? -1 : 1;
   }
@@ -170,10 +190,16 @@ function steer(plane: Plane, input: PlaneInput, groundAt: Solids["groundAt"]) {
   const ahead = clamp(input.forward, 1);
   const top = input.fast ? FAST_SPEED : SPEED;
   const wish = ahead * (ahead < 0 ? BACK_SPEED : top);
-  plane.turnRate += (rudder(plane, input) * TURN - plane.turnRate) * RUDDER;
+  const { dodge } = plane;
+  const dodging = blocked(plane, ahead);
+  // The player's rudder comes first; without it the nose turns away, so that the flight goes on.
+  if (dodging && input.turn !== 0) dodge.side = Math.sign(input.turn);
+  const rudder = dodging && input.turn === 0 ? dodge.side : clamp(input.turn, 1);
+  plane.turnRate += (rudder * TURN - plane.turnRate) * RUDDER;
   plane.heading -= plane.turnRate * STEP;
-  const sin = Math.sin(plane.heading);
-  const cos = Math.cos(plane.heading);
+  // The course runs along the nose, and along a wall while the nose still points into it.
+  const sin = dodging ? dodge.side * dodge.nz : Math.sin(plane.heading);
+  const cos = dodging ? -dodge.side * dodge.nx : Math.cos(plane.heading);
   let along = plane.vx * sin + plane.vz * cos;
   let slip = plane.vx * cos - plane.vz * sin;
   along += (wish - along) * ALONG;
@@ -193,6 +219,9 @@ function steer(plane: Plane, input: PlaneInput, groundAt: Solids["groundAt"]) {
 }
 
 const spot = { x: 0, z: 0 };
+/** The edge of the world, as a wall. */
+const edge = { nx: 0, ny: 0, nz: 0 };
+const free = { x: 0, y: 0, z: 0 };
 /** The way out of a contact; in a wedge it runs along the surface touched before. */
 const out = { x: 0, y: 0, z: 0 };
 const before = { nx: 0, ny: 0, nz: 0 };
@@ -251,6 +280,17 @@ function move(plane: Plane, seconds: number, { solids, limit }: PlaneWorld): boo
       spot.x = x;
       spot.z = z;
       limit(spot);
+      const dx = spot.x - x;
+      const dz = spot.z - z;
+      const gap = Math.sqrt(dx * dx + dz * dz);
+      if (gap > SLOP) {
+        edge.nx = dx / gap;
+        edge.nz = dz / gap;
+        remember(plane, edge);
+        const into = Math.min(0, plane.vx * edge.nx + plane.vz * edge.nz);
+        plane.vx -= into * edge.nx;
+        plane.vz -= into * edge.nz;
+      }
       x = spot.x;
       z = spot.z;
     }
@@ -260,6 +300,10 @@ function move(plane: Plane, seconds: number, { solids, limit }: PlaneWorld): boo
       const dy = y - plane.y;
       const dz = z - plane.z;
       if (dx * dx + dy * dy + dz * dz > PLANE_RADIUS * PLANE_RADIUS) return false;
+      free.x = x;
+      free.y = y;
+      free.z = z;
+      if (plane.trail.back === 0) keepPlace(plane.trail, plane, free);
       plane.x = x;
       plane.y = y;
       plane.z = z;
@@ -274,6 +318,41 @@ function move(plane: Plane, seconds: number, { solids, limit }: PlaneWorld): boo
   return false;
 }
 
+/**
+ * One step on the way back out of a pocket, along the free places passed before. The nose turns
+ * away from where the plane hung, and its new course leads past that place.
+ */
+function retreat(plane: Plane, world: PlaneWorld) {
+  const { trail, dodge } = plane;
+  if (gapTo(plane, lastPlace(trail)) < THERE) dropPlace(trail);
+  const place = lastPlace(trail);
+  const gap = gapTo(plane, place);
+  if (gap < THERE) {
+    // Nothing is left of the way: the flight goes on from here.
+    trail.back = 0;
+    return;
+  }
+  const pace = Math.min(RETREAT, gap / STEP) / gap;
+  const vx = (place.x - plane.x) * pace;
+  const vz = (place.z - plane.z) * pace;
+  plane.vx = vx;
+  plane.vy = (place.y - plane.y) * pace;
+  plane.vz = vz;
+  if (!move(plane, STEP, world) || gapTo(plane, place) >= gap) {
+    // The place itself is free and less than one radius away.
+    plane.x = place.x;
+    plane.y = place.y;
+    plane.z = place.z;
+  }
+  trail.back = Math.max(0, trail.back - pace * gap * STEP);
+  const across = Math.sqrt(vx * vx + vz * vz);
+  dodge.steps = DODGE;
+  if (across > 1) {
+    dodge.nx = vx / across;
+    dodge.nz = vz / across;
+  }
+}
+
 /** One fixed step of the flight. */
 export function stepPlane(plane: Plane, input: PlaneInput, world: PlaneWorld): void {
   const { last } = plane;
@@ -286,6 +365,11 @@ export function stepPlane(plane: Plane, input: PlaneInput, world: PlaneWorld): v
   plane.bump = 0;
   world.solids.prepare(plane.x, plane.z);
   steer(plane, input, world.solids.groundAt);
+  watch(plane.trail, plane, clamp(input.forward, 1));
+  if (plane.trail.back > 0) {
+    retreat(plane, world);
+    return;
+  }
   const speed = Math.sqrt(plane.vx ** 2 + plane.vy ** 2 + plane.vz ** 2);
   // A bounce never adds speed, so the moves stay short after a hit too.
   const moves = Math.max(1, Math.ceil((speed * STEP) / MOVE));

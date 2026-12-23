@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   EYE_RADIUS,
   newPlaneCamera,
+  showsPlane,
   turnPlaneCamera,
   updatePlaneCamera,
   zoomPlaneCamera,
@@ -108,5 +109,56 @@ describe("REQ-057 plane camera", () => {
     expect(distance(camera)).toBeLessThan(near + 1);
     settle(camera, pose(0, 8, 40), source);
     expect(distance(camera)).toBeCloseTo(free, 1);
+  });
+
+  const back = (top: number) => house({ x0: -20, x1: 20, z0: -9, z1: -1.2, top });
+  it("goes over a wall right behind the plane, and back when there is room again", () => {
+    const source = { houses: [back(30)] };
+    const camera = settle(newPlaneCamera(0), pose(0, 8, 0), source);
+    expect(distance(camera)).toBeGreaterThanOrEqual(3);
+    expect(camera.eye.y).toBeGreaterThan(10);
+    expect(camera.eye.x).toBeCloseTo(0, 10);
+    settle(camera, pose(0, 8, 40), source);
+    expect(camera.detour).toEqual({ index: 0, yaw: 0, pitch: 0 });
+    expect(distance(camera)).toBeCloseTo(7, 1);
+  });
+
+  it("goes beside the plane when a roof blocks the way over the wall", () => {
+    const roof = house({ x0: -20, x1: 20, z0: -20, z1: 20, top: 0 }).translate(0, 11.7, 0);
+    const source = { houses: [back(30), roof] };
+    for (const solid of source.houses) solid.computeBoundingSphere();
+    const camera = settle(newPlaneCamera(0), pose(0, 8, 0), source);
+    expect(distance(camera)).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(camera.eye.x)).toBeGreaterThan(2);
+    // It stays on that side instead of swinging to and fro.
+    const { index } = camera.detour;
+    expect(index).toBeGreaterThan(3);
+    for (let frame = 0; frame < 60; frame++) {
+      settle(camera, pose(0, 8, frame / 100), source, 1);
+      expect(camera.detour.index).toBe(index);
+    }
+  });
+
+  it("takes the longest way when none has room, and hides the plane when that is too short", () => {
+    const camera = newPlaneCamera(0);
+    // A bare shell around the plane: the eye gets 1 m out, and 2.4 m straight up.
+    const shell = {
+      touch: (x: number, y: number, z: number) => (Math.hypot(x, z) > 0.9 || y > 10.9 ? 1 : 0),
+    };
+    for (let i = 0; i < 240; i++) updatePlaneCamera(camera, pose(0, 8, 0), 1 / 60, false, shell);
+    expect(camera.detour.index).toBe(3);
+    expect(showsPlane(camera)).toBe(true);
+    const tight = { touch: (x: number, y: number, z: number) => Math.hypot(x, y - 8.4, z) - 1 };
+    updatePlaneCamera(camera, pose(0, 8, 0), 1 / 60, false, tight);
+    expect(distance(camera)).toBeLessThan(1.1);
+    expect(showsPlane(camera)).toBe(false);
+  });
+
+  it("asks for no more places than before while the way behind the plane is free", () => {
+    let asked = 0;
+    const open = { touch: () => (asked++, 0) };
+    updatePlaneCamera(newPlaneCamera(0), pose(0, 50, 0), 1 / 60, true, open);
+    // 7 m in steps of 0.3 m.
+    expect(asked).toBe(24);
   });
 });

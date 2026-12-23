@@ -4,6 +4,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 import { ABOUT } from "../../src/ui/about";
 import { coveredControls, overlaps, type Box } from "./helpers/layout";
+import { ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
   const errors: string[] = [];
@@ -205,6 +206,29 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   await expect(page.getByRole("button", { name: "Fly down" })).toBeVisible();
   await touch.start(1, up.x, up.y);
   expect((await game(page)).touch.held).toEqual(["ascend"]);
+  const airplane = () =>
+    page.evaluate(() => {
+      const plane = window.__game?.plane;
+      if (!plane) throw new Error("no airplane in the air");
+      return { ...plane };
+    });
+  // REQ-057: up lifts the airplane well above the 12 m of the take-off, clear of the houses.
+  const launched = await airplane();
+  await ticksPassed(page, await ticks(page), 180);
+  const high = await airplane();
+  expect(high.y - launched.y).toBeGreaterThan(15);
+  // The stick to the front right flies ahead in a right turn: the right wing drops, and the
+  // heading goes down.
+  await touch.start(2, width * 0.15, height * 0.8);
+  await touch.move(2, width * 0.15 + 40, height * 0.8 - 40);
+  const stick = (await game(page)).touch.stick;
+  expect(stick.x).toBeGreaterThan(0.3);
+  expect(stick.y).toBeLessThan(-0.3);
+  await ticksPassed(page, await ticks(page), 60);
+  const turning = await airplane();
+  expect(turning.bank).toBeGreaterThan(0.1);
+  expect(turning.heading).toBeLessThan(high.heading - 0.2);
+  expect(Math.hypot(turning.x - high.x, turning.z - high.z)).toBeGreaterThan(3);
   await touch.end();
   expect((await game(page)).touch.held).toEqual([]);
   await page.getByRole("button", { name: "Land the toy airplane" }).tap();

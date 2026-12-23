@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-042, A-54: how the car handles, measured against a real compact car (table in docs/tech.md).
+// REQ-042, A-54: how the car handles, measured against a real compact car. The limits are the pass
+// limits of the table in docs/tech.md B9: change both together.
 import { describe, expect, test } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import {
@@ -94,16 +95,25 @@ describe("cornering", () => {
     const side = last(states).speed ** 2 / radius / G;
     expect(side).toBeGreaterThan(0.78);
     expect(side).toBeLessThan(0.92);
+    // Nine tenths of the turn come within 0.45 s.
+    const all = turnRates(states);
+    const quick = all.findIndex((rate) => rate >= 0.9 * (all.at(-1) ?? NaN)) + 1;
+    expect(quick / 60).toBeLessThanOrEqual(0.45);
   });
 
-  test.each([30, 50, 100, 180])(
-    "a short tap at %i km/h turns the car a little, then it runs straight",
-    (kmh) => {
+  test.each([
+    [30, 9],
+    [50, 8],
+    [100, 8],
+    [180, 8],
+  ])(
+    "a short tap at %i km/h turns the car by less than %i degrees, then it runs straight",
+    (kmh, most) => {
       const tap = drive(at(kmh), 18, { ...idle, steer: 1, throttle: 0.2 });
       const after = drive(last(tap), 60, { ...idle, throttle: 0.2 });
       const turned = (last(after).heading - last(tap).heading) / DEG;
       expect(turned).toBeGreaterThan(0);
-      expect(turned).toBeLessThan(9);
+      expect(turned).toBeLessThan(most);
       expect(Math.abs(turnRates(after).at(-1) ?? NaN)).toBeLessThan(0.6);
     },
   );
@@ -114,7 +124,7 @@ describe("cornering", () => {
       const rates = turnRates(states).slice(30);
       const steps = rates.slice(1).map((rate, i) => Math.abs(rate - (rates[i] as number)));
       expect(last(states).speed * 3.6).toBeGreaterThan(20);
-      expect(Math.max(...steps)).toBeLessThan(3);
+      expect(Math.max(...steps)).toBeLessThan(1);
     }
   });
 
@@ -142,7 +152,7 @@ describe("a keyboard driver keeps the car on the road", () => {
     ["grass", grass],
   ])("W and A held from 50 km/h on %s: no spin, and straight again after A", (_, ground) => {
     const bend = drive(at(50), 480, keys("KeyW", "KeyA"), ground);
-    expect(Math.max(...bend.map(slip))).toBeLessThan(6);
+    expect(Math.max(...bend.map(slip))).toBeLessThan(5);
     expect(Math.min(...turnRates(bend))).toBeGreaterThanOrEqual(0);
     expect(last(bend).speed).toBeGreaterThan(50 / 3.6);
     const straight = drive(last(bend), 60, keys("KeyW"), ground);
@@ -154,14 +164,14 @@ describe("a keyboard driver keeps the car on the road", () => {
     (kmh) => {
       const swerve = (car: CarState, tick: number) =>
         keys("KeyW", Math.floor(tick / 40) % 2 ? "KeyD" : "KeyA")(car);
-      expect(Math.max(...drive(at(kmh), 360, swerve).map(slip))).toBeLessThan(6);
+      expect(Math.max(...drive(at(kmh), 360, swerve).map(slip))).toBeLessThan(5);
     },
   );
 
   test("lifting off the gas in a bend tightens it a little without a slide", () => {
     const bend = drive(at(80), 60, keys("KeyW", "KeyA"));
     const lifted = drive(last(bend), 90, keys("KeyA"));
-    expect(Math.max(...lifted.map(slip))).toBeLessThan(6);
+    expect(Math.max(...lifted.map(slip))).toBeLessThan(5);
     expect(turnRates(lifted).at(-1)).toBeGreaterThan(turnRates(bend).at(-1) ?? NaN);
   });
 });
@@ -171,7 +181,7 @@ describe("one grip budget for driving, braking and steering", () => {
     const braked = drive(at(80), 60, keys("KeyS", "KeyA"));
     const free = drive(at(80), 60, keys("KeyA"));
     expect(last(braked).heading).toBeGreaterThan(10 * DEG);
-    expect(Math.max(...braked.map(slip))).toBeLessThan(6);
+    expect(Math.max(...braked.map(slip))).toBeLessThan(5);
     const side = (states: CarState[]) =>
       Math.max(...states.map(({ tyres }) => Math.abs(tyres?.lateralAccel ?? 0)));
     expect(side(braked)).toBeLessThan(0.65 * side(free));
@@ -247,6 +257,14 @@ describe("slides", () => {
     expect(last(caught).speed * 3.6).toBeGreaterThan(35);
   });
 
+  test("steering against a slide of 26 degrees catches it within 2 s", () => {
+    const slide = last(drive(at(60), 40, keys("KeyA", "Space")));
+    expect(slip(slide)).toBeGreaterThan(25);
+    const caught = drive(slide, 120, keys("KeyD"));
+    const end = caught.findIndex((car) => slip(car) < 10 && (car.tyres?.yawRate ?? 1) < 0);
+    expect(end).toBeGreaterThan(0);
+  });
+
   test("a spin turns past 90 degrees, slides on backwards and only ever loses speed", () => {
     const states = drive(at(60), 150, { ...idle, steer: 1, handbrake: true });
     states.slice(1).forEach((car, i) => {
@@ -264,6 +282,37 @@ describe("slides", () => {
     const drifting = states.filter((car) => slip(car) > 25 && Math.abs(car.speed) > 5);
     expect(drifting.every((car) => driftAngle(car) > 0)).toBe(true);
   });
+
+  test.each([
+    [80, 1],
+    [80, 0.5],
+    [40, 1],
+  ])(
+    "S stops a car that slides sideways at %i km/h (grip %d) sooner than letting go",
+    (kmh, grip) => {
+      /** Seconds and metres until the car stands, or almost. */
+      const stop = (degrees: number, input: CarInput) => {
+        const states = drive(at(kmh, degrees), 60 * 30, input, { grip });
+        const end = states.findIndex((car) => Math.abs(car.speed) < 0.5);
+        expect(end).toBeGreaterThan(0);
+        const { x, z } = states[end] as CarState;
+        return { seconds: end / 60, metres: Math.hypot(x, z) };
+      };
+      const straight = stop(0, { ...idle, brake: true });
+      for (const degrees of [20, 45, 60, 80, 90, 120]) {
+        for (const steer of [0, 1, -1]) {
+          const braked = stop(degrees, { ...idle, steer, brake: true });
+          // The braked tyres work against the whole slide, about as well as straight on.
+          expect(braked.seconds, `${degrees}°, steer ${steer}`).toBeLessThan(
+            1.35 * straight.seconds,
+          );
+          expect(braked.metres, `${degrees}°, steer ${steer}`).toBeLessThan(1.35 * straight.metres);
+        }
+        const free = stop(degrees, idle);
+        expect(stop(degrees, { ...idle, brake: true }).seconds).toBeLessThan(free.seconds);
+      }
+    },
+  );
 
   test("a slow sideways slide fades out; it does not snap straight", () => {
     const sliding = drive(at(6, 80), 1, idle);
@@ -289,11 +338,11 @@ describe("engine and gears", () => {
     });
   });
 
-  test("lifting off in town slows the car from 50 to 30 km/h in 7 to 14 s", () => {
+  test("lifting off in town slows the car from 50 to 30 km/h in 8 to 14 s", () => {
     const third = { gear: 4, gearTime: 1, shiftTime: 0, rpm: 2000, braking: false };
     const states = drive({ ...at(50), drive: third }, 60 * 20, idle);
     const seconds = states.findIndex(({ speed }) => speed < 30 / 3.6) / 60;
-    expect(seconds).toBeGreaterThan(7);
+    expect(seconds).toBeGreaterThan(8);
     expect(seconds).toBeLessThan(14);
   });
 

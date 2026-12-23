@@ -221,7 +221,7 @@ Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the bu
 The first version of the car was a kinematic bicycle. The review for [REQ-042](requirements.md#requirements) replaced it with tyres that slide. A second review on 2026-12-22 measured how the car handles and tuned it again ([A-54](requirements.md#assumptions-to-confirm)).
 
 - [Car physics](../src/car/physics.ts) runs at 60 Hz with four tyre steps in each tick. The dynamic single-track model computes the side force of the front and rear axle from their slip angles. Each tyre curve rises to a peak and falls to 80 % of it in a long slide. The front axle has 90 % of the grip of the rear one, so the car pushes wide before its tail lets go.
-- One grip budget: a tyre that brakes or drives has less side grip left. Under full braking the front tyres keep 44 % of it, so the car still steers. Traction control keeps 75 % for steering on the gas. Braking moves up to 20 % of the weight to the front axle.
+- One grip budget: a tyre that brakes or drives has less side grip left. Under full braking the front tyres keep 44 % of it, so the car still steers. Traction control keeps 75 % for steering on the gas. Braking moves up to 20 % of the weight to the front axle. In a deep slide the braked wheels lock: from 11° of slip at the rear tyres step by step, from 23° on fully. A locked tyre does not steer. It brakes against the whole sliding speed, so **S** stops a car that slides sideways too.
 - Below 2 m/s the wheels roll exactly where they point. The turn rate and the slip angle go on without a jump when the tyre model takes over.
 - A slide costs speed, also on the gas. In a slide the front wheels follow the path of the car by themselves, at most twice as fast as the driver steers, and stability control brakes the swing of the tail. The handbrake switches both off. A spin can turn past 90° and slide on backwards.
 - The full steering lock shrinks with the speed. It asks for a little more than the front tyres can give, so a key held down drives at the grip limit.
@@ -236,26 +236,27 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 2. Pass it as `spec` to `stepCarSession`, and to `updateChaseCamera` and `carTelemetry`. [main.ts](../src/main.ts) and [model.ts](../src/car/model.ts) still use the red hatchback.
 3. Give it its own model. Run the [handling tests](../tests/unit/car/handling.test.ts) with the new spec.
 
-**Measured handling.** The values come from the 60 Hz simulation on flat asphalt. The real values are estimates for a compact car of about 190 PS on dry asphalt, not measurements from a source.
+**Measured handling.** The values come from the 60 Hz simulation on flat asphalt. The real values are estimates for a compact car of about 190 PS on dry asphalt, not measurements from a source. The last column is what the [handling](../tests/unit/car/handling.test.ts), [car](../tests/unit/car/physics.test.ts) and [camera](../tests/unit/car/camera.test.ts) tests accept. Change a limit in both places.
 
-| Property | Real car (estimate) | Before | Now |
-|---|---|---|---|
-| 0–50 and 0–100 km/h | 3.2 s and 7.5 s | 3.5 s and 7.7 s | unchanged |
-| Top speed | 230 km/h | 200 km/h ([D-013](decisions.md#decisions)) | unchanged |
-| Braking from 50 and 100 km/h | 10 m and 38 m | 12.9 m and 41.4 m | 9.9 m and 39.8 m |
-| Side grip, steady circle at 50 and 100 km/h | 0.85–0.95 g | 0.47 g and 0.21 g | 0.85 g and 0.85 g |
-| Tightest circle at 30, 50 and 100 km/h (radius) | 8, 22 and 88 m | 16, 43 and 381 m | 9, 23 and 90 m |
-| Full lock at 30, 50 and 100 km/h: time to 90 % of the turn rate | 0.2–0.4 s | 0.30, 0.12 and 0.02 s (at 50 and 100 it then faded) | 0.38, 0.25 and 0.17 s |
-| Turn after a 0.3 s tap at 50 and 100 km/h, once the key is up | under 8° | 12° and 92° | 7° and 5° |
-| Largest slip angle, A and D in turn at 80 km/h | under 5° | 19° | 3° |
-| Turning circle, outer front wheel | 10.9 m | 11.7 m | unchanged |
-| Lifting off: 50 to 30 km/h in 4th gear | 8–14 s | 18.8 s | 13.2 s |
-| Jump of the turn rate from rolling to the tyre model | none | 50°/s in one tick at 14.5 km/h | 0.3°/s |
-| 60° slide at 60 km/h with full throttle | slows down | ends at 121 km/h | caught at 63 km/h |
-| Slide of 26° after the handbrake, steering against it | caught in 1–2 s | not caught in 5 s | caught in 1.4 s |
-| Handbrake and full lock at 60 km/h for 3 s | half a turn | 253°, stuck at 90° of slip | half a turn, then it slides on backwards |
-| Load on the front axle under full braking | +20 % of the weight | none | +20 % |
-| Camera distance at 100 and 200 km/h (6 m at rest) | – | 9.7 and 13.5 m | 7.8 and 9.6 m |
+| Property | Real car (estimate) | Before | Now | Pass limit in the tests |
+|---|---|---|---|---|
+| 0–50 and 0–100 km/h | 3.2 s and 7.5 s | 3.5 s and 7.7 s | unchanged | 3–4 s and 7.6–8.4 s |
+| Top speed | 230 km/h | 200 km/h ([D-013](decisions.md#decisions)) | unchanged | 200 km/h |
+| Braking from 50 and 100 km/h | 10 m and 38 m | 12.9 m and 41.4 m | 9.9 m and 39.8 m | 9.9 m and 39.8 m, ±0.05 m |
+| Side grip, steady circle at 50 and 100 km/h | 0.85–0.95 g | 0.47 g and 0.21 g | 0.85 g and 0.85 g | 0.78–0.92 g |
+| Tightest circle at 30, 50 and 100 km/h (radius) | 8, 22 and 88 m | 16, 43 and 381 m | 9, 23 and 90 m | 7–10, 20–26 and 80–105 m |
+| Full lock at 30, 50 and 100 km/h: time to 90 % of the turn rate | 0.2–0.4 s | 0.30, 0.12 and 0.02 s (at 50 and 100 it then faded) | 0.38, 0.25 and 0.17 s | at most 0.45 s |
+| Turn after a 0.3 s tap at 50 and 100 km/h, once the key is up | under 8° | 12° and 92° | 7° and 5° | under 8° (under 9° at 30 km/h) |
+| Largest slip angle, A and D in turn at 80 km/h | under 5° | 19° | 3° | under 5°, also at 50 and 120 km/h |
+| Turning circle, outer front wheel | 10.9 m | 11.7 m | unchanged | the circle that the wheels point at |
+| Lifting off: 50 to 30 km/h in 4th gear | 8–14 s | 18.8 s | 13.2 s | 8–14 s |
+| Jump of the turn rate from rolling to the tyre model | none | 50°/s in one tick at 14.5 km/h | 0.3°/s | under 1°/s in one tick |
+| 60° slide at 60 km/h with full throttle | slows down | ends at 121 km/h | caught at 63 km/h | never above 60.5 km/h while it slides |
+| Full brake (**S**) in an 80° slide at 80 km/h | about as long as straight on | 5.8 s and 39 m (0.21.0) | 2.6 s and 29 m | 1.35 times the stop straight on (2.3 s and 25 m), for slides of 20° to 120° |
+| Slide of 26° after the handbrake, steering against it | caught in 1–2 s | not caught in 5 s | caught in 1.4 s | under 10° of slip within 2 s |
+| Handbrake and full lock at 60 km/h for 3 s | half a turn | 253°, stuck at 90° of slip | half a turn, then it slides on backwards | more than 110° in 2.5 s, and never faster |
+| Load on the front axle under full braking | +20 % of the weight | none | +20 % | +20 % |
+| Camera distance at 100 and 200 km/h (6 m at rest) | – | 9.7 and 13.5 m | 7.8 and 9.6 m | 7.8 m, and under 11 m |
 
 **Checked and left as it is.**
 
@@ -1182,7 +1183,7 @@ would cover only 5.7 m. With Shift the stick moves at 5.6 m/s, so a full jump co
 - **P** on the stick gets off and lays out the picnic.
 - **F** gets off only when it gets into the car. Out of reach of the car, the player stays on
   the stick.
-- **V** starts the toy airplane; the stick is gone after the landing.
+- **V** starts the toy airplane. The stick comes along: after the landing the player is still on it.
 - Getting off in the air puts the walker on the ground below the stick.
 
 **The stick and the rider.** [model.ts](../src/pogo/model.ts) builds a rubber tip, a steel
@@ -1710,6 +1711,7 @@ Where the time of an entry comes from:
 | File | Job |
 |---|---|
 | [src/plane/flight.ts](../src/plane/flight.ts) | The flight in fixed 60 Hz steps: speed, climb, turn, bank, contacts and take-off. |
+| [src/plane/escape.ts](../src/plane/escape.ts) | The last free places, and the way back along them out of a pocket. |
 | [src/plane/solids.ts](../src/plane/solids.ts) | What is solid: the ground, the triangles of the houses, and the trees and bushes. |
 | [src/plane/outline.ts](../src/plane/outline.ts) | The radius of trunk and crown at each height, per kind of tree. |
 | [src/plane/camera.ts](../src/plane/camera.ts) | The view behind the airplane. It stops in front of walls, crowns and the ground. |
@@ -1717,7 +1719,13 @@ Where the time of an entry comes from:
 | [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
 | [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
 
-**Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places. At a wall the airplane slides along and turns away from it.
+**Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places.
+
+**The flight goes on.** At a wall the airplane slides along it and turns away from it. The edge of the world works like a wall. In a corner it follows the wall that leads out. While it sinks, a roof steeper than 26° counts as a wall, because **W** cannot push the airplane up there against **C**. Between a wall, a crown and the ground there can be no free place ahead at all. So [escape.ts](../src/plane/escape.ts) keeps the last 64 free places of the way. When the airplane stays within 0.6 m for 14 steps while **W** is held, it goes back 3 m along these places and tries another course. In a narrow garden with **C** held it can circle for some seconds. The [flight test](../tests/unit/plane/solids.real.test.ts) flies 900 times for 20 s, with **W**+**C**+**Shift**, with **W** and with random keys. The airplane never stays within 0.25 m for more than 0.5 s while **W** is held.
+
+**View.** The eye stops in front of walls, crowns and the ground. With less than 3 m of room behind the airplane, the view goes over the obstacle, or beside it. Nearer than 1.5 m the airplane is not drawn, so that the pilot does not fill the view.
+
+**Take-off.** Houses are sorted into squares before the airplane can touch them. On foot and in the car the game sorts one house cell or grows one patch of trees per frame, the nearest first. So they are ready when **V** is pressed.
 
 **Trees.** The crown is solid up to its mean radius. Single leaf tips may brush a wing. When the model of a tree changes, the outline test prints the new numbers.
 
@@ -1725,4 +1733,4 @@ Where the time of an entry comes from:
 
 1. Run `npx vitest run tests/unit/plane tests/unit/audio/propeller.test.ts`. All tests pass. They fly the airplane at the real houses, trees and ground.
 2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. The test passes.
-3. Press **V**, hold **W** and fly into a house. The airplane stops at the wall and slides along it.
+3. Press **V**, hold **W** and fly into a house. The airplane slides along the wall and flies on.

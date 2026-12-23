@@ -12,13 +12,14 @@ export interface TextLabel {
   textContent: string | null;
 }
 
-/** The street name follows the car while driving and the walker otherwise, also when flying. */
+/** The street name follows the airplane in the air, else the car while driving or the walker. */
 export function streetFocus(
   ground: ModeState["ground"],
   walker: Position,
   car: Position,
+  plane: Position | undefined,
 ): Position {
-  return ground === "car" ? car : walker;
+  return plane ?? (ground === "car" ? car : walker);
 }
 
 /** Writes the name, or clears the line when no named road is near. */

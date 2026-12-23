@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { BoxGeometry, type BufferGeometry } from "three";
 import { newPlane, PLANE_RADIUS, stepPlane, type PlaneInput } from "../../../src/plane/flight";
+import { STEP } from "../../../src/game/walker";
 import { createSolids, type SolidSource } from "../../../src/plane/solids";
 
 export interface Box {
@@ -45,6 +46,27 @@ export function fly(
     check(plane.x, plane.y, plane.z);
   }
   return { plane, hardest };
+}
+
+/**
+ * Measures how long a plane stands still while the player flies ahead: the longest time in seconds
+ * in which it stays within 0.25 m of one place. Call it once per step.
+ */
+export function createStandstill() {
+  const places: { x: number; y: number; z: number }[] = [];
+  let longest = 0;
+  return ({ x, y, z }: { x: number; y: number; z: number }, ahead: boolean) => {
+    if (!ahead) places.length = 0;
+    else places.push({ x, y, z });
+    // Only the oldest places that are still near the newest one can start a standstill.
+    while (places.length > 0) {
+      const [first] = places as [{ x: number; y: number; z: number }];
+      if (Math.hypot(first.x - x, first.y - y, first.z - z) < 0.25) break;
+      places.shift();
+    }
+    longest = Math.max(longest, (places.length - 1) * STEP);
+    return longest;
+  };
 }
 
 export { PLANE_RADIUS };
