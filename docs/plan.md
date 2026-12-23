@@ -128,11 +128,11 @@ State on 2026-12-23 at about 07:30 UTC. **v0.21.0** is the current release: a to
 | Help on H and About on I: controls, project, maker, mail, repo, libraries (REQ-048, REQ-053) | done (0.15.3): H shows the controls and what the project is; I or the About button opens About |
 | Second area: 1 km around the Markgrafenschule (REQ-049) | done (0.15.4), cold load 9.5 s on an idle machine: two circles, 45.1 MB world data, 26,027 trees, 12 signal junctions; start view 175 calls and 2.05 M triangles, budget raised by the owner's option C; a far building level (0.15.5) lowers it to 1.39 M ([perf.md](perf.md#far-building-level-req-001)) |
 | Options menu (REQ-052) | done (0.16.6): O or the touch Game options button turns car damage and police chases on and off |
-| Police chase (REQ-051) | done (0.16.13): four hits within 30 s start a chase with blue lights and a recorded siren; rules in README and Help; a player who stops in a queue is not always caught (A-50) |
+| Police chase (REQ-051) | done (0.16.13): four hits within 30 s start a chase with blue lights and a recorded siren; rules in README and Help; since 0.21.2 they drive round queues and into yards (A-53) |
 | Missions (REQ-050) | done (0.17.8): timed errands to 13 real shops and home, a way to school from pedestrians, points and a high score, shop signs, and a paint shop at seven car repair shops (A-51) |
 | What's new: every release with date, time and bullets (REQ-055) | done (0.18.1): L or the What's new button in Help (A-52) |
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
-| House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); CC0 image sets wait for the owner |
+| House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); real CC0 images since 0.21.3 (A-55) |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in five parallel jobs (REQ-012, D-026) | done (0.17.2): the longest job took 27 min of its 30 on 2026-12-22, see [next steps](#next-steps); four jobs since 0.12.8 |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
@@ -158,7 +158,7 @@ The owner asked: "Check what was investigated and started but not followed throu
 | Picnic on P (REQ-035) | merged (0.12.1) | released in v0.13.0 |
 | Realistic damage model (REQ-036) | merged (0.12.15) | released in v0.13.0 |
 | No trees in the road (REQ-037) | merged (0.13.2) | in v0.14.0 |
-| House materials, facade details, roofs (REQ-033, REQ-034) | merged (0.13.10) | in v0.14.0; CC0 image sets after the owner's yes |
+| House materials, facade details, roofs (REQ-033, REQ-034) | merged (0.13.10) | in v0.14.0; CC0 image sets merged (0.21.3) |
 | Owner decisions | Node 26 (MD-002), car tuning (A-11), crossing links (A-26); damage curve (A-32 to A-34) to judge on Pages | waiting for the owner |
 
 ### Next steps
@@ -170,16 +170,16 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | Step | Task | Done when | State |
 |---|---|---|---|
 | 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 done: 7 findings |
-| 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | runs |
+| 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | done (0.21.2), review findings in work |
 | 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | done (0.20.3) |
-| 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | runs |
+| 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | done (0.21.3) |
 | 5 | Traffic lights that are easy to find and see (REQ-021) | pictures at three junctions show them from the driver's seat | done (0.19.4) |
 | 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | done (0.20.2) |
-| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | runs |
+| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | done (0.21.1), review findings in work |
 | 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
-| 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | after step 4 |
+| 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | runs |
 | 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7 to 9 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
-| 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | after step 3, same files |
+| 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | built, being joined with step 7 |
 | 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | last |
 
 The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
@@ -190,7 +190,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 2. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 3. CI time (D-026): the touch devices run in a job of their own (0.17.2). The longest job took 27 of its 30 minutes on 2026-12-22; move the scene tests into the touch job. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0; split it like CI.
 4. Missions (REQ-050): the signs of two workshops with low sheds stand above the edge of the roof; give each sign the height of its wall.
-5. CC0 image sets for brick, clinker and wood walls (A-43) and CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
+5. CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 6. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 7. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
 8. Drop the CI retry in `playwright.config.ts` once CI stays green.
