@@ -29,7 +29,15 @@ import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
 import { boxOutline, createParkedField, type Knock } from "./shoved";
-import { fallAside, outline, pushedOut, stemPieces, type Aside, type Hull } from "./trunk";
+import {
+  fallAside,
+  mayTouch,
+  outline,
+  pushedOut,
+  stemPieces,
+  type Aside,
+  type Hull,
+} from "./trunk";
 import type { Box } from "../npc/collision";
 import type { Wreck } from "../npc/pileup";
 import type { Lying } from "../npc/simulation";
@@ -77,6 +85,8 @@ interface Felled {
   across: readonly Box[];
   /** The clock when it first lay on the street; undefined beside it. */
   since: number | undefined;
+  /** Its foot, its middle and its top, for the view. */
+  ends: readonly PointXZ[];
 }
 
 /** One break, for the picture and the sound. */
@@ -116,6 +126,8 @@ const TRUNK_SHARE = 0.025;
 const CLEAR_SECONDS = 1;
 /** A trunk or a shoved car stays on a street at least so long (s) and goes when nobody looks. */
 const STREET_SECONDS = 30;
+/** The trunks near the vehicle are looked up again after it has moved so far (m). */
+const NEAR_WAY = 20;
 
 /** True where the camera sees a place. */
 type Sees = (x: number, z: number) => boolean;
@@ -235,6 +247,10 @@ export function createBreakables(options: {
   let felled: Felled[] = [];
   /** The trunks on a street as boxes; undefined after one of them has moved. */
   let trunks: readonly Box[] | undefined;
+  /** The felled trees of these boxes. */
+  let blockers: readonly Felled[] = [];
+  /** The trunks that can move, in the order of `felled`, and the vehicle for which they were found. */
+  let near: { readonly hull: Hull | undefined; readonly felled: Felled[] } | undefined;
   /** The clock when each shoved car came to be on a street, by its row. */
   const blocking = new Map<number, number>();
   let clock = 0;
@@ -277,7 +293,11 @@ export function createBreakables(options: {
       },
     };
     falling.add(fallen);
-    if (grown) felled.push({ fallen, aside: way.aside, across: [], since: undefined });
+    if (grown) {
+      const one = { fallen, aside: way.aside, across: [], since: undefined, ends: [] };
+      felled.push(one);
+      near?.felled.push(one);
+    }
     return fallen;
   }
 
@@ -309,21 +329,42 @@ export function createBreakables(options: {
     fallen.shift = [x + dx, z + dz];
   }
 
+  /** The trunks that fell on in this step or still make way, and those the vehicle may touch. */
+  function nearby(moved: ReadonlySet<Fallen>, hull?: Hull): readonly Felled[] {
+    const last = near?.hull;
+    const known =
+      !hull ||
+      (last?.length === hull.length &&
+        last.width === hull.width &&
+        Math.hypot(hull.x - last.x, hull.z - last.z) <= NEAR_WAY);
+    if (!near || !known) {
+      const canMove = ({ fallen, aside }: Felled) =>
+        aside.room > 0 || moved.has(fallen) || (hull && mayTouch(fallen, hull, NEAR_WAY));
+      near = { hull, felled: felled.filter(canMove) };
+    }
+    return near.felled;
+  }
+
   /** One step of a trunk to the side and out of the hull; true when it moved. */
   function giveWay(one: Felled, dt: number, hull?: Hull): boolean {
     const { fallen, aside } = one;
     const way = Math.min(aside.room, aside.rate * dt);
-    if (way > 0) move(fallen, [aside.toward[0] * way, aside.toward[1] * way]);
-    one.aside = { ...aside, room: aside.room - way };
-    const push = hull && pushedOut(fallen, hull);
+    if (way > 0) {
+      move(fallen, [aside.toward[0] * way, aside.toward[1] * way]);
+      one.aside = { ...aside, room: aside.room - way };
+    }
+    const push = hull && mayTouch(fallen, hull) ? pushedOut(fallen, hull) : undefined;
     if (push) move(fallen, push);
     return way > 0 || push !== undefined;
   }
 
   /** Looks again where a trunk lies that has moved, and since when it is on a street. */
   function track(one: Felled) {
+    const before = one.across.length;
     one.across = stemPieces(one.fallen).filter(({ x, z }) => onStreet(x, z));
     one.since = one.across.length > 0 ? (one.since ?? clock) : undefined;
+    one.ends = outline(one.fallen);
+    if (before + one.across.length > 0) trunks = undefined;
   }
 
   /** The same for a shoved car. */
@@ -337,7 +378,11 @@ export function createBreakables(options: {
   const mayGo = (since: number, points: readonly PointXZ[], canSee: Sees) =>
     clock - since >= STREET_SECONDS && !points.some(([x, z]) => canSee(x, z));
 
-  const onStreets = () => (trunks ??= felled.flatMap(({ across }) => across));
+  function onStreets(): readonly Box[] {
+    if (trunks) return trunks;
+    blockers = felled.filter(({ across }) => across.length > 0);
+    return (trunks = blockers.flatMap(({ across }) => across));
+  }
 
   return {
     get grid() {
@@ -347,12 +392,11 @@ export function createBreakables(options: {
     trunks: onStreets,
     /** Takes the trunks off the streets that have lain there for 30 s and that nobody sees. */
     clearTrunks(canSee: Sees): Fallen[] {
-      const gone = felled.filter(
-        ({ fallen, since }) => since !== undefined && mayGo(since, outline(fallen), canSee),
-      );
+      onStreets();
+      const gone = blockers.filter(({ since, ends }) => mayGo(since as number, ends, canSee));
       if (gone.length === 0) return [];
       felled = felled.filter((one) => !gone.includes(one));
-      trunks = undefined;
+      trunks = near = undefined;
       return gone.map(({ fallen }) => fallen);
     },
     /** Tows the shoved cars off the streets by the same rule. Returns their rows. */
@@ -462,11 +506,10 @@ export function createBreakables(options: {
         if (bounce !== undefined) landed.push({ fallen, rate: bounce });
         if (state.resting) falling.delete(fallen);
       }
-      for (const one of felled) {
+      for (const one of nearby(moved, hull)) {
         if (giveWay(one, dt, hull)) moved.add(one.fallen);
         if (moved.has(one.fallen)) track(one);
       }
-      if (moved.size > 0) trunks = undefined;
       const { slid, knocks } = parked.step(hull);
       for (const { id } of slid) trackCar(id);
       return { moved: [...moved], landed, slid, knocks };

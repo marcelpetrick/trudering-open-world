@@ -193,6 +193,19 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 - **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map. Both end when it is towed away.
 - **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. It is not measured on a real graphics card or a phone. Check it there before the release.
 
+### Many felled trees
+
+On 2026-12-23 the work for felled trees was cut to those near the vehicle and those on a street. The table shows the mean time per step of 1/60 s for `step`, `clearTrunks` and `lying` of [breakables.ts](../src/street/breakables.ts) together: the fastest of 12 rounds of 2 s in Node on the shipped map. The vehicle moves at 108 km/h and one more tree falls in each round. The machine was busy, so read it as a hint.
+
+| Felled trees | All over the map, before | After | Beside the streets, before | After |
+|---:|---:|---:|---:|---:|
+| 0 | 0.012 ms | 0.008 ms | 0.007 ms | 0.002 ms |
+| 200 | 0.073 ms | 0.007 ms | 0.110 ms | 0.005 ms |
+| 500 | 0.171 ms | 0.009 ms | 0.501 ms | 0.008 ms |
+| 1,000 | 0.320 ms | 0.010 ms | 0.895 ms | 0.013 ms |
+
+The [unit tests](../tests/unit/street/trunk.test.ts) count the work and not the time: with 60 felled trees and the car at one of them, one trunk is tested.
+
 ## House facades and roofs (REQ-033 and REQ-034)
 
 Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.

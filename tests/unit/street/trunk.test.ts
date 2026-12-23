@@ -2,7 +2,7 @@
 // REQ-059: a felled tree falls beside the car. The drawn trunk is never in the body of the car for
 // more than a few steps, however the player goes on after the hit.
 import { Matrix4, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid, type CollisionRing } from "../../../src/car/collision";
 import type { CarInput, CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
@@ -10,6 +10,12 @@ import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createBreakables, type Fallen } from "../../../src/street/breakables";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { fallMatrix } from "../../../src/street/postPose";
+import { LYING } from "../../../src/street/posts";
+import * as trunk from "../../../src/street/trunk";
+
+// The real functions, with their calls counted.
+vi.mock("../../../src/street/trunk", { spy: true });
+beforeEach(() => vi.clearAllMocks());
 
 const STEP = 1 / 60;
 const coast: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
@@ -158,8 +164,8 @@ describe("REQ-059 a felled tree and the car", () => {
   });
 });
 
-/** A tree of 16 m at (0, 6) that fell without a car near it afterwards. */
-function lying(onStreet?: (x: number, z: number) => boolean) {
+/** A tree of 16 m at (0, 6) that fell for so many steps without a car near it afterwards. */
+function lying(onStreet?: (x: number, z: number) => boolean, steps = 300) {
   const tree = { x: 0, z: 6, height: 16 };
   const field = createBreakables({
     grid: createCarCollisionGrid([], [{ ...tree, radius: 0.25 }]),
@@ -174,7 +180,7 @@ function lying(onStreet?: (x: number, z: number) => boolean) {
   const car = { x: 0, z: 3.7, heading: 0, speed: 20, mass, width };
   const fallen = field.strike(item as object, contact, car)?.fallen;
   if (!fallen) throw new Error("The tree must fall");
-  for (let i = 0; i < 300; i++) field.step(STEP);
+  for (let i = 0; i < steps; i++) field.step(STEP);
   return { field, fallen };
 }
 
@@ -253,5 +259,162 @@ describe("REQ-059 a trunk across a street", () => {
     const { field } = lying(() => false);
     for (let i = 0; i < 40 * 60; i++) field.step(STEP);
     expect(field.clearTrunks(() => false)).toEqual([]);
+  });
+});
+
+describe("REQ-059 the work of a step stays flat over a long drive", () => {
+  /** Felled trees of 16 m in a row, 100 m apart, that lie still; and the counted street question. */
+  function row(count: number) {
+    const trees = Array.from({ length: count }, (_, i) => ({ x: i * 100, z: 6, height: 16 }));
+    const onStreet = vi.fn(() => true);
+    const field = createBreakables({
+      grid: createCarCollisionGrid(
+        [],
+        trees.map(({ x, z }) => ({ x, z, radius: 0.25 })),
+      ),
+      street: emptyStreetLife(),
+      trees,
+      groundAt: () => 0,
+      onStreet,
+    });
+    const { mass, width } = redHatchback;
+    const items = new Set([...field.grid.cells.values()].flat());
+    for (const item of items) {
+      const { x } = item as unknown as { x: number };
+      const contact = { kind: "tree", point: [x, 5.75], normal: [0, -1], impactSpeed: 20 } as const;
+      field.strike(item, contact, { x, z: 3.7, heading: 0, speed: 20, mass, width });
+    }
+    for (let i = 0; i < 300; i++) field.step(STEP);
+    vi.clearAllMocks();
+    return { field, onStreet };
+  }
+  /** On the trunk of the tree at x = 100. */
+  const on = { x: 105, z: 10, heading: 0, length: 4, width: 1.8 };
+
+  it.each([3, 60])("tests one trunk and looks up one trunk among %d", (count) => {
+    const { field, onStreet } = row(count);
+    const before = field.trunks();
+    expect(before).toHaveLength(count * 6);
+    expect(field.step(STEP, on).moved).toHaveLength(1);
+    expect(vi.mocked(trunk.pushedOut)).toHaveBeenCalledTimes(1);
+    // The six pieces of the trunk that moved; the others keep theirs.
+    expect(onStreet).toHaveBeenCalledTimes(6);
+    const after = field.trunks();
+    expect(after.filter((box) => !before.includes(box))).toHaveLength(6);
+    expect(after.slice(12)).toEqual(before.slice(12));
+  });
+
+  it("asks nothing while the car is far from every trunk", () => {
+    const { field, onStreet } = row(3);
+    const before = field.trunks();
+    expect(field.step(STEP, { ...on, z: 500 }).moved).toEqual([]);
+    expect(vi.mocked(trunk.pushedOut)).not.toHaveBeenCalled();
+    expect(onStreet).not.toHaveBeenCalled();
+    expect(field.trunks()).toBe(before);
+  });
+
+  it("asks what is in view only for a trunk that has lain there for 30 s", () => {
+    const { field } = row(3);
+    const canSee = vi.fn(() => true);
+    expect(field.clearTrunks(canSee)).toEqual([]);
+    expect(canSee).not.toHaveBeenCalled();
+    for (let i = 0; i < 31 * 60; i++) field.step(STEP);
+    expect(field.clearTrunks(canSee)).toEqual([]);
+    expect(canSee).toHaveBeenCalledTimes(3);
+    // The places to look at are kept from the last move.
+    expect(vi.mocked(trunk.outline)).not.toHaveBeenCalled();
+  });
+
+  it("looks through all trunks again only after 20 m, and for another vehicle", () => {
+    const { field } = row(60);
+    const far = { ...on, z: 500 };
+    const looked = (hull?: typeof on) => {
+      vi.mocked(trunk.mayTouch).mockClear();
+      field.step(STEP, hull);
+      return vi.mocked(trunk.mayTouch).mock.calls.length;
+    };
+    expect(looked(far)).toBe(60);
+    expect(looked({ ...far, z: 480 })).toBe(0);
+    expect(looked()).toBe(0);
+    expect(looked({ ...far, z: 479.9 })).toBe(60);
+    expect(looked({ ...far, z: 479.9, length: 7 })).toBe(60);
+    expect(looked({ ...far, z: 479.9, length: 7, width: 3.6 })).toBe(60);
+    // One trunk is near enough now: all are looked through, and that one is tested.
+    expect(looked(on)).toBe(61);
+    expect(looked(on)).toBe(1);
+  });
+
+  it("knows a trunk that the vehicle reaches before all are looked through again", () => {
+    const { field } = row(3);
+    const { fallen } = field.breaks[1] as { fallen: Fallen };
+    const [tx, tz] = fallen.state.toward;
+    const [dx, dz] = fallen.shift ?? [NaN, NaN];
+    const along = (way: number) => ({
+      ...on,
+      x: fallen.x + dx + tx * way,
+      z: fallen.z + dz + tz * way,
+    });
+    // Too far to touch it: 0.8 * 16 m, twice 0.4 m and half of 4 m + 1.8 m are 16.5 m.
+    expect(field.step(STEP, along(24)).moved).toEqual([]);
+    vi.mocked(trunk.mayTouch).mockClear();
+    expect(field.step(STEP, along(5)).moved).toEqual([fallen]);
+    expect(vi.mocked(trunk.mayTouch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a tree to the ground also when the vehicle is far away and fast", () => {
+    const { field } = lying(() => true);
+    const { field: other, fallen } = lying(() => true, 0);
+    // More than 20 m in each step, so that the trunks are looked up again in every one.
+    for (let i = 0; i < 300; i++)
+      other.step(STEP, { x: 900 + i * 25, z: 0, heading: 0, length: 4, width: 1.8 });
+    expect(fallen.state.resting).toBe(true);
+    expect(other.trunks()).toEqual(trunk.stemPieces(fallen));
+    expect(other.trunks()).toEqual(field.trunks());
+  });
+});
+
+describe("REQ-059 the quick test before the exact one", () => {
+  const tree = (tilt: number, height: number, toward: readonly [number, number]) => ({
+    x: 3,
+    z: -2,
+    shift: [1, 0.5] as const,
+    height,
+    lift: 0.025 * height,
+    state: { tilt, toward },
+  });
+
+  it("is true up to its reach and false beyond it", () => {
+    // 0.8 * 20 m, twice 0.5 m, and half of 4 m + 2 m; the foot lies at (4, -1.5).
+    const hull = { x: 4, z: 18.5, heading: 0, length: 4, width: 2 };
+    const one = tree(LYING, 20, [0, 1]);
+    expect(trunk.mayTouch(one, hull)).toBe(true);
+    expect(trunk.mayTouch(one, { ...hull, z: 18.51 })).toBe(false);
+    expect(trunk.mayTouch(one, { ...hull, z: 23.5 }, 5)).toBe(true);
+    expect(trunk.mayTouch(one, { ...hull, z: 23.51 }, 5)).toBe(false);
+    // Without a shift the foot is the stump.
+    const still = { x: 4, z: -1.5, height: 20, lift: 0.5, state: one.state };
+    expect(trunk.mayTouch(still, hull)).toBe(true);
+    expect(trunk.mayTouch(still, { ...hull, z: 18.51 })).toBe(false);
+  });
+
+  it("never rules out a trunk that the exact one pushes, however it stands", () => {
+    let [pushed, ruledOut] = [0, 0];
+    for (const { length, width } of [redHatchback, tank])
+      for (const height of [2, 9, 40])
+        for (const tilt of [0, 0.6, 1.2, LYING, 1.8])
+          for (let turn = 0; turn < 12; turn++)
+            for (let away = 0; away < 48; away += 0.5) {
+              const toward = [Math.sin(turn), Math.cos(turn)] as const;
+              const one = tree(tilt, height, toward);
+              const [x, z] = [4 + toward[0] * away, -1.5 + toward[1] * away];
+              const hull = { x, z, heading: turn * 1.7, length, width };
+              const exact = trunk.pushedOut(one, hull) !== undefined;
+              const quick = trunk.mayTouch(one, hull);
+              if (exact) expect(quick, JSON.stringify({ one, hull })).toBe(true);
+              pushed += Number(exact);
+              ruledOut += Number(!quick);
+            }
+    expect(pushed).toBeGreaterThan(1000);
+    expect(ruledOut).toBeGreaterThan(1000);
   });
 });

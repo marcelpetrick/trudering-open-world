@@ -98,6 +98,18 @@ function stemBox(trunk: Trunk, from: number, to: number): Box {
   };
 }
 
+/**
+ * False where the trunk cannot touch the hull, at whatever angle it stands, not even after the hull
+ * has moved by `way` metres: a quick test before pushedOut. Around its foot the trunk needs the
+ * length that a car can push and its round end.
+ */
+export function mayTouch({ x, z, shift, height, lift }: Trunk, hull: Hull, way = 0): boolean {
+  const reach = PUSH_SHARE * height + 2 * lift + (hull.length + hull.width) / 2 + way;
+  const dx = x + (shift?.[0] ?? 0) - hull.x;
+  const dz = z + (shift?.[1] ?? 0) - hull.z;
+  return dx * dx + dz * dz <= reach * reach;
+}
+
 /** How far the foot must move so that the trunk leaves the hull; undefined when it is clear. */
 export function pushedOut(trunk: Trunk, hull: Hull): PointXZ | undefined {
   const { height, lift, lying = LYING, state } = trunk;
