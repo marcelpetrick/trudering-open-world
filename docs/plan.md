@@ -171,18 +171,18 @@ Up to four subagents run at the same time when their files do not overlap; the c
 |---|---|---|---|
 | 1 | Three review rounds of everything since v0.16.0: code, architecture and documentation, up to twenty findings each, each round in a fresh context | every finding is fixed or answered in [reviews/](reviews/2026-12-22.md) | round 1 done: 7 findings |
 | 2 | Police drive around queues and follow the player's real car (REQ-051) | a queue does not stop the police on the real map; the escape stays possible | runs |
-| 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | runs |
+| 3 | Review of the driving physics, then better driving (REQ-042) | a table compares the car with a real one before and after | done (0.20.3) |
 | 4 | Better looking houses, and a list of free textures (REQ-033, REQ-034) | the same eight views before and after; the owner has the list with licence and size | runs |
 | 5 | Traffic lights that are easy to find and see (REQ-021) | pictures at three junctions show them from the driver's seat | done (0.19.4) |
-| 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | next free place |
-| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | next free place |
+| 6 | Toy airplane in fly mode that cannot pass through ground, trees or houses (REQ-057) | tests fly it against each of them | done (0.20.2) |
+| 7 | Only houses are indestructible: fences, hedges, trees, benches, bins, shelters and garden walls break (REQ-059) | tests drive through each kind; the house stops the car | runs |
 | 8 | More pedestrians (REQ-026) and slang shouts (REQ-031) | the count is the highest that keeps the frame budget | shouts done, count is measured |
 | 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | after step 4 |
 | 10 | Release v0.20.0 with step 5 and the shouts; release v0.21.0 with steps 2 to 4 and 6 to 9 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
 | 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | after step 3, same files |
 | 12 | Review rounds 2 and 3, then release v0.22.0 | no open finding; live | last |
 
-**Owner decision needed:** the download of the textures from step 4. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
+The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 3), and police that are too hard to escape (chases are simulated before and after).
 
 #### After v0.22.0
 

@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.20.0 – 2026-12-23 00:34 UTC
+
+Traffic lights that are easy to see. They are bigger and brighter, stand higher and have a white edge, and the map marks each junction that has them. Drive at people and the young ones shout sayings such as “Six seven!”. Each release now carries its list of parts in SPDX format, and the pipeline checks that it is valid. The screenshot shows a red light a few minutes' walk from the start; the marks are on the map below it. Next: a toy airplane, better driving, better houses, a smarter police car, and fences and hedges that break.
+
+![v0.20.0: the walker and the two cats at a wide junction with a large red traffic light on the right, a second one across the street, and marks for the lights on the minimap](img/timeline/v0.20.0.png)
+
 ## v0.19.0 – 2026-12-22 19:46 UTC
 
 What's new in the game. Press L, or tap the button in the help, and read every release with its date, time and a few short bullets, newest first. The times are in your own time zone. Next: a shorter load time over a 50 Mbit/s line (REQ-001).
