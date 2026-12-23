@@ -82,7 +82,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-23 at about 12:00 UTC. **v0.22.0** is the current release: houses with real materials, fences, hedges and trees that break, and police that drive round queues (REQ-033, REQ-059, REQ-051). v0.21.0 brought a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in six parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md), [2026-12-23](reviews/2026-12-23.md).
+State on 2026-12-23 at about 20:30 UTC. **v0.23.0** is the current release: a choice of vehicles (red car, offroad buggy, tank) in ten colours, up to 200 people, hedges and fences with real looks, and traffic that finds its way round things (REQ-026, REQ-041, REQ-059). v0.22.0 brought houses with real materials, fences, hedges and trees that break, and police that drive round queues (REQ-033, REQ-059, REQ-051). v0.21.0 brought a toy airplane that cannot pass through ground, trees or houses, and better driving physics (REQ-057, REQ-042). v0.20.0 brought bigger traffic lights with marks on the map, slang shouts and an SBOM in SPDX format (REQ-021, REQ-031, REQ-060). v0.19.0 brought What's new, which lists every release with date, time and bullets (REQ-055). v0.18.0 brought the errands, points and the paint shop (REQ-050), v0.17.0 the options menu and the police chases. Up to four subagents run at once, and the coordinator reviews and merges. CI runs in six parallel jobs ([D-026](decisions.md#decisions)). Quality first ([D-025](decisions.md#decisions)). Reviews and merge checks: [2026-12-16](reviews/2026-12-16.md), [2026-12-17](reviews/2026-12-17.md), [2026-12-20](reviews/2026-12-20.md), [2026-12-21](reviews/2026-12-21.md), [2026-12-22](reviews/2026-12-22.md), [2026-12-23](reviews/2026-12-23.md).
 
 | Step | State |
 |---|---|
@@ -180,7 +180,7 @@ Up to four subagents run at the same time when their files do not overlap; the c
 | 9 | Check of all buildings (REQ-033) | a script lists floating, sunken, overlapping and doorless buildings, and the list is worked off | done (0.22.2, 0.22.5); what needs a new world build is in [B43](tech.md#b43-world-audit-what-stands-wrong-req-033-and-req-059) |
 | 10 | Release v0.20.0 with step 5 and the shouts; v0.21.0 with steps 3 and 6; v0.22.0 with steps 2, 4 and 7; steps 8 and 9 move to v0.23.0 | live, with What's new and a timeline entry | small releases, so the owner sees results early; a step that is not green moves on |
 | 11 | Vehicle menu with red car, buggy and tank, and the colour (REQ-056, REQ-058) | each has a realistic model, its own driving feel and its own sound | done (0.22.1), review findings fixed (0.22.7) |
-| 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | last |
+| 12 | Review rounds 2 and 3, then release v0.23.0 | no open finding; live | done |
 
 The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** frame time (each step measures it), the CI time limit (next step 2), and police that are too hard to escape (chases are simulated before and after).
 
@@ -191,7 +191,16 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | in work |
 | 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | in work |
 | 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | in work |
-| 4 | Review of all three in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
+| 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | waits for the owner's yes to the files |
+| 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | in work |
+| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area joins the world; the pitches and the school can be recognised | open |
+| 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | open |
+| 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | open |
+| 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | open |
+| 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | open |
+| 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | open |
+| 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | open |
+| 14 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 
@@ -353,6 +362,15 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-23 | "Make the small minimap turn head up, like a ship, so you know where to turn." | REQ-062 in v0.24.0, step 2 |
 | 2026-12-23 | "With button M show the big zoomed map with the route to the goal." | REQ-063 in v0.24.0, step 2; mute moves from M to another key |
 | 2026-12-23 | "Add a speed head-up display with a scale like cars have, odometer, Geschwindigkeitsmesser, which shows how fast you drive." | REQ-064 in v0.24.0, step 3 |
+| 2026-12-23 | "Also show which gear is used. The gear change sound has to be improved, the sound is awful. Check Creative Commons for car gear shift and driving sounds." | the gear is in step 3; the sounds are step 5 (REQ-042), after the owner's yes to the files |
+| 2026-12-23 | "Make it possible to enter a building. The inside is made ad hoc, not pre-existing. Assign a key, like E, to use the door." | REQ-065, step 6 |
+| 2026-12-23 | "More police cars." | REQ-061, step 1: two to four cars |
+| 2026-12-23 | "Add the Feldbergschule and the sports ground, with a flock of crows. Key E throws peanuts, the crows fly down, peck them up and make happy noises. With real crow sounds." | REQ-069 and REQ-070, steps 7 and 8 |
+| 2026-12-23 | "More realistic crashes for the other cars." | REQ-068, step 9 |
+| 2026-12-23 | "The car flies when it drives over a small hill or ramp. Fast, a bit of steering and the handbrake give a drift with drift dynamics and sound." | REQ-066 and REQ-067, step 10 |
+| 2026-12-23 | "Leaving the airplane always leaves you on foot. With S you can summon the car." | REQ-071, step 11; S walks backwards on foot, so S is tapped twice |
+| 2026-12-23 | "Make the FPS display more visible, with a graph of the last 10 seconds, updated once per second. Let the user set the font size of all menus, for high-resolution screens." | REQ-072, step 12 |
+| 2026-12-23 | "Review the whole architecture and code, profile, plan the bottlenecks of typical scenes, make it testable, and remove them in three iterations. Report before and now. The same kind of pretty, but more fluid." | REQ-073, step 13; the numbers of v0.23.0 are the "before" |
 
 ## Risks
 
