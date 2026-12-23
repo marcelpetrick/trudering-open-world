@@ -848,7 +848,16 @@ function wayRound(
   return { width: side * width, until };
 }
 
-/** True when nobody is on the way beside the thing, and no car comes towards it. */
+/**
+ * How fast (m/s) an obstacle comes towards a car that drives with this heading. A person has no
+ * known direction. A thrown or sliding car may point anywhere, so it counts with its whole speed.
+ */
+function closing({ speed = 0, box, wreck }: Obstacle, heading: number) {
+  if (!box || wreck) return speed;
+  return -speed * Math.cos(box.heading - heading);
+}
+
+/** True when nobody is on the way beside the thing, and nothing comes towards it. */
 function wayFree(
   car: TrafficCar,
   path: readonly Stretch[],
@@ -879,11 +888,16 @@ function wayFree(
       if (at.distance + length >= -half && at.distance - length <= far) return false;
     }
   }
+  // Traffic stops for a passing car (RESERVE_AHEAD), but the player and the police may not. So they
+  // must be farther away than they come in the time that the car needs to go round and back.
+  const time = Math.sqrt((2 * until) / IDM.maxAcceleration) + (2 * Math.abs(width)) / SHIFT_SPEED;
   return !obstacles.some((obstacle) => {
     if (obstacle.owner === car.id) return false;
     return onWay(path, obstacle, width).some(({ distance, offset, heading }) => {
       const beside = Math.abs(offset + width) - LANE_HALF_WIDTH <= sideReach(obstacle, heading);
-      return beside && distance + obstacle.radius >= -half && distance - obstacle.radius <= end;
+      const speed = closing(obstacle, heading);
+      const far = speed < STANDING ? end : Math.max(half + PASS_FREE_AHEAD, back + speed * time);
+      return beside && distance + obstacle.radius >= -half && distance - obstacle.radius <= far;
     });
   });
 }

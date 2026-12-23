@@ -49,11 +49,11 @@ function shove(index: number, kmh: number) {
 }
 
 /** The longest time (s) that a traffic car stands near the shoved car, and the deepest touch. */
-function watch(index: number, kmh: number, seconds: number) {
+function watch(index: number, kmh: number, seconds: number, seed = 3) {
   const { field, box } = shove(index, kmh);
   const lying = field.lying();
   const npc = createNpcSimulation(world.graph, {
-    seed: 3,
+    seed,
     wall: gridWall(() => field.grid),
     carRing: { min: 30, max: 140, despawn: 200, target: 14 },
     pedestrianRing: { min: 20, max: 30, despawn: 60, target: 0 },
@@ -76,7 +76,8 @@ function watch(index: number, kmh: number, seconds: number) {
 }
 
 describe("REQ-059 shoved cars on the lanes of the shipped map", () => {
-  // Before cars went round a thing at a junction, each of these held a car for a minute or more.
+  // Before cars went round a thing at a junction, each of these held a car for a minute or more. The
+  // result depends on the traffic, so other seeds hold a car in other cases (A-57).
   it.each([
     [2, 30],
     [11, 30],
@@ -95,6 +96,21 @@ describe("REQ-059 shoved cars on the lanes of the shipped map", () => {
       expect(lying).toBe(1);
       expect(longest).toBeLessThan(60);
       expect(deepest).toBeLessThan(0.05);
+    },
+    60_000,
+  );
+
+  // Traffic does not test the outline of the car on a turn link, so there it can cut a corner of the
+  // shoved car. A-57 states how deep; a car that drove through the middle would be 1.7 m deep.
+  it.each([
+    [21, 60, 3],
+    [21, 60, 5],
+    [11, 60, 5],
+    [33, 30, 5],
+  ])(
+    "traffic cuts at most 0.6 m into parked car %i, shoved at %i km/h, with random seed %i",
+    (index, kmh, seed) => {
+      expect(watch(index, kmh, 240, seed).deepest).toBeLessThan(0.6);
     },
     60_000,
   );

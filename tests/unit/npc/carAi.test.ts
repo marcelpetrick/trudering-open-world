@@ -586,6 +586,65 @@ describe("traffic car states (REQ-028)", () => {
     expect(cross.item.lane).toBe(0);
   });
 
+  /** What a car on lane 0 does, whose bumper is `gap` m from an oncoming vehicle of the player. */
+  function meets(gap: number, speed: number, change: Partial<Obstacle> = {}, turn = 0) {
+    const graph = crossing();
+    const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+    item.blocked = BLOCKED_PASS_SECONDS;
+    const size = { halfLength: PLAYER_RADIUS, halfWidth: 0.9 };
+    const other = (moved: number): Obstacle => ({
+      ...{ x: -1.5, z: -(item.s + half + gap + PLAYER_RADIUS) + moved, radius: PLAYER_RADIUS },
+      ...{ player: true, speed, box: { heading: turn, ...size } },
+      ...change,
+    });
+    // In the middle of its lane, so the car needs 2.2 m of the opposite one.
+    const thing = shoved(92, 0);
+    run(graph, [item], DT, input({ obstacles: [thing, other(0)] }));
+    const first = item.state;
+    let touched = false;
+    for (let step = 1; step < 15 / DT; step++) {
+      const there = other(speed * Math.cos(turn) * step * DT);
+      run(graph, [item], DT, input({ obstacles: [thing, there] }));
+      touched ||= touch(graph, item, there);
+    }
+    return { first, touched, lane: item.lane };
+  }
+
+  it.each([
+    ["the player", {}],
+    ["the police car", { player: false }],
+  ])("does not pull out in front of %s, who comes towards it at 50 km/h", (_, who) => {
+    for (const gap of [15, 39, 60, 90]) {
+      const met = meets(gap, 50 / 3.6, who);
+      // It drives on once the other one has gone by.
+      expect({ gap, ...met }).toEqual({ gap, first: "wait", touched: false, lane: 2 });
+    }
+    expect(meets(130, 50 / 3.6, who)).toEqual({ first: "pass", touched: false, lane: 2 });
+  });
+
+  it("looks as far ahead for a slow player as for traffic, and for one who reverses", () => {
+    const first = (gap: number, speed: number, turn = 0) => meets(gap, speed, {}, turn).first;
+    expect([first(PASS_FREE_AHEAD - 1, 1), first(PASS_FREE_AHEAD + 1, 1)]).toEqual([
+      "wait",
+      "pass",
+    ]);
+    expect([first(30, -5, Math.PI), first(30, 5, Math.PI)]).toEqual(["wait", "pass"]);
+  });
+
+  it("waits for a car that slides on the free side, whichever way it points", () => {
+    const slides = (speed: number) => meets(30, speed, { player: false, wreck: true }, Math.PI);
+    expect([slides(5).first, slides(0).first]).toEqual(["wait", "pass"]);
+  });
+
+  it.each([
+    ["the player", {}],
+    ["the police car", { player: false }],
+  ])("does not wait for %s, who stands behind the place where it turns back", (_, who) => {
+    // It is back in its lane 21 m ahead of its bumper at the latest.
+    expect(meets(30, 0, who)).toMatchObject({ first: "pass", lane: 2 });
+    expect(meets(30, 0.4, who).first).toBe("pass");
+  });
+
   it("leaves the lane a little farther on a narrow road, which is wider than its two lanes", () => {
     // 1.35 m are needed; the lanes are 0.6 m apart.
     expect(round(shoved(92, 0.85), {}, { graph: crossing(0.6) }).left).toBeCloseTo(1.35, 6);
