@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.21.0",
+    released: "2026-12-23T11:50:55Z",
     changes: [
       "Fly a toy airplane. Press V to take off and V again to land.",
       "Walls, trees and the ground stop the airplane. You no longer fly through them.",

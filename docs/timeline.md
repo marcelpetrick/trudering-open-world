@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.21.0 – 2026-12-23 11:51 UTC
+
+A toy airplane for the fly mode. V starts it and V lands it; it banks in turns, and walls, trees and the ground stop it. The car has new driving physics: it holds the road in fast bends, brakes evenly and slides in a way you can catch. The screenshot shows the airplane in a left turn beside the Turnerschule. Next: houses with real materials, police that drive round queues, and fences, hedges and trees that break.
+
+![v0.21.0: a yellow toy airplane with red wing tips and a pilot banks to the left above trees, a school building and the roofs of Trudering, with the minimap in the lower right corner](img/timeline/v0.21.0.png)
+
 ## v0.20.0 – 2026-12-23 00:34 UTC
 
 Traffic lights that are easy to see. They are bigger and brighter, stand higher and have a white edge, and the map marks each junction that has them. Drive at people and the young ones shout sayings such as “Six seven!”. Each release now carries its list of parts in SPDX format, and the pipeline checks that it is valid. The screenshot shows a red light a few minutes' walk from the start; the marks are on the map below it. Next: a toy airplane, better driving, better houses, a smarter police car, and fences and hedges that break.
