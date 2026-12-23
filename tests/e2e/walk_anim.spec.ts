@@ -73,12 +73,16 @@ test("the figure walks, runs and stands in side view within the frame budget", a
   const walkElbow = await pose(walking.ticks);
   expect(walkElbow).toBeLessThan(0.6);
   await shoot("walk");
+  // Run back the same way: 58 m to the left stands a wall, and the figure walks on while a slow
+  // machine takes the picture.
+  await page.keyboard.up("KeyA");
   await page.keyboard.down("Shift");
+  await page.keyboard.down("KeyD");
   const running = await walkedFrom(await player(page), 4);
   expect(await pose(running.ticks)).toBeGreaterThan(walkElbow + 0.5);
   await shoot("run");
   await page.keyboard.up("Shift");
-  await page.keyboard.up("KeyA");
+  await page.keyboard.up("KeyD");
 
   // Standing: the player stops, the feet settle and the figure breathes. Standing means no
   // movement over STILL_TICKS simulation steps; a stalled page also shows equal positions.
