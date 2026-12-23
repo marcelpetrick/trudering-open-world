@@ -6,6 +6,7 @@ import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose, PoliceView } from "../../../src/police/drive";
 import { createPatrol, travelOf, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";
+import { peopleBoxes } from "../../../src/police/space";
 
 const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
 
@@ -27,12 +28,19 @@ function setup(pose: PolicePose | undefined = POSE) {
   );
   let asked = 0;
   const box = { x: 9, z: 9, heading: 0, halfLength: 2, halfWidth: 1, speed: 3 };
+  const person = { x: 4, z: 9 };
   const view: PatrolView = {
     driving: true,
+    afoot: false,
+    blanket: undefined,
     player: { x: 0, z: 0, heading: 0, speed: 0 },
     boxes: () => {
       asked += 1;
       return [box];
+    },
+    people: () => {
+      asked += 1;
+      return [person];
     },
     traffic: () => world.traffic,
     canSee: () => true,
@@ -40,7 +48,7 @@ function setup(pose: PolicePose | undefined = POSE) {
   const start = () => {
     for (const id of [1, 2, 3, 4]) patrol.hit("traffic", id, true);
   };
-  return { patrol, seen, world, view, box, start, asked: () => asked };
+  return { patrol, seen, world, view, box, person, start, asked: () => asked };
 }
 
 describe("the patrol (REQ-051)", () => {
@@ -69,12 +77,13 @@ describe("the patrol (REQ-051)", () => {
   });
 
   it("hands the player, the traffic and the view to the driver while the chase runs", () => {
-    const { patrol, seen, view, box, start, asked } = setup();
+    const { patrol, seen, view, box, person, start, asked } = setup();
     start();
     patrol.step(view);
     expect(seen[0]?.phase).toBe("chasing");
-    expect(seen[0]?.view).toEqual({ player: view.player, boxes: [box], canSee: view.canSee });
-    expect(asked()).toBe(1);
+    const { player, canSee } = view;
+    expect(seen[0]?.view).toEqual({ player, boxes: [box], people: peopleBoxes([person]), canSee });
+    expect(asked()).toBe(2);
     expect(patrol.pose).toBe(POSE);
     expect(patrol.flashing).toBe(true);
     expect(patrol.box).toEqual({

@@ -48,16 +48,33 @@ export function bendSpeed(headingAt: (distance: number) => number, speed: number
   return allowed;
 }
 
+/** How far to the left of the car's front a target is: an angle in (-pi, pi]. */
+export function asideOf(car: Pose, target: { x: number; z: number }): number {
+  return wrapAngle(Math.atan2(target.x - car.x, target.z - car.z) - car.heading);
+}
+
+/**
+ * The way round (1 left, -1 right) to a target behind the car; 0 while it is in front. The car
+ * keeps the way round that it began, else it rocks to and fro where the target changes sides.
+ */
+export function turnSide(aside: number, side: number): number {
+  return Math.abs(aside) <= Math.PI / 2 ? 0 : side || Math.sign(aside);
+}
+
 /** Steers on a circle through the target ahead, slowly where the circle is tight. */
-export function pursue(car: Pose, target: { x: number; z: number }, speed: number): Drive {
-  const dx = target.x - car.x;
-  const dz = target.z - car.z;
-  const distance = Math.hypot(dx, dz);
+export function pursue(
+  car: Pose,
+  target: { x: number; z: number },
+  speed: number,
+  side = 0,
+): Drive {
+  const distance = Math.hypot(target.x - car.x, target.z - car.z);
   if (distance < 1) return { speed, curve: 0 };
-  const aside = wrapAngle(Math.atan2(dx, dz) - car.heading);
+  const aside = asideOf(car, target);
   const tightest = 1 / POLICE.turnRadius;
   if (Math.abs(aside) > Math.PI / 2) {
-    return { speed: Math.min(speed, POLICE.crawlSpeed), curve: Math.sign(aside) * tightest };
+    const curve = turnSide(aside, side) * tightest;
+    return { speed: Math.min(speed, POLICE.crawlSpeed), curve };
   }
   const curve = Math.max(-tightest, Math.min(tightest, (2 * Math.sin(aside)) / distance));
   const inTurn = Math.sqrt(POLICE.cornering / Math.max(Math.abs(curve), 1e-6));
@@ -66,10 +83,8 @@ export function pursue(car: Pose, target: { x: number; z: number }, speed: numbe
 
 /** True when the car cannot turn to the target ahead and has to back off first. */
 export function mustBackOff(car: Pose, target: { x: number; z: number }): boolean {
-  const dx = target.x - car.x;
-  const dz = target.z - car.z;
-  const aside = Math.abs(wrapAngle(Math.atan2(dx, dz) - car.heading));
-  return aside > POLICE.backAngle && Math.hypot(dx, dz) < 2 * POLICE.turnRadius;
+  const near = Math.hypot(target.x - car.x, target.z - car.z) < 2 * POLICE.turnRadius;
+  return near && Math.abs(asideOf(car, target)) > POLICE.backAngle;
 }
 
 /**

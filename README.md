@@ -104,7 +104,7 @@ Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at
 
 Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Both are on at first, and the browser remembers your choice.
 
-Crash too often and the police chase you, with blue lights and a siren. The blue dot on the map is the police car.
+Crash too often and the police chase you, with blue lights and a siren. The blue dot on the map is the police car. It drives round queues, over the sidewalk if it must, and follows you off the street.
 
 | Police chase | Rule |
 |---|---|

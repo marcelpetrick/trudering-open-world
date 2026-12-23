@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { POLICE } from "../../../src/police/rules";
 import {
   approach,
+  asideOf,
   bendSpeed,
   brakeSpeed,
   countTurn,
   mustBackOff,
   pursue,
   roll,
+  turnSide,
   wrapAngle,
   type Motion,
 } from "../../../src/police/steer";
@@ -97,5 +99,33 @@ describe("the motion of the police car (REQ-051)", () => {
     expect(fast.heading).toBeCloseTo(7.2 / 25 / 60, 9);
     const other = roll({ ...car, speed: 25 }, { speed: 25, curve: -tightest });
     expect(other.heading).toBeCloseTo(-7.2 / 25 / 60, 9);
+  });
+});
+
+describe("the way round to a place behind the car (REQ-051, A-53)", () => {
+  it("measures how far aside a place is", () => {
+    const north = { x: 0, z: 0, heading: Math.PI };
+    expect(asideOf(north, { x: 0, z: -5 })).toBeCloseTo(0, 9);
+    expect(asideOf(north, { x: -5, z: 0 })).toBeCloseTo(Math.PI / 2, 9);
+    expect(asideOf(north, { x: 5, z: 0 })).toBeCloseTo(-Math.PI / 2, 9);
+  });
+
+  it("begins on the nearer side and keeps it until the place is in front", () => {
+    expect(turnSide(2, 0)).toBe(1);
+    expect(turnSide(-2, 0)).toBe(-1);
+    // The place has changed sides behind the car.
+    expect(turnSide(-3, 1)).toBe(1);
+    expect(turnSide(3, -1)).toBe(-1);
+    expect(turnSide(1.5, 1)).toBe(0);
+    expect(turnSide(-1.5, 1)).toBe(0);
+  });
+
+  it("steers round the side that it began with", () => {
+    const car = { x: 0, z: 0, heading: 0 };
+    const behind = { x: -1, z: -20 };
+    expect(pursue(car, behind, 20).curve).toBeCloseTo(-1 / POLICE.turnRadius, 9);
+    expect(pursue(car, behind, 20, 1).curve).toBeCloseTo(1 / POLICE.turnRadius, 9);
+    // In front of the car the side does not count.
+    expect(pursue(car, { x: -1, z: 20 }, 20, 1).curve).toBeLessThan(0);
   });
 });

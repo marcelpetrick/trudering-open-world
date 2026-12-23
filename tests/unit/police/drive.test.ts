@@ -1,105 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import {
-  collideCar,
-  createCarCollisionGrid,
-  withPosts,
-  type CollisionRing,
-} from "../../../src/car/collision";
+import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { boxContact } from "../../../src/npc/collision";
-import type { RoadGraph } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
-import type { ChasePhase } from "../../../src/police/chase";
 import {
-  createPoliceDriver,
   HALF_LENGTH,
   HALF_WIDTH,
   type PolicePose,
   type PoliceView,
-  type PoliceWorld,
 } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";
 import { graphOf, lane, straight } from "../npc/fixtures";
-
-type Box = PoliceView["boxes"][number];
-
-/** One street from z = -600 to 600: southwards at x = -side, back northwards at x = side. */
-function street(side = 1.5): RoadGraph {
-  const south = [
-    [-side, -600],
-    [-side, 600],
-  ] as const;
-  const north = [
-    [side, 600],
-    [side, -600],
-  ] as const;
-  return graphOf([lane(south, 50, [1], { to: 0 }), lane(north, 50, [0], { to: 1 })]);
-}
-
-const open = createCarCollisionGrid([]);
-const wall = (x0: number, x1: number, z0: number, z1: number): CollisionRing => [
-  [x0, z0],
-  [x1, z0],
-  [x1, z1],
-  [x0, z1],
-];
-const car = (x: number, z: number, changes: Partial<Box> = {}): Box => ({
-  x,
-  z,
-  heading: 0,
-  halfLength: 2,
-  halfWidth: 0.9,
-  speed: 0,
-  ...changes,
-});
-
-function driver(changes: Partial<PoliceWorld> & { graph?: RoadGraph } = {}, seed = 1) {
-  const random = createRng(seed);
-  return createPoliceDriver({
-    graph: street(),
-    grid: () => open,
-    heightAt: () => 0,
-    contains: () => true,
-    pick: (count) => random.int(count),
-    ...changes,
-  });
-}
-
-/** The player stands on the southward lane of the street at x = 0 and sees nothing. */
-function view(changes: Partial<PoliceView> = {}): PoliceView {
-  return {
-    player: { x: -1.5, z: 0, heading: 0, speed: 0 },
-    boxes: [],
-    canSee: () => false,
-    ...changes,
-  };
-}
-
-type Driver = ReturnType<typeof driver>;
-function run(police: Driver, seconds: number, seen: PoliceView, phase: ChasePhase = "chasing") {
-  const poses: (PolicePose | undefined)[] = [];
-  for (let i = 0; i < steps(seconds); i++) poses.push(police.step(phase, seen));
-  return poses;
-}
-const there = (poses: readonly (PolicePose | undefined)[]) => poses.filter((pose) => !!pose);
-const last = (poses: readonly (PolicePose | undefined)[]) => {
-  const pose = poses.at(-1);
-  if (!pose) throw new Error("no police car");
-  return pose;
-};
-const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
-  Math.hypot(a.x - b.x, a.z - b.z);
-/** The steps in which the car was put somewhere else: at 90 km/h it drives 0.42 m in a step. */
-const jumps = (poses: readonly PolicePose[]) =>
-  poses.flatMap((pose, i) => (distance(pose, poses[i - 1] ?? pose) > 0.6 ? [i] : []));
-/** Four walls round a place, 3 m to the sides and 4 m to the front and back. */
-const cage = ({ x, z }: { x: number; z: number }) =>
-  createCarCollisionGrid([
-    wall(x - 4, x + 4, z - 5, z - 4),
-    wall(x - 4, x + 4, z + 4, z + 5),
-    wall(x - 4, x - 3, z - 5, z + 5),
-    wall(x + 3, x + 4, z - 5, z + 5),
-  ]);
+import {
+  cage,
+  car,
+  distance,
+  driver,
+  jumps,
+  last,
+  open,
+  run,
+  street,
+  there,
+  view,
+  wall,
+  type Box,
+  type Driver,
+} from "./street";
 
 describe("where the police car appears (REQ-051)", () => {
   it("comes only with a chase", () => {
@@ -181,6 +107,14 @@ describe("where the police car appears (REQ-051)", () => {
   });
 });
 
+/** A yard without a gate, east of the street, round the place (16, 20). */
+const closedYard = createCarCollisionGrid([
+  wall(8, 9, -40, 80),
+  wall(40, 41, -40, 80),
+  wall(8, 41, -41, -40),
+  wall(8, 41, 80, 81),
+]);
+
 describe("the way to the player (REQ-051)", () => {
   it("drives up fast, at most 90 km/h, and stops close to a standing player", () => {
     const seen = view();
@@ -205,6 +139,23 @@ describe("the way to the player (REQ-051)", () => {
     expect(fastest).toBeCloseTo(25, 6);
   });
 
+  it("turns round without delay on a narrow street when the player drives past it", () => {
+    // Walls leave 9 m for the street. The player comes towards it at 100 km/h and drives on.
+    const grid = createCarCollisionGrid([wall(-5.5, -4.5, -600, 600), wall(4.5, 5.5, -600, 600)]);
+    const police = driver({ grid: () => grid });
+    let passed: number | undefined;
+    let turned: number | undefined;
+    for (let i = 0; i < steps(20) && turned === undefined; i++) {
+      const player = { x: -1.5, z: (i * 100) / 3.6 / 60, heading: 0, speed: 100 / 3.6 };
+      const pose = police.step("chasing", view({ player }));
+      if (!pose) continue;
+      if (player.z > pose.z) passed ??= i;
+      if (passed !== undefined && Math.cos(pose.heading) > 0.95) turned = i;
+    }
+    // It brakes from 70 km/h and turns with one change of the gear or more.
+    expect((turned ?? Infinity) - (passed ?? 0)).toBeLessThan(steps(6));
+  });
+
   it("stands on the ground everywhere", () => {
     const heightAt = (x: number, z: number) => 500 + x / 10 + z / 50;
     for (const { x, y, z } of there(run(driver({ heightAt }), 5, view()))) {
@@ -216,8 +167,9 @@ describe("the way to the player (REQ-051)", () => {
     const player = { x: 16, z: 20, heading: 0, speed: 0 };
     const reached = last(run(driver(), 20, view({ player })));
     expect(distance(reached, player)).toBeLessThan(POLICE.catchRange);
-    const grid = createCarCollisionGrid([wall(8, 9, -40, 80)]);
-    const poses = there(run(driver({ grid: () => grid }), 20, view({ player })));
+    // Now they stand in a yard without a gate.
+    const grid = closedYard;
+    const poses = there(run(driver({ grid: () => grid }), 40, view({ player })));
     for (const pose of poses) {
       expect(pose.x).toBeLessThan(8);
       const at = { ...pose, steerAngle: 0 };
@@ -287,7 +239,7 @@ describe("the way to the player (REQ-051)", () => {
   });
 
   it("looks for a free line to the player only every tenth step", () => {
-    const grid = createCarCollisionGrid([wall(8, 9, -40, 80)]);
+    const grid = closedYard;
     let calls = 0;
     const counted = () => {
       calls += 1;
@@ -297,14 +249,20 @@ describe("the way to the player (REQ-051)", () => {
     const player = { x: 16, z: 20, heading: 0, speed: 0 };
     const waits = last(run(police, 20, view({ player })));
     expect(distance(waits, player)).toBeLessThan(POLICE.directRange);
-    const looks: number[] = [];
-    for (let i = 0; i < 600; i++) {
+    const callsOfStep = () => {
       calls = 0;
       police.step("chasing", view({ player }));
-      // The move of the car itself asks for the grid once.
-      if (calls > 1) looks.push(i);
-    }
-    expect(looks).toHaveLength(60);
+      return calls;
+    };
+    // Once in a while it searches the whole yard for a gate. The looks count after that.
+    let left = steps(2 * POLICE.missedRetry);
+    while (callsOfStep() < 100 && left > 0) left -= 1;
+    while (callsOfStep() >= 100) left -= 1;
+    expect(left).toBeGreaterThan(0);
+    const looks: number[] = [];
+    // The move of the car itself asks for the grid once.
+    for (let i = 0; i < 300; i++) if (callsOfStep() > 1) looks.push(i);
+    expect(looks).toHaveLength(30);
     expect(looks.every((at, i) => i === 0 || at - (looks[i - 1] ?? 0) === 10)).toBe(true);
   });
 
@@ -402,7 +360,9 @@ describe("other cars (REQ-051)", () => {
   });
 
   it("waits behind it while the opposite lane is taken, and goes on when it is free", () => {
-    const police = driver();
+    // Walls beside the lanes leave no way round over the sidewalk.
+    const grid = createCarCollisionGrid([wall(-4, -3, -200, 200), wall(3, 4, -200, 200)]);
+    const police = driver({ grid: () => grid });
     const taken = [ahead, car(1.5, -36, { heading: Math.PI }), car(1.5, -48)];
     const waiting = clear(police, 12, view({ boxes: taken, canSee: () => true }));
     expect(last(waiting).z).toBeLessThan(-42);

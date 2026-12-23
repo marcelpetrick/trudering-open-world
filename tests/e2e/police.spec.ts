@@ -28,6 +28,14 @@ const RUNS: readonly (Pose & { readonly what: string })[] = [
 const FAR_STREET: Pose = { x: 1085, z: -700, heading: 0 };
 /** A yard 47 m from the start: the police car waits on the street, so the chase goes on for 120 s. */
 const YARD: Pose = { x: -42.4, z: -65.7, heading: 0 };
+/** A lane where two traffic cars stand behind a stopped car after about 20 s. */
+const BUSY_LANE: Pose = { x: -1059.66, z: 787.38, heading: -2.7095 };
+
+/** What the queue test sees in the frames of a chase. */
+interface ChaseSeen {
+  calls: number;
+  back?: number;
+}
 
 /** The sound on but at volume 0, for the siren: a muted siren has the level 0 at any time. */
 const SOUND_ON = "&mute=0&volume=0";
@@ -94,41 +102,6 @@ const hitTraffic = (page: Page, id?: number) =>
       }),
     );
   }, id);
-
-/**
- * Puts the player's car 24 m ahead of a driving traffic car, until one stops behind it. Waiting
- * for a car to come along by itself takes minutes on a slow machine.
- */
-async function standInTraffic(page: Page) {
-  const stopped = () =>
-    page.evaluate(() => {
-      const game = window.__game;
-      if (!game?.npc) return false;
-      const { x, z, heading } = game.car;
-      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-      return game.npc.states.cars.some((car) => {
-        const [dx, dz] = [car.x - x, car.z - z];
-        const behind = -(dx * sin + dz * cos);
-        return car.speed < 0.5 && behind > 5 && behind < 30 && Math.abs(dx * cos - dz * sin) < 3;
-      });
-    });
-  for (let turn = 0; turn < 8; turn++) {
-    await page.waitForFunction(() => window.__game?.npc?.states.cars.some((car) => car.speed > 4));
-    const place = await page.evaluate((turn) => {
-      const cars = window.__game?.npc?.states.cars.filter((car) => car.speed > 4) ?? [];
-      const car = cars[turn % cars.length];
-      if (!car) throw new Error("no traffic car drives");
-      const { x, z, heading } = car;
-      return { x: x + 24 * Math.sin(heading), z: z + 24 * Math.cos(heading), heading };
-    }, turn);
-    await teleport(page, place);
-    for (let half = 0; half < 20; half++) {
-      await ticksPassed(page, await ticks(page), TICKS_PER_SECOND / 2);
-      if (await stopped()) return;
-    }
-  }
-  throw new Error("no traffic car stopped behind the player");
-}
 
 async function startChase(page: Page) {
   for (const id of [101, 102, 103, 104]) await hitTraffic(page, id);
@@ -322,51 +295,61 @@ test("REQ-051 the police car is solid for the player's car and for the walker", 
   expect(errors).toEqual([]);
 });
 
-test("REQ-051 a police car gets close through the traffic and drives through no car", async ({
+test("REQ-051 a chase ends in a catch although a queue stands between, and touches no car", async ({
   page,
 }) => {
   test.setTimeout(360_000);
   const errors = await load(page, "&npc=1");
   await drive(page);
-  // The police car comes from behind. A car that stands in the lane there is in its way.
-  await standInTraffic(page);
+  await teleport(page, BUSY_LANE);
+  // The player's car blocks its lane. The police car comes from behind, where two cars wait now.
+  await page.waitForFunction(
+    () => {
+      const game = window.__game;
+      if (!game?.npc) return false;
+      const { x, z, heading } = game.car;
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      const waiting = game.npc.states.cars.filter((other) => {
+        const [dx, dz] = [other.x - x, other.z - z];
+        const back = -(dx * sin + dz * cos);
+        const inLane = back > 3 && back < 25 && Math.abs(dx * cos - dz * sin) < 2;
+        return inLane && other.speed < 0.1;
+      });
+      return waiting.length > 1;
+    },
+    null,
+    { timeout: 150_000 },
+  );
   await startChase(page);
-  const start = await ticks(page);
-  // Every frame of the chase: the way left to the player, and the draw calls.
+  // Every frame of the chase: the draw calls, and how far behind the player the police car started.
   await page.evaluate(() => {
-    const seen = { nearest: Infinity, calls: 0 };
+    const seen: ChaseSeen = { calls: 0 };
     Object.assign(window, { chaseSeen: seen });
     const look = () => {
       const game = window.__game;
-      const car = game?.police?.car;
-      if (car) {
-        seen.nearest = Math.min(seen.nearest, Math.hypot(car.x - game.car.x, car.z - game.car.z));
+      const police = game?.police?.car;
+      if (game && police) {
+        const { x, z, heading } = game.car;
+        const [dx, dz] = [police.x - x, police.z - z];
+        seen.back ??= -(dx * Math.sin(heading) + dz * Math.cos(heading));
         seen.calls = Math.max(seen.calls, game.render.calls);
       }
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
   });
-  const seen = () =>
-    page.evaluate(
-      () => (window as unknown as { chaseSeen: { nearest: number; calls: number } }).chaseSeen,
-    );
-  // It appears at least spawnMin away. A queue behind the player can keep it from the last metres.
-  await expect
-    .poll(async () => (await seen()).nearest, { timeout: 120_000 })
-    .toBeLessThan(POLICE.spawnMin / 2);
-  // Without a car in its way it needs 8 s for the whole way to the player.
-  await page.waitForFunction(
-    (until) => window.__game?.police?.phase !== "chasing" || window.__game.ticks >= until,
-    start + 15 * TICKS_PER_SECOND,
-    { timeout: 120_000 },
-  );
+  await phase(page, "caught", 60);
   // The game measures the gap in every fixed step, also between two drawn frames.
   const { gap } = await police(page);
   expect(gap).toBeGreaterThan(-0.05);
-  // A traffic car was close: the police car had to get past it or wait behind it.
+  // A traffic car was close: the police car had to get past it.
   expect(gap).toBeLessThan(5);
-  const { calls } = await seen();
+  const { calls, back } = await page.evaluate(
+    () => (window as unknown as { chaseSeen: ChaseSeen }).chaseSeen,
+  );
+  // It started behind the queue.
+  expect(back).toBeGreaterThan(25);
+  expect(calls).toBeGreaterThan(0);
   expect(calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(errors).toEqual([]);
 });

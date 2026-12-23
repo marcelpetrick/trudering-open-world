@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * Whether the police car (REQ-051) has room at a place: a yes or no against walls, trees and
+ * posts, and against other cars and people. The collision sweep of the player's car also finds
+ * the way out of a wall and takes many times as long, so looking ahead uses this instead.
+ */
+import type { CarCollisionGrid } from "../car/collision";
+import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import type { Box, Velocity } from "../npc/collision";
+import type { Pose } from "../npc/graph";
+
+/** The box of the police car. */
+export const HALF_LENGTH = CAR_LENGTH / 2;
+export const HALF_WIDTH = CAR_WIDTH / 2;
+
+/** A person as a round body of this radius. */
+const PERSON = 0.3;
+
+export interface Solid extends Box {
+  readonly speed: number;
+}
+
+/** People as small boxes that stand. */
+export function peopleBoxes(people: readonly { readonly x: number; readonly z: number }[]) {
+  return people.map(({ x, z }): Solid => ({
+    x,
+    z,
+    heading: 0,
+    speed: 0,
+    halfLength: PERSON,
+    halfWidth: PERSON,
+  }));
+}
+
+/** The box with the ground that it covers in the next `seconds`, in front of it. */
+export function swept(box: Box & Velocity, seconds: number): Solid {
+  const way = (box.speed * seconds) / 2;
+  return {
+    x: box.x + Math.sin(box.heading) * way,
+    z: box.z + Math.cos(box.heading) * way,
+    heading: box.heading,
+    speed: box.speed,
+    halfLength: box.halfLength + Math.abs(way),
+    halfWidth: box.halfWidth,
+  };
+}
+
+/** Half the length and the width of a body. */
+interface Size {
+  readonly long: number;
+  readonly wide: number;
+}
+const CAR: Size = { long: HALF_LENGTH, wide: HALF_WIDTH };
+
+type Point = readonly [x: number, z: number];
+type Obstacles = NonNullable<ReturnType<CarCollisionGrid["cells"]["get"]>>;
+const NOTHING: Obstacles = [];
+
+/** The cells of each grid by number: making the text key of a cell takes longer than the test. */
+const numbered = new WeakMap<CarCollisionGrid, Map<number, Obstacles>>();
+
+function cellOf(grid: CarCollisionGrid, column: number, row: number): Obstacles {
+  const cells = numbered.get(grid) ?? new Map<number, Obstacles>();
+  numbered.set(grid, cells);
+  const key = column * 1e5 + row;
+  let cell = cells.get(key);
+  if (!cell) cells.set(key, (cell = grid.cells.get(`${column},${row}`) ?? NOTHING));
+  return cell;
+}
+
+/** True when the line across (nx, nz) parts a triangle from a body `reach` metres around (x, z). */
+function parts(
+  triangle: readonly Point[],
+  x: number,
+  z: number,
+  nx: number,
+  nz: number,
+  reach: number,
+) {
+  let least = Infinity;
+  let most = -Infinity;
+  for (const point of triangle) {
+    const at = (point[0] - x) * nx + (point[1] - z) * nz;
+    if (at < least) least = at;
+    if (at > most) most = at;
+  }
+  return least >= reach || most <= -reach;
+}
+
+/** True when a body at a pose, else the car, keeps `margin` metres from walls, trees and posts. */
+export function clearOfWalls(
+  grid: CarCollisionGrid,
+  pose: Pose,
+  margin: number,
+  size = CAR,
+): boolean {
+  const { x, z, heading } = pose;
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  const long = size.long + margin;
+  const wide = size.wide + margin;
+  const reachX = long * Math.abs(sin) + wide * Math.abs(cos);
+  const reachZ = long * Math.abs(cos) + wide * Math.abs(sin);
+  const { cellSize } = grid;
+  const apart = (triangle: readonly Point[], nx: number, nz: number) => {
+    const reach = long * Math.abs(sin * nx + cos * nz) + wide * Math.abs(cos * nx - sin * nz);
+    return parts(triangle, x, z, nx, nz, reach);
+  };
+  const lastColumn = Math.floor((x + reachX) / cellSize);
+  const lastRow = Math.floor((z + reachZ) / cellSize);
+  for (let column = Math.floor((x - reachX) / cellSize); column <= lastColumn; column++) {
+    for (let row = Math.floor((z - reachZ) / cellSize); row <= lastRow; row++) {
+      for (const obstacle of cellOf(grid, column, row)) {
+        const { minX, maxX, minZ, maxZ } = obstacle.bounds;
+        if (minX >= x + reachX || maxX <= x - reachX) continue;
+        if (minZ >= z + reachZ || maxZ <= z - reachZ) continue;
+        if ("radius" in obstacle) {
+          const dx = obstacle.x - x;
+          const dz = obstacle.z - z;
+          const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
+          const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
+          if (along * along + aside * aside < obstacle.radius ** 2) return false;
+          continue;
+        }
+        for (const triangle of obstacle.triangles) {
+          if (apart(triangle, sin, cos) || apart(triangle, cos, -sin)) continue;
+          const [a, b, c] = triangle as [Point, Point, Point];
+          if (apart(triangle, b[1] - a[1], a[0] - b[0])) continue;
+          if (apart(triangle, c[1] - b[1], b[0] - c[0])) continue;
+          if (apart(triangle, a[1] - c[1], c[0] - a[0])) continue;
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/** True when a body at a pose, else the car, keeps `margin` metres from every box. */
+export function clearOfBoxes(
+  boxes: readonly Box[],
+  pose: Pose,
+  margin: number,
+  size = CAR,
+): boolean {
+  const { x, z, heading } = pose;
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  const long = size.long + margin;
+  const wide = size.wide + margin;
+  for (const box of boxes) {
+    const dx = box.x - x;
+    const dz = box.z - z;
+    const reach = long + wide + box.halfLength + box.halfWidth;
+    if (dx * dx + dz * dz >= reach * reach) continue;
+    const boxSin = Math.sin(box.heading);
+    const boxCos = Math.cos(box.heading);
+    const along = Math.abs(sin * boxSin + cos * boxCos);
+    const across = Math.abs(sin * boxCos - cos * boxSin);
+    const { halfLength, halfWidth } = box;
+    // The four sides of both boxes: one of them parts the two, or they touch.
+    if (Math.abs(dx * sin + dz * cos) >= long + halfLength * along + halfWidth * across) continue;
+    if (Math.abs(dx * cos - dz * sin) >= wide + halfLength * across + halfWidth * along) continue;
+    if (Math.abs(dx * boxSin + dz * boxCos) >= halfLength + long * along + wide * across) continue;
+    if (Math.abs(dx * boxCos - dz * boxSin) >= halfWidth + long * across + wide * along) continue;
+    return false;
+  }
+  return true;
+}

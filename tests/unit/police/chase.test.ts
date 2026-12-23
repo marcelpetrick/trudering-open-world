@@ -50,7 +50,7 @@ describe("the rules of the chase (REQ-051)", () => {
       sameObjectAgain: 5,
       spawnMin: 80,
       spawnMax: 150,
-      directRange: 25,
+      directRange: 40,
       catchRange: 7,
       catchTime: 1.5,
       leaveCarRange: 15,

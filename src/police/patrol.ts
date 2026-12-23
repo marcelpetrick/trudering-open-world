@@ -20,12 +20,19 @@ import {
   type PolicePose,
   type PoliceView,
 } from "./drive";
+import { peopleBoxes } from "./space";
 
-export interface PatrolView extends Omit<PoliceView, "boxes"> {
+export interface PatrolView extends Omit<PoliceView, "boxes" | "people"> {
   /** True in the car, also while the fly camera looks at it. */
   readonly driving: boolean;
   /** Every other car as a solid box; asked for only during a chase. */
   readonly boxes: () => PoliceView["boxes"];
+  /** The people in the streets, without the player; asked for only during a chase. */
+  readonly people: () => readonly { readonly x: number; readonly z: number }[];
+  /** The player stands or sits at their place on foot: not in the car, not in the airplane. */
+  readonly afoot: boolean;
+  /** The blanket of the picnic, while it is there. */
+  readonly blanket: Box | undefined;
   /** The traffic cars on their own, to measure the gap to them. */
   readonly traffic: () => readonly Box[];
 }
@@ -87,10 +94,21 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
       chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
     },
     /** One fixed step of 1/60 s. */
-    step({ driving, player, boxes, traffic, canSee }: PatrolView): void {
+    step(view: PatrolView): void {
+      const { driving, player, boxes, people, traffic, canSee, afoot, blanket } = view;
       // With chases off the driver drops its car in this step too.
       const phase = enabled() ? chase.phase : "idle";
-      pose = driver.step(phase, { player, boxes: phase === "idle" ? [] : boxes(), canSee });
+      const idle = phase === "idle";
+      const soft = () => [
+        ...peopleBoxes(afoot ? [...people(), player] : people()),
+        ...(blanket ? [{ ...blanket, speed: 0 }] : []),
+      ];
+      pose = driver.step(phase, {
+        player,
+        boxes: idle ? [] : boxes(),
+        people: idle ? [] : soft(),
+        canSee,
+      });
       chase = stepChase(chase, { enabled, driving, player, police: pose });
       const body = box();
       if (!body) gap = undefined;

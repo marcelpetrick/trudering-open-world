@@ -1,32 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The police car of a chase (REQ-051): it appears on a street out of view, drives to the player
- * over the lanes of the traffic, and straight at the player on the last metres. No three.js
- * scene and no DOM. Every move goes through the collision sweep of the player's car, so the
- * police car stops at houses, walls, fences, trees and posts. When it is stuck it backs off, and
- * then starts again at a new place out of view.
+ * The police car of a chase (REQ-051): it appears on a street out of view and drives to the player
+ * over the lanes of the traffic. It gets round a queue and into a yard on a way of its own
+ * (detour.ts), and drives straight at a player whom it sees close by. No three.js scene and no
+ * DOM. Every move goes through the collision sweep of the player's car, so the police car stops
+ * at houses, walls, fences, trees and posts. When it is stuck it backs off, and then starts again
+ * at a new place out of view.
  */
 import { collideCar, type CarCollisionGrid, type CrashContact } from "../car/collision";
 import type { CarState } from "../car/physics";
 import { limitCar } from "../car/session";
-import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import { CAR_LENGTH } from "../car/spec";
 import type { ContainsPoint } from "../game/worldArea";
 import { resolveCarAgainstBoxes, type Box, type Velocity } from "../npc/collision";
-import { lanePose, nearestOnLane, type Lane, type RoadGraph } from "../npc/graph";
+import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "../npc/graph";
 import { idmAcceleration, type IdmParameters } from "../npc/idm";
 import type { Slot } from "../npc/spawn";
 import { oppositeWidth } from "../npc/traffic";
 import type { ChasePhase } from "./chase";
-import { createRoads, type LaneSpot, type Leg, type WayField } from "./route";
+import { createDetour, followTrail, type Detour, type Trail } from "./detour";
+import { createRoads, LANE_SPACING, type LaneSpot, type Leg, type WayField } from "./route";
 import { POLICE, steps } from "./rules";
+import { clearOfBoxes, clearOfWalls, HALF_LENGTH, HALF_WIDTH, swept, type Solid } from "./space";
 import {
   approach,
+  asideOf,
   bendSpeed,
   brakeSpeed,
   countTurn,
   mustBackOff,
   pursue,
   roll,
+  turnSide,
   wrapAngle,
   type Drive,
   type Motion,
@@ -48,6 +53,8 @@ export interface PoliceView {
   readonly player: Motion;
   /** Every other car as a solid box: traffic, thrown cars and the player's car. */
   readonly boxes: readonly (Box & Velocity)[];
+  /** The people, and what they sit on: the police car stops before them and never pushes. */
+  readonly people: readonly Solid[];
   /** True where the camera sees a place. */
   readonly canSee: (x: number, z: number) => boolean;
 }
@@ -60,8 +67,7 @@ export interface PolicePose extends Motion {
 }
 
 /** The box of the collision sweep; the model (model.ts) fits inside it. */
-export const HALF_LENGTH = CAR_LENGTH / 2;
-export const HALF_WIDTH = CAR_WIDTH / 2;
+export { HALF_LENGTH, HALF_WIDTH };
 
 /** A quick driver: short gaps, strong brakes. */
 const PURSUIT: IdmParameters = {
@@ -74,8 +80,12 @@ const PURSUIT: IdmParameters = {
 };
 
 const STOP: Drive = { speed: 0, curve: 0 };
+const CAR_BOX = { halfLength: HALF_LENGTH, halfWidth: HALF_WIDTH };
 
-type Place = Pick<Motion, "x" | "z">;
+interface Place {
+  readonly x: number;
+  readonly z: number;
+}
 const between = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.z - b.z);
 const solid = ({ x, z, heading, speed }: Motion): CarState => ({
   x,
@@ -85,10 +95,34 @@ const solid = ({ x, z, heading, speed }: Motion): CarState => ({
   steerAngle: 0,
 });
 
+/** A thin body from the middle of one square of the flood to the next: half its sizes. */
+const NARROW = { long: 0.75, wide: 0.25 };
+
+/** Where someone will be in some seconds, straight on. */
+const later = ({ x, z, heading, speed }: Motion, seconds: number): Place => ({
+  x: x + Math.sin(heading) * speed * seconds,
+  z: z + Math.cos(heading) * speed * seconds,
+});
+
+/** The pose `shift` metres to the left of another one. */
+const beside = ({ x, z, heading }: Pose, shift: number): Pose => ({
+  x: x + Math.cos(heading) * shift,
+  z: z - Math.sin(heading) * shift,
+  heading,
+});
+
 /** A car ahead on the way: the free gap to it and its speed along the way. */
 interface Ahead {
   readonly gap: number;
   readonly speed: number;
+}
+
+/** Where a way off the lane leads to. */
+interface Goal extends Place {
+  /** The player, not a place on the lane. */
+  readonly player: boolean;
+  /** Speed at its end. */
+  readonly endSpeed: number;
 }
 
 /** The police car while it exists. */
@@ -97,8 +131,25 @@ interface Unit {
   track: LaneSpot;
   /** Distance to the left of the lane, while it passes other cars. */
   shift: number;
-  /** It drives straight at the player. */
+  /** It drives straight at the player, and aims this many seconds ahead of them. */
   direct: boolean;
+  lead: number;
+  /** A slow car ahead holds it up, and there is no room beside it. */
+  held: boolean;
+  /** The player is off the street, or much closer than by road. */
+  apart: boolean;
+  /** The player is in front of it or beside it. */
+  facing: boolean;
+  /** The search for a way off its lane, and the step of the next one. */
+  detour: { readonly search: Detour; readonly goal: Goal } | undefined;
+  detourAt: number;
+  /** The last search found no way to the player, so the next one waits until this step. */
+  missedUntil: number;
+  /** The found way that it follows, and the steps in a row in which it stood on it. */
+  trail: (Trail & { readonly goal: Goal }) | undefined;
+  waited: number;
+  /** It wants to stand where it is. */
+  arrived: boolean;
   /** The last look for a free line to the player, and the step of the next look. */
   clear: boolean;
   lookAt: number;
@@ -106,9 +157,13 @@ interface Unit {
   stalled: number;
   /** Steps left of backing off, and the curve of it. */
   backing: number;
+  /** Something stopped it, so it backs off. Else it backs off to turn. */
+  blocked: boolean;
   /** Steps left of driving on after that, before it may back off for its aim again. */
   onward: number;
   backCurve: number;
+  /** The way round to a place behind it, see turnSide. */
+  side: number;
   /** How far it has turned since the anchor (rad, signed), and the least and most of that. */
   turned: number;
   least: number;
@@ -129,7 +184,7 @@ export function createPoliceDriver(world: PoliceWorld) {
   /** The step in which it began to drive off. */
   let leftAt: number | undefined;
 
-  const isFree = (at: Motion) => !collideCar(world.grid(), solid(at), solid(at)).contact;
+  const isFree = (at: Pose, margin = 0) => clearOfWalls(world.grid(), at, margin);
 
   /** The lanes that lead to the player: the closest one and those about as close. */
   function lanesOf(player: Place, spread: number): Map<number, number> {
@@ -140,6 +195,16 @@ export function createPoliceDriver(world: PoliceWorld) {
       if (goals.length > 0) return new Map(goals.map(({ lane, s }) => [lane, s]));
     }
     return new Map();
+  }
+
+  /** The way to the player's lanes, found anew only when the player has moved. */
+  const known = new Map<number, { readonly place: Place; readonly way: WayField }>();
+  function wayFor(player: Place, spread: number): WayField {
+    const last = known.get(spread);
+    if (last?.place.x === player.x && last.place.z === player.z) return last.way;
+    const way = roads.wayTo(lanesOf(player, spread));
+    known.set(spread, { place: { x: player.x, z: player.z }, way });
+    return way;
   }
 
   /** The start of a chase: a street place in the ring with a short way, out of view if any. */
@@ -153,7 +218,7 @@ export function createPoliceDriver(world: PoliceWorld) {
           way < Infinity &&
           world.contains(slot.x, slot.z) &&
           boxes.every((box) => between(box, slot) >= POLICE.spawnSpacing) &&
-          isFree({ ...lanePose(laneAt(slot.ref), slot.at), speed: 0 }),
+          isFree(lanePose(laneAt(slot.ref), slot.at)),
       );
     const hidden = places.filter(({ slot }) => !canSee(slot.x, slot.z));
     if (hidden.length === 0) {
@@ -171,7 +236,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     if (clock < placeAt) return;
     placeAt = clock + steps(POLICE.spawnRetry);
     for (const spread of POLICE.playerLanes) {
-      field = roads.wayTo(lanesOf(view.player, spread));
+      field = wayFor(view.player, spread);
       const slot = findPlace(view, hiddenOnly);
       if (slot) {
         putAt(slot);
@@ -188,12 +253,24 @@ export function createPoliceDriver(world: PoliceWorld) {
       track: { lane: slot.ref, s: slot.at },
       shift: 0,
       direct: false,
+      lead: 0,
+      held: false,
+      apart: false,
+      facing: false,
+      detour: undefined,
+      detourAt: clock,
+      missedUntil: 0,
+      trail: undefined,
+      waited: 0,
+      arrived: false,
       clear: false,
       lookAt: clock,
       stalled: 0,
       backing: 0,
+      blocked: false,
       onward: 0,
       backCurve: 0,
+      side: 0,
       turned: 0,
       least: 0,
       most: 0,
@@ -222,7 +299,7 @@ export function createPoliceDriver(world: PoliceWorld) {
    * The best lane from here. On its lane the car goes on or turns round; off it, or at a dead
    * end, any lane close by will do.
    */
-  function choose({ car, track }: Unit, avoid: PoliceView["boxes"]): LaneSpot {
+  function choose({ car, track }: Unit, avoid: readonly Solid[]): LaneSpot {
     /** The way from a lane, longer when it leads past the player's car. */
     const wayFrom = (spot: LaneSpot) => {
       const legs = roads.legs(field, spot, POLICE.trafficRange);
@@ -255,7 +332,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const from = lanesFrom(state);
     let way = field;
     for (const spread of POLICE.playerLanes) {
-      way = roads.wayTo(lanesOf(player, spread));
+      way = wayFor(player, spread);
       if (from.some((spot) => roads.distance(way, spot) < Infinity)) return way;
     }
     return way;
@@ -266,9 +343,13 @@ export function createPoliceDriver(world: PoliceWorld) {
    * police car. On streets that lead nowhere else, the farthest one.
    */
   function wayOut(state: Unit, player: Place): Map<number, number> {
-    const open = roads.after(lanesFrom(state).map(({ lane }) => lane));
+    const from = new Map(lanesFrom(state).map(({ lane, s }) => [lane, s]));
+    const open = roads.after([...from.keys()]);
+    // A place on its own lanes counts only in front of it.
     const places = (min: number, max: number) =>
-      roads.ring(player.x, player.z, min, max).filter(({ ref }) => open.has(ref));
+      roads
+        .ring(player.x, player.z, min, max)
+        .filter(({ ref, at }) => open.has(ref) && at >= (from.get(ref) ?? 0));
     const far = places(POLICE.leaveMin, POLICE.leaveMax);
     const onItsSide = far.filter((slot) => between(slot, state.car) < between(slot, player));
     const choice = onItsSide.length > 0 ? onItsSide : far;
@@ -284,7 +365,7 @@ export function createPoliceDriver(world: PoliceWorld) {
    */
   function boxAhead(
     legs: readonly Leg[],
-    boxes: PoliceView["boxes"],
+    boxes: readonly Solid[],
     shift: number,
     from: number,
     to: number,
@@ -311,19 +392,34 @@ export function createPoliceDriver(world: PoliceWorld) {
     return found;
   }
 
+  /** True when walls and trees leave room `shift` metres to the left for the whole pass. */
+  function sideIsFree(legs: readonly Leg[], shift: number): boolean {
+    for (let at = CAR_LENGTH; at <= POLICE.passRange; at += CAR_LENGTH) {
+      if (!isFree(beside(roads.poseAt(legs, at), shift))) return false;
+    }
+    return true;
+  }
+
   /** Moves aside to pass a car when the lane beside is free, else keeps its distance to it. */
-  function passTraffic(state: Unit, legs: readonly Leg[], boxes: PoliceView["boxes"]) {
+  function passTraffic(state: Unit, legs: readonly Leg[], boxes: readonly Solid[]) {
     const { trafficRange, passRange, passShift, stepsPerSecond } = POLICE;
-    const beside = -2 * HALF_LENGTH;
+    const behind = -2 * HALF_LENGTH;
+    const inWay = boxAhead(legs, boxes, 0, behind, trafficRange);
     let target = 0;
-    if (boxAhead(legs, boxes, 0, beside, trafficRange)) {
+    let passes = false;
+    if (inWay) {
       // On a narrow street the opposite lane is closer than the width that two cars need.
       const opposite = oppositeWidth(graph, state.track.lane, state.track.s) ?? 0;
       const width = Math.max(opposite, POLICE.passLeast);
-      if (!boxAhead(legs, boxes, width, beside, passRange)) target = width;
+      passes = !boxAhead(legs, boxes, width, behind, passRange) && sideIsFree(legs, width);
+      if (passes) target = width;
+      // It does not turn back into the car that it is beside.
+      else if (inWay.gap < 0) target = state.shift;
     }
     state.shift = approach(state.shift, target, passShift / stepsPerSecond);
     const ahead = boxAhead(legs, boxes, state.shift, 0, trafficRange);
+    state.held =
+      !passes && !!ahead && ahead.gap < POLICE.heldRange && ahead.speed < POLICE.heldSpeed;
     if (!ahead) return undefined;
     const { speed } = state.car;
     return {
@@ -333,33 +429,174 @@ export function createPoliceDriver(world: PoliceWorld) {
   }
 
   /**
-   * True when the car fits all along the straight line to its stop before the player. The boxes
-   * tested touch each other, so together they cover the whole strip. This costs far less than a
-   * collision sweep over the same line.
+   * True when the car fits all along the straight line to its stop before a place. The boxes
+   * tested touch each other, so together they cover the whole strip.
    */
-  function lineIsFree(car: Motion, player: Place): boolean {
-    const length = between(car, player) - POLICE.stopRange;
-    const heading = Math.atan2(player.x - car.x, player.z - car.z);
-    const pieces = Math.ceil(length / CAR_LENGTH);
+  function lineIsFree(car: Motion, to: Place, bodies: readonly Solid[]): boolean {
+    const length = between(car, to) - POLICE.stopRange;
+    const heading = Math.atan2(to.x - car.x, to.z - car.z);
+    const pieces = Math.max(1, Math.ceil(length / CAR_LENGTH));
     for (let i = 0; i <= pieces; i++) {
       const along = (length * i) / pieces;
       const x = car.x + Math.sin(heading) * along;
       const z = car.z + Math.cos(heading) * along;
-      if (!isFree({ x, z, heading, speed: 0 })) return false;
+      if (!isFree({ x, z, heading }) || !clearOfBoxes(bodies, { x, z, heading }, 0)) return false;
     }
     return true;
   }
 
   /** Straight at the player: close, and nothing solid in between at the last look. */
-  function seesPlayer(state: Unit, player: Motion): boolean {
+  function seesPlayer(state: Unit, player: Motion, bodies: readonly Solid[]): boolean {
     const distance = between(state.car, player);
     if (distance > (state.direct ? POLICE.directKeep : POLICE.directRange)) return false;
-    if (distance <= POLICE.stopRange) return true;
     if (clock >= state.lookAt) {
-      state.clear = lineIsFree(state.car, player);
+      const { x, z, heading } = state.car;
+      const soon = Math.min(POLICE.leadTime, distance / Math.max(state.car.speed, 8));
+      const moves = Math.abs(player.speed) > POLICE.catchSpeed;
+      // A car that comes the other way is soon behind: the lanes turn the police car round.
+      const toCar = Math.atan2(x - player.x, z - player.z);
+      const comes = player.speed * Math.cos(player.heading - toCar) > POLICE.catchSpeed;
+      const lead = (moves ? [soon, 0] : [0]).find((seconds) => {
+        const to = later(player, seconds);
+        const ahead = !comes && Math.cos(Math.atan2(to.x - x, to.z - z) - heading) > 0.5;
+        return (ahead || !moves) && lineIsFree(state.car, to, bodies);
+      });
+      state.clear = lead !== undefined;
+      state.lead = lead ?? 0;
       state.lookAt = clock + steps(POLICE.lookTime);
     }
-    return state.clear;
+    return state.clear || distance <= POLICE.stopRange;
+  }
+
+  /** The way that the car drives to a place on its lane behind the queue. */
+  function spotBeyond(state: Unit, bodies: readonly Solid[]) {
+    const legs = roads.legs(field, state.track, POLICE.detourAhead);
+    const end = Math.min(POLICE.detourAhead, roads.distance(field, state.track));
+    const clearAt = (at: number) => clearOfBoxes(bodies, roads.poseAt(legs, at), 0.5);
+    let queue = false;
+    for (let at = CAR_LENGTH; at < end; at += CAR_LENGTH) {
+      if (!clearAt(at)) queue = true;
+      else if (queue && clearAt(at + CAR_LENGTH)) return { ...roads.poseAt(legs, at), reach: 2.5 };
+    }
+    return { ...roads.poseAt(legs, end), reach: POLICE.offStreet };
+  }
+
+  /** What a metre costs at a place: more beside the street than on it. */
+  function prices(state: Unit, goal: Place) {
+    const { car, track } = state;
+    const middle = { x: (car.x + goal.x) / 2, z: (car.z + goal.z) / 2 };
+    const reach = between(car, goal) / 2 + POLICE.priceRange;
+    // The squares of 2 m on the street: those round places every 2 m along the lanes.
+    const street = new Set<number>();
+    const squareOf = (x: number, z: number) => Math.round(x / 2) * 1e5 + Math.round(z / 2);
+    const near = [-2, 0, 2];
+    const pave = ({ x, z }: Place) => {
+      for (const dx of near) for (const dz of near) street.add(squareOf(x + dx, z + dz));
+    };
+    for (const { ref, at } of roads.ring(middle.x, middle.z, 0, reach)) {
+      for (let on = 0; on < LANE_SPACING; on += 2) pave(lanePose(laneAt(ref), at + on));
+    }
+    const legs = roads.legs(field, track, POLICE.detourAhead);
+    for (let at = 0; at < POLICE.detourAhead; at += 2) pave(roads.poseAt(legs, at));
+    return (x: number, z: number) => (street.has(squareOf(x, z)) ? 1 : POLICE.sidewalkPrice);
+  }
+
+  /** Starts the search for a way to a goal, round the walls, cars and people of this moment. */
+  function startDetour(
+    state: Unit,
+    goal: Goal,
+    reach: number,
+    faces: (heading: number) => boolean,
+    view: PoliceView,
+  ) {
+    const bodies = [...view.boxes, ...view.people].map((body) => swept(body, POLICE.foresight));
+    const free = (pose: Pose, margin: number, size?: typeof NARROW) =>
+      world.contains(pose.x, pose.z) &&
+      clearOfBoxes(bodies, pose, margin, size) &&
+      clearOfWalls(world.grid(), pose, margin, size);
+    const open = (from: Place, to: Place) => {
+      const heading = Math.atan2(to.x - from.x, to.z - from.z);
+      return free({ x: (from.x + to.x) / 2, z: (from.z + to.z) / 2, heading }, 0, NARROW);
+    };
+    const { x, z, heading } = state.car;
+    const price = prices(state, goal);
+    const start = { x, z, heading };
+    const search = createDetour({ start, target: goal, reach, faces, free, open, price });
+    state.detour = { search, goal };
+  }
+
+  /**
+   * Looks for a way off the lane: to the player when they are near and the road does not lead
+   * there, else to the lane behind the queue, or back to the lane.
+   */
+  function seekWay(state: Unit, view: PoliceView, bodies: readonly Solid[], leaving: boolean) {
+    const { car, detour, trail } = state;
+    if (detour) {
+      const found = detour.search.look();
+      if (!found) return;
+      state.detour = undefined;
+      if (found === "none" && detour.goal.player) {
+        state.missedUntil = clock + steps(POLICE.missedRetry);
+      }
+      if (found === "none") state.detourAt = clock + steps(POLICE.detourRetry);
+      else {
+        state.trail = { nodes: found, at: 0, goal: detour.goal };
+        state.waited = 0;
+      }
+      return;
+    }
+    if (clock < state.detourAt) return;
+    const { player } = view;
+    const near = !leaving && between(car, player) <= POLICE.nearRange;
+    if (trail) {
+      const there = later(player, POLICE.foresight);
+      if (!near || !trail.goal.player || between(trail.goal, there) <= POLICE.movedOn) return;
+    }
+    // A turn round on the street needs no search, unless something stops it beside its lane.
+    const aside = gapTo(car, state.track);
+    const stopped = state.backing > 0 && state.blocked && aside > POLICE.passLeast;
+    const off = stopped || aside > POLICE.offLane;
+    if (near && clock >= state.missedUntil && (state.held || state.apart || off || trail)) {
+      const goal = { ...later(player, POLICE.foresight), player: true, endSpeed: 0 };
+      startDetour(state, goal, POLICE.arrived - 0.5, () => true, view);
+    } else if (state.held || off) {
+      const spot = off
+        ? { ...roads.poseAt(roads.legs(field, state.track, POLICE.wayAhead), 12), reach: 3 }
+        : spotBeyond(state, bodies);
+      const goal = { x: spot.x, z: spot.z, player: false, endSpeed: POLICE.crawlSpeed };
+      const faces = (heading: number) => Math.cos(heading - spot.heading) > 0.7;
+      startDetour(state, goal, spot.reach, faces, view);
+    }
+  }
+
+  /** Gives up its own way and goes on from the lane beside it. */
+  function leaveTrail(state: Unit) {
+    const { car } = state;
+    state.trail = undefined;
+    state.held = false;
+    state.track = choose(state, []);
+    const { offset } = nearestOnLane(laneAt(state.track.lane), car.x, car.z);
+    state.shift = Math.max(-POLICE.offStreet, Math.min(POLICE.offStreet, -offset));
+    planAt = clock;
+  }
+
+  /** Follows its own way, and stops before whoever gets into it. */
+  function planTrail(state: Unit, bodies: readonly Solid[]): Plan | undefined {
+    const { car, trail } = state;
+    if (!trail) return undefined;
+    const plan = followTrail(trail, car, trail.goal.endSpeed);
+    state.waited = Math.abs(car.speed) < POLICE.standing ? state.waited + 1 : 0;
+    if (!plan || state.waited > steps(POLICE.stallTime)) {
+      leaveTrail(state);
+      return undefined;
+    }
+    state.trail = { ...trail, at: plan.at };
+    const { drive, ahead } = plan;
+    const moving = bodies.map((body) => swept(body, POLICE.foresight));
+    const block = ahead.find(({ pose }) => !clearOfBoxes(moving, pose, 0));
+    const most = block ? brakeSpeed(block.way - 2) : Infinity;
+    const speed = Math.sign(drive.speed) * Math.min(Math.abs(drive.speed), most);
+    return { drive: { speed, curve: drive.curve } };
   }
 
   interface Plan {
@@ -374,38 +611,41 @@ export function createPoliceDriver(world: PoliceWorld) {
     readonly noWay?: boolean;
   }
 
-  function planDirect({ car }: Unit, player: Motion): Plan {
+  /** Steers to a place; to one behind it, round the side that it began with. */
+  function steerTo(state: Unit, aim: Place, speed: number): Drive {
+    state.side = turnSide(asideOf(state.car, aim), state.side);
+    return pursue(state.car, aim, speed, state.side);
+  }
+
+  function planDirect(state: Unit, player: Motion): Plan {
+    const { car, lead } = state;
     const distance = between(car, player);
     const heading = Math.atan2(player.x - car.x, player.z - car.z);
     const away = Math.max(0, player.speed * Math.cos(player.heading - heading));
     const speed = Math.min(POLICE.maxSpeed, away + brakeSpeed(distance - POLICE.stopRange));
-    return { drive: pursue(car, player, speed), aim: player };
+    const aim = later(player, lead);
+    return { drive: steerTo(state, aim, speed), aim };
   }
 
-  function planLanes(state: Unit, view: PoliceView, leaving: boolean): Plan {
+  function planLanes(state: Unit, bodies: readonly Solid[], leaving: boolean): Plan {
     const { car, track } = state;
     const way = roads.distance(field, track);
     // Without a way it waits here until it can start again at a new place.
     if (way === Infinity) return { drive: STOP, noWay: true };
+    // Off the street it stands while it looks for the way back: straight on there may be a wall.
+    if (state.detour && gapTo(car, track) > POLICE.offStreet) return { drive: STOP, noWay: true };
     const legs = roads.legs(field, track, POLICE.wayAhead);
-    const others = leaving
-      ? view.boxes
-      : view.boxes.filter((box) => between(box, view.player) > POLICE.ownCar);
     // On its way back to a lane it meets no traffic of that lane yet.
     const onLane = gapTo(car, track) <= POLICE.offLane;
-    const ahead = passTraffic(state, legs, onLane ? others : []);
+    const ahead = passTraffic(state, legs, onLane ? bodies : []);
     const reach = Math.min(POLICE.aimMax, POLICE.aimBase + POLICE.aimTime * Math.abs(car.speed));
-    const pose = roads.poseAt(legs, reach);
-    const aim = {
-      x: pose.x + Math.cos(pose.heading) * state.shift,
-      z: pose.z - Math.sin(pose.heading) * state.shift,
-    };
+    const aim = beside(roads.poseAt(legs, reach), state.shift);
     const speed = Math.min(
       leaving ? POLICE.leaveSpeed : POLICE.maxSpeed,
       bendSpeed((distance) => roads.poseAt(legs, distance).heading, car.speed),
       brakeSpeed(way),
     );
-    const drive = pursue(car, aim, speed);
+    const drive = steerTo(state, aim, speed);
     if (!ahead) return { drive, aim };
     return { drive, aim, limit: ahead.limit, waits: ahead.gap < POLICE.stopRange };
   }
@@ -423,17 +663,20 @@ export function createPoliceDriver(world: PoliceWorld) {
     const stalled = state.stalled >= steps(plan.waits ? POLICE.waitTime : POLICE.stallTime);
     if (stalled) state.stalled = 0;
     state.onward = Math.max(0, state.onward - 1);
+    const slow = car.speed < 1.5 * POLICE.crawlSpeed;
     if (state.backing > 0) {
       // Something behind stops it: forward again.
       state.backing = stalled ? 0 : state.backing - 1;
       if (state.backing === 0) state.onward = steps(POLICE.backTime);
-    } else if (stalled || (state.onward === 0 && mustBackOff(car, aim))) {
-      const aside = wrapAngle(Math.atan2(aim.x - car.x, aim.z - car.z) - car.heading);
+    } else if (stalled || (state.onward === 0 && slow && mustBackOff(car, aim))) {
       state.backing = steps(POLICE.backTime);
-      state.backCurve = -Math.sign(aside) / POLICE.turnRadius;
+      state.blocked = stalled;
+      state.backCurve = -(state.side || Math.sign(asideOf(car, aim))) / POLICE.turnRadius;
     }
     if (state.backing === 0) return plan;
-    return { drive: { speed: -POLICE.crawlSpeed, curve: state.backCurve }, aim };
+    // While it still rolls forwards it goes on with its turn.
+    const curve = car.speed > 0 ? -state.backCurve : state.backCurve;
+    return { drive: { speed: -POLICE.crawlSpeed, curve }, aim };
   }
 
   /** Moves the car: first the walls, then the other cars, and the walls again. */
@@ -447,6 +690,9 @@ export function createPoliceDriver(world: PoliceWorld) {
     let { car } = free;
     const touched = resolveCarAgainstBoxes(car, view.boxes, HALF_LENGTH, HALF_WIDTH);
     if (touched.hit >= 0) car = collideCar(world.grid(), before, touched.car).car;
+    // It stops at people. From someone whom it touches already it may drive away.
+    const touches = (at: Pose) => !clearOfBoxes(view.people, at, 0);
+    if (touches(car) && !touches(before)) car = { ...before, speed: 0 };
     const { x, z, heading, speed } = limitCar(before, car, world.contains);
     state.turned += wrapAngle(heading - before.heading);
     state.car = { x, z, heading: wrapAngle(heading), speed };
@@ -459,9 +705,8 @@ export function createPoliceDriver(world: PoliceWorld) {
    * True when the car has made no progress for a while although it has somewhere to go. Progress
    * is a new place or, on the spot, up to half a turn: a car that only rocks to and fro is stuck.
    */
-  function isStuck(state: Unit, plan: Plan, phase: ChasePhase): boolean {
-    const { car, anchor, turned } = state;
-    const arrived = !plan.noWay && Math.abs(plan.drive.speed) < POLICE.standing;
+  function isStuck(state: Unit, phase: ChasePhase): boolean {
+    const { car, anchor, turned, arrived } = state;
     // A car that drives off has not arrived anywhere until it is gone.
     if ((arrived && phase !== "leaving") || between(car, anchor) > POLICE.stuckRange) {
       state.anchor = { x: car.x, z: car.z, at: clock, turn: 0 };
@@ -481,8 +726,14 @@ export function createPoliceDriver(world: PoliceWorld) {
     const chasing = phase === "chasing";
     const way = roads.distance(field, state.track);
     const again = way < POLICE.stopRange || way === Infinity || standsFor(state, POLICE.stuckTime);
-    if (chasing) field = wayToPlayer(state, view.player);
-    else if (clock === leftAt || again) field = roads.wayTo(wayOut(state, view.player));
+    if (chasing) {
+      field = wayToPlayer(state, view.player);
+      const { player } = view;
+      const street = roads.near(player.x, player.z, POLICE.offStreet).length > 0;
+      const detour = roads.distance(field, state.track) - between(state.car, player);
+      const stands = Math.abs(player.speed) < POLICE.catchSpeed;
+      state.apart = !street || (stands && detour > POLICE.shortCut);
+    } else if (clock === leftAt || again) field = roads.wayTo(wayOut(state, view.player));
     state.track = choose(state, chasing ? [] : view.boxes);
     planAt = clock + steps(POLICE.replanTime);
   }
@@ -494,6 +745,30 @@ export function createPoliceDriver(world: PoliceWorld) {
     return (
       (away >= POLICE.goneRange || standsFor(state, POLICE.goneStuck)) && !view.canSee(car.x, car.z)
     );
+  }
+
+  /** What the car wants in this step: straight on, its own way, or the lanes. */
+  function planStep(state: Unit, phase: ChasePhase, view: PoliceView): Plan {
+    const chasing = phase === "chasing";
+    const { player } = view;
+    const bodies = [
+      ...(chasing ? view.boxes.filter((box) => between(box, player) > POLICE.ownCar) : view.boxes),
+      ...view.people,
+    ];
+    state.direct = chasing && seesPlayer(state, player, bodies);
+    const beside = between(state.car, player) <= POLICE.arrived;
+    const stops = Math.abs(player.speed) < POLICE.catchSpeed;
+    let plan: Plan = { drive: STOP };
+    if (state.direct || phase === "caught" || (chasing && beside && stops)) {
+      state.trail = undefined;
+      state.detour = undefined;
+      if (state.direct) plan = backOff(state, planDirect(state, player));
+    } else {
+      seekWay(state, view, bodies, !chasing);
+      plan = planTrail(state, bodies) ?? backOff(state, planLanes(state, bodies, !chasing));
+    }
+    state.arrived = !plan.noWay && Math.abs(plan.drive.speed) < POLICE.standing;
+    return plan;
   }
 
   /**
@@ -508,14 +783,14 @@ export function createPoliceDriver(world: PoliceWorld) {
     if (phase === "chasing" && !unit) place(view, false);
     if (unit && leftAt !== undefined && gone(unit, view, leftAt)) unit = undefined;
     if (!unit) return undefined;
-    if (clock >= planAt || clock === leftAt) replan(unit, phase, view);
+    const { facing } = unit;
+    unit.facing = Math.abs(asideOf(unit.car, view.player)) < POLICE.passedAngle;
+    // Once the player has passed it, it looks for the way back without delay.
+    const passed = facing && !unit.facing;
+    if (clock >= planAt || clock === leftAt || passed) replan(unit, phase, view);
     unit.track = follow(unit);
-    unit.direct = phase === "chasing" && seesPlayer(unit, view.player);
-    let plan: Plan = { drive: STOP };
-    if (unit.direct) plan = planDirect(unit, view.player);
-    else if (phase !== "caught") plan = planLanes(unit, view, phase === "leaving");
-    const post = move(unit, backOff(unit, plan), view);
-    const stuck = isStuck(unit, plan, phase) && phase === "chasing";
+    const post = move(unit, planStep(unit, phase, view), view);
+    const stuck = isStuck(unit, phase) && phase === "chasing";
     if (stuck && !view.canSee(unit.car.x, unit.car.z)) place(view, true);
     const { car } = unit;
     return { ...car, y: world.heightAt(car.x, car.z), ...(post && { post }) };
@@ -528,9 +803,17 @@ export function createPoliceDriver(world: PoliceWorld) {
    */
   function warmUp(player: Place): void {
     const trial = createPoliceDriver({ ...world, pick: () => 0 });
-    const view = { player: { ...player, heading: 0, speed: 0 }, boxes: [], canSee: () => false };
+    const view = { player: { ...player, heading: 0, speed: 0 }, people: [], canSee: () => false };
+    // Three cars side by side close the street, so it also looks for a way round them.
+    let boxes: PoliceView["boxes"] = [];
     for (const phase of ["chasing", "leaving"] as const) {
-      for (let i = 0; i < steps(POLICE.warmUpTime); i++) trial.step(phase, view);
+      for (let i = 0; i < steps(POLICE.warmUpTime); i++) {
+        const pose = trial.step(phase, { ...view, boxes });
+        if (!pose || boxes.length > 0) continue;
+        const { x, z } = later({ ...pose, speed: 1 }, POLICE.warmUpGap);
+        const across = [-3, 0, 3].map((shift) => beside({ x, z, heading: pose.heading }, shift));
+        boxes = across.map((at) => ({ ...at, ...CAR_BOX, speed: 0 }));
+      }
     }
   }
 

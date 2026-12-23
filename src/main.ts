@@ -1417,13 +1417,37 @@ async function start() {
     },
   ];
 
+  /** The people whom the police car must not touch. */
+  const peopleNear = () => (npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []);
+
   /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
   function stepPolice() {
     if (!patrol) return;
     const driving = mode.ground === "car";
     const player = driving ? car : walker;
+    // In the airplane the place where the player took off is empty (REQ-057).
+    const afoot = !driving && !flight;
+    const blanket =
+      picnic.phase === "idle"
+        ? undefined
+        : {
+            x: picnic.site.x,
+            z: picnic.site.z,
+            heading: picnic.site.yaw,
+            halfLength: PICNIC_HALF_SIZE,
+            halfWidth: PICNIC_HALF_SIZE,
+          };
     const { canSee } = sight;
-    patrol.step({ driving, player, boxes: otherCars, traffic: trafficCars, canSee });
+    patrol.step({
+      driving,
+      player,
+      afoot,
+      blanket,
+      boxes: otherCars,
+      people: peopleNear,
+      traffic: trafficCars,
+      canSee,
+    });
     const { pose } = patrol;
     // The police car knocks posts over by the rules of the player's car (REQ-041).
     if (!pose?.post) return;

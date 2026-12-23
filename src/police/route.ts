@@ -35,19 +35,19 @@ export interface Leg {
 /** Past the goal by at most this much still counts as there. */
 const PAST = 2;
 /** Spacing of the places on the lanes. */
-const SPACING = 15;
+export const LANE_SPACING = 15;
 
-/** A binary heap of lanes by distance. */
-function createQueue() {
-  const items: { lane: number; cost: number }[] = [];
+/** A binary heap of numbered things (lanes, places) by cost. */
+export function createQueue() {
+  const items: { ref: number; cost: number }[] = [];
   const costAt = (i: number) => items[i]?.cost ?? Infinity;
   const swap = (a: number, b: number) => {
     [items[a], items[b]] = [items[b] as Item, items[a] as Item];
   };
   type Item = (typeof items)[number];
   return {
-    push(lane: number, cost: number) {
-      let i = items.push({ lane, cost }) - 1;
+    push(ref: number, cost: number) {
+      let i = items.push({ ref, cost }) - 1;
       while (i > 0 && costAt((i - 1) >> 1) > cost) {
         swap(i, (i - 1) >> 1);
         i = (i - 1) >> 1;
@@ -70,7 +70,7 @@ function createQueue() {
 
 export function createRoads(graph: RoadGraph) {
   const { lanes } = graph;
-  const grid = createSlotGrid(laneSlots(graph, SPACING));
+  const grid = createSlotGrid(laneSlots(graph, LANE_SPACING));
   const before: number[][] = lanes.map(() => []);
   lanes.forEach(({ next }, index) => {
     for (const target of next) before[target]?.push(index);
@@ -100,7 +100,7 @@ export function createRoads(graph: RoadGraph) {
     next,
     /** The lanes outside junctions within `reach` metres of (x, z), the closest first. */
     near(x: number, z: number, reach: number): NearLane[] {
-      const found = new Set(ring(x, z, 0, reach + SPACING).map(({ ref }) => ref));
+      const found = new Set(ring(x, z, 0, reach + LANE_SPACING).map(({ ref }) => ref));
       return [...found]
         .map((index) => {
           const { s } = nearestOnLane(laneAt(index), x, z);
@@ -123,7 +123,7 @@ export function createRoads(graph: RoadGraph) {
       for (const [lane, s] of goals) reach(lane, s);
       // Each lane adds its own length, so the first way found to it is the shortest.
       for (let item = queue.pop(); item; item = queue.pop()) {
-        for (const lane of before[item.lane] as number[]) {
+        for (const lane of before[item.ref] as number[]) {
           reach(lane, item.cost + laneAt(lane).length);
         }
       }

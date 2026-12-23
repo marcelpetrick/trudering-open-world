@@ -41,6 +41,8 @@ export const POLICE = {
   spawnSpacing: 12,
   /** Seconds of the trial chase while the game loads, and the same again driving off. */
   warmUpTime: 2,
+  /** In the trial chase the street is closed this far ahead of the car. */
+  warmUpGap: 25,
   /** Seconds between two tries to find a place. */
   spawnRetry: 0.5,
   /** Among the unseen places, those with a way at most this much longer than the best. */
@@ -81,6 +83,8 @@ export const POLICE = {
   bendStep: 5,
   /** Seconds between two looks at where the player is on the lanes. */
   replanTime: 1,
+  /** The player is behind the car once they are this far (rad) aside. */
+  passedAngle: 2.5,
   /** A turn round costs as much as a detour of this length. */
   turnCost: 40,
   /** Farther than this from its lane, the car looks for a new one within laneSearch. */
@@ -95,9 +99,9 @@ export const POLICE = {
   playerLanes: [6, 30, 60],
 
   // The last metres.
-  directRange: 25,
+  directRange: 40,
   /** Once it drives straight at the player, it does so up to this distance. */
-  directKeep: 32,
+  directKeep: 50,
   /** Seconds between two looks for a free line to the player: ten steps. */
   lookTime: 1 / 6,
   /** It stops with its centre this far from the player. */
@@ -123,6 +127,46 @@ export const POLICE = {
   passLeast: 2.6,
   /** Sideways speed to the opposite lane and back. */
   passShift: 4,
+
+  // Round a queue and off the street (detour.ts).
+  /** Within this distance the car looks for a way to the player's car itself. */
+  nearRange: 45,
+  /** A player farther than this from every lane, or this much closer than by road, is off it. */
+  offStreet: 5,
+  shortCut: 40,
+  /** It has arrived this far from the player, in line of sight or not: inside catchRange. */
+  arrived: 6,
+  /** Its circles are a bit wider than turnRadius, so that it can correct itself. */
+  detourRadius: 5,
+  detourSpeed: 11,
+  /** It aims this many seconds ahead on its way. */
+  detourAim: 0.25,
+  /** Free width around the car. */
+  detourMargin: 0.25,
+  /** Squares flooded in one step. */
+  floodShare: 200,
+  /** Places looked at in one step, and in one search at most. */
+  detourShare: 20,
+  detourPlaces: 2500,
+  /** Seconds until the next search after one that found no way. */
+  detourRetry: 2,
+  /** Seconds until it looks for a way to the player again: whoever was in the way may have gone. */
+  missedRetry: 8,
+  /** A car ahead that is slower than this and closer than heldRange holds the police car up. */
+  heldSpeed: 5,
+  heldRange: 25,
+  /** It gets back to its lane at most this far ahead, behind the queue. */
+  detourAhead: 75,
+  /** Beside the street a metre costs this much, so it uses the oncoming lane first. */
+  sidewalkPrice: 1.6,
+  /** The prices are known this far around the car and its goal. */
+  priceRange: 25,
+  /** A way to the player is out of date when they are this far from its end. */
+  movedOn: 5,
+  /** Other cars drive on for this long at most in its plans. */
+  foresight: 1,
+  /** It aims where the player will be in this time at most. */
+  leadTime: 1.5,
 
   // Stuck.
   /** Slower than this it stands. */

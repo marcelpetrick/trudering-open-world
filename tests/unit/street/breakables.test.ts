@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { CAR_LENGTH, redHatchback } from "../../../src/car/spec";
 import { createBreakables, type Hitter } from "../../../src/street/breakables";
+import { clearOfWalls } from "../../../src/police/space";
 import { emptyStreetLife, type StreetLifeData } from "../../../src/street/furniture";
 import type { BreakKind } from "../../../src/street/breakRules";
 
@@ -204,6 +205,15 @@ describe("REQ-059 a stretch of a fence", () => {
     expect(third.done?.barrier?.to[0]).toBeCloseTo(-1.2, 9);
     expect([-2.5, -1, 0, 10].every((x) => free(field, x))).toBe(true);
     expect([-6, 5, 15].some((x) => free(field, x))).toBe(false);
+  });
+
+  it("leaves a gap that the police car sees too, although it has looked there before", () => {
+    const field = world("fence");
+    const across = { x: 0, z: 0, heading: 0 };
+    expect(clearOfWalls(field.grid, across, 0)).toBe(false);
+    hit(field, 50);
+    expect(clearOfWalls(field.grid, across, 0)).toBe(true);
+    expect(clearOfWalls(field.grid, { ...across, x: 8 }, 0)).toBe(false);
   });
 
   it("falls as a whole when it is short", () => {

@@ -98,6 +98,10 @@ function editable(source: CarCollisionGrid) {
     cells = new Map(next.cells);
     grid = { cellSize: next.cellSize, cells };
   }
+  /** A new object after every change: the police keep what they looked up per grid (space.ts). */
+  const changed = () => {
+    grid = { cellSize: grid.cellSize, cells };
+  };
   use(source);
   return {
     get grid() {
@@ -118,6 +122,7 @@ function editable(source: CarCollisionGrid) {
         cells.set(key, [...(cells.get(key) ?? []), ...items]);
         [added] = items;
       }
+      changed();
       return added;
     },
     remove(item: GridItem) {
@@ -133,6 +138,7 @@ function editable(source: CarCollisionGrid) {
           );
         }
       }
+      changed();
     },
   };
 }
