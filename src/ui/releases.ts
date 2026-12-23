@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.22.0",
+    released: "2026-12-23T13:38:58Z",
     changes: [
       "Houses have real plaster, brick, wood and roof tiles, and windows with frames.",
       "Fences, hedges, trees and benches break when you hit them. Only houses hold.",

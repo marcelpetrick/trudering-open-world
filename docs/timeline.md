@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.22.0 – 2026-12-23 13:39 UTC
+
+Houses have real plaster, brick, wood and roof tiles, and windows with frames. Fences, hedges, trees and benches break when the car hits them; only houses hold. The police drive round queues, over the sidewalk and into yards. The screenshot shows the red car in the gap that it has just broken, with planks in the air and a house ahead. Next: a menu with the red car, an offroad buggy and a tank, more people on the sidewalks, and hedges and fences that look real.
+
+![v0.22.0: the red car drives at 63 km/h through a gap in a garden fence, broken planks fly beside it, and a grey house with large framed windows stands ahead](img/timeline/v0.22.0.png)
+
 ## v0.21.0 – 2026-12-23 11:51 UTC
 
 A toy airplane for the fly mode. V starts it and V lands it; it banks in turns, and walls, trees and the ground stop it. The car has new driving physics: it holds the road in fast bends, brakes evenly and slides in a way you can catch. The screenshot shows the airplane in a left turn beside the Turnerschule. Next: houses with real materials, police that drive round queues, and fences, hedges and trees that break.
