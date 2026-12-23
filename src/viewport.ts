@@ -5,8 +5,11 @@ export interface ViewportSize {
   aspect: number;
 }
 
+/** The highest pixel ratio of the game's picture. */
+export const MAX_PIXEL_RATIO = 1.5;
+
 /** Device pixel ratio for the renderer: between 1 and the cap, 1 for bad input. */
-export function choosePixelRatio(devicePixelRatio: number, cap = 2): number {
+export function choosePixelRatio(devicePixelRatio: number, cap: number): number {
   if (!Number.isFinite(devicePixelRatio)) {
     return 1;
   }

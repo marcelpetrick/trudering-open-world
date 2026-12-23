@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import { GAME_KEY_CODES } from "../../../src/game/input";
 import {
   applyCurve,
   applyDeadZone,
+  controlKeeps,
   clampPitch,
   clampStick,
   layoutTouch,
@@ -64,6 +66,18 @@ describe("keyboard input switching", () => {
 
   it.each(["altKey", "ctrlKey", "metaKey"] as const)("preserves shortcuts with %s", (key) => {
     expect(switchesToKeyboard({ ...keyboard, code: "KeyW", [key]: true }, false)).toBe(false);
+  });
+});
+
+describe("keys of a focused touch control", () => {
+  it.each([
+    ["button", ["Space", "Enter", "NumpadEnter"]],
+    ["checkbox", ["Space"]],
+    ["range", ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]],
+  ] as const)("a %s keeps only %j of the game keys", (control, kept) => {
+    expect(new Set(GAME_KEY_CODES.filter((code) => controlKeeps(control, code)))).toEqual(
+      new Set(kept),
+    );
   });
 });
 

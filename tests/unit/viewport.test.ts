@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { choosePixelRatio, viewportSize } from "../../src/viewport";
+import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "../../src/viewport";
 
 describe("choosePixelRatio", () => {
   it("keeps a ratio inside the range", () => {
-    expect(choosePixelRatio(1.5)).toBe(1.5);
+    expect(choosePixelRatio(1.25, MAX_PIXEL_RATIO)).toBe(1.25);
   });
-  it("caps high-density screens at 2 by default", () => {
-    expect(choosePixelRatio(3)).toBe(2);
+  it("caps high-density screens at the 1.5 of the game", () => {
+    expect(choosePixelRatio(1.5, MAX_PIXEL_RATIO)).toBe(1.5);
+    expect(choosePixelRatio(3, MAX_PIXEL_RATIO)).toBe(1.5);
   });
   it("uses a given cap", () => {
     expect(choosePixelRatio(3, 1.25)).toBe(1.25);
   });
   it("never goes below 1", () => {
-    expect(choosePixelRatio(0.5)).toBe(1);
+    expect(choosePixelRatio(0.5, MAX_PIXEL_RATIO)).toBe(1);
   });
   it("falls back to 1 for values that are not finite numbers", () => {
-    expect(choosePixelRatio(Number.NaN)).toBe(1);
-    expect(choosePixelRatio(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(choosePixelRatio(Number.NaN, MAX_PIXEL_RATIO)).toBe(1);
+    expect(choosePixelRatio(Number.POSITIVE_INFINITY, MAX_PIXEL_RATIO)).toBe(1);
   });
 });
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** The glue between walking, driving the red car and the fly camera (REQ-006). */
+/** The glue between walking, driving a vehicle and flying the toy airplane (REQ-006, REQ-057, REQ-058). */
 import type { CarInput, CarState } from "../car/physics";
 import { redHatchback, type VehicleId, type VehicleSpec } from "../car/spec";
 import { hudHint } from "../ui/controls";
@@ -8,7 +8,7 @@ import { STEP } from "./walker";
 
 export type Mode = "walk" | "car" | "fly";
 
-/** Fly is a view on top of walking or driving: leaving fly returns to the ground mode. */
+/** Flying is on top of walking or driving: the landing returns to the ground mode. */
 export interface ModeState {
   readonly ground: "walk" | "car";
   readonly flying: boolean;
@@ -34,7 +34,7 @@ export function currentMode(state: ModeState): Mode {
   return state.flying ? "fly" : state.ground;
 }
 
-/** V: toggles the fly camera from any mode. */
+/** V: starts the toy airplane from any mode, or lands it (REQ-057). */
 export function pressFly(state: ModeState): ModeState {
   return { ...state, flying: !state.flying };
 }

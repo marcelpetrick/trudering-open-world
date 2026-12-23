@@ -52,6 +52,20 @@ export function switchesToKeyboard(
   );
 }
 
+/** The kinds of control in the touch overlay that can have the keyboard focus. */
+export type FocusControl = "button" | "checkbox" | "range";
+
+/** The game keys that work the focused control itself; the game gets all others. */
+const CONTROL_KEYS: Readonly<Record<FocusControl, readonly string[]>> = {
+  button: ["Space", "Enter", "NumpadEnter"],
+  checkbox: ["Space"],
+  range: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
+};
+
+export function controlKeeps(control: FocusControl, code: string): boolean {
+  return CONTROL_KEYS[control].includes(code);
+}
+
 /** Converts a CSS-pixel offset to a vector with length at most one. */
 export function clampStick({ x, y }: StickVector): StickVector {
   const divisor = Math.max(STICK_RADIUS, Math.hypot(x, y));

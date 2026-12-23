@@ -36,7 +36,7 @@
 - 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to land.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
-- 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell a tree at 60 km/h. The gaps stay open until you reload the page.
+- 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell any tree at 50 km/h. The gaps stay open until you reload the page.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
 - 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.

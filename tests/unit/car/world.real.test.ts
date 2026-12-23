@@ -3,11 +3,12 @@
 // REQ-006: the car collides with the same building rings and tree trunks as the walker.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createWorldCarGrid, resolveCarCollision } from "../../../src/car/collision";
+import { createWorldCarGrid } from "../../../src/car/collision";
 import { stepCar } from "../../../src/car/physics";
 import { parseCollision } from "../../../src/game/collision";
 import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
+import { resolveCarCollision } from "./fixtures";
 
 function worldFile(name: string) {
   const bytes = readFileSync(

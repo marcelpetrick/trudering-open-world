@@ -907,12 +907,3 @@ export function standsOn(grid: CarCollisionGrid, car: CarState, spec: VehicleBod
     return { obstacle, point };
   });
 }
-
-/** Resolve one fixed-step move. A free previous pose is the fallback when obstacles trap the box. */
-export function resolveCarCollision(
-  grid: CarCollisionGrid,
-  previous: CarState,
-  proposed: CarState,
-): CarState {
-  return collideCar(grid, previous, proposed).car;
-}

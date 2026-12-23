@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, test, vi } from "vitest";
-import {
-  collideCar,
-  createCarCollisionGrid,
-  resolveCarCollision,
-} from "../../../src/car/collision";
+import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import { MIN_IMPACT_SPEED } from "../../../src/car/damage";
 import { stepCar, type CarState } from "../../../src/car/physics";
 import { redHatchback } from "../../../src/car/spec";
+import { resolveCarCollision } from "./fixtures";
 
 test("driving into a building stops the car outside its footprint", () => {
   const grid = createCarCollisionGrid([
@@ -413,13 +410,6 @@ test("a wall contact sits in the middle of the touching face or at the leading c
   expect(oblique.contact?.normal).toEqual([0, -1]);
   expect(oblique.contact?.point[0]).toBeCloseTo(oblique.car.x + corner, 6);
   expect(oblique.contact?.point[1]).toBeCloseTo(5, 5);
-});
-
-test("resolveCarCollision returns the pose of collideCar", () => {
-  const grid = createCarCollisionGrid([rectangle(-10, 5, 10, 9)]);
-  const before = { ...pose, z: 2, speed: 6 };
-  const next = { ...before, z: 3.2 };
-  expect(resolveCarCollision(grid, before, next)).toEqual(collideCar(grid, before, next).car);
 });
 
 const turningAtTopSpeed: CarState = { ...pose, speed: 200 / 3.6 };

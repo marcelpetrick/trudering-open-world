@@ -197,6 +197,7 @@ import { createPoliceBanner } from "./ui/policeBanner";
 import { RELEASES } from "./ui/releases";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { collectSources, renderSources } from "./ui/sources";
+import { MAX_PIXEL_RATIO, choosePixelRatio } from "./viewport";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
@@ -264,7 +265,7 @@ async function start() {
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
   const renderer = new WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(choosePixelRatio(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.touchAction = "none";
@@ -931,7 +932,6 @@ async function start() {
           walker = spawnWalker(x, z, heading, walkerWorld);
           previousWalker = walker;
           blendWalker(walker, walker, 0, walkerFrame);
-          blendWalker(walker, walker, 0, walkerFrame);
           orbit = { ...orbit, yaw: heading };
         }
       },
@@ -1290,6 +1290,7 @@ async function start() {
   const sources = renderSources(sourcesContainer, collectSources(world));
   function openSources() {
     keys.clear();
+    touchControls.release();
     // showModal remembers this focus and restores it when the dialog closes.
     sourcesButton.focus();
     sources.showModal();
@@ -1375,8 +1376,7 @@ async function start() {
     );
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
-    touch.stick = { x: 0, y: 0 };
-    touch.held.clear();
+    touchControls.release();
     dialog.showModal();
   }
   function openHelp() {

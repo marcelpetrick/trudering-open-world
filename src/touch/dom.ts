@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Touch controls (REQ-015): the floating stick, the look drag with pinch zoom and the buttons,
 // as an overlay over the game. The maths and layout rules live in core.ts (unit-tested).
-import { isGameKey } from "../game/input";
 import {
   MOVE_SHARE,
   PointerRegistry,
@@ -10,6 +9,7 @@ import {
   applyCurve,
   applyDeadZone,
   clampStick,
+  controlKeeps,
   layoutTouch,
   lookDelta,
   pinchZoom,
@@ -19,6 +19,7 @@ import {
   switchesToKeyboard,
   touchEnabled,
   type Box,
+  type FocusControl,
   type InputMode,
   type LookDelta,
   type StickVector,
@@ -75,6 +76,8 @@ export interface TouchControls {
   setMuted(muted: boolean): void;
   /** The label of the errand button and whether the paint button shows (REQ-050). */
   setMissions(errand: string | undefined, paint: boolean): void;
+  /** Lets go of the stick and every held button; a finger still down does nothing until it lifts. */
+  release(): void;
   dispose(): void;
 }
 
@@ -438,7 +441,10 @@ export function mountTouchControls(
   panel.addEventListener(
     "keydown",
     (event) => {
-      if (isGameKey(event.code)) event.stopPropagation();
+      // A tapped button keeps the focus, so only the keys that work the control stop here.
+      const { target } = event;
+      const control = target instanceof HTMLInputElement ? (target.type as FocusControl) : "button";
+      if (controlKeeps(control, event.code)) event.stopPropagation();
     },
     { signal },
   );
@@ -448,8 +454,8 @@ export function mountTouchControls(
       const { target } = event;
       const inInterface =
         target instanceof Element &&
-        (panel.contains(target) ||
-          target.closest("button, summary, select, input, textarea, [contenteditable]") !== null);
+        !panel.contains(target) &&
+        target.closest("button, summary, select, input, textarea, [contenteditable]") !== null;
       if (!switchesToKeyboard(event, inInterface)) return;
       lastInput = "keyboard";
       updateDisplay();
@@ -576,6 +582,7 @@ export function mountTouchControls(
       // The row at the top and the pedals have a new size.
       updateDisplay();
     },
+    release: reset,
     dispose() {
       listeners.abort();
       reset();

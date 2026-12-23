@@ -720,7 +720,7 @@ Use a service worker (Workbox, MIT) with cache-first for versioned world files.
 
 | File | Job |
 |---|---|
-| [src/touch/core.ts](../src/touch/core.ts) | Pure rules: stick clamp, dead zone and curve, run past 90 %, look delta, pinch zoom, stick origin, layout, landscape hint, pointer ownership. Unit-tested in [core.test.ts](../tests/unit/touch/core.test.ts). |
+| [src/touch/core.ts](../src/touch/core.ts) | Pure rules: stick clamp, dead zone and curve, run past 90 %, look delta, pinch zoom, stick origin, layout, landscape hint, pointer ownership, the keys of a focused control. Unit-tested in [core.test.ts](../tests/unit/touch/core.test.ts). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The overlay: listens to touch pointers on the page, draws the stick and buttons, and calls the game's sink. |
 | [src/touch/touch.css](../src/touch/touch.css) | The look: semi-transparent, rounded, blurred buttons; 48 CSS px or more; safe-area margins. |
 | [src/game/input.ts](../src/game/input.ts) | Adds the stick and the held buttons to the key input: walk, steer, gas, brake, handbrake, fly up and down. |
@@ -728,7 +728,7 @@ Use a service worker (Workbox, MIT) with cache-first for versioned world files.
 
 How the controls behave:
 
-- **Who sees them.** A device with a coarse pointer (touch screen) shows the controls. The last input wins: a mouse click or a game key hides them, a touch shows them again. On a desktop with a mouse nothing changes.
+- **Who sees them.** A device with a coarse pointer (touch screen) shows the controls. The last input wins: a mouse click or a game key hides them, a touch shows them again. A tapped button keeps the focus and only the keys that work it: Space and Enter on a button, Space on a box, the arrow keys on a slider. All other game keys reach the game. On a desktop with a mouse nothing changes.
 - **Stick.** A touch on the left 45 % of the screen places a floating stick (radius 56 CSS px). The stick centre is moved into a zone below the HUD text, inside the safe area and left of the buttons. Walking is analog: the walker speed scales with the stick length. Past 90 % of the radius the player runs. In the car the stick steers only (left and right, linear).
 - **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
 - **Buttons.** Walk: Car (gets in within 3 m, as F) and Fly. Car: Fix (hold to repair), Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
@@ -741,7 +741,7 @@ How the controls behave:
 How it is checked:
 
 - **Unit:** [touch core](../tests/unit/touch/core.test.ts), [touch input mapping](../tests/unit/input.test.ts), [analog walk speed](../tests/unit/walker.test.ts), [touch look on the orbit](../tests/unit/orbitCamera.test.ts).
-- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with M and checks the muted flag, the HUD label and the box. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360 and 360 × 640. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
+- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with M and checks the muted flag, the HUD label and the box. It presses game keys after a tap on a button, and it moves a held thumb behind an open dialog. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360 and 360 × 640. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
 - **Screenshots:** run the touch tests with `TOUCH_SCREENSHOTS=<folder>` to save `touch-portrait.png` and `touch-landscape.png`, for example for [docs/img](img/).
 - **Coverage:** [vitest.config.ts](../vitest.config.ts) excludes `src/touch/dom.ts` from the unit coverage gate, as it needs a page (pointer capture, layout, media queries). The end-to-end touch tests run it on every pipeline run. Merging its browser coverage into the gate needs a coverage converter, which is not a project dependency yet.
 
@@ -769,7 +769,7 @@ How they behave:
 - **Open.** H or the touch "?" button opens Help. I or the About button in Help opens About. Touch screens reach About only through that button.
 - **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)), and the [vehicle menu](#red-car-buggy-and-tank-req-056-and-req-058) with G.
 - **Close.** Esc, the Close button or the key that opened it closes the dialog. Focus returns to where it was before the first dialog opened.
-- **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls; move keys do nothing until it closes.
+- **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls. A thumb that stays on the stick does nothing until it lifts and lands again. Move keys do nothing until the dialog closes.
 
 How it is checked: unit [help.test.ts](../tests/unit/ui/help.test.ts) and [aboutOverlay.test.ts](../tests/unit/ui/aboutOverlay.test.ts); e2e [help.spec.ts](../tests/e2e/help.spec.ts) and [touch.spec.ts](../tests/e2e/touch.spec.ts). The check is complete when both e2e files pass. To renew the README pictures, run the help tests with `HELP_SCREENSHOTS=docs/img`; they save `help.png` and `about.png` there.
 

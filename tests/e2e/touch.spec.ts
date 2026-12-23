@@ -471,3 +471,86 @@ test("REQ-047 the Pogo button gets on the stick, Jump charges a big jump and Wal
   await expect.poll(onStick).toBe(false);
   await expect(pogo).toBeVisible();
 });
+
+test("REQ-015 the game keys work while a tapped touch button has the focus", async ({ page }) => {
+  const errors = await load(page, "?volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+
+  // V starts the airplane and hides the controls: the last input is the keyboard.
+  const picnic = page.getByRole("button", { name: "Picnic", exact: true });
+  await picnic.tap();
+  await expect(picnic).toBeFocused();
+  await page.keyboard.press("KeyV");
+  await expect.poll(async () => (await game(page)).mode).toBe("fly");
+  expect((await game(page)).touch.shown).toBe(false);
+  await page.keyboard.press("KeyV");
+  await expect.poll(async () => (await game(page)).mode).toBe("walk");
+  await page.touchscreen.tap(width * 0.3, height * 0.5);
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+
+  // A slider keeps the arrow keys, and the controls stay.
+  await page.locator(".touch-settings summary").tap();
+  const slider = page.getByRole("slider", { name: "Look sensitivity" });
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveValue("1.1");
+  expect((await game(page)).touch.shown).toBe(true);
+
+  // The vehicle menu gives the focus back to its button; W walks from there.
+  const vehicles = page.getByRole("button", { name: "Vehicles", exact: true });
+  await vehicles.tap();
+  const menu = page.getByRole("dialog", { name: "Vehicles" });
+  await menu.getByRole("button", { name: "Close" }).tap();
+  await expect(menu).toBeHidden();
+  await expect(vehicles).toBeFocused();
+  const start = (await game(page)).player;
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(async () => {
+      const { x, z } = (await game(page)).player;
+      return Math.hypot(x - start.x, z - start.z);
+    })
+    .toBeGreaterThan(0.3);
+  await page.keyboard.up("KeyW");
+  expect((await game(page)).touch.shown).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-015 REQ-048 a thumb held on the stick does not steer behind an open dialog", async ({
+  page,
+}) => {
+  const errors = await load(page, "?volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const touch = fingers(await page.context().newCDPSession(page));
+  const [x, y] = [width * 0.15, height * 0.8];
+  const dialogs = [
+    // I and a click from the script leave the thumb on the stick and the touch controls shown.
+    { name: "About", open: () => page.keyboard.press("KeyI") },
+    {
+      name: "Sources and licences",
+      open: () => page.locator("#sources-button").evaluate((node: HTMLElement) => node.click()),
+    },
+  ];
+  for (const { name, open } of dialogs) {
+    await touch.start(1, x, y);
+    await touch.move(1, x, y - 60);
+    const held = (await game(page)).touch;
+    expect(held.stick.y, name).toBeCloseTo(-1, 6);
+    expect(held.held, name).toEqual(["run"]);
+    await open();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toBeVisible();
+    // A small move of the thumb arrives while the game runs on behind the dialog.
+    await touch.move(1, x, y - 50);
+    await ticksPassed(page, await ticks(page), 10);
+    const behind = (await game(page)).touch;
+    expect(behind, name).toEqual({ shown: true, stick: { x: 0, y: 0 }, held: [] });
+    await expect(page.locator(".touch-stick")).toBeHidden();
+    await touch.end();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
