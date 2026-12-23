@@ -79,9 +79,11 @@ it("shows only what stands, adds no mesh and uploads only the boxes it wrote", (
   const colour = geometry.getAttribute("color");
   const last = geometry.drawRange.count - 1;
   const spare = geometry.getIndex()?.getX(last) ?? 0;
-  expect([colour.getX(spare), colour.getY(spare), colour.getZ(spare)]).toEqual(
-    [0.18, 0.34, 0.14].map(Math.fround),
-  );
+  // The spare box looks like the piece whose rest it shows; the box of the pole has no pattern.
+  const at = (i: number) => [colour.getX(i), colour.getY(i), colour.getZ(i)];
+  expect(at(spare)).toEqual(at(18));
+  const pattern = geometry.getAttribute("barrier");
+  expect([pattern.getX(0), pattern.getX(18), pattern.getX(spare)]).toEqual([0, 4, 5]);
   life.setBarrier(1, [[2, 10]]);
   expect(boxes()[1]).toEqual([-0.025, 0.025, 22, 30]);
   expect(life.group.children).toHaveLength(before);

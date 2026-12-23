@@ -60,8 +60,8 @@ function drive(field: ReturnType<typeof world>, spec: VehicleSpec, kmh: number, 
     const step = stepCarSession(session, gas, field.grid, {
       spawn,
       spec,
-      breaks: (obstacle, contact, car, earlier) =>
-        field.strike(obstacle, contact, { ...car, mass: spec.mass, width: spec.width }, earlier),
+      breaks: (obstacle, contact, car, earlier, { mass, width }) =>
+        field.strike(obstacle, contact, { ...car, mass, width }, earlier),
     });
     session = step.session;
     slowest = Math.min(slowest, session.car.speed * 3.6);
@@ -108,13 +108,13 @@ describe("the tank and what gives way (REQ-058, REQ-059)", () => {
     expect(to[0]).toBeCloseTo((tank.width + 0.8) / 2, 6);
   });
 
-  it("fells a big tree from 8.7 km/h; slower it holds and stops even the tank", () => {
+  it("fells a big tree from 7.2 km/h; slower it holds and stops even the tank", () => {
     const near = (kmh: number) => {
       const field = world({ trees: [{ ...tree(16), z: tank.length / 2 + 0.3 }] });
       return { ...drive(field, tank, kmh, 12), breaks: field.breaks.length };
     };
-    expect(near(9)).toMatchObject({ breaks: 1 });
-    const held = near(7.5);
+    expect(near(7.6)).toMatchObject({ breaks: 1 });
+    const held = near(6);
     expect(held.breaks).toBe(0);
     expect(held.car.z).toBeLessThan(0.1);
   });
@@ -141,16 +141,16 @@ describe("the tank and what gives way (REQ-058, REQ-059)", () => {
 });
 
 describe("the buggy and the red car", () => {
-  it("the buggy needs 77 km/h for a big tree, the red car 60", () => {
+  it("the buggy needs 64 km/h for a big tree, the red car 50", () => {
     const at = (spec: VehicleSpec, kmh: number) => {
       const field = world({ trees: [{ ...tree(16, 0), z: spec.length / 2 + 0.5 }] });
       const { car } = drive(field, spec, kmh, 10);
       return { broke: field.breaks.length, passed: car.z > 0.5 };
     };
-    expect(at(buggy, 70)).toEqual({ broke: 0, passed: false });
-    expect(at(buggy, 78)).toEqual({ broke: 1, passed: true });
-    expect(at(redHatchback, 58)).toEqual({ broke: 0, passed: false });
-    expect(at(redHatchback, 62)).toEqual({ broke: 1, passed: true });
+    expect(at(buggy, 61)).toEqual({ broke: 0, passed: false });
+    expect(at(buggy, 66)).toEqual({ broke: 1, passed: true });
+    expect(at(redHatchback, 48)).toEqual({ broke: 0, passed: false });
+    expect(at(redHatchback, 52)).toEqual({ broke: 1, passed: true });
   });
 
   it("a break costs the light buggy more health and speed than the red car", () => {

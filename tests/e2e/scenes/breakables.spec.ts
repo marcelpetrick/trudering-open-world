@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059: only houses are indestructible. The car drives through a fence, a hedge and a tree of
-// the real map, a slow car is stopped, and a house holds at 200 km/h. The scene runs on the manual
-// clock (60 Hz ticks), so every run gives the same result.
+// the real map and shoves a parked car, a slow car is stopped, and a house holds at 200 km/h. The
+// scene runs on the manual clock (60 Hz ticks), so every run gives the same result.
 import { expect, test, type Page } from "@playwright/test";
+import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
 import { openScene } from "../helpers/scene";
 import { contactAt, wallAt } from "../helpers/sceneWorld";
 
@@ -16,6 +17,8 @@ interface Spot {
 const FENCE: Spot = { x: -338.11, z: 244.02, heading: 2.1364 };
 const HEDGE: Spot = { x: -345.29, z: -89.49, heading: 1.6834 };
 const TREE: Spot = { x: -84.9, z: 49.7, heading: 0 };
+/** A parked hatchback, driven at from behind; the 14 m before and behind it are free. */
+const PARKED: Spot = { x: -40.45, z: 403.84, heading: 4.103 };
 const RUN_UP = 7;
 
 /** Lets the car roll at a spot from RUN_UP metres before it and reports what happened. */
@@ -44,6 +47,7 @@ function drive(page: Page, spot: Spot, kmh: number, ticks: number, runUp = RUN_U
       }
       const { x, z } = game.car;
       return {
+        car: { x, z, heading: game.car.heading },
         before,
         after,
         /** How far the car came, in m along its way. */
@@ -126,17 +130,49 @@ test("the car breaks a fence, a hedge and a tree on the real map; a house holds"
     Object.assign(log, { [`${name} frames`]: { standing, open } });
   }
 
-  const stopped = await drive(page, TREE, 50, 60);
+  // Every tree holds below 50 km/h and falls from there on (47 and 53 km/h at the trunk).
+  const stopped = await drive(page, TREE, 48, 60);
   expect(stopped.things).toEqual([]);
   expect(stopped.way).toBeLessThan(RUN_UP - 1.5);
   const standing = await photo(page, TREE);
-  const felled = await drive(page, TREE, 80, 240);
+  const felled = await drive(page, TREE, 54, 240);
   const lying = await photo(page, TREE, info.outputPath("tree-lies.png"));
   log.tree = { stopped, felled, standing, lying };
   expect(felled.things).toMatchObject([{ kind: "bigTree", tilt: Math.PI / 2, landed: true }]);
   expect((felled.after ?? 1) / felled.before).toBeLessThan(0.45);
-  expect(felled.cost).toBeGreaterThan(25);
-  expect(felled.way).toBeGreaterThan(RUN_UP + 1);
+  expect(felled.cost).toBeGreaterThan(12);
+  expect(felled.way).toBeGreaterThan(RUN_UP);
+  // The slow car stands beside the trunk, not in it: 50 to 70 degrees off its way.
+  const { foot = [NaN, NaN], toward = [NaN, NaN] } = felled.things[0] ?? {};
+  const [sin, cos] = [Math.sin(felled.car.heading), Math.cos(felled.car.heading)];
+  const angle = Math.acos(toward[0] * sin + toward[1] * cos) * (180 / Math.PI);
+  expect(angle).toBeGreaterThan(45);
+  expect(angle).toBeLessThan(75);
+  for (let along = 0; along < 10; along += 0.1) {
+    const dx = foot[0] + toward[0] * along - felled.car.x;
+    const dz = foot[1] + toward[1] * along - felled.car.z;
+    const inside =
+      Math.abs(dx * sin + dz * cos) < CAR_LENGTH / 2 &&
+      Math.abs(dx * cos - dz * sin) < CAR_WIDTH / 2;
+    expect(inside, `${along.toFixed(1)} m up the trunk`).toBe(false);
+  }
+
+  const held = await drive(page, PARKED, 22, 120);
+  expect(held.things).toEqual([]);
+  expect(held.way).toBeLessThan(RUN_UP - 3);
+  const shoved = await drive(page, PARKED, 60, 240);
+  log.parked = { held, shoved, frame: await photo(page, PARKED, info.outputPath("shoved.png")) };
+  expect(shoved.things).toMatchObject([{ kind: "parkedCar" }]);
+  expect((shoved.after ?? 1) / shoved.before).toBeLessThan(0.45);
+  const { car: moved } = shoved.things[0] ?? {};
+  const way = Math.hypot((moved?.x ?? NaN) - PARKED.x, (moved?.z ?? NaN) - PARKED.z);
+  expect(way).toBeGreaterThan(3);
+  expect(way).toBeLessThan(25);
+  // It is solid where it stands now.
+  const there = { x: moved?.x ?? NaN, z: moved?.z ?? NaN, heading: PARKED.heading };
+  const again = await drive(page, there, 15, 120);
+  expect(again.things).toEqual([]);
+  expect(again.way).toBeLessThan(RUN_UP - 3);
 
   const house = wallAt(32.334, 9.69);
   const at200 = await drive(page, { ...house.midpoint, heading: house.start(1).heading }, 200, 30);

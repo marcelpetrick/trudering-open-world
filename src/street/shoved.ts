@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-059: parked cars that a hard hit shoves away. Such a car takes over the push as in a hit of
+ * two equal cars (flight.ts), slides and turns on its wheels, and stays for good where it stops.
+ * On its way it is out of the grid: it gives way to the player's vehicle and it stops at
+ * everything that is in the grid. Then it is solid again at its new place. No three.js.
+ */
+import { type CarCollisionGrid, type CollisionRing, type CrashContact } from "../car/collision";
+import { gridWall } from "../car/wreckWall";
+import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
+import {
+  boxContact,
+  closingFor,
+  keepSpeed,
+  lossFor,
+  nearestOnBox,
+  type Box,
+} from "../npc/collision";
+import { bodyHeading, createBody, pushBody, stepBody, type FlightEvent } from "../npc/flight";
+import type { Wreck } from "../npc/pileup";
+import type { WreckHit } from "../npc/wrecks";
+import type { OrientedSite } from "./furniture";
+import { parkedBoxes, ringOf, variantAt } from "./parkedCars";
+import type { Hull } from "./trunk";
+
+/** The grid of the car, in which a parked car comes and goes. */
+interface Solids<Item extends object> {
+  readonly grid: CarCollisionGrid;
+  readonly items: Iterable<Item>;
+  add(footprint: CollisionRing, x: number, z: number, kind: "parked"): Item | undefined;
+  remove(item: Item): void;
+}
+
+/** A hit on a parked car, for its dent; `index` is its row in the street data. */
+export interface Knock extends WreckHit {
+  readonly index: number;
+}
+
+/** The height of a bumper (m), where cars touch. */
+const BUMPER = 0.55;
+/** A slower touch of a wall (m/s) leaves no dent and makes no sound. */
+const SOFT = 1.5;
+const STILL = { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+
+export function createParkedField<
+  Item extends {
+    readonly kind?: string;
+    readonly bounds: Record<"minX" | "minZ" | "maxX" | "maxZ", number>;
+  },
+>(
+  sites: readonly OrientedSite[],
+  solids: Solids<Item>,
+  groundAt: (x: number, z: number) => number,
+) {
+  /** Where each car is now, by its row. */
+  const boxes: Box[] = parkedBoxes(sites);
+  const rowOf = new Map<object, number>();
+  for (const item of solids.items) {
+    if (item.kind !== "parked") continue;
+    const { minX, maxX, minZ, maxZ } = item.bounds;
+    const [x, z] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
+    rowOf.set(
+      item,
+      boxes.findIndex((box) => Math.hypot(box.x - x, box.z - z) < 0.01),
+    );
+  }
+  const shoved = new Map<number, Wreck>();
+  const moving = new Set<Wreck>();
+  const flat = new Set<number>();
+
+  /** The way of one car through the grid: it stops at whatever stands there. */
+  function wallFor({ halfLength, halfWidth }: Box) {
+    const body = { length: 2 * halfLength, width: 2 * halfWidth, crushes: false };
+    return gridWall(() => solids.grid, body);
+  }
+
+  /** The outline of the car where its body is now. */
+  const boxOf = ({ id, body }: Wreck): Box => ({
+    ...(boxes[id] as Box),
+    x: body.x,
+    z: body.z,
+    heading: bodyHeading(body),
+  });
+
+  function carOf(index: number): Wreck {
+    const { x, z, heading } = boxes[index] as Box;
+    const variant = variantAt(index);
+    const shape = CAR_SHAPES[variant] as CarShape;
+    const car = shoved.get(index) ?? {
+      id: index,
+      variant,
+      paint: PAINTS[index % PAINTS.length] as number,
+      body: createBody({ x, z, heading, speed: 0 }, shape, groundAt(x, z)),
+      ...{ startX: x, startZ: z, unseen: 0, hitAt: 0 },
+    };
+    shoved.set(index, car);
+    return car;
+  }
+
+  /** Moves a car out of the hull. Where something stops it, it stands still and reports the hit. */
+  function makeRoom(car: Wreck, hull: Hull): Pick<FlightEvent, "speed" | "normal">[] {
+    const box = boxOf(car);
+    const { body } = car;
+    const contact = boxContact(box, {
+      ...hull,
+      halfLength: hull.length / 2,
+      halfWidth: hull.width / 2,
+    });
+    if (!contact) return [];
+    const x = box.x + contact.nx * contact.depth;
+    const z = box.z + contact.nz * contact.depth;
+    const stop = wallFor(box)(box, { ...box, x, z });
+    if (!stop) {
+      Object.assign(body, { x, z });
+      return [];
+    }
+    const { normal } = stop;
+    const speed = -(body.vx * normal[0] + body.vz * normal[1]);
+    Object.assign(body, { x: stop.x, z: stop.z, resting: true, ...STILL });
+    return [{ speed, normal }];
+  }
+
+  /**
+   * The outline after the step, always clear of what is in the grid: a car that turns beside a wall
+   * is moved off it, and one without room to turn stops as it was.
+   */
+  function settled(car: Wreck): Box {
+    const { body } = car;
+    const wall = wallFor(boxes[car.id] as Box);
+    let box = boxOf(car);
+    const freed = wall(box, box);
+    if (!freed) return box;
+    box = { ...box, x: freed.x, z: freed.z };
+    if (wall(box, box)) {
+      box = boxes[car.id] as Box;
+      const turn = { qx: 0, qy: Math.sin(box.heading / 2), qz: 0, qw: Math.cos(box.heading / 2) };
+      Object.assign(body, { ...STILL, ...turn, resting: true });
+    }
+    Object.assign(body, { x: box.x, z: box.z });
+    return box;
+  }
+
+  /** The dent of a hit at a wall, on the side of the car that touched it. */
+  function knockOf(
+    { id }: Wreck,
+    { speed, normal }: Pick<FlightEvent, "speed" | "normal">,
+  ): Knock | undefined {
+    if (!normal || speed < SOFT) return undefined;
+    const box = boxes[id] as Box;
+    const { x, z } = nearestOnBox(box, box.x - normal[0] * 9, box.z - normal[1] * 9);
+    return { index: id, x, y: groundAt(x, z) + BUMPER, z, speed, dent: [normal[0], 0, normal[1]] };
+  }
+
+  return {
+    /** The row of the parked car that is this obstacle of the grid. */
+    rowOf: (obstacle: object): number | undefined => rowOf.get(obstacle),
+    /** Where each parked car is now, by its row. */
+    boxes: boxes as readonly Box[],
+    /** The cars that have left their place. */
+    get shoved(): readonly Wreck[] {
+      return [...shoved.values()];
+    },
+    isFlat: (index: number): boolean => flat.has(index),
+    /**
+     * Shoves the car `index` away. Returns the share of its speed that the vehicle keeps, and the
+     * dent of the car.
+     */
+    shove(
+      item: Item,
+      index: number,
+      { point, normal, impactSpeed }: CrashContact,
+      vehicle: { readonly heading: number; readonly speed: number; readonly mass: number },
+    ): { keep: number; knock: Knock } {
+      solids.remove(item);
+      rowOf.delete(item);
+      const car = carOf(index);
+      const { body } = car;
+      const closing = closingFor(impactSpeed, vehicle.mass);
+      const impulse = pushBody(body, { point, normal, closing });
+      // A parked car stays on its wheels: it does not fly as a car of the traffic does.
+      Object.assign(body, { vy: 0, wx: 0, wz: 0, time: 0, still: 0, resting: false });
+      moving.add(car);
+      const left = keepSpeed(vehicle, normal, lossFor(impulse, vehicle.mass));
+      const [x, z] = point;
+      const dent = [0 - normal[0], 0, 0 - normal[1]] as const;
+      return {
+        keep: Math.min(1, Math.max(0, left / vehicle.speed)),
+        knock: { index, x, y: groundAt(x, z) + BUMPER, z, speed: impactSpeed, dent },
+      };
+    },
+    /** One fixed step: the cars that moved, and their hits at walls. */
+    step(hull?: Hull): { slid: readonly Wreck[]; knocks: Knock[] } {
+      const slid = [...moving];
+      const knocks: Knock[] = [];
+      for (const car of slid) {
+        const { body, id } = car;
+        const wall = wallFor(boxes[id] as Box);
+        const events = [
+          ...stepBody(body, { groundAt, wall }),
+          ...(hull ? makeRoom(car, hull) : []),
+        ];
+        boxes[id] = settled(car);
+        for (const event of events) {
+          const knock = knockOf(car, event);
+          if (knock) knocks.push(knock);
+        }
+        if (!body.resting) continue;
+        moving.delete(car);
+        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked");
+        if (item) rowOf.set(item, id);
+      }
+      return { slid, knocks };
+    },
+    /** A tank has rolled over the car: it is flat, and no obstacle any more. */
+    flatten(index: number) {
+      flat.add(index);
+      const car = shoved.get(index);
+      if (car) car.crushed = 1;
+    },
+  };
+}

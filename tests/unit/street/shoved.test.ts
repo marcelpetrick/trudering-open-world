@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-059: a parked car is no wall. A hard hit shoves it along, and it is solid where it stops.
+import { describe, expect, it } from "vitest";
+import {
+  collideCar,
+  createCarCollisionGrid,
+  type CollisionRing,
+  type CrashContact,
+} from "../../../src/car/collision";
+import type { CarInput } from "../../../src/car/physics";
+import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
+import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { boxContact, type Box } from "../../../src/npc/collision";
+import { bodyHeading } from "../../../src/npc/flight";
+import { parkedCarAt } from "../../../src/police/chase";
+import { createBreakables } from "../../../src/street/breakables";
+import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
+import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
+
+const STEP = 1 / 60;
+const coast: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
+const spawn = { x: 0, z: 0, heading: 0 };
+/** Faces the way of the car (a rear hit) or stands across it (a side hit). */
+const ALONG = Math.PI / 2;
+const ACROSS = 0;
+
+interface Run {
+  readonly kmh: number;
+  readonly sites: readonly OrientedSite[];
+  readonly houses?: readonly CollisionRing[];
+  readonly spec?: VehicleSpec;
+  readonly input?: CarInput;
+  readonly seconds?: number;
+}
+
+const corners = ({ x, z, heading, halfLength, halfWidth }: Box) =>
+  [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ].map(([a = 0, b = 0]) => {
+    const [along, side] = [a * halfLength, b * halfWidth];
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    return [x + along * sin + side * cos, z + along * cos - side * sin] as const;
+  });
+
+/** Drives from the origin towards +z, at parked cars and houses. */
+function run({ kmh, sites, houses = [], spec = redHatchback, input = coast, seconds = 6 }: Run) {
+  const field = createBreakables({
+    grid: withParkedCars(createCarCollisionGrid(houses), sites),
+    street: { ...emptyStreetLife(), parkedCars: [...sites] },
+    trees: [],
+    groundAt: () => 0,
+  });
+  let session = newCarSession(spawn);
+  session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
+  const events: CarEvent[] = [];
+  const knocks: ReturnType<typeof field.step>["knocks"][number][] = [];
+  const speeds: number[] = [];
+  let [row, longest, deepest] = [0, 0, 0];
+  for (let tick = 0; tick < seconds * 60; tick++) {
+    const next = stepCarSession(session, input, field.grid, {
+      spawn,
+      spec,
+      damage: false,
+      breaks: (obstacle, contact, car, earlier, { mass, width }) =>
+        field.strike(obstacle, contact, { ...car, mass, width }, earlier),
+    });
+    session = next.session;
+    events.push(...next.events);
+    speeds.push(session.car.speed);
+    const hull = { ...session.car, length: spec.length, width: spec.width };
+    knocks.push(...field.step(STEP, hull).knocks);
+    const box = { ...hull, halfLength: hull.length / 2, halfWidth: hull.width / 2 };
+    const depth = Math.max(0, ...field.parkedCars().map((car) => boxContact(car, box)?.depth ?? 0));
+    row = depth > 0.001 ? row + 1 : 0;
+    longest = Math.max(longest, row);
+    for (const car of field.parkedCars())
+      for (const [, z] of corners(car)) deepest = Math.max(deepest, z);
+  }
+  const box = field.parkedCars()[0] as Box;
+  return { field, session, events, knocks, speeds, longest, deepest, box };
+}
+
+describe("REQ-059 a parked car", () => {
+  it("holds below 25 km/h and is shoved from there on", () => {
+    const held = run({ kmh: 24, sites: [[0, 5, ALONG]] });
+    expect(held.box).toMatchObject({ x: 0, z: 5 });
+    expect(held.field.breaks).toEqual([]);
+    expect(held.field.shoved()).toEqual([]);
+    expect(held.session.car.speed).toBeCloseTo(0, 2);
+
+    const shoved = run({ kmh: 27, sites: [[0, 5, ALONG]] });
+    expect(shoved.field.breaks).toMatchObject([{ kind: "parkedCar", parked: 0 }]);
+    expect(shoved.box.z).toBeGreaterThan(5.8);
+    expect(shoved.box.z).toBeLessThan(9);
+    expect(shoved.box.x).toBeCloseTo(0, 1);
+  });
+
+  it("counts for the police as a hit at this parked car, held or shoved (REQ-051)", () => {
+    const sites: OrientedSite[] = [
+      [40, 40, ALONG],
+      [0, 5, ALONG],
+    ];
+    const rowsHit = (kmh: number) => {
+      const before = parkedBoxes(sites);
+      const { events, field } = run({ kmh, sites });
+      expect(field.breaks).toHaveLength(kmh < 25 ? 0 : 1);
+      return events.flatMap((event) =>
+        event.type === "crash" && event.crash.kind === "building"
+          ? [parkedCarAt(before, event.crash.point)]
+          : [],
+      );
+    };
+    // The car may roll against it once more where it stopped, so only the first hit is judged.
+    expect(rowsHit(20)[0]).toBe(1);
+    expect(rowsHit(60)[0]).toBe(1);
+  });
+
+  it("takes over most of the speed, as in a hit of two equal cars", () => {
+    const { speeds, field } = run({ kmh: 60, sites: [[0, 6, ALONG]], seconds: 0.6 });
+    // 35 % of the speed stays: half of it less the bounce of 0.3.
+    expect(field.breaks[0]?.keep).toBeCloseTo(0.35, 2);
+    expect(speeds.at(-1)).toBeLessThan((0.35 * 60) / 3.6);
+    expect(speeds.at(-1)).toBeGreaterThan((0.25 * 60) / 3.6);
+    const [car] = field.shoved();
+    expect(car?.body.vz).toBeGreaterThan(speeds.at(-1) as number);
+  });
+
+  it("goes the farther the harder the hit, turns when it is hit off its middle, and rests", () => {
+    const way = (kmh: number) => run({ kmh, sites: [[0, 6, ALONG]] }).box.z - 6;
+    expect(way(60)).toBeGreaterThan(2 * way(35));
+    const { field, box } = run({ kmh: 60, sites: [[1.4, 6, ACROSS]] });
+    const [car] = field.shoved();
+    expect(Math.abs(bodyHeading(car?.body as never) - Math.PI / 2)).toBeGreaterThan(0.3);
+    expect(car?.body).toMatchObject({ resting: true, face: "wheels" });
+    expect(box.heading).toBeCloseTo(bodyHeading(car?.body as never), 9);
+  });
+
+  it("stays on its wheels, also in a hard hit on its side", () => {
+    const { field, longest } = run({ kmh: 150, sites: [[0.8, 8, ACROSS]], seconds: 12 });
+    const [car] = field.shoved();
+    expect(car?.body.peak).toBeLessThan(0.05);
+    expect(car?.body).toMatchObject({ resting: true, face: "wheels" });
+    expect(longest).toBeLessThanOrEqual(3);
+  });
+
+  it.each([0, 3])("never enters a house, nor the car that pushes it (variant %d)", (variant) => {
+    const house: CollisionRing = [
+      [-20, 12],
+      [20, 12],
+      [20, 20],
+      [-20, 20],
+    ];
+    // The parked cars before it only choose its shape: 3 is the longest and widest, the van.
+    const away = Array.from({ length: variant }, (_, i): OrientedSite => [-60 - 9 * i, -60, 0]);
+    for (const kmh of [40, 90, 180])
+      for (const heading of [ALONG, ACROSS, 0.6]) {
+        const sites = [...away, [0.3, 6.5, heading] as OrientedSite];
+        const gas = { ...coast, throttle: 1 };
+        const { deepest, longest, knocks } = run({ kmh, sites, houses: [house], input: gas });
+        expect(deepest, `${kmh} km/h, ${heading}`).toBeLessThan(12.005);
+        // It may need a few steps to push the fast car back from the wall.
+        expect(longest, `${kmh} km/h, ${heading}`).toBeLessThanOrEqual(5);
+        // A soft hit does not take it as far as the house.
+        if (kmh < 90) continue;
+        expect(knocks[0], `${kmh} km/h, ${heading}`).toMatchObject({
+          index: variant,
+          dent: [expect.closeTo(0), 0, expect.closeTo(-1)],
+        });
+        expect(knocks[0]?.z).toBeCloseTo(12, 1);
+        expect(knocks.every(({ speed }) => speed >= 1.5)).toBe(true);
+      }
+  });
+
+  it("stops as it was in a gap between two houses that leaves it no room to turn", () => {
+    const { halfLength, halfWidth } = run({ kmh: 0, sites: [[0, 5, ALONG]], seconds: 0 }).box;
+    const gap = halfWidth + 0.02;
+    const house = (from: number, to: number): CollisionRing => [
+      [from, -20],
+      [to, -20],
+      [to, 40],
+      [from, 40],
+    ];
+    const sites: OrientedSite[] = [[0, 5, ALONG]];
+    const houses = [house(-20, -gap), house(gap, 20)];
+    const field = createBreakables({
+      grid: withParkedCars(createCarCollisionGrid(houses), sites),
+      street: { ...emptyStreetLife(), parkedCars: sites },
+      trees: [],
+      groundAt: () => 0,
+    });
+    const parked = [...field.grid.cells.values()].flat().find(({ kind }) => kind === "parked");
+    const contact: CrashContact = {
+      ...{ point: [0.6, 5 - halfLength], normal: [0, -1], impactSpeed: 20 },
+      kind: "building",
+    };
+    field.strike(parked as object, contact, { ...spawn, speed: 20, mass: 1250, width: 1.7 });
+    for (let tick = 0; tick < 600; tick++) {
+      field.step(STEP);
+      for (const [x] of corners(field.parkedCars()[0] as Box))
+        expect(Math.abs(x), `step ${tick}`).toBeLessThan(gap + 0.001);
+    }
+    const [car] = field.shoved();
+    const { heading, x, z } = field.parkedCars()[0] as Box;
+    expect(car?.body).toMatchObject({ x, z, vx: 0, vz: 0, wy: 0, resting: true });
+    expect(bodyHeading(car?.body as never)).toBeCloseTo(heading, 9);
+    expect(Math.abs(Math.sin(heading))).toBeLessThan(0.05);
+  });
+
+  it("is solid where it stops, and its old place is free", () => {
+    const { field, box } = run({ kmh: 60, sites: [[0, 6, ALONG]] });
+    const state = { heading: 0, speed: 5, steerAngle: 0 };
+    const at = (x: number, from: number, to: number) =>
+      collideCar(field.grid, { ...state, x, z: from }, { ...state, x, z: to });
+    expect(at(0, -4, 4).contact).toBeUndefined();
+    const { contact, obstacle } = at(0, box.z - 6, box.z);
+    expect(contact?.kind).toBe("building");
+    expect(parkedCarAt(field.parkedCars(), contact?.point ?? [0, 0])).toBe(0);
+    // It can be shoved again, and it holds again below the limit.
+    const car = { ...spawn, speed: 20, mass: 1250, width: 1.7 };
+    expect(field.gives(obstacle as object)).toBe(false);
+    const strike = (impactSpeed: number) =>
+      field.strike(obstacle as object, { ...(contact as CrashContact), impactSpeed }, car);
+    expect(strike(24.9 / 3.6)).toBeUndefined();
+    expect(strike(25 / 3.6)).toMatchObject({ kind: "parkedCar", parked: 0 });
+    for (let i = 0; i < 300; i++) field.step(STEP);
+    expect(field.shoved()).toHaveLength(1);
+    expect(field.parkedCars()[0]?.z).toBeGreaterThan(box.z);
+  });
+
+  it("needs more speed from the light buggy", () => {
+    const limit = 25 * Math.sqrt(1250 / buggy.mass);
+    const at = (kmh: number) => run({ kmh, sites: [[0, 5, ALONG]], spec: buggy }).field.breaks;
+    expect(at(limit - 2)).toHaveLength(0);
+    expect(at(limit + 2)).toHaveLength(1);
+  });
+
+  it("is crushed by the tank at its new place, and is no obstacle then", () => {
+    const { field, box } = run({ kmh: 60, sites: [[0, 6, ALONG]] });
+    const pose = { x: 0, z: box.z, heading: 0, speed: 0, steerAngle: 0 };
+    const { obstacle } = collideCar(field.grid, { ...pose, z: box.z - 8 }, pose);
+    expect(field.lying()).toEqual([box]);
+    expect(field.standingCars()).toEqual([box]);
+    expect(field.drop(obstacle as object)).toBe(0);
+    expect(field.shoved()).toMatchObject([{ id: 0, crushed: 1 }]);
+    expect(field.standingCars()).toEqual([]);
+    expect(field.lying()).toEqual([box]);
+    expect(collideCar(field.grid, { ...pose, z: box.z - 8 }, pose).contact).toBeUndefined();
+    // Anything else that the tank flattens is no parked car.
+    expect(field.drop({ bounds: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } })).toBeUndefined();
+  });
+
+  it("is flattened by the tank where it was parked", () => {
+    const { events, field } = run({ kmh: 20, sites: [[0, 8, ALONG]], spec: tank });
+    const crush = events.find(({ type }) => type === "crush");
+    expect(crush).toMatchObject({ kind: "parked" });
+    expect(field.drop((crush as { obstacle: object }).obstacle)).toBe(0);
+    expect(field.shoved()).toEqual([]);
+    expect(field.standingCars()).toEqual([]);
+    expect(field.parkedCars()).toHaveLength(1);
+  });
+});

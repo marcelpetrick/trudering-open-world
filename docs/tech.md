@@ -300,7 +300,7 @@ Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice co
 
 On grass the buggy is ahead of the red car for the first 20 s. After that the red car is faster, because its own top speed stays as it was.
 
-**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 8.7 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Houses and the police car stop the tank. People jump aside as with the car (REQ-031).
+**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Houses and the police car stop the tank. People jump aside as with the car (REQ-031).
 
 **Models.** Every shape is made in code. The counts are for the whole vehicle at the closest view.
 
@@ -352,12 +352,12 @@ The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg na
 
 #### Only houses hold (REQ-059)
 
-Every obstacle of the car that is not a house or a parked car gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
+Every obstacle of the car that is not a house gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
 
 | Obstacle | Count | In the car grid | Drawn as |
 |---|---:|---|---|
-| Fence | 65 lines, 241 straight pieces, 6.5 km | thin box per stretch | one box per piece in the street mesh |
-| Hedge | 507 lines, 1,207 straight pieces, 11.8 km | 0.8 m wide box per stretch | one box per piece in the street mesh |
+| Fence | 65 lines, 241 straight pieces, 6.5 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Hedge | 507 lines, 1,207 straight pieces, 11.8 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
 | Tree, 9 m or higher | 20,259 | trunk circle | instance |
 | Tree below 9 m | 5,768 | trunk circle | instance |
 | Bench | 163 (33 at bus stops) | box | instance |
@@ -367,7 +367,7 @@ Every obstacle of the car that is not a house or a parked car gives way when it 
 | Post box | 15 | box | instance |
 | Speed camera | 2 | circle | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | 2,877 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
-| Parked car | 46 | box | instance; only the tank presses it flat |
+| Parked car | 46 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
 | Houses, garages and other buildings | 12,537 outlines | outline | holds |
 | Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
 
@@ -381,13 +381,14 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 | Hedge | 15 km/h | 93 % | 15 % | leaves |
 | Garden wall | 35 km/h | 60 % | 100 % | thud |
 | Tree below 9 m | 35 km/h | 60 % | 80 % | wood |
-| Tree, 9 m or higher | 60 km/h | 35 % | 100 % | wood |
+| Tree, 9 m or higher | 50 km/h | 35 % | 100 % | wood |
 | Bench | 15 km/h | 90 % | 40 % | wood |
 | Bin | 10 km/h | 95 % | 20 % | metal |
 | Bus shelter | 35 km/h | 75 % | 80 % | glass |
 | Bicycle stand | 25 km/h | 85 % | 60 % | metal |
 | Post box | 25 km/h | 80 % | 60 % | metal |
 | Speed camera | 35 km/h | 75 % | 80 % | metal |
+| Parked car | 25 km/h | 35 % in the middle, more at its edge | 60 % | metal |
 
 **Limits per vehicle.** The table above holds for the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. The [rules test](../tests/unit/street/breakRules.test.ts) checks these numbers.
 
@@ -396,26 +397,38 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 | Bin | 10 km/h | 12.8 km/h | 1.4 km/h |
 | Fence, hedge, bench | 15 km/h | 19.2 km/h | 2.2 km/h |
 | Bicycle stand, post box | 25 km/h | 32.1 km/h | 3.6 km/h |
+| Parked car | shoved from 25 km/h | shoved from 32.1 km/h | pressed flat at any speed |
 | Tree below 9 m, garden wall, bus shelter, speed camera | 35 km/h | 44.9 km/h | 5.1 km/h |
-| Tree, 9 m or higher | 60 km/h | 76.9 km/h | 8.7 km/h |
+| Tree, 9 m or higher | 50 km/h | 64.1 km/h | 7.2 km/h |
 | Post ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | bends at 15, breaks at 70 km/h | bends at 15, breaks at 70 km/h | any speed |
-| Parked car | holds | holds | any speed |
 | House, garage | holds | holds | holds |
 
-- **Speed and harm.** A heavier vehicle keeps more of its speed. The harm follows the speed that the vehicle loses, so the buggy takes more than the red car, and the tank none. To let another vehicle break things, pass its `VehicleSpec` to [breakScene.ts](../src/street/breakScene.ts); the mass and the width come from there.
+- **Speed and harm.** A heavier vehicle keeps more of its speed. The harm follows the speed that the vehicle loses, so the buggy takes more than the red car, and the tank none. The mass and the width come from the `VehicleSpec` of the vehicle that drives: [breakThrough.ts](../src/car/breakThrough.ts) hands it on with each contact, so another vehicle needs no other change.
 - **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight. A house still blocks the change. A tank that drives slower than the limit is held: back off and take a run.
 - **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
-- **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m goes too. Along one hedge or fence only the first stretch costs health, until the car was clear of it for 1 s.
-- **Falling.** A tree falls the way the car drives, up to 25° to the side on which it stands, and lies along the ground. Furniture slides on and falls by the rules of a post.
-- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
+- **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m on each side goes too, so at most 4.5 m open at once, and 5.5 m for the tank. Along one mapped line only the first stretch costs health, until the car was clear of it for 1 s. A second hedge behind the first costs health again.
+- **Falling.** The way of the car is its real motion: the heading less the slip angle. Furniture slides on and falls that way, up to 25° to the side on which it stands, by the rules of a post.
+- **A felled tree** ([trunk.ts](../src/street/trunk.ts)). It falls 50° off the way of the car when it stands in its middle and 70° when it stands at its edge, to its own side. Its foot moves out of the track with the speed of the car, at least 3 m/s. A car that touches the trunk pushes it away. So the trunk is in the body of the car for at most 3 steps, also when the car stops right behind the stump. Before this rule it was up to 350 steps. Only the lower 80 % of the tree count, and only what is lower than 2.2 m.
+- **A trunk on a street.** Traffic waits behind it for 3 s and passes it when the other lane is free, else it stays; new cars keep 25 m away and people walk round it. It gets the lower 65 % of the tree as short boxes. After 30 s it is taken away when no part of it is in view. Beside the street it stays.
+- **A shoved car** ([shoved.ts](../src/street/shoved.ts)). The hit is the one of two equal cars in the [pile-up](#b31-thrown-traffic-cars-req-039), but the car stays on its wheels. While it slides it is out of the grid: the player's vehicle pushes it on, and it stops at whatever is in the grid. A car that turns beside a wall is moved off it, and without room to turn it stops as it was. Then it is an obstacle again at its new place, for the player, thrown cars, the police, the traffic and the walker.
+- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one, and one in the shadow map. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
 - **After the break.** The thing leaves the one grid that the player's car, thrown cars and the police share. A felled trunk also leaves the grid of the walker and the cats. Everything stands again when the page loads again.
-- **Police and options.** None of these counts for a [police chase](#b39-police-chase-req-051). With car damage off, things break and the car stays whole.
+- **Police and options.** Only a parked car, held or shoved, counts for a [police chase](#b39-police-chase-req-051). With car damage off, things break and the car stays whole.
 - **The airplane.** It still meets a felled tree where it stood, because it has its own shapes ([B42](#b42-toy-airplane-req-057)).
 - Read `window.__game.broken` for the pieces and everything broken so far.
 
 **Cost.** Measured on 2026-12-23 with SwiftShader and a load average of about 100 on 20 threads, so the times are high. The script time of one 60 Hz step was 0.6 to 0.8 ms on a free road. With a break it was 4 to 10 ms (median of a run). Driving along a fence tore 27 stretches on 87 m; the longest step took 95 ms. That was the first dent of the car, which takes as long at a tree that holds (100 ms). The longest later step with a break took 31 ms. Frame times on a real graphics card are not measured.
 
-The [browser test](../tests/e2e/scenes/breakables.spec.ts) drives through a fence, a hedge and a tree on the real map, and into a house at 200 km/h.
+The [browser test](../tests/e2e/scenes/breakables.spec.ts) drives through a fence, a hedge and a tree on the real map, shoves a parked car, and drives into a house at 200 km/h.
+
+##### Fences and hedges that look real (REQ-059)
+
+Every piece of a fence or hedge is still one box in the one mesh of the street furniture. A small shader (GLSL, the language of WebGL, as for the walls and the ground) draws the pattern on it. So nothing is downloaded, and it costs no draw call and no triangle more ([numbers](perf.md#fences-hedges-and-shoved-cars-req-059)).
+
+- **Which kind.** The map gives only the line and the height. [barrierLook.ts](../src/street/barrierLook.ts) makes a number from 0 to 1 out of the first point of the mapped line. Below 0.4 the fence has boards, below 0.75 pickets, else wire mesh. The same number picks one of three colours, or the green of a hedge between fresh and dark. So a line looks the same after each load.
+- **What the shader draws.** Boards, pickets and wires with real gaps, posts and rails; wood with grain; hedges with two layers of leaves, an uneven top and darker gaps between the leaves. It counts in metres along the piece and up from the ground, from the vertex attribute `barrier`. Far away the pattern fades into its mean cover, so that it does not flicker. The gaps use the multisampling of the canvas (`alphaToCoverage`), so the material stays opaque and needs no sorting.
+- **Torn ends.** An end that was torn shows broken boards and pickets with fresh wood, rods of uneven length, or a ragged edge of leaves with the dark inside of the hedge. An end of the mapped line stays clean. [barrierMesh.ts](../src/street/barrierMesh.ts) writes a torn piece with the same function as a whole one.
+- **Limit.** A piece follows the ground only between its two ends. Its foot goes 0.3 m into the ground to hide the rest.
 
 ### B10. The cats (walking companions)
 

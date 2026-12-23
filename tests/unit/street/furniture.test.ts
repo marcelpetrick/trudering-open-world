@@ -63,42 +63,24 @@ describe("street furniture", () => {
     expect(only({ busStops: [bare] }).solid.triangles).toBe(0);
   });
 
-  it("builds one hedge box per segment without a bottom, skipping repeated points", () => {
-    const { solid } = only({
-      hedges: [
-        {
-          p: [
-            [0, 0],
-            [3, 0],
-            [3, 0],
-          ],
-          h: 1.5,
-        },
-      ],
+  it("keeps an empty box for each piece of a hedge or fence, skipping repeated points", () => {
+    const p: [number, number][] = [
+      [0, 0],
+      [3, 0],
+      [3, 0],
+      [3, 4],
+    ];
+    const { solid, barrierStarts } = only({
+      signs: [[-5, 0, 0, "205"]],
+      hedges: [{ p, h: 1.5 }],
+      fences: [{ p: p.slice(0, 2), h: 1 }],
     });
-    expect(solid.triangles).toBe(10);
-    const geometry = solid.geometry();
-    geometry.computeBoundingBox();
-    expect(geometry.boundingBox?.max.y).toBeCloseTo(2.5, 6);
-    expect(geometry.boundingBox?.min.x).toBeCloseTo(0, 6);
+    const pole = solid.vertexCount - 3 * 20;
+    expect(barrierStarts).toEqual([pole, pole + 20, pole + 40]);
+    expect(solid.triangles).toBe(only({ signs: [[-5, 0, 0, "205"]] }).solid.triangles + 3 * 10);
   });
 
-  it("builds thin fences, bollards and litter bins where mapped", () => {
-    const fence = only({
-      fences: [
-        {
-          p: [
-            [0, 0],
-            [0, 4],
-          ],
-          h: 1,
-        },
-      ],
-    });
-    expect(fence.solid.triangles).toBe(10);
-    const geometry = fence.solid.geometry();
-    geometry.computeBoundingBox();
-    expect(geometry.boundingBox?.max.toArray().map((v) => +v.toFixed(6))).toEqual([0.025, 2, 4]);
+  it("builds bollards and litter bins where mapped", () => {
     const posts = only({ bollards: [[0, 0]], bins: [[3, 0]] }).solid.geometry();
     expect(posts.getIndex()?.count).toBe(2 * 6 * 2 * 3);
     posts.computeBoundingBox();

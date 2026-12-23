@@ -331,6 +331,11 @@ interface Window {
         readonly to?: readonly [number, number];
         readonly tilt?: number;
         readonly landed?: boolean;
+        /** Where the foot of a felled tree is now, and the way it fell. */
+        readonly foot?: readonly [number, number];
+        readonly toward?: readonly [number, number];
+        /** Where a shoved parked car is now. */
+        readonly car?: import("./npc/collision").Box | undefined;
       }[];
     };
     /** The car aspect of signal groups 0 and 1, as drawn and as obeyed by traffic cars. */

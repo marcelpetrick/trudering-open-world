@@ -56,7 +56,7 @@ const LIMITS: readonly (readonly [BreakKind, number])[] = [
   ["postBox", 25],
   ["camera", 35],
   ["smallTree", 35],
-  ["bigTree", 60],
+  ["bigTree", 50],
 ];
 
 function world(kind: BreakKind) {
@@ -111,10 +111,10 @@ describe("REQ-059 every kind on both sides of its limit", () => {
     expect(["fence", "tree"]).toContain(contact?.kind);
   });
 
-  it("breaks a big tree from 8.7 km/h with the tank, and not at 76 with the buggy (REQ-058)", () => {
-    expect(hit(world("bigTree"), 8.7, 0, tank.mass).done?.keep).toBeGreaterThan(0.94);
-    expect(hit(world("bigTree"), 8.6, 0, tank.mass).done).toBeUndefined();
-    expect(hit(world("bigTree"), 76, 0, buggy.mass).done).toBeUndefined();
+  it("breaks a big tree from 7.3 km/h with the tank, and not at 64 with the buggy (REQ-058)", () => {
+    expect(hit(world("bigTree"), 7.3, 0, tank.mass).done?.keep).toBeGreaterThan(0.94);
+    expect(hit(world("bigTree"), 7.2, 0, tank.mass).done).toBeUndefined();
+    expect(hit(world("bigTree"), 64, 0, buggy.mass).done).toBeUndefined();
   });
 
   it("judges the second obstacle of a step by the speed before the first", () => {
@@ -137,7 +137,7 @@ describe("REQ-059 what holds", () => {
     [20, 9],
     [-20, 9],
   ] as const;
-  it("no house, garage, parked car or post breaks here, not even at 200 km/h with a tank", () => {
+  it("no house, garage or post breaks here, not even at 200 km/h with a tank", () => {
     const grid = withPosts(createCarCollisionGrid([house]), [{ x: 40, z: 0, radius: 0.07 }]);
     const field = createBreakables({ grid, street: emptyStreetLife(), trees: [], groundAt: flat });
     for (const x of [0, 40]) {
@@ -280,6 +280,65 @@ describe("REQ-059 a stretch of a fence", () => {
     expect(impact(5)).toBeGreaterThan(0);
   });
 
+  it("costs health at each mapped line, but once at the corner of one line", () => {
+    const line = (...p: [number, number][]) => ({ p, h: 1 });
+    const impacts = (street: Partial<StreetLifeData>) => {
+      const field = createBreakables({
+        grid: createCarCollisionGrid([]),
+        street: { ...emptyStreetLife(), ...street },
+        trees: [],
+        groundAt: flat,
+      });
+      return [0, 6].map((z) => {
+        const from = { x: 0, z: z - 4, heading: 0, speed: 100 / 3.6, steerAngle: 0 };
+        const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z });
+        if (!contact) throw new Error("The car must meet the line");
+        const done = field.strike(obstacle, contact, { ...car, speed: from.speed, mass, width });
+        return done?.impact ?? NaN;
+      });
+    };
+    const [near, far] = [line([-9, 0], [9, 0]), line([-9, 6], [9, 6])];
+    for (const street of [{ hedges: [near, far] }, { hedges: [near], fences: [far] }]) {
+      const [first, second] = impacts(street);
+      expect(first).toBeGreaterThan(5);
+      expect(second).toBeGreaterThan(5);
+    }
+    // One hedge around a corner: the second side is the same line.
+    expect(impacts({ hedges: [line([-9, 0], [9, 0], [9, 6], [-9, 6])] })[1]).toBe(0);
+  });
+
+  it("falls as a whole up to the longest opening and a short rest on each side", () => {
+    // At 15 degrees the opening is 3.5 m, its longest; rests under 0.5 m fall too.
+    const left = (length: number) => {
+      const field = createBreakables({
+        grid: createCarCollisionGrid([]),
+        street: {
+          ...emptyStreetLife(),
+          hedges: [
+            {
+              p: [
+                [0, 0],
+                [length, 0],
+              ] as const,
+              h: 1.2,
+            },
+          ],
+        },
+        trees: [],
+        groundAt: flat,
+      });
+      const [item] = [...field.grid.cells.values()].flat();
+      if (!item) throw new Error("The hedge must be in the grid");
+      const middle = length / 2;
+      const contact = { kind: "fence", point: [middle, -0.4], normal: [0, -1] } as const;
+      const heading = (75 * Math.PI) / 180;
+      const car = { x: middle, z: 0, heading, speed: 20, mass, width };
+      return field.strike(item, { ...contact, impactSpeed: 5.2 }, car)?.barrier?.standing;
+    };
+    expect(left(4.48)).toEqual([]);
+    expect(left(4.52)).toHaveLength(2);
+  });
+
   it("holds when no spare box is left to draw the second rest", () => {
     // 1,001 hedges of 10 m; a cut in the middle of each takes one of the 1,000 spare boxes.
     const hedges = Array.from({ length: 1001 }, (_, i) => ({
@@ -328,27 +387,46 @@ describe("REQ-059 falling", () => {
     return { landed, seconds: steps / 60 };
   };
 
-  it("a tree falls the way the car drives, within 3 s, and lies there", () => {
+  it("a tree falls 50 degrees beside the way of the car, within 3 s, and lies there", () => {
     const field = world("bigTree");
     const tree = hit(field, 70).done?.fallen;
     expect(tree).toMatchObject({ kind: "bigTree", tree: 0, height: 9 });
-    expect(tree?.state.toward[1]).toBeCloseTo(1, 9);
+    expect(tree?.state.toward[1]).toBeCloseTo(Math.cos((50 * Math.PI) / 180), 9);
     const { landed, seconds } = settle(field);
     expect(landed).toBeGreaterThan(0);
     expect(seconds).toBeLessThan(3);
     expect(tree?.state).toMatchObject({ tilt: Math.PI / 2, resting: true, slide: 0 });
     expect(tree?.lying).toBeCloseTo((85 * Math.PI) / 180, 9);
-    expect(field.step(1 / 60)).toEqual({ moved: [], landed: [] });
+    expect(field.step(1 / 60)).toEqual({ moved: [], landed: [], slid: [], knocks: [] });
   });
 
-  it("turns up to 25 degrees to the side of the car on which it stands", () => {
-    const toward = (x: number) => hit(world("bigTree"), 90, x).done?.fallen?.state.toward ?? [0, 0];
+  it("furniture turns up to 25 degrees to the side of the car on which it stands", () => {
+    const toward = (x: number) => hit(world("bin"), 90, x).done?.fallen?.state.toward ?? [0, 0];
     const degrees = ([x, z]: readonly [number, number]) => (Math.atan2(x, z) * 180) / Math.PI;
     expect(degrees(toward(0))).toBeCloseTo(0, 9);
-    // The tree stands to the left (+x is right here) or to the right of the middle of the car.
+    // The bin stands to the left (+x) or to the right of the middle of the car.
     expect(degrees(toward(-0.45))).toBeCloseTo(12.5, 9);
     expect(degrees(toward(0.45))).toBeCloseTo(-12.5, 9);
     expect(degrees(toward(0.89))).toBeGreaterThan(-25);
+  });
+
+  it.each([57, -57, 80])("follows the way of a car that slides at %d degrees", (degrees) => {
+    // The heading turns away from the way of the car by the slip angle (see collideCar).
+    const slipAngle = (degrees * Math.PI) / 180;
+    const field = world("bin");
+    const from = { x: 0, z: -4, heading: slipAngle, speed: 14, steerAngle: 0 };
+    const { contact, obstacle, car } = collideCar(
+      field.grid,
+      from,
+      { ...from, z: 4 },
+      undefined,
+      slipAngle,
+    );
+    if (!contact) throw new Error("The car must meet the bin");
+    const tyres = { slipAngle } as NonNullable<Hitter["tyres"]>;
+    const done = field.strike(obstacle, contact, { ...car, speed: 14, mass, width, tyres });
+    expect(done?.travel[0]).toBeCloseTo(0, 9);
+    expect(done?.travel[1]).toBeCloseTo(1, 9);
   });
 
   it("falls backwards when the car reverses into it", () => {
@@ -367,7 +445,7 @@ describe("REQ-059 falling", () => {
     const grid = createCarCollisionGrid([], [{ x: 0, z: 0, radius: 0.25 }]);
     const field = createBreakables({ grid, street: emptyStreetLife(), trees, groundAt: slope });
     expect(hit(field, 70).done?.fallen?.lying).toBeCloseTo(
-      (85 * Math.PI) / 180 + Math.atan(0.1),
+      (85 * Math.PI) / 180 + Math.atan(0.1 * Math.cos((50 * Math.PI) / 180)),
       9,
     );
   });

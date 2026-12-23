@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Oriented boxes for NPC cars: contacts with the player's car and pushes for people. */
+import { redHatchback } from "../car/spec";
+
 export interface Box {
   readonly x: number;
   readonly z: number;
@@ -46,6 +48,22 @@ export function keepSpeed(
   return (
     car.speed + impulse * (normal[0] * Math.sin(car.heading) + normal[1] * Math.cos(car.heading))
   );
+}
+
+/** The mass (kg) of every car of the traffic, and of the red car. */
+const CAR_MASS = redHatchback.mass;
+
+/**
+ * The rules of a hit are for two cars of one mass (A-36). A vehicle of `mass` kg that hits a car
+ * at `impact` m/s pushes it like an equal car at this closing speed.
+ */
+export function closingFor(impact: number, mass: number): number {
+  return (impact * 2 * mass) / (mass + CAR_MASS);
+}
+
+/** The speed (m/s) that the vehicle itself loses by the impulse on the car that it hit. */
+export function lossFor(impulse: number, mass: number): number {
+  return (impulse * CAR_MASS) / mass;
 }
 
 /** A tiny extra push so that a freed box does not touch again by rounding. */

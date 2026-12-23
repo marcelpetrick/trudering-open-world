@@ -18,7 +18,8 @@ export type BreakKind =
   | "busShelter"
   | "bikeStand"
   | "postBox"
-  | "camera";
+  | "camera"
+  | "parkedCar";
 
 export interface BreakRule {
   /** Least speed into the obstacle that breaks it, in km/h. */
@@ -41,13 +42,15 @@ export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
   hedge: { kmh: 15, keep: 0.93, harm: 0.15, sound: "leaves" },
   wall: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
   smallTree: { kmh: 35, keep: 0.6, harm: 0.8, sound: "wood" },
-  bigTree: { kmh: 60, keep: 0.35, harm: 1, sound: "wood" },
+  bigTree: { kmh: 50, keep: 0.35, harm: 1, sound: "wood" },
   bench: { kmh: 15, keep: 0.9, harm: 0.4, sound: "wood" },
   bin: { kmh: 10, keep: 0.95, harm: 0.2, sound: "metal" },
   busShelter: { kmh: 35, keep: 0.75, harm: 0.8, sound: "glass" },
   bikeStand: { kmh: 25, keep: 0.85, harm: 0.6, sound: "metal" },
   postBox: { kmh: 25, keep: 0.8, harm: 0.6, sound: "metal" },
   camera: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
+  // What the vehicle keeps comes from the hit of the two cars (shoved.ts); this is a hit in the middle.
+  parkedCar: { kmh: 25, keep: 0.35, harm: 0.6, sound: "metal" },
 };
 
 const TOLERANCE = 1e-9;

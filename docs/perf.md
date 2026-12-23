@@ -178,6 +178,21 @@ The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the s
 | Buggy | 158 | 1,472,742 |
 | Tank | 142 | 1,527,290 |
 
+## Fences, hedges and shoved cars (REQ-059)
+
+On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:
+
+| View | Draw calls before and after | Triangles before and after |
+|---|---:|---:|
+| 5 m in front of a fence | 163 | 1,438,591 |
+| 5 m in front of a hedge | 157 | 1,409,496 |
+| 5 m in front of a board fence | 89 | 1,171,264 |
+
+- **Graphics memory:** one more vertex attribute in the mesh of the street furniture, 16 bytes per vertex. The boxes of the fences and hedges with the spare ones take 0.8 MB of it (calculated).
+- **Download:** the scripts are 5 kB larger with gzip, together with the shoved cars and felled trunks. No image is loaded.
+- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map.
+- **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. It is not measured on a real graphics card or a phone. Check it there before the release.
+
 ## House facades and roofs (REQ-033 and REQ-034)
 
 Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.

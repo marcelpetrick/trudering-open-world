@@ -20,7 +20,8 @@ import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
 import type { StreetVisibility } from "./instances";
 
-const variantAt = (index: number) => index % CAR_SHAPES.length;
+/** The body of the parked car in this row, as an index into CAR_SHAPES. */
+export const variantAt = (index: number) => index % CAR_SHAPES.length;
 const yawForCar = (heading: number) => Math.PI / 2 - heading;
 const CORNERS = [
   [-1, -1],
@@ -40,21 +41,22 @@ export function parkedBoxes(sites: readonly OrientedSite[]): Box[] {
   });
 }
 
+/** The outline of a box as a ring of the collision grid. */
+export function ringOf({ x, z, heading, halfLength, halfWidth }: Box): CollisionRing {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return CORNERS.map(([side, along]) => [
+    x + side * halfWidth * cos + along * halfLength * sin,
+    z - side * halfWidth * sin + along * halfLength * cos,
+  ]);
+}
+
 /** Add solid car bodies to the same swept collision grid as building walls. */
 export function withParkedCars(
   grid: CarCollisionGrid,
   sites: readonly OrientedSite[],
 ): CarCollisionGrid {
   if (!sites.length) return grid;
-  const rings = sites.map(([x, z, heading], index): CollisionRing => {
-    const { length, width } = CAR_SHAPES[variantAt(index)] as CarShape;
-    const c = Math.cos(heading);
-    const s = Math.sin(heading);
-    return CORNERS.map(([side, along]) => [
-      x + (c * along * length) / 2 + (s * side * width) / 2,
-      z + (s * along * length) / 2 - (c * side * width) / 2,
-    ]);
-  });
+  const rings = parkedBoxes(sites).map(ringOf);
   const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked");
   const cells = new Map(grid.cells);
   for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
@@ -104,6 +106,7 @@ vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
   const parked = sites.map(([x, z, heading], index) => {
     const y = heightAt(x, z);
     return {
+      left: false,
       variant: variantAt(index),
       paint: new Color(PAINTS[index % PAINTS.length]),
       matrix: new Matrix4().makeRotationY(yawForCar(heading)).setPosition(x, y, z),
@@ -114,7 +117,7 @@ vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
     let count = 0;
     for (const car of parked) {
       center.copy(bounds.center).applyMatrix4(car.matrix);
-      if (!visible(center, bounds.radius)) continue;
+      if (car.left || !visible(center, bounds.radius)) continue;
       mesh.setMatrixAt(count, car.matrix);
       variants.setX(count, car.variant);
       paints.setXYZ(count, car.paint.r, car.paint.g, car.paint.b);
@@ -130,6 +133,10 @@ vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
   return {
     mesh,
     update,
+    /** REQ-059: this car has left its place for good. Call update after it. */
+    take(index: number) {
+      (parked[index] as (typeof parked)[number]).left = true;
+    },
     /** REQ-058: the tank has rolled over this car; it stays flat. Call update after it. */
     crush(index: number) {
       parked[index]?.matrix.multiply(FLATTENED);

@@ -63,7 +63,8 @@ test("a 5 km/h tree bump leaves a scratch and 100 percent health", async ({ page
 });
 
 test("a 50 km/h tree impact damages the front and costs 15 points", async ({ page }) => {
-  const struck = await start(page, TREE, 50.2);
+  // From 50 km/h the tree falls and the car drives on (REQ-059), so it hits just below that.
+  const struck = await start(page, TREE, 49.8);
   expect(struck.health).toBe(85);
   expect(struck.panels.bonnet).toBe("loose");
   expect(struck.panels.frontBumper).toBe("loose");

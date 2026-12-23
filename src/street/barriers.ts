@@ -12,6 +12,12 @@ export interface BarrierPiece {
   readonly a: PointXZ;
   readonly b: PointXZ;
   readonly length: number;
+  /** Height above the ground in m. */
+  readonly height: number;
+  /** From 0 to 1, and the same for the whole mapped line: it chooses the look of the line. */
+  readonly seed: number;
+  /** The number of its mapped line; the pieces around the corners of one line share it. */
+  readonly line: number;
   /** Half of the width that stops a car, in m; undefined when the piece is too low for that. */
   readonly halfWidth: number | undefined;
 }
@@ -34,19 +40,30 @@ const MIN_LENGTH = 0.01;
 /** Most extra boxes that the openings of the whole map may need (0.9 MB of vertices). */
 const MAX_SPARES = 1000;
 
+/** A number from 0 to 1 by the place of a point, to the centimetre: the same on every machine. */
+function seedOf([x, z]: PointXZ = [0, 0]): number {
+  let hash =
+    Math.imul(Math.round(x * 100), 0x9e3779b1) ^ Math.imul(Math.round(z * 100), 0x85ebca77);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+  hash = Math.imul(hash ^ (hash >>> 12), 0x297a2d39);
+  return ((hash ^ (hash >>> 15)) >>> 0) / 2 ** 32;
+}
+
 /** Every drawn piece: the hedges, then the fences, in the order of the drawn boxes. */
 export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): BarrierPiece[] {
   return (["hedge", "fence"] as const).flatMap((kind) =>
-    data[`${kind}s`].flatMap(({ p, h }) =>
-      p.slice(1).flatMap((b, i): BarrierPiece[] => {
+    data[`${kind}s`].flatMap(({ p, h }, index) => {
+      const seed = seedOf(p[0]);
+      const line = kind === "hedge" ? index : data.hedges.length + index;
+      return p.slice(1).flatMap((b, i): BarrierPiece[] => {
         const a = p[i] as PointXZ;
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (length === 0) return [];
         const solid = h >= MIN_HEIGHT && length >= MIN_LENGTH;
         const halfWidth = solid ? (kind === "fence" ? 0.025 : 0.4) : undefined;
-        return [{ kind, a, b, length, halfWidth }];
-      }),
-    ),
+        return [{ kind, a, b, length, height: h, seed, line, halfWidth }];
+      });
+    }),
   );
 }
 

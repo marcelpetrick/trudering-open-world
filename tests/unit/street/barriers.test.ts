@@ -16,6 +16,9 @@ const line = (length: number): BarrierPiece => ({
   a: [0, 0],
   b: [length, 0],
   length,
+  height: 1,
+  seed: 0,
+  line: 0,
   halfWidth: 0.025,
 });
 /** The middle of the car 2.05 m before the line at x, driving at `degrees` to it (90 is square). */
@@ -26,6 +29,30 @@ const carAt = (x: number, degrees = 90) => {
 const size = ([from, to]: readonly [number, number]) => to - from;
 
 describe("barrierPieces", () => {
+  it("gives every mapped line its own number by its place, to the centimetre", () => {
+    const seed = (x: number, z: number) =>
+      barrierPieces({
+        hedges: [],
+        fences: [
+          {
+            p: [
+              [x, z],
+              [x + 9, z],
+              [x + 9, z + 9],
+            ],
+            h: 1,
+          },
+        ],
+      }).map((piece) => piece.seed);
+    const [one, two] = seed(12.34, -56.78);
+    expect(one).toBe(two);
+    expect(one).toBeGreaterThan(0);
+    expect(one).toBeLessThan(1);
+    expect(seed(12.3401, -56.7799)).toEqual([one, one]);
+    expect(seed(12.35, -56.78)).not.toEqual([one, one]);
+    expect(seed(12.34, -56.79)).not.toEqual([one, one]);
+  });
+
   it("lists the hedges, then the fences, without repeated points; low ones stop no car", () => {
     const pieces = barrierPieces({
       hedges: [
@@ -63,12 +90,58 @@ describe("barrierPieces", () => {
         },
       ],
     });
+    // A line at the origin has the seed 0; the pieces of one line share theirs.
     expect(pieces).toEqual([
-      { kind: "hedge", a: [0, 0], b: [3, 4], length: 5, halfWidth: 0.4 },
-      { kind: "hedge", a: [3, 4], b: [3, 5], length: 1, halfWidth: 0.4 },
-      { kind: "fence", a: [0, 0], b: [2, 0], length: 2, halfWidth: 0.025 },
-      { kind: "fence", a: [0, 0], b: [2, 0], length: 2, halfWidth: undefined },
-      { kind: "fence", a: [0, 0], b: [0.009, 0], length: 0.009, halfWidth: undefined },
+      {
+        kind: "hedge",
+        a: [0, 0],
+        b: [3, 4],
+        length: 5,
+        height: 1.2,
+        seed: 0,
+        line: 0,
+        halfWidth: 0.4,
+      },
+      {
+        kind: "hedge",
+        a: [3, 4],
+        b: [3, 5],
+        length: 1,
+        height: 1.2,
+        seed: 0,
+        line: 0,
+        halfWidth: 0.4,
+      },
+      {
+        kind: "fence",
+        a: [0, 0],
+        b: [2, 0],
+        length: 2,
+        height: 0.2,
+        seed: 0,
+        line: 1,
+        halfWidth: 0.025,
+      },
+      {
+        kind: "fence",
+        a: [0, 0],
+        b: [2, 0],
+        length: 2,
+        height: 0.19,
+        seed: 0,
+        line: 2,
+        halfWidth: undefined,
+      },
+      {
+        kind: "fence",
+        a: [0, 0],
+        b: [0.009, 0],
+        length: 0.009,
+        height: 1,
+        seed: 0,
+        line: 3,
+        halfWidth: undefined,
+      },
     ]);
   });
 

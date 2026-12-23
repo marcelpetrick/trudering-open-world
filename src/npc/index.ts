@@ -23,7 +23,7 @@ import {
 import { keepRolling } from "../car/crush";
 import { redHatchback } from "../car/spec";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
-import { keepSpeed, type MovingCar } from "./collision";
+import { closingFor, keepSpeed, lossFor, type MovingCar } from "./collision";
 import type { Body, FlightWorld } from "./flight";
 import { parseRoadGraph, type RoadGraph } from "./graph";
 import { packInstances, writeTransform } from "./instances";
@@ -401,8 +401,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const crashed = fresh && result.impact >= CRASH_SPEED;
       // The rules of a hit are for two cars of one mass (A-36); a heavier vehicle pushes harder
       // and loses less.
-      const share = vehicle.mass / (vehicle.mass + redHatchback.mass);
-      const closing = result.impact * 2 * share;
+      const closing = closingFor(result.impact, vehicle.mass);
       const push = { point: result.point, normal: result.normal, closing };
       let impulse: number | undefined;
       ramming = true;
@@ -416,7 +415,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         reportCrash({ kind: "car", id: target.id, point, normal, impactSpeed: impact });
       }
       if (impulse === undefined) return result.car;
-      const lost = (impulse * redHatchback.mass) / vehicle.mass;
+      const lost = lossFor(impulse, vehicle.mass);
       return { ...result.car, speed: keepSpeed(car, result.normal, lost) };
     },
     blockWalker: (x: number, z: number, radius: number) => simulation.blockWalker(x, z, radius),

@@ -105,12 +105,13 @@ export function paneOf(direction: readonly number[], point: readonly number[]): 
 /**
  * Keeps the wrecks as children of `parent`. New wrecks copy the shadow settings and layers of
  * `template` (the batch of NPC cars). `onShatter` hears the world centre of each pane that
- * shatters, for the falling glass.
+ * shatters, for the falling glass. Without `hazards` the lamps stay dark: nobody is in the car.
  */
 export function createWrecks(
   parent: Object3D,
   template: Object3D,
   onShatter?: (at: { x: number; y: number; z: number }, body: Body, id: number) => void,
+  hazards = true,
 ) {
   prepareWreckShapes();
   const material = createWreckMaterial();
@@ -136,7 +137,7 @@ export function createWrecks(
       time: 0,
       lit: false,
     };
-    setLamps(item, true);
+    setLamps(item, hazards);
     shown.set(wreck.id, item);
     return item;
   }

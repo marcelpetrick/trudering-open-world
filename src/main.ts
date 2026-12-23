@@ -117,13 +117,14 @@ import { createNpcLayer, loadRoadGraph } from "./npc";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
+import { circleOutOfBox } from "./npc/collision";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createPoliceDriver } from "./police/drive";
 import { createPoliceModel } from "./police/model";
 import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
 import { longerBy } from "./police/space";
-import { parkedBoxes, withParkedCars } from "./street/parkedCars";
+import { withParkedCars } from "./street/parkedCars";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
@@ -353,6 +354,7 @@ async function start() {
     street: streetObjects,
     trees: world.trees,
     groundAt: world.heightAt,
+    onStreet: (x, z) => world.roads?.surfaceAt(x, z) === "carriageway",
   });
   const pieces = createPieces(world.heightAt);
   scene.add(pieces.mesh);
@@ -360,7 +362,6 @@ async function start() {
     breakables,
     pieces,
     heightAt: world.heightAt,
-    vehicle: () => vehicle.spec,
     setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
     setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
     setTreePose: world.setTreePose,
@@ -368,6 +369,9 @@ async function start() {
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
     refreshShadows: () => (sun.shadow.needsUpdate = true),
+    showShoved: (cars) => streetLife?.showShoved(cars),
+    dentShoved: (knock) => streetLife?.dentShoved(knock),
+    canSee: (x, z) => sight.canSee(x, z),
   });
   // The red car waits at its spawn; it keeps its pose while the player walks. Crashes cost
   // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
@@ -512,13 +516,14 @@ async function start() {
   }
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
   let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
-  const parkedCars = parkedBoxes(streetData?.parkedCars ?? []);
   const walkerWithTraffic = () => {
     const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer, vehicle.spec);
-    // The walker cannot walk through traffic cars and the police car either.
+    // The walker cannot walk through traffic cars, parked cars and the police car either.
     return (prevX: number, prevZ: number, x: number, z: number) => {
       const free = resolve(prevX, prevZ, x, z);
-      const clear = npc?.blockWalker(free.x, free.z, RADIUS) ?? free;
+      let clear = npc?.blockWalker(free.x, free.z, RADIUS) ?? free;
+      for (const box of breakables.standingCars())
+        clear = circleOutOfBox(clear.x, clear.z, RADIUS, box) ?? clear;
       return patrol?.stopWalker(clear.x, clear.z, RADIUS) ?? clear;
     };
   };
@@ -839,14 +844,21 @@ async function start() {
       get broken() {
         return {
           pieces: pieces.count,
-          things: breakables.breaks.map(({ kind, point: [x, z], speed, barrier, fallen }) => ({
-            kind,
-            x,
-            z,
-            kmh: speed * 3.6,
-            ...(barrier && { from: barrier.from, to: barrier.to }),
-            ...(fallen && { tilt: fallen.state.tilt, landed: fallen.state.landed }),
-          })),
+          things: breakables.breaks.map(
+            ({ kind, point: [x, z], speed, barrier, fallen, parked }) => ({
+              kind,
+              x,
+              z,
+              kmh: speed * 3.6,
+              ...(barrier && { from: barrier.from, to: barrier.to }),
+              ...(fallen && { tilt: fallen.state.tilt, landed: fallen.state.landed }),
+              ...(fallen?.shift && {
+                foot: [fallen.x + fallen.shift[0], fallen.z + fallen.shift[1]] as const,
+                toward: fallen.state.toward,
+              }),
+              ...(parked !== undefined && { car: breakables.parkedCars()[parked] }),
+            }),
+          ),
         };
       },
       get effects() {
@@ -1095,7 +1107,9 @@ async function start() {
         if (event.crash.kind === "post") knockPostByCar(event.crash);
         // Parked cars are walls of the car grid, so the crash point tells which one it was.
         const parked =
-          event.crash.kind === "building" ? parkedCarAt(parkedCars, event.crash.point) : undefined;
+          event.crash.kind === "building"
+            ? parkedCarAt(breakables.parkedCars(), event.crash.point)
+            : undefined;
         if (parked !== undefined) countHit("parked", parked);
       } else if (event.type === "crush") {
         crushThing(event);
@@ -1206,7 +1220,7 @@ async function start() {
     const { kind, x, z, speed, obstacle } = event;
     const travel = travelOf(car);
     const impactSpeed = crushPush(kind, speed);
-    breakables.drop(obstacle);
+    const index = breakables.drop(obstacle);
     effects.bump(crashStrength(speed) / 2);
     if (kind === "post") {
       const post = posts.posts.find((one) => Math.hypot(one.x - x, one.z - z) < 0.01);
@@ -1216,9 +1230,10 @@ async function start() {
       return;
     }
     effects.dust({ x, y: world.heightAt(x, z), z }, 14);
-    const index = parkedCars.findIndex((box) => Math.hypot(box.x - x, box.z - z) < 0.1);
-    streetLife?.crushParkedCar(index);
     audio.impact("crash", impactSpeed);
+    if (index === undefined) return;
+    streetLife?.crushParkedCar(index);
+    streetLife?.showShoved(breakables.shoved());
     countHit("parked", index);
   }
 
@@ -1565,6 +1580,8 @@ async function start() {
     const driving = view === "car";
     // On foot the steps of the walker, which come after these, step the missions.
     const stepOthers = () => {
+      const { length, width } = vehicle.spec;
+      breaking.step(STEP, { ...car, length, width });
       stepPolice();
       if (view !== "walk") stepMissions();
     };
@@ -1712,7 +1729,6 @@ async function start() {
     sight.refresh();
     for (let step = 0; step < steps; step++) {
       stepPosts();
-      breaking.step(STEP);
     }
     streetSeconds += seconds;
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
@@ -1869,6 +1885,7 @@ async function start() {
           car,
           vehicle: vehicle.spec,
           police: patrol?.box,
+          lying: breakables.lying(),
           picnic: obstacle,
         },
         camera,

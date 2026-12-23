@@ -13,6 +13,7 @@ import {
 } from "./collision";
 import { WEIGHT_PUSH } from "./crush";
 import type { CarState } from "./physics";
+import type { VehicleSpec } from "./spec";
 
 /** What an obstacle that gave way does to the car. */
 export interface GaveWay {
@@ -25,14 +26,18 @@ export interface GaveWay {
 /**
  * Breaks an obstacle of the grid and takes it out of the grid, or returns undefined when it
  * holds. `car` is the car at the contact with its speed before it. `earlier` is the share of its
- * speed that obstacles before this one left it in the same step.
+ * speed that obstacles before this one left it in the same step. `vehicle` is what drives.
  */
 export type Breaks = (
   obstacle: object,
   contact: CrashContact,
   car: CarState,
   earlier: number,
+  vehicle: Hitting,
 ) => GaveWay | undefined;
+
+/** What a break needs to know of the vehicle (REQ-058). */
+export type Hitting = Pick<VehicleSpec, "mass" | "width">;
 
 export interface Broken {
   readonly obstacle: object;
@@ -51,6 +56,7 @@ export function driveThrough(
   move: (previous: CarState, proposed: CarState, without?: object) => CollisionResult,
   previous: CarState,
   proposal: CarState,
+  vehicle: Hitting,
   breaks?: Breaks,
 ): { result: CollisionResult; broken: Broken[] } {
   const broken: Broken[] = [];
@@ -66,7 +72,7 @@ export function driveThrough(
     if (!hit.contact) return { result, broken };
     const { car, contact, obstacle } = hit;
     const before = { ...car, speed: proposal.speed * kept };
-    const gave = breaks(obstacle, contact, before, kept);
+    const gave = breaks(obstacle, contact, before, kept, vehicle);
     if (!gave) return { result, broken };
     broken.push({ obstacle, contact: { ...contact, impactSpeed: gave.impact } });
     kept *= gave.keep;
@@ -80,7 +86,7 @@ export function driveThrough(
 export function breakUnder(
   grid: CarCollisionGrid,
   car: CarState,
-  spec: VehicleBody,
+  spec: VehicleBody & Hitting,
   breaks: Breaks,
 ): void {
   const normal = [-Math.sin(car.heading), -Math.cos(car.heading)] as const;
@@ -89,6 +95,6 @@ export function breakUnder(
   do {
     gave = false;
     for (const { obstacle, point } of standsOn(grid, car, spec))
-      if (breaks(obstacle, { ...contact, point }, car, 1)) gave = true;
+      if (breaks(obstacle, { ...contact, point }, car, 1, spec)) gave = true;
   } while (gave);
 }

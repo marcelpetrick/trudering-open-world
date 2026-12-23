@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { reserveBoxes } from "./barrierMesh";
+import { barrierPieces } from "./barriers";
 import { MeshBuilder, yawFor } from "./geometry";
 import type { Rgb, Vec3 } from "./geometry";
 import type { LensKind, LensRecord } from "./lights";
@@ -95,8 +97,6 @@ const FRAME: Rgb = [0.25, 0.27, 0.3];
 const GLASS: Rgb = [0.62, 0.72, 0.78];
 const WOOD: Rgb = [0.55, 0.38, 0.22];
 const BIN: Rgb = [0.3, 0.33, 0.3];
-const HEDGE: Rgb = [0.18, 0.34, 0.14];
-const FENCE: Rgb = [0.42, 0.37, 0.3];
 const BOLLARD_WHITE: Rgb = [0.85, 0.85, 0.83];
 const COLLECTION_LABEL: Rgb = [0.85, 0.84, 0.77];
 const POST_YELLOW: Rgb = [0.98, 0.67, 0.02];
@@ -105,8 +105,6 @@ const CAMERA: Rgb = [0.6, 0.62, 0.63];
 
 const LAMP = { height: 6.5, radius: 0.07, reach: 1.35, lensDrop: 0.205, lensRadius: 0.22 };
 const SIGN_BOTTOM = 2.2;
-const HEDGE_WIDTH = 0.8;
-const FENCE_WIDTH = 0.05;
 const BOLLARD = { radius: 0.08, height: 0.9 };
 const LITTER_BIN = { radius: 0.2, height: 0.8 };
 
@@ -253,19 +251,11 @@ class Furniture {
     if (stop.bin) this.solid.cylinder(at(0, 2.2, 0), 0.22, 0.85, BIN);
   }
 
-  /** One box per segment of a hedge or fence; the bottom stays open. */
-  barrier({ p, h }: BarrierRecord, width: number, color: Rgb) {
-    for (let i = 1; i < p.length; i++) {
-      const [ax, az] = p[i - 1] as XZ;
-      const [bx, bz] = p[i] as XZ;
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length === 0) continue;
-      const [ya, yb] = [this.heightAt(ax, az), this.heightAt(bx, bz)];
-      const height = h + Math.abs(ya - yb);
-      const centre: Vec3 = [(ax + bx) / 2, Math.min(ya, yb) + height / 2, (az + bz) / 2];
-      const yaw = yawFor(Math.atan2(bz - az, bx - ax));
+  /** An empty box for each piece of a hedge or fence; createBarrierMesh fills it. */
+  barriers(count: number) {
+    for (let i = 0; i < count; i++) {
       this.barrierStarts.push(this.solid.vertexCount);
-      this.solid.box(centre, [width, height, length], yaw, color, ["bottom"]);
+      reserveBoxes(this.solid, 1);
     }
   }
 
@@ -314,8 +304,7 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.lamps.forEach((lamp) => furniture.lamp(lamp));
   data.signs.forEach((sign) => furniture.sign(sign));
   data.busStops.forEach((stop) => furniture.busStop(stop));
-  data.hedges.forEach((hedge) => furniture.barrier(hedge, HEDGE_WIDTH, HEDGE));
-  data.fences.forEach((fence) => furniture.barrier(fence, FENCE_WIDTH, FENCE));
+  furniture.barriers(barrierPieces(data).length);
   data.bollards.forEach((bollard) => furniture.post(bollard, BOLLARD, BOLLARD_WHITE));
   data.benches.forEach((bench) => furniture.bench(bench));
   data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));

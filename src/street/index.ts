@@ -19,8 +19,11 @@ import {
   Vector3,
 } from "three";
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
+import type { Wreck } from "../npc/pileup";
 import type { LightState as NpcLightState } from "../npc/traffic";
+import { createWrecks } from "../npc/wrecks";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
+import { createBarrierMaterial } from "./barrierLook";
 import { createBarrierMesh, reserveBoxes, uploadVertices } from "./barrierMesh";
 import { barrierPieces, spareBoxes, type Stretch } from "./barriers";
 import { buildFurniture, emptyStreetLife } from "./furniture";
@@ -34,6 +37,7 @@ import type { StreetGround } from "./markings";
 import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
 import type { Painter } from "./signFaces";
 import type { PostKind } from "./posts";
+import type { Knock } from "./shoved";
 import type { CarAspect } from "./signals";
 import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
 import type { Point2, SpeedTrapHit } from "./speedTrap";
@@ -113,14 +117,23 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     heightAt,
   );
   const props = instanceFurniture(data, heightAt, solidMaterial);
+  const group = new Group();
+  group.name = "Street life";
   const parked = instanceParkedCars(data.parkedCars, heightAt);
+  const shoved = parked && createWrecks(group, parked.mesh, undefined, false);
   // REQ-059: spare boxes for the rests of torn fences and hedges.
   const pieces = barrierPieces(data);
   const spares = spareBoxes(pieces);
   const solidTriangles = furniture.solid.triangles;
   reserveBoxes(furniture.solid, spares);
   const solidGeometry = furniture.solid.geometry();
-  const barriers = createBarrierMesh(solidGeometry, pieces, furniture.barrierStarts, spares);
+  const barriers = createBarrierMesh(
+    solidGeometry,
+    pieces,
+    furniture.barrierStarts,
+    spares,
+    heightAt,
+  );
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
@@ -136,7 +149,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [
     mesh("Road markings", lines, paint, lineTriangles),
-    mesh("Street furniture", solidGeometry, solidMaterial, solidTriangles),
+    mesh("Street furniture", solidGeometry, createBarrierMaterial(), solidTriangles),
     mesh(
       "Traffic signs",
       faceGeometry,
@@ -166,8 +179,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   if (lenses.length) parts.push(lights);
   parts.push(...props.meshes);
 
-  const group = new Group();
-  group.name = "Street life";
   for (const part of parts) if (part) group.add(part);
   if (parked) group.add(parked.mesh);
 
@@ -328,6 +339,18 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     },
     /** Shows only the stretches of a fence or hedge piece that stand (REQ-059, barriers.ts). */
     setBarrier: (ref: number, standing: readonly Stretch[]) => barriers.set(ref, standing),
+    /** REQ-059: draws the parked cars that were shoved away where they are now. */
+    showShoved(cars: readonly Wreck[]) {
+      if (!parked || !shoved) return;
+      const fresh = cars.filter(({ id }) => !shoved.has(id));
+      for (const { id } of fresh) parked.take(id);
+      if (fresh.length > 0) parked.update(lensInView);
+      shoved.sync(cars);
+    },
+    /** REQ-059: dents a shoved car where it was hit. */
+    dentShoved(knock: Knock) {
+      shoved?.dent(knock.index, knock);
+    },
     /** REQ-058: the tank has rolled over the parked car with this index. */
     crushParkedCar(index: number) {
       parked?.crush(index);

@@ -190,6 +190,7 @@ export function stepCarSession(
       collideCar(grid, from, to, options.observe, proposal.tyres?.slipAngle, spec, without),
     previous,
     proposal,
+    spec,
     options.breaks,
   );
   const { car: found, contact, obstacle } = result;

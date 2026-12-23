@@ -28,6 +28,10 @@ import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
+import { createParkedField, type Knock } from "./shoved";
+import { fallAside, outline, pushedOut, stemPieces, type Aside, type Hull } from "./trunk";
+import type { Box } from "../npc/collision";
+import type { Wreck } from "../npc/pileup";
 
 type GridItem =
   CarCollisionGrid["cells"] extends ReadonlyMap<string, readonly (infer Item)[]> ? Item : never;
@@ -38,8 +42,8 @@ export interface TreeSite {
   readonly height: number;
 }
 
-/** A vehicle that breaks things: its pose and speed at the hit, its mass (kg) and width (m). */
-export type Hitter = Pick<CarState, "x" | "z" | "heading" | "speed"> & {
+/** A vehicle that breaks things: its motion at the hit, its mass (kg) and width (m). */
+export type Hitter = Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres"> & {
   readonly mass: number;
   readonly width: number;
 };
@@ -51,6 +55,25 @@ export interface Fallen extends Standing {
   readonly tree?: number;
   readonly height: number;
   state: PostState;
+  shift?: PointXZ;
+}
+
+/** What happened in one step. */
+export interface Step {
+  readonly moved: readonly Fallen[];
+  /** What touched the ground, with its turn rate (rad/s). */
+  readonly landed: readonly { readonly fallen: Fallen; readonly rate: number }[];
+  /** The shoved cars that moved, and their hits at walls. */
+  readonly slid: readonly Wreck[];
+  readonly knocks: readonly Knock[];
+}
+
+/** A felled tree that is still in the world. */
+interface Felled {
+  readonly fallen: Fallen;
+  /** The clock at the hit. */
+  readonly since: number;
+  aside: Aside;
 }
 
 /** One break, for the picture and the sound. */
@@ -59,7 +82,7 @@ export interface Break extends GaveWay {
   /** Where the car touched it, and the speed into it in m/s. */
   readonly point: PointXZ;
   readonly speed: number;
-  /** Unit direction the car drives in. */
+  /** Unit direction the car moves in, also when it slides. */
   readonly travel: PointXZ;
   /** The torn piece of fence or hedge: its ends, its number and what stands of the whole piece. */
   readonly barrier?: {
@@ -69,22 +92,34 @@ export interface Break extends GaveWay {
     readonly standing: readonly Stretch[];
   };
   readonly fallen?: Fallen;
+  /** The row of the parked car that was shoved, and its dent. */
+  readonly parked?: number;
+  readonly knock?: Knock;
 }
 
-/** A thing falls at most this far (rad) beside the way of the car, on the side it stands on. */
+/** Furniture falls at most this far (rad) beside the way of the car, on the side it stands on. */
 const ASIDE = (25 * Math.PI) / 180;
 /** A tree starts to turn with this share of the speed over its height (rad/s), at most so fast. */
 const TREE_KICK = 1.5;
 const TREE_RATE = 1.2;
 const THING_KICK = 0.6;
 const THING_RATE = 8;
-/** Furniture slides on with this share of the hit speed; a tree stays at its stump. */
+/** Furniture slides on with this share of the hit speed; a tree only leaves the car's way. */
 const SLIDE_SHARE = 0.3;
 /** The branches hold the trunk of a lying tree this far off the ground (rad), and its foot (m). */
 const PROPPED = (5 * Math.PI) / 180;
 const TRUNK_SHARE = 0.025;
-/** Along one hedge only the first stretch costs health, until the car was clear of it so long (s). */
+/** Along one mapped line only the first stretch costs health, until the car was clear of it so long (s). */
 const CLEAR_SECONDS = 1;
+/** A trunk on a street stays at least so long (s) and goes when nobody looks. */
+const TRUNK_SECONDS = 30;
+
+/** The unit direction in which a vehicle moves: a slide turns it off the heading (collision.ts). */
+function travelOf({ heading, speed, tyres }: Hitter): PointXZ {
+  const way = Math.sign(speed) || 1;
+  const angle = heading - (tyres?.slipAngle ?? 0);
+  return [way * Math.sin(angle), way * Math.cos(angle)];
+}
 
 const placeKey = (x: number, z: number) => `${x},${z}`;
 
@@ -101,13 +136,16 @@ function editable({ cellSize, cells: source }: CarCollisionGrid) {
     get grid() {
       return grid;
     },
+    get items() {
+      return new Set([...cells.values()].flat());
+    },
     /** The circles of this kind that are centred on x, z. */
     circlesAt: (kind: GridItem["kind"], x: number, z: number) =>
       (cells.get(`${cell(x)},${cell(z)}`) ?? []).filter(
         (item) => item.kind === kind && "radius" in item && item.x === x && item.z === z,
       ),
     /** Adds one outline or circle and returns its obstacle; none for an outline without an area. */
-    add(footprint: number | CollisionRing, x: number, z: number, kind?: "fence") {
+    add(footprint: number | CollisionRing, x: number, z: number, kind?: "fence" | "parked") {
       const round = typeof footprint === "number";
       const alone = createCarCollisionGrid(
         round ? [] : [footprint],
@@ -146,10 +184,9 @@ function lyingAngle(tree: TreeSite, toward: PointXZ, groundAt: (x: number, z: nu
   return LYING - PROPPED + Math.atan2(groundAt(tree.x, tree.z) - top, tree.height);
 }
 
-/** The way it falls: along the travel, turned to the side of the car on which it stands. */
-function fallDirection(car: Hitter, travel: PointXZ, x: number, z: number, width: number): PointXZ {
-  const aside = (x - car.x) * travel[1] - (z - car.z) * travel[0];
-  const angle = ASIDE * Math.max(-1, Math.min(1, aside / (width / 2)));
+/** The way furniture falls: along the travel, turned to the side on which it stands. */
+function fallDirection(travel: PointXZ, offset: number, width: number): PointXZ {
+  const angle = ASIDE * Math.max(-1, Math.min(1, offset / (width / 2)));
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   return [travel[0] * cos + travel[1] * sin, travel[1] * cos - travel[0] * sin];
 }
@@ -161,8 +198,10 @@ export function createBreakables(options: {
   /** The trees whose trunks are in the grid, in the order they are drawn. */
   readonly trees: readonly TreeSite[];
   readonly groundAt: (x: number, z: number) => number;
+  /** True on a carriageway: a trunk that lies there blocks the traffic. */
+  readonly onStreet?: (x: number, z: number) => boolean;
 }) {
-  const { street, trees, groundAt } = options;
+  const { street, trees, groundAt, onStreet = () => false } = options;
   const solids = editable(options.grid);
   const pieces = barrierPieces(street);
   /** What stands of each piece that was hit. */
@@ -182,12 +221,17 @@ export function createBreakables(options: {
     const item = solids.add(footprint, x, z, kind);
     if (item) things.set(item, thing);
   }
+  const parked = createParkedField(street.parkedCars, solids, groundAt);
   const treeAt = new Map(trees.map(({ x, z }, index) => [placeKey(x, z), index]));
 
   const breaks: Break[] = [];
   const falling = new Set<Fallen>();
+  let felled: Felled[] = [];
+  /** The trunks on a street as boxes; undefined after one of them has moved. */
+  let trunks: { readonly boxes: readonly Box[]; readonly on: ReadonlySet<Felled> } | undefined;
   let clock = 0;
-  const torn = new Map<BreakKind, number>();
+  /** When each mapped line was torn last (clock). */
+  const torn = new Map<number, number>();
 
   function treeOf(item: GridItem) {
     if (item.kind !== undefined || !("radius" in item)) return undefined;
@@ -203,9 +247,13 @@ export function createBreakables(options: {
     what: Omit<Fallen, "state" | "lying">,
   ): Fallen {
     solids.remove(item);
-    const { tree, height, x, z } = what;
-    const toward = fallDirection(car, travel, x, z, car.width);
+    const { tree, height, x, z, kind, lift } = what;
     const grown = tree !== undefined;
+    // How far to the left of the middle of the car it stands.
+    const offset = (x - car.x) * travel[1] - (z - car.z) * travel[0];
+    const after = { width: car.width, speed: speed * speedKept(kind, car.mass) };
+    const way = fallAside(travel, offset, after, lift);
+    const toward = grown ? way.toward : fallDirection(travel, offset, car.width);
     const fallen: Fallen = {
       ...what,
       ...(grown && { lying: lyingAngle({ x, z, height }, toward, groundAt) }),
@@ -221,6 +269,7 @@ export function createBreakables(options: {
       },
     };
     falling.add(fallen);
+    if (grown) felled.push({ fallen, since: clock, aside: way.aside });
     return fallen;
   }
 
@@ -247,13 +296,73 @@ export function createBreakables(options: {
     return { ref, from: pointOn(piece, from), to: pointOn(piece, to), standing: left };
   }
 
+  function move(fallen: Fallen, [dx, dz]: PointXZ) {
+    const [x, z] = fallen.shift ?? [0, 0];
+    fallen.shift = [x + dx, z + dz];
+  }
+
+  /** One step of a trunk to the side and out of the hull; true when it moved. */
+  function giveWay(one: Felled, dt: number, hull?: Hull): boolean {
+    const { fallen, aside } = one;
+    const way = Math.min(aside.room, aside.rate * dt);
+    if (way > 0) move(fallen, [aside.toward[0] * way, aside.toward[1] * way]);
+    one.aside = { ...aside, room: aside.room - way };
+    const push = hull && pushedOut(fallen, hull);
+    if (push) move(fallen, push);
+    return way > 0 || push !== undefined;
+  }
+
+  /** The trunks that lie on a street. */
+  function onStreets() {
+    if (trunks) return trunks;
+    const boxes: Box[] = [];
+    const on = new Set<Felled>();
+    for (const one of felled) {
+      const across = stemPieces(one.fallen).filter(({ x, z }) => onStreet(x, z));
+      if (across.length > 0) on.add(one);
+      boxes.push(...across);
+    }
+    trunks = { boxes, on };
+    return trunks;
+  }
+
   return {
     get grid() {
       return solids.grid;
     },
-    /** Takes a thing that the tank has rolled over out of the grid (REQ-058). */
-    drop(obstacle: object) {
+    /** What the traffic must not drive through: the trunks on a street, in short pieces. */
+    trunks: (): readonly Box[] => onStreets().boxes,
+    /** Takes the trunks off the streets that have lain for 30 s and that nobody sees. */
+    clearTrunks(canSee: (x: number, z: number) => boolean): Fallen[] {
+      const gone = [...onStreets().on].filter(
+        ({ fallen, since }) =>
+          clock - since >= TRUNK_SECONDS && !outline(fallen).some(([x, z]) => canSee(x, z)),
+      );
+      if (gone.length === 0) return [];
+      felled = felled.filter((one) => !gone.includes(one));
+      trunks = undefined;
+      return gone.map(({ fallen }) => fallen);
+    },
+    /** Where each parked car is now, by its row in the street data. */
+    parkedCars: () => parked.boxes,
+    /** The parked cars that are an obstacle on foot: all but the flat ones. */
+    standingCars: (): readonly Box[] => parked.boxes.filter((_, index) => !parked.isFlat(index)),
+    /** The parked cars that were shoved away, for the picture. */
+    shoved: () => parked.shoved,
+    /** What may lie in the way of the traffic: trunks on a street and shoved cars. */
+    lying: (): readonly Box[] => [
+      ...onStreets().boxes,
+      ...parked.shoved.map(({ id }) => parked.boxes[id] as Box),
+    ],
+    /**
+     * Takes a thing that the tank has rolled over out of the grid (REQ-058). Returns the row of a
+     * parked car, which is flat from now on.
+     */
+    drop(obstacle: object): number | undefined {
       solids.remove(obstacle as GridItem);
+      const row = parked.rowOf(obstacle);
+      if (row !== undefined) parked.flatten(row);
+      return row;
     },
     /** True for what breaks when it is hit hard enough: no house, no parked car and no post. */
     gives: (obstacle: object): boolean =>
@@ -266,7 +375,7 @@ export function createBreakables(options: {
     },
     /**
      * A contact of a vehicle with an obstacle of the grid. Breaks it and returns what happened, or
-     * undefined when it holds: a house, a parked car, a post, or a hit below the limit (A-57).
+     * undefined when it holds: a house, a post, or a hit below the limit (A-57).
      * `earlier` is the share of its speed that other obstacles left the vehicle in this step.
      */
     strike(obstacle: object, contact: CrashContact, car: Hitter, earlier = 1): Break | undefined {
@@ -274,23 +383,27 @@ export function createBreakables(options: {
       const thing = things.get(item);
       const tree = thing ? undefined : treeOf(item);
       const line = stretches.get(item);
+      const row = parked.rowOf(item);
       const kind =
+        (row === undefined ? undefined : "parkedCar") ??
         thing?.kind ??
         (tree && treeKind(tree.height)) ??
         (line && (pieces[line.ref] as BarrierPiece).kind);
       if (!kind) return undefined;
       const speed = contact.impactSpeed;
       if (!breaksAt(kind, (speed / earlier) * 3.6, car.mass)) return undefined;
-      const way = Math.sign(car.speed) || 1;
-      const travel: PointXZ = [way * Math.sin(car.heading), way * Math.cos(car.heading)];
+      const travel = travelOf(car);
       const hit = { kind, point: contact.point, speed, travel, keep: speedKept(kind, car.mass) };
       let impact = softened(kind, speed, car.mass);
       let done: Break;
-      if (line) {
+      if (row !== undefined) {
+        done = { ...hit, impact, parked: row, ...parked.shove(item, row, contact, car) };
+      } else if (line) {
         const barrier = tear(item, contact, car);
         if (!barrier) return undefined;
-        if (clock - (torn.get(kind) ?? -Infinity) < CLEAR_SECONDS) impact = 0;
-        torn.set(kind, clock);
+        const mapped = (pieces[line.ref] as BarrierPiece).line;
+        if (clock - (torn.get(mapped) ?? -Infinity) < CLEAR_SECONDS) impact = 0;
+        torn.set(mapped, clock);
         done = { ...hit, impact, barrier };
       } else {
         const what = thing ?? {
@@ -306,19 +419,24 @@ export function createBreakables(options: {
       breaks.push(done);
       return done;
     },
-    /** One fixed step: what falls, and what touched the ground in it with its turn rate (rad/s). */
-    step(dt: number) {
+    /**
+     * One fixed step (60 Hz). `hull` is the player's vehicle, which pushes a trunk and a sliding
+     * car out of its way.
+     */
+    step(dt: number, hull?: Hull): Step {
       clock += dt;
-      const moved: Fallen[] = [];
-      const landed: { fallen: Fallen; rate: number }[] = [];
+      const moved = new Set<Fallen>();
+      const landed: Step["landed"][number][] = [];
       for (const fallen of falling) {
         const { state, bounce } = stepPost(fallen.state, fallen.height, dt);
         fallen.state = state;
-        moved.push(fallen);
+        moved.add(fallen);
         if (bounce !== undefined) landed.push({ fallen, rate: bounce });
         if (state.resting) falling.delete(fallen);
       }
-      return { moved, landed };
+      for (const one of felled) if (giveWay(one, dt, hull)) moved.add(one.fallen);
+      if (moved.size > 0) trunks = undefined;
+      return { moved: [...moved], landed, ...parked.step(hull) };
     },
     /** Everything broken so far, in order. */
     breaks: breaks as readonly Break[],

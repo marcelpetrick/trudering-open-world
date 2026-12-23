@@ -4,7 +4,7 @@
  * the car through the car collision grid, as the player's car (collision.ts). At a post it also
  * names the contact point, so the post can be knocked over (REQ-041).
  */
-import { collideCar, type CarCollisionGrid } from "./collision";
+import { collideCar, type CarCollisionGrid, type VehicleBody } from "./collision";
 import type { CarState } from "./physics";
 
 interface Pose {
@@ -28,11 +28,11 @@ const state = ({ x, z, heading }: Pose): CarState => ({ x, z, heading, speed: 0,
 /**
  * The wall test of a flight (FlightWorld.wall). `grid` gives the current grid, because a post
  * that breaks leaves it. Returns the free place before the obstacle and the normal towards the
- * car, or undefined when nothing is in the way.
+ * car, or undefined when nothing is in the way. `body` is the car; the red car without it.
  */
-export function gridWall(grid: () => CarCollisionGrid) {
+export function gridWall(grid: () => CarCollisionGrid, body?: VehicleBody) {
   return (from: Pose, to: Pose): Stop | undefined => {
-    const result = collideCar(grid(), state(from), state(to));
+    const result = collideCar(grid(), state(from), state(to), undefined, 0, body);
     const { contact } = result;
     if (!contact) return undefined;
     const freed = { x: result.car.x, z: result.car.z, normal: contact.normal };

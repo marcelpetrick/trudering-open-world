@@ -46,6 +46,7 @@ export const PIECE_SHAPES: Readonly<Record<BreakKind, readonly Shape[]>> = {
   bikeStand: [METAL],
   postBox: [{ ...METAL, color: 0xfaab05 }],
   camera: [METAL],
+  parkedCar: [{ count: 10, color: 0xa9bfca, size: [0.1, 0.012, 0.08] }],
 };
 
 /** Where pieces come from: between two points on the ground, up to a height. */

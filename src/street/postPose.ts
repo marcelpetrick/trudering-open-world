@@ -50,6 +50,8 @@ export interface Standing extends Pick<Post, "x" | "z" | "arm" | "face"> {
   readonly lift: number;
   /** Angle from the vertical at which it lies (rad); a quarter turn when missing. */
   readonly lying?: number;
+  /** How far its foot has moved from where it stood (m), beside the slide of its state. */
+  readonly shift?: PointXZ;
 }
 
 /** The matrix that moves a post from where it stands to its pose in `state`. */
@@ -72,8 +74,9 @@ export function fallMatrix(
   const [tx, tz] = state.toward;
   const fallen = state.stage === "broken" ? Math.min(1, state.tilt / LYING) : 0;
   const footY = groundAt(post.x, post.z);
-  const x = post.x + tx * state.slide;
-  const z = post.z + tz * state.slide;
+  const [shiftX, shiftZ] = post.shift ?? [0, 0];
+  const x = post.x + shiftX + tx * state.slide;
+  const z = post.z + shiftZ + tz * state.slide;
   target.makeTranslation(x, groundAt(x, z) + post.lift * fallen, z);
   target.multiply(
     turn.makeRotationAxis(axis.set(tz, 0, -tx), (state.tilt * (post.lying ?? LYING)) / LYING),

@@ -4,11 +4,15 @@ import {
   InstancedMesh,
   Matrix4,
   type BufferGeometry,
+  type Mesh,
   type MeshStandardMaterial,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
-import { PAINTS } from "../../../src/npc/carShapes";
+import { CAR_SHAPES, PAINTS } from "../../../src/npc/carShapes";
+import type { Box } from "../../../src/npc/collision";
+import { createBody } from "../../../src/npc/flight";
+import type { Wreck } from "../../../src/npc/pileup";
 import { parkedCarAt } from "../../../src/police/chase";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
@@ -93,6 +97,47 @@ it("finds the parked car of a crash by the box that the grid stands for (REQ-051
       if (!contact) throw new Error("no contact");
       expect(parkedCarAt(boxes, [contact.point[0], contact.point[1]])).toBe(index);
     }
+  });
+});
+
+describe("parked cars that a hit shoves away (REQ-059)", () => {
+  const box = parkedBoxes(data.parkedCars)[0] as Box;
+  const [shape] = CAR_SHAPES;
+  const car = (crushed?: number): Wreck => ({
+    ...{ id: 0, variant: 0, paint: PAINTS[0] as number, startX: 0, startZ: 0, unseen: 0, hitAt: 0 },
+    body: createBody({ ...box, z: box.z + 5, speed: 0 }, shape, 3),
+    ...(crushed !== undefined && { crushed }),
+  });
+
+  it("draws the car at its new place instead of the old one, dented and without hazard lights", () => {
+    const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+    const cars = life.group.getObjectByName("Parked cars") as InstancedMesh;
+    const before = cars.count;
+    life.showShoved([car()]);
+    expect(cars.count).toBe(before - 1);
+    const mesh = life.group.getObjectByName("NPC wreck") as Mesh;
+    expect(mesh.position.toArray()).toEqual([box.x, 3, box.z + 5]);
+    expect(mesh.castShadow).toBe(cars.castShadow);
+    const colours = [...mesh.geometry.getAttribute("color").array];
+    expect(Math.max(...colours)).toBeLessThan(2);
+    const nose = () => [...mesh.geometry.getAttribute("position").array];
+    const smooth = nose();
+    life.dentShoved({
+      ...{ index: 0, x: box.x + shape.length / 2, y: 3.55, z: box.z + 5 },
+      ...{ dent: [-1, 0, 0], speed: 8 },
+    });
+    expect(nose()).not.toEqual(smooth);
+    life.showShoved([car(1)]);
+    expect(mesh.scale.y).toBeCloseTo(0.34, 9);
+    // It stays away from its old place in a new view.
+    life.updateView({ x: box.x, z: box.z });
+    expect(cars.count).toBe(0);
+  });
+
+  it("does nothing in a street without parked cars", () => {
+    const empty = createStreetLife(parseStreetLife({}), { terrain: () => 3 }, fakeCanvas());
+    expect(() => empty.showShoved([])).not.toThrow();
+    expect(empty.group.getObjectByName("NPC wreck")).toBeUndefined();
   });
 });
 
