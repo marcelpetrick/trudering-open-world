@@ -418,6 +418,18 @@ About 36 MB arrive before the scene is ready. The goal of 15 s (REQ-001) is miss
 this busy laptop. Still to do: repeat it on an idle machine, then load less before the first
 picture, for example the far area after the start.
 
+### The road worker without Three.js (REQ-001)
+
+The road worker prepares the road surface around the player beside the main thread. Until 0.21.7 it
+carried a second copy of the Three.js core only for plain arrays, normals and a bounding sphere.
+Now [mesh.ts](../src/roads/mesh.ts) computes them itself. [A test](../tests/unit/roads/mesh.test.ts)
+compares every value with that of Three.js; they are equal. Do not import Three.js classes into a
+file that the worker loads.
+
+| File in `dist/assets` | Before | After |
+|---|---:|---:|
+| `roadViewWorker` | 157,984 bytes | 10,496 bytes |
+
 ### Check a performance budget
 
 1. Run `./localPipeline.sh`. The full local run and the first browser shard on GitHub check the

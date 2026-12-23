@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
+  BufferAttribute,
+  BufferGeometry,
   Group,
-  Mesh,
-  type BufferAttribute,
+  type Mesh,
   type Object3D,
   MeshStandardMaterial,
   RepeatWrapping,
   ShaderLib,
+  Sphere,
   SRGBColorSpace,
   Texture,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { parseTerrain } from "../../../src/game/terrainHeight";
-import { mountRoadBatches, packRoadBatches } from "../../../src/roads/batches";
+import { mountRoadBatches, type RoadBatch } from "../../../src/roads/batches";
 import { parseRoads } from "../../../src/roads/format";
 import { ROAD_MATERIALS, createRoadMaterials, patchShader } from "../../../src/roads/materials";
 import { createRoads, createRoadView } from "../../../src/roads/mesh";
@@ -81,37 +83,65 @@ describe("createRoadMaterials", () => {
   });
 });
 
+const names = (batches: readonly RoadBatch[] | null) => batches?.map(({ material }) => material);
+const ALL = ["asphalt", "concrete", "paint", "paving"];
+
 describe("createRoads", () => {
   it("merges each material across tiles and joins kerb faces into the concrete", () => {
-    const roads = parseRoads(fixtureBuffer());
-    const group = createRoads(roads, bumpyField(), createRoadMaterials({}));
-    const meshes = group.children.filter((child): child is Mesh => child instanceof Mesh);
-    expect(meshes.map((mesh) => mesh.name)).toEqual([
-      "roads asphalt",
-      "roads concrete",
-      "roads paint",
-      "roads paving",
-    ]);
-    for (const mesh of meshes) {
-      const geometry = mesh.geometry;
-      expect(geometry.getAttribute("position").count).toBeGreaterThan(0);
-      expect(geometry.getAttribute("normal").count).toBe(geometry.getAttribute("position").count);
-      expect(geometry.getAttribute("uv").count).toBe(geometry.getAttribute("position").count);
-      expect(mesh.receiveShadow).toBe(true);
-      expect(mesh.frustumCulled).toBe(true);
-      expect(geometry.boundingSphere).not.toBeNull();
+    const batches = createRoads(parseRoads(fixtureBuffer()), bumpyField());
+    expect(names(batches)).toEqual(ALL);
+    for (const { positions, normals, uv, index } of batches) {
+      expect(positions.length).toBeGreaterThan(0);
+      expect(normals).toHaveLength(positions.length);
+      expect(uv).toHaveLength((2 * positions.length) / 3);
+      expect(index).toBeInstanceOf(Uint16Array);
     }
-    const concrete = meshes[1]?.geometry.getAttribute("normal");
-    expect(
-      concrete &&
-        Array.from({ length: concrete.count }, (_, i) => concrete.getY(i)).some((y) => y === 0),
-    ).toBe(true);
+    const [asphalt, concrete] = batches as [RoadBatch, RoadBatch];
+    expect(concrete.normals.some((y, i) => i % 3 === 1 && y === 0)).toBe(true);
     // World-space UVs: u = x / repeat for the surfaces.
-    const asphalt = meshes[0];
-    const position = asphalt?.geometry.getAttribute("position");
-    const uv = asphalt?.geometry.getAttribute("uv");
-    expect(uv?.getX(0)).toBeCloseTo((position?.getX(0) ?? 0) / ROAD_MATERIALS.asphalt.repeat, 5);
-    expect(uv?.getY(0)).toBeCloseTo(-(position?.getZ(0) ?? 0) / ROAD_MATERIALS.asphalt.repeat, 5);
+    const [x = 0, , z = 0] = asphalt.positions;
+    expect(asphalt.uv[0]).toBeCloseTo(x / ROAD_MATERIALS.asphalt.repeat, 5);
+    expect(asphalt.uv[1]).toBeCloseTo(-z / ROAD_MATERIALS.asphalt.repeat, 5);
+  });
+
+  it("has the normals and the bounding sphere that Three.js computes", () => {
+    for (const batch of createRoads(parseRoads(fixtureBuffer()), bumpyField())) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(batch.positions, 3));
+      geometry.setIndex(new BufferAttribute(batch.index, 1));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      const expected = geometry.getAttribute("normal").array;
+      expect(Math.max(...batch.normals.map((n, i) => Math.abs(n - (expected[i] ?? 9))))).toBe(0);
+      const { center, radius } = geometry.boundingSphere ?? new Sphere();
+      expect(batch.sphere).toEqual([...center.toArray(), radius]);
+    }
+  });
+
+  it("numbers the corners with 32 bits when 16 are too few", () => {
+    const flat = parseTerrain(
+      { width: 2, height: 2, xMin: 0, zMin: 0, step: 400, heightUnit: 1 },
+      new ArrayBuffer(8),
+    );
+    const triangles = (count: number) => {
+      const corner = (i: number) => {
+        const t = Math.floor(i / 6);
+        const [x, z] = [1 + (t % 150) * 2, 1 + Math.floor(t / 150) * 2];
+        return [x, z, x, z + 1, x + 1, z][i % 6] as number;
+      };
+      return {
+        material: "grass",
+        x: 0,
+        z: 0,
+        positions: Float32Array.from({ length: 6 * count }, (_, i) => corner(i)),
+        lifts: new Float32Array(3 * count),
+        indices: Uint32Array.from({ length: 3 * count }, (_, i) => i),
+      } as const;
+    };
+    const indexOf = (count: number) =>
+      createRoads({ meshes: [triangles(count)], edges: [] }, flat)[0]?.index;
+    expect(indexOf(21_845)).toBeInstanceOf(Uint16Array);
+    expect(indexOf(21_846)).toBeInstanceOf(Uint32Array);
   });
 
   it("skips a tile with no triangles and leaves out the kerb faces without kerbs", () => {
@@ -121,14 +151,13 @@ describe("createRoads", () => {
     // The empty tile has a material of its own, so a batch for it would show up.
     const other = first.material === "grass" ? "paving" : "grass";
     const empty = { ...first, material: other, indices: new Uint32Array() } as const;
-    const data = { meshes: [empty, first], edges: [], stats: {} };
-    const group = createRoads(data, bumpyField(), createRoadMaterials({}));
-    expect(group.children.map((child) => child.name)).toEqual([`roads ${first.material}`]);
+    expect(names(createRoads({ meshes: [empty, first], edges: [] }, bumpyField()))).toEqual([
+      first.material,
+    ]);
   });
 
   it("builds nothing for an empty file", () => {
-    const empty = { meshes: [], edges: [], stats: {} };
-    expect(createRoads(empty, bumpyField(), createRoadMaterials({})).children).toEqual([]);
+    expect(createRoads({ meshes: [], edges: [] }, bumpyField())).toEqual([]);
   });
 
   it("still builds a kerb when its last point has no z coordinate", () => {
@@ -141,55 +170,35 @@ describe("createRoads", () => {
       { width: 2, height: 2, xMin: 0, zMin: 0, step: 2, heightUnit: 1 },
       new ArrayBuffer(8),
     );
-    const view = createRoadView(
-      { tileSize: 2, meshes: [], edges: [edge], stats: {} },
-      flat,
-      createRoadMaterials({}),
-    );
-    expect(view.update(0, 0)).toBe(true);
-    const kerb = view.group.getObjectByName("roads concrete") as Mesh;
-    expect([...kerb.geometry.getAttribute("position").array]).toEqual([
-      0, 0.25, 0, 0, 0, 0, 1, 0.25, 0, 1, 0, 0,
-    ]);
-    expect(kerb.geometry.index?.array).toEqual(new Uint16Array([1, 3, 2, 1, 2, 0]));
+    const view = createRoadView({ tileSize: 2, meshes: [], edges: [edge], stats: {} }, flat);
+    const kerb = view.update(0, 0)?.[0];
+    expect(kerb?.material).toBe("concrete");
+    expect(kerb?.positions).toEqual(new Float32Array([0, 0.25, 0, 0, 0, 0, 1, 0.25, 0, 1, 0, 0]));
+    expect(kerb?.index).toEqual(new Uint16Array([1, 3, 2, 1, 2, 0]));
   });
 
-  it("reuses the current batch inside its selection and clears it away from the roads", () => {
-    const roads = parseRoads(fixtureBuffer());
-    const view = createRoadView(roads, bumpyField(), createRoadMaterials({}));
-    view.update(0, 0);
-    const first = view.group.children[0] as Mesh;
-    let disposed = 0;
-    first.geometry.addEventListener("dispose", () => disposed++);
-    view.update(1, 0);
-    view.update(10, 0);
-    expect(view.group.children[0]).toBe(first);
-    view.update(1000, 1000);
-    expect(view.group.children).toEqual([]);
-    expect(disposed).toBe(1);
-    view.update(0, 0);
-    expect(view.group.children.map((mesh) => mesh.name)).toEqual([
-      "roads asphalt",
-      "roads concrete",
-      "roads paint",
-      "roads paving",
-    ]);
+  it("answers null inside its selection and with no batches away from the roads", () => {
+    const view = createRoadView(parseRoads(fixtureBuffer()), bumpyField());
+    expect(names(view.update(0, 0))).toEqual(ALL);
+    expect(view.update(1, 0)).toBeNull();
+    expect(view.update(10, 0)).toBeNull();
+    expect(view.update(1000, 1000)).toEqual([]);
+    expect(names(view.update(0, 0))).toEqual(ALL);
   });
 });
 
 it("mounts worker batches without copying arrays and disposes the previous meshes", () => {
   const materials = createRoadMaterials({});
-  const original = createRoads(parseRoads(fixtureBuffer()), bumpyField(), materials);
-  const batches = packRoadBatches(original);
+  const batches = createRoads(parseRoads(fixtureBuffer()), bumpyField());
   const target = new Group();
   mountRoadBatches(target, batches, materials);
-  expect(target.children.map((mesh) => mesh.name)).toEqual(
-    original.children.map((mesh) => mesh.name),
-  );
+  const all = ALL.map((material) => `roads ${material}`);
+  expect(target.children.map((mesh) => mesh.name)).toEqual(all);
   for (const [i, batch] of batches.entries()) {
     const mesh = target.children[i] as Mesh;
     expect(mesh.material).toBe(materials[batch.material]);
     expect(mesh.receiveShadow).toBe(true);
+    expect(mesh.frustumCulled).toBe(true);
     expect(mesh.geometry.index?.array).toBe(batch.index);
     expect(mesh.geometry.getAttribute("position").array).toBe(batch.positions);
     expect(mesh.geometry.getAttribute("normal").array).toBe(batch.normals);
@@ -207,6 +216,6 @@ it("mounts worker batches without copying arrays and disposes the previous meshe
     );
   }
   mountRoadBatches(target, [], materials);
-  expect(disposed).toEqual(new Set(original.children.map((mesh) => mesh.name)));
+  expect(disposed).toEqual(new Set(all));
   expect(target.children).toEqual([]);
 });

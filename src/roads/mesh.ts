@@ -1,18 +1,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {
-  BufferGeometry,
-  Float32BufferAttribute,
-  Group,
-  Mesh,
-  type Material,
-  type Object3D,
-} from "three";
+// The road batches as plain arrays. This runs in the road worker, so nothing here may import
+// Three.js: the worker would carry a second copy of the library (docs/perf.md).
 import type { HeightField } from "../game/terrainHeight";
+import type { RoadBatch } from "./batches";
 import { drapeEdges, drapeMesh, type Draped } from "./drape";
 import type { EdgeRun, RoadData, RoadMaterial, RoadMesh } from "./format";
 import { ROAD_FADE, ROAD_MATERIALS } from "./materials";
 
-/** Draped pieces of one material with their texture coordinates, joined into one geometry. */
+type Vector = [number, number, number];
+
+/** Unit normals per vertex, each the sum over its triangles weighted by their area. */
+function vertexNormals(positions: Float32Array, index: Uint16Array | Uint32Array): Float32Array {
+  const normals = new Float32Array(positions.length);
+  const p = (i: number) => positions[i] as number;
+  const n = (i: number) => normals[i] as number;
+  const add = (vertex: number, x: number, y: number, z: number) => {
+    normals[vertex] = n(vertex) + x;
+    normals[vertex + 1] = n(vertex + 1) + y;
+    normals[vertex + 2] = n(vertex + 2) + z;
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = 3 * (index[i] as number);
+    const b = 3 * (index[i + 1] as number);
+    const c = 3 * (index[i + 2] as number);
+    const cx = p(c) - p(b);
+    const cy = p(c + 1) - p(b + 1);
+    const cz = p(c + 2) - p(b + 2);
+    const ax = p(a) - p(b);
+    const ay = p(a + 1) - p(b + 1);
+    const az = p(a + 2) - p(b + 2);
+    const x = cy * az - cz * ay;
+    const y = cz * ax - cx * az;
+    const z = cx * ay - cy * ax;
+    add(a, x, y, z);
+    add(b, x, y, z);
+    add(c, x, y, z);
+  }
+  for (let i = 0; i < normals.length; i += 3) {
+    const scale = 1 / (Math.sqrt(n(i) ** 2 + n(i + 1) ** 2 + n(i + 2) ** 2) || 1);
+    for (let k = i; k < i + 3; k++) normals[k] = n(k) * scale;
+  }
+  return normals;
+}
+
+/** The centre of the bounding box and the distance of the farthest vertex from it. */
+function boundingSphere(positions: Float32Array): RoadBatch["sphere"] {
+  const low: Vector = [Infinity, Infinity, Infinity];
+  const high: Vector = [-Infinity, -Infinity, -Infinity];
+  positions.forEach((value, i) => {
+    const axis = (i % 3) as 0 | 1 | 2;
+    low[axis] = Math.min(low[axis], value);
+    high[axis] = Math.max(high[axis], value);
+  });
+  const [x, y, z] = low.map((value, axis) => (value + (high[axis] as number)) * 0.5) as Vector;
+  let farthest = 0;
+  for (let i = 0; i < positions.length; i += 3) {
+    const dx = x - (positions[i] as number);
+    const dy = y - (positions[i + 1] as number);
+    const dz = z - (positions[i + 2] as number);
+    farthest = Math.max(farthest, dx * dx + dy * dy + dz * dz);
+  }
+  return [x, y, z, Math.sqrt(farthest)];
+}
+
+/** Largest vertex number that fits a 16-bit index; Three.js keeps 65535 free as well. */
+const SHORT_INDEX = 65_534;
+
+/** Draped pieces of one material with their texture coordinates, joined into one batch. */
 class Joined {
   positions: number[] = [];
   uvs: number[] = [];
@@ -31,20 +85,24 @@ class Joined {
     this.hasAcross ||= draped.across !== undefined;
   }
 
-  geometry() {
-    const result = new BufferGeometry();
-    result.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
-    result.setAttribute("uv", new Float32BufferAttribute(this.uvs, 2));
-    if (this.hasAcross) result.setAttribute("across", new Float32BufferAttribute(this.across, 2));
-    result.setIndex(this.indices);
-    result.computeVertexNormals();
-    result.computeBoundingSphere();
-    return result;
+  batch(material: RoadMaterial): RoadBatch {
+    const positions = new Float32Array(this.positions);
+    const long = positions.length / 3 - 1 > SHORT_INDEX;
+    const index = long ? new Uint32Array(this.indices) : new Uint16Array(this.indices);
+    return {
+      material,
+      index,
+      positions,
+      normals: vertexNormals(positions, index),
+      uv: new Float32Array(this.uvs),
+      across: this.hasAcross ? new Float32Array(this.across) : undefined,
+      sphere: boundingSphere(positions),
+    };
   }
 }
 
 /**
- * Road surfaces draped on the ground, one mesh (one draw call) per material: the kerb faces
+ * Road surfaces draped on the ground, one batch (one draw call) per material: the kerb faces
  * and skirts join the concrete. The UVs are world metres divided by the texture repeat, so
  * the textures line up across tiles. Asphalt keeps the offset across the road per vertex in
  * the attribute "across" for the tyre tracks of its material.
@@ -52,17 +110,15 @@ class Joined {
 export function createRoads(
   data: Pick<RoadData, "meshes" | "edges">,
   ground: HeightField,
-  materials: Record<RoadMaterial, Material>,
-): Group {
-  return assembleRoads(data, ground, materials, (mesh) => drapeMesh(mesh, ground));
+): RoadBatch[] {
+  return assembleRoads(data, ground, (mesh) => drapeMesh(mesh, ground));
 }
 
 function assembleRoads(
   data: Pick<RoadData, "meshes" | "edges">,
   ground: HeightField,
-  materials: Record<RoadMaterial, Material>,
   drape: (mesh: RoadMesh) => Draped,
-) {
+): RoadBatch[] {
   const joined = new Map<RoadMaterial, Joined>();
   const part = (material: RoadMaterial) => {
     let found = joined.get(material);
@@ -91,15 +147,9 @@ function assembleRoads(
       (p[3 * v + 1] as number) / repeat,
     ]);
   }
-  const group = new Group();
-  group.name = "roads";
-  for (const [material, pieces] of [...joined].sort(([a], [b]) => a.localeCompare(b))) {
-    const object = new Mesh(pieces.geometry(), materials[material]);
-    object.name = `roads ${material}`;
-    object.receiveShadow = true;
-    group.add(object);
-  }
-  return group;
+  return [...joined]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([material, pieces]) => pieces.batch(material));
 }
 
 function edgeBounds(run: EdgeRun): [number, number, number, number] {
@@ -122,11 +172,7 @@ function edgeBounds(run: EdgeRun): [number, number, number, number] {
 export const ROAD_VIEW_CELL = 10;
 
 /** Use detailed geometry near the viewer and the world orthophoto in the distance. */
-export function createRoadView(
-  data: RoadData,
-  ground: HeightField,
-  materials: Record<RoadMaterial, Material>,
-) {
+export function createRoadView(data: RoadData, ground: HeightField) {
   const { tileSize } = data;
   const surfaces = data.meshes.map((mesh) => ({
     mesh,
@@ -142,19 +188,17 @@ export function createRoadView(
     }
     return result;
   };
-  const group = new Group();
-  group.name = "roads";
   let previousKeys = "";
   let previousX = Infinity;
   let previousZ = Infinity;
   return {
-    group,
-    update(x: number, z: number) {
+    /** The batches around a place, or null while the last ones still cover it. */
+    update(x: number, z: number): RoadBatch[] | null {
       // Reconsider membership only after moving to another 10 m cell. The expanded
       // selection covers every point still visible anywhere in that cell.
       const cellX = Math.floor(x / ROAD_VIEW_CELL) * ROAD_VIEW_CELL;
       const cellZ = Math.floor(z / ROAD_VIEW_CELL) * ROAD_VIEW_CELL;
-      if (cellX === previousX && cellZ === previousZ) return false;
+      if (cellX === previousX && cellZ === previousZ) return null;
       previousX = cellX;
       previousZ = cellZ;
       const includes = ([left, top, right, bottom]: readonly [number, number, number, number]) => {
@@ -178,14 +222,9 @@ export function createRoadView(
         }
       });
       const nextKeys = keys.join(",");
-      if (nextKeys === previousKeys) return false;
+      if (nextKeys === previousKeys) return null;
       previousKeys = nextKeys;
-      const next = assembleRoads({ meshes, edges: runs }, ground, materials, drape);
-      for (const child of group.children)
-        (child as Object3D & Pick<Mesh, "geometry">).geometry.dispose();
-      group.clear();
-      for (const child of next.children.slice()) group.add(child);
-      return true;
+      return assembleRoads({ meshes, edges: runs }, ground, drape);
     },
   };
 }

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { packRoadBatches, type RoadViewReply, type RoadViewRequest } from "./batches";
+import type { RoadViewReply, RoadViewRequest } from "./batches";
 import { parseRoads } from "./format";
-import { createRoadMaterials } from "./materials";
 import { createRoadView } from "./mesh";
 
 let view: ReturnType<typeof createRoadView> | undefined;
 self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
   if ("bytes" in data) {
-    view = createRoadView(parseRoads(data.bytes), data.field, createRoadMaterials({}));
+    view = createRoadView(parseRoads(data.bytes), data.field);
     return;
   }
   if (!view) throw new Error("Road view was not initialized.");
-  const batches: RoadViewReply = view.update(data.x, data.z) ? packRoadBatches(view.group) : null;
+  const batches: RoadViewReply = view.update(data.x, data.z);
   const transfer: Transferable[] = [];
   for (const batch of batches ?? []) {
     transfer.push(

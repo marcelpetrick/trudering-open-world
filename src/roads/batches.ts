@@ -25,24 +25,6 @@ export interface RoadBatch {
 export type RoadViewRequest = { bytes: ArrayBuffer; field: HeightField } | { x: number; z: number };
 export type RoadViewReply = RoadBatch[] | null;
 
-/** Exposes the worker's typed arrays and culling bounds for transfer without copying. */
-export function packRoadBatches(group: Group): RoadBatch[] {
-  return group.children.map((child) => {
-    const { geometry } = child as Object3D & Pick<Mesh, "geometry">;
-    const { center, radius } = geometry.boundingSphere as Sphere;
-    return {
-      material: child.name.slice("roads ".length) as RoadMaterial,
-      index: (geometry.index as BufferAttribute).array as RoadBatch["index"],
-      positions: geometry.getAttribute("position").array as Float32Array,
-      normals: geometry.getAttribute("normal").array as Float32Array,
-      uv: geometry.getAttribute("uv").array as Float32Array,
-      across: (geometry.getAttribute("across") as BufferAttribute | undefined)?.array as
-        Float32Array | undefined,
-      sphere: [center.x, center.y, center.z, radius],
-    };
-  });
-}
-
 /** Wraps transferred arrays in Three.js objects and drops the previous GPU buffers. */
 export function mountRoadBatches(
   group: Group,
