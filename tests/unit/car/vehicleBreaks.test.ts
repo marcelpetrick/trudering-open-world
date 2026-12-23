@@ -51,13 +51,19 @@ function world({
 }
 
 /** Drives from (0, 0) along +z at `kmh` with full throttle, as main.ts does. */
-function drive(field: ReturnType<typeof world>, spec: VehicleSpec, kmh: number, ticks = 150) {
+function drive(
+  field: ReturnType<typeof world>,
+  spec: VehicleSpec,
+  kmh: number,
+  ticks = 150,
+  input: (tick: number) => CarInput = () => gas,
+) {
   let session = newCarSession(spawn);
   session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
   const events: CarEvent[] = [];
   let slowest = Infinity;
   for (let tick = 0; tick < ticks; tick++) {
-    const step = stepCarSession(session, gas, field.grid, {
+    const step = stepCarSession(session, input(tick), field.grid, {
       spawn,
       spec,
       breaks: (obstacle, contact, car, earlier, { mass, width }) =>
@@ -108,7 +114,7 @@ describe("the tank and what gives way (REQ-058, REQ-059)", () => {
     expect(to[0]).toBeCloseTo((tank.width + 0.8) / 2, 6);
   });
 
-  it("fells a big tree from 7.2 km/h; slower it holds and stops even the tank", () => {
+  it("fells a big tree at once from 7.2 km/h; slower the tree holds at first", () => {
     const near = (kmh: number) => {
       const field = world({ trees: [{ ...tree(16), z: tank.length / 2 + 0.3 }] });
       return { ...drive(field, tank, kmh, 12), breaks: field.breaks.length };
@@ -117,6 +123,62 @@ describe("the tank and what gives way (REQ-058, REQ-059)", () => {
     const held = near(6);
     expect(held.breaks).toBe(0);
     expect(held.car.z).toBeLessThan(0.1);
+  });
+
+  describe("pushing at full throttle against what held", () => {
+    /** A big tree 5 cm before the bow, or behind the tail. */
+    const close = (side = 1) =>
+      world({ trees: [{ ...tree(16), z: side * (tank.length / 2 + 0.25 + 0.05) }] });
+    const back: CarInput = { ...gas, throttle: -1 };
+    /** The tick in which the tree fell; the tank touches it within the first 20. */
+    const falls = (spec: VehicleSpec, input?: (tick: number) => CarInput, side?: number) => {
+      const field = close(side);
+      for (let ticks = 10; ticks <= 400; ticks += 5) {
+        const probe = close(side);
+        const { health } = drive(probe, spec, 0, ticks, input);
+        if (probe.breaks.length > 0)
+          return { ticks, health, kinds: probe.breaks.map((b) => b.kind) };
+      }
+      return { ticks: undefined, broken: field.breaks.length };
+    };
+
+    it("presses a big tree over from standing in about 1.5 s, forwards and backwards", () => {
+      for (const [input, side] of [
+        [() => gas, 1],
+        [() => back, -1],
+      ] as const) {
+        const { ticks, health, kinds } = falls(tank, input, side);
+        expect(ticks).toBeGreaterThan(90);
+        expect(ticks).toBeLessThanOrEqual(130);
+        expect(kinds).toEqual(["bigTree"]);
+        expect(health).toBe(100);
+      }
+      const field = close();
+      expect(drive(field, tank, 0, 400).car.z).toBeGreaterThan(5);
+      // It tips over slowly.
+      expect(field.breaks[0]?.speed).toBeLessThan(3);
+    });
+
+    it("starts again when the driver lets go, and never does it for the other vehicles", () => {
+      const pauses = (tick: number) => (tick % 60 < 50 ? gas : { ...gas, throttle: 0 });
+      expect(falls(tank, pauses).ticks).toBeUndefined();
+      expect(falls(buggy).ticks).toBeUndefined();
+      expect(falls(redHatchback).ticks).toBeUndefined();
+    });
+
+    it("never moves a house", () => {
+      const front = tank.length / 2 + 0.05;
+      const house = [
+        [-9, front],
+        [9, front],
+        [9, front + 8],
+        [-9, front + 8],
+      ] as const;
+      const field = world({ grid: createCarCollisionGrid([house]) });
+      const { car } = drive(field, tank, 0, 400);
+      expect(car.z).toBeLessThan(0.051);
+      expect(field.breaks).toEqual([]);
+    });
   });
 
   it("a house stops it, also right behind a hedge", () => {

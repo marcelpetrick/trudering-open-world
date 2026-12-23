@@ -27,6 +27,7 @@ import { CLEAN_WEAR, WHEEL_NAMES } from "./damage";
 import {
   dentCarModel,
   groundCarModel,
+  rideGround,
   newMotion,
   poseWheels,
   restoreCarModel,
@@ -695,6 +696,7 @@ export function createBuggyModel(): BuggyModel {
     wear,
     panelsComeOff: false,
     springs: corners.map(({ spring }) => spring),
+    ride: (car, groundAt) => rideGround(chassis, car, groundAt),
     place(car, groundAt, dt) {
       updateCarModel(chassis, car, dt);
       groundCarModel(chassis, groundAt, dt);

@@ -12,7 +12,7 @@ import {
   type CrashContact,
   type RolledOver,
 } from "./collision";
-import { keepRolling } from "./crush";
+import { keepRolling, stepPush, withPush, type Push } from "./crush";
 import type { ContainsPoint } from "../game/worldArea";
 import { kerbContact, type RoadProbe } from "./roadDamage";
 import {
@@ -44,6 +44,8 @@ export interface CarSession {
   readonly car: CarState;
   readonly damage: DamageState;
   readonly drift?: { readonly angle: number; readonly seconds: number };
+  /** REQ-058: what the tank presses against at full throttle. */
+  readonly push?: Push | undefined;
   /** Seconds since the explosion while the car is a wreck; undefined while it drives. */
   readonly wreck: number | undefined;
 }
@@ -191,9 +193,10 @@ export function stepCarSession(
     previous,
     proposal,
     spec,
-    options.breaks,
+    withPush(options.breaks, session.push, spec),
   );
   const { car: found, contact, obstacle } = result;
+  const push = stepPush(session.push, result, input, spec);
   const limited = limitCar(previous, found, options.contains);
   const crushed = spec.crushes ? rolledOver(grid, limited, spec) : [];
   const keep = crushed.reduce((share, { kind }) => share * keepRolling(kind, spec), 1);
@@ -214,7 +217,7 @@ export function stepCarSession(
     spec.damageShare,
   );
   const after = applyDamage(
-    { ...session, drift },
+    { ...session, drift, push },
     car,
     options.damage === false ? withoutDamage(worn, resolved) : resolved,
   );

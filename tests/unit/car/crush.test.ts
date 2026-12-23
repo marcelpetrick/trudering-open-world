@@ -8,7 +8,7 @@ import {
   rolledOver,
   type CarCollisionGrid,
 } from "../../../src/car/collision";
-import { CRUSH_MASS, crushPush, keepRolling } from "../../../src/car/crush";
+import { CRUSH_MASS, PUSH_SECONDS, crushPush, keepRolling, withPush } from "../../../src/car/crush";
 import { FULL_HEALTH, stepDamage } from "../../../src/car/damage";
 import type { CarInput, CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
@@ -181,4 +181,35 @@ test("a post falls under the tank at walking speed; the push never gets weaker t
   expect(crushPush("parked", 1)).toBe(12);
   expect(crushPush("parked", 16)).toBe(16);
   expect(crushPush("post", 25)).toBe(25);
+});
+
+describe("pushing a thing over", () => {
+  const [tree, other] = [{}, {}];
+  const contact = { kind: "tree", point: [0, 4], normal: [0, -1], impactSpeed: 0.1 } as const;
+  const car: CarState = { ...spawn, speed: 0.1, steerAngle: 0 };
+  /** The speed that an obstacle feels after the tank has pushed the tree for so long. */
+  const felt = (obstacle: object, seconds: number, impactSpeed = 0.1, earlier = 1) => {
+    let speed = NaN;
+    const breaks = withPush(
+      (_obstacle, hit) => {
+        speed = hit.impactSpeed;
+        return undefined;
+      },
+      { obstacle: tree, seconds },
+      tank,
+    );
+    breaks?.(obstacle, { ...contact, impactSpeed }, car, earlier, tank);
+    return speed;
+  };
+
+  test("only the pushed thing feels the speed that fells a big tree, and only after 1.5 s", () => {
+    const limit = (50 * Math.sqrt(1250 / 60000)) / 3.6;
+    expect(PUSH_SECONDS).toBe(1.5);
+    expect(felt(tree, 1.5)).toBeCloseTo(limit, 9);
+    expect(felt(tree, 1.5, 0.1, 0.5)).toBeCloseTo(limit / 2, 9);
+    expect(felt(tree, 1.49)).toBe(0.1);
+    expect(felt(other, 1.5)).toBe(0.1);
+    // A real hit stays as hard as it is.
+    expect(felt(tree, 1.5, 9)).toBe(9);
+  });
 });

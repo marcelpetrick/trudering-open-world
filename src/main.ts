@@ -35,6 +35,7 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
+import { inTheWay, keepDamage, settle } from "./car/swap";
 import { VEHICLES, redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./car/spec";
 import type { VehicleModel } from "./car/vehicleModel";
 import { createVehicleModel } from "./car/vehicles";
@@ -612,7 +613,10 @@ async function start() {
       audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(car.speed));
     },
   };
-  const placeCar = (seconds: number) => vehicle.place(car, world.heightAt, seconds);
+  const placeCar = (seconds: number) => {
+    vehicle.place(car, world.heightAt, seconds);
+    vehicle.aim?.(car, breakables.grid, seconds);
+  };
   placeCar(0);
   let chase: ChaseCameraState | undefined;
   /** Sets the field of view of the projection, and the particle size that depends on it. */
@@ -643,14 +647,22 @@ async function start() {
       // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
       blocked: (spec) =>
         isBlocked(breakables.grid, car, spec, spec.crushes ? breakables.gives : undefined),
-      others: [...(npc?.simulation.carBoxes() ?? []), ...(patrol?.box ? [patrol.box] : [])],
+      others: inTheWay({
+        traffic: trafficCars(),
+        thrown: npc?.simulation.wreckBoxes(),
+        police: patrol?.box,
+        blanket: picnicBlanket(),
+      }),
       walkerFits: () => aside !== undefined,
     });
     if (problem) return problem;
     vehicleChoice?.set(id);
     garage.remove(vehicle.root);
     vehicle = showVehicle(next);
+    const { damage } = session;
     resetCar(car);
+    if (patrol?.flashing) session = keepDamage(session, damage);
+    applySession(settle(session, breakables.grid, next, breaking.breaks));
     placeCar(0);
     walkerWorld.resolve = resolveWalker();
     if (aside && aside !== walker) {
@@ -1530,6 +1542,17 @@ async function start() {
   /** The people whom the police car must not touch. */
   const peopleNear = () => (npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []);
 
+  const picnicBlanket = () =>
+    picnic.phase === "idle"
+      ? undefined
+      : {
+          x: picnic.site.x,
+          z: picnic.site.z,
+          heading: picnic.site.yaw,
+          halfLength: PICNIC_HALF_SIZE,
+          halfWidth: PICNIC_HALF_SIZE,
+        };
+
   /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
   function stepPolice() {
     if (!patrol) return;
@@ -1537,23 +1560,13 @@ async function start() {
     const player = driving ? car : walker;
     // In the airplane the place where the player took off is empty (REQ-057).
     const afoot = !driving && !flight;
-    const blanket =
-      picnic.phase === "idle"
-        ? undefined
-        : {
-            x: picnic.site.x,
-            z: picnic.site.z,
-            heading: picnic.site.yaw,
-            halfLength: PICNIC_HALF_SIZE,
-            halfWidth: PICNIC_HALF_SIZE,
-          };
     const { canSee } = sight;
     patrol.step({
       driving,
       player,
       longer: driving ? longerBy(vehicle.spec) : 0,
       afoot,
-      blanket,
+      blanket: picnicBlanket(),
       boxes: otherCars,
       people: peopleNear,
       traffic: trafficCars,
@@ -1644,6 +1657,7 @@ async function start() {
           car = limitCar(start, clear, world.area.contains);
           session = { ...session, car };
         }
+        vehicle.ride?.(car, world.heightAt);
         stepOthers();
       }
       if (!driving) walkerWorld.resolve = resolveWalker();

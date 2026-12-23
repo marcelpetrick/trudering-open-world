@@ -7,6 +7,7 @@ import { createBuggyModel } from "../../../src/car/buggy";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import type { CarState } from "../../../src/car/physics";
 import { VEHICLES, buggy, tank, type VehicleId } from "../../../src/car/spec";
+import { GUN_REACH } from "../../../src/car/turret";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createVehicleModel } from "../../../src/car/vehicles";
 
@@ -252,9 +253,9 @@ describe("the tank (REQ-058)", () => {
 
   it("carries a long gun over its bow, and no marking: every part has a plain colour", () => {
     const model = placed();
-    const box = new Box3().setFromObject(mesh(model, "paint"), true);
-    expect(box.max.z).toBeCloseTo(6.98, 2);
-    expect(box.max.y).toBeGreaterThan(2.4);
+    const box = new Box3().setFromObject(mesh(model, "gun"), true);
+    expect(box.max.z).toBeCloseTo(GUN_REACH, 2);
+    expect(new Box3().setFromObject(mesh(model, "turret"), true).max.y).toBeGreaterThan(2.4);
     for (const part of meshesOf(model))
       expect((part.material as MeshStandardMaterial).map).toBeNull();
     expect(tank.length).toBe(7.7);

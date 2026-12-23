@@ -162,13 +162,13 @@ batched mesh per level is the way back below 150 when performance work starts.
 
 ## Vehicles (REQ-056, REQ-058)
 
-One vehicle of the player is in the scene at a time. The buggy costs less than the red car. The tank has 1 % more triangles and an eighth of the draw calls. The limits of the browser tests stay as they are. The counts come from the meshes of each model at rest, without the shadow pass.
+One vehicle of the player is in the scene at a time. The buggy costs less than the red car. The tank has 1 % fewer triangles and a fifth of the draw calls; its turret and gun move. The limits of the browser tests stay as they are. The counts come from the meshes of each model at rest, without the shadow pass.
 
 | Model | Draw calls | Triangles |
 |---|---:|---:|
 | Red car | 55 | 38,556 |
 | Buggy | 25 | 29,958 |
-| Tank | 7 | 38,968 |
+| Tank | 10 | 38,354 |
 
 The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the start point at 640 × 400 and checks the frame against the shared limits (206 calls, 1,689,036 triangles). Measured on 2026-12-23 with SwiftShader, one frame each, shadows included. What is in view differs a little from run to run.
 

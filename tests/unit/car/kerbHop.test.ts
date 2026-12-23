@@ -1,69 +1,94 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-056: the buggy jumps over kerbs.
+// REQ-056: the buggy jumps over kerbs, and stays on the ground on a slope of any length.
 import { describe, expect, it } from "vitest";
 import { createBuggyModel } from "../../../src/car/buggy";
-import { kerbKick } from "../../../src/car/model";
-import { redHatchback, buggy } from "../../../src/car/spec";
+import { buggy } from "../../../src/car/spec";
 
 const DT = 1 / 60;
-const level = [0, 0, 0, 0];
+type Ground = (x: number, z: number) => number;
 
-describe("kerbKick", () => {
-  const spec = { kerbHop: 60 };
-  const fast = 40 / 3.6;
+/**
+ * Drives the buggy along +z over the ground, drawn once per `steps` fixed steps. Each frame has the
+ * height of the body over the start, and the lift of the wheel that is nearest to the ground.
+ */
+function drive(ground: Ground, kmh: number, { steps = 1, seconds = 2 } = {}) {
+  const model = createBuggyModel();
+  const speed = kmh / 3.6;
+  let car = { x: 0, z: 0, heading: 0, speed, steerAngle: 0 };
+  model.place(car, ground, 0);
+  const height = () => model.root.position.y + model.body.position.y;
+  const rest = height();
+  const frames: { body: number; lift: number }[] = [];
+  for (let step = 1; step <= Math.round(seconds * 60); step++) {
+    car = { ...car, z: car.z + speed * DT };
+    model.ride?.(car, ground);
+    if (step % steps !== 0) continue;
+    model.place(car, ground, steps * DT);
+    const lifts = model.wheels.map(({ steering: { position } }) => {
+      const hub = model.root.position.y + position.y - buggy.wheelRadius;
+      return hub - ground(position.x, car.z + position.z);
+    });
+    frames.push({ body: height() - rest, lift: Math.min(...lifts) });
+  }
+  const highest = (key: "body" | "lift") => Math.max(...frames.map((frame) => frame[key]));
+  return { frames, body: highest("body"), lift: highest("lift") };
+}
 
-  it("lifts the body by the step under its wheels, and not above 2.4 m/s", () => {
-    // Two wheels climb 5 cm: 2 cm of play and the slope allowance do not count.
-    const free = 0.25 * fast * DT + 0.02;
-    expect(kerbKick(level, [0, 0, 0.1, 0.1], fast, DT, spec)).toBeCloseTo(
-      (60 * 2 * (0.1 - free)) / 4,
-      9,
-    );
-    expect(kerbKick(level, [0.4, 0.4, 0.4, 0.4], fast, DT, spec)).toBe(2.4);
-  });
-
-  it("does nothing on a slope, down a kerb, at a standstill and for the red car", () => {
-    const slope = 0.25 * fast * DT;
-    expect(kerbKick(level, [slope, slope, slope, slope], fast, DT, spec)).toBe(0);
-    expect(kerbKick([0.1, 0.1, 0.1, 0.1], level, fast, DT, spec)).toBe(0);
-    expect(kerbKick(level, [0, 0, 0.1, 0.1], 0, DT, spec)).toBe(0);
-    expect(kerbKick(level, [0, 0, 0.1, 0.1], fast, DT, redHatchback)).toBe(0);
-  });
-
-  it("grows with the speed up to 30 km/h", () => {
-    const at = (kmh: number) => kerbKick(level, [0, 0, 0.09, 0.09], kmh / 3.6, 0.0001, spec);
-    expect(at(15)).toBeCloseTo(at(30) / 2, 2);
-    expect(at(60)).toBeCloseTo(at(30), 1);
-  });
-});
+const kerb: Ground = (_x, z) => (z > 5 ? 0.12 : 0);
+const slope =
+  (rise: number, from = 5): Ground =>
+  (_x, z) =>
+    rise * Math.max(0, z - from);
 
 describe("the buggy at a kerb", () => {
-  const kerb = (_x: number, z: number) => (z > 2 ? 0.12 : 0);
-  /** Drives over the kerb and returns the highest body and the highest wheel above the ground. */
-  function jump(kmh: number) {
-    const model = createBuggyModel();
-    const speed = kmh / 3.6;
-    let z = 0;
-    let [body, wheel] = [0, 0];
-    for (let i = 0; z < 12; i++) {
-      model.place({ x: 0, z, heading: 0, speed, steerAngle: 0 }, kerb, i === 0 ? 0 : DT);
-      body = Math.max(body, model.root.position.y + model.body.position.y - 0.5);
-      for (const { steering } of model.wheels) {
-        const at = z + steering.position.z;
-        const hub = model.root.position.y + steering.position.y - buggy.wheelRadius;
-        wheel = Math.max(wheel, hub - kerb(0, at));
-      }
-      z += speed * DT;
-    }
-    return { body, wheel };
-  }
-
   it("leaves the ground at 50 km/h and only rolls up at walking speed", () => {
-    const [slow, fast] = [jump(6), jump(50)];
-    expect(slow.wheel).toBeLessThan(0.01);
-    expect(fast.wheel).toBeGreaterThan(0.03);
+    const [slow, fast] = [drive(kerb, 6, { seconds: 8 }), drive(kerb, 50)];
+    expect(slow.lift).toBeLessThan(0.01);
+    expect(fast.lift).toBeGreaterThan(0.03);
     expect(fast.body).toBeGreaterThan(slow.body + 0.08);
     // It is a hop, not a flight.
     expect(fast.body).toBeLessThan(0.6);
+  });
+
+  it.each([30, 60])("jumps the same at %i km/h with 60, 30 and 15 frames per second", (kmh) => {
+    const smooth = drive(kerb, kmh).frames;
+    expect(Math.max(...smooth.map(({ body }) => body))).toBeGreaterThan(0.15);
+    for (const steps of [2, 4]) {
+      const { frames } = drive(kerb, kmh, { steps });
+      expect(frames).toHaveLength(120 / steps);
+      frames.forEach((frame, index) => {
+        const same = smooth[(index + 1) * steps - 1];
+        expect(frame.body).toBeCloseTo(same?.body ?? NaN, 9);
+        expect(frame.lift).toBeCloseTo(same?.lift ?? NaN, 9);
+      });
+    }
+  });
+});
+
+describe("a buggy that was put somewhere else", () => {
+  it("rests there on its springs and does not jump, whatever is on the way", () => {
+    const model = createBuggyModel();
+    const ground: Ground = (_x, z) => (z > 50 ? 7 : 0);
+    const at = (z: number) => ({ x: 0, z, heading: 0, speed: 15, steerAngle: 0 });
+    model.place(at(0), ground, 0);
+    model.ride?.(at(0), ground);
+    const rest = model.body.position.y;
+    model.ride?.(at(100), ground);
+    model.place(at(100), ground, DT);
+    expect(model.root.position.y).toBe(7);
+    expect(model.body.position.y).toBeCloseTo(rest, 9);
+  });
+});
+
+describe("the buggy on a long slope", () => {
+  it.each([
+    [0.25, 80],
+    [0.4, 30],
+    [0.4, 50],
+    [0.4, 80],
+    [0.65, 60],
+  ])("keeps its wheels on a slope of %f at %i km/h, also at its foot", (rise, kmh) => {
+    const { lift } = drive(slope(rise), kmh, { seconds: 5 });
+    expect(lift).toBeLessThan(0.01);
   });
 });

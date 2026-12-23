@@ -8,10 +8,12 @@ import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../src/missions/paint";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { coveredControls } from "./helpers/layout";
-import { holdFor } from "./helpers/simTime";
+import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A tree beside Turnerstraße with free ground before it. */
 const TREE = { x: -84.5, z: -97.28 };
+/** Beside the hedge of a garden: the red car is free here, the wider tank stands on the hedge. */
+const HEDGE = { x: -284.946, z: 72.092, heading: -2.4667 };
 const KMH = 1 / 3.6;
 
 function colour(name: string) {
@@ -57,16 +59,18 @@ const game = (page: Page) =>
 const broken = (page: Page) =>
   page.evaluate(() => window.__game?.broken.things.map(({ kind }) => kind) ?? []);
 
-const placeCar = (page: Page, x: number, z: number, heading: number, speed: number) =>
+const place = (page: Page, who: "car" | "walker", ...pose: readonly number[]) =>
   page.evaluate(
-    (pose) => {
+    ([who, pose]) => {
       const { __teleport: teleport } = window as unknown as {
-        __teleport: (who: "car", ...pose: readonly number[]) => void;
+        __teleport: (who: "car" | "walker", ...pose: readonly number[]) => void;
       };
-      teleport("car", ...pose);
+      teleport(who, ...pose);
     },
-    [x, z, heading, speed] as const,
+    [who, pose] as const,
   );
+const placeCar = (page: Page, x: number, z: number, heading: number, speed: number) =>
+  place(page, "car", x, z, heading, speed);
 
 /** Gets in, and checks that the HUD names the vehicle. */
 async function getIn(page: Page, name: string) {
@@ -158,6 +162,65 @@ test("REQ-058 a rolling vehicle is not changed, and the menu says why", async ({
   expect(errors).toEqual([]);
 });
 
+test("REQ-058 the picnic blanket needs its room, and a hedge under the tank breaks at once", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  const { car } = await game(page);
+  // The player sits down beside the car, as close as the red car allows.
+  const [left, along] = [Math.cos(car.heading), -Math.sin(car.heading)];
+  await place(page, "walker", car.x + 2.3 * left, car.z + 2.3 * along, car.heading - Math.PI / 2);
+  await page.keyboard.press("KeyP");
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.picnic.walkerSeated), { timeout: 60_000 })
+    .toBe(true);
+  await page.keyboard.press("KeyG");
+  await radio(page, "Tank").click();
+  await expect(menuOf(page).getByRole("status")).toHaveText(/^No room here for the tank\./);
+  await expect(radio(page, "Red car")).toBeChecked();
+  expect((await game(page)).car.vehicle).toBe("hatchback");
+  await page.keyboard.press("Escape");
+
+  await placeCar(page, HEDGE.x, HEDGE.z, HEDGE.heading, 0);
+  await place(page, "walker", HEDGE.x + 4, HEDGE.z - 5, 0);
+  await page.keyboard.press("KeyG");
+  // The menu opens without the old message.
+  await expect(menuOf(page).getByRole("status")).toHaveText("");
+  expect(await broken(page)).toEqual([]);
+  await radio(page, "Tank").click();
+  await expect(radio(page, "Tank")).toBeChecked();
+  // Nobody has got in yet.
+  expect((await game(page)).mode).toBe("walk");
+  expect(await broken(page)).toContain("hedge");
+  expect(errors).toEqual([]);
+});
+
+test("REQ-058 during a police chase the new vehicle takes over the damage", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  await getIn(page, "Car");
+  // Four hits by traffic cars at 40 km/h; within one second only the first one costs health.
+  await page.evaluate(() => {
+    const car = window.__game?.car;
+    if (!car) throw new Error("window.__game is not set");
+    const [x, z] = [Math.sin(car.heading), Math.cos(car.heading)];
+    const point = [car.x + 2 * x, car.z + 2 * z];
+    for (const id of [101, 102, 103, 104]) {
+      const detail = { kind: "car", point, normal: [-x, -z], impactSpeed: 40 / 3.6, id };
+      window.dispatchEvent(new CustomEvent("traffic-crash", { detail }));
+    }
+  });
+  expect(await page.evaluate(() => window.__game?.police?.phase)).toBe("chasing");
+  const { health } = (await game(page)).car;
+  expect(health).toBeLessThan(95);
+  await page.keyboard.press("KeyG");
+  await radio(page, "Buggy").click();
+  await expect(radio(page, "Buggy")).toBeChecked();
+  expect((await game(page)).car).toMatchObject({ vehicle: "buggy", health });
+  expect(errors).toEqual([]);
+});
+
 /** Metres from rest to `speed` (m/s) in the 60 Hz simulation, between the two steps around it. */
 function simulatedDistance(spec: VehicleSpec, speed: number): number {
   let state = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
@@ -210,6 +273,21 @@ test.describe("a drive", () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test("REQ-058 the tank presses a tree over from standing", async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors = await load(page, "tank");
+    await getIn(page, "Tank");
+    await placeCar(page, TREE.x, TREE.z - tank.length / 2 - 0.5, 0, 0);
+    const from = await ticks(page);
+    await ticksPassed(page, from, 60);
+    await page.screenshot({ path: testInfo.outputPath("gun-aside.png"), timeout: 60_000 });
+    expect(await broken(page)).toEqual([]);
+    await holdFor(page, "KeyW", 4);
+    expect((await broken(page)).filter((kind) => kind.endsWith("Tree"))).toHaveLength(1);
+    expect((await game(page)).car.health).toBe(100);
+    expect(errors).toEqual([]);
+  });
 
   test("REQ-058 the tank rolls through a tree without harm and turns on the spot", async ({
     page,
@@ -284,6 +362,35 @@ for (const [name, viewport] of [
       await menuOf(page).getByRole("button", { name: "Close" }).tap();
       await expect(menuOf(page)).toBeHidden();
       await expect(button).toBeFocused();
+      expect(errors).toEqual([]);
+    });
+
+    test("REQ-058 the reason for a refusal is in view, and gone the next time", async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      const errors = await load(page);
+      await getIn(page, "Car");
+      const { car } = await game(page);
+      await placeCar(page, car.x, car.z, car.heading, 15);
+      await page.keyboard.press("KeyG");
+      await menuOf(page).getByText("Buggy", { exact: true }).tap();
+      const status = menuOf(page).getByRole("status");
+      await expect(status).toHaveText("Stop first, then choose again.");
+      await page.screenshot({ path: test.info().outputPath(`refused-${name}.png`) });
+      const [text, menu] = [await status.boundingBox(), await menuOf(page).boundingBox()];
+      if (!text || !menu) throw new Error("no menu");
+      console.log(
+        `REQ-058 ${name}: message ends at ${text.y + text.height}, menu at ${menu.y + menu.height}`,
+      );
+      expect(text.y).toBeGreaterThanOrEqual(menu.y);
+      expect(text.y + text.height).toBeLessThanOrEqual(menu.y + menu.height);
+      expect(text.y + text.height).toBeLessThanOrEqual(viewport.height);
+      await page.keyboard.press("Escape");
+      await expect(menuOf(page)).toBeHidden();
+      await page.keyboard.press("KeyG");
+      await expect(menuOf(page)).toBeVisible();
+      await expect(status).toHaveText("");
       expect(errors).toEqual([]);
     });
   });

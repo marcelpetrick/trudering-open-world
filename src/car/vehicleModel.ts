@@ -3,6 +3,7 @@
 import type { Group, MeshStandardMaterial } from "three";
 import { MeshPhysicalMaterial } from "three";
 import type { BodyMotion } from "./bodyMotion";
+import type { CarCollisionGrid } from "./collision";
 import type { CrashEvent, DamageState } from "./damage";
 import { setCarBurn, type Wear } from "./model";
 import type { CarState } from "./physics";
@@ -18,8 +19,12 @@ export interface VehicleModel {
   readonly wear: Wear;
   /** True when its bumpers and panels come loose, drag and fly off (REQ-036, REQ-038). */
   readonly panelsComeOff: boolean;
+  /** One fixed step of the car, before place draws it; only for a vehicle that jumps (REQ-056). */
+  ride?(car: CarState, groundAt: (x: number, z: number) => number): void;
   /** Puts it on the ground at the pose, with springs and wheels moved by dt seconds. */
   place(car: CarState, groundAt: (x: number, z: number) => number, dt: number): void;
+  /** Turns the gun of the tank away from the houses in the grid, after place (REQ-058). */
+  aim?(car: CarState, grid: CarCollisionGrid, dt: number): void;
   showDamage(damage: DamageState, dt: number, separation?: Separation): void;
   dent(car: Pose, crash: Pick<CrashEvent, "point" | "normal" | "impactSpeed">): void;
   /** Moves the dents back by a share, as the repair does. */

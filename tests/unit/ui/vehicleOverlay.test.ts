@@ -17,7 +17,8 @@ function render(answer?: string) {
     colour: { colours: CAR_COLOURS, chosen: "red", onChoose },
   });
   const [element] = container.children as [TestElement];
-  const [form, list, problem, colours] = element.children;
+  const [form, list, colours] = element.children;
+  const problem = all(element, "p").find(({ attributes }) => attributes.get("role") === "status");
   if (!form || !list || !problem || !colours) throw new Error("a part is missing");
   const marked = (group: TestElement) =>
     all(group, "input")
@@ -47,7 +48,7 @@ describe("the vehicle menu (REQ-058)", () => {
       class: "help paint vehicles",
     });
     expect([form.tag, form.attributes.get("method")]).toEqual(["form", "dialog"]);
-    expect(form.children.map(textOf)).toEqual(["Vehicles", "Close"]);
+    expect(form.children.map(textOf)).toEqual(["Vehicles", "Close", ""]);
     expect(all(form, "input")).toEqual([]);
   });
 
@@ -93,6 +94,14 @@ describe("the vehicle menu (REQ-058)", () => {
     expect(problem.attributes.get("role")).toBe("status");
     expect(problem.textContent).toBe("Stop first, then choose again.");
     expect(marked(list)).toEqual(["hatchback"]);
+  });
+
+  it("says it in the bar that stays at the top, and forgets it when the menu closes", () => {
+    const { element, form, problem, choose } = render("Stop first, then choose again.");
+    choose(1);
+    expect(form.children.at(-1)).toBe(problem);
+    element.listeners.get("close")?.();
+    expect(problem.textContent).toBe("");
   });
 
   it("marks a colour that was chosen in the paint shop (REQ-050)", () => {

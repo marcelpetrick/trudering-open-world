@@ -46,11 +46,15 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
   form.setAttribute("method", "dialog");
   const close = make("button", "Close");
   close.setAttribute("type", "submit");
-  form.append(make("h2", "Vehicles"), close);
-
-  let current = model.chosen;
+  // In the bar that stays at the top: a small phone shows only a part of the menu.
   const problem = make("p");
   problem.setAttribute("role", "status");
+  form.append(make("h2", "Vehicles"), close, problem);
+  dialog.addEventListener("close", () => {
+    problem.textContent = "";
+  });
+
+  let current = model.chosen;
   const group = make("fieldset");
   group.setAttribute("class", "vehicle-list");
   group.append(make("legend", "Vehicle"));
@@ -75,7 +79,7 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
     return { id, input };
   });
   const { group: colours, show } = renderColours(document, "vehicle-colour", model.colour);
-  dialog.append(form, group, problem, colours);
+  dialog.append(form, group, colours);
   container.replaceChildren(dialog);
   return Object.assign(dialog, { showColour: show });
 }

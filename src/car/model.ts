@@ -43,7 +43,7 @@ import { buildCabin, createDoorLiner } from "./cabin";
 import { splitShell } from "./panels";
 import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./surfaceDamage";
 import { bodySway, wheelPose } from "./wheelDamage";
-import type { CarState } from "./physics";
+import { CAR_STEP_SECONDS, type CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
 import { CAR_LENGTH, CAR_WIDTH, redHatchback, type VehicleSpec } from "./spec";
 
@@ -87,18 +87,27 @@ export interface CarWheel {
   readonly front: boolean;
 }
 
+/** The ground under a wheel. */
+export interface WheelSpot {
+  readonly x: number;
+  readonly z: number;
+  readonly height: number;
+}
+
 /** What updateCarModel remembers between frames to derive accelerations from the car state. */
 export interface Motion {
   body: BodyMotion;
-  ground?: GroundMotion;
+  ground?: GroundMotion | undefined;
   speed: number;
   heading: number;
   ready: boolean;
   seconds: number;
   /** Roll of the body from dangling wheels (A-35), added on top of the springs and slope. */
   sway: number;
-  /** Ground height under each wheel at the last frame, for the hop at a kerb (REQ-056). */
-  heights?: readonly number[];
+  /** Where each wheel stood after the last fixed step, for the hop at a kerb (REQ-056). */
+  spots?: readonly WheelSpot[] | undefined;
+  /** Seconds that rideGround has moved the springs since the last frame. */
+  ridden: number;
 }
 
 /** Crash wear: the dentable body meshes with their first shape, and every material's look. */
@@ -141,7 +150,7 @@ export interface CarModel extends Chassis {
 }
 
 export function newMotion(): Motion {
-  return { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0 };
+  return { body: restingBody, speed: 0, heading: 0, ready: false, seconds: 0, sway: 0, ridden: 0 };
 }
 
 /** Fraction of the widest body width at a height and a distance along the car. */
@@ -929,83 +938,144 @@ export function poseWheels(model: Chassis, wear: WearState): void {
 
 /** The wheels of a jumping body hang this far (m) below their place at rest. */
 const DROOP = 0.14;
-/** Rise by run that still counts as a slope, not as a kerb; a smaller step (m) is no kerb. */
-const KERB_SLOPE = 0.25;
+/** A rise within this run (m) is a kerb: in the world every kerb is a wall of 12 or 15 cm. */
+const KERB_RUN = 0.01;
+/** A lower step (m) is no kerb. */
 const KERB_STEP = 0.02;
+/** A wheel that moved farther (m) in one step did not roll there: the car was put there. */
+const PUT_THERE = 3;
 /** The full kick comes from this speed (m/s) on, and it is never faster than MAX_KICK (m/s). */
 const FULL_KICK = 30 / 3.6;
 const MAX_KICK = 2.4;
 
+type GroundAt = (x: number, z: number) => number;
+
 /**
- * Upward speed (m/s) that the body gets when its wheels climb a kerb in a frame of dt seconds
- * (REQ-056): kerbHop for each metre of the mean step, less when it rolls slowly.
+ * Height (m) of the kerb that a wheel climbed on its way between two spots, or 0. It halves the way
+ * and keeps the half that rises more, so a long slope is no kerb at any speed and at any angle.
+ */
+export function kerbStep(from: WheelSpot, to: WheelSpot, groundAt: GroundAt): number {
+  let [low, high] = [from, to];
+  let run = Math.hypot(to.x - from.x, to.z - from.z);
+  while (run > KERB_RUN && high.height - low.height > KERB_STEP) {
+    const [x, z] = [(low.x + high.x) / 2, (low.z + high.z) / 2];
+    const middle = { x, z, height: groundAt(x, z) };
+    if (middle.height - low.height > high.height - middle.height) high = middle;
+    else low = middle;
+    run /= 2;
+  }
+  return Math.max(0, high.height - low.height - run - KERB_STEP);
+}
+
+/**
+ * Upward speed (m/s) that the body gets when its wheels climb kerbs of these heights in one step
+ * (REQ-056): kerbHop for each metre of the mean height, less when it rolls slowly.
  */
 export function kerbKick(
-  before: readonly number[],
-  after: readonly number[],
+  steps: readonly number[],
   speed: number,
-  dt: number,
   { kerbHop }: Pick<VehicleSpec, "kerbHop">,
 ): number {
-  const slope = KERB_SLOPE * speed * dt;
-  const steps = after.map((height, i) =>
-    Math.max(0, height - (before[i] ?? height) - slope - KERB_STEP),
-  );
-  const mean = steps.reduce((sum, step) => sum + step, 0) / after.length;
+  const mean = steps.reduce((sum, step) => sum + step, 0) / steps.length;
   return Math.min(MAX_KICK, kerbHop * mean * Math.min(1, speed / FULL_KICK));
+}
+
+/** The ground under each wheel of a vehicle at this pose. */
+function wheelSpots(
+  wheels: readonly CarWheel[],
+  { x, z, heading }: Pick<CarState, "x" | "z" | "heading">,
+  groundAt: GroundAt,
+): WheelSpot[] {
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  return wheels.map(({ steering: { position } }) => {
+    // The same turn about y as root.rotation.y.
+    const spot = {
+      x: x + position.x * cos + position.z * sin,
+      z: z - position.x * sin + position.z * cos,
+    };
+    return { ...spot, height: groundAt(spot.x, spot.z) };
+  });
+}
+
+/** Height and slope of the ground between the wheels. */
+function groundPose({ wheels, spec }: Chassis, spots: readonly WheelSpot[]) {
+  const mean = (counts: (wheel: CarWheel) => boolean) =>
+    spots.reduce(
+      (sum, { height }, index) => sum + (counts(wheels[index] as CarWheel) ? height / 2 : 0),
+      0,
+    );
+  const [left, right] = [
+    mean(({ steering }) => steering.position.x > 0),
+    mean(({ steering }) => steering.position.x <= 0),
+  ];
+  const [front, rear] = [mean((wheel) => wheel.front), mean((wheel) => !wheel.front)];
+  return {
+    heave: (left + right) / 2,
+    pitch: Math.atan2(front - rear, spec.wheelBase),
+    roll: Math.atan2(left - right, spec.track),
+  };
+}
+
+/**
+ * One fixed step of a vehicle that jumps at kerbs (REQ-056): the springs, and one kick for each
+ * wheel that climbs a kerb in it. Call it after every step of the car, so that the jump does not
+ * depend on the frame rate; groundCarModel then draws it.
+ */
+export function rideGround(model: Chassis, car: CarState, groundAt: GroundAt): void {
+  const { motion, wheels, spec } = model;
+  const spots = wheelSpots(wheels, car, groundAt);
+  const [first, was] = [spots[0] as WheelSpot, motion.spots?.[0]];
+  if (was && Math.hypot(first.x - was.x, first.z - was.z) > PUT_THERE) motion.ground = undefined;
+  const before = (motion.ground && motion.spots) ?? spots;
+  const steps = spots.map((spot, index) => kerbStep(before[index] as WheelSpot, spot, groundAt));
+  const ground = stepGroundMotion(
+    motion.ground,
+    groundPose(model, spots),
+    CAR_STEP_SECONDS,
+    spec.suspension,
+  );
+  const heaveRate = ground.heaveRate + kerbKick(steps, Math.abs(car.speed), spec);
+  motion.ground = { ...ground, heaveRate };
+  motion.spots = spots;
+  motion.ridden += CAR_STEP_SECONDS;
 }
 
 /**
  * Puts the car on the ground (REQ-017): root.position.y is the ground under the car centre,
  * each wheel rises or drops so its tyre touches the ground under it, and the body tilts by
- * the slope between the wheels. Call it after updateCarModel.
+ * the slope between the wheels. Call it after updateCarModel. With dt 0 the car was put there: it
+ * rests on its springs.
  */
-export function groundCarModel(
-  model: Chassis,
-  groundAt: (x: number, z: number) => number,
-  dt = 0,
-): void {
+export function groundCarModel(model: Chassis, groundAt: GroundAt, dt = 0): void {
   const { root, body, wheels, motion, spec, pivotHeight } = model;
   const { x, z } = root.position;
-  const sin = Math.sin(root.rotation.y);
-  const cos = Math.cos(root.rotation.y);
   const centre = groundAt(x, z);
   root.position.y = centre;
-  let left = 0;
-  let right = 0;
-  let front = 0;
-  let rear = 0;
-  const heights: number[] = [];
-  for (const wheel of wheels) {
-    const { position } = wheel.steering;
-    // The same turn about y as root.rotation.y.
-    const height =
-      groundAt(x + position.x * cos + position.z * sin, z - position.x * sin + position.z * cos) -
-      centre;
-    heights.push(centre + height);
-    position.y = spec.wheelRadius + height;
-    if (position.x > 0) left += height / 2;
-    else right += height / 2;
-    if (wheel.front) front += height / 2;
-    else rear += height / 2;
+  const spots = wheelSpots(wheels, { x, z, heading: root.rotation.y }, groundAt);
+  wheels.forEach(({ steering }, index) => {
+    steering.position.y = spec.wheelRadius + ((spots[index] as WheelSpot).height - centre);
+  });
+  // What rideGround has not moved yet: all of it for a vehicle that does not jump or that stands.
+  const left = Math.max(0, dt - motion.ridden);
+  if (dt === 0 || left > CAR_STEP_SECONDS / 2) {
+    motion.ground = stepGroundMotion(
+      motion.ground,
+      groundPose(model, spots),
+      left,
+      spec.suspension,
+    );
+    motion.spots = undefined;
   }
-  const ground = {
-    heave: centre + (left + right) / 2,
-    pitch: Math.atan2(front - rear, spec.wheelBase),
-    roll: Math.atan2(left - right, spec.track),
-  };
-  motion.ground = stepGroundMotion(motion.ground, ground, dt, spec.suspension);
+  motion.ridden = 0;
+  const lift = (motion.ground as GroundMotion).heave - centre;
   if (spec.kerbHop > 0) {
-    const kick = kerbKick(motion.heights ?? heights, heights, Math.abs(motion.speed), dt, spec);
-    motion.ground = { ...motion.ground, heaveRate: motion.ground.heaveRate + kick };
-    motion.heights = heights;
     // A body that jumps lifts its wheels once the springs are all the way out.
-    const lifted = motion.ground.heave - centre - DROOP;
     for (const { steering } of wheels)
-      steering.position.y = Math.max(steering.position.y, spec.wheelRadius + lifted);
+      steering.position.y = Math.max(steering.position.y, spec.wheelRadius + lift - DROOP);
   }
-  body.position.y = pivotHeight + (motion.ground.heave - centre);
+  body.position.y = pivotHeight + lift;
   // Nose up is a negative turn about x; a higher left side is a positive turn about z.
-  body.rotation.x = 0 - (motion.body.pitch + motion.ground.pitch);
-  body.rotation.z = motion.body.roll + motion.sway + motion.ground.roll;
+  body.rotation.x = 0 - (motion.body.pitch + (motion.ground as GroundMotion).pitch);
+  body.rotation.z = motion.body.roll + motion.sway + (motion.ground as GroundMotion).roll;
 }

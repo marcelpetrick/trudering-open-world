@@ -295,12 +295,16 @@ Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice co
 | Turning circle of the vehicle's middle | 9.2 m | 7.4 m | on the spot, once round in 9.8 s |
 | Steepest slope from rest, street and grass | 38 and 17 % | 67 and 62 % | 62 and 53 % |
 | Braking from 50 km/h | 9.9 m | 11.8 m | 16.1 m |
-| A kerb | bends a wheel from 40 km/h | the body jumps, fully from 30 km/h | no effect |
+| A kerb of 12 cm | bends a wheel from 40 km/h | the body jumps: 0.34 m up at 30 km/h, 0.47 m at 60 km/h | no effect |
 | Share of the crash damage | 100 % | 100 % | 15 % |
 
 On grass the buggy is ahead of the red car for the first 20 s. After that the red car is faster, because its own top speed stays as it was.
 
-**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Houses and the police car stop the tank. People jump aside as with the car (REQ-031).
+**Jump of the buggy.** Each wheel that climbs a kerb gives the body one kick. A kerb is a rise of more than 2 cm within 1 cm; in the world every kerb is a wall of 12 or 15 cm. So a slope is no kerb at any speed. Kick and springs run in the fixed 60 Hz step ([rideGround](../src/car/model.ts)), so the jump is the same at 15, 30 and 60 frames per second. On the [14 steep banks of the map with free ground](../tests/unit/car/kerbHop.real.test.ts) the wheels stay down on the way up. Over the crest the buggy still flies up to 0.9 m high at 67 km/h, from its springs alone.
+
+**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Slower than its limit a thing holds the tank at first. [After 1.5 s at full throttle](../src/car/crush.ts) it gives way as at the limit of a big tree, so a tree tips over slowly. Houses and the police car stop the tank, also when it pushes. People jump aside as with the car (REQ-031).
+
+**Gun.** The gun reaches 3.1 m over the bow and has no collision shape. The [turret](../src/car/turret.ts) looks 1.1 s ahead on the way of the tank and turns the gun aside before a house or a tree, at most 86° per second, and back again behind it. Only houses and trees count; the gun passes over everything else. Where that is too slow or a wall is beside the turret, the gun slides back until its muzzle is at the bow. There it is inside the collision box, which never enters a house.
 
 **Models.** Every shape is made in code. The counts are for the whole vehicle at the closest view.
 
@@ -308,9 +312,9 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 |---|---:|---:|---|
 | Red car | 55 | 38,556 | [model.ts](../src/car/model.ts) |
 | Buggy: tubular frame, roll cage, springs, coarse tyres, roof lights, driver | 25 | 29,958 | [buggy.ts](../src/car/buggy.ts) |
-| Tank: hull, turret, gun, 14 road wheels, tracks with single links | 7 | 38,968 | [tank.ts](../src/car/tank.ts) |
+| Tank: hull, turret, gun, 14 road wheels, tracks with single links | 10 | 38,354 | [tank.ts](../src/car/tank.ts) |
 
-Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off.
+Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off (open in REQ-056). A new vehicle from the menu has no damage; [during a police chase](../src/car/swap.ts) it takes over the health of the old one.
 
 **Sound.** The pitch of the engine follows its number of cylinders: four in the red car, two in the buggy, twelve in the tank. The [tracks](../src/audio/tracks.ts) rattle with the speed of the links.
 
@@ -404,7 +408,7 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 | House, garage | holds | holds | holds |
 
 - **Speed and harm.** A heavier vehicle keeps more of its speed. The harm follows the speed that the vehicle loses, so the buggy takes more than the red car, and the tank none. The mass and the width come from the `VehicleSpec` of the vehicle that drives: [breakThrough.ts](../src/car/breakThrough.ts) hands it on with each contact, so another vehicle needs no other change.
-- **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight. A house still blocks the change. A tank that drives slower than the limit is held: back off and take a run.
+- **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight at once, also while nobody drives it. A house still blocks the change. A tank that drives slower than the limit is held at first: keep the throttle fully down, and the thing gives way after about 1.5 s.
 - **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
 - **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m on each side goes too, so at most 4.5 m open at once, and 5.5 m for the tank. Along one mapped line only the first stretch costs health, until the car was clear of it for 1 s. A second hedge behind the first costs health again.
 - **Falling.** The way of the car is its real motion: the heading less the slip angle. Furniture slides on and falls that way, up to 25° to the side on which it stands, by the rules of a post.

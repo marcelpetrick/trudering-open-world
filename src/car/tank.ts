@@ -37,6 +37,7 @@ import {
 } from "./model";
 import { block, bothSides, merged, pipe, plate, type Spot } from "./parts";
 import { tank } from "./spec";
+import { createTurret } from "./turret";
 import { looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
 const PIVOT = 1.1;
@@ -45,6 +46,9 @@ const STEEL = 0x4c5154;
 const DARK = 0x1c1f20;
 const RUBBER = 0x202122;
 const GLASS = 0x26343d;
+
+/** The black hole in the muzzle of the gun: how far ahead it is. */
+const HOLE = 6.62;
 
 /** The running gear of one side: the middle of the links is LINK_OUT away from the wheels. */
 const ROAD_RADIUS = 0.35;
@@ -173,21 +177,6 @@ function turret(): BufferGeometry[] {
       [1.2, 2.5, -2.42],
     ]).flat(),
   );
-  const barrel = turned([
-    [0.17, 1.2],
-    [0.17, 1.85],
-    [0.115, 1.95],
-    [0.105, 3.95],
-    [0.15, 4.0],
-    [0.15, 4.72],
-    [0.1, 4.8],
-    [0.092, 6.72],
-    [0.112, 6.74],
-    [0.112, 6.98],
-    [0.062, 6.98],
-    [0.062, 6.6],
-    [0, 6.6],
-  ]).translate(0, 2.12, 0);
   return [
     cylinder(1.12, 0.14, [0, 1.79, 0], "y", 36),
     body,
@@ -207,9 +196,8 @@ function turret(): BufferGeometry[] {
       // Boxes at the sides of the rear.
       padded(0.17, 0.4, 0.95, 0.025).translate(side * 1.36, 2.26, -1.72),
     ]),
-    // The mantlet and the gun.
+    // The mantlet; the gun slides in it.
     padded(0.5, 0.42, 0.75, 0.05).translate(0, 2.12, 1.28),
-    barrel,
     // The gunner's sight, the round sight of the commander and the two hatches.
     padded(0.36, 0.24, 0.52, 0.03).translate(-0.62, 2.58, 0.62),
     cylinder(0.15, 0.2, [-0.62, 2.64, 0.08], "y", 20),
@@ -222,37 +210,28 @@ function turret(): BufferGeometry[] {
   ];
 }
 
-/** Everything that keeps its own colour: steel, rubber, glass, ropes, tools and the basket. */
-function details(): Part[] {
-  const smoke = [1, -1].flatMap((side) =>
-    [0, 1, 2, 3].flatMap((index): Part[] => {
-      const from: Spot = [
-        side * 1.33,
-        2.2 + (index % 2) * 0.13,
-        -0.35 - Math.floor(index / 2) * 0.2 - 0.05 * (index % 2),
-      ];
-      const to: Spot = [from[0] + side * 0.17, from[1] + 0.13, from[2] + 0.17];
-      return [[limb(from, to, 0.045), DARK]];
-    }),
-  );
-  const basket = [2.14, 2.32, 2.48].map((y): Part => [
-    pipe(
-      [
-        [1.16, y, -2.45],
-        [1.14, y, -2.98],
-        [-1.14, y, -2.98],
-        [-1.16, y, -2.45],
-      ],
-      0.014,
-      0.08,
-      5,
-    ),
-    STEEL,
-  ]);
-  const posts = [-1.05, -0.63, -0.21, 0.21, 0.63, 1.05].map((x): Part => [
-    limb([x, 2.14, -2.98], [x, 2.48, -2.98], 0.011),
-    STEEL,
-  ]);
+/** The gun, with its muzzle at GUN_REACH (turret.ts). */
+function gun(): BufferGeometry[] {
+  const barrel = turned([
+    [0.17, 1.2],
+    [0.17, 1.85],
+    [0.115, 1.95],
+    [0.105, 3.95],
+    [0.15, 4.0],
+    [0.15, 4.72],
+    [0.1, 4.8],
+    [0.092, 6.72],
+    [0.112, 6.74],
+    [0.112, 6.98],
+    [0.062, 6.98],
+    [0.062, 6.6],
+    [0, 6.6],
+  ]).translate(0, 2.12, 0);
+  return [barrel, cylinder(0.06, 0.01, [0, 2.12, HOLE], "z", 14)];
+}
+
+/** What keeps its own colour on the hull: steel, rubber, ropes and tools. */
+function hullDetails(): Part[] {
   // Two round fans on the engine deck, as rings with blades.
   const fans = [0.72, -0.72].flatMap((x): Part[] => [
     [cylinder(0.5, 0.03, [x, 1.8, -2.98], "y", 30), STEEL],
@@ -320,33 +299,69 @@ function details(): Part[] {
     [block([0.17, 0.12, 0.03], [side * 1.68, 1.86, 2.78]), DARK],
   ]);
   return [
-    ...smoke,
-    ...basket,
-    ...posts,
     ...fans,
     ...louvres,
     ...slats,
     ...cables,
     ...hooks,
     [block([2.1, 0.55, 0.03], [0, 1.22, -3.715]), DARK],
+    // Tools on the deck, and the periscopes of the driver.
+    [limb([1.2, 1.76, -0.15], [1.2, 1.76, 0.95], 0.017), 0x76593a],
+    [block([0.16, 0.02, 0.24], [1.2, 1.765, 1.02]), STEEL],
+    [limb([-1.2, 1.76, -0.1], [-1.2, 1.76, 0.9], 0.017), STEEL],
+    ...[-0.86, -0.62, -0.38].map((x): Part => [block([0.17, 0.08, 0.09], [x, 1.76, 1.72]), GLASS]),
+  ];
+}
+
+/** What keeps its own colour on the turret: steel, glass, the basket and its load. */
+function turretDetails(): Part[] {
+  const smoke = [1, -1].flatMap((side) =>
+    [0, 1, 2, 3].flatMap((index): Part[] => {
+      const from: Spot = [
+        side * 1.33,
+        2.2 + (index % 2) * 0.13,
+        -0.35 - Math.floor(index / 2) * 0.2 - 0.05 * (index % 2),
+      ];
+      const to: Spot = [from[0] + side * 0.17, from[1] + 0.13, from[2] + 0.17];
+      return [[limb(from, to, 0.045), DARK]];
+    }),
+  );
+  const basket = [2.14, 2.32, 2.48].map((y): Part => [
+    pipe(
+      [
+        [1.16, y, -2.45],
+        [1.14, y, -2.98],
+        [-1.14, y, -2.98],
+        [-1.16, y, -2.45],
+      ],
+      0.014,
+      0.08,
+      5,
+    ),
+    STEEL,
+  ]);
+  const posts = [-1.05, -0.63, -0.21, 0.21, 0.63, 1.05].map((x): Part => [
+    limb([x, 2.14, -2.98], [x, 2.48, -2.98], 0.011),
+    STEEL,
+  ]);
+  return [
+    ...smoke,
+    ...basket,
+    ...posts,
     // A rolled cover and two cans in the basket.
     [cylinder(0.13, 1.1, [0.45, 2.26, -2.74], "x", 14), 0x5b5a43],
     [padded(0.17, 0.32, 0.3, 0.03).translate(-0.45, 2.3, -2.72), 0x3f4637],
     [padded(0.17, 0.32, 0.3, 0.03).translate(-0.66, 2.3, -2.72), 0x3f4637],
-    // Spare links on the turret sides and tools on the deck.
+    // Spare links on the sides.
     ...[1, -1].flatMap((side) =>
       [-0.5, -0.68, -0.86].map((z): Part => [
         new BoxGeometry(0.05, 0.3, 0.15).translate(side * 1.35, 2.24, z - 0.12),
         0x35393a,
       ]),
     ),
-    [limb([1.2, 1.76, -0.15], [1.2, 1.76, 0.95], 0.017), 0x76593a],
-    [block([0.16, 0.02, 0.24], [1.2, 1.765, 1.02]), STEEL],
-    [limb([-1.2, 1.76, -0.1], [-1.2, 1.76, 0.9], 0.017), STEEL],
-    // Glass: the sights, and the periscopes of the driver, the commander and the loader.
+    // Glass: the sights and the periscopes of the commander.
     [block([0.24, 0.13, 0.01], [-0.62, 2.6, 0.885]), GLASS],
     [block([0.16, 0.14, 0.01], [-0.62, 2.85, 0.215]), GLASS],
-    ...[-0.86, -0.62, -0.38].map((x): Part => [block([0.17, 0.08, 0.09], [x, 1.76, 1.72]), GLASS]),
     ...Array.from({ length: 6 }, (_, index): Part => {
       const angle = (index * Math.PI) / 3;
       return [
@@ -354,14 +369,13 @@ function details(): Part[] {
         GLASS,
       ];
     }),
-    // Two aerials, a wind mast and the hole of the gun.
+    // Two aerials and a wind mast.
     [cylinder(0.04, 0.12, [1.0, 2.57, -2.15], "y", 10), DARK],
     [cylinder(0.04, 0.12, [-1.0, 2.57, -2.15], "y", 10), DARK],
     [limb([1.0, 2.6, -2.15], [1.04, 4.3, -2.42], 0.008), DARK],
     [limb([-1.0, 2.6, -2.15], [-1.04, 4.3, -2.42], 0.008), DARK],
     [limb([0.15, 2.5, -1.95], [0.15, 2.95, -1.95], 0.014), DARK],
     [new SphereGeometry(0.035, 8, 6).translate(0.15, 2.96, -1.95), DARK],
-    [cylinder(0.06, 0.01, [0, 2.12, 6.62], "z", 14), 0x050505],
   ];
 }
 
@@ -452,6 +466,12 @@ function weather(point: Vector3, normal: Vector3, colour: Color) {
   colour.setRGB(tone, tone * (1 - 0.05 * low), tone * (1 - 0.14 * low));
 }
 
+/** The gun is as clean as the turret, but its hole is black. */
+function weatherGun(point: Vector3, normal: Vector3, colour: Color) {
+  weather(point, normal, colour);
+  if (Math.abs(point.z - HOLE) < 0.006) colour.setHex(0x050505);
+}
+
 export interface TankModel extends VehicleModel {
   /** How far (m) the left and the right track have run; below 0 it ran backwards. */
   readonly travel: [left: number, right: number];
@@ -492,17 +512,32 @@ export function createTankModel(): TankModel {
     emissiveIntensity: 0.3,
   });
 
-  function add(name: string, geometry: BufferGeometry, material: Material, shadow = false) {
+  function add(
+    name: string,
+    geometry: BufferGeometry,
+    material: Material,
+    { shadow = false, to = shell } = {},
+  ) {
     const mesh = new Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
-    shell.add(mesh);
+    to.add(mesh);
+    return mesh;
   }
-  add("paint", merged([...hull(), ...turret()], weather), paint, true);
-  const own = colored(details(), "details");
+  // The turret turns about the middle of its ring, and the gun slides in it.
+  const turning = new Group();
+  turning.name = "turret-group";
+  shell.add(turning);
+  const onTurret = { shadow: true, to: turning };
+  add("paint", merged(hull(), weather), paint, { shadow: true });
+  add("turret", merged(turret(), weather), paint, onTurret);
+  const barrel = add("gun", merged(gun(), weatherGun), paint, onTurret);
+  const own = colored(hullDetails(), "details");
   own.castShadow = true;
   shell.add(own);
+  add("turret-details", colored(turretDetails(), "").geometry, own.material, onTurret);
+  const turretState = createTurret();
   add(
     "taillight",
     merged([1, -1].map((side) => block([0.13, 0.05, 0.01], [side * 1.45, 1.5, -3.634]))),
@@ -618,6 +653,11 @@ export function createTankModel(): TankModel {
       lie = stepGroundMotion(lie, target, dt, GEAR);
       gear.position.y = lie.heave - root.position.y;
       gear.rotation.set(0 - lie.pitch, 0, lie.roll);
+    },
+    aim(car, grid, dt) {
+      turretState.aim(car, grid, dt);
+      turning.rotation.y = turretState.angle;
+      barrel.position.z = 0 - turretState.back;
     },
     showDamage: (damage) => showSoot(model, damage.health),
     // Its armour does not dent.

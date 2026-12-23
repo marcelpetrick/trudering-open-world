@@ -528,9 +528,18 @@
         padding-left: 1.9rem;
         color: #d3ddd8;
       }
+      /* The reason for a refusal has its own line in the bar at the top. */
+      dialog.vehicles form {
+        flex-wrap: wrap;
+      }
       dialog.vehicles p[role="status"] {
+        flex-basis: 100%;
         padding: 0.4rem 0 0;
         color: #ffdc72;
+      }
+      /* It takes no room, but a screen reader still knows it. */
+      dialog.vehicles p[role="status"]:empty {
+        padding: 0;
       }
       @media (max-width: 40rem) {
         dialog.help thead {

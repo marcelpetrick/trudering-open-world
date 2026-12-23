@@ -610,6 +610,40 @@ function closestOnSegment(point: PointXZ, start: PointXZ, end: PointXZ): PointXZ
   return [start[0] + t * edge[0], start[1] + t * edge[1]];
 }
 
+/** The houses, as triangles, and the trees around a point: what is as high as the gun of the tank. */
+export interface TallThings {
+  readonly houses: readonly CollisionRing[];
+  readonly trees: readonly TrunkCircle[];
+}
+
+/** Every tall thing of the grid that reaches into the square of `reach` metres around x, z. */
+export function tallThings(
+  grid: CarCollisionGrid,
+  x: number,
+  z: number,
+  reach: number,
+): TallThings {
+  const area = { minX: x - reach, minZ: z - reach, maxX: x + reach, maxZ: z + reach };
+  const found = new Set<Obstacle>();
+  for (const key of cellKeys(area, grid.cellSize)) {
+    for (const obstacle of grid.cells.get(key) ?? []) {
+      const { minX, minZ, maxX, maxZ } = obstacle.bounds;
+      if (obstacle.kind !== undefined) continue;
+      if (minX < area.maxX && maxX > area.minX && minZ < area.maxZ && maxZ > area.minZ)
+        found.add(obstacle);
+    }
+  }
+  const all = [...found];
+  return {
+    houses: all.flatMap((obstacle) => ("triangles" in obstacle ? obstacle.triangles : [])),
+    // Bins are circles too, but thinner or thicker than a trunk.
+    trees: all.filter(
+      (obstacle): obstacle is Extract<Obstacle, TrunkCircle> =>
+        "radius" in obstacle && obstacle.radius === TRUNK_RADIUS,
+    ),
+  };
+}
+
 /** True when an edge normal of either convex ring strictly separates the two rings. */
 function separated(a: CollisionRing, b: CollisionRing): boolean {
   return [a, b].some((ring) =>
