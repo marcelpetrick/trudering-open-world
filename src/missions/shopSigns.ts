@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A sign at every shop, workshop and school (REQ-050): its kind in German and its name from the
 // map, as plain text. All signs are one mesh with one texture, so they cost one draw call.
-import { CanvasTexture, Color, Mesh, MeshStandardMaterial, SRGBColorSpace } from "three";
+import {
+  CanvasTexture,
+  Color,
+  Mesh,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  type BufferGeometry,
+} from "three";
 import { splitInTwo } from "../signs/layout";
 import { MeshBuilder, yawFor, type Rgb, type Vec3 } from "../street/geometry";
 import type { Place, PlaceKind, Spot } from "./places";
+import { wallTop } from "./wallTop";
 
-/** Metres; the height is that of the middle of a sign above the ground. */
+/** Metres; the height is that of the middle of a sign above the ground, on a wall that is high enough. */
 export const SIGN_SIZE = { width: 3.2, height: 0.9 } as const;
 export const SIGN_HEIGHT = 2.8;
 const DEPTH = 0.12;
 /** The gap to the wall, and between the box and its printed face (m). */
 const GAP = 0.03;
 const FACE = 0.01;
-/** A sign keeps this far from a corner of its house (m). */
+/** A sign keeps this far from a corner of its house and below the top of its wall (m). */
 const CORNER_GAP = 0.1;
 /** The wall is looked up in steps of this length, this far behind and before its front (m). */
 const WALL_STEP = 0.05;
@@ -149,13 +157,15 @@ function onWall(sign: Place["sign"], inHouse: InHouse): Spot {
 export interface ShopSignOptions {
   readonly heightAt: (x: number, z: number) => number;
   readonly inHouse: InHouse;
+  /** The houses as plain triangles in world space: a sign hangs lower on a low wall. */
+  readonly houses: readonly BufferGeometry[];
   readonly canvas: SignCanvas;
   readonly anisotropy: number;
 }
 
 export function createShopSigns(
   places: readonly Place[],
-  { heightAt, inHouse, canvas, anisotropy }: ShopSignOptions,
+  { heightAt, inHouse, houses, canvas, anisotropy }: ShopSignOptions,
 ): Mesh {
   const { width, height, cells } = signCells(places.length);
   canvas.width = width;
@@ -174,7 +184,10 @@ export function createShopSigns(
     paintSign(context, place, x, y);
     const { heading } = place.sign;
     const spot = onWall(place.sign, inHouse);
-    const middle = heightAt(spot.x, spot.z) + SIGN_HEIGHT;
+    const middle = Math.min(
+      heightAt(spot.x, spot.z) + SIGN_HEIGHT,
+      wallTop(houses, { ...spot, heading }, wide) - CORNER_GAP - high / 2,
+    );
     const before = (metres: number): Vec3 => [
       spot.x + metres * Math.cos(heading),
       middle,

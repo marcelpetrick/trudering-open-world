@@ -2,6 +2,9 @@
 /// <reference types="node" />
 // REQ-050: the missions on the shipped map: real shops, street distances and a whole errand.
 import { readFileSync } from "node:fs";
+import { Mesh, Ray, Vector3 } from "three";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import { RADIUS, RUN_SPEED, STEP } from "../../../src/game/walker";
 import { ERRAND_IDS, errandsFrom } from "../../../src/missions/errands";
@@ -20,10 +23,12 @@ import { createShopSigns } from "../../../src/missions/shopSigns";
 import { createStreets } from "../../../src/missions/streets";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { isStandable } from "../../../src/game/mode";
+import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
 import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src/npc/graph";
 import { createRng } from "../../../src/npc/rng";
+import { shadowCells } from "../../../src/shadows";
 import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
 
 // Counts the lanes that a look-up measures; the functions themselves stay the same.
@@ -41,7 +46,8 @@ const bytes = (name: string) => {
 const read = (name: string): unknown => JSON.parse(new TextDecoder().decode(bytes(name)));
 const manifest = read("manifest.json") as {
   spawn: { player: number[] };
-  files: { shops: string; roadgraph: string };
+  terrain: TerrainGrid;
+  files: { shops: string; roadgraph: string; terrain: string };
 };
 const [x = NaN, , z = NaN] = manifest.spawn.player;
 const home = { x, z };
@@ -117,6 +123,7 @@ describe("the places of the area", () => {
       const mesh = createShopSigns([place], {
         heightAt: () => 0,
         inHouse: insideFootprint,
+        houses: [],
         canvas,
         anisotropy: 1,
       });
@@ -129,6 +136,75 @@ describe("the places of the area", () => {
       });
     });
     expect(hanging.map(({ name }) => name)).toEqual([]);
+  });
+
+  it("have no sign that stands above the wall that carries it", { timeout: 60_000 }, async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const { scene } = await loader.parseAsync(bytes("buildings.glb"), "");
+    const meshes: Mesh[] = [];
+    scene.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      const part = object as Mesh;
+      if (part.geometry.index) part.geometry = part.geometry.toNonIndexed();
+      meshes.push(part);
+    });
+    const houses = shadowCells(meshes).map(({ geometry }) => geometry);
+    const field = parseTerrain(manifest.terrain, bytes(manifest.files.terrain));
+    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin")), []);
+    const [a, b, c, hit] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    /** The metres from a point to the first house triangle in a direction. */
+    const wayToHouse = (from: Vector3, toward: Vector3) => {
+      const ray = new Ray(from, toward);
+      let way = Infinity;
+      for (const geometry of houses) {
+        if (!geometry.boundingSphere?.containsPoint(from)) continue;
+        const { array } = geometry.getAttribute("position");
+        for (let first = 0; first < array.length; first += 9) {
+          a.fromArray(array, first);
+          if (Math.abs(a.x - from.x) > 100 || Math.abs(a.z - from.z) > 100) continue;
+          b.fromArray(array, first + 3);
+          c.fromArray(array, first + 6);
+          if (ray.intersectTriangle(a, b, c, false, hit)) way = Math.min(way, hit.distanceTo(from));
+        }
+      }
+      return way;
+    };
+    const signs = places.map((place) => {
+      const mesh = createShopSigns([place], {
+        heightAt: (x, z) => heightAt(field, x, z),
+        inHouse: insideFootprint,
+        houses,
+        canvas: fakeCanvas({ ...fakeContext(), measureText: () => ({ width: 100 }) }),
+        anisotropy: 1,
+      });
+      // The last four corners are those of the face. The wall is 0.16 m behind it.
+      const { array } = mesh.geometry.getAttribute("position");
+      const face = [0, 1, 2, 3].map((corner) =>
+        new Vector3().fromArray(array, array.length - 12 + 3 * corner),
+      );
+      const [first, second, third, fourth] = face as [Vector3, Vector3, Vector3, Vector3];
+      const { heading } = place.sign;
+      const inward = new Vector3(-Math.cos(heading), 0, -Math.sin(heading));
+      // Over the whole face, its edges too: each point has the wall right behind it.
+      const shares = [0.002, 0.25, 0.5, 0.75, 0.998];
+      const free = shares.flatMap((along) =>
+        shares.filter((up) => {
+          const low = first.clone().lerp(second, along);
+          const point = low.lerp(fourth.clone().lerp(third, along), up);
+          return wayToHouse(point, inward) > 0.26;
+        }),
+      );
+      const middle = first.clone().lerp(third, 0.5);
+      const above = middle.y - heightAt(field, middle.x, middle.z);
+      return { name: place.name, free: free.length, above };
+    });
+    expect(signs.filter(({ free }) => free > 0).map(({ name }) => name)).toEqual([]);
+    // Two workshops have a low shed; all other signs keep the usual height.
+    const lower = signs.filter(({ above }) => above < 2.7);
+    expect(lower.map(({ name, above }) => [name, Math.round(10 * above) / 10])).toEqual([
+      ["Autodienst Vrdoljak", 1.8],
+      ["Autohaus Erwin Schott GmbH", 1.8],
+    ]);
   });
 
   it("have a paint shop at every car repair shop", () => {

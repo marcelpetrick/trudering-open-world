@@ -185,6 +185,8 @@ interface Window {
       readonly speed: number;
       /** REQ-058: the vehicle that the player drives. */
       readonly vehicle: import("./car/spec").VehicleId;
+      /** REQ-057: whether its driver is drawn; undefined in the tank, where they sit inside. */
+      readonly driver: boolean | undefined;
       /** "R" or the forward gear, and the engine speed in rpm. */
       readonly gear: string;
       readonly rpm: number;

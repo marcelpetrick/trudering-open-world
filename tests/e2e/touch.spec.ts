@@ -2,8 +2,10 @@
 // REQ-015: touch controls on phones and tablets (Playwright touch emulation per device).
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { VEHICLES } from "../../src/car/spec";
+import { hudText } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";
-import { coveredControls, overlaps, type Box } from "./helpers/layout";
+import { coveredControls, outsideScreen, overlaps, shownParts, type Box } from "./helpers/layout";
 import { ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
@@ -319,6 +321,71 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
       await page.setViewportSize(device);
     }
     await map.tap();
+  }
+  expect(errors).toEqual([]);
+});
+
+/** Long names of the shipped map, two of them in one word. */
+const LONG_STREETS = ["Großfriedrichsburger Straße", "Schwarzenkopfstraße", "Schwarzspechtstraße"];
+
+test("REQ-015 in the car with the map open the HUD box and its texts stay in their place on phones 320 to 430 px wide", async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== "iphone-14", "The test sets the sizes itself.");
+  test.setTimeout(240_000);
+  const errors = await load(page, "?volume=0");
+  await page.getByRole("button", { name: "Get in the car" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("car");
+  await page.getByRole("button", { name: "Map", exact: true }).tap();
+  await expect(page.locator("#minimap")).toBeVisible();
+  const lines = VEHICLES.map(({ id }) => hudText("car", 200 / 3.6, false, id));
+  expect(lines).toEqual(["Car · 200 km/h", "Buggy · 200 km/h", "Tank · 200 km/h"]);
+  // Wider letters stand for the wide fonts of other systems.
+  for (const spacing of ["normal", "0.06em"]) {
+    await page.evaluate((spacing) => (document.body.style.letterSpacing = spacing), spacing);
+    for (const width of [320, 340, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 700 });
+      const label = `${width} px, letter spacing ${spacing}`;
+      const parts = await shownParts(page, "header, #minimap, #car-health");
+      expect(parts.map(({ name }) => name).sort(), label).toEqual([
+        "car-health",
+        "header",
+        "minimap",
+      ]);
+      expect(outsideScreen(page, parts), label).toEqual([]);
+      // Text can run out of its element, so each piece of text is measured. The game writes its
+      // own texts with the next frame; here it gets none in between.
+      const past = await page.evaluate(
+        ([lines, streets]) => {
+          const header = document.querySelector("header");
+          const map = document.querySelector("#minimap");
+          const [mode, street] = [
+            document.querySelector("#mode"),
+            document.querySelector("#street"),
+          ];
+          if (!header || !map || !mode || !street) throw new Error("no HUD");
+          const found: string[] = [];
+          for (const line of lines) {
+            for (const name of streets) {
+              [mode.textContent, street.textContent] = [line, name];
+              const box = header.getBoundingClientRect();
+              if (box.left < 0 || box.right > window.innerWidth)
+                found.push(`box: ${line}, ${name}`);
+              for (const part of header.querySelectorAll(".details, #car-health, #mission")) {
+                const text = document.createRange();
+                text.selectNodeContents(part);
+                const right = Math.max(...[...text.getClientRects()].map((rect) => rect.right));
+                if (right > map.getBoundingClientRect().left - 8)
+                  found.push(`${part.id || part.className}: ${line}, ${name}`);
+              }
+            }
+          }
+          return found;
+        },
+        [lines, LONG_STREETS] as const,
+      );
+      expect(past, label).toEqual([]);
+    }
   }
   expect(errors).toEqual([]);
 });

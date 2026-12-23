@@ -4,7 +4,7 @@
  * the scene, and the line and the result box on the page. The game calls `step` once per fixed
  * step and `frame` once per frame.
  */
-import type { Object3D } from "three";
+import type { BufferGeometry, Object3D } from "three";
 import type { Lane } from "../npc/graph";
 import { createRng } from "../npc/rng";
 import type { MapErrand } from "../ui/minimap";
@@ -29,6 +29,8 @@ export interface MissionGameOptions {
   readonly heightAt: (x: number, z: number) => number;
   /** True inside the footprint of a house; the signs stay on its walls. */
   readonly inHouse: (x: number, z: number) => boolean;
+  /** The houses as plain triangles in world space; the signs stay below the top of their walls. */
+  readonly houses: readonly BufferGeometry[];
   /** The pedestrians now. */
   readonly people: () => readonly Person[];
   /** A getter, because reading window.localStorage itself can throw. */
@@ -67,7 +69,7 @@ export interface MissionGame {
 
 /** Without places there are no missions, no signs and nothing on the page. */
 export function installMissions(options: MissionGameOptions): MissionGame | undefined {
-  const { places, home, heightAt, inHouse, canvas, anisotropy } = options;
+  const { places, home, heightAt, inHouse, houses, canvas, anisotropy } = options;
   if (places.length === 0) return undefined;
   const scores = createHighScores(options.storage);
   const director = createDirector({
@@ -79,7 +81,7 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
     people: options.people,
   });
   const marker = createTargetMarker(heightAt);
-  const signs = createShopSigns(places, { heightAt, inHouse, canvas, anisotropy });
+  const signs = createShopSigns(places, { heightAt, inHouse, houses, canvas, anisotropy });
   options.scene.add(signs, marker.mesh);
   const hud = createMissionHud(options.header);
   const box = createMissionResult(options.header, director.closeResult);

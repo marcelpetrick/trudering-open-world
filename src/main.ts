@@ -16,7 +16,14 @@ import {
   type Object3D,
 } from "three";
 import version from "../VERSION?raw";
-import { carAudioOptions, groundSurface, honkGain, landings, trackSpeed } from "./audio/bridge";
+import {
+  carAudioOptions,
+  groundSurface,
+  honkGain,
+  landings,
+  soundMode,
+  trackSpeed,
+} from "./audio/bridge";
 import { sirenCredit } from "./audio/credits";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
@@ -193,6 +200,7 @@ import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
 import { renderPaint } from "./ui/paintOverlay";
 import { renderVehicles } from "./ui/vehicleOverlay";
+import { trackHudBottom } from "./ui/hudBottom";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { RELEASES } from "./ui/releases";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
@@ -501,6 +509,7 @@ async function start() {
     scene.add(policeModel.group);
   }
   const policeBanner = patrol && createPoliceBanner(document.body);
+  trackHudBottom(hudHeader);
   // REQ-050: timed errands, signs at the shops and the paint shop. The signs and the hidden marker
   // are in the scene before the shaders are compiled.
   const missions =
@@ -511,6 +520,7 @@ async function start() {
       home: { x: world.spawn[0], z: world.spawn[2] },
       heightAt: world.heightAt,
       inHouse: world.collider.insideFootprint,
+      houses: world.solids.houses,
       people: () => (npc ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []),
       storage: () => window.localStorage,
       scene,
@@ -791,6 +801,7 @@ async function start() {
             bodyPitch: vehicle.motion.body.pitch,
           }),
           vehicle: vehicle.spec.id,
+          driver: vehicle.root.getObjectByName("driver")?.visible,
           gear: gearLabel(car),
           rpm: car.drive?.rpm ?? 0,
           health: session.damage.health,
@@ -1011,10 +1022,10 @@ async function start() {
     showControls(currentMode(next));
     if (next === mode) return;
     mode = next;
-    audio.setMode(mode.ground);
     const view = currentMode(mode);
     if (view !== "walk") picnic = endPicnic(picnic);
     if (view !== "fly") flight = undefined;
+    audio.setMode(soundMode(playerNow()));
     planeModel.group.visible = flight !== undefined;
     // The player sits in the plane.
     character.group.visible = mode.ground === "walk" && !flight;
@@ -1695,7 +1706,7 @@ async function start() {
     }
     if (steps > 0) placeCar(steps * STEP);
     vehicle.showDamage(session.damage, steps * STEP, separation);
-    vehicle.seat(mode.ground === "car" && session.wreck === undefined);
+    vehicle.seat(playerNow().state === "car" && session.wreck === undefined);
     profile?.end("car");
   }
 
@@ -1837,8 +1848,10 @@ async function start() {
       }
     }
     profile?.end("walker");
-    // The engine, brakes, tyres and wind follow the car only on frames that stepped it.
-    if (mode.ground === "car" && steps > 0) {
+    // The engine, brakes, tyres and wind follow the car only on frames that stepped it, and the
+    // tracks too. In the airplane the vehicle is off (REQ-057).
+    const driving = playerNow().state === "car";
+    if (driving && steps > 0) {
       const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(car.x, car.z);
       audio.update(carTelemetry(car, input, vehicle.spec, surface), steps * STEP);
@@ -1849,7 +1862,7 @@ async function start() {
       audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
     }
     audio.propeller(flight?.plane.power);
-    if (steps > 0) audio.tracks(mode.ground === "car" ? trackSpeed(vehicle.spec, car) : undefined);
+    if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
     if (patrol) {
       policeModel?.update(patrol.pose, patrol.flashing, ticks * STEP);
       policeBanner?.show(patrol.phase);

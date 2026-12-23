@@ -15,7 +15,7 @@ import type { scrapeVoice } from "../car/scrape";
 
 export type ScrapeVoice = ReturnType<typeof scrapeVoice>;
 
-/** Fly is a view on top of walking or driving, so the sound follows the ground mode. */
+/** "car" while the player drives; the engine is off on foot and in the airplane (soundMode). */
 export type AudioMode = "walk" | "car";
 
 export interface AudioApi {

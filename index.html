@@ -109,6 +109,10 @@
         min-height: calc(120px + 1.3rem);
         padding-right: calc(120px + 1.5rem);
       }
+      /* A street name with a long word breaks inside it, so it stays left of the map (REQ-015). */
+      body.touch-active header .details {
+        overflow-wrap: anywhere;
+      }
       /* The title makes room, so the buttons below the HUD stay clear of the pedals. */
       body.touch-active header:has(#minimap) h1 {
         display: none;
@@ -132,11 +136,12 @@
       #minimap-button[aria-pressed="true"] {
         background: rgb(255 255 255 / 32%);
       }
-      /* The banner of a police chase (REQ-051), below the notice of the speed trap. It is always
-         in the page for screen readers; without a text it shows nothing. */
+      /* The banner of a police chase (REQ-051), below the notice of the speed trap and, in a low
+         window, below the HUD box. It is always in the page for screen readers; without a text it
+         shows nothing. */
       #police-banner {
         position: fixed;
-        top: calc(18% + 3.75rem);
+        top: max(calc(18% + 3.75rem), calc(var(--hud-bottom, 0px) + 0.5rem));
         left: 50%;
         transform: translateX(-50%);
         z-index: 31;
@@ -158,6 +163,12 @@
           top: calc(var(--touch-header-bottom) + 8px);
           left: max(0.75rem, env(safe-area-inset-left));
           transform: none;
+        }
+      }
+      /* An upright tablet has the round buttons in the middle too. */
+      @media (orientation: portrait) {
+        body.touch-active #police-banner {
+          top: max(calc(18% + 3.75rem), calc(var(--touch-column-top) + 52px));
         }
       }
       @media (orientation: portrait) and (max-width: 40rem) {

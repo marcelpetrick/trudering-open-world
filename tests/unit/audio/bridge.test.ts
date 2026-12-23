@@ -9,6 +9,7 @@ import {
   groundSurface,
   honkGain,
   landings,
+  soundMode,
 } from "../../../src/audio/bridge";
 import { buggy, redHatchback, tank } from "../../../src/car/spec";
 
@@ -67,6 +68,19 @@ describe("honkGain", () => {
   });
   it("treats a negative distance as near", () => {
     expect(honkGain(-3)).toBe(1);
+  });
+});
+
+describe("soundMode", () => {
+  it("runs the vehicle only while its driver sits in it, not from the airplane (REQ-057)", () => {
+    const states = ["foot", "pogo", "picnic", "car", "plane"] as const;
+    expect(states.map((state) => [state, soundMode({ state })])).toEqual([
+      ["foot", "walk"],
+      ["pogo", "walk"],
+      ["picnic", "walk"],
+      ["car", "car"],
+      ["plane", "walk"],
+    ]);
   });
 });
 

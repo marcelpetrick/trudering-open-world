@@ -467,20 +467,22 @@ test("REQ-051 the generated siren sounds when the recording cannot be decoded", 
   expect(errors).toEqual([]);
 });
 
+/** On a touch screen the map and the errand stand in the HUD box. */
+const IN_HUD_BOX: readonly string[] = ["header / minimap", "header / mission"];
+
 /**
- * The banner lies on the screen, clear of the touch buttons, the HUD texts and the map. All boxes
- * are of one moment: the button of an errand (REQ-050) goes when the car leaves the start.
+ * The banner lies on the screen, clear of the touch buttons, the HUD texts, the errand and the map.
+ * All boxes are of one moment: the button of an errand (REQ-050) goes when the car leaves the start.
  */
-async function expectBannerClear(page: Page, text: string, label: string) {
+async function expectBannerClear(page: Page, text: string, label: string, inBox = IN_HUD_BOX) {
   const look = async () => {
     const parts = await shownParts(
       page,
-      "#police-banner, header, footer, #minimap, .touch-controls :is(button, summary)",
+      "#police-banner, header, footer, #minimap, #mission, .touch-controls :is(button, summary)",
     );
     return {
       text: parts.find(({ name }) => name === "police-banner")?.text,
-      // On a touch screen the map stands in the header.
-      pairs: overlappingPairs(parts).filter((pair) => pair !== "header / minimap"),
+      pairs: overlappingPairs(parts).filter((pair) => !inBox.includes(pair)),
       outside: outsideScreen(page, parts),
     };
   };
@@ -489,6 +491,63 @@ async function expectBannerClear(page: Page, text: string, label: string) {
     .poll(look, { message: label, timeout: 60_000 })
     .toEqual({ text, pairs: [], outside: [] });
 }
+
+test("REQ-051 in a desktop window of 600 to 1080 px height the banner covers no HUD box, no errand and no map", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  // A running errand stays in the car, so its box shows at every size.
+  const errand = () => page.evaluate(() => window.__game?.missions?.phase);
+  await expect.poll(errand, { timeout: 60_000 }).toBe("offered");
+  await page.keyboard.press("KeyE");
+  await expect.poll(errand, { timeout: 60_000 }).toBe("running");
+  await drive(page);
+  for (const selector of ["#mission", "#minimap", "#car-health"]) {
+    await expect(page.locator(selector)).toBeVisible();
+  }
+  // Only the place of the banner counts here, so it gets its text without a chase.
+  await banner(page).evaluate((element, text) => (element.textContent = text), CHASE_TEXT);
+  for (const width of [800, 900, 1024, 1280, 1920]) {
+    for (const height of [600, 660, 720, 900, 1080]) {
+      await page.setViewportSize({ width, height });
+      await expectBannerClear(page, CHASE_TEXT, `${width} x ${height}`, []);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test.describe("a tablet", () => {
+  test.use({ viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true });
+
+  test("REQ-051 the banner covers no button, no HUD text and no map on a touch screen of 600 px height and more", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const errors = await load(page);
+    await page.getByRole("button", { name: "Get in the car" }).tap();
+    await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+    await banner(page).evaluate((element, text) => (element.textContent = text), CHASE_TEXT);
+    const map = page.getByRole("button", { name: "Map", exact: true });
+    for (const open of [false, true]) {
+      if (open) await map.tap();
+      await expect(map).toHaveAttribute("aria-pressed", String(open));
+      for (const [width, height] of [
+        [1024, 600],
+        [1024, 768],
+        [1194, 834],
+        [1366, 1024],
+        [768, 1024],
+        [834, 1194],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const label = `${width} x ${height}, map ${open ? "open" : "closed"}`;
+        await expectBannerClear(page, CHASE_TEXT, label);
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+});
 
 test.describe("a phone", () => {
   test.use({

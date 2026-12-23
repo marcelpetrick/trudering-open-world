@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-050: a sign with the kind and the name at every shop, in one draw call.
-import { BufferGeometry, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from "three";
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  type Texture,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { PLACE_KINDS } from "../../../src/missions/places";
 import {
@@ -61,7 +68,7 @@ describe("the signs in the street", () => {
   );
   /** Houses with a front at z = 8, one per shop; each reaches 10 m to both sides of its sign. */
   const longWalls = (x: number, z: number) => z > 8 && Math.abs(x - 100 * Math.round(x / 100)) < 10;
-  function build(places = shops, inHouse = longWalls) {
+  function build(places = shops, inHouse = longWalls, houses: BufferGeometry[] = []) {
     const context = {
       ...fakeContext(),
       measureText: (text: string) => ({ width: 40 * text.length }),
@@ -70,6 +77,7 @@ describe("the signs in the street", () => {
     const mesh = createShopSigns(places, {
       heightAt: (x) => x / 100,
       inHouse,
+      houses,
       canvas,
       anisotropy: 8,
     });
@@ -191,10 +199,72 @@ describe("the signs in the street", () => {
     expect(ends(wing).to).toBeGreaterThan(200.8);
   });
 
+  /** Walls at z = 8 from the ground at y = 2; each goes from `from` to `to`, with a top at each end. */
+  function wallsOf(...walls: { from: number; to: number; tops: [number, number]; z?: number }[]) {
+    const corners = walls.flatMap(({ from, to, tops: [a, b], z = 8 }) => [
+      ...[from, 2, z, to, 2, z, to, b, z],
+      ...[from, 2, z, to, b, z, from, a, z],
+    ]);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(corners, 3));
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+  /** Lower and upper edge of the sign of the third shop above the ground, which is 2 m high there. */
+  function edges(...houses: BufferGeometry[]) {
+    const { geometry } = build([shops[2] as (typeof shops)[number]], longWalls, houses).mesh;
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox as NonNullable<BufferGeometry["boundingBox"]>;
+    return [min.y - 2, max.y - 2].map((y) => Math.round(1000 * y) / 1000);
+  }
+  const usual = [2.35, 3.25];
+
+  it("hang lower on a low wall, 0.1 m below its top, and as high as the others on a high one", () => {
+    expect(edges(wallsOf({ from: 190, to: 210, tops: [4.3, 4.3] }))).toEqual([1.3, 2.2]);
+    expect(edges(wallsOf({ from: 190, to: 210, tops: [5.34, 5.34] }))).toEqual([2.34, 3.24]);
+    expect(edges(wallsOf({ from: 190, to: 210, tops: [5.36, 5.36] }))).toEqual(usual);
+    expect(edges(wallsOf({ from: 190, to: 210, tops: [12, 12] }))).toEqual(usual);
+  });
+
+  it("stay below the lowest place of a wall over their whole width", () => {
+    // The top falls by 0.25 m each metre: 2.5 m above the ground in the middle of the sign, 2.1 m at
+    // its end at 201.6.
+    const slope = wallsOf({ from: 190, to: 210, tops: [7, 2] });
+    expect(edges(slope)).toEqual([1.1, 2]);
+    // A low part under one end of the sign counts, also when it is another wall.
+    const parts = wallsOf(
+      { from: 190, to: 201.2, tops: [12, 12] },
+      { from: 201.2, to: 210, tops: [4.5, 4.5] },
+    );
+    expect(edges(parts)).toEqual([1.5, 2.4]);
+  });
+
+  it("follow only the wall that carries them", () => {
+    const high = wallsOf({ from: 190, to: 210, tops: [12, 12] });
+    // A garden wall 2 m before the house, a shed behind it, one beside it and one far away.
+    const others = [
+      wallsOf({ from: 190, to: 210, tops: [3, 3], z: 6 }),
+      wallsOf({ from: 190, to: 210, tops: [3, 3], z: 10 }),
+      wallsOf({ from: 202, to: 210, tops: [3, 3] }),
+      wallsOf({ from: 500, to: 510, tops: [3, 3] }),
+    ];
+    expect(edges(high, ...others)).toEqual(usual);
+    expect(edges(...others)).toEqual(usual);
+    // The high wall behind a low one does not carry the sign.
+    const low = wallsOf({ from: 190, to: 210, tops: [4.3, 4.3] });
+    expect(edges(low, wallsOf({ from: 190, to: 210, tops: [12, 12], z: 9 }))).toEqual([1.3, 2.2]);
+  });
+
   it("need a 2D canvas", () => {
     const canvas = fakeCanvas(null) as Parameters<typeof createShopSigns>[1]["canvas"];
     expect(() =>
-      createShopSigns(shops, { heightAt: () => 0, inHouse: longWalls, canvas, anisotropy: 1 }),
+      createShopSigns(shops, {
+        heightAt: () => 0,
+        inHouse: longWalls,
+        houses: [],
+        canvas,
+        anisotropy: 1,
+      }),
     ).toThrow("The shop signs need a 2D canvas.");
   });
 });

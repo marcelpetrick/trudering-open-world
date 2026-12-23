@@ -5,8 +5,10 @@
  */
 import type { CarState } from "../car/physics";
 import type { VehicleSpec } from "../car/spec";
+import type { PlayerPlace } from "../game/playerPlace";
 import type { RoadSurface } from "../roads/height";
 import type { EngineSpec } from "./engine";
+import type { AudioMode } from "./facade";
 import type { Surface } from "./footsteps";
 
 /** A honk is at full level up to this distance, in metres. */
@@ -52,6 +54,11 @@ export function landings(before: Feet, after: Feet, body: Body): { x: number; z:
 export function honkGain(distance: number): number {
   if (!(distance < HONK_FAR)) return 0;
   return HONK_NEAR / Math.max(distance, HONK_NEAR);
+}
+
+/** The engine runs only while the player drives: a vehicle that waits for the airplane is off. */
+export function soundMode({ state }: Pick<PlayerPlace, "state">): AudioMode {
+  return state === "car" ? "car" : "walk";
 }
 
 /** The engine and the brakes of a vehicle, for its sound. */

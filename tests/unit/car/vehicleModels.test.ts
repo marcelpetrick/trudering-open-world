@@ -95,6 +95,21 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 });
 
+it("shows a driver only on the seat of the red car and the buggy; the tank hides its own", () => {
+  const seen = VEHICLES.map(({ id }) => {
+    const model = createVehicleModel(id);
+    return [true, false, true].map((seated) => {
+      model.seat(seated);
+      return model.root.getObjectByName("driver")?.visible;
+    });
+  });
+  expect(seen).toEqual([
+    [true, false, true],
+    [true, false, true],
+    [undefined, undefined, undefined],
+  ]);
+});
+
 it("draws each vehicle with its own model", () => {
   const names = (["hatchback", "buggy", "tank"] as const satisfies VehicleId[]).map(
     (id) => createVehicleModel(id).root.name,

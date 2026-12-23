@@ -3,6 +3,8 @@
 // house, shows on the map, and lands the player near the point below it.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { sirenGain } from "../../src/audio/siren";
+import type { VehicleId } from "../../src/car/spec";
+import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { POLICE } from "../../src/police/rules";
 import { ticks, ticksPassed } from "./helpers/simTime";
 
@@ -173,6 +175,96 @@ test("REQ-057 the police follow the airplane but never catch it, and V leads bac
   expect(apart(back.player, away.car)).toBeLessThan(15);
   expect(errors).toEqual([]);
 });
+
+/** One drawn frame: the waiting vehicle and its sound. */
+interface VehicleFrame {
+  readonly ticks: number;
+  readonly mode: string;
+  readonly speed: number;
+  readonly driver: boolean | undefined;
+  readonly tracks: number;
+}
+
+for (const [id, driver, tracks] of [
+  ["hatchback", true, false],
+  ["buggy", true, false],
+  // Its driver sits inside and is never drawn.
+  ["tank", undefined, true],
+] as const satisfies readonly (readonly [VehicleId, boolean | undefined, boolean])[]) {
+  test(`REQ-057 in flight nobody sits in the ${id} and its engine is off, and V brings both back`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(([key, id]) => localStorage.setItem(key, id), [
+      VEHICLE_STORAGE_KEY,
+      id,
+    ] as const);
+    await page.goto("./?teleport&mute=0&volume=0");
+    await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
+    const vehicle = () =>
+      page.evaluate(() => {
+        const { car, audio } = window.__game ?? {};
+        return { id: car?.vehicle, driver: car?.driver, engine: audio?.probe?.engineLevel ?? NaN };
+      });
+    const engine = async () => (await vehicle()).engine;
+    await page.keyboard.press("KeyF");
+    await expect.poll(async () => (await now(page)).mode).toBe("car");
+    await expect.poll(engine).toBeGreaterThan(0.95);
+    expect(await vehicle()).toMatchObject({ id, driver });
+
+    // It rolls while the airplane takes off, so the tracks of the tank would still rattle.
+    await page.evaluate(() => {
+      const frames: object[] = [];
+      Object.assign(window, { vehicleFrames: frames });
+      const look = () => {
+        const game = window.__game;
+        if (!game) return;
+        const { ticks, mode, car, audio } = game;
+        frames.push({
+          ticks,
+          mode,
+          speed: car.speed,
+          driver: car.driver,
+          tracks: audio.trackLevel,
+        });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      const { car } = game();
+      const { __teleport: put } = window as unknown as {
+        __teleport: (who: "car", x: number, z: number, heading: number, speed: number) => void;
+      };
+      put("car", car.x, car.z, car.heading, 12);
+      function game() {
+        if (!window.__game) throw new Error("window.__game is not set");
+        return window.__game;
+      }
+    });
+    await ticksPassed(page, await ticks(page), 5);
+    await pressFly(page, "fly");
+    await expect.poll(engine).toBeLessThan(0.01);
+    await ticksPassed(page, await ticks(page), 60);
+    await page.screenshot({ path: testInfo.outputPath(`empty-${id}.png`), timeout: 60_000 });
+    const frames = await page.evaluate(
+      () => (window as unknown as { vehicleFrames: VehicleFrame[] }).vehicleFrames,
+    );
+    const driving = frames.filter(({ mode, speed }) => mode === "car" && speed > 1);
+    expect(driving.some((frame) => frame.tracks > 0)).toBe(tracks);
+    // The first frame in the air can be from before the step that follows the key.
+    const [first, ...rest] = frames.filter(({ mode }) => mode === "fly");
+    const flying = rest.filter((frame) => frame.ticks > (first?.ticks ?? Infinity));
+    expect(flying.some(({ speed }) => speed > 1)).toBe(true);
+    expect(new Set(flying.map((frame) => frame.tracks))).toEqual(new Set([0]));
+    expect(new Set(flying.map((frame) => frame.driver))).toEqual(new Set([driver && false]));
+
+    await pressFly(page, "car");
+    await expect.poll(engine).toBeGreaterThan(0.95);
+    expect(await vehicle()).toMatchObject({ id, driver });
+    expect(errors).toEqual([]);
+  });
+}
 
 test("REQ-057 the way of an errand begins below the airplane", async ({ page }) => {
   test.setTimeout(180_000);
