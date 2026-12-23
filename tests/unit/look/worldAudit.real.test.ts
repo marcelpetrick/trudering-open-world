@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-059, A-60: how many things stand wrong in the shipped world. A count may only change
+// REQ-033, REQ-059, A-60: how many things stand wrong in the shipped world. A count may only change
 // together with the table in docs/tech.md ("World audit").
 // To list every finding: WORLD_AUDIT=/tmp/world-audit.json npx vitest run tests/unit/look/worldAudit.real.test.ts
 import { writeFileSync } from "node:fs";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { barrierPieces, pointOn } from "../../../src/street/barriers";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { collectPosts } from "../../../src/street/posts";
@@ -11,6 +11,7 @@ import { collectThings } from "../../../src/street/things";
 import type { Point } from "../../../src/game/collision";
 import {
   createLaneSearch,
+  doorDepth,
   drawnDoors,
   facesStreet,
   groundRange,
@@ -35,6 +36,12 @@ const findings: Finding[] = [];
 beforeAll(async () => {
   world = await loadAuditWorld();
 }, 120_000);
+// Each test checks its own counts, so the list has none and any test can run alone.
+afterAll(() => {
+  const path = process.env.WORLD_AUDIT;
+  const sorted = findings.toSorted((a, b) => a.check.localeCompare(b.check) || b.size - a.size);
+  if (path) writeFileSync(path, `${JSON.stringify(sorted, null, 1)}\n`);
+});
 
 /** Notes the findings of one check for the list and returns their number. */
 function report(check: string, found: readonly Omit<Finding, "check">[]): number {
@@ -55,7 +62,7 @@ const everyBuilding = (size: (index: number) => number | undefined) =>
     return found === undefined ? [] : [{ ...placeOf(index), size: found }];
   });
 
-describe("REQ-059 the shipped buildings", () => {
+describe("REQ-033 the shipped buildings", () => {
   it("has one outline for each building, in the same order", () => {
     expect(world.buildings).toHaveLength(12_537);
     expect(world.rings).toHaveLength(12_537);
@@ -83,19 +90,40 @@ describe("REQ-059 the shipped buildings", () => {
         z,
         size: gap,
       }));
-    expect(edges(world.plain.plinths)).toHaveLength(2926);
+    expect(edges(world.plain.plinths)).toHaveLength(7505);
     expect(report("hanging plinth", edges(world.drawn.plinths))).toBe(0);
-  });
+  }, 60_000);
 
-  it("draws every door above the ground in front of it", () => {
-    const buried = (walls: AuditWorld["plain"]["walls"]) =>
-      drawnDoors(walls).flatMap(({ building, x, z, nx, nz, bottom }) => {
-        const depth = world.groundAt(x + nx * 0.5, z + nz * 0.5) - bottom;
-        return depth > 0.5 ? [{ what: `building ${building}`, x, z, size: depth }] : [];
-      });
-    expect(buried(world.plain.walls)).toHaveLength(354);
-    expect(report("buried door", buried(world.drawn.walls))).toBe(3);
-  });
+  it("draws the doors neither in the ground in front of them nor high above it", () => {
+    type Walls = AuditWorld["plain"]["walls"];
+    type Beyond = (depth: ReturnType<typeof doorDepth>, garage: boolean) => number;
+    /** The doors that lie beyond a limit, in the data and as drawn; notes the drawn ones. */
+    const count = (check: string, beyond: Beyond) => {
+      const find = (walls: Walls) =>
+        drawnDoors(walls).flatMap((door) => {
+          const size = beyond(doorDepth(door, world.groundAt), door.garage);
+          return size > 0
+            ? [{ what: `building ${door.building}`, x: door.x, z: door.z, size }]
+            : [];
+        });
+      return [find(world.plain.walls).length, report(check, find(world.drawn.walls))];
+    };
+    expect({
+      buried: count("buried door", ({ middle }) => middle - 0.5),
+      oneEdge: count("door with one edge in the ground", ({ middle, edge }) =>
+        middle > 0.5 ? 0 : edge - 0.5,
+      ),
+      // No step hides the lower part of a garage door.
+      garage: count("garage door in the ground", ({ middle }, garage) =>
+        garage ? middle - 0.2 : 0,
+      ),
+      // No step leads up to a garage door.
+      high: count(
+        "door high above the ground",
+        ({ middle }, garage) => -middle - (garage ? 0.5 : 1),
+      ),
+    }).toEqual({ buried: [354, 3], oneEdge: [15, 2], garage: [106, 3], high: [12, 12] });
+  }, 60_000);
 
   it("hides the two buildings inside another one; two more overlap by over 1 m²", () => {
     const pairs = overlaps(world.rings, 1).map(({ a, b, area }) => ({
@@ -107,7 +135,7 @@ describe("REQ-059 the shipped buildings", () => {
     const drawn = new Set(world.drawn.walls.getAttribute("_building").array);
     const hidden = world.buildings.filter(({ id }) => !drawn.has(id));
     expect(hidden.map(({ id }) => id).sort((a, b) => a - b)).toEqual([6_423_515, 6_632_269]);
-  });
+  }, 60_000);
 
   it("has absurd sizes: lower than 2 m, higher than 40 m, or less than 6 m² of ground", () => {
     const height = (index: number) => buildingOf(index).top - buildingOf(index).base;
@@ -131,6 +159,22 @@ describe("REQ-059 the shipped buildings", () => {
     expect(shafts.filter(({ id }) => doors.has(id))).toEqual([]);
   });
 
+  it("draws the surveyed bus shelter without a door, a step or windows", () => {
+    // The stop whose own shelter is left out (STOP_REPAIRS in src/street/index.ts).
+    const stops = world.streetData.busStops.filter(
+      ({ shelter }, i) => shelter && !world.street.busStops[i]?.shelter,
+    );
+    expect(stops).toHaveLength(1);
+    const stop = stops[0] as Point;
+    const shelters = world.buildings.filter((_, index) =>
+      ringOf(index).some(({ x, z }) => Math.hypot(x - stop.x, z - stop.z) < 1),
+    );
+    expect(shelters).toHaveLength(1);
+    const { id } = shelters[0] as (typeof shelters)[number];
+    expect(world.styles[id]?.slice(3)).toEqual([0, 0, false, null]);
+    expect(drawnDoors(world.drawn.walls).filter(({ building }) => building === id)).toEqual([]);
+  });
+
   it("stands on a lane: outlines less than 1 m from its centre line", () => {
     const search = createLaneSearch(world.lanes, 3);
     const close = everyBuilding((index) => {
@@ -143,7 +187,7 @@ describe("REQ-059 the shipped buildings", () => {
       return corners.length > 0 ? corners.length : undefined;
     });
     expect(report("building corner on the carriageway", onRoad)).toBe(180);
-  });
+  }, 60_000);
 
   it("has houses without a door towards the street, and doors that open into a wall", () => {
     const { insideFootprint } = world.collider;
@@ -280,12 +324,5 @@ describe("REQ-059 the things in the street", () => {
         .map(({ what, x, z, ...piece }) => ({ what, x, z, size: piece[key] * 0.25 }));
     expect(report("barrier in a house", bad("house"))).toBe(0);
     expect(report("barrier on a lane", bad("lane"))).toBe(1);
-  });
-
-  it("writes the list of all findings, the worst first, when WORLD_AUDIT names a file", () => {
-    const path = process.env.WORLD_AUDIT;
-    const sorted = findings.toSorted((a, b) => a.check.localeCompare(b.check) || b.size - a.size);
-    if (path) writeFileSync(path, `${JSON.stringify(sorted, null, 1)}\n`);
-    expect(sorted).toHaveLength(3644);
   });
 });

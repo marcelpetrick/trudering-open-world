@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference types="node" />
 /**
- * REQ-059, A-60: finds what stands wrong in the shipped world. The checks are pure, so
+ * REQ-033, A-60: finds what stands wrong in the shipped world. The checks are pure, so
  * worldAudit.test.ts tests each one on a small example; worldAudit.real.test.ts runs them on the
  * files of the game. The building checks run twice: on the data and on what the game draws.
  */
@@ -209,6 +209,7 @@ export interface DrawnDoor extends Front {
   readonly building: number;
   readonly garage: boolean;
   readonly bottom: number;
+  readonly width: number;
 }
 
 /** The doors as the facade shader draws them (src/look/facadeMaterial.ts), by building number. */
@@ -245,12 +246,30 @@ export function drawnDoors(geometry: BufferGeometry): DrawnDoor[] {
       nx: normal.getX(i),
       nz: normal.getZ(i),
       bottom: position.getY(i) - v + (garage ? GARAGE_SILL : DOOR_SILL) + opening.getW(i),
+      width: opening.getY(i),
     });
   }
   return [...doors.values()];
 }
 
-/** Metres of lower plinth and step edges that hang more than 2 cm above the ground, by edge. */
+/**
+ * How deep a door stands in the ground half a metre in front of it (m, below 0 for a door above the
+ * ground): at its middle and at the deeper one of its two edges.
+ */
+export function doorDepth(door: DrawnDoor, groundAt: GroundAt) {
+  const { x, z, nx, nz, bottom, width } = door;
+  const [middle, left, right] = [0, -0.5, 0.5].map((side) => {
+    const shift = side * width;
+    return groundAt(x + nx * 0.5 + nz * shift, z + nz * 0.5 - nx * shift) - bottom;
+  }) as [number, number, number];
+  return { middle, edge: Math.max(left, right) };
+}
+
+/**
+ * Metres of lower plinth and step edges that hang more than 2 cm above the ground, by edge. A
+ * slanted edge counts only when no other triangle goes on below it: the side of a step that is
+ * a single triangle is open underneath, and the diagonal of a whole side is not.
+ */
 export function hangingEdges(geometry: BufferGeometry, groundAt: GroundAt) {
   const position = geometry.getAttribute("position");
   const index = geometry.getIndex();
@@ -259,25 +278,37 @@ export function hangingEdges(geometry: BufferGeometry, groundAt: GroundAt) {
     const vertex = index?.getX(i) ?? i;
     return { x: position.getX(vertex), y: position.getY(vertex), z: position.getZ(vertex) };
   };
-  const found: (Point & { gap: number })[] = [];
+  type Corner = ReturnType<typeof corner>;
+  const place = ({ x, y, z }: Corner) => `${x},${y},${z}`;
+  const nameOf = (a: Corner, b: Corner) => [place(a), place(b)].sort().join(" ");
+  const slanted = new Map<string, number>();
+  const lower: { a: Corner; b: Corner; name?: string }[] = [];
   for (let i = 0; i < count; i += 3) {
     const triangle = [corner(i), corner(i + 1), corner(i + 2)];
     triangle.forEach((a, k) => {
       const b = next(triangle, k);
       const top = next(triangle, k + 1);
-      // Only the lower edge of an upright face; its ends may lie at different heights.
-      const upright =
-        Math.min(Math.hypot(top.x - a.x, top.z - a.z), Math.hypot(top.x - b.x, top.z - b.z)) < 1e-3;
-      if (!upright || Math.max(a.y, b.y) > top.y - 0.05 || Math.hypot(b.x - a.x, b.z - a.z) < 1e-3)
+      if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-3) return;
+      // Only the edges of an upright face; their ends may lie at different heights.
+      const foot = [a, b].find(({ x, z }) => Math.hypot(top.x - x, top.z - z) < 1e-3);
+      if (!foot) return;
+      if (Math.max(a.y, b.y) <= top.y - 0.05) {
+        lower.push({ a, b });
         return;
-      const points = along(a, b, 1);
-      const gap = Math.max(
-        ...points.map(({ x, z }, n) => a.y + ((b.y - a.y) * n) / points.length - groundAt(x, z)),
-      );
-      if (gap > 0.02) found.push({ x: a.x, z: a.z, gap });
+      }
+      const name = nameOf(a, b);
+      slanted.set(name, (slanted.get(name) ?? 0) + 1);
+      if (foot.y <= top.y - 0.05) lower.push({ a, b, name });
     });
   }
-  return found;
+  return lower.flatMap(({ a, b, name }) => {
+    if (name && slanted.get(name) !== 1) return [];
+    const points = along(a, b, 1);
+    const gap = Math.max(
+      ...points.map(({ x, z }, n) => a.y + ((b.y - a.y) * n) / points.length - groundAt(x, z)),
+    );
+    return gap > 0.02 ? [{ x: a.x, z: a.z, gap }] : [];
+  });
 }
 
 /** What the walls of the data tell about a building. */

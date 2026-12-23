@@ -231,7 +231,15 @@ it("places a raised doorstep in front of the chosen wall and leaves garage thres
     },
     points,
   );
-  expect(points).toHaveLength(54);
+  // Eight triangles: the top, the front and two for each side, down to the wall.
+  expect(points).toHaveLength(72);
+  const corners = Array.from({ length: 24 }, (_, i) => points.slice(3 * i, 3 * i + 3).join());
+  for (const x of [2.35, 3.65]) {
+    const side = corners.filter((corner) => corner.startsWith(`${x},`));
+    expect(new Set(side)).toEqual(
+      new Set([`${x},0,0`, `${x},0,0.43`, `${x},0.4,0`, `${x},0.4,0.43`]),
+    );
+  }
   expect([...new Set(points.filter((_, i) => i % 3 === 0))].sort()).toEqual([2.35, 3.65]);
   expect([...new Set(points.filter((_, i) => i % 3 === 1))].sort()).toEqual([0, 0.4]);
   expect([...new Set(points.filter((_, i) => i % 3 === 2))].sort()).toEqual([0, 0.43]);
@@ -248,7 +256,7 @@ it("places a raised doorstep in front of the chosen wall and leaves garage thres
   expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(0);
 });
 
-describe("REQ-059 a door on a slope (A-60)", () => {
+describe("REQ-033 a door on a slope (A-60)", () => {
   const style = (garage = false): HouseStyles => ({
     "7": ["brick", "#12ab34", "roof_tiles", 2, 1, garage, [2, 2, 1, 2.1]],
   });
@@ -268,7 +276,7 @@ describe("REQ-059 a door on a slope (A-60)", () => {
 
   it("lifts the door and its step to the ground half a metre in front of it", () => {
     // The wall starts at x 1, so the door stands at x 3; it opens towards +z.
-    const { door, steps } = fitted((x, z) => (x === 3 ? 2.6 * z : 1.2));
+    const { door, steps } = fitted((x, z) => (x === 3 && z === 0.5 ? 1.3 : 1.2));
     expect(door).toEqual([2, 1, Math.fround(2.1), 1]);
     expect(steps).toEqual([1, 1.4]);
   });
@@ -279,10 +287,17 @@ describe("REQ-059 a door on a slope (A-60)", () => {
     // The lowest front corner counts: it lies 0.65 m beside the middle of the door.
     expect(fitted((x) => (x > 3.6 ? -0.5 : 0)).steps).toEqual([-0.6, 0.4]);
     expect(fitted((x) => (x < 2.4 ? -0.5 : 0)).steps).toEqual([-0.6, 0.4]);
+    // So does the ground at the wall, where the sides of the step end.
+    expect(fitted((_, z) => (z === 0 ? -0.5 : 0)).steps).toEqual([-0.6, 0.4]);
   });
 
   it("lifts a garage door too, without a step", () => {
-    expect(fitted(() => 1.3, true)).toEqual({ door: [2, 1, -Math.fround(2.1), 1], steps: [] });
+    // No step hides the ground, so the door starts at the ground: 4 cm of sill and the lift.
+    expect(fitted(() => 1.3, true)).toEqual({
+      door: [2, 1, -Math.fround(2.1), Math.fround(1.26)],
+      steps: [],
+    });
+    expect(fitted(() => 0.04, true).door[3]).toBe(0);
   });
 
   it("draws no door where the wall ends in the ground", () => {

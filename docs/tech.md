@@ -1864,7 +1864,7 @@ Where the time of an entry comes from:
 2. Run `npm run build`, then `npx playwright test tests/e2e/plane.spec.ts`. The test passes.
 3. Press **V**, hold **W** and fly into a house. The airplane slides along the wall and flies on.
 
-### B43. World audit: what stands wrong (REQ-059)
+### B43. World audit: what stands wrong (REQ-033 and REQ-059)
 
 A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world files and counts what stands wrong. The [checks](../tests/unit/look/worldAudit.ts) are pure functions, and [small examples](../tests/unit/look/worldAudit.test.ts) test each one. A count that changes fails the test. Change it only together with this table.
 
@@ -1873,17 +1873,20 @@ A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world fil
 | Corner more than 0.5 m in the ground | 1,244 | 1,244 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
 | Corner more than 0.5 m above the ground | 19 | 19 | The plinth now reaches the ground; the walls stay level. |
 | Door more than 0.5 m in the ground | 354 | 3 | Wrong. The door and its step move up the wall. Three low walls leave no more room; at least half of the door shows. |
-| Gap of more than 2 cm below a plinth or step | 2,926 edges | 0 | Wrong. The lower edges follow the ground. |
+| Door more than 0.5 m in the ground at one edge only | 15 | 2 | The ground rises along the wall. |
+| Garage door more than 0.2 m in the ground | 106 | 3 | Wrong, because no step hides it. The door moves up to the ground. Three low walls leave no more room. |
+| House door more than 1 m, garage door more than 0.5 m above the ground | 12 | 12 | Nine house doors, the worst 1.33 m up, stand on a high step. Three garage doors, the worst 0.64 m up, have no ramp. Open. |
+| Gap of more than 2 cm below a plinth or step | 7,505 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
 | Outlines that share more than 1 m² | 4 pairs | 2 pairs | Two buildings lay inside another one and showed through it; they are not drawn. |
 | Outline less than 1 m from the centre line of a lane | 10 | 10 | Narrow roads at house walls. One outline touches the line. |
 | Building with a corner on the carriageway | 180 | 180 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
 | Lower than 2 m | 55 | 55 | Terraces and low walls. |
 | Higher than 40 m | 0 | 0 | |
-| Less than 6 m² of ground | 198 | 198 | 23 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall of the house beside them. |
+| Less than 6 m² of ground | 198 | 198 | 23 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall and the roof of the house beside them. One stands alone and keeps its own. |
 | House without a door | 29 | 49 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
 | Door not on a wall that looks at the street | 1,802 of 5,218 | 1,802 | Wrong, but only a new world build can move the doors. |
 | Door that opens into a neighbour | 49 | 49 | Mostly sheds; the door is hidden. |
-| Furniture in a house | 1 stop | 0 | The shelter, bench and bin of one bus stop. They are left out. |
+| Furniture in a house | 1 stop | 0 | The shelter, bench and bin of one bus stop. They are left out, and the building there is drawn as a plain shelter. |
 | Trunk in or at a building | 4 | 4 | Sheds below a crown. |
 | Bin on the carriageway | 1 | 0 | The bin of another bus stop. It is left out. |
 | Post, bench or bin less than 1 m from the centre line of a lane | 8 | 8 | They stand beside the carriageway, where the lane cuts a corner. |
@@ -1895,7 +1898,8 @@ A house in this table has at least one storey, is at least 3.5 m high and is no 
 - [houseFit.ts](../src/look/houseFit.ts) repairs the houses while they load ([A-60](requirements.md#assumptions-to-confirm)). The data files and the outlines for collisions do not change.
 - [facadeMaterial.ts](../src/look/facadeMaterial.ts) rounds the number of storeys. Before, a rounding error drew scraps of windows on the plain wall above the top storey. 5,797 buildings have a wall that ends more than 1 m above their top storey; not each one showed them. A [picture test](../tests/e2e/scenes/houses.spec.ts) checks one of them.
 - [parseStreetLife](../src/street/index.ts) repairs the two bus stops, so the picture and the collisions agree.
-- The repairs make the preparation of the houses about 0.6 s longer while the game loads: 2.1 s instead of 1.4 s, measured in Node.js on a busy desktop.
+- A second [picture test](../tests/e2e/scenes/houses.spec.ts) looks at one lifted door. The audit reads the lift from the data for the shader, so only a picture shows that the shader uses it.
+- The repairs make the preparation of the houses about 0.7 s longer while the game loads, measured in Node.js on a busy machine ([numbers](perf.md#house-repairs-while-the-game-loads-req-033-and-req-001)).
 
 **Check it.**
 

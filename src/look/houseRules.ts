@@ -52,13 +52,21 @@ export function calmColour(colour: string): string {
     .join("")}`;
 }
 
+/**
+ * The bus shelter that the survey has as a building; the game leaves its own one out there
+ * (STOP_REPAIRS in src/street/index.ts). Without this it is a plaster hut with a front door.
+ */
+const SHELTER = "7310721";
+const SHELTER_STYLE: HouseStyles[string] = ["concrete", "#c4c6c3", "metal", 0, 0, false, null];
+
 /** One untagged brick house in five stays brick. */
 const staysBrick = (key: number) => (key >>> 4) % 5 === 3;
 
 /**
  * Bare brick is rare in Trudering: brick and clinker walls without an OpenStreetMap material
  * become plaster, except for one house in five. Plaster shows the mapped colour or one from
- * the local palette. Loud mapped colours of plaster and concrete become pale.
+ * the local palette. Loud mapped colours of plaster and concrete become pale. One building is a
+ * bus shelter.
  */
 export function localStyles(styles: HouseStyles, rows: OsmRows): HouseStyles {
   const local: Record<string, HouseStyles[string]> = {};
@@ -73,7 +81,7 @@ export function localStyles(styles: HouseStyles, rows: OsmRows): HouseStyles {
         ? (PLASTER_COLOURS[(id >>> 7) % PLASTER_COLOURS.length] as string)
         : colour;
     const calm = finish === "plaster" || finish === "concrete" ? calmColour(own) : own;
-    local[key] = [finish, calm, ...rest];
+    local[key] = key === SHELTER ? SHELTER_STYLE : [finish, calm, ...rest];
   }
   return local;
 }

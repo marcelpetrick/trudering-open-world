@@ -59,7 +59,8 @@ const PROP_VIEW_DISTANCE = 400;
 
 /** What is left out at bus stops of the world data, found by position (REQ-059, A-60). */
 const STOP_REPAIRS: readonly Partial<BusStopRecord>[] = [
-  // The survey has this shelter as a building, so all three would stand in its walls.
+  // The survey has this shelter as a building, so all three would stand in its walls. The look
+  // draws that building as a shelter (SHELTER in src/look/houseRules.ts).
   { x: -40.19, z: 400.75, shelter: false, bench: false, bin: false },
   // Its bin would stand on the carriageway.
   { x: 294.34, z: -709.52, bin: false },

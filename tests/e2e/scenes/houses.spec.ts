@@ -171,7 +171,7 @@ test("REQ-033 draws a finish without its image and stays within 16 texture units
   expect(ready).toEqual([1, 1, 0, 1, 1, 1]);
 });
 
-test("REQ-059 draws no scraps of windows above the top storey (A-60)", async ({ page }, info) => {
+test("REQ-033 draws no scraps of windows above the top storey (A-60)", async ({ page }, info) => {
   test.setTimeout(240_000);
   // The long wall of a school with three storeys and 1.5 m of plain wall above them. A rounding
   // error in the shader once drew a fourth row of windows here, as black and white noise.
@@ -194,4 +194,31 @@ test("REQ-059 draws no scraps of windows above the top storey (A-60)", async ({ 
   const outliers = await outlierShare(page, picture, wall);
   console.log(`Pixels that stand out above the top storey: ${(outliers * 100).toFixed(2)} %`);
   expect(outliers, "window scraps above the top storey").toBeLessThan(0.005);
+});
+
+test("REQ-033 draws a lifted door above the ground on a slope (A-60)", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  // A white house with a dark door 5 m in front of the camera. The ground at the door lies 2.55 m
+  // above the floor of the house, so without its lift the whole door is below the ground.
+  const camera = {
+    eye: { x: 33.23, y: 14.05, z: -260.91 },
+    target: { x: 30.51, y: 13.75, z: -256.71 },
+  };
+  await runScene(
+    page,
+    info,
+    { mode: "fly", returnTo: "walk", ticks: 1, inputs: [], camera },
+    { calls: 225, triangles: 2_500_000 },
+    "&quality=high",
+  );
+  await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
+  await page.evaluate((view) => window.__game?.capture?.frame({ camera: view }), camera);
+  const picture = await page.locator("canvas").screenshot({ animations: "disabled", scale: "css" });
+  await info.attach("lifted door", { body: picture, contentType: "image/png" });
+  // The door leaf fills a third of this piece of wall, from its lintel to its step.
+  const wall = { left: 330, top: 170, width: 300, height: 200 };
+  const outliers = await outlierShare(page, picture, wall);
+  console.log(`Pixels of the lifted door: ${(outliers * 100).toFixed(2)} %`);
+  expect(outliers, "door above the ground").toBeGreaterThan(0.25);
+  expect(outliers, "wall beside the door").toBeLessThan(0.4);
 });

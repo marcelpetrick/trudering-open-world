@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-059, A-60: houses fit the drawn ground and each other.
-import { Mesh, PlaneGeometry } from "three";
+// REQ-033, A-60: houses fit the drawn ground and each other.
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  PlaneGeometry,
+  Uint8BufferAttribute,
+} from "three";
 import { describe, expect, it } from "vitest";
 import {
   doorLift,
   isolateShafts,
+  matchShaftRoofs,
   nestedBuildings,
   readFootprints,
+  shaftHosts,
   sinkPlinth,
   withoutBuildings,
 } from "../../../src/look/houseFit";
 import type { HouseStyles } from "../../../src/look/houseStyle";
-import { box, walls } from "./houseBoxes";
+import { box, house, walls } from "./houseBoxes";
 
 describe("footprints", () => {
   it("reads area, extent and height of each building from its walls, over several parts", () => {
@@ -73,6 +81,63 @@ describe("nested buildings", () => {
     expect(nested(...corner, box(2, 10, 10, 5, 5, 6))).toEqual([]);
   });
 
+  it("keeps a house that sticks out into the open corner of an L-shaped one", () => {
+    const corner = house(1, 12, [
+      [0, 0],
+      [0, 20],
+      [10, 20],
+      [10, 10],
+      [20, 10],
+      [20, 0],
+    ]);
+    // The box and the middle of the small house lie in the L; one corner stands 3 m outside.
+    expect(nested(corner, box(2, 5, 5, 8, 8, 6))).toEqual([]);
+    expect(nested(corner, box(2, 2, 2, 8, 8, 6))).toEqual([2]);
+  });
+
+  it("keeps a house whose walls cross a gap of the bigger one, though its corners lie inside", () => {
+    const withGap = house(1, 12, [
+      [0, 0],
+      [0, 20],
+      [12, 20],
+      [12, 10],
+      [14, 10],
+      [14, 20],
+      [20, 20],
+      [20, 0],
+    ]);
+    expect(nested(withGap, box(2, 4, 12, 14, 5, 6))).toEqual([]);
+    expect(nested(withGap, box(2, 4, 12, 8, 5, 6))).toEqual([2]);
+  });
+
+  it("keeps a house in a courtyard, also when it fills the courtyard", () => {
+    const withCourt = house(
+      1,
+      12,
+      [
+        [0, 0],
+        [0, 20],
+        [20, 20],
+        [20, 0],
+      ],
+      [
+        [5, 5],
+        [15, 5],
+        [15, 15],
+        [5, 15],
+      ],
+    );
+    expect(nested(withCourt, box(2, 8, 8, 5, 5, 6))).toEqual([]);
+    expect(nested(withCourt, box(2, 5, 5, 10, 10, 6))).toEqual([]);
+    expect(nested(withCourt, box(2, 5, 3, 6, 6, 6))).toEqual([]);
+    expect(nested(withCourt, box(2, 0, 0, 5, 20, 6))).toEqual([2]);
+  });
+
+  it("takes walls up to 5 cm beside the wall of the bigger one for the same wall", () => {
+    expect(nested(box(1, 0, 0, 20, 20, 12), box(2, -0.04, 5, 6, 6, 9))).toEqual([2]);
+    expect(nested(box(1, 0, 0, 20, 20, 12), box(2, -0.06, 5, 6, 6, 9))).toEqual([]);
+  });
+
   it("takes the triangles of a building out of the index and keeps the others", () => {
     const { geometry } = walls(box(1, 0, 0, 20, 20, 12), box(2, 0, 5, 6, 6, 9));
     withoutBuildings(geometry, new Set([2]));
@@ -104,7 +169,7 @@ describe("shafts", () => {
     "3": ["wood", "#775533", "metal", 0, 0, true, [0, 1, 1, 2.1]],
   };
   const fit = (...boxes: ReturnType<typeof box>[]) =>
-    isolateShafts(readFootprints([walls(...boxes)]), styles);
+    isolateShafts(shaftHosts(readFootprints([walls(...boxes)]), styles), styles);
 
   it("gives a high building below 3 m² the walls of the house it touches, and no windows or door", () => {
     const fitted = fit(box(1, 0, 0, 10, 10, 6), box(2, 10, 4, 1, 1, 9), box(3, 20, 0, 3, 3, 3));
@@ -146,6 +211,62 @@ describe("shafts", () => {
   });
 });
 
+describe("the roofs of shafts", () => {
+  type Rgba = [number, number, number, number];
+  const RED: Rgba = [180, 60, 40, 255];
+  const BROWN: Rgba = [90, 60, 40, 255];
+  const GREY: Rgba = [55, 55, 55, 254];
+  const GUTTER: Rgba = [20, 20, 20, 253];
+  /** One roof part of level triangles; each has a building, a size in m and a colour. */
+  function roof(...triangles: [building: number, size: number, colour: Rgba][]) {
+    const geometry = new BufferGeometry();
+    const flat = triangles.flatMap(([, size]) => [0, 9, 0, size, 9, 0, 0, 9, size]);
+    geometry.setAttribute("position", new Float32BufferAttribute(flat, 3));
+    const ids = triangles.flatMap(([id]) => [id, id, id]);
+    geometry.setAttribute("_building", new Float32BufferAttribute(ids, 1));
+    const colours = triangles.flatMap(([, , colour]) => [...colour, ...colour, ...colour]);
+    geometry.setAttribute("color", new Uint8BufferAttribute(colours, 4, true));
+    geometry.setIndex(ids.map((_, vertex) => vertex));
+    return new Mesh(geometry);
+  }
+  const colours = (mesh: Mesh) => {
+    const { array } = mesh.geometry.getAttribute("color");
+    return Array.from({ length: array.length / 12 }, (_, i) => [
+      ...array.slice(12 * i, 12 * i + 4),
+    ]);
+  };
+
+  it("takes the colour of the largest part of the roof of the house, also from another mesh", () => {
+    const first = roof([2, 1, GREY], [2, 1, GUTTER], [1, 2, BROWN], [1, 2, GUTTER], [4, 9, RED]);
+    const second = roof([1, 3, RED], [1, 2, BROWN], [1, 9, GUTTER]);
+    matchShaftRoofs([first, second], new Map([[2, 1]]));
+    // Two brown parts of 2 m² each lie below one red part of 4.5 m²; the gutter stays.
+    expect(colours(first)).toEqual([RED, GUTTER, BROWN, GUTTER, RED]);
+    expect(colours(second)).toEqual([RED, BROWN, GUTTER]);
+  });
+
+  it("keeps the roof of a shaft that stands alone or whose house has no roof", () => {
+    const mesh = roof([2, 1, GREY], [3, 1, BROWN], [1, 2, GUTTER]);
+    matchShaftRoofs([mesh], new Map([[2, 2], [3, 1]])); // prettier-ignore
+    expect(colours(mesh)).toEqual([GREY, BROWN, GUTTER]);
+  });
+
+  it("changes nothing without building numbers, colours or an index", () => {
+    const hosts = new Map([[2, 1]]);
+    for (const name of ["_building", "color"]) {
+      const mesh = roof([2, 1, GREY], [1, 2, RED]);
+      mesh.geometry.deleteAttribute(name);
+      const before = mesh.geometry.clone();
+      matchShaftRoofs([mesh], hosts);
+      expect(mesh.geometry.toJSON().data).toEqual(before.toJSON().data);
+    }
+    const flat = roof([2, 1, GREY], [1, 2, RED]);
+    flat.geometry.setIndex(null);
+    matchShaftRoofs([flat], hosts);
+    expect(colours(flat)).toEqual([GREY, RED]);
+  });
+});
+
 describe("plinths on a slope", () => {
   // An upright band of 6 m along x between y 4.7 and 5.4, as the pipeline builds it.
   const band = () => new Mesh(new PlaneGeometry(6, 0.7).translate(3, 5.05, 0));
@@ -159,6 +280,19 @@ describe("plinths on a slope", () => {
     // A dip of 1 m in the middle of the edge.
     sinkPlinth(mesh, (x) => (x > 2 && x < 4 ? 4 : 5));
     expect(heights(mesh)).toEqual([5.4, 5.4, 3.95, 3.95]);
+  });
+
+  it("finds the lower edge at each place in a triangle", () => {
+    for (const index of [
+      [0, 2, 1, 2, 3, 1],
+      [2, 1, 0, 3, 1, 2],
+      [1, 0, 2, 1, 2, 3],
+    ]) {
+      const mesh = band();
+      mesh.geometry.setIndex(index);
+      sinkPlinth(mesh, () => 4);
+      expect(heights(mesh)).toEqual([5.4, 5.4, 3.95, 3.95]);
+    }
   });
 
   it("changes nothing where the band already reaches the ground", () => {
@@ -180,11 +314,17 @@ describe("plinths on a slope", () => {
 });
 
 describe("doorLift", () => {
-  const door = { sill: 0.4, height: 2.1 };
+  const door = { sill: 0.4, height: 2.1, hidden: 0.3 };
   it("lifts a door out of the ground and leaves 30 cm of ground above the base alone", () => {
     expect(doorLift(0.3, 6, door)).toBe(0);
     expect(doorLift(-1, 6, door)).toBe(0);
     expect(doorLift(1.5, 6, door)).toBeCloseTo(1.2, 9);
+  });
+
+  it("lifts a garage door to the ground, because no step hides it", () => {
+    const garage = { sill: 0.04, height: 2.1, hidden: 0.04 };
+    expect(doorLift(0.04, 6, garage)).toBe(0);
+    expect(doorLift(0.3, 6, garage)).toBeCloseTo(0.26, 9);
   });
 
   it("stops below the eave", () => {

@@ -49,7 +49,10 @@ export const GARAGE_SILL = 0.04;
 const STEP_ASIDE = 0.15;
 const STEP_DEPTH = 0.43;
 
-/** The step below a door at `origin`, 40 cm high; its sides go down to the height `foot`. */
+/** The ground up to this height above the base (m) is hidden by the step below a house door. */
+const HIDDEN_STEP = 0.3;
+
+/** The step below a door at `origin`, 40 cm high; its front and sides go down to `foot`. */
 function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: number, foot: number) {
   const offset = tangent.clone().multiplyScalar(width / 2 + STEP_ASIDE);
   const out = new Vector3(-tangent.z, 0, tangent.x).multiplyScalar(STEP_DEPTH);
@@ -59,8 +62,10 @@ function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: num
   const backRight = right.clone().setY(right.y + 0.4);
   const frontLeft = backLeft.clone().add(out);
   const frontRight = backRight.clone().add(out);
-  const bottomLeft = left.add(out).setY(foot);
-  const bottomRight = right.add(out).setY(foot);
+  const wallLeft = left.clone().setY(foot);
+  const wallRight = right.clone().setY(foot);
+  const bottomLeft = wallLeft.clone().add(out);
+  const bottomRight = wallRight.clone().add(out);
   for (const point of [
     backLeft,
     frontLeft,
@@ -75,8 +80,14 @@ function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: num
     bottomRight,
     frontRight,
     backLeft,
+    wallLeft,
+    bottomLeft,
+    backLeft,
     bottomLeft,
     frontLeft,
+    backRight,
+    bottomRight,
+    wallRight,
     backRight,
     frontRight,
     bottomRight,
@@ -214,20 +225,24 @@ export function prepareFacadeGeometry(
           ),
         ),
       );
-      const sill = garage ? GARAGE_SILL : DOOR_SILL;
+      const fit = garage
+        ? { sill: GARAGE_SILL, hidden: GARAGE_SILL }
+        : { sill: DOOR_SILL, hidden: HIDDEN_STEP };
       const slope = ground === undefined ? 0 : ground - point.y;
-      lift = doorLift(slope, top, { sill, height: door[3] });
+      lift = doorLift(slope, top, { ...fit, height: door[3] });
       if (lift !== undefined && !garage) {
         point.y += lift;
-        // On lower ground the front of the step reaches 10 cm into it.
-        const front = [-1, 0, 1].map((side) => {
-          const u = side * (door[2] / 2 + STEP_ASIDE);
-          return groundAt?.(
-            point.x + tangent.x * u - tangent.z * STEP_DEPTH,
-            point.z + tangent.z * u + tangent.x * STEP_DEPTH,
-          );
-        });
-        const foot = Math.min(point.y, ...front.map((height = Infinity) => height - 0.1));
+        // On lower ground the front and the sides of the step reach 10 cm into it.
+        const around = [0, STEP_DEPTH].flatMap((out) =>
+          [-1, 0, 1].map((side) => {
+            const u = side * (door[2] / 2 + STEP_ASIDE);
+            return groundAt?.(
+              point.x + tangent.x * u - tangent.z * out,
+              point.z + tangent.z * u + tangent.x * out,
+            );
+          }),
+        );
+        const foot = Math.min(point.y, ...around.map((height = Infinity) => height - 0.1));
         doorstep(steps, point, tangent, door[2], foot);
       }
     }

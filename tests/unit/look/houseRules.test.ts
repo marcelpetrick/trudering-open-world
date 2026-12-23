@@ -92,6 +92,13 @@ describe("localStyles", () => {
     expect(styles[2]?.[1]).toBe("#f9f06b");
   });
 
+  it("makes the bus shelter of the survey a plain shelter without a door (A-60)", () => {
+    const hut = ["plaster", "#efe2c2", "roof_tiles", 1, 1, false, [2, 0.8, 1, 2.1]] as const;
+    const styles = localStyles({ 7310721: hut, 7310722: hut }, {});
+    expect(styles[7310721]).toEqual(["concrete", "#c4c6c3", "metal", 0, 0, false, null]);
+    expect(styles[7310722]?.slice(3)).toEqual(hut.slice(3));
+  });
+
   it("leaves 3 to 8 % brick and at least 8 plaster colours in the shipped area", () => {
     const table = JSON.parse(
       gunzipSync(

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-059, A-60: each check of the world audit on a small example with one known defect.
+// REQ-033, A-60: each check of the world audit on a small example with one known defect.
 import { BufferGeometry, Float32BufferAttribute, Uint8BufferAttribute } from "three";
 import { describe, expect, it } from "vitest";
 import {
   along,
   createLaneSearch,
+  doorDepth,
   drawnDoors,
   facesStreet,
   groundRange,
@@ -23,7 +24,7 @@ const box = (x0: number, z0: number, x1: number, z1: number) => [
   { x: x0, z: z1 },
 ];
 
-describe("REQ-059 the checks for outlines", () => {
+describe("REQ-033 the checks for outlines", () => {
   it("measures the area far away from the origin", () => {
     expect(ringArea(box(1000, 2000, 1002, 2003))).toBe(6);
   });
@@ -43,7 +44,7 @@ describe("REQ-059 the checks for outlines", () => {
   });
 });
 
-describe("REQ-059 the checks against lanes", () => {
+describe("REQ-033 the checks against lanes", () => {
   const search = createLaneSearch([{ xs: Float64Array.of(0, 10), zs: Float64Array.of(0, 0) }], 5);
 
   it("finds the nearest point of a lane within reach", () => {
@@ -82,7 +83,7 @@ describe("REQ-059 the checks against lanes", () => {
   });
 });
 
-describe("REQ-059 the checks for what is drawn", () => {
+describe("REQ-033 the checks for what is drawn", () => {
   /** A wall 6 m long and 3 m high that looks towards +z, as one flat pair of triangles. */
   function wall(opening: [number, number, number, number]) {
     const corners = [
@@ -127,12 +128,22 @@ describe("REQ-059 the checks for what is drawn", () => {
   it("finds a door where the shader draws it", () => {
     const door = { building: 7, x: 12, z: 20, nx: 0, nz: 1 };
     expect(drawnDoors(wall([2, 1, 2, 0.5]))).toEqual([
-      { ...door, garage: false, bottom: expect.closeTo(500.9, 4) as number },
+      { ...door, garage: false, bottom: expect.closeTo(500.9, 4) as number, width: 1 },
     ]);
     expect(drawnDoors(wall([2, 2.5, -2, 0]))).toEqual([
-      { ...door, garage: true, bottom: expect.closeTo(500.04, 4) as number },
+      { ...door, garage: true, bottom: expect.closeTo(500.04, 4) as number, width: 2.5 },
     ]);
     expect(drawnDoors(wall([0, 0, 0, 0]))).toEqual([]);
+  });
+
+  it("measures a door against the ground at its middle and at its deeper edge", () => {
+    const door = { building: 7, garage: true, x: 12, z: 20, nx: 0, nz: 1, bottom: 500, width: 2 };
+    const depth = (ground: (x: number, z: number) => number) => doorDepth(door, ground);
+    const near = (value: number) => expect.closeTo(value, 9) as number;
+    // The ground counts half a metre in front of the door, and rises or falls along it.
+    expect(depth((_, z) => 480 + z)).toEqual({ middle: near(0.5), edge: near(0.5) });
+    expect(depth((x) => 500 + (x - 12) / 2)).toEqual({ middle: near(0), edge: near(0.5) });
+    expect(depth((x) => 499 - (x - 12) / 2)).toEqual({ middle: near(-1), edge: near(-0.5) });
   });
 
   it("finds a lower edge that hangs above the ground", () => {
@@ -144,5 +155,27 @@ describe("REQ-059 the checks for what is drawn", () => {
     const indexed = wall([0, 0, 0, 0]);
     indexed.setIndex(new Uint8BufferAttribute([0, 1, 2, 3, 4, 5], 1));
     expect(hangingEdges(indexed, falling)).toEqual(found);
+  });
+
+  it("finds the side of a step that is only a triangle, but no diagonal of a whole side", () => {
+    // The side of a step 0.4 m high, 0.43 m deep: the wall is at z 20, the ground at 500 m.
+    const side = (...corners: [number, number][]) =>
+      new BufferGeometry().setAttribute(
+        "position",
+        new Float32BufferAttribute(
+          corners.flatMap(([z, y]) => [10, 500 + y, 20 + z]),
+          3,
+        ),
+      );
+    const triangle: [number, number][] = [
+      [0, 0.4],
+      [0.43, 0],
+      [0.43, 0.4],
+    ];
+    const ground = () => 500;
+    expect(hangingEdges(side(...triangle), ground)).toEqual([
+      { x: 10, z: 20, gap: expect.closeTo(0.4, 4) as number },
+    ]);
+    expect(hangingEdges(side(...triangle, [0, 0.4], [0, 0], [0.43, 0]), ground)).toEqual([]);
   });
 });

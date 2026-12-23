@@ -14,8 +14,10 @@ import { prepareFacadeGeometry } from "./facadeGeometry";
 import { materialRole, type MaterialRole } from "./format2";
 import {
   isolateShafts,
+  matchShaftRoofs,
   nestedBuildings,
   readFootprints,
+  shaftHosts,
   sinkPlinth,
   withoutBuildings,
   type GroundAt,
@@ -76,7 +78,7 @@ function meshesOf(scene: Group, wanted: MaterialRole): Mesh[] {
  * "Plinths"); other parts keep theirs. Shadows are cast by the shadow cells (D-012), so the
  * meshes only receive them.
  *
- * Buildings inside another one are left out, and shafts become plain (REQ-059, A-60). With
+ * Buildings inside another one are left out, and shafts become plain (REQ-033, A-60). With
  * `groundAt`, the plinths, steps and doors follow the drawn ground.
  */
 export function prepareLookBuildings(
@@ -88,7 +90,9 @@ export function prepareLookBuildings(
   scene.updateMatrixWorld(true);
   const footprints = readFootprints(meshesOf(scene, "walls"));
   const nested = nestedBuildings(footprints);
-  const fitted = isolateShafts(footprints, styles);
+  const shafts = shaftHosts(footprints, styles);
+  const fitted = isolateShafts(shafts, styles);
+  matchShaftRoofs(meshesOf(scene, "roofs"), shafts);
   const steps: number[] = [];
   const byRole = new Map<MaterialRole, Mesh[]>();
   scene.traverse((object) => {

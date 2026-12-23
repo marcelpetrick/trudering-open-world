@@ -448,6 +448,45 @@ file that the worker loads.
 |---|---:|---:|
 | `roadViewWorker` | 157,984 bytes | 10,496 bytes |
 
+### House repairs while the game loads (REQ-033 and REQ-001)
+
+[REQ-033](requirements.md#requirements) · [A-60](requirements.md#assumptions-to-confirm) ·
+[What they repair](tech.md#b43-world-audit-what-stands-wrong-req-033-and-req-059)
+
+The game repairs the houses on the main thread before the first picture. This adds to a load that
+already misses its goal on a 50 Mbit/s line
+([17.2 s against 15 s](#cold-load-with-the-markgrafenschule-area-req-049)).
+
+Measured on 2026-12-23 in Node.js on the shipped model with a scratch script (not committed). The
+machine was busy: load average 24 to 36 on 20 threads. "Before" is `e80845a`. "After" has the faster
+passes, and also the whole sides of the steps and the roof colours of the shafts. All builds took
+turns in one process.
+
+| Preparation of the houses, 30 rounds | Median (ms) | Fastest (ms) | More than without repairs (ms) |
+| --- | ---: | ---: | ---: |
+| Without repairs (`6b1c9a7`) | 2,996 | 1,322 | |
+| Before | 3,669 | 2,015 | 956 |
+| After | 3,585 | 1,834 | 714 |
+
+The last column is the median of the differences within each round. It is not the difference of
+the medians.
+
+| Pass, median of 10 rounds in another run | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Read the outlines (`readFootprints`) | 114 | 29 |
+| Take out hidden buildings (`withoutBuildings`) | 93 | 15 |
+| Pull the plinths down (`sinkPlinth`) | 72 | 53 |
+| Find and plain the shafts (`shaftHosts`, `isolateShafts`) | 44 | 14 |
+| Find hidden buildings (`nestedBuildings`), now with every wall | 12 | 28 |
+| Colour the roofs of the shafts (`matchShaftRoofs`), new | – | 36 |
+| Sum | 335 | 175 |
+
+- The faster passes give the same result. On the shipped model all outlines, styles, vertex
+  positions and indices were equal to those of the old passes, bit for bit.
+- The whole sides of the steps add 19,540 triangles to the 357,247 of the plinths and steps, two for
+  each of the 9,770 steps. They are small parts, so they are drawn only within 600 m.
+- The cold load in a browser was not measured again. Measure it on an idle machine.
+
 ### Check a performance budget
 
 1. Run `./localPipeline.sh`. The full local run and the first browser shard on GitHub check the

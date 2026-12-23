@@ -19,7 +19,7 @@ export const DETAIL_DISTANCE = 600;
 export const DETAIL_HYSTERESIS = 50;
 
 /** The roof details carry this alpha or less in their vertex colour (pipeline/details.py). */
-const ACCESSORY_ALPHA = 253.5 / 255;
+export const ACCESSORY_ALPHA = 253.5 / 255;
 /** Height of the board below an eave, in metres (FASCIA in pipeline/details.py). */
 const FASCIA = 0.12;
 

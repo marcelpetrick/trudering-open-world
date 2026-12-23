@@ -136,8 +136,8 @@ it("packs the roof finish and merges the raised step into the plinth mesh", () =
   ).toEqual([wall, roofs, plinth]);
   const finish = roofs.geometry.getAttribute("lookRoofStyle");
   expect([...finish.array]).toEqual([...Array<number>(18).fill(1), ...Array<number>(18).fill(0)]);
-  expect(plinth.geometry.getAttribute("position").count).toBe(54);
-  expect(plinth.geometry.getAttribute("color").getW(53)).toBe(1);
+  expect(plinth.geometry.getAttribute("position").count).toBe(60);
+  expect(plinth.geometry.getAttribute("color").getW(59)).toBe(1);
 });
 
 it("adds a raised step even when the building has no plinth mesh", () => {
@@ -157,11 +157,11 @@ it("adds a raised step even when the building has no plinth mesh", () => {
   expect(meshes).toHaveLength(2);
   expect(first).toBe(wall);
   expect(step?.material).toBe(plinths);
-  expect(step?.geometry.getAttribute("position").count).toBe(18);
-  expect(step?.geometry.getAttribute("color").getW(17)).toBe(1);
+  expect(step?.geometry.getAttribute("position").count).toBe(24);
+  expect(step?.geometry.getAttribute("color").getW(23)).toBe(1);
 });
 
-it("fits the houses to the ground and to each other (REQ-059, A-60)", () => {
+it("fits the houses to the ground and to each other (REQ-033, A-60)", () => {
   function town() {
     // A house, a building inside it, and a shaft at its wall.
     const wall = walls(box(1, 0, 0, 20, 20, 12), box(2, 0, 5, 6, 6, 9), box(3, 20, 4, 1, 1, 9));
@@ -169,6 +169,8 @@ it("fits the houses to the ground and to each other (REQ-059, A-60)", () => {
     const ids = Array.from({ length: 12 }, (_, i) => 1 + Math.floor(i / 4));
     roof.geometry.setAttribute("_building", new Float32BufferAttribute(ids, 1));
     roof.geometry.setIndex([0, 1, 2, 4, 5, 6, 8, 9, 10]);
+    const colours = ids.flatMap((id) => [10 * id, 0, 0, 255]);
+    roof.geometry.setAttribute("color", new Uint8BufferAttribute(colours, 4, true));
     const plinth = new Mesh(new PlaneGeometry(6, 0.7).translate(3, 5.05, 0));
     [wall, roof, plinth].forEach((mesh, i) => {
       mesh.material = new MeshBasicMaterial({ name: ["Walls", "Roofs", "Plinths"][i] as string });
@@ -196,6 +198,7 @@ it("fits the houses to the ground and to each other (REQ-059, A-60)", () => {
   // The shaft takes the roof of the house, not its own.
   const slate = ROOF_MATERIALS.slate;
   expect([...roof.getAttribute("lookRoofStyle").array]).toEqual(Array(6).fill(slate));
+  expect([...roof.getAttribute("color").array]).toEqual(Array(6).fill([10, 0, 0, 255]).flat());
   const lowest = ({ boundingBox }: BufferGeometry) => boundingBox?.min.y;
   plinth.computeBoundingBox();
   expect(lowest(plinth)).toBeCloseTo(3.95, 5);
