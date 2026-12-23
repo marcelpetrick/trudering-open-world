@@ -9,7 +9,7 @@ test("a desktop with a mouse shows no touch controls and keeps the key help", as
   expect(await touch()).toBe(false);
   await expect(page.locator(".touch-controls")).toBeHidden();
   await expect(page.locator("#controls")).toHaveText(
-    "WASD walk · Shift run · drag to look · F car · J pogo · P picnic · V fly · H help",
+    "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · H help",
   );
 
   // A mouse drag still turns the walk camera, and V still toggles the fly camera.

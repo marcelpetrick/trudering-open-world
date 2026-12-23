@@ -68,6 +68,16 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     hud: { walk: "F car", car: "F leave" },
   },
   {
+    keys: "G",
+    codes: ["KeyG"],
+    does: {
+      walk: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+      car: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+      fly: "choose the red car, the buggy or the tank, and its colour (while it stands)",
+    },
+    hud: { walk: "G vehicles", car: "G vehicles" },
+  },
+  {
     keys: "J",
     codes: ["KeyJ"],
     does: { walk: "get on or off the pogo stick" },
@@ -135,15 +145,6 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
       walk: "show or hide the options: car damage and police chases",
       car: "show or hide the options: car damage and police chases",
       fly: "show or hide the options: car damage and police chases",
-    },
-  },
-  {
-    keys: "G",
-    codes: ["KeyG"],
-    does: {
-      walk: "choose the red car, the buggy or the tank, and its colour (while it stands)",
-      car: "choose the red car, the buggy or the tank, and its colour (while it stands)",
-      fly: "choose the red car, the buggy or the tank, and its colour (while it stands)",
     },
   },
   {

@@ -75,12 +75,13 @@ describe("the shared controls table", () => {
     });
   });
 
-  it("names G for the vehicle menu in every mode, without a HUD hint (REQ-058)", () => {
+  it("names G for the vehicle menu in every mode, and in the HUD on foot and in the car (REQ-058)", () => {
     const menu = "choose the red car, the buggy or the tank, and its colour (while it stands)";
     expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyG"))).toEqual({
       keys: "G",
       codes: ["KeyG"],
       does: { walk: menu, car: menu, fly: menu },
+      hud: { walk: "G vehicles", car: "G vehicles" },
     });
   });
 
@@ -173,10 +174,10 @@ describe("the shared controls table", () => {
 describe("the HUD hint line", () => {
   it("is built from the table, ends with the help key and keeps the order of the rows", () => {
     expect(hudHint("walk")).toBe(
-      "WASD walk · Shift run · drag to look · F car · J pogo · P picnic · V fly · H help",
+      "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · H help",
     );
     expect(hudHint("car")).toBe(
-      "W/S drive · A/D steer · Space handbrake · R repair · F leave · V fly · H help",
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · H help",
     );
     expect(hudHint("fly")).toBe(
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",

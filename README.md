@@ -19,7 +19,7 @@
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![Red hatchback on Turnerstraße behind a zebra crossing, with street trees, lamps and a street-name sign](docs/img/readme-car.png)
+![Red hatchback on Turnerstraße behind a zebra crossing, with street trees, garden fences and a brick house](docs/img/readme-car.png)
 
 ## Highlights
 
@@ -66,6 +66,7 @@
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 3 m | repair the car, +10 % per second | |
 | F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
+| G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
 | E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
@@ -75,7 +76,6 @@
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
 | O | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases |
-| G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
