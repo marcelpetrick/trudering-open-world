@@ -103,8 +103,10 @@ export function createBreakScene(options: BreakSceneOptions) {
       }
       const cleared = breakables.clearTrunks((x, z) => options.canSee(x, z));
       for (const { tree } of cleared) options.setTreePose(tree as number, GONE);
+      const towed = breakables.towCars((x, z) => options.canSee(x, z));
+      if (towed.length > 0) options.showShoved(breakables.shoved());
       const stirs = slid.length > 0 || moved.some(({ tree }) => tree !== undefined);
-      if ((stirred && !stirs) || cleared.length > 0) options.refreshShadows();
+      if ((stirred && !stirs) || cleared.length + towed.length > 0) options.refreshShadows();
       stirred = stirs;
       pieces.step(dt);
     },

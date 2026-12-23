@@ -225,6 +225,30 @@ describe("REQ-059 a trunk across a street", () => {
     expect(field.step(STEP, { x: 5, z: 10, heading: 0, length: 4, width: 1.8 }).moved).toEqual([]);
   });
 
+  it("counts the 30 s from the moment it lies on the street, not from the hit", () => {
+    // The street begins beyond the crown; the trunk lies beside it for 40 s.
+    const { field } = lying((x) => x > 14);
+    const wait = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) field.step(STEP);
+    };
+    wait(40);
+    expect(field.trunks()).toEqual([]);
+    // A car pushes it sideways onto the street.
+    let x = 0;
+    const push = (steps: number) => {
+      for (let i = 0; i < steps; i++, x += 0.05)
+        field.step(STEP, { x, z: 9, heading: Math.PI / 2, length: 4, width: 1.8 });
+    };
+    while (field.trunks().length === 0 && x < 20) push(1);
+    expect(field.trunks()).not.toEqual([]);
+    expect(field.clearTrunks(() => false)).toEqual([]);
+    push(10);
+    wait(29.7);
+    expect(field.clearTrunks(() => false)).toEqual([]);
+    wait(0.4);
+    expect(field.clearTrunks(() => false)).toHaveLength(1);
+  });
+
   it("stays for good beside the street", () => {
     const { field } = lying(() => false);
     for (let i = 0; i < 40 * 60; i++) field.step(STEP);

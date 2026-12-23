@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059: a felled trunk on the street and a shoved parked car are in the way of the traffic.
 import { describe, expect, it } from "vitest";
-import { circleOutOfBox, type Box } from "../../../src/npc/collision";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { boxContact, circleOutOfBox, type Box } from "../../../src/npc/collision";
+import { bodyBox, createBody, type Body } from "../../../src/npc/flight";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
-import { createNpcSimulation } from "../../../src/npc/simulation";
-import { BLOCKED_PASS_SECONDS, halfLength } from "../../../src/npc/traffic";
+import type { WreckEvent } from "../../../src/npc/pileup";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
+import { BLOCKED_PASS_SECONDS, halfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { graphOf, lane, straight, town } from "./fixtures";
 
 const DT = 1 / 30;
@@ -36,12 +39,18 @@ describe("what lies on the street (REQ-059)", () => {
     expect(car.s).toBeGreaterThan(200);
   });
 
-  it("is passed by the traffic when it leaves the other lane free", () => {
+  /** A street with a lane each way, and a thing on the right one. */
+  function beside() {
     const lanes = [0, -3].map((x, id) => {
       const way = [[x, 0] as const, [x, -400] as const];
       return lane(id === 0 ? way : way.toReversed(), 50, [], { to: id });
     });
-    const npc = createNpcSimulation(graphOf(lanes), {
+    return { graph: graphOf(lanes), view: { x: 0, z: -130, lying: [trunk(0.6, -200)] } };
+  }
+
+  it("is passed by the traffic when it leaves the other lane free", () => {
+    const { graph, view } = beside();
+    const npc = createNpcSimulation(graph, {
       carRing: { min: 40, max: 150, despawn: 400, target: 1 },
       pedestrianRing: nobody,
     });
@@ -49,12 +58,98 @@ describe("what lies on the street (REQ-059)", () => {
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     Object.assign(car, { lane: 0, s: 160, speed: 50 / 3.6 });
-    const view = { x: 0, z: -130, lying: [trunk(0.6, -200)] };
     npc.step(BLOCKED_PASS_SECONDS, view);
     expect(car.s).toBeLessThan(200);
     npc.step(12, view);
     expect(car.s).toBeGreaterThan(205);
     expect(npc.events).toMatchObject([{ kind: "pass", id: car.id }]);
+  });
+
+  /** A traffic car that stands at (0, -200), and a car that slides at it from the side. */
+  function sideHit(vx: number, options: NpcOptions = {}) {
+    const npc = createNpcSimulation(straight(), {
+      carRing: { min: 40, max: 150, despawn: 400, target: 1 },
+      pedestrianRing: nobody,
+      ...options,
+    });
+    npc.step(DT, { x: 0, z: -130 });
+    const [car] = npc.cars;
+    if (!car) throw new Error("no car");
+    Object.assign(car, { s: 200, speed: 0, stalled: 60 });
+    const pose = { x: 1.9, z: -200, heading: 0 };
+    const body = createBody({ ...pose, speed: 0 }, CAR_SHAPES[0], 0);
+    body.vx = vx;
+    const box = { ...pose, halfLength: body.halfLength, halfWidth: body.halfWidth };
+    const step = (seconds = DT) =>
+      npc.step(seconds, { x: 0, z: -130, lying: [{ ...box, x: body.x, sliding: body }] });
+    const touches = () =>
+      npc.carBoxes().some((other) => boxContact(bodyBox(body), other) !== undefined);
+    return { npc, car, body, step, touches };
+  }
+
+  it("a sliding parked car stops at a traffic car and throws it off its lane", () => {
+    const thrown: WreckEvent[] = [];
+    const onWreck = (event: WreckEvent) => thrown.push(event);
+    const { npc, car, body, step, touches } = sideHit(-6, { onWreck });
+    body.x = 1.7;
+    expect(touches()).toBe(true);
+    step();
+    // The traffic car takes over most of the speed, as in a chain hit of the pile-up.
+    expect(npc.cars).toEqual([]);
+    expect(npc.wrecks.map(({ id }) => id)).toEqual([car.id]);
+    expect(npc.wrecks[0]?.body.vx).toBeLessThan(-3);
+    expect(body.vx).toBeGreaterThan(-3);
+    expect(boxContact(bodyBox(body), bodyBox(npc.wrecks[0]?.body as Body))).toBeUndefined();
+    expect(thrown[0]).toMatchObject({
+      ...{ kind: "thrown", id: car.id },
+      dent: [expect.closeTo(-1), 0, expect.closeTo(0)],
+    });
+  });
+
+  it("only stops at it when it touches it softly, or when no more wrecks may be made", () => {
+    for (const [vx, options] of [
+      [-0.4, {}],
+      [-6, { maxWrecks: 0 }],
+    ] as const) {
+      const { npc, body, step, touches } = sideHit(vx, options);
+      body.x = 1.7;
+      step();
+      expect(npc.cars).toHaveLength(1);
+      expect(npc.wrecks).toEqual([]);
+      expect(touches()).toBe(false);
+      expect(body.vx).toBeCloseTo(0, 9);
+    }
+  });
+
+  it("does not touch the traffic when it slides past or away from it", () => {
+    const past = sideHit(-6);
+    past.step();
+    expect(past.body).toMatchObject({ x: 1.9, vx: -6 });
+    expect(past.npc.cars).toHaveLength(1);
+    const away = sideHit(3);
+    away.body.x = 1.7;
+    away.step();
+    expect(away.npc.cars).toHaveLength(1);
+    expect(away.touches()).toBe(false);
+    expect(away.body.vx).toBe(3);
+  });
+
+  it("is passed only once it stands", () => {
+    const { graph, view } = beside();
+    const passes = (vz: number) => {
+      const npc = createNpcSimulation(graph, {
+        carRing: { min: 40, max: 150, despawn: 400, target: 1 },
+        pedestrianRing: nobody,
+      });
+      npc.step(DT, { x: 0, z: -130 });
+      Object.assign(npc.cars[0] as TrafficCar, { lane: 0, s: 160, speed: 50 / 3.6 });
+      const body = createBody({ x: 0.6, z: -200, heading: 0, speed: vz }, CAR_SHAPES[0], 0);
+      const lying = view.lying.map((box) => ({ ...box, sliding: body }));
+      npc.step(BLOCKED_PASS_SECONDS + 9, { ...view, lying });
+      return npc.events.length;
+    };
+    expect(passes(0)).toBe(1);
+    expect(passes(-2)).toBe(0);
   });
 
   it("keeps new cars 25 m away and people out of it", () => {

@@ -18,6 +18,7 @@ import {
   bodyBox,
   bodyHeading,
   bottomHeight,
+  type Body,
   type Face,
   type FlightWorld,
   type Push,
@@ -144,6 +145,12 @@ export interface NpcStates {
   }[];
 }
 
+/** Something that lies in the way of the traffic (REQ-059). */
+export interface Lying extends Box {
+  /** The body of a shoved car while it slides: traffic cars stop it, and it pushes them. */
+  readonly sliding?: Body;
+}
+
 export interface NpcView {
   /** The player: the walker or the car. */
   readonly x: number;
@@ -155,7 +162,7 @@ export interface NpcView {
   /** REQ-051: the police car of a chase. Traffic waits behind it and people jump aside. */
   readonly police?: (Box & { readonly speed: number }) | undefined;
   /** REQ-059: what lies on the street: pieces of a felled trunk and shoved parked cars. */
-  readonly lying?: readonly Box[] | undefined;
+  readonly lying?: readonly Lying[] | undefined;
   /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
   readonly picnic?:
     | { readonly x: number; readonly z: number; readonly yaw: number; readonly halfSize: number }
@@ -203,6 +210,8 @@ const CAR_SPACING = 25;
 const PERSON_SPACING = 3;
 /** The walker as an obstacle for cars. */
 const WALKER_RADIUS = 0.5;
+/** A shoved car that touches a traffic car slower than this (m/s) only stops at it. */
+const SOFT_TOUCH = 0.5;
 /** Seconds an NPC car stands still after the player's car hit it. */
 const STALL_SECONDS = 3;
 /** The event list keeps this many of the latest events. */
@@ -419,6 +428,31 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     if (knocked.length > 0) cars = cars.filter(({ id }) => !knocked.includes(id));
   }
 
+  /**
+   * REQ-059: a shoved parked car slides at a traffic car. It throws it off its lane, as a thrown car
+   * does in a chain hit (pileup.ts), or stops at it when the touch is soft or no more may be thrown.
+   */
+  function slideIntoTraffic(body: Body) {
+    for (const { car, box } of laneCars()) {
+      const contact = boxContact(bodyBox(body), box);
+      if (!contact) continue;
+      const { nx, nz, depth } = contact;
+      body.x += nx * depth;
+      body.z += nz * depth;
+      const vx = body.vx - box.speed * Math.sin(box.heading);
+      const vz = body.vz - box.speed * Math.cos(box.heading);
+      const closing = -(vx * nx + vz * nz);
+      if (closing <= 0) continue;
+      const near = nearestOnBox(box, body.x, body.z);
+      const push: Push = { point: [near.x, near.z], normal: [nx, nz], closing };
+      const thrown = closing >= SOFT_TOUCH ? pileup.throwCar(car, box, push) : undefined;
+      if (thrown) cars = cars.filter(({ id }) => id !== car.id);
+      const impulse = thrown?.impulse ?? closing;
+      body.vx += impulse * nx;
+      body.vz += impulse * nz;
+    }
+  }
+
   /** Thrown cars low enough to touch: obstacles for traffic, boxes and threats for people. */
   function lowWrecks() {
     return pileup.boxes().filter(({ low }) => low);
@@ -449,10 +483,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       x: box.x,
       z: box.z,
       radius: box.halfLength,
-      speed: 0,
+      speed: box.sliding ? Math.hypot(box.sliding.vx, box.sliding.vz) : 0,
       wreck: true,
       box,
     }));
+    for (const { sliding } of lying) if (sliding) slideIntoTraffic(sliding);
     const picnic = view.picnic;
     const blanket = picnic && {
       x: picnic.x,
@@ -507,6 +542,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         trafficLightState: lights,
         pick,
         onHonk,
+        ...(options.wall && { wall: options.wall }),
       });
       const now = new Set<number>();
       for (const car of cars) {

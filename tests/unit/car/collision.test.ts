@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import { MIN_IMPACT_SPEED } from "../../../src/car/damage";
 import { stepCar, type CarState } from "../../../src/car/physics";
-import { redHatchback } from "../../../src/car/spec";
+import { redHatchback, tank } from "../../../src/car/spec";
 import { resolveCarCollision } from "./fixtures";
 
 test("driving into a building stops the car outside its footprint", () => {
@@ -26,6 +26,10 @@ test("driving into a building stops the car outside its footprint", () => {
 });
 
 const pose = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+const STILL_TYRES = {
+  ...{ yawRate: 0, lateralAccel: 0, slipAngle: 0, frontSlip: 0, rearSlip: 0 },
+  ...{ rearLocked: false, roadSteer: 0, loadShift: 0, brakeSlip: 0 },
+};
 
 function rectangle(x: number, z: number, farX: number, farZ: number) {
   return [
@@ -240,6 +244,22 @@ test("a car wider than the gap stops at its previous clear pose", () => {
   const previous = { ...pose, z: -2.05, speed: 6 };
   const impact = { ...previous, z: -1.82 };
   expect(resolveCarCollision(grid, previous, impact)).toEqual({ ...previous, speed: 0 });
+});
+
+test("a blocked step takes the turn rate and the steering away, so the tank can turn back", () => {
+  // The hull fits between two walls only while it stands straight.
+  const half = tank.width / 2 + 0.01;
+  const grid = createCarCollisionGrid([rectangle(-9, -9, -half, 9), rectangle(half, -9, 9, 9)]);
+  const turning = stepCar(
+    { ...pose, steerAngle: 0.5, tyres: { ...STILL_TYRES, yawRate: 0.6 } },
+    { throttle: 0, steer: 1, brake: false, handbrake: false },
+    tank,
+  );
+  const { car, contact } = collideCar(grid, pose, turning, undefined, 0, tank);
+  expect(contact?.kind).toBe("building");
+  expect(car).toMatchObject({ x: 0, z: 0, speed: 0, steerAngle: 0 });
+  expect(car.heading).toBeCloseTo(0, 2);
+  expect(car.tyres).toBeUndefined();
 });
 
 test("uses ring order to keep courtyard holes with their own building", () => {

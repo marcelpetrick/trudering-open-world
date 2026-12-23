@@ -28,10 +28,11 @@ import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
-import { createParkedField, type Knock } from "./shoved";
+import { boxOutline, createParkedField, type Knock } from "./shoved";
 import { fallAside, outline, pushedOut, stemPieces, type Aside, type Hull } from "./trunk";
 import type { Box } from "../npc/collision";
 import type { Wreck } from "../npc/pileup";
+import type { Lying } from "../npc/simulation";
 
 type GridItem =
   CarCollisionGrid["cells"] extends ReadonlyMap<string, readonly (infer Item)[]> ? Item : never;
@@ -71,9 +72,11 @@ export interface Step {
 /** A felled tree that is still in the world. */
 interface Felled {
   readonly fallen: Fallen;
-  /** The clock at the hit. */
-  readonly since: number;
   aside: Aside;
+  /** What of the trunk lies on a street, in short pieces. */
+  across: readonly Box[];
+  /** The clock when it first lay on the street; undefined beside it. */
+  since: number | undefined;
 }
 
 /** One break, for the picture and the sound. */
@@ -111,8 +114,11 @@ const PROPPED = (5 * Math.PI) / 180;
 const TRUNK_SHARE = 0.025;
 /** Along one mapped line only the first stretch costs health, until the car was clear of it so long (s). */
 const CLEAR_SECONDS = 1;
-/** A trunk on a street stays at least so long (s) and goes when nobody looks. */
-const TRUNK_SECONDS = 30;
+/** A trunk or a shoved car stays on a street at least so long (s) and goes when nobody looks. */
+const STREET_SECONDS = 30;
+
+/** True where the camera sees a place. */
+type Sees = (x: number, z: number) => boolean;
 
 /** The unit direction in which a vehicle moves: a slide turns it off the heading (collision.ts). */
 function travelOf({ heading, speed, tyres }: Hitter): PointXZ {
@@ -228,7 +234,9 @@ export function createBreakables(options: {
   const falling = new Set<Fallen>();
   let felled: Felled[] = [];
   /** The trunks on a street as boxes; undefined after one of them has moved. */
-  let trunks: { readonly boxes: readonly Box[]; readonly on: ReadonlySet<Felled> } | undefined;
+  let trunks: readonly Box[] | undefined;
+  /** The clock when each shoved car came to be on a street, by its row. */
+  const blocking = new Map<number, number>();
   let clock = 0;
   /** When each mapped line was torn last (clock). */
   const torn = new Map<number, number>();
@@ -269,7 +277,7 @@ export function createBreakables(options: {
       },
     };
     falling.add(fallen);
-    if (grown) felled.push({ fallen, since: clock, aside: way.aside });
+    if (grown) felled.push({ fallen, aside: way.aside, across: [], since: undefined });
     return fallen;
   }
 
@@ -312,47 +320,67 @@ export function createBreakables(options: {
     return way > 0 || push !== undefined;
   }
 
-  /** The trunks that lie on a street. */
-  function onStreets() {
-    if (trunks) return trunks;
-    const boxes: Box[] = [];
-    const on = new Set<Felled>();
-    for (const one of felled) {
-      const across = stemPieces(one.fallen).filter(({ x, z }) => onStreet(x, z));
-      if (across.length > 0) on.add(one);
-      boxes.push(...across);
-    }
-    trunks = { boxes, on };
-    return trunks;
+  /** Looks again where a trunk lies that has moved, and since when it is on a street. */
+  function track(one: Felled) {
+    one.across = stemPieces(one.fallen).filter(({ x, z }) => onStreet(x, z));
+    one.since = one.across.length > 0 ? (one.since ?? clock) : undefined;
   }
+
+  /** The same for a shoved car. */
+  function trackCar(row: number) {
+    if (!boxOutline(parked.boxes[row] as Box).some(([x, z]) => onStreet(x, z)))
+      blocking.delete(row);
+    else if (!blocking.has(row)) blocking.set(row, clock);
+  }
+
+  /** True for a thing that has lain on a street long enough and that nobody sees. */
+  const mayGo = (since: number, points: readonly PointXZ[], canSee: Sees) =>
+    clock - since >= STREET_SECONDS && !points.some(([x, z]) => canSee(x, z));
+
+  const onStreets = () => (trunks ??= felled.flatMap(({ across }) => across));
 
   return {
     get grid() {
       return solids.grid;
     },
     /** What the traffic must not drive through: the trunks on a street, in short pieces. */
-    trunks: (): readonly Box[] => onStreets().boxes,
-    /** Takes the trunks off the streets that have lain for 30 s and that nobody sees. */
-    clearTrunks(canSee: (x: number, z: number) => boolean): Fallen[] {
-      const gone = [...onStreets().on].filter(
-        ({ fallen, since }) =>
-          clock - since >= TRUNK_SECONDS && !outline(fallen).some(([x, z]) => canSee(x, z)),
+    trunks: onStreets,
+    /** Takes the trunks off the streets that have lain there for 30 s and that nobody sees. */
+    clearTrunks(canSee: Sees): Fallen[] {
+      const gone = felled.filter(
+        ({ fallen, since }) => since !== undefined && mayGo(since, outline(fallen), canSee),
       );
       if (gone.length === 0) return [];
       felled = felled.filter((one) => !gone.includes(one));
       trunks = undefined;
       return gone.map(({ fallen }) => fallen);
     },
+    /** Tows the shoved cars off the streets by the same rule. Returns their rows. */
+    towCars(canSee: Sees): number[] {
+      const gone = [...blocking]
+        .filter(([row, since]) => mayGo(since, boxOutline(parked.boxes[row] as Box), canSee))
+        .map(([row]) => row);
+      for (const row of gone) {
+        parked.tow(row);
+        blocking.delete(row);
+      }
+      return gone;
+    },
     /** Where each parked car is now, by its row in the street data. */
     parkedCars: () => parked.boxes,
-    /** The parked cars that are an obstacle on foot: all but the flat ones. */
-    standingCars: (): readonly Box[] => parked.boxes.filter((_, index) => !parked.isFlat(index)),
+    /** The parked cars that are an obstacle on foot: all but the flat ones and the towed ones. */
+    standingCars: (): readonly Box[] => parked.boxes.filter((_, index) => parked.stands(index)),
     /** The parked cars that were shoved away, for the picture. */
     shoved: () => parked.shoved,
-    /** What may lie in the way of the traffic: trunks on a street and shoved cars. */
-    lying: (): readonly Box[] => [
-      ...onStreets().boxes,
-      ...parked.shoved.map(({ id }) => parked.boxes[id] as Box),
+    /** What may lie in the way of the traffic: trunks on a street and shoved cars, but no flat ones. */
+    lying: (): readonly Lying[] => [
+      ...onStreets(),
+      ...parked.shoved
+        .filter(({ id }) => parked.stands(id))
+        .map(({ id, body }) => ({
+          ...(parked.boxes[id] as Box),
+          ...(!body.resting && { sliding: body }),
+        })),
     ],
     /**
      * Takes a thing that the tank has rolled over out of the grid (REQ-058). Returns the row of a
@@ -434,9 +462,14 @@ export function createBreakables(options: {
         if (bounce !== undefined) landed.push({ fallen, rate: bounce });
         if (state.resting) falling.delete(fallen);
       }
-      for (const one of felled) if (giveWay(one, dt, hull)) moved.add(one.fallen);
+      for (const one of felled) {
+        if (giveWay(one, dt, hull)) moved.add(one.fallen);
+        if (moved.has(one.fallen)) track(one);
+      }
       if (moved.size > 0) trunks = undefined;
-      return { moved: [...moved], landed, ...parked.step(hull) };
+      const { slid, knocks } = parked.step(hull);
+      for (const { id } of slid) trackCar(id);
+      return { moved: [...moved], landed, slid, knocks };
     },
     /** Everything broken so far, in order. */
     breaks: breaks as readonly Break[],

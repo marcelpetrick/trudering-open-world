@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-059: parked cars that a hard hit shoves away. Such a car takes over the push as in a hit of
- * two equal cars (flight.ts), slides and turns on its wheels, and stays for good where it stops.
- * On its way it is out of the grid: it gives way to the player's vehicle and it stops at
- * everything that is in the grid. Then it is solid again at its new place. No three.js.
+ * two equal cars (flight.ts), slides and turns on its wheels, and stays where it stops, until it is
+ * towed off a street (breakables.ts). On its way it is out of the grid: it gives way to the player's
+ * vehicle and it stops at everything that is in the grid. The traffic pushes back by itself
+ * (simulation.ts). Then it is solid again at its new place. No three.js.
  */
 import { type CarCollisionGrid, type CollisionRing, type CrashContact } from "../car/collision";
 import { gridWall } from "../car/wreckWall";
@@ -20,6 +21,7 @@ import { bodyHeading, createBody, pushBody, stepBody, type FlightEvent } from ".
 import type { Wreck } from "../npc/pileup";
 import type { WreckHit } from "../npc/wrecks";
 import type { OrientedSite } from "./furniture";
+import type { PointXZ } from "./posts";
 import { parkedBoxes, ringOf, variantAt } from "./parkedCars";
 import type { Hull } from "./trunk";
 
@@ -40,7 +42,23 @@ export interface Knock extends WreckHit {
 const BUMPER = 0.55;
 /** A slower touch of a wall (m/s) leaves no dent and makes no sound. */
 const SOFT = 1.5;
+const OUTLINE = [
+  [0, 0],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+] as const;
 const STILL = { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+
+/** The middle and the corners of a car, which must be out of view before it is towed away. */
+export function boxOutline({ x, z, heading, halfLength, halfWidth }: Box): PointXZ[] {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return OUTLINE.map(([a, b]) => {
+    const [along, side] = [a * halfLength, b * halfWidth];
+    return [x + along * sin + side * cos, z + along * cos - side * sin];
+  });
+}
 
 export function createParkedField<
   Item extends {
@@ -66,7 +84,8 @@ export function createParkedField<
   }
   const shoved = new Map<number, Wreck>();
   const moving = new Set<Wreck>();
-  const flat = new Set<number>();
+  /** The rows of the cars that are no obstacle any more: flat ones and towed ones. */
+  const cleared = new Set<number>();
 
   /** The way of one car through the grid: it stops at whatever stands there. */
   function wallFor({ halfLength, halfWidth }: Box) {
@@ -140,6 +159,19 @@ export function createParkedField<
     return box;
   }
 
+  /**
+   * True when the hull stands so tight between the shoved car and other things of the grid that
+   * nothing can push it out. It could not drive away either, so the car must not be solid yet.
+   */
+  function pinned(box: Box, { x, z, heading, length, width }: Hull) {
+    const sides = { halfLength: length / 2, halfWidth: width / 2 };
+    if (!boxContact(box, { x, z, heading, ...sides })) return false;
+    const wall = gridWall(() => solids.grid, { length, width, crushes: false });
+    const at = { x, z, heading };
+    const freed = wall(at, at);
+    return freed !== undefined && wall({ ...at, ...freed }, { ...at, ...freed }) !== undefined;
+  }
+
   /** The dent of a hit at a wall, on the side of the car that touched it. */
   function knockOf(
     { id }: Wreck,
@@ -160,7 +192,8 @@ export function createParkedField<
     get shoved(): readonly Wreck[] {
       return [...shoved.values()];
     },
-    isFlat: (index: number): boolean => flat.has(index),
+    /** False for a car that is flat or was towed away. */
+    stands: (index: number): boolean => !cleared.has(index),
     /**
      * Shoves the car `index` away. Returns the share of its speed that the vehicle keeps, and the
      * dent of the car.
@@ -205,17 +238,28 @@ export function createParkedField<
           if (knock) knocks.push(knock);
         }
         if (!body.resting) continue;
-        moving.delete(car);
         const item = solids.add(ringOf(boxes[id]), 0, 0, "parked");
+        if (hull && pinned(boxes[id], hull)) {
+          solids.remove(item as Item);
+          continue;
+        }
+        moving.delete(car);
         if (item) rowOf.set(item, id);
       }
       return { slid, knocks };
     },
     /** A tank has rolled over the car: it is flat, and no obstacle any more. */
     flatten(index: number) {
-      flat.add(index);
+      cleared.add(index);
       const car = shoved.get(index);
       if (car) car.crushed = 1;
+    },
+    /** A shoved car that stands leaves the world. Its row stays, as a box without a size. */
+    tow(index: number) {
+      cleared.add(index);
+      shoved.delete(index);
+      boxes[index] = { ...(boxes[index] as Box), halfLength: 0, halfWidth: 0 };
+      for (const [item, row] of rowOf) if (row === index) solids.remove(item as Item);
     },
   };
 }

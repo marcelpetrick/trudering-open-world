@@ -783,6 +783,16 @@ function sweep(
 }
 
 /**
+ * The vehicle at a pose where it is trapped. It loses its turn too: with it the next step would
+ * run into the same wall whatever the player does, and a tank would never get out (REQ-058).
+ */
+function halted(car: CarState): CarState {
+  const still = { ...car, speed: 0, steerAngle: 0 };
+  delete still.tyres;
+  return still;
+}
+
+/**
  * Resolve one fixed-step move and report its first contact. A free previous pose is the
  * fallback when obstacles trap the box. The contact uses the pose and the speed at the entry.
  * The move passes through the obstacle `without`, as if it were not there.
@@ -840,7 +850,7 @@ export function collideCar(
   // Scene tests record each contact; a trapped box that falls back to the free pose is blocked.
   observe?.("triangles" in found.obstacle ? "wall" : "trunk", Math.abs(pose.speed));
   if (!car) observe?.("blocked", Math.abs(proposed.speed));
-  return { car: car ?? { ...free, speed: 0 }, contact, obstacle: found.obstacle };
+  return { car: car ?? halted(free), contact, obstacle: found.obstacle };
 }
 
 /**

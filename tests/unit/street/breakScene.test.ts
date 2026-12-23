@@ -164,6 +164,19 @@ it("shoves a parked car: it is drawn on its way, dented by the car and by the wa
   expect(setTreePose).not.toHaveBeenCalled();
 });
 
+it("tows a shoved car off the street after 30 s, when nobody looks", () => {
+  const { hit, settle, canSee, showShoved, refreshShadows } = setup();
+  hit(80, 80);
+  for (let i = 0; i < 7; i++) settle();
+  expect(showShoved.mock.calls.at(-1)).toMatchObject([[{ id: 0 }]]);
+  canSee.mockReturnValue(false);
+  const [shown, shadows] = [showShoved.mock.calls.length, refreshShadows.mock.calls.length];
+  settle();
+  expect(showShoved).toHaveBeenCalledTimes(shown + 1);
+  expect(showShoved.mock.calls.at(-1)).toEqual([[]]);
+  expect(refreshShadows).toHaveBeenCalledTimes(shadows + 1);
+});
+
 it("knocks a bin over by the name of its instance; a gentle bounce makes no sound", () => {
   const { hit, settle, sound, setThingPose, setTreePose, refreshShadows } = setup();
   hit(40, 12);

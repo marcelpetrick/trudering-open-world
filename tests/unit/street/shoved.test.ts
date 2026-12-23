@@ -24,6 +24,14 @@ const spawn = { x: 0, z: 0, heading: 0 };
 const ALONG = Math.PI / 2;
 const ACROSS = 0;
 
+/** Two houses 1.5 m apart at x = 40, less than the red car is wide. */
+const SLOT: readonly CollisionRing[] = [-1, 1].map((side) => [
+  [40 + side * 0.75, -20],
+  [40 + side * 20, -20],
+  [40 + side * 20, 20],
+  [40 + side * 0.75, 20],
+]);
+
 interface Run {
   readonly kmh: number;
   readonly sites: readonly OrientedSite[];
@@ -209,6 +217,60 @@ describe("REQ-059 a parked car", () => {
     expect(Math.abs(Math.sin(heading))).toBeLessThan(0.05);
   });
 
+  it("lets a vehicle out that it pins against a house, and is solid once that has left", () => {
+    const house = (from: number, to: number): CollisionRing => [
+      [from, -20],
+      [to, -20],
+      [to, 20],
+      [from, 20],
+    ];
+    // 0.2 m too little room for the parked car and the red car side by side.
+    const { width, length } = redHatchback;
+    const { halfWidth } = parkedBoxes([[0, 0, ALONG]])[0] as Box;
+    const wall = -width / 2 - 2 * halfWidth + 0.2;
+    const houses = [house(-30, wall), house(width / 2 + 0.01, 30)];
+    const sites: OrientedSite[] = [[wall + halfWidth + 0.01, 0, ALONG]];
+    const field = createBreakables({
+      grid: withParkedCars(createCarCollisionGrid(houses), sites),
+      street: { ...emptyStreetLife(), parkedCars: sites },
+      trees: [],
+      groundAt: () => 0,
+    });
+    const parked = () =>
+      [...new Set([...field.grid.cells.values()].flat())].filter(({ kind }) => kind === "parked");
+    const contact: CrashContact = {
+      ...{ point: [-width / 2, 0], normal: [1, 0], impactSpeed: 8 },
+      kind: "building",
+    };
+    field.strike(parked()[0] as object, contact, { ...spawn, speed: 8, mass: 1250, width });
+    let session = newCarSession(spawn);
+    const drive = (input: CarInput, seconds: number) => {
+      for (let tick = 0; tick < seconds * 60; tick++) {
+        session = stepCarSession(session, input, field.grid, { spawn, damage: false }).session;
+        field.step(STEP, { ...session.car, length, width });
+      }
+    };
+    drive(coast, 2);
+    expect(field.shoved()[0]?.body.resting).toBe(true);
+    expect([parked().length, session.car.z]).toEqual([0, 0]);
+    drive({ ...coast, throttle: 1 }, 4);
+    expect(session.car.z).toBeGreaterThan(10);
+    expect(parked()).toHaveLength(1);
+  });
+
+  it("is solid at once when the vehicle is stuck somewhere else", () => {
+    const { field, box } = run({ kmh: 60, sites: [[0, 6, ALONG]], houses: SLOT, seconds: 0.2 });
+    const solid = () => [...field.grid.cells.values()].flat().some(({ kind }) => kind === "parked");
+    expect(solid()).toBe(false);
+    // Between the two houses, which leave it too little room.
+    const { length, width } = redHatchback;
+    for (let tick = 0; tick < 300; tick++)
+      field.step(STEP, { ...{ x: 40, z: 0 }, heading: 0, length, width });
+    expect(box.z).toBeGreaterThan(6);
+    expect(field.shoved()[0]?.body.resting).toBe(true);
+    expect(solid()).toBe(true);
+  });
+
   it("is solid where it stops, and its old place is free", () => {
     const { field, box } = run({ kmh: 60, sites: [[0, 6, ALONG]] });
     const state = { heading: 0, speed: 5, steerAngle: 0 };
@@ -246,10 +308,95 @@ describe("REQ-059 a parked car", () => {
     expect(field.drop(obstacle as object)).toBe(0);
     expect(field.shoved()).toMatchObject([{ id: 0, crushed: 1 }]);
     expect(field.standingCars()).toEqual([]);
-    expect(field.lying()).toEqual([box]);
+    // The traffic drives over it.
+    expect(field.lying()).toEqual([]);
     expect(collideCar(field.grid, { ...pose, z: box.z - 8 }, pose).contact).toBeUndefined();
     // Anything else that the tank flattens is no parked car.
     expect(field.drop({ bounds: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } })).toBeUndefined();
+  });
+
+  /** The parked car at z = 6, shoved along by a hit from the south. */
+  function shovedCar(onStreet: (x: number, z: number) => boolean) {
+    const sites: OrientedSite[] = [
+      [40, 6, ALONG],
+      [0, 6, ALONG],
+    ];
+    const field = createBreakables({
+      grid: withParkedCars(createCarCollisionGrid([]), sites),
+      street: { ...emptyStreetLife(), parkedCars: sites },
+      trees: [],
+      groundAt: () => 0,
+      onStreet,
+    });
+    const from = { ...spawn, speed: 20, steerAngle: 0 };
+    const shove = () => {
+      const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z: 30 });
+      if (!contact) throw new Error("The car must meet the parked car");
+      field.strike(obstacle, contact, { ...car, speed: 20, mass: 1250, width: 1.7 });
+    };
+    shove();
+    const wait = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) field.step(STEP);
+    };
+    return { field, wait, shove };
+  }
+
+  it("tells the traffic while it slides, and is a plain box once it stands", () => {
+    const { field, wait } = shovedCar(() => true);
+    wait(0.5);
+    const [car] = field.shoved();
+    expect(field.lying()).toEqual([{ ...field.parkedCars()[1], sliding: car?.body }]);
+    wait(6);
+    expect(car?.body.resting).toBe(true);
+    expect(field.lying()).toEqual([field.parkedCars()[1]]);
+  });
+
+  it("is towed off the street after 30 s when no part of it is in view", () => {
+    const { field, wait } = shovedCar(() => true);
+    const hidden = () => false;
+    wait(29.9);
+    expect(field.towCars(hidden)).toEqual([]);
+    wait(0.2);
+    const { x, z, halfLength, halfWidth } = field.parkedCars()[1] as Box;
+    expect(field.towCars(() => true)).toEqual([]);
+    // Only its front left corner is in view.
+    const corner = (cx: number, cz: number) => cx > x + 0.5 && cz > z + 0.5;
+    expect(field.towCars(corner)).toEqual([]);
+    expect(field.shoved()).toHaveLength(1);
+
+    const { grid } = field;
+    expect(field.towCars(hidden)).toEqual([1]);
+    expect(field.towCars(hidden)).toEqual([]);
+    expect(field.shoved()).toEqual([]);
+    expect(field.lying()).toEqual([]);
+    expect(field.standingCars()).toEqual([field.parkedCars()[0]]);
+    // Nothing is left of it in the grid, and a crash at its outline is no hit at a parked car.
+    expect(field.grid).not.toBe(grid);
+    const from = { x, z: z - 9, heading: 0, speed: 5, steerAngle: 0 };
+    expect(collideCar(field.grid, from, { ...from, z: z + 9 }).contact).toBeUndefined();
+    expect(parkedCarAt(field.parkedCars(), [x, z - halfLength])).toBeUndefined();
+    expect(parkedCarAt(field.parkedCars(), [x + halfWidth, z])).toBeUndefined();
+  });
+
+  it("stays beside the street, also when one corner was on it for a while", () => {
+    const beside = shovedCar(() => false);
+    beside.wait(40);
+    expect(beside.field.towCars(() => false)).toEqual([]);
+    expect(beside.field.lying()).toHaveLength(1);
+    // The street ends right behind its first place: it slides off it.
+    const off = shovedCar((_x, z) => z < 6);
+    off.wait(40);
+    expect(off.field.towCars(() => false)).toEqual([]);
+    // Shoved onto it later, it counts from then on.
+    const later = shovedCar((_x, z) => z > 30);
+    later.wait(40);
+    expect(later.field.towCars(() => false)).toEqual([]);
+    later.shove();
+    later.wait(25);
+    expect(later.field.parkedCars()[1]?.z).toBeGreaterThan(30);
+    expect(later.field.towCars(() => false)).toEqual([]);
+    later.wait(6);
+    expect(later.field.towCars(() => false)).toEqual([1]);
   });
 
   it("is flattened by the tank where it was parked", () => {

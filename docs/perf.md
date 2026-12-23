@@ -190,7 +190,7 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 
 - **Graphics memory:** one more vertex attribute in the mesh of the street furniture, 16 bytes per vertex. The boxes of the fences and hedges with the spare ones take 0.8 MB of it (calculated).
 - **Download:** the scripts are 5 kB larger with gzip, together with the shoved cars and felled trunks. No image is loaded.
-- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map.
+- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map. Both end when it is towed away.
 - **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. It is not measured on a real graphics card or a phone. Check it there before the release.
 
 ## House facades and roofs (REQ-033 and REQ-034)

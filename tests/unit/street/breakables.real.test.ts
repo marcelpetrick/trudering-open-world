@@ -3,7 +3,9 @@
 // player's car, a thrown traffic car, the police car and the walker. No house breaks at 200 km/h.
 import { beforeAll, describe, expect, it } from "vitest";
 import { collideCar } from "../../../src/car/collision";
-import { redHatchback } from "../../../src/car/spec";
+import type { CarInput } from "../../../src/car/physics";
+import { newCarSession, stepCarSession, type CarSession } from "../../../src/car/session";
+import { redHatchback, tank } from "../../../src/car/spec";
 import { gridWall } from "../../../src/car/wreckWall";
 import { barrierPieces, pointOn } from "../../../src/street/barriers";
 import { treeKind } from "../../../src/street/breakRules";
@@ -37,6 +39,30 @@ function run(x: number, z: number, heading: number, kmh: number, before = 3, aft
     });
   return { result, done };
 }
+
+describe("a tank that turns between two houses (REQ-058)", () => {
+  /** Here it just fits between two houses. Rounded to the centimetre it would stand in a wall. */
+  const wedge = { x: -1583.1942061, z: 763.7407012647, heading: 6.4886576173 };
+  /** Drives for some seconds from a session and returns the new one. */
+  const drive = (session: CarSession, change: Partial<CarInput>, seconds: number) => {
+    const input = { throttle: 0, steer: 0, brake: false, handbrake: false, ...change };
+    let now = session;
+    for (let tick = 0; tick < seconds * 60; tick++)
+      now = stepCarSession(now, input, world.grid, { spawn: wedge, spec: tank }).session;
+    return now;
+  };
+
+  it.each([1, -1])("drives out again after it turned with the throttle at %d", (throttle) => {
+    // It turns left into the wall until it cannot move.
+    const stuck = drive(newCarSession(wedge), { throttle, steer: 1 }, 4);
+    expect(Math.hypot(stuck.car.x - wedge.x, stuck.car.z - wedge.z)).toBeLessThan(0.05);
+    expect(stuck.car).toMatchObject({ speed: 0, steerAngle: 0 });
+    // Straight ahead the way is free, and it can turn back to the other side.
+    const out = drive(stuck, { throttle: 1 }, 10).car;
+    expect(Math.hypot(out.x - wedge.x, out.z - wedge.z)).toBeGreaterThan(20);
+    expect(drive(stuck, { steer: -1 }, 4).car.heading).toBeLessThan(wedge.heading - 0.5);
+  });
+});
 
 describe("REQ-059 the shipped map", () => {
   it("has the counts of the list in tech.md", () => {

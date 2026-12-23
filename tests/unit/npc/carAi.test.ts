@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { boxContact, type Box } from "../../../src/npc/collision";
-import type { RoadGraph } from "../../../src/npc/graph";
+import type { Pose, RoadGraph } from "../../../src/npc/graph";
 import {
   BLOCKED_PASS_SECONDS,
   HONK_AFTER_SECONDS,
@@ -396,6 +396,327 @@ describe("traffic car states (REQ-028)", () => {
     expect(waiting.lane).toBe(1);
     expect(waiting.shift).toBe(0);
     expect(waiting.state).toBe("drive");
+  });
+
+  /** Two lanes north over a junction: 0 (100 m), the turn link 1 (10 m) and 2; 3 comes back. */
+  function crossing(width = 3): RoadGraph {
+    const north = (from: number, to: number) => [[1.5, -from] as const, [1.5, -to] as const];
+    return graphOf([
+      lane(north(0, 100), 30, [1], { to: 0 }),
+      lane(north(100, 110), 30, [2], { j: 0 }),
+      lane(north(110, 300), 30, [], { to: 1 }),
+      lane(
+        [
+          [1.5 - width, -300],
+          [1.5 - width, 0],
+        ],
+        30,
+        [],
+        { to: 2 },
+      ),
+      // From the side into the junction.
+      lane(
+        [
+          [60, -105],
+          [6, -105],
+        ],
+        30,
+        [5],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [6, -105],
+          [1.5, -110],
+        ],
+        30,
+        [2],
+        { j: 0 },
+      ),
+    ]);
+  }
+  /** A shoved car `right` metres to the right of lane 0, with its middle at z = -s. */
+  const shoved = (s: number, right = 1.6, change: Partial<Obstacle> = {}): Obstacle => ({
+    ...{ x: 1.5 + right, z: -s, radius: 2.1, speed: 0, wreck: true },
+    box: { heading: Math.PI, halfLength: 2.1, halfWidth: 0.85 },
+    ...change,
+  });
+  /** The boxes of a car and of a thing touch. */
+  const touch = (graph: RoadGraph, item: TrafficCar, { x, z, box: shape }: Obstacle) =>
+    boxContact(box(graph, item), { x, z, ...(shape as Omit<Box, "x" | "z">) }) !== undefined;
+
+  /** Lets a car on lane 0 come to a thing and drive on; returns where it went. */
+  function round(
+    thing: Obstacle,
+    change: Partial<TrafficInput> = {},
+    { graph = crossing(), s = 60, others = [] as TrafficCar[], seconds = 30 } = {},
+  ) {
+    const item = car(graph, 1, 0, s, 5);
+    const given = input({ obstacles: [thing], ...change });
+    let [left, right, touched] = [0, 0, false];
+    run(graph, [item, ...others], seconds, given, () => {
+      left = Math.max(left, item.shift);
+      right = Math.min(right, item.shift);
+      touched ||= touch(graph, item, thing);
+    });
+    return { item, left, right, touched };
+  }
+
+  it.each([
+    ["before the end of its lane", 92],
+    ["at the end of its lane", 100],
+    ["on the junction", 105],
+    ["behind the junction", 113],
+  ])("goes round a shoved car %s, only as far to the left as it must", (_, s) => {
+    const { item, left, right, touched } = round(shoved(s));
+    expect(touched).toBe(false);
+    expect(item.lane).toBe(2);
+    expect(item.s).toBeGreaterThan(20);
+    // 1.3 m of its lane and half of the shoved car, less the 1.6 m that it lies aside.
+    expect(left).toBeCloseTo(1.3 + 0.85 - 1.6 + 0.05, 6);
+    expect([right, item.shift, item.pass]).toEqual([0, 0, undefined]);
+  });
+
+  it("starts from a junction lane too", () => {
+    const graph = crossing();
+    const thing = shoved(116);
+    // It stands 2 m behind the thing, which lies 6 m along the next lane.
+    const item = car(graph, 1, 1, 16 - 2.1 - half - 2);
+    run(graph, [item], BLOCKED_PASS_SECONDS + 0.1, input({ obstacles: [thing] }));
+    expect([item.lane, item.state]).toEqual([1, "pass"]);
+    run(graph, [item], 10, input({ obstacles: [thing] }));
+    expect(item.lane).toBe(2);
+    expect([item.shift, item.pass]).toEqual([0, undefined]);
+  });
+
+  it("goes round on the right a little, when the thing lies on the left", () => {
+    const { item, left, right, touched } = round(shoved(92, -1.75));
+    expect(touched).toBe(false);
+    expect(item.lane).toBe(2);
+    expect(left).toBe(0);
+    expect(right).toBeCloseTo(-0.45, 6);
+    // On a wider road the left side is free too, but much farther to go.
+    const wide = round(shoved(92, -1.75), {}, { graph: crossing(4) });
+    expect([wide.left, wide.right]).toEqual([0, expect.closeTo(-0.45, 6)]);
+    // Farther to the right is no road, so it needs the opposite lane.
+    const farther = (width: number) => round(shoved(92, -0.9), {}, { graph: crossing(width) });
+    expect(farther(3).left).toBeCloseTo(1.3 + 0.85 + 0.9 + 0.05, 6);
+    expect(farther(2.5)).toMatchObject({ left: 0, right: 0, item: { lane: 0 } });
+  });
+
+  it("waits when the way is too narrow on both sides", () => {
+    // It lies in the middle and across: 3.55 m are needed, and 3 m and 0.5 m are there.
+    const { heading, halfLength, halfWidth } = {
+      ...{ heading: 0 },
+      halfLength: 2.1,
+      halfWidth: 2.2,
+    };
+    const wide = shoved(92, 0, { box: { heading, halfLength, halfWidth } });
+    const { item, left } = round(wide, {}, { graph: crossing(2.5) });
+    expect([item.lane, left, item.state]).toEqual([0, 0, "wait"]);
+  });
+
+  it("looks for a way round everything that lies there, such as the pieces of a trunk", () => {
+    const piece = (s: number, right: number): Obstacle =>
+      shoved(s, right, { radius: 0.9, box: { heading: 0, halfLength: 0.9, halfWidth: 0.4 } });
+    const pieces = [piece(92, 1.5), piece(94, 0.8), piece(96, 0.1)];
+    const graph = crossing();
+    const item = car(graph, 1, 0, 70, 5);
+    let left = 0;
+    run(graph, [item], 30, input({ obstacles: pieces }), () => {
+      left = Math.max(left, item.shift);
+      expect(pieces.some((one) => touch(graph, item, one))).toBe(false);
+    });
+    expect(left).toBeCloseTo(1.3 + 0.4 - 0.1 + 0.05, 6);
+    expect(item.lane).toBe(2);
+  });
+
+  it("does not mind a thing that it has passed, one far ahead, nor its own way back", () => {
+    const graph = crossing();
+    const item = { ...car(graph, 1, 0, 92 - 2.1 - half - 2) };
+    // Either of the others would need 1.2 m.
+    const obstacles = [shoved(92), shoved(76, 1), shoved(116, 1)];
+    run(graph, [item], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles }));
+    expect(item.pass?.width).toBeCloseTo(0.6, 6);
+    // It comes to a second thing before it is back in the middle of its lane.
+    const next = { ...car(graph, 2, 0, 92 - 2.1 - half - 2), shift: 0.4, blocked: 3 };
+    run(graph, [next], DT, input({ obstacles: [shoved(92)] }));
+    expect(next.pass?.width).toBeCloseTo(0.6, 6);
+  });
+
+  it("does not start over a stop line at a red light, and does not claim the junction", () => {
+    const red: Partial<TrafficInput> = { trafficLightState: () => "red" };
+    const { item, left } = round(shoved(97), red);
+    expect([item.lane, left, item.reserved]).toEqual([0, 0, undefined]);
+    // The thing is far enough before the line: it passes, comes back to its lane and waits there.
+    const early = round(shoved(80), red);
+    expect(early.left).toBeCloseTo(0.6, 6);
+    expect(early.item).toMatchObject({ lane: 0, shift: 0, pass: undefined, state: "wait" });
+    expect(early.item.s).toBeGreaterThan(90);
+  });
+
+  it("claims the junction before it goes round a thing at the stop line", () => {
+    const graph = crossing();
+    const item = car(graph, 1, 0, 97 - 2.1 - half - 2);
+    run(graph, [item], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles: [shoved(97)] }));
+    expect(item).toMatchObject({ state: "pass", reserved: 0 });
+  });
+
+  it("waits for somebody on the free side, for a car there and for one in the junction", () => {
+    const person: Obstacle = { x: 0.2, z: -92, radius: 0.3 };
+    const graph = crossing();
+    const waiting = car(graph, 1, 0, 80);
+    const given = { obstacles: [shoved(92), person] };
+    run(graph, [waiting], 10, input(given));
+    expect([waiting.state, waiting.shift]).toEqual(["wait", 0]);
+
+    // An oncoming car that comes near keeps it back; one that has gone by does not.
+    for (const [gap, state] of [
+      [PASS_FREE_AHEAD - 1, "wait"],
+      [PASS_FREE_AHEAD + 1, "pass"],
+    ] as const) {
+      const narrow = crossing(2);
+      const item = car(narrow, 1, 0, 92 - 2.1 - half - 2);
+      item.blocked = BLOCKED_PASS_SECONDS;
+      const rolling = car(narrow, 2, 3, 300 - item.s - 2 * half - gap, 1);
+      run(narrow, [item, rolling], DT, input({ obstacles: [shoved(92)] }));
+      expect([gap, item.state]).toEqual([gap, state]);
+    }
+    const cross = round(shoved(97), {}, { graph, others: [wreck(graph, 2, 5, 2)] });
+    expect(cross.item.lane).toBe(0);
+  });
+
+  it("leaves the lane a little farther on a narrow road, which is wider than its two lanes", () => {
+    // 1.35 m are needed; the lanes are 0.6 m apart.
+    expect(round(shoved(92, 0.85), {}, { graph: crossing(0.6) }).left).toBeCloseTo(1.35, 6);
+    expect(round(shoved(92, 0.75), {}, { graph: crossing(0.6) }).left).toBe(0);
+  });
+
+  it("goes past an oncoming car that stands clear of it, or that it does not come nearer to", () => {
+    const beside = (width: number, right: number) => {
+      const graph = crossing(width);
+      const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+      const standing = wreck(graph, 2, 3, 300 - 98);
+      const obstacles = [shoved(92, right)];
+      run(graph, [item, standing], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles }));
+      return item.state;
+    };
+    // 0.6 m to the left leave 1.9 m, or 1.7 m, between the middles of the two cars.
+    expect([beside(2.5, 1.6), beside(2.3, 1.6)]).toEqual(["pass", "wait"]);
+    // The real widths count: these two need 1.77 m.
+    expect([beside(2.4, 1.58), beside(2.4, 1.56)]).toEqual(["pass", "wait"]);
+    // To the right it only gets farther away.
+    expect(beside(1.2, -1.75)).toBe("pass");
+    // On a road this narrow the two cars meet closer than their width on their own lanes too.
+    expect(beside(1.7, 1.6)).toBe("pass");
+  });
+
+  it("does not wait for the car that queues close behind it", () => {
+    const graph = crossing();
+    const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+    // On a bend the boxes of the two overlap a little, measured along the lane.
+    const behind = car(graph, 2, 0, item.s - 2 * half + 0.1);
+    run(graph, [item, behind], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles: [shoved(92)] }));
+    expect([item.state, behind.state]).toEqual(["pass", "wait"]);
+  });
+
+  it("waits for a car that stands across with its nose on the free side", () => {
+    const state = (nose: number) => {
+      const graph = graphOf([
+        lane([[1.5, 0], [1.5, -300]] as const, 30, [], { to: 0 }), // prettier-ignore
+        lane([[-60, -92], [2, -92]] as const, 30, [], { to: 1 }), // prettier-ignore
+      ]);
+      const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+      const across = wreck(graph, 2, 1, 60 + nose - half);
+      run(
+        graph,
+        [item, across],
+        BLOCKED_PASS_SECONDS + 0.2,
+        input({ obstacles: [shoved(92, 1.75)] }),
+      );
+      return item.state;
+    };
+    // It moves 0.45 m, so its left side comes to x = 0.19.
+    expect([state(0.1), state(0.2)]).toEqual(["pass", "wait"]);
+  });
+
+  it("does not let a car that is stuck on a junction stop those whose way is clear", () => {
+    // Two roads over one junction, 6 m apart. The car on the first is stuck behind a wide thing.
+    const road = (x: number, first: number, node: number) => [
+      lane([[x, 0], [x, -100]] as const, 30, [first + 1], { to: 0 }), // prettier-ignore
+      lane([[x, -100], [x, -120]] as const, 30, [first + 2], { j: 0 }), // prettier-ignore
+      lane([[x, -120], [x, -300]] as const, 30, [], { to: node }), // prettier-ignore
+    ];
+    const come = (x: number, queue = false) => {
+      const graph = graphOf([...road(0, 0, 1), ...road(x, 3, 2)]);
+      const stuck = { ...car(graph, 1, 1, 8 - half), reserved: queue ? undefined : 0 };
+      const behind = { ...car(graph, 3, 0, 100 + stuck.s - 2 * half - 2), reserved: 0 };
+      // It lies between x = -3.4 and 0.4.
+      const wide = { heading: 0, halfLength: 2.1, halfWidth: 1.9 };
+      const obstacles = [shoved(112, 0, { x: -1.5, box: wide })];
+      const other = car(graph, 2, 3, 80, 5);
+      const all = queue ? [stuck, behind, other] : [stuck, other];
+      const cars = run(graph, all, 7, input({ obstacles }));
+      expect(other.lane).toBe(3);
+      run(graph, cars, 15, input({ obstacles }));
+      expect(stuck).toMatchObject({ lane: 1, state: "wait" });
+      return other.lane;
+    };
+    expect(come(6)).toBe(5);
+    // The claim of a car that queues behind the stuck one does not hold them either.
+    expect(come(6, true)).toBe(5);
+    // Two cars of 1.72 m need 1.77 m from middle to middle.
+    expect([come(1.8), come(1.7)]).toEqual([5, 3]);
+    // Here it would drive into the stuck car, but not into the thing.
+    expect(come(1.5)).toBe(3);
+  });
+
+  it("turns the short way round when it looks for walls on a turning place", () => {
+    // Up to z = -40 and back, 6 m to the side.
+    const graph = graphOf([
+      lane([[0, 0], [0, -40]] as const, 30, [1], { to: 0 }), // prettier-ignore
+      lane([[0, -40], [-3, -44], [-6, -40]] as const, 10, [2], { j: 0 }), // prettier-ignore
+      lane([[-6, -40], [-6, 0]] as const, 30, [], { to: 1 }), // prettier-ignore
+    ]);
+    const turns: number[] = [];
+    const wall = (from: Pose, to: Pose) => {
+      turns.push(Math.abs(to.heading - from.heading));
+      return undefined;
+    };
+    const item = car(graph, 1, 0, 40 - half - 4);
+    const obstacles = [shoved(40, 1.6, { x: 1.6 })];
+    run(graph, [item], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles, wall }));
+    expect(item.state).toBe("pass");
+    expect(Math.max(...turns)).toBeGreaterThan(1);
+    expect(Math.max(...turns)).toBeLessThan(Math.PI);
+  });
+
+  it("leaves room to come back before a car that stands on the other lane", () => {
+    const lane1 = (gap: number) => {
+      const graph = crossing(2);
+      const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+      // Its bumper is `gap` metres behind the place where the car turns back.
+      const back = 92 + 2.1 + 3 + 2 * half;
+      const standing = wreck(graph, 2, 3, 300 - back - gap - half);
+      run(graph, [item, standing], BLOCKED_PASS_SECONDS + 0.2, input({ obstacles: [shoved(92)] }));
+      return item.state;
+    };
+    expect([lane1(2.3), lane1(2.5)]).toEqual(["wait", "pass"]);
+  });
+
+  it("does not go round into a wall, a tree or another parked car", () => {
+    const tested: number[] = [];
+    const wall = (free: boolean) => (from: Pose, to: Pose) => {
+      tested.push(to.x, to.z);
+      expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeLessThan(2.1);
+      return free || to.x > 1.4 ? undefined : {};
+    };
+    expect(round(shoved(92), { wall: wall(false) }).item.lane).toBe(0);
+    tested.length = 0;
+    expect(round(shoved(92), { wall: wall(true) }).item.lane).toBe(2);
+    // It looks along the whole way beside the thing.
+    expect(Math.min(...tested.filter((_, i) => i % 2 === 0))).toBeCloseTo(0.9, 6);
+    expect(Math.min(...tested.filter((_, i) => i % 2 === 1))).toBeLessThan(-92 - 2.1 - half);
   });
 
   it("is deterministic: the same start gives the same states and places", () => {
