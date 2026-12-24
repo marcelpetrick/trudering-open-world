@@ -62,7 +62,7 @@ describe("the shared controls table", () => {
 
   it("names O for the options in every mode, without a HUD hint (REQ-052)", () => {
     const options =
-      "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer";
+      "show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box";
     expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyO"))).toEqual({
       keys: "O",
       codes: ["KeyO"],
@@ -177,7 +177,7 @@ describe("the shared controls table", () => {
       "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
-      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box",
       "show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
     ]);
     expect(SETTING_ROWS).toEqual([

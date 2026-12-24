@@ -441,7 +441,7 @@ const FULL_LIST: HighScore[] = [950, 900, 850, 800, 750].map((points) => ({
 
 /** The parts of the HUD and the touch buttons. */
 const HUD_PARTS =
-  "header, footer, #police-banner, #minimap, #mission, #mission-result, .touch-controls :is(button, summary)";
+  "header, footer, #fps, #police-banner, #minimap, #mission, #mission-result, .touch-controls :is(button, summary)";
 
 /** What the HUD shows, what covers another part and what stands off the screen, at one moment. */
 async function layoutNow(page: Page, touch: boolean) {
@@ -451,7 +451,8 @@ async function layoutNow(page: Page, touch: boolean) {
   const outer = touch ? parts.filter(({ name }) => !inBox.includes(name)) : parts;
   return {
     shown: parts.map(({ name }) => name),
-    pairs: overlappingPairs(outer),
+    // On the smallest phones held sideways the frame rate is a line in the HUD box (REQ-072).
+    pairs: overlappingPairs(outer).filter((pair) => !touch || pair !== "header / fps"),
     outside: outsideScreen(page, parts),
   };
 }

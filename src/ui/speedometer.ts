@@ -54,23 +54,36 @@ declare global {
 /**
  * Measures the parts that the dial must not cover. Undefined while the big map (REQ-063) is open: it
  * takes the window, and a very wide window must not show the dial beside it.
+ *
+ * The space is in the units of the text size (REQ-072): CSS px divided by `scale`. So the dial is
+ * placed as in a window that much smaller, and grows with the text.
  */
-export function measureSpace(document: Document): DialSpace | undefined {
+export function measureSpace(document: Document, scale = 1): DialSpace | undefined {
   if (document.querySelector("dialog.map[open]")) return undefined;
   const view = document.defaultView as Window;
   const { innerWidth: width, innerHeight: height } = view;
-  const boxOf = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+  const shrunk = ({ left, top, right, bottom }: DOMRect) => {
+    const [width, height] = [(right - left) / scale, (bottom - top) / scale];
+    return {
+      ...{ left: left / scale, top: top / scale, right: right / scale, bottom: bottom / scale },
+      ...{ width, height },
+    } as DOMRect;
+  };
+  const boxOf = (selector: string) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return box && shrunk(box);
+  };
   const boxes = (...selectors: string[]) =>
     selectors.flatMap((selector) => {
       const box = boxOf(selector);
       return box && box.width > 0 && box.height > 0 ? [box] : [];
     });
-  const above = boxes("header", "#mission", "#speed-trap-notice", ".touch-rotate");
+  const above = boxes("header", "#mission", "#fps", "#speed-trap-notice", ".touch-rotate");
   const banner = boxOf("#police-banner");
   if (banner) {
     const middle = (banner.left + banner.right) / 2;
     // On a phone held sideways it stands at the left edge, else in the middle.
-    const left = Math.abs(middle - width / 2) < 1 ? middle - BANNER.width / 2 : banner.left;
+    const left = Math.abs(middle - width / scale / 2) < 1 ? middle - BANNER.width / 2 : banner.left;
     const { top } = banner;
     above.push({
       left,
@@ -80,14 +93,15 @@ export function measureSpace(document: Document): DialSpace | undefined {
     } as DOMRect);
   }
   const style = view.getComputedStyle(document.querySelector(".hud") as Element);
+  const pad = (value: string) => parseFloat(value) / scale;
   const space = {
-    width,
-    height,
+    width: width / scale,
+    height: height / scale,
     pad: {
-      top: parseFloat(style.paddingTop),
-      right: parseFloat(style.paddingRight),
-      bottom: parseFloat(style.paddingBottom),
-      left: parseFloat(style.paddingLeft),
+      top: pad(style.paddingTop),
+      right: pad(style.paddingRight),
+      bottom: pad(style.paddingBottom),
+      left: pad(style.paddingLeft),
     },
   };
   if (!document.body.classList.contains("touch-active"))
@@ -102,10 +116,14 @@ export function measureSpace(document: Document): DialSpace | undefined {
   };
 }
 
-/** Adds the hidden speedometer to the page. The storage keeps the odometer. */
+/**
+ * Adds the hidden speedometer to the page. The storage keeps the odometer; `textScale` is the
+ * factor of the text size option.
+ */
 export function createSpeedometer(
   document: Document,
   storage: () => Pick<Storage, "getItem" | "setItem">,
+  textScale: () => number = () => 1,
 ): Speedometer {
   const { body } = document;
   const view = document.defaultView as Window;
@@ -177,8 +195,17 @@ export function createSpeedometer(
       const fresh = gauge.scale !== scale;
       scale = gauge.scale;
       // In every frame, so the dial never stays on a part that has moved.
-      const space = measureSpace(document);
-      place = space && placeDial(space);
+      const zoom = textScale();
+      const space = measureSpace(document, zoom);
+      const found = space && placeDial(space);
+      // Whole pixels keep the thin marks sharp.
+      place = found && {
+        kind: found.kind,
+        left: Math.floor(found.left * zoom),
+        top: Math.floor(found.top * zoom),
+        width: Math.floor(found.width * zoom),
+        height: Math.floor(found.height * zoom),
+      };
       // The needle starts at the speed of a vehicle that rolls already.
       speed = fresh ? gauge.speed : approach(speed, gauge.speed, seconds);
       const engine = gauge.rpm ?? 0;

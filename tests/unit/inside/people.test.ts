@@ -8,6 +8,7 @@ import { furnish, type Stay } from "../../../src/inside/furnish";
 import { LINES } from "../../../src/inside/lines";
 import { createPerson, drawSpeech, recolour, SPEAK, whoIsHome } from "../../../src/inside/people";
 import { createPlan } from "../../../src/inside/plan";
+import { worldText } from "../../../src/ui/worldText";
 import { speechCanvas } from "./fixtures";
 import { KINDS, someHouse } from "./plans";
 
@@ -106,6 +107,22 @@ describe("a person at home (REQ-065)", () => {
 });
 
 describe("the speech bubble", () => {
+  it("grows with the text size and keeps its lower edge (REQ-072)", () => {
+    const { plan, stay } = atHome("home", false);
+    const sizes = [1, 2].map((factor) => {
+      worldText.value = factor;
+      const person = createPerson(plan, stay, speechCanvas);
+      wait(person, SPEAK.first + 0.1, beside(stay));
+      const { scale, position } = person.bubble;
+      return { width: scale.x, height: scale.y, bottom: position.y - scale.y / 2 };
+    });
+    worldText.value = 1;
+    const [normal, large] = sizes;
+    expect(large?.width).toBeCloseTo(2 * (normal?.width ?? 0), 9);
+    expect(large?.height).toBeCloseTo(2 * (normal?.height ?? 0), 9);
+    expect(large?.bottom).toBeCloseTo(normal?.bottom ?? 0, 9);
+  });
+
   it("is as wide as its line", () => {
     const canvas = speechCanvas();
     const context = canvas.getContext();

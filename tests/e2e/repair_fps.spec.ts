@@ -11,11 +11,15 @@ const health = (page: Page) => page.evaluate(() => window.__game?.car.health ?? 
 test("the HUD shows frames per second that change over time", async ({ page }) => {
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
-  const label = page.locator("#fps");
-  await expect(label).toHaveText(/^\d+ fps · \d+\.\d ms$/, { timeout: 15_000 });
+  const box = page.locator("#fps");
+  await expect(box.locator(".fps-value")).toHaveText(/^\d+fps$/, { timeout: 15_000 });
+  await expect(box.locator(".fps-ms")).toHaveText(/^\d+\.\d ms$/);
+  // REQ-072: the colour has a word, and the graph has its columns and lines.
+  await expect(box.locator(".fps-word")).toHaveText(/^(● smooth|▲ fair|■ slow)$/);
+  await expect(box.locator("svg path")).toHaveCount(3);
   const first = await page.evaluate(() => window.__game?.fps);
   expect(first?.fps).toBeGreaterThan(0);
-  // A new reading arrives after every 0.5 s of drawn frames.
+  // A new reading arrives after every second of drawn frames.
   await expect
     .poll(() => page.evaluate(() => window.__game?.fps), { timeout: 15_000 })
     .not.toEqual(first);
@@ -27,7 +31,7 @@ test("the frames per second match the frames actually drawn", async ({ page }) =
   test.setTimeout(180_000);
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
-  await expect(page.locator("#fps")).toHaveText(/fps/, { timeout: 15_000 });
+  await expect(page.locator("#fps .fps-value")).toHaveText(/^\d/, { timeout: 15_000 });
   // Until 6 more frames are drawn, count them and average the HUD readings. On a busy GPU the game
   // skips drawing some animation frames; the counter must show the drawn ones, not the callbacks.
   const { drawnRate, shown, readings } = await page.evaluate(async () => {

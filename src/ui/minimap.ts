@@ -107,6 +107,8 @@ export interface MinimapOptions {
   readonly lights?: readonly MapPoint[];
   /** Device pixels per CSS pixel. */
   readonly pixelRatio: number;
+  /** REQ-072: the factor of the text size option; the map grows with the text. */
+  readonly textScale?: () => number;
   readonly shown: boolean;
   /** REQ-063: a tap on the map; only touch screens send one. */
   onOpen?(): void;
@@ -233,12 +235,24 @@ export function turnTowards(heading: number, wanted: number, seconds: number): n
 export function createMinimap(options: MinimapOptions): Minimap {
   const { container, roads } = options;
   const document = container.ownerDocument;
-  const ratio = Math.min(options.pixelRatio, MAX_PIXEL_RATIO);
-  const size = Math.round(MAP_SIZE * ratio);
-  const middle = size / 2;
-  // A whole number of pixels per tile: the bitmaps then meet without seams.
-  const tilePixels = Math.round((roads.tileSize * size) / (2 * MAP_RADIUS));
-  const scale = tilePixels / roads.tileSize;
+  const textScale = options.textScale ?? (() => 1);
+  /** Canvas pixels per unit of the map of MAP_SIZE units, which shows at the text size. */
+  const sharpness = () => Math.min(options.pixelRatio * textScale(), MAX_PIXEL_RATIO);
+  let ratio = 0;
+  let size = 0;
+  let middle = 0;
+  let tilePixels = 0;
+  let scale = 0;
+  /** Sets the sizes of the pictures for this many pixels per unit. */
+  function measure(next: number) {
+    ratio = next;
+    size = Math.round(MAP_SIZE * ratio);
+    middle = size / 2;
+    // A whole number of pixels per tile: the bitmaps then meet without seams.
+    tilePixels = Math.round((roads.tileSize * size) / (2 * MAP_RADIUS));
+    scale = tilePixels / roads.tileSize;
+  }
+  measure(sharpness());
   const tiles = streetTiles(roads.meshes);
   // Places count from the first tile, so the grid may start anywhere.
   const origin: MapPoint = tiles[0] ?? { x: 0, z: 0 };
@@ -257,7 +271,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   canvas.setAttribute("role", "img");
   canvas.addEventListener("click", () => options.onOpen?.());
   const context = context2d(canvas);
-  const pen = createPen(context, ratio);
+  let pen = createPen(context, ratio);
 
   const now = options.now ?? (() => performance.now());
 
@@ -380,7 +394,21 @@ export function createMinimap(options: MinimapOptions): Minimap {
     context.drawImage(sheet.canvas, middle + x - left, middle + y - top);
   }
 
+  /** Makes all pictures again when the text size changes the size of the map. */
+  function fit() {
+    const next = sharpness();
+    if (next === ratio) return;
+    measure(next);
+    canvas.width = size;
+    canvas.height = size;
+    pen = createPen(context, ratio);
+    bitmaps.clear();
+    sheet = undefined;
+    painted = "";
+  }
+
   function paint() {
+    fit();
     if (!latest || !shown) return;
     const { player, car, police, errand } = latest;
     // Whole pixels keep the streets sharp with north up; on the turning map half ones move calmer.

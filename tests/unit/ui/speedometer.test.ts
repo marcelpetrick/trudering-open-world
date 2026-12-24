@@ -32,7 +32,12 @@ class Node {
 }
 
 function page(
-  start: { size?: [number, number]; rects?: Record<string, Rect>; touch?: boolean } = {},
+  start: {
+    size?: [number, number];
+    rects?: Record<string, Rect>;
+    touch?: boolean;
+    textScale?: () => number;
+  } = {},
 ) {
   const rects = new Map(
     Object.entries(start.rects ?? { header: [28, 28, 817, 178], footer: [28, 652, 841, 692] }),
@@ -80,7 +85,11 @@ function page(
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => void values.set(key, value),
   };
-  const speedometer = createSpeedometer(document as unknown as Document, () => storage);
+  const speedometer = createSpeedometer(
+    document as unknown as Document,
+    () => storage,
+    start.textScale,
+  );
   const [element] = added;
   if (!element) throw new Error("no speedometer");
   return {
@@ -346,5 +355,48 @@ describe("measureSpace (REQ-064)", () => {
       buttons: box([490, 89, 738, 137]),
       pedals: box([487, 188, 738, 328]),
     });
+  });
+});
+
+describe("the speedometer and the text size (REQ-072)", () => {
+  it("grows with the text, placed as on a window that much smaller", () => {
+    const { speedometer, element } = page({ rects: {}, textScale: () => 2 });
+    speedometer.update(frame(gauge(50)));
+    expect(element.style).toEqual({
+      left: "852px",
+      top: "294px",
+      width: "400px",
+      height: "400px",
+    });
+    expect(speedometer.state.place).toEqual({
+      kind: "full",
+      left: 852,
+      top: 294,
+      width: 400,
+      height: 400,
+    });
+  });
+
+  it("measures the parts in its own units and keeps clear of the FPS box", () => {
+    const rects = {
+      header: [28, 28, 600, 180],
+      "#fps": [1000, 28, 1252, 180],
+      "#police-banner": [440, 200, 840, 260],
+    } as const;
+    const { document } = page({ rects });
+    const box = (left: number, top: number, right: number, bottom: number) =>
+      expect.objectContaining({ left, top, right, bottom }) as unknown;
+    const space = measureSpace(document, 2);
+    expect(space).toMatchObject({
+      width: 640,
+      height: 360,
+      pad: { top: 14, right: 13.5, bottom: 13, left: 12.5 },
+    });
+    // The banner keeps room for its text at this size, too: 300 by 52 units.
+    expect(space?.above).toEqual([
+      box(14, 14, 300, 90),
+      box(500, 14, 626, 90),
+      box(170, 100, 470, 152),
+    ]);
   });
 });

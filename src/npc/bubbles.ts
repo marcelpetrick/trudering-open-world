@@ -13,6 +13,7 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
 } from "three";
+import { worldText } from "../ui/worldText";
 import { writeTransform } from "./instances";
 import { SHOUT_LINES } from "./shout";
 
@@ -92,11 +93,13 @@ export function drawBubbleAtlas(context: BubblePainter, lines: readonly string[]
 const VERTEX = `
 attribute float bubbleRow;
 uniform float rows;
+uniform float grow;
 varying vec2 vUv;
 void main() {
   vUv = vec2(uv.x, 1.0 - (bubbleRow + 1.0 - uv.y) / rows);
   vec4 centre = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  centre.xy += position.xy;
+  // REQ-072: a larger bubble grows upwards, so it does not reach into the head.
+  centre.xy += position.xy * grow + vec2(0.0, (grow - 1.0) * ${(BUBBLE_SIZE.height / 2).toFixed(2)});
   gl_Position = projectionMatrix * centre;
 }
 `;
@@ -132,7 +135,7 @@ export function createBubbles(
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { map: { value: map }, rows: { value: lines.length } },
+    uniforms: { map: { value: map }, rows: { value: lines.length }, grow: worldText },
     toneMapped: false,
   });
   const mesh = new InstancedMesh(geometry, material, capacity);

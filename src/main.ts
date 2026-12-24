@@ -80,11 +80,16 @@ import {
   routeKey,
   type TouchInput,
 } from "./game/input";
-import { createOptions } from "./game/options";
+import { createDisplayOptions, createOptions } from "./game/options";
 import { onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
-import { createFpsMeter, fpsText, type FpsReading } from "./ui/fps";
+import { createFpsMeter, type FpsReading } from "./ui/fps";
+import { createFpsBox } from "./ui/fpsBox";
+import "./ui/fpsBox.css";
+import { createKeyLine } from "./ui/keyLine";
+import { createTextScale } from "./ui/textSize";
+import { worldText } from "./ui/worldText";
 import {
   DRIVERLESS,
   START_MODE,
@@ -269,8 +274,11 @@ function requireElement(selector: string): HTMLElement {
 const versionLabel = requireElement("#version");
 const status = requireElement("#status");
 const modeLabel = requireElement("#mode");
-const fpsLabel = requireElement("#fps");
 const controlsLabel = requireElement("#controls");
+const showControlsLine = createKeyLine(controlsLabel);
+// The line of the page gets its key caps before the game has loaded.
+showControlsLine(controlsLabel.textContent.replaceAll(/\s+/g, " ").trim());
+const hudLayer = requireElement(".hud");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
 const helpContainer = requireElement("#help");
@@ -308,6 +316,13 @@ muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
 // The choices of the options menu (REQ-052). Read gameOptions.current where a choice counts:
 // carDamage for the player's car, policeChases before a chase starts (REQ-051).
 const gameOptions = createOptions(() => window.localStorage);
+// REQ-072: the text size and the FPS box. The text scale comes first, so its size is set before
+// other parts of the page measure it after a new window size.
+const displayOptions = createDisplayOptions(() => window.localStorage);
+const textScale = createTextScale(window, () => displayOptions.current.textSize);
+textScale.watch(() => {
+  worldText.value = textScale.world;
+});
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
@@ -664,6 +679,11 @@ async function start() {
   let repairCarry = 0;
   const fpsMeter = createFpsMeter();
   let fps: FpsReading | undefined;
+  // REQ-072: as the maps, the box is not in the reference pictures of the scenes.
+  const fpsBox = manual ? undefined : createFpsBox(hudLayer);
+  fpsBox?.setSize(displayOptions.current.fpsBox);
+  // The time that the page was hidden is no slow frame.
+  document.addEventListener("visibilitychange", () => fpsMeter.pause());
   const walkerFrame = blendWalker(walker, walker, 0);
   /** Puts the walker on their feet at a place, or at the height `y` in the air. */
   function placeWalker(spot: { x: number; z: number }, heading: number, y?: number) {
@@ -1292,7 +1312,13 @@ async function start() {
       vehicles: openVehicles,
     },
     {
-      hud: () => [hudHeader, hudFooter],
+      // In the top corner of a low screen the FPS box is in the way of the buttons (fpsBox.css).
+      hud: () => {
+        const corner = document.querySelector("#fps");
+        return corner && getComputedStyle(corner).getPropertyValue("--fps-corner")
+          ? [hudHeader, hudFooter, corner]
+          : [hudHeader, hudFooter];
+      },
       dial: () => document.querySelector("#speedometer"),
     },
   );
@@ -1301,7 +1327,7 @@ async function start() {
   function showControls(view: Mode) {
     const indoors = porch?.phase === "inside";
     touchControls.setMode(indoors ? "inside" : touchView(view, pogo !== undefined));
-    controlsLabel.textContent = indoors ? INSIDE_CONTROLS : controlsText(view, pogo !== undefined);
+    showControlsLine(indoors ? INSIDE_CONTROLS : controlsText(view, pogo !== undefined));
   }
   function setMode(next: typeof mode) {
     showControls(currentMode(next));
@@ -1676,6 +1702,16 @@ async function start() {
     onChange(name, on) {
       gameOptions.set(name, on);
     },
+    display: {
+      current: displayOptions.current,
+      onChange(name, value) {
+        displayOptions.set(name, value);
+        fpsBox?.setSize(displayOptions.current.fpsBox);
+        // As for a new window size: the text scale sets the root, and the parts move.
+        window.dispatchEvent(new Event("resize"));
+      },
+      watchNote: (show) => textScale.watch(() => show(textScale.note())),
+    },
   });
   const changelogContainer = document.createElement("div");
   changelogContainer.id = "changelog";
@@ -1781,6 +1817,7 @@ async function start() {
           anchor: sourcesButton,
           lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
           pixelRatio: window.devicePixelRatio,
+          textScale: () => textScale.factor,
           shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
           onOpen: openMap,
         })
@@ -1805,6 +1842,7 @@ async function start() {
           places: await shops,
           lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
           pixelRatio: window.devicePixelRatio,
+          textScale: () => textScale.factor,
           now: () => performance.now(),
         })
       : undefined;
@@ -1815,7 +1853,13 @@ async function start() {
   // The speedometer (REQ-064). As the minimap, it is not in the reference pictures of the scenes
   // and not in the profiling run.
   const speedometer =
-    manual || profile ? undefined : createSpeedometer(document, () => window.localStorage);
+    manual || profile
+      ? undefined
+      : createSpeedometer(
+          document,
+          () => window.localStorage,
+          () => textScale.factor,
+        );
   Object.defineProperty(window, "__speedometer", { get: () => speedometer?.state });
   /** What the speedometer has not seen yet: simulated seconds and driven metres. */
   const undialed = { seconds: 0, driven: 0 };
@@ -2965,7 +3009,7 @@ async function start() {
       const reading = fpsMeter.frame(now);
       if (reading) {
         fps = reading;
-        fpsLabel.textContent = fpsText(reading);
+        fpsBox?.show(reading, fpsMeter.history());
       }
       if (profile) {
         if (submitted !== undefined) profile.add("interval", now - submitted);

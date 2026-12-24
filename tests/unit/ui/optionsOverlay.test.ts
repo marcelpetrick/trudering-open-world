@@ -1,24 +1,59 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-052, REQ-062, REQ-064, A-49: the Options overlay and its key.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, type GameOptions } from "../../../src/game/options";
+import {
+  DEFAULT_DISPLAY,
+  DEFAULT_OPTIONS,
+  type DisplayOptions,
+  type GameOptions,
+} from "../../../src/game/options";
 import { POLICE } from "../../../src/police/rules";
 import { OPTIONS_KEY, isOptionsToggle, renderOptions } from "../../../src/ui/optionsOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
-function render(options: GameOptions = DEFAULT_OPTIONS) {
+const checkboxes = (element: TestElement) =>
+  all(element, "input").filter((input) => input.attributes.get("type") === "checkbox");
+
+function render(options: GameOptions = DEFAULT_OPTIONS, display = DEFAULT_DISPLAY) {
   const container = new TestElement("div");
   container.append(new TestElement("p"));
   const calls: [keyof GameOptions, boolean][] = [];
+  const looks: [keyof DisplayOptions, unknown][] = [];
+  let note: ((text: string) => void) | undefined;
   const dialog = renderOptions(container as unknown as HTMLElement, {
     options,
     onChange: (name, on) => calls.push([name, on]),
+    display: {
+      current: display,
+      onChange: (name, value) => looks.push([name, value]),
+      watchNote: (show) => (note = show),
+    },
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
-  const [damage, police, arrest, map, speedometer] = all(element, "input");
+  const [damage, police, arrest, map, speedometer] = checkboxes(element);
   if (!damage || !police || !arrest || !map || !speedometer) throw new Error("no checkboxes");
-  return { container, dialog, element, calls, damage, police, arrest, map, speedometer };
+  if (!note) throw new Error("nobody watches the note");
+  return {
+    container,
+    dialog,
+    element,
+    calls,
+    looks,
+    note,
+    damage,
+    police,
+    arrest,
+    map,
+    speedometer,
+  };
+}
+
+/** The group of radio buttons with this legend. */
+function group(element: TestElement, legend: string) {
+  const found = all(element, "fieldset").find((set) => set.children[0]?.textContent === legend);
+  if (!found) throw new Error(`no group ${legend}`);
+  return found;
 }
 
 const press = (code: string, over: Partial<Parameters<typeof isOptionsToggle>[0]> = {}) => ({
@@ -56,7 +91,7 @@ describe("renderOptions (REQ-052)", () => {
   // The note reads the numbers of the rules, so it stays true when a rule changes.
   it("has a native checkbox inside its label for each option, with a note", () => {
     const { element } = render();
-    const labels = all(element, "label");
+    const labels = all(element, "label").filter((label) => checkboxes(label).length > 0);
     expect(labels.map(textOf)).toEqual([
       "Car damage",
       "Police chases",
@@ -71,14 +106,16 @@ describe("renderOptions (REQ-052)", () => {
       ["input", "span"],
       ["input", "span"],
     ]);
-    expect(all(element, "input").map((input) => Object.fromEntries(input.attributes))).toEqual([
+    expect(checkboxes(element).map((input) => Object.fromEntries(input.attributes))).toEqual([
       { type: "checkbox", name: "carDamage", "aria-describedby": "option-carDamage" },
       { type: "checkbox", name: "policeChases", "aria-describedby": "option-policeChases" },
       { type: "checkbox", name: "arrestScene", "aria-describedby": "option-arrestScene" },
       { type: "checkbox", name: "mapTurns", "aria-describedby": "option-mapTurns" },
       { type: "checkbox", name: "speedometer", "aria-describedby": "option-speedometer" },
     ]);
-    const notes = all(element, "p");
+    const notes = all(element, "p").filter((note) =>
+      note.attributes.get("id")?.startsWith("option-"),
+    );
     expect(notes.map((note) => [note.attributes.get("id"), note.textContent])).toEqual([
       [
         "option-carDamage",
@@ -159,5 +196,79 @@ describe("the Options key (REQ-052, A-49)", () => {
     expect(isOptionsToggle(press("KeyO", { ctrlKey: true }))).toBe(false);
     expect(isOptionsToggle(press("KeyO", { metaKey: true }))).toBe(false);
     expect(isOptionsToggle(press("KeyO", { altKey: true }))).toBe(false);
+  });
+});
+
+describe("the choices about the looks (REQ-072)", () => {
+  const radios = (set: TestElement) =>
+    set.children
+      .filter((child) => child.tag === "label")
+      .map((label) => {
+        const [input, text] = label.children;
+        return [input?.attributes.get("value"), text?.textContent, input?.checked];
+      });
+
+  it("offers the text sizes first, with Automatic checked", () => {
+    const { element } = render();
+    const [, first] = element.children;
+    const set = group(element, "Text size");
+    expect(first).toBe(set);
+    expect(set.attributes.get("class")).toBe("segments");
+    expect(radios(set)).toEqual([
+      ["auto", "Automatic", true],
+      ["80", "80 %", false],
+      ["90", "90 %", false],
+      ["100", "100 %", false],
+      ["125", "125 %", false],
+      ["150", "150 %", false],
+      ["175", "175 %", false],
+      ["200", "200 %", false],
+    ]);
+    expect(all(set, "input").map((input) => Object.fromEntries(input.attributes))[1]).toEqual({
+      type: "radio",
+      name: "textSize",
+      value: "80",
+      "aria-describedby": "note-textSize",
+    });
+  });
+
+  it("offers the FPS box off, small or large after the checkboxes", () => {
+    const { element } = render();
+    const set = group(element, "Frame rate box");
+    expect(element.children.at(-1)).toBe(set);
+    expect(radios(set)).toEqual([
+      ["off", "Off", false],
+      ["small", "Small", false],
+      ["large", "Large", true],
+    ]);
+    expect(all(set, "p").map((note) => note.textContent)).toEqual([
+      "Frames per second at the top right, with a graph of the last 10 s. A narrow or low window shows it small.",
+    ]);
+  });
+
+  it("shows the stored choices and reports a new one with its value", () => {
+    const { element, looks } = render(DEFAULT_OPTIONS, { textSize: 150, fpsBox: "off" });
+    const size = group(element, "Text size");
+    const box = group(element, "Frame rate box");
+    expect(radios(size).filter(([, , checked]) => checked)).toEqual([["150", "150 %", true]]);
+    expect(radios(box).filter(([, , checked]) => checked)).toEqual([["off", "Off", true]]);
+    const inputs = all(size, "input");
+    inputs[0]?.listeners.get("change")?.();
+    inputs[7]?.listeners.get("change")?.();
+    all(box, "input")[1]?.listeners.get("change")?.();
+    expect(looks).toEqual([
+      ["textSize", "auto"],
+      ["textSize", 200],
+      ["fpsBox", "small"],
+    ]);
+  });
+
+  it("writes the note about the text size that it is given", () => {
+    const { element, note } = render();
+    const [line] = all(group(element, "Text size"), "p");
+    expect(line?.attributes.get("id")).toBe("note-textSize");
+    expect(line?.attributes.get("role")).toBe("status");
+    note("200 % does not fit this window.");
+    expect(line?.textContent).toBe("200 % does not fit this window.");
   });
 });

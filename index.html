@@ -20,6 +20,9 @@
         height: 100vh;
         height: 100dvh;
         overflow: hidden;
+        /* REQ-072: rules that ask the size of the window are container queries of the body. Their
+           rem is that of the text size option, which media queries do not know. */
+        container: game / size;
       }
       canvas {
         display: block;
@@ -51,9 +54,30 @@
         margin: 0;
       }
       .details {
-        margin: 0.3rem 0 0;
+        margin: 0.35rem 0 0;
+        font-size: 0.95rem;
+        line-height: 1.75;
+      }
+      /* REQ-072: the keys as key caps. */
+      kbd {
+        display: inline-block;
+        min-width: 1.2em;
+        padding: 0 0.35em;
+        background: rgb(255 255 255 / 14%);
+        border: 1px solid rgb(255 255 255 / 45%);
+        border-bottom-width: 2px;
+        border-radius: 0.3rem;
+        font: inherit;
+        font-size: 0.85em;
+        font-weight: 750;
+        line-height: 1.45;
+        text-align: center;
+        white-space: nowrap;
+      }
+      /* A touch screen has no key help and less room. */
+      body.touch-active .details {
         font-size: 0.8rem;
-        color: #d3ddd8;
+        line-height: 1.5;
       }
       #status {
         margin-bottom: auto;
@@ -84,7 +108,7 @@
       /* The minimap (REQ-054) stands in the lower right corner. It is in the page only while it
          is shown; the footer then keeps clear of it. */
       #minimap {
-        --map-size: 200px;
+        --map-size: 12.5rem;
         inset: auto clamp(0.75rem, 3vw, 1.75rem) clamp(0.75rem, 3vw, 1.75rem) auto;
         box-sizing: border-box;
         width: var(--map-size);
@@ -95,7 +119,7 @@
         pointer-events: none;
       }
       body:not(.touch-active) .hud:has(#minimap) footer {
-        max-width: calc(100% - 200px - 3.5rem);
+        max-width: calc(100% - 12.5rem - 3.5rem);
       }
       #minimap-button {
         display: none;
@@ -106,8 +130,8 @@
         position: relative;
         box-sizing: border-box;
         max-width: min(22rem, 100%);
-        min-height: calc(120px + 1.3rem);
-        padding-right: calc(120px + 1.5rem);
+        min-height: calc(7.5rem + 1.3rem);
+        padding-right: calc(7.5rem + 1.5rem);
       }
       /* A street name with a long word breaks inside it, so it stays left of the map (REQ-015). */
       body.touch-active header .details {
@@ -121,7 +145,7 @@
         /* A tap opens the big map (REQ-063). */
         pointer-events: auto;
         cursor: pointer;
-        --map-size: 120px;
+        --map-size: 7.5rem;
         position: absolute;
         inset: 0.65rem 0.65rem auto auto;
       }
@@ -129,7 +153,7 @@
         position: relative;
         display: inline-block;
         margin-left: 1rem;
-        min-width: 48px;
+        min-width: max(44px, 3rem);
       }
       #minimap-button::after {
         content: "";
@@ -148,13 +172,17 @@
         left: 50%;
         transform: translateX(-50%);
         z-index: 31;
-        border-radius: 6px;
+        border-radius: 0.375rem;
         background: rgb(11 79 168 / 90%);
         color: #ffffff;
         font:
-          bold 20px system-ui,
+          bold 1.25rem system-ui,
           sans-serif;
-        white-space: nowrap;
+        /* REQ-072: a large text wraps in a narrow window. */
+        width: max-content;
+        max-width: calc(100vw - 1rem);
+        box-sizing: border-box;
+        text-align: center;
         pointer-events: none;
       }
       #police-banner:not(:empty) {
@@ -170,11 +198,11 @@
         box-sizing: border-box;
         width: max-content;
         max-width: 90vw;
-        border-radius: 6px;
+        border-radius: 0.375rem;
         background: rgb(18 27 30 / 90%);
         color: #ffffff;
         font:
-          16px system-ui,
+          1rem system-ui,
           sans-serif;
         text-align: center;
         pointer-events: none;
@@ -183,9 +211,9 @@
         padding: 0.5em 0.9em;
       }
       /* On a phone it takes the free space: left below the header, or below the round buttons. */
-      @media (orientation: landscape) and (max-height: 30rem) {
+      @container game (orientation: landscape) and (max-height: 30rem) {
         body.touch-active #police-banner {
-          top: calc(var(--touch-header-bottom) + 8px);
+          top: calc(var(--touch-header-bottom) + 0.5rem);
           left: max(0.75rem, env(safe-area-inset-left));
           transform: none;
         }
@@ -193,16 +221,95 @@
       /* An upright tablet has the round buttons in the middle too. */
       @media (orientation: portrait) {
         body.touch-active #police-banner {
-          top: max(calc(18% + 3.75rem), calc(var(--touch-column-top) + 52px));
+          top: max(calc(18% + 3.75rem), calc(var(--touch-column-top) + 3.25rem));
         }
       }
-      @media (orientation: portrait) and (max-width: 40rem) {
+      @container game (orientation: portrait) and (max-width: 40rem) {
         body.touch-active #police-banner {
-          top: calc(var(--touch-column-top) + 52px);
-          font-size: 17px;
+          top: calc(var(--touch-column-top) + 3.25rem);
+          font-size: 1.0625rem;
         }
         body.touch-active #police-banner:not(:empty) {
           padding: 0.35em 1em;
+        }
+      }
+      /* REQ-072: a window that is low for its text size gives the HUD less room. */
+      @container game (max-height: 28rem) {
+        body:not(.touch-active) h1 {
+          display: none;
+        }
+        body:not(.touch-active) .details {
+          margin: 0;
+          line-height: 1.5;
+        }
+        body:not(.touch-active) footer {
+          font-size: 0.65rem;
+        }
+        body:not(.touch-active) #minimap {
+          --map-size: min(12.5rem, 35dvh);
+        }
+        body:not(.touch-active) .hud:has(#minimap) footer {
+          max-width: calc(100% - min(12.5rem, 35dvh) - 3.5rem);
+        }
+        body:not(.touch-active) #mission {
+          font-size: 0.75rem;
+        }
+        body:not(.touch-active) #mission p + p {
+          font-size: 0.7rem;
+        }
+      }
+      @container game (max-height: 32rem) {
+        body:not(.touch-active) #police-banner {
+          font-size: 1rem;
+        }
+        body:not(.touch-active) #call-hint {
+          bottom: 20%;
+          max-width: 48vw;
+          font-size: 0.8rem;
+        }
+      }
+      /* REQ-072: on a touch screen the note of a called car keeps clear of the banner and the
+         buttons: at the foot of a sideways screen, right of the middle when it is low for its text
+         size, low on an upright one. */
+      @media (orientation: landscape) {
+        body.touch-active #call-hint {
+          bottom: max(0.5rem, env(safe-area-inset-bottom));
+          left: 36%;
+          max-width: 28vw;
+        }
+      }
+      @container game (orientation: landscape) and (max-height: 30rem) {
+        body.touch-active #call-hint {
+          top: 54%;
+          bottom: auto;
+          left: 66%;
+          max-width: 34vw;
+        }
+      }
+      @container game (orientation: landscape) and (max-height: 24rem) and (max-width: 42rem) {
+        body.touch-active #call-hint {
+          top: 50%;
+          font-size: 0.85rem;
+        }
+      }
+      /* Upright it stands below the police banner and the box of the frame rate. */
+      @media (orientation: portrait) {
+        body.touch-active #call-hint {
+          /* Never up in the HUD box, also where the round buttons stand at the top. */
+          top: max(calc(var(--touch-column-top) + 10rem), calc(18% + 9rem));
+          bottom: auto;
+        }
+        /* And below the hint to turn an iPhone. */
+        body.touch-active:has(.touch-rotate:not([hidden])) #call-hint {
+          top: calc(var(--touch-column-top) + 13.5rem);
+        }
+      }
+      /* A short phone held upright has the box of the frame rate as one line. */
+      @container game (orientation: portrait) and (max-height: 41rem) and (max-width: 26rem) {
+        body.touch-active #call-hint,
+        body.touch-active:has(.touch-rotate:not([hidden])) #call-hint {
+          top: calc(var(--touch-column-top) + 8.25rem);
+          font-size: 0.85rem;
         }
       }
       /* The errand (REQ-050): a box of its own below the HUD box. It gets narrower with the window,
@@ -221,7 +328,7 @@
         padding: 0.5rem 0.85rem;
         background: rgb(18 27 30 / 88%);
         border: 1px solid rgb(255 255 255 / 24%);
-        border-left: 4px solid #b45cff;
+        border-left: 0.25rem solid #b45cff;
         border-radius: 0.5rem;
         font-size: 0.9rem;
       }
@@ -254,7 +361,7 @@
         max-width: none;
         margin-top: 0.45rem;
         padding: 0 0 0 0.5rem;
-        border-width: 0 0 0 3px;
+        border-width: 0 0 0 0.1875rem;
         border-radius: 0;
         background: none;
         font-size: 0.8rem;
@@ -278,7 +385,7 @@
         padding: 0.75rem 1rem;
         background: rgb(18 27 30 / 94%);
         border: 1px solid rgb(255 255 255 / 24%);
-        border-left: 4px solid #b45cff;
+        border-left: 0.25rem solid #b45cff;
         border-radius: 0.5rem;
         font-size: 0.85rem;
       }
@@ -387,6 +494,14 @@
           max-width: 34vw;
         }
       }
+      /* REQ-072: a low sideways screen keeps the credit short, so the buttons below it keep clear
+         of the pedals. */
+      @container game (orientation: landscape) and (max-height: 30rem) {
+        body.touch-active footer {
+          padding-block: 0.25rem;
+          line-height: 1.25;
+        }
+      }
       dialog {
         max-width: min(40rem, 90vw);
         color: #f5f4ed;
@@ -394,6 +509,11 @@
         border: 1px solid rgb(255 255 255 / 24%);
         border-radius: 0.5rem;
         font-size: 0.85rem;
+      }
+      /* REQ-072: on a touch screen no button of a dialog gets too small to tap at 80 %. */
+      body.touch-active dialog button,
+      body.touch-active #mission-result button {
+        min-height: max(44px, 2.4rem);
       }
       dialog::backdrop {
         background: rgb(0 0 0 / 45%);
@@ -481,7 +601,7 @@
         display: flex;
         align-items: center;
         gap: 0.7rem;
-        min-height: 3rem;
+        min-height: max(44px, 3rem);
         margin-top: 0.4rem;
         font-size: 1rem;
         cursor: pointer;
@@ -496,8 +616,64 @@
         padding-left: 2.1rem;
         color: #d3ddd8;
       }
+      /* REQ-072: a choice of more than on and off is a row of buttons; each is a radio button. */
+      dialog.options fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        min-width: 0;
+        margin: 0.6rem 0 0;
+        padding: 0;
+        border: 0;
+      }
+      dialog.options legend {
+        margin-bottom: 0.35rem;
+        padding: 0;
+        font-size: 1rem;
+      }
+      dialog.options fieldset label {
+        position: relative;
+        display: grid;
+        align-items: stretch;
+        min-height: max(44px, 3rem);
+        margin: 0;
+      }
+      /* The radio button lies below its button; a tap on the label chooses it. */
+      dialog.options fieldset input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        pointer-events: none;
+      }
+      dialog.options fieldset span {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-width: max(44px, 3.4rem);
+        padding: 0 0.6rem;
+        background: rgb(255 255 255 / 10%);
+        border: 1px solid rgb(255 255 255 / 30%);
+        border-radius: 0.5rem;
+        font-size: 0.95rem;
+      }
+      dialog.options fieldset input:checked + span {
+        background: #9fd8c4;
+        border-color: #9fd8c4;
+        color: #10191c;
+        font-weight: 700;
+      }
+      dialog.options fieldset input:focus-visible + span {
+        outline: 0.1875rem solid #ffdc72;
+        outline-offset: 0.125rem;
+      }
+      dialog.options fieldset p {
+        flex-basis: 100%;
+        padding: 0;
+      }
       /* A low window: a wide dialog keeps each note short; it scrolls when the options do not fit. */
-      @media (max-height: 26rem) {
+      @container game (max-height: 26rem) {
         dialog.options {
           width: min(40rem, calc(100vw - 1.5rem));
         }
@@ -506,7 +682,7 @@
         }
       }
       /* A phone held sideways shows the options in two columns, so there is little to scroll. */
-      @media (max-height: 30rem) and (min-width: 36rem) {
+      @container game (max-height: 30rem) and (min-width: 36rem) {
         dialog.options {
           width: min(46rem, calc(100vw - 1.5rem));
         }
@@ -518,19 +694,19 @@
           align-content: start;
           column-gap: 1.5rem;
         }
-        dialog.options form {
+        dialog.options > :is(form, fieldset) {
           grid-column: 1 / -1;
         }
-        dialog.options :is(label, p):nth-of-type(odd) {
+        dialog.options > :is(label, p):nth-of-type(odd) {
           grid-column: 1;
         }
-        dialog.options :is(label, p):nth-of-type(even) {
+        dialog.options > :is(label, p):nth-of-type(even) {
           grid-column: 2;
         }
-        dialog.options label {
+        dialog.options > label {
           margin-top: 0;
         }
-        dialog.options p {
+        dialog.options > p {
           padding-left: 0;
           line-height: 1.25;
         }
@@ -603,10 +779,10 @@
         color: #d3ddd8;
       }
       body.touch-active dialog.map button {
-        min-height: 3rem;
+        min-height: max(44px, 3rem);
       }
       /* A low window keeps its height for the map. */
-      @media (max-height: 30rem) {
+      @container game (max-height: 30rem) {
         dialog.map ul {
           display: none;
         }
@@ -676,7 +852,7 @@
         display: flex;
         align-items: center;
         gap: 0.6rem;
-        min-height: 3rem;
+        min-height: max(44px, 3rem);
         font-size: 1rem;
         cursor: pointer;
       }
@@ -719,10 +895,10 @@
       dialog.vehicles p[role="status"]:empty {
         padding: 0;
       }
-      @media (max-width: 40rem) {
+      @container game (max-width: 40rem) {
         dialog.help thead {
           position: absolute;
-          left: -9999px;
+          left: -624.9375rem;
         }
         dialog.help tr,
         dialog.help td {
@@ -760,7 +936,6 @@
               >WASD walk · Shift run · drag to look · F car · V fly · H help</span
             ></span
           >
-          · <span id="fps" aria-label="Frames per second">– fps</span>
         </p>
         <button id="sources-button" type="button" hidden>Sources</button>
       </header>

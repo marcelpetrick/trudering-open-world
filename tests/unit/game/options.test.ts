@@ -2,8 +2,11 @@
 // REQ-052, A-49: the choices of the options menu, their defaults and their storage.
 import { describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_DISPLAY,
   DEFAULT_OPTIONS,
+  DISPLAY_STORAGE_KEYS,
   OPTION_STORAGE_KEYS,
+  createDisplayOptions,
   createOptions,
   readOptions,
   type GameOptions,
@@ -130,5 +133,43 @@ describe("createOptions (REQ-052)", () => {
       expect(options.current).toEqual({ ...DEFAULT_OPTIONS, carDamage: false });
     }
     expect(setItem).toHaveBeenCalledExactlyOnceWith("trudering-open-world.car-damage", "0");
+  });
+});
+
+describe("the choices of the display (REQ-072)", () => {
+  it("has Automatic text and the large FPS box by default, each under a key of the game", () => {
+    expect(DEFAULT_DISPLAY).toEqual({ textSize: "auto", fpsBox: "large" });
+    expect(DISPLAY_STORAGE_KEYS).toEqual({
+      textSize: "trudering-open-world.text-size",
+      fpsBox: "trudering-open-world.fps-box",
+    });
+    expect(createDisplayOptions(() => memory()).current).toEqual(DEFAULT_DISPLAY);
+  });
+
+  it("applies a choice at once and keeps it after a reload", () => {
+    const storage = memory();
+    const options = createDisplayOptions(() => storage);
+    options.set("textSize", 150);
+    expect(options.current).toEqual({ textSize: 150, fpsBox: "large" });
+    options.set("fpsBox", "off");
+    expect(options.current).toEqual({ textSize: 150, fpsBox: "off" });
+    expect([...storage.values]).toEqual([
+      ["trudering-open-world.text-size", "150"],
+      ["trudering-open-world.fps-box", "off"],
+    ]);
+    expect(createDisplayOptions(() => storage).current).toEqual({ textSize: 150, fpsBox: "off" });
+    options.set("textSize", "auto");
+    expect(createDisplayOptions(() => storage).current.textSize).toBe("auto");
+  });
+
+  it("takes the default for an unknown value and a blocked storage", () => {
+    const storage = memory({
+      "trudering-open-world.text-size": "110",
+      "trudering-open-world.fps-box": "🚓",
+    });
+    expect(createDisplayOptions(() => storage).current).toEqual(DEFAULT_DISPLAY);
+    const options = createDisplayOptions(blocked);
+    options.set("fpsBox", "small");
+    expect(options.current).toEqual({ textSize: "auto", fpsBox: "small" });
   });
 });

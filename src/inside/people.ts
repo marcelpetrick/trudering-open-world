@@ -17,6 +17,7 @@ import { gaitPose, spawnGait } from "../character/gait";
 import { createFigurePose } from "../character/pose";
 import type { BubbleCanvas, BubblePainter } from "../npc/bubbles";
 import { createRng, mixSeed } from "../npc/rng";
+import { worldText } from "../ui/worldText";
 import { linear } from "./brush";
 import type { Stay } from "./furnish";
 import { LINES, PRESENCE } from "./lines";
@@ -167,7 +168,8 @@ export function createPerson({ facts }: Plan, stay: Stay, createCanvas: () => Bu
   const bubble = new Mesh(new PlaneGeometry(1, 1), material);
   bubble.renderOrder = 9;
   bubble.visible = false;
-  bubble.position.set(stay.x, floor + (seated ? 1.62 : 2.02) * size + 0.18, stay.z);
+  const above = floor + (seated ? 1.62 : 2.02) * size + 0.18;
+  bubble.position.set(stay.x, above, stay.z);
 
   let clock = 0;
   /** Seconds until the bubble comes or goes. */
@@ -213,7 +215,10 @@ export function createPerson({ facts }: Plan, stay: Stay, createCanvas: () => Bu
       // The size of a texture on the graphics card is fixed, so a new line gets a new one.
       map.dispose();
       map.needsUpdate = true;
-      bubble.scale.set(canvas.width * METRES, canvas.height * METRES, 1);
+      // REQ-072: the text size option. A larger bubble grows upwards, away from the head.
+      const metres = METRES * worldText.value;
+      bubble.scale.set(canvas.width * metres, canvas.height * metres, 1);
+      bubble.position.y = above + (canvas.height * (metres - METRES)) / 2;
       bubble.visible = true;
       wait = SPEAK.shown;
     },

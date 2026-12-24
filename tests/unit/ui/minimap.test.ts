@@ -143,7 +143,9 @@ function tile(x: number, z: number, halfWidth = 3): RoadMesh {
 }
 
 function setup(
-  options: Partial<Pick<MinimapOptions, "pixelRatio" | "shown" | "lights" | "now" | "onOpen">> = {},
+  options: Partial<
+    Pick<MinimapOptions, "pixelRatio" | "textScale" | "shown" | "lights" | "now" | "onOpen">
+  > = {},
   meshes = [tile(-100, -100)],
   has2d = true,
 ) {
@@ -571,6 +573,30 @@ describe("the map", () => {
       expect(metres).toBeGreaterThan(295);
       expect(metres).toBeLessThan(305);
     }
+  });
+
+  it("is drawn as sharp as it shows at the text size, and again after a change (REQ-072)", () => {
+    let factor = 1;
+    const { minimap, canvas } = setup({ textScale: () => factor });
+    minimap.update(at(0, 0), at(100, 50));
+    expect(canvas.width).toBe(200);
+    const before = minimap.state.car;
+    factor = 1.5;
+    // Nothing moved: it draws again for the new size.
+    canvas.context.calls.length = 0;
+    minimap.update(at(0, 0), at(100, 50));
+    expect(canvas.width).toBe(300);
+    expect(canvas.height).toBe(300);
+    expect(canvas.context.calls.length).toBeGreaterThan(0);
+    // The places are those on the map of 200 units, at every size.
+    expect(minimap.state.car?.x).toBeCloseTo(before?.x ?? NaN, 0);
+    expect(minimap.state.car?.y).toBeCloseTo(before?.y ?? NaN, 0);
+    factor = 2;
+    minimap.update(at(0, 0), at(100, 50));
+    expect(canvas.width).toBe(400);
+    // The cap of two device pixels per unit holds.
+    const sharp = setup({ pixelRatio: 2, textScale: () => 2 });
+    expect(sharp.canvas.width).toBe(400);
   });
 
   it("is a labelled picture beside a labelled button", () => {

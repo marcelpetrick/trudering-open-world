@@ -186,6 +186,25 @@ describe("what the big map shows", () => {
     expect(canvas.width).toBe(300);
   });
 
+  it("shows its names, marks and reach at the text size (REQ-072)", () => {
+    let factor = 2;
+    const { map, open, canvas, pointer, chosen } = setup({ textScale: () => factor });
+    open();
+    // The canvas has the pixels of its place; the map counts in units of the text size.
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
+    expect(map.state.size).toEqual({ width: 400, height: 300 });
+    const names = canvas.calls.findIndex(([name]) => name === "fillText");
+    expect(canvas.calls[names - 2]?.slice(0, 5)).toEqual(["setTransform", 2, 0, -0, 2]);
+    pointer("down", 400, 300);
+    pointer("up", 400, 300);
+    expect(chosen).toEqual([{ x: 0, z: 0, reach: 18 }]);
+    factor = 1;
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    expect(map.state.size).toEqual({ width: 800, height: 600 });
+    expect(canvas.calls.length).toBeGreaterThan(0);
+  });
+
   it("draws the street names along the streets and leaves out those off the map", () => {
     const { open, canvas, key, map } = setup();
     open();

@@ -155,6 +155,9 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   );
 
   await page.keyboard.press("Tab");
+  // REQ-072: the text size stands first; the arrow keys would choose another one.
+  await expect(page.getByRole("radio", { name: "Automatic", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(damageBox(page)).toBeFocused();
   await page.keyboard.press("Space");
   await expect(damageBox(page)).not.toBeChecked();
@@ -368,6 +371,8 @@ for (const [name, viewport] of [
     test("REQ-052 Game options in the touch settings opens the options, which fit the screen or scroll", async ({
       page,
     }) => {
+      // 24 parts scroll into view one by one.
+      test.setTimeout(300_000);
       const errors = await load(page);
       const gear = page.locator(".touch-settings summary");
       await expect(gear).toBeVisible();
@@ -391,8 +396,9 @@ for (const [name, viewport] of [
       const options = dialogOf(page);
       await expect(options).toBeVisible();
       await expectOnScreen(page, options);
+      // Close, 5 checkboxes and 11 radio buttons (REQ-072), each with its label, and 7 notes.
       const parts = options.locator("button, label, p");
-      await expect(parts).toHaveCount(11);
+      await expect(parts).toHaveCount(24);
       const boxes = [];
       for (const part of await parts.all()) {
         const box = await part.boundingBox();
@@ -408,7 +414,8 @@ for (const [name, viewport] of [
       const bar = await expectOnScreen(page, options.locator("form"));
       for (const part of await options.locator("label, p").all()) {
         await part.scrollIntoViewIfNeeded();
-        await expect(part).toBeInViewport({ ratio: 1 });
+        // The dialog scrolls in whole pixels; an edge may miss a fraction of one.
+        await expect(part).toBeInViewport({ ratio: 0.98 });
         const box = await expectOnScreen(page, part);
         expect(overlaps(box, bar)).toBe(false);
       }

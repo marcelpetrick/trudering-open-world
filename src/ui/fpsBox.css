@@ -1,0 +1,259 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The box with the frames per second (REQ-029, REQ-072): at the top right of the HUD. */
+#fps {
+  --fps-width: 13rem;
+  --fps-number: 2.4rem;
+  --fps-text: 0.85rem;
+  --fps-graph: 3.5rem;
+  --level: #f5f4ed;
+  position: absolute;
+  top: clamp(0.75rem, 3vw, 1.75rem);
+  right: clamp(0.75rem, 3vw, 1.75rem);
+  box-sizing: border-box;
+  width: var(--fps-width);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "value ms"
+    "value word"
+    "graph graph";
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: rgb(18 27 30 / 88%);
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 0.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  contain: content;
+}
+
+#fps[hidden] {
+  display: none;
+}
+
+#fps[data-level="smooth"] {
+  --level: #7be08a;
+}
+
+#fps[data-level="fair"] {
+  --level: #ffd54a;
+}
+
+#fps[data-level="slow"] {
+  --level: #ff7a6e;
+}
+
+#fps p {
+  margin: 0;
+}
+
+#fps .fps-value {
+  grid-area: value;
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  color: var(--level);
+  font-size: var(--fps-text);
+  font-weight: 650;
+}
+
+#fps .fps-value b {
+  font-size: var(--fps-number);
+  font-weight: 800;
+  line-height: 1;
+}
+
+#fps .fps-ms {
+  grid-area: ms;
+  justify-self: end;
+  font-size: var(--fps-text);
+}
+
+#fps .fps-word {
+  grid-area: word;
+  justify-self: end;
+  color: var(--level);
+  font-size: var(--fps-text);
+  font-weight: 650;
+}
+
+#fps .fps-graph {
+  grid-area: graph;
+  position: relative;
+  height: var(--fps-graph);
+  margin-top: 0.35rem;
+  overflow: hidden;
+  background: rgb(255 255 255 / 7%);
+  border-radius: 0.25rem;
+}
+
+#fps svg {
+  display: block;
+  width: 100%;
+  height: var(--fps-graph);
+}
+
+#fps .column {
+  fill: #9fd8c4;
+}
+
+#fps .spike {
+  fill: #ff7a6e;
+}
+
+#fps .line {
+  fill: none;
+  stroke: rgb(255 255 255 / 55%);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+#fps .fps-spike {
+  position: absolute;
+  top: 0.1rem;
+  padding: 0 0.2rem;
+  border-radius: 0.2rem;
+  background: rgb(18 27 30 / 85%);
+  color: #ffb3ab;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+#fps .fps-spike[hidden] {
+  display: none;
+}
+
+/* The small form: chosen in the options, and always on a touch screen. */
+#fps[data-size="small"],
+body.touch-active #fps {
+  --fps-width: 8rem;
+  --fps-number: 1.6rem;
+  --fps-text: 0.7rem;
+  --fps-graph: 1.5rem;
+  padding: 0.3rem 0.45rem;
+}
+
+/* The HUD text box keeps clear of it: the box and its distance from the box of the text. */
+body:not(.touch-active) .hud:has(#fps:not([hidden])) header {
+  box-sizing: border-box;
+  max-width: calc(100% - 14rem);
+}
+
+body:not(.touch-active) .hud:has(#fps[data-size="small"]:not([hidden])) header {
+  max-width: calc(100% - 9rem);
+}
+
+/* A narrow or low window has no room for the large one. */
+@container game (max-width: 45rem) or (max-height: 24rem) {
+  body:not(.touch-active) .hud:has(#fps:not([hidden])) header {
+    max-width: calc(100% - 9rem);
+  }
+
+  #fps {
+    --fps-width: 8rem;
+    --fps-number: 1.6rem;
+    --fps-text: 0.7rem;
+    --fps-graph: 1.5rem;
+    padding: 0.3rem 0.45rem;
+  }
+}
+
+/* On a touch screen it stands below the round buttons, where neither thumb goes. */
+body.touch-active #fps {
+  position: fixed;
+  top: calc(var(--touch-column-top, max(0.75rem, env(safe-area-inset-top))) + 4rem);
+  right: max(0.75rem, env(safe-area-inset-right));
+}
+
+body.touch-active:has(#fps:not([hidden])) .touch-rotate {
+  top: calc(var(--touch-column-top, 0.75rem) + 10rem);
+}
+
+/* A phone held sideways has no room below the round buttons: the box stands in the top right
+   corner, and the HUD box and the credit keep clear of it. */
+@container game (orientation: landscape) and (max-height: 30rem) {
+  body.touch-active #fps {
+    /* The touch buttons then stand below the box (main.ts). */
+    --fps-corner: yes;
+    top: max(0.75rem, env(safe-area-inset-top));
+  }
+
+  body.touch-active .hud:has(#fps:not([hidden])) {
+    padding-right: calc(max(0.75rem, env(safe-area-inset-right)) + 8.5rem);
+  }
+}
+
+/* The smallest phones held sideways have no room for a box of its own: number, sign and word are
+   the last line in the HUD box, without the graph. The result of an errand takes their place. */
+@container game (orientation: landscape) and (max-height: 24rem) and (max-width: 42rem) {
+  body.touch-active #fps {
+    --fps-corner: initial;
+    --fps-width: auto;
+    --fps-number: 1rem;
+    grid-template-areas: "value word";
+    top: calc(var(--touch-header-bottom) - 1.75rem);
+    right: auto;
+    left: calc(max(0.75rem, env(safe-area-inset-left)) + 0.85rem);
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  body.touch-active
+    :is(#fps :is(.fps-ms, .fps-graph), header:has(#mission-result:not([hidden])) ~ #fps) {
+    display: none;
+  }
+
+  body.touch-active .hud:has(#fps:not([hidden])) {
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+
+  body.touch-active .hud:has(#fps:not([hidden])) header:not(:has(#mission-result:not([hidden]))) {
+    padding-bottom: 1.9rem;
+  }
+}
+
+/* The police banner of an upright screen stands left of the box, clear of the pedals. The result of
+   an errand is high: until it closes, it takes the place of the box too. */
+@media (orientation: portrait) {
+  body.touch-active header:has(#mission-result:not([hidden])) ~ #fps {
+    display: none;
+  }
+
+  body.touch-active:has(#fps:not([hidden])):not(:has(#mission-result:not([hidden])))
+    #police-banner {
+    top: max(calc(18% + 3.75rem), calc(var(--touch-column-top) + 4rem));
+    left: max(0.75rem, env(safe-area-inset-left));
+    transform: none;
+    max-width: calc(100vw - 10rem);
+  }
+}
+
+/* A short phone held upright has room for one line between the round buttons and the pedals. */
+@container game (orientation: portrait) and (max-height: 41rem) and (max-width: 26rem) {
+  body.touch-active #fps {
+    --fps-width: auto;
+    --fps-number: 1rem;
+    grid-template-areas: "value word";
+    padding-block: 0.1rem;
+  }
+
+  body.touch-active #fps :is(.fps-ms, .fps-graph) {
+    display: none;
+  }
+
+  body.touch-active:has(#fps:not([hidden])) .touch-rotate {
+    top: calc(var(--touch-column-top, 0.75rem) + 5.75rem);
+  }
+
+  /* On one line beside it, down to 360 px of width. */
+  body.touch-active:has(#fps:not([hidden])):not(:has(#mission-result:not([hidden])))
+    #police-banner {
+    top: calc(var(--touch-column-top) + 3.5rem);
+    max-width: calc(100vw - 8.5rem);
+    font-size: 1rem;
+  }
+}

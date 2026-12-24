@@ -159,9 +159,9 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     keys: "O",
     codes: ["KeyO"],
     does: {
-      walk: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
-      car: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
-      fly: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
+      walk: "show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box",
+      car: "show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box",
+      fly: "show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box",
     },
   },
   {
@@ -226,7 +226,7 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   {
     gesture: "⚙ button",
     effect:
-      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box",
   },
   {
     gesture: "? button",

@@ -56,6 +56,8 @@ export interface BigMapModel {
   readonly backdrop: ReturnType<typeof createBackdrop>;
   /** Device pixels per CSS pixel. */
   readonly pixelRatio: number;
+  /** REQ-072: the factor of the text size option; names, marks and reach grow with it. */
+  readonly textScale?: () => number;
   /** The player chose a place; a goal within `reach` metres is meant. The answer is a message. */
   onChoose(place: MapPoint, reach: number): string;
 }
@@ -128,7 +130,13 @@ export function isBigMapToggle(key: {
 export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap {
   const document = container.ownerDocument;
   const { bounds, backdrop, places, lights } = model;
-  const ratio = Math.min(model.pixelRatio, MAX_PIXEL_RATIO);
+  // The map counts in units of the text size: CSS pixels divided by its factor. So the names, the
+  // marks and the reach of a finger grow with the text.
+  const textScale = model.textScale ?? (() => 1);
+  const pixels = Math.min(model.pixelRatio, MAX_PIXEL_RATIO);
+  let zoomed = textScale();
+  /** Canvas pixels per unit. */
+  let ratio = pixels * zoomed;
   const make = (tag: string, text = "", attributes: Readonly<Record<string, string>> = {}) => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -177,7 +185,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   container.replaceChildren(dialog);
 
   const context = context2d(canvas);
-  const pen = createPen(context, ratio);
+  let pen = createPen(context, ratio);
   let view: View | undefined;
   let size: Size = { width: 0, height: 0 };
   let following = false;
@@ -234,7 +242,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   let tap: { readonly x: number; readonly y: number } | undefined;
   const place = (event: PointerEvent | WheelEvent) => {
     const { left, top } = canvas.getBoundingClientRect();
-    return { x: event.clientX - left, y: event.clientY - top };
+    return { x: (event.clientX - left) / zoomed, y: (event.clientY - top) / zoomed };
   };
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
@@ -316,11 +324,16 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
 
   /** Fits the canvas to its place on the page; true when its size is new. */
   function resize(): boolean {
-    const { clientWidth: width, clientHeight: height } = canvas;
-    if (width === size.width && height === size.height) return false;
+    const factor = textScale();
+    const { clientWidth, clientHeight } = canvas;
+    const [width, height] = [clientWidth / factor, clientHeight / factor];
+    if (factor === zoomed && width === size.width && height === size.height) return false;
+    zoomed = factor;
+    ratio = pixels * factor;
+    pen = createPen(context, ratio);
     size = { width, height };
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    canvas.width = Math.round(clientWidth * pixels);
+    canvas.height = Math.round(clientHeight * pixels);
     return true;
   }
 

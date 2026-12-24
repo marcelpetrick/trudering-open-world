@@ -2459,3 +2459,27 @@ flowchart LR
 1. Run `npx vitest run tests/unit/crows tests/unit/audio tests/unit/inside/doorKey.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/crows.spec.ts`. Both tests pass.
 3. Open the game with `?teleport`. Run `__teleport("walker", -2160, -378, 0)` in the console of the browser. Press **E**. The figure throws, and the crows come down and eat.
+
+### B50. Text size and the frame rate box (REQ-072)
+
+**One root size.** The interface is in `rem`. The [text size](../src/ui/textSize.ts) sets the font size of `<html>` in percent, so every part scales together. At 100 % it sets nothing.
+
+**Rules for a new part of the interface.**
+
+1. Write every size in `rem` or `em`. 1 rem is 16 px at 100 %. Only hairlines of 1 or 2 px stay in `px`.
+2. Write a touch target as `max(44px, 3rem)`, so 80 % does not make it too small.
+3. Ask the size of the window with a container query of the body: `@container game (max-height: 30rem)`. A media query does not know the root font size. `@media (orientation: …)` is fine.
+4. A picture on a canvas: count in units of its CSS size at 100 % and multiply by the factor of the text size, as the [minimap](../src/ui/minimap.ts) and the [big map](../src/ui/bigMap.ts) do.
+5. A part that JavaScript places in px: divide the measured boxes by the factor, place, multiply back, as the [speedometer](../src/ui/speedometer.ts) does.
+6. A part that stands on the HUD: add it to the parts that the speedometer keeps clear of in `measureSpace`.
+7. A window that is low for its text size has rules of its own in [index.html](../index.html) (`max-height` in `rem`). Check a new part at 200 % in 1280 x 720 and on a phone.
+8. On a touch screen, the key of the [layout](../src/main.ts) is `--fps-corner`: where [fpsBox.css](../src/ui/fpsBox.css) sets it, the touch buttons stand below the FPS box.
+
+The [size test](../tests/unit/ui/pixelSizes.test.ts) fails on a fixed `px` size and on a media query that asks a width or a height. Its exceptions carry their reason.
+
+**The frame rate box.** [fps.ts](../src/ui/fps.ts) keeps a ring of 100 slices of 0.1 s with the longest frame of each. A frame costs one or two writes, and nothing is allocated. Once per second [fpsBox.ts](../src/ui/fpsBox.ts) writes the number and draws the graph as SVG.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/ui`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/text_size.spec.ts --workers 1`. All tests pass.

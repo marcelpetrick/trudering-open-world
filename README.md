@@ -93,7 +93,7 @@
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer |
+| O | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -111,7 +111,7 @@
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box |
 | ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
@@ -162,7 +162,9 @@ The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Po
 
 The crows are [Raven 2](https://freesound.org/s/67356/) by Bidone, [Raven Squawks](https://freesound.org/s/476693/) by mycompasstv and [flock of crows](https://freesound.org/s/565911/) by Fenodyrie, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), changed: cut to single calls and a loop, less noise, mono, resampled.
 
-The **Sources** button lists every dataset, sound and code credit. The corner of the HUD shows the frames per second.
+The **Sources** button lists every dataset, sound and code credit. The box at the top right shows the frames per second, and a graph of the last 10 seconds with the longest frames.
+
+**Text size.** The options offer 80 to 200 % and Automatic, which makes the text larger on 1440p and 4K screens. The frame rate box can be small, large or off.
 
 ## Current state
 

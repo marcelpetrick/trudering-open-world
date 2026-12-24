@@ -31,6 +31,8 @@ export interface MapsOptions {
   readonly places: readonly Place[];
   readonly lights: readonly MapPoint[];
   readonly pixelRatio: number;
+  /** REQ-072: the factor of the text size option. */
+  readonly textScale?: () => number;
   /** Milliseconds. */
   readonly now: () => number;
 }
@@ -111,6 +113,7 @@ export function createMaps(options: MapsOptions): Maps {
   const bigMap = renderBigMap(options.container, {
     ...{ bounds, streets: options.streets, places: options.places, lights: options.lights },
     pixelRatio: options.pixelRatio,
+    ...(options.textScale && { textScale: options.textScale }),
     backdrop: {
       draw(...view) {
         backdrop ??= createBackdrop({

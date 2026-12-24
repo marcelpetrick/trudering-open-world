@@ -2,6 +2,7 @@
 // REQ-031: the speech bubbles of shouting people, all in one instanced mesh (1 draw call).
 import { CanvasTexture, InstancedBufferAttribute, InstancedMesh, SRGBColorSpace } from "three";
 import { describe, expect, it } from "vitest";
+import { worldText } from "../../../src/ui/worldText";
 import {
   BUBBLE_CELL,
   BUBBLE_LIFT,
@@ -53,7 +54,10 @@ describe("speech bubbles (REQ-031)", () => {
     ]);
     const material = mesh.material;
     expect(material.vertexShader).toContain("attribute float bubbleRow;");
-    expect(material.vertexShader).toContain("centre.xy += position.xy;");
+    expect(material.vertexShader).toContain("centre.xy += position.xy * grow");
+    // REQ-072: every bubble follows the one text size of the 3D world.
+    expect(material.uniforms.grow).toBe(worldText);
+    expect(worldText.value).toBe(1);
     expect(material.fragmentShader).toContain("if (colour.a < 0.5) discard;");
     expect(material.uniforms.rows?.value).toBe(SHOUT_LINES.length);
     const map = material.uniforms.map?.value as CanvasTexture;

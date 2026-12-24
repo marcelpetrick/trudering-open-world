@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The player's choices of the options menu (REQ-052, A-49). Pure: the browser storage is passed
 // in. The game code reads `current` at the moment it needs a choice, so a change counts at once.
+import { TEXT_SIZES, type TextSizeChoice } from "../ui/textSize";
 
 export interface GameOptions {
   /** Crashes, scrapes and hard drifts damage the player's car. */
@@ -71,6 +72,63 @@ export function createOptions(storage: () => Pick<Storage, "getItem" | "setItem"
       current = { ...current, [name]: on };
       try {
         storage().setItem(OPTION_STORAGE_KEYS[name], on ? "1" : "0");
+      } catch {
+        // Blocked or full storage: the choice holds until the page closes.
+      }
+    },
+  };
+}
+
+/** REQ-072: the frame rate box in the corner. */
+export const FPS_BOX_SIZES = ["off", "small", "large"] as const;
+export type FpsBoxSize = (typeof FPS_BOX_SIZES)[number];
+
+/** REQ-072: the choices about the looks of the interface; unlike the others they are not on/off. */
+export interface DisplayOptions {
+  readonly textSize: TextSizeChoice;
+  readonly fpsBox: FpsBoxSize;
+}
+
+export const DEFAULT_DISPLAY: DisplayOptions = { textSize: "auto", fpsBox: "large" };
+
+export const DISPLAY_STORAGE_KEYS: Readonly<Record<keyof DisplayOptions, string>> = {
+  textSize: "trudering-open-world.text-size",
+  fpsBox: "trudering-open-world.fps-box",
+};
+
+export const DISPLAY_CHOICES: {
+  readonly [name in keyof DisplayOptions]: readonly DisplayOptions[name][];
+} = { textSize: ["auto", ...TEXT_SIZES], fpsBox: FPS_BOX_SIZES };
+
+export interface DisplayStore {
+  /** The choices now. */
+  readonly current: DisplayOptions;
+  /** Applies a choice at once and stores it for the next visit. */
+  set<Name extends keyof DisplayOptions>(name: Name, value: DisplayOptions[Name]): void;
+}
+
+export function createDisplayOptions(
+  storage: () => Pick<Storage, "getItem" | "setItem">,
+): DisplayStore {
+  const read = <Name extends keyof DisplayOptions>(name: Name): DisplayOptions[Name] => {
+    let stored: string | null = null;
+    try {
+      stored = storage().getItem(DISPLAY_STORAGE_KEYS[name]);
+    } catch {
+      // Blocked storage: the default holds.
+    }
+    const choices: readonly DisplayOptions[Name][] = DISPLAY_CHOICES[name];
+    return choices.find((choice) => String(choice) === stored) ?? DEFAULT_DISPLAY[name];
+  };
+  let current: DisplayOptions = { textSize: read("textSize"), fpsBox: read("fpsBox") };
+  return {
+    get current() {
+      return current;
+    },
+    set(name, value) {
+      current = { ...current, [name]: value };
+      try {
+        storage().setItem(DISPLAY_STORAGE_KEYS[name], String(value));
       } catch {
         // Blocked or full storage: the choice holds until the page closes.
       }
