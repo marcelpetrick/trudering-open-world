@@ -191,6 +191,15 @@ export function blendWalker(
   return out;
 }
 
+/**
+ * The time that a frame plays, in seconds, from two times in milliseconds. The browser gives the
+ * first frame the time when it was asked for, which can lie seconds before the loop began; the game
+ * then waits and does not run backwards.
+ */
+export function frameSeconds(now: number, previous: number, most: number): number {
+  return Math.min(Math.max(0, now - previous) / 1000, most);
+}
+
 /** Splits frame time into whole fixed steps; after a stall, time beyond maxSteps is dropped. */
 export function fixedSteps(
   rest: number,

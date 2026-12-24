@@ -9,6 +9,7 @@ import {
   blendWalker,
   desiredVelocity,
   fixedSteps,
+  frameSeconds,
   gaitSwing,
   limitWalker,
   spawnWalker,
@@ -244,6 +245,17 @@ describe("blendWalker", () => {
     const left = { ...a, heading: 3.1 };
     const right = { ...b, heading: -3.1 };
     expect(blendWalker(left, right, 0.5).heading).toBeCloseTo(Math.PI, 12);
+  });
+});
+
+describe("frameSeconds", () => {
+  it("is the time since the last frame, at most the longest frame", () => {
+    expect(frameSeconds(1_250, 1_000, 0.5)).toBe(0.25);
+    expect(frameSeconds(9_000, 1_000, 0.5)).toBe(0.5);
+  });
+
+  it("is never negative: the first frame can carry a time from before the loop began", () => {
+    expect(frameSeconds(1_000, 5_700, 0.5)).toBe(0);
   });
 });
 

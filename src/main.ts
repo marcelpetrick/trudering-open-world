@@ -113,6 +113,7 @@ import {
   type WalkerState,
   blendWalker,
   fixedSteps,
+  frameSeconds,
   limitWalker,
   spawnWalker,
   stepWalker,
@@ -2877,7 +2878,7 @@ async function start() {
     return (now: number) => {
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       resize();
-      const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
+      const seconds = frameSeconds(now, previous, MAX_FRAME);
       previous = now;
       profile?.begin("update");
       updateTrees(now / 1000);
