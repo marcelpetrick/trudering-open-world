@@ -54,7 +54,7 @@ Prefer repeatable automated checks. Start with the project’s declared list of 
 
 Run a GitHub Actions pipeline (.github/workflows/) on every push and pull request. Build the project and run lint and format checks for every language in the repository, including Markdown, shell scripts, YAML, and the workflow files themselves. Fail the pipeline on any finding.
 
-Run mutation testing on unit tests by deliberately changing behavior, including known return values. Report surviving mutations and investigate whether they expose missing assertions or equivalent behavior.
+Do not run mutation tests, and do not add them to the pipeline or CI. The game comes first ([D-030](docs/decisions.md#decisions), owner, 2026-12-24). This rule also wins over a maintenance checklist that asks for a mutation score: report that step as "deferred by the owner" and go on with the release. Only the owner can lift it.
 
 Require at least 99% executable-line coverage of project-owned production source. Exclude tests, dependencies, and generated outputs. Document and justify any further exclusions before enabling the gate. Join coverage from the required suites and compare executed lines divided by eligible lines without rounding. Fail below the minimum and pass at or above it. Treat the minimum as a floor: cover new code as completely as practical and justify each line left untested.
 

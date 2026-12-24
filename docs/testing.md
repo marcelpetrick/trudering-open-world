@@ -202,4 +202,4 @@ Started by hand, so they prove no requirement:
 | REQ-003 height of 20 sampled buildings | the shipped model has no building heights to compare with | add a small table of surveyed heights |
 | Look and sound | a person has to judge them | the owner checks each release on the Pages site |
 | TypeScript branch coverage | 61 of 6,766 branch outcomes in `src/` stay uncovered (2026-12-24); nearly all are defaults such as `?? 0` for values that the callers always supply | the gate keeps 99 %; remove a guard only with proof that it cannot be reached. `npx vitest run --coverage --coverage.reporter=html` shows each one in `coverage/index.html` |
-| Mutation testing | set up with StrykerJS, but not run in the pipeline by owner decision ([MD-007](maintenance-deferrals.md)) | run one folder by hand, for example `npx stryker run --mutate "src/missions/**/*.ts"` (about 6 minutes); the report is in `reports/mutation/`. `npm run mutation` over all of `src/` still stops at one slow test |
+| Mutation testing | not run, by owner decision ([D-030](decisions.md#decisions)): the game comes first | none; the StrykerJS setup stays unused until the owner lifts the rule |

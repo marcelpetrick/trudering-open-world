@@ -212,7 +212,7 @@ GitHub Actions run the same script on every push and pull request ([ci.yml](.git
 
 After all jobs pass on `main`, a last job publishes the repository-wide coverage to the `badges` branch; the two coverage badges at the top read it. The `main` branch is protected: the `checks` and `e2e` jobs are required checks (`touch` and `scenes` run too, but do not block yet), force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
 
-Mutation testing is set up but not part of the pipeline, by owner decision ([MD-007](docs/maintenance-deferrals.md)). Run it by hand for one folder, for example `npx stryker run --mutate "src/missions/**/*.ts"`. It takes about 6 minutes and writes `reports/mutation/`.
+Mutation testing is set up but not used: the game comes first, by owner decision ([D-030](docs/decisions.md#decisions)).
 
 ### Release and deploy
 
