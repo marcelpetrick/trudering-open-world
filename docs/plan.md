@@ -432,6 +432,8 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-24 | "Review the performance and check what can be changed so that we get more fps with the same quality. Think about culling and viewports, or pre-rendering, so that we have the fastest game." | REQ-073; [steps 24 to 27](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
 | 2026-12-24 | "Review yourself, work in iterations, and make the game crash free." | REQ-080; [step 23](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
 | 2026-12-24 | "Get the functional aspects done, like the three schools, the crows and the sports ground." | the schools and the sports ground are live since v0.25.0 (REQ-049, REQ-069); the crows are done (0.26.7) and come with v0.27.0 (REQ-070) |
+| 2026-12-24 | "Also do intermediate code and architecture reviews." | [working style, point 10](../AGENTS.md#working-style-owner-2026-12-24); the first one runs on the candidate of v0.28.0 |
+| 2026-12-24 | "Get the quality up, the performance has to get better." | REQ-073 and REQ-079, [steps 24 to 34](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24); [working style, point 11](../AGENTS.md#working-style-owner-2026-12-24): no release may be slower or look worse than the one before |
 
 ## Risks
 

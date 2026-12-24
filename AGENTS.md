@@ -101,6 +101,8 @@ The current plan is in [docs/plan.md](docs/plan.md).
 7. **Release in small steps.** When a group of features is merged and CI is green, release the next minor version. Do not wait for the rest of the plan.
 8. **A red pipeline comes first.** Find the cause, fix it, and only then go on. Do not repeat a failed run without knowing why it failed.
 9. **Say what is left.** Each status report names what is done, what runs, and what waits for the owner.
+10. **Review in between.** Do not wait for the release. Review the code of each finished task in a fresh context before its merge. Once per release, review the architecture of the whole game: borders between the modules, rules that must hold in many places, who frees what. Write the findings into [docs/reviews](docs/reviews), and each one that stays open into [docs/plan.md](docs/plan.md) with the step that fixes it.
+11. **Faster and prettier with each release.** Before each release, measure the scenes of [docs/perf.md](docs/perf.md) and compare the pictures with the release before. Do not release a version that is slower or looks worse, unless the owner says yes.
 
 The work is complete when the plan shows every step as done, CI and the release are green, and no worktree of a finished task is left.
 
