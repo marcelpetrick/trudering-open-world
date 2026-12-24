@@ -36,6 +36,8 @@ max-statements = 60
 [tool.mypy]
 python_version = "3.14"
 strict = true
+# tools/ and scripts/ have no __init__.py: a file has one module name, that from the repository root.
+explicit_package_bases = true
 
 [tool.typos.files]
 # What the people in the houses say, in German and Bavarian (REQ-065).
