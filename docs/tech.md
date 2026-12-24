@@ -171,6 +171,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
+| `map/` | the shortest way over the streets, and the pictures and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
 | `touch/`, `ui/` | touch controls; HUD, map and overlays |

@@ -1843,7 +1843,9 @@ async function start() {
       for (let step = 0; step < steps; step++) {
         const start = car;
         const previousCar = driving && session.wreck === undefined ? car : undefined;
-        const input = driving && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
+        // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
+        const atWheel = driving && mode.ground === "car" && !patrol?.held;
+        const input = atWheel ? carInput(keys, car.speed, touch) : DRIVERLESS;
         beforeCrash = car;
         applySession(
           stepCarSession(session, input, breakables.grid, {
