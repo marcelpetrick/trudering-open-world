@@ -284,10 +284,12 @@ async function errandChaseFlight(page: Page, hands: Hands) {
   await page.waitForFunction(() => window.__game?.police?.phase === "caught", null, {
     timeout: 180_000,
   });
-  // After the arrest the player is free again and the car obeys.
+  // After the arrest the player stands beside the car, is free again, and the car obeys.
   await page.waitForFunction(() => window.__game?.police?.phase !== "caught", null, {
     timeout: 120_000,
   });
+  await until(page, ({ mode }) => mode).toBe("walk");
+  await getIn(page, hands);
   const { car } = await now(page);
   const release = await hands.hold("gas");
   await until(page, (state) => apart(state.car, car)).toBeGreaterThan(1);
