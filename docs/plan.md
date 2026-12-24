@@ -202,6 +202,8 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 (graphics card) next |
 | 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); the outside links and the Mermaid pictures were checked on 2026-12-24 ([result](reviews/2026-12-24.md#links-and-diagrams)) |
 | 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | done; the steps that are not done yet follow in the next releases |
+| 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | after steps 12 and 13, which change the options and the walls |
+| 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | after the fixes of the review of v0.26.0 |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 
@@ -375,6 +377,9 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-23 | "Run the repository maintenance and the dependency update. Make sure the whole game is testable and the pipeline covers this. Fix everything the branch review finds." | REQ-074, step 14; the review is step 15 |
 | 2026-12-24 | "Raise the limit, still reasonable and good." (for the size of the scripts) | [D-029](decisions.md#decisions); the rooms ship in v0.25.0 |
 | 2026-12-24 | "No mutation tests, let's focus on the game first! Write this into a rule. But do the rest of the maintenance." | rule in [AGENTS.md](../AGENTS.md) and [D-030](decisions.md#decisions); the maintenance goes on without it |
+| 2026-12-24 | "Make sure our code is safe and can't crash anything. Review the branch and fix all. Get the rest of the functionality done." | kills are guarded (0.26.3); the branch review of v0.27.0 follows when its parts are merged |
+| 2026-12-24 | "We need a night mode, switched in the options: dark, a starry sky realistic to Trudering, the moon; by day a visible sun and clouds; at night light cones of cars and street lights, and some windows lit." | REQ-075, step 16 |
+| 2026-12-24 | "More destructible things: ram a tree and the bark is visibly damaged; with enough damage the tree falls." | REQ-076, step 17 |
 
 ## Risks
 
