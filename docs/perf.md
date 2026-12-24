@@ -321,7 +321,30 @@ Compare only runs from the same machine. To compare two builds on a busy machine
 - The load time is within the noise: the three runs took 20.9 to 33.3 s before and 22.3 to 33.7 s now.
 - Up to two more pictures are in graphics memory at the end of a scene, because the road pictures are uploaded while loading.
 
-The files are [scenes-v0.23.0.json](perf/scenes-v0.23.0.json) and [scenes-iteration-1.json](perf/scenes-iteration-1.json). In them `cpu.longest` is the lowest over the three runs, but the list `worst` comes from the run with the lowest mean. So a frame in `worst` can be longer than `cpu.longest`.
+### On a graphics card
+
+Measured on 2026-12-24 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720, high quality), the same two builds in turn, three runs each. The table shows the median of the three runs. The times are from picture to picture, so they are what the player sees. The machine was busy (load 22 to 40).
+
+| Scene | Mean (ms) | p99 (ms) | Longest (ms) | Pictures over 50 ms (%) | Triangles now (million) |
+|---|---:|---:|---:|---:|---:|
+| start | 33.8 → 34.0 | 50.1 → 50.1 | 53 → 58 | 1.4 → 1.1 | 1.42 |
+| drive50 | 37.1 → 34.5 | 66.8 → 51.4 | 199 → 270 | 9.7 → 2.1 | 1.42 |
+| drive120 | 43.3 → 35.0 | 93.9 → 53.9 | 300 → 164 | 24.5 → 4.1 | 1.37 |
+| junction | 34.0 → 33.7 | 50.4 → 49.8 | 67 → 54 | 1.2 → 0.7 | 1.53 |
+| police | 38.1 → 35.2 | 69.6 → 60.5 | 150 → 71 | 12.5 → 4.6 | 1.43 |
+| planeLow | 38.8 → 36.1 | 75.0 → 63.0 | 183 → 84 | 13.8 → 6.5 | 1.28 |
+| planeHigh | 40.2 → 35.5 | 77.2 → 52.1 | 199 → 84 | 17.6 → 4.7 | 1.17 |
+| forest | 34.3 → 33.6 | 51.8 → 49.1 | 183 → 67 | 1.9 → 0.8 | 1.29 |
+| crash | 37.0 → 35.4 | 92.8 → 66.8 | 204 → 117 | 7.3 → 4.8 | 1.42 |
+| menus | 35.5 → 35.5 | 66.8 → 61.8 | 200 → 200 | 4.3 → 4.0 | 1.43 |
+| tank | 36.9 → 35.1 | 68.2 → 61.9 | 117 → 84 | 10.5 → 4.7 | 1.48 |
+
+- **The graphics card is the limit now.** Every scene runs at about 30 pictures per second, also the forest, where the processor needs only 5 ms.
+- **Too much is drawn.** Every scene draws 1.2 to 1.5 million triangles, wherever the camera looks. This is the first task of iteration 2.
+- **Fewer slow pictures.** At 120 km/h the share over 50 ms fell from 24.5 to 4.1 %, and the longest one from 300 to 164 ms.
+- **Not better:** the longest picture of drive50 (199 → 270 ms) and of menus (200 ms). Iteration 2 looks for the cause.
+
+The files of the table without a graphics card are [scenes-v0.23.0.json](perf/scenes-v0.23.0.json) and [scenes-iteration-1.json](perf/scenes-iteration-1.json). In them `cpu.longest` is the lowest over the three runs, but the list `worst` comes from the run with the lowest mean. So a frame in `worst` can be longer than `cpu.longest`.
 
 **The picture is the same.** 18 views and their minimaps were captured with both builds at 1280 × 720 on high. ImageMagick counts 0 different pixels in all 36 pairs. The most draw calls in a frame are the same in all scenes, and every scene ends in the same state.
 

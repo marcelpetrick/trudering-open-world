@@ -188,20 +188,20 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 
 | Step | Task | Done when | State |
 |---|---|---|---|
-| 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | in work |
-| 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | in work |
-| 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | in work |
-| 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | waits for the owner's yes to the files |
-| 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | in work |
-| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | open |
-| 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | open |
-| 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | open |
-| 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | open |
-| 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | open |
-| 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | open |
-| 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | open |
-| 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | open |
-| 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | open |
+| 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | done (0.23.2), ships in v0.24.0 |
+| 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | done (0.23.5), ships in v0.24.0 |
+| 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | done (0.23.9), ships in v0.24.0 |
+| 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | the owner said yes to the files (2026-12-24); next free place |
+| 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | built; waits for the owner: the rooms pass the size limit of the scripts |
+| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | in work |
+| 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | after step 7 |
+| 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | in work |
+| 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | in work |
+| 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | in work |
+| 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | next free place |
+| 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), ships in v0.24.0; iteration 2 (graphics card) next |
+| 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); outside links and the Mermaid pictures are still to be checked |
+| 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | in work; the steps that are not done yet follow in the releases after it |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 

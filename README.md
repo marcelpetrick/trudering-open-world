@@ -19,7 +19,7 @@
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![Red hatchback on Turnerstraße behind a zebra crossing, with street trees, garden fences and a brick house](docs/img/readme-car.png)
+![The red hatchback at 56 km/h on Turnerstraße, with the speedometer and the small map with the route in the corner](docs/img/readme-car.png)
 
 ## Highlights
 
@@ -109,6 +109,8 @@
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top. Press **M**, or tap the map, for the big map with the route to your goal.
 
+![The big map on M: streets with their names, houses, shops and traffic lights, and the green route to a goal 530 m away](docs/img/big-map.png)
+
 Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. Clear the **Map turns with me** box and north stays up on the map. Clear the **Speedometer** box and the dial goes; the text at the top then shows the speed. All five are on at first, and the browser remembers your choice.
 
 Crash too often and the police chase you, with blue lights and a siren. The blue dots on the map are the police cars. They drive round queues, over the sidewalk if they must, and follow you off the street.
@@ -125,6 +127,8 @@ Crash too often and the police chase you, with blue lights and a siren. The blue
 Press O and clear Police chases to turn the chases off, or Arrest scene to be held without officers.
 
 ![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
+
+![After a catch: two officers swing their batons, the player staggers with stars round the head, and the bubbles say "Zack!" and "I war's ned!"](docs/img/arrest.png)
 
 Errands wait at your start place: bread from the bakery, groceries or medicine, and home again. Press **E** there, or tap **Errand**, and the clock runs. The violet way on the map and the violet beam in the street lead you to the next stop, on foot, on the pogo stick or in the car. In the car, stop there. Stand still next to a pedestrian and you may get a task for a school. At the end you see your points and your five best results, stored only in your browser. Press **E** twice to give up. Drive to a car repair shop, stop and press **C**, or tap **Paint**, to give your car a new colour. The shops are real ones, with their names from the map.
 
