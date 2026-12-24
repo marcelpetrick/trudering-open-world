@@ -200,7 +200,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | done (0.24.3), in v0.25.0 |
 | 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | next free place |
 | 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 (graphics card) next |
-| 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); outside links and the Mermaid pictures are still to be checked |
+| 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); the outside links and the Mermaid pictures were checked on 2026-12-24 ([result](reviews/2026-12-24.md#links-and-diagrams)) |
 | 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | done; the steps that are not done yet follow in the next releases |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
