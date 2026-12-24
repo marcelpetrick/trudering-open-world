@@ -6,7 +6,7 @@
  */
 import type { ModeState } from "./mode";
 
-export type PlayerState = "foot" | "pogo" | "picnic" | "car" | "plane" | "chute";
+export type PlayerState = "foot" | "pogo" | "picnic" | "inside" | "car" | "plane" | "chute";
 
 interface Body {
   readonly x: number;
@@ -40,6 +40,8 @@ export interface PlayerSources {
   readonly pogo: Flyer | undefined;
   /** The player sits at the picnic. */
   readonly seated: boolean;
+  /** The player is in a house (REQ-065); the walker waits in front of its door. */
+  readonly inside?: boolean;
   /** While it is in the air. The fly camera without an airplane leaves the player on the ground. */
   readonly plane: Flyer | undefined;
   /** While the figure hangs under the parachute (REQ-071). */
@@ -66,6 +68,7 @@ export function playerPlace(now: PlayerSources): PlayerPlace {
   }
   if (chute) return above("chute", chute, 0);
   if (now.ground === "car") return onGround("car", now.car);
+  if (now.inside) return onGround("inside", { ...now.walker, speed: 0 });
   if (now.seated) return onGround("picnic", now.walker);
   if (pogo) return above("pogo", pogo, Math.hypot(pogo.vx, pogo.vz));
   return onGround("foot", now.walker);
@@ -73,10 +76,17 @@ export function playerPlace(now: PlayerSources): PlayerPlace {
 
 /** True while the figure stands, bounces or sits in the street, where others meet it. */
 export function onFoot({ state }: PlayerPlace): boolean {
-  return state !== "car" && state !== "plane" && state !== "chute";
+  return state === "foot" || state === "pogo" || state === "picnic";
 }
 
-/** Where the player hears from. Only the airplane and the parachute are high enough to count. */
+/** The walls of a house make the street as quiet as this height above it (m). */
+const WALLS = 60;
+
+/**
+ * Where the player hears from: the height counts in the airplane and under the parachute, and as
+ * walls in a house.
+ */
 export function playerEar({ state, x, z, height }: PlayerPlace) {
+  if (state === "inside") return { x, z, height: WALLS };
   return { x, z, height: state === "plane" || state === "chute" ? height : 0 };
 }

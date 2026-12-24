@@ -17,6 +17,7 @@ function fakeApi() {
     shout: (...args) => void calls.push(["shout", ...args]),
     scrape: (...args) => void calls.push(["scrape", ...args]),
     boing: (...args) => void calls.push(["boing", ...args]),
+    houseDoor: (...args) => void calls.push(["houseDoor", ...args]),
     crash: (...args) => void calls.push(["crash", ...args]),
     siren: (...args) => void calls.push(["siren", ...args]),
     propeller: (...args) => void calls.push(["propeller", ...args]),
@@ -321,6 +322,7 @@ describe("createGameAudio", () => {
       picnicClinks: 0,
       picnicPours: 0,
       boings: 0,
+      houseDoors: 0,
       lastSurface: undefined,
       lastHonkGain: 0,
       lastShoutGain: 0,
@@ -347,6 +349,7 @@ describe("createGameAudio", () => {
       picnicClinks: 0,
       picnicPours: 0,
       boings: 0,
+      houseDoors: 0,
       lastSurface: "grass",
       lastHonkGain: 0.2,
       lastShoutGain: 0.3,
@@ -579,4 +582,17 @@ describe("the vehicle and its tracks (REQ-058)", () => {
       expect(fake.calls).toEqual([["tracks", undefined], ["mute", true], ["suspend"]]);
     }
   });
+});
+
+it("counts each house door while silent and plays it after unlock (REQ-065)", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, false);
+  audio.houseDoor();
+  expect(fake.calls).toEqual([]);
+  expect(audio.stats.houseDoors).toBe(1);
+  audio.unlock();
+  fake.calls.length = 0;
+  audio.houseDoor();
+  expect(audio.stats.houseDoors).toBe(2);
+  expect(fake.calls).toEqual([["houseDoor"]]);
 });

@@ -93,6 +93,18 @@ interface Window {
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };
+    /**
+     * REQ-065: the way through a door, how many houses were entered, the time from the key to the
+     * first picture (ms), what the last house gave back, and the house the player is in.
+     */
+    readonly inside:
+      | (Pick<
+          import("./inside/porch").Porch<import("./inside/house").House>,
+          "phase" | "side" | "stats"
+        > & {
+          readonly house?: ReturnType<import("./inside/house").House["state"]>;
+        })
+      | undefined;
     /** Red and white cat positions; undefined while the cats are hidden. */
     readonly cats: readonly [
       { readonly x: number; readonly z: number } | undefined,

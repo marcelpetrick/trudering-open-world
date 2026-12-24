@@ -3,6 +3,7 @@
 // (game/mode.ts) and the README controls tables all read it; unit tests keep it complete
 // against the key handlers (game/input.ts, audio/settings.ts) and the README.
 import type { Mode } from "../game/mode";
+import { DOOR_RULE } from "../inside/doorKey";
 
 export interface ControlRow {
   /** The key label shown to the player. */
@@ -98,7 +99,8 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     keys: "E",
     codes: ["KeyE"],
     does: {
-      walk: "accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
+      // One rule for both meanings (REQ-065, A-64): src/inside/doorKey.ts.
+      walk: `accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; ${DOOR_RULE}`,
       car: "accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
       fly: "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result",
     },
@@ -207,6 +209,10 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   {
     gesture: "Errand button",
     effect: "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+  },
+  {
+    gesture: "Door button",
+    effect: "at a house door you face: go in, or out again; it stands in the place of Picnic",
   },
   { gesture: "Map button", effect: "show or hide the map of the streets around you" },
   {

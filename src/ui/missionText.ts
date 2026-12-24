@@ -36,26 +36,39 @@ export function errandButton({ phase }: MissionView): "Errand" | "Stop" | undefi
   return phase === "running" ? "Stop" : undefined;
 }
 
-/** What the player can press now: a key, or a button on a touch screen. */
-export function hintText({ phase, confirming, workshop }: MissionView, touch: boolean): string {
-  if (phase === "offered") return touch ? "Tap Errand to accept" : "Press E to accept";
-  if (confirming) return `${touch ? "Tap Stop" : "Press E"} again to stop the errand`;
+/**
+ * What the player can press now: a key, or a button on a touch screen. At a house door E opens the
+ * door (REQ-065, src/inside/doorKey.ts), so it is not offered for the errand there.
+ */
+export function hintText(
+  { phase, confirming, workshop }: MissionView,
+  touch: boolean,
+  atDoor = false,
+): string {
+  const free = touch || !atDoor;
+  if (free && phase === "offered") return touch ? "Tap Errand to accept" : "Press E to accept";
+  if (free && confirming) return `${touch ? "Tap Stop" : "Press E"} again to stop the errand`;
   return workshop ? `${touch ? "Tap Paint" : "Press C"} to paint the car` : "";
 }
 
 /** The sentence for a screen reader; it is read out once per event. */
-export function announcement(news: MissionNews | undefined, touch: boolean): string {
+export function announcement(
+  news: MissionNews | undefined,
+  touch: boolean,
+  atDoor = false,
+): string {
+  const key = atDoor ? "Step away from the door and press E" : "Press E";
   switch (news?.kind) {
     case undefined:
       return "";
     case "offer":
-      return `New errand: ${news.errand.text} ${touch ? "Tap Errand" : "Press E"} to accept.`;
+      return `New errand: ${news.errand.text} ${touch ? "Tap Errand" : key} to accept.`;
     case "start":
       return `The errand has started. Next: ${news.target.name}.`;
     case "checkpoint":
       return `${news.name} reached. Next: ${news.next.name}.`;
     case "confirm":
-      return `${touch ? "Tap Stop" : "Press E"} again within 3 seconds to stop the errand.`;
+      return `${touch ? "Tap Stop" : key} again within 3 seconds to stop the errand.`;
     case "aborted":
       return "The errand has stopped.";
     case "finished":

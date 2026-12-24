@@ -524,7 +524,7 @@ def test_every_lint_runs_with_its_strict_settings_and_file_list(pipeline, tmp_pa
         "shfmt --diff --indent 2 --case-indent localPipeline.sh",
         "yamllint --strict ci.yml",
         "actionlint ",
-        "typos ci.yml localPipeline.sh notes.md tool.py",
+        "typos --force-exclude ci.yml localPipeline.sh notes.md tool.py",
         "zizmor --offline .github/workflows",
         "pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache"
         " --ignore-vuln CVE-2026-137940"

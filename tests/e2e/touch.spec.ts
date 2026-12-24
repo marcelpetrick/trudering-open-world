@@ -6,7 +6,8 @@ import { VEHICLES } from "../../src/car/spec";
 import { hudText } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";
 import { coveredControls, outsideScreen, overlaps, shownParts, type Box } from "./helpers/layout";
-import { ticks, ticksPassed } from "./helpers/simTime";
+import { doorWay, house, phase, place, toDoor } from "./helpers/house";
+import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
   const errors: string[] = [];
@@ -631,5 +632,63 @@ test("REQ-015 REQ-048 a thumb held on the stick does not steer behind an open di
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   }
+  expect(errors).toEqual([]);
+});
+
+test("REQ-065 the Door button leads into a house, the stick through its rooms, and out again", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const errors = await load(page, "?teleport&volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const door = page.getByRole("button", { name: "Go through the door" });
+  const picnic = page.getByRole("button", { name: "Picnic" });
+  const hint = page.locator("#door-hint");
+  const slow = { timeout: 60_000 };
+  await expect(door).toBeHidden();
+  await toDoor(page);
+  await expect(door).toBeVisible(slow);
+  await expect(hint).toHaveText("Tap Door to go in", slow);
+  await expect(picnic).toBeHidden();
+  await expectCleanLayout(page);
+  await door.tap();
+  await phase(page, "inside");
+  await expect(door).toBeHidden(slow);
+  await expect(page.getByRole("button", { name: "Get in the car" })).toBeHidden();
+  await expectCleanLayout(page);
+
+  // Pushes the stick for some seconds of the game.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const touch = fingers(await page.context().newCDPSession(page));
+  const walk = async (seconds: number) => {
+    const [x, y] = [width * 0.15, height * 0.8];
+    await touch.start(1, x, y);
+    await touch.move(1, x, y - 40);
+    await ticksPassed(page, await ticks(page), seconds * 60);
+    await touch.end();
+    await drawnNow(page);
+  };
+  const rooms = await house(page);
+  const way = doorWay(rooms);
+  await place(page, way.x, way.z, way.heading);
+  await drawnNow(page);
+  const from = (await house(page)).room;
+  await walk(1.5);
+  const to = (await house(page)).room;
+  expect(to).toBeDefined();
+  expect(to).not.toBe(from);
+
+  const { stairs } = rooms;
+  if (!stairs) throw new Error("the home has no stairs");
+  await place(page, (stairs.x0 + stairs.x1) / 2, stairs.z0 - 0.5, 0);
+  await walk(5);
+  expect((await house(page)).level).toBe(1);
+
+  await place(page, 0, 0.9, Math.PI);
+  await expect(hint).toHaveText("Tap Door to go out", slow);
+  await expectCleanLayout(page);
+  await door.tap();
+  await phase(page, "outside");
+  await expect(page.getByRole("button", { name: "Get in the car" })).toBeVisible(slow);
   expect(errors).toEqual([]);
 });

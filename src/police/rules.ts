@@ -38,6 +38,9 @@ export const POLICE = {
   escapeTime: 15,
   /** The longest chase. */
   chaseTime: 120,
+  /** The police car waits this long, this near to the house where the player hides (REQ-065). */
+  hideTime: 20,
+  hideRange: 30,
 
   // The police car appears and disappears.
   spawnMin: 80,

@@ -49,6 +49,19 @@ describe("the errand in the HUD (REQ-050)", () => {
     expect([box.hidden, line.hidden, hint.hidden]).toEqual([true, true, true]);
   });
 
+  it("does not offer E for the errand at a house door, where E is the door (REQ-065)", () => {
+    const { hud, line, hint, status } = setup();
+    hud.show(offered, false, true);
+    expect([line.textContent, hint.hidden]).toEqual(["Buy bread", true]);
+    expect(status.textContent).toBe(
+      "New errand: Buy bread Step away from the door and press E to accept.",
+    );
+    hud.show(offered, false, false);
+    expect(hint.textContent).toBe("Press E to accept");
+    hud.show(offered, true, true);
+    expect(hint.textContent).toBe("Tap Errand to accept");
+  });
+
   it("writes a text only when it changes, and each event once", () => {
     const { hud, line, status } = setup();
     const written: string[] = [];

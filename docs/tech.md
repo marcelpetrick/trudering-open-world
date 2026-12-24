@@ -2203,3 +2203,54 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/car/call.test.ts tests/unit/game/doubleTap.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts --project=chromium`. All tests pass.
 3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** twice. The car drives up.
+
+### B48. Walk-in houses (REQ-065)
+
+**Purpose.** The player opens a house door with E and stands in rooms that did not exist before. This section says where the inside lives, how the rooms are found and what frees them. The rules for the player are in [A-64](requirements.md#assumptions-to-confirm).
+
+**Where the inside lives: a scene of its own.** Three places were possible.
+
+| Place | For | Against |
+|---|---|---|
+| In the drawn house | Real view from the windows | The walls of all houses are one mesh, so a hole needs a new shader path. Rooms rarely fit the outline. All of the world is drawn too. |
+| Far away or below the ground of the same scene | Small change | Sun, fog, shadow map, sky and culling belong to the world. Each needs an exception, and the world still costs time. |
+| **A scene of its own (chosen)** | Own light and camera. The world costs no draw call meanwhile. Freeing is easy: one scene holds all of it. | The view from the windows is painted, not real. |
+
+```mermaid
+%% Purpose: the way through a door. C4 component view, scope: src/inside in the game client.
+flowchart LR
+  main["main.ts<br/>keys, frame loop"] -->|"place of the player, E"| porch["porch.ts<br/>phases, fade, hint"]
+  walls["wall mesh of the look<br/>door in its corners"] -->|"readDoors at the start"| doors["doors.ts<br/>index of 16 m squares"]
+  doors -->|"door in reach"| porch
+  porch -->|"first door within 12 m: import()"| open["open.ts<br/>loaded once"]
+  open -->|"door"| facts["facts.ts<br/>size, windows, kind"]
+  facts --> plan["plan.ts<br/>rooms, doors, stairs"]
+  plan --> furnish["furnish.ts<br/>furniture, free ways"]
+  furnish --> house["house.ts<br/>scene, walk, camera, person"]
+  house -->|"one picture per frame"| main
+  porch -->|"leaving: dispose()"| house
+```
+
+**What the start of the game has.** Only the doors, the rule of E and the porch are in the start bundle. The rest is the chunk `open`. It loads when a door is within 12 m for the first time. The doors need no data file: the wall mesh already carries the door of each house in its corners ([facadeGeometry.ts](../src/look/facadeGeometry.ts)).
+
+**The seed.** The number of the building is the seed. Rooms, furniture, colours, pictures and the person each take their own random row from it ([rng.ts](../src/npc/rng.ts)), so a change in one does not shift the others.
+
+**How the rooms are found.**
+
+1. [facts.ts](../src/inside/facts.ts) reads the walls of the building from the mesh and turns them into the frame of the house: the door at (0, 0), +z into the house. It looks for the biggest rectangle behind the front wall. The windows follow the same rule as the shader of the facade, so they are where the player saw them from outside.
+2. [plan.ts](../src/inside/plan.ts) lays a hall behind the door, puts rooms at its sides and end, and cuts door ways and windows. A home with an upper storey gets straight stairs of 17 steps and a landing.
+3. [furnish.ts](../src/inside/furnish.ts) works through a list of wishes for each room, the most important first. A thing stays only when it overlaps nothing, blocks no door and no window, and leaves a way of 0.8 m. A flood fill over squares of 10 cm checks the way.
+4. [shell.ts](../src/inside/shell.ts) and [catalogue.ts](../src/inside/catalogue.ts) draw walls and furniture from boxes, tubes and faces into one mesh per material. So a house takes about 20 draw calls.
+
+**Light.** The colours of the corners carry the daylight of each window, the lamps and the shade in the corners ([light.ts](../src/inside/light.ts)). Each room gets the same mean brightness, so none is dark. One real sun with a shadow map of 1024 px makes the spots on the floor. The sky and the garden behind the windows are one painted picture on a cylinder. The house sets its own exposure for its picture and puts the old one back.
+
+**Camera.** It stands over the right shoulder, nearer than outside. It tests its way in steps of 5 cm through the air of the rooms, comes in at once and goes back slowly ([camera.ts](../src/inside/camera.ts)). Nearer than 0.65 m it looks from the eyes of the player. Walls are faces that only their own room sees.
+
+**What frees it.** `dispose()` in [house.ts](../src/inside/house.ts) frees each geometry, each texture, the shadow map and the person, and gives the figure of the player back to the world. The materials stay, so their shaders are made only once per session. The house adds no listener to the page. A [test](../tests/unit/inside/house.test.ts) makes 50 visits and counts what is left: nothing.
+
+**Coming out.** The player stands where they went in. When a car or a person stands there now, the nearest free place is taken, as after a landing with the airplane.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/inside`. All tests pass.
+2. Run `PW_PORT=4893 npx playwright test tests/e2e/inside.spec.ts` after `npm run build`. Both tests pass.

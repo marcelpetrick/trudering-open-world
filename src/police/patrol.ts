@@ -28,7 +28,7 @@ import { peopleBoxes } from "./space";
 import { bodyOf, type Squad } from "./squad";
 
 export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partners"> {
-  /** True in the car. A player who neither drives nor is afoot sits in the airplane. */
+  /** True in the car. A player who neither drives nor is afoot is in the airplane or in a house. */
   readonly driving: boolean;
   /** Every other car as a solid box; asked for only during a chase. */
   readonly boxes: () => PoliceView["boxes"];
@@ -36,6 +36,8 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   readonly people: () => readonly { readonly x: number; readonly z: number }[];
   /** The player stands or sits at their place on foot: not in the car, not in the airplane. */
   readonly afoot: boolean;
+  /** The player is in a house (REQ-065). */
+  readonly hidden?: boolean;
   /** The blanket of the picnic, while it is there. */
   readonly blanket: Box | undefined;
   /** The traffic cars on their own, to measure the gap to them. */
@@ -130,6 +132,7 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
         enabled,
         driving,
         flying,
+        hidden: view.hidden,
         player,
         longer,
         police: nearest,

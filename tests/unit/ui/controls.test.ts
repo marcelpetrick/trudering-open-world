@@ -11,6 +11,7 @@ import {
   controlsMarkdown,
   hudHint,
 } from "../../../src/ui/controls";
+import { DOOR_RULE } from "../../../src/inside/doorKey";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
 import { isChangelogToggle } from "../../../src/ui/changelogOverlay";
 import { isMinimapToggle } from "../../../src/ui/minimap";
@@ -107,7 +108,7 @@ describe("the shared controls table", () => {
     });
   });
 
-  it("names E for the errands and C for the paint shop, which sinks in fly (REQ-050, REQ-057)", () => {
+  it("names E for the errands and the doors, and C for the paint shop, which sinks in fly (REQ-050, REQ-057, REQ-065)", () => {
     const again =
       "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result";
     expect(clock(CONFIRM_STEPS / 60)).toBe("0:03");
@@ -115,7 +116,7 @@ describe("the shared controls table", () => {
       keys: "E",
       codes: ["KeyE"],
       does: {
-        walk: `accept the offered errand; ${again}`,
+        walk: `accept the offered errand; ${again}; ${DOOR_RULE}`,
         car: `accept the offered errand; ${again}`,
         fly: again,
       },
@@ -156,6 +157,7 @@ describe("the shared controls table", () => {
       "Car buttons",
       "Fly buttons",
       "Errand button",
+      "Door button",
       "Map button",
       "Tap on the map",
       "⚙ button",
@@ -163,6 +165,9 @@ describe("the shared controls table", () => {
     ]);
     expect(TOUCH_ROWS.find((row) => row.gesture === "Errand button")?.effect).toBe(
       "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+    );
+    expect(TOUCH_ROWS.find((row) => row.gesture === "Door button")?.effect).toBe(
+      "at a house door you face: go in, or out again; it stands in the place of Picnic",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
       "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",

@@ -101,7 +101,7 @@ run_lints() {
   start_lint "shfmt --diff" shfmt --diff --indent 2 --case-indent "${sh_files[@]}"
   start_lint "yamllint" yamllint --strict "${yaml_files[@]}"
   start_lint "actionlint" actionlint
-  start_lint "typos" typos "${spell_files[@]}"
+  start_lint "typos" typos --force-exclude "${spell_files[@]}"
   start_lint "zizmor" zizmor --offline .github/workflows
   # A cache inside the checkout: platformdirs refuses a home folder that others can write.
   # One accepted advisory: Pillow ImageMath, unused here, no fixed version yet. Remove the

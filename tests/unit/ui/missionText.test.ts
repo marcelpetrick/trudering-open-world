@@ -60,6 +60,26 @@ describe("numbers", () => {
   });
 });
 
+describe("E at a house door (REQ-065, A-64)", () => {
+  it("is not offered for the errand there, and the button of a touch screen still is", () => {
+    expect(hintText(offered, false, true)).toBe("");
+    expect(hintText({ ...running, confirming: true }, false, true)).toBe("");
+    expect(hintText(offered, true, true)).toBe("Tap Errand to accept");
+    expect(hintText({ ...IDLE, workshop }, false, true)).toBe("Press C to paint the car");
+  });
+
+  it("tells a screen reader to step away first", () => {
+    const offer = { kind: "offer", errand } as const;
+    expect(announcement(offer, false, true)).toBe(
+      "New errand: Buy bread Step away from the door and press E to accept.",
+    );
+    expect(announcement({ kind: "confirm" }, false, true)).toBe(
+      "Step away from the door and press E again within 3 seconds to stop the errand.",
+    );
+    expect(announcement(offer, true, true)).toBe("New errand: Buy bread Tap Errand to accept.");
+  });
+});
+
 describe("the HUD line", () => {
   it("is empty without an errand and while the result box says it all", () => {
     expect(missionText(IDLE)).toBe("");

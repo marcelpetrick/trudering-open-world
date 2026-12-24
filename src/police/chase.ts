@@ -6,6 +6,7 @@
  * idle -> chasing: the fourth counted hit within 30 s.
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
  * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
+ *   Also: 20 s in a house with a police car near it (REQ-065, A-64).
  * caught -> leaving: after the hold of 5 s, or with the end of the arrest scene (REQ-061).
  * leaving -> idle: the police car has gone.
  * any -> idle: chases are turned off (REQ-052).
@@ -36,6 +37,8 @@ export interface ChaseState {
   readonly close: number;
   /** Steps in a row in which the player was far away. */
   readonly far: number;
+  /** Steps in a row in which the player hid in a house near the police car (REQ-065). */
+  readonly hidden: number;
   /** No chase starts before this step. */
   readonly quietUntil: number;
   /** The player drove the car in the last step. */
@@ -52,6 +55,8 @@ export interface ChaseView {
   readonly driving: boolean;
   /** True in the airplane: nobody is caught in the air (REQ-057, A-56). */
   readonly flying?: boolean | undefined;
+  /** The player is in a house (REQ-065). */
+  readonly hidden?: boolean | undefined;
   /** The car, the walker or the airplane over the ground; speed in m/s (signed). */
   readonly player: { readonly x: number; readonly z: number; readonly speed: number };
   /** The nearest police car, or undefined while there is none. */
@@ -69,6 +74,7 @@ export const NO_CHASE: ChaseState = {
   inPhase: 0,
   close: 0,
   far: 0,
+  hidden: 0,
   quietUntil: 0,
   driving: false,
 };
@@ -104,7 +110,7 @@ export function parkedCarAt(
 }
 
 function enter(state: ChaseState, phase: ChasePhase): ChaseState {
-  return { ...state, phase, inPhase: 0, close: 0, far: 0 };
+  return { ...state, phase, inPhase: 0, close: 0, far: 0, hidden: 0 };
 }
 
 /**
@@ -131,18 +137,20 @@ export function recordHit(
 function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
   const { player, police, longer = 0, flying = false } = view;
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
-  let { close, far } = state;
+  let { close, far, hidden } = state;
   if (distance !== undefined) {
     const slow = !flying && Math.abs(player.speed) < POLICE.catchSpeed;
     close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;
     far = distance > POLICE.escapeRange ? far + 1 : 0;
+    hidden = view.hidden && distance <= POLICE.hideRange ? hidden + 1 : 0;
+    if (hidden >= steps(POLICE.hideTime)) return enter(state, "leaving");
     const gotOut = wasDriving && !view.driving && !flying && distance <= POLICE.leaveCarRange;
     if (gotOut || close >= steps(POLICE.catchTime)) return enter(state, "caught");
   }
   if (far >= steps(POLICE.escapeTime) || state.inPhase >= steps(POLICE.chaseTime)) {
     return enter(state, "leaving");
   }
-  return { ...state, close, far };
+  return { ...state, close, far, hidden };
 }
 
 /** The longest hold in seconds: whatever happens in the scene, the player is free after sceneMost. */

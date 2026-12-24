@@ -233,6 +233,23 @@ People keep out of every piece of a felled trunk, also beside the streets. Until
 
 The [test with 500 felled trees](../tests/unit/npc/pieces.real.test.ts) counts the looks: about 34 for each person in a step, before about 4,900.
 
+## Walk-in houses (REQ-065)
+
+The inside of a house is a scene of its own ([tech.md B48](tech.md#b48-walk-in-houses-req-065)). Measured on 2026-12-23 at the home 13352427 near the start, in Chromium with SwiftShader:
+
+| Picture | Draw calls | Triangles |
+|---|---:|---:|
+| In front of the door | 102 | 1,330,315 |
+| In the hall | 22 | 177,384 |
+
+- **Frame time:** with SwiftShader on a very busy machine the game showed 12.6 s per frame in front of a door and 0.3 to 1.3 s in 13 views of eight houses (`?quality=high&npc=1`, 1280 × 720). Traffic, people and trees take no step inside. On a graphics card it is not measured yet.
+- **From E to the first picture:** the fade takes 0.16 s. Making a house took a median of 0.29 s of processor time over 56 houses, measured in Node.js on a very busy machine (load 50 to 80). The slowest took 0.72 s, and the very first one 1.2 s, because its code runs for the first time. A big house or the first one may therefore miss the target of 0.5 s. The game measures the whole time: read `__game.inside.stats.enterMs` in the browser console. On a graphics card it is not measured yet.
+- **Start of the game:** finding the 11,337 doors in the wall mesh took 0.12 s in Node.js on the busy machine. No file is loaded for it.
+- **Memory:** a house has about 10 geometries and 8 textures of at most 1024 × 256 px. All of them are freed when the player leaves; a [test](../tests/unit/inside/house.test.ts) counts them over 50 visits.
+- **Download:** the inside is a script of 77 kB (32 kB with gzip) that loads when the first door is near. The start scripts grow by about 11 kB.
+
+The inside has its own size limit, because it does not load at the start ([D-029](decisions.md#decisions)).
+
 ## House facades and roofs (REQ-033 and REQ-034)
 
 Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.

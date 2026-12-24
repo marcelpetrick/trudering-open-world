@@ -45,6 +45,13 @@ describe("where the player is", () => {
     expect(playerEar(place)).toEqual({ x: 8, z: 1, height: 20 });
   });
 
+  it("is behind the door in a house: nobody meets them, and sounds come through the walls (REQ-065)", () => {
+    const inside = at({ inside: true });
+    expect(inside).toEqual({ state: "inside", ...walker, speed: 0, height: 0 });
+    expect(onFoot(inside)).toBe(false);
+    expect(playerEar(inside)).toEqual({ x: 1, z: 2, height: 60 });
+  });
+
   it("is the vehicle while driving, with its signed speed", () => {
     expect(at({ ground: "car" })).toEqual({ state: "car", ...car, height: 0 });
   });

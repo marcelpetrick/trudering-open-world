@@ -32,6 +32,8 @@ export interface AudioApi {
   scrape(voice: ScrapeVoice): void;
   /** The pogo stick springs off to a jump of this height in metres (REQ-047). */
   boing(height: number): void;
+  /** The door of a house opens (REQ-065). */
+  houseDoor(): void;
   /** REQ-039: the crash of a thrown car at a level 0..1 (crashLevel in crash.ts). */
   crash(kind: CrashKind, gain: number): void;
   /** REQ-051: the siren this many metres away, or undefined while it is off; once per frame. */
@@ -68,6 +70,7 @@ export interface AudioStats {
   readonly picnicClinks: number;
   readonly picnicPours: number;
   readonly boings: number;
+  readonly houseDoors: number;
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
   readonly lastShoutGain: number;
@@ -135,6 +138,7 @@ export function createGameAudio(
     picnicClinks: 0,
     picnicPours: 0,
     boings: 0,
+    houseDoors: 0,
     lastSurface: undefined,
     lastHonkGain: 0,
     lastShoutGain: 0,
@@ -246,6 +250,10 @@ export function createGameAudio(
     boing(height) {
       stats = { ...stats, boings: stats.boings + 1 };
       api?.boing(height);
+    },
+    houseDoor() {
+      stats = { ...stats, houseDoors: stats.houseDoors + 1 };
+      api?.houseDoor();
     },
     setMode(next) {
       mode = next;

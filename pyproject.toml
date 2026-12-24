@@ -37,6 +37,10 @@ max-statements = 60
 python_version = "3.14"
 strict = true
 
+[tool.typos.files]
+# What the people in the houses say, in German and Bavarian (REQ-065).
+extend-exclude = ["src/inside/lines.ts"]
+
 [tool.typos.default]
 # Short git commit ids such as 41ede9a in the review notes are not words.
 # CC BY-ND is the Creative Commons "no derivatives" licence.
@@ -59,6 +63,8 @@ iz = "iz"
 lod = "lod"
 # ned: Bavarian "nicht" in a pedestrian's shout.
 ned = "ned"
+# lowcase: a low bookcase in the rooms (REQ-065), next to bookcase.
+lowcase = "lowcase"
 # metalness: the Three.js material property.
 metalness = "metalness"
 # Supermarkt: German for supermarket, on the shop signs (REQ-050).

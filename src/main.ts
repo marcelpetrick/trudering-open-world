@@ -118,6 +118,10 @@ import {
   stepWalker,
   type WalkerWorld,
 } from "./game/walker";
+import { createDoorIndex, readDoors } from "./inside/doors";
+import { INSIDE_CONTROLS } from "./inside/doorKey";
+import { createPorch, errandPlace, isClear } from "./inside/porch";
+import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { installLook } from "./look/install";
 import { parseView } from "./look/view";
@@ -171,6 +175,7 @@ import { CALL, CALL_HINTS, callProblem, createCarCaller, type Arrival } from "./
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createCallHint } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
+import { landingSpot } from "./plane/landing";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createSolids } from "./plane/solids";
@@ -239,7 +244,7 @@ const FLY_MARGIN = 150;
  * frames (software WebGL draws a few per second) still move the player at real speed.
  */
 const MAX_FRAME = 0.5;
-/** The player's input while the police hold them (REQ-061). */
+/** The player's input while the police hold them (REQ-061) or a door opens (REQ-065). */
 const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 /** Height of the police car that only the first frame draws (m). */
 const BELOW_GROUND = -500;
@@ -436,6 +441,7 @@ async function start() {
       car,
       pogo,
       seated: picnic.phase === "sitting",
+      inside: porch?.house !== undefined,
       plane: flight?.plane,
       chute,
       groundAt: world.heightAt,
@@ -756,6 +762,53 @@ async function start() {
   }
 
   let mode = START_MODE;
+  // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
+  // has none, so its reference pictures stay the same.
+  const houseWalls = world.look?.buildings ?? [];
+  const porch = manual
+    ? undefined
+    : createPorch({
+        doors: createDoorIndex(houseWalls.flatMap(readDoors)),
+        load: async () => {
+          const { openHouses } = await import("./inside/open");
+          const tags = world.files.buildingAppearance;
+          return openHouses({
+            meshes: houseWalls,
+            places: shops,
+            appearance: tags ? new URL(tags as string, world.manifestUrl) : undefined,
+            fetchFile: (url, init) => fetch(url, init),
+            inHouse: world.collider.insideFootprint,
+            player: character,
+            onStep: (speed) =>
+              audio.footstep("indoor", stepIntensity(speed, WALK_SPEED, RUN_SPEED)),
+            createCanvas: () => document.createElement("canvas"),
+          });
+        },
+        sound: () => audio.houseDoor(),
+        entered(_, { heading }) {
+          orbit = { ...orbit, yaw: heading, pitch: 0.18 };
+          showControls("walk");
+        },
+        left: leaveHouse,
+        now: () => performance.now(),
+        warn: (error) => console.warn("The house does not open.", error),
+      });
+  const porchView = porch && createPorchView(document.body);
+  /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
+  function leaveHouse({ heading }: { readonly heading: number }) {
+    const boxes = [...otherCars(), ...(patrol?.boxes ?? [])];
+    const people = peopleNear();
+    const free = (x: number, z: number) => isClear({ x, z }, boxes, people, RADIUS);
+    const spot = free(walker.x, walker.z)
+      ? walker
+      : (landingSpot(walker, (x, z) => canStand(x, z) && free(x, z)) ?? walker);
+    walkerWorld.resolve = resolveWalker();
+    walker = spawnWalker(spot.x, spot.z, heading + Math.PI, walkerWorld);
+    previousWalker = walker;
+    blendWalker(walker, walker, 0, walkerFrame);
+    orbit = { ...orbit, yaw: heading + Math.PI, pitch: 0.35 };
+    showControls("walk");
+  }
   // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
   let ticks = 0;
   // Frames drawn, and the step count of the last one (the figure is posed only when drawn).
@@ -773,6 +826,11 @@ async function start() {
       },
       get player() {
         return { x: walker.x, z: walker.z };
+      },
+      get inside() {
+        if (!porch) return undefined;
+        const { phase, side, stats, house } = porch;
+        return { phase, side, stats, ...(house && { house: house.state() }) };
       },
       get cats() {
         return cats.state();
@@ -1011,7 +1069,11 @@ async function start() {
       value(who: "walker" | "car", x: number, z: number, heading: number, speed = 0) {
         if (custody?.busy) custody.breakOff();
         if (who === "car") resetCar({ x, z, heading }, speed);
-        else {
+        else if (porch?.house) {
+          // In a house: its own frame (src/inside/facts.ts), and the storey in place of the speed.
+          porch.house.place(x, z, heading, speed === 1 ? 1 : 0);
+          orbit = { ...orbit, yaw: heading + porch.house.facts.heading };
+        } else {
           picnic = IDLE_PICNIC;
           leavePogo();
           walker = spawnWalker(x, z, heading, walkerWorld);
@@ -1082,8 +1144,8 @@ async function start() {
     if (!caller) return;
     const problem = callProblem({
       police: [custody?.busy, patrol?.held].includes(true),
-      // No building can be entered and no vehicle tows yet.
-      indoors: false,
+      indoors: porch?.house !== undefined,
+      // No vehicle tows yet.
       towing: false,
       airborne: flight !== undefined || chute !== undefined,
       wreck: session.wreck !== undefined,
@@ -1110,6 +1172,7 @@ async function start() {
     caller !== undefined &&
     currentMode(mode) === "walk" &&
     !chute &&
+    porch?.house === undefined &&
     session.wreck === undefined &&
     distanceToCar(walker, car, vehicle.spec) > CALL.near;
   const touchControls: TouchControls = mountTouchControls(
@@ -1137,6 +1200,7 @@ async function start() {
           action === "picnic" ||
           action === "pogo" ||
           action === "errand" ||
+          action === "door" ||
           action === "paint" ||
           action === "callCar"
         ) {
@@ -1145,6 +1209,7 @@ async function start() {
           else if (action === "picnic") togglePicnic();
           else if (action === "pogo") togglePogo();
           else if (action === "errand") pressErrand();
+          else if (action === "door") porch?.press();
           else if (action === "paint") openPaint();
           else if (action === "callCar") callCar();
           else useCar();
@@ -1168,8 +1233,9 @@ async function start() {
   muteViews.add((muted) => touchControls.setMuted(muted));
   /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
   function showControls(view: Mode) {
-    touchControls.setMode(touchView(view, pogo !== undefined));
-    controlsLabel.textContent = controlsText(view, pogo !== undefined);
+    const indoors = porch?.phase === "inside";
+    touchControls.setMode(indoors ? "inside" : touchView(view, pogo !== undefined));
+    controlsLabel.textContent = indoors ? INSIDE_CONTROLS : controlsText(view, pogo !== undefined);
   }
   function setMode(next: typeof mode) {
     showControls(currentMode(next));
@@ -1191,6 +1257,7 @@ async function start() {
   /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
   function toggleFlight() {
     if (custody?.busy || chute) return;
+    if (porch?.refuse()) return;
     const next = pressFly(mode);
     if (next.flying) {
       const driving = mode.ground === "car";
@@ -1285,6 +1352,7 @@ async function start() {
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
     if (custody?.busy || chute) return;
+    if (porch?.refuse()) return;
     const on = pressPogo(pogo !== undefined, currentMode(mode), picnic.phase === "idle");
     if (!on) {
       dismount();
@@ -1297,6 +1365,7 @@ async function start() {
   }
   function togglePicnic() {
     if (custody?.busy || chute) return;
+    if (porch?.refuse()) return;
     if (picnic.phase !== "idle") {
       picnic = endPicnic(picnic);
       return;
@@ -1331,6 +1400,7 @@ async function start() {
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
     if (custody?.busy || chute) return;
+    if (porch?.refuse()) return;
     if (mode.ground === "walk") {
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
       const next = pressUse(
@@ -1627,6 +1697,7 @@ async function start() {
     openOverlay(changelog);
   }
   function openVehicles() {
+    if (porch?.refuse()) return;
     help.close();
     openOverlay(vehicleMenu);
   }
@@ -1735,8 +1806,10 @@ async function start() {
       if (event.code === FLY_KEY) toggleFlight();
       else if (event.code === PICNIC_KEY) togglePicnic();
       else if (event.code === POGO_KEY) togglePogo();
-      else if (event.code === ERRAND_KEY) pressErrand();
-      else if (event.code === PAINT_KEY) openPaint();
+      else if (event.code === ERRAND_KEY) {
+        // At a door E is the door, everywhere else the errand (REQ-065, src/inside/doorKey.ts).
+        if (!porch?.press()) pressErrand();
+      } else if (event.code === PAINT_KEY) openPaint();
       else useCar();
       return;
     }
@@ -1878,6 +1951,7 @@ async function start() {
       player,
       longer: driving ? longerBy(vehicle.spec) : 0,
       afoot: onFoot(player),
+      hidden: player.state === "inside",
       blanket: picnicBlanket(),
       boxes: otherCars,
       people: peopleNear,
@@ -1989,13 +2063,28 @@ async function start() {
     if (mode.ground === "car") setMode(START_MODE);
   }
 
+  /** The police cars, their banner and the siren, once per frame. */
+  function showPolice() {
+    if (!patrol) return;
+    policeDrawn = patrol.nearestTo(playerNow());
+    // The first frame draws a car deep below the ground: its shadow has a shader of its own, which
+    // renderer.compile does not build.
+    const cars = drawn.frames === 0 ? [{ ...car, y: BELOW_GROUND }] : policeDrawn;
+    policeModel?.update(cars, patrol.flashing, ticks * STEP);
+    policeBanner?.show(patrol.phase);
+    audio.siren(patrol.distance(playerEar(playerNow())));
+  }
+
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
   function stepMissions() {
     if (!missions) return;
     const { state, x, z, speed } = playerNow();
     // Under the parachute nobody reaches a checkpoint.
     const at = state === "chute" ? "fly" : currentMode(mode);
-    missions.step({ mode: at, pogo: state === "pogo", x, z, speed });
+    const place = porch?.house
+      ? errandPlace(porch.house.facts.place, missions.state.target, { x, z })
+      : { mode: at, x, z };
+    missions.step({ ...place, pogo: state === "pogo", speed });
   }
 
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
@@ -2193,6 +2282,25 @@ async function start() {
       });
   }
 
+  /** The player walks in a house (REQ-065): of the world outside only the car and the police go on. */
+  function advanceInside(
+    house: NonNullable<NonNullable<typeof porch>["house"]>,
+    input: MoveInput,
+    seconds: number,
+    steps: number,
+  ) {
+    moveCar(steps, "walk");
+    const yaw = orbit.yaw - house.facts.heading;
+    for (let step = 0; step < steps; step++) {
+      stepMissions();
+      house.step(input, yaw);
+    }
+    house.update({ ...orbit, yaw }, rest / STEP, seconds);
+    showPolice();
+    if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
+    audio.flush();
+  }
+
   function advance(seconds: number, steps: number) {
     ticks += steps;
     sight.refresh();
@@ -2203,7 +2311,15 @@ async function start() {
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);
     effectSeconds += seconds;
-    const input = custody?.busy ? NO_MOVE : moveInput(keys, touch);
+    porch?.tick(seconds);
+    // Nobody walks while the police hold them or the door opens.
+    const input = [custody?.busy, porch?.busy].includes(true) ? NO_MOVE : moveInput(keys, touch);
+    if (porch?.house) {
+      advanceInside(porch.house, input, seconds, steps);
+      return;
+    }
+    const strolls = view === "walk" && !pogo && !chute && !custody?.busy && picnic.phase === "idle";
+    porch?.look(strolls ? walker : undefined);
     if (input.forward !== 0 || input.strafe !== 0) picnic = endPicnic(picnic);
     let picnicSteps = 0;
     for (let step = 0; step < steps && picnic.phase !== "idle"; step++) {
@@ -2301,15 +2417,7 @@ async function start() {
     }
     audio.propeller(flight?.plane.power);
     if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
-    if (patrol) {
-      policeDrawn = patrol.nearestTo(playerNow());
-      // The first frame draws a car deep below the ground: its shadow has a shader of its own, which
-      // renderer.compile does not build.
-      const cars = drawn.frames === 0 ? [{ ...car, y: BELOW_GROUND }] : policeDrawn;
-      policeModel?.update(cars, patrol.flashing, ticks * STEP);
-      policeBanner?.show(patrol.phase);
-      audio.siren(patrol.distance(playerEar(playerNow())));
-    }
+    showPolice();
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
       repairPressed(keys, touch) &&
@@ -2389,6 +2497,40 @@ async function start() {
     window.__ready = true;
   }
 
+  /** The errands, the hint at a door, the touch buttons for them, the maps and the speedometer. */
+  function drawHud() {
+    const atDoor = porch?.side !== undefined;
+    const errands = missions?.frame(atDoor);
+    if (errands) touchControls.setMissions(errandButton(errands), errands.workshop !== undefined);
+    touchControls.setDoor(atDoor);
+    if (porch) {
+      const waits = errands?.phase === "offered" || errands?.confirming === true;
+      const touches = document.body.classList.contains("touch-active");
+      porchView?.show(porch.text(waits, touches), porch.dark);
+    }
+    touchControls.setCallCar(callOffered());
+    maps?.frame({
+      ...{
+        player: playerDrawn(),
+        car,
+        police: policeDrawn,
+        mission: errands,
+        errand: missions?.map,
+      },
+      travel: mode.ground === "car" ? "car" : "foot",
+      up: gameOptions.current.mapTurns ? mapUp() : undefined,
+    });
+    // Only with a drawn frame: while the GPU is behind, each change of the page would wait for it.
+    speedometer?.update({
+      ...undialed,
+      // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
+      // cover the picture of the scene.
+      gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
+      on: gameOptions.current.speedometer,
+    });
+    undialed.seconds = undialed.driven = 0;
+  }
+
   function draw() {
     const { engineAt } = vehicle.spec;
     const engineX = car.x + engineAt.ahead * Math.sin(car.heading);
@@ -2403,6 +2545,14 @@ async function start() {
     });
     blastQueued = false;
     effectSeconds = 0;
+    if (porch?.house) {
+      porch.drawn();
+      drawHud();
+      porch.house.draw(renderer, camera.aspect);
+      drawn.frames += 1;
+      drawn.ticks = ticks;
+      return;
+    }
     const view = currentMode(mode);
     // The fly camera without a plane keeps its place; the others are set anew each frame.
     const shake = view === "fly" && !flight ? undefined : effects.shake();
@@ -2431,23 +2581,7 @@ async function start() {
     }
     profile?.end("figure");
     profile?.begin("map");
-    const mission = missions?.frame();
-    if (mission) touchControls.setMissions(errandButton(mission), mission.workshop !== undefined);
-    touchControls.setCallCar(callOffered());
-    maps?.frame({
-      ...{ player: playerDrawn(), car, police: policeDrawn, mission, errand: missions?.map },
-      travel: mode.ground === "car" ? "car" : "foot",
-      up: gameOptions.current.mapTurns ? mapUp() : undefined,
-    });
-    // Only with a drawn frame: while the GPU is behind, each change of the page would wait for it.
-    speedometer?.update({
-      ...undialed,
-      // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
-      // cover the picture of the scene.
-      gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
-      on: gameOptions.current.speedometer,
-    });
-    undialed.seconds = undialed.driven = 0;
+    drawHud();
     profile?.end("map");
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);

@@ -56,8 +56,8 @@ export interface MissionState extends MissionView {
 export interface MissionGame {
   /** Call it once per fixed step, with the player of that step. */
   step(player: MissionPlayer): void;
-  /** Updates the page and the marker. */
-  frame(): MissionView;
+  /** Updates the page and the marker; `atDoor`: E opens a house door now (REQ-065). */
+  frame(atDoor?: boolean): MissionView;
   /** The errand key or button. */
   press(): void;
   /** Closes the result box; false when it is not open. */
@@ -88,9 +88,9 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
   return {
     step: director.step,
     press: director.press,
-    frame() {
+    frame(atDoor = false) {
       const { view } = director;
-      hud.show(view, options.touch());
+      hud.show(view, options.touch(), atDoor);
       box.show(view.result, scores.list);
       marker.show(view.target);
       return view;

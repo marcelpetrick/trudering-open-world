@@ -119,6 +119,16 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.phase).toBe("caught");
   });
 
+  it("gives up when the player stays in a house for 20 s (REQ-065)", () => {
+    const { patrol, view, start } = setup();
+    start();
+    const inside = { ...view, driving: false, afoot: false, hidden: true };
+    for (let i = 0; i < steps(POLICE.hideTime) - 1; i++) patrol.step(inside);
+    expect([patrol.phase, patrol.held]).toEqual(["chasing", false]);
+    patrol.step(inside);
+    expect(patrol.phase).toBe("leaving");
+  });
+
   it("ends a running chase and drops the car in the first step with chases off", () => {
     const { patrol, seen, world, view, start } = setup();
     start();

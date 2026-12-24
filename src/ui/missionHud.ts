@@ -8,8 +8,11 @@ import type { MissionNews, MissionView } from "../missions/director";
 import { announcement, hintText, missionText } from "./missionText";
 
 export interface MissionHud {
-  /** Call it once per frame; `touch` names the touch buttons instead of the keys. */
-  show(view: MissionView, touch: boolean): void;
+  /**
+   * Call it once per frame; `touch` names the touch buttons instead of the keys. `atDoor`: E opens
+   * a house door now (REQ-065).
+   */
+  show(view: MissionView, touch: boolean, atDoor?: boolean): void;
 }
 
 export function createMissionHud(header: HTMLElement): MissionHud {
@@ -33,14 +36,14 @@ export function createMissionHud(header: HTMLElement): MissionHud {
   }
 
   return {
-    show(view, touch) {
+    show(view, touch, atDoor) {
       write(line, missionText(view));
-      write(hint, hintText(view, touch));
+      write(hint, hintText(view, touch, atDoor));
       const empty = line.hidden && hint.hidden;
       if (box.hidden !== empty) box.hidden = empty;
       if (view.news === said) return;
       said = view.news;
-      status.textContent = announcement(said, touch);
+      status.textContent = announcement(said, touch, atDoor);
     },
   };
 }

@@ -267,6 +267,34 @@ describe("chases turned off (REQ-052)", () => {
   });
 });
 
+describe("hiding in a house (REQ-065, A-64)", () => {
+  const hidden = { ...slow, driving: false, flying: true, hidden: true };
+  const wait = steps(POLICE.hideTime);
+
+  it("keeps the agreed numbers", () => {
+    expect(POLICE).toMatchObject({ hideTime: 20, hideRange: 30 });
+  });
+
+  it("makes the police wait at the door for 20 s and then give up", () => {
+    const before = run(chasing(), wait - 1, view(6, hidden));
+    expect(before.phase).toBe("chasing");
+    expect(stepChase(before, view(6, hidden)).phase).toBe("leaving");
+  });
+
+  it("counts the time only while the police car is near the house", () => {
+    const far = run(chasing(), wait, view(POLICE.hideRange + 1, hidden));
+    expect([far.phase, far.hidden]).toEqual(["chasing", 0]);
+    expect(run(far, wait, view(POLICE.hideRange, hidden)).phase).toBe("leaving");
+  });
+
+  it("starts again when the player comes out and hides once more", () => {
+    const almost = run(chasing(), wait - 1, view(20, hidden));
+    const out = stepChase(almost, view(20, { ...slow, driving: false }));
+    expect([out.phase, out.hidden]).toEqual(["chasing", 0]);
+    expect(run(out, wait - 1, view(20, hidden)).phase).toBe("chasing");
+  });
+});
+
 describe("what counts as a hit (REQ-051)", () => {
   it("names cars, signs, lamps and traffic lights, and leaves bollards out", () => {
     expect(hitKey("traffic", 7)).toBe("traffic:7");

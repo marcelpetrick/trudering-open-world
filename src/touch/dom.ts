@@ -6,6 +6,7 @@ import {
   PointerRegistry,
   STICK_RADIUS,
   ZERO_STICK,
+  afoot,
   applyCurve,
   applyDeadZone,
   clampStick,
@@ -43,6 +44,7 @@ export type TouchButton =
   | "handbrake"
   | "repair"
   | "errand"
+  | "door"
   | "paint"
   | "callCar";
 
@@ -81,6 +83,8 @@ export interface TouchControls {
   setMissions(errand: string | undefined, paint: boolean): void;
   /** Whether the Call car button shows: on foot, with the car far away (REQ-071). */
   setCallCar(shown: boolean): void;
+  /** Shows the Door button while the player can open a house door (REQ-065). */
+  setDoor(shown: boolean): void;
   /** Lets go of the stick and every held button; a finger still down does nothing until it lifts. */
   release(): void;
   dispose(): void;
@@ -111,6 +115,7 @@ const LABELS = {
   handbrake: ["Hand&shy;brake", "Handbrake"],
   repair: ["Fix", "Hold to repair the car"],
   errand: ["Errand", "Errand"],
+  door: ["Door", "Go through the door"],
   paint: ["Paint", "Paint the car"],
   callCar: ["Call car", "Call your car"],
 } satisfies Record<TouchButton, [string, string]>;
@@ -144,10 +149,13 @@ const MARKUP = `
     ${button("errand", "touch-errand")}
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
-    ${button("callCar")}${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
+    ${button("callCar")}${button("door")}${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="pogo" role="group" aria-label="Pogo stick controls">
     ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
+  </div>
+  <div class="touch-arc" data-touch-mode="inside" role="group" aria-label="House controls">
+    ${button("door", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
     ${button("fly", "", ["Walk", "Land the toy airplane"])}${button("ascend")}${button("descend")}
@@ -207,6 +215,9 @@ export function mountTouchControls(
   const errandButton = required(panel, '[data-touch-button="errand"]') as HTMLButtonElement;
   const paintButton = required(panel, '[data-touch-button="paint"]') as HTMLButtonElement;
   const callButton = required(panel, '[data-touch-button="callCar"]') as HTMLButtonElement;
+  const doorButtons = panel.querySelectorAll<HTMLElement>('[data-touch-button="door"]');
+  const picnicButton = required(panel, '[data-touch-button="picnic"]') as HTMLButtonElement;
+  for (const door of doorButtons) door.hidden = true;
   errandButton.hidden = true;
   paintButton.hidden = true;
   callButton.hidden = true;
@@ -364,7 +375,7 @@ export function mountTouchControls(
       const raw = clampStick(offset);
       knob.style.transform = `translate(${raw.x * STICK_RADIUS}px, ${raw.y * STICK_RADIUS}px)`;
       sink.move(applyCurve(applyDeadZone(raw), mode));
-      setRunning((mode === "walk" || mode === "pogo") && stickRuns(raw));
+      setRunning(afoot(mode) && stickRuns(raw));
       return;
     }
     if (control !== "look" && control !== "pinch") return;
@@ -600,6 +611,13 @@ export function mountTouchControls(
     setCallCar(shown) {
       if (callButton.hidden === !shown) return;
       callButton.hidden = !shown;
+      updateDisplay();
+    },
+    setDoor(shown) {
+      if (picnicButton.hidden === shown) return;
+      // The door takes the place of the picnic, so the row keeps its width.
+      picnicButton.hidden = shown;
+      for (const door of doorButtons) door.hidden = !shown;
       updateDisplay();
     },
     release: reset,

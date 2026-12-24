@@ -277,6 +277,14 @@ export function createAudio(
     thump(at, 55, 38, 0.5, 0.2);
     burst(at + 0.04, "bandpass", 3500, 2, 0.12, 0.001, 0.025);
   };
+  /** A house door (REQ-065): the handle, a short creak of the hinge, and the door meets its stop. */
+  const houseDoor = (at: number) => {
+    burst(at, "bandpass", 2600, 3, 0.22, 0.001, 0.03);
+    burst(at + 0.07, "bandpass", 1900, 3, 0.16, 0.001, 0.025);
+    burst(at + 0.12, "bandpass", 620, 9, 0.2, 0.05, 0.16);
+    burst(at + 0.3, "lowpass", 260, 0.8, 0.4, 0.004, 0.12);
+    thump(at + 0.3, 82, 50, 0.32, 0.12);
+  };
   const clutch = (at: number, reverse: boolean) => {
     burst(at, "lowpass", 220, 0.8, 0.35, 0.004, 0.09);
     thump(at, 70, 45, 0.3, 0.08);
@@ -498,6 +506,9 @@ export function createAudio(
     },
     boing(height: number) {
       boing(now(), height);
+    },
+    houseDoor() {
+      houseDoor(now());
     },
     probe() {
       return {

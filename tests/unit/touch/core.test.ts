@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_KEY_CODES } from "../../../src/game/input";
 import {
+  afoot,
   applyCurve,
   applyDeadZone,
   controlKeeps,
@@ -103,8 +104,19 @@ describe("touch stick", () => {
     expect(applyCurve({ x: 0, y: 0 }, "walk")).toEqual({ x: 0, y: 0 });
     expect(applyCurve(vector, "walk")).toEqual({ x: 0.3 * scale, y: -0.4 * scale });
     expect(applyCurve(vector, "pogo")).toEqual({ x: 0.3 * scale, y: -0.4 * scale });
+    expect(applyCurve(vector, "inside")).toEqual({ x: 0.3 * scale, y: -0.4 * scale });
     expect(applyCurve(vector, "car")).toEqual(vector);
     expect(applyCurve(vector, "fly")).toEqual(vector);
+  });
+});
+
+describe("the touch modes on foot (REQ-047, REQ-065)", () => {
+  it("runs with a far push when walking, on the pogo stick and in a house", () => {
+    expect((["walk", "pogo", "inside", "car", "fly"] as const).filter(afoot)).toEqual([
+      "walk",
+      "pogo",
+      "inside",
+    ]);
   });
 });
 
