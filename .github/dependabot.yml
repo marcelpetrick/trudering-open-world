@@ -23,6 +23,14 @@ updates:
       # MD-002: the Node types follow the Node major version in .nvmrc.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # MD-008: these versions make the picture paler or the browser tests much slower. A newer
+      # version is offered again.
+      - dependency-name: three
+        versions: ["0.188.0"]
+      - dependency-name: "@types/three"
+        versions: ["0.188.0"]
+      - dependency-name: "@playwright/test"
+        versions: ["1.66.1"]
   - package-ecosystem: pip
     directory: /
     schedule:
