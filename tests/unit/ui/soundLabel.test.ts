@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-019: the HUD shows whether the sound is muted; M toggles it.
+// REQ-019: the HUD shows whether the sound is muted; U toggles it.
 import { expect, test } from "vitest";
 import { createMuteViews, createSoundLabel, soundText } from "../../../src/ui/soundLabel";
 
@@ -23,8 +23,8 @@ class TestNode {
 }
 
 test("names the state and the key", () => {
-  expect(soundText(true)).toBe("Muted (M)");
-  expect(soundText(false)).toBe("Sound on (M)");
+  expect(soundText(true)).toBe("Muted (U)");
+  expect(soundText(false)).toBe("Sound on (U)");
 });
 
 test("appends a labelled line part after a separator and shows each state", () => {
@@ -36,11 +36,11 @@ test("appends a labelled line part after a separator and shows each state", () =
   expect(span.tag).toBe("span");
   expect(span.attributes.get("id")).toBe("sound");
   expect(span.attributes.get("aria-live")).toBe("polite");
-  expect(span.textContent).toBe("Muted (M)");
+  expect(span.textContent).toBe("Muted (U)");
   label.set(false);
-  expect(span.textContent).toBe("Sound on (M)");
+  expect(span.textContent).toBe("Sound on (U)");
   label.set(true);
-  expect(span.textContent).toBe("Muted (M)");
+  expect(span.textContent).toBe("Muted (U)");
 });
 
 test("keeps every view of the mute state in sync, each new view starting with the state", () => {

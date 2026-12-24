@@ -115,9 +115,19 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     hud: { walk: "V fly", car: "V fly", fly: "V land" },
   },
   {
+    keys: "U",
+    codes: ["KeyU"],
+    does: { walk: "sound off and on", car: "sound off and on", fly: "sound off and on" },
+  },
+  {
     keys: "M",
     codes: ["KeyM"],
-    does: { walk: "sound off and on", car: "sound off and on", fly: "sound off and on" },
+    does: {
+      walk: "show or hide the big map with the route; a click on it sets your goal",
+      car: "show or hide the big map with the route; a click on it sets your goal",
+      fly: "show or hide the big map with the route; a click on it sets your goal",
+    },
+    hud: { walk: "M map", car: "M map" },
   },
   {
     keys: "H or Esc",
@@ -142,9 +152,9 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     keys: "O",
     codes: ["KeyO"],
     does: {
-      walk: "show or hide the options: car damage, police chases and the arrest scene",
-      car: "show or hide the options: car damage, police chases and the arrest scene",
-      fly: "show or hide the options: car damage, police chases and the arrest scene",
+      walk: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
+      car: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
+      fly: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
     },
   },
   {
@@ -192,14 +202,18 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   },
   { gesture: "Map button", effect: "show or hide the map of the streets around you" },
   {
+    gesture: "Tap on the map",
+    effect: "open the big map with the route; drag and pinch it, and tap a place to set your goal",
+  },
+  {
     gesture: "⚙ button",
     effect:
-      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases and the arrest scene",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene and the turning map",
   },
   {
     gesture: "? button",
     effect:
-      "show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
+      "show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
   },
 ];
 

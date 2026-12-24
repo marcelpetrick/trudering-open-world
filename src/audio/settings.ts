@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Audio settings from the page: mute by default under automation, volume, the M key. Pure. */
+/** Audio settings from the page: mute by default under automation, volume, the U key. Pure. */
 
 export const MASTER_VOLUME = 0.7;
-const MUTE_KEY = "KeyM";
+/** Turns the sound off and on (A-62): M opens the big map. */
+export const MUTE_KEY = "KeyU";
 /** The viewer's mute choice in localStorage: "1" muted, "0" sound on. */
 export const MUTE_STORAGE_KEY = "trudering-open-world.muted";
 
@@ -57,7 +58,7 @@ export interface KeyPress {
   readonly altKey: boolean;
 }
 
-/** A plain press of M (no repeat, no modifier) toggles the sound. */
+/** A plain press of U (no repeat, no modifier) toggles the sound. */
 export function isMuteToggle(key: KeyPress): boolean {
   return key.code === MUTE_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
 }

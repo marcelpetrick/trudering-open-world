@@ -18,6 +18,7 @@ function render(calls: string[] = []) {
     onOptions: () => calls.push("options"),
     onChangelog: () => calls.push("changelog"),
     onVehicles: () => calls.push("vehicles"),
+    onMap: () => calls.push("map"),
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
@@ -58,6 +59,7 @@ describe("renderHelp", () => {
     expect(PROJECT_SUMMARY.split(". ")).toHaveLength(2);
     expect(buttons?.children.map((child) => child.textContent)).toEqual([
       "About",
+      "Map",
       "Vehicles",
       "Options",
       "What's new",
@@ -134,7 +136,7 @@ describe("renderHelp", () => {
     expect(text).not.toContain(ABOUT.mail);
   });
 
-  it("opens About, the options, What's new, the vehicles and the Sources dialog from their buttons", () => {
+  it("opens About, the options, What's new, the vehicles, the big map and the Sources dialog from their buttons", () => {
     const calls: string[] = [];
     const { element } = render(calls);
     const about = button(element, "About");
@@ -166,5 +168,9 @@ describe("renderHelp", () => {
     expect(vehicles.attributes.get("aria-keyshortcuts")).toBe("G");
     vehicles.listeners.get("click")?.();
     expect(calls.at(-1)).toBe("vehicles");
+    const map = button(element, "Map");
+    expect(map.attributes.get("aria-keyshortcuts")).toBe("M");
+    map.listeners.get("click")?.();
+    expect(calls.at(-1)).toBe("map");
   });
 });

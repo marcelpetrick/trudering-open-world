@@ -10,7 +10,7 @@ import {
   volumeFromSearch,
 } from "../../../src/audio/settings";
 
-const key = { code: "KeyM", repeat: false, ctrlKey: false, metaKey: false, altKey: false };
+const key = { code: "KeyU", repeat: false, ctrlKey: false, metaKey: false, altKey: false };
 
 describe("initialMuted", () => {
   it("plays by default in a normal browser", () => {
@@ -100,7 +100,7 @@ describe("volumeFromSearch", () => {
 });
 
 describe("isMuteToggle", () => {
-  it("is a plain M press", () => {
+  it("is a plain U press", () => {
     expect(isMuteToggle(key)).toBe(true);
   });
   it("ignores other keys, repeats and shortcuts", () => {

@@ -13,6 +13,8 @@ export interface HelpModel {
   onChangelog(): void;
   /** The caller closes help and opens the vehicle menu (REQ-058). */
   onVehicles(): void;
+  /** The caller closes help and opens the big map (REQ-063). */
+  onMap(): void;
 }
 
 /** The short paragraph at the top of the help on what the project is (REQ-053). */
@@ -83,9 +85,12 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
   changelog.setAttribute("aria-keyshortcuts", "L");
   const vehicles = button("Vehicles", () => model.onVehicles());
   vehicles.setAttribute("aria-keyshortcuts", "G");
+  const map = button("Map", () => model.onMap());
+  map.setAttribute("aria-keyshortcuts", "M");
   const buttons = make("p");
   buttons.append(
     about,
+    map,
     vehicles,
     options,
     changelog,

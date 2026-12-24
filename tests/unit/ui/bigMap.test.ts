@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-063, A-62: the big map, its keys, its fingers and what it draws.
+import { describe, expect, it } from "vitest";
+import {
+  BIG_MAP_KEY,
+  isBigMapToggle,
+  renderBigMap,
+  type BigMapModel,
+  type BigMapNow,
+} from "../../../src/ui/bigMap";
+import { CAR, ERRAND, OWN_GOAL, POLICE } from "../../../src/ui/mapInk";
+import type { Place, PlaceKind } from "../../../src/missions/places";
+import { MapElement, mapPart } from "./mapDom";
+import { all, button, textOf } from "./testDom";
+
+const BOUNDS = { xMin: -2000, xMax: 2000, zMin: -1500, zMax: 1500 };
+const pose = (x: number, z: number, heading = 0) => ({ x, z, heading });
+const NOW: BigMapNow = {
+  player: pose(0, 0, Math.PI),
+  car: pose(50, 0),
+  police: [],
+  ends: undefined,
+  errand: undefined,
+  text: "Click or tap the map to set a goal.",
+};
+const place = (kind: PlaceKind, x: number, z: number, name: string = kind): Place => {
+  const spot = { x, z };
+  return { id: `node/${x}`, kind, name, x, z, sign: { ...spot, heading: 0 }, visit: spot };
+};
+
+function setup(over: Partial<BigMapModel> = {}, sharpAfter = 1) {
+  const container = new MapElement("div");
+  const chosen: { x: number; z: number; reach: number }[] = [];
+  let draws = 0;
+  const map = renderBigMap(container as unknown as HTMLElement, {
+    bounds: BOUNDS,
+    streets: [
+      {
+        name: "Bäckerweg",
+        points: [
+          [-100, 40],
+          [100, 40],
+        ],
+      },
+    ],
+    places: [],
+    lights: [],
+    backdrop: { draw: () => (draws += 1) >= sharpAfter },
+    pixelRatio: 1,
+    onChoose: ({ x, z }, reach) => {
+      chosen.push({ x, z, reach });
+      return "Goal set.";
+    },
+    ...over,
+  });
+  const dialog = mapPart(container.children[0]);
+  const canvas = mapPart(all(dialog, "canvas")[0]);
+  canvas.clientWidth = 800;
+  canvas.clientHeight = 600;
+  const open = (now = NOW) => {
+    dialog.open = true;
+    canvas.calls.length = 0;
+    map.draw(now);
+  };
+  const view = () => map.state.view ?? { x: NaN, z: NaN, scale: NaN };
+  const pointer = (type: string, x: number, y: number, pointerId = 1, button = 0) =>
+    canvas.send(`pointer${type}`, { clientX: x + 10, clientY: y + 20, pointerId, button });
+  const key = (name: string, over = {}) =>
+    dialog.send("keydown", { key: name, ctrlKey: false, metaKey: false, altKey: false, ...over });
+  const texts = () => all(dialog, "p").map(({ textContent }) => textContent);
+  return { map, dialog, canvas, chosen, open, view, pointer, key, texts, draws: () => draws };
+}
+
+describe("the M key (A-62)", () => {
+  const press = { code: "KeyM", repeat: false, ctrlKey: false, metaKey: false, altKey: false };
+  it("toggles on a plain press only", () => {
+    expect(BIG_MAP_KEY).toBe("KeyM");
+    expect(isBigMapToggle(press)).toBe(true);
+    expect(isBigMapToggle({ ...press, code: "KeyN" })).toBe(false);
+    for (const flag of ["repeat", "ctrlKey", "metaKey", "altKey"]) {
+      expect(isBigMapToggle({ ...press, [flag]: true }), flag).toBe(false);
+    }
+  });
+});
+
+describe("the dialog of the big map (REQ-063)", () => {
+  it("is a named modal dialog with zoom, centre and close, and a described map", () => {
+    const { dialog, canvas } = setup();
+    expect(Object.fromEntries(dialog.attributes)).toEqual({
+      "aria-label": "Map",
+      "aria-modal": "true",
+      class: "help map",
+    });
+    const buttons = all(dialog, "button");
+    expect(buttons.map((one) => one.attributes.get("aria-label") ?? one.textContent)).toEqual([
+      "Zoom out",
+      "Zoom in",
+      "Centre on me",
+      "Close",
+    ]);
+    // As in the other overlays the focus starts on Close.
+    expect(Object.fromEntries(button(dialog, "Close").attributes)).toEqual({
+      type: "submit",
+      autofocus: "",
+    });
+    expect(canvas.attributes.get("tabindex")).toBe("0");
+    expect(canvas.attributes.get("aria-label")).toMatch(/^Map, north up\. Arrow keys/);
+    const [way, message] = all(dialog, "p");
+    expect(canvas.attributes.get("aria-describedby")).toBe(way?.attributes.get("id"));
+    expect(message?.attributes.get("role")).toBe("status");
+  });
+
+  it("explains each mark and names the sources of the map", () => {
+    const { dialog } = setup();
+    expect(all(dialog, "li").map(textOf)).toEqual([
+      "▲ you",
+      "■ your vehicle",
+      "● police",
+      "◆ errand",
+      "◆ your goal",
+      "B bakery",
+      "S supermarket",
+      "P pharmacy",
+      "R car repair",
+      "Sc school",
+    ]);
+    expect(all(dialog, "small").map(textOf).join()).toContain(
+      "© OpenStreetMap contributors (ODbL)",
+    );
+  });
+});
+
+describe("what the big map shows", () => {
+  it("does nothing while it is closed", () => {
+    const { map, canvas, draws, key, pointer, chosen } = setup();
+    map.draw(NOW);
+    key("+");
+    pointer("down", 400, 300);
+    pointer("up", 400, 300);
+    expect(canvas.calls).toEqual([]);
+    expect(draws()).toBe(0);
+    expect(chosen).toEqual([]);
+    expect(map.state).toMatchObject({ open: false, view: undefined, sharp: false });
+  });
+
+  it("opens with the player and the goal in view, also the second time", () => {
+    const { map, open, view, dialog, canvas } = setup({ pixelRatio: 3 });
+    open();
+    expect(view()).toEqual({ x: 0, z: 0, scale: 1 });
+    // At most two pixels per CSS pixel.
+    expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+    dialog.open = false;
+    map.draw(NOW);
+    open({ ...NOW, errand: { goal: { x: 1000, z: 0 }, route: undefined } });
+    expect(view()).toEqual({ x: 500, z: 0, scale: 0.7 });
+  });
+
+  it("draws again only when something moved, but goes on until the streets are sharp", () => {
+    const { map, open, draws } = setup({}, 3);
+    open();
+    map.draw(NOW);
+    expect(map.state.sharp).toBe(false);
+    map.draw(NOW);
+    expect(draws()).toBe(3);
+    expect(map.state.sharp).toBe(true);
+    map.draw({ ...NOW, player: pose(0.1, 0, Math.PI) });
+    expect(draws()).toBe(3);
+    map.draw({ ...NOW, player: pose(1, 0, Math.PI) });
+    map.draw({ ...NOW, player: pose(1, 0, 2) });
+    map.draw({ ...NOW, player: pose(1, 0, 2), police: [{ x: 5, z: 5 }] });
+    expect(draws()).toBe(6);
+    const errand = { goal: { x: 9, z: 9 }, route: [{ x: 9, z: 9 }] };
+    map.draw({ ...NOW, errand });
+    map.draw({ ...NOW, errand });
+    expect(draws()).toBe(7);
+    map.draw({ ...NOW, errand: { ...errand, route: [...errand.route] } });
+    expect(draws()).toBe(8);
+  });
+
+  it("follows a new size of the window", () => {
+    const { map, open, canvas } = setup();
+    open();
+    canvas.clientWidth = 300;
+    map.draw(NOW);
+    expect(map.state.size).toEqual({ width: 300, height: 600 });
+    expect(canvas.width).toBe(300);
+  });
+
+  it("draws the street names along the streets and leaves out those off the map", () => {
+    const { open, canvas, key, map } = setup();
+    open();
+    expect(canvas.named("fillText")).toEqual([["Bäckerweg", 0, 0, "#f5f4ed"]]);
+    expect(map.state.labels).toBe(1);
+    for (let k = 0; k < 9; k++) key("ArrowRight");
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    expect(canvas.named("fillText")).toEqual([]);
+  });
+
+  it("marks the shops by kind, with their names when there is room", () => {
+    const places = [
+      place("bakery", -200, -100, "Bäckerei Süß"),
+      place("school", 200, -100, "Turnerschule"),
+    ];
+    const { open, canvas, key, map } = setup({ places });
+    open();
+    const written = () => canvas.named("fillText").map(([text]) => text);
+    expect(written()).toEqual(["Bäckerei Süß", "Turnerschule", "Bäckerweg", "B", "Sc"]);
+    key("-");
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    expect(written()).toEqual(["Bäckerweg", "B", "Sc"]);
+  });
+
+  it("marks the traffic lights, the car, the police and both ends of the errand", () => {
+    const { open, canvas } = setup({ lights: [{ x: 10, z: 10 }] });
+    const colours = () => canvas.named("fill").map(([colour]) => colour);
+    open();
+    const plain = colours();
+    expect(plain).toContain(CAR);
+    expect(plain).not.toContain(POLICE);
+    expect(plain).not.toContain(ERRAND);
+    const ends = { start: { x: -100, z: 0 }, end: { x: 100, z: 50 } };
+    open({ ...NOW, police: [{ x: 30, z: 0 }], ends });
+    expect(colours()).toContain(POLICE);
+    expect(colours().filter((colour) => colour === ERRAND)).toHaveLength(2);
+    expect(canvas.named("setTransform").map((args) => args.slice(4, 6))).toEqual(
+      expect.arrayContaining([
+        [300, 300],
+        [500, 350],
+        [430, 300],
+        [410, 310],
+      ]),
+    );
+  });
+
+  it("marks all three police cars of a chase, and draws again when any of them moves (REQ-061)", () => {
+    const { map, open, canvas, draws } = setup();
+    const blue = () =>
+      canvas.calls.flatMap(([name, colour], index) =>
+        name === "fill" && colour === POLICE
+          ? [
+              canvas.calls
+                .slice(0, index)
+                .findLast(([call]) => call === "setTransform")
+                ?.slice(5, 7),
+            ]
+          : [],
+      );
+    const [first, second, third] = [pose(30, 0), pose(-60, 40), pose(0, -90)];
+    open({ ...NOW, police: [first, second, third] });
+    // One pixel per metre around the middle of 800 by 600 pixels.
+    expect(blue()).toEqual([
+      [430, 300],
+      [340, 340],
+      [400, 210],
+    ]);
+    map.draw({ ...NOW, police: [first, second, third] });
+    expect(draws()).toBe(1);
+    map.draw({ ...NOW, police: [first, second, pose(0, -80)] });
+    expect(draws()).toBe(2);
+    canvas.calls.length = 0;
+    map.draw({ ...NOW, police: [first, second] });
+    expect(draws()).toBe(3);
+    expect(blue()).toHaveLength(2);
+  });
+
+  it("draws the route from the place beside the player, in the colour of its goal", () => {
+    const { open, canvas } = setup();
+    const errand = {
+      goal: { x: 100, z: 0 },
+      route: [
+        { x: 50, z: 5 },
+        { x: 100, z: 0 },
+      ],
+    };
+    const lines = () => canvas.named("stroke").map(([colour]) => colour);
+    open({ ...NOW, errand: { ...errand, from: { x: 1, z: 2 }, own: true } });
+    // The view shows the middle between the player and the goal.
+    expect(canvas.named("moveTo")[0]?.slice(0, 2)).toEqual([351, 302]);
+    const [first, second] = canvas.named("lineTo").map((args) => args.slice(0, 2));
+    expect([first, second]).toEqual([
+      [400, 305],
+      [450, 300],
+    ]);
+    expect(lines()[1]).toBe(OWN_GOAL);
+    open({ ...NOW, errand });
+    expect(canvas.named("moveTo")[0]?.slice(0, 2)).toEqual([400, 305]);
+    expect(lines()[1]).toBe(ERRAND);
+  });
+
+  it("says where the way leads, and writes only when that changes", () => {
+    const { open, map, texts, dialog } = setup();
+    open();
+    expect(texts()[0]).toBe("Click or tap the map to set a goal.");
+    let writes = 0;
+    const [way] = all(dialog, "p");
+    if (!way) throw new Error("no line");
+    let value = way.textContent;
+    Object.defineProperty(way, "textContent", {
+      get: () => value,
+      set: (text: string) => {
+        writes += 1;
+        value = text;
+      },
+    });
+    map.draw(NOW);
+    map.draw({ ...NOW, text: "Bakery: 300 m" });
+    map.draw({ ...NOW, text: "Bakery: 300 m" });
+    expect([value, writes]).toEqual(["Bakery: 300 m", 1]);
+  });
+});
+
+describe("moving and zooming the big map", () => {
+  it("drags with one finger and stops choosing then", () => {
+    const { open, view, pointer, chosen, canvas } = setup();
+    open();
+    pointer("down", 400, 300);
+    expect(canvas.captured).toEqual([1]);
+    pointer("move", 404, 300);
+    expect(view().x).toBe(0);
+    pointer("move", 340, 330);
+    expect(view()).toEqual({ x: 60, z: -30, scale: 1 });
+    pointer("move", 330, 330);
+    expect(view().x).toBe(70);
+    pointer("up", 400, 300);
+    expect(chosen).toEqual([]);
+    // Without a finger down nothing moves.
+    pointer("move", 0, 0);
+    expect(view().x).toBe(70);
+  });
+
+  it("chooses the place under a tap, and says what happened", () => {
+    const { open, key, map, pointer, chosen, texts, dialog } = setup();
+    open();
+    key("+");
+    map.draw(NOW);
+    pointer("down", 460, 270);
+    pointer("move", 463, 270);
+    pointer("up", 463, 270);
+    expect(chosen).toEqual([{ x: 40, z: -20, reach: 12 }]);
+    expect(texts()[1]).toBe("Goal set.");
+    dialog.send("close");
+    expect(texts()[1]).toBe("");
+  });
+
+  it("ignores the other mouse buttons and a finger that the system takes away", () => {
+    const { open, pointer, chosen } = setup();
+    open();
+    pointer("down", 100, 100, 1, 2);
+    pointer("up", 100, 100);
+    pointer("down", 100, 100);
+    pointer("cancel", 100, 100);
+    pointer("up", 100, 100);
+    pointer("cancel", 100, 100);
+    expect(chosen).toEqual([]);
+  });
+
+  it("zooms with two fingers about the place between them", () => {
+    const { open, view, pointer, chosen } = setup();
+    open();
+    pointer("down", 300, 300, 1);
+    pointer("down", 500, 300, 2);
+    pointer("move", 200, 300, 1);
+    pointer("move", 600, 300, 2);
+    expect(view().scale).toBeCloseTo(2, 9);
+    expect(view().x).toBeCloseTo(0, 9);
+    pointer("up", 200, 300, 1);
+    pointer("up", 600, 300, 2);
+    expect(chosen).toEqual([]);
+  });
+
+  it("zooms with the wheel about the pointer, by pixels or by lines", () => {
+    const { open, view, canvas } = setup();
+    open();
+    const wheel = (deltaY: number, deltaMode = 0) =>
+      canvas.send("wheel", { clientX: 610, clientY: 320, deltaY, deltaMode });
+    expect(wheel(-400)).toBe(true);
+    expect(view().scale).toBeCloseTo(Math.exp(0.6), 9);
+    // The place 200 m east of the middle is still under the pointer.
+    expect(200 / view().scale + view().x).toBeCloseTo(200, 9);
+    wheel(400);
+    expect(view().scale).toBeCloseTo(1, 9);
+    wheel(-25, 1);
+    expect(view().scale).toBeCloseTo(Math.exp(0.6), 9);
+  });
+
+  it("moves with the arrow keys and zooms with + and -, but leaves Ctrl and Tab alone", () => {
+    const { open, view, key } = setup();
+    open();
+    expect(key("ArrowRight")).toBe(true);
+    key("ArrowDown");
+    expect(view()).toEqual({ x: 80, z: 80, scale: 1 });
+    key("ArrowLeft");
+    key("ArrowLeft");
+    key("ArrowUp");
+    expect(view()).toEqual({ x: -80, z: 0, scale: 1 });
+    key("+");
+    expect(view().scale).toBe(1.5);
+    key("-");
+    key("=");
+    expect(view().scale).toBeCloseTo(1.5, 9);
+    for (const flag of ["ctrlKey", "metaKey", "altKey"]) {
+      expect(key("+", { [flag]: true }), flag).toBe(false);
+    }
+    expect(key("Tab")).toBe(false);
+    expect(view().scale).toBeCloseTo(1.5, 9);
+  });
+
+  it("sets a goal in the middle with Enter on the map; a cross marks it", () => {
+    const { open, map, key, chosen, canvas, pointer } = setup();
+    open();
+    // Enter on a button presses the button.
+    expect(key("Enter")).toBe(false);
+    expect(chosen).toEqual([]);
+    const cross = () => {
+      canvas.calls.length = 0;
+      map.draw(NOW);
+      return canvas.named("moveTo").some(([x, y]) => x === -14 && Object.is(y, -0));
+    };
+    expect(cross()).toBe(false);
+    expect(key("ArrowRight", { target: canvas })).toBe(true);
+    expect(cross()).toBe(true);
+    expect(key("Enter", { target: canvas })).toBe(true);
+    expect(chosen).toEqual([{ x: 80, z: 0, reach: 18 }]);
+    canvas.send("blur");
+    expect(cross()).toBe(false);
+    key("ArrowLeft", { target: canvas });
+    pointer("down", 100, 100);
+    expect(cross()).toBe(false);
+  });
+
+  it("brings the player back to the middle and stays with them until the map is moved", () => {
+    const { open, map, view, dialog, key } = setup();
+    open();
+    key("ArrowRight");
+    button(dialog, "Centre on me").listeners.get("click")?.();
+    map.draw(NOW);
+    expect(view().x).toBe(0);
+    button(dialog, "+").listeners.get("click")?.();
+    map.draw({ ...NOW, player: pose(100, 20) });
+    expect(view()).toEqual({ x: 100, z: 20, scale: 1.5 });
+    button(dialog, "−").listeners.get("click")?.();
+    key("ArrowRight");
+    map.draw({ ...NOW, player: pose(200, 20) });
+    expect(view().x).toBeCloseTo(180, 9);
+    key("Home");
+    map.draw({ ...NOW, player: pose(1900, 20) });
+    // At the edge of the world the map stops.
+    expect(view().x).toBe(1600);
+  });
+});

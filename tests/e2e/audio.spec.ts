@@ -27,36 +27,36 @@ async function audio(page: Page): Promise<Audio> {
 const stored = (page: Page) =>
   page.evaluate(() => localStorage.getItem("trudering-open-world.muted"));
 
-test("REQ-019 M mutes and unmutes, the HUD shows it, and the choice is kept", async ({ page }) => {
+test("REQ-019 U mutes and unmutes, the HUD shows it, and the choice is kept", async ({ page }) => {
   // Two page loads with software WebGL.
   test.setTimeout(120_000);
   const errors = await open(page, "?volume=0");
   const label = page.locator("#sound");
   // An automated browser starts muted and opens no audio context.
-  await expect(label).toHaveText("Muted (M)");
+  await expect(label).toHaveText("Muted (U)");
   expect(await audio(page)).toMatchObject({ muted: true, started: false, probe: undefined });
 
-  await page.keyboard.press("KeyM");
-  await expect(label).toHaveText("Sound on (M)");
+  await page.keyboard.press("KeyU");
+  await expect(label).toHaveText("Sound on (U)");
   // The same key press is the user gesture that starts the audio.
   await expect.poll(async () => (await audio(page)).probe?.state).toBe("running");
   expect(await audio(page)).toMatchObject({ muted: false, started: true });
   expect(await stored(page)).toBe("0");
 
-  await page.keyboard.press("KeyM");
-  await expect(label).toHaveText("Muted (M)");
+  await page.keyboard.press("KeyU");
+  await expect(label).toHaveText("Muted (U)");
   expect((await audio(page)).muted).toBe(true);
   expect(await stored(page)).toBe("1");
   // Muted, the audio clock stops (no CPU use).
   await expect.poll(async () => (await audio(page)).probe?.state).toBe("suspended");
 
   // Sound on again, then a reload starts with the stored choice.
-  await page.keyboard.press("KeyM");
-  await expect(label).toHaveText("Sound on (M)");
+  await page.keyboard.press("KeyU");
+  await expect(label).toHaveText("Sound on (U)");
   await expect.poll(async () => (await audio(page)).probe?.state).toBe("running");
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
-  await expect(label).toHaveText("Sound on (M)");
+  await expect(label).toHaveText("Sound on (U)");
   expect(await audio(page)).toMatchObject({ muted: false, started: false });
   expect(errors).toEqual([]);
 });

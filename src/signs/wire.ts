@@ -86,6 +86,8 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   });
 
   return {
+    /** The streets with their names, for the big map (REQ-063). */
+    lines: streets,
     /** The sign meshes, for the profiling run (tests/perf). */
     object3d: built.object3d,
     /** The street-name posts, which can be knocked over (REQ-041). */

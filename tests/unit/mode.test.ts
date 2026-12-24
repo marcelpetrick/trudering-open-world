@@ -244,7 +244,7 @@ describe("HUD text", () => {
 
   it("lists the keys of each mode", () => {
     expect(controlsText("walk")).toBe(
-      "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · H help",
+      "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
     expect(controlsText("walk", true)).toBe(
       "WASD steer · Shift fast · hold Space big jump · J get off · F car · P picnic · V fly · H help",
@@ -253,7 +253,7 @@ describe("HUD text", () => {
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
     );
     expect(controlsText("car")).toBe(
-      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · H help",
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
     );
     expect(controlsText("fly")).toBe(
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",

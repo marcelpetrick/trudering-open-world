@@ -655,6 +655,51 @@ the medians.
   each of the 9,770 steps. They are small parts, so they are drawn only within 600 m.
 - The cold load in a browser was not measured again. Measure it on an idle machine.
 
+### Turning minimap and route (REQ-062 and REQ-063)
+
+[REQ-062, REQ-063](requirements.md#requirements) · [Minimap](tech.md#b37-minimap-req-054-and-req-062) ·
+[Big map and route](tech.md#b44-big-map-and-route-req-063)
+
+Measured on 2026-12-23 in headless Chromium with a scratch page (not committed). It calls the
+minimap 900 times with the real streets, a route of 80 points and a player who moves and turns all
+the time. One pixel is read back after each call, so the drawing counts. The machine was very busy:
+load average 69 to 77 on 20 threads. All variants took turns, five runs each. The fastest run shows
+the cost best, the median the noise.
+
+| Minimap, mean time per frame | Fastest (ms) | Median (ms) |
+| --- | ---: | ---: |
+| 1 pixel per CSS pixel, before | 0.58 | 0.91 |
+| the same, north up | 0.51 | 1.32 |
+| the same, turning | 1.29 | 1.67 |
+| 2 pixels per CSS pixel, before | 1.17 | 1.58 |
+| the same, north up | 0.90 | 1.78 |
+| the same, turning | 3.19 | 4.96 |
+
+- With north up the map costs the same as before.
+- The turning map costs about 0.7 ms more per frame, and 2 ms more on a dense screen. It draws in
+  every frame in which the player moves or turns, and not at all while they stand still.
+- Turning the tiles one by one, the first version, took 3.24 ms and 5.09 ms in the fastest run.
+- 95 % of the turning frames took less than 6.6 ms, and 11.4 ms on a dense screen; before, 5.6 ms and
+  6.9 ms. Much of that is the load of the machine.
+- The first picture takes about 100 ms (median), before 28 to 34 ms, because the sheet has up to 36
+  tiles. Later the sheet is put together again about every 200 m, with at most a row or a column of
+  new tiles.
+- Drawing the turned sheet without smoothing took about half the time in a smaller test, but the
+  streets then have jagged edges. It is not used.
+
+The route was measured in Node.js on the shipped streets, at a load average of 53:
+
+| Route | By car | On foot |
+| --- | ---: | ---: |
+| Build the net, once, in steps (ms) | 91 | 290 |
+| Look up a way, median (ms) | 0.13 | 0.28 |
+| Look up a way, 99 % are faster (ms) | 2.3 | 6.2 |
+| Search from a new goal, frames of 2 ms at most | 11 | 14 |
+
+- All of 1,200 random pairs of places had a way, by car and on foot.
+- The game has 22 kB more JavaScript, uncompressed. That is within the 10 % of the budget below.
+- The frame time on a graphics card and on a phone was not measured.
+
 ### Check a performance budget
 
 1. Run `./localPipeline.sh`. The full local run and the first browser shard on GitHub check the

@@ -40,7 +40,7 @@
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
 - 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
-- 🗺️ **Find your way.** The [map in the corner](#controls) shows the streets around you, north up, with an arrow for you and a red mark for your car. Press **N** to hide it.
+- 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
 ![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat bounding after you](docs/img/readme-walk.png)
@@ -72,10 +72,11 @@
 | E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
 | C | | paint the car at a car repair shop | sink (hold) |
 | V | start the toy airplane | start the toy airplane | land near the point below, or go back to driving |
-| M | sound off and on | sound off and on | sound off and on |
+| U | sound off and on | sound off and on | sound off and on |
+| M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: car damage, police chases and the arrest scene | show or hide the options: car damage, police chases and the arrest scene | show or hide the options: car damage, police chases and the arrest scene |
+| O | show or hide the options: car damage, police chases, the arrest scene and the turning map | show or hide the options: car damage, police chases, the arrest scene and the turning map | show or hide the options: car damage, police chases, the arrest scene and the turning map |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -90,8 +91,9 @@
 | Fly buttons | ▲ and ▼ fly up and down, Walk lands |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases and the arrest scene |
-| ? button | show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
+| Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene and the turning map |
+| ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
 |---|---|
@@ -104,9 +106,9 @@
 
 ![The start view with the map of the streets around the player in the lower right corner](docs/img/minimap.png)
 
-Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top.
+Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top. Press **M**, or tap the map, for the big map with the route to your goal.
 
-Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. All three are on at first, and the browser remembers your choice.
+Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. Clear the **Map turns with me** box and north stays up on the map. All four are on at first, and the browser remembers your choice.
 
 Crash too often and the police chase you, with blue lights and a siren. The blue dots on the map are the police cars. They drive round queues, over the sidewalk if they must, and follow you off the street.
 

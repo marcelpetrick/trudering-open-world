@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The minimap (REQ-054, A-48): the streets within about 300 m of the player, north up, with
-// markers for the traffic lights (REQ-021), the player, the car, the police cars of a chase (REQ-051) and the way of an errand
+// The minimap (REQ-054, A-48): the streets around the player. It turns so that the way ahead is up
+// (REQ-062), or keeps north up. It has markers for the traffic lights (REQ-021), the player, the car,
+// the police cars of a chase (REQ-051, REQ-061) and the way of an errand
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
 import type { RoadData, RoadMesh } from "../roads/format";
+import {
+  CAR,
+  ERRAND,
+  OUTLINE,
+  OWN_GOAL,
+  POLICE,
+  TEXT,
+  context2d,
+  createPen,
+  fillStreets,
+} from "./mapInk";
 
 /** The key that shows or hides the map (A-48). It is not a game key: the game never reads it. */
 export const MAP_KEY = "KeyN";
@@ -18,21 +30,18 @@ const MAX_PIXEL_RATIO = 2;
 const MARGIN = 2;
 /** Smallest distance of the car marker to the edge of the map, in CSS pixels. */
 const EDGE = 6;
+/** REQ-062: the turning map has the player this far below its top edge, so more shows ahead. */
+const PLAYER_HEIGHT = 0.62;
+/** The turning map follows a turn in about this time (s); a jump of the heading becomes a swing. */
+const TURN_TIME = 0.15;
+/** Below this difference the turn is over (rad), so the map stands still again. */
+const TURN_END = 0.002;
+/** The turning map draws again after a turn of 1/100 rad: one pixel at its edge. */
+const TURN_STEPS = 100;
+/** Distance of the north mark to the edge of the map, in CSS pixels. */
+const NORTH_EDGE = 11;
 /** Headings are compared in steps of 1/20 rad (about 3 degrees). */
 const HEADING_STEPS = 20;
-
-const STREET = "#c3cfc9";
-const CAR = "#ff4a3d";
-const POLICE = "#3f8cff";
-const PLAYER = "#ffdc72";
-/** The colour of the target marker in the 3D view (src/missions/marker.ts). */
-const ERRAND = "#b45cff";
-/** Width of the way of an errand and of its outline, in CSS pixels. */
-const ROUTE_WIDTH = 3;
-const ROUTE_OUTLINE = 5;
-const OUTLINE = "#10191c";
-/** The lamps of the traffic light mark, from the top. */
-const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
 
 export interface MapPoint {
   readonly x: number;
@@ -44,12 +53,16 @@ export interface MapPose extends MapPoint {
   readonly heading: number;
 }
 
-/** REQ-050: where an errand leads. */
+/** REQ-050, REQ-063: where an errand or the player's own goal leads. */
 export interface MapErrand {
   /** The next checkpoint, or the place where an errand waits. */
   readonly goal: MapPoint;
   /** The way there; the map draws again only for a new array. */
   readonly route: readonly MapPoint[] | undefined;
+  /** The place on the way beside the player, before the first point of the route. */
+  readonly from?: MapPoint | undefined;
+  /** True for the player's own goal. */
+  readonly own?: boolean;
 }
 
 /** The streets of one road tile: x and z of each triangle corner in metres from its corner. */
@@ -66,7 +79,7 @@ export interface MapMarker {
 
 export interface MinimapState {
   readonly shown: boolean;
-  /** The middle of the map; undefined before the first update. */
+  /** The place of the player; undefined before the first update. */
   readonly player: MapPoint | undefined;
   /** The red car, in CSS pixels from the top left corner of the map. */
   readonly car: MapMarker | undefined;
@@ -74,6 +87,8 @@ export interface MinimapState {
   readonly police: readonly MapMarker[];
   /** REQ-050: the goal of an errand, in the same units. */
   readonly goal: MapMarker | undefined;
+  /** REQ-062: the heading that is up now; undefined while north is up. */
+  readonly up: number | undefined;
   /** REQ-021: junctions with traffic lights on the map as last drawn. */
   readonly lights: number;
   /** Road tiles on the map as last drawn. */
@@ -93,13 +108,26 @@ export interface MinimapOptions {
   /** Device pixels per CSS pixel. */
   readonly pixelRatio: number;
   readonly shown: boolean;
+  /** REQ-063: a tap on the map; only touch screens send one. */
+  onOpen?(): void;
+  /** Milliseconds, for the speed of a turn. */
+  readonly now?: () => number;
 }
 
 export interface Minimap {
   readonly state: MinimapState;
   toggle(): void;
-  /** Call it once per drawn frame; it draws only when something on the map moved. */
-  update(player: MapPose, car: MapPose, police?: readonly MapPoint[], errand?: MapErrand): void;
+  /**
+   * Call it once per drawn frame; it draws only when something on the map moved. `up` is the
+   * heading to turn to the top (REQ-062); without it north is up.
+   */
+  update(
+    player: MapPose,
+    car: MapPose,
+    police?: readonly MapPoint[],
+    errand?: MapErrand,
+    up?: number,
+  ): void;
 }
 
 declare global {
@@ -176,21 +204,29 @@ export function canvasAngle(heading: number): number {
   return Math.PI - heading;
 }
 
-/** Keeps an offset from the middle within the limit on both axes, in the same direction. */
-export function edgeMarker(x: number, y: number, limit: number): MapMarker {
-  const reach = Math.max(Math.abs(x), Math.abs(y));
-  if (reach <= limit) return { x, y, inside: true };
-  return { x: (x * limit) / reach, y: (y * limit) / reach, inside: false };
+/**
+ * Keeps an offset from the player within the limits on both axes, in the same direction. Up and
+ * down have limits of their own where the player is not in the middle.
+ */
+export function edgeMarker(
+  x: number,
+  y: number,
+  limit: number,
+  up = limit,
+  down = limit,
+): MapMarker {
+  const height = y < 0 ? up : down;
+  const over = Math.max(Math.abs(x) / limit, Math.abs(y) / height);
+  return over <= 1 ? { x, y, inside: true } : { x: x / over, y: y / over, inside: false };
 }
 
-/**
- * A 2D context that the browser draws on the CPU (willReadFrequently). The pictures are small,
- * and where WebGL runs in software this is more than ten times faster (docs/tech.md B37).
- */
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("The minimap needs a 2D canvas.");
-  return context;
+/** REQ-062: turns a heading towards another one, the short way round and without a jump. */
+export function turnTowards(heading: number, wanted: number, seconds: number): number {
+  const turn = 2 * Math.PI;
+  const far = (((wanted - heading) % turn) + turn) % turn;
+  const rest = far > Math.PI ? far - turn : far;
+  if (Math.abs(rest) < TURN_END) return wanted;
+  return heading + rest * (1 - Math.exp(-seconds / TURN_TIME));
 }
 
 /** Mounts the Map button and, while the map is shown, its canvas. */
@@ -219,10 +255,16 @@ export function createMinimap(options: MinimapOptions): Minimap {
   canvas.height = size;
   canvas.setAttribute("id", "minimap");
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "Map of the streets around you, north up");
+  canvas.addEventListener("click", () => options.onOpen?.());
   const context = context2d(canvas);
+  const pen = createPen(context, ratio);
+
+  const now = options.now ?? (() => performance.now());
 
   let shown = options.shown;
+  /** The heading that is up, and when it was set (ms). */
+  let up: number | undefined;
+  let turnedAt = 0;
   let latest:
     | {
         player: MapPose;
@@ -235,6 +277,10 @@ export function createMinimap(options: MinimapOptions): Minimap {
   let paintedRoute: MapErrand["route"];
   let tileCount = 0;
   let lightCount = 0;
+  /** The streets around a corner of the tiles, for the turning map (REQ-062). */
+  let sheet:
+    | { canvas: HTMLCanvasElement; ink: CanvasRenderingContext2D; field: string; tiles: number }
+    | undefined;
 
   function bitmapOf(tile: StreetTile): HTMLCanvasElement {
     const known = bitmaps.get(tile);
@@ -244,74 +290,103 @@ export function createMinimap(options: MinimapOptions): Minimap {
     bitmap.height = bitmap.width;
     const ink = context2d(bitmap);
     ink.setTransform(scale, 0, 0, scale, MARGIN, MARGIN);
-    ink.beginPath();
-    tile.triangles.forEach((x, index) => {
-      if (index % 2 === 1) return;
-      const z = tile.triangles[index + 1] as number;
-      if (index % 6 === 0) ink.moveTo(x, z);
-      else ink.lineTo(x, z);
-      if (index % 6 === 4) ink.closePath();
-    });
-    ink.fillStyle = STREET;
-    ink.fill();
-    // One pixel of outline closes the seams between triangles and keeps narrow lanes visible.
-    ink.strokeStyle = STREET;
-    ink.lineWidth = 1 / scale;
-    ink.lineJoin = "round";
-    ink.stroke();
+    fillStreets(ink, tile.triangles, scale);
     bitmaps.set(tile, bitmap);
     return bitmap;
   }
 
-  /** A car in canvas pixels from the middle of the map. */
-  function carMarker(player: MapPose, car: MapPoint): MapMarker {
-    return edgeMarker(
-      (car.x - player.x) * scale,
-      (car.z - player.z) * scale,
-      middle - EDGE * ratio,
-    );
+  /** The height of the player on the map in canvas pixels; from side to side it is the middle. */
+  const height = () => (up === undefined ? middle : Math.round(size * PLAYER_HEIGHT));
+
+  /** Clockwise turn of the whole map. */
+  const turn = () => (up === undefined ? 0 : up - Math.PI);
+
+  /** An offset in canvas pixels, x east and y south, on the turned map. */
+  function turned(x: number, y: number): readonly [x: number, y: number] {
+    if (up === undefined) return [x, y];
+    const [cos, sin] = [Math.cos(turn()), Math.sin(turn())];
+    return [x * cos - y * sin, x * sin + y * cos];
   }
 
-  /** Draws a filled and outlined shape, given in CSS pixels, turned about its place. */
-  function shape(x: number, y: number, angle: number, colour: string, path: () => void) {
-    const cos = ratio * Math.cos(angle);
-    const sin = ratio * Math.sin(angle);
-    context.setTransform(cos, sin, -sin, cos, x, y);
-    context.beginPath();
-    path();
-    context.fillStyle = colour;
-    context.fill();
-    context.strokeStyle = OUTLINE;
-    context.lineWidth = 1;
-    context.stroke();
+  /** Canvas pixels from the player to a place. */
+  const offset = (player: MapPose, { x, z }: MapPoint) =>
+    turned((x - player.x) * scale, (z - player.z) * scale);
+
+  /** The place on the canvas for an offset from the player, held off the edge by some CSS pixels. */
+  function onMap([x, y]: readonly [number, number], edge: number): MapMarker {
+    const gap = edge * ratio;
+    const marker = edgeMarker(x, y, middle - gap, height() - gap, size - height() - gap);
+    return { x: middle + marker.x, y: height() + marker.y, inside: marker.inside };
+  }
+
+  const carMarker = (player: MapPose, car: MapPoint) => onMap(offset(player, car), EDGE);
+
+  /** Turns what is drawn next about the player, as if they stood in the middle of the canvas. */
+  function turnCanvas() {
+    const [x, y] = turned(middle, middle);
+    const [cos, sin] = [Math.cos(turn()), Math.sin(turn())];
+    context.setTransform(cos, sin, -sin, cos, middle - x, height() - y);
   }
 
   /** Draws the way of an errand with a dark outline, below the markers. */
-  function drawRoute(player: MapPose, route: readonly MapPoint[]) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.beginPath();
-    route.forEach((point, index) => {
-      const x = middle + (point.x - player.x) * scale;
-      const y = middle + (point.z - player.z) * scale;
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.lineJoin = "round";
-    for (const [colour, width] of [
-      [OUTLINE, ROUTE_OUTLINE],
-      [ERRAND, ROUTE_WIDTH],
-    ] as const) {
-      context.strokeStyle = colour;
-      context.lineWidth = width * ratio;
-      context.stroke();
+  function drawRoute(player: MapPose, { from, route = [], own }: MapErrand) {
+    turnCanvas();
+    pen.route(
+      (from ? [from, ...route] : route).map(({ x, z }) => [
+        middle + (x - player.x) * scale,
+        middle + (z - player.z) * scale,
+      ]),
+      own ? OWN_GOAL : ERRAND,
+    );
+  }
+
+  /** Clears a square canvas and copies the tiles in reach to it; the first tile lies at x, y. */
+  function copyTiles(to: CanvasRenderingContext2D, side: number, x: number, y: number): number {
+    to.clearRect(0, 0, side, side);
+    let count = 0;
+    for (const tile of tiles) {
+      const left = x + Math.round((tile.x - origin.x) / roads.tileSize) * tilePixels;
+      const top = y + Math.round((tile.z - origin.z) / roads.tileSize) * tilePixels;
+      if (Math.max(left, top) >= side || Math.min(left, top) + tilePixels <= 0) continue;
+      to.drawImage(bitmapOf(tile), left - MARGIN, top - MARGIN);
+      count += 1;
     }
+    return count;
+  }
+
+  /**
+   * REQ-062: one sheet costs far less to turn than its tiles one by one (docs/perf.md).
+   * It has room for every heading, and is put together again only when another corner of the tiles
+   * is the nearest one.
+   */
+  function drawSheet(left: number, top: number) {
+    const reach = Math.ceil(Math.hypot(middle, height()) / tilePixels + 0.5) * tilePixels;
+    const x = Math.round(left / tilePixels) * tilePixels - reach;
+    const y = Math.round(top / tilePixels) * tilePixels - reach;
+    if (!sheet) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2 * reach;
+      canvas.height = canvas.width;
+      sheet = { canvas, ink: context2d(canvas), field: "", tiles: 0 };
+    }
+    const field = `${x} ${y}`;
+    if (sheet.field !== field) {
+      sheet.field = field;
+      sheet.tiles = copyTiles(sheet.ink, 2 * reach, -x, -y);
+    }
+    tileCount = sheet.tiles;
+    context.clearRect(0, 0, size, size);
+    turnCanvas();
+    context.drawImage(sheet.canvas, middle + x - left, middle + y - top);
   }
 
   function paint() {
     if (!latest || !shown) return;
     const { player, car, police, errand } = latest;
-    const left = Math.round((player.x - origin.x) * scale);
-    const top = Math.round((player.z - origin.z) * scale);
+    // Whole pixels keep the streets sharp with north up; on the turning map half ones move calmer.
+    const steps = up === undefined ? 1 : 2;
+    const left = Math.round((player.x - origin.x) * scale * steps) / steps;
+    const top = Math.round((player.z - origin.z) * scale * steps) / steps;
     const marker = carMarker(player, car);
     const patrol = police.map((one) => carMarker(player, one));
     const goal = errand && carMarker(player, errand.goal);
@@ -320,72 +395,43 @@ export function createMinimap(options: MinimapOptions): Minimap {
       top,
       Math.round(marker.x),
       Math.round(marker.y),
-      Math.round(player.heading * HEADING_STEPS),
+      up === undefined
+        ? Math.round(player.heading * HEADING_STEPS)
+        : `up ${Math.round(up * TURN_STEPS)}`,
       Math.round(car.heading * HEADING_STEPS),
       ...patrol.flatMap(({ x, y }) => [Math.round(x), Math.round(y)]),
-      ...(goal ? ["goal", Math.round(goal.x), Math.round(goal.y)] : []),
+      ...(goal ? [errand.own ? "own" : "goal", Math.round(goal.x), Math.round(goal.y)] : []),
     ].join();
     if (next === painted && errand?.route === paintedRoute) return;
     painted = next;
     paintedRoute = errand?.route;
 
-    context.clearRect(0, 0, size, size);
-    tileCount = 0;
-    for (const tile of tiles) {
-      const column = Math.round((tile.x - origin.x) / roads.tileSize);
-      const row = Math.round((tile.z - origin.z) / roads.tileSize);
-      const x = middle + column * tilePixels - left - MARGIN;
-      const y = middle + row * tilePixels - top - MARGIN;
-      const extent = tilePixels + 2 * MARGIN;
-      if (x >= size || y >= size || x + extent <= 0 || y + extent <= 0) continue;
-      context.drawImage(bitmapOf(tile), x, y);
-      tileCount += 1;
-    }
+    if (up === undefined) tileCount = copyTiles(context, size, middle - left, middle - top);
+    else drawSheet(left, top);
 
     lightCount = 0;
     for (const light of options.lights ?? []) {
-      const x = (light.x - player.x) * scale;
-      const y = (light.z - player.z) * scale;
-      if (Math.max(Math.abs(x), Math.abs(y)) > middle) continue;
+      const { x, y, inside } = onMap(offset(player, light), 0);
+      if (!inside) continue;
       lightCount += 1;
-      shape(middle + x, middle + y, 0, OUTLINE, () => context.rect(-3, -7, 6, 14));
-      LAMPS.forEach((colour, lamp) => {
-        context.beginPath();
-        context.arc(0, 4 * lamp - 4, 1.7, 0, 2 * Math.PI);
-        context.fillStyle = colour;
-        context.fill();
-      });
+      pen.light(x, y);
     }
-    if (errand?.route) drawRoute(player, errand.route);
-    if (goal) {
-      // A diamond, so the goal differs from the round marks also without its colour.
-      shape(middle + goal.x, middle + goal.y, Math.PI / 4, ERRAND, () =>
-        context.rect(-4.5, -4.5, 9, 9),
-      );
-    }
-    const dot = () => context.arc(0, 0, 4, 0, 2 * Math.PI);
-    const carX = middle + marker.x;
-    const carY = middle + marker.y;
-    if (marker.inside) {
-      shape(carX, carY, canvasAngle(car.heading), CAR, () => context.rect(-4.5, -8, 9, 16));
-    } else {
-      shape(carX, carY, 0, CAR, dot);
-    }
-    for (const { x, y } of patrol) shape(middle + x, middle + y, 0, POLICE, dot);
-    shape(middle, middle, canvasAngle(player.heading), PLAYER, () => {
-      context.moveTo(0, -6.5);
-      context.lineTo(4, 5);
-      context.lineTo(0, 2.5);
-      context.lineTo(-4, 5);
-      context.closePath();
-    });
+    if (errand?.route) drawRoute(player, errand);
+    if (goal) pen.goal(goal.x, goal.y, errand.own ? OWN_GOAL : ERRAND);
+    if (marker.inside) pen.car(marker.x, marker.y, canvasAngle(car.heading) + turn());
+    else pen.disc(marker.x, marker.y, CAR);
+    for (const { x, y } of patrol) pen.disc(x, y, POLICE);
+    pen.player(middle, height(), up === undefined ? canvasAngle(player.heading) : 0);
 
+    // North lies far away in its direction, so its mark runs round the edge of the turning map.
+    const north = onMap(turned(0, -2 * size), NORTH_EDGE);
+    if (up !== undefined) pen.disc(north.x, north.y, OUTLINE, 8);
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = `600 ${11 * ratio}px system-ui, sans-serif`;
     context.textAlign = "center";
-    context.textBaseline = "top";
-    context.fillStyle = "#f5f4ed";
-    context.fillText("N", middle, 4 * ratio);
+    context.fillStyle = TEXT;
+    context.textBaseline = up === undefined ? "top" : "middle";
+    context.fillText("N", north.x, up === undefined ? 4 * ratio : north.y + 0.5 * ratio);
   }
 
   /** The canvas is on the page only while it is shown. */
@@ -396,12 +442,18 @@ export function createMinimap(options: MinimapOptions): Minimap {
     paint();
   }
 
+  function label() {
+    const way = up === undefined ? "north up" : "the way ahead up";
+    canvas.setAttribute("aria-label", `Map of the streets around you, ${way}`);
+  }
+
   function toggle() {
     shown = !shown;
     mount();
   }
 
   button.addEventListener("click", toggle);
+  label();
   mount();
 
   return {
@@ -409,7 +461,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
       const place = (car: MapPoint | undefined) => {
         if (!latest || !car) return undefined;
         const { x, y, inside } = carMarker(latest.player, car);
-        return { x: (middle + x) / ratio, y: (middle + y) / ratio, inside };
+        return { x: x / ratio, y: y / ratio, inside };
       };
       return {
         shown,
@@ -417,14 +469,23 @@ export function createMinimap(options: MinimapOptions): Minimap {
         car: place(latest?.car),
         police: (latest?.police ?? []).flatMap((one) => place(one) ?? []),
         goal: place(latest?.errand?.goal),
+        up,
         lights: lightCount,
         tiles: tileCount,
         pixelsPerMetre: scale,
       };
     },
     toggle,
-    update(player, car, police = [], errand) {
+    update(player, car, police = [], errand, wanted) {
       latest = { player, car, police, errand };
+      const before = up;
+      const time = now();
+      up =
+        wanted === undefined || before === undefined
+          ? wanted
+          : turnTowards(before, wanted, (time - turnedAt) / 1000);
+      turnedAt = time;
+      if ((before === undefined) !== (up === undefined)) label();
       paint();
     },
   };

@@ -9,12 +9,15 @@ export interface GameOptions {
   readonly policeChases: boolean;
   /** Officers get out after a catch (REQ-061); without it the catch only holds the player. */
   readonly arrestScene: boolean;
+  /** The minimap turns, so that the way ahead is up (REQ-062). */
+  readonly mapTurns: boolean;
 }
 
 export const DEFAULT_OPTIONS: GameOptions = {
   carDamage: true,
   policeChases: true,
   arrestScene: true,
+  mapTurns: true,
 };
 
 /** The key of each choice in localStorage: "1" on, "0" off. */
@@ -22,6 +25,7 @@ export const OPTION_STORAGE_KEYS: Readonly<Record<keyof GameOptions, string>> = 
   carDamage: "trudering-open-world.car-damage",
   policeChases: "trudering-open-world.police-chases",
   arrestScene: "trudering-open-world.arrest-scene",
+  mapTurns: "trudering-open-world.map-turns",
 };
 
 /**
@@ -41,6 +45,7 @@ export function readOptions(storage: () => Pick<Storage, "getItem">): GameOption
     carDamage: read("carDamage"),
     policeChases: read("policeChases"),
     arrestScene: read("arrestScene"),
+    mapTurns: read("mapTurns"),
   };
 }
 

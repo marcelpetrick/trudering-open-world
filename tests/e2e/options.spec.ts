@@ -36,6 +36,8 @@ const damageBox = (page: Page) => page.getByRole("checkbox", { name: "Car damage
 const policeBox = (page: Page) =>
   page.getByRole("checkbox", { name: "Police chases", exact: true });
 const arrestBox = (page: Page) => page.getByRole("checkbox", { name: "Arrest scene", exact: true });
+const mapBox = (page: Page) =>
+  page.getByRole("checkbox", { name: "Map turns with me", exact: true });
 const choices = (page: Page) => page.evaluate(() => ({ ...window.__game?.options }));
 
 const car = (page: Page) =>
@@ -130,7 +132,12 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
 }) => {
   test.setTimeout(240_000);
   const errors = await load(page);
-  expect(await choices(page)).toEqual({ carDamage: true, policeChases: true, arrestScene: true });
+  expect(await choices(page)).toEqual({
+    carDamage: true,
+    policeChases: true,
+    arrestScene: true,
+    mapTurns: true,
+  });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).toBeChecked();
   await expect(policeBox(page)).toBeChecked();
@@ -146,7 +153,12 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   await page.keyboard.press("Space");
   await expect(damageBox(page)).not.toBeChecked();
   // The choice counts at once, with the dialog still open.
-  expect(await choices(page)).toEqual({ carDamage: false, policeChases: true, arrestScene: true });
+  expect(await choices(page)).toEqual({
+    carDamage: false,
+    policeChases: true,
+    arrestScene: true,
+    mapTurns: true,
+  });
   await page.keyboard.press("Tab");
   await expect(policeBox(page)).toBeFocused();
   await page.keyboard.press("Space");
@@ -154,10 +166,14 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   await expect(arrestBox(page)).toBeFocused();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
+  await expect(mapBox(page)).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
   expect(await choices(page)).toEqual({
     carDamage: false,
     policeChases: false,
     arrestScene: false,
+    mapTurns: false,
   });
 
   await page.reload();
@@ -166,6 +182,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     carDamage: false,
     policeChases: false,
     arrestScene: false,
+    mapTurns: false,
   });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).not.toBeChecked();
@@ -174,7 +191,36 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   // The label belongs to the box: a click on its text switches it.
   await dialogOf(page).getByText("Police chases", { exact: true }).click();
   await expect(policeBox(page)).toBeChecked();
-  expect(await choices(page)).toEqual({ carDamage: false, policeChases: true, arrestScene: false });
+  expect(await choices(page)).toEqual({
+    carDamage: false,
+    policeChases: true,
+    arrestScene: false,
+    mapTurns: false,
+  });
+  expect(errors).toEqual([]);
+});
+
+test("REQ-062 the option for the turning map is on at first, counts at once and stays", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  const up = () => page.evaluate(() => window.__minimap?.up);
+  const box = mapBox(page);
+  expect(await choices(page)).toMatchObject({ mapTurns: true });
+  await expect.poll(up, { timeout: 60_000 }).toEqual(expect.any(Number));
+  await page.keyboard.press("KeyO");
+  await expect(box).toBeChecked();
+  await expect(box).toHaveAccessibleDescription(/Off: north stays at the top/);
+  await box.click();
+  // The map behind the dialog turns back at once.
+  await expect.poll(up, { timeout: 60_000 }).toBeUndefined();
+  await page.reload();
+  await ready(page);
+  expect(await choices(page)).toMatchObject({ mapTurns: false });
+  await expect(
+    page.getByRole("img", { name: "Map of the streets around you, north up" }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -189,11 +235,21 @@ test("REQ-052 the game starts with the defaults and the options work when storag
     });
   });
   const errors = await load(page);
-  expect(await choices(page)).toEqual({ carDamage: true, policeChases: true, arrestScene: true });
+  expect(await choices(page)).toEqual({
+    carDamage: true,
+    policeChases: true,
+    arrestScene: true,
+    mapTurns: true,
+  });
   await page.keyboard.press("KeyO");
   await damageBox(page).click();
   await expect(damageBox(page)).not.toBeChecked();
-  expect(await choices(page)).toEqual({ carDamage: false, policeChases: true, arrestScene: true });
+  expect(await choices(page)).toEqual({
+    carDamage: false,
+    policeChases: true,
+    arrestScene: true,
+    mapTurns: true,
+  });
   expect(errors).toEqual([]);
 });
 
@@ -321,7 +377,7 @@ for (const [name, viewport] of [
       await expect(options).toBeVisible();
       await expectOnScreen(page, options);
       const parts = options.locator("button, label, p");
-      await expect(parts).toHaveCount(7);
+      await expect(parts).toHaveCount(9);
       const boxes = [];
       for (const part of await parts.all()) {
         const box = await expectOnScreen(page, part);
@@ -339,6 +395,7 @@ for (const [name, viewport] of [
         carDamage: false,
         policeChases: true,
         arrestScene: true,
+        mapTurns: true,
       });
       await options.getByRole("button", { name: "Close" }).tap();
       await expect(options).toBeHidden();

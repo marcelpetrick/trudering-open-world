@@ -528,7 +528,7 @@ export function createAudio(
 
 /**
  * The game's sound in a page: muted with ?mute=1, by the viewer's stored choice or by default
- * under automation; volume from ?volume=; M toggles mute and stores the choice; the first key
+ * under automation; volume from ?volume=; U toggles mute and stores the choice; the first key
  * or pointer press starts the audio. onMute hears each mute change (the HUD label).
  */
 export function browserAudio(

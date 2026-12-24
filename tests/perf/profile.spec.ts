@@ -85,7 +85,7 @@ for (const pose of POSES) {
     expect(capture.ticks).toBe(pose === "junction" ? 360 : 60);
     expect(capture.layers.find(({ name }) => name === "all")?.triangles).toBeGreaterThan(0);
     await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
-    await page.locator("canvas").screenshot({ path: join(OUT, `${pose}.png`) });
+    await page.locator("body > canvas").screenshot({ path: join(OUT, `${pose}.png`) });
     const initialNpc = await page.evaluate(() => window.__game?.npc);
     if (pose === "junction") expect(initialNpc?.drawnCars).toBeGreaterThan(0);
 

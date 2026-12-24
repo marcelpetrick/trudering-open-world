@@ -72,7 +72,7 @@ export interface TouchControls {
   setMode(mode: TouchMode): void;
   /** Apply the control preference from the game's settings. */
   setDisplayMode(mode: TouchDisplayMode): void;
-  /** Shows the mute state (M or the Sound box) in the Sound box. */
+  /** Shows the mute state (U or the Sound box) in the Sound box. */
   setMuted(muted: boolean): void;
   /** The label of the errand button and whether the paint button shows (REQ-050). */
   setMissions(errand: string | undefined, paint: boolean): void;
@@ -298,7 +298,10 @@ export function mountTouchControls(
   }
 
   function gameTarget(target: EventTarget | null): target is HTMLElement {
-    return target instanceof HTMLCanvasElement || target === root;
+    // The scene, not the canvas of the minimap or of the big map (REQ-063).
+    return (
+      target === root || (target instanceof HTMLCanvasElement && target.parentElement === root)
+    );
   }
 
   /** The look finger and the second finger of a pinch, while both are down. */

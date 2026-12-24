@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The sound state in the HUD (REQ-019): muted or on, and the key that toggles it. */
 
+import { MUTE_KEY } from "../audio/settings";
+
 export function soundText(muted: boolean): string {
-  return muted ? "Muted (M)" : "Sound on (M)";
+  return `${muted ? "Muted" : "Sound on"} (${MUTE_KEY.slice("Key".length)})`;
 }
 
 export interface SoundLabel {
   set: (muted: boolean) => void;
 }
 
-/** Appends " · Muted (M)" to a HUD line (the details line of the header). */
+/** Appends " · Muted (U)" to a HUD line (the details line of the header). */
 export function createSoundLabel(line: HTMLElement, muted: boolean): SoundLabel {
   const span = line.ownerDocument.createElement("span");
   span.setAttribute("id", "sound");

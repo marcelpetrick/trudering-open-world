@@ -201,6 +201,7 @@ import { createHealthBar } from "./ui/healthBar";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { renderChangelog, withBuildTime } from "./ui/changelogOverlay";
+import { createMaps } from "./ui/maps";
 import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
 import { renderOptions } from "./ui/optionsOverlay";
@@ -256,7 +257,7 @@ const hudHeader = requireElement("header");
 const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
-// M or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
+// U or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
 // The recorded siren loads once the game is ready; without it a generated one plays (REQ-051).
 const sirenRecording = createSirenRecording(async () => {
   const response = await fetch(
@@ -1421,15 +1422,18 @@ async function start() {
     onOptions: openOptions,
     onChangelog: openChangelog,
     onVehicles: openVehicles,
+    onMap: openMap,
   });
   const overlays = {
     ...{ help, about, options: optionsMenu, changelog },
     ...{ paint: paintShop, vehicles: vehicleMenu },
   };
   const openName = (): OpenOverlay =>
-    (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
-      (name) => overlays[name].open,
-    );
+    maps?.dialog.open
+      ? "map"
+      : (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
+          (name) => overlays[name].open,
+        );
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
     touchControls.release();
@@ -1455,6 +1459,12 @@ async function start() {
     help.close();
     openOverlay(vehicleMenu);
   }
+  /** M, the Map button in the help or a tap on the minimap (REQ-063). */
+  function openMap() {
+    if (!maps) return;
+    help.close();
+    openOverlay(maps.dialog);
+  }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
     if (missions?.state.workshop && !openName() && !sources.open) openOverlay(paintShop);
@@ -1471,9 +1481,36 @@ async function start() {
           lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
           pixelRatio: window.devicePixelRatio,
           shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
+          onOpen: openMap,
         })
       : undefined;
   Object.defineProperty(window, "__minimap", { get: () => minimap?.state });
+  // The big map (REQ-063) and the route to the goal, which the minimap shows too.
+  const mapContainer = document.createElement("div");
+  mapContainer.id = "map";
+  vehiclesContainer.after(mapContainer);
+  const maps =
+    minimap && world.roads && lanes
+      ? createMaps({
+          minimap,
+          container: mapContainer,
+          bounds: world.area.bounds,
+          clamp: (x, z) => world.area.clampFlyTarget(x, z, 0),
+          inHouse: world.collider.insideFootprint,
+          roads: world.roads,
+          houses: world.outlines,
+          graph: lanes,
+          streets: streets.lines,
+          places: await shops,
+          lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
+          pixelRatio: window.devicePixelRatio,
+          now: () => performance.now(),
+        })
+      : undefined;
+  Object.defineProperty(window, "__map", { get: () => maps?.state });
+  /** REQ-062: on foot the view is up, as on the screen; the walker turns with every step. */
+  const mapUp = () =>
+    flight?.pose.heading ?? (playerNow().state === "car" ? car.heading : orbit.yaw);
 
   // Enter and Space press a focused button only after Tab; any other game key ends that.
   let navigating = false;
@@ -1487,11 +1524,12 @@ async function start() {
     if (step === "dialog") return;
     if (step !== "game") {
       event.preventDefault();
-      if (open && step === "close") overlays[open].close();
+      if (step === "close") (open === "map" ? maps?.dialog : open && overlays[open])?.close();
       else if (step === "open-help") openOverlay(help);
       else if (step === "open-options") openOptions();
       else if (step === "open-changelog") openChangelog();
       else if (step === "open-vehicles") openVehicles();
+      else if (step === "open-map") openMap();
       else openAbout();
       return;
     }
@@ -2164,11 +2202,13 @@ async function start() {
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
-    if (missions) {
-      const view = missions.frame();
-      touchControls.setMissions(errandButton(view), view.workshop !== undefined);
-    }
-    minimap?.update(playerDrawn(), car, policeDrawn, missions?.map);
+    const mission = missions?.frame();
+    if (mission) touchControls.setMissions(errandButton(mission), mission.workshop !== undefined);
+    maps?.frame({
+      ...{ player: playerDrawn(), car, police: policeDrawn, mission, errand: missions?.map },
+      travel: mode.ground === "car" ? "car" : "foot",
+      up: gameOptions.current.mapTurns ? mapUp() : undefined,
+    });
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
     look.render(world, ticks * STEP);

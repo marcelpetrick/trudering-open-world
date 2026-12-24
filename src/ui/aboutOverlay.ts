@@ -3,6 +3,7 @@
 // It is a dialog of its own; I or the About button opens it, also from the open help.
 import { isHelpToggle } from "../game/input";
 import { ABOUT } from "./about";
+import { isBigMapToggle } from "./bigMap";
 import { isChangelogToggle } from "./changelogOverlay";
 import type { Library } from "./libraries";
 import { isOptionsToggle } from "./optionsOverlay";
@@ -35,7 +36,7 @@ export function isAboutToggle(key: KeyPress): boolean {
 
 /** The overlay that is open now, if any. */
 export type OpenOverlay =
-  "help" | "about" | "options" | "changelog" | "paint" | "vehicles" | undefined;
+  "help" | "about" | "options" | "changelog" | "paint" | "vehicles" | "map" | undefined;
 
 const TOGGLES = {
   help: isHelpToggle,
@@ -44,12 +45,13 @@ const TOGGLES = {
   changelog: isChangelogToggle,
   paint: isPaintToggle,
   vehicles: isVehiclesToggle,
+  map: isBigMapToggle,
 } as const;
 
 /**
  * What a key press does while at most one overlay is open: open Help, About, the options
- * (REQ-052), What's new (REQ-055) or the vehicles (REQ-058), close the open one with its own
- * key, leave the key to the open dialog, or pass it to the game. I, O, L and G in the help open
+ * (REQ-052), What's new (REQ-055), the vehicles (REQ-058) or the big map (REQ-063), close the open
+ * one with its own key, leave the key to the open dialog, or pass it to the game. I, O, L, G and M in the help open
  * their dialogs, as the buttons there do; the caller closes the help first. The game opens the
  * paint shop (REQ-050): C works only near one.
  */
@@ -62,6 +64,7 @@ export function overlayStep(
   | "open-options"
   | "open-changelog"
   | "open-vehicles"
+  | "open-map"
   | "close"
   | "dialog"
   | "game" {
@@ -71,6 +74,7 @@ export function overlayStep(
   if (isOptionsToggle(key)) return "open-options";
   if (isChangelogToggle(key)) return "open-changelog";
   if (isVehiclesToggle(key)) return "open-vehicles";
+  if (isBigMapToggle(key)) return "open-map";
   if (open) return "dialog";
   return isHelpToggle(key) ? "open-help" : "game";
 }

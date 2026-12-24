@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-054: the minimap shows the streets around the player, follows the walk and the drive, and
-// N or the touch Map button shows and hides it.
+// N or the touch Map button shows and hides it. REQ-062: it turns, so that the way ahead is up.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { MinimapState } from "../../src/ui/minimap";
@@ -36,8 +36,11 @@ async function read(page: Page) {
   return state;
 }
 
-const picture = (page: Page) =>
-  page.getByRole("img", { name: "Map of the streets around you, north up" });
+const picture = (page: Page) => page.getByRole("img", { name: /^Map of the streets around you/ });
+
+/** The choice "Map turns with me" is off (REQ-062), as after a visit to the options. */
+const northUp = (page: Page) =>
+  page.addInitScript(() => localStorage.setItem("trudering-open-world.map-turns", "0"));
 
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
@@ -93,6 +96,7 @@ test("REQ-054 a desktop shows the map in a corner; N hides and shows it, not in 
 test("REQ-054 the map draws Turnerstraße where the street data has it, north up", async ({
   page,
 }) => {
+  await northUp(page);
   await load(page);
   await drawnNow(page);
   const { streets } = JSON.parse(
@@ -143,6 +147,7 @@ test("REQ-054 the map draws Turnerstraße where the street data has it, north up
 test("REQ-054 the map follows the walk and the drive and marks the red car", async ({ page }) => {
   // Software WebGL on a busy machine draws a frame only every few seconds.
   test.setTimeout(240_000);
+  await northUp(page);
   const errors = await load(page, "?teleport");
   await drawnNow(page);
   const start = await read(page);
@@ -195,6 +200,62 @@ test("REQ-054 the map follows the walk and the drive and marks the red car", asy
   expect(distance(driven.map.player, entered.car)).toBeGreaterThan(1);
   expect(driven.map.car).toEqual({ x: 100, y: 100, inside: true });
   expect(errors).toEqual([]);
+});
+
+test("REQ-062 the map turns with the car: what lies ahead is up, and it stands still at rest", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page, "?teleport");
+  await drawnNow(page);
+  await expect(picture(page)).toHaveAccessibleName(/the way ahead up$/);
+  await page.keyboard.press("KeyF");
+  await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+  for (const heading of [0, Math.PI / 2, Math.PI, -Math.PI / 2, -2.4]) {
+    await page.evaluate((way) => {
+      const car = window.__game?.car;
+      const { __teleport: teleport } = window as unknown as {
+        __teleport: (who: "car", x: number, z: number, heading: number) => void;
+      };
+      if (car) teleport("car", car.x, car.z, way);
+    }, heading);
+    /** How far the way that is up is from the heading of the car, over the short side. */
+    const off = () =>
+      page.evaluate(() => {
+        const [up, car] = [window.__minimap?.up, window.__game?.car.heading];
+        if (up === undefined || car === undefined) return Infinity;
+        return Math.abs(Math.atan2(Math.sin(up - car), Math.cos(up - car)));
+      });
+    await expect.poll(off, { timeout: 60_000 }).toBeLessThan(0.02);
+    const { map } = await read(page);
+    // The car is the player: it stays below the middle, in the middle from side to side.
+    expect(map.car?.x).toBeCloseTo(100, 0);
+    expect(map.car?.y).toBeCloseTo(124, 0);
+  }
+  await ticksPassed(page, await ticks(page), 60);
+  const rest = (await read(page)).map.up;
+  await ticksPassed(page, await ticks(page), 60);
+  expect((await read(page)).map.up).toBe(rest);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-062 on foot the view is up, whichever way the walker turns", async ({ page }) => {
+  test.setTimeout(240_000);
+  await load(page);
+  await drawnNow(page);
+  const before = (await read(page)).map.up;
+  await holdFor(page, "KeyD", 1);
+  await drawnNow(page);
+  const walked = (await read(page)).map.up;
+  expect(walked).toBeCloseTo(before ?? NaN, 6);
+  // A drag of 200 pixels to the right turns the view by 1 rad to the right.
+  await page.mouse.move(500, 400);
+  await page.mouse.down();
+  await page.mouse.move(700, 400, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => ((await read(page)).map.up ?? NaN) - (before ?? NaN), { timeout: 60_000 })
+    .toBeCloseTo(-1, 2);
 });
 
 test("REQ-054 the map adds no more than 2 draw calls to the 3D view", async ({ page }) => {

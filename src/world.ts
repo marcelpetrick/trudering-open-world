@@ -125,6 +125,8 @@ export function buildWorld(
     trees,
     setTreePose: forest.setPose,
     collider,
+    /** The outlines of the houses in the local frame, for the big map (REQ-063). */
+    outlines: rings,
     carGrid: createWorldCarGrid(rings, trees),
     spawn: manifest.spawn.player,
     carSpawn: manifest.spawn.car,

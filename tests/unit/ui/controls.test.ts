@@ -11,6 +11,7 @@ import {
   controlsMarkdown,
   hudHint,
 } from "../../../src/ui/controls";
+import { isBigMapToggle } from "../../../src/ui/bigMap";
 import { isChangelogToggle } from "../../../src/ui/changelogOverlay";
 import { isMinimapToggle } from "../../../src/ui/minimap";
 import { isOptionsToggle } from "../../../src/ui/optionsOverlay";
@@ -34,7 +35,7 @@ describe("the shared controls table", () => {
     for (const code of GAME_KEY_CODES) expect(listed, code).toContain(code);
   });
 
-  it("lists only keys that a handler reads: the game keys, M (sound), I (About), O (options), L (What's new), N (map) and G (vehicles)", () => {
+  it("lists only keys that a handler reads: the game keys, U (sound), I (About), O (options), L (What's new), M (big map), N (map) and G (vehicles)", () => {
     for (const code of listed) {
       const read =
         GAME_KEY_CODES.includes(code) ||
@@ -43,6 +44,7 @@ describe("the shared controls table", () => {
         isOptionsToggle(press(code)) ||
         isChangelogToggle(press(code)) ||
         isMinimapToggle(press(code)) ||
+        isBigMapToggle(press(code)) ||
         isVehiclesToggle(press(code));
       expect(read, code).toBe(true);
     }
@@ -58,7 +60,8 @@ describe("the shared controls table", () => {
   });
 
   it("names O for the options in every mode, without a HUD hint (REQ-052)", () => {
-    const options = "show or hide the options: car damage, police chases and the arrest scene";
+    const options =
+      "show or hide the options: car damage, police chases, the arrest scene and the turning map";
     expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyO"))).toEqual({
       keys: "O",
       codes: ["KeyO"],
@@ -91,6 +94,16 @@ describe("the shared controls table", () => {
       keys: "N",
       codes: ["KeyN"],
       does: { walk: map, car: map, fly: map },
+    });
+  });
+
+  it("names M for the big map in every mode, and in the HUD on foot and in the car (REQ-063)", () => {
+    const map = "show or hide the big map with the route; a click on it sets your goal";
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyM"))).toEqual({
+      keys: "M",
+      codes: ["KeyM"],
+      does: { walk: map, car: map, fly: map },
+      hud: { walk: "M map", car: "M map" },
     });
   });
 
@@ -144,6 +157,7 @@ describe("the shared controls table", () => {
       "Fly buttons",
       "Errand button",
       "Map button",
+      "Tap on the map",
       "⚙ button",
       "? button",
     ]);
@@ -154,8 +168,8 @@ describe("the shared controls table", () => {
       "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
-      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases and the arrest scene",
-      "show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene and the turning map",
+      "show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases",
     ]);
     expect(SETTING_ROWS).toEqual([
       {
@@ -174,10 +188,10 @@ describe("the shared controls table", () => {
 describe("the HUD hint line", () => {
   it("is built from the table, ends with the help key and keeps the order of the rows", () => {
     expect(hudHint("walk")).toBe(
-      "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · H help",
+      "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
     expect(hudHint("car")).toBe(
-      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · H help",
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
     );
     expect(hudHint("fly")).toBe(
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",

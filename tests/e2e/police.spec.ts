@@ -351,7 +351,7 @@ test("REQ-052 with police chases off no chase starts, and turning them off ends 
   expect(errors).toEqual([]);
 });
 
-test("REQ-051 the siren follows the distance, sounds on foot too, and M silences it", async ({
+test("REQ-051 the siren follows the distance, sounds on foot too, and U silences it", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -366,10 +366,10 @@ test("REQ-051 the siren follows the distance, sounds on foot too, and M silences
   await startChase(page);
   await carShows(page);
   const far = await expect.poll(siren, { timeout: 60_000 }).toBeGreaterThan(0).then(siren);
-  await page.keyboard.press("KeyM");
+  await page.keyboard.press("KeyU");
   await expect.poll(siren).toBe(0);
   expect((await police(page)).phase).toBe("chasing");
-  await page.keyboard.press("KeyM");
+  await page.keyboard.press("KeyU");
   await expect.poll(siren, { timeout: 60_000 }).toBeGreaterThan(far);
   // The browser has decoded the recording, and it plays.
   expect(await sirenVoice(page)).toBe("recording");

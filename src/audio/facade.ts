@@ -120,7 +120,7 @@ export interface GameAudio extends AudioApi {
   probe(): AudioProbe | undefined;
 }
 
-/** onMute hears each mute change by the player (M or mute()), not a hidden page. */
+/** onMute hears each mute change by the player (U or mute()), not a hidden page. */
 export function createGameAudio(
   start: () => StartedAudio,
   startMuted: boolean,

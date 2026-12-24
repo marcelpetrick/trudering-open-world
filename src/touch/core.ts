@@ -209,7 +209,7 @@ export function rotateHint(portrait: boolean, iphone: boolean, dismissed: boolea
 /**
  * The Sound checkbox of the touch settings (REQ-015, REQ-019) is checked while the sound is on.
  * A change toggles the mute state only when the box and the state disagree, so a change that
- * matches the state already (M pressed in between) changes nothing.
+ * matches the state already (U pressed in between) changes nothing.
  */
 export function soundToggles(checked: boolean, muted: boolean): boolean {
   return checked === muted;

@@ -189,6 +189,15 @@ describe("overlayStep: one overlay at a time (REQ-053)", () => {
     ["vehicles", press("KeyG", { repeat: true }), "dialog"],
     ["vehicles", press("KeyC"), "dialog"],
     ["options", press("KeyG"), "dialog"],
+    // The big map (REQ-063): M opens it in the game and from the help, and closes it.
+    [undefined, press("KeyM"), "open-map"],
+    [undefined, press("KeyM", { ctrlKey: true }), "game"],
+    ["help", press("KeyM"), "open-map"],
+    ["map", press("KeyM"), "close"],
+    ["map", press("KeyM", { repeat: true }), "dialog"],
+    ["map", press("KeyN"), "dialog"],
+    ["map", press("KeyH"), "dialog"],
+    ["about", press("KeyM"), "dialog"],
   ];
   it.each(cases)("with %s open, %o gives %s", (open, key, step) => {
     expect(overlayStep(open, key)).toBe(step);

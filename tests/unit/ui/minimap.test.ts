@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-054: the minimap draws the streets around the player from the road triangles, north up.
+// REQ-062: it turns so that the way ahead is up.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRoadGraph } from "../../../src/npc/graph";
@@ -16,8 +17,10 @@ import {
   lightJunctions,
   minimapDefault,
   streetTiles,
+  turnTowards,
   type MinimapOptions,
 } from "../../../src/ui/minimap";
+import { POLICE } from "../../../src/ui/mapInk";
 import { fixtureBuffer } from "../roads/fixture";
 
 /** Records the calls and the fill colours of a 2D canvas context. */
@@ -140,7 +143,7 @@ function tile(x: number, z: number, halfWidth = 3): RoadMesh {
 }
 
 function setup(
-  options: Partial<Pick<MinimapOptions, "pixelRatio" | "shown" | "lights">> = {},
+  options: Partial<Pick<MinimapOptions, "pixelRatio" | "shown" | "lights" | "now" | "onOpen">> = {},
   meshes = [tile(-100, -100)],
   has2d = true,
 ) {
@@ -260,6 +263,300 @@ describe("edgeMarker", () => {
   it("moves a point outside to the edge in the same direction", () => {
     expect(edgeMarker(180, -90, 90)).toEqual({ x: 90, y: -45, inside: false });
     expect(edgeMarker(0, 91, 90)).toEqual({ x: 0, y: 90, inside: false });
+  });
+});
+
+describe("the turn of the map (REQ-062)", () => {
+  it("takes the short way round, also over the seam at 180 degrees", () => {
+    expect(turnTowards(3.1, -3.1, 0.05)).toBeGreaterThan(3.1);
+    expect(turnTowards(-3.1, 3.1, 0.05)).toBeLessThan(-3.1);
+    expect(turnTowards(0, 1, 0.05)).toBeGreaterThan(0);
+    expect(turnTowards(0, -1, 0.05)).toBeLessThan(0);
+  });
+
+  it("covers the same turn in the same time at every frame rate, then stands still", () => {
+    let slow = 0;
+    let fast = 0;
+    for (let k = 0; k < 6; k++) slow = turnTowards(slow, 1, 1 / 30);
+    for (let k = 0; k < 24; k++) fast = turnTowards(fast, 1, 1 / 120);
+    expect(fast).toBeCloseTo(slow, 9);
+    expect(slow).toBeGreaterThan(0.5);
+    for (let k = 0; k < 60; k++) slow = turnTowards(slow, 1, 1 / 30);
+    expect(slow).toBe(1);
+  });
+
+  it("never swings more than a little per frame when the heading jumps to the other side", () => {
+    const step = Math.abs(turnTowards(0, Math.PI - 0.01, 1 / 60));
+    expect(step).toBeGreaterThan(0.1);
+    expect(step).toBeLessThan(0.5);
+  });
+});
+
+describe("the map with the way ahead up (REQ-062)", () => {
+  const EAST = Math.PI / 2;
+  const NORTH = Math.PI;
+  /** Where a point of the unturned picture lands with a transform. */
+  const placed = ([a, b, c, d, e, f]: number[], x: number, y: number) => [
+    (a as number) * x + (c as number) * y + (e as number),
+    (b as number) * x + (d as number) * y + (f as number),
+  ];
+
+  it("shows more of the way ahead: the arrow stands still below the middle and points up", () => {
+    const { minimap, canvas } = setup();
+    for (const heading of [0, EAST, NORTH, -EAST]) {
+      canvas.context.calls.length = 0;
+      minimap.toggle();
+      minimap.toggle();
+      minimap.update(at(0, 0, heading), at(0, 0), undefined, undefined, undefined);
+      minimap.update(at(0, 0, 0.7), at(0, 0), undefined, undefined, heading);
+      const arrow = canvas.context.named("setTransform").at(-3);
+      expect(arrow).toEqual([1, 0, -0, 1, 100, 124]);
+      expect(minimap.state.up).toBe(heading);
+    }
+  });
+
+  it("puts what lies ahead above the player and what lies to the right on the right", () => {
+    const { minimap } = setup();
+    // Driving east: north lies to the left, south to the right.
+    minimap.update(at(0, 0, EAST), at(100, 0), [{ x: 0, z: 100 }], undefined, EAST);
+    const { car, police } = minimap.state;
+    expect(car).toEqual({
+      x: expect.closeTo(100, 9) as number,
+      y: expect.closeTo(124 - 33.5, 9) as number,
+      inside: true,
+    });
+    expect(police).toEqual([
+      {
+        x: expect.closeTo(133.5, 9) as number,
+        y: expect.closeTo(124, 9) as number,
+        inside: true,
+      },
+    ]);
+  });
+
+  it("shows all three police cars of a chase, turned with the map (REQ-061)", () => {
+    const { minimap, canvas } = setup();
+    const { context } = canvas;
+    // Driving east: one ahead, one to the right, and one behind and out of reach.
+    const cars = [
+      { x: 100, z: 0 },
+      { x: 0, z: 100 },
+      { x: -5000, z: 0 },
+    ];
+    const spots = [
+      [100, 90.5],
+      [133.5, 124],
+      [100, 194],
+    ] as const;
+    minimap.update(at(0, 0, EAST), at(0, 0), cars, undefined, EAST);
+    expect(minimap.state.police).toEqual(
+      spots.map(([x, y], index) => ({
+        x: expect.closeTo(x, 9) as number,
+        y: expect.closeTo(y, 9) as number,
+        inside: index < 2,
+      })),
+    );
+    // Each has a blue dot there: the place of the last transform before its fill.
+    const blue = () =>
+      context.calls.flatMap(([name, colour], index) =>
+        name === "fill" && colour === POLICE
+          ? [
+              context.calls
+                .slice(0, index)
+                .findLast(([call]) => call === "setTransform")
+                ?.slice(5),
+            ]
+          : [],
+      );
+    expect(blue()).toEqual(
+      spots.map(([x, y]) => [expect.closeTo(x, 9) as number, expect.closeTo(y, 9) as number]),
+    );
+    // The map draws again when only the last car moves, and when it goes.
+    const frames = () => context.named("clearRect").length;
+    const drawn = frames();
+    const [first, second] = cars;
+    if (!first || !second) throw new Error("no cars");
+    minimap.update(at(0, 0, EAST), at(0, 0), [first, second, { x: 0, z: -100 }], undefined, EAST);
+    expect(frames()).toBe(drawn + 1);
+    context.calls.length = 0;
+    minimap.update(at(0, 0, EAST), at(0, 0), [first, second], undefined, EAST);
+    expect(blue()).toHaveLength(2);
+  });
+
+  it("keeps marks out of reach at the edge in their direction, also above and below", () => {
+    const { minimap } = setup();
+    const edge = (x: number, z: number) => {
+      minimap.update(at(0, 0, NORTH), at(x, z), undefined, undefined, NORTH);
+      return minimap.state.car;
+    };
+    expect(edge(0, -5000)).toEqual({ x: 100, y: expect.closeTo(6, 9) as number, inside: false });
+    expect(edge(0, 5000)).toEqual({ x: 100, y: expect.closeTo(194, 9) as number, inside: false });
+    expect(edge(5000, 0)).toMatchObject({ x: 194, inside: false });
+    expect(edge(0, -340)).toMatchObject({ inside: true });
+    expect(edge(0, 240)).toMatchObject({ inside: false });
+  });
+
+  it("turns one sheet of streets about the player, and copies the tiles only for a new field", () => {
+    const { minimap, canvas, bitmaps, draws } = setup();
+    minimap.update(at(-100, -100), at(0, 0), undefined, undefined, EAST);
+    const [first] = canvas.context.named("setTransform") as number[][];
+    if (!first) throw new Error("nothing is turned");
+    // The player is in the middle of the unturned picture; 10 pixels further east is up.
+    expect(placed(first, 100, 100)).toEqual([
+      expect.closeTo(100, 9) as number,
+      expect.closeTo(124, 9) as number,
+    ]);
+    expect(placed(first, 110, 100)).toEqual([
+      expect.closeTo(100, 9) as number,
+      expect.closeTo(114, 9) as number,
+    ]);
+    // The sheet has three tiles of 67 pixels to each side of the corner nearest to the player.
+    const [sheet, bitmap] = bitmaps();
+    expect([sheet?.width, sheet?.height]).toEqual([402, 402]);
+    expect(draws()).toEqual([[sheet, -101, -101]]);
+    const copies = () => sheet?.context.named("drawImage");
+    expect(copies()).toEqual([[bitmap, 199, 199]]);
+    // Half a pixel (1.5 m) is enough for the turning map to follow.
+    minimap.update(at(-98.4, -100), at(0, 0), undefined, undefined, EAST);
+    expect(draws().at(-1)).toEqual([sheet, -101.5, -101]);
+    minimap.update(at(-1, -100), at(0, 0), undefined, undefined, 0);
+    expect(copies()).toHaveLength(1);
+    // Nearer to the next corner, 200 m to the east, the tile lies one farther to the left.
+    minimap.update(at(1, -100), at(0, 0), undefined, undefined, 0);
+    expect(copies()?.at(-1)).toEqual([bitmap, 132, 199]);
+    expect(sheet?.context.named("clearRect")).toHaveLength(2);
+    expect(bitmaps()).toHaveLength(2);
+    // To the south too.
+    minimap.update(at(1, 1), at(0, 0), undefined, undefined, 0);
+    expect(copies()?.at(-1)).toEqual([bitmap, 132, 132]);
+  });
+
+  it("covers the whole picture with the sheet at every place and heading", () => {
+    const { minimap, canvas, draws, bitmaps } = setup();
+    for (let k = 0; k < 200; k++) {
+      canvas.context.calls.length = 0;
+      minimap.toggle();
+      minimap.toggle();
+      const heading = k * 0.37;
+      minimap.update(at(k * 13.7, k * -8.3), at(0, 0));
+      canvas.context.calls.length = 0;
+      minimap.update(at(k * 13.7, k * -8.3), at(0, 0), undefined, undefined, heading);
+      const turned = canvas.context.named("setTransform")[0] as number[];
+      const [, left, top] = draws()[0] as [unknown, number, number];
+      const width = bitmaps().find((one) => one === draws()[0]?.[0])?.width ?? 0;
+      const [a, b, , , e, f] = turned as [number, number, number, number, number, number];
+      for (const [x, y] of [
+        [0, 0],
+        [200, 0],
+        [0, 200],
+        [200, 200],
+      ] as const) {
+        // The place on the sheet that lies in this corner of the picture.
+        const sheetX = a * (x - e) + b * (y - f) - left;
+        const sheetY = -b * (x - e) + a * (y - f) - top;
+        expect(Math.min(sheetX, sheetY)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(sheetX, sheetY)).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it("puts only the tiles in reach on the sheet, and counts them", () => {
+    const row = Array.from({ length: 21 }, (_, column) => tile(-2100 + 200 * column, -100));
+    const { minimap, bitmaps } = setup({}, row);
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, EAST);
+    expect(minimap.state.tiles).toBe(6);
+    expect(bitmaps()).toHaveLength(7);
+    minimap.update(at(0, 0, 1), at(0, 0), undefined, undefined, undefined);
+    expect(minimap.state.tiles).toBe(3);
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, EAST);
+    expect(minimap.state.tiles).toBe(6);
+    minimap.update(at(0, 900), at(0, 0), undefined, undefined, EAST);
+    expect(minimap.state.tiles).toBe(0);
+  });
+
+  it("moves the N round the edge in the direction of north", () => {
+    const { minimap, canvas } = setup();
+    const north = (up: number) => {
+      minimap.update(at(0, 0), at(0, 0), undefined, undefined, undefined);
+      minimap.update(at(0, 0), at(0, 0), undefined, undefined, up);
+      return canvas.context.named("fillText").at(-1);
+    };
+    const near = (x: number, y: number) => [
+      "N",
+      expect.closeTo(x, 6) as number,
+      expect.closeTo(y + 0.5, 6) as number,
+    ];
+    expect(north(NORTH)).toEqual(near(100, 11));
+    expect(north(EAST)).toEqual(near(11, 124));
+    expect(north(-EAST)).toEqual(near(189, 124));
+    expect(north(0)).toEqual(near(100, 189));
+  });
+
+  it("turns the car with the map and leaves the traffic lights upright", () => {
+    const { minimap, canvas } = setup({ lights: [{ x: 50, z: 0 }] });
+    minimap.update(at(0, 0), at(60, 0, EAST), undefined, undefined, EAST);
+    const transforms = canvas.context.named("setTransform");
+    // The turned canvas, then the light, then the car that heads the same way as the player: up.
+    expect(transforms[1]?.slice(0, 4)).toEqual([1, 0, -0, 1]);
+    expect(transforms[2]?.[0]).toBeCloseTo(1, 9);
+    expect(transforms[2]?.[1]).toBeCloseTo(0, 9);
+    expect(minimap.state.lights).toBe(1);
+  });
+
+  it("turns the way too, starts it beside the player, and gives the own goal its colour", () => {
+    const { minimap, canvas } = setup();
+    const { context } = canvas;
+    const errand = { goal: { x: 90, z: 0 }, route: [{ x: 90, z: 0 }], from: { x: 0, z: 3 } };
+    const colours = (own: boolean) => {
+      context.calls.length = 0;
+      minimap.update(at(0, 0), at(0, 0), undefined, { ...errand, own }, EAST);
+      return context.named("stroke").map(([colour]) => colour)[1];
+    };
+    const violet = colours(false);
+    expect(context.named("moveTo")[0]).toEqual([100, 100 + 3 * 0.335]);
+    expect(context.named("lineTo")[0]).toEqual([100 + 90 * 0.335, 100]);
+    const own = colours(true);
+    expect(own).not.toBe(violet);
+    expect(context.named("fill").map(([colour]) => colour)).toContain(own);
+  });
+
+  it("swings to a new heading over some frames, then stops drawing", () => {
+    let time = 0;
+    const { minimap, canvas } = setup({ now: () => time });
+    const frames = () => canvas.context.named("clearRect").length;
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, 3);
+    const seen: number[] = [];
+    for (let k = 0; k < 120; k++) {
+      time += 1000 / 60;
+      minimap.update(at(0, 0), at(0, 0), undefined, undefined, -3);
+      seen.push(minimap.state.up ?? NaN);
+    }
+    expect(seen[0]).toBeGreaterThan(3);
+    expect(seen[0]).toBeLessThan(3.1);
+    expect(seen.at(-1)).toBe(-3);
+    const drawn = frames();
+    expect(drawn).toBeGreaterThan(5);
+    minimap.update(at(0, 0, 1), at(0, 0), undefined, undefined, -3);
+    expect(frames()).toBe(drawn);
+  });
+
+  it("says which way is up, and goes back to north up at once", () => {
+    const { minimap, canvas } = setup();
+    const label = () => canvas.attributes.get("aria-label");
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, EAST);
+    expect(label()).toBe("Map of the streets around you, the way ahead up");
+    minimap.update(at(0, 0), at(0, 0));
+    expect(label()).toBe("Map of the streets around you, north up");
+    expect(minimap.state.up).toBeUndefined();
+    expect(minimap.state.car).toMatchObject({ x: 100, y: 100 });
+  });
+
+  it("opens the big map on a tap (REQ-063)", () => {
+    let opened = 0;
+    const { canvas } = setup({ onOpen: () => (opened += 1) });
+    canvas.listeners.get("click")?.();
+    expect(opened).toBe(1);
+    expect(() => setup().canvas.listeners.get("click")?.()).not.toThrow();
   });
 });
 
@@ -606,6 +903,6 @@ describe("the map", () => {
   });
 
   it("says so when the browser has no 2D canvas", () => {
-    expect(() => setup({}, [], false)).toThrow("The minimap needs a 2D canvas.");
+    expect(() => setup({}, [], false)).toThrow("The map needs a 2D canvas.");
   });
 });

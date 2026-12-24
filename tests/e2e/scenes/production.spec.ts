@@ -14,9 +14,7 @@ test("REQ-001 REQ-054 production build ignores ?scene=1: animation loop and map 
   // The 3D canvas; the minimap has a canvas of its own inside the HUD.
   await expect(page.locator("body > canvas")).toBeVisible();
   // REQ-054: only the scene-test build leaves out the map.
-  await expect(
-    page.getByRole("img", { name: "Map of the streets around you, north up" }),
-  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Map of the streets around you/ })).toBeVisible();
   const hooks = await page.evaluate(() => ({
     scene: typeof window.__game?.runScene,
     graphics: typeof window.__game?.graphics,

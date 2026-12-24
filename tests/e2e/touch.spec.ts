@@ -118,7 +118,7 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   await expect(page.locator(".key-help")).toBeHidden();
   await expect(page.getByRole("button", { name: "Get in the car" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start the toy airplane" })).toBeVisible();
-  for (const element of ["body", "canvas"]) {
+  for (const element of ["body", "body > canvas"]) {
     expect(await page.locator(element).evaluate((node) => getComputedStyle(node).touchAction)).toBe(
       "none",
     );
@@ -257,7 +257,7 @@ test("turning the device re-lays out the controls and resizes the canvas", async
   await page.setViewportSize(turned);
   // Within one frame: the canvas fills the new viewport and the controls follow.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
-  const canvas = await boxOf(page.locator("canvas"));
+  const canvas = await boxOf(page.locator("body > canvas"));
   expect([canvas.width, canvas.height]).toEqual([turned.width, turned.height]);
   await expect(page.locator(".touch-rotate")).toBeVisible({ visible: iphone && !portrait });
   await expectCleanLayout(page);
@@ -450,14 +450,14 @@ test("REQ-048 REQ-053 the ? button opens the help, which fits the screen and clo
   expect(errors).toEqual([]);
 });
 
-test("REQ-015 REQ-019 the Sound box in the touch settings mutes like M", async ({ page }) => {
+test("REQ-015 REQ-019 the Sound box in the touch settings mutes like U", async ({ page }) => {
   // ?volume=0 keeps the started sound silent; an automated browser starts muted.
   const errors = await load(page, "?volume=0");
   await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
   const label = page.locator("#sound");
   const sound = page.getByRole("checkbox", { name: "Sound" });
   const audio = () => page.evaluate(() => window.__game?.audio);
-  await expect(label).toHaveText("Muted (M)");
+  await expect(label).toHaveText("Muted (U)");
   await page.locator(".touch-settings summary").tap();
   await expect(sound).toBeVisible();
   await expect(sound).not.toBeChecked();
@@ -472,19 +472,19 @@ test("REQ-015 REQ-019 the Sound box in the touch settings mutes like M", async (
 
   // The tap turns the sound on and counts as the gesture that starts the audio.
   await sound.tap();
-  await expect(label).toHaveText("Sound on (M)");
+  await expect(label).toHaveText("Sound on (U)");
   await expect(sound).toBeChecked();
   expect(await audio()).toMatchObject({ muted: false, started: true });
 
-  // M on the focused box mutes, and the box follows.
-  await page.keyboard.press("KeyM");
-  await expect(label).toHaveText("Muted (M)");
+  // U on the focused box mutes, and the box follows.
+  await page.keyboard.press("KeyU");
+  await expect(label).toHaveText("Muted (U)");
   await expect(sound).not.toBeChecked();
   expect((await audio())?.muted).toBe(true);
   await sound.tap();
-  await expect(label).toHaveText("Sound on (M)");
+  await expect(label).toHaveText("Sound on (U)");
   expect((await audio())?.muted).toBe(false);
-  // The choice is stored like the one made with M.
+  // The choice is stored like the one made with U.
   expect(await page.evaluate(() => localStorage.getItem("trudering-open-world.muted"))).toBe("0");
   expect(errors).toEqual([]);
 });

@@ -760,7 +760,7 @@ How the controls behave:
 - **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
 - **Buttons.** Walk: Car (gets in within 3 m, as F) and Fly. Car: Fix (hold to repair), Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
 - **Top row.** Settings (look sensitivity, button opacity, sound, vibration) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
-- **Sound box.** Phones have no M key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as M: M updates the box, and the box updates the HUD label ("Muted (M)" or "Sound on (M)") and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
+- **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the HUD label ("Muted (U)" or "Sound on (U)") and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
 - **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. With the map open on an upright phone the HUD box ends at the margin of the screen, and a street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. On a phone held sideways (landscape, at most 480 CSS px high), Fix stands left of Exit, so the car buttons need two rows and stay below the top row; on upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
 - **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
 - **Install.** [manifest.webmanifest](../web/public/manifest.webmanifest) opens the game fullscreen in landscape when it is added to the home screen.
@@ -768,7 +768,7 @@ How the controls behave:
 How it is checked:
 
 - **Unit:** [touch core](../tests/unit/touch/core.test.ts), [touch input mapping](../tests/unit/input.test.ts), [analog walk speed](../tests/unit/walker.test.ts), [touch look on the orbit](../tests/unit/orbitCamera.test.ts).
-- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with M and checks the muted flag, the HUD label and the box. It presses game keys after a tap on a button, and it moves a held thumb behind an open dialog. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360 and 360 × 640. At 320, 340, 360, 390 and 430 px width, in the car with the map open, it writes each vehicle at 200 km/h and long street names into the HUD and checks that the HUD box stays on the screen and each text stays left of the map. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
+- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with U and checks the muted flag, the HUD label and the box. It presses game keys after a tap on a button, and it moves a held thumb behind an open dialog. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360 and 360 × 640. At 320, 340, 360, 390 and 430 px width, in the car with the map open, it writes each vehicle at 200 km/h and long street names into the HUD and checks that the HUD box stays on the screen and each text stays left of the map. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
 - **Screenshots:** run the touch tests with `TOUCH_SCREENSHOTS=<folder>` to save `touch-portrait.png` and `touch-landscape.png`, for example for [docs/img](img/).
 - **Coverage:** [vitest.config.ts](../vitest.config.ts) excludes `src/touch/dom.ts` from the unit coverage gate, as it needs a page (pointer capture, layout, media queries). The end-to-end touch tests run it on every pipeline run. Merging its browser coverage into the gate needs a coverage converter, which is not a project dependency yet.
 
@@ -789,12 +789,12 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 |---|---|
 | [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, Vehicles, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
-| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), G (vehicles), C (paint shop) and the touch "?" button. |
+| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), G (vehicles), M (big map), C (paint shop) and the touch "?" button. |
 
 How they behave:
 
 - **Open.** H or the touch "?" button opens Help. I or the About button in Help opens About. Touch screens reach About only through that button.
-- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)), and the [vehicle menu](#red-car-buggy-and-tank-req-056-and-req-058) with G.
+- **One at a time.** While Help is open, I or the About button closes Help and opens About. While About is open, H does nothing. The Options overlay follows the same rules with O ([B38](#b38-options-menu-req-052)), and the [vehicle menu](#red-car-buggy-and-tank-req-056-and-req-058) with G and the [big map](#b44-big-map-and-route-req-063) with M.
 - **Close.** Esc, the Close button or the key that opened it closes the dialog. Focus returns to where it was before the first dialog opened.
 - **Game input.** The game keeps running behind the dialog. Opening one lets go of held keys and touch controls. A thumb that stays on the stick does nothing until it lifts and lands again. Move keys do nothing until the dialog closes.
 
@@ -917,7 +917,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 - The engine sound covers 1st to 6th gear up to 200 km/h. The default engine has 4 cylinders, idles at 850 rpm and has its redline at 6500 rpm.
 - Brakes squeal only above 30 km/h (REQ-019). The squeal fades in over the next 3 m/s.
 - Autoplay rules: the audio context is created on the first key press, click or tap (a user gesture). Every later gesture resumes a suspended context.
-- Mute: **M** or the Sound box in the touch settings toggles the sound, and the HUD shows "Muted (M)" or "Sound on (M)". The choice is stored for the viewer in `localStorage` under `trudering-open-world.muted` (`1` muted, `0` sound on). A blocked or full storage is ignored. Muted, the audio clock is suspended, so the sound uses no CPU.
+- Mute: **U** or the Sound box in the touch settings toggles the sound, and the HUD shows "Muted (U)" or "Sound on (U)". The choice is stored for the viewer in `localStorage` under `trudering-open-world.muted` (`1` muted, `0` sound on). A blocked or full storage is ignored. Muted, the audio clock is suspended, so the sound uses no CPU.
 - Start state, first match wins:
   1. `?mute=1` mutes and `?mute=0` plays.
   2. The viewer's stored choice.
@@ -1601,25 +1601,29 @@ distance. The far roof of a flat house lies 0.3 m below the top of its wall, as 
 Run `npx vitest run tests/unit/look/buildingLod.test.ts`. It passes when each part is in the right
 level, the hysteresis holds and only the end of the index is uploaded.
 
-### B37. Minimap (REQ-054)
+### B37. Minimap (REQ-054 and REQ-062)
 
-The minimap shows the streets within about 300 m of the player ([REQ-054](requirements.md#requirements), [A-48](requirements.md#assumptions-to-confirm)). It is a 2D canvas over the page. It adds no library and no download.
+The minimap shows the streets within about 300 m of the player ([REQ-054](requirements.md#requirements), [A-48](requirements.md#assumptions-to-confirm)). It turns so that the way ahead is up ([REQ-062](requirements.md#requirements), [A-62](requirements.md#assumptions-to-confirm)). It is a 2D canvas over the page. It adds no library and no download.
 
 | File | Job |
 |---|---|
-| [src/ui/minimap.ts](../src/ui/minimap.ts) | The map: street tiles, markers, the N key rule, the Map button and the start rule. |
+| [src/ui/minimap.ts](../src/ui/minimap.ts) | The map: street tiles, markers, the turn, the N key rule, the Map button and the start rule. |
+| [src/ui/mapInk.ts](../src/ui/mapInk.ts) | The colours and marks that the minimap and the [big map](#b44-big-map-and-route-req-063) share. |
 | [src/roads/load.ts](../src/roads/load.ts) | Hands out the parsed road surfaces, so the file is not fetched and read a second time. |
-| [src/main.ts](../src/main.ts) | Creates the map, routes N, and passes the poses of the player and the car once per drawn frame. |
+| [src/main.ts](../src/main.ts) | Creates the map, routes N, and says which heading is up: that of the vehicle, of the airplane, or the view on foot. |
 | [index.html](../index.html) | The place of the map: lower right on a desktop, beside the HUD text on touch screens. |
 
 How it works:
 
 - **Streets.** The map takes the carriageway triangles of [roads.bin](../web/public/world/turnerschule/roads.bin), at their real width. One pixel of outline keeps narrow lanes visible.
-- **Cache.** Each 200 m road tile is drawn once into a bitmap of its own, when it first comes into reach. After that the map only copies up to 16 bitmaps. A tile is a whole number of pixels, so tiles meet without seams.
+- **Cache.** Each 200 m road tile is drawn once into a bitmap of its own, when it first comes into reach. With north up, the map then only copies up to 16 bitmaps. A tile is a whole number of pixels, so tiles meet without seams.
+- **Turned streets.** The turning map copies the bitmaps into one sheet of 6 × 6 tiles and draws the sheet turned. No street is drawn again for a new heading. The sheet has room for every heading. It is put together again only when another corner of the tiles is the nearest one, so at most about every 200 m. Turning the bitmaps one by one took about twice as long ([numbers](perf.md#turning-minimap-and-route-req-062-and-req-063)).
+- **The turn.** The heading that is up follows the player with a time constant of 0.15 s, the short way round, at the same speed at every frame rate. Below 0.002 rad it is there, and the map stands still. The player stands at 62 % of the height.
+- **Upright marks.** Marks are placed with the turned offset and drawn upright. Only the car box turns. The N is a mark at the edge in the direction of north.
 - **World shape.** Places count from the first road tile. The map reads no world size, radius or origin, so it also works for the two circles of [REQ-049](requirements.md#requirements).
 - **Directions.** x is east and points right. z is south and points down. A heading of h points to (sin h, cos h).
-- **Markers.** The yellow arrow in the middle is the player, or the car while driving. The red box is the car. Beyond the edge it becomes a red dot at the edge.
-- **Redraws.** The map redraws only when a marker or the streets moved by a pixel or a heading turned by about 3 degrees. While hidden, the canvas is not in the page and nothing is drawn.
+- **Markers.** The yellow arrow is the player, or the car while driving. The red box is the car. Beyond the edge it becomes a red dot at the edge.
+- **Redraws.** The map redraws only when a marker or the streets moved by a pixel or a heading turned by about 3 degrees. The turning map redraws for half a pixel and for 1/100 rad, one pixel at its edge. While hidden, the canvas is not in the page and nothing is drawn.
 - **Scene mode.** In the scene-test build `?scene=1` creates no map, so the reference pictures show the 3D view alone. The released game ignores `?scene=1` and keeps the map.
 
 - **Drawn on the CPU.** The canvases ask for `willReadFrequently`, so the browser draws them without the graphics card. The first picture of 16 tiles then took 15 to 24 ms instead of 310 to 1,564 ms, and 100 redraws 12 to 19 ms instead of 171 to 282 ms (four runs each at twice the pixel density, Chromium with SwiftShader on a busy machine, 2026-12-22). The gain on a real graphics card is not measured.
@@ -1633,12 +1637,12 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage, police chases and the arrest scene on and off ([REQ-052](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases, the arrest scene and the turn of the minimap on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
 | [src/game/options.ts](../src/game/options.ts) | The choices: defaults, reading and storing. It has no page code. |
-| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with three checkboxes, and the O key rule. |
+| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with four checkboxes, and the O key rule. |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | The rule for which overlay a key opens or closes. |
 | [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
@@ -1646,10 +1650,11 @@ The options turn car damage, police chases and the arrest scene on and off ([REQ
 
 How it works:
 
-- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases` or `arrestScene` at the moment it counts. Do not keep a copy: a change counts from the next step on.
+- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases`, `arrestScene` or `mapTurns` at the moment it counts. Do not keep a copy: a change counts from the next step on.
 - **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police cars, the siren and the banner go.
 - **Arrest scene off.** A catch holds the player for 5 s ([REQ-061](#the-arrest-scene-req-061)). Off during the scene, the scene ends in the same step.
-- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases` and `trudering-open-world.arrest-scene`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
+- **Map turns with me off.** North stays up on the minimap ([B37](#b37-minimap-req-054-and-req-062)). The map turns back in the next drawn frame.
+- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene` and `trudering-open-world.map-turns`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
 - **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
 
 **Check it.**
@@ -2022,3 +2027,36 @@ A house in this table has at least one storey, is at least 3.5 m high and is no 
 
 1. Run `npx vitest run tests/unit/look`. All tests pass.
 2. To list every finding with its place, run `WORLD_AUDIT=/tmp/world-audit.json npx vitest run tests/unit/look/worldAudit.real.test.ts`. The file lists the worst of each check first.
+
+### B44. Big map and route (REQ-063)
+
+M opens a map of the whole world area with the route to the goal ([REQ-063](requirements.md#requirements), [A-62](requirements.md#assumptions-to-confirm)). It uses data that the game already has in memory. It adds no library and no download.
+
+| File | Job |
+|---|---|
+| [src/map/network.ts](../src/map/network.ts) | The net of streets for vehicles and on foot, and the shortest way in it. |
+| [src/map/navigator.ts](../src/map/navigator.ts) | Follows the player along the route, finds a new one when they leave it, and names the next street. |
+| [src/map/budget.ts](../src/map/budget.ts) | How long a frame may work on the route or on a new picture. |
+| [src/map/backdrop.ts](../src/map/backdrop.ts) | The pictures of the streets and houses. |
+| [src/map/labels.ts](../src/map/labels.ts), [view.ts](../src/map/view.ts) | The places of the names; zoom, move and the first view. |
+| [src/ui/bigMap.ts](../src/ui/bigMap.ts) | The dialog: canvas, keys, wheel, fingers, marks and legend. |
+| [src/ui/maps.ts](../src/ui/maps.ts) | Joins the goal, the route, the minimap and the big map. [main.ts](../src/main.ts) calls only this, once per drawn frame. |
+
+How it works:
+
+- **Net for vehicles.** The lanes of `roadgraph.json`, in their direction. A metre against a one-way street counts as 1,000 m, so such a way is used only where there is no other one.
+- **Net on foot.** Every street in both directions, and the sidewalks, footways and crossings of the walking graph. The end of a footway joins a street within 15 m.
+- **One net.** Only the longest connected part of each net counts. A place on a lonely path is reached in a straight line from the nearest street, so every goal has a way.
+- **Search.** One search starts at the goal and covers the whole net. The way from any place is then only looked up. So a player who leaves the route gets a new one at once, without a new search.
+- **Without a hitch.** The nets are built and searched in small steps, 2 ms per frame. The pictures of the big map get 4 ms. Two slow frames in a row give a tenth of their time, at most 500 ms, so that the work also ends on a slow machine. A worker is not needed.
+- **Following.** The player is looked for on the next 150 m of the route. More than 30 m off it, a new way is found, at most twice per second.
+- **Next street.** The name is read every 10 m along the route with the [street lookup](../src/signs/streetLookup.ts) of the HUD. A street that the route follows for less than 25 m is only crossed and has no name.
+- **Pictures.** One coarse picture shows the whole world, 1,400 pixels on its longer side, and a sharp one the window with a quarter more on each side. While a sharp one is drawn, the coarse one shows. The big map makes them when it opens for the first time. The houses are the outlines that the collisions use.
+- **Names.** Each scale has fixed places for the names, so no name jumps while the map moves. Long streets have their name more than once. The names of the shops show from 0.8 pixels per metre on.
+- **Closed.** While the big map is closed, nothing of it is drawn. Without the minimap too, the route waits.
+- **For the tests.** `window.__map` holds the view, the goal, the route and the text, read only.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/map tests/unit/ui/bigMap.test.ts tests/unit/ui/maps.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/map.spec.ts`. All tests pass.
