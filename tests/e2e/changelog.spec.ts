@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { releaseTimeText, withBuildTime } from "../../src/ui/changelogOverlay";
 import { RELEASES } from "../../src/ui/releases";
-import { overlaps } from "./helpers/layout";
+import { overlaps, withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 const VERSION = readFileSync(new URL("../../VERSION", import.meta.url), "utf8").trim();
@@ -39,6 +39,9 @@ async function expectReleases(dialog: Locator, timeZone: string) {
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("datetime")));
   expect(times).toEqual(EXPECTED.flatMap(({ released }) => released ?? []));
 }
+
+// These tests look at the page only, not at the 3D picture behind it.
+test.beforeEach(({ page }) => withoutPicture(page));
 
 test.describe("on a desktop in Munich", () => {
   test.use({ viewport: { width: 1280, height: 720 }, timezoneId: "Europe/Berlin" });

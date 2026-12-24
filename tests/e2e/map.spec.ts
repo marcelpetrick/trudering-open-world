@@ -3,6 +3,7 @@
 // it. The next stop of a running errand goes first. On a phone a tap on the minimap opens the map.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { MapsState } from "../../src/ui/maps";
+import { withoutPicture } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A slow machine draws a frame only every few seconds, and the route takes some frames. */
@@ -50,6 +51,9 @@ async function point(map: Locator, x: number, y: number) {
   if (!box) throw new Error("no map");
   return { x: box.x + x * box.width, y: box.y + y * box.height };
 }
+
+// The maps are parts of the page of their own; the 3D picture behind them only takes time.
+test.beforeEach(({ page }) => withoutPicture(page));
 
 test("REQ-063 M opens the big map, M and Esc close it, and only one overlay is open", async ({
   page,

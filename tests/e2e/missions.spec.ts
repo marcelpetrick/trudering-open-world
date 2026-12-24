@@ -5,7 +5,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { PAINT_STORAGE_KEY } from "../../src/missions/paint";
 import { HIGH_SCORE_KEY, type HighScore } from "../../src/missions/score";
 import { MAX_CALLS } from "./helpers/budget";
-import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */
@@ -544,6 +544,7 @@ async function throughAnErrand(
 
 test("REQ-050 on a desktop the errand covers no other part of the HUD", async ({ page }) => {
   test.setTimeout(240_000);
+  await withoutPicture(page);
   await throughAnErrand(
     page,
     [
@@ -569,6 +570,7 @@ test.describe("a phone", () => {
     page,
   }) => {
     test.setTimeout(360_000);
+    await withoutPicture(page);
     // What each tap clicks. The page can change under the finger before the click comes.
     await page.addInitScript(() => {
       const clicks: string[] = [];
@@ -601,6 +603,8 @@ test.describe("a phone", () => {
       // On a slow machine two taps can be more than 3 s apart. Then the next one asks again.
       do {
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        // The button is gone after the end, and a further tap would go to what lies below it.
+        await ticksPassed(page, await ticks(page), 1);
       } while (!(await ended()));
       return page.evaluate(() => (window as unknown as { touches: object[] }).touches);
     };

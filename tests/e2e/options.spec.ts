@@ -2,7 +2,7 @@
 // REQ-052: O, the help or the touch settings open the options; car damage off keeps the car whole;
 // the choices stay after a reload.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { coveredControls, overlaps } from "./helpers/layout";
+import { coveredControls, overlaps, withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 const TREE = { x: -84.5, z: -97.28, heading: 0 };
@@ -76,6 +76,9 @@ async function hitTree(page: Page, kmh: number) {
   if (!crash) throw new Error("no crash");
   return crash;
 }
+
+// These tests look at the page and at the rules of the game, not at the 3D picture.
+test.beforeEach(({ page }) => withoutPicture(page));
 
 test("REQ-052 O opens the options, O and Esc close them, and only one overlay is open", async ({
   page,

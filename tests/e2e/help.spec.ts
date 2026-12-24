@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { POLICE_NOTE, policeRows } from "../../src/police/table";
 import { ABOUT } from "../../src/ui/about";
 import { CONTROL_ROWS } from "../../src/ui/controls";
+import { withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page) {
@@ -27,6 +28,11 @@ const player = (page: Page) =>
   });
 
 const helpDialog = (page: Page) => page.getByRole("dialog", { name: "Help" });
+
+// These tests look at the page only. HELP_SCREENSHOTS asks for pictures with the game behind.
+test.beforeEach(async ({ page }) => {
+  if (!process.env.HELP_SCREENSHOTS) await withoutPicture(page);
+});
 
 test("the HUD hint line ends with H help", async ({ page }) => {
   await load(page);
