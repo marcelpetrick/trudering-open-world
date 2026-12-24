@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.24.0 – 2026-12-24 13:13 UTC
+
+Up to four police cars chase you, and when they stop you, the officers get out and beat you up as in a cartoon. The small map turns with you, and M opens a big map: click a goal, and both maps show the way. A dial shows speed, gear and kilometres. The game stutters less while you drive and fly. The screenshot shows the red car at 90 km/h on Turnerstraße. Next: rooms behind the doors, the Feldbergschule with its sports ground, and a parachute.
+
+![v0.24.0: the red car drives down Turnerstraße at 90 km/h, people walk on both sidewalks, and a round speedometer stands above the small map on the right](img/timeline/v0.24.0.png)
+
 ## v0.23.0 – 2026-12-23 22:02 UTC
 
 Choose what you drive. Press G for the red car, an offroad buggy or a tank, each with its own way of driving and in ten colours. Up to 200 people walk the sidewalks. Hedges have leaves, fences have boards or wire, and trees fall beside the car. Parked cars slide when you hit them, and the traffic finds its way round. The screenshot shows the yellow buggy on Turnerstraße. Next: police officers who get out, a map with the route, a speedometer, and rooms behind the doors.

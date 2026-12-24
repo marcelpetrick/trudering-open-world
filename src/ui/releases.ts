@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.24.0",
+    released: "2026-12-24T13:13:08Z",
     changes: [
       "Up to four police cars chase you, and officers beat you up as in a cartoon.",
       "M opens a big map: click a goal and follow the route. The small map turns with you.",
