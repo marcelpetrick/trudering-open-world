@@ -80,13 +80,21 @@ describe("NPC looks", () => {
   it("builds a single painted car with four hazard lamps for a wreck", () => {
     const shared = createCarGeometry();
     const coarse = values(shared, "variant").filter((v) => v === 1).length;
-    const { geometry, hazard } = createWreckGeometry(1, 0xa3302b);
+    const { geometry, hazard, pieces } = createWreckGeometry(1, 0xa3302b);
     // The body is cut into cells of at most 0.2 m so that it can dent; four lamp blocks of
     // six quads (two triangles each) follow it.
     expect(hazard.count).toBe(4 * 36);
     expect(hazard.start).toBeGreaterThan(10 * coarse);
-    expect(geometry.getAttribute("position").count).toBe(hazard.start + 4 * 36);
-    expect(geometry.getAttribute("normal").count).toBe(hazard.start + 4 * 36);
+    // Two bumpers and the holes behind them follow the lamps (REQ-068), in cells of 0.2 m too.
+    const count = geometry.getAttribute("position").count;
+    expect(count - hazard.start - hazard.count).toBe(pieces.length - hazard.start - hazard.count);
+    expect(count).toBeGreaterThan(hazard.start + 4 * 36);
+    expect(geometry.getAttribute("normal").count).toBe(count);
+    const counts = [0, 1, 2, 3, 4, 5, 6].map((k) => pieces.filter((piece) => piece === k).length);
+    // Four lamps of the same size, and two bumpers of the same size.
+    expect(counts.slice(1, 5)).toEqual(Array(4).fill(counts[1]));
+    expect(counts[5]).toBe(counts[6]);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(count);
     const body = values(geometry, "position").slice(0, hazard.start * 3);
     for (let t = 0; t < body.length; t += 9) {
       const side = (i: number, j: number) =>
@@ -109,7 +117,10 @@ describe("NPC looks", () => {
     );
     // The lamps sit at the four corners, 1 cm proud of the sides and flush with the ends.
     const shape = CAR_SHAPES[1];
-    const positions = values(geometry, "position").slice(hazard.start * 3);
+    const positions = values(geometry, "position").slice(
+      hazard.start * 3,
+      (hazard.start + hazard.count) * 3,
+    );
     const xs = positions.filter((_, i) => i % 3 === 0);
     const zs = positions.filter((_, i) => i % 3 === 2);
     expect(Math.max(...xs)).toBeCloseTo((shape?.width ?? 0) / 2 + 0.01, 6);

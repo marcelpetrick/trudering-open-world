@@ -108,22 +108,85 @@ export function boxContact(a: Box, b: Box): Contact | undefined {
   return best;
 }
 
+function corners(box: Box): [number, number][] {
+  const [[fx, fz], [rx, rz]] = axes(box) as [[number, number], [number, number]];
+  return [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ].map(([a = 0, s = 0]) => {
+    const [along, side] = [a * box.halfLength, s * box.halfWidth];
+    return [box.x + along * fx + side * rx, box.z + along * fz + side * rz];
+  });
+}
+
+/**
+ * REQ-068: where the box `a` touches the box `b`, on the outline of `b`: the middle of what they
+ * share, moved out along the contact normal. So a hit at a corner counts there.
+ */
+export function touchPoint(a: Box, b: Box, { nx, nz }: Contact): [number, number] {
+  let shared = corners(a);
+  const sides = axes(b).flatMap(([ux, uz], k) => {
+    const half = k === 0 ? b.halfLength : b.halfWidth;
+    return [
+      { ux, uz, half },
+      { ux: -ux, uz: -uz, half },
+    ];
+  });
+  for (const { ux, uz, half } of sides) {
+    const over = ([x, z]: [number, number]) => (x - b.x) * ux + (z - b.z) * uz - half;
+    shared = shared.flatMap((point, i) => {
+      const next = shared[(i + 1) % shared.length] as [number, number];
+      const [here, there] = [over(point), over(next)];
+      const kept: [number, number][] = here <= 0 ? [point] : [];
+      if (here < 0 !== there < 0 && here !== there) {
+        const t = here / (here - there);
+        kept.push([point[0] + t * (next[0] - point[0]), point[1] + t * (next[1] - point[1])]);
+      }
+      return kept;
+    });
+  }
+  if (shared.length === 0) {
+    const { x, z } = nearestOnBox(b, a.x, a.z);
+    return [x, z];
+  }
+  const x = shared.reduce((sum, point) => sum + point[0], 0) / shared.length;
+  const z = shared.reduce((sum, point) => sum + point[1], 0) / shared.length;
+  const out = Math.min(
+    ...sides.map(({ ux, uz, half }) => {
+      const rate = nx * ux + nz * uz;
+      return rate > 1e-9 ? (half - (x - b.x) * ux - (z - b.z) * uz) / rate : Infinity;
+    }),
+  );
+  return [x + out * nx, z + out * nz];
+}
+
 /**
  * Resolves the player's car against NPC cars. A hard hit bounces back a little, a soft one
- * stops the car, as with walls. `impact` is the closing speed along the contact normal.
+ * stops the car, as with walls. `impact` is the closing speed along the contact normal and `point`
+ * the place of the hardest contact.
  */
 export function resolveCarAgainstBoxes<T extends MovingCar>(
   car: T,
   boxes: readonly (Box & Velocity)[],
   halfLength: number,
   halfWidth: number,
-): { car: T; impact: number; hit: number; normal: [number, number] } {
+): {
+  car: T;
+  impact: number;
+  hit: number;
+  normal: [number, number];
+  point?: [number, number] | undefined;
+} {
   let result = car;
   let impact = 0;
   let hit = -1;
   let normal: [number, number] = [0, 0];
+  let point: [number, number] | undefined;
   boxes.forEach((other, index) => {
-    const contact = boxContact({ ...result, halfLength, halfWidth }, other);
+    const own = { ...result, halfLength, halfWidth };
+    const contact = boxContact(own, other);
     if (!contact) return;
     const { nx, nz, depth } = contact;
     const fx = Math.sin(result.heading);
@@ -136,6 +199,7 @@ export function resolveCarAgainstBoxes<T extends MovingCar>(
       impact = Math.max(impact, -closing);
       hit = index;
       normal = [nx, nz];
+      point = touchPoint(own, other, contact);
     }
     const speed = into < -3 ? -0.08 * result.speed : into < 0 ? 0 : result.speed;
     result = {
@@ -145,7 +209,7 @@ export function resolveCarAgainstBoxes<T extends MovingCar>(
       speed,
     };
   });
-  return { car: result, impact, hit, normal };
+  return { car: result, impact, hit, normal, point };
 }
 
 /** The point of the box outline nearest to (x, z); from inside, the nearest side. */

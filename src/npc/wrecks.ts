@@ -5,8 +5,18 @@
  * with broken glass and blinking hazard lights. The pile-up decides when a wreck goes.
  */
 import { Mesh, MeshStandardMaterial, type BufferAttribute, type Object3D } from "three";
-import { fromBodyFrame, toBodyFrame, type Body } from "./flight";
-import { HAZARD_OFF, HAZARD_ON, createWreckGeometry, prepareWreckShapes } from "./look";
+import { bodyHeading, fromBodyFrame, toBodyFrame, type Body } from "./flight";
+import { newDamage, type CarDamage } from "./crashDamage";
+import {
+  BROKEN_LAMP,
+  BUMPER_MIDDLE,
+  HAZARD_OFF,
+  HAZARD_ON,
+  bumperPiece,
+  createWreckGeometry,
+  lampPiece,
+  prepareWreckShapes,
+} from "./look";
 import { crushScale, type Wreck } from "./pileup";
 import { applyDent, dentDepth, hazardLit } from "./wreck";
 
@@ -39,6 +49,10 @@ const CRACK_KMH = 15;
 const SHATTER_KMH = 35;
 const PANES = { front: 1, rear: 2, lowX: 3, highX: 4 } as const;
 
+/** Cracked glass: some corners of its splinters shine, at most this bright (linear). */
+const CRAZE = 0.55;
+const crazing = (corner: number) => ((Math.imul(corner + 1, 0x9e3779b1) >>> 16) / 65536) ** 4;
+
 /** Vertex colours with a red channel of 2 or more glow (the hazard lamps). */
 const GLOW = "totalEmissiveRadiance += step(2.0, vColor.r) * 0.1 * vColor.rgb;";
 /** Scales lamp colours above 1 down to keep their hue in the lit surface colour. */
@@ -60,6 +74,20 @@ function createWreckMaterial() {
   return material;
 }
 
+/** A hanging bumper turns down this far (rad) about the side that still holds, and swings out. */
+const HANG = 0.17;
+const SWING_OUT = 0.12;
+
+/** Something that comes off a car: its place and heading in the world, and its length (m). */
+export interface Loose {
+  readonly kind: "bumper" | "cap" | "glass";
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly heading: number;
+  readonly length: number;
+}
+
 interface Shown {
   readonly id: number;
   readonly mesh: Mesh;
@@ -67,6 +95,9 @@ interface Shown {
   readonly offsets: Float32Array;
   readonly hazard: { readonly start: number; readonly count: number };
   readonly glass: Map<number, number>;
+  readonly pieces: Uint8Array;
+  /** The damage as drawn (REQ-068). */
+  damage: CarDamage;
   body: Body;
   time: number;
   lit: boolean;
@@ -118,7 +149,7 @@ export function createWrecks(
   const shown = new Map<number, Shown>();
 
   function create(wreck: Wreck): Shown {
-    const { geometry, hazard } = createWreckGeometry(wreck.variant, wreck.paint);
+    const { geometry, hazard, pieces } = createWreckGeometry(wreck.variant, wreck.paint);
     const mesh = new Mesh(geometry, material);
     mesh.name = "NPC wreck";
     mesh.castShadow = template.castShadow;
@@ -133,6 +164,8 @@ export function createWrecks(
       offsets: new Float32Array(rest.length),
       hazard,
       glass: new Map(),
+      pieces,
+      damage: newDamage(),
       body: wreck.body,
       time: 0,
       lit: false,
@@ -174,7 +207,9 @@ export function createWrecks(
     if (state === 1) {
       const colours = geometry.getAttribute("color") as BufferAttribute;
       for (let i = 0; i < panes.count; i++) {
-        if (panes.getX(i) === pane && i % 9 < 2) colours.setXYZ(i, 0.26, 0.33, 0.37);
+        if (panes.getX(i) !== pane) continue;
+        const bright = CRAZE * crazing(i);
+        colours.setXYZ(i, 0.03 + bright, 0.04 + 1.15 * bright, 0.05 + 1.25 * bright);
       }
       colours.needsUpdate = true;
       return;
@@ -185,6 +220,47 @@ export function createWrecks(
     }
     geometry.setIndex(indices);
     onShatter?.(paneCentre(item, pane), item.body, item.id);
+  }
+
+  /** Puts every vertex at its place: the dents first, then the bumpers that hang or are lost. */
+  function reshape(item: Shown) {
+    const { geometry } = item.mesh;
+    const positions = geometry.getAttribute("position") as BufferAttribute;
+    const array = positions.array as Float32Array;
+    for (let i = 0; i < array.length; i++) {
+      array[i] = (item.rest[i] ?? 0) + (item.offsets[i] ?? 0);
+    }
+    const { halfLength, halfWidth } = item.body;
+    item.damage.bumpers.forEach((bumper, end) => {
+      if (bumper === "on") return;
+      const hinge = (item.damage.hinges[end] ?? 1) * halfWidth;
+      const nose = (end === 0 ? 1 : -1) * halfLength;
+      const drop = Math.sign(hinge) * HANG;
+      const [cos, sin] = [Math.cos(drop), Math.sin(drop)];
+      item.pieces.forEach((piece, i) => {
+        if (piece !== bumperPiece(end)) return;
+        const at = 3 * i;
+        const [x = 0, y = 0, z = 0] = array.subarray(at, at + 3);
+        // A lost one shrinks to a point inside the car.
+        if (bumper === "lost") {
+          array.set([0, 0.4, 0], at);
+          return;
+        }
+        const [dx, dy] = [x - hinge, y - BUMPER_MIDDLE];
+        const out = (Math.abs(dx) * SWING_OUT * nose) / halfLength;
+        const turned = [hinge + dx * cos - dy * sin, BUMPER_MIDDLE + dx * sin + dy * cos];
+        array.set([...turned, z + out], at);
+      });
+    });
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
+
+  /** A place of the car (its own frame, from the ground up) in the world. */
+  function at({ body }: Shown, x: number, y: number, z: number) {
+    const [wx, wy, wz] = fromBodyFrame(body, x, y - body.halfHeight, z);
+    return { x: wx, y: wy, z: wz };
   }
 
   return {
@@ -227,22 +303,53 @@ export function createWrecks(
         dz,
         depth: dentDepth(hit.speed),
       });
-      const geometry = item.mesh.geometry;
-      const positions = geometry.getAttribute("position") as BufferAttribute;
-      const array = positions.array as Float32Array;
-      for (let i = 0; i < array.length; i++) {
-        array[i] = (item.rest[i] ?? 0) + (item.offsets[i] ?? 0);
-      }
-      positions.needsUpdate = true;
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
+      reshape(item);
       breakGlass(item, paneOf([dx, dy, dz], [x, y, z]), hit.speed * 3.6);
     },
-    /** Blinks the hazard lights. */
-    update(seconds: number) {
+    /**
+     * REQ-068: shows the damage of a car: broken lamps, a bumper that hangs or is lost. Returns
+     * what has come off since the last call.
+     */
+    wear(id: number, damage: CarDamage): Loose[] {
+      const item = shown.get(id);
+      if (!item) return [];
+      const before = item.damage;
+      item.damage = {
+        ...damage,
+        ...{ bumpers: [...damage.bumpers], hinges: [...damage.hinges] },
+        ...{ lamps: [...damage.lamps], caps: [...damage.caps] },
+      };
+      const loose: Loose[] = [];
+      const { halfLength, halfWidth } = item.body;
+      const heading = bodyHeading(item.body);
+      const colours = item.mesh.geometry.getAttribute("color") as BufferAttribute;
+      const drop = (kind: Loose["kind"], corner: number, x: number, y: number, z: number) => {
+        const [side, end] = [corner % 2 === 0 ? 1 : -1, corner < 2 ? 1 : -1];
+        const length = kind === "bumper" ? 2 * halfWidth : 0;
+        loose.push({ kind, ...at(item, side * x, y, end * z), heading, length });
+      };
+      for (let corner = 0; corner < 4; corner++) {
+        if (damage.caps[corner] && !before.caps[corner])
+          drop("cap", corner, halfWidth + 0.1, 0.31, halfLength - 0.78);
+        if (!damage.lamps[corner] || before.lamps[corner]) continue;
+        drop("glass", corner, halfWidth - 0.26, 0.6, halfLength + 0.1);
+        item.pieces.forEach((piece, i) => {
+          if (piece === lampPiece(corner)) colours.setXYZ(i, ...BROKEN_LAMP);
+        });
+        colours.needsUpdate = true;
+      }
+      damage.bumpers.forEach((bumper, end) => {
+        if (bumper === "lost" && before.bumpers[end] !== "lost")
+          drop("bumper", 2 * end, 0, BUMPER_MIDDLE, halfLength + 0.1);
+      });
+      if (damage.bumpers.some((bumper, end) => bumper !== before.bumpers[end])) reshape(item);
+      return loose;
+    },
+    /** Blinks the hazard lights of the cars that nobody drives. */
+    update(seconds: number, waits: (id: number) => boolean = () => hazards) {
       for (const item of shown.values()) {
         item.time += seconds;
-        const lit = hazardLit(item.time);
+        const lit = waits(item.id) && hazardLit(item.time);
         if (lit !== item.lit) setLamps(item, lit);
       }
     },

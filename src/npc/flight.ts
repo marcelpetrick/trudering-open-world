@@ -7,6 +7,7 @@
  * every quantity here is per unit mass. No three.js: wrecks.ts draws the result. A post in the
  * way is knocked over by the A-38 rules of the player's car (REQ-041); a broken one gives way.
  */
+import type { GaveWay } from "../car/breakThrough";
 import { POST_KEEP } from "../car/collision";
 
 export const FLIGHT_STEP = 1 / 60;
@@ -41,7 +42,17 @@ const BOUNCE_SPEED = 1;
 /** Friction on the wheels along and across the car, and of the body (roof, side) on asphalt. */
 const ROLL_FRICTION = 0.45;
 const SIDE_FRICTION = 0.9;
+/** Share of the friction on the ground while a vehicle presses the car along (REQ-068). */
+const PRESSED_GRIP = 0.2;
 const BODY_FRICTION = 0.7;
+/**
+ * A car that a vehicle presses against a thing for SQUEEZE_SECONDS breaks it as a hit of SQUEEZE_SPEED
+ * (m/s, 26 km/h) does: posts, fences and parked cars give way, trees and houses hold (REQ-068).
+ */
+export const SQUEEZE_SECONDS = 0.5;
+export const SQUEEZE_SPEED = 26 / 3.6;
+/** At most so many things give way to one car in one step. */
+const MAX_BREAKS = 3;
 /** Share of the turn kept when the body (not the wheels) lands hard. */
 const CRUMPLE = 0.8;
 /** A body whose up axis points higher than this stands on its wheels. */
@@ -85,6 +96,12 @@ export interface Body {
   readonly halfLength: number;
   readonly halfWidth: number;
   readonly halfHeight: number;
+  /** kg (REQ-068) */
+  readonly mass: number;
+  /** Seconds left in which a vehicle presses it along: the ground then holds it only a little. */
+  pressed: number;
+  /** Seconds of contact with a wall in this press. */
+  squeezed: number;
   /** Seconds since the body was made, and since it was slow on the ground. */
   time: number;
   still: number;
@@ -124,24 +141,28 @@ export interface PostHit {
   readonly travel: readonly [number, number];
 }
 
+/** Where a body stops at a wall (see FlightWorld.wall). */
+export interface Stop {
+  readonly x: number;
+  readonly z: number;
+  readonly normal: readonly [number, number];
+  readonly post?: readonly [number, number];
+  readonly point?: readonly [number, number];
+  readonly strike?: (body: Body, speed: number) => GaveWay | undefined;
+}
+
 export interface FlightWorld {
   groundAt: (x: number, z: number) => number;
   /**
    * The footprint moved from `from` to `to` in this step. Returns the freed centre and the unit
    * wall normal towards the body when it ran into a wall, else undefined. `post` is the contact
-   * point when the obstacle is a post.
+   * point when the obstacle is a post. `strike` hits any other obstacle, touched at `point`,
+   * with a speed into it (m/s); it returns what the hit costs when the obstacle breaks (REQ-068).
    */
   wall?: (
     from: Pose2,
-    to: Pose2,
-  ) =>
-    | {
-        x: number;
-        z: number;
-        normal: readonly [number, number];
-        post?: readonly [number, number];
-      }
-    | undefined;
+    to: Pose2 & { readonly halfLength?: number; readonly halfWidth?: number },
+  ) => Stop | undefined;
   /** REQ-041: knocks the post over by A-38; a broken post must leave the way of `wall`. */
   knock?: (hit: PostHit) => PostOutcome;
 }
@@ -224,7 +245,12 @@ export function boost(kmh: number): number {
 /** A car standing on the ground at the pose, moving forwards at `speed` m/s. */
 export function createBody(
   pose: Pose2 & { readonly speed: number },
-  shape: { readonly length: number; readonly width: number; readonly height: number },
+  shape: {
+    readonly length: number;
+    readonly width: number;
+    readonly height: number;
+    readonly mass: number;
+  },
   groundY: number,
 ): Body {
   return {
@@ -244,6 +270,9 @@ export function createBody(
     halfLength: shape.length / 2,
     halfWidth: shape.width / 2,
     halfHeight: shape.height / 2,
+    mass: shape.mass,
+    pressed: 0,
+    squeezed: 0,
     time: 0,
     still: 0,
     resting: false,
@@ -309,9 +338,14 @@ export function fromBodyFrame(body: Body, x: number, y: number, z: number): Vec3
   return [body.x + wx, body.y + wy, body.z + wz];
 }
 
-/** Moment of inertia per unit mass about a world axis. */
-function inertiaAbout(body: Body, axis: Vec3) {
-  const [ax, ay, az] = rotate(body, axis[0], axis[1], axis[2], true);
+/** Speed [x, z] in m/s of the body where it is at the ground point (x, z), with its turn. */
+export function pointSpeed(body: Body, x: number, z: number): [number, number] {
+  return [body.vx + body.wy * (z - body.z), body.vz - body.wy * (x - body.x)];
+}
+
+/** Moment of inertia per unit mass about the vertical. */
+export function yawInertia(body: Body): number {
+  const [ax, ay, az] = rotate(body, 0, 1, 0, true);
   const [ix, iy, iz] = inertia(body);
   return ix * ax * ax + iy * ay * ay + iz * az * az;
 }
@@ -347,16 +381,32 @@ export function pushBody(body: Body, push: Push): number {
   const rz = push.point[1] - body.z;
   // The turning arm about the vertical: (r × d) along +y.
   const arm = rz * dx - rx * dz;
-  const yaw = inertiaAbout(body, [0, 1, 0]);
+  const yaw = yawInertia(body);
   const impulse = ((1 + RESTITUTION) * closing) / (2 + (arm * arm) / yaw);
   body.vx += impulse * dx;
   body.vz += impulse * dz;
-  const lively = boost(kmh);
-  const spin = (kmh < SHOVE_KMH ? SHOVE_SPIN : 1) * lively;
-  body.wy = Math.min(MAX_YAW_RATE, Math.max(-MAX_YAW_RATE, body.wy + (spin * arm * impulse) / yaw));
+  const spin = (kmh < SHOVE_KMH ? SHOVE_SPIN : 1) * boost(kmh);
+  turnBody(body, (spin * arm * impulse) / yaw);
+  tumble(body, kmh, impulse, dx, dz);
+  body.resting = false;
+  body.still = 0;
+  return impulse;
+}
+
+/** Adds to the turn (rad/s) about the vertical, up to the fastest one that a hit gives. */
+export function turnBody(body: Body, change: number): void {
+  body.wy = Math.min(MAX_YAW_RATE, Math.max(-MAX_YAW_RATE, body.wy + change));
+}
+
+/**
+ * A side hit of LIFT_KMH or more lifts the body and rolls it over (A-36): `impulse` per unit mass
+ * along the unit direction (dx, dz).
+ */
+export function tumble(body: Body, kmh: number, impulse: number, dx: number, dz: number): void {
   const heading = bodyHeading(body);
   const side = Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading));
   if (kmh >= LIFT_KMH - 1e-9 && side >= SIDE_HIT) {
+    const lively = boost(kmh);
     body.vy += LIFT_SHARE * impulse * lively;
     // Tripped over its wheels, the roof moves on along the push: a turn about up × push.
     const roll = ROLL_SHARE * impulse * lively * side;
@@ -364,9 +414,6 @@ export function pushBody(body: Body, push: Push): number {
     body.wz -= roll * dx;
     capThrow(body);
   }
-  body.resting = false;
-  body.still = 0;
-  return impulse;
 }
 
 /** Lays the body flat on its nearest face, at rest. */
@@ -401,6 +448,7 @@ function touchGround(body: Body, groundAt: (x: number, z: number) => number, fir
   let scrape: FlightEvent | undefined;
   let touched = false;
   const upright = rotate(body, 0, 1, 0)[1] > WHEELS_UP;
+  const hold = body.pressed > 0 ? PRESSED_GRIP : 1;
   const heading = bodyHeading(body);
   const along: Vec3 = [Math.sin(heading), 0, Math.cos(heading)];
   const across: Vec3 = [Math.cos(heading), 0, -Math.sin(heading)];
@@ -433,11 +481,11 @@ function touchGround(body: Body, groundAt: (x: number, z: number) => number, fir
     // Wheels roll along the car and grip across it; a body on its side or roof slides.
     const directions: [Vec3, number][] = wheels
       ? [
-          [along, ROLL_FRICTION],
-          [across, SIDE_FRICTION],
+          [along, hold * ROLL_FRICTION],
+          [across, hold * SIDE_FRICTION],
         ]
       : sliding > 0
-        ? [[[slide[0] / sliding, 0, slide[2] / sliding], BODY_FRICTION]]
+        ? [[[slide[0] / sliding, 0, slide[2] / sliding], hold * BODY_FRICTION]]
         : [];
     for (const [direction, friction] of directions) {
       const speed = dot(pointVelocity(body, r), direction);
@@ -466,37 +514,51 @@ function integrate(body: Body) {
   body.qw = nw / length;
 }
 
+/** What the body loses at a thing that breaks, and where; undefined when the thing holds. */
+function giveWay(body: Body, { knock }: FlightWorld, stop: Stop, speed: number) {
+  const { post, point, normal, strike } = stop;
+  if (point && strike) {
+    const gave = strike(body, speed);
+    return gave && { ...gave, at: point };
+  }
+  if (!post || !knock) return undefined;
+  const fast = Math.hypot(body.vx, body.vz);
+  const travel = [body.vx / fast, body.vz / fast] as const;
+  const broken = knock({ point: post, normal, speed, travel }) === "broken";
+  return broken ? { keep: POST_KEEP, impact: speed, at: post } : undefined;
+}
+
 /**
  * Stops the footprint at a wall: it bounces back a little and slides on along it. A post it
  * runs into is knocked; a broken post gives way, and the body keeps POST_KEEP of its speed as
- * the player's car does. Only the first post of a step can give way.
+ * the player's car does, and nothing else gives way in that step. Of all other things that break,
+ * up to MAX_BREAKS give way in a step (REQ-068).
  */
-function hitWall(body: Body, world: FlightWorld, from: Pose2, knocks = 1): FlightEvent[] {
+function hitWall(body: Body, world: FlightWorld, from: Pose2, left = MAX_BREAKS): FlightEvent[] {
   const freed = world.wall?.(from, bodyBox(body));
   if (!freed) return [];
   const [nx, nz] = freed.normal;
   const into = body.vx * nx + body.vz * nz;
-  if (freed.post && world.knock && knocks > 0 && into < 0) {
-    const speed = Math.hypot(body.vx, body.vz);
-    const travel = [body.vx / speed, body.vz / speed] as const;
-    const hit = { point: freed.post, normal: freed.normal, speed: -into, travel };
-    if (world.knock(hit) === "broken") {
-      body.vx *= POST_KEEP;
-      body.vz *= POST_KEEP;
-      const [x, z] = freed.post;
-      const event: FlightEvent = {
-        kind: "wall",
-        x,
-        y: body.y,
-        z,
-        speed: -into,
-        normal: freed.normal,
-      };
-      return [event, ...hitWall(body, world, from, knocks - 1)];
-    }
+  let [hitter, speed] = [body, -into];
+  if (body.squeezed >= SQUEEZE_SECONDS) {
+    [hitter, speed] = [
+      { ...body, vx: -nx * SQUEEZE_SPEED, vz: -nz * SQUEEZE_SPEED },
+      SQUEEZE_SPEED,
+    ];
+  }
+  const gave = left > 0 && speed > 0 ? giveWay(hitter, world, freed, speed) : undefined;
+  if (hitter !== body) body.squeezed = 0;
+  if (gave) {
+    body.vx *= gave.keep;
+    body.vz *= gave.keep;
+    const [x, z] = gave.at;
+    const { normal } = freed;
+    const event: FlightEvent = { kind: "wall", x, y: body.y, z, speed: gave.impact, normal };
+    return [event, ...hitWall(body, world, from, freed.post ? 0 : left - 1)];
   }
   body.x = freed.x;
   body.z = freed.z;
+  if (body.pressed > 0) body.squeezed += FLIGHT_STEP;
   if (into >= 0) return [];
   const tx = body.vx - into * nx;
   const tz = body.vz - into * nz;
@@ -533,6 +595,8 @@ export function stepBody(body: Body, world: FlightWorld): FlightEvent[] {
   body.peak = Math.max(body.peak, lift);
   events.push(...hitWall(body, world, from));
   body.time += FLIGHT_STEP;
+  body.pressed = Math.max(0, body.pressed - FLIGHT_STEP);
+  if (body.pressed === 0) body.squeezed = 0;
   const slow =
     Math.hypot(body.vx, body.vy, body.vz) < REST_SPEED &&
     Math.hypot(body.wx, body.wy, body.wz) < REST_SPIN;

@@ -75,7 +75,7 @@ describe("what lies on the street (REQ-059)", () => {
     npc.step(DT, { x: 0, z: -130 });
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
-    Object.assign(car, { s: 200, speed: 0, stalled: 60 });
+    Object.assign(car, { s: 200, speed: 0, stalled: 60, variant: 0 });
     const pose = { x: 1.9, z: -200, heading: 0 };
     const body = createBody({ ...pose, speed: 0 }, CAR_SHAPES[0], 0);
     body.vx = vx;

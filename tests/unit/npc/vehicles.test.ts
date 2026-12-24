@@ -140,17 +140,19 @@ function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0) {
 }
 
 describe("traffic cars and the mass of the vehicle", () => {
-  it("throws the car as before for the red car, and a light buggy loses more speed", () => {
+  it("throws the car by the masses: a light buggy loses more speed than the red car (REQ-068)", () => {
     const red = ram(undefined, 50);
     expect(ram(redHatchback, 50).after).toEqual(red.after);
     expect(red.crashes).toHaveLength(1);
-    expect(red.after.speed).toBeCloseTo((0.35 * 50) / 3.6, 6);
+    // The hit car weighs 1200 kg and a hit bounces by 0.15 (REQ-068).
+    const lost = (mass: number) => (1.15 * 1200) / (mass + 1200);
+    expect(red.after.speed).toBeCloseTo((50 / 3.6) * (1 - lost(redHatchback.mass)), 6);
     const light = ram(buggy, 50);
-    const share = redHatchback.mass / (buggy.mass + redHatchback.mass);
-    expect(light.after.speed).toBeCloseTo((50 / 3.6) * (1 - 1.3 * share), 6);
+    expect(light.after.speed).toBeCloseTo((50 / 3.6) * (1 - lost(buggy.mass)), 6);
+    expect(light.after.speed).toBeLessThan(red.after.speed);
     expect(light.layer.simulation.wrecks[0]?.crushed).toBeUndefined();
     const speed = (layer: typeof red.layer) => layer.simulation.states().wrecks[0]?.speed ?? 0;
-    expect(speed(light.layer)).toBeCloseTo(1.3 * (1 - share) * (50 / 3.6), 6);
+    expect(speed(light.layer)).toBeCloseTo(((1.15 * buggy.mass) / 1960) * (50 / 3.6), 6);
     expect(speed(light.layer)).toBeLessThan(speed(red.layer));
   });
 

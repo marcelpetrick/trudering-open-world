@@ -1475,33 +1475,56 @@ Run the [world build](../README.md#world-data) with the local input directory to
 
 ### B31. Thrown traffic cars (REQ-039)
 
-A traffic car that the player rams leaves its lane and flies as a box with rigid-body physics ([REQ-039](requirements.md#requirements), [A-36](requirements.md#assumptions-to-confirm)). No physics library is used.
+A traffic car that the player rams leaves its lane and flies as a box with rigid-body physics ([REQ-039](requirements.md#requirements), [A-36](requirements.md#assumptions-to-confirm)). No physics library is used. The push by the masses, the visible damage and what happens after the crash are [REQ-068](requirements.md#requirements) ([A-68](requirements.md#assumptions-to-confirm)).
 
 **Modules:**
 
 | File | Job |
 |---|---|
 | `src/npc/flight.ts` | One box per car: position, velocity, orientation (a quaternion) and spin. Fixed steps of 1/60 s. The push of a hit, the ground contact at the eight corners, walls, and the rest check. |
+| `src/npc/impact.ts` | The hit of a vehicle or of another thrown car: how far the car is pushed, how it turns, and what the hitter loses. |
 | `src/npc/pileup.ts` | The list of thrown cars (at most 6). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
 | `src/npc/simulation.ts` | Takes a hit car off its lane into the pile-up, steps the flights, and gives the wrecks to traffic and people. |
 | `src/npc/wrecks.ts` | One mesh per wreck. It follows the box, dents where it is hit or lands, cracks and breaks its glass, and blinks its hazard lights. |
-| `src/car/wreckWall.ts` | Stops a wreck at houses, walls, trunks and posts through the car collision grid. |
+| `src/npc/wreckGrid.ts` | What a wreck runs into, through the car collision grid. Houses and thick trees stop it. What a car can break gives way ([REQ-059](#only-houses-hold-req-059)). |
+| `src/npc/crashDamage.ts` | What a hit breaks, by its place and speed, and whether the car still drives. |
+| `src/npc/drivers.ts` | The driver: gets out, walks round the car, complains, runs from danger, gets in again. |
+| `src/npc/driveOn.ts` | The way of a hit car back to its lane. |
+| `src/npc/aftermath.ts` | Joins the last three for each hit car. |
+| `src/npc/looseParts.ts`, `src/npc/skidMarks.ts`, `src/npc/steam.ts` | Parts and glass on the road, tyre marks, steam. One draw call each, and none while there is nothing to show. |
+| `src/audio/crashMix.ts` | Which sounds a hit makes, by its speed. |
 | `src/fx/wreckFx.ts`, `src/audio/crash.ts` | Sparks, dust and the crash sound of each event. |
 
-**The push.** The impulse is J = 1.3 · c / (2 + arm² / I), with c the closing speed along the contact normal (the speeds of both cars count), arm the lever of the hit about the centre and I the inertia about the up axis. Both cars have the same mass. The player's car keeps its speed plus J along the normal.
+**The push.** The impulse per kg of the hit car is J = 1.15 · c / (1 + arm² / I + q). c is the closing speed at the contact along its normal. arm is the lever of the hit about the centre, and I is the inertia about the up axis per kg. q is the mass of the hit car divided by the mass of the hitter; when the hitter is a sliding car, its own lever counts too. Up to 1 m/s there is no bounce: the factor is 1. Friction across the contact is at most 0.35 · J. The hitter loses q · J, so the momentum stays the same. The masses are in `carShapes.ts` (1,200 to 1,950 kg) and `spec.ts`. A shoved parked car keeps the older rule with equal masses and a bounce of 0.3 (`pushBody`, REQ-059).
+
+**Pressing.** A vehicle that keeps touching a hit car presses it along. For 0.25 s after each touch the ground holds the car with 0.2 of the friction. A car that is pressed against a thing for 0.5 s breaks it as a hit of 26 km/h does. A vehicle that only leans on a car closes in slower than 0.02 m/s; it lets the car come to rest and does not press it.
 
 | Hit | What happens |
 |---|---|
-| Below 30 km/h | A shove. The spin is 0.35 of the full value. |
-| 30 km/h or more | The car slides and spins. Spin at most 8 rad/s. |
+| Any | The car slides and turns by the place of the hit. Spin at most 8 rad/s. |
 | From the side, 60 km/h or more | The car lifts: it goes up with 0.3 · J · boost and rolls away from the hit with 0.2 · J · boost. The boost grows from 1 at 60 km/h to 1.8 at 150 km/h. |
-| Any | A lifted car lands at most 48 m away: the ballistic range R becomes 48 · tanh(R / 48). It may slide on after the landing. |
+| Any, once lifted | The car lands at most 48 m away: the ballistic range R becomes 48 · tanh(R / 48). It may slide on after the landing. |
 
 **Ground.** Each step checks the eight corners against the ground height. A corner below the ground gets an impulse that stops it going down, with a bounce of 0.15 for landings above 1 m/s. While the car is on its wheels, friction is 0.45 along it and 0.9 across. On its body, friction is 0.7. A body that is slower than 0.25 m/s and 0.4 rad/s for 0.4 s rests: it snaps flat onto its wheels, side or roof. After 12 s it rests anyway.
 
+**Damage.** The speed is the closing speed of the hit. An end counts within 0.7 m of it.
+
+| Part | From | What shows |
+|---|---:|---|
+| Lamp at the corner | 12 km/h | Dark hole, glass on the road |
+| Both lamps, hit in the middle | 25 km/h | The same on both sides |
+| Bumper | 15 km/h | Hangs at the side away from the hit |
+| Bumper | 45 km/h, or a second hit | Falls off and lies on the road |
+| Hub cap beside the hit | 25 km/h | Lies on the road |
+| Engine, hit on the front | 30 km/h | Steam; full at 80 km/h |
+
+Undamaged traffic cars share their geometry. A car gets its own when it is hit.
+
+**After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
+
 **Walls.** After each step the footprint is swept from the last pose to the new one through the car collision grid. At a hit the car stops at the free place. The speed into the wall bounces back at 0.2, and the car keeps 0.7 of its speed along the wall and of its spin.
 
-**Posts.** A wreck knocks a post over by the rules of the player's car (A-38, [REQ-041](requirements.md#requirements)). The speed into the post counts: from 15 km/h it bends, from 70 km/h or at the second hit it breaks. A broken post leaves the car grid, and the wreck goes on with 60 % of its speed. A post that stands or is only bent stops it like a wall. Only one post per step can break.
+**Posts.** A wreck knocks a post over by the rules of the player's car (A-38, [REQ-041](requirements.md#requirements)). The speed into the post counts: from 15 km/h it bends, from 70 km/h or at the second hit it breaks. A broken post leaves the car grid, and the wreck goes on with 60 % of its speed. A post that stands or is only bent stops it like a wall. Only one post per step can break. Fences, hedges, trees and parked cars break by the limits of the player's car (A-57), at most three per step.
 
 **Traffic and people.**
 

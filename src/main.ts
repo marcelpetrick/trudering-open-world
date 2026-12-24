@@ -26,6 +26,7 @@ import {
 } from "./audio/bridge";
 import { sirenCredit } from "./audio/credits";
 import { createCarRecordings } from "./audio/carSounds";
+import { crashMix } from "./audio/crashMix";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
@@ -49,7 +50,6 @@ import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
 import { createVehicleModel } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
-import { gridWall } from "./car/wreckWall";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
@@ -138,6 +138,7 @@ import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
 import { circleOutOfBox } from "./npc/collision";
+import { wreckGrid } from "./npc/wreckGrid";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createArrest, SCENE, type ArrestCue, type Player3D } from "./police/arrest";
 import { arrestRoom, arrestSetting } from "./police/arrestPlace";
@@ -513,8 +514,9 @@ async function start() {
         onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
         // REQ-031: the speech bubble atlas.
         canvas: document.createElement("canvas"),
-        // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly.
-        wall: gridWall(() => breakables.grid),
+        // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
+        // player's car can break gives way to them too (REQ-068).
+        wall: wreckGrid(() => breakables.grid, breaking.breaks),
         // REQ-041: they knock posts over by the same rules as the player's car.
         knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
         onWreck: (fx) => {
@@ -537,7 +539,9 @@ async function start() {
           if (plan.sparks > 0) scrape.burst({ x, y, z }, plan.sparks, plan.push);
           if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
           // The crash of the car the player's car hits merges with its impact: one per hit.
-          if (plan.sound) audio.crash(plan.sound.kind, plan.sound.gain, fx.byPlayer);
+          crashMix(plan.sound, fx.speed).forEach(({ kind, gain }, i) => {
+            audio.crash(kind, gain, fx.byPlayer && i === 0);
+          });
         },
       })
     : undefined;

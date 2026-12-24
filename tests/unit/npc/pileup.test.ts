@@ -17,9 +17,13 @@ import {
   type LaneCar,
   type WreckEvent,
 } from "../../../src/npc/pileup";
+import { hitAt } from "./fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+
+/** What a hit gives a car of the mass of the hitter: BOUNCE 0.15 over two masses. */
+const SHARE = 1.15 / 2;
 
 function laneCar(id: number, x: number, z: number, heading = 0, speed = 0): LaneCar {
   return {
@@ -30,16 +34,12 @@ function laneCar(id: number, x: number, z: number, heading = 0, speed = 0): Lane
 
 /** A side hit from -x at kmh on a car standing at x, z, facing +z. */
 function sideHit(x: number, z: number, kmh: number) {
-  return { point: [x - shape.width / 2, z] as const, normal: [-1, 0] as const, closing: kmh / 3.6 };
+  return hitAt([x - shape.width / 2, z], [-1, 0], kmh);
 }
 
 /** A hit from behind at kmh on a car standing at x, z, facing +z. */
 function rearHit(x: number, z: number, kmh: number) {
-  return {
-    point: [x, z - shape.length / 2] as const,
-    normal: [0, -1] as const,
-    closing: kmh / 3.6,
-  };
+  return hitAt([x, z - shape.length / 2], [0, -1], kmh);
 }
 
 describe("pile-up of thrown cars", () => {
@@ -51,12 +51,16 @@ describe("pile-up of thrown cars", () => {
       { x: 3, z: 4, heading: 0 },
       sideHit(3, 4, 30),
     );
-    expect(thrown?.impulse).toBeCloseTo(0.65 * (30 / 3.6), 12);
+    // Two cars of one mass share the push: 1.15 / 2 of the speed (REQ-068).
+    const push = SHARE * (30 / 3.6);
+    expect(thrown?.closing).toBeCloseTo(30 / 3.6, 12);
+    expect(thrown?.kick[0]).toBeCloseTo(-push, 12);
     const [wreck] = pileup.wrecks;
     expect(wreck?.id).toBe(7);
     expect([wreck?.startX, wreck?.startZ]).toEqual([3, 4]);
-    expect(wreck?.body.vz).toBeCloseTo(5, 12);
-    expect(wreck?.body.vx).toBeCloseTo(0.65 * (30 / 3.6), 12);
+    // The hitter rubs along the side of the moving car: that costs the car up to 0.35 of the push.
+    expect(wreck?.body.vz).toBeCloseTo(5 - 0.35 * push, 12);
+    expect(wreck?.body.vx).toBeCloseTo(push, 12);
     expect(wreck?.body.halfLength).toBe(shape.length / 2);
     expect(events).toEqual([
       {
@@ -123,14 +127,42 @@ describe("pile-up of thrown cars", () => {
     const wreck = pileup.wrecks[0];
     if (!wreck) throw new Error("no wreck");
     expect(wreck.body.resting).toBe(true);
-    const impulse = pileup.push(wreck, sideHit(wreck.body.x, wreck.body.z, 40));
-    expect(impulse).toBeCloseTo(0.65 * (40 / 3.6), 2);
+    const { kick } = pileup.push(wreck, sideHit(wreck.body.x, wreck.body.z, 40));
+    expect(kick[0]).toBeCloseTo(-SHARE * (40 / 3.6), 2);
+    expect(wreck.body.pressed).toBe(0);
     expect(wreck.body.resting).toBe(false);
     expect(events.at(-1)?.kind).toBe("hit");
     // A touch that is no new crash pushes it without a report.
     const count = events.length;
-    expect(pileup.push(wreck, sideHit(wreck.body.x, wreck.body.z, 3), false)).toBeGreaterThan(0);
+    const at = () => sideHit(wreck.body.x, wreck.body.z, 60);
+    expect(pileup.push(wreck, at(), false).closing).toBeGreaterThan(0);
     expect(events).toHaveLength(count);
+    // It rolls easily while a vehicle presses it, but not when the vehicle falls back (REQ-068).
+    expect(wreck.body.pressed).toBe(0.25);
+    wreck.body.pressed = 0;
+    const back = { ...at(), vx: -20 };
+    expect(pileup.push(wreck, back, false)).toEqual({ closing: 0, kick: [0, 0] });
+    expect(wreck.body.pressed).toBe(0);
+  });
+
+  it("comes to rest while a vehicle leans on it without throttle (REQ-068)", () => {
+    const pileup = createPileup(flat);
+    pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+    const [wreck] = pileup.wrecks;
+    if (!wreck) throw new Error("no wreck");
+    /** It touches in each step, this much (m/s) faster than the car. */
+    const touch = (faster: number, seconds: number) => {
+      for (let t = 0; t < seconds; t += FLIGHT_STEP) {
+        const { x, z, vx } = wreck.body;
+        pileup.push(wreck, { ...sideHit(x, z, 0), vx: vx + faster }, false);
+        pileup.step([]);
+      }
+    };
+    touch(0.01, 3);
+    expect(wreck.body).toMatchObject({ resting: true, pressed: 0 });
+    touch(0.05, 3);
+    expect(wreck.body.resting).toBe(false);
+    expect(wreck.body.pressed).toBeGreaterThan(0);
   });
 
   it("reports landings and wall hits with the direction of their dent", () => {
@@ -182,7 +214,7 @@ describe("pile-up of thrown cars", () => {
     expect(pileup.step([target])).toEqual([]);
     expect(pileup.wrecks.map(({ id }) => id)).toEqual([1]);
     expect(launch.wreck.body.z).toBeCloseTo(0.5, 12);
-    expect(launch.wreck.body.vz).toBeCloseTo(0.65 * (40 / 3.6), 12);
+    expect(launch.wreck.body.vz).toBeCloseTo(SHARE * (40 / 3.6), 12);
   });
 
   it("bounces off a traffic car it cannot throw when every wreck is taken", () => {
@@ -246,16 +278,12 @@ describe("pile-up of thrown cars", () => {
     pileup.throwCar(
       laneCar(4, 2, 3, Math.PI / 2).car,
       { x: 2, z: 3, heading: Math.PI / 2 },
-      {
-        point: [2, 3 - shape.width / 2],
-        normal: [0, -1],
-        closing: 20 / 3.6,
-      },
+      hitAt([2, 3 - shape.width / 2], [0, -1], 20),
     );
     const [box] = pileup.boxes();
     expect(box).toMatchObject({ id: 4, x: 2, z: 3, low: true, speed: 0 });
     expect(box?.heading).toBeCloseTo(Math.PI / 2, 12);
-    expect(box?.vz).toBeCloseTo(0.65 * (20 / 3.6), 12);
+    expect(box?.vz).toBeCloseTo(SHARE * (20 / 3.6), 12);
     expect(box?.halfLength).toBeCloseTo(shape.length / 2, 12);
     pileup.remove(4);
     expect(pileup.boxes()).toEqual([]);
@@ -272,7 +300,8 @@ it("uses the first car shape for an unknown variant in the physics wreck", () =>
   expect(first?.wreck.body.halfLength).toBe(CAR_SHAPES[0].length / 2);
   expect(unknown?.wreck.variant).toBe(-1);
   expect(unknown?.wreck.body).toEqual(first?.wreck.body);
-  expect(unknown?.impulse).toBeCloseTo(0.65 * (30 / 3.6), 12);
+  // The hitter is as heavy as a saloon, the first shape weighs 1200 kg.
+  expect(unknown?.kick[0]).toBeCloseTo((-1.15 * 1200 * (30 / 3.6)) / 2700, 12);
 });
 
 it("pushes two overlapping cars apart, but does not slow them when they already part", () => {
@@ -281,9 +310,7 @@ it("pushes two overlapping cars apart, but does not slow them when they already 
   pileup.throwCar(
     laneCar(1, 0, 0).car,
     { x: 0, z: 0, heading: 0 },
-    {
-      ...{ point: [shape.width / 2, 0], normal: [1, 0], closing: 8 },
-    },
+    hitAt([shape.width / 2, 0], [1, 0], 8 * 3.6),
   );
   pileup.throwCar(laneCar(2, right.x, 0).car, right, sideHit(right.x, 0, 8 * 3.6));
   const [a, b] = pileup.wrecks;

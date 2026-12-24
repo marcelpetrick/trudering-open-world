@@ -246,6 +246,56 @@ test("REQ-039 a rear hit at 120 km/h into the queue at the red light piles the c
   expect(render.calls).toBeGreaterThan(0);
 });
 
+test("REQ-068 after a hit from behind the driver gets out and complains, and the car drives on", async ({
+  page,
+}, info) => {
+  const [waiting] = await start(page, 600);
+  if (!waiting) throw new Error("No traffic car on the lane.");
+  // Up to 60 s of game time.
+  test.setTimeout(300_000);
+  const behind = { x: waiting.x - 2.25 - 2.25 - 0.6, z: waiting.z, heading: Math.PI / 2 };
+  expect(await ram(page, behind, 20)).toContain("Car");
+  /** Plays ticks until the driver complains, or until the car is in the traffic again. */
+  const until = (what: "complains" | "drives", limit: number) =>
+    page.evaluate(
+      ({ id, what, limit }) => {
+        const game = window.__game;
+        if (!game?.capture) throw new Error("Missing capture hook.");
+        const states = () => game.npc?.states;
+        const done = () =>
+          what === "complains"
+            ? states()?.drivers.some(({ shout }) => shout !== null)
+            : states()?.cars.some((car) => car.id === id);
+        let ticks = 0;
+        while (ticks < limit && !done()) {
+          game.capture.tick([]);
+          ticks++;
+        }
+        const { drivers = [], cars = [], wrecks = [] } = states() ?? {};
+        return { ticks, drivers, cars, wrecks };
+      },
+      { id: waiting.id, what, limit },
+    );
+  const out = await until("complains", 900);
+  const [driver] = out.drivers;
+  if (!driver) throw new Error("The driver is still in the car.");
+  expect(driver.id).toBe(waiting.id);
+  expect(out.wrecks.map(({ id }) => id)).toContain(waiting.id);
+  expect(out.cars.map(({ id }) => id)).not.toContain(waiting.id);
+  const floor = contactAt(driver);
+  await photo(
+    page,
+    info,
+    "driver",
+    { x: driver.x - 6, y: floor + 2.2, z: driver.z + 5 },
+    { x: driver.x, y: floor + 1.1, z: driver.z },
+  );
+  const on = await until("drives", 3600);
+  expect(on.cars.map(({ id }) => id)).toContain(waiting.id);
+  expect(on.wrecks.map(({ id }) => id)).not.toContain(waiting.id);
+  expect(on.drivers.map(({ id }) => id)).not.toContain(waiting.id);
+});
+
 test("REQ-041 a bent signal switches its junction off: the waiting car drives through on red", async ({
   page,
 }) => {
@@ -311,15 +361,15 @@ test("REQ-039 a thrown car bends a signal by the rules of the player's car (REQ-
       }
       throw new Error("The car was not thrown.");
     },
-    // From the north, driving south into the middle of its side at 45 km/h.
-    { pose: { x: waiting.x, z: waiting.z + 0.9 + 2.25 + 0.6, heading: Math.PI }, kmh: 45 },
+    // From the north, driving south into the middle of its side at 55 km/h.
+    { pose: { x: waiting.x, z: waiting.z + 0.9 + 2.25 + 0.6, heading: Math.PI }, kmh: 55 },
   );
   // REQ-039 with REQ-042: both voices are asked for, one crash plays.
   expect(hit.after.crashes).toBeGreaterThan(hit.before.crashes);
   expect(hit.after.impacts).toBeGreaterThan(hit.before.impacts);
   expect(hit.after.hits).toBe(hit.before.hits + 1);
-  // At 45 km/h beside the player the thrown car's crash (level 0.45) is louder than the car's
-  // impact voice (0.41), so it is the one crash of this hit.
+  // Beside the player the thrown car's crash is louder than the car's impact voice, so it is the
+  // one crash of this hit.
   expect(hit.before.lastHit).toBeUndefined();
   expect(hit.after.lastHit).toBe("crash");
   // Brake, and let the thrown car slide south into the signal and rest.
@@ -328,7 +378,7 @@ test("REQ-039 a thrown car bends a signal by the rules of the player's car (REQ-
   const [wreck] = rest.wrecks;
   if (!wreck) throw new Error("The wreck is gone.");
   const posts = await page.evaluate(() => window.__game?.posts);
-  // It reached the signal at about 22 km/h: bent (15 km/h or more), not broken (below 70).
+  // It reached the signal at 15 to 70 km/h: bent (15 km/h or more), not broken (below 70).
   expect(posts?.knocked).toEqual([
     expect.objectContaining({ kind: "signal", ref: 0, stage: "bent", obstacle: true }),
   ]);

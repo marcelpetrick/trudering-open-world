@@ -63,6 +63,8 @@ iz = "iz"
 lod = "lod"
 # ned: Bavarian "nicht" in a pedestrian's shout.
 ned = "ned"
+# ein: German "a" in what a driver says after a crash (REQ-068).
+ein = "ein"
 # lowcase: a low bookcase in the rooms (REQ-065), next to bookcase.
 lowcase = "lowcase"
 # metalness: the Three.js material property.

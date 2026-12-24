@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-068: the engine of a car that was hit hard on its front steams, in one points cloud.
+import { Group, PerspectiveCamera, Vector2, type WebGLRenderer } from "three";
+import { describe, expect, it } from "vitest";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { createBody } from "../../../src/npc/flight";
+import { MOST_PUFFS, createSteam } from "../../../src/npc/steam";
+
+const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+const body = createBody({ x: 10, z: 20, heading: 0, speed: 0 }, shape, 0);
+const DT = 1 / 60;
+
+function run(steam: number, seconds: number, cars = 1) {
+  const cloud = createSteam(new Group());
+  const hot = Array.from({ length: cars }, () => ({ body, steam }));
+  for (let t = 0; t < seconds - 1e-9; t += DT) cloud.step(DT, hot);
+  return cloud;
+}
+
+describe("REQ-068 steam", () => {
+  it("rises from the front of the car, the more the harder the hit", () => {
+    const cloud = run(1, 1);
+    expect(cloud.count).toBeGreaterThanOrEqual(21);
+    expect(cloud.count).toBeLessThanOrEqual(22);
+    expect(run(0.5, 1).count).toBeLessThanOrEqual(11);
+    expect(cloud.points.visible).toBe(true);
+    const position = cloud.points.geometry.getAttribute("position");
+    for (let i = 0; i < cloud.count; i++) {
+      expect(Math.abs(position.getX(i) - 10)).toBeLessThan(1);
+      expect(position.getZ(i)).toBeGreaterThan(20.4);
+      expect(position.getY(i)).toBeGreaterThan(0.5);
+    }
+    expect(cloud.points.geometry.drawRange.count).toBe(cloud.count);
+  });
+
+  it("a car with little or no damage does not steam, and the cloud goes away", () => {
+    const none = run(0.09, 1);
+    expect([none.count, none.points.visible]).toEqual([0, false]);
+    const cloud = run(1, 1);
+    for (let t = 0; t < 4; t += DT) cloud.step(DT, []);
+    expect([cloud.count, cloud.points.visible]).toEqual([0, false]);
+  });
+
+  it("never has more puffs than its buffer holds", () => {
+    expect(run(1, 4, 10).count).toBe(MOST_PUFFS);
+  });
+
+  it("draws the puffs in metres, for any height of the picture", () => {
+    const { points } = run(1, 0.1);
+    const renderer = {
+      getDrawingBufferSize: (size: Vector2) => size.set(800, 600),
+    } as unknown as WebGLRenderer;
+    const camera = new PerspectiveCamera(90);
+    points.onBeforeRender(
+      renderer,
+      new Group() as never,
+      camera,
+      points.geometry,
+      points.material,
+      new Group(),
+    );
+    expect(points.material.uniforms.scale?.value).toBeCloseTo(300, 6);
+  });
+});

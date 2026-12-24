@@ -9,6 +9,8 @@ export interface CarShape {
   readonly length: number;
   readonly width: number;
   readonly height: number;
+  /** Kerb weight with a driver, in kg (REQ-068). */
+  readonly mass: number;
   /** Top of the lower body (the belt line). */
   readonly belt: number;
   readonly cabinRear: number;
@@ -23,6 +25,7 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     length: 3.9,
     width: 1.72,
     height: 1.46,
+    mass: 1200,
     belt: 0.82,
     cabinRear: -1.8,
     cabinFront: 0.55,
@@ -34,6 +37,7 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     length: 4.5,
     width: 1.78,
     height: 1.42,
+    mass: 1500,
     belt: 0.8,
     cabinRear: -1.35,
     cabinFront: 0.85,
@@ -45,6 +49,7 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     length: 4.6,
     width: 1.8,
     height: 1.5,
+    mass: 1550,
     belt: 0.82,
     cabinRear: -2.15,
     cabinFront: 0.8,
@@ -56,6 +61,7 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     length: 4.9,
     width: 1.9,
     height: 1.98,
+    mass: 1950,
     belt: 0.95,
     cabinRear: -2.4,
     cabinFront: 1.3,

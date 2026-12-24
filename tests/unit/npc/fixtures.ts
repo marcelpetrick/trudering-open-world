@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { Hit } from "../../../src/npc/impact";
 import { parseRoadGraph, type LaneRecord, type RoadGraph } from "../../../src/npc/graph";
 
 type Point = readonly [number, number];
@@ -174,3 +175,26 @@ export function town(): RoadGraph {
   }
   return graphOf(lanes, { xz, e });
 }
+
+/** REQ-068: a hitter of `mass` kg that drives straight against the outline at `kmh`. */
+export function hitAt(
+  point: readonly [number, number],
+  [nx, nz]: readonly [number, number],
+  kmh: number,
+  mass = 1500,
+): Hit {
+  return { point, normal: [nx, nz], mass, vx: (-nx * kmh) / 3.6, vz: (-nz * kmh) / 3.6 };
+}
+
+/** The hit of the red car after a contact that the simulation found. */
+export function hitOf(
+  { point, normal }: Pick<Hit, "point" | "normal">,
+  { heading, speed }: { readonly heading: number; readonly speed: number },
+): Hit {
+  const [vx, vz] = [speed * Math.sin(heading), speed * Math.cos(heading)];
+  return { point, normal, mass: 1250, vx, vz };
+}
+
+/** The number of characters that a reader sees. */
+export const graphemes = (text: string): number =>
+  [...new Intl.Segmenter("de", { granularity: "grapheme" }).segment(text)].length;

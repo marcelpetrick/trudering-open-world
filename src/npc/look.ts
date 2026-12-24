@@ -136,6 +136,15 @@ const UNDERBODY: Vec3 = [0.03, 0.03, 0.03];
 const WHEEL_RADIUS = 0.31;
 const RIDE_HEIGHT = 0.26;
 
+/** REQ-068: the parts of a wreck that break or come off, by their number in `piece`. */
+export const lampPiece = (lamp: number) => 1 + lamp;
+export const bumperPiece = (end: number) => 5 + end;
+/** Height (m) of the middle of a bumper, and half of its height. */
+export const BUMPER_MIDDLE = 0.39;
+const BUMPER_HALF = 0.11;
+/** Linear RGB of a broken lamp and of what is behind a bumper. */
+export const BROKEN_LAMP: Vec3 = [0.05, 0.05, 0.055];
+
 function addCar(builder: Builder, shape: CarShape, variant: number) {
   const paintStyle: Style = { colour: WHITE, extra: { variant, paint: 1 } };
   const fixed = (colour: Vec3): Style => ({ colour, extra: { variant, paint: 0 } });
@@ -185,8 +194,15 @@ function addCar(builder: Builder, shape: CarShape, variant: number) {
     const y1 = shape.belt - 0.07;
     const front = [x0, x1, end - 0.04, shape.length / 2] as const;
     const rear = [x0, x1, -shape.length / 2, -end + 0.04] as const;
-    builder.block(front, y0, front, y1, () => fixed(HEADLIGHT));
-    builder.block(rear, y0, rear, y1, () => fixed(TAIL_LIGHT));
+    // Only a wreck breaks its lamps (REQ-068).
+    const lamp = (colour: Vec3, end: number): Style => {
+      const piece = lampPiece(2 * end + (sx > 0 ? 0 : 1));
+      return builder.cell > 0
+        ? { colour, extra: { ...fixed(colour).extra, piece } }
+        : fixed(colour);
+    };
+    builder.block(front, y0, front, y1, () => lamp(HEADLIGHT, 0));
+    builder.block(rear, y0, rear, y1, () => lamp(TAIL_LIGHT, 1));
   }
 }
 
@@ -197,6 +213,34 @@ const DENT_CELL = 0.2;
 export const HAZARD_OFF: Vec3 = [0.3, 0.1, 0.0];
 export const HAZARD_ON: Vec3 = [4, 1.6, 0.08];
 
+/** What broken windows show (REQ-068): six pillars, and dark seats on a dark floor. */
+function addCabin(builder: Builder, shape: CarShape, variant: number) {
+  const { belt, height, cabinRear, cabinFront, roofRear, roofFront } = shape;
+  const halfWidth = shape.width / 2;
+  const paint = { colour: WHITE, extra: { variant, paint: 1 } };
+  const dark = { colour: UNDERBODY, extra: { variant, paint: 0 } };
+  const rect = (x0: number, x1: number, z0: number, z1: number) =>
+    [Math.min(x0, x1), Math.max(x0, x1), z0, z1] as const;
+  const middle = [(cabinRear + cabinFront) / 2, (roofRear + roofFront) / 2] as const;
+  for (const sx of [-1, 1]) {
+    // 1 cm behind the glass, which hides them until it breaks.
+    const [low, high] = [sx * (halfWidth - 0.07), sx * (halfWidth - 0.19)];
+    for (const [z, top, thick] of [
+      [cabinRear + 0.01, roofRear + 0.01, 0.07],
+      [middle[0], middle[1], 0.07],
+      [cabinFront - 0.08, roofFront - 0.08, 0.07],
+    ] as const) {
+      const foot = rect(low, low - sx * 0.05, z, z + thick);
+      const head = rect(high, high - sx * 0.05, top, top + thick);
+      builder.block(foot, belt, head, height - 0.01, () => paint);
+    }
+    const seat = rect(sx * 0.15, sx * 0.6, middle[0] - 0.05, middle[0] + 0.1);
+    builder.block(seat, belt, seat, belt + 0.3, () => dark);
+  }
+  const floor = rect(-halfWidth + 0.08, halfWidth - 0.08, cabinRear + 0.03, cabinFront - 0.03);
+  builder.block(floor, belt, floor, belt + 0.015, (side) => (side === "top" ? dark : undefined));
+}
+
 interface WreckTemplate {
   readonly positions: Float32Array;
   readonly normals: Float32Array;
@@ -204,6 +248,7 @@ interface WreckTemplate {
   /** 1 for painted vertices. */
   readonly painted: Uint8Array;
   readonly panes: Uint8Array;
+  readonly pieces: Uint8Array;
   readonly hazard: { readonly start: number; readonly count: number };
 }
 
@@ -231,16 +276,34 @@ function buildWreckTemplate(variant: number): WreckTemplate {
       builder.block(rect, shape.belt - 0.2, rect, shape.belt - 0.07, () => lamp);
     }
   }
+  const count = builder.positions.length / 3 - start;
+  // The bumpers in the paint of the car, and the dark hole behind each one (REQ-068).
+  for (const end of [0, 1]) {
+    const sign = end === 0 ? 1 : -1;
+    const bar = (wide: number, near: number, far: number, half: number, style: Style) => {
+      const [z0, z1] = [sign * near, sign * far].sort((a, b) => a - b) as [number, number];
+      const rect = [-wide, wide, z0, z1] as const;
+      builder.block(rect, BUMPER_MIDDLE - half, rect, BUMPER_MIDDLE + half, () => style);
+    };
+    const nose = shape.length / 2;
+    const hole = { colour: UNDERBODY, extra: { variant, paint: 0 } };
+    bar(halfWidth - 0.05, nose - 0.05, nose, BUMPER_HALF - 0.02, hole);
+    const paint = { colour: WHITE, extra: { variant, paint: 1, piece: bumperPiece(end) } };
+    bar(halfWidth + 0.01, nose - 0.04, nose + 0.03, BUMPER_HALF, paint);
+  }
+  addCabin(builder, shape, variant);
+  const numbers = (name: string) => {
+    const values = builder.extra.get(name) ?? [];
+    return Uint8Array.from({ length: builder.positions.length / 3 }, (_, i) => values[i] ?? 0);
+  };
   return {
     positions: Float32Array.from(builder.positions),
     normals: Float32Array.from(builder.normals),
     colours: Float32Array.from(builder.colours),
     painted: Uint8Array.from(builder.extra.get("paint") ?? []),
-    panes: Uint8Array.from(
-      { length: builder.positions.length / 3 },
-      (_, i) => builder.extra.get("pane")?.[i] ?? 0,
-    ),
-    hazard: { start, count: builder.positions.length / 3 - start },
+    panes: numbers("pane"),
+    pieces: numbers("piece"),
+    hazard: { start, count },
   };
 }
 
@@ -253,8 +316,8 @@ export function prepareWreckShapes(): void {
 
 /**
  * One car body of the given shape and paint (sRGB hex) for a wreck, cut into small cells so
- * that it can dent, with four amber hazard lamps at its corners. `hazard` gives the lamp
- * vertices: `count` from `start`.
+ * that it can dent, with four amber hazard lamps at its corners and two bumpers. `hazard` gives
+ * the lamp vertices: `count` from `start`; `pieces` numbers the lamps and bumpers.
  */
 export function createWreckGeometry(variant: number, paint: number) {
   prepareWreckShapes();
@@ -273,7 +336,7 @@ export function createWreckGeometry(variant: number, paint: number) {
   geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
   geometry.setAttribute("pane", new Float32BufferAttribute(template.panes, 1));
   geometry.computeBoundingSphere();
-  return { geometry, hazard: template.hazard };
+  return { geometry, hazard: template.hazard, pieces: template.pieces };
 }
 
 export function createCarGeometry(): BufferGeometry {

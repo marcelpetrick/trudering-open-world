@@ -193,6 +193,34 @@ Outside a chase nothing is drawn and no step is taken, so a frame costs the same
 - **Step time:** four cars take about three times as long as one. In Node, on the shipped map at 90 km/h, two runs gave 0.27 and 0.48 ms per step on average for one car, and 0.82 and 1.47 ms for four. The slowest 1 % took 3.6 and 6.5 ms for one car, and 4.6 and 11.7 ms for four. The machine was busy in both runs, so this is a hint and not a proof. A step has 16.7 ms.
 - **Download:** the scripts are 19 kB larger without gzip. No file is loaded.
 
+## Damaged traffic cars (REQ-068)
+
+Five damaged cars in one view against the same five undamaged, in Chromium with SwiftShader (640 × 360, 2026-12-24):
+
+| | Undamaged | Damaged |
+|---|---:|---:|
+| Draw calls | 102 | 114 |
+| Triangles | 1,395,033 | 1,412,543 |
+| Step of the game | 0.3 ms | 0.5 ms |
+
+- **Frame time:** the new draw calls take 157 ms of 9,099 ms, or 1.7 % of the frame. SwiftShader draws on the processor, so only the share is of use. It is not measured on a graphics card.
+- **Limits:** at most 6 cars lie or slide, and 4 damaged ones drive in the traffic. All loose parts share one draw call (160 parts), as do the skid marks (480 pieces) and the steam (180 puffs). None of the three costs a draw call while it is empty.
+- **Download:** the scripts are 21 kB larger without gzip. No file is loaded.
+
+### Traffic after a crash
+
+A sweep on the shipped map plays 240 s after a crash with the car nearest to the player: six places, four random seeds and three kinds of hit, so 72 runs. The player's camera stays at the place. The table counts the runs with a car that stands for 60 s or longer.
+
+| Hit | Before | After |
+|---|---:|---:|
+| From behind, 40 km/h | 12 of 24 | 0 of 24 |
+| From the side, 25 km/h | 21 of 24 | 0 of 24 |
+| From the side, 70 km/h | 6 of 24 | 7 of 24 |
+| All | 39 of 72 (73 cars) | 7 of 72 (13 cars) |
+| Mean speed of the traffic | 15.1 km/h | 19.8 km/h |
+
+The sweep was a single measurement and is not in the pipeline; [crashJam.real.test.ts](../tests/unit/npc/crashJam.real.test.ts) repeats six of its cases there. Without a crash no car stands so long, before or after. The seven runs that are left have a car that cannot drive any more. It stays on the lane while the player looks at it, as before.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:

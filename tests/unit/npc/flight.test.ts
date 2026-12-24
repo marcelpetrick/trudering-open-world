@@ -10,6 +10,8 @@ import {
   MAX_THROW,
   RESTITUTION,
   SHOVE_KMH,
+  SQUEEZE_SECONDS,
+  SQUEEZE_SPEED,
   bodyBox,
   bodyHeading,
   boost,
@@ -27,7 +29,7 @@ import {
 } from "../../../src/npc/flight";
 import { POST_KEEP } from "../../../src/car/collision";
 
-const SHAPE = { length: 4.5, width: 1.8, height: 1.45 };
+const SHAPE = { length: 4.5, width: 1.8, height: 1.45, mass: 1500 };
 const flat: FlightWorld = { groundAt: () => 0 };
 
 /** A car standing at the origin, facing +z (heading 0). */
@@ -456,4 +458,84 @@ it("adds no horizontal friction when a stationary flat body touches the ground",
   expect(stepBody(body, flat)).toEqual([]);
   expect([body.x, body.z, body.vx, body.vz]).toEqual([1, 2, 0, 0]);
   expect(bottomHeight(body, flat.groundAt)).toBeCloseTo(0, 2);
+});
+
+describe("REQ-068 a car that a vehicle presses along", () => {
+  /** How far a car slides sideways from 2 m/s, on its wheels or on its side. */
+  function slide(pressed: number, roll = 0) {
+    const body = standing();
+    Object.assign(body, { qz: Math.sin(roll / 2), qw: Math.cos(roll / 2), vx: 2, pressed });
+    body.y -= bottomHeight(body, flat.groundAt);
+    for (let t = 0; t < 0.25; t += FLIGHT_STEP) stepBody(body, flat);
+    return body;
+  }
+
+  it("rolls and slides easily for as long as it is pressed, also on its side", () => {
+    expect(slide(1).vx).toBeGreaterThan(1.4);
+    expect(slide(0).vx).toBeLessThan(0.8);
+    expect(slide(1, Math.PI / 2).vx).toBeGreaterThan(slide(0, Math.PI / 2).vx + 0.4);
+    expect(slide(0.1).pressed).toBe(0);
+  });
+
+  /** A car pressed at 0.5 m/s against a thing at x = 0.05; counts the strikes and their speeds. */
+  function against(pressed: boolean, holds: boolean) {
+    const speeds: number[] = [];
+    let there = true;
+    const wall: FlightWorld["wall"] = (_, { x, z }) =>
+      there && x > 0.05
+        ? {
+            ...{ x: 0.05, z, normal: [-1, 0], point: [0.95, z] },
+            strike: (_body, speed) => {
+              speeds.push(speed);
+              if (holds || speed < 5) return undefined;
+              there = false;
+              return { keep: 0.5, impact: speed };
+            },
+          }
+        : undefined;
+    const body = standing();
+    const events: FlightEvent[] = [];
+    for (let t = 0; t < 1.2; t += FLIGHT_STEP) {
+      Object.assign(body, { vx: 0.5, resting: false, still: 0, pressed: pressed ? 0.25 : 0 });
+      events.push(...stepBody(body, { ...flat, wall }));
+    }
+    return { body, speeds, events, there };
+  }
+
+  it("breaks what it is pressed against after half a second, as at 26 km/h", () => {
+    const { speeds, there, body } = against(true, false);
+    expect(there).toBe(false);
+    expect(speeds.at(-1)).toBe(SQUEEZE_SPEED);
+    // Touched after 0.1 s, then half a second of slow strikes.
+    const slow = speeds.filter((speed) => speed < 1).length;
+    expect(slow).toBeGreaterThanOrEqual(SQUEEZE_SECONDS / FLIGHT_STEP - 1);
+    expect(slow).toBeLessThanOrEqual(SQUEEZE_SECONDS / FLIGHT_STEP + 1);
+    expect(body.x).toBeGreaterThan(0.2);
+  });
+
+  it("does not break it without a vehicle behind it, and tries again at a thing that holds", () => {
+    const free = against(false, false);
+    expect(free.there).toBe(true);
+    expect(Math.max(...free.speeds)).toBeLessThan(1);
+    const wall = against(true, true);
+    expect(wall.speeds.filter((speed) => speed === SQUEEZE_SPEED)).toHaveLength(2);
+    expect(wall.body.x).toBeLessThanOrEqual(0.05);
+  });
+
+  it("breaks at most three things in one step, and then stops at the next", () => {
+    let struck = 0;
+    const wall: FlightWorld["wall"] = (_, { x, z }) => ({
+      ...{ x, z, normal: [-1, 0], point: [x, z] },
+      strike: () => {
+        struck += 1;
+        return { keep: 0.9, impact: 5 };
+      },
+    });
+    const body = standing();
+    body.vx = 5;
+    const events = stepBody(body, { ...flat, wall });
+    expect(struck).toBe(3);
+    expect(events.filter(({ kind }) => kind === "wall")).toHaveLength(4);
+    expect(body.vx).toBeLessThan(0);
+  });
 });

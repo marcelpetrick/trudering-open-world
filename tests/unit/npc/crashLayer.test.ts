@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-068: the layer shows a crash: the damage, the parts on the road, the driver and their bubble,
+// and the hit car that drives on in the traffic.
+import { InstancedMesh, Mesh, PerspectiveCamera } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { redHatchback } from "../../../src/car/spec";
+import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
+import type { BubbleCanvas } from "../../../src/npc/bubbles";
+import { DRIVER_LINES } from "../../../src/npc/drivers";
+import { HAZARD_OFF, createWreckGeometry } from "../../../src/npc/look";
+import { SHOUT_LINES } from "../../../src/npc/shout";
+import { carPose, halfLength } from "../../../src/npc/traffic";
+import { hitAt, straight } from "./fixtures";
+
+const DT = 1 / 60;
+const graph = straight(1500);
+
+/** A 2D canvas that takes every call. */
+const canvas = () =>
+  ({
+    width: 0,
+    height: 0,
+    getContext: () => new Proxy({}, { get: () => () => undefined, set: () => true }),
+  }) as unknown as BubbleCanvas;
+
+/** One traffic car on a lane to the north, seen from a camera that follows it. */
+function street(options: Partial<NpcLayerOptions> = {}) {
+  const layer = createNpcLayer(graph, {
+    heightAt: () => 0,
+    canvas: canvas(),
+    carRing: { min: 20, max: 150, despawn: 3000, target: 1 },
+    pedestrianRing: { min: 0, max: 1, despawn: 2, target: 0 },
+    ...options,
+  });
+  const camera = new PerspectiveCamera(70, 1, 0.1, 500);
+  const step = () => {
+    const { x, z } = layer.simulation.states().wrecks[0] ??
+      layer.simulation.states().cars[0] ?? { x: 0, z: 0 };
+    camera.position.set(x + 15, 12, z + 6);
+    camera.lookAt(x, 0, z);
+    camera.updateMatrixWorld();
+    layer.update(DT, { x: 0, z: 30 }, camera);
+  };
+  const run = (seconds: number) => {
+    for (let t = 0; t < seconds - 1e-9; t += DT) step();
+  };
+  step();
+  const [car] = layer.simulation.cars;
+  if (!car) throw new Error("no car");
+  const named = (name: string) => layer.object3d.children.find((child) => child.name === name);
+  /** Something hits it in the middle of its rear end. */
+  const hit = (kmh: number) => {
+    const target = layer.simulation.cars.find(({ id }) => id === car.id) ?? car;
+    const { x, z } = carPose(graph, target);
+    layer.simulation.throwCar(target, 0, hitAt([x, z + halfLength(target)], [0, 1], kmh));
+  };
+  return { layer, car, run, hit, named, step };
+}
+
+describe("REQ-068 a crash in the layer", () => {
+  it("shows the driver outside with a bubble of their own lines, and a raised arm", () => {
+    const { layer, run, hit, named } = street();
+    hit(20);
+    run(8);
+    const [driver] = layer.simulation.states().drivers;
+    if (!driver) throw new Error("no driver");
+    const people = named("NPC people") as InstancedMesh;
+    const bubbles = named("Speech bubbles") as InstancedMesh;
+    expect([layer.stats.drawnPedestrians, layer.stats.drawnBubbles]).toEqual([1, 1]);
+    const row = bubbles.geometry.getAttribute("bubbleRow").getX(0);
+    expect(DRIVER_LINES[row - SHOUT_LINES.length]).toBe(driver.shout);
+    const matrix = people.instanceMatrix.array;
+    expect([matrix[12], matrix[14]]).toEqual([Math.fround(driver.x), Math.fround(driver.z)]);
+    const walk = people.geometry.getAttribute("instanceWalk");
+    expect([walk.getY(0), walk.getZ(0) > 0.35]).toEqual([0, true]);
+    // The bubble goes, the driver stays, and walks back later.
+    run(3);
+    expect([layer.stats.drawnPedestrians, layer.stats.drawnBubbles]).toEqual([1, 0]);
+    expect(walk.getZ(0)).toBe(0);
+    for (let i = 0; i < 1200 && walk.getY(0) === 0; i++) run(DT);
+    expect(walk.getY(0)).toBeGreaterThan(0.4);
+  });
+
+  it("the hit car keeps its dented body when it drives on, outside the batch, lights off", () => {
+    const { layer, car, run, hit, named } = street();
+    expect(layer.stats.drawnCars).toBe(1);
+    hit(20);
+    run(45);
+    // Another car has come into the traffic in the meantime.
+    expect(layer.stats).toMatchObject({ cars: 2, wrecks: 0, battered: 1 });
+    expect(layer.stats.drawnCars).toBeLessThanOrEqual(1);
+    const mesh = named("NPC wreck") as Mesh;
+    const pose = carPose(graph, car);
+    const now = layer.simulation.cars.find(({ id }) => id === car.id);
+    if (!now) throw new Error("gone");
+    const place = carPose(graph, now);
+    expect([mesh.position.x, mesh.position.z]).toEqual([place.x, place.z]);
+    expect(place.z).toBeLessThan(pose.z - 20);
+    const lamps = createWreckGeometry(car.variant, car.paint).hazard;
+    const colours = mesh.geometry.getAttribute("color");
+    for (let i = 0; i < 60; i++) {
+      run(DT);
+      expect(colours.getX(lamps.start)).toBeCloseTo(HAZARD_OFF[0], 6);
+    }
+    // Hit again, it is the same mesh with one more dent.
+    hit(30);
+    run(DT);
+    expect(layer.stats).toMatchObject({ wrecks: 1, battered: 0 });
+    expect(named("NPC wreck")).toBe(mesh);
+  });
+
+  it("a hard hit leaves parts and marks on the road, and a front hit steams", () => {
+    const { layer, car, run, hit, named } = street();
+    hit(60);
+    run(1);
+    // At least the bumper and the glass of two lamps.
+    expect(layer.stats.looseParts).toBeGreaterThanOrEqual(25);
+    expect(layer.stats.skidMarks).toBeGreaterThan(10);
+    expect(layer.stats.steam).toBe(0);
+    expect((named("NPC loose parts") as InstancedMesh).count).toBe(layer.stats.looseParts);
+    const front = street();
+    const pose = carPose(graph, front.car);
+    const nose = pose.z - halfLength(front.car);
+    front.layer.simulation.throwCar(front.car, 0, hitAt([pose.x, nose], [0, -1], 80));
+    front.run(1);
+    expect(front.layer.stats.steam).toBeGreaterThan(5);
+    expect(car.id).toBe(front.car.id);
+  });
+
+  it("a car that the player presses against for 0.3 s gives way, without a crash", () => {
+    const onCrash = vi.fn();
+    const onWreck = vi.fn<(fx: WreckFx) => void>();
+    const { layer, car, step } = street({ onCrash, onWreck });
+    const { x, z } = carPose(graph, car);
+    // It stands, and the player pushes from behind at walking pace.
+    const push = () => {
+      car.speed = 0;
+      const heading = Math.PI;
+      const gap = halfLength(car) + redHatchback.length / 2 - 0.02;
+      const now = carPose(graph, car);
+      return layer.collideCar({ x: now.x, z: now.z + gap, heading, speed: 0.8 });
+    };
+    let steps = 0;
+    for (; steps < 60 && layer.simulation.wrecks.length === 0; steps++) {
+      push();
+      step();
+    }
+    expect(steps).toBeGreaterThanOrEqual(18);
+    expect(steps).toBeLessThanOrEqual(20);
+    expect(onCrash).not.toHaveBeenCalled();
+    expect(onWreck).not.toHaveBeenCalled();
+    expect(Math.hypot(carPose(graph, car).x - x, carPose(graph, car).z - z)).toBeLessThan(1);
+    // Let go in between, it stays on its lane.
+    const other = street();
+    for (let i = 0; i < 60; i++) {
+      if (i % 10 !== 0) {
+        const now = carPose(graph, other.car);
+        other.car.speed = 0;
+        const gap = halfLength(other.car) + redHatchback.length / 2 - 0.02;
+        other.layer.collideCar({ x: now.x, z: now.z + gap, heading: Math.PI, speed: 0.8 });
+      } else other.layer.collideCar({ x: 500, z: 500, heading: 0, speed: 0 });
+      other.step();
+    }
+    expect(other.layer.stats.wrecks).toBe(0);
+  });
+});

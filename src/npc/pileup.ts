@@ -6,14 +6,13 @@
  * three.js: wrecks.ts draws them.
  */
 import { CAR_SHAPES } from "./carShapes";
-import { boxContact, nearestOnBox, type Box, type Velocity } from "./collision";
+import { boxContact, touchPoint, type Box, type Velocity } from "./collision";
 import {
-  RESTITUTION,
   bodyBox,
   bodyHeading,
   bottomHeight,
   createBody,
-  pushBody,
+  pointSpeed,
   stepBody,
   FLIGHT_STEP,
   type Body,
@@ -22,6 +21,7 @@ import {
   type Pose2,
   type Push,
 } from "./flight";
+import { BOUNCE, NUDGE, strikeBody, type Hit, type Struck } from "./impact";
 
 /** At most this many wrecks at once (a pile-up); each is one draw call, two with its shadow. */
 export const MAX_WRECKS = 6;
@@ -38,8 +38,12 @@ export const CRUSH_SECONDS = 0.35;
 const FLAT_SHARE = 0.34;
 /** The tank pushes a car along with this share of its speed before it is on top. */
 const CRUSH_PUSH = 0.45;
+/** A car that is pressed along rolls and slides easily for this long (s) after each touch. */
+const PRESS_SECONDS = 0.25;
 /** A wreck slower than this (m/s) does not hit traffic cars. */
 const MOVING = 0.5;
+/** From this closing speed (m/s) a wreck that hits another car gets a dent too (REQ-068). */
+const DENTS = 3;
 
 /** What the pile-up needs to know of a traffic car. */
 export interface ThrownCar {
@@ -101,12 +105,17 @@ export function createPileup(
   let wrecks: Wreck[] = [];
   let time = 0;
 
-  function report(kind: WreckEvent["kind"], id: number, push: Push) {
+  function report(
+    kind: WreckEvent["kind"],
+    id: number,
+    push: Pick<Hit, "point" | "normal">,
+    speed: number,
+  ) {
     const [x, z] = push.point;
     const y = world.groundAt(x, z) + BUMPER_HEIGHT;
     // 0 - n keeps a zero positive.
     const dent = [0 - push.normal[0], 0, 0 - push.normal[1]] as const;
-    onEvent?.({ kind, id, x, y, z, speed: push.closing, dent });
+    onEvent?.({ kind, id, x, y, z, speed, dent });
   }
 
   /** Makes room by giving up the resting wreck out of view longest; false when none may go. */
@@ -121,7 +130,7 @@ export function createPileup(
     return true;
   }
 
-  function throwCar(car: ThrownCar, pose: Pose2, push: Push) {
+  function throwCar(car: ThrownCar, pose: Pose2, hit: Hit, crash = true) {
     if (!makeRoom()) return undefined;
     const shape = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
     const body = createBody({ ...pose, speed: car.speed }, shape, world.groundAt(pose.x, pose.z));
@@ -136,14 +145,30 @@ export function createPileup(
       hitAt: time,
     };
     wrecks.push(wreck);
-    const impulse = pushBody(body, push);
-    report("thrown", car.id, push);
-    return { wreck, impulse };
+    const struck = strikeBody(body, hit);
+    if (crash) report("thrown", car.id, hit, struck.closing);
+    else body.pressed = PRESS_SECONDS;
+    return { wreck, ...struck };
   }
 
   /** Low enough to hit cars, the player's car and people. */
   function low(body: Body) {
     return bottomHeight(body, world.groundAt) <= CLEARS_CARS;
+  }
+
+  /** The hit that a sliding body gives at the point. */
+  function hitOf(
+    body: Body,
+    point: readonly [number, number],
+    normal: readonly [number, number],
+  ): Hit {
+    const [vx, vz] = pointSpeed(body, ...point);
+    return { point, normal, mass: body.mass, vx, vz, body };
+  }
+
+  /** The wreck that hits another car is dented at the same place, from the other side. */
+  function dentHitter({ id }: Wreck, { point, normal: [nx, nz] }: Hit, closing: number) {
+    if (closing >= DENTS) report("hit", id, { point, normal: [-nx, -nz] }, closing);
   }
 
   /** A wreck runs into a traffic car: it throws it, or bounces off it when there is no room. */
@@ -156,44 +181,35 @@ export function createPileup(
     const carZ = lane.box.vz ?? lane.box.speed * Math.cos(lane.box.heading);
     // The contact normal moves the wreck away from the car.
     const closing = -((body.vx - carX) * contact.nx + (body.vz - carZ) * contact.nz);
+    const hit = hitOf(body, touchPoint(box, lane.box, contact), [contact.nx, contact.nz]);
     body.x += contact.nx * contact.depth;
     body.z += contact.nz * contact.depth;
     if (closing <= 0) return false;
-    const near = nearestOnBox(lane.box, body.x, body.z);
-    const push = {
-      point: [near.x, near.z] as const,
-      normal: [contact.nx, contact.nz] as const,
-      closing,
-    };
-    const thrown = throwCar(lane.car, lane.box, push);
-    const impulse = thrown ? thrown.impulse : (1 + RESTITUTION) * closing;
-    body.vx += impulse * contact.nx;
-    body.vz += impulse * contact.nz;
-    return thrown !== undefined;
+    dentHitter(wreck, hit, closing);
+    if (throwCar(lane.car, lane.box, hit)) return true;
+    body.vx += (1 + BOUNCE) * closing * contact.nx;
+    body.vz += (1 + BOUNCE) * closing * contact.nz;
+    return false;
   }
 
-  /** Two wrecks touch: they share the push (equal masses) and move apart. */
+  /** Two wrecks touch: they share the push by their masses and move apart. */
   function bump(a: Wreck, b: Wreck) {
-    const boxB = bodyBox(b.body);
-    const contact = boxContact(bodyBox(a.body), boxB);
+    const [boxA, boxB] = [bodyBox(a.body), bodyBox(b.body)];
+    const contact = boxContact(boxA, boxB);
     if (!contact) return;
+    const hit = hitOf(a.body, touchPoint(boxA, boxB, contact), [contact.nx, contact.nz]);
     const half = contact.depth / 2;
     a.body.x += contact.nx * half;
     a.body.z += contact.nz * half;
     b.body.x -= contact.nx * half;
     b.body.z -= contact.nz * half;
-    const closing = -((a.body.vx - b.body.vx) * contact.nx + (a.body.vz - b.body.vz) * contact.nz);
-    if (closing <= 0) return;
-    const near = nearestOnBox(boxB, a.body.x, a.body.z);
-    const impulse = pushBody(b.body, {
-      point: [near.x, near.z],
-      normal: [contact.nx, contact.nz],
-      closing,
-    });
-    a.body.vx += impulse * contact.nx;
-    a.body.vz += impulse * contact.nz;
-    a.body.resting = false;
-    b.hitAt = time;
+    const { closing } = strikeBody(b.body, hit);
+    if (closing > 0) b.hitAt = time;
+    if (closing >= DENTS) report("hit", b.id, hit, closing);
+    dentHitter(a, hit, closing);
+    // What presses one car along presses the next one along too.
+    const pressed = Math.max(a.body.pressed, b.body.pressed);
+    a.body.pressed = b.body.pressed = pressed;
   }
 
   return {
@@ -215,7 +231,7 @@ export function createPileup(
       });
       wreck.crushed = 0;
       wreck.hitAt = time;
-      report("hit", wreck.id, push);
+      report("hit", wreck.id, push, push.closing);
     },
     /** Takes away the oldest wreck when no more may be made, so that the next throw works. */
     forceRoom() {
@@ -226,19 +242,21 @@ export function createPileup(
     },
     /**
      * Throws a traffic car hit at `push`: it leaves its lane as a wreck. Undefined when all
-     * MAX_WRECKS are taken and none may go. Returns the impulse per unit mass for the hitter.
+     * MAX_WRECKS are taken and none may go. Without `crash` it is only pressed off its lane, and
+     * nobody hears of it. Returns what the hitter gets (Struck).
      */
     throwCar,
     /**
      * Pushes a wreck the player's car touches; a crash (`crash` true) counts as a new hit and is
-     * reported. Returns the impulse per unit mass for the hitter.
+     * reported. A vehicle that keeps touching it presses it along. Returns what the hitter gets.
      */
-    push(wreck: Wreck, push: Push, crash = true): number {
+    push(wreck: Wreck, hit: Hit, crash = true): Struck {
+      const struck = strikeBody(wreck.body, hit);
       if (crash) {
         wreck.hitAt = time;
-        report("hit", wreck.id, push);
-      }
-      return pushBody(wreck.body, push);
+        report("hit", wreck.id, hit, struck.closing);
+      } else if (struck.closing >= NUDGE) wreck.body.pressed = PRESS_SECONDS;
+      return struck;
     },
     /**
      * One fixed step of every wreck. Returns the IDs of the traffic cars that wrecks knocked

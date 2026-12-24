@@ -8,6 +8,7 @@ import {
   keepSpeed,
   nearestOnBox,
   resolveCarAgainstBoxes,
+  touchPoint,
 } from "../../../src/npc/collision";
 
 const box = (x: number, z: number, heading = 0) => ({ x, z, heading, halfLength: 2, halfWidth: 1 });
@@ -45,6 +46,29 @@ describe("NPC car collision", () => {
     expect(result.car.z).toBeCloseTo(-0.5 - 1e-6, 9);
     expect(result.car.speed).toBeCloseTo(-0.8, 12);
     expect(result.car.steerAngle).toBe(0);
+  });
+
+  it("finds the place where two boxes touch, on the side of the hit one (REQ-068)", () => {
+    const hit = (dx: number, dz: number, heading = 0) => {
+      const player = box(dx, dz, heading);
+      const contact = boxContact(player, box(0, 0));
+      if (!contact) throw new Error("no contact");
+      return touchPoint(player, box(0, 0), contact);
+    };
+    // Straight from behind: the middle of the rear.
+    expect(hit(0, -3.9)).toEqual([expect.closeTo(0, 9), expect.closeTo(-2, 9)]);
+    // 1.2 m beside the middle the bumpers share only x = 0.2 to 1, and there it is.
+    expect(hit(1.2, -3.9)).toEqual([expect.closeTo(0.6, 9), expect.closeTo(-2, 9)]);
+    expect(hit(-1.2, -3.9)).toEqual([expect.closeTo(-0.6, 9), expect.closeTo(-2, 9)]);
+    // Into the side near the front, by a car that drives across.
+    expect(hit(-2.9, 1.5, Math.PI / 2)).toEqual([expect.closeTo(-1, 9), expect.closeTo(1.25, 9)]);
+    // A corner that points at the side.
+    const [x, z] = hit(1 + Math.hypot(2, 1) - 0.1, 0, Math.PI / 2 - Math.atan(0.5));
+    expect(x).toBeCloseTo(1, 9);
+    expect(Math.abs(z)).toBeLessThan(0.2);
+    // Two boxes that only share an edge: the nearest point of the outline.
+    const beside = { nx: 1, nz: 0, depth: 0 };
+    expect(touchPoint(box(2.5, 0), box(0, 0), beside)).toEqual([1, 0]);
   });
 
   it("only slows a gentle touch to a stop and leaves free cars alone", () => {

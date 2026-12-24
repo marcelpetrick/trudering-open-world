@@ -4,9 +4,18 @@
 import { BufferAttribute, Group, Mesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/npc/flight";
-import { HAZARD_OFF, HAZARD_ON, createWreckGeometry } from "../../../src/npc/look";
+import { newDamage, type CarDamage } from "../../../src/npc/crashDamage";
+import {
+  BROKEN_LAMP,
+  HAZARD_OFF,
+  HAZARD_ON,
+  bumperPiece,
+  createWreckGeometry,
+  lampPiece,
+} from "../../../src/npc/look";
 import { createPileup, type Wreck } from "../../../src/npc/pileup";
 import { MAX_WRECKS, createWrecks, paneOf, type WreckHit } from "../../../src/npc/wrecks";
+import { hitAt } from "./fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 
@@ -16,11 +25,7 @@ function thrown(kmh: number, x = 0, z = 0) {
   pileup.throwCar(
     { id: 1, variant: 1, paint: 0x2d5a96, speed: 0 },
     { x, z, heading: 0 },
-    {
-      point: [x - 0.89, z],
-      normal: [-1, 0],
-      closing: kmh / 3.6,
-    },
+    hitAt([x - 0.89, z], [-1, 0], kmh),
   );
   return { pileup, wreck: pileup.wrecks[0] as Wreck };
 }
@@ -220,4 +225,104 @@ it("reports the wreck origin when a pane has no saved position", () => {
   meshes.dent(1, { x: 3, y: 1, z: 7.25, dent: [0, 0, -1], speed: 10 });
   expect(onShatter).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 0, z: 5 }, wreck.body, 1);
   expect(mesh.geometry.index?.count).toBe(size);
+});
+
+describe("REQ-068 the damage of a hit car", () => {
+  const PAINT = 0x2d5a96;
+  /** A standing saloon that faces +z, and the vertices of its pieces. */
+  function car() {
+    const { pileup, wreck } = thrown(0);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    const { pieces } = createWreckGeometry(1, PAINT);
+    const of = (name: "position" | "color", piece: number) => {
+      const attribute = mesh.geometry.getAttribute(name);
+      return [...pieces].flatMap((p, i) =>
+        p === piece ? [[attribute.getX(i), attribute.getY(i), attribute.getZ(i)] as const] : [],
+      );
+    };
+    const wear = (change: Partial<CarDamage>) => meshes.wear(1, { ...newDamage(), ...change });
+    return { meshes, wreck, of, wear };
+  }
+  const span = (points: readonly (readonly number[])[], axis: number) => {
+    const values = points.map((point) => point[axis] ?? 0);
+    return [Math.min(...values), Math.max(...values)] as const;
+  };
+
+  it("a hanging bumper holds at one side and drops to the road at the other", () => {
+    const { of, wear } = car();
+    const front = bumperPiece(0);
+    const before = of("position", front);
+    const [low] = span(before, 1);
+    expect(low).toBeCloseTo(0.28, 6);
+    expect(wear({ bumpers: ["hanging", "on"], hinges: [1, 1] })).toEqual([]);
+    const now = of("position", front);
+    const end = (side: number) => now.filter((_, i) => side * (before[i]?.[0] ?? 0) > 0.85);
+    // It holds on the left (+x) and hangs on the right, still above the road.
+    expect(span(end(1), 1)[0]).toBeGreaterThan(0.26);
+    expect(span(end(-1), 1)[0]).toBeLessThan(0.05);
+    expect(span(end(-1), 1)[0]).toBeGreaterThan(-0.06);
+    // The loose end swings away from the car, and the rear bumper stays.
+    expect(span(end(-1), 2)[1]).toBeGreaterThan(span(before, 2)[1] + 0.1);
+    expect(span(of("position", bumperPiece(1)), 1)[0]).toBeCloseTo(0.28, 6);
+    // The other way round at the rear.
+    const other = car();
+    other.wear({ bumpers: ["on", "hanging"], hinges: [1, -1] });
+    const rear = other.of("position", bumperPiece(1));
+    const right = rear.filter(([x]) => x > 0.8);
+    expect(span(right, 1)[0]).toBeLessThan(0.05);
+    expect(span(rear, 2)[0]).toBeLessThan(-2.3);
+  });
+
+  it("a lost bumper is off the car and lies in front of it, once", () => {
+    const { of, wear, wreck } = car();
+    const lost: Partial<CarDamage> = { bumpers: ["lost", "on"] };
+    const [bumper, ...more] = wear(lost);
+    expect(more).toEqual([]);
+    expect(bumper).toMatchObject({ kind: "bumper", heading: 0 });
+    expect(bumper?.length).toBeCloseTo(2 * wreck.body.halfWidth, 9);
+    expect([bumper?.x, bumper?.y]).toEqual([0, 0.39]);
+    expect(bumper?.z).toBeCloseTo(wreck.body.halfLength + 0.1, 9);
+    expect(new Set(of("position", bumperPiece(0)).map(String)).size).toBe(1);
+    expect(wear(lost)).toEqual([]);
+  });
+
+  it("a broken lamp is dark, and its glass and a hub cap fall at the right corner", () => {
+    const { of, wear, wreck } = car();
+    const { halfLength, halfWidth } = wreck.body;
+    const damage: Partial<CarDamage> = {
+      lamps: [false, false, false, true],
+      caps: [true, false, false, false],
+    };
+    const loose = wear(damage);
+    expect(loose.map(({ kind }) => kind)).toEqual(["cap", "glass"]);
+    // The cap of the front left wheel, the lamp at the rear right.
+    expect(loose[0]?.x).toBeCloseTo(halfWidth + 0.1, 9);
+    expect(loose[0]?.z).toBeCloseTo(halfLength - 0.78, 9);
+    expect(loose[1]?.x).toBeCloseTo(-(halfWidth - 0.26), 9);
+    expect(loose[1]?.z).toBeCloseTo(-(halfLength + 0.1), 9);
+    const dark = BROKEN_LAMP.map(Math.fround);
+    expect(of("color", lampPiece(3))[0]).toEqual(dark);
+    expect(of("color", lampPiece(2))[0]).not.toEqual(dark);
+    expect(wear(damage)).toEqual([]);
+  });
+
+  it("a car without a mesh has nothing to lose", () => {
+    expect(car().meshes.wear(9, { ...newDamage(), bumpers: ["lost", "lost"] })).toEqual([]);
+  });
+
+  it("the hazard lights stay off while somebody drives the car", () => {
+    const { hazard } = createWreckGeometry(1, PAINT);
+    const parent = new Group();
+    const { pileup } = thrown(0);
+    const own = createWrecks(parent, new Mesh());
+    own.sync(pileup.wrecks);
+    own.update(0.01, () => false);
+    const mesh = parent.children[0] as Mesh;
+    expect(mesh.geometry.getAttribute("color").getX(hazard.start)).toBeCloseTo(HAZARD_OFF[0], 6);
+    own.update(0.01, (id) => id === 1);
+    expect(mesh.geometry.getAttribute("color").getX(hazard.start)).toBe(HAZARD_ON[0]);
+  });
 });

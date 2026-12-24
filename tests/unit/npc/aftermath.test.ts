@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-068: after a crash the driver gets out, and the car drives on or waits for the tow truck.
+import { describe, expect, it, vi } from "vitest";
+import { redHatchback, tank } from "../../../src/car/spec";
+import { MAX_BATTERED, createAftermath, type Around } from "../../../src/npc/aftermath";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { circleOutOfBox } from "../../../src/npc/collision";
+import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
+import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
+import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { carPose, halfLength } from "../../../src/npc/traffic";
+import { hitAt, straight } from "./fixtures";
+
+const none = { min: 0, max: 1, despawn: 200, target: 0 };
+const view: NpcView = { x: 0, z: 30, canSee: () => true };
+
+/** One car on a straight lane to the north, driving. */
+function oneCar(options: Partial<NpcOptions> = {}, target = 1, max = 150) {
+  const graph = straight(1500);
+  const npc = createNpcSimulation(graph, {
+    carRing: { min: 20, max, despawn: 3000, target },
+    pedestrianRing: none,
+    ...options,
+  });
+  npc.step(FLIGHT_STEP, view);
+  const [car] = npc.cars;
+  if (!car) throw new Error("no car");
+  const run = (seconds: number, now = view) => {
+    for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP) npc.step(FLIGHT_STEP, now);
+  };
+  /** Something hits it at the middle of its rear end, or in its left side. */
+  const hit = (kmh: number, side = false) => {
+    const target = npc.cars.find(({ id }) => id === car.id) ?? car;
+    const { x, z } = carPose(graph, target);
+    const [point, normal] = side
+      ? ([
+          [x - 0.9, z],
+          [-1, 0],
+        ] as const)
+      : ([
+          [x, z + halfLength(target)],
+          [0, 1],
+        ] as const);
+    npc.throwCar(target, 0, hitAt(point, normal, kmh));
+  };
+  return { graph, npc, car, id: car.id, run, hit };
+}
+
+const kinds = (npc: ReturnType<typeof oneCar>["npc"]) => npc.events.map(({ kind }) => kind);
+
+describe("REQ-068 after a crash of a traffic car", () => {
+  it("the driver gets out and complains, and the car drives on in its lane", () => {
+    const heard: number[] = [];
+    const { npc, id, run, hit, graph } = oneCar({ onComplain: (event) => heard.push(event.id) });
+    hit(20);
+    expect(npc.cars).toEqual([]);
+    expect(npc.aftermath.waits(id)).toBe(true);
+    run(8);
+    const [driver] = npc.states().drivers;
+    expect(driver).toMatchObject({ id });
+    expect(DRIVER_LINES).toContain(driver?.shout);
+    run(3);
+    expect(npc.states().drivers[0]?.shout).toBeNull();
+    run(35);
+    expect(heard).toEqual([id, id]);
+    expect(kinds(npc)).toContain("driveOn");
+    expect(npc.states().drivers).toEqual([]);
+    expect(npc.wrecks).toEqual([]);
+    const back = npc.cars.find((car) => car.id === id);
+    if (!back) throw new Error("it is not in the traffic");
+    expect(back.speed).toBeGreaterThan(5);
+    expect(npc.aftermath.waits(id)).toBe(false);
+    // Its body goes with it, upright, for the picture.
+    const body = npc.aftermath.battered.get(id)?.body;
+    const { x, z } = carPose(graph, back);
+    expect([body?.x, body?.z, body?.y]).toEqual([x, z, body?.halfHeight]);
+    expect(npc.aftermath.damageOf(id)).toMatchObject({ bumpers: ["on", "hanging"] });
+  });
+
+  it("a second crash takes it out of the traffic again, with its old damage", () => {
+    const { npc, id, run, hit } = oneCar();
+    hit(20);
+    run(40);
+    expect(npc.aftermath.battered.has(id)).toBe(true);
+    hit(20);
+    run(FLIGHT_STEP);
+    expect(npc.aftermath.battered.has(id)).toBe(false);
+    expect(npc.aftermath.waits(id)).toBe(true);
+    expect(npc.aftermath.damageOf(id)?.bumpers[1]).toBe("lost");
+    run(8);
+    expect(npc.states().drivers).toHaveLength(1);
+  });
+
+  it("a car hit too hard waits for the tow truck, which comes when nobody looks", () => {
+    const { npc, id, run, hit } = oneCar();
+    hit(90);
+    run(60);
+    expect(npc.wrecks.map((wreck) => wreck.id)).toEqual([id]);
+    expect(npc.states().drivers).toMatchObject([{ id, stage: "look", shout: null }]);
+    run(2, { ...view, canSee: () => false });
+    expect(npc.wrecks).toEqual([]);
+    run(1);
+    expect(npc.states().drivers).toEqual([]);
+    expect(npc.aftermath.damageOf(id)).toBeUndefined();
+  });
+
+  it("a car that finds no way out gives up, and its driver gets out again", () => {
+    // Something stands round it once it stands: no move is free.
+    let shut = false;
+    const { npc, id, run, hit } = oneCar({
+      wall: ({ x, z }) => (shut ? { x, z, normal: [0, 1] } : undefined),
+    });
+    hit(20, true);
+    run(6);
+    shut = true;
+    run(90);
+    expect(kinds(npc)).not.toContain("driveOn");
+    expect(npc.wrecks).toHaveLength(1);
+    expect(npc.states().drivers).toMatchObject([{ id, stage: "look" }]);
+  });
+
+  it("a car far from every lane stays where it is", () => {
+    const { npc, id, run, hit } = oneCar();
+    hit(20);
+    const { body } = npc.wrecks[0] as (typeof npc.wrecks)[number];
+    body.x += 300;
+    run(50);
+    expect(npc.wrecks).toHaveLength(1);
+    expect(npc.states().drivers).toMatchObject([{ id, stage: "look" }]);
+  });
+
+  it("a hit on the way to the lane stops it, and the driver gets out again", () => {
+    const { npc, id, run, hit } = oneCar();
+    hit(25, true);
+    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, view);
+    expect(npc.states().drivers).toEqual([]);
+    const [wreck] = npc.wrecks;
+    if (!wreck) throw new Error("no wreck");
+    const { x, z } = wreck.body;
+    npc.pushWreck(wreck, hitAt([x - 1, z], [-1, 0], 20));
+    run(FLIGHT_STEP);
+    expect(npc.aftermath.waits(id)).toBe(true);
+    run(5);
+    expect(npc.states().drivers).toMatchObject([{ id }]);
+  });
+
+  it("it waits for whoever stands in its way", () => {
+    const { npc, id, run, hit } = oneCar();
+    hit(25, true);
+    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, view);
+    const { x, z } = npc.wrecks[0]?.body as { x: number; z: number };
+    // The walker stands right in front of it and behind it stands the player's car.
+    const car = { x, z: z + 5.2, heading: Math.PI, speed: 0 };
+    run(5, { ...view, walker: { x, z: z - 3 }, car });
+    const now = npc.wrecks[0]?.body;
+    expect(Math.hypot((now?.x ?? 0) - x, (now?.z ?? 0) - z)).toBeLessThan(1);
+  });
+
+  it("the driver of a car under a tank is out at once and is not touched", () => {
+    const { npc, graph, car } = oneCar();
+    const { x, z } = carPose(graph, car);
+    const hull = { x, z: z + 5, heading: Math.PI, speed: 5 };
+    npc.crushCars(hull, tank);
+    for (let t = 0; t < 1.5; t += FLIGHT_STEP) {
+      hull.z -= 5 * FLIGHT_STEP;
+      npc.crushCars(hull, tank);
+      npc.step(FLIGHT_STEP, { ...view, car: hull, vehicle: tank });
+      if (npc.wrecks[0]?.crushed === undefined) continue;
+      const [driver] = npc.states().drivers;
+      if (!driver) throw new Error("the driver is still inside");
+      const box = { ...hull, halfLength: tank.length / 2, halfWidth: tank.width / 2 };
+      expect(circleOutOfBox(driver.x, driver.z, DRIVER_RADIUS - 0.05, box)).toBeUndefined();
+    }
+    expect(npc.wrecks[0]?.crushed).toBe(1);
+  });
+
+  it("at most four damaged cars drive in the traffic", () => {
+    expect(MAX_BATTERED).toBe(4);
+    const { npc, run, graph } = oneCar({}, 5, 900);
+    run(5);
+    const ids = npc.cars.map(({ id }) => id).slice(0, 5);
+    expect(ids).toHaveLength(5);
+    for (const id of ids) {
+      const target = npc.cars.find((car) => car.id === id);
+      if (!target) throw new Error("gone");
+      const { x, z } = carPose(graph, target);
+      npc.throwCar(target, 0, hitAt([x, z + halfLength(target)], [0, 1], 12));
+    }
+    const sizes = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      run(1);
+      sizes.add(npc.aftermath.battered.size);
+    }
+    expect(Math.max(...sizes)).toBe(4);
+    // The fifth has got a driver who waits beside it, while the first ones are still there.
+    expect(npc.wrecks).toHaveLength(1);
+  }, 20_000);
+
+  it("people keep out of the way of the driver, and the car of the player is no wall", () => {
+    const { npc, run, hit } = oneCar();
+    hit(20);
+    run(8, { ...view, vehicle: redHatchback });
+    const [driver] = npc.states().drivers;
+    const { x = 0, z = 0 } = driver ?? {};
+    // The walker walks into them: they step aside.
+    run(0.2, { ...view, walker: { x, z } });
+    const [now] = npc.states().drivers;
+    expect(Math.hypot((now?.x ?? 0) - x, (now?.z ?? 0) - z)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("REQ-068 the way of a hit car back to its lane", () => {
+  /** A car that stands across the lane beside it, and its aftermath, up to the step it drives. */
+  function leaving() {
+    const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+    const body = createBody({ x: 4, z: -100, heading: Math.PI / 2, speed: 0 }, shape, 0);
+    body.resting = true;
+    const wreck = {
+      ...{ id: 1, variant: 1, paint: 0, body },
+      ...{ startX: 0, startZ: 0, unseen: 0, hitAt: 0 },
+    };
+    const aftermath = createAftermath(straight(), { groundAt: () => 0 }, () => false, vi.fn());
+    const steps = (seconds: number, people: Around["people"] = []) => {
+      const { x, z } = body;
+      let joined = 0;
+      for (let t = 0; t < seconds; t += FLIGHT_STEP)
+        joined += aftermath.step(FLIGHT_STEP, [wreck], { boxes: [], people }).length;
+      return { moved: Math.hypot(body.x - x, body.z - z), joined };
+    };
+    for (let i = 0; i < 6000 && aftermath.waits(1); i++) steps(FLIGHT_STEP / 2);
+    return { body, steps };
+  }
+
+  it("a person right in front of it and one behind it keep it where it is", () => {
+    const { body, steps } = leaving();
+    const near = body.halfLength + 0.45;
+    const people = [near, -near].map((d) => ({ x: body.x + d, z: body.z, radius: 0.3 }));
+    expect(steps(3, people)).toEqual({ moved: 0, joined: 0 });
+    expect(steps(2).moved).toBeGreaterThan(0.5);
+  });
+});

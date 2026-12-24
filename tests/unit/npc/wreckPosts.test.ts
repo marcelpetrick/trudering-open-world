@@ -9,6 +9,7 @@ import { FLIGHT_STEP } from "../../../src/npc/flight";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { createPostField, type Post } from "../../../src/street/posts";
+import { hitAt } from "./fixtures";
 
 /** A signal 2.5 m north of a traffic car that stands at the origin facing east. */
 const SIGNAL: Post = { kind: "signal", ref: 0, x: 0, z: 2.5, radius: 0.075, height: 3.5, arm: 0 };
@@ -35,7 +36,7 @@ function scene() {
     pileup.throwCar(
       { id: 1, variant: 0, paint: 0, speed: 0 },
       { x: 0, z: 0, heading: Math.PI / 2 },
-      { point: [0, -0.9], normal: [0, -1], closing: kmh / 3.6 },
+      hitAt([0, -0.9], [0, -1], kmh),
     );
   const settle = () => {
     for (let t = 0; t < 15 / FLIGHT_STEP && !pileup.wrecks[0]?.body.resting; t++) pileup.step([]);
@@ -86,7 +87,7 @@ describe("REQ-039 a thrown car at a post (A-38)", () => {
     expect(posts.stage(0)).toBe("bent");
     const wreck = pileup.wrecks[0];
     if (!wreck) throw new Error("No wreck.");
-    pileup.push(wreck, { point: [first.x, first.z - 0.9], normal: [0, -1], closing: 45 / 3.6 });
+    pileup.push(wreck, hitAt([first.x, first.z - 0.9], [0, -1], 45));
     const second = settle();
     expect(posts.stage(0)).toBe("broken");
     // The broken post no longer stops it: its centre ends beyond the foot of the post.
