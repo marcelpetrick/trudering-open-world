@@ -56,7 +56,11 @@
 
 ![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
 
-![A rammed yellow traffic car tumbling through the air beside the dented red hatchback](docs/img/readme-crash.png)
+![After a hit at 50 km/h: the bonnet of the red hatchback is folded up, the side of a white traffic car is dented, and its driver stands beside it and says "Zefix!"](docs/img/readme-crash.png)
+
+![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels and black tyre marks behind it](docs/img/readme-drift.png)
+
+![The red hatchback in the air at 100 km/h after a wooden ramp on Rotkehlchenweg, its shadow on the grass below](docs/img/readme-jump.png)
 
 ![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
 
