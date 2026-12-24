@@ -5,7 +5,7 @@
  * the car still drives, or wait beside it for the tow truck. They run from anything that comes
  * towards them, and nothing ever touches them (REQ-031). Pure state, without random numbers.
  */
-import { circleOutOfBox, type Box, type Velocity } from "./collision";
+import { boxContact, circleExits, circleOutOfBox, type Box, type Velocity } from "./collision";
 import type { Pose } from "./graph";
 
 interface XZ {
@@ -129,6 +129,27 @@ function nearEnd({ halfLength }: Box, at: Local, target: Local): number {
   return cost(1) <= cost(-1) ? 1 : -1;
 }
 
+/** True when a railing stands between two places, so that nobody gets from one to the other. */
+function railBetween(from: XZ, to: XZ, railings: readonly Box[]): boolean {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const line: Box = {
+    ...{ x: from.x + dx / 2, z: from.z + dz / 2, heading: Math.atan2(dx, dz) },
+    ...{ halfLength: Math.hypot(dx, dz) / 2, halfWidth: 0 },
+  };
+  return railings.some((rail) => boxContact(line, rail) !== undefined);
+}
+
+/**
+ * One step past the nearer end of the car that presses somebody against a railing. Undefined when
+ * both ends are shut.
+ */
+function slipOut(at: XZ, car: Box, step: number, free: (to: XZ) => boolean): XZ | undefined {
+  const way = circleExits(at.x, at.z, DRIVER_RADIUS, car).find(free);
+  if (!way) return undefined;
+  const share = Math.min(1, step / Math.hypot(way.x - at.x, way.z - at.z));
+  return { x: at.x + (way.x - at.x) * share, z: at.z + (way.z - at.z) * share };
+}
+
 /** The next place on the way round the car to `target`, which is beside it. */
 export function wayRound(
   box: Box,
@@ -229,13 +250,21 @@ export function createDrivers() {
   const doorOf = (box: Box, side: number) =>
     toWorld(box, { side: side * (box.halfWidth + ROOM), along: 0.1 });
 
-  /** The door that opens: the left one, else the right one, else none. */
-  function openDoor({ box }: DriverCar, { boxes, inside, railings = [] }: DriverWorld) {
+  /**
+   * The door that opens: the left one, else the right one, else none. A tank presses the driver out
+   * in any case. Nobody gets out over the railing of a bridge, however near the car stands to it.
+   */
+  function openDoor(
+    { box, crushed }: DriverCar,
+    { boxes, inside, railings = [] }: DriverWorld,
+  ): number | undefined {
     const solid = [...boxes, ...railings];
-    return [1, -1].find((side) => {
+    const sides = [1, -1].filter((side) => !railBetween(box, doorOf(box, side), railings));
+    const open = sides.find((side) => {
       const { x, z } = doorOf(box, side);
       return !inside(x, z) && !solid.some((other) => circleOutOfBox(x, z, DRIVER_RADIUS, other));
     });
+    return open ?? (crushed ? (sides[0] ?? 1) : undefined);
   }
 
   function say(driver: Driver) {
@@ -281,11 +310,17 @@ export function createDrivers() {
       } else if (there) enter(driver, "ready");
     }
     // Nothing touches them, however close it comes, and a railing stops them.
+    const { railings = [] } = world;
     for (let pass = 0; pass < 3; pass++) {
-      for (const other of [...world.boxes, ...(world.railings ?? [])]) {
+      for (const other of [...world.boxes, ...railings]) {
         const out = circleOutOfBox(driver.x, driver.z, DRIVER_RADIUS, other);
         if (out) Object.assign(driver, out);
       }
+    }
+    // Between the car and a railing there may be no room for them: they do not go over the railing.
+    if (railBetween(from, driver, railings)) {
+      const free = (to: XZ) => !world.inside(to.x, to.z) && !railBetween(from, to, railings);
+      Object.assign(driver, slipOut(from, box, RUN * dt, free) ?? from);
     }
     const creeps = Math.hypot(driver.x - from.x, driver.z - from.z) < CREEP * dt;
     driver.held = near !== undefined && creeps ? driver.held + dt : 0;
@@ -325,7 +360,7 @@ export function createDrivers() {
         if (driver.stage === "ready") continue;
         if (!car.still) driver.seconds = 0;
         if (driver.seconds < GET_OUT_SECONDS && !car.crushed) continue;
-        const door = openDoor(car, world) ?? (car.crushed ? 1 : undefined);
+        const door = openDoor(car, world);
         if (door === undefined) {
           // Nobody can get out: they drive on when they can.
           if (car.drives && driver.seconds >= LOOK_SECONDS) enter(driver, "ready");

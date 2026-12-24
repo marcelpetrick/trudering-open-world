@@ -3,7 +3,6 @@
  * REQ-065: in front of a door, through it, and out again. This small part is in the start of the
  * game; the houses themselves (open.ts) load when the first door is near.
  */
-import { circleOutOfBox, type Box } from "../npc/collision";
 import type { DoorIndex, HouseDoor } from "./doors";
 import { doorHint, NOT_INSIDE } from "./doorKey";
 
@@ -175,19 +174,6 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
   };
 }
 export type Porch<H extends OpenHouse> = ReturnType<typeof createPorch<H>>;
-
-/** True where a person fits between cars and people. */
-export function isClear(
-  { x, z }: { readonly x: number; readonly z: number },
-  boxes: readonly Box[],
-  people: readonly { readonly x: number; readonly z: number }[],
-  radius: number,
-): boolean {
-  return (
-    boxes.every((box) => !circleOutOfBox(x, z, radius, box)) &&
-    people.every((one) => Math.hypot(one.x - x, one.z - z) >= 2 * radius)
-  );
-}
 
 /** What the missions know of a player in a house. */
 export interface InsidePlayer {

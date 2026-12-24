@@ -98,6 +98,70 @@ describe("REQ-068 the driver of a hit car", () => {
     expect(scene().run(1.3, () => [beside])).toMatchObject({ door: -1 });
   });
 
+  it("never gets out beyond the railing of a bridge, however near it is (A-66)", () => {
+    /** Where the driver is after getting out, with railings so far (m) from the sides of the car. */
+    const outAt = (left?: number, right?: number, crushed = false, others: Box[] = []) => {
+      const drivers = createDrivers();
+      const rail = (x: number) => ({ x, z: box.z, heading: 0, halfLength: 50, halfWidth: 0 });
+      const railings = [
+        ...(left === undefined ? [] : [rail(box.x + box.halfWidth + left)]),
+        ...(right === undefined ? [] : [rail(box.x - box.halfWidth - right)]),
+      ];
+      const boxes = [box, ...others].map((one) => ({ ...one, speed: 0 }));
+      for (let t = 0; t < 2; t += DT)
+        drivers.step(DT, [{ ...car, crushed }], { boxes, inside: nowhere, railings });
+      return drivers.out[0];
+    };
+    expect(outAt()).toMatchObject({ door: 1 });
+    // The railing cuts into the car, touches it, stands beside it, and is where the driver stands.
+    for (const gap of [-0.1, 0, 0.025, 0.1, 0.29, 0.31, 0.9]) {
+      expect(outAt(gap), `${gap} m on the left`).toMatchObject({ door: -1 });
+      expect(outAt(undefined, gap), `${gap} m on the right`).toMatchObject({ door: 1 });
+      expect(outAt(gap, gap), `${gap} m on both sides`).toBeUndefined();
+    }
+    expect(outAt(1.1)).toMatchObject({ door: 1 });
+    // Under a tank they must get out: on the side without the railing, also when the tank is there.
+    const tank = { ...box, x: box.x - 1.5 };
+    expect(outAt(0.1, undefined, true, [tank])).toMatchObject({ door: -1 });
+    expect(outAt(0.1, 0.1, true)).toMatchObject({ door: 1 });
+  });
+
+  it("slips past the end of a car that is pushed against the railing, never over it (A-66)", () => {
+    const rail = { x: box.x - 2, z: box.z, heading: 0, halfLength: 50, halfWidth: 0 };
+    /** The player pushes the car at 0.5 m/s until it stands `last` m from the railing. */
+    const squeeze = (last: number, railings: Box[], inside = nowhere) => {
+      const drivers = createDrivers();
+      const steps: { x: number; z: number; touches: boolean }[] = [];
+      for (let t = 0; t < 16; t += DT) {
+        const pushed = t > 10 ? Math.min(1.1 - last, (t - 10) * 0.5) : 0;
+        const at = { ...box, x: box.x - pushed };
+        const boxes = [{ ...at, speed: 0, vx: pushed > 0 ? -0.5 : 0, vz: 0 }];
+        drivers.step(DT, [{ ...car, hitAt: 0, box: at, still: pushed === 0 }], {
+          ...{ boxes, inside, railings },
+        });
+        const [out] = drivers.out;
+        if (!out) continue;
+        const touches = circleOutOfBox(out.x, out.z, DRIVER_RADIUS - 0.01, at) !== undefined;
+        steps.push({ x: out.x, z: out.z, touches });
+      }
+      return steps;
+    };
+    const steps = squeeze(0.05, [rail]);
+    expect(steps.length).toBeGreaterThan(800);
+    expect(Math.min(...steps.map(({ x }) => x))).toBeGreaterThanOrEqual(
+      rail.x + DRIVER_RADIUS - 1e-9,
+    );
+    // From where the car takes their room until they are past its end it takes less than 1 s.
+    expect(steps.filter(({ touches }) => touches).length).toBeLessThan(60);
+    expect(steps.at(-1)?.touches).toBe(false);
+    // Shut in at both ends as well, they stay on their side.
+    const ends = [-1, 1].map((end) => ({
+      ...{ x: rail.x + 2, z: box.z + end * 2.4, heading: Math.PI / 2, halfLength: 2, halfWidth: 0 },
+    }));
+    const shut = squeeze(0.05, [rail, ...ends]);
+    expect(Math.min(...shut.map(({ x }) => x))).toBeGreaterThan(rail.x);
+  });
+
   it("goes round the other end when the car that hit it stands in the way", () => {
     const behind = [{ ...box, z: box.z - 4.7, speed: 0 }];
     const { run, touched, drivers } = scene({ ...car, hitAt: -1 });

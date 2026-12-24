@@ -7,7 +7,6 @@
  */
 import {
   boxGap,
-  circleOutOfBox,
   resolveCarAgainstBoxes,
   type Box,
   type MovingCar,
@@ -167,15 +166,6 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
     ): T | undefined {
       const { car: freed, hit } = resolveCarAgainstBoxes(car, boxes(), length / 2, width / 2);
       return hit < 0 ? undefined : freed;
-    },
-    /** The walker moved out of the police cars, or undefined when they do not touch. */
-    stopWalker(x: number, z: number, radius: number): { x: number; z: number } | undefined {
-      let place: { x: number; z: number } | undefined;
-      for (const body of boxes()) {
-        const from = place ?? { x, z };
-        place = circleOutOfBox(from.x, from.z, radius, body) ?? place;
-      }
-      return place;
     },
   };
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import { outOfBodies } from "../../../src/game/bodies";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcView } from "../../../src/npc/simulation";
 import {
@@ -223,9 +224,8 @@ describe("NPC simulation", () => {
     const [target] = npc.cars;
     if (!target) throw new Error("no car");
     const pose = carPose(graph, target);
-    const moved = npc.blockWalker(pose.x, pose.z, 0.3);
+    const moved = outOfBodies(pose, 0.3, npc.carBoxes());
     expect(Math.hypot(moved.x - pose.x, moved.z - pose.z)).toBeGreaterThan(0.9);
-    expect(npc.blockWalker(9999, 9999, 0.3)).toEqual({ x: 9999, z: 9999 });
   });
 
   it("lets cars brake for the walker and the player's car", () => {

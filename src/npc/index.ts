@@ -505,7 +505,6 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       ramming = false;
       simulation.alarm(...point);
     },
-    blockWalker: (x: number, z: number, radius: number) => simulation.blockWalker(x, z, radius),
     get stats() {
       return {
         cars: simulation.cars.length,

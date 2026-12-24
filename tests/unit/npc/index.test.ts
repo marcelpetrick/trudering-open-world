@@ -234,7 +234,6 @@ describe("NPC layer", () => {
     });
     expect(onCrash).toHaveBeenCalledTimes(1);
     expect(layer.stats.wrecks).toBe(1);
-    expect(layer.blockWalker(box.x, box.z, 0.3)).not.toEqual({ x: box.x, z: box.z });
     // Without a crash hook a crash is still resolved.
     const quiet = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
     quiet.update(1 / 60, { x: 0, z: 0 }, camera());

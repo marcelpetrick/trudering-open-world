@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The one list of everything solid that is no part of the map's houses and trees: cars, people, the
+ * player and the picnic. Whoever asks names the kinds that do not count for them, so a new kind
+ * counts everywhere until somebody leaves it out. Pure.
+ */
+import type { CarPose } from "../car/session";
+import type { VehicleSpec } from "../car/spec";
+import { circleOutOfBox, type Box, type Velocity } from "../npc/collision";
+import { PICNIC_HALF_SIZE } from "../picnic/placement";
+import type { PicnicState } from "../picnic/state";
+import { landingSpot } from "../plane/landing";
+import { clearOfBoxes, peopleBoxes, type Solid } from "../police/space";
+import { RADIUS } from "./walker";
+
+export type Body = Box & Velocity & Pick<Solid, "round">;
+
+interface Spot {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** The vehicle of the player, driven or left. */
+export interface OwnVehicle {
+  readonly car: CarPose & { readonly speed: number };
+  readonly spec: Pick<VehicleSpec, "length" | "width">;
+}
+
+/** Where each kind is now. */
+export interface BodySources {
+  /** The traffic cars on their lanes. */
+  readonly traffic: () => readonly Body[];
+  /** The thrown and the flat cars; `low` is false while one flies over the others. */
+  readonly wrecks: () => readonly (Body & { readonly low: boolean })[];
+  readonly vehicle: () => OwnVehicle;
+  /** The parked cars that stand, and the railings of bridges. The car grid has them too. */
+  readonly parked: () => readonly Box[];
+  readonly police: () => readonly Body[];
+  /** The people in the streets, and the drivers of hit cars. */
+  readonly people: () => readonly Spot[];
+  /** The player's figure. */
+  readonly walker: () => Spot;
+  readonly picnic: () => PicnicState;
+}
+
+export type BodyKind = keyof BodySources;
+export type BodiesNow = (options?: { readonly without: readonly BodyKind[] }) => Body[];
+
+/** The blanket of a picnic while it lies there. */
+export function blanketOf(picnic: PicnicState): Box | undefined {
+  if (picnic.phase === "idle") return undefined;
+  const { x, z, yaw } = picnic.site;
+  return { x, z, heading: yaw, halfLength: PICNIC_HALF_SIZE, halfWidth: PICNIC_HALF_SIZE };
+}
+
+const standing = (box: Box): Body => ({ ...box, speed: 0 });
+
+export function createBodies(sources: BodySources): BodiesNow {
+  const kinds: Record<BodyKind, () => readonly Body[]> = {
+    traffic: sources.traffic,
+    wrecks: () => sources.wrecks().filter(({ low }) => low),
+    vehicle() {
+      const { car, spec } = sources.vehicle();
+      const { x, z, heading, speed } = car;
+      return [{ x, z, heading, speed, halfLength: spec.length / 2, halfWidth: spec.width / 2 }];
+    },
+    parked: () => sources.parked().map(standing),
+    police: sources.police,
+    people: () => peopleBoxes(sources.people()),
+    walker() {
+      const { x, z } = sources.walker();
+      return [{ x, z, heading: 0, speed: 0, halfLength: RADIUS, halfWidth: RADIUS }];
+    },
+    picnic() {
+      const blanket = blanketOf(sources.picnic());
+      return blanket ? [standing(blanket)] : [];
+    },
+  };
+  return ({ without } = { without: [] }) =>
+    (Object.keys(kinds) as BodyKind[])
+      .filter((kind) => !without.includes(kind))
+      .flatMap((kind) => kinds[kind]());
+}
+
+/** A round thing moved out of each body in turn; the same place when it touches none. */
+export function outOfBodies(place: Spot, radius: number, bodies: readonly Box[]): Spot {
+  return bodies.reduce((at, body) => circleOutOfBox(at.x, at.z, radius, body) ?? at, place);
+}
+
+/** Half the square that the figure needs (m). */
+const FIGURE = { long: RADIUS, wide: RADIUS };
+
+/** Tells where the figure of the player fits between everything that is there now. */
+export function figureFits(bodiesNow: BodiesNow): (x: number, z: number) => boolean {
+  const bodies = bodiesNow({ without: ["walker"] });
+  return (x, z) => clearOfBoxes(bodies, { x, z, heading: 0 }, 0, FIGURE);
+}
+
+/** Out of a house (REQ-065): at its door, or on the nearest free place when something is there. */
+export function stepOut(
+  door: Spot,
+  bodiesNow: BodiesNow,
+  canStand: (x: number, z: number) => boolean,
+): Spot {
+  const fits = figureFits(bodiesNow);
+  if (fits(door.x, door.z)) return door;
+  return landingSpot(door, (x, z) => canStand(x, z) && fits(x, z)) ?? door;
+}

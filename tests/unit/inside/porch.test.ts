@@ -6,7 +6,6 @@ import {
   createPorch,
   errandPlace,
   FADE,
-  isClear,
   LOAD_WAIT,
   NOTICE_TIME,
   STUCK,
@@ -244,19 +243,6 @@ describe("the porch: through a door and back (REQ-065)", () => {
     expect(porch.text(true, false)).toBe(
       "Press E to go out · step away from the door for the errand",
     );
-  });
-});
-
-describe("a free place in front of the door (REQ-065)", () => {
-  const car = { x: 0, z: 0, heading: 0, halfLength: 2, halfWidth: 1 };
-  it("is not in a car, not at its side and not in a person", () => {
-    expect(isClear({ x: 0, z: 0 }, [car], [], 0.3)).toBe(false);
-    expect(isClear({ x: 0.5, z: 1.5 }, [car], [], 0.3)).toBe(false);
-    expect(isClear({ x: 0.9, z: 1.8 }, [car], [], 0.3)).toBe(false);
-    expect(isClear({ x: 1.2, z: 0 }, [car], [], 0.3)).toBe(false);
-    expect(isClear({ x: 1.4, z: 0 }, [car], [], 0.3)).toBe(true);
-    expect(isClear({ x: 1.4, z: 0 }, [], [{ x: 1.7, z: 0 }], 0.3)).toBe(false);
-    expect(isClear({ x: 1.4, z: 0 }, [car], [{ x: 2.1, z: 0 }], 0.3)).toBe(true);
   });
 });
 

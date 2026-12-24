@@ -45,7 +45,7 @@ import {
   type CarPose,
   type CarSession,
 } from "./car/session";
-import { inTheWay, keepDamage, settle } from "./car/swap";
+import { keepDamage, settle } from "./car/swap";
 import { VEHICLES, redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./car/spec";
 import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
@@ -62,6 +62,7 @@ import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
 import { crashStrength } from "./fx/shake";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
+import { blanketOf, createBodies, figureFits, stepOut } from "./game/bodies";
 import {
   ERRAND_KEY,
   FLY_KEY,
@@ -97,7 +98,6 @@ import {
   planeStart,
   pressFly,
   pressUse,
-  walkerCollision,
   type Mode,
 } from "./game/mode";
 import {
@@ -119,14 +119,13 @@ import {
   blendWalker,
   fixedSteps,
   frameSeconds,
-  limitWalker,
   spawnWalker,
   stepWalker,
-  type WalkerWorld,
 } from "./game/walker";
+import { createWalkerWorld, standWalker } from "./game/walkerPlace";
 import { createDoorIndex, readDoors } from "./inside/doors";
 import { errandWaits, INSIDE_CONTROLS, useKey } from "./inside/doorKey";
-import { createPorch, errandPlace, isClear } from "./inside/porch";
+import { createPorch, errandPlace } from "./inside/porch";
 import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { installLook } from "./look/install";
@@ -140,7 +139,6 @@ import { busyPlaces, crowdRing } from "./npc/crowd";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
-import { circleOutOfBox } from "./npc/collision";
 import { wreckGrid } from "./npc/wreckGrid";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createArrest, SCENE, type ArrestCue, type Player3D } from "./police/arrest";
@@ -152,10 +150,10 @@ import type { PolicePose } from "./police/drive";
 import { createPoliceModel, POLICE_SHAPE } from "./police/model";
 import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
-import { clearOfBoxes, longerBy, peopleBoxes } from "./police/space";
+import { longerBy } from "./police/space";
 import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
-import { PARKED, withParkedCars } from "./street/parkedCars";
+import { isOver, withParkedCars } from "./street/parkedCars";
 import type { Ramp } from "./street/ramps";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
@@ -184,7 +182,6 @@ import { CALL, CALL_HINTS, callProblem, createCarCaller, type Arrival } from "./
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createCallHint } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
-import { landingSpot } from "./plane/landing";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createSolids } from "./plane/solids";
@@ -260,8 +257,6 @@ const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 const BELOW_GROUND = -500;
 /** Half the width of somebody on foot, for the traffic that waits for them. */
 const HALF_BODY = 0.35;
-/** Half the square that the figure needs where it comes down (m). */
-const FIGURE_HALF = { long: RADIUS, wide: RADIUS };
 
 function requireElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
@@ -633,24 +628,31 @@ async function start() {
   }
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
   let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
-  const walkerWithTraffic = () => {
-    const resolve = walkerCollision(world.collider, car, RADIUS, recordPlayer, vehicle.spec);
-    // The walker cannot walk through traffic cars, parked cars and the police car either.
-    return (prevX: number, prevZ: number, x: number, z: number) => {
-      const free = resolve(prevX, prevZ, x, z);
-      let clear = npc?.blockWalker(free.x, free.z, RADIUS) ?? free;
-      for (const box of breakables.standingCars())
-        clear = circleOutOfBox(clear.x, clear.z, RADIUS, box) ?? clear;
-      return patrol?.stopWalker(clear.x, clear.z, RADIUS) ?? clear;
-    };
-  };
-  const resolveWalker = () => limitWalker(walkerWithTraffic(), world.area.contains);
+  const trafficCars = () => npc?.simulation.carBoxes() ?? [];
+  /** The people in the streets, the drivers of hit cars among them. */
+  const peopleNear = () => npc?.simulation.everybody() ?? [];
+  const ownVehicle = () => ({ car, spec: vehicle.spec });
+  /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
+  const bodiesNow = createBodies({
+    traffic: trafficCars,
+    wrecks: () => npc?.simulation.wreckBoxes() ?? [],
+    vehicle: ownVehicle,
+    parked: breakables.standingCars,
+    police: () => patrol?.boxes ?? [],
+    people: peopleNear,
+    walker: () => walker,
+    picnic: () => picnic,
+  });
   const canStand = (x: number, z: number) =>
     world.area.contains(x, z) && isStandable(world.collider, x, z, RADIUS);
-  const walkerWorld: WalkerWorld = {
-    resolve: resolveWalker(),
+  const walkerWorld = createWalkerWorld({
+    collider: world.collider,
+    contains: world.area.contains,
     heightAt: world.heightAt,
-  };
+    vehicle: ownVehicle,
+    bodiesNow,
+    observe: recordPlayer,
+  });
   const [spawnX, , spawnZ, heading] = world.spawn;
   // A stored tank is so long that the player starts beside it.
   const start = stepAside({ x: spawnX, z: spawnZ }, car, vehicle.spec, RADIUS, canStand);
@@ -663,6 +665,10 @@ async function start() {
   const fpsMeter = createFpsMeter();
   let fps: FpsReading | undefined;
   const walkerFrame = blendWalker(walker, walker, 0);
+  /** Puts the walker on their feet at a place, or at the height `y` in the air. */
+  function placeWalker(spot: { x: number; z: number }, heading: number, y?: number) {
+    walker = previousWalker = standWalker(spot, heading, walkerWorld, walkerFrame, y);
+  }
   /** How far the smoothed ground of the gait lies above the drawn one (m). */
   let figureRaise = 0;
   let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
@@ -776,12 +782,7 @@ async function start() {
       // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
       blocked: (spec) =>
         isBlocked(breakables.grid, car, spec, spec.crushes ? breakables.gives : undefined),
-      others: inTheWay({
-        traffic: trafficCars(),
-        thrown: npc?.simulation.wreckBoxes(),
-        police: patrol?.boxes,
-        blanket: picnicBlanket(),
-      }),
+      others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
       walkerFits: () => aside !== undefined,
     });
     if (problem) return problem;
@@ -793,11 +794,7 @@ async function start() {
     if (patrol?.flashing) session = keepDamage(session, damage);
     applySession(settle(session, breakables.grid, next, breaking.breaks));
     placeCar(0);
-    walkerWorld.resolve = resolveWalker();
-    if (aside && aside !== walker) {
-      walker = spawnWalker(aside.x, aside.z, walker.heading, walkerWorld);
-      previousWalker = walker;
-    }
+    if (aside && aside !== walker) placeWalker(aside, walker.heading);
     chase = undefined;
     return undefined;
   }
@@ -837,16 +834,7 @@ async function start() {
   const porchView = porch && createPorchView(document.body);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
   function leaveHouse({ heading }: { readonly heading: number }) {
-    const boxes = [...otherCars(), ...(patrol?.boxes ?? [])];
-    const people = peopleNear();
-    const free = (x: number, z: number) => isClear({ x, z }, boxes, people, RADIUS);
-    const spot = free(walker.x, walker.z)
-      ? walker
-      : (landingSpot(walker, (x, z) => canStand(x, z) && free(x, z)) ?? walker);
-    walkerWorld.resolve = resolveWalker();
-    walker = spawnWalker(spot.x, spot.z, heading + Math.PI, walkerWorld);
-    previousWalker = walker;
-    blendWalker(walker, walker, 0, walkerFrame);
+    placeWalker(stepOut(walker, bodiesNow, canStand), heading + Math.PI);
     orbit = { ...orbit, yaw: heading + Math.PI, pitch: 0.35 };
     showControls("walk");
   }
@@ -1163,9 +1151,7 @@ async function start() {
         } else {
           picnic = IDLE_PICNIC;
           leavePogo();
-          walker = spawnWalker(x, z, heading, walkerWorld);
-          previousWalker = walker;
-          blendWalker(walker, walker, 0, walkerFrame);
+          placeWalker({ x, z }, heading);
           orbit = { ...orbit, yaw: heading };
         }
       },
@@ -1201,14 +1187,7 @@ async function start() {
           contains: world.area.contains,
           inHouse: world.collider.insideFootprint,
           seen: (x, z) => sight.canSee(x, z),
-          bodies: () => [
-            ...trafficCars(),
-            ...(npc?.simulation.wreckBoxes().filter(({ low }) => low) ?? []),
-            ...breakables.standingCars(),
-            ...(patrol?.boxes ?? []),
-            ...peopleBoxes(peopleNear()),
-            { x: walker.x, z: walker.z, heading: 0, halfLength: RADIUS, halfWidth: RADIUS },
-          ],
+          bodies: () => bodiesNow({ without: ["vehicle"] }),
         })
       : undefined;
   /** Puts the car where its drive has it; the damage comes along. */
@@ -1225,7 +1204,6 @@ async function start() {
     caller.cancel();
     session = { ...session, car: { ...car, speed: 0 } };
     car = session.car;
-    walkerWorld.resolve = resolveWalker();
   }
   function callCar() {
     if (!caller) return;
@@ -1251,7 +1229,6 @@ async function start() {
     // It leaves its old place at once.
     moveCalled(first);
     placeCar(0);
-    walkerWorld.resolve = resolveWalker();
     chase = undefined;
   }
   /** Whether the touch button to call the car shows. */
@@ -1359,17 +1336,11 @@ async function start() {
   }
   /** What a figure in the air must not come down on, and what it must not glide through. */
   function exitWorld(): ChuteWorld {
-    const bodies = [
-      ...otherCars(),
-      ...breakables.standingCars(),
-      ...(patrol?.boxes ?? []),
-      ...peopleBoxes(peopleNear()),
-    ];
+    const fits = figureFits(bodiesNow);
     return {
       groundAt: world.heightAt,
       touches: (x, y, z, radius) => planeWorld.solids.touch(x, y, z, radius) > 0,
-      canStand: (x, z) =>
-        canStand(x, z) && clearOfBoxes(bodies, { x, z, heading: 0 }, 0, FIGURE_HALF),
+      canStand: (x, z) => canStand(x, z) && fits(x, z),
     };
   }
   /** REQ-071: out of the airplane, on foot; the vehicle stays where it was left. */
@@ -1389,10 +1360,7 @@ async function start() {
   }
   /** The figure on its own feet at a place, looking ahead. */
   function standAt(spot: { x: number; z: number }, heading: number) {
-    walkerWorld.resolve = resolveWalker();
-    walker = spawnWalker(spot.x, spot.z, heading, walkerWorld);
-    previousWalker = walker;
-    blendWalker(walker, walker, 0, walkerFrame);
+    placeWalker(spot, heading);
     orbit = { ...orbit, yaw: heading };
     if (!pogoInBag) return;
     pogoInBag = false;
@@ -1402,10 +1370,7 @@ async function start() {
   }
   /** The walker keeps its place under the parachute, so that everything sees the player there. */
   function hang({ x, y, z, heading }: Chute) {
-    walker = { ...spawnWalker(x, z, heading, walkerWorld), y };
-    previousWalker = walker;
-    blendWalker(walker, walker, 0, walkerFrame);
-    walkerFrame.y = y;
+    placeWalker({ x, z }, heading, y);
     chuteModel.group.position.set(x, y, z);
     chuteModel.group.rotation.y = heading;
     chuteModel.group.visible = true;
@@ -1432,9 +1397,7 @@ async function start() {
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
     if (!pogo) return;
-    walker = spawnWalker(pogo.x, pogo.z, pogo.heading, walkerWorld);
-    previousWalker = walker;
-    blendWalker(walker, walker, 0, walkerFrame);
+    placeWalker(pogo, pogo.heading);
     leavePogo();
     showControls(currentMode(mode));
   }
@@ -1470,8 +1433,7 @@ async function start() {
         if (isMoveKey(key)) keys.delete(key);
       }
       touch.stick = { x: 0, y: 0 };
-      walker = spawnWalker(walker.x, walker.z, picnic.site.yaw, walkerWorld);
-      previousWalker = walker;
+      placeWalker(walker, picnic.site.yaw);
     }
   }
 
@@ -1504,9 +1466,7 @@ async function start() {
     const spot = car.flight ? undefined : exitPlacement(car, RADIUS, canStand, vehicle.spec);
     const next = pressUse(mode, false, spot !== undefined);
     if (spot && next !== mode) {
-      walkerWorld.resolve = resolveWalker();
-      walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
-      previousWalker = walker;
+      placeWalker(spot, car.heading);
       orbit = { ...orbit, yaw: car.heading };
     }
     setMode(next);
@@ -1550,10 +1510,7 @@ async function start() {
           const spot =
             ejectSpot(car, free, vehicle.spec) ??
             (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
-          walkerWorld.resolve = resolveWalker();
-          walker = spawnWalker(spot.x, spot.z, car.heading, walkerWorld);
-          previousWalker = walker;
-          blendWalker(walker, walker, 0, walkerFrame);
+          placeWalker(spot, car.heading);
           orbit = {
             ...orbit,
             yaw: Math.atan2(car.x - walker.x, car.z - walker.z) + Math.PI / 6,
@@ -1566,7 +1523,6 @@ async function start() {
         phases.fill(0);
         effects.clear();
         blastQueued = false;
-        walkerWorld.resolve = resolveWalker();
       }
       // The car button shows only while a car can be driven.
       showControls(currentMode(mode));
@@ -2015,35 +1971,6 @@ async function start() {
     scrape.step(STEP, scraping);
   }
 
-  const trafficCars = () => npc?.simulation.carBoxes() ?? [];
-  /** Every car the police car must not drive through: traffic, thrown cars, the player's car. */
-  const otherCars = () => [
-    ...trafficCars(),
-    ...(npc?.simulation.wreckBoxes().filter(({ low }) => low) ?? []),
-    {
-      x: car.x,
-      z: car.z,
-      heading: car.heading,
-      speed: car.speed,
-      halfLength: vehicle.spec.length / 2,
-      halfWidth: vehicle.spec.width / 2,
-    },
-  ];
-
-  /** The people whom the police car must not touch, the drivers of hit cars among them. */
-  const peopleNear = () => npc?.simulation.everybody() ?? [];
-
-  const picnicBlanket = () =>
-    picnic.phase === "idle"
-      ? undefined
-      : {
-          x: picnic.site.x,
-          z: picnic.site.z,
-          heading: picnic.site.yaw,
-          halfLength: PICNIC_HALF_SIZE,
-          halfWidth: PICNIC_HALF_SIZE,
-        };
-
   /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
   function stepPolice() {
     if (!patrol) return;
@@ -2056,8 +1983,9 @@ async function start() {
       longer: driving ? longerBy(vehicle.spec) : 0,
       afoot: onFoot(player),
       hidden: player.state === "inside",
-      blanket: picnicBlanket(),
-      boxes: otherCars,
+      blanket: blanketOf(picnic),
+      // The car grid has the parked cars; the people and the blanket come on their own.
+      boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
       people: peopleNear,
       traffic: trafficCars,
       canSee,
@@ -2071,10 +1999,9 @@ async function start() {
     stepArrest(patrol);
   }
 
-  const parkedAndDriving = () => [...otherCars(), ...breakables.standingCars()];
   const room = arrestRoom(
     (x, z, radius) => world.area.contains(x, z) && isStandable(world.collider, x, z, radius),
-    () => [...parkedAndDriving(), ...(patrol?.boxes ?? [])],
+    () => bodiesNow({ without: ["people", "walker", "picnic"] }),
   );
   /** Everybody stands: the scene may begin (REQ-061). */
   const allStand = (police: NonNullable<typeof patrol>) =>
@@ -2144,7 +2071,10 @@ async function start() {
       police: police.nearestTo({ x, z })[0] ?? { x, z },
       camera: camera.position,
       vehicles: [
-        ...parkedAndDriving().map((box) => ({ ...box, height: 1.6 })),
+        // The kinds without a height of their own, and then the police and the own vehicle.
+        ...bodiesNow({ without: ["vehicle", "police", "people", "walker", "picnic"] }).map(
+          (box) => ({ ...box, height: 1.6 }),
+        ),
         ...police.boxes.map((box) => ({ ...box, height: POLICE_SHAPE.height })),
         {
           ...{ x: car.x, z: car.z, heading: car.heading, height: vehicle.spec.height },
@@ -2157,10 +2087,7 @@ async function start() {
 
   /** The player is free beside the vehicle, with the camera on the side where it was. */
   function endArrest({ x, z, heading }: NonNullable<NonNullable<typeof custody>["released"]>) {
-    walkerWorld.resolve = resolveWalker();
-    walker = spawnWalker(x, z, heading, walkerWorld);
-    previousWalker = walker;
-    blendWalker(walker, walker, 0, walkerFrame);
+    placeWalker({ x, z }, heading);
     if (arrestView) {
       orbit = { ...orbit, yaw: Math.atan2(x - arrestView.eye.x, z - arrestView.eye.z) };
     }
@@ -2219,7 +2146,6 @@ async function start() {
         stepScrape();
         stepOthers();
       }
-      walkerWorld.resolve = resolveWalker();
     } else if (driving || car.speed !== 0 || car.flight || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
         const start = car;
@@ -2251,7 +2177,7 @@ async function start() {
         if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks && !car.flight)
           playWheelThumps();
         // REQ-067: high in the air it passes over the other cars.
-        const over = (car.flight?.above ?? 0) > (PARKED.top as number);
+        const over = isOver(car.flight);
         panelDebris.step(STEP);
         stepScrape();
         if (previousCar && session.wreck === undefined) {
@@ -2290,7 +2216,6 @@ async function start() {
         vehicle.ride?.(car, world.heightAt);
         stepOthers();
       }
-      if (!driving) walkerWorld.resolve = resolveWalker();
     } else {
       for (let step = 0; step < steps; step++) {
         panelDebris.step(STEP);
@@ -2424,7 +2349,7 @@ async function start() {
     if (yard.distance !== undefined) {
       const around = {
         player,
-        cars: [...otherCars(), ...(patrol?.boxes ?? [])],
+        cars: bodiesNow({ without: ["parked", "people", "walker", "picnic"] }),
         plane: flight?.plane,
         people: npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : [],
         cats: cats.state(),
@@ -2810,8 +2735,7 @@ async function start() {
       keys.add("KeyW");
     } else if (pose === "junction") {
       leavePogo();
-      walker = spawnWalker(6, -360, -Math.PI * 0.75, walkerWorld);
-      previousWalker = walker;
+      placeWalker({ x: 6, z: -360 }, -Math.PI * 0.75);
       orbit = { ...orbit, yaw: walker.heading };
       warmupTicks = 360;
     } else if (pose === "fly") {
@@ -2927,13 +2851,10 @@ async function start() {
       picnic = IDLE_PICNIC;
       leavePogo();
       const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
-      walker = spawnWalker(player.x, player.z, player.heading, walkerWorld);
-      previousWalker = walker;
-      blendWalker(walker, walker, 0, walkerFrame);
+      placeWalker(player, player.heading);
       const parked = spec.car ?? carSpawn;
       resetCar(parked, spec.car?.speedMps ?? 0);
       placeCar(0);
-      walkerWorld.resolve = resolveWalker();
       orbit = { yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 };
       setMode(
         spec.mode === "fly"

@@ -3,7 +3,10 @@
 // and the hit car that drives on in the traffic.
 import { InstancedMesh, Mesh, PerspectiveCamera } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { redHatchback } from "../../../src/car/spec";
+import type { CarState } from "../../../src/car/physics";
+import { createCarCollisionGrid } from "../../../src/car/collision";
+import { newCarSession, stepCarSession } from "../../../src/car/session";
+import { redHatchback, tank } from "../../../src/car/spec";
 import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
 import type { BubbleCanvas } from "../../../src/npc/bubbles";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
@@ -12,6 +15,7 @@ import { DRIVER_LINES } from "../../../src/npc/drivers";
 import { HAZARD_OFF, createWreckGeometry } from "../../../src/npc/look";
 import { SHOUT_LINES } from "../../../src/npc/shout";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { isOver } from "../../../src/street/parkedCars";
 import { hitAt, straight } from "./fixtures";
 
 const DT = 1 / 60;
@@ -184,6 +188,66 @@ describe("REQ-068 a crash in the layer", () => {
     layer.landOn(car.id, [x, z], 4);
     expect(onWreck.mock.calls[0]?.[0]).toMatchObject({ kind: "hit", id: car.id, speed: 4 });
     expect(wreck?.body.resting).toBe(false);
+  });
+
+  it("a car that a tank has pressed flat is no roof: the player comes down to the ground (REQ-067)", () => {
+    /** The red car comes down over the wreck as in the game; its steps, and what it hit. */
+    const comeDown = (flat: boolean, above: number, climb: number, speed = 8, behind = 0) => {
+      const { layer, car, run, hit } = street();
+      if (flat) layer.collideCar({ ...carPose(graph, car), speed: 1 }, tank);
+      else hit(20);
+      run(2);
+      const [box] = layer.simulation.wreckBoxes();
+      if (!box) throw new Error("no wreck");
+      const { x, z, heading } = box;
+      const [back, side] = [behind * Math.cos(heading), behind * Math.sin(heading)];
+      const start = {
+        ...{ x: x - side, z: z - back, heading, speed, steerAngle: 0 },
+        flight: { y: above, climb, above, top: above, seconds: 0.5, length: 9 },
+      } as CarState;
+      let session = { ...newCarSession(start), car: start };
+      const heights: number[] = [];
+      let [jump, roofs] = [0, 0];
+      for (let tick = 0; tick < 180; tick++) {
+        const before = session.car;
+        const next = stepCarSession(
+          session,
+          { throttle: 0, steer: 0, brake: false, handbrake: false },
+          createCarCollisionGrid([]),
+          {
+            spawn: start,
+            road: { groundAt: () => 0, surfaceAt: () => "carriageway" },
+            roofs: () => layer.simulation.roofs(),
+          },
+        );
+        session = next.session;
+        roofs += next.events.filter(({ type }) => type === "roof").length;
+        if (!isOver(session.car.flight))
+          session = { ...session, car: layer.collideCar(session.car, redHatchback) };
+        const now = session.car;
+        const pace = Math.max(Math.abs(before.speed), Math.abs(now.speed));
+        jump = Math.max(jump, Math.hypot(now.x - before.x, now.z - before.z) - pace / 60);
+        heights.push(now.flight?.above ?? 0);
+      }
+      return { layer, roofs, jump, above: heights, speed: session.car.speed, box };
+    };
+    // On its wheels at its full height the wreck holds the car.
+    const whole = comeDown(false, 1.6, -4);
+    const held = ({ layer, box }: typeof whole) =>
+      layer.simulation.roofs().some(({ id }) => id === box.id);
+    expect(held(whole)).toBe(true);
+    expect([whole.roofs, whole.above[9]]).toEqual([1, expect.closeTo(1.51, 6)]);
+    // Flat, it does not: the car is on the ground within half a second and rolls off.
+    const flat = comeDown(true, 1.6, -4);
+    expect(held(flat)).toBe(false);
+    expect([flat.roofs, flat.above[29]]).toEqual([0, 0]);
+    expect(flat.jump).toBeLessThan(0.1);
+    expect(flat.speed).toBeGreaterThan(5);
+    // It has left the wreck, which stops it again now.
+    const again = { ...flat.box, speed: 0 };
+    expect(flat.layer.collideCar(again)).not.toEqual(again);
+    // Lower than the flat wreck, the car runs into it from behind.
+    expect(comeDown(true, 0.3, 0, 8, 4.4).speed).toBeLessThan(5);
   });
 
   it("a car that the player lands on stands still when no more wrecks may be made", () => {

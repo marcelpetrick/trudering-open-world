@@ -163,7 +163,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | Module | What it does |
 |---|---|
 | `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts` | start, game loop with fixed 60 Hz steps, loading and building the world |
-| `game/` | keys, modes (on foot, driving, flying), walker, collision, camera, options, choice of the vehicle |
+| `game/` | keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
@@ -178,6 +178,12 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
 | `touch/`, `ui/` | touch controls; HUD, map and overlays |
 | `perf/` | the profile run with `?profile` |
+
+**What is solid now.** `bodiesNow` from [bodies.ts](../src/game/bodies.ts) gives the one list of everything solid that is no house, wall or tree: traffic, thrown and flat cars, the own vehicle, parked cars with the railings of bridges, police cars, people, the player's figure and the picnic blanket. Whoever asks names what does not count: `bodiesNow({ without: ["people"] })`. To add a kind, add it to `BodySources`. It then counts everywhere, until a caller leaves it out ([test](../tests/unit/game/bodies.test.ts)). Do not put such a list together by hand.
+
+Three questions have lists of their own. `roofs` tells on which cars a vehicle can come down, with their IDs. The traffic gets its obstacles by kind, because it treats each kind in its own way. The drivers of hit cars get theirs inside the traffic simulation.
+
+**Where the walker goes.** `placeWalker` in `main.ts` puts the player on their feet at a place. The walker, their last step and the drawn figure move together ([walkerPlace.ts](../src/game/walkerPlace.ts)). `createWalkerWorld` there reads the own vehicle in each step, so nobody has to tell the walker that it has moved ([test](../tests/unit/game/walkerPlace.test.ts)). Out of a house `stepOut` finds a place that is in no car and in no person.
 
 The list below is the plan of phase 1. It shows ideas for the larger map, such as the streamer.
 
@@ -371,7 +377,7 @@ Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the len
 - A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 6,136 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit. At 20 km/h more, the red car lifts off on or 3 m beside 25 of them, the buggy on 10 and the tank on 9. What stays beside the lanes is listed in [B34b](#b34b-bridges-and-pits-below-the-streets-req-067-req-069).
 - The landing presses the springs by its speed. Above `air.hard` it is a crash from below, with the damage of [A-32](requirements.md#assumptions-to-confirm).
 - An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
-- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at 1.5 m. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)).
+- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at 1.5 m. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives off it; after that the flat car stops it again (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
 - In the air the tyres roll on nothing, so their rolling noise is silent.
 - [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it.
 - A ramp is solid from its back and sides. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)). All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
@@ -1522,7 +1528,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 
 Undamaged traffic cars share their geometry. A car gets its own when it is hit.
 
-**After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
+**After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. A door behind a railing does not open, however near the railing is. When a car is pushed against the railing beside the driver, the driver slips past the end of the car and never goes over the railing ([test](../tests/unit/npc/drivers.test.ts)). Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
 
 **Walls.** After each step the footprint is swept from the last pose to the new one through the car collision grid. At a hit the car stops at the free place. The speed into the wall bounces back at 0.2, and the car keeps 0.7 of its speed along the wall and of its spin.
 

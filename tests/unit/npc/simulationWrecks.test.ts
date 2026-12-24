@@ -216,8 +216,8 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     for (let t = 0; t < 1 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
     const [box] = npc.wreckBoxes();
     if (!box) throw new Error("no wreck");
-    const out = npc.blockWalker(box.x, box.z, 0.4);
-    expect(circleOutOfBox(out.x, out.z, 0.39, box)).toBeUndefined();
+    // Low enough to stop a walker (src/game/bodies.ts).
+    expect(box.low).toBe(true);
     const player = beside(box, 30);
     const again = npc.collideCar(player);
     expect(again.hit).toBeUndefined();

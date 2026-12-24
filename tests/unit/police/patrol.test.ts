@@ -2,6 +2,7 @@
 // REQ-051: the chase as the game sees it: hits, the police car, the hold and the solid body.
 import { tank } from "../../../src/car/spec";
 import { describe, expect, it } from "vitest";
+import { outOfBodies } from "../../../src/game/bodies";
 import type { Box } from "../../../src/npc/collision";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose, PoliceView } from "../../../src/police/drive";
@@ -189,7 +190,7 @@ describe("the patrol (REQ-051)", () => {
     const { patrol, view, start } = setup();
     const car = { x: 0, z: 1.9, heading: 0, speed: 8, extra: "kept" };
     expect(patrol.stopCar(car)).toBeUndefined();
-    expect(patrol.stopWalker(0, 5, 0.3)).toBeUndefined();
+    expect(patrol.boxes).toEqual([]);
     start();
     patrol.step(view);
     const stopped = patrol.stopCar(car);
@@ -204,8 +205,8 @@ describe("the patrol (REQ-051)", () => {
     // A drifting car slides along its side with the nose towards it, and keeps its speed (REQ-066).
     const drifting = { x: -2.5, z: 5, heading: 0.7, speed: 15, tyres: { slipAngle: 0.7 } };
     expect(patrol.stopCar(drifting)?.speed).toBe(15);
-    expect(patrol.stopWalker(0.8, 5, 0.3)).toEqual({ x: 1.2, z: 5 });
-    expect(patrol.stopWalker(1.3, 5, 0.3)).toBeUndefined();
+    expect(outOfBodies({ x: 0.8, z: 5 }, 0.3, patrol.boxes)).toEqual({ x: 1.2, z: 5 });
+    expect(outOfBodies({ x: 1.3, z: 5 }, 0.3, patrol.boxes)).toEqual({ x: 1.3, z: 5 });
   });
 });
 
@@ -257,9 +258,9 @@ describe("a patrol of several cars (REQ-061)", () => {
     world.traffic = [{ x: 40, z: 5, heading: 0, halfLength: 2, halfWidth: 1 }];
     patrol.step(view);
     expect(patrol.gap).toBeCloseTo(0.95, 9);
-    expect(patrol.stopWalker(40.8, 0, 0.3)).toEqual({ x: 41.2, z: 0 });
-    expect(patrol.stopWalker(0.8, -4, 0.3)).toEqual({ x: 1.2, z: -4 });
-    expect(patrol.stopWalker(20, 0, 0.3)).toBeUndefined();
+    expect(outOfBodies({ x: 40.8, z: 0 }, 0.3, patrol.boxes)).toEqual({ x: 41.2, z: 0 });
+    expect(outOfBodies({ x: 0.8, z: -4 }, 0.3, patrol.boxes)).toEqual({ x: 1.2, z: -4 });
+    expect(outOfBodies({ x: 20, z: 0 }, 0.3, patrol.boxes)).toEqual({ x: 20, z: 0 });
     expect(patrol.stopCar({ x: 40, z: -3, heading: 0, speed: 1 })?.z).toBeCloseTo(-4.1, 5);
   });
 

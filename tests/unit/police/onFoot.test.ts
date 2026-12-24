@@ -2,6 +2,7 @@
 // REQ-051, A-53: the police car drives round a player on foot and their picnic, also when it
 // drives off after the catch. The rules (patrol.ts) and the real driver run together.
 import { describe, expect, it } from "vitest";
+import { outOfBodies } from "../../../src/game/bodies";
 import { boxGap, type Box } from "../../../src/npc/collision";
 import { HALF_LENGTH, HALF_WIDTH, type PolicePose } from "../../../src/police/drive";
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";
@@ -80,8 +81,8 @@ function pushedAt(angle: number, along: number, aside: number) {
   };
   let pushed = 0;
   for (let i = 0; i <= steps(POLICE.leaveTime); i++) {
-    const free = patrol.stopWalker(walker.x, walker.z, 0.3);
-    if (free) {
+    const free = outOfBodies(walker, 0.3, patrol.boxes);
+    if (free !== walker) {
       pushed += distance(free, walker);
       walker = { ...walker, ...free };
     }
