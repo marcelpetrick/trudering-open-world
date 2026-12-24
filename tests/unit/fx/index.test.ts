@@ -5,6 +5,8 @@ import { InstancedMesh, Mesh, Points, ShaderMaterial, type Object3D } from "thre
 import { describe, expect, test } from "vitest";
 import { DEBRIS_COUNT } from "../../../src/fx/explosion";
 import { PARTICLE_CAPACITY, createCarEffects } from "../../../src/fx/index";
+import { createRandom } from "../../../src/fx/random";
+import { tyreSmoke } from "../../../src/fx/tyreSmoke";
 import { CRASH_SHAKE_SECONDS, SHAKE_SECONDS, cameraShake, crashShake } from "../../../src/fx/shake";
 
 const engine = { x: 10, y: 1, z: -4 };
@@ -162,4 +164,13 @@ test("REQ-039 a bump adds a short crash shake to the blast shake, and clear stop
   });
   effects.clear();
   expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+});
+
+test("REQ-066 a single puff joins the same particle draw", () => {
+  const effects = createCarEffects();
+  effects.puff(tyreSmoke({ x: 1, y: 0, z: 2 }, [3, 0], false, createRandom(1)));
+  expect(effects.particleCount).toBe(1);
+  expect(effects.glowCount).toBe(0);
+  effects.update(1 / 60, undefined);
+  expect(points(effects).geometry.drawRange.count).toBe(1);
 });

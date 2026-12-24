@@ -216,6 +216,19 @@ interface Window {
       readonly colour: number | undefined;
     };
     /**
+     * REQ-066, REQ-067: the ramps, the longest jump since the page loaded, the jump that runs (m
+     * above the ground, m, s), the tyre marks on the ground, and the squeal level (0 to 1; 0 while
+     * muted).
+     */
+    readonly jumps: {
+      readonly ramps: readonly import("./street/ramps").Ramp[];
+      readonly longest: import("./ui/jumpNotice").Jump | undefined;
+      readonly flight:
+        { readonly above: number; readonly length: number; readonly seconds: number } | undefined;
+      readonly tyreMarks: number;
+      readonly squeal: number;
+    };
+    /**
      * REQ-050: the missions as the page and the scene show them; undefined in scene mode and in a
      * world without shops.json.
      */

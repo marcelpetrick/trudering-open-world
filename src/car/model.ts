@@ -22,6 +22,7 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import type { Material, Object3D } from "three";
 import {
   restingBody,
+  stepAirMotion,
   stepBodyMotion,
   stepGroundMotion,
   type BodyMotion,
@@ -43,6 +44,7 @@ import { buildCabin, createDoorLiner } from "./cabin";
 import { splitShell } from "./panels";
 import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./surfaceDamage";
 import { bodySway, wheelPose } from "./wheelDamage";
+import type { Flight } from "./flight";
 import { CAR_STEP_SECONDS, type CarState } from "./physics";
 import { createReflectionMap } from "./reflections";
 import { CAR_LENGTH, CAR_WIDTH, redHatchback, type VehicleSpec } from "./spec";
@@ -108,6 +110,8 @@ export interface Motion {
   spots?: readonly WheelSpot[] | undefined;
   /** Seconds that rideGround has moved the springs since the last frame. */
   ridden: number;
+  /** REQ-067: the jump of the vehicle; undefined on the ground. */
+  flight?: Flight | undefined;
 }
 
 /** Crash wear: the dentable body meshes with their first shape, and every material's look. */
@@ -889,6 +893,7 @@ export function updateCarModel(model: Chassis, state: CarState, dt: number): voi
     );
   }
   motion.speed = along;
+  motion.flight = state.flight;
   motion.heading = state.heading;
   motion.ready = true;
   // Nose up is a negative turn about x (the car faces +z). 0 - n avoids a negative zero.
@@ -1017,6 +1022,18 @@ function groundPose({ wheels, spec }: Chassis, spots: readonly WheelSpot[]) {
   };
 }
 
+/** Slowest speed (m/s) along the car for the angle of its path, so that a fall is no nosedive. */
+const NOSE_SPEED = 8;
+
+/** Moves the body on its path through the air (REQ-067); the wheels do not touch anything. */
+function fly({ motion, spec }: Chassis, { y, climb }: Flight, dt: number): GroundMotion {
+  const way = motion.speed < 0 ? -1 : 1;
+  const pitch = way * Math.atan2(climb, Math.max(NOSE_SPEED, Math.abs(motion.speed)));
+  const path = { y, climb, pitch };
+  motion.spots = undefined;
+  return (motion.ground = stepAirMotion(motion.ground, path, dt, spec.air.droop, spec.suspension));
+}
+
 /**
  * One fixed step of a vehicle that jumps at kerbs (REQ-056): the springs, and one kick for each
  * wheel that climbs a kerb in it. Call it after every step of the car, so that the jump does not
@@ -1024,6 +1041,11 @@ function groundPose({ wheels, spec }: Chassis, spots: readonly WheelSpot[]) {
  */
 export function rideGround(model: Chassis, car: CarState, groundAt: GroundAt): void {
   const { motion, wheels, spec } = model;
+  if (car.flight) {
+    fly(model, car.flight, CAR_STEP_SECONDS);
+    motion.ridden += CAR_STEP_SECONDS;
+    return;
+  }
   const spots = wheelSpots(wheels, car, groundAt);
   const [first, was] = [spots[0] as WheelSpot, motion.spots?.[0]];
   if (was && Math.hypot(first.x - was.x, first.z - was.z) > PUT_THERE) motion.ground = undefined;
@@ -1050,6 +1072,20 @@ export function rideGround(model: Chassis, car: CarState, groundAt: GroundAt): v
 export function groundCarModel(model: Chassis, groundAt: GroundAt, dt = 0): void {
   const { root, body, wheels, motion, spec, pivotHeight } = model;
   const { x, z } = root.position;
+  const { flight } = motion;
+  if (flight) {
+    const { heave, pitch, roll } = fly(model, flight, Math.max(0, dt - motion.ridden));
+    motion.ridden = 0;
+    root.position.y = flight.y;
+    // The springs push the wheels down, square to the body.
+    for (const { steering } of wheels)
+      steering.position.y =
+        spec.wheelRadius - spec.air.droop + steering.position.z * Math.tan(pitch);
+    body.position.y = pivotHeight + heave - flight.y;
+    body.rotation.x = 0 - (motion.body.pitch + pitch);
+    body.rotation.z = motion.body.roll + motion.sway + roll;
+    return;
+  }
   const centre = groundAt(x, z);
   root.position.y = centre;
   const spots = wheelSpots(wheels, { x, z, heading: root.rotation.y }, groundAt);

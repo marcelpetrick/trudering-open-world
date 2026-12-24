@@ -22,6 +22,7 @@ function fakeApi() {
     siren: (...args) => void calls.push(["siren", ...args]),
     propeller: (...args) => void calls.push(["propeller", ...args]),
     tracks: (...args) => void calls.push(["tracks", ...args]),
+    squeal: (...args) => void calls.push(["squeal", ...args]),
     vehicle: (...args) => void calls.push(["vehicle", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
@@ -330,6 +331,7 @@ describe("createGameAudio", () => {
       sirenLevel: 0,
       propellerLevel: 0,
       trackLevel: 0,
+      squealLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -357,6 +359,7 @@ describe("createGameAudio", () => {
       sirenLevel: 0,
       propellerLevel: 0,
       trackLevel: 0,
+      squealLevel: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -595,4 +598,42 @@ it("counts each house door while silent and plays it after unlock (REQ-065)", ()
   audio.houseDoor();
   expect(audio.stats.houseDoors).toBe(2);
   expect(fake.calls).toEqual([["houseDoor"]]);
+});
+
+describe("the squeal of a drift (REQ-066)", () => {
+  const slide = { slip: 1, speed: 24, soft: false };
+
+  it("counts the level before the start and forwards the slide after it", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.squeal(slide);
+    expect([audio.stats.squealLevel, fake.calls]).toEqual([1, []]);
+    audio.unlock();
+    fake.calls.length = 0;
+    const before = audio.stats;
+    audio.squeal(slide);
+    expect(audio.stats).toBe(before);
+    audio.squeal(undefined);
+    expect(audio.stats.squealLevel).toBe(0);
+    expect(fake.calls).toEqual([
+      ["squeal", slide],
+      ["squeal", undefined],
+    ]);
+  });
+
+  it("is silent while muted and ends at once with the mute or a hidden tab", () => {
+    for (const silence of ["mute", "setHidden"] as const) {
+      const fake = fakeApi();
+      const audio = createGameAudio(fake.start, false);
+      audio.unlock();
+      audio.squeal(slide);
+      fake.calls.length = 0;
+      audio[silence](true);
+      expect(audio.stats.squealLevel).toBe(0);
+      expect(fake.calls).toEqual([["squeal", undefined], ["mute", true], ["suspend"]]);
+      audio.squeal(slide);
+      expect(audio.stats.squealLevel).toBe(0);
+      expect(fake.calls.at(-1)).toEqual(["squeal", undefined]);
+    }
+  });
 });

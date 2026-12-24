@@ -10,6 +10,7 @@ import {
   type CarCollisionGrid,
   type CollisionRing,
   type CrashContact,
+  type Passing,
 } from "../car/collision";
 import type { GaveWay } from "../car/breakThrough";
 import type { CarState } from "../car/physics";
@@ -165,13 +166,20 @@ function editable({ cellSize, cells: source }: CarCollisionGrid) {
         (item) => item.kind === kind && "radius" in item && item.x === x && item.z === z,
       ),
     /** Adds one outline or circle and returns its obstacle; none for an outline without an area. */
-    add(footprint: number | CollisionRing, x: number, z: number, kind?: "fence" | "parked") {
+    add(
+      footprint: number | CollisionRing,
+      x: number,
+      z: number,
+      kind?: "fence" | "parked",
+      passing?: Passing,
+    ) {
       const round = typeof footprint === "number";
       const alone = createCarCollisionGrid(
         round ? [] : [footprint],
         round ? [{ x, z, radius: footprint }] : [],
         cellSize,
         kind,
+        passing,
       );
       let added: GridItem | undefined;
       for (const [key, items] of alone.cells) {
@@ -230,15 +238,17 @@ export function createBreakables(options: {
   const stretches = new Map<object, { readonly ref: number; readonly stretch: Stretch }>();
   function stand(ref: number, piece: BarrierPiece, stretch: Stretch) {
     if (piece.halfWidth === undefined) return;
-    const item = solids.add(stretchRing(piece, stretch, piece.halfWidth), 0, 0, "fence");
+    const item = solids.add(stretchRing(piece, stretch, piece.halfWidth), 0, 0, "fence", {
+      top: piece.height,
+    });
     if (item) stretches.set(item, { ref, stretch });
   }
   pieces.forEach((piece, ref) => stand(ref, piece, [0, piece.length]));
   const things = new Map<object, ReturnType<typeof collectThings>[number]>();
   for (const thing of collectThings(street)) {
-    const { footprint, x, z } = thing;
+    const { footprint, x, z, height: top } = thing;
     const kind = typeof footprint === "number" ? undefined : "fence";
-    const item = solids.add(footprint, x, z, kind);
+    const item = solids.add(footprint, x, z, kind, { top });
     if (item) things.set(item, thing);
   }
   const parked = createParkedField(street.parkedCars, solids, groundAt);
@@ -396,6 +406,10 @@ export function createBreakables(options: {
   return {
     get grid() {
       return solids.grid;
+    },
+    /** Adds an outline that never breaks, such as a ramp (REQ-067). */
+    addSolid(ring: CollisionRing, passing: Passing) {
+      solids.add(ring, 0, 0, "fence", passing);
     },
     /** What the traffic must not drive through: the trunks on a street, in short pieces. */
     trunks: onStreets,

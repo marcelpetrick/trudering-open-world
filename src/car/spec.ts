@@ -20,6 +20,16 @@ export interface Suspension {
   readonly damping: number;
 }
 
+/** How the vehicle jumps (REQ-067). */
+export interface Air {
+  /** The springs push the wheels this far (m) down before they leave the ground. */
+  readonly droop: number;
+  /** Share of its upward speed that it keeps at the edge: a long heavy hull tips over it. */
+  readonly lift: number;
+  /** A landing faster than this (m/s, straight down) costs health. */
+  readonly hard: number;
+}
+
 /** The chase camera behind the vehicle, in metres above the ground and from the centre. */
 export interface ChaseView {
   readonly distance: number;
@@ -40,6 +50,19 @@ export interface Tracks {
   readonly sideAccel: number;
   /** Speed lost in a turn at the full rate, in m/s². */
   readonly drag: number;
+}
+
+/** How the vehicle slides once the handbrake has broken its tail loose (REQ-066). */
+export interface Drift {
+  /** Share of the rear side grip that is left while the tail is loose. */
+  readonly grip: number;
+  /** Slip angle that gas holds with the least and with full opposite steering. */
+  readonly deep: number;
+  readonly shallow: number;
+  /** Soft ground makes these angles larger: by this share for all of the grip it takes away. */
+  readonly softer: number;
+  /** Damping (1/s) of the swing on the handbrake; full steering switches it off. */
+  readonly calm: number;
 }
 
 export type VehicleId = "hatchback" | "buggy" | "tank";
@@ -71,6 +94,7 @@ export interface VehicleSpec {
   /** Radius of gyration about the vertical axis. */
   readonly yawRadius: number;
   readonly suspension: Suspension;
+  readonly air: Air;
   /**
    * Upward speed in m/s that a kerb gives the body for each metre that the wheels rise on average
    * (two of four climb at once), from 30 km/h on. 0 for a vehicle that does not jump.
@@ -139,6 +163,8 @@ export interface VehicleSpec {
   readonly slideFree: number;
   /** Stability control: damping (1/s) of the turn of the car against its path. */
   readonly stability: number;
+  /** Without it the tail never breaks loose. */
+  readonly drift?: Drift | undefined;
 
   /** Drag coefficient times frontal area in m². */
   readonly dragArea: number;
@@ -199,6 +225,7 @@ export const redHatchback: VehicleSpec = {
     frequency: 1.5,
     damping: 0.6,
   },
+  air: { droop: 0.18, lift: 1, hard: 8 },
   kerbHop: 0,
   kerbHurts: true,
   camera: { distance: 6, height: 3, target: 1, rate: 7 },
@@ -230,6 +257,8 @@ export const redHatchback: VehicleSpec = {
   counterSteer: 1,
   slideFree: 0.08,
   stability: 5,
+  // Playful and easy to hold.
+  drift: { grip: 0.8, deep: 42 * DEG, shallow: 24 * DEG, softer: 0.3, calm: 3 },
   dragArea: 0.656,
   rollingCoeff: 0.013,
   idleRpm: 900,
@@ -291,6 +320,8 @@ export const buggy: VehicleSpec = {
     frequency: 1.15,
     damping: 0.28,
   },
+  // Long springs land softly.
+  air: { droop: 0.28, lift: 1, hard: 11 },
   kerbHop: 60,
   kerbHurts: false,
   camera: { distance: 5.6, height: 2.7, target: 0.9, rate: 6 },
@@ -318,6 +349,8 @@ export const buggy: VehicleSpec = {
   steerSlip: 0.1,
   slideFree: 0.12,
   stability: 3.5,
+  // Coarse tyres: a short slide on asphalt, a long one on grass.
+  drift: { grip: 0.8, deep: 28 * DEG, shallow: 16 * DEG, softer: 6, calm: 3.5 },
   // Open and square: a lot of drag for its size.
   dragArea: 1.0,
   rollingCoeff: 0.018,
@@ -372,10 +405,12 @@ export const tank: VehicleSpec = {
     frequency: 1.2,
     damping: 0.5,
   },
+  air: { droop: 0.3, lift: 0.5, hard: 9 },
   kerbHurts: false,
   camera: { distance: 12, height: 5.4, target: 1.8, rate: 3.5 },
   crushes: true,
   damageShare: 0.15,
+  drift: undefined,
   tracks: { turnRate: 0.66, turnAccel: 1.1, sideAccel: 3.2, drag: 1.4 },
   inertia: 2.3,
   maxSpeed: 60 / 3.6,

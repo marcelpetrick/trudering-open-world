@@ -37,6 +37,7 @@ import {
   emitParticle,
   stepParticles,
   writeParticles,
+  type Particle,
   type ParticlePool,
 } from "./particles";
 import { createRandom } from "./random";
@@ -70,6 +71,8 @@ export interface CarEffects {
   bump(strength: number): void;
   /** REQ-041: a puff of `count` dust particles where a fallen post hits the ground. */
   dust(origin: { x: number; y: number; z: number }, count: number): void;
+  /** REQ-066: one more particle, such as a puff of tyre smoke; the next update draws it. */
+  puff(particle: Particle): void;
   /** Removes every particle and the debris (the new car is clean). */
   clear(): void;
   /** Pixel height of the drawing buffer and the vertical field of view in degrees. */
@@ -227,6 +230,7 @@ export function createCarEffects(seed = 1): CarEffects {
       for (let index = 0; index < count; index++) emitParticle(pool, dustParticle(origin, random));
       upload();
     },
+    puff: (particle) => emitParticle(pool, particle),
     shake() {
       const blast = cameraShake(blastAge, 1);
       const crash = crashShake(crashAge, crashPower);

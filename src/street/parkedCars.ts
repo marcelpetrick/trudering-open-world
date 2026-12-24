@@ -11,6 +11,7 @@ import {
   createCarCollisionGrid,
   type CarCollisionGrid,
   type CollisionRing,
+  type Passing,
 } from "../car/collision";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
 import type { Box } from "../npc/collision";
@@ -49,6 +50,9 @@ export function ringOf({ x, z, heading, halfLength, halfWidth }: Box): Collision
   ]);
 }
 
+/** A car in the air passes over a parked one from this height (m) on (REQ-067). */
+export const PARKED: Passing = { top: 1.5 };
+
 /** Add solid car bodies to the same swept collision grid as building walls. */
 export function withParkedCars(
   grid: CarCollisionGrid,
@@ -56,7 +60,7 @@ export function withParkedCars(
 ): CarCollisionGrid {
   if (!sites.length) return grid;
   const rings = parkedBoxes(sites).map(ringOf);
-  const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked");
+  const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked", PARKED);
   const cells = new Map(grid.cells);
   for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
   return { ...grid, cells };

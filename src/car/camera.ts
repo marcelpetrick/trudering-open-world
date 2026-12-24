@@ -25,6 +25,8 @@ const fovRate = 3;
 const leadSeconds = 0.07;
 /** In a slide the camera turns this share of the way from the car's heading to its path. */
 const pathShare = 0.5;
+/** In a jump the camera rises by this share of the height of the car, and only looks up the rest. */
+const riseShare = 0.5;
 
 /** The field of view for a speed: smoothstep from rest to the top speed. */
 function targetFov(speed: number, maxSpeed: number): number {
@@ -41,11 +43,11 @@ function interpolate(from: CameraPoint, to: CameraPoint, amount: number): Camera
 }
 
 /**
- * Sample the chase camera using render delta in seconds and ground height at the car. In a slide
+ * Sample the chase camera using render delta in seconds and the height of the car. In a slide
  * it looks between the heading and the path, so the road ahead stays in view.
  */
 export function updateChaseCamera(
-  car: Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres">,
+  car: Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres" | "flight">,
   groundY: number,
   dt: number,
   previous?: ChaseCameraState,
@@ -62,7 +64,7 @@ export function updateChaseCamera(
   const lookAhead = along * lookAheadSeconds;
   const position = {
     x: car.x - forwardX * distance,
-    y: groundY + height,
+    y: groundY + height - (1 - riseShare) * (car.flight?.above ?? 0),
     z: car.z - forwardZ * distance,
   };
   const lookAt = {

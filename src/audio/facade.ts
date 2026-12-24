@@ -6,6 +6,7 @@
 import type { VehicleSound } from "./bridge";
 import type { AudioCarState, ImpactSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
+import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
 import { propellerLevel } from "./propeller";
 import { sirenGain, type SirenVoice } from "./siren";
@@ -44,6 +45,8 @@ export interface AudioApi {
   vehicle(sound: VehicleSound): void;
   /** REQ-058: speed of the tank tracks in m/s, or undefined without them; once per frame. */
   tracks(speed: number | undefined): void;
+  /** REQ-066: the slide of the tail in a drift, or undefined without one; once per frame. */
+  squeal(slide: Slide | undefined): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -81,6 +84,8 @@ export interface AudioStats {
   readonly propellerLevel: number;
   /** REQ-058: level 0..1 of the track rattle now; 0 while muted or in a hidden tab. */
   readonly trackLevel: number;
+  /** REQ-066: level 0..1 of the squeal now; 0 while muted or in a hidden tab. */
+  readonly squealLevel: number;
   readonly crashes: number;
   readonly lastCrashGain: number;
   /** Impact sounds of the player's car asked for (crash, glass, debris). */
@@ -146,6 +151,7 @@ export function createGameAudio(
     sirenLevel: 0,
     propellerLevel: 0,
     trackLevel: 0,
+    squealLevel: 0,
     crashes: 0,
     lastCrashGain: 0,
     impacts: 0,
@@ -180,11 +186,18 @@ export function createGameAudio(
     if (level !== stats.trackLevel) stats = { ...stats, trackLevel: level };
     api?.tracks(heard);
   };
+  const squeal = (slide: Slide | undefined) => {
+    const heard = silent() ? undefined : slide;
+    const level = squealLevel(heard);
+    if (level !== stats.squealLevel) stats = { ...stats, squealLevel: level };
+    api?.squeal(heard);
+  };
   const apply = () => {
     // A hidden tab draws no frames, so no later call would end these loops.
     if (silent() && stats.sirenLevel > 0) siren(undefined);
     if (silent() && stats.propellerLevel > 0) propeller(undefined);
     if (silent() && stats.trackLevel > 0) tracks(undefined);
+    if (silent() && stats.squealLevel > 0) squeal(undefined);
     if (!api) return;
     api.mute(silent());
     if (silent()) api.suspend();
@@ -225,6 +238,7 @@ export function createGameAudio(
     siren,
     propeller,
     tracks,
+    squeal,
     vehicle(sound) {
       vehicle = sound;
       api?.vehicle(sound);

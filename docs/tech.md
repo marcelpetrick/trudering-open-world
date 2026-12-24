@@ -251,7 +251,8 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 - The carriageway has full side grip. The sidewalk and other ground have half. Press **Space** in a turn to lock the rear axle. Release it, and the car catches itself; steer against the turn to catch it sooner. Steering has enough travel to cancel the pull of a dangling wheel at any driving speed.
 - The hatchback has six gears and a 200 km/h limit. Full throttle shifts down below 3500 rpm. The service brake gives 9.7 m/s² at every speed and on every ground.
 - The wheels follow the four ground contacts. Damped springs move the body over kerbs and bumps. Acceleration lifts the nose, braking dips it, and cornering rolls the body outward, by 0.34° and 0.46° for each m/s². The acceleration-driven pitch and roll stay within 5° and 7°. The engine and tyre sounds follow the measured car state ([procedural audio](#b20-sound-procedural-web-audio-2026-12-15)).
-- The [chase camera](../src/car/camera.ts) lets the car draw away half as far as before. In a slide it looks between the heading and the path, so the road ahead stays in view.
+- The [chase camera](../src/car/camera.ts) lets the car draw away half as far as before. In a slide it looks between the heading and the path, so the road ahead stays in view. In a jump it rises half as high as the car.
+- The handbrake at speed starts [a drift](#drift-with-the-handbrake-req-066). A ramp or a crest starts [a jump](#jumps-and-ramps-req-067).
 
 **One object per vehicle.** Every number that makes a vehicle drive differently is in one `VehicleSpec` object in [spec.ts](../src/car/spec.ts): size, mass, engine, gears, tyres, grip and drive force for each ground, brakes, steering, body springs, camera, sound and whether it crushes posts and cars. What it breaks follows from its mass ([REQ-059](#only-houses-hold-req-059)). There are three: the red hatchback, the buggy and the tank. To add another vehicle:
 
@@ -340,6 +341,55 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off (open in REQ-056). A new vehicle from the menu has no damage; [during a police chase](../src/car/swap.ts) it takes over the health of the old one.
 
 **Sound.** The pitch of the engine follows its number of cylinders: four in the red car, two in the buggy, twelve in the tank. The [tracks](../src/audio/tracks.ts) rattle with the speed of the links.
+
+#### Drift with the handbrake (REQ-066)
+
+Drive faster than 25 km/h, steer a little and hold **Space**. The tail breaks loose. Hold **W** and steer against the slide to keep the drift. Straighten the wheels to end it. The choices are in [A-65](requirements.md#assumptions-to-confirm).
+
+- [physics.ts](../src/car/physics.ts) keeps one more number while the tail is loose: `loose`, from 1 (held) down to 0 (grip is back). A car that grips does not have it, so normal driving runs through the same code as before. The top speeds and the circles at 30, 50 and 100 km/h are the same to the last digit.
+- A loose rear axle has 80 % of its side grip. A torque turns the car towards a slip angle that depends on the steering: `deep` without and `shallow` with full steering against the slide. The front wheels follow the path, so the picture shows them turned against the slide.
+- Full steering with **Space** has no limit on the turn. After 1.5 to 3 s the car spins.
+- The numbers of each vehicle are in `drift` in [spec.ts](../src/car/spec.ts). A vehicle without them, like the tank, never drifts.
+
+**Measured drift.** 90 km/h, 30 % steering, 1 s of **Space**, then full gas and half steering against the slide, on a flat plane in the 60 Hz simulation.
+
+| | Before, red car | Red car, street | Red car, grass | Buggy, street | Buggy, grass |
+|---|---:|---:|---:|---:|---:|
+| Slip angle and speed when **Space** goes up | 62° | 37°, 72 km/h | 22°, 81 km/h | 40°, 73 km/h | 36°, 75 km/h |
+| Largest slip angle | 76° | 41° | 38° | 42° | 44° |
+| Held 3 s later | not held | 28°, 68 km/h | 36°, 78 km/h | 18°, 71 km/h | 36°, 67 km/h |
+| Smallest radius of the path | – | 55 m | 145 m | 59 m | 68 m |
+| With gas and straight wheels: grip after | – | 1 s | 1 s | 1 s | 1 s |
+
+**What shows it.** [skid.ts](../src/car/skid.ts) turns the slip of each axle into a share from 0 to 1. [stunts.ts](../src/car/stunts.ts) uses it for the [marks](../src/fx/tyreMarks.ts) (one draw call, a ring buffer of 1,200 pieces, gone after 24 s), the [smoke](../src/fx/tyreSmoke.ts) (26 puffs a second from each rear wheel, in the particle draw call of the engine smoke) and the [squeal](#b20-sound-procedural-web-audio-2026-12-15).
+
+#### Jumps and ramps (REQ-067)
+
+Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the length and the time of the jump. The choices are in [A-66](requirements.md#assumptions-to-confirm).
+
+- [flight.ts](../src/car/flight.ts) looks one step ahead. When the ground falls away faster than gravity and the springs can follow, the car leaves it. In the air it keeps its speed and direction, falls with 9.81 m/s², and turns its nose along its path. It lands when the wheels touch the ground.
+- A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 3,966 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit, and on 9 of them at 20 km/h more.
+- The landing presses the springs by its speed. Above `air.hard` it is a crash from below, with the damage of [A-32](requirements.md#assumptions-to-confirm).
+- An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
+- [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it.
+- A ramp is solid from its back and sides. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)). All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
+
+**Measured jumps.** [The test](../tests/unit/street/ramps.real.test.ts) drives each vehicle over each ramp of the shipped map. Set `RAMP_TABLE=/tmp/ramp` to write the row of each jump.
+
+| Ramp | Place x, z | Red car, 60 km/h | Red car, 100 km/h | Red car, 140 km/h |
+|---|---|---|---|---|
+| 1: 0.6 m high | 240, -344 | 1.11 m, 14.3 m, 4.8 m/s | 1.81 m, 30.1 m, 6.3 m/s | 2.64 m, 52.5 m, 6.9 m/s |
+| 2: 0.75 m high | -168, 568 | 1.29 m, 15.1 m, 5.1 m/s | 2.13 m, 33.7 m, 6.3 m/s | 3.84 m, 65.8 m, 9.1 m/s, −2 % |
+| 3: 0.9 m high | 408, -680 | 1.64 m, 17.0 m, 5.7 m/s | 2.56 m, 36.4 m, 7.1 m/s | 4.14 m, 67.0 m, 9.0 m/s, −1 % |
+| 4: 0.6 m high | -240, -848 | 1.10 m, 16.2 m, 4.4 m/s | 2.34 m, 37.0 m, 7.5 m/s | 3.09 m, 56.5 m, 7.4 m/s, −1 % |
+| 5: 0.75 m high | 0, -920 | 1.33 m, 15.4 m, 5.2 m/s | 2.23 m, 33.7 m, 6.9 m/s | 3.88 m, 64.5 m, 8.9 m/s, −1 % |
+| 6: 0.9 m high | -360, 712 | 1.65 m, 17.1 m, 5.8 m/s | 2.54 m, 36.0 m, 7.1 m/s | 3.99 m, 65.8 m, 8.9 m/s, −1 % |
+| 7: 0.6 m high | -720, 472 | 1.15 m, 14.5 m, 4.9 m/s | 1.90 m, 31.9 m, 6.3 m/s | 2.89 m, 56.3 m, 7.5 m/s |
+| 8: 0.75 m high | 624, -632 | 1.33 m, 15.4 m, 5.2 m/s | 2.24 m, 33.7 m, 6.6 m/s | 3.91 m, 65.2 m, 8.8 m/s, −1 % |
+| 9: 0.9 m high | -912, 328 | 1.60 m, 16.8 m, 5.6 m/s | 2.46 m, 35.1 m, 7.0 m/s | 3.87 m, 64.5 m, 8.6 m/s |
+| 10: 0.6 m high | -960, 544 | 1.10 m, 14.0 m, 4.7 m/s | 1.81 m, 30.5 m, 6.0 m/s | 2.65 m, 54.4 m, 7.0 m/s |
+
+Each cell: greatest height, length, landing speed straight down. The buggy flies 29 to 39 m at 100 km/h. The tank flies 7 to 9 m at 55 km/h.
 
 #### Damage and repair (REQ-020, REQ-036 and REQ-038)
 
@@ -920,6 +970,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - `engine.ts`: rpm to firing frequency (rpm / 60 × cylinders / 2), voice gains under load and off load, idle wobble, rev-limiter bounce, start flare.
   - `car.ts`: shifts, overrun pops, brake squeal, tyre skid, rolling noise for asphalt, paving and grass, wind and reverse whine. It also scales the crash, glass and debris recipes by impact speed.
   - `footsteps.ts`: foot plants from the gait phase, step intensity, one sound recipe per surface.
+  - `drift.ts` (REQ-066): the squeal of a drift. Two tones, 6 % apart, beat against each other over a hiss. Level and pitch follow the slip of the rear axle and the speed. On soft ground there is only a rustle. While it sounds, the plain skid sound of `car.ts` goes down to 20 %, so both are one sound.
   - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings, the stored mute choice and the start on the first user gesture.
   - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m. The engine idle (900 rpm) and redline (6,800 rpm) come from the car spec.
 - `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and plays the horn: two sawtooth tones (420 Hz and 505 Hz) through a band-pass, held for 0.45 s. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.

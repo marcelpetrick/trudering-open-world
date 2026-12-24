@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { RoadSurface } from "../roads/height";
+import type { Flight } from "./flight";
 import { redHatchback } from "./spec";
 import type { Tracks, VehicleSpec } from "./spec";
 
@@ -41,6 +42,8 @@ export interface CarState {
   readonly tyres?: TyreState;
   /** Engine and gearbox. A car without it starts in first gear at idle. */
   readonly drive?: DriveState;
+  /** REQ-067: only while the car is in the air. */
+  readonly flight?: Flight;
 }
 
 export interface CarInput {
@@ -235,6 +238,11 @@ export interface TyreState {
   readonly roadSteer: number;
   /** Share of the weight that braking has moved to the front axle; negative on the gas. */
   readonly loadShift?: number;
+  /**
+   * REQ-066: how loose the tail is, up to 1, after the handbrake in a turn at speed. It is not
+   * there when the tail grips, so driving without the handbrake never sees it.
+   */
+  readonly loose?: number;
 }
 
 /** Up to this speed (m/s) a car that does not slide rolls exactly where its wheels point. */
@@ -259,6 +267,25 @@ const WHEEL_SWING = 2;
  */
 const LOCKING = 2;
 const LOCKED = 4;
+/** The handbrake breaks the tail loose, and gas holds it so, above this speed (m/s). */
+const DRIFT_SPEED = 7;
+/** Least gas and least opposite steering that hold a slide, and the slip angle (rad) where it ends. */
+const DRIFT_GAS = 0.3;
+const DRIFT_STEER = 0.1;
+const DRIFT_END = 0.09;
+/** How strongly gas and steering turn a loose car to the slip angle they ask for, in 1/s². */
+const DRIFT_HOLD = 14;
+/** How strongly it straightens when the player lets go of the slide, in 1/s². */
+const DRIFT_CATCH = 8;
+/** In a held slide the front wheels point this far (rad) into the bend from the path of the car. */
+const DRIFT_PULL = 0.12;
+/** Share of the drive force that a held slide leaves; the rest spins the wheels. */
+const DRIFT_DRIVE = 0.6;
+/** Beyond the first slip angle (rad) this gets weaker, and from the second one on the car spins. */
+const SPIN_BEGINS = 1.2;
+const SPINS = 1.5;
+/** A loose tail grips again at this rate (1/s). */
+const DRIFT_FADE = 1.2;
 /** Throttle that a tank needs to turn on the spot, for the engine speed. */
 const TURN_EFFORT = 0.6;
 /** Below this grip the tyre maths would divide by almost nothing. */
@@ -324,11 +351,22 @@ const tick = {
   rearLocked: false,
   grip: 1,
   loadShift: 0,
+  /**
+   * REQ-066: how loose the tail is, the slip angle that the car turns to and how strongly (0: not
+   * at all), the damping on the handbrake, and the angle of the front wheels off the path.
+   */
+  loose: 0,
+  aim: 0,
+  hold: 0,
+  calm: 0,
+  /** Undefined unless the player holds the slide. */
+  pull: undefined as number | undefined,
 };
 
 /** Integrate the tyre forces at the front and rear axle in the car's frame. */
 function corner(state: CarState, spec: VehicleSpec): Moved {
   const { roadSteer, along, brake, service, rearOnly, rearLocked, grip, loadShift } = tick;
+  const { loose, aim, hold, calm } = tick;
   const rear = spec.rearAxleOffset;
   const front = spec.wheelBase - rear;
   const frontShare = rear / spec.wheelBase + loadShift;
@@ -342,10 +380,11 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
   const driveLimit =
     Math.sqrt(1 - spec.steerReserve ** 2) /
     Math.max(spec.frontDriveShare / frontLimit, (1 - spec.frontDriveShare) / rearLimit);
-  const pedal = brake > 0 ? 0 : along;
+  const pedal = brake > 0 ? 0 : along * (aim === 0 ? 1 : DRIFT_DRIVE);
   const spared = Math.min(pedal, driveLimit) - pedal;
   const step = CAR_STEP_SECONDS / TYRE_STEPS;
-  const stability = rearLocked ? 0 : spec.stability;
+  const stability = rearLocked ? calm : spec.stability;
+  const rearHold = spec.gripLimit * (1 - loose ** 3 * (1 - (spec.drift?.grip ?? 1)));
   const cos = Math.cos(roadSteer);
   const sin = Math.sin(roadSteer);
   let { x, z, heading } = state;
@@ -379,7 +418,7 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
     let rearForce = tyreForce(
       rearSlip,
       spec.rearPeakSlip,
-      spec.gripLimit * grip * rearShare * rearSide,
+      rearHold * grip * rearShare * rearSide,
       spec.slidingGrip,
     );
     // In a deep slide the braked wheels lock. A locked tyre does not steer or hold the car in its
@@ -418,6 +457,11 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
     z += (meanX * Math.cos(heading) - meanY * Math.sin(heading)) * step;
     yawRate +=
       ((front * frontAcross - rear * rearForce) / spec.yawRadius ** 2) * step - stability * swing;
+    if (hold !== 0) {
+      const slip = 0 - Math.atan2(vy, vx);
+      const room = clamp((SPINS - Math.abs(slip)) / (SPINS - SPIN_BEGINS), 0, 1);
+      yawRate += hold * room * (aim - slip) * step;
+    }
     // The car turns under its velocity: the turn moves speed between vx and vy and adds none.
     const turn = yawRate * step;
     const turnedX = (vx + dvx) * Math.cos(turn) + (vy + dvy) * Math.sin(turn);
@@ -499,6 +543,39 @@ function rolls(state: CarState, spec: VehicleSpec): boolean {
   return Math.abs(sideways) + spec.rearAxleOffset * Math.abs(yawRate - turn) < ROLLING_SLIP;
 }
 
+/**
+ * REQ-066: sets how loose the tail is in this tick. The handbrake in a turn breaks it loose. Gas
+ * and opposite steering keep it so and choose the slip angle; without them it grips again.
+ */
+function loosen(state: CarState, steer: number, gas: number, spec: VehicleSpec): void {
+  const { speed, tyres } = state;
+  const { drift } = spec;
+  tick.loose = tick.aim = tick.hold = tick.calm = 0;
+  tick.pull = undefined;
+  if (!drift) return;
+  const before = tyres?.loose ?? 0;
+  if (tick.rearOnly && steer !== 0) {
+    if (speed > DRIFT_SPEED) tick.loose = 1;
+    tick.calm = drift.calm * (1 - Math.abs(steer));
+    return;
+  }
+  if (before === 0) return;
+  const slipAngle = tyres?.slipAngle ?? 0;
+  const against = 0 - steer * Math.sign(slipAngle);
+  const sliding = speed > DRIFT_SPEED && Math.abs(slipAngle) > DRIFT_END && !tick.rearLocked;
+  if (sliding && tick.brake === 0 && gas >= DRIFT_GAS && against >= DRIFT_STEER) {
+    const angle = drift.deep + (drift.shallow - drift.deep) * against;
+    tick.loose = 1;
+    tick.hold = DRIFT_HOLD;
+    tick.aim = Math.sign(slipAngle) * angle * (1 + drift.softer * (1 - tick.grip));
+    tick.pull = Math.sign(slipAngle) * DRIFT_PULL - slipAngle;
+  } else {
+    tick.loose = Math.max(0, before - DRIFT_FADE * CAR_STEP_SECONDS);
+    // Full opposite steering does half of it with the front tyres.
+    if (!tick.rearLocked && against >= 0) tick.hold = DRIFT_CATCH * (1 - against / 2);
+  }
+}
+
 /** The angle of the front wheels on the road for a steering command (steer) at this speed. */
 function steerOnRoad(state: CarState, steer: number, pull: number, spec: VehicleSpec): number {
   const { speed } = state;
@@ -510,7 +587,7 @@ function steerOnRoad(state: CarState, steer: number, pull: number, spec: Vehicle
   const slip = tick.rearLocked || speed < 0 ? 0 : (state.tyres?.slipAngle ?? 0);
   const slide = slip * clamp(Math.abs(slip) / spec.slideFree - 1, 0, 1);
   const limit = spec.maxSteerAngle + Math.abs(pull);
-  const target = clamp(wanted - spec.counterSteer * slide, -limit, limit);
+  const target = clamp(tick.pull ?? wanted - spec.counterSteer * slide, -limit, limit);
   // The wheels take a moment to swing over when a slide begins or the handbrake lets go.
   const swing = WHEEL_SWING * spec.steerSpeed * CAR_STEP_SECONDS;
   return approach(state.tyres?.roadSteer ?? target, target, swing);
@@ -602,11 +679,12 @@ export function stepCar(
   const steerAngle = approach(state.steerAngle, target, rate * CAR_STEP_SECONDS);
 
   tick.rearLocked = input.handbrake && Math.abs(state.speed) >= LOCK_SPEED;
-  tick.roadSteer = steerOnRoad(state, steerAngle, pull, spec);
   tick.grip = Math.max(MIN_GRIP, grip);
   tick.rearOnly = rearOnly;
   tick.brake = braking && !rearOnly ? brake : 0;
   tick.service = input.brake;
+  loosen(state, steer, gas, spec);
+  tick.roadSteer = steerOnRoad(state, steerAngle, pull, spec);
 
   // Speed along the car after the pedals and the resistances, before the tyres turn it.
   const rolling = rolls(state, spec);
@@ -639,6 +717,7 @@ export function stepCar(
     moved = corner(state, spec);
   }
   moved.steerAngle = steerAngle;
+  if (tick.loose > 0) moved.tyres.loose = tick.loose;
   // Invert the rising part of the tyre curve at the requested braking force.
   const slowed =
     braking && Math.abs(moved.speed) >= LOCK_SPEED

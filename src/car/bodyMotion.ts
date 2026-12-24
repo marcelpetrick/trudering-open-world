@@ -63,6 +63,37 @@ export function stepGroundMotion(
   return { heave, heaveRate, pitch, pitchRate, roll, rollRate };
 }
 
+/** How fast (1/s) the body comes to its path in the air, and how fast the nose turns to it. */
+const AIR_RATE = 10;
+const NOSE_RATE = 4;
+/** The springs take this many times the speed (m/s) that would push them all the way in. */
+const SQUASH = 1.5;
+
+/**
+ * REQ-067: the body in the air. It keeps to its path, its nose follows the path, and it levels out.
+ * It comes down at most so fast that the springs can take it, for the picture of the landing.
+ */
+export function stepAirMotion(
+  motion: GroundMotion | undefined,
+  path: { readonly y: number; readonly climb: number; readonly pitch: number },
+  dt: number,
+  droop: number,
+  { frequency }: Suspension,
+): GroundMotion {
+  const { y, climb, pitch } = path;
+  const before = motion ?? { heave: y, pitch, roll: 0 };
+  const near = Math.exp(-AIR_RATE * dt);
+  const nose = Math.exp(-NOSE_RATE * dt);
+  return {
+    heave: y + (before.heave + climb * dt - y) * near,
+    heaveRate: Math.max(climb, -SQUASH * droop * 2 * Math.PI * frequency),
+    pitch: pitch + (before.pitch - pitch) * nose,
+    pitchRate: 0,
+    roll: before.roll * nose,
+    rollRate: 0,
+  };
+}
+
 function substeps(dt: number): number {
   return Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(dt / MAX_STEP - 1e-9)));
 }

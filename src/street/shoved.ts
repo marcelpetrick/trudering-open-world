@@ -6,7 +6,7 @@
  * vehicle and it stops at everything that is in the grid. The traffic pushes back by itself
  * (simulation.ts). Then it is solid again at its new place. No three.js.
  */
-import { type CarCollisionGrid, type CollisionRing, type CrashContact } from "../car/collision";
+import type { CarCollisionGrid, CollisionRing, CrashContact, Passing } from "../car/collision";
 import { gridWall } from "../car/wreckWall";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
 import {
@@ -22,14 +22,20 @@ import type { Wreck } from "../npc/pileup";
 import type { WreckHit } from "../npc/wrecks";
 import type { OrientedSite } from "./furniture";
 import type { PointXZ } from "./posts";
-import { parkedBoxes, ringOf, variantAt } from "./parkedCars";
+import { PARKED, parkedBoxes, ringOf, variantAt } from "./parkedCars";
 import type { Hull } from "./trunk";
 
 /** The grid of the car, in which a parked car comes and goes. */
 interface Solids<Item extends object> {
   readonly grid: CarCollisionGrid;
   readonly items: Iterable<Item>;
-  add(footprint: CollisionRing, x: number, z: number, kind: "parked"): Item | undefined;
+  add(
+    footprint: CollisionRing,
+    x: number,
+    z: number,
+    kind: "parked",
+    passing: Passing,
+  ): Item | undefined;
   remove(item: Item): void;
 }
 
@@ -238,7 +244,7 @@ export function createParkedField<
           if (knock) knocks.push(knock);
         }
         if (!body.resting) continue;
-        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked");
+        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked", PARKED);
         if (hull && pinned(boxes[id], hull)) {
           solids.remove(item as Item);
           continue;

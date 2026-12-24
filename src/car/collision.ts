@@ -18,13 +18,20 @@ interface Bounds {
   maxX: number;
   maxZ: number;
 }
-interface Footprint {
+/** What lets a car pass an obstacle (REQ-067). */
+export interface Passing {
+  /** Height (m) above the ground from which a car in the air passes over it; without it, never. */
+  readonly top?: number;
+  /** True where a car that moves by dx, dz drives over it, as over a ramp from its low end. */
+  readonly open?: (x: number, z: number, dx: number, dz: number) => boolean;
+}
+interface Footprint extends Passing {
   bounds: Bounds;
   triangles: CollisionRing[];
   rings: CollisionRing[];
   kind?: "fence" | "parked";
 }
-type Obstacle = Footprint | (TrunkCircle & { bounds: Bounds; kind?: "post" });
+type Obstacle = Footprint | (TrunkCircle & Passing & { bounds: Bounds; kind?: "post" });
 
 /** What the collision test needs to know of a vehicle. */
 export type VehicleBody = Pick<VehicleSpec, "length" | "width" | "crushes">;
@@ -51,15 +58,30 @@ let halfLength = 0;
 let crushes = false;
 /** The one obstacle that this move leaves out. */
 let skipped: object | undefined;
+/** Where the move begins, its way, and the height above the ground at its end (REQ-067). */
+let fromX = 0;
+let fromZ = 0;
+let wayX = 0;
+let wayZ = 0;
+let above = 0;
 
-function setVehicle(spec: VehicleBody, without?: object) {
+function setVehicle(spec: VehicleBody, from: CarState, to: CarState, without?: object) {
+  fromX = from.x;
+  fromZ = from.z;
+  wayX = to.x - from.x;
+  wayZ = to.z - from.z;
+  above = to.flight?.above ?? 0;
   halfWidth = spec.width / 2;
   halfLength = spec.length / 2;
   crushes = spec.crushes;
   skipped = without;
 }
 
-const blocks = (obstacle: Obstacle) => obstacle !== skipped && !(crushes && crushable(obstacle));
+const blocks = (obstacle: Obstacle) =>
+  obstacle !== skipped &&
+  !(crushes && crushable(obstacle)) &&
+  !(obstacle.top !== undefined && above > obstacle.top) &&
+  !obstacle.open?.(fromX, fromZ, wayX, wayZ);
 /** Largest distance (m) of a box point from the car centre. */
 let cornerReach = 0;
 const slop = 1e-6;
@@ -185,18 +207,20 @@ export function createCarCollisionGrid(
   trunks: readonly TrunkCircle[] = [],
   cellSize = 12,
   kind?: "fence" | "post" | "parked",
+  passing: Passing = {},
 ): CarCollisionGrid {
   if (!Number.isFinite(cellSize) || cellSize <= 0)
     throw new RangeError("Invalid car collision cell size");
   const cells = new Map<string, Obstacle[]>();
   const obstacles: Obstacle[] = triangulateRings(rings).map((part) =>
-    kind === "fence" || kind === "parked" ? { ...part, kind } : part,
+    kind === "fence" || kind === "parked" ? { ...part, ...passing, kind } : part,
   );
   for (const trunk of trunks) {
     const { x, z, radius } = trunk;
     if (radius <= 0) continue;
     obstacles.push({
       ...trunk,
+      ...passing,
       ...(kind === "post" && { kind }),
       bounds: boundsOf([
         [x - radius, z - radius],
@@ -454,7 +478,7 @@ function overlap(
 /** REQ-041: the share of its speed a car keeps when it hits a post. */
 export const POST_KEEP = 0.6;
 
-export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb";
+export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb" | "ground";
 
 /** One contact of the car with an obstacle; the traffic module reports car hits in this form. */
 export interface CrashContact {
@@ -851,7 +875,7 @@ export function collideCar(
   spec: VehicleBody = redHatchback,
   without?: object,
 ): CollisionResult {
-  setVehicle(spec, without);
+  setVehicle(spec, previous, proposed, without);
   cornerReach = Math.hypot(halfWidth, halfLength);
   const shift: PointXZ = [proposed.x - previous.x, proposed.z - previous.z];
   const turn = proposed.heading - previous.heading;
@@ -908,7 +932,7 @@ export function isBlocked(
   spec: VehicleBody,
   gives: (obstacle: object) => boolean = () => false,
 ): boolean {
-  setVehicle(spec);
+  setVehicle(spec, car, car);
   return overlap(grid, car, (obstacle) => blocks(obstacle) && !gives(obstacle)) !== undefined;
 }
 
@@ -919,7 +943,7 @@ function under(
   spec: VehicleBody,
   counts: (obstacle: Obstacle) => boolean,
 ): Obstacle[] {
-  setVehicle(spec);
+  setVehicle(spec, car, car);
   const found = new Set<Obstacle>();
   for (;;) {
     const hit = overlap(grid, car, (obstacle) => counts(obstacle) && !found.has(obstacle));

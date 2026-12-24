@@ -44,6 +44,7 @@ import {
 } from "./car/session";
 import { inTheWay, keepDamage, settle } from "./car/swap";
 import { VEHICLES, redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./car/spec";
+import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
 import { createVehicleModel } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
@@ -148,7 +149,9 @@ import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
 import { clearOfBoxes, longerBy, peopleBoxes } from "./police/space";
 import { createSquad } from "./police/squad";
-import { withParkedCars } from "./street/parkedCars";
+import { installRamps, rampWorld } from "./street/installRamps";
+import { PARKED, withParkedCars } from "./street/parkedCars";
+import type { Ramp } from "./street/ramps";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
@@ -211,6 +214,7 @@ import { soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
+import { createJumpNotice } from "./ui/jumpNotice";
 import { renderHelp } from "./ui/help";
 import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
 import { renderChangelog, withBuildTime } from "./ui/changelogOverlay";
@@ -339,7 +343,9 @@ async function start() {
   // The clip capture can change the fog density and the far plane; these are the game's.
   const fog = scene.fog as FogExp2;
   const fogDensity = fog.density;
-  const world = await loadWorld(look.quality);
+  // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
+  const ramps: Ramp[] = [];
+  const world = rampWorld(await loadWorld(look.quality), ramps);
   // REQ-050: the shops load beside the rest. Scene mode has no missions.
   const shops = manual
     ? Promise.resolve([])
@@ -374,6 +380,19 @@ async function start() {
       () => document.createElement("div"),
       (element) => document.body.append(element),
     );
+  const jumpNotice = createJumpNotice(
+    () => document.createElement("div"),
+    (element) => document.body.append(element),
+  );
+  // REQ-066, REQ-067: tyre marks, tyre smoke and landings. The pictures of the scene mode have none.
+  const stunts = manual
+    ? undefined
+    : createStunts({
+        parent: scene,
+        groundAt: world.heightAt,
+        softAt: (x, z) => world.roads?.surfaceAt(x, z) === "other",
+        effects,
+      });
   let streetSeconds = 0;
   let streetNow = 0;
   const streets = await installStreetSigns({
@@ -462,6 +481,7 @@ async function start() {
     npcWanted || !manual
       ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
       : undefined;
+  if (!manual) installRamps(ramps, world, breakables, lanes?.walk);
   const roadGraph = npcWanted ? lanes : undefined;
   // REQ-041: a bent or broken signal switches its junction off for traffic. The map marks the same
   // junctions (REQ-021), also without traffic.
@@ -932,6 +952,15 @@ async function start() {
           respawns,
           surface: world.roads?.surfaceAt(car.x, car.z),
           colour: vehicle.wear.looks[0]?.material.color.getHex(),
+        };
+      },
+      get jumps() {
+        return {
+          ramps,
+          longest: jumpNotice.longest,
+          flight: car.flight,
+          tyreMarks: stunts?.marks ?? 0,
+          squeal: audio.stats.squealLevel,
         };
       },
       get missions() {
@@ -1413,7 +1442,7 @@ async function start() {
       setMode(next);
       return;
     }
-    const spot = exitPlacement(car, RADIUS, canStand, vehicle.spec);
+    const spot = car.flight ? undefined : exitPlacement(car, RADIUS, canStand, vehicle.spec);
     const next = pressUse(mode, false, spot !== undefined);
     if (spot && next !== mode) {
       walkerWorld.resolve = resolveWalker();
@@ -1444,6 +1473,9 @@ async function start() {
         if (parked !== undefined) countHit("parked", parked);
       } else if (event.type === "crush") {
         crushThing(event);
+      } else if (event.type === "land") {
+        audio.wheelThump(stunts?.land(car, vehicle.spec, event.speed) ?? 0);
+        jumpNotice.land(event, streetNow);
       } else if (event.type === "explode") {
         explosions += 1;
         vehicle.burn();
@@ -1906,7 +1938,7 @@ async function start() {
   /** One fixed step of the sparks and road marks of the loose bumpers (REQ-038). */
   function stepScrape() {
     scraping =
-      session.wreck === undefined && vehicle.panelsComeOff
+      session.wreck === undefined && vehicle.panelsComeOff && !car.flight
         ? scrapeSources(session.damage, car, world.roads?.surfaceAt ?? (() => "carriageway"))
         : [];
     scrape.step(STEP, scraping);
@@ -2097,6 +2129,7 @@ async function start() {
       const { length, width } = vehicle.spec;
       profile?.begin("breakables");
       breaking.step(STEP, { ...car, length, width });
+      stunts?.step(STEP, car, vehicle.spec);
       profile?.end("breakables");
       profile?.begin("police");
       stepPolice();
@@ -2116,7 +2149,7 @@ async function start() {
         stepOthers();
       }
       walkerWorld.resolve = resolveWalker();
-    } else if (driving || car.speed !== 0 || session.wreck !== undefined) {
+    } else if (driving || car.speed !== 0 || car.flight || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
         const start = car;
         const previousCar = driving && session.wreck === undefined ? car : undefined;
@@ -2139,8 +2172,10 @@ async function start() {
             spec: vehicle.spec,
           }),
         );
-        if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks)
+        if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks && !car.flight)
           playWheelThumps();
+        // REQ-067: high in the air it passes over the other cars.
+        const over = (car.flight?.above ?? 0) > (PARKED.top as number);
         panelDebris.step(STEP);
         stepScrape();
         if (previousCar && session.wreck === undefined) {
@@ -2154,7 +2189,7 @@ async function start() {
           if (hit) speedOverlay?.show(hit.message, streetNow);
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
-        if (npc && session.wreck === undefined) {
+        if (npc && session.wreck === undefined && !over) {
           const freed = limitCar(car, npc.collideCar(car, vehicle.spec), world.area.contains);
           if (freed !== car) {
             session = { ...session, car: freed };
@@ -2163,7 +2198,7 @@ async function start() {
         }
         // The police cars are solid too; the way out of them never leads into a wall.
         const stopped =
-          session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
+          session.wreck === undefined && !over ? patrol?.stopCar(car, vehicle.spec) : undefined;
         if (stopped) {
           const { car: clear } = collideCar(
             breakables.grid,
@@ -2420,6 +2455,7 @@ async function start() {
     }
     audio.propeller(flight?.plane.power);
     if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
+    if (steps > 0) audio.squeal(driving ? stunts?.slide : undefined);
     showPolice();
     // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
     const repairHeld =
@@ -2458,6 +2494,7 @@ async function start() {
     streets.update(camera.position, mode.ground, walker, car, flight?.plane, performance.now());
     streetLife?.update(streetSeconds, streetNow);
     speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
+    jumpNotice.update(streetNow);
     profile?.end("streets");
 
     const focus = view === "fly" && !flight ? camera.position : playerDrawn();

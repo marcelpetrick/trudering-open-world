@@ -15,6 +15,7 @@ import {
   type AudioCarState,
 } from "./car";
 import { crashSound } from "./crash";
+import { createSqueal, skidShare } from "./drift";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
 import {
   createGameAudio,
@@ -366,6 +367,9 @@ export function createAudio(
   const propeller = createPropeller(ctx, master);
   // REQ-058: it makes its nodes when the tank first moves.
   const rattle = createTrackRattle(ctx, master, noise);
+  // REQ-066: it makes its nodes when the tail first slides.
+  const squealing = createSqueal(ctx, master, noise);
+  let skidLeft = 1;
 
   const silenceCar = () => {
     set(engineOut.gain, 0, SPIN_DOWN);
@@ -413,8 +417,8 @@ export function createAudio(
       set(absDepth.gain, 0.5 * frame.brake.absDepth);
       set(absMod.gain, 1 - 0.5 * frame.brake.absDepth);
       set(chatterGain.gain, 0.15 * frame.brake.absDepth);
-      set(skidNoise.gain, frame.skid);
-      set(skidTone.gain, 0.3 * frame.skid);
+      set(skidNoise.gain, skidLeft * frame.skid);
+      set(skidTone.gain, skidLeft * 0.3 * frame.skid);
       set(skidOsc.frequency, frame.tyres.toneHz);
       set(skidFilter.frequency, frame.tyres.toneHz * 1.3);
       set(tyreFilter.frequency, frame.tyres.cutoffHz);
@@ -498,6 +502,10 @@ export function createAudio(
     siren: (distance) => siren.play(distance),
     propeller: (power) => propeller.play(power),
     tracks: (speed) => rattle.play(speed),
+    squeal(slide) {
+      skidLeft = skidShare(slide);
+      squealing.play(slide);
+    },
     vehicle(sound) {
       spec = sound.engine;
       brakeDecel = sound.brakeDecel;
