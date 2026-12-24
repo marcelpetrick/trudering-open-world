@@ -90,6 +90,20 @@ Run implementation and review tasks as subagents, up to four at a time:
 Project files, commits and release notes describe this only as "subagents" or "reviewed in a fresh context". They never name a specific tool or model. Silence all sound output during runs.
 The current plan is in [docs/plan.md](docs/plan.md).
 
+### Working style (owner, 2026-12-24)
+
+1. **Delegate.** Subagents do the work: features, fixes, tests, documents and reviews. The coordinator plans, writes the briefs, checks, commits, merges and releases. Choose the model by the task: a strong one for design, features and reviews, a cheaper one for clear mechanical work.
+2. **Understand first.** Read the wish, the requirements, the code and the last CI runs before planning. Measure; do not assume. Continue work that exists instead of starting it a second time.
+3. **Plan with a verdict, decisions and risks.** Write each decision of the owner into [docs/plan.md](docs/plan.md) with its date. Ask only what is really the owner's to decide, and name the choice that applies without an answer.
+4. **Attack the plan.** A subagent in a fresh context looks for wrong assumptions, missing failure cases and effects on other tasks. Correct the plan until a pass finds nothing of high or medium severity.
+5. **Review the branch before each release.** Review everything that the branch adds to `main` in a fresh context. Fix every finding of high or medium severity, and the low ones when that is cheap; write down the others with the reason.
+6. **Reports are input, not proof.** Check each claim that a merge or a release relies on.
+7. **Release in small steps.** When a group of features is merged and CI is green, release the next minor version. Do not wait for the rest of the plan.
+8. **A red pipeline comes first.** Find the cause, fix it, and only then go on. Do not repeat a failed run without knowing why it failed.
+9. **Say what is left.** Each status report names what is done, what runs, and what waits for the owner.
+
+The work is complete when the plan shows every step as done, CI and the release are green, and no worktree of a finished task is left.
+
 ## Pipeline on GitHub (this project)
 
 CI runs the same `./localPipeline.sh` in six parallel jobs, each with a limit of 30 minutes ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the scenes with a reference picture and the production check). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all six jobs are green.

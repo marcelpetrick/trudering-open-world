@@ -220,6 +220,8 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.30.0 |
 | 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.30.0 |
 
+**How it runs:** the [working style in AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24). Subagents do the work, up to four at a time; the plan is attacked in a fresh context before the night and the horns start; a release follows each group of steps.
+
 **Decisions:** the night is one fixed winter night with Orion and the moon, the same for everybody. The stars come from the open list of the d3-celestial project (BSD licence). **Risks:** the new cars and the night both cost time on the graphics card, so each is measured before it is merged. The crash tests expect the outlines and masses of today's cars, so the new bodies stay close to them.
 
 #### After v0.24.0
@@ -397,6 +399,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-24 | "More destructible things: ram a tree and the bark is visibly damaged; with enough damage the tree falls." | REQ-076, step 17 |
 | 2026-12-24 | "The model of the other cars has to be improved. Realistic cars like ours. And they are sometimes honking; make them more realistic." | REQ-077 and REQ-078, steps 18 and 19 |
 | 2026-12-24 | "Write a really big plan and get all done. Review the branch yourself and fix the issues." | [the plan for v0.27.0 to v0.30.0](#plan-for-v0270-to-v0300-owner-wishes-of-2026-12-24) |
+| 2026-12-24 | "Delegate as much as possible, up to four subagents, fitting models. Update the plan and AGENTS.md, cut releases step by step, and fix the GitHub pipelines." | [working style](../AGENTS.md#working-style-owner-2026-12-24); all red runs were on old work branches and are fixed there; the slow release is step 20 |
 
 ## Risks
 
