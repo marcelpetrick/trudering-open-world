@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.26.0",
+    changes: [
+      "Drift: pull the handbrake in a fast bend and hold the slide, with smoke and squeal.",
+      "Jump: find ten wooden ramps, take a run and beat your longest jump.",
+      "The engine, the gear lever and the handbrake have real, recorded sounds.",
+      "Crashes push cars by their weight. Drivers get out, complain and drive on.",
+      "A new bridge crosses the railway on Schmuckerweg.",
+    ],
+  },
+  {
     version: "0.25.0",
     released: "2026-12-24T14:49:25Z",
     changes: [
