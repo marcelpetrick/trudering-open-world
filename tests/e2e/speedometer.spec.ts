@@ -383,7 +383,12 @@ test.describe("on a touch screen", () => {
           await page.setViewportSize({ width, height });
           const label = `${enter}, ${width} x ${height}, map ${map}`;
           const { kind, shown } = await expectClear(page, label);
-          expect(shown, label).toBe(true);
+          // On the smallest phone a wide font can leave no room; then the HUD line shows the speed
+          // (A-63). It never shows in both places or in none.
+          const line = page.locator("body:not(.speedometer-shown) .mode-speed");
+          await expect(line, label).toHaveCount(shown ? 0 : 1);
+          if (!shown) await expect(line, label).toHaveText(/\d+ km\/h/);
+          if (width > 360) expect(shown, label).toBe(true);
           kinds[label] = kind;
         }
         await page.setViewportSize({ width: 390, height: 844 });
@@ -392,8 +397,9 @@ test.describe("on a touch screen", () => {
     }
     console.log(`Speedometer: ${JSON.stringify(kinds)}`);
     expect(kinds["Get in the car, 390 x 844, map off"]).toBe("small");
-    expect(kinds["Get in the car, 360 x 640, map on"]).toBe("compact");
-    expect(kinds["Get in the car, 844 x 390, map on"]).toBe("small");
+    expect(["compact", undefined]).toContain(kinds["Get in the car, 360 x 640, map on"]);
+    // One step smaller with a wide font.
+    expect(["small", "tiny"]).toContain(kinds["Get in the car, 844 x 390, map on"]);
     expect(kinds["Get in the car, 834 x 1194, map on"]).toBe("full");
     expect(errors).toEqual([]);
   });
