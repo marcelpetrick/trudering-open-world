@@ -11,6 +11,11 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      # One pull request a week instead of one per package: each one starts two full CI runs.
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
       # MD-001: typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
@@ -25,6 +30,10 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      pip:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -32,3 +41,6 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      actions:
+        patterns: ["*"]

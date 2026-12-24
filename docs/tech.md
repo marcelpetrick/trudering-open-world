@@ -566,9 +566,9 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 
 **Workflows today:**
 
-- `ci.yml` runs `./localPipeline.sh` on every push and pull request, split into six parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests, then the driving and movement scenes), `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the other scenes and the production check). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the whole `./localPipeline.sh` in one job (150 minutes limit), publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. See [Release and deploy](workflow.md#release-and-deploy).
-- `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly.
+- `ci.yml` runs `./localPipeline.sh` on every push to a branch and every pull request, split into six parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests, then the driving and movement scenes), `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the other scenes and the production check). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same six jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
+- `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly, with one pull request for the small updates of each.
 
 **Workflows planned for the larger map:**
 
@@ -2140,7 +2140,7 @@ The dialog lists every published release with its date, time and a few bullets (
 | [src/ui/releaseCheck.ts](../src/ui/releaseCheck.ts) | The rules for this list and for `RELEASE_TIME`. The build and the tests use it; it is not in the page. |
 | [src/ui/changelogOverlay.ts](../src/ui/changelogOverlay.ts) | The dialog, the L key rule and the time in the time zone of the player. |
 | [vite.config.ts](../vite.config.ts) | Checks `RELEASE_TIME` and puts it into the page as `__RELEASE_TIME__`. |
-| [release.yml](../.github/workflows/release.yml) | Sets `RELEASE_TIME` to the UTC time at which the pipeline starts. |
+| [release.yml](../.github/workflows/release.yml) | Sets `RELEASE_TIME` to the UTC time at which the release starts, once for the tests and the build. |
 
 Where the time of an entry comes from:
 

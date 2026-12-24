@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs the full local pipeline on every push and pull request (REQ-012), split into
+# Runs the full local pipeline on every push to a branch and every pull request (REQ-012), split into
 # parallel jobs so that each one ends well within its time limit (D-026):
 # one job for every check except the browser tests, three browser-test shards, one job for the
 # browser tests on touch devices, and one for the scenes with a fixed view.
+# A tag starts only release.yml, which runs the same jobs. Change the jobs in both files.
 name: CI
 
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -21,7 +23,12 @@ jobs:
   pipeline:
     name: localPipeline.sh (${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The browser tests stop themselves after 40 minutes (localPipeline.sh), the step after 43.
+    # The rest is for the setup and the upload of the report: a job over its own limit counts as
+    # cancelled and uploads nothing.
+    timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -47,34 +54,39 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
+          # Only the checks install Python packages.
+          cache: ${{ matrix.part == 'checks' && 'pip' || '' }}
           cache-dependency-path: requirements*.txt
       - name: Set up Node 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install --yes shellcheck
+      # ShellCheck is part of the runner image; localPipeline.sh stops when it is missing.
       - name: Cache Playwright browsers
+        if: matrix.part != 'checks'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Run ./localPipeline.sh
+        timeout-minutes: 43
         env:
           PIPELINE_PART: ${{ matrix.part }}
           PW_SHARD: ${{ matrix.shard }}
-        run: ./localPipeline.sh
+        # exec: when the time is over, the signal reaches the script, and it names the job that
+        # hangs.
+        run: exec ./localPipeline.sh
       - name: Upload the coverage badges
         if: matrix.part == 'checks' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-badges
           path: coverage/badges/
-          retention-days: 1
+          # Long enough to repeat a failed badges job some days later.
+          retention-days: 7
       - name: Upload the Playwright report
-        if: failure()
+        if: failure() && matrix.part != 'checks'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.part }}-${{ strategy.job-index }}

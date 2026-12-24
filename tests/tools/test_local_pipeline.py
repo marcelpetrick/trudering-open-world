@@ -26,6 +26,8 @@ INSTALL_CALLS = [
     "npm ci --include=dev --no-audit --no-fund",
 ]
 
+TESTS = ["vitest", "node --test", "pytest"]
+
 LINTS = [
     "ruff",
     "black",
@@ -68,9 +70,40 @@ case "${0##*/}:$*" in
   node:--version) echo "v$NODE_VERSION" ;;
   npm:"ci "*) printf 'npm %s\\n' "$*" >> calls ;;
   npm:"audit "*) echo "lint npm audit"; echo "args npm $*" ;;
-  python:*|node:--test*|npm:run*|npm:test|npx:playwright*)
+  python:*|node:--test*|npm:run*|npm:test*|npx:playwright*)
     printf 'later %s %s\\n' "${0##*/}" "$*" >> calls
     printf '%s' "${PWTEST_SHARD_WEIGHTS:-}" > weights
+    case "${0##*/}:$*" in
+      npm:test*)
+        # Vitest empties this folder when it starts, unless it is told not to.
+        [[ "$*" == *--coverage.clean=false* ]] || rm -rf coverage
+        echo "vitest first line"
+        if [[ -n "${TESTS_STALL:-}" ]]; then
+          sleep 30 &
+          printf '%s\\n' "$!" > stalled-pid
+          wait
+        fi
+        # The other two test runs end between the two lines.
+        until [[ -s pytest-done && -s node-done ]]; do sleep 0.01; done
+        echo "vitest last line"
+        rm pytest-done node-done
+        ;;
+      node:--test*)
+        echo "node --test output"
+        echo lcov > coverage/mjs.lcov
+        echo 1 > node-done
+        ;;
+      python:"-m pytest"*)
+        echo "pytest output"
+        if [[ -n "${PYTEST_FAILURE:-}" ]]; then
+          until [[ -s stalled-pid ]]; do sleep 0.01; done
+          echo "pytest exited 7" >&2
+          exit 7
+        fi
+        echo 1 > pytest-done
+        ;;
+      python:tools/coverage_total.py*) cat coverage/mjs.lcov ;;
+    esac
     ;;
   ruff:*)
     echo "lint ruff"
@@ -137,8 +170,8 @@ def pipeline(tmp_path):
     def run(on_start=None, **settings):
         env = dict(os.environ, PATH=f"{bin_path}:{os.environ['PATH']}", TMPDIR=str(tmp_path))
         env["REAL_PYTHON"] = sys.executable
-        # A CI job sets its own part and shard; each test chooses them itself.
-        for name in ("PIPELINE_PART", "PW_SHARD"):
+        # A CI job sets its own part and shard, and CI itself; each test chooses them itself.
+        for name in ("CI", "PIPELINE_PART", "PW_SHARD"):
             env.pop(name, None)
         env.update(settings)
         with subprocess.Popen(
@@ -162,7 +195,7 @@ def pipeline(tmp_path):
                     if child.is_file():
                         kill_child(int(child.read_text(encoding="utf-8")))
                 process.communicate(timeout=LIMIT)
-                pytest.fail(f"The pipeline did not stop its lints within {LIMIT} seconds")
+                pytest.fail(f"The pipeline did not stop its jobs within {LIMIT} seconds")
         calls = tmp_path / "calls"
         return (
             process.returncode,
@@ -255,15 +288,31 @@ def test_pipeline_rejects_bash_5_0_before_setup(pipeline, tmp_path):
     assert calls == []
 
 
+def with_sorted_tests(calls):
+    """The calls with the three test runs in the order of TESTS: they start at the same time."""
+    starts = ("later npm test", "later node --test", "later python -m pytest")
+    places = [place for place, call in enumerate(calls) if call.startswith(starts)]
+    assert len(places) == len(starts)
+    assert places == list(range(places[0], places[0] + len(starts)))
+    ordered = [next(calls[place] for place in places if calls[place].startswith(s)) for s in starts]
+    return [*calls[: places[0]], *ordered, *calls[places[-1] + 1 :]]
+
+
 @pytest.mark.parametrize(
-    ("ci", "version_flag", "browser_flag", "coverage_scope"),
+    ("ci", "version_flag", "browser_flag", "coverage_scope", "time_limit"),
     [
-        ("false", "", "", ""),
-        ("true", " --against-parent", " --with-deps", " --cov=pipeline --cov=scripts"),
+        ("false", "", "", "", ""),
+        (
+            "true",
+            " --against-parent",
+            " --with-deps",
+            " --cov=pipeline --cov=scripts",
+            " --global-timeout=2400000",
+        ),
     ],
 )
 def test_installs_run_on_every_invocation(
-    pipeline, tmp_path, ci, version_flag, browser_flag, coverage_scope
+    pipeline, tmp_path, ci, version_flag, browser_flag, coverage_scope, time_limit
 ):
     if coverage_scope:
         (tmp_path / "pipeline").mkdir()
@@ -271,13 +320,13 @@ def test_installs_run_on_every_invocation(
 
     code, output, first = pipeline(NODE_ENV="production", CI=ci)
     assert code == 0, output
-    assert first == [
+    assert with_sorted_tests(first) == [
         *INSTALL_CALLS,
         "later python tools/check_spdx.py",
         f"later python tools/check_version.py{version_flag}",
         "later python tools/check_requirement_tests.py",
         "later npm run typecheck",
-        "later npm test",
+        "later npm test -- --coverage.clean=false --testTimeout=20000 --hookTimeout=40000",
         "later node --test --experimental-test-coverage"
         " --test-coverage-include=pipeline/**/*.mjs --test-coverage-lines=100"
         " --test-coverage-branches=100"
@@ -293,13 +342,14 @@ def test_installs_run_on_every_invocation(
         "later npm run build",
         f"later npx playwright install{browser_flag} chromium",
         "later npx playwright test -c tests/perf/bench.config.ts budget.spec.ts",
-        "later npx playwright test",
+        f"later npx playwright test{time_limit}",
     ]
     assert lint_logs(output) == [f"lint {name}" for name in LINTS]
 
-    code, output, second = pipeline(NODE_ENV="production", CI=ci)
+    code, output, both = pipeline(NODE_ENV="production", CI=ci)
     assert code == 0, output
-    assert second == first * 2
+    assert both[: len(first)] == first
+    assert with_sorted_tests(both[len(first) :]) == with_sorted_tests(first)
     assert output.splitlines()[-1] == "localPipeline: PASS"
 
 
@@ -348,13 +398,44 @@ def test_pipeline_rejects_node_older_than_24_2_before_setup(pipeline, version):
     assert lint_logs(output) == []
 
 
-def test_node_test_step_runs_after_vitest_and_before_pytest(pipeline):
-    code, output, calls = pipeline()
+def test_the_three_test_runs_overlap_and_each_prints_in_one_piece(pipeline, tmp_path):
+    """REQ-012: Vitest ends last here, but its two lines and those of the others do not mix."""
+    code, output, _ = pipeline()
     assert code == 0, output
-    later = [line.removeprefix("later ") for line in calls if line.startswith("later")]
-    steps = [line.split(" ")[:2] for line in later]
-    vitest = steps.index(["npm", "test"])
-    assert steps[vitest : vitest + 3] == [["npm", "test"], ["node", "--test"], ["python", "-m"]]
+    lines = [re.sub(r"\d+\.\d+s$", "TIME", line) for line in output.splitlines()]
+    start = lines.index("vitest first line")
+    assert lines[start : start + 7] == [
+        "vitest first line",
+        "vitest last line",
+        "    vitest: TIME",
+        "node --test output",
+        "    node --test: TIME",
+        "pytest output",
+        "    pytest: TIME",
+    ]
+    assert [line.strip() for line in lines if line.endswith(": TIME")][-3:] == [
+        f"{name}: TIME" for name in TESTS
+    ]
+
+
+def test_an_old_coverage_report_does_not_survive_and_a_new_one_does(pipeline, tmp_path):
+    """REQ-045: Vitest must not empty the folder while the other two write their reports."""
+    old = tmp_path / "coverage" / "old.json"
+    old.parent.mkdir()
+    old.write_text("{}", encoding="utf-8")
+    code, output, _ = pipeline(PIPELINE_PART="checks")
+    assert code == 0, output
+    assert [path.name for path in old.parent.iterdir()] == ["mjs.lcov"]
+
+
+def test_first_failed_test_run_stops_the_others_and_skips_later_steps(pipeline, tmp_path):
+    code, output, calls = pipeline(TESTS_STALL="1", PYTEST_FAILURE="1")
+    assert code == 1, output
+    assert "pytest exited 7" in output
+    assert output.endswith("localPipeline: FAIL: pytest\n")
+    assert "vitest first line" not in output
+    assert not [call for call in calls if "coverage_total" in call or "run build" in call]
+    assert_job_stopped(tmp_path / "stalled-pid")
 
 
 def test_failed_pip_install_stops_pipeline(pipeline):
@@ -426,7 +507,14 @@ def wait_for_session_end(session):
     ("signum", "expected_code"),
     [(signal.SIGTERM, 143), (signal.SIGINT, 130)],
 )
-def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum, expected_code):
+@pytest.mark.parametrize(
+    ("stall", "unfinished", "text"),
+    [("RUFF_STALL", "ruff check", "lint ruff"), ("TESTS_STALL", "vitest", "vitest first line")],
+)
+def test_signal_to_pipeline_stops_every_job_and_shows_the_unfinished_one(
+    pipeline, tmp_path, signum, expected_code, stall, unfinished, text
+):
+    """REQ-012: a run that hangs is stopped by GitHub with a signal; the log must name the job."""
     stalled = tmp_path / "stalled-pid"
     survivors = []
     leftovers = []
@@ -434,21 +522,24 @@ def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum,
     def interrupt(process):
         deadline = time.monotonic() + LIMIT
         while not (stalled.is_file() and stalled.read_text(encoding="utf-8").strip()):
-            assert time.monotonic() < deadline, "the stalled lint did not start"
+            assert time.monotonic() < deadline, "the stalled job did not start"
             time.sleep(0.01)
         process.send_signal(signum)
         process.wait(timeout=LIMIT)
-        # The lint job removes its mktemp results directory last, in its EXIT trap.
+        # The job runner removes its mktemp results directory last, in its EXIT trap.
         leftovers.extend(path.name for path in tmp_path.glob("tmp.*"))
         survivors.extend(wait_for_session_end(process.pid))
         for pid in survivors:
             kill_child(pid)
 
-    code, output, calls = pipeline(on_start=interrupt, RUFF_STALL="1")
+    code, output, calls = pipeline(on_start=interrupt, **{stall: "1"})
     assert leftovers == []
     assert survivors == []
     assert code == expected_code, output
-    assert calls == INSTALL_CALLS
+    assert calls[: len(INSTALL_CALLS)] == INSTALL_CALLS
+    assert not [call for call in calls if "coverage_total" in call]
+    assert f'localPipeline: stopped while "{unfinished}" was running:\n' in output
+    assert text in output
     assert "localPipeline: PASS" not in output
 
 
@@ -460,7 +551,7 @@ def test_default_part_runs_every_step_and_all_browser_tests(pipeline):
     code, output, calls = pipeline()
     assert code == 0, output
     steps = later_steps(calls)
-    assert "npm test" in steps
+    assert any(step.startswith("npm test ") for step in steps)
     assert any(step.startswith("python -m pytest") for step in steps)
     assert "npm run build" in steps
     assert steps[-1] == "npx playwright test"
@@ -484,7 +575,7 @@ def test_checks_part_runs_everything_but_the_browser_tests(pipeline):
     code, output, calls = pipeline(PIPELINE_PART="checks")
     assert code == 0, output
     steps = later_steps(calls)
-    assert "npm test" in steps
+    assert any(step.startswith("npm test ") for step in steps)
     assert any(step.startswith("python -m pytest") for step in steps)
     assert steps[-1] == "npm run build"
     assert not [step for step in steps if step.startswith("npx playwright")]

@@ -43,7 +43,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    git tag -a "$tag" -m "Release $tag" && git push origin "refs/tags/$tag"
    ```
 
-4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Wait for the build and deploy jobs to pass. The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. To check the SPDX file yourself, run `.venv/bin/pyspdxtools -i <file>.spdx.json`; it prints nothing when the file is valid.
+4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Expect about 25 minutes, up to 45 on a slow day: the check of the tag, then the six test jobs of CI and the build at the same time, then `Publish the GitHub release` and `Deploy to GitHub Pages`. Wait until all jobs are green. If one is red, see [When a release job fails](#when-a-release-job-fails). The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. To check the SPDX file yourself, run `.venv/bin/pyspdxtools -i <file>.spdx.json`; it prints nothing when the file is valid.
 5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag. Record the screenshot in the [deployment timeline](timeline.md).
 6. Write the time of the release into its entry in [src/ui/releases.ts](../src/ui/releases.ts), for example `released: "2026-12-22T14:49:32Z"`. This command prints it:
 
@@ -53,4 +53,20 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 
    Use the tag of your release. Copy the time as it is: it is UTC, not Munich time, and a time in the future fails a test. Raise the patch version in `VERSION`, commit the change and push `main`. It is done when `npx vitest run tests/unit/ui/releases.test.ts` passes. Until the next deploy, What's new on the site shows the start time of the release build. If GitHub never published the release, delete its entry and move the bullets to the next one.
 
-The [release workflow](../.github/workflows/release.yml) packages and uploads the same `dist/` in its build job. The deploy job publishes that artifact after the release is created. The separate Pages workflow was removed so the site follows release tags. Branch pushes still run CI.
+The [release workflow](../.github/workflows/release.yml) builds `dist/` once, without a cache. The release zip and the site come from this one build. The tests build the game themselves, with the same release time. Pushes to branches and pull requests run CI; a tag runs only the release.
+
+### When a release job fails
+
+Open the run and choose **Re-run jobs**, then **Re-run failed jobs**. It repeats the failed jobs and the jobs behind them with the same commit and the same release time. You need no new tag. GitHub offers this for 30 days.
+
+| Red job | What is public | What to do |
+|---|---|---|
+| `Check the tag` | nothing | The tag is not `v` + `VERSION`. Delete the tag, then tag the right commit. A repeat does not help. |
+| `Release test (...)` | nothing | Read the log. Browser jobs also attach `playwright-report-...`. For a slow machine or a network error, re-run the failed jobs. For a defect, fix it on `main` and release the next minor version. |
+| `Build the release files` | nothing | Re-run the failed jobs. |
+| `Publish the GitHub release` | nothing, or the complete release | Re-run the failed jobs. An interrupted upload leaves a draft that only the project sees; [publish_release.sh](../tools/publish_release.sh) finishes it. |
+| `Deploy to GitHub Pages` | the release; the site still shows the old version | Re-run the failed jobs. |
+
+Do not choose **Re-run all jobs** after the release is public. It makes another build, and `Publish the GitHub release` then stops with "already published with other files". The release and the site stay as they are.
+
+Do not re-run the deploy job of an old release: it puts the old version back on the site.

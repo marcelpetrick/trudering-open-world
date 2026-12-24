@@ -106,7 +106,7 @@ The work is complete when the plan shows every step as done, CI and the release 
 
 ## Pipeline on GitHub (this project)
 
-CI runs the same `./localPipeline.sh` in six parallel jobs, each with a limit of 30 minutes ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the scenes with a reference picture and the production check). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all six jobs are green.
+CI runs the same `./localPipeline.sh` in six parallel jobs, each with a limit of 45 minutes, 40 of them for the browser tests ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the scenes with a reference picture and the production check). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all six jobs are green. A tag does not start CI: the release runs the same six jobs. Change the jobs in [ci.yml](.github/workflows/ci.yml) and [release.yml](.github/workflows/release.yml) together.
 
 ## Releases and deploys (this project)
 
@@ -116,7 +116,7 @@ GitHub Pages deploys only from a release. To release and deploy:
 2. In the same commit, add the entry of the version to [src/ui/releases.ts](src/ui/releases.ts): 1 to 5 bullets for players, no time. After the release, write its time there ([how](docs/workflow.md#release-and-deploy)).
 3. Run `./localPipeline.sh` and push `main`.
 4. Tag the commit `v<version>` and push the tag.
-5. The release workflow builds once, publishes the GitHub release with its assets, and deploys the same build to Pages.
+5. The release workflow runs the six jobs and builds once. When all are green, it publishes the GitHub release with its assets and deploys the same build to Pages. Expect about 25 minutes. If a job is red, use "Re-run failed jobs"; you need no new tag ([how](docs/workflow.md#when-a-release-job-fails)).
 
 The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the HUD.
 

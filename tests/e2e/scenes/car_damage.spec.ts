@@ -93,6 +93,8 @@ test("R clears a scratch at full health and shows Repairing while held", async (
 test("crashes loosen panels, tear off a door and shatter glass, then R restores the car", async ({
   page,
 }, info) => {
+  // It takes many large pictures: 2 minutes were too short on a slow runner.
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

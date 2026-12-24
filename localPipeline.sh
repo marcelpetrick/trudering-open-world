@@ -57,16 +57,17 @@ step() {
   printf '\n==> %s\n' "$1"
 }
 
-start_lint() {
-  local name="$1" index="${#lint_names[@]}"
+# Start one command of a group. in_parallel below runs the group.
+start_job() {
+  local name="$1" index="${#job_names[@]}"
   shift
-  lint_names+=("$name")
+  job_names+=("$name")
   (
     set +m
     local TIMEFORMAT="    $name: %3Rs"
     time "$@" || exit "$?"
   ) >"$results_dir/$index" 2>&1 &
-  lint_pids[$!]="$index"
+  job_pids[$!]="$index"
 }
 
 # Kill the process group of one job. "kill -- -1" would signal every process of the user, so
@@ -76,68 +77,115 @@ kill_group() {
   kill -KILL -- "-$1" 2>/dev/null || true
 }
 
-cancel_lints() {
+cancel_jobs() {
   local pid
-  for pid in "${!lint_pids[@]}"; do
-    # Each lint has a process group so cancellation reaches its child commands.
+  for pid in "${!job_pids[@]}"; do
+    # Each job has a process group so cancellation reaches its child commands.
     kill_group "$pid"
   done
-  for pid in "${!lint_pids[@]}"; do
+  for pid in "${!job_pids[@]}"; do
     wait "$pid" 2>/dev/null || true
   done
-  lint_pids=()
+  job_pids=()
 }
 
+# A signal most often means that a job hangs. Show which one, and what it wrote so far.
+show_unfinished_jobs() {
+  local index
+  for index in "${job_pids[@]}"; do
+    printf 'localPipeline: stopped while "%s" was running:\n' "${job_names[$index]}"
+    cat -- "$results_dir/$index"
+  done
+}
+
+# Run all jobs that the function "$1" starts, and print the output of each in one piece.
 # Start it only as a background job: its traps and exits stay in that job.
-run_lints() {
+run_jobs() {
   local results_dir pid index
   results_dir="$(mktemp -d)"
-  declare -A lint_pids=()
-  declare -a lint_names=()
-  trap 'cancel_lints; rm -rf -- "$results_dir"' EXIT
-  trap 'exit 1' INT TERM
+  declare -A job_pids=()
+  declare -a job_names=()
+  trap 'cancel_jobs; rm -rf -- "$results_dir"' EXIT
+  trap 'show_unfinished_jobs; exit 1' INT TERM
   set -m
-  start_lint "ruff check" ruff check .
-  start_lint "black --check" black --check --workers 1 .
-  start_lint "mypy --strict" mypy --strict pipeline tools scripts
-  start_lint "eslint" npx eslint .
-  start_lint "prettier --check" npx prettier --check --ignore-unknown "${prettier_files[@]}"
-  start_lint "markdownlint-cli2" npx markdownlint-cli2 "${md_files[@]}"
+  "$1"
+
+  # Poll the jobs instead of wait -n: wait -n missed jobs killed by a signal on Bash 5.3 and
+  # hung with a job list on the Bash 5.2 of CI. wait "$pid" returns the saved status of an
+  # ended job on every Bash version.
+  while ((${#job_pids[@]})); do
+    for pid in "${!job_pids[@]}"; do
+      kill -0 "$pid" 2>/dev/null && continue
+      if wait "$pid" 2>/dev/null; then
+        unset 'job_pids[$pid]'
+      else
+        index="${job_pids[$pid]}"
+        cancel_jobs
+        cat -- "$results_dir/$index"
+        fail "${job_names[$index]}"
+      fi
+    done
+    ((${#job_pids[@]})) && sleep 0.1
+  done
+
+  for index in "${!job_names[@]}"; do
+    cat -- "$results_dir/$index"
+  done
+}
+
+stop_jobs() {
+  kill -TERM "$jobs_pid" 2>/dev/null || true
+  wait "$jobs_pid" 2>/dev/null || true
+  exit "$1"
+}
+
+# Run the jobs that the function "$1" starts at the same time. The first failure stops them all.
+# They run below a background job, so a signal to this shell runs the trap at once. The trap
+# forwards it as TERM (a background job ignores INT) and waits until the jobs are cleaned up.
+in_parallel() {
+  run_jobs "$1" &
+  jobs_pid=$!
+  trap 'stop_jobs 143' TERM
+  trap 'stop_jobs 130' INT
+  wait "$jobs_pid"
+  trap - TERM INT
+}
+
+start_lints() {
+  start_job "ruff check" ruff check .
+  start_job "black --check" black --check --workers 1 .
+  start_job "mypy --strict" mypy --strict pipeline tools scripts
+  start_job "eslint" npx eslint .
+  start_job "prettier --check" npx prettier --check --ignore-unknown "${prettier_files[@]}"
+  start_job "markdownlint-cli2" npx markdownlint-cli2 "${md_files[@]}"
   # .shellcheckrc enables every optional check.
-  start_lint "shellcheck" shellcheck "${sh_files[@]}"
-  start_lint "shfmt --diff" shfmt --diff --indent 2 --case-indent "${sh_files[@]}"
-  start_lint "yamllint" yamllint --strict "${yaml_files[@]}"
-  start_lint "actionlint" actionlint
-  start_lint "typos" typos --force-exclude "${spell_files[@]}"
-  start_lint "zizmor" zizmor --offline .github/workflows
+  start_job "shellcheck" shellcheck "${sh_files[@]}"
+  start_job "shfmt --diff" shfmt --diff --indent 2 --case-indent "${sh_files[@]}"
+  start_job "yamllint" yamllint --strict "${yaml_files[@]}"
+  start_job "actionlint" actionlint
+  start_job "typos" typos --force-exclude "${spell_files[@]}"
+  start_job "zizmor" zizmor --offline .github/workflows
   # A cache inside the checkout: platformdirs refuses a home folder that others can write.
   # One accepted advisory: Pillow ImageMath, unused here, no fixed version yet. Remove the
   # exception with the next Pillow release (docs/maintenance-deferrals.md, MD-009).
-  start_lint "pip-audit" pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache \
+  start_job "pip-audit" pip-audit --strict --disable-pip --no-deps --cache-dir .pip-audit-cache \
     --ignore-vuln CVE-2026-137940 -r requirements-dev.txt -r requirements-pipeline.txt
-  start_lint "npm audit" npm audit --include=dev --audit-level=high
+  start_job "npm audit" npm audit --include=dev --audit-level=high
+}
 
-  # Poll the jobs instead of wait -n: wait -n missed lints killed by a signal on Bash 5.3 and
-  # hung with a job list on the Bash 5.2 of CI. wait "$pid" returns the saved status of an
-  # ended job on every Bash version.
-  while ((${#lint_pids[@]})); do
-    for pid in "${!lint_pids[@]}"; do
-      kill -0 "$pid" 2>/dev/null && continue
-      if wait "$pid" 2>/dev/null; then
-        unset 'lint_pids[$pid]'
-      else
-        index="${lint_pids[$pid]}"
-        cancel_lints
-        cat -- "$results_dir/$index"
-        fail "${lint_names[$index]}"
-      fi
-    done
-    ((${#lint_pids[@]})) && sleep 0.1
-  done
-
-  for index in "${!lint_names[@]}"; do
-    cat -- "$results_dir/$index"
-  done
+# Vitest keeps about 2.4 of the 4 cores in CI busy and pytest one, so they should fit side by side.
+# A test may then take longer than Vitest's 5 s: some need more than 4 s on a slow runner when
+# Vitest runs alone.
+start_tests() {
+  # Vitest must not empty the folder: the other two write their reports into it.
+  start_job "vitest" npm test -- --coverage.clean=false --testTimeout=20000 --hookTimeout=40000
+  start_job "node --test" node --test --experimental-test-coverage \
+    --test-coverage-include='pipeline/**/*.mjs' \
+    --test-coverage-lines=100 --test-coverage-branches=100 \
+    --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov tests/pipeline/*.test.mjs
+  start_job "pytest" python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing \
+    --cov-report=json:coverage/python.json --cov-fail-under=100
 }
 
 # List regular files known to git (tracked or untracked, not ignored) that match the
@@ -193,20 +241,7 @@ if [[ "$part" == all || "$part" == checks ]]; then
   git_files sh_files '*.sh'
   git_files yaml_files '*.yml' '*.yaml'
   git_files spell_files '*.py' '*.ts' '*.js' '*.mjs' '*.sh' '*.html' '*.css' '*.md' '*.yml' '*.yaml' '*.toml'
-
-  # Run the lints as a background job, so a signal to this shell runs the trap at once.
-  # Forward it as TERM (a background job ignores INT) and wait until the lints are cleaned up.
-  stop_lints() {
-    kill -TERM "$lints_pid" 2>/dev/null || true
-    wait "$lints_pid" 2>/dev/null || true
-    exit "$1"
-  }
-  run_lints &
-  lints_pid=$!
-  trap 'stop_lints 143' TERM
-  trap 'stop_lints 130' INT
-  wait "$lints_pid"
-  trap - TERM INT
+  in_parallel start_lints
 
   step "Licence headers: tools/check_spdx.py (REQ-010)"
   python tools/check_spdx.py
@@ -224,21 +259,14 @@ if [[ "$part" == all || "$part" == checks ]]; then
   step "Type check: tsc --noEmit"
   npm run typecheck
 
-  step "TypeScript unit tests with coverage = 100 % lines (REQ-045): vitest"
-  npm test
-
-  step "Pipeline script tests with coverage = 100 % lines and branches (REQ-045): node --test"
-  node --test --experimental-test-coverage --test-coverage-include='pipeline/**/*.mjs' \
-    --test-coverage-lines=100 --test-coverage-branches=100 \
-    --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov tests/pipeline/*.test.mjs
-
-  step "Python tests with coverage = 100 % lines and branches (REQ-045): pytest"
+  step "Unit tests with coverage (parallel, REQ-045): vitest, node --test and pytest"
+  # No report of an earlier run may count.
+  rm -rf -- coverage
+  mkdir coverage
   cov_args=(--cov=tools)
   [[ -d pipeline ]] && cov_args+=(--cov=pipeline)
   [[ -d scripts ]] && cov_args+=(--cov=scripts)
-  python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing \
-    --cov-report=json:coverage/python.json --cov-fail-under=100
+  in_parallel start_tests
 
   step "SBOM: a valid SPDX 2.3 file (REQ-060): tools/spdx_sbom.py"
   python tools/spdx_sbom.py coverage/sbom.spdx.json
@@ -262,7 +290,13 @@ if [[ "$part" != checks ]]; then
     step "Performance budget: deterministic start view and bytes (REQ-001, D-025)"
     BENCH_UPDATE=0 npx playwright test -c tests/perf/bench.config.ts budget.spec.ts
   fi
-  npx playwright test "${shard_args[@]}"
+  # On GitHub a run that hangs ends itself after 40 minutes. It then still writes its report, and
+  # the job has 5 minutes left to upload it (D-026).
+  limit_args=()
+  if [[ "${CI:-}" == "true" ]]; then
+    limit_args=(--global-timeout=2400000)
+  fi
+  npx playwright test "${shard_args[@]}" "${limit_args[@]}"
 fi
 
 printf '\nlocalPipeline: PASS\n'

@@ -255,7 +255,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-2. CI time (D-026): the touch devices run in a job of their own (0.17.2). The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release still runs every test in one job and took 66 of its 100 minutes for v0.19.0 and 77 for v0.22.0, so the limit is 150 since then; split it like CI.
+2. CI time (D-026): the touch devices run in a job of their own (0.17.2). The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release ran every test in one job until 2026-12-24 (72 minutes for v0.25.0); now it runs the same six jobs.
 3. CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
 4. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
