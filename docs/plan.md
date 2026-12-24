@@ -224,6 +224,33 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 **Decisions:** the night is one fixed winter night with Orion and the moon, the same for everybody. The stars come from the open list of the d3-celestial project (BSD licence). **Risks:** the new cars and the night both cost time on the graphics card, so each is measured before it is merged. The crash tests expect the outlines and masses of today's cars, so the new bodies stay close to them.
 
+#### Prettier, faster and crash-free (owner wishes of 2026-12-24)
+
+**How the game looks now** (seen in the pictures of [README](../README.md) and the reference pictures of the tests): the picture is milky and has little contrast; shadows are blue and soft; the sky is almost white; near the houses the ground is a blurry aerial photo with white patches; lawns are flat stripes; trunks are grey stripes; cars and people of the town are plainer than the red car; a large box with technical text covers the view.
+
+**How fast it is now:** about 30 pictures per second on the owner's laptop, limited by the graphics card. Each picture draws 1.2 to 1.5 million triangles, wherever the camera looks ([table](perf.md#on-a-graphics-card)).
+
+**What can end the game now:** nothing handles a lost graphics context, and nothing catches an unexpected error in the picture loop.
+
+| Step | Task | Done when | Release |
+|---|---|---|---|
+| 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | v0.28.0 |
+| 24 | Speed 1 (REQ-073): culling. Only squares of the world inside the view and inside the shadow box are drawn | step 13, iteration 2: triangles per scene fall; a limit in CI | v0.27.0 |
+| 25 | Speed 2 (REQ-073): hidden things. For each section of street the pipeline works out beforehand which squares the houses hide; the game leaves them out | no visible thing is missing in 200 views from random places; the gain is measured before it is kept | v0.28.0 |
+| 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.29.0 |
+| 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.29.0 |
+| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | v0.28.0 |
+| 29 | Pretty 2, sky: a visible sun and moving clouds, together with the night (step 16) | as REQ-075 | v0.28.0 |
+| 30 | Pretty 3, ground: grass, gravel, soil and paving with detail near the player; the photo gives only the colour; no white patches at the houses | as step 28 | v0.29.0 |
+| 31 | Pretty 4, plants: blades of grass and flowers near the player, bark with relief, crowns with depth and light that shines through | as step 28; together with the wounds of step 17 | v0.29.0 |
+| 32 | Pretty 5, streets and houses: worn asphalt, patches, drain covers, dirt at the kerb, fallen leaves; gutters, chimneys, balconies, windows that reflect the sky | as step 28 | v0.30.0 |
+| 33 | Pretty 6, cars, people and cats: paint and glass that reflect the street, smoother people and cats (after step 18) | as step 28 | v0.30.0 |
+| 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | v0.29.0 |
+
+**Order:** speed before beauty, because the new details need the time that speed 1 to 3 win. Each step works in rounds: measure or look, change, compare, review in a fresh context, and again until the review finds nothing. A step that makes the game slower than the release before is not merged.
+
+**Assumptions:** the look stays that of the real Trudering on a bright day, not a cartoon. New textures are CC0 or made by code. **Risks:** steps 28 to 31 change every reference picture, so the pictures are renewed only after a person or a reviewer has compared them. Working out hidden things beforehand adds data to load; the start may not take longer than today (REQ-001).
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -400,6 +427,10 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-24 | "The model of the other cars has to be improved. Realistic cars like ours. And they are sometimes honking; make them more realistic." | REQ-077 and REQ-078, steps 18 and 19 |
 | 2026-12-24 | "Write a really big plan and get all done. Review the branch yourself and fix the issues." | [the plan for v0.27.0 to v0.30.0](#plan-for-v0270-to-v0300-owner-wishes-of-2026-12-24) |
 | 2026-12-24 | "Delegate as much as possible, up to four subagents, fitting models. Update the plan and AGENTS.md, cut releases step by step, and fix the GitHub pipelines." | [working style](../AGENTS.md#working-style-owner-2026-12-24); all red runs were on old work branches and are fixed there; the slow release is step 20 |
+| 2026-12-24 | "Make the game as pretty as possible. Think how it looks right now, make a list of improvements, put them to the plan and get them done." | REQ-079; [steps 28 to 34](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
+| 2026-12-24 | "Review the performance and check what can be changed so that we get more fps with the same quality. Think about culling and viewports, or pre-rendering, so that we have the fastest game." | REQ-073; [steps 24 to 27](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
+| 2026-12-24 | "Review yourself, work in iterations, and make the game crash free." | REQ-080; [step 23](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
+| 2026-12-24 | "Get the functional aspects done, like the three schools, the crows and the sports ground." | the schools and the sports ground are live since v0.25.0 (REQ-049, REQ-069); the crows are done (0.26.7) and come with v0.27.0 (REQ-070) |
 
 ## Risks
 
