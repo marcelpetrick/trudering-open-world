@@ -761,14 +761,14 @@ How the controls behave:
 - **Buttons.** Walk: Car (gets in within 3 m, as F) and Fly. Car: Fix (hold to repair), Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
 - **Top row.** Settings (look sensitivity, button opacity, sound, vibration) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
 - **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the HUD label ("Muted (U)" or "Sound on (U)") and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
-- **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. With the map open on an upright phone the HUD box ends at the margin of the screen, and a street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. On a phone held sideways (landscape, at most 480 CSS px high), Fix stands left of Exit, so the car buttons need two rows and stay below the top row; on upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
+- **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. With the map open on an upright phone the HUD box ends at the margin of the screen, and a street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. On a phone held sideways (landscape, at most 480 CSS px high) and on a short upright one (at most 620 CSS px high, for example with the bars of the browser), Fix stands left of Exit, so the car buttons need two rows and stay below the top row; on longer upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
 - **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
 - **Install.** [manifest.webmanifest](../web/public/manifest.webmanifest) opens the game fullscreen in landscape when it is added to the home screen.
 
 How it is checked:
 
 - **Unit:** [touch core](../tests/unit/touch/core.test.ts), [touch input mapping](../tests/unit/input.test.ts), [analog walk speed](../tests/unit/walker.test.ts), [touch look on the orbit](../tests/unit/orbitCamera.test.ts).
-- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with U and checks the muted flag, the HUD label and the box. It presses game keys after a tap on a button, and it moves a held thumb behind an open dialog. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360 and 360 × 640. At 320, 340, 360, 390 and 430 px width, in the car with the map open, it writes each vehicle at 200 km/h and long street names into the HUD and checks that the HUD box stays on the screen and each text stays left of the map. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
+- **End-to-end:** [touch.spec.ts](../tests/e2e/touch.spec.ts) runs in four Playwright projects with touch emulation in Chromium: iPhone 14, iPhone 14 landscape, Pixel 7 and iPad Pro 11. It walks with the stick, looks, pinches, gets in with the Car button, drives with Gas and the stick, flies up, and rotates the device. It turns the sound on and off with the Sound box and with U and checks the muted flag, the HUD label and the box. It presses game keys after a tap on a button, and it moves a held thumb behind an open dialog. In walk, pogo, fly and car mode, with the map open and closed, it checks that no button covers another button or a HUD box and that each button is at least 48 px: at the size of the device and at 750 × 340, 667 × 375, 640 × 360, 360 × 640, 375 × 553, 360 × 553 and 320 × 568. At 320, 340, 360, 390 and 430 px width, in the car with the map open, it writes each vehicle at 200 km/h and long street names into the HUD and checks that the HUD box stays on the screen and each text stays left of the map. [touch_desktop.spec.ts](../tests/e2e/touch_desktop.spec.ts) checks that a desktop shows no controls and keeps mouse and keys.
 - **Screenshots:** run the touch tests with `TOUCH_SCREENSHOTS=<folder>` to save `touch-portrait.png` and `touch-landscape.png`, for example for [docs/img](img/).
 - **Coverage:** [vitest.config.ts](../vitest.config.ts) excludes `src/touch/dom.ts` from the unit coverage gate, as it needs a page (pointer capture, layout, media queries). The end-to-end touch tests run it on every pipeline run. Merging its browser coverage into the gate needs a coverage converter, which is not a project dependency yet.
 
@@ -1637,12 +1637,12 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage, police chases, the arrest scene and the turn of the minimap on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases, the arrest scene, the turn of the minimap and the [speedometer](#b45-speedometer-req-064) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
 | [src/game/options.ts](../src/game/options.ts) | The choices: defaults, reading and storing. It has no page code. |
-| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with four checkboxes, and the O key rule. |
+| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with a checkbox for each choice, and the O key rule. |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | The rule for which overlay a key opens or closes. |
 | [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
@@ -1650,11 +1650,12 @@ The options turn car damage, police chases, the arrest scene and the turn of the
 
 How it works:
 
-- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases`, `arrestScene` or `mapTurns` at the moment it counts. Do not keep a copy: a change counts from the next step on.
+- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases`, `arrestScene`, `mapTurns` or `speedometer` at the moment it counts. Do not keep a copy: a change counts from the next step on.
 - **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police cars, the siren and the banner go.
 - **Arrest scene off.** A catch holds the player for 5 s ([REQ-061](#the-arrest-scene-req-061)). Off during the scene, the scene ends in the same step.
 - **Map turns with me off.** North stays up on the minimap ([B37](#b37-minimap-req-054-and-req-062)). The map turns back in the next drawn frame.
-- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene` and `trudering-open-world.map-turns`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
+- **Speedometer off.** The dial goes in the next drawn frame, and the HUD line shows the speed ([B45](#b45-speedometer-req-064)).
+- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene`, `trudering-open-world.map-turns` and `trudering-open-world.speedometer`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
 - **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
 
 **Check it.**
@@ -2060,6 +2061,39 @@ How it works:
 
 1. Run `npx vitest run tests/unit/map tests/unit/ui/bigMap.test.ts tests/unit/ui/maps.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/map.spec.ts`. All tests pass.
+
+### B45. Speedometer (REQ-064)
+
+A round dial shows the speed while the player drives or flies ([REQ-064](requirements.md#requirements), [A-63](requirements.md#assumptions-to-confirm)). It is SVG on the page, over the 3D picture. So it stays sharp on every display, adds no draw call, and needs no library and no download.
+
+| File | Job |
+|---|---|
+| [src/ui/speedoGauge.ts](../src/ui/speedoGauge.ts) | The scale of each vehicle and of the airplane, the marks, the reading of this moment and the damping of the needle. |
+| [src/ui/odometer.ts](../src/ui/odometer.ts) | The total distance in the browser storage and the trip of this visit. |
+| [src/ui/speedoLayout.ts](../src/ui/speedoLayout.ts) | The one place that decides where the dial stands, how big it is and which form it has. |
+| [src/ui/speedoFace.ts](../src/ui/speedoFace.ts) | The picture as SVG text. |
+| [src/ui/speedometer.ts](../src/ui/speedometer.ts), [speedometer.css](../src/ui/speedometer.css) | The dial on the page: measures the other parts, writes what changed; its colours. |
+| [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The HUD line with the speed in an element of its own. |
+
+How it works:
+
+- **Forms.** From 150 px the dial has the full scale, the odometer and the trip. From 110 px it has every second number and no trip. From 84 px it has marks without numbers. The compact form is the speed under a thin arc, 76 x 48 px.
+- **Place.** The layout gets the boxes of the other parts as they are on the page, in every drawn frame. So the dial follows a part that moves or grows. It keeps room for the banner of a police chase also while that is empty, so it does not jump when a chase starts. A new part of the page needs its selector in `measureSpace`. The minimap turns inside its canvas, so its box stays the same. On a phone held sideways the dial stands between the vehicle in the middle and the pedals; where that gap is too narrow, only the number shows there.
+- **Hidden.** While the big map is open, `measureSpace` gives no space and the dial goes. In the arrest scene ([REQ-061](#the-arrest-scene-req-061)) the player's figure is out of the vehicle, so there is no reading and no dial. The officers, stars and bubbles are part of the 3D picture; on the page the scene has only the banner.
+- **Stick.** The dial is no obstacle for the touch buttons, because it follows them. Only the floating stick keeps clear of it ([touch controls](#touch-controls)).
+- **HUD line.** The text keeps the speed, for screen readers and tests. While the dial shows, the class `speedometer-shown` hides that part from the eye. The dial has `aria-hidden`.
+- **Drawn frames only.** The dial changes only in a frame that also draws the 3D picture, as the minimap does. While the graphics card is behind, the game goes on without drawing, and a change of the page in such a frame would wait for the card.
+- **Writes.** The needle moves in steps of 0.25 degrees and the engine ring in steps of 0.5 %. Without a visible change nothing is written. The needle is a layer of its own, so its turn does not draw the face again.
+- **Storage.** `trudering-open-world.odometer` holds whole metres. It is written at each new 100 m and when the page closes. The write adds to the value stored by then, so two open windows both count.
+- **Scenes and profile.** The scene mode of the test build and `?profile` have no dial, as with the minimap.
+
+**Cost.** Measured on 2026-12-24 in Chromium at 1920 x 1080 with software drawing, on a busy machine. The code of the dial takes 0.14 ms per frame while the needle moves, 0.11 ms at rest and 0.01 ms with the option off. The whole main thread takes about 0.5 ms more per frame while the needle moves and about 0.1 ms more at rest. 600 frames with a moving needle wrote 1,299 values to the page; 600 frames at rest wrote none. In the first 5 s after getting in, with software drawing, the game ran 286 steps with the dial and 282 without it (medians of 6 runs each on 2026-12-24). The time on a graphics card is not measured. The script grows by about 8 kB and the style sheet by about 2 kB, before compression.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/ui tests/unit/game tests/unit/touch`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/speedometer.spec.ts`. All tests pass. The run prints the form of the dial at each window size.
+3. Press **F** beside the car, then hold **W**. The needle rises and passes the red mark at 50 km/h.
 
 ### B46. Work only for what changes (REQ-073)
 

@@ -237,6 +237,24 @@ describe("touch layout", () => {
     expect(layout.stickZone).toEqual({ left: 103, top: 56, right: 0.45 * 844 - 56, bottom: 313 });
   });
 
+  it("keeps the stick below a speedometer in its part of the screen (REQ-064)", () => {
+    const input = {
+      ...portrait,
+      safe,
+      hud: [header, footer],
+      column: 108,
+      arc: { left: 150, top: 700, right: 378, bottom: 832 },
+    };
+    const dial = { left: 12, top: 212, right: 92, bottom: 260 };
+    const layout = layoutTouch({ ...input, dial });
+    expect(layout.stickZone).toEqual({ left: 68, top: 260 + 12 + 56, right: 82, bottom: 776 });
+    // The buttons stand beside it, so they keep their place.
+    expect(layout.columnTop).toBe(212);
+    // Beside the pedals it is out of reach of the stick.
+    const beside = { left: 238, top: 476, right: 378, bottom: 616 };
+    expect(layoutTouch({ ...input, dial: beside })).toEqual(layoutTouch(input));
+  });
+
   it("collapses a zone too small for the stick to its lower left corner", () => {
     const layout = layoutTouch({
       width: 300,

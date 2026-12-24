@@ -38,6 +38,8 @@ const policeBox = (page: Page) =>
 const arrestBox = (page: Page) => page.getByRole("checkbox", { name: "Arrest scene", exact: true });
 const mapBox = (page: Page) =>
   page.getByRole("checkbox", { name: "Map turns with me", exact: true });
+const speedometerBox = (page: Page) =>
+  page.getByRole("checkbox", { name: "Speedometer", exact: true });
 const choices = (page: Page) => page.evaluate(() => ({ ...window.__game?.options }));
 
 const car = (page: Page) =>
@@ -137,6 +139,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     policeChases: true,
     arrestScene: true,
     mapTurns: true,
+    speedometer: true,
   });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).toBeChecked();
@@ -158,6 +161,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     policeChases: true,
     arrestScene: true,
     mapTurns: true,
+    speedometer: true,
   });
   await page.keyboard.press("Tab");
   await expect(policeBox(page)).toBeFocused();
@@ -169,11 +173,15 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   await expect(mapBox(page)).toBeFocused();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
+  await expect(speedometerBox(page)).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
   expect(await choices(page)).toEqual({
     carDamage: false,
     policeChases: false,
     arrestScene: false,
     mapTurns: false,
+    speedometer: false,
   });
 
   await page.reload();
@@ -183,6 +191,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     policeChases: false,
     arrestScene: false,
     mapTurns: false,
+    speedometer: false,
   });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).not.toBeChecked();
@@ -196,6 +205,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     policeChases: true,
     arrestScene: false,
     mapTurns: false,
+    speedometer: false,
   });
   expect(errors).toEqual([]);
 });
@@ -240,6 +250,7 @@ test("REQ-052 the game starts with the defaults and the options work when storag
     policeChases: true,
     arrestScene: true,
     mapTurns: true,
+    speedometer: true,
   });
   await page.keyboard.press("KeyO");
   await damageBox(page).click();
@@ -249,6 +260,7 @@ test("REQ-052 the game starts with the defaults and the options work when storag
     policeChases: true,
     arrestScene: true,
     mapTurns: true,
+    speedometer: true,
   });
   expect(errors).toEqual([]);
 });
@@ -350,7 +362,7 @@ for (const [name, viewport] of [
   test.describe(`a phone held ${name}`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
-    test("REQ-052 Game options in the touch settings opens the options, which fit the screen", async ({
+    test("REQ-052 Game options in the touch settings opens the options, which fit the screen or scroll", async ({
       page,
     }) => {
       const errors = await load(page);
@@ -377,10 +389,11 @@ for (const [name, viewport] of [
       await expect(options).toBeVisible();
       await expectOnScreen(page, options);
       const parts = options.locator("button, label, p");
-      await expect(parts).toHaveCount(9);
+      await expect(parts).toHaveCount(11);
       const boxes = [];
       for (const part of await parts.all()) {
-        const box = await expectOnScreen(page, part);
+        const box = await part.boundingBox();
+        if (!box) throw new Error("no box");
         for (const other of boxes) expect(overlaps(box, other)).toBe(false);
         boxes.push(box);
       }
@@ -388,6 +401,19 @@ for (const [name, viewport] of [
         expect((await label.boundingBox())?.height).toBeGreaterThanOrEqual(48);
       }
       await page.screenshot({ path: test.info().outputPath(`options-${name}.png`) });
+      // What does not fit scrolls into view inside the dialog, below the bar with Close.
+      const bar = await expectOnScreen(page, options.locator("form"));
+      for (const part of await options.locator("label, p").all()) {
+        await part.scrollIntoViewIfNeeded();
+        await expect(part).toBeInViewport({ ratio: 1 });
+        const box = await expectOnScreen(page, part);
+        expect(overlaps(box, bar)).toBe(false);
+      }
+      await options.getByText("Speedometer", { exact: true }).tap();
+      await expect(speedometerBox(page)).not.toBeChecked();
+      await options.getByText("Speedometer", { exact: true }).tap();
+      await expect(speedometerBox(page)).toBeChecked();
+      await options.locator("label").first().scrollIntoViewIfNeeded();
 
       await options.getByText("Car damage", { exact: true }).tap();
       await expect(damageBox(page)).not.toBeChecked();
@@ -396,6 +422,7 @@ for (const [name, viewport] of [
         policeChases: true,
         arrestScene: true,
         mapTurns: true,
+        speedometer: true,
       });
       await options.getByRole("button", { name: "Close" }).tap();
       await expect(options).toBeHidden();

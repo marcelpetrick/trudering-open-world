@@ -152,9 +152,9 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     keys: "O",
     codes: ["KeyO"],
     does: {
-      walk: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
-      car: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
-      fly: "show or hide the options: car damage, police chases, the arrest scene and the turning map",
+      walk: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
+      car: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
+      fly: "show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
     },
   },
   {
@@ -208,7 +208,7 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   {
     gesture: "⚙ button",
     effect:
-      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene and the turning map",
+      "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer",
   },
   {
     gesture: "? button",

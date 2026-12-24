@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Options overlay (REQ-052, A-49): car damage, police chases, the arrest scene (REQ-061) and the
-// turning map (REQ-062) on and off. O, the Options
+// The Options overlay (REQ-052, A-49): each choice of the player on and off. O, the Options
 // button in the help or the Game options button of the touch settings opens it.
 import type { GameOptions } from "../game/options";
 import { POLICE } from "../police/rules";
@@ -35,6 +34,11 @@ const ROWS: readonly { name: keyof GameOptions; label: string; note: string }[] 
     name: "mapTurns",
     label: "Map turns with me",
     note: "The way ahead is at the top of the small map. Off: north stays at the top.",
+  },
+  {
+    name: "speedometer",
+    label: "Speedometer",
+    note: "A dial while you drive or fly. Off: the speed stands in the text at the top.",
   },
 ];
 

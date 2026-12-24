@@ -11,6 +11,8 @@ export interface GameOptions {
   readonly arrestScene: boolean;
   /** The minimap turns, so that the way ahead is up (REQ-062). */
   readonly mapTurns: boolean;
+  /** The speedometer shows while driving and flying (REQ-064). */
+  readonly speedometer: boolean;
 }
 
 export const DEFAULT_OPTIONS: GameOptions = {
@@ -18,6 +20,7 @@ export const DEFAULT_OPTIONS: GameOptions = {
   policeChases: true,
   arrestScene: true,
   mapTurns: true,
+  speedometer: true,
 };
 
 /** The key of each choice in localStorage: "1" on, "0" off. */
@@ -26,6 +29,7 @@ export const OPTION_STORAGE_KEYS: Readonly<Record<keyof GameOptions, string>> = 
   policeChases: "trudering-open-world.police-chases",
   arrestScene: "trudering-open-world.arrest-scene",
   mapTurns: "trudering-open-world.map-turns",
+  speedometer: "trudering-open-world.speedometer",
 };
 
 /**
@@ -46,6 +50,7 @@ export function readOptions(storage: () => Pick<Storage, "getItem">): GameOption
     policeChases: read("policeChases"),
     arrestScene: read("arrestScene"),
     mapTurns: read("mapTurns"),
+    speedometer: read("speedometer"),
   };
 }
 

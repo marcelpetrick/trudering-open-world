@@ -62,8 +62,11 @@ export function outsideScreen(page: Page, parts: readonly Part[]): string[] {
     .map(({ name }) => name);
 }
 
-/** Every pair of a touch button with a HUD box or another touch button that overlap. */
+/** Every pair of a touch button, a HUD box and the speedometer (REQ-064) that overlap. */
 export async function coveredControls(page: Page) {
-  const parts = await shownParts(page, "header, footer, .touch-controls :is(button, summary)");
+  const parts = await shownParts(
+    page,
+    "header, footer, #speedometer, .touch-controls :is(button, summary)",
+  );
   return { count: parts.length, pairs: overlappingPairs(parts) };
 }

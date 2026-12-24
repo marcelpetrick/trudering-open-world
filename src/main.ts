@@ -210,7 +210,11 @@ import { renderVehicles } from "./ui/vehicleOverlay";
 import { trackHudBottom } from "./ui/hudBottom";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { RELEASES } from "./ui/releases";
+import { showMode } from "./ui/modeLabel";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
+import { readGauge } from "./ui/speedoGauge";
+import { createSpeedometer } from "./ui/speedometer";
+import "./ui/speedometer.css";
 import { collectSources, renderSources } from "./ui/sources";
 import { MAX_PIXEL_RATIO, choosePixelRatio } from "./viewport";
 
@@ -1056,7 +1060,10 @@ async function start() {
       options: openOptions,
       vehicles: openVehicles,
     },
-    { hud: () => [hudHeader, hudFooter] },
+    {
+      hud: () => [hudHeader, hudFooter],
+      dial: () => document.querySelector("#speedometer"),
+    },
   );
   muteViews.add((muted) => touchControls.setMuted(muted));
   /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
@@ -1521,6 +1528,13 @@ async function start() {
   /** REQ-062: on foot the view is up, as on the screen; the walker turns with every step. */
   const mapUp = () =>
     flight?.pose.heading ?? (playerNow().state === "car" ? car.heading : orbit.yaw);
+  // The speedometer (REQ-064). As the minimap, it is not in the reference pictures of the scenes
+  // and not in the profiling run.
+  const speedometer =
+    manual || profile ? undefined : createSpeedometer(document, () => window.localStorage);
+  Object.defineProperty(window, "__speedometer", { get: () => speedometer?.state });
+  /** What the speedometer has not seen yet: simulated seconds and driven metres. */
+  const undialed = { seconds: 0, driven: 0 };
 
   // Enter and Space press a focused button only after Tab; any other game key ends that.
   let navigating = false;
@@ -2118,7 +2132,9 @@ async function start() {
     const hud =
       hudText(view, car.speed, pogo !== undefined, vehicle.spec.id) +
       (repairHeld ? " · Repairing" : "");
-    if (modeLabel.textContent !== hud) modeLabel.textContent = hud;
+    showMode(modeLabel, hud);
+    undialed.seconds += steps * STEP;
+    if (driving) undialed.driven += Math.abs(car.speed) * steps * STEP;
     healthBar.set(session.damage.health, view === "car" || repairHeld);
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
@@ -2228,6 +2244,15 @@ async function start() {
       travel: mode.ground === "car" ? "car" : "foot",
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
     });
+    // Only with a drawn frame: while the GPU is behind, each change of the page would wait for it.
+    speedometer?.update({
+      ...undialed,
+      // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
+      // cover the picture of the scene.
+      gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
+      on: gameOptions.current.speedometer,
+    });
+    undialed.seconds = undialed.driven = 0;
     profile?.end("map");
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);

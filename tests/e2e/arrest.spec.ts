@@ -18,6 +18,7 @@ interface Frame {
   readonly triangles: number;
   readonly cars: number;
   readonly dots: number;
+  readonly dial: boolean;
 }
 
 /** Notes every frame from now on, as the page draws it. */
@@ -40,6 +41,7 @@ const watch = (page: Page) =>
         triangles: game.render.triangles,
         cars: cars.length,
         dots: window.__minimap?.police.length ?? 0,
+        dial: window.__speedometer?.shown ?? false,
       });
       requestAnimationFrame(look);
     };
@@ -139,6 +141,9 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   const acts = [...new Set(frames.flatMap(({ act }) => act ?? []))];
   expect(acts).toEqual(["approach", "beat", "back"]);
   expect(frames.some(({ act, figure }) => act === "beat" && figure)).toBe(true);
+  // REQ-064: the dial shows in the chase and covers nothing of the scene.
+  expect(frames.some(({ phase, dial }) => phase === "chasing" && dial)).toBe(true);
+  expect(frames.filter(({ act, dial }) => act === "beat" && dial)).toEqual([]);
   // Two police cars, both on the map.
   expect(Math.max(...frames.map(({ cars }) => cars))).toBeGreaterThanOrEqual(2);
   expect(Math.max(...frames.map(({ dots }) => dots))).toBeGreaterThanOrEqual(2);

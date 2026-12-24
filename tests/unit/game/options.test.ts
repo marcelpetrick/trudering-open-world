@@ -24,8 +24,14 @@ const blocked = (): never => {
 };
 
 describe("the stored options (REQ-052)", () => {
-  it("has car damage, police chases, the arrest scene and the turning map on by default", () => {
-    const all = { carDamage: true, policeChases: true, arrestScene: true, mapTurns: true };
+  it("has car damage, police chases, the arrest scene, the turning map and the speedometer on by default", () => {
+    const all = {
+      carDamage: true,
+      policeChases: true,
+      arrestScene: true,
+      mapTurns: true,
+      speedometer: true,
+    };
     expect(DEFAULT_OPTIONS).toEqual(all);
     expect(Object.keys(DEFAULT_OPTIONS)).toEqual(Object.keys(all));
     expect(readOptions(() => memory())).toEqual(all);
@@ -37,18 +43,25 @@ describe("the stored options (REQ-052)", () => {
       policeChases: "trudering-open-world.police-chases",
       arrestScene: "trudering-open-world.arrest-scene",
       mapTurns: "trudering-open-world.map-turns",
+      speedometer: "trudering-open-world.speedometer",
     });
   });
 
   const cases: [string, Record<string, string>, GameOptions][] = [
     [
       "all off",
-      { carDamage: "0", policeChases: "0", arrestScene: "0", mapTurns: "0" },
-      { carDamage: false, policeChases: false, arrestScene: false, mapTurns: false },
+      { carDamage: "0", policeChases: "0", arrestScene: "0", mapTurns: "0", speedometer: "0" },
+      {
+        carDamage: false,
+        policeChases: false,
+        arrestScene: false,
+        mapTurns: false,
+        speedometer: false,
+      },
     ],
     [
       "all on",
-      { carDamage: "1", policeChases: "1", arrestScene: "1", mapTurns: "1" },
+      { carDamage: "1", policeChases: "1", arrestScene: "1", mapTurns: "1", speedometer: "1" },
       { ...DEFAULT_OPTIONS },
     ],
     [
@@ -59,6 +72,7 @@ describe("the stored options (REQ-052)", () => {
     ["damage off only", { carDamage: "0" }, { ...DEFAULT_OPTIONS, carDamage: false }],
     ["police off only", { policeChases: "0" }, { ...DEFAULT_OPTIONS, policeChases: false }],
     ["turning map off only", { mapTurns: "0" }, { ...DEFAULT_OPTIONS, mapTurns: false }],
+    ["speedometer off only", { speedometer: "0" }, { ...DEFAULT_OPTIONS, speedometer: false }],
     ["broken values", { carDamage: "false", policeChases: "🚓" }, { ...DEFAULT_OPTIONS }],
   ];
   it.each(cases)("reads %s", (_name, stored, expected) => {

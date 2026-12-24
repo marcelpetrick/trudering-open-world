@@ -38,6 +38,7 @@
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell any tree at 50 km/h. The gaps stay open until you reload the page.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
+- ⏱️ **A speedometer like in a car.** Watch the needle, the gear, the engine ring and the odometer while you drive; the 50 km/h mark is red. The airplane has a scale of its own. Press **O** to turn it off.
 - 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space**, then steer against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
 - 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
@@ -76,7 +77,7 @@
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: car damage, police chases, the arrest scene and the turning map | show or hide the options: car damage, police chases, the arrest scene and the turning map | show or hide the options: car damage, police chases, the arrest scene and the turning map |
+| O | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer | show or hide the options: car damage, police chases, the arrest scene, the turning map and the speedometer |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -92,7 +93,7 @@
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene and the turning map |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer |
 | ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
@@ -108,7 +109,7 @@
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top. Press **M**, or tap the map, for the big map with the route to your goal.
 
-Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. Clear the **Map turns with me** box and north stays up on the map. All four are on at first, and the browser remembers your choice.
+Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. Clear the **Map turns with me** box and north stays up on the map. Clear the **Speedometer** box and the dial goes; the text at the top then shows the speed. All five are on at first, and the browser remembers your choice.
 
 Crash too often and the police chase you, with blue lights and a siren. The blue dots on the map are the police cars. They drive round queues, over the sidewalk if they must, and follow you off the street.
 

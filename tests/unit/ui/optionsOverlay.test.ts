@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-052, REQ-062, A-49: the Options overlay and its key.
+// REQ-052, REQ-062, REQ-064, A-49: the Options overlay and its key.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS, type GameOptions } from "../../../src/game/options";
 import { POLICE } from "../../../src/police/rules";
@@ -16,9 +16,9 @@ function render(options: GameOptions = DEFAULT_OPTIONS) {
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
-  const [damage, police, arrest, map] = all(element, "input");
-  if (!damage || !police || !arrest || !map) throw new Error("no checkboxes");
-  return { container, dialog, element, calls, damage, police, arrest, map };
+  const [damage, police, arrest, map, speedometer] = all(element, "input");
+  if (!damage || !police || !arrest || !map || !speedometer) throw new Error("no checkboxes");
+  return { container, dialog, element, calls, damage, police, arrest, map, speedometer };
 }
 
 const press = (code: string, over: Partial<Parameters<typeof isOptionsToggle>[0]> = {}) => ({
@@ -62,8 +62,10 @@ describe("renderOptions (REQ-052)", () => {
       "Police chases",
       "Arrest scene",
       "Map turns with me",
+      "Speedometer",
     ]);
     expect(labels.map((label) => label.children.map(({ tag }) => tag))).toEqual([
+      ["input", "span"],
       ["input", "span"],
       ["input", "span"],
       ["input", "span"],
@@ -74,6 +76,7 @@ describe("renderOptions (REQ-052)", () => {
       { type: "checkbox", name: "policeChases", "aria-describedby": "option-policeChases" },
       { type: "checkbox", name: "arrestScene", "aria-describedby": "option-arrestScene" },
       { type: "checkbox", name: "mapTurns", "aria-describedby": "option-mapTurns" },
+      { type: "checkbox", name: "speedometer", "aria-describedby": "option-speedometer" },
     ]);
     const notes = all(element, "p");
     expect(notes.map((note) => [note.attributes.get("id"), note.textContent])).toEqual([
@@ -93,6 +96,10 @@ describe("renderOptions (REQ-052)", () => {
         "option-mapTurns",
         "The way ahead is at the top of the small map. Off: north stays at the top.",
       ],
+      [
+        "option-speedometer",
+        "A dial while you drive or fly. Off: the speed stands in the text at the top.",
+      ],
     ]);
   });
 
@@ -100,6 +107,7 @@ describe("renderOptions (REQ-052)", () => {
     const both = render();
     expect([both.damage.checked, both.police.checked]).toEqual([true, true]);
     expect([both.arrest.checked, both.map.checked]).toEqual([true, true]);
+    expect(both.speedometer.checked).toBe(true);
     const damageOff = render({ ...DEFAULT_OPTIONS, carDamage: false });
     expect([damageOff.damage.checked, damageOff.police.checked]).toEqual([false, true]);
     const policeOff = render({ ...DEFAULT_OPTIONS, policeChases: false });
@@ -112,10 +120,13 @@ describe("renderOptions (REQ-052)", () => {
     ]);
     const northUp = render({ ...DEFAULT_OPTIONS, mapTurns: false });
     expect([northUp.arrest.checked, northUp.map.checked]).toEqual([true, false]);
+    expect(northUp.speedometer.checked).toBe(true);
+    const dialOff = render({ ...DEFAULT_OPTIONS, speedometer: false });
+    expect([dialOff.map.checked, dialOff.speedometer.checked]).toEqual([true, false]);
   });
 
   it("reports each change of a checkbox at once", () => {
-    const { damage, police, arrest, map, calls } = render();
+    const { damage, police, arrest, map, speedometer, calls } = render();
     damage.checked = false;
     damage.listeners.get("change")?.();
     police.checked = false;
@@ -126,12 +137,15 @@ describe("renderOptions (REQ-052)", () => {
     arrest.listeners.get("change")?.();
     map.checked = false;
     map.listeners.get("change")?.();
+    speedometer.checked = false;
+    speedometer.listeners.get("change")?.();
     expect(calls).toEqual([
       ["carDamage", false],
       ["policeChases", false],
       ["carDamage", true],
       ["arrestScene", false],
       ["mapTurns", false],
+      ["speedometer", false],
     ]);
   });
 });

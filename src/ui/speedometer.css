@@ -1,0 +1,158 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The speedometer (REQ-064). Its place and size come from speedoLayout.ts. */
+#speedometer {
+  position: fixed;
+  contain: strict;
+  pointer-events: none;
+  color: #f5f4ed;
+}
+
+#speedometer[hidden] {
+  display: none;
+}
+
+#speedometer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#speedometer .needle {
+  will-change: transform;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 70%));
+}
+
+#speedometer .needle path {
+  fill: #ff7a45;
+}
+
+#speedometer .glass {
+  fill: rgb(18 27 30 / 88%);
+  stroke: rgb(255 255 255 / 24%);
+}
+
+#speedometer :is(.mark, .track, .red, .value) {
+  fill: none;
+  stroke: rgb(255 255 255 / 60%);
+  stroke-width: 1.5;
+}
+
+#speedometer .long {
+  stroke: #f5f4ed;
+  stroke-width: 2.5;
+}
+
+#speedometer :is(.track, .red, .value) {
+  stroke-width: 4;
+}
+
+#speedometer .track {
+  stroke: rgb(255 255 255 / 16%);
+}
+
+#speedometer .value {
+  stroke: #9fd8c4;
+}
+
+#speedometer :is(.red, .limit) {
+  stroke: #ff4a3d;
+}
+
+#speedometer text {
+  fill: currentcolor;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+/* A dark edge parts a number from the needle that passes below it. */
+#speedometer .number {
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: rgb(18 27 30 / 85%);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+#speedometer .limit {
+  stroke-width: 3.5;
+}
+
+#speedometer .number.limit {
+  fill: #ff7a70;
+  stroke: rgb(18 27 30 / 85%);
+  stroke-width: 3;
+  font-weight: 700;
+}
+
+#speedometer .speed {
+  font-size: 44px;
+  font-weight: 700;
+}
+
+#speedometer .gear {
+  fill: #ffdc72;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+#speedometer .trip,
+#speedometer .unit,
+#speedometer .note {
+  fill: #d3ddd8;
+}
+
+#speedometer[data-kind="small"] .number {
+  font-size: 17px;
+}
+
+#speedometer[data-kind="small"] .speed {
+  font-size: 46px;
+}
+
+#speedometer[data-kind="small"] :is(.unit, .note, .total) {
+  font-size: 16px;
+}
+
+#speedometer[data-kind="tiny"] .speed {
+  font-size: 60px;
+}
+
+#speedometer[data-kind="tiny"] :is(.unit, .gear) {
+  font-size: 22px;
+}
+
+#speedometer[data-kind="compact"] .speed {
+  font-size: 22px;
+}
+
+#speedometer[data-kind="compact"] .unit {
+  font-size: 9px;
+}
+
+#speedometer[data-kind="compact"] .gear {
+  font-size: 12px;
+}
+
+#speedometer[data-kind="compact"] :is(.track, .red, .value) {
+  stroke-width: 3;
+}
+
+/* The dial shows the speed, so the HUD line keeps it for screen readers only. */
+body.speedometer-shown .mode-speed {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The line is shorter without the speed. The HUD box of a phone keeps its width, so an errand in it
+   needs no line more and the round buttons below stay clear of the pedals. */
+body.touch-active.speedometer-shown header:has(#mission:not([hidden])) {
+  box-sizing: border-box;
+  width: min(22rem, 100%);
+}

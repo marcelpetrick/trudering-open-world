@@ -66,6 +66,8 @@ export interface TouchSink {
 export interface TouchOptions {
   /** The HUD text boxes the controls must not cover. */
   hud(): readonly Element[];
+  /** The speedometer (REQ-064); the stick keeps clear of it. */
+  dial?(): Element | null;
 }
 
 export interface TouchControls {
@@ -232,6 +234,7 @@ export function mountTouchControls(
     const arc = [...groups].find((group) => !group.hidden);
     const safe = getComputedStyle(safeProbe);
     const hud = options.hud().map(box);
+    const dial = options.dial?.();
     const result = layoutTouch({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -244,6 +247,7 @@ export function mountTouchControls(
       hud,
       column: top.getBoundingClientRect().width,
       arc: arc ? box(arc) : { left: window.innerWidth, top: 0, right: 0, bottom: 0 },
+      dial: dial ? box(dial) : undefined,
     });
     stickZone = result.stickZone;
     // On the root, so the banner of a police chase follows them too.
@@ -329,6 +333,8 @@ export function mountTouchControls(
     const value = { target, x, y };
     if (ratio < MOVE_SHARE) {
       if (!pointers.claim(pointerId, "move", value)) return;
+      // The speedometer may have moved since the last layout.
+      layout();
       const origin = stickOrigin({ x, y }, stickZone);
       stick.style.left = `${origin.x}px`;
       stick.style.top = `${origin.y}px`;

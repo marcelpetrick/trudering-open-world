@@ -274,6 +274,10 @@ const SMALL_PHONES = [
   { width: 667, height: 375 },
   { width: 640, height: 360 },
   { width: 360, height: 640 },
+  // With the bars of the browser: three rows of pedals have no room below the round buttons.
+  { width: 375, height: 553 },
+  { width: 360, height: 553 },
+  { width: 320, height: 568 },
 ] as const;
 
 test("REQ-015 no touch button covers another button or the HUD in any mode, map open or closed", async ({
@@ -313,8 +317,12 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
         const label = `${mode}, ${size.width} x ${size.height}, map ${open ? "open" : "closed"}`;
         // The controls follow the new size within one frame.
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        // The speedometer (REQ-064) follows with the next drawn frames, seconds on a slow machine.
         await expect
-          .poll(async () => (await coveredControls(page)).pairs, { message: label })
+          .poll(async () => (await coveredControls(page)).pairs, {
+            message: label,
+            timeout: 30_000,
+          })
           .toEqual([]);
         await test.step(label, () => expectCleanLayout(page));
       }

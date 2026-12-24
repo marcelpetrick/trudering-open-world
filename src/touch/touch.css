@@ -141,9 +141,10 @@ body.touch-active {
   grid-column: 1;
 }
 
-/* A phone held sideways is too short for three rows below the top buttons: repair stands left
-   of exit, and brake and gas keep their place under the thumb. */
-@media (orientation: landscape) and (max-height: 480px) {
+/* A phone held sideways, or a short one held upright, has no room for three rows below the top
+   buttons: repair stands left of exit, and brake and gas keep their place under the thumb. */
+@media (orientation: landscape) and (max-height: 480px),
+  (orientation: portrait) and (max-height: 620px) {
   .touch-pedals {
     grid-template-columns: repeat(3, auto);
   }
@@ -159,6 +160,18 @@ body.touch-active {
   .touch-pedals [data-touch-button="paint"] {
     grid-area: 2 / 1;
     align-self: end;
+  }
+}
+
+/* Held upright, narrow columns leave the left side to the stick; "Handbrake" takes two lines. */
+@media (orientation: portrait) and (max-height: 620px) {
+  .touch-pedals {
+    grid-template-columns: 56px 72px 72px;
+    column-gap: 8px;
+  }
+
+  .touch-pedals button {
+    padding-inline: 4px;
   }
 }
 
