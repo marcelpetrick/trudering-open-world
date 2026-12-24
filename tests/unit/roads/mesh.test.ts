@@ -16,7 +16,12 @@ import { describe, expect, it } from "vitest";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { mountRoadBatches, type RoadBatch } from "../../../src/roads/batches";
 import { parseRoads } from "../../../src/roads/format";
-import { ROAD_MATERIALS, createRoadMaterials, patchShader } from "../../../src/roads/materials";
+import {
+  ROAD_MATERIALS,
+  createRoadMaterials,
+  patchShader,
+  uploadRoadTextures,
+} from "../../../src/roads/materials";
 import { createRoads, createRoadView } from "../../../src/roads/mesh";
 import { bumpyField, fixtureBuffer } from "./fixture";
 
@@ -42,6 +47,14 @@ describe("createRoadMaterials", () => {
     expect(materials.asphalt.color.getHex()).toBe(0x8c8c8c);
     expect(materials.asphalt.roughness).toBe(0.92);
     expect(texture.anisotropy).toBe(8);
+  });
+
+  it("uploads each road picture once, also of surfaces not in view yet (REQ-073)", () => {
+    const [asphalt, paving] = [new Texture(), new Texture()];
+    const uploads: Texture[] = [];
+    const materials = createRoadMaterials({ asphalt, paving });
+    uploadRoadTextures(materials, (texture) => uploads.push(texture));
+    expect(uploads).toEqual([asphalt, paving]);
   });
 
   it("adds wear and resurfaced patches to vehicle asphalt and keeps the tyre tracks", () => {

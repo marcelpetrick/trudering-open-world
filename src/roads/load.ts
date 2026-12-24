@@ -6,7 +6,7 @@ import type { HeightField } from "../game/terrainHeight";
 import { mountRoadBatches, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { createRoadQueries, surfaceHeight } from "./height";
-import { ROAD_MATERIALS, createRoadMaterials } from "./materials";
+import { ROAD_MATERIALS, createRoadMaterials, uploadRoadTextures } from "./materials";
 import { ROAD_VIEW_CELL } from "./mesh";
 
 /**
@@ -50,6 +50,8 @@ export async function loadRoads(url: URL, field: HeightField) {
     tileSize: data.tileSize,
     groundAt: surfaceHeight(heightAt, field),
     surfaceAt,
+    /** Uploads the road pictures; call it once while the game loads. */
+    warmUp: (upload: (texture: Texture) => void) => uploadRoadTextures(roadMaterials, upload),
     update(x: number, z: number) {
       // A moving camera retries with its newest position on the next frame.
       if (failed || pending) return pending;

@@ -23,13 +23,15 @@ import type { Wreck } from "../npc/pileup";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { createWrecks } from "../npc/wrecks";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
+import { uploadSlots } from "../uploadSlots";
 import { createBarrierMaterial } from "./barrierLook";
 import { createBarrierMesh, reserveBoxes, uploadVertices } from "./barrierMesh";
 import { barrierPieces, spareBoxes, type Stretch } from "./barriers";
 import { buildFurniture, emptyStreetLife } from "./furniture";
 import type { BusStopRecord, StreetLifeData } from "./furniture";
 import { signalGroups } from "./approaches";
-import { instanceFurniture, type StreetVisibility } from "./instances";
+import { instanceFurniture } from "./instances";
+import { createPacking, type StreetVisibility } from "./packing";
 import { instanceParkedCars } from "./parkedCars";
 import { lensColor, lensMatrix, lightState } from "./lights";
 import { groundHeight, markingGeometry, markingView } from "./markings";
@@ -163,9 +165,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     lens,
     base: lensMatrix(lens),
     matrix: lensMatrix(lens),
+    center: new Vector3().setFromMatrixPosition(lensMatrix(lens)),
+    radius: lens.radius,
   }));
+  type Lens = (typeof lenses)[number];
   const dark = new Set<string>();
-  let visibleLenses = lenses;
   const lights = new InstancedMesh(
     new CircleGeometry(1, LENS_SIDES),
     new MeshBasicMaterial({ toneMapped: false }),
@@ -175,7 +179,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   lights.frustumCulled = false;
   const colors = new InstancedBufferAttribute(new Float32Array(lenses.length * 3), 3);
   lights.instanceColor = colors;
-  lenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
   if (lenses.length) parts.push(lights);
   parts.push(...props.meshes);
 
@@ -195,29 +198,25 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const previousProjection = new Matrix4();
   const probe = new Sphere();
   let hadCamera = false;
-  const lensPoint = new Vector3();
-  let lensInView: StreetVisibility = () => true;
+  let inView: StreetVisibility = () => true;
 
+  const paintLens = ({ lens }: Lens, slot: number) => {
+    const isDark = lens.post !== undefined && dark.has(lens.post);
+    lights.setColorAt(slot, color.setRGB(...lensColor(lens, state, isDark)));
+  };
+  const lensPacking = createPacking(
+    lights,
+    lenses,
+    [lights.instanceMatrix, colors],
+    (entry, slot) => {
+      lights.setMatrixAt(slot, entry.matrix);
+      paintLens(entry, slot);
+    },
+  );
+  lensPacking.update(inView);
   function recolor() {
-    visibleLenses.forEach(({ lens }, i) =>
-      lights.setColorAt(
-        i,
-        color.setRGB(...lensColor(lens, state, lens.post !== undefined && dark.has(lens.post))),
-      ),
-    );
-    colors.needsUpdate = true;
-  }
-  recolor();
-
-  function packLenses() {
-    visibleLenses = lenses.filter(({ matrix, lens }) => {
-      lensPoint.setFromMatrixPosition(matrix);
-      return lensInView(lensPoint, lens.radius);
-    });
-    visibleLenses.forEach(({ matrix }, i) => lights.setMatrixAt(i, matrix));
-    lights.count = visibleLenses.length;
-    lights.visible = lights.count > 0;
-    lights.instanceMatrix.needsUpdate = true;
+    lensPacking.slots.forEach(paintLens);
+    uploadSlots(colors, 0, lensPacking.slots.length);
   }
 
   // The vertices of each moved traffic sign as built, so every pose starts from them.
@@ -255,13 +254,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   /** Moves the instance `name` and its lenses by `pose`; dark lenses are unlit. */
   function moveNamed(name: string, pose: Matrix4, isDark: boolean) {
     props.setPose(name, pose);
-    for (const entry of lenses) {
-      if (entry.lens.post === name) entry.matrix.multiplyMatrices(pose, entry.base);
-    }
-    packLenses();
     if (isDark) dark.add(name);
     else dark.delete(name);
-    recolor();
+    const moved = lenses.filter(({ lens }) => lens.post === name);
+    for (const { center, matrix, base } of moved) {
+      center.setFromMatrixPosition(matrix.multiplyMatrices(pose, base));
+    }
+    lensPacking.refresh(moved);
   }
 
   return {
@@ -311,16 +310,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       hadCamera = Boolean(camera);
       previousProjection.copy(viewProjection);
       if (camera) frustum.setFromProjectionMatrix(viewProjection);
-      const visible: StreetVisibility = (point, radius) => {
-        if (Math.hypot(point.x - x, point.z - z) > PROP_VIEW_DISTANCE) return false;
-        probe.set(point, radius);
-        return !camera || frustum.intersectsSphere(probe);
-      };
-      props.update(visible);
-      parked?.update(visible);
-      lensInView = visible;
-      packLenses();
-      recolor();
+      inView = (point, radius) => !camera || frustum.intersectsSphere(probe.set(point, radius));
+      const reach: StreetVisibility | undefined = moved
+        ? (point) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE
+        : undefined;
+      props.update(inView, reach);
+      parked?.update(inView, reach);
+      lensPacking.update(inView, reach);
     },
     /**
      * Moves a bent or fallen post (REQ-041) by `pose` from where it stands: its instance, or
@@ -343,8 +339,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     showShoved(cars: readonly Wreck[]) {
       if (!parked || !shoved) return;
       const fresh = cars.filter(({ id }) => !shoved.has(id));
-      for (const { id } of fresh) parked.take(id);
-      if (fresh.length > 0) parked.update(lensInView);
+      if (fresh.length > 0) parked.take(fresh.map(({ id }) => id));
       shoved.sync(cars);
     },
     /** REQ-059: dents a shoved car where it was hit. */
@@ -354,7 +349,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     /** REQ-058: the tank has rolled over the parked car with this index. */
     crushParkedCar(index: number) {
       parked?.crush(index);
-      parked?.update(lensInView);
     },
     /** Checks one car tick against the cameras that stand; returns the hit to show in the HUD. */
     observeCar(

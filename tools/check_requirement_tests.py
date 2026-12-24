@@ -64,6 +64,7 @@ LEVELS = ("Unit", "Integration", "Browser", "Acceptance")
 BY_HAND = {
     "tests/perf/bench.spec.ts": "compares two builds on a quiet machine",
     "tests/perf/profile.spec.ts": "measures frame times on a real graphics card",
+    "tests/perf/scenes.spec.ts": "plays the typical scenes for a comparison on one machine",
 }
 
 

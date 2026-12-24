@@ -13,7 +13,18 @@ export function writeTransform(
 ): void {
   const c = Math.cos(heading);
   const s = Math.sin(heading);
-  target.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1], index * 16);
+  // Value by value: this runs for every person in every frame, and a list would be garbage (REQ-073).
+  const at = index * 16;
+  target.fill(0, at, at + 16);
+  target[at] = c;
+  target[at + 2] = -s;
+  target[at + 5] = 1;
+  target[at + 8] = s;
+  target[at + 10] = c;
+  target[at + 12] = x;
+  target[at + 13] = y;
+  target[at + 14] = z;
+  target[at + 15] = 1;
 }
 
 export interface SphereTest {

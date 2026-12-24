@@ -3,21 +3,21 @@ import { InstancedMesh, Matrix4, Vector3, type MeshStandardMaterial, type Sphere
 import { buildFurniture, emptyStreetLife, type StreetLifeData } from "./furniture";
 import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
+import { createPacking, type Packed, type StreetVisibility } from "./packing";
 import type { Point2 } from "./speedTrap";
 
 /** `post` names what can break, such as "lamp:3" (REQ-041) or "bench:3" (REQ-059). */
 type Site = Point2 & { heading?: number; group?: number; post?: string };
-interface Placed {
+interface Placed extends Packed {
   site: Site;
   matrix: Matrix4;
   placed: Matrix4;
 }
 interface Batch {
   mesh: InstancedMesh;
-  instances: Placed[];
+  packing: ReturnType<typeof createPacking<Placed>>;
   bounds: Sphere;
 }
-export type StreetVisibility = (center: Vector3, radius: number) => boolean;
 const POINT = new Vector3();
 
 /** Draw repeated furniture from a single geometry per shape, using the authored dimensions. */
@@ -28,7 +28,6 @@ export function instanceFurniture(
 ) {
   const batches: Batch[] = [];
   const posts = new Map<string, { batch: Batch; instance: Placed }>();
-  let shown: StreetVisibility = () => true;
   const lenses: LensRecord[] = [];
   let triangles = 0;
 
@@ -38,6 +37,8 @@ export function instanceFurniture(
     const mesh = new InstancedMesh(template.solid.geometry(), material, sites.length);
     mesh.name = name;
     mesh.frustumCulled = false;
+    mesh.geometry.computeBoundingSphere();
+    const bounds = mesh.geometry.boundingSphere as Sphere;
     const instances = sites.map((site, i) => {
       const { x, z, heading = 0 } = site;
       const y = heightAt(x, z);
@@ -56,11 +57,14 @@ export function instanceFurniture(
           ...(site.post !== undefined && { post: site.post }),
         });
       }
-      return { site, matrix, placed: matrix.clone() };
+      const center = bounds.center.clone().applyMatrix4(matrix);
+      return { site, matrix, placed: matrix.clone(), center, radius: bounds.radius };
     });
     triangles += template.solid.triangles * sites.length;
-    mesh.geometry.computeBoundingSphere();
-    const batch = { mesh, instances, bounds: mesh.geometry.boundingSphere as Sphere };
+    const packing = createPacking(mesh, instances, [mesh.instanceMatrix], ({ placed }, slot) => {
+      mesh.setMatrixAt(slot, placed);
+    });
+    const batch = { mesh, packing, bounds };
     batches.push(batch);
     for (const instance of instances) {
       if (instance.site.post !== undefined) posts.set(instance.site.post, { batch, instance });
@@ -136,31 +140,22 @@ export function instanceFurniture(
     })),
   );
 
-  function pack({ mesh, instances, bounds }: Batch) {
-    let count = 0;
-    for (const { placed } of instances) {
-      POINT.copy(bounds.center).applyMatrix4(placed);
-      if (shown(POINT, bounds.radius)) mesh.setMatrixAt(count++, placed);
-    }
-    mesh.count = count;
-    mesh.visible = count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-  }
-
   return {
     lenses,
     triangles,
     meshes: batches.map(({ mesh }) => mesh),
-    update(visible: StreetVisibility) {
-      shown = visible;
-      batches.forEach(pack);
+    /** Draws what is in `view`; `reach` is given when the camera has come to another cell. */
+    update(view: StreetVisibility, reach?: StreetVisibility) {
+      for (const { packing } of batches) packing.update(view, reach);
     },
     /** Moves one post (REQ-041) by `pose` from where it stands; unknown posts are ignored. */
     setPose(post: string, pose: Matrix4) {
       const found = posts.get(post);
       if (!found) return;
-      found.instance.placed.multiplyMatrices(pose, found.instance.matrix);
-      pack(found.batch);
+      const { batch, instance } = found;
+      instance.placed.multiplyMatrices(pose, instance.matrix);
+      instance.center.copy(batch.bounds.center).applyMatrix4(instance.placed);
+      batch.packing.refresh([instance]);
     },
   };
 }

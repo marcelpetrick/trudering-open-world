@@ -37,6 +37,35 @@ describe("createFrameProfile", () => {
     });
   });
 
+  it("gives the time of each section in this frame without that of the sections inside it", () => {
+    const profile = createFrameProfile(clock(0, 1, 3, 4, 7, 10, 20, 21));
+    profile.begin("update");
+    profile.begin("police");
+    profile.end("police");
+    profile.begin("police");
+    profile.end("police");
+    profile.end("update");
+    // update: 10 ms, of which the police took 2 and 3.
+    expect(profile.row()).toEqual({ police: 5, update: 5 });
+    expect(profile.summary().update).toMatchObject({ count: 1, total: 10 });
+    // The next frame starts at 0.
+    profile.begin("update");
+    profile.end("update");
+    expect(profile.row()).toEqual({ update: 1 });
+    expect(profile.row()).toEqual({});
+  });
+
+  it("closes the sections that were left open inside another", () => {
+    const profile = createFrameProfile(clock(0, 1, 6, 8));
+    profile.begin("walker");
+    profile.begin("lost");
+    profile.end("walker");
+    profile.end("lost");
+    expect(profile.row()).toEqual({ walker: 6 });
+    profile.reset();
+    expect(profile.row()).toEqual({});
+  });
+
   it("ignores an end without a begin", () => {
     const profile = createFrameProfile(clock(5));
     profile.end("npc");

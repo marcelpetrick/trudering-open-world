@@ -34,6 +34,7 @@ import {
   type BusyPlace,
   type CrowdSlot,
 } from "./crowd";
+import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
 import {
   PERSON_RADIUS,
@@ -93,6 +94,8 @@ export interface NpcOptions {
   readonly maxWrecks?: number;
   /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
   readonly onWreck?: (event: WreckEvent) => void;
+  /** Times the traffic, the people and their spawning apart (?profile, tests/perf). */
+  readonly profile?: Probe | undefined;
 }
 
 /** A reaction of an NPC that has just started (REQ-028). */
@@ -241,6 +244,7 @@ const onRoad = ({ offStreet }: Lying) => !offStreet;
 const spot: Pose = { x: 0, z: 0, heading: 0 };
 
 export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) {
+  const { profile } = options;
   const seed = options.seed ?? 1;
   const rng = createRng(seed);
   // People draw their own numbers, so their count (low or high quality) never changes the cars.
@@ -479,7 +483,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     clock += seconds;
     if (clock >= SPAWN_PERIOD) {
       clock = 0;
+      profile?.begin("spawn");
       populate(view);
+      profile?.end("spawn");
     }
     const steps = Math.max(1, Math.ceil(seconds / MAX_STEP - 1e-9));
     const dt = seconds / steps;
@@ -553,6 +559,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         const box = { heading, halfLength, halfWidth };
         obstacles.push({ x, z, radius: halfLength, speed, box });
       }
+      profile?.begin("traffic");
       cars = stepTraffic(graph, cars, dt, {
         obstacles,
         trafficLightState: lights,
@@ -560,6 +567,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         onHonk,
         ...(options.wall && { wall: options.wall }),
       });
+      profile?.end("traffic");
       const now = new Set<number>();
       for (const car of cars) {
         if (!car.pass) continue;
@@ -569,6 +577,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         record("pass", car.id, x, z);
       }
       passing = now;
+      profile?.begin("people");
       stepPedestrians(graph.walk, people, dt, {
         random: crowdRng.next,
         busy,
@@ -588,6 +597,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         crashes,
         onEvent,
       });
+      profile?.end("people");
       crashes = [];
     }
     pileup.sweep(seconds, view.canSee ?? (() => false));

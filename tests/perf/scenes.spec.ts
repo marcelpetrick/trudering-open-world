@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-073: plays the typical scenes (scenes.ts) and writes one JSON file with the numbers.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpus, loadavg } from "node:os";
+import { dirname, resolve } from "node:path";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { parseRoadGraph } from "../../src/npc/graph";
+import { topAllocations, topFunctions } from "./cpuProfile.ts";
+import { installMeter, playScene } from "./pageDriver.ts";
+import { farRoute, posesAlong } from "./route.ts";
+import { SCENES, type BenchScene } from "./scenes.ts";
+import { quietest, sceneResult, type SceneResult } from "./sceneStats.ts";
+
+const gpu = process.env.BENCH_GPU === "1";
+const runs = Number(process.env.BENCH_RUNS ?? "1");
+const out = resolve(process.env.BENCH_OUT ?? "test-results/scenes.json");
+const sampling = process.env.BENCH_PROFILE === "1";
+const wanted = process.env.BENCH_SCENES?.split(",");
+const picked = SCENES.filter(({ name }) => !wanted || wanted.includes(name));
+/** Frames before the measured ones. */
+const WARMUP = 180;
+const QUERY = "npc=1&quality=high&volume=0";
+const READY = { timeout: 180_000 };
+const KMH = 1 / 3.6;
+
+const graph = parseRoadGraph(
+  JSON.parse(readFileSync("web/public/world/turnerschule/roadgraph.json", "utf8")),
+);
+/** The red car at the start (manifest.json). */
+const START = { x: -83.16, z: -88.89 };
+
+async function withPage<T>(
+  browser: Browser,
+  baseURL: string,
+  storage: Readonly<Record<string, string>>,
+  run: (page: Page) => Promise<T>,
+) {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 } });
+  const errors: string[] = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.addInitScript((entries) => {
+      for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+    }, storage);
+    const result = await run(page);
+    expect(errors).toEqual([]);
+    return result;
+  } finally {
+    await context.close();
+  }
+}
+
+/** A page of its own that no other can read gets a clock of 5 µs instead of 100 µs. */
+async function isolate(page: Page) {
+  await page.route(/\/(\?[^/]*)?$|roadViewWorker/, async (route) => {
+    const response = await route.fetch();
+    const headers = {
+      ...response.headers(),
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-embedder-policy": "require-corp",
+    };
+    await route.fulfill({ response, headers });
+  });
+}
+
+/** Time from the start of the navigation to the first picture and to the last file. */
+async function loadTimes(page: Page) {
+  await page.goto(`./?${QUERY}`, { waitUntil: "commit", ...READY });
+  await page.waitForFunction(() => window.__ready === true, null, READY);
+  // Two seconds without a new file: all is loaded.
+  await page.waitForLoadState("networkidle", READY);
+  await page.waitForTimeout(2000);
+  await page.waitForLoadState("networkidle", READY);
+  return page.evaluate(() => {
+    const files = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+    return {
+      firstPictureMs: Math.round(performance.getEntriesByName("world-ready")[0]?.startTime ?? 0),
+      allLoadedMs: Math.round(Math.max(...files.map(({ responseEnd }) => responseEnd))),
+    };
+  });
+}
+
+async function play(page: Page, scene: BenchScene) {
+  await isolate(page);
+  await page.addInitScript(installMeter);
+  await page.goto(`./?${QUERY}&teleport&profile`, READY);
+  await page.waitForFunction(() => window.__game?.profile !== undefined, null, READY);
+  const speed = (scene.drive?.kmh ?? 0) * KMH;
+  const metres = Math.ceil((speed * scene.frames) / 60) + 5;
+  const poses = scene.drive ? posesAlong(farRoute(graph, START, metres), speed, scene.frames) : [];
+  const cdp = sampling ? await page.context().newCDPSession(page) : undefined;
+  await cdp?.send("Profiler.enable");
+  await cdp?.send("Profiler.setSamplingInterval", { interval: 200 });
+  await cdp?.send("Profiler.start");
+  await cdp?.send("HeapProfiler.startSampling", {
+    samplingInterval: 32_768,
+    includeObjectsCollectedByMajorGC: true,
+    includeObjectsCollectedByMinorGC: true,
+  });
+  const played = await page.evaluate(playScene, { scene, poses, warmup: WARMUP, gpu });
+  const profile = (await cdp?.send("Profiler.stop"))?.profile;
+  const heap = (await cdp?.send("HeapProfiler.stopSampling"))?.profile;
+  if (profile) {
+    writeFileSync(out.replace(/\.json$/, `-${scene.name}.cpuprofile`), JSON.stringify(profile));
+  }
+  expect(played.quality).toBe("high");
+  expect(played.isolated).toBe(true);
+  return {
+    ...played,
+    top: profile && topFunctions(profile, 25),
+    garbage: heap && topAllocations(heap.head, 25),
+  };
+}
+
+const loads: { firstPictureMs: number; allLoadedMs: number }[] = [];
+const scenes: Record<string, SceneResult & Record<string, unknown>> = {};
+let renderer = "";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(() => mkdirSync(dirname(out), { recursive: true }));
+
+if (!wanted || wanted.includes("load")) {
+  test("load", async ({ browser, baseURL }) => {
+    for (let run = 0; run < Math.max(runs, 1); run++) {
+      loads.push(await withPage(browser, baseURL as string, {}, loadTimes));
+    }
+    console.log("load", JSON.stringify(loads));
+  });
+}
+
+for (const scene of picked) {
+  test(scene.name, async ({ browser, baseURL }) => {
+    const results: SceneResult[] = [];
+    let last: Pick<Awaited<ReturnType<typeof play>>, "end" | "top" | "garbage"> | undefined;
+    for (let run = 0; run < runs; run++) {
+      const { rows, longTasks, ...rest } = await withPage(
+        browser,
+        baseURL as string,
+        scene.storage ?? {},
+        (page) => play(page, scene),
+      );
+      results.push(sceneResult(rows, longTasks));
+      ({ renderer } = rest);
+      last = { end: rest.end, top: rest.top, garbage: rest.garbage };
+    }
+    const result = quietest(results);
+    const means = results.map(({ cpu }) => cpu.mean);
+    scenes[scene.name] = { ...result, what: scene.what, means, ...last };
+    const { cpu, groups, calls, triangles } = result;
+    console.log(
+      scene.name,
+      JSON.stringify({ cpu, groups, calls, triangles, means, end: last?.end }),
+    );
+  });
+}
+
+test.afterAll(({ browser }) => {
+  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  const fastest = (name: "firstPictureMs" | "allLoadedMs") =>
+    loads.length ? Math.min(...loads.map((load) => load[name])) : 0;
+  const run = {
+    commit: process.env.BENCH_LABEL ?? git("rev-parse", "--short", "HEAD"),
+    version: readFileSync("VERSION", "utf8").trim(),
+    date: new Date().toISOString(),
+    machine: `${cpus()[0]?.model ?? "?"} · ${renderer}`,
+    settings: {
+      mode: gpu ? "gpu" : "cpu",
+      size: "1280x720",
+      query: QUERY,
+      warmup: WARMUP,
+      runs,
+      sampling,
+      browser: browser.version(),
+    },
+    loadAverage: loadavg(),
+    load: { firstPictureMs: fastest("firstPictureMs"), allLoadedMs: fastest("allLoadedMs"), loads },
+    scenes,
+  };
+  writeFileSync(out, `${JSON.stringify(run, null, 2)}\n`);
+  console.log(`Written: ${out}`);
+});

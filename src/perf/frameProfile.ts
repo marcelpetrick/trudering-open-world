@@ -38,7 +38,9 @@ function stats(samples: readonly number[]): SectionStats {
  */
 export function createFrameProfile(now: () => number, capacity = 4096) {
   const samples = new Map<string, { values: number[]; next: number }>();
-  const started = new Map<string, number>();
+  /** The open sections, the innermost last, and the time that sections inside them took. */
+  const open: { section: string; start: number; inside: number }[] = [];
+  let own: Record<string, number> = {};
   const events = new Map<string, number>();
 
   function add(section: string, ms: number) {
@@ -51,15 +53,30 @@ export function createFrameProfile(now: () => number, capacity = 4096) {
 
   return {
     begin(section: string) {
-      started.set(section, now());
+      open.push({ section, start: now(), inside: 0 });
     },
     end(section: string) {
-      const start = started.get(section);
-      if (start === undefined) return;
-      started.delete(section);
-      add(section, now() - start);
+      const index = open.findLastIndex((one) => one.section === section);
+      if (index < 0) return;
+      const { start, inside } = open[index] as (typeof open)[number];
+      // A section inside it that never ended is dropped.
+      open.length = index;
+      const ms = now() - start;
+      add(section, ms);
+      own[section] = (own[section] ?? 0) + ms - inside;
+      const outer = open.at(-1);
+      if (outer) outer.inside += ms;
     },
     add,
+    /**
+     * The time of each section since the last call, without that of the sections inside it. Called
+     * once per frame, the values of a frame add up (tests/perf/scenes.spec.ts).
+     */
+    row(): Record<string, number> {
+      const row = own;
+      own = {};
+      return row;
+    },
     /** Counts an event, such as a frame skipped while the GPU is busy. */
     count(event: string) {
       events.set(event, (events.get(event) ?? 0) + 1);
@@ -72,10 +89,13 @@ export function createFrameProfile(now: () => number, capacity = 4096) {
     },
     reset() {
       samples.clear();
-      started.clear();
+      open.length = 0;
+      own = {};
       events.clear();
     },
   };
 }
 
 export type FrameProfile = ReturnType<typeof createFrameProfile>;
+/** What a module needs to time its parts. */
+export type Probe = Pick<FrameProfile, "begin" | "end">;

@@ -177,11 +177,13 @@ This table shows which tests prove a requirement, and in which CI jobs they run 
 | REQ-062 | [game/options](../tests/unit/game/options.test.ts), [ui/minimap](../tests/unit/ui/minimap.test.ts), [ui/optionsOverlay](../tests/unit/ui/optionsOverlay.test.ts) | – | [minimap](../tests/e2e/minimap.spec.ts), [options](../tests/e2e/options.spec.ts) | – | checks, e2e 1/3 to 3/3 |
 | REQ-063 | [map/backdrop](../tests/unit/map/backdrop.test.ts), [map/budget](../tests/unit/map/budget.test.ts), [map/labels](../tests/unit/map/labels.test.ts), [map/navigator](../tests/unit/map/navigator.test.ts), [map/network](../tests/unit/map/network.test.ts), [map/view](../tests/unit/map/view.test.ts), [ui/aboutOverlay](../tests/unit/ui/aboutOverlay.test.ts), [ui/bigMap](../tests/unit/ui/bigMap.test.ts), [ui/controls](../tests/unit/ui/controls.test.ts), [ui/help](../tests/unit/ui/help.test.ts), [ui/maps](../tests/unit/ui/maps.test.ts), [ui/minimap](../tests/unit/ui/minimap.test.ts) | – | [map](../tests/e2e/map.spec.ts) | – | checks, e2e 1/3 to 3/3 |
 | REQ-074 | [check_requirement_tests](../tests/tools/test_check_requirement_tests.py), [local_pipeline](../tests/tools/test_local_pipeline.py), [playwright_port](../tests/tools/test_playwright_port.py) | – | [journeys](../tests/e2e/journeys.spec.ts), [touch](../tests/e2e/touch.spec.ts) | – | checks, e2e 1/3 to 3/3, touch |
+| REQ-073 (not finished) | [car/collisionWork](../tests/unit/car/collisionWork.test.ts), [look/ground](../tests/unit/look/ground.test.ts), [look/tileImage](../tests/unit/look/tileImage.test.ts), [npc/index](../tests/unit/npc/index.test.ts), [perf/sceneStats](../tests/unit/perf/sceneStats.test.ts), [perf/scenes](../tests/unit/perf/scenes.test.ts), [roads/mesh](../tests/unit/roads/mesh.test.ts), [street/packing](../tests/unit/street/packing.test.ts), [trees/sort](../tests/unit/trees/sort.test.ts), [uploadSlots](../tests/unit/uploadSlots.test.ts) | – | – | – | checks |
 
 Started by hand, so they prove no requirement:
 
 - [tests/perf/bench.spec.ts](../tests/perf/bench.spec.ts) compares two builds on a quiet machine.
 - [tests/perf/profile.spec.ts](../tests/perf/profile.spec.ts) measures frame times on a real graphics card.
+- [tests/perf/scenes.spec.ts](../tests/perf/scenes.spec.ts) plays the typical scenes for a comparison on one machine.
 
 <!-- requirement-tests: end -->
 

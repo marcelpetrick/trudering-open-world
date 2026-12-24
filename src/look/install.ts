@@ -9,10 +9,12 @@ import {
   type DirectionalLight,
   type PerspectiveCamera,
   type Scene,
+  type Texture,
   type WebGLRenderer,
 } from "three";
 import { ATMOSPHERE_PRESETS } from "./atmosphere";
 import { lookQuality } from "./settings";
+import type { Probe } from "../perf/frameProfile";
 import { installSky } from "./sky";
 
 interface SunShadows {
@@ -21,7 +23,12 @@ interface SunShadows {
 }
 
 interface LookWorld {
-  look?: { update(x: number, z: number): void; loaded(): string[] } | undefined;
+  look?:
+    | {
+        update(x: number, z: number, upload: (texture: Texture) => void): void;
+        loaded(): string[];
+      }
+    | undefined;
 }
 
 /**
@@ -84,6 +91,9 @@ export function installLook(
   }
 
   let shown: LookWorld | undefined;
+  const upload = (texture: Texture) => {
+    renderer.initTexture(texture);
+  };
   Object.defineProperty(window, "__look", {
     value: Object.freeze({
       quality,
@@ -97,10 +107,12 @@ export function installLook(
   return {
     quality,
     /** Draws one frame. Renderer statistics then cover every pass of the frame. */
-    render(world: LookWorld, seconds: number) {
+    render(world: LookWorld, seconds: number, profile?: Probe) {
       renderer.info.reset();
       shown = world;
-      world.look?.update(camera.position.x, camera.position.z);
+      profile?.begin("tiles");
+      world.look?.update(camera.position.x, camera.position.z, upload);
+      profile?.end("tiles");
       tick(seconds);
       renderer.render(scene, camera);
     },

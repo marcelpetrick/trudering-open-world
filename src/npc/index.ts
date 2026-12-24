@@ -22,6 +22,7 @@ import {
 } from "three";
 import { keepRolling } from "../car/crush";
 import { redHatchback } from "../car/spec";
+import { uploadSlots } from "../uploadSlots";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
 import { closingFor, keepSpeed, lossFor, type MovingCar } from "./collision";
 import type { Body, FlightWorld } from "./flight";
@@ -250,6 +251,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const hairs = instanced(figure, "instanceHair", 3, personCount);
   const people = createMesh(figure, FIGURE_HEADER, figureSteps, personCount, "NPC people");
 
+  const carAttributes = [cars.instanceMatrix, variants, paints];
+  const personAttributes = [people.instanceMatrix, walks, tops, legs, skins, hairs];
+
   const object3d = new Group();
   object3d.name = "NPCs";
   object3d.add(cars, people);
@@ -340,19 +344,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       );
       bubbles.show(count);
     }
-    for (const attribute of [
-      cars.instanceMatrix,
-      people.instanceMatrix,
-      variants,
-      paints,
-      walks,
-      tops,
-      legs,
-      skins,
-      hairs,
-    ]) {
-      attribute.needsUpdate = true;
-    }
+    for (const attribute of carAttributes) uploadSlots(attribute, 0, cars.count);
+    for (const attribute of personAttributes) uploadSlots(attribute, 0, people.count);
   }
 
   function reportCrash(crash: NpcCrash) {
@@ -397,7 +390,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wrecks.sync(simulation.wrecks);
       for (const id of panels.keys()) if (!wrecks.has(id)) panels.delete(id);
       wrecks.update(seconds);
+      options.profile?.begin("npcDraw");
       draw(camera);
+      options.profile?.end("npcDraw");
     },
     /**
      * Frees the player's car from NPC cars and thrown cars. A crash (the start of a contact at

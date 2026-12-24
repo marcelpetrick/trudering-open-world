@@ -247,6 +247,118 @@ On 2026-12-23 the houses got image finishes, deeper windows and calmer colours (
 
 The [high-quality start check](../tests/e2e/look.spec.ts) saw 175 calls and 1,608,034 triangles while the first static shadow map was built. The [shared browser budget](../tests/e2e/helpers/budget.ts) allows 1,768,838 triangles under D-025. The reporting targets stay at 150 calls and 1.5 million triangles.
 
+## Typical scenes (REQ-073)
+
+[REQ-073](requirements.md#requirements) · [How it works now](tech.md#b46-work-only-for-what-changes-req-073) · [What "fluid" is measured by, A-73](requirements.md#assumptions-to-confirm)
+
+The owner asked for three iterations of review, benchmark and repair (2026-12-23). This section is iteration 1. It covers work on the processor and single slow frames.
+
+### Run the scene benchmark
+
+1. Run `npm run bench:scenes -- --out /tmp/now.json`. It builds the game and plays all scenes. The last line is `Written: /tmp/now.json`.
+2. On a computer with a graphics card, add `--gpu`. Then the pictures are really drawn and the real time between two frames counts.
+3. To compare two files, run `npm run bench:scenes -- --compare docs/perf/scenes-v0.23.0.json /tmp/now.json`. It prints one table.
+
+| Option | Use |
+|---|---|
+| `--scenes start,forest` | Plays only these scenes. |
+| `--runs 3` | Plays each scene three times and keeps the lowest value of each time. Other work on the machine only adds time. |
+| `--dist folder` | Plays a build made before, for example that of an older commit. |
+| `--label text` | Writes this text into the file instead of the commit. |
+| `--profile` | Also writes a `.cpuprofile` per scene for Chrome DevTools and lists the functions with the most time and the most garbage. It slows the frames down. |
+
+Set `PW_PORT` to another port when 4173 is in use.
+
+Compare only runs from the same machine. To compare two builds on a busy machine, run both at the same time, so that both meet the same other work.
+
+**What is measured.** Each [scene](../tests/perf/scenes.ts) has a fixed seed, a fixed route and a fixed number of frames at high quality, 1280 × 720. Three seconds pass before the first measured frame. Without `--gpu` the draw calls are left out, and each frame moves the game by 1/60 s. So every run does the same work, and the time is that of the processor alone: game, scene, Three.js and uploads. With `--gpu` the clock is the real one.
+
+| Scene | What happens |
+|---|---|
+| start | The player stands at the start. |
+| drive50, drive120 | The red car drives a fixed route at 50 and 120 km/h. |
+| junction | A junction with full traffic and 200 people. |
+| police | A police chase. |
+| planeLow, planeHigh | The airplane flies low and high. |
+| forest | The player stands and then walks in the densest forest. |
+| crash | Six runs at 60 to 70 km/h: at a fence, a hedge, a tree, a lamp, a parked car and a sign. |
+| menus | Help, the map and the vehicle menu open, and the vehicle changes. |
+| tank | The tank drives through hedges. |
+
+### Before and now
+
+"Before" is v0.23.0 (commit `c37f242`, whose file `VERSION` says 0.23.1) with the probes of this benchmark added, because the released build has no probes. "Now" is iteration 1. Both are built with `npx vite build --minify false`. Both builds ran at the same time on an Intel i9-12900H with SwiftShader, three runs per scene; each time is the lowest of the three. The machine was busy with other work, so the absolute times are high. Read the change, not the level.
+
+| Scene | Mean (ms) | p99 (ms) | Longest (ms) | Frames over 33 ms (%) | Long tasks | Upload per frame (KiB) | Garbage (MiB/s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| start | 7.3 → 6.9 | 17.9 → 17.2 | 27 → 22 | 0.00 → 0.00 | 0 → 0 | 56 → 34 | 26 → 26 |
+| drive50 | 10.6 → 8.9 | 29.9 → 22.7 | 168 → 41 | 0.83 → 0.19 | 8 → 0 | 757 → 306 | 64 → 35 |
+| drive120 | 12.1 → 9.6 | 43.7 → 30.6 | 140 → 69 | 2.19 → 0.81 | 34 → 5 | 1181 → 603 | 83 → 47 |
+| junction | 6.7 → 6.9 | 17.9 → 17.2 | 27 → 28 | 0.00 → 0.00 | 0 → 0 | 56 → 34 | 20 → 20 |
+| police | 13.2 → 10.1 | 39.4 → 24.0 | 166 → 79 | 1.75 → 0.33 | 15 → 3 | 830 → 361 | 111 → 72 |
+| planeLow | 12.9 → 9.1 | 41.0 → 25.5 | 204 → 53 | 2.67 → 0.33 | 22 → 2 | 1303 → 626 | 72 → 37 |
+| planeHigh | 12.8 → 9.1 | 38.0 → 23.8 | 173 → 74 | 1.94 → 0.28 | 19 → 3 | 1266 → 609 | 72 → 37 |
+| forest | 5.4 → 3.9 | 19.4 → 14.3 | 137 → 20 | 0.25 → 0.00 | 1 → 0 | 234 → 35 | 15 → 9 |
+| crash | 11.8 → 10.1 | 44.9 → 33.2 | 224 → 75 | 2.11 → 1.06 | 17 → 7 | 879 → 422 | 74 → 46 |
+| menus | 6.7 → 6.5 | 14.0 → 12.8 | 139 → 123 | 0.22 → 0.22 | 2 → 2 | 68 → 45 | 27 → 26 |
+| tank | 8.6 → 6.8 | 22.9 → 16.6 | 72 → 26 | 0.25 → 0.00 | 2 → 0 | 648 → 200 | 98 → 49 |
+
+- The scenes that move got the most: the longest frame of drive50 fell from 168 to 41 ms, that of forest from 137 to 20 ms.
+- The scenes that stand still did not change beyond the noise: start and junction. Their time is Three.js, people and traffic (rows 11 to 13 below).
+- menus did not change either: its longest frame builds a vehicle (row 8).
+- The load time is within the noise: the three runs took 20.9 to 33.3 s before and 22.3 to 33.7 s now.
+- Up to two more pictures are in graphics memory at the end of a scene, because the road pictures are uploaded while loading.
+
+The files are [scenes-v0.23.0.json](perf/scenes-v0.23.0.json) and [scenes-iteration-1.json](perf/scenes-iteration-1.json). In them `cpu.longest` is the lowest over the three runs, but the list `worst` comes from the run with the lowest mean. So a frame in `worst` can be longer than `cpu.longest`.
+
+**The picture is the same.** 18 views and their minimaps were captured with both builds at 1280 × 720 on high. ImageMagick counts 0 different pixels in all 36 pairs. The most draw calls in a frame are the same in all scenes, and every scene ends in the same state.
+
+### Review of the architecture
+
+- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
+- **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). So one slow frame makes the next one slow too. Traffic, people and police run in every step.
+- **Work by event, but in one frame.** Crossing a border (a map cell, 12 m for the shadows, 16 m for lamps) starts all its work in that frame. Before iteration 1 nothing spread it over frames.
+- **What is not measured alone.** The time of the graphics card, the memory of the graphics card, and the road worker, which runs beside the page.
+
+### Ranked list of bottlenecks
+
+The order follows A-73: first single slow frames, then the mean time. "Look" is the risk that the picture changes. Times come from `--profile` runs on this machine; read them as sizes, not as exact values.
+
+**Iteration 1: repaired**
+
+| # | Bottleneck | Before → now | Repair | Look |
+|---:|---|---|---|---|
+| 1 | A ground tile is decoded and uploaded in the frame it arrives | drive50: longest time in upload calls in one frame 153 → 14 ms; planeLow 210 → 24 ms; forest 141 → 6 ms | Decoded beside the frames, one tile per frame ([look/tileImage.ts:8](../src/look/tileImage.ts), [look/ground.ts:170](../src/look/ground.ts)) | same pixels; when several tiles arrive together, the later ones show some frames later |
+| 2 | A hit on a footprint with many triangles works out the way out in every step towards it | crash, one step of the car: up to 19.4 → 3.9 ms; the longest car part in a frame 66 → 41 ms | Worked out once, only for near edges ([car/collision.ts:340](../src/car/collision.ts)) | none |
+| 3 | All trees are sorted and uploaded after every 2 m | trees per frame: planeLow 3.80 → 0.23 ms, drive120 2.44 → 0.18 ms, crash 1.18 → 0.13 ms | Only trees at a distance limit ([trees/index.ts:131](../src/trees/index.ts)) | none |
+| 4 | The street in view is packed and uploaded in every frame | street per frame: police 0.92 → 0.12 ms, drive50 0.74 → 0.12 ms, tank 0.73 → 0.17 ms | Only changed slots ([street/packing.ts:17](../src/street/packing.ts)) | none |
+| 5 | The car measures the distance to things it cannot reach | car per frame: drive50 0.53 → 0.31 ms, tank 1.17 → 0.73 ms (together with row 2) | Left out first ([car/collision.ts:796](../src/car/collision.ts)) | none |
+| 6 | Cars and people that are not drawn are uploaded too | start and junction: 56 → 34 KiB per frame | Only drawn ones ([npc/index.ts:347](../src/npc/index.ts)) | none |
+| 7 | A road picture is uploaded when a path first comes into view | 2 pictures move from the drive to the load: 29 → 31 at the start of drive50, 35 at its end in both. Their time alone is not measured. | Uploaded while loading ([roads/materials.ts:247](../src/roads/materials.ts)) | none |
+
+**Iteration 2: processor and garbage, next**
+
+| # | Bottleneck | Evidence | Expected gain | Look |
+|---:|---|---|---|---|
+| 8 | The model of the buggy or the tank is built when it is chosen ([buggy.ts:524](../src/car/buggy.ts), [tank.ts:485](../src/car/tank.ts)) | menus: 90 ms for the buggy, 60 ms for the tank, which also adds 3 shader programs and 7.7 MB | the longest frame of menus; build it in slices when the menu opens | none |
+| 9 | A crash dents the whole model of the car at once ([model.ts:744](../src/car/model.ts), [dents.ts:36](../src/car/dents.ts)); a shoved car gets all its normals again ([wrecks.ts:237](../src/npc/wrecks.ts)) | crash: 7 to 18 ms per hit for the own car, 18 ms for the shoved one | most of the 41 ms of the car part; work only on the parts within the dent radius | low |
+| 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts:159](../src/look/buildingLod.ts), [markings.ts:191](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
+| 11 | Garbage of traffic and people ([traffic.ts:671](../src/npc/traffic.ts), [pedestrians.ts:901](../src/npc/pedestrians.ts), [signs/instances.ts:132](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
+| 12 | Three.js walks all objects and builds the matrices of things that never move | about half of the mean frame; 0.4 ms for matrices alone | 0.3 to 0.4 ms per frame; no matrix update for static things | none |
+| 13 | The height of the road is looked up per person and frame ([height.ts:60](../src/roads/height.ts)), then the lane ([graph.ts:206](../src/npc/graph.ts)) and the houses ([collision.ts:240](../src/game/collision.ts)) | among the largest own functions of junction | part of people and traffic; look up only after a move | none |
+| 14 | Help is laid out when it first opens | menus: 38 to 64 ms once | one slow frame less | none |
+
+**Iteration 3: graphics card and structure**
+
+| # | Bottleneck | Evidence | Expected gain | Look |
+|---:|---|---|---|---|
+| 15 | The shadow of all static things is drawn again after every 12 m ([shadows.ts:90](../src/shadows.ts)) | one frame with extra passes per 12 m; at 120 km/h about 3 per second | needs the `--gpu` run | medium |
+| 16 | Shader checks block the page while loading (`getProgramInfoLog`) | about 2 s of the load in SwiftShader | shorter load; needs the `--gpu` run | none |
+| 17 | Up to 30 catch-up steps in one frame ([main.ts:225](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead, so the owner decides | none |
+| 18 | `start()` cannot be measured in parts | review | makes 8 to 14 easier to test; split into vehicle, overlay and frame modules | none |
+
+The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list because other work changes it now.
+
 ## Benchmark history
 
 [REQ-001](requirements.md#requirements) · [D-025](decisions.md#decisions)

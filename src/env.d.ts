@@ -309,6 +309,19 @@ interface Window {
             readonly contents: Readonly<Record<string, { meshes: number; triangles: number }>>;
           }>;
           readonly resume: () => void;
+          /** The time of each section since the last call, without that of the sections in it. */
+          readonly row: () => Record<string, number>;
+          readonly memory: { readonly geometries: number; readonly textures: number };
+          /** The last steps of the loading: roads and shaders, as in the game. */
+          readonly settle: () => Promise<void>;
+          /** The frame loop of the game on a clock of the caller (tests/perf/scenes.spec.ts). */
+          readonly frames: (previous: number) => (now: number) => void;
+          readonly place: (pose: {
+            readonly x: number;
+            readonly z: number;
+            readonly heading: number;
+            readonly speed: number;
+          }) => void;
         }
       | undefined;
     /**

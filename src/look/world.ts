@@ -82,10 +82,13 @@ export function buildLook(
   return {
     ground: ground.group,
     buildings: meshes,
-    /** Streams the ground tiles and sets the building detail around the camera (x, z). */
-    update: (x: number, z: number) => {
+    /**
+     * Streams the ground tiles and sets the building detail around the camera (x, z). `upload`
+     * puts the texture of a new tile on the graphics card.
+     */
+    update: (x: number, z: number, upload?: (texture: Texture) => void) => {
       surfaces.start();
-      ground.update(x, z);
+      ground.update(x, z, upload);
       lod.update(x, z);
     },
     loaded: ground.loaded,

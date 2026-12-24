@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
+import { InstancedBufferAttribute, InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
 import type { BufferGeometry, Material, Object3D, WebGLProgramParametersWithUniforms } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -114,6 +114,29 @@ describe("NPC layer", () => {
     expect(layer.stats.stepMs).toBeGreaterThanOrEqual(0);
     // Instances stand on the ground from heightAt.
     expect(cars?.instanceMatrix.array[13]).toBe(1);
+  });
+
+  it("uploads only the cars and people that are drawn, and nothing in an empty view (REQ-073)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
+    const meshes = instanced(layer.object3d.children) as InstancedMesh[];
+    const attributesOf = (mesh: InstancedMesh) => [
+      mesh.instanceMatrix,
+      ...Object.values(mesh.geometry.attributes).filter(
+        (attribute) => attribute instanceof InstancedBufferAttribute,
+      ),
+    ];
+    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    for (const mesh of meshes) {
+      expect(attributesOf(mesh).length).toBeGreaterThan(2);
+      for (const { itemSize, updateRanges } of attributesOf(mesh)) {
+        expect(updateRanges).toEqual([{ start: 0, count: mesh.count * itemSize }]);
+      }
+    }
+    const versions = () => meshes.flatMap((mesh) => attributesOf(mesh).map((a) => a.version));
+    const before = versions();
+    layer.update(1 / 60, { x: 0, z: 0 }, away());
+    expect(meshes.map(({ count }) => count)).toEqual([0, 0]);
+    expect(versions()).toEqual(before);
   });
 
   it("gives each patched material its own shader program", () => {

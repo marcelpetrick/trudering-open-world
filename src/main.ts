@@ -463,6 +463,7 @@ async function start() {
         pedestrianRing: crowdRing(look.quality, location.search),
         busyPlaces: busyPlaces(await shops, streetData?.busStops ?? []),
         trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
+        profile,
         // Traffic sends the relative impact speed to the damage model.
         onCrash: (crash) =>
           window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
@@ -902,6 +903,15 @@ async function start() {
           },
           prepare: prepareProfile,
           resume: runAnimation,
+          row: () => profile.row(),
+          memory: renderer.info.memory,
+          settle: settleStart,
+          frames: frameLoop,
+          /** Puts the car on its way without a new car: the drives of tests/perf follow a path. */
+          place(pose: CarPose & { speed: number }) {
+            car = { ...car, ...pose };
+            session = { ...session, car };
+          },
         };
       },
       get audio() {
@@ -1806,8 +1816,12 @@ async function start() {
     // On foot the steps of the walker, which come after these, step the missions.
     const stepOthers = () => {
       const { length, width } = vehicle.spec;
+      profile?.begin("breakables");
       breaking.step(STEP, { ...car, length, width });
+      profile?.end("breakables");
+      profile?.begin("police");
       stepPolice();
+      profile?.end("police");
       if (view !== "walk") stepMissions();
     };
     profile?.begin("car");
@@ -2186,11 +2200,14 @@ async function start() {
     profile?.begin("trees");
     world.updateTreeLod(camera.position);
     profile?.end("trees");
+    profile?.begin("streetView");
     streetLife?.updateView(camera);
+    profile?.end("streetView");
     profile?.begin("roads");
     void world.roads?.update(camera.position.x, camera.position.z);
     profile?.end("roads");
     const updateStatic = sun.shadow.needsUpdate;
+    profile?.begin("figure");
     if (arrested) {
       poseCharacter(character, arrested.pose);
     } else if (view === "walk" && picnic.phase !== "idle") {
@@ -2202,6 +2219,8 @@ async function start() {
     } else {
       poseCharacter(character, walkerFrame.pose);
     }
+    profile?.end("figure");
+    profile?.begin("map");
     const mission = missions?.frame();
     if (mission) touchControls.setMissions(errandButton(mission), mission.workshop !== undefined);
     maps?.frame({
@@ -2209,9 +2228,10 @@ async function start() {
       travel: mode.ground === "car" ? "car" : "foot",
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
     });
+    profile?.end("map");
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
-    look.render(world, ticks * STEP);
+    look.render(world, ticks * STEP, profile);
     profile?.end("render");
     if (profile) {
       // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
@@ -2475,23 +2495,32 @@ async function start() {
 
   let submitted: number | undefined;
   if (profile) return;
-  const startEye = cameraPosition(
-    orbit,
-    { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
-    world.heightAt,
-  );
-  await world.roads?.update(startEye.x, startEye.z);
-  // Compile the shaders and convert the car's reflection map now, not in the first frame. The
-  // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
-  renderer.compile(scene, camera);
-  renderer.info.reset();
+  await settleStart();
   runAnimation();
 
+  async function settleStart() {
+    const startEye = cameraPosition(
+      orbit,
+      { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
+      world.heightAt,
+    );
+    await world.roads?.update(startEye.x, startEye.z);
+    // Compile the shaders and convert the car's reflection map now, not in the first frame. The
+    // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
+    renderer.compile(scene, camera);
+    world.roads?.warmUp((texture) => renderer.initTexture(texture));
+    renderer.info.reset();
+  }
+
   function runAnimation() {
-    let previous = performance.now();
+    renderer.setAnimationLoop(frameLoop(performance.now()));
+  }
+
+  /** The work of one frame at the time `now` (ms); `previous` is the time before the first one. */
+  function frameLoop(previous: number) {
     // The page is ready once the GPU has finished the first frame.
     let drawn = 0;
-    renderer.setAnimationLoop((now) => {
+    return (now: number) => {
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       resize();
       const seconds = Math.min((now - previous) / 1000, MAX_FRAME);
@@ -2527,7 +2556,7 @@ async function start() {
         if (patrol) sirenRecording.load();
       }
       drawn = Math.min(drawn + 1, 2);
-    });
+    };
   }
 }
 

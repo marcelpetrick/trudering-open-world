@@ -2060,3 +2060,16 @@ How it works:
 
 1. Run `npx vitest run tests/unit/map tests/unit/ui/bigMap.test.ts tests/unit/ui/maps.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/map.spec.ts`. All tests pass.
+
+### B46. Work only for what changes (REQ-073)
+
+The rule: work per frame depends on what changes in that frame, not on what stands in the world. A picture goes to the graphics card at a moment that is planned for it. The [scene benchmark](perf.md#typical-scenes-req-073) measures it, and unit tests count the work.
+
+- **Trees** ([slots.ts](../src/trees/slots.ts), [cells.ts](../src/trees/cells.ts)). After every 2 m the trees are sorted into their levels again. Each tree keeps its slot. A tree that leaves a level gives its slot to the last tree of that level, so one change writes at most two slots. The map is cut into squares of 64 m. A square that lies between two distance limits is skipped.
+- **Street in view** ([packing.ts](../src/street/packing.ts)). Lamps, lights, furniture and parked cars within 400 m are listed when the camera enters another 16 m cell. Each frame tests only this list against the view. A slot is written only when it gets another thing. The order stays the same.
+- **Uploads** ([uploadSlots.ts](../src/uploadSlots.ts)). Only the changed slots of a buffer are uploaded. More than 64 separate ranges are joined into one. A buffer without slots to draw is not uploaded.
+- **Ground tiles** ([tileImage.ts](../src/look/tileImage.ts), [ground.ts](../src/look/ground.ts)). The browser decodes a picture from an `<img>` during the upload, on the main thread. A bitmap from `createImageBitmap` is decoded beside the frames, with the same pixels. Tiles that arrive together wait in a queue. One tile per frame is uploaded and then shown. A capture for a test shows all of them at once.
+- **Road pictures** ([materials.ts](../src/roads/materials.ts)). All of them are uploaded while the game loads, also those of paths that are not in view yet.
+- **Car against obstacles** ([collision.ts](../src/car/collision.ts)). A thing that is farther away than twice the move of the tick is left out before any distance is measured. The slow shape around a triangle is built only when the rectangles of the box and the triangle meet. The way out of a house is worked out only for the pose that is pushed out, not for each of the 18 steps that look for the moment of the hit. Before the change was accepted, 120,000 random moves on the shipped map gave the same result with the old and the new code; 65,126 of them hit something. The new code took 20.7 s instead of 61.7 s.
+
+To add something that is drawn in many copies: use `createPacking` or `createSlots`, and write a test that sums up `updateRanges`.

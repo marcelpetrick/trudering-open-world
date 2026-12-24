@@ -2,7 +2,8 @@
 /**
  * Trees: seeded variants with leaf cards (geometry.ts), three levels of detail and impostors
  * beyond 250 m (impostor.ts). Each (variant, level) is one instanced mesh that holds the trees
- * of that level; updateLod sorts the trees again after the camera has moved 2 m. Trees within
+ * of that level; updateLod sorts the trees again after the camera has moved 2 m, and moves only
+ * those whose level changes (slots.ts, cells.ts). Trees within
  * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer.
  */
 import {
@@ -15,13 +16,15 @@ import {
 } from "three";
 import type { BufferAttribute, BufferGeometry, Material } from "three";
 import { STATIC_SHADOW_LAYER } from "../shadows";
+import { sharedState, treeCells } from "./cells";
 import { createTreeGeometry } from "./geometry";
 import { bakeImpostors, createImpostorBake, createImpostorMesh } from "./impostor";
 import type { BakeRenderer } from "./impostor";
 import { createTreeInstances } from "./instances";
-import type { HeightAt, PlantRecord, TreeInstance } from "./instances";
+import type { HeightAt, PlantRecord } from "./instances";
 import { REBIN_DISTANCE, SHADOW_DISTANCE, lodLevel } from "./lod";
 import { createBakeMaterial, createFoliageDepthMaterial, createFoliageMaterial } from "./material";
+import { createSlots, type Slots } from "./slots";
 import type { TreeTextures } from "./textures";
 import { treeVariants } from "./variants";
 
@@ -37,12 +40,6 @@ function bucket(geometry: BufferGeometry, material: Material, capacity: number, 
   mesh.frustumCulled = false;
   mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
   return mesh;
-}
-
-/** Uploads the range of slots changed since the preceding sort. */
-function upload(attribute: BufferAttribute, start: number, end: number) {
-  attribute.addUpdateRange(start * attribute.itemSize, (end - start) * attribute.itemSize);
-  attribute.needsUpdate = true;
 }
 
 export function createTreeMeshes(
@@ -102,35 +99,50 @@ export function createTreeMeshes(
     treeVariants.map((variant) => bakeMaterials[variant.foliage]),
   );
   const impostors = createImpostorMesh(instances.length, bake);
-  const slots = impostors.geometry.getAttribute("treeVariant") as BufferAttribute;
+  const variants = impostors.geometry.getAttribute("treeVariant") as BufferAttribute;
 
   const used = levels.filter((_, index) => (counts[index] as number) > 0);
   const drawn = [...used.flatMap((level) => level.meshes), impostors];
   const meshes = [...drawn, ...used.map(({ shadow }) => shadow)];
-  const contents = new Map(
-    meshes.map((mesh) => [mesh, { plants: [] as TreeInstance[], start: Infinity, end: 0 }]),
+  const slotsOf = new Map(
+    meshes.map((mesh) => [mesh, createSlots(mesh, mesh === impostors ? variants : undefined)]),
   );
-  function place(mesh: InstancedMesh, instance: TreeInstance) {
-    const bucket = contents.get(mesh);
-    if (!bucket) throw new Error("Tree mesh without a bucket");
-    const slot = mesh.count++;
-    if (bucket.plants[slot] === instance) return;
-    bucket.plants[slot] = instance;
-    bucket.start = Math.min(bucket.start, slot);
-    bucket.end = slot + 1;
-    mesh.setMatrixAt(slot, instance.matrix);
-    mesh.setColorAt(slot, instance.colour);
-    if (mesh === impostors) slots.setX(slot, instance.variant);
-  }
   const materials = [foliage.broadleaf, foliage.conifer, impostors.material as Material];
   const ready = textures.broadleaf.image !== null && textures.conifer.image !== null;
   for (const material of materials) material.visible = ready;
+  const slots = (mesh: InstancedMesh | undefined) => slotsOf.get(mesh as InstancedMesh) as Slots;
+  const far = slots(impostors);
   // Every instance has a known variant (pickVariant), so its level set exists.
-  type Level = (typeof levels)[number];
+  const sets = levels.map((level, index) =>
+    counts[index]
+      ? { lods: [...level.meshes.map(slots), far], shadow: slots(level.shadow) }
+      : undefined,
+  );
+  type Sets = NonNullable<(typeof sets)[number]>;
   const trees = instances.map((instance) => ({
     instance,
-    level: levels[instance.variant] as Level,
+    sets: sets[instance.variant] as Sets,
+    /** The mesh level that shows the tree now, and whether it casts a shadow. */
+    lod: undefined as number | undefined,
+    casts: false,
   }));
+  const cells = treeCells(trees);
+
+  function sortTree(tree: (typeof trees)[number], camera: Vector3) {
+    const { instance, sets } = tree;
+    const { centre } = instance;
+    const lod = lodLevel(camera.distanceTo(centre));
+    if (lod !== tree.lod) {
+      if (tree.lod !== undefined) (sets.lods[tree.lod] as Slots).remove(instance);
+      (sets.lods[lod] as Slots).add(instance);
+      tree.lod = lod;
+    }
+    const casts = Math.hypot(centre.x - camera.x, centre.z - camera.z) < SHADOW_DISTANCE;
+    if (casts === tree.casts) return;
+    if (casts) sets.shadow.add(instance);
+    else sets.shadow.remove(instance);
+    tree.casts = casts;
+  }
   let sorted: Vector3 | undefined;
   /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
   const stood = new Map<number, Matrix4>();
@@ -150,38 +162,19 @@ export function createTreeMeshes(
       const first = stood.get(index) ?? instance.matrix.clone();
       stood.set(index, first);
       instance.matrix.multiplyMatrices(pose, first);
-      for (const [mesh, { plants }] of contents) {
-        // Slots behind the drawn ones keep their tree too, and a later sort relies on that.
-        for (let slot = plants.indexOf(instance); slot >= 0;) {
-          mesh.setMatrixAt(slot, instance.matrix);
-          upload(mesh.instanceMatrix, slot, slot + 1);
-          slot = plants.indexOf(instance, slot + 1);
-        }
-      }
+      for (const mesh of meshes) slots(mesh).move(instance);
     },
-    /** Sorts the trees by distance to the camera. */
+    /** Sorts the trees by distance to the camera; only squares that a limit crosses cost time. */
     updateLod: (camera: Vector3) => {
       if (sorted && sorted.distanceTo(camera) < REBIN_DISTANCE) return;
+      // The first sort goes in the order of the records, so the slots start in that order.
+      if (!sorted) for (const tree of trees) sortTree(tree, camera);
       sorted = camera.clone();
-      for (const mesh of meshes) mesh.count = 0;
-      for (const { instance, level } of trees) {
-        const lod = lodLevel(camera.distanceTo(instance.centre));
-        if (lod === 3) {
-          place(impostors, instance);
-        } else {
-          place(level.meshes[lod] as InstancedMesh, instance);
-        }
-        const across = Math.hypot(instance.centre.x - camera.x, instance.centre.z - camera.z);
-        if (across < SHADOW_DISTANCE) place(level.shadow, instance);
-      }
-      for (const [mesh, bucket] of contents) {
-        mesh.visible = mesh.count > 0;
-        if (bucket.end === 0) continue;
-        upload(mesh.instanceMatrix, bucket.start, bucket.end);
-        upload(mesh.instanceColor as BufferAttribute, bucket.start, bucket.end);
-        if (mesh === impostors) upload(slots, bucket.start, bucket.end);
-        bucket.start = Infinity;
-        bucket.end = 0;
+      for (const cell of cells) {
+        const state = sharedState(cell, camera);
+        if (state !== undefined && state === cell.state) continue;
+        for (const tree of cell.plants) sortTree(tree, camera);
+        cell.state = state;
       }
     },
   };

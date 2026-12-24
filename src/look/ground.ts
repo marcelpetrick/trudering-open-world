@@ -9,6 +9,7 @@ import {
   Mesh,
   type Material,
   type MeshStandardMaterial,
+  type Texture,
 } from "three";
 import { vertexHeight, type HeightField } from "../game/terrainHeight";
 import { groundPatches, tilesNear, type Patch, type TileRect } from "./format2";
@@ -162,47 +163,70 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
   let last: { x: number; z: number } | undefined;
   /** Requests that have not finished yet. */
   const pending = new Set<Promise<void>>();
+  /** Loaded tiles that wait for their frame, first come first served. */
+  const arrived: { file: string; request: symbol; material: MeshStandardMaterial }[] = [];
+
+  /** Shows the next tile that is still wanted; false if none waits. */
+  function showNext(upload?: (texture: Texture) => void): boolean {
+    for (let next = arrived.shift(); next; next = arrived.shift()) {
+      const { file, request, material } = next;
+      if (state.get(file) !== request) {
+        free(material);
+        continue;
+      }
+      upload?.(material.map as Texture);
+      state.set(file, material);
+      show(file, material);
+      return true;
+    }
+    return false;
+  }
+
+  function stream(x: number, z: number) {
+    if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
+    last = { x, z };
+    const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
+    for (const rect of tiles) {
+      const current = state.get(rect.file);
+      if (current === undefined || keep.has(rect)) continue;
+      state.delete(rect.file);
+      if (typeof current !== "symbol") {
+        show(rect.file, options.overview);
+        free(current);
+      }
+    }
+    for (const rect of tilesNear(tiles, x, z, options.loadRadius)) {
+      if (state.has(rect.file)) continue;
+      const request = Symbol(rect.file);
+      state.set(rect.file, request);
+      const finished = options.tileMaterial(rect).then(
+        (material) => {
+          arrived.push({ file: rect.file, request, material });
+        },
+        () => {
+          if (state.get(rect.file) === request) state.delete(rect.file);
+        },
+      );
+      pending.add(finished);
+      void finished.then(() => pending.delete(finished));
+    }
+  }
 
   return {
     group,
-    /** Streams tiles around the focus (x, z); call it every frame, it is cheap. */
-    update: (x: number, z: number) => {
-      if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
-      last = { x, z };
-      const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
-      for (const rect of tiles) {
-        const current = state.get(rect.file);
-        if (current === undefined || keep.has(rect)) continue;
-        state.delete(rect.file);
-        if (typeof current !== "symbol") {
-          show(rect.file, options.overview);
-          free(current);
-        }
-      }
-      for (const rect of tilesNear(tiles, x, z, options.loadRadius)) {
-        if (state.has(rect.file)) continue;
-        const request = Symbol(rect.file);
-        state.set(rect.file, request);
-        const finished = options.tileMaterial(rect).then(
-          (material) => {
-            if (state.get(rect.file) !== request) {
-              free(material);
-              return;
-            }
-            state.set(rect.file, material);
-            show(rect.file, material);
-          },
-          () => {
-            if (state.get(rect.file) === request) state.delete(rect.file);
-          },
-        );
-        pending.add(finished);
-        void finished.then(() => pending.delete(finished));
-      }
+    /**
+     * Streams tiles around the focus (x, z); call it every frame, it is cheap. At most one tile
+     * appears per call, because its upload takes most of a frame (REQ-073); `upload` puts its
+     * texture on the graphics card, so a turn of the view does not upload several at once.
+     */
+    update: (x: number, z: number, upload?: (texture: Texture) => void) => {
+      stream(x, z);
+      showNext(upload);
     },
-    /** Resolves once every tile request made so far has loaded or failed (tests, captures). */
+    /** Resolves once every tile request made so far is on screen or failed (tests, captures). */
     settled: async (): Promise<void> => {
       await Promise.all(pending);
+      while (showNext());
     },
     /** Files of the tiles on screen now, in load order. */
     loaded: (): string[] => {

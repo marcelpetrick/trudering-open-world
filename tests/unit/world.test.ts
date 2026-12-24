@@ -544,7 +544,10 @@ describe("buildWorld with the format 2 look assets", () => {
       },
     });
     streaming.look?.update(0, 0);
-    await vi.waitFor(() => expect(streaming.look?.loaded()).toEqual(["ground/0_0.webp"]));
+    await vi.waitFor(() => {
+      streaming.look?.update(0, 0);
+      expect(streaming.look?.loaded()).toEqual(["ground/0_0.webp"]);
+    });
     const patch = streaming.group.children[0]?.children[0]?.children[0] as Mesh;
     expect((patch.material as MeshStandardMaterial).map).toBe(tile);
   });

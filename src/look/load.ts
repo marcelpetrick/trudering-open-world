@@ -8,6 +8,7 @@ import { localStyles, type OsmRows } from "./houseRules";
 import type { HouseStyles } from "./houseStyle";
 import { isFormat2, tileRects } from "./format2";
 import type { QualitySetting } from "./quality";
+import { loadTileTexture } from "./tileImage";
 import type { LookAssets } from "./world";
 
 async function loadHouseStyles(response: Response): Promise<HouseStyles | undefined> {
@@ -55,6 +56,9 @@ export async function loadLookAssets(
     loadSurface: (name) => image(`${HOUSE_TEXTURES}${name}.webp`),
     houseStyles,
     groundDetail,
-    loadTile: (rect) => loader.loadAsync(at(rect.file)),
+    loadTile: (rect) =>
+      loadTileTexture(new URL(rect.file, manifestUrl), fetchFile, (image, options) =>
+        createImageBitmap(image, options),
+      ),
   };
 }

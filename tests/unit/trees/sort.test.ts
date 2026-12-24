@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-073: a sort of the trees costs what changes, not what stands.
+import { InstancedMesh, Matrix4, Texture, Vector3 } from "three";
+import type { InstancedBufferAttribute } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { createTreeMeshes } from "../../../src/trees";
+import { createTreeInstances } from "../../../src/trees/instances";
+import type { TreeRecord } from "../../../src/trees/instances";
+import { lodLevel, SHADOW_DISTANCE } from "../../../src/trees/lod";
+import { treeVariants } from "../../../src/trees/variants";
+
+const image = { width: 1024, height: 1024 };
+const textures = () => ({ broadleaf: new Texture(image), conifer: new Texture(image) });
+
+/** A forest of 60 x 60 trees, 15 m apart: 885 m on each side. */
+const forest: TreeRecord[] = Array.from({ length: 3600 }, (_, i) => ({
+  x: (i % 60) * 15 - 442,
+  z: Math.floor(i / 60) * 15 - 442,
+  height: 8 + (i % 13),
+  kind: i % 3 === 0 ? 1 : 0,
+}));
+const flat = () => 0;
+const standing = createTreeInstances(forest, flat);
+
+/** The place of a tree as one number: they stand on whole metres. */
+const place = (x: number, z: number) => (x + 1000) * 10_000 + z + 1000;
+const byValue = (a: number, b: number) => a - b;
+
+/** The places of the trees each mesh draws, sorted: the order of the slots does not count. */
+function drawn(meshes: readonly InstancedMesh[]) {
+  return Object.fromEntries(
+    meshes.map(({ name, count, instanceMatrix: { array } }) => [
+      name,
+      Array.from({ length: count }, (_, i) =>
+        place(array[i * 16 + 12] as number, array[i * 16 + 14] as number),
+      ).sort(byValue),
+    ]),
+  );
+}
+
+/** What each mesh has to draw from `eye`, by measuring every tree. */
+function wanted(meshes: readonly InstancedMesh[], eye: Vector3) {
+  const lists: Record<string, number[]> = Object.fromEntries(meshes.map(({ name }) => [name, []]));
+  for (const { centre, variant } of standing) {
+    const at = place(centre.x, centre.z);
+    const name = treeVariants[variant]?.name;
+    const lod = lodLevel(eye.distanceTo(centre));
+    lists[lod === 3 ? "impostors" : `${name} lod${lod}`]?.push(at);
+    if (Math.hypot(centre.x - eye.x, centre.z - eye.z) < SHADOW_DISTANCE)
+      lists[`${name} shadow`]?.push(at);
+  }
+  for (const list of Object.values(lists)) list.sort(byValue);
+  return lists;
+}
+
+/** Slots marked for upload in the matrices of all meshes; marks are cleared as three.js does. */
+function uploadedSlots(meshes: readonly InstancedMesh[]) {
+  let floats = 0;
+  for (const { instanceMatrix } of meshes) {
+    for (const { count } of instanceMatrix.updateRanges) floats += count;
+    instanceMatrix.clearUpdateRanges();
+  }
+  return floats / 16;
+}
+
+describe("sorting the trees by distance (REQ-073)", () => {
+  it("draws the same trees as a full sort on every step of a drive, a flight and a jump", () => {
+    const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
+    const path = [
+      ...Array.from({ length: 25 }, (_, i) => new Vector3(-200 + i * 11, 2, i * 5)),
+      ...Array.from({ length: 12 }, (_, i) => new Vector3(80 - i * 30, 2 + i * 20, 120)),
+      new Vector3(430, 3, -430),
+      new Vector3(5000, 3, 0),
+      new Vector3(0, 3, 0),
+    ];
+    for (const eye of path) {
+      updateLod(eye);
+      expect(drawn(meshes)).toEqual(wanted(meshes, eye));
+    }
+  });
+
+  it("keeps the colour and the variant with each tree when slots move", () => {
+    const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
+    for (let i = 0; i < 30; i++) updateLod(new Vector3(i * 11, 2, 0));
+    const impostors = meshes.find(({ name }) => name === "impostors") as InstancedMesh;
+    const byMatrix = new Map(
+      standing.map((tree) => [tree.matrix.toArray().map(Math.fround).join(" "), tree]),
+    );
+    const matrix = new Matrix4();
+    for (let slot = 0; slot < impostors.count; slot++) {
+      impostors.getMatrixAt(slot, matrix);
+      const tree = byMatrix.get(matrix.toArray().join(" "));
+      expect(impostors.geometry.getAttribute("treeVariant").getX(slot)).toBe(tree?.variant);
+      const colours = impostors.instanceColor as InstancedBufferAttribute;
+      expect(colours.getX(slot)).toBe(Math.fround(tree?.colour.r ?? -1));
+    }
+  });
+
+  it("uploads and measures only the trees near a limit after a step of 2 m", () => {
+    const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
+    updateLod(new Vector3(0, 2, 0));
+    expect(uploadedSlots(meshes)).toBeGreaterThan(3600);
+    updateLod(new Vector3(2.1, 2, 0));
+    uploadedSlots(meshes);
+    const measured = vi.spyOn(Vector3.prototype, "distanceTo");
+    updateLod(new Vector3(4.2, 2, 0));
+    // Two slots of matrices at most for each tree that changes: the new place and the gap.
+    const changes = standing.filter(({ centre }) => {
+      const [a, b] = [new Vector3(2.1, 2, 0), new Vector3(4.2, 2, 0)] as const;
+      const across = (eye: Vector3) => Math.hypot(centre.x - eye.x, centre.z - eye.z);
+      return (
+        lodLevel(a.distanceToSquared(centre) ** 0.5) !==
+          lodLevel(b.distanceToSquared(centre) ** 0.5) ||
+        across(a) < SHADOW_DISTANCE !== across(b) < SHADOW_DISTANCE
+      );
+    }).length;
+    expect(changes).toBeGreaterThan(5);
+    expect(uploadedSlots(meshes)).toBeLessThanOrEqual(changes * 4);
+    // 196 cells and the trees of the cells that a limit crosses; before, all 3,600 trees.
+    expect(measured.mock.calls.length).toBeLessThan(1800);
+    measured.mockRestore();
+  });
+
+  it("does nothing on a second sort from the same place", () => {
+    const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
+    const versions = () => meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+    updateLod(new Vector3(0, 2, 0));
+    const first = versions();
+    updateLod(new Vector3(0, 4.5, 0));
+    updateLod(new Vector3(0, 2, 0));
+    const again = versions();
+    updateLod(new Vector3(0, 2, 0));
+    expect(versions()).toEqual(again);
+    expect(again.length).toBe(first.length);
+  });
+});

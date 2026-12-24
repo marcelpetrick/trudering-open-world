@@ -239,3 +239,14 @@ export function createRoadMaterials(
     grass: make("grass"),
   };
 }
+
+/**
+ * Puts the pictures of all surfaces on the graphics card while the game loads (REQ-073). Without
+ * it the first path in view stopped the frame for about 100 ms.
+ */
+export function uploadRoadTextures(
+  materials: Readonly<Record<RoadMaterial, MeshStandardMaterial>>,
+  upload: (texture: Texture) => void,
+): void {
+  for (const { map } of Object.values(materials)) if (map) upload(map);
+}

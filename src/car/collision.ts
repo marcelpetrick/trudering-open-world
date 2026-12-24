@@ -102,6 +102,11 @@ function boundsOf(points: CollisionRing): Bounds {
   return { minX, minZ, maxX, maxZ };
 }
 
+/** Free space (m) between two rectangles along the axis with more of it; below 0 they overlap. */
+function spaceBetween(a: Bounds, b: Bounds): number {
+  return Math.max(a.minX - b.maxX, b.minX - a.maxX, a.minZ - b.maxZ, b.minZ - a.maxZ);
+}
+
 function encloses(outer: Bounds, inner: Bounds): boolean {
   return (
     outer.minX <= inner.minX &&
@@ -305,33 +310,50 @@ function boundaryIntervals(edge: Plane, pieces: Plane[][], own: Plane[]): Interv
   return exposed;
 }
 
+/** The way out of a footprint, or undefined when the box is not in it. */
 function polygonTranslation(
   triangles: CollisionRing[],
   offsets: CollisionRing,
   centre: PointXZ,
-): PointXZ | undefined {
+  box: Bounds,
+): (() => PointXZ) | undefined {
   // The forbidden car-centre region is the union of each triangle expanded by the box.
-  const pieces = triangles.map((triangle) =>
+  const expand = (triangle: CollisionRing) =>
     polygonPlanes(
       hull(
         triangle.flatMap(([x, z]) =>
           offsets.map(([dx, dz]): PointXZ => [x - centre[0] + dx, z - centre[1] + dz]),
         ),
       ),
-    ),
+    );
+  // The hulls are slow, so only the triangles that the box can touch get one here (REQ-073).
+  const inside = triangles.some(
+    (triangle) =>
+      spaceBetween(boundsOf(triangle), box) <= 0 &&
+      expand(triangle).every(({ start, inward }) => dot(start, inward) < -epsilon),
   );
-  if (!pieces.some((piece) => piece.every(({ start, inward }) => dot(start, inward) < -epsilon))) {
-    return;
-  }
-  // Internal triangle edges cannot be used to exit the union.
-  let nearest: PointXZ | undefined;
+  // The way out is slow, and most callers only ask whether there is a hit (REQ-073).
+  return inside ? () => wayOut(triangles.map(expand)) : undefined;
+}
+
+/** The nearest point on the outline of the union of convex pieces, from the origin inside it. */
+function wayOut(pieces: Plane[][]): PointXZ {
+  // Every union has an outline. Without one this short push would end as a trapped box.
+  let nearest: PointXZ = [0, slop];
   let distanceSquared = Infinity;
   for (const piece of pieces) {
     for (const edge of piece) {
+      const pointAt = (t: number): PointXZ => [
+        edge.start[0] + t * edge.edge[0],
+        edge.start[1] + t * edge.edge[1],
+      ];
       const projection = -dot(edge.start, edge.edge) / dot(edge.edge, edge.edge);
+      // No part of this edge is nearer than its nearest point, hidden or not.
+      const best = pointAt(Math.max(0, Math.min(1, projection)));
+      if (dot(best, best) > distanceSquared + epsilon) continue;
+      // Internal triangle edges cannot be used to exit the union.
       for (const [min, max] of boundaryIntervals(edge, pieces, piece)) {
-        const t = Math.max(min, Math.min(max, projection));
-        const point: PointXZ = [edge.start[0] + t * edge.edge[0], edge.start[1] + t * edge.edge[1]];
+        const point = pointAt(Math.max(min, Math.min(max, projection)));
         const squared = dot(point, point);
         if (squared < distanceSquared) {
           nearest = point;
@@ -348,7 +370,7 @@ function circleTranslation(
   centre: PointXZ,
   right: PointXZ,
   forward: PointXZ,
-): PointXZ | undefined {
+): (() => PointXZ) | undefined {
   const offset = subtract([trunk.x, trunk.z], centre);
   const x = dot(offset, right);
   const z = dot(offset, forward);
@@ -365,11 +387,15 @@ function circleTranslation(
   } else {
     local = [0, -Math.sign(z) * (halfLength - Math.abs(z) + trunk.radius)];
   }
-  return [local[0] * right[0] + local[1] * forward[0], local[0] * right[1] + local[1] * forward[1]];
+  return () => [
+    local[0] * right[0] + local[1] * forward[0],
+    local[0] * right[1] + local[1] * forward[1],
+  ];
 }
 
 interface Overlap {
-  readonly translation: PointXZ;
+  /** Works out the shortest move that frees the box. */
+  readonly translation: () => PointXZ;
   readonly obstacle: Obstacle;
 }
 
@@ -419,7 +445,7 @@ function overlap(
       continue;
     const translation =
       "triangles" in obstacle
-        ? polygonTranslation(obstacle.triangles, offsets, centre)
+        ? polygonTranslation(obstacle.triangles, offsets, centre, bounds)
         : circleTranslation(obstacle, centre, right, forward);
     if (translation) return { translation, obstacle };
   }
@@ -470,6 +496,8 @@ const MIN_ADVANCE = 0.001;
  * leaves 1 µm). Its move is resolved from fixed samples, so a pushing car stays in place.
  */
 const RESTING_GAP = 1e-5;
+/** Room (m) for rounding when far pieces are left out; far more than RESTING_GAP. */
+const REACH_ROOM = 0.01;
 /** Most clearance advances in one tick; after them the sweep tests fixed samples. */
 const MAX_ADVANCES = 64;
 
@@ -524,7 +552,8 @@ function pushOut(
   let found: Overlap | undefined = initial;
   let remaining = 8;
   do {
-    const { translation, obstacle } = found;
+    const { obstacle } = found;
+    const translation = found.translation();
     const distance = Math.hypot(...translation);
     const normal: PointXZ = [translation[0] / distance, translation[1] / distance];
     car = {
@@ -698,6 +727,16 @@ function gap(box: CollisionRing, piece: Piece): { distance: number; normal: Poin
   return best;
 }
 
+const boundsOfPiece = (piece: Piece): Bounds =>
+  "radius" in piece
+    ? {
+        minX: piece.x - piece.radius,
+        minZ: piece.z - piece.radius,
+        maxX: piece.x + piece.radius,
+        maxZ: piece.z + piece.radius,
+      }
+    : boundsOf(piece);
+
 interface Motion {
   /** Movement of the car centre and change of heading over the whole tick. */
   readonly shift: PointXZ;
@@ -765,8 +804,14 @@ function sweep(
     const found = overlap(grid, proposed);
     return found && { low: 0, high: 1, found, refine: false };
   }
-  const pieces = nearbyPieces(grid, previous, proposed);
   const start = corners(previous);
+  // No box point moves farther than `travel` in the tick. A piece that is farther away than the
+  // whole move from every pose on the way never shortens a step, so it is left out (REQ-073).
+  const box = boundsOf(start);
+  const reach = 2 * motion.travel + REACH_ROOM;
+  const pieces = nearbyPieces(grid, previous, proposed).filter(
+    (piece) => spaceBetween(boundsOfPiece(piece), box) <= reach,
+  );
   if (pieces.some((piece) => gap(start, piece).distance <= RESTING_GAP)) {
     return sampleFrom(grid, poseAt, 0, motion.travel, !overlap(grid, previous));
   }

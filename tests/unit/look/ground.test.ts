@@ -171,7 +171,7 @@ describe("createLookGround", () => {
     expect(tileMaterial).toHaveBeenCalledTimes(1);
     release();
     await vi.waitFor(() => expect(made).toHaveLength(1));
-    await Promise.resolve();
+    await ground.settled();
     const [first, second] = meshesOf(ground);
     expect(first?.every((mesh) => mesh.material === made[0])).toBe(true);
     expect(second?.every((mesh) => mesh.material !== made[0])).toBe(true);
@@ -182,7 +182,8 @@ describe("createLookGround", () => {
     const { ground, made, release, overview } = setup();
     ground.update(-6, -6);
     release();
-    await vi.waitFor(() => expect(ground.loaded()).toEqual(["g/0_0.webp"]));
+    await ground.settled();
+    expect(ground.loaded()).toEqual(["g/0_0.webp"]);
     const material = made[0] as MeshStandardMaterial;
     const disposeMaterial = vi.spyOn(material, "dispose");
     const disposeMap = vi.spyOn(material.map as Texture, "dispose");
@@ -197,8 +198,7 @@ describe("createLookGround", () => {
     ground.update(-6, -6);
     ground.update(6, 6);
     release();
-    await vi.waitFor(() => expect(made.length).toBeGreaterThan(0));
-    await Promise.resolve();
+    await ground.settled();
     const late = made.find(({ name }) => name === "g/0_0.webp") as MeshStandardMaterial;
     expect(meshesOf(ground)[0]?.every((mesh) => mesh.material === overview)).toBe(true);
     expect(late.map).toBeNull();
@@ -227,7 +227,8 @@ describe("createLookGround", () => {
     fail = false;
     ground.update(6, 6);
     ground.update(-6, -6);
-    await vi.waitFor(() => expect(ground.loaded()).toEqual(["g/0_0.webp"]));
+    await ground.settled();
+    expect(ground.loaded()).toEqual(["g/0_0.webp"]);
   });
 
   it("lets a stale failed request not cancel a newer request for the same tile", async () => {
@@ -253,8 +254,48 @@ describe("createLookGround", () => {
     const first = tileMaterial.mock.calls.length;
     answers[0]?.reject(new Error("offline"));
     answers.at(-1)?.resolve(new MeshStandardMaterial({ map: new Texture() }));
-    await vi.waitFor(() => expect(ground.loaded()).toContain("g/0_0.webp"));
+    await vi.waitFor(() => {
+      ground.update(-6, -6);
+      expect(ground.loaded()).toContain("g/0_0.webp");
+    });
     expect(first).toBe(3);
+  });
+
+  it("uploads and shows one tile per frame when several arrive together (REQ-073)", async () => {
+    const { ground, release, overview, tileMaterial } = setup();
+    // In the middle all four tiles are within reach.
+    ground.update(0, 0);
+    expect(tileMaterial).toHaveBeenCalledTimes(4);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ground.loaded()).toEqual([]);
+    const uploads: Texture[] = [];
+    const onScreen = () =>
+      meshesOf(ground).filter((meshes) => meshes.every(({ material }) => material !== overview));
+    for (let frame = 1; frame <= 4; frame++) {
+      ground.update(0, 0, (texture) => {
+        // The texture is on the graphics card before a patch shows it.
+        expect(onScreen()).toHaveLength(frame - 1);
+        uploads.push(texture);
+      });
+      expect(uploads).toHaveLength(frame);
+      expect(onScreen()).toHaveLength(frame);
+    }
+    ground.update(0, 0, (texture) => uploads.push(texture));
+    expect(new Set(uploads).size).toBe(4);
+    expect(uploads).toHaveLength(4);
+  });
+
+  it("does not upload a tile that the focus has left while it waited", async () => {
+    const { ground, made, release } = setup();
+    ground.update(-6, -6);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const upload = vi.fn();
+    ground.update(20, 20, upload);
+    expect(upload).not.toHaveBeenCalled();
+    expect(made[0]?.map).toBeNull();
+    expect(ground.loaded()).toEqual([]);
   });
 
   it("settles once every tile request so far has loaded or failed", async () => {

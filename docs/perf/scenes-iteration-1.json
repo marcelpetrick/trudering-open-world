@@ -1,0 +1,2984 @@
+{
+  "commit": "iteration-1",
+  "version": "0.23.1",
+  "date": "2026-12-24T05:00:02.022Z",
+  "machine": "12th Gen Intel(R) Core(TM) i9-12900H · ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "settings": {
+    "mode": "cpu",
+    "size": "1280x720",
+    "query": "npc=1&quality=high&volume=0",
+    "warmup": 180,
+    "runs": 3,
+    "sampling": false,
+    "browser": "160.0.8195.19"
+  },
+  "loadAverage": [44.49, 47.47, 47.54],
+  "load": {
+    "firstPictureMs": 22299,
+    "allLoadedMs": 22302,
+    "loads": [
+      {
+        "firstPictureMs": 33726,
+        "allLoadedMs": 33730
+      },
+      {
+        "firstPictureMs": 22301,
+        "allLoadedMs": 22305
+      },
+      {
+        "firstPictureMs": 22299,
+        "allLoadedMs": 22302
+      }
+    ]
+  },
+  "scenes": {
+    "start": {
+      "frames": 900,
+      "cpu": {
+        "mean": 6.9,
+        "median": 5.95,
+        "p95": 12.91,
+        "p99": 17.19,
+        "longest": 21.78,
+        "over16": 1.22,
+        "over33": 0,
+        "over50": 0
+      },
+      "interval": {
+        "mean": 16.68,
+        "median": 16.66,
+        "p95": 19.17,
+        "p99": 22.99,
+        "longest": 25.74,
+        "over16": 39.22,
+        "over33": 0,
+        "over50": 0
+      },
+      "groups": {
+        "simulation": 0.38,
+        "people": 0.69,
+        "traffic": 0.41,
+        "police": 0.01,
+        "scene": 0.64,
+        "render": 4.7
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.03,
+          "longest": 0.16
+        },
+        "car": {
+          "mean": 0.1,
+          "p95": 0.12,
+          "longest": 2.96
+        },
+        "cats": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 1.52
+        },
+        "draw": {
+          "mean": 0.03,
+          "p95": 0.05,
+          "longest": 0.17
+        },
+        "figure": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 0.17
+        },
+        "map": {
+          "mean": 0.03,
+          "p95": 0.05,
+          "longest": 1.78
+        },
+        "npc": {
+          "mean": 0.09,
+          "p95": 0.11,
+          "longest": 2.9
+        },
+        "npcDraw": {
+          "mean": 0.36,
+          "p95": 0.41,
+          "longest": 6.75
+        },
+        "people": {
+          "mean": 0.67,
+          "p95": 0.9,
+          "longest": 8.95
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 0.13
+        },
+        "render": {
+          "mean": 4.7,
+          "p95": 9.04,
+          "longest": 19.09
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.03
+        },
+        "spawn": {
+          "mean": 0.02,
+          "p95": 0.19,
+          "longest": 1.09
+        },
+        "streetView": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 0.09
+        },
+        "streets": {
+          "mean": 0.06,
+          "p95": 0.08,
+          "longest": 0.97
+        },
+        "tiles": {
+          "mean": 0.09,
+          "p95": 0.08,
+          "longest": 3.91
+        },
+        "traffic": {
+          "mean": 0.32,
+          "p95": 0.45,
+          "longest": 4.94
+        },
+        "trees": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.05
+        },
+        "update": {
+          "mean": 0.09,
+          "p95": 0.11,
+          "longest": 1.41
+        },
+        "walker": {
+          "mean": 0.14,
+          "p95": 0.16,
+          "longest": 4.56
+        }
+      },
+      "calls": {
+        "mean": 179,
+        "most": 179
+      },
+      "triangles": {
+        "mean": 1424318,
+        "most": 1424594
+      },
+      "programs": {
+        "first": 54,
+        "last": 54
+      },
+      "textures": {
+        "first": 34,
+        "last": 34
+      },
+      "uploads": {
+        "mean": 17,
+        "kbPerFrame": 33.63,
+        "mostKb": 63
+      },
+      "garbageMibPerSecond": 25.57,
+      "longTasks": {
+        "count": 0,
+        "longest": 0
+      },
+      "worst": [
+        {
+          "frame": 499,
+          "ms": 21.78,
+          "parts": "tiles 7.85, render 7.31, traffic 4.94",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 3.11
+        },
+        {
+          "frame": 376,
+          "ms": 21.25,
+          "parts": "render 11.03, people 8.95, npcDraw 0.32",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 302,
+          "ms": 21.13,
+          "parts": "render 19.09, people 0.58, npcDraw 0.35",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 730,
+          "ms": 20.94,
+          "parts": "render 17.28, people 1.21, car 0.98",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 724,
+          "ms": 20.84,
+          "parts": "render 8.32, people 5.56, traffic 3.13",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 500,
+          "ms": 18.65,
+          "parts": "render 9.15, people 6.65, traffic 1.93",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 747,
+          "ms": 17.69,
+          "parts": "render 12.1, people 3.9, traffic 0.38",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 777,
+          "ms": 17.55,
+          "parts": "render 9.01, people 6.45, npcDraw 1.12",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.16
+        },
+        {
+          "frame": 723,
+          "ms": 17.32,
+          "parts": "render 12.25, people 2.99, tiles 0.88",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 543,
+          "ms": 17.19,
+          "parts": "render 15.32, people 0.56, npcDraw 0.32",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.46
+        },
+        {
+          "frame": 306,
+          "ms": 16.76,
+          "parts": "render 10.79, people 4.38, npcDraw 0.37",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 1.71
+        },
+        {
+          "frame": 780,
+          "ms": 16.6,
+          "parts": "render 13.77, people 0.57, traffic 0.32",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 5.03
+        }
+      ],
+      "what": "on foot at the start",
+      "means": [6.9, 10.34, 13.86],
+      "end": {
+        "mode": "walk",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "npc": [10, 179, 0],
+        "broken": 0
+      }
+    },
+    "drive50": {
+      "frames": 3600,
+      "cpu": {
+        "mean": 8.95,
+        "median": 7.8,
+        "p95": 16.8,
+        "p99": 22.74,
+        "longest": 40.92,
+        "over16": 5.14,
+        "over33": 0.19,
+        "over50": 0
+      },
+      "interval": {
+        "mean": 17.34,
+        "median": 16.67,
+        "p95": 22.98,
+        "p99": 33.38,
+        "longest": 118.13,
+        "over16": 47.33,
+        "over33": 1.03,
+        "over50": 0.08
+      },
+      "groups": {
+        "simulation": 0.45,
+        "people": 0.82,
+        "traffic": 0.5,
+        "police": 0.01,
+        "scene": 1,
+        "render": 6
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 1.84
+        },
+        "car": {
+          "mean": 0.31,
+          "p95": 0.48,
+          "longest": 7.93
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.03
+        },
+        "draw": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 6.16
+        },
+        "figure": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 6.51
+        },
+        "map": {
+          "mean": 0.09,
+          "p95": 0.22,
+          "longest": 14.16
+        },
+        "npc": {
+          "mean": 0.1,
+          "p95": 0.11,
+          "longest": 4.46
+        },
+        "npcDraw": {
+          "mean": 0.37,
+          "p95": 0.49,
+          "longest": 10.19
+        },
+        "people": {
+          "mean": 0.78,
+          "p95": 2.13,
+          "longest": 10.01
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 2.02
+        },
+        "render": {
+          "mean": 6,
+          "p95": 12.3,
+          "longest": 37.41
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 4.16
+        },
+        "spawn": {
+          "mean": 0.04,
+          "p95": 0.26,
+          "longest": 5.5
+        },
+        "streetView": {
+          "mean": 0.12,
+          "p95": 0.13,
+          "longest": 7.6
+        },
+        "streets": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 4.01
+        },
+        "tiles": {
+          "mean": 0.16,
+          "p95": 0.59,
+          "longest": 14.13
+        },
+        "traffic": {
+          "mean": 0.4,
+          "p95": 0.87,
+          "longest": 7.47
+        },
+        "trees": {
+          "mean": 0.08,
+          "p95": 0.53,
+          "longest": 8.86
+        },
+        "update": {
+          "mean": 0.12,
+          "p95": 0.13,
+          "longest": 7.38
+        }
+      },
+      "calls": {
+        "mean": 156,
+        "most": 194
+      },
+      "triangles": {
+        "mean": 1414320,
+        "most": 1643213
+      },
+      "programs": {
+        "first": 52,
+        "last": 52
+      },
+      "textures": {
+        "first": 31,
+        "last": 35
+      },
+      "uploads": {
+        "mean": 15.63,
+        "kbPerFrame": 306.41,
+        "mostKb": 11169
+      },
+      "garbageMibPerSecond": 35.3,
+      "longTasks": {
+        "count": 0,
+        "longest": 0
+      },
+      "worst": [
+        {
+          "frame": 1722,
+          "ms": 40.92,
+          "parts": "render 37.41, trees 0.56, people 0.5",
+          "newPrograms": 0,
+          "uploadKb": 29,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 636,
+          "ms": 39.42,
+          "parts": "map 19.82, render 11.23, people 6.57",
+          "newPrograms": 0,
+          "uploadKb": 27,
+          "uploadMs": 0.03
+        },
+        {
+          "frame": 333,
+          "ms": 38.66,
+          "parts": "render 36.54, people 0.74, npcDraw 0.33",
+          "newPrograms": 0,
+          "uploadKb": 29,
+          "uploadMs": 0.03
+        },
+        {
+          "frame": 3034,
+          "ms": 37.39,
+          "parts": "render 27.48, streetView 4.63, roads 3.33",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.03
+        },
+        {
+          "frame": 258,
+          "ms": 36.68,
+          "parts": "render 27.25, update 7.09, people 0.87",
+          "newPrograms": 0,
+          "uploadKb": 29,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 1803,
+          "ms": 34.2,
+          "parts": "render 24.97, traffic 6.41, car 1.35",
+          "newPrograms": 0,
+          "uploadKb": 96,
+          "uploadMs": 0.14
+        },
+        {
+          "frame": 57,
+          "ms": 33.9,
+          "parts": "render 12.78, people 7.87, map 6.84",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 1368,
+          "ms": 32.75,
+          "parts": "render 22.46, tiles 6.72, car 2.18",
+          "newPrograms": 0,
+          "uploadKb": 3254,
+          "uploadMs": 14.09
+        },
+        {
+          "frame": 1403,
+          "ms": 31.03,
+          "parts": "render 27.37, traffic 1.8, tiles 0.64",
+          "newPrograms": 0,
+          "uploadKb": 6245,
+          "uploadMs": 1.04
+        },
+        {
+          "frame": 1801,
+          "ms": 30.89,
+          "parts": "render 21.97, people 7.31, traffic 0.44",
+          "newPrograms": 0,
+          "uploadKb": 402,
+          "uploadMs": 0.18
+        },
+        {
+          "frame": 892,
+          "ms": 30.75,
+          "parts": "render 28.77, people 0.61, npcDraw 0.31",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 58,
+          "ms": 29.81,
+          "parts": "render 17.22, update 4.77, trees 3.99",
+          "newPrograms": 0,
+          "uploadKb": 32,
+          "uploadMs": 6.82
+        }
+      ],
+      "what": "60 s at 50 km/h through new streets",
+      "means": [11.16, 8.95, 8.96],
+      "end": {
+        "mode": "car",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-739.3502035754547, -132.86019033680543, 49.88877202889699],
+        "npc": [10, 138, 0],
+        "broken": 0
+      }
+    },
+    "drive120": {
+      "frames": 3600,
+      "cpu": {
+        "mean": 9.56,
+        "median": 7.97,
+        "p95": 19.97,
+        "p99": 30.61,
+        "longest": 69.13,
+        "over16": 9.61,
+        "over33": 0.81,
+        "over50": 0.08
+      },
+      "interval": {
+        "mean": 18.24,
+        "median": 16.7,
+        "p95": 28.57,
+        "p99": 46.88,
+        "longest": 181.16,
+        "over16": 50.14,
+        "over33": 3.19,
+        "over50": 0.75
+      },
+      "groups": {
+        "simulation": 0.51,
+        "people": 0.81,
+        "traffic": 0.56,
+        "police": 0.01,
+        "scene": 1.32,
+        "render": 6.29
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 2.5
+        },
+        "car": {
+          "mean": 0.34,
+          "p95": 0.61,
+          "longest": 10
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.1
+        },
+        "draw": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 9.37
+        },
+        "figure": {
+          "mean": 0.05,
+          "p95": 0.04,
+          "longest": 7.44
+        },
+        "map": {
+          "mean": 0.15,
+          "p95": 0.24,
+          "longest": 18.01
+        },
+        "npc": {
+          "mean": 0.1,
+          "p95": 0.1,
+          "longest": 8.11
+        },
+        "npcDraw": {
+          "mean": 0.37,
+          "p95": 0.5,
+          "longest": 10.93
+        },
+        "people": {
+          "mean": 0.73,
+          "p95": 2.18,
+          "longest": 24.51
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.83
+        },
+        "render": {
+          "mean": 6.29,
+          "p95": 14.18,
+          "longest": 46.73
+        },
+        "roads": {
+          "mean": 0.02,
+          "p95": 0.04,
+          "longest": 7.16
+        },
+        "spawn": {
+          "mean": 0.08,
+          "p95": 0.53,
+          "longest": 9.24
+        },
+        "streetView": {
+          "mean": 0.18,
+          "p95": 0.53,
+          "longest": 14.2
+        },
+        "streets": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 4.59
+        },
+        "tiles": {
+          "mean": 0.27,
+          "p95": 0.74,
+          "longest": 20.23
+        },
+        "traffic": {
+          "mean": 0.46,
+          "p95": 1.19,
+          "longest": 15.78
+        },
+        "trees": {
+          "mean": 0.18,
+          "p95": 0.56,
+          "longest": 14.74
+        },
+        "update": {
+          "mean": 0.14,
+          "p95": 0.14,
+          "longest": 8.22
+        }
+      },
+      "calls": {
+        "mean": 156,
+        "most": 196
+      },
+      "triangles": {
+        "mean": 1366934,
+        "most": 1656359
+      },
+      "programs": {
+        "first": 52,
+        "last": 52
+      },
+      "textures": {
+        "first": 31,
+        "last": 36
+      },
+      "uploads": {
+        "mean": 20.29,
+        "kbPerFrame": 603.23,
+        "mostKb": 9769
+      },
+      "garbageMibPerSecond": 46.89,
+      "longTasks": {
+        "count": 5,
+        "longest": 71
+      },
+      "worst": [
+        {
+          "frame": 1058,
+          "ms": 69.13,
+          "parts": "render 67.18, people 0.51, traffic 0.38",
+          "newPrograms": 0,
+          "uploadKb": 30,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 1056,
+          "ms": 65.6,
+          "parts": "render 54.31, car 2.98, trees 0.55",
+          "newPrograms": 0,
+          "uploadKb": 5854,
+          "uploadMs": 1.29
+        },
+        {
+          "frame": 1073,
+          "ms": 60.06,
+          "parts": "render 50.64, people 7.8, traffic 0.38",
+          "newPrograms": 0,
+          "uploadKb": 5603,
+          "uploadMs": 20.07
+        },
+        {
+          "frame": 3281,
+          "ms": 50.16,
+          "parts": "people 24.51, map 17.39, render 6.11",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.03
+        },
+        {
+          "frame": 202,
+          "ms": 46.86,
+          "parts": "render 34.67, people 6.45, police 4.13",
+          "newPrograms": 0,
+          "uploadKb": 27,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 198,
+          "ms": 44.38,
+          "parts": "render 22.09, people 8.82, roads 0.88",
+          "newPrograms": 0,
+          "uploadKb": 568,
+          "uploadMs": 8.42
+        },
+        {
+          "frame": 2160,
+          "ms": 44.35,
+          "parts": "render 26.44, car 16.02, spawn 0.6",
+          "newPrograms": 0,
+          "uploadKb": 28,
+          "uploadMs": 12.77
+        },
+        {
+          "frame": 1055,
+          "ms": 44.13,
+          "parts": "render 26.57, streetView 15.65, people 0.5",
+          "newPrograms": 0,
+          "uploadKb": 32,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 1028,
+          "ms": 42.16,
+          "parts": "render 24.98, roads 11.33, traffic 3.27",
+          "newPrograms": 0,
+          "uploadKb": 3053,
+          "uploadMs": 5.88
+        },
+        {
+          "frame": 199,
+          "ms": 40.28,
+          "parts": "render 16.08, trees 15.1, map 6.75",
+          "newPrograms": 0,
+          "uploadKb": 29,
+          "uploadMs": 0.13
+        },
+        {
+          "frame": 1092,
+          "ms": 38.84,
+          "parts": "render 19.11, tiles 5.2, traffic 5.18",
+          "newPrograms": 0,
+          "uploadKb": 3035,
+          "uploadMs": 2.58
+        },
+        {
+          "frame": 1012,
+          "ms": 38.83,
+          "parts": "render 27.08, npcDraw 6.05, trees 3.67",
+          "newPrograms": 0,
+          "uploadKb": 5920,
+          "uploadMs": 4.42
+        }
+      ],
+      "what": "60 s at 120 km/h through new streets",
+      "means": [12.52, 12.64, 9.56],
+      "end": {
+        "mode": "car",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-1533.4210102816571, 74.11453693909004, 119.83089326666668],
+        "npc": [9, 171, 0],
+        "broken": 0
+      }
+    },
+    "junction": {
+      "frames": 1800,
+      "cpu": {
+        "mean": 6.94,
+        "median": 5.73,
+        "p95": 13.07,
+        "p99": 17.17,
+        "longest": 27.76,
+        "over16": 1.33,
+        "over33": 0,
+        "over50": 0
+      },
+      "interval": {
+        "mean": 16.69,
+        "median": 16.66,
+        "p95": 20.31,
+        "p99": 23.44,
+        "longest": 38.78,
+        "over16": 43.83,
+        "over33": 0.11,
+        "over50": 0
+      },
+      "groups": {
+        "simulation": 0.37,
+        "people": 0.66,
+        "traffic": 0.41,
+        "police": 0.01,
+        "scene": 0.69,
+        "render": 4.68
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.03,
+          "longest": 1.39
+        },
+        "car": {
+          "mean": 0.1,
+          "p95": 0.11,
+          "longest": 3.47
+        },
+        "cats": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 1.18
+        },
+        "draw": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 3.75
+        },
+        "figure": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 2.98
+        },
+        "map": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 2.81
+        },
+        "npc": {
+          "mean": 0.09,
+          "p95": 0.1,
+          "longest": 5.8
+        },
+        "npcDraw": {
+          "mean": 0.42,
+          "p95": 0.63,
+          "longest": 7.86
+        },
+        "people": {
+          "mean": 0.64,
+          "p95": 1.75,
+          "longest": 6.72
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.41
+        },
+        "render": {
+          "mean": 4.68,
+          "p95": 10.2,
+          "longest": 23.38
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 2.39
+        },
+        "spawn": {
+          "mean": 0.02,
+          "p95": 0.17,
+          "longest": 1.88
+        },
+        "streetView": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 0.26
+        },
+        "streets": {
+          "mean": 0.06,
+          "p95": 0.07,
+          "longest": 3.25
+        },
+        "tiles": {
+          "mean": 0.07,
+          "p95": 0.06,
+          "longest": 6.06
+        },
+        "traffic": {
+          "mean": 0.31,
+          "p95": 0.59,
+          "longest": 6.22
+        },
+        "trees": {
+          "mean": 0,
+          "p95": 0.01,
+          "longest": 0.05
+        },
+        "update": {
+          "mean": 0.09,
+          "p95": 0.11,
+          "longest": 3.28
+        },
+        "walker": {
+          "mean": 0.13,
+          "p95": 0.19,
+          "longest": 3.19
+        }
+      },
+      "calls": {
+        "mean": 98,
+        "most": 98
+      },
+      "triangles": {
+        "mean": 1526971,
+        "most": 1527562
+      },
+      "programs": {
+        "first": 53,
+        "last": 53
+      },
+      "textures": {
+        "first": 36,
+        "last": 36
+      },
+      "uploads": {
+        "mean": 17,
+        "kbPerFrame": 33.79,
+        "mostKb": 63
+      },
+      "garbageMibPerSecond": 20.18,
+      "longTasks": {
+        "count": 0,
+        "longest": 0
+      },
+      "worst": [
+        {
+          "frame": 1739,
+          "ms": 38.4,
+          "parts": "render 36.64, people 0.44, npcDraw 0.32",
+          "newPrograms": 0,
+          "uploadKb": 36,
+          "uploadMs": 0.1
+        },
+        {
+          "frame": 1108,
+          "ms": 33.46,
+          "parts": "render 17.22, npcDraw 14.93, people 0.42",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.08
+        },
+        {
+          "frame": 1641,
+          "ms": 26.14,
+          "parts": "render 15.1, people 6.24, tiles 3.7",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.11
+        },
+        {
+          "frame": 169,
+          "ms": 25.05,
+          "parts": "render 19.27, walker 3.19, people 1.26",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 917,
+          "ms": 24.31,
+          "parts": "render 20.54, cats 2.07, people 0.5",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 170,
+          "ms": 22.72,
+          "parts": "render 16.7, traffic 4.51, people 0.43",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 0.1
+        },
+        {
+          "frame": 1642,
+          "ms": 22.41,
+          "parts": "render 9.03, draw 6.23, people 5.98",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 1527,
+          "ms": 22.35,
+          "parts": "render 15.54, people 5.62, npcDraw 0.31",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 2
+        },
+        {
+          "frame": 167,
+          "ms": 21.48,
+          "parts": "render 14.51, people 5.64, traffic 0.34",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 0.1
+        },
+        {
+          "frame": 1109,
+          "ms": 21.24,
+          "parts": "render 19.53, people 0.43, npcDraw 0.34",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.14
+        },
+        {
+          "frame": 399,
+          "ms": 20.66,
+          "parts": "render 10.06, npc 5.8, people 3.74",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 3.19
+        },
+        {
+          "frame": 384,
+          "ms": 20.14,
+          "parts": "people 10.42, render 8.65, npcDraw 0.29",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 0.06
+        }
+      ],
+      "what": "a junction with full traffic and up to 200 people",
+      "means": [6.96, 7, 6.94],
+      "end": {
+        "mode": "walk",
+        "player": {
+          "x": 6,
+          "z": -360
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "npc": [10, 145, 0],
+        "broken": 0
+      }
+    },
+    "police": {
+      "frames": 2400,
+      "cpu": {
+        "mean": 10.12,
+        "median": 8.99,
+        "p95": 18.22,
+        "p99": 24.02,
+        "longest": 79.49,
+        "over16": 7.5,
+        "over33": 0.33,
+        "over50": 0.08
+      },
+      "interval": {
+        "mean": 17.08,
+        "median": 16.67,
+        "p95": 22.41,
+        "p99": 29.63,
+        "longest": 106.94,
+        "over16": 47.96,
+        "over33": 0.46,
+        "over50": 0.17
+      },
+      "groups": {
+        "simulation": 0.52,
+        "people": 1.04,
+        "traffic": 0.64,
+        "police": 1.25,
+        "scene": 1.22,
+        "render": 5.38
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 1.98
+        },
+        "car": {
+          "mean": 0.36,
+          "p95": 0.75,
+          "longest": 17.17
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.02
+        },
+        "draw": {
+          "mean": 0.05,
+          "p95": 0.05,
+          "longest": 4.72
+        },
+        "figure": {
+          "mean": 0.05,
+          "p95": 0.05,
+          "longest": 6.1
+        },
+        "map": {
+          "mean": 0.16,
+          "p95": 0.34,
+          "longest": 9.61
+        },
+        "npc": {
+          "mean": 0.16,
+          "p95": 0.31,
+          "longest": 8.61
+        },
+        "npcDraw": {
+          "mean": 0.42,
+          "p95": 1.19,
+          "longest": 10.4
+        },
+        "people": {
+          "mean": 0.98,
+          "p95": 3,
+          "longest": 15.07
+        },
+        "police": {
+          "mean": 1.25,
+          "p95": 4.59,
+          "longest": 24.87
+        },
+        "render": {
+          "mean": 5.38,
+          "p95": 10.63,
+          "longest": 31.76
+        },
+        "roads": {
+          "mean": 0.02,
+          "p95": 0.01,
+          "longest": 6.37
+        },
+        "spawn": {
+          "mean": 0.05,
+          "p95": 0.28,
+          "longest": 6.53
+        },
+        "streetView": {
+          "mean": 0.12,
+          "p95": 0.18,
+          "longest": 8.44
+        },
+        "streets": {
+          "mean": 0.06,
+          "p95": 0.06,
+          "longest": 3.88
+        },
+        "tiles": {
+          "mean": 0.21,
+          "p95": 0.79,
+          "longest": 11.4
+        },
+        "traffic": {
+          "mean": 0.48,
+          "p95": 1.47,
+          "longest": 6.18
+        },
+        "trees": {
+          "mean": 0.13,
+          "p95": 0.59,
+          "longest": 9.35
+        },
+        "update": {
+          "mean": 0.14,
+          "p95": 0.17,
+          "longest": 5.77
+        }
+      },
+      "calls": {
+        "mean": 160,
+        "most": 195
+      },
+      "triangles": {
+        "mean": 1421031,
+        "most": 1649205
+      },
+      "programs": {
+        "first": 52,
+        "last": 53
+      },
+      "textures": {
+        "first": 31,
+        "last": 35
+      },
+      "uploads": {
+        "mean": 17.51,
+        "kbPerFrame": 360.65,
+        "mostKb": 8971
+      },
+      "garbageMibPerSecond": 71.51,
+      "longTasks": {
+        "count": 3,
+        "longest": 83
+      },
+      "worst": [
+        {
+          "frame": 1641,
+          "ms": 82.71,
+          "parts": "police 63.45, render 10.75, streets 5.81",
+          "newPrograms": 0,
+          "uploadKb": 3806,
+          "uploadMs": 2.03
+        },
+        {
+          "frame": 1843,
+          "ms": 66.31,
+          "parts": "render 31.76, car 17.17, police 5.25",
+          "newPrograms": 1,
+          "uploadKb": 335,
+          "uploadMs": 0.22
+        },
+        {
+          "frame": 60,
+          "ms": 54.08,
+          "parts": "police 30.63, people 8.31, render 3.97",
+          "newPrograms": 0,
+          "uploadKb": 56,
+          "uploadMs": 0.08
+        },
+        {
+          "frame": 666,
+          "ms": 39.12,
+          "parts": "render 29.58, car 5.29, traffic 1.73",
+          "newPrograms": 0,
+          "uploadKb": 4275,
+          "uploadMs": 1.11
+        },
+        {
+          "frame": 688,
+          "ms": 37,
+          "parts": "render 28.75, traffic 3.53, people 3.33",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.03
+        },
+        {
+          "frame": 360,
+          "ms": 35.29,
+          "parts": "render 15.15, police 11.44, people 6.87",
+          "newPrograms": 0,
+          "uploadKb": 28,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 686,
+          "ms": 35.25,
+          "parts": "people 19.4, render 14.16, police 0.34",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 539,
+          "ms": 33.38,
+          "parts": "render 29.31, traffic 1.93, people 0.78",
+          "newPrograms": 0,
+          "uploadKb": 27,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 831,
+          "ms": 30.39,
+          "parts": "police 12.31, render 10.3, traffic 3.72",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.02
+        },
+        {
+          "frame": 2374,
+          "ms": 30.31,
+          "parts": "tiles 11.4, render 9.56, car 5.63",
+          "newPrograms": 0,
+          "uploadKb": 28,
+          "uploadMs": 0.13
+        },
+        {
+          "frame": 199,
+          "ms": 30.01,
+          "parts": "police 14.25, render 13.47, people 0.75",
+          "newPrograms": 0,
+          "uploadKb": 29,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 1847,
+          "ms": 29.72,
+          "parts": "police 8.87, render 5.23, tiles 5.21",
+          "newPrograms": 0,
+          "uploadKb": 3136,
+          "uploadMs": 0.53
+        }
+      ],
+      "what": "a police chase at 60 km/h",
+      "means": [10.12, 12.44, 12.59],
+      "end": {
+        "mode": "car",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "chasing",
+        "car": [-618.8588636570465, -74.00160607991012, 59.8671639057875],
+        "npc": [10, 161, 0],
+        "broken": 0
+      }
+    },
+    "planeLow": {
+      "frames": 3600,
+      "cpu": {
+        "mean": 9.13,
+        "median": 7.92,
+        "p95": 18.5,
+        "p99": 25.5,
+        "longest": 53.07,
+        "over16": 7.58,
+        "over33": 0.33,
+        "over50": 0.06
+      },
+      "interval": {
+        "mean": 20.29,
+        "median": 17.29,
+        "p95": 36.13,
+        "p99": 50.44,
+        "longest": 223.35,
+        "over16": 59.72,
+        "over33": 7.69,
+        "over50": 1.17
+      },
+      "groups": {
+        "simulation": 0.46,
+        "people": 0.55,
+        "traffic": 0.45,
+        "police": 0.01,
+        "scene": 1.37,
+        "render": 6.18
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 2.92
+        },
+        "car": {
+          "mean": 0.1,
+          "p95": 0.11,
+          "longest": 8.41
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.03
+        },
+        "draw": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 8.32
+        },
+        "figure": {
+          "mean": 0.05,
+          "p95": 0.04,
+          "longest": 8.79
+        },
+        "map": {
+          "mean": 0.17,
+          "p95": 0.24,
+          "longest": 11.29
+        },
+        "npc": {
+          "mean": 0.1,
+          "p95": 0.11,
+          "longest": 6.2
+        },
+        "npcDraw": {
+          "mean": 0.3,
+          "p95": 0.34,
+          "longest": 10.93
+        },
+        "people": {
+          "mean": 0.48,
+          "p95": 1.01,
+          "longest": 15.51
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 1.15
+        },
+        "render": {
+          "mean": 6.18,
+          "p95": 13.48,
+          "longest": 35.78
+        },
+        "roads": {
+          "mean": 0.03,
+          "p95": 0.05,
+          "longest": 8.25
+        },
+        "spawn": {
+          "mean": 0.07,
+          "p95": 0.44,
+          "longest": 9.21
+        },
+        "streetView": {
+          "mean": 0.16,
+          "p95": 0.49,
+          "longest": 10
+        },
+        "streets": {
+          "mean": 0.06,
+          "p95": 0.07,
+          "longest": 9.35
+        },
+        "tiles": {
+          "mean": 0.31,
+          "p95": 0.88,
+          "longest": 17.9
+        },
+        "traffic": {
+          "mean": 0.36,
+          "p95": 0.63,
+          "longest": 10.61
+        },
+        "trees": {
+          "mean": 0.23,
+          "p95": 0.66,
+          "longest": 11.24
+        },
+        "update": {
+          "mean": 0.35,
+          "p95": 0.42,
+          "longest": 11.04
+        }
+      },
+      "calls": {
+        "mean": 99,
+        "most": 182
+      },
+      "triangles": {
+        "mean": 1271382,
+        "most": 1578085
+      },
+      "programs": {
+        "first": 52,
+        "last": 52
+      },
+      "textures": {
+        "first": 33,
+        "last": 35
+      },
+      "uploads": {
+        "mean": 24.91,
+        "kbPerFrame": 625.87,
+        "mostKb": 9947
+      },
+      "garbageMibPerSecond": 36.58,
+      "longTasks": {
+        "count": 2,
+        "longest": 53
+      },
+      "worst": [
+        {
+          "frame": 652,
+          "ms": 79.38,
+          "parts": "render 32.89, tiles 31.73, people 0.66",
+          "newPrograms": 0,
+          "uploadKb": 6427,
+          "uploadMs": 23.73
+        },
+        {
+          "frame": 653,
+          "ms": 75.53,
+          "parts": "people 18.94, tiles 17.69, traffic 14.62",
+          "newPrograms": 0,
+          "uploadKb": 6430,
+          "uploadMs": 17.51
+        },
+        {
+          "frame": 2265,
+          "ms": 55.57,
+          "parts": "tiles 31.59, render 13.53, update 5.49",
+          "newPrograms": 0,
+          "uploadKb": 6435,
+          "uploadMs": 22.74
+        },
+        {
+          "frame": 90,
+          "ms": 49.03,
+          "parts": "render 26.71, traffic 8.98, tiles 4.44",
+          "newPrograms": 0,
+          "uploadKb": 8898,
+          "uploadMs": 9.8
+        },
+        {
+          "frame": 636,
+          "ms": 39.03,
+          "parts": "render 35.78, streets 1.82, people 0.35",
+          "newPrograms": 0,
+          "uploadKb": 4806,
+          "uploadMs": 21.8
+        },
+        {
+          "frame": 348,
+          "ms": 38.04,
+          "parts": "render 14.15, tiles 12.3, draw 6.64",
+          "newPrograms": 0,
+          "uploadKb": 9947,
+          "uploadMs": 10.88
+        },
+        {
+          "frame": 259,
+          "ms": 35.79,
+          "parts": "render 21.15, tiles 12.12, trees 0.51",
+          "newPrograms": 0,
+          "uploadKb": 7793,
+          "uploadMs": 2
+        },
+        {
+          "frame": 1288,
+          "ms": 35.28,
+          "parts": "render 16.69, streets 16.02, tiles 0.65",
+          "newPrograms": 0,
+          "uploadKb": 2900,
+          "uploadMs": 0.76
+        },
+        {
+          "frame": 421,
+          "ms": 34.76,
+          "parts": "render 18.32, update 14.17, trees 0.46",
+          "newPrograms": 0,
+          "uploadKb": 4608,
+          "uploadMs": 6.73
+        },
+        {
+          "frame": 75,
+          "ms": 34.26,
+          "parts": "render 18.35, people 12.82, spawn 0.91",
+          "newPrograms": 0,
+          "uploadKb": 30,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 151,
+          "ms": 33.76,
+          "parts": "render 8.37, figure 8.1, streetView 7.69",
+          "newPrograms": 0,
+          "uploadKb": 50,
+          "uploadMs": 0.17
+        },
+        {
+          "frame": 2681,
+          "ms": 33.42,
+          "parts": "render 31.47, tiles 0.54, people 0.26",
+          "newPrograms": 0,
+          "uploadKb": 2142,
+          "uploadMs": 0.52
+        }
+      ],
+      "what": "60 s of flight low over the houses",
+      "means": [10.61, 11.12, 9.13],
+      "end": {
+        "mode": "fly",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "plane": [-825.7009069993211, 56.77476943640874, 593.3524646955761],
+        "npc": [0, 0, 0],
+        "broken": 0
+      }
+    },
+    "planeHigh": {
+      "frames": 3600,
+      "cpu": {
+        "mean": 9.08,
+        "median": 8.07,
+        "p95": 17.63,
+        "p99": 23.84,
+        "longest": 73.51,
+        "over16": 6.28,
+        "over33": 0.28,
+        "over50": 0.06
+      },
+      "interval": {
+        "mean": 18.66,
+        "median": 16.84,
+        "p95": 29.84,
+        "p99": 47.92,
+        "longest": 196.17,
+        "over16": 54.22,
+        "over33": 3.5,
+        "over50": 0.81
+      },
+      "groups": {
+        "simulation": 0.45,
+        "people": 0.62,
+        "traffic": 0.52,
+        "police": 0.01,
+        "scene": 1.32,
+        "render": 5.99
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 3.78
+        },
+        "car": {
+          "mean": 0.09,
+          "p95": 0.1,
+          "longest": 5.23
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.08
+        },
+        "draw": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 10.25
+        },
+        "figure": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 4.38
+        },
+        "map": {
+          "mean": 0.16,
+          "p95": 0.25,
+          "longest": 13.58
+        },
+        "npc": {
+          "mean": 0.1,
+          "p95": 0.12,
+          "longest": 6.01
+        },
+        "npcDraw": {
+          "mean": 0.32,
+          "p95": 0.37,
+          "longest": 11.24
+        },
+        "people": {
+          "mean": 0.56,
+          "p95": 1.62,
+          "longest": 18.98
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 2.17
+        },
+        "render": {
+          "mean": 5.99,
+          "p95": 12.67,
+          "longest": 35.89
+        },
+        "roads": {
+          "mean": 0.03,
+          "p95": 0.05,
+          "longest": 5.9
+        },
+        "spawn": {
+          "mean": 0.06,
+          "p95": 0.38,
+          "longest": 8.54
+        },
+        "streetView": {
+          "mean": 0.15,
+          "p95": 0.49,
+          "longest": 13.25
+        },
+        "streets": {
+          "mean": 0.06,
+          "p95": 0.06,
+          "longest": 7.77
+        },
+        "tiles": {
+          "mean": 0.3,
+          "p95": 0.94,
+          "longest": 14.38
+        },
+        "traffic": {
+          "mean": 0.41,
+          "p95": 0.96,
+          "longest": 16.62
+        },
+        "trees": {
+          "mean": 0.18,
+          "p95": 0.49,
+          "longest": 12.14
+        },
+        "update": {
+          "mean": 0.33,
+          "p95": 0.39,
+          "longest": 11.07
+        }
+      },
+      "calls": {
+        "mean": 86,
+        "most": 163
+      },
+      "triangles": {
+        "mean": 1167925,
+        "most": 1570137
+      },
+      "programs": {
+        "first": 52,
+        "last": 52
+      },
+      "textures": {
+        "first": 33,
+        "last": 35
+      },
+      "uploads": {
+        "mean": 17.46,
+        "kbPerFrame": 609.15,
+        "mostKb": 9779
+      },
+      "garbageMibPerSecond": 37,
+      "longTasks": {
+        "count": 3,
+        "longest": 74
+      },
+      "worst": [
+        {
+          "frame": 798,
+          "ms": 118.75,
+          "parts": "people 106.13, render 9.95, tiles 0.95",
+          "newPrograms": 0,
+          "uploadKb": 2882,
+          "uploadMs": 1.97
+        },
+        {
+          "frame": 331,
+          "ms": 54.16,
+          "parts": "render 38.78, npcDraw 11.1, update 0.77",
+          "newPrograms": 0,
+          "uploadKb": 3333,
+          "uploadMs": 0.63
+        },
+        {
+          "frame": 1335,
+          "ms": 43.8,
+          "parts": "spawn 15.73, render 10.51, tiles 0.85",
+          "newPrograms": 0,
+          "uploadKb": 2808,
+          "uploadMs": 1.78
+        },
+        {
+          "frame": 794,
+          "ms": 40.71,
+          "parts": "traffic 13.16, streetView 8.84, people 8.66",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 1070,
+          "ms": 40.56,
+          "parts": "render 22.27, traffic 10.64, tiles 6.14",
+          "newPrograms": 0,
+          "uploadKb": 2823,
+          "uploadMs": 9.32
+        },
+        {
+          "frame": 484,
+          "ms": 39.41,
+          "parts": "render 22.44, people 8.63, traffic 6.26",
+          "newPrograms": 0,
+          "uploadKb": 7780,
+          "uploadMs": 1.41
+        },
+        {
+          "frame": 12,
+          "ms": 36.26,
+          "parts": "render 16.43, people 16.22, traffic 1.75",
+          "newPrograms": 0,
+          "uploadKb": 28,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 1709,
+          "ms": 35.64,
+          "parts": "traffic 23.88, render 4.58, npc 4.23",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 2228,
+          "ms": 33.96,
+          "parts": "render 15.99, tiles 11.8, traffic 3.94",
+          "newPrograms": 0,
+          "uploadKb": 26,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 1707,
+          "ms": 33.44,
+          "parts": "render 19.34, streetView 11.23, people 0.71",
+          "newPrograms": 0,
+          "uploadKb": 5491,
+          "uploadMs": 5.92
+        },
+        {
+          "frame": 793,
+          "ms": 32.66,
+          "parts": "render 14.69, people 13.53, trees 2.64",
+          "newPrograms": 0,
+          "uploadKb": 4832,
+          "uploadMs": 0.89
+        },
+        {
+          "frame": 1994,
+          "ms": 30.71,
+          "parts": "render 14.82, tiles 4.91, people 4.03",
+          "newPrograms": 0,
+          "uploadKb": 8023,
+          "uploadMs": 5.76
+        }
+      ],
+      "what": "60 s of flight at the greatest height",
+      "means": [9.08, 12.42, 9.24],
+      "end": {
+        "mode": "fly",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "plane": [-825.7009069993211, 201.07476943640395, 593.3524646955761],
+        "npc": [0, 0, 0],
+        "broken": 0
+      }
+    },
+    "forest": {
+      "frames": 1200,
+      "cpu": {
+        "mean": 3.85,
+        "median": 2.39,
+        "p95": 9.03,
+        "p99": 14.32,
+        "longest": 19.89,
+        "over16": 0.25,
+        "over33": 0,
+        "over50": 0
+      },
+      "interval": {
+        "mean": 17.02,
+        "median": 16.68,
+        "p95": 23.43,
+        "p99": 30.2,
+        "longest": 46.54,
+        "over16": 48.25,
+        "over33": 0.75,
+        "over50": 0
+      },
+      "groups": {
+        "simulation": 0.34,
+        "people": 0.08,
+        "traffic": 0.13,
+        "police": 0.01,
+        "scene": 0.28,
+        "render": 2.91
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.02,
+          "longest": 0.08
+        },
+        "car": {
+          "mean": 0.08,
+          "p95": 0.09,
+          "longest": 2.97
+        },
+        "cats": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 1.16
+        },
+        "draw": {
+          "mean": 0.03,
+          "p95": 0.03,
+          "longest": 4.01
+        },
+        "figure": {
+          "mean": 0.02,
+          "p95": 0.03,
+          "longest": 1.09
+        },
+        "map": {
+          "mean": 0.03,
+          "p95": 0.03,
+          "longest": 6.1
+        },
+        "npc": {
+          "mean": 0.04,
+          "p95": 0.05,
+          "longest": 2.49
+        },
+        "npcDraw": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 2.94
+        },
+        "people": {
+          "mean": 0.06,
+          "p95": 0.08,
+          "longest": 3.24
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.08
+        },
+        "render": {
+          "mean": 2.91,
+          "p95": 7.66,
+          "longest": 18.44
+        },
+        "roads": {
+          "mean": 0,
+          "p95": 0.01,
+          "longest": 0.15
+        },
+        "spawn": {
+          "mean": 0.01,
+          "p95": 0.14,
+          "longest": 2.77
+        },
+        "streetView": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 1.97
+        },
+        "streets": {
+          "mean": 0.04,
+          "p95": 0.05,
+          "longest": 1.82
+        },
+        "tiles": {
+          "mean": 0.05,
+          "p95": 0.05,
+          "longest": 4.39
+        },
+        "traffic": {
+          "mean": 0.09,
+          "p95": 0.11,
+          "longest": 3.53
+        },
+        "trees": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 3.55
+        },
+        "update": {
+          "mean": 0.08,
+          "p95": 0.09,
+          "longest": 2.01
+        },
+        "walker": {
+          "mean": 0.13,
+          "p95": 0.17,
+          "longest": 4.66
+        }
+      },
+      "calls": {
+        "mean": 64,
+        "most": 80
+      },
+      "triangles": {
+        "mean": 1289707,
+        "most": 1410494
+      },
+      "programs": {
+        "first": 53,
+        "last": 53
+      },
+      "textures": {
+        "first": 35,
+        "last": 35
+      },
+      "uploads": {
+        "mean": 8.54,
+        "kbPerFrame": 35.2,
+        "mostKb": 2416
+      },
+      "garbageMibPerSecond": 9.27,
+      "longTasks": {
+        "count": 0,
+        "longest": 0
+      },
+      "worst": [
+        {
+          "frame": 196,
+          "ms": 19.89,
+          "parts": "render 19.14, traffic 0.12, walker 0.1",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 331,
+          "ms": 18.33,
+          "parts": "map 7.32, render 6.37, police 1.68",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 781,
+          "ms": 17.89,
+          "parts": "render 16.91, map 0.27, walker 0.14",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 492,
+          "ms": 16.66,
+          "parts": "render 10.37, breakables 5.73, walker 0.09",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 955,
+          "ms": 16.64,
+          "parts": "render 15.93, walker 0.11, tiles 0.08",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.05
+        },
+        {
+          "frame": 412,
+          "ms": 16.12,
+          "parts": "render 15.51, traffic 0.09, walker 0.08",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.07
+        },
+        {
+          "frame": 75,
+          "ms": 15.77,
+          "parts": "render 11.77, update 2.99, spawn 0.16",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 863,
+          "ms": 15.6,
+          "parts": "render 13.82, trees 1.13, walker 0.12",
+          "newPrograms": 0,
+          "uploadKb": 36,
+          "uploadMs": 0.17
+        },
+        {
+          "frame": 105,
+          "ms": 15.03,
+          "parts": "render 12.79, figure 1.17, traffic 0.21",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 1.1
+        },
+        {
+          "frame": 615,
+          "ms": 14.72,
+          "parts": "render 11.5, spawn 2.47, walker 0.16",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.04
+        },
+        {
+          "frame": 635,
+          "ms": 14.61,
+          "parts": "render 13.84, walker 0.15, update 0.08",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 347,
+          "ms": 14.47,
+          "parts": "render 13.81, traffic 0.12, walker 0.08",
+          "newPrograms": 0,
+          "uploadKb": 31,
+          "uploadMs": 5.69
+        }
+      ],
+      "what": "standing and then walking in the densest forest",
+      "means": [4.17, 4.16, 3.85],
+      "end": {
+        "mode": "walk",
+        "player": {
+          "x": -1400.462290586749,
+          "z": 987.9552979553483
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "npc": [4, 8, 0],
+        "broken": 0
+      }
+    },
+    "crash": {
+      "frames": 1800,
+      "cpu": {
+        "mean": 10.07,
+        "median": 8.67,
+        "p95": 19.2,
+        "p99": 33.16,
+        "longest": 75.08,
+        "over16": 8.61,
+        "over33": 1.06,
+        "over50": 0.33
+      },
+      "interval": {
+        "mean": 18.49,
+        "median": 16.77,
+        "p95": 29.25,
+        "p99": 47.92,
+        "longest": 179.43,
+        "over16": 52.39,
+        "over33": 3.72,
+        "over50": 0.78
+      },
+      "groups": {
+        "simulation": 0.86,
+        "people": 0.73,
+        "traffic": 0.6,
+        "police": 0.01,
+        "scene": 1.03,
+        "render": 6.69
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.08,
+          "p95": 0.21,
+          "longest": 5.51
+        },
+        "car": {
+          "mean": 0.62,
+          "p95": 1.85,
+          "longest": 41.01
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.03
+        },
+        "draw": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 4.22
+        },
+        "figure": {
+          "mean": 0.04,
+          "p95": 0.04,
+          "longest": 8.41
+        },
+        "map": {
+          "mean": 0.08,
+          "p95": 0.14,
+          "longest": 13.73
+        },
+        "npc": {
+          "mean": 0.11,
+          "p95": 0.11,
+          "longest": 6.11
+        },
+        "npcDraw": {
+          "mean": 0.33,
+          "p95": 0.61,
+          "longest": 7.64
+        },
+        "people": {
+          "mean": 0.68,
+          "p95": 2.4,
+          "longest": 12.15
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.95
+        },
+        "render": {
+          "mean": 6.69,
+          "p95": 13.65,
+          "longest": 26.5
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 2.89
+        },
+        "spawn": {
+          "mean": 0.05,
+          "p95": 0.16,
+          "longest": 12.02
+        },
+        "streetView": {
+          "mean": 0.13,
+          "p95": 0.42,
+          "longest": 9
+        },
+        "streets": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 3.86
+        },
+        "tiles": {
+          "mean": 0.23,
+          "p95": 0.66,
+          "longest": 15.23
+        },
+        "traffic": {
+          "mean": 0.48,
+          "p95": 1.62,
+          "longest": 10.31
+        },
+        "trees": {
+          "mean": 0.13,
+          "p95": 0.62,
+          "longest": 9.84
+        },
+        "update": {
+          "mean": 0.15,
+          "p95": 0.43,
+          "longest": 5.85
+        }
+      },
+      "calls": {
+        "mean": 160,
+        "most": 197
+      },
+      "triangles": {
+        "mean": 1414436,
+        "most": 1573804
+      },
+      "programs": {
+        "first": 52,
+        "last": 54
+      },
+      "textures": {
+        "first": 31,
+        "last": 39
+      },
+      "uploads": {
+        "mean": 34.11,
+        "kbPerFrame": 421.68,
+        "mostKb": 12985
+      },
+      "garbageMibPerSecond": 45.5,
+      "longTasks": {
+        "count": 7,
+        "longest": 79
+      },
+      "worst": [
+        {
+          "frame": 37,
+          "ms": 201.13,
+          "parts": "render 153.49, car 41.74, trees 4.28",
+          "newPrograms": 0,
+          "uploadKb": 837,
+          "uploadMs": 0.38
+        },
+        {
+          "frame": 938,
+          "ms": 95.69,
+          "parts": "render 73.18, car 20.5, map 0.62",
+          "newPrograms": 0,
+          "uploadKb": 536,
+          "uploadMs": 0.56
+        },
+        {
+          "frame": 0,
+          "ms": 90.28,
+          "parts": "map 25.61, render 20.19, trees 12.77",
+          "newPrograms": 0,
+          "uploadKb": 11489,
+          "uploadMs": 11.25
+        },
+        {
+          "frame": 330,
+          "ms": 77.38,
+          "parts": "render 65.71, spawn 7.43, people 2.54",
+          "newPrograms": 1,
+          "uploadKb": 349,
+          "uploadMs": 0.18
+        },
+        {
+          "frame": 1200,
+          "ms": 55.06,
+          "parts": "render 22.4, map 11.69, spawn 7.06",
+          "newPrograms": 0,
+          "uploadKb": 7008,
+          "uploadMs": 10.66
+        },
+        {
+          "frame": 1229,
+          "ms": 53.44,
+          "parts": "car 42.36, render 4.76, breakables 3.38",
+          "newPrograms": 0,
+          "uploadKb": 287,
+          "uploadMs": 0.36
+        },
+        {
+          "frame": 75,
+          "ms": 46.7,
+          "parts": "car 23.68, map 13.06, render 8",
+          "newPrograms": 0,
+          "uploadKb": 523,
+          "uploadMs": 0.12
+        },
+        {
+          "frame": 7,
+          "ms": 45.87,
+          "parts": "render 19.67, people 10.63, tiles 9.25",
+          "newPrograms": 0,
+          "uploadKb": 4871,
+          "uploadMs": 12.35
+        },
+        {
+          "frame": 438,
+          "ms": 45.79,
+          "parts": "car 40.22, render 4.02, people 0.46",
+          "newPrograms": 0,
+          "uploadKb": 521,
+          "uploadMs": 0.15
+        },
+        {
+          "frame": 1387,
+          "ms": 45.19,
+          "parts": "car 25.56, render 15.69, traffic 2.8",
+          "newPrograms": 0,
+          "uploadKb": 571,
+          "uploadMs": 12.44
+        },
+        {
+          "frame": 335,
+          "ms": 40.17,
+          "parts": "car 30.89, render 4.73, streets 3.09",
+          "newPrograms": 0,
+          "uploadKb": 651,
+          "uploadMs": 0.17
+        },
+        {
+          "frame": 5,
+          "ms": 39.63,
+          "parts": "tiles 18.08, render 14.04, car 4.88",
+          "newPrograms": 0,
+          "uploadKb": 6375,
+          "uploadMs": 1.28
+        }
+      ],
+      "what": "runs at a fence, a hedge, a tree, a lamp, a parked car and a sign",
+      "means": [10.07, 11.06, 10.25],
+      "end": {
+        "mode": "car",
+        "player": {
+          "x": -80.01977188079285,
+          "z": -91.36709781989984
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-334.56011130189404, 19.395421593231468, 0],
+        "npc": [10, 157, 0],
+        "broken": 5
+      }
+    },
+    "menus": {
+      "frames": 900,
+      "cpu": {
+        "mean": 6.46,
+        "median": 5.62,
+        "p95": 9.8,
+        "p99": 12.85,
+        "longest": 123.19,
+        "over16": 0.56,
+        "over33": 0.22,
+        "over50": 0.22
+      },
+      "interval": {
+        "mean": 16.91,
+        "median": 16.66,
+        "p95": 18.13,
+        "p99": 20.77,
+        "longest": 125.32,
+        "over16": 38.44,
+        "over33": 0.33,
+        "over50": 0.22
+      },
+      "groups": {
+        "simulation": 0.37,
+        "people": 0.66,
+        "traffic": 0.39,
+        "police": 0.01,
+        "scene": 0.57,
+        "render": 4.17
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.02,
+          "p95": 0.03,
+          "longest": 0.73
+        },
+        "car": {
+          "mean": 0.12,
+          "p95": 0.25,
+          "longest": 2.59
+        },
+        "cats": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 0.53
+        },
+        "draw": {
+          "mean": 0.03,
+          "p95": 0.05,
+          "longest": 1.31
+        },
+        "figure": {
+          "mean": 0.03,
+          "p95": 0.04,
+          "longest": 2.84
+        },
+        "map": {
+          "mean": 0.04,
+          "p95": 0.05,
+          "longest": 1.65
+        },
+        "npc": {
+          "mean": 0.09,
+          "p95": 0.1,
+          "longest": 3.33
+        },
+        "npcDraw": {
+          "mean": 0.34,
+          "p95": 0.38,
+          "longest": 5.22
+        },
+        "people": {
+          "mean": 0.64,
+          "p95": 1.01,
+          "longest": 5.67
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 0.09
+        },
+        "render": {
+          "mean": 4.17,
+          "p95": 7.32,
+          "longest": 26.49
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.03
+        },
+        "spawn": {
+          "mean": 0.02,
+          "p95": 0.17,
+          "longest": 1.75
+        },
+        "streetView": {
+          "mean": 0.01,
+          "p95": 0.02,
+          "longest": 0.29
+        },
+        "streets": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 1.69
+        },
+        "tiles": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 2.71
+        },
+        "traffic": {
+          "mean": 0.31,
+          "p95": 0.41,
+          "longest": 4.91
+        },
+        "trees": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 3.14
+        },
+        "update": {
+          "mean": 0.08,
+          "p95": 0.11,
+          "longest": 2.1
+        },
+        "walker": {
+          "mean": 0.12,
+          "p95": 0.15,
+          "longest": 1.63
+        }
+      },
+      "calls": {
+        "mean": 174,
+        "most": 191
+      },
+      "triangles": {
+        "mean": 1427071,
+        "most": 1448374
+      },
+      "programs": {
+        "first": 54,
+        "last": 57
+      },
+      "textures": {
+        "first": 34,
+        "last": 36
+      },
+      "uploads": {
+        "mean": 17.41,
+        "kbPerFrame": 45.35,
+        "mostKb": 7728
+      },
+      "garbageMibPerSecond": 25.64,
+      "longTasks": {
+        "count": 2,
+        "longest": 124
+      },
+      "worst": [
+        {
+          "frame": 360,
+          "ms": 123.19,
+          "parts": "render 11.77, traffic 4.91, people 0.73",
+          "newPrograms": 0,
+          "uploadKb": 2302,
+          "uploadMs": 0.68
+        },
+        {
+          "frame": 420,
+          "ms": 115.42,
+          "parts": "render 26.49, trees 4.98, spawn 2.84",
+          "newPrograms": 3,
+          "uploadKb": 7728,
+          "uploadMs": 2.16
+        },
+        {
+          "frame": 331,
+          "ms": 31.14,
+          "parts": "render 17.92, npcDraw 10.17, people 0.7",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 1.64
+        },
+        {
+          "frame": 332,
+          "ms": 25.38,
+          "parts": "render 18.36, people 5.67, npcDraw 0.32",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.96
+        },
+        {
+          "frame": 60,
+          "ms": 21.51,
+          "parts": "render 4.62, people 0.65, npcDraw 0.27",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 817,
+          "ms": 15.68,
+          "parts": "render 13.7, people 0.67, npcDraw 0.35",
+          "newPrograms": 0,
+          "uploadKb": 33,
+          "uploadMs": 10.85
+        },
+        {
+          "frame": 304,
+          "ms": 14.6,
+          "parts": "render 9.47, people 3.67, npcDraw 0.55",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 1.9
+        },
+        {
+          "frame": 307,
+          "ms": 13.5,
+          "parts": "render 10.2, people 1.23, npcDraw 0.27",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 5.19
+        },
+        {
+          "frame": 729,
+          "ms": 13.47,
+          "parts": "render 7.11, traffic 2.66, people 1.49",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 3.59
+        },
+        {
+          "frame": 556,
+          "ms": 12.85,
+          "parts": "render 10.44, people 1.05, npcDraw 0.34",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.1
+        },
+        {
+          "frame": 285,
+          "ms": 12.7,
+          "parts": "render 10.61, people 0.54, npcDraw 0.34",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.1
+        },
+        {
+          "frame": 553,
+          "ms": 12.13,
+          "parts": "render 3.49, traffic 3.02, people 2.45",
+          "newPrograms": 0,
+          "uploadKb": 34,
+          "uploadMs": 0.08
+        }
+      ],
+      "what": "opening Help, the map and the vehicle choice, and changing the vehicle",
+      "means": [7.46, 6.46, 10.83],
+      "end": {
+        "mode": "walk",
+        "player": {
+          "x": -82.03141886747711,
+          "z": -86.7914755515953
+        },
+        "vehicle": "hatchback",
+        "police": "idle",
+        "car": [-83.16047013745579, -88.89093815658724, 0],
+        "npc": [10, 183, 0],
+        "broken": 0
+      }
+    },
+    "tank": {
+      "frames": 1200,
+      "cpu": {
+        "mean": 6.85,
+        "median": 6.05,
+        "p95": 12.64,
+        "p99": 16.6,
+        "longest": 26.3,
+        "over16": 1,
+        "over33": 0,
+        "over50": 0
+      },
+      "interval": {
+        "mean": 16.7,
+        "median": 16.67,
+        "p95": 18.4,
+        "p99": 21.73,
+        "longest": 27.92,
+        "over16": 41.42,
+        "over33": 0,
+        "over50": 0
+      },
+      "groups": {
+        "simulation": 1.1,
+        "people": 0.78,
+        "traffic": 0.37,
+        "police": 0.01,
+        "scene": 0.97,
+        "render": 3.57
+      },
+      "parts": {
+        "breakables": {
+          "mean": 0.23,
+          "p95": 0.37,
+          "longest": 5.07
+        },
+        "car": {
+          "mean": 0.73,
+          "p95": 1.55,
+          "longest": 10.62
+        },
+        "cats": {
+          "mean": 0,
+          "p95": 0,
+          "longest": 0.03
+        },
+        "draw": {
+          "mean": 0.05,
+          "p95": 0.06,
+          "longest": 5.61
+        },
+        "figure": {
+          "mean": 0.06,
+          "p95": 0.05,
+          "longest": 4.77
+        },
+        "map": {
+          "mean": 0.09,
+          "p95": 0.21,
+          "longest": 4.4
+        },
+        "npc": {
+          "mean": 0.09,
+          "p95": 0.11,
+          "longest": 2.98
+        },
+        "npcDraw": {
+          "mean": 0.34,
+          "p95": 0.37,
+          "longest": 7.67
+        },
+        "people": {
+          "mean": 0.76,
+          "p95": 1.28,
+          "longest": 11.94
+        },
+        "police": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 0.08
+        },
+        "render": {
+          "mean": 3.57,
+          "p95": 7.25,
+          "longest": 21.18
+        },
+        "roads": {
+          "mean": 0.01,
+          "p95": 0.01,
+          "longest": 3.72
+        },
+        "spawn": {
+          "mean": 0.02,
+          "p95": 0.16,
+          "longest": 2.01
+        },
+        "streetView": {
+          "mean": 0.17,
+          "p95": 0.36,
+          "longest": 9.53
+        },
+        "streets": {
+          "mean": 0.04,
+          "p95": 0.06,
+          "longest": 0.82
+        },
+        "tiles": {
+          "mean": 0.12,
+          "p95": 0.09,
+          "longest": 6.22
+        },
+        "traffic": {
+          "mean": 0.28,
+          "p95": 0.37,
+          "longest": 6.72
+        },
+        "trees": {
+          "mean": 0.09,
+          "p95": 0.44,
+          "longest": 5.97
+        },
+        "update": {
+          "mean": 0.13,
+          "p95": 0.15,
+          "longest": 3
+        }
+      },
+      "calls": {
+        "mean": 122,
+        "most": 165
+      },
+      "triangles": {
+        "mean": 1478211,
+        "most": 1763848
+      },
+      "programs": {
+        "first": 48,
+        "last": 48
+      },
+      "textures": {
+        "first": 28,
+        "last": 29
+      },
+      "uploads": {
+        "mean": 26.71,
+        "kbPerFrame": 200.14,
+        "mostKb": 7428
+      },
+      "garbageMibPerSecond": 49.2,
+      "longTasks": {
+        "count": 0,
+        "longest": 0
+      },
+      "worst": [
+        {
+          "frame": 1197,
+          "ms": 26.3,
+          "parts": "people 11.94, render 11.04, car 1.63",
+          "newPrograms": 0,
+          "uploadKb": 63,
+          "uploadMs": 0.19
+        },
+        {
+          "frame": 157,
+          "ms": 25.57,
+          "parts": "render 11.41, people 8.2, npcDraw 3.95",
+          "newPrograms": 0,
+          "uploadKb": 2387,
+          "uploadMs": 0.17
+        },
+        {
+          "frame": 1154,
+          "ms": 23.8,
+          "parts": "render 21.18, people 0.64, car 0.61",
+          "newPrograms": 0,
+          "uploadKb": 60,
+          "uploadMs": 0.08
+        },
+        {
+          "frame": 227,
+          "ms": 21.56,
+          "parts": "car 10.62, render 3.4, breakables 2.96",
+          "newPrograms": 0,
+          "uploadKb": 77,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 0,
+          "ms": 21.5,
+          "parts": "car 9.43, render 6.39, update 1.43",
+          "newPrograms": 0,
+          "uploadKb": 1034,
+          "uploadMs": 1.5
+        },
+        {
+          "frame": 158,
+          "ms": 20.5,
+          "parts": "people 6.62, render 5.7, streetView 5.43",
+          "newPrograms": 0,
+          "uploadKb": 90,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 392,
+          "ms": 19.44,
+          "parts": "car 9.48, render 4.63, people 3.69",
+          "newPrograms": 0,
+          "uploadKb": 76,
+          "uploadMs": 0.18
+        },
+        {
+          "frame": 236,
+          "ms": 19.07,
+          "parts": "people 10.26, render 5.8, car 1.15",
+          "newPrograms": 0,
+          "uploadKb": 77,
+          "uploadMs": 0.06
+        },
+        {
+          "frame": 7,
+          "ms": 18.27,
+          "parts": "render 9.84, streetView 1.72, breakables 1.66",
+          "newPrograms": 0,
+          "uploadKb": 3314,
+          "uploadMs": 0.59
+        },
+        {
+          "frame": 1149,
+          "ms": 17.13,
+          "parts": "render 14.73, people 0.63, car 0.59",
+          "newPrograms": 0,
+          "uploadKb": 60,
+          "uploadMs": 0.09
+        },
+        {
+          "frame": 801,
+          "ms": 17,
+          "parts": "render 10.46, tiles 3.62, people 0.68",
+          "newPrograms": 0,
+          "uploadKb": 3812,
+          "uploadMs": 3.83
+        },
+        {
+          "frame": 806,
+          "ms": 16.82,
+          "parts": "render 6.46, streetView 4.51, car 3.68",
+          "newPrograms": 0,
+          "uploadKb": 412,
+          "uploadMs": 3.04
+        }
+      ],
+      "what": "the tank drives through hedges and fences",
+      "means": [10.01, 10.2, 6.85],
+      "end": {
+        "mode": "car",
+        "player": {
+          "x": -82.03141886747711,
+          "z": -86.7914755515953
+        },
+        "vehicle": "tank",
+        "police": "idle",
+        "car": [0.3992218779006178, -70, 45.03962559160422],
+        "npc": [10, 180, 0],
+        "broken": 37
+      }
+    }
+  }
+}
