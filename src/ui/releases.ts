@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.25.0",
+    changes: [
+      "Press E at a house door and walk in. Every house has its own rooms, always the same.",
+      "The town grows: the Feldbergschule, its sports ground and 1 km around it.",
+      "Leave the airplane in the air and glide down with a parachute.",
+      "On foot, press S twice and your car comes to you.",
+    ],
+  },
+  {
     version: "0.24.0",
     released: "2026-12-24T13:13:08Z",
     changes: [
