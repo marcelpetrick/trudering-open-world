@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { budgetFailures, fileBytes, medianMetrics, scenarioMetrics } from "../../perf/metrics.ts";
+import {
+  budgetFailures,
+  codeBytes,
+  fileBytes,
+  LATER_JS_LIMIT,
+  laterFailures,
+  medianMetrics,
+  scenarioMetrics,
+} from "../../perf/metrics.ts";
 
 const baseline = { calls: 100, triangles: 101, jsBytes: 120, worldBytes: 200 };
 
@@ -42,6 +50,41 @@ test("counts nested on-disk files and filters bundle files by extension", () => 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("tells the code of the start from the parts that load later", () => {
+  const root = mkdtempSync(join(tmpdir(), "bench-code-"));
+  try {
+    mkdirSync(join(root, "assets"));
+    const put = (name: string, text: string) => {
+      writeFileSync(join(root, name), text);
+      return text.length;
+    };
+    put("index.html", '<script type="module" src="./assets/index-A_1.js"></script>');
+    const main = put(
+      "assets/index-A_1.js",
+      'import{a}from"./three-B-2.js";import"./side-C.js";const f=()=>import("./rooms-D.js");',
+    );
+    const three = put("assets/three-B-2.js", "export const a=1");
+    const side = put("assets/side-C.js", 'export*from"./three-B-2.js"');
+    const worker = put("assets/roadViewWorker-E.js", "self.x=1");
+    const rooms = put("assets/rooms-D.js", 'import{a}from"./three-B-2.js"');
+    expect(codeBytes(root)).toEqual({
+      start: main + three + side + worker,
+      later: { "rooms-D.js": rooms },
+    });
+    writeFileSync(join(root, "index.html"), "<p>no script</p>");
+    expect(() => codeBytes(root)).toThrow("No script in index.html");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("holds each part that loads later to its own limit", () => {
+  expect(laterFailures({ "a.js": LATER_JS_LIMIT })).toEqual([]);
+  expect(laterFailures({ "a.js": LATER_JS_LIMIT, "b.js": LATER_JS_LIMIT + 1 })).toEqual([
+    "b.js: 200001 > 200000",
+  ]);
 });
 
 test("reports the per-field median of three runs", () => {

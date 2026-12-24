@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { globSync, statSync } from "node:fs";
+import { globSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Budget {
   calls: number;
   triangles: number;
+  /** The code that loads at the start, see codeBytes. */
   jsBytes: number;
   worldBytes: number;
 }
@@ -24,6 +25,42 @@ export function fileBytes(root: string, suffix = ""): number {
   return globSync("**/*", { cwd: root, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(suffix))
     .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
+}
+
+/** The most bytes of one part of the code that loads later, for example the rooms. */
+export const LATER_JS_LIMIT = 200_000;
+
+/**
+ * The bytes of the built code: what the page loads at the start, and each part that loads later.
+ * The start is the script of index.html, all files it imports statically, and the workers.
+ */
+export function codeBytes(dist: string): { start: number; later: Record<string, number> } {
+  const assets = join(dist, "assets");
+  const names = globSync("*.js", { cwd: assets });
+  const page = readFileSync(join(dist, "index.html"), "utf8");
+  const atStart = new Set([...page.matchAll(/assets\/([\w.-]+\.js)/g)].map((m) => m[1] ?? ""));
+  if (atStart.size === 0) throw new Error("No script in index.html");
+  for (const name of names) if (name.includes("Worker-")) atStart.add(name);
+  // The set grows while the loop runs, so the imports of an import count too.
+  for (const name of atStart) {
+    const code = readFileSync(join(assets, name), "utf8");
+    for (const [, found = ""] of code.matchAll(/(?:from|import)\s*["']\.\/([\w.-]+\.js)["']/g)) {
+      atStart.add(found);
+    }
+  }
+  const size = (name: string) => statSync(join(assets, name)).size;
+  return {
+    start: [...atStart].reduce((sum, name) => sum + size(name), 0),
+    later: Object.fromEntries(
+      names.filter((name) => !atStart.has(name)).map((name) => [name, size(name)]),
+    ),
+  };
+}
+
+export function laterFailures(later: Readonly<Record<string, number>>): string[] {
+  return Object.entries(later).flatMap(([name, bytes]) =>
+    bytes > LATER_JS_LIMIT ? [`${name}: ${bytes} > ${LATER_JS_LIMIT}`] : [],
+  );
 }
 
 export function medianMetrics<K extends string>(

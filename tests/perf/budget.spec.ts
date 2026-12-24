@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { budgetFailures, fileBytes, type Budget } from "./metrics.ts";
+import { budgetFailures, codeBytes, fileBytes, laterFailures, type Budget } from "./metrics.ts";
 
 const baselinePath = new URL("baseline.json", import.meta.url);
 
@@ -13,13 +13,17 @@ test("built game stays within the start-view and download budgets", async ({ pag
   const start = await page.evaluate(() => window.__game?.startRender);
   if (!start) throw new Error("Missing start-view render statistics");
 
+  const code = codeBytes("dist");
   const actual = {
     ...start,
-    jsBytes: fileBytes("dist/assets", ".js"),
+    jsBytes: code.start,
     worldBytes: fileBytes("web/public/world"),
   };
   for (const value of Object.values(actual)) expect(value).toBeGreaterThan(0);
-  console.log("Performance budget", actual);
+  console.log("Performance budget", actual, "code that loads later", code.later);
+  expect(laterFailures(code.later), "A part that loads later is too big, see docs/perf.md").toEqual(
+    [],
+  );
   if (process.env.BENCH_UPDATE === "1") {
     writeFileSync(baselinePath, `${JSON.stringify(actual, null, 2)}\n`);
     return;

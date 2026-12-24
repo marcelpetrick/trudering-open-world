@@ -49,7 +49,7 @@ This page says which tests the project has, when to write which, and how the pip
 | [check_requirement_tests.py](../tools/check_requirement_tests.py) ([REQ-074](requirements.md#requirements)) | a done requirement has no test, a linked test is missing, a test file runs in no CI job, or the [table](#tests-of-each-requirement) is old |
 | Reference pictures | more than 1 % of the pixels differ |
 | Frame budget | the start view needs more draw calls or triangles than the limit in [smoke.spec.ts](../tests/e2e/smoke.spec.ts) |
-| [Performance regression budget](perf.md#check-a-performance-budget) | start-view draw calls or triangles, built JavaScript bytes, or shipped world bytes grow by more than 10 % over the [baseline](../tests/perf/baseline.json) |
+| [Performance regression budget](perf.md#check-a-performance-budget) | start-view draw calls or triangles, JavaScript bytes of the start, or shipped world bytes grow by more than 10 % over the [baseline](../tests/perf/baseline.json); a JavaScript part that loads later has more than 200,000 bytes (D-029) |
 
 Run one level alone while you work:
 

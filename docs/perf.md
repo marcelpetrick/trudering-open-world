@@ -920,7 +920,8 @@ The route was measured in Node.js on the shipped streets, at a load average of 5
    budget with SwiftShader. The browser check reads the same start-frame counters as the smoke
    test, at 1280 × 720 with traffic disabled and low quality fixed.
 2. Read the actual and allowed values if the check fails. The check fails for growth strictly
-   above 10 % in draw calls, triangles, JavaScript bytes or world bytes.
+   above 10 % in draw calls, triangles, JavaScript bytes of the start or world bytes. It also fails
+   for a JavaScript part that loads later and has more than 200,000 bytes.
 3. If the owner accepts the cost, run `npm run bench -- --update-baseline`. Check the
    [baseline diff](../tests/perf/baseline.json). Add the old values, new values and reason here.
    Run the pipeline again and check that the budget passes.
@@ -930,7 +931,10 @@ The first baseline records 153 draw calls, 1,462,827 triangles, 1,196,432 JavaSc
 175 draw calls, 2,048,346 triangles, 1,200,841 JavaScript bytes and 45,050,330 world bytes. The
 owner accepted this on 2026-12-21 (option C: "get it implemented first, then we refine"). The
 [far building level](#far-building-level-req-001) lowered the triangles to 1,390,280 and
-kept the 175 draw calls, with 1,204,672 JavaScript bytes. The fixed frame limits in the browser
+kept the 175 draw calls, with 1,204,672 JavaScript bytes. For the parachute and the call of the car
+(REQ-071) the JavaScript baseline rose from 1,204,672 to 1,329,181 bytes, so the limit rose from
+1,325,139 to 1,462,099 bytes. The owner accepted this on 2026-12-24
+([D-029](decisions.md#decisions)). The fixed frame limits in the browser
 tests use the measured values plus 10 %. This gate uses the built game's start frame. The
 history's start pose uses traffic and a fixed warmup, so its counts answer a different question.
 
