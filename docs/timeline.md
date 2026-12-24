@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.27.0 – 2026-12-24 21:55 UTC
+
+Drift with the handbrake, jump over ten wooden ramps, and feed the crows on the sports ground: press E, and they come down for the peanuts. The engine, the gear lever and the handbrake have recorded sounds. Crashes push cars by their weight, and drivers get out and complain. A new bridge crosses the railway on Schmuckerweg. v0.26.0 was never published; its changes are in this version. The screenshot shows the crows on the northern pitch. Next: faster pictures, sharper light, text size, and a game that does not crash.
+
+![v0.27.0: the player stands on the green pitch of the sports ground, and about ten black crows fly and walk around the peanuts in front of them](img/timeline/v0.27.0.png)
+
 ## v0.25.0 – 2026-12-24 14:49 UTC
 
 Go inside. Press E at a house door and look around: every house has its own rooms, always the same. The town grows by the Feldbergschule, its sports ground and 1 km around it. Leave the airplane in the air and glide down with a parachute. On foot, press S twice and your car comes to you. The screenshot shows a living room on Reiherweg. Next: drifts and jumps, real car sounds, crashes that follow the masses of the cars, and crows on the sports ground.

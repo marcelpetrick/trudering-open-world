@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.27.0",
+    released: "2026-12-24T21:55:50Z",
     changes: [
       "Drift with the handbrake and hold the slide. Find ten wooden ramps and jump.",
       "Crows live on the sports ground. Press E to throw peanuts; soon they trust you.",
