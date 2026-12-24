@@ -69,11 +69,18 @@ start_lint() {
   lint_pids[$!]="$index"
 }
 
+# Kill the process group of one job. "kill -- -1" would signal every process of the user, so
+# anything but a plain pid above 1 is refused.
+kill_group() {
+  [[ "$1" =~ ^[1-9][0-9]*$ && "$1" != 1 ]] || return 0
+  kill -KILL -- "-$1" 2>/dev/null || true
+}
+
 cancel_lints() {
   local pid
   for pid in "${!lint_pids[@]}"; do
     # Each lint has a process group so cancellation reaches its child commands.
-    kill -KILL -- "-$pid" 2>/dev/null || true
+    kill_group "$pid"
   done
   for pid in "${!lint_pids[@]}"; do
     wait "$pid" 2>/dev/null || true

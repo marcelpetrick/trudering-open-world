@@ -156,13 +156,11 @@ def pipeline(tmp_path):
                     on_start(process)
                 output, _ = process.communicate(timeout=LIMIT)
             except subprocess.TimeoutExpired:
-                with suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
+                kill_child(process.pid, group=True)
                 for name in ("stalled-pid", "failed-child-pid"):
                     child = tmp_path / name
                     if child.is_file():
-                        with suppress(ProcessLookupError):
-                            os.kill(int(child.read_text(encoding="utf-8")), signal.SIGKILL)
+                        kill_child(int(child.read_text(encoding="utf-8")))
                 process.communicate(timeout=LIMIT)
                 pytest.fail(f"The pipeline did not stop its lints within {LIMIT} seconds")
         calls = tmp_path / "calls"
@@ -173,6 +171,50 @@ def pipeline(tmp_path):
         )
 
     return run
+
+
+@pytest.mark.parametrize("pid", ["", "0", "1", "-1", "01", "12 1", "abc"])
+def test_group_kill_refuses_a_pid_that_would_reach_other_processes(pid):
+    # kill -- -1 signals every process of the user, so no test here may send a real signal.
+    assert group_kill(pid) == ""
+
+
+def test_group_kill_signals_the_group_of_a_real_job():
+    assert group_kill("4242") == "kill -KILL -- -4242\n"
+
+
+def group_kill(pid):
+    """Run kill_group of the script with a stub in place of kill, and return what it would do."""
+    script = (ROOT / "localPipeline.sh").read_text(encoding="utf-8")
+    body = script[script.index("kill_group() {") :]
+    body = body[: body.index("\n}\n") + 3]
+    stub = 'kill() { printf "kill %s\\n" "$*"; }\n'
+    return subprocess.run(
+        ["bash", "-euc", f'{stub}{body}kill_group "$1"', "bash", pid],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=LIMIT,
+    ).stdout
+
+
+def kill_child(pid, *, group=False):
+    """Kill one child of a test. The pids 0 and 1 and negative ones would reach other processes."""
+    assert pid > 1, f"refusing to signal pid {pid}"
+    with suppress(ProcessLookupError):
+        (os.killpg if group else os.kill)(pid, signal.SIGKILL)
+
+
+@pytest.mark.parametrize("pid", [-1, 0, 1])
+@pytest.mark.parametrize("group", [False, True])
+def test_kill_child_refuses_a_pid_that_would_reach_other_processes(monkeypatch, pid, group):
+    sent = []
+    monkeypatch.setattr(os, "kill", lambda *args: sent.append(args))
+    monkeypatch.setattr(os, "killpg", lambda *args: sent.append(args))
+    with pytest.raises(AssertionError, match="refusing to signal"):
+        kill_child(pid, group=group)
+    assert sent == []
 
 
 def lint_logs(output):
@@ -400,8 +442,7 @@ def test_signal_to_pipeline_stops_every_lint_process(pipeline, tmp_path, signum,
         leftovers.extend(path.name for path in tmp_path.glob("tmp.*"))
         survivors.extend(wait_for_session_end(process.pid))
         for pid in survivors:
-            with suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
+            kill_child(pid)
 
     code, output, calls = pipeline(on_start=interrupt, RUFF_STALL="1")
     assert leftovers == []

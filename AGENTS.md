@@ -56,6 +56,8 @@ Run a GitHub Actions pipeline (.github/workflows/) on every push and pull reques
 
 Do not run mutation tests, and do not add them to the pipeline or CI. The game comes first ([D-030](docs/decisions.md#decisions), owner, 2026-12-24). This rule also wins over a maintenance checklist that asks for a mutation score: report that step as "deferred by the owner" and go on with the release. Only the owner can lift it.
 
+Never write code or tests that can signal a process they did not start. Before a kill, check that the pid is above 1: the pids 0, 1 and -1 can reach every process of the user. In a test with a fake process, replace the kill call itself. On 2026-12-24 a test in another project broke this rule and ended the whole desktop session.
+
 Require at least 99% executable-line coverage of project-owned production source. Exclude tests, dependencies, and generated outputs. Document and justify any further exclusions before enabling the gate. Join coverage from the required suites and compare executed lines divided by eligible lines without rounding. Fail below the minimum and pass at or above it. Treat the minimum as a floor: cover new code as completely as practical and justify each line left untested.
 
 Start from a clean clone. Obtain pinned dependencies, configure the environment, build from repository sources, run every applicable pipeline job, and inspect the results for all declared targets. Document external prerequisites and required secret names, and run without relying on a developer machine or untracked files.
