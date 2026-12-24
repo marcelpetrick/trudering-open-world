@@ -39,6 +39,11 @@ if [[ -n "${PW_SHARD:-}" ]]; then
     fail "PW_SHARD must look like 2/3, not \"$PW_SHARD\""
   fi
   shard_args=("--shard=$PW_SHARD")
+  # Playwright shares by the number of tests, but the first ones take longer. These shares give the
+  # three CI jobs the same time (D-026). Measure again when a job takes more than 25 minutes.
+  if [[ "${BASH_REMATCH[2]}" == 3 ]]; then
+    export PWTEST_SHARD_WEIGHTS="52:43:83"
+  fi
 fi
 
 # Keep browsers of other projects in the shared Playwright cache.

@@ -70,6 +70,7 @@ case "${0##*/}:$*" in
   npm:"audit "*) echo "lint npm audit"; echo "args npm $*" ;;
   python:*|node:--test*|npm:run*|npm:test|npx:playwright*)
     printf 'later %s %s\\n' "${0##*/}" "$*" >> calls
+    printf '%s' "${PWTEST_SHARD_WEIGHTS:-}" > weights
     ;;
   ruff:*)
     echo "lint ruff"
@@ -461,6 +462,17 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
     assert [line for line in calls if not line.startswith("later")] == [INSTALL_CALLS[-1]]
     assert lint_logs(output) == []
     assert output.rstrip().endswith("localPipeline: PASS")
+
+
+@pytest.mark.parametrize(
+    ("shard", "weights"), [("1/3", "52:43:83"), ("3/3", "52:43:83"), ("1/2", ""), ("", "")]
+)
+def test_the_three_shards_of_ci_share_the_time_and_not_the_number_of_tests(
+    pipeline, tmp_path, shard, weights
+):
+    code, output, _ = pipeline(PIPELINE_PART="e2e", PW_SHARD=shard)
+    assert code == 0, output
+    assert (tmp_path / "weights").read_text(encoding="utf-8") == weights
 
 
 @pytest.mark.parametrize("part", ["touch", "scenes"])
