@@ -632,6 +632,129 @@ describe("traffic car states (REQ-028)", () => {
     expect(meets(130, 50 / 3.6, who)).toEqual({ first: "pass", touched: false, lane: 2 });
   });
 
+  /**
+   * What a car does that stands behind a thing at the end of lane 0, 25 m before a junction where its
+   * way turns off to the right. The next lane ends after 40 m, so its route ends there. The player
+   * comes over the junction and past it, `away` m from it at first.
+   */
+  function meetsAtTurn(away: number, kmh: number, change: Partial<Obstacle> = {}) {
+    const graph = graphOf([
+      lane([[1.5, 0], [1.5, -100]] as const, 30, [1], { to: 0 }), // prettier-ignore
+      lane([[1.5, -100], [6, -105]] as const, 30, [2], { j: 0 }), // prettier-ignore
+      lane([[6, -105], [46, -105]] as const, 30, [], { to: 1 }), // prettier-ignore
+      lane([[-1.5, -900], [-1.5, 0]] as const, 30, [], { to: 2 }), // prettier-ignore
+    ]);
+    const item = car(graph, 1, 0, 75 - 2.1 - half - 2);
+    item.blocked = BLOCKED_PASS_SECONDS;
+    const thing = shoved(75, 0);
+    const size = { halfLength: PLAYER_RADIUS, halfWidth: 0.9 };
+    const other = (time: number): Obstacle => ({
+      ...{ x: -1.5, z: -item.s - away, radius: PLAYER_RADIUS },
+      ...{ player: true, speed: kmh / 3.6, box: { heading: 0, ...size } },
+      ...change,
+      ...(time > 0 && { z: from + (kmh / 3.6) * time }),
+    });
+    const from = other(0).z;
+    let live = run(graph, [item], DT, input({ obstacles: [thing, other(0)] }));
+    const first = item.state;
+    let touched = false;
+    for (let step = 1; step < 40 / DT && live.length > 0; step++) {
+      const there = other(step * DT);
+      live = run(graph, live, DT, input({ obstacles: [thing, there] }));
+      touched ||= live.length > 0 && touch(graph, item, there);
+    }
+    return { first, touched, gone: live.length === 0 };
+  }
+
+  it.each([
+    ["the player", {}],
+    ["the police car", { player: false }],
+  ])("sees %s beyond the end of its route and where its way turns off", (_, who) => {
+    for (const [away, kmh] of [
+      [75, 50],
+      [95, 50],
+      [115, 50],
+      [150, 100],
+      [200, 100],
+      [400, 200],
+    ] as const) {
+      const met = meetsAtTurn(away, kmh, who);
+      expect({ away, kmh, ...met }).toEqual({
+        ...{ away, kmh },
+        ...{ first: "wait", touched: false, gone: true },
+      });
+    }
+    // Far enough away, it goes first.
+    for (const [away, kmh] of [
+      [160, 50],
+      [300, 100],
+    ] as const) {
+      expect(meetsAtTurn(away, kmh, who)).toEqual({ first: "pass", touched: false, gone: true });
+    }
+  });
+
+  it("allows for the time that it needs on a street with a limit of 7 km/h", () => {
+    const outcome = (kmh: number, away: number) => {
+      const graph = graphOf([
+        lane([[1.5, 0], [1.5, -300]] as const, kmh, [], { to: 0 }), // prettier-ignore
+        lane([[-1.5, -300], [-1.5, 0]] as const, kmh, [], { to: 1 }), // prettier-ignore
+      ]);
+      const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+      item.blocked = BLOCKED_PASS_SECONDS;
+      const from = item.s + away;
+      const player = (time: number): Obstacle => ({
+        ...{ ...playerCar(from - (50 / 3.6) * time, 50 / 3.6), x: -1.5 },
+        box: { heading: 0, halfLength: PLAYER_RADIUS, halfWidth: 0.9 },
+      });
+      const thing = shoved(92, 0);
+      let first = "";
+      let touched = false;
+      for (let step = 0; step < 14 / DT; step++) {
+        run(graph, [item], DT, input({ obstacles: [thing, player(step * DT)] }));
+        if (step === 0) first = item.state;
+        touched ||= touch(graph, item, player(step * DT));
+      }
+      return [first, touched];
+    };
+    // At 30 km/h it is back after 7 s, here only after 10 s.
+    expect([outcome(30, 140), outcome(7, 140)]).toEqual([
+      ["pass", false],
+      ["wait", false],
+    ]);
+    expect(outcome(7, 180)).toEqual(["pass", false]);
+  });
+
+  it("does not wait for those who drive away, stand far off or are on foot", () => {
+    const first = (kmh: number, change: Partial<Obstacle> = {}) =>
+      meetsAtTurn(95, kmh, change).first;
+    expect([first(50), first(-50), first(0), first(1.7)]).toEqual(["wait", "pass", "pass", "pass"]);
+    expect(first(50, { box: undefined } as unknown as Partial<Obstacle>)).toBe("pass");
+    // Streets wind. So one on another street counts, wherever it heads, and on the street of the
+    // car one that turns off.
+    const heads = (x: number, z: number, turn = 0) => {
+      const heading = Math.atan2(x - 1.5, z + (75 - 2.1 - half - 2)) + turn;
+      const box = { heading, halfLength: PLAYER_RADIUS, halfWidth: 0.9 };
+      return first(50, { x, z, box });
+    };
+    expect([heads(9.4, -130), heads(9.6, -130)]).toEqual(["pass", "wait"]);
+    const [less, more] = [(14 * Math.PI) / 180, (16 * Math.PI) / 180];
+    expect([heads(1.5, -130, less), heads(1.5, -130, more)]).toEqual(["pass", "wait"]);
+    expect([heads(1.5, -130, -less), heads(1.5, -130, -more)]).toEqual(["pass", "wait"]);
+  });
+
+  it("does not wait for the oncoming player when it stays on its own side of the road", () => {
+    const right = (kmh: number) => {
+      const graph = crossing();
+      const item = car(graph, 1, 0, 92 - 2.1 - half - 2);
+      item.blocked = BLOCKED_PASS_SECONDS;
+      const player = { ...playerCar(item.s + 50, kmh / 3.6), x: -1.5 };
+      const box = { heading: 0, halfLength: PLAYER_RADIUS, halfWidth: 0.9 };
+      run(graph, [item], DT, input({ obstacles: [shoved(92, -1.75), { ...player, box }] }));
+      return [item.state, item.pass?.width];
+    };
+    expect(right(50)).toEqual(["pass", expect.closeTo(-0.45, 6)]);
+  });
+
   it("looks as far ahead for a slow player as for traffic, and for one who reverses", () => {
     const first = (gap: number, speed: number, turn = 0) => meets(gap, speed, {}, turn).first;
     expect([first(PASS_FREE_AHEAD - 1, 1), first(PASS_FREE_AHEAD + 1, 1)]).toEqual([

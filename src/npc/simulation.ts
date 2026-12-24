@@ -511,6 +511,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       box,
     }));
     for (const { sliding } of lying) if (sliding) slideIntoTraffic(sliding);
+    // People keep out of a fast thing at once and of a slow one in small steps, so it needs its speed.
+    const around = lying
+      .filter(({ x, z }) => (x - view.x) ** 2 + (z - view.z) ** 2 < personRing.despawn ** 2)
+      .map((box) => (box.sliding ? { ...box, vx: box.sliding.vx, vz: box.sliding.vz } : box));
     const picnic = view.picnic;
     const blanket = picnic && {
       x: picnic.x,
@@ -584,12 +588,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         insideFootprint: inside,
         cars: carBoxes(),
         pushers: view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : [],
-        boxes: [
-          ...(playerBox ? [playerBox] : []),
-          ...police,
-          ...wrecks,
-          ...lying.filter(({ x, z }) => Math.hypot(x - view.x, z - view.z) < personRing.despawn),
-        ],
+        boxes: [...(playerBox ? [playerBox] : []), ...police, ...wrecks, ...around],
         threats: [...police, ...wrecks.map(threatOf)],
         playerCar: playerBox,
         walker: picnic ? undefined : view.walker,

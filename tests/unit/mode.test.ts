@@ -247,7 +247,7 @@ describe("HUD text", () => {
       "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
     expect(controlsText("walk", true)).toBe(
-      "WASD steer · Shift fast · hold Space big jump · J get off · F car · P picnic · V fly · H help",
+      "WASD steer · Shift fast · hold Space big jump · J get off · F car · G vehicles · P picnic · V fly · H help",
     );
     expect(controlsText("fly", true)).toBe(
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",

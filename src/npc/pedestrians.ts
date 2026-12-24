@@ -373,10 +373,61 @@ function turnRound(walk: WalkGraph, person: Pedestrian) {
 
 const nothing: readonly never[] = [];
 
-/** The boxes that may be within `reach` m of (x, z). Most people have none, so it costs little. */
-function nearTo<T extends Box>(boxes: readonly T[], x: number, z: number, reach: number) {
-  let near: T[] | undefined;
-  for (const box of boxes) {
+/** From this distance (m) people walk round a thing: what they see, their body and the berth. */
+const SIGHT = LOOK_AHEAD + PERSON_RADIUS + WIDE_BERTH;
+/** Edge (m) of a cell of the grid with the things in the way, and its hash buckets (a power of 2). */
+const THING_CELL = 8;
+const THING_BUCKETS = 1024;
+/** The things in the way, and for each cell a list of those within SIGHT of somebody in it. */
+let things: readonly Solid[] = [];
+const firstThing = new Int32Array(THING_BUCKETS);
+let nextThing = new Int32Array(0);
+let thingOf = new Int32Array(0);
+
+const thingBucket = (cx: number, cz: number) => hashOf(cx, cz) & (THING_BUCKETS - 1);
+
+/** Puts every thing into all cells from which somebody may see it, so that a look needs one cell. */
+function placeThings(solid: readonly Solid[]) {
+  things = solid;
+  firstThing.fill(-1);
+  let used = 0;
+  // From the last to the first, so that each list has the order of the things.
+  for (let i = solid.length - 1; i >= 0; i--) {
+    const { x, z, halfLength, halfWidth } = solid[i] as Solid;
+    const far = SIGHT + halfLength + halfWidth;
+    const toX = Math.floor((x + far) / THING_CELL);
+    const toZ = Math.floor((z + far) / THING_CELL);
+    for (let cx = Math.floor((x - far) / THING_CELL); cx <= toX; cx++) {
+      for (let cz = Math.floor((z - far) / THING_CELL); cz <= toZ; cz++) {
+        const bucket = thingBucket(cx, cz);
+        const first = firstThing[bucket] as number;
+        // Two cells can share a bucket: the thing is in it once.
+        if (first >= 0 && thingOf[first] === i) continue;
+        if (used === thingOf.length) [nextThing, thingOf] = [longer(nextThing), longer(thingOf)];
+        nextThing[used] = first;
+        thingOf[used] = i;
+        firstThing[bucket] = used++;
+      }
+    }
+  }
+}
+
+/** The same list with more room. */
+function longer(list: Int32Array<ArrayBuffer>) {
+  const more = new Int32Array(2 * list.length + 256);
+  more.set(list);
+  return more;
+}
+
+/**
+ * The things that may be within `reach` m (at most SIGHT) of (x, z). Most people have none, so it
+ * costs little, however many felled trees lie around (REQ-059).
+ */
+function nearTo(x: number, z: number, reach: number): readonly Solid[] {
+  let near: Solid[] | undefined;
+  const bucket = thingBucket(Math.floor(x / THING_CELL), Math.floor(z / THING_CELL));
+  for (let at = firstThing[bucket] as number; at >= 0; at = nextThing[at] as number) {
+    const box = things[thingOf[at] as number] as Solid;
     const far = reach + box.halfLength + box.halfWidth;
     if ((box.x - x) ** 2 + (box.z - z) ** 2 < far * far) (near ??= []).push(box);
   }
@@ -418,11 +469,10 @@ function walkRound(
   person: Pedestrian,
   dt: number,
   world: PedestrianWorld,
-  still: readonly Box[],
 ): number {
   person.detour = false;
   const { x, z } = writePose(walk, person, spot);
-  const near = nearTo(still, x, z, LOOK_AHEAD + PERSON_RADIUS + WIDE_BERTH);
+  const near = nearTo(x, z, SIGHT).filter(isSlow);
   if (near.length === 0) return Infinity;
   const from = endVertex(walk, person, false);
   const to = endVertex(walk, person, true);
@@ -474,13 +524,7 @@ function walkRound(
   return past ? Infinity : Math.max(0, block.from - along);
 }
 
-function walkOn(
-  walk: WalkGraph,
-  person: Pedestrian,
-  dt: number,
-  world: PedestrianWorld,
-  still: readonly Box[],
-) {
+function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   if (person.waited > 0) {
     if (person.waited < MAX_WAIT && carsNear(walk, person.edge, world)) {
       person.waited += dt;
@@ -488,7 +532,7 @@ function walkOn(
     }
     person.waited = 0;
   }
-  const free = walkRound(walk, person, dt, world, still);
+  const free = walkRound(walk, person, dt, world);
   const way = Math.min(free, person.speed * pace(person) * dt);
   person.t += way;
   person.phase = (person.phase + (way * 2 * Math.PI) / STRIDE) % (2 * Math.PI);
@@ -689,8 +733,12 @@ function makeRoom(count: number) {
   forwardBefore = new Uint8Array(count);
 }
 
+function hashOf(cx: number, cz: number): number {
+  return Math.imul(cx, 73_856_093) ^ Math.imul(cz, 19_349_663);
+}
+
 function bucketOf(cx: number, cz: number): number {
-  return (Math.imul(cx, 73_856_093) ^ Math.imul(cz, 19_349_663)) & (BUCKETS - 1);
+  return hashOf(cx, cz) & (BUCKETS - 1);
 }
 
 /** Pushes the two people apart when they are closer than PERSONAL_SPACE. */
@@ -792,24 +840,18 @@ function crowds(i: number, x: number, z: number) {
 const speedOf = ({ speed = 0, vx = 0, vz = 0 }: Solid) =>
   Math.max(Math.abs(speed), Math.hypot(vx, vz));
 
-/** What people walk round, what they only keep out of, and what they must get away from. */
-interface Solids {
-  readonly still: readonly Solid[];
-  readonly solid: readonly Solid[];
-  readonly fast: readonly Solid[];
-}
+/** People walk round a slow thing; a fast one they only keep out of, or must get away from it. */
+const isSlow = ({ speed = 0, vx = 0, vz = 0 }: Solid) =>
+  Math.abs(speed) <= FLEE_SPEED && vx * vx + vz * vz <= FLEE_SPEED * FLEE_SPEED;
 
-function solidsOf({ boxes, cars }: PedestrianWorld): Solids {
+/** Puts what people keep out of into the grid, and returns what they must get away from. */
+function placeSolids({ boxes, cars }: PedestrianWorld): readonly Solid[] {
   const traffic = cars.filter(
     (car): car is Box & { speed: number } => car.halfLength !== undefined,
   );
-  const slow = (box: Solid) => speedOf(box) <= FLEE_SPEED;
-  const still = [...boxes, ...traffic].filter(slow);
-  return {
-    still,
-    solid: [...still, ...traffic.filter((car) => !slow(car))],
-    fast: boxes.filter((box) => !slow(box)),
-  };
+  const isFast = (box: Solid) => !isSlow(box);
+  placeThings([...[...boxes, ...traffic].filter(isSlow), ...traffic.filter(isFast)]);
+  return boxes.filter(isFast);
 }
 
 const touches = (x: number, z: number, box: Box) =>
@@ -825,13 +867,12 @@ function settle(
   i: number,
   dt: number,
   world: PedestrianWorld,
-  solid: readonly Solid[],
 ) {
   const fromX = xs[i] as number;
   const fromZ = zs[i] as number;
   const wish = writePose(walk, person, corner);
   let { x, z } = wish;
-  const near = nearTo(solid, fromX, fromZ, 2);
+  const near = nearTo(fromX, fromZ, 2);
   const jumps = person.fleeing > 0;
   if (near.length === 0) {
     // The usual case: nothing near, a short step, and nobody else there (no house, see above).
@@ -905,7 +946,7 @@ export function stepPedestrians(
   world: PedestrianWorld,
 ): void {
   makeRoom(people.length);
-  const solids = solidsOf(world);
+  const fast = placeSolids(world);
   const fade = Math.exp(-PUSH_FADE * dt);
   for (const [i, person] of people.entries()) {
     if (person.held > HELD_SECONDS) turnRound(walk, person);
@@ -916,7 +957,7 @@ export function stepPedestrians(
     tBefore[i] = person.t;
     phaseBefore[i] = person.phase;
     forwardBefore[i] = person.forward ? 1 : 0;
-    if (!react(walk, person, dt, world)) walkOn(walk, person, dt, world, solids.still);
+    if (!react(walk, person, dt, world)) walkOn(walk, person, dt, world);
     person.pushX *= fade;
     person.pushZ *= fade;
     const { x, z } = writePose(walk, person, spot);
@@ -945,8 +986,8 @@ export function stepPedestrians(
       person.pushZ *= MAX_PUSH / strength;
     }
     leaveBuilding(walk, person, i, world);
-    settle(walk, person, i, dt, world, solids.solid);
-    for (const box of solids.fast) keepClear(walk, person, box, world);
+    settle(walk, person, i, dt, world);
+    for (const box of fast) keepClear(walk, person, box, world);
     const { x, z } = writePose(walk, person, spot);
     xs[i] = x;
     zs[i] = z;

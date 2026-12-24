@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { boxGap, type Box } from "../../../src/npc/collision";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import type { RoadGraph } from "../../../src/npc/graph";
+import { lanePose, type Lane, type RoadGraph } from "../../../src/npc/graph";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import {
@@ -411,4 +411,43 @@ describe("traffic on the shipped map (REQ-026)", () => {
     expect(npc.cars).toHaveLength(10);
     expect(longest).toBeLessThan(60);
   });
+
+  it("crosses a red line only on a link too short to stand on, when it holds the junction", () => {
+    let now = 0;
+    const lights: TrafficLightState = (node, heading) => {
+      const group = groupOf(node, heading);
+      const aspect = group === undefined ? "off" : carAspect(now, group);
+      return aspect === "redAmber" ? "red" : aspect;
+    };
+    const npc = createNpcSimulation(world.graph, {
+      seed: 1,
+      trafficLightState: lights,
+      carRing: { ...CAR_RING, target: 14 },
+      pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
+    });
+    const laneOf = (index: number) => world.graph.lanes[index] as Lane;
+    const crossed = { green: 0, shortRed: 0, otherRed: 0 };
+    for (let i = 0; i < 2 * 60 * 30; i++) {
+      now = i * DT;
+      const before = new Map(npc.cars.map(({ id, lane, reserved }) => [id, { lane, reserved }]));
+      npc.step(DT, { x: 164, z: -311 });
+      for (const { id, lane, variant } of npc.cars) {
+        const was = before.get(id);
+        if (!was || was.lane === lane || laneOf(was.lane).junction) continue;
+        const line = laneOf(was.lane);
+        const light = lights(
+          world.graph.nodeIds[line.node] ?? -1,
+          lanePose(line, line.length).heading,
+        );
+        const room = (CAR_SHAPES[variant]?.length ?? 0) + 2.5;
+        if (light === "green") crossed.green++;
+        else if (light === "red" && line.length < room && was.reserved !== undefined)
+          crossed.shortRed++;
+        else if (light === "red") crossed.otherRed++;
+      }
+    }
+    expect(crossed.otherRed).toBe(0);
+    expect(crossed.shortRed).toBeGreaterThan(0);
+    expect(crossed.green).toBeGreaterThan(20);
+  }, 60_000);
 });

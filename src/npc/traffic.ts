@@ -165,6 +165,8 @@ const DODGE_ROOM = 0.5;
 const DODGE_LEFT = 1.4;
 /** It needs this many metres to come back for each metre beside its lane. */
 const DODGE_RETURN = 4;
+/** On the street of a car a vehicle drives away from it when it heads less than 15 degrees aside. */
+const DRIVES_AWAY = Math.cos(Math.PI / 12);
 /** A car that waits at a stop line stands at most this far (m) before it. */
 const STOP_GAP = 3;
 /** It tests the way beside a thing for walls in steps of this length (m). */
@@ -857,9 +859,34 @@ function closing({ speed = 0, box, wreck }: Obstacle, heading: number) {
   return -speed * Math.cos(box.heading - heading);
 }
 
+/** The time (s) that a standing car needs for the first `distance` metres of its way. */
+function wayTime(path: readonly Stretch[], distance: number) {
+  const acceleration = IDM.maxAcceleration;
+  const limits = path.filter(({ start }) => start < distance).map(({ lane }) => lane.speed);
+  // It speeds up until it has the lowest limit on this way, as in a street at walking pace.
+  const speed = Math.min(Math.sqrt(2 * acceleration * distance), ...limits);
+  return distance / speed + speed / (2 * acceleration);
+}
+
+/**
+ * REQ-059: true when a vehicle that may not stop, the player's or a police car, could come to a car
+ * at `pose` from `reach` metres away. The straight line counts: no street is shorter, and so the
+ * car also sees whom its own route does not lead to. Streets wind, so the heading says little. Only
+ * one that drives away on the street of the car does not count.
+ */
+function comesNear(pose: Pose, { x, z, radius, speed = 0, box, wreck }: Obstacle, reach: number) {
+  const [dx, dz] = [pose.x - x, pose.z - z];
+  const distance = Math.hypot(dx, dz);
+  if (!box || distance - radius > reach) return false;
+  const nearer = Math.sign(speed) * (dx * Math.sin(box.heading) + dz * Math.cos(box.heading));
+  const aside = Math.abs(dx * Math.cos(pose.heading) - dz * Math.sin(pose.heading));
+  return wreck === true || nearer > -DRIVES_AWAY * distance || aside > OPPOSITE_REACH;
+}
+
 /** True when nobody is on the way beside the thing, and nothing comes towards it. */
 function wayFree(
   car: TrafficCar,
+  pose: Pose,
   path: readonly Stretch[],
   { width, until }: { readonly width: number; readonly until: number },
   placed: readonly Placed[],
@@ -890,9 +917,11 @@ function wayFree(
   }
   // Traffic stops for a passing car (RESERVE_AHEAD), but the player and the police may not. So they
   // must be farther away than they come in the time that the car needs to go round and back.
-  const time = Math.sqrt((2 * until) / IDM.maxAcceleration) + (2 * Math.abs(width)) / SHIFT_SPEED;
+  const time = wayTime(path, until) + (2 * Math.abs(width)) / SHIFT_SPEED;
   return !obstacles.some((obstacle) => {
     if (obstacle.owner === car.id) return false;
+    const pace = Math.abs(obstacle.speed ?? 0);
+    if (width > 0 && pace >= STANDING && comesNear(pose, obstacle, back + pace * time)) return true;
     return onWay(path, obstacle, width).some(({ distance, offset, heading }) => {
       const beside = Math.abs(offset + width) - LANE_HALF_WIDTH <= sideReach(obstacle, heading);
       const speed = closing(obstacle, heading);
@@ -994,6 +1023,7 @@ function goRound(
   const half = halfLength(car);
   const things = obstacles.filter(canGoRound);
   const others = obstacles.filter((obstacle) => !canGoRound(obstacle));
+  const pose = carPose(graph, car);
   const opposite = oppositeWidth(graph, car.lane, car.s);
   const left = opposite === undefined ? DODGE_ROOM : Math.max(DODGE_LEFT, opposite + DODGE_ROOM);
   const ways = [
@@ -1003,7 +1033,7 @@ function goRound(
     .filter((way) => way !== undefined)
     .sort((a, b) => Math.abs(a.width) - Math.abs(b.width));
   const way = ways.find(
-    (one) => wayFree(car, path, one, placed, others) && wallsFree(path, one, input.wall),
+    (one) => wayFree(car, pose, path, one, placed, others) && wallsFree(path, one, input.wall),
   );
   if (!way) return;
   const cars = placed.map((one) => one.car);

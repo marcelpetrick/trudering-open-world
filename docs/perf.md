@@ -221,6 +221,18 @@ On 2026-12-23 the work for felled trees was cut to those near the vehicle and th
 
 The [unit tests](../tests/unit/street/trunk.test.ts) count the work and not the time: with 60 felled trees and the car at one of them, one trunk is tested.
 
+People keep out of every piece of a felled trunk, also beside the streets. Until 0.23.2 each person tested all pieces within 200 m. Now each one looks into one cell of a grid. The table shows the median time of one simulation step with 156 people and 10 cars around the start, in Node on the shipped map. The trees nearest to the start fall first, which is the worst case. Both versions ran in turn on 2026-12-24 on a busy machine (load average 22 to 27 on 20 threads); the second run is in brackets.
+
+| Felled trees | Pieces within 200 m | Before | After |
+|---:|---:|---:|---:|
+| 0 | 0 | 0.46 ms (0.82) | 0.47 ms (0.79) |
+| 50 | 311 | 0.88 ms (1.64) | 0.50 ms (0.90) |
+| 200 | 1,116 | 2.14 ms (4.04) | 0.68 ms (1.28) |
+| 500 | 2,467 | 3.61 ms (4.23) | 0.83 ms (1.03) |
+| 1,000 | 2,491 | 5.20 ms (5.66) | 1.12 ms (1.28) |
+
+The [test with 500 felled trees](../tests/unit/npc/pieces.real.test.ts) counts the looks: about 34 for each person in a step, before about 4,900.
+
 ## House facades and roofs (REQ-033 and REQ-034)
 
 Measure the high-quality start at 1280 × 720, DPR 1, in Chromium with SwiftShader. The world still has 7,343 buildings in three merged meshes. The start view keeps the same draw-call count and adds 156,666 triangles. D-025 sets the 150-call and 1.5 million-triangle reporting targets.

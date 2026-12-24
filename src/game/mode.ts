@@ -165,7 +165,7 @@ export function hudText(
 }
 
 const POGO_CONTROLS =
-  "WASD steer · Shift fast · hold Space big jump · J get off · F car · P picnic · V fly · H help";
+  "WASD steer · Shift fast · hold Space big jump · J get off · F car · G vehicles · P picnic · V fly · H help";
 
 /** The key help of the mode from the shared controls table (src/ui/controls.ts), or of the pogo stick on foot (REQ-047). */
 export function controlsText(mode: Mode, pogo = false): string {

@@ -177,6 +177,40 @@ describe("what lies on the street (REQ-059)", () => {
     expect(circleOutOfBox(x, z, PERSON_RADIUS, onTop)).toBeUndefined();
   });
 
+  it.each([4, 12, 25, 40])("never slides over somebody at %i m/s, also when it turns", (speed) => {
+    const graph = town();
+    for (const [aside, turn] of [
+      [0, 0],
+      [0.6, 0.7],
+      [-0.8, -0.9],
+      [0.3, Math.PI / 2],
+    ] as const) {
+      const npc = createNpcSimulation(graph, {
+        seed: 4,
+        carRing: nobody,
+        pedestrianRing: { min: 20, max: 100, despawn: 200, target: 1 },
+      });
+      npc.step(DT, { x: 0, z: 0 });
+      const [person] = npc.pedestrians;
+      if (!person) throw new Error("no people");
+      const here = pedestrianPose(graph.walk, person);
+      // The car comes from 6 m away and slides past on both sides of them.
+      const pose = { x: here.x - 6, z: here.z + aside, heading: Math.PI / 2 + turn };
+      const body = createBody({ ...pose, speed: 0 }, CAR_SHAPES[0], 0);
+      body.vx = speed;
+      let deepest = 0;
+      while (body.x < here.x + 6) {
+        body.x += speed * DT;
+        const box = bodyBox(body);
+        npc.step(DT, { x: 0, z: 0, lying: [{ ...box, sliding: body }] });
+        const { x, z } = pedestrianPose(graph.walk, person);
+        const out = circleOutOfBox(x, z, PERSON_RADIUS, box);
+        if (out) deepest = Math.max(deepest, Math.hypot(out.x - x, out.z - z));
+      }
+      expect({ aside, deepest }).toEqual({ aside, deepest: 0 });
+    }
+  });
+
   it("keeps new cars 25 m away and people out of it", () => {
     const spawned = (lying: readonly Box[]) => {
       const npc = createNpcSimulation(straight(), {
