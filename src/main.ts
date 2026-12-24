@@ -2312,10 +2312,12 @@ async function start() {
     streetNow = manual ? ticks * STEP * 1000 : performance.now();
     const view = currentMode(mode);
     effectSeconds += seconds;
+    if ([custody?.busy, patrol?.held].includes(true)) porch?.stay();
     porch?.tick(seconds);
     // Nobody walks while the police hold them or the door opens.
     const input = [custody?.busy, porch?.busy].includes(true) ? NO_MOVE : moveInput(keys, touch);
     if (porch?.house) {
+      healthBar.set(session.damage.health, false);
       advanceInside(porch.house, input, seconds, steps);
       return;
     }

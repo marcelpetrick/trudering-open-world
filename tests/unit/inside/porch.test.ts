@@ -7,6 +7,7 @@ import {
   errandPlace,
   FADE,
   isClear,
+  LOAD_WAIT,
   NOTICE_TIME,
   STUCK,
   type OpenHouse,
@@ -138,6 +139,47 @@ describe("the porch: through a door and back (REQ-065)", () => {
     ready(() => house);
     await settled();
     run(0.1);
+    expect(porch.phase).toBe("inside");
+  });
+
+  it("gives up after some seconds when the code never comes, and takes it when it comes later", async () => {
+    let ready: (open: (door: HouseDoor) => OpenHouse) => void = () => undefined;
+    const { porch, run, house, loads } = setup({
+      load: () => new Promise((done) => (ready = done)),
+    });
+    porch.look(AT_DOOR);
+    porch.press();
+    run(LOAD_WAIT - 1);
+    expect(porch.phase).toBe("entering");
+    run(1.5);
+    expect([porch.phase, porch.busy]).toEqual(["outside", false]);
+    expect(porch.text(false, false)).toBe(STUCK);
+    // The next press waits again, for the same code.
+    porch.press();
+    run(1);
+    expect(porch.phase).toBe("entering");
+    ready(() => house);
+    await settled();
+    run(0.1);
+    expect(porch.phase).toBe("inside");
+    expect(loads).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a player outside whom the police catch at the door (REQ-061)", async () => {
+    const { porch, run, calls } = setup();
+    porch.look(AT_DOOR);
+    await settled();
+    porch.press();
+    run(FADE / 2);
+    porch.stay();
+    run(1);
+    expect([porch.phase, porch.busy, porch.dark]).toEqual(["outside", false, 0]);
+    expect(calls).toEqual(["sound"]);
+    expect(porch.stats.visits).toBe(0);
+    // It changes nothing for a player in a house.
+    porch.press();
+    run(3 * FADE);
+    porch.stay();
     expect(porch.phase).toBe("inside");
   });
 

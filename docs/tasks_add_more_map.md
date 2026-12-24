@@ -4,6 +4,8 @@ This page describes how to add a new area to the world, for example the 1 km cir
 
 > **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits and sizes below describe the one-circle world. Today the world has three circles, 45.9 MB of data, 17,494 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
 
+The estimate that a third circle passes 50 MB was too high: the binary files are now stored as gzip, so the three circles fit without streaming.
+
 ## What limited the map before REQ-049
 
 - **One centre, one circle.** [pipeline/\_\_init\_\_.py](../pipeline/__init__.py) sets one centre (`E`, `N`), a radius of 1,000 m (`RADIUS`) and a square of ±1,100 m around it (`EXTENT`, `BOUNDS`). Eleven pipeline modules clip to that circle or square: buildings, trees, OSM, roads, road graph, signs, street life, land classes and rasters.
@@ -50,7 +52,7 @@ DGM1 and DOP40 tiles 697_5334, 698_5334 and 699_5334 and build the world again.
 
 ## Beyond about two areas: streaming
 
-A third circle passes the 50 MB limit and makes the first load slower. Then the world must load in tiles around the player (plan step M11, streaming): the pipeline writes the data per tile, and the client loads and unloads tiles as the player moves. This is a larger change to the pipeline output, the loader, collision and traffic.
+A fourth circle would pass the 50 MB limit and make the first load slower. Then the world must load in tiles around the player (plan step M11, streaming): the pipeline writes the data per tile, and the client loads and unloads tiles as the player moves. This is a larger change to the pipeline output, the loader, collision and traffic.
 
 **Estimate for streaming: two to four working days of agentic work**, after which areas can be added at about 2 hours each without a size limit on the total map.
 

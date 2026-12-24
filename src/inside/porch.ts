@@ -11,6 +11,8 @@ import { doorHint, NOT_INSIDE, useKey } from "./doorKey";
 export const FADE = 0.16;
 /** Seconds that an answer stays. */
 export const NOTICE_TIME = 2.5;
+/** Seconds that the picture stays dark for code that does not come. */
+export const LOAD_WAIT = 8;
 export const STUCK = "The door is stuck. Try again";
 
 export type PorchPhase = "outside" | "entering" | "inside" | "leaving";
@@ -41,6 +43,7 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
   let loading: Promise<void> | undefined;
   let failed = false;
   let dark = 0;
+  let waited = 0;
   let notice = { text: "", left: 0 };
   let pressedAt = 0;
   let pictures = 0;
@@ -61,9 +64,12 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       },
     );
   }
-  function stuck() {
+  function outside() {
     phase = "outside";
     door = undefined;
+  }
+  function stuck() {
+    outside();
     say(STUCK);
   }
   /** In the dark: the world changes to the house, or the house to the world. */
@@ -72,11 +78,10 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       stats.freed = house.dispose();
       house = undefined;
       options.left(door);
-      door = undefined;
-      phase = "outside";
+      outside();
       return;
     }
-    if (failed) stuck();
+    if (failed || waited > LOAD_WAIT) stuck();
     if (phase !== "entering" || !open || !door) return;
     try {
       house = open(door);
@@ -131,6 +136,7 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
         door = atHand;
         pressedAt = options.now();
         phase = "entering";
+        waited = 0;
         if (failed || !loading) load();
       } else phase = "leaving";
       options.sound();
@@ -142,6 +148,10 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       say(NOT_INSIDE);
       return true;
     },
+    /** Nobody goes in now: the police hold the player at the door (REQ-061). */
+    stay() {
+      if (phase === "entering") outside();
+    },
     tick(seconds: number) {
       if (notice.left > 0) notice.left -= seconds;
       const step = seconds / FADE;
@@ -149,6 +159,7 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
         dark = Math.max(0, dark - step);
         return;
       }
+      waited += seconds;
       if (dark >= 1) change();
       else dark = Math.min(1, dark + step);
     },

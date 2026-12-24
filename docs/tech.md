@@ -171,6 +171,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
+| `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
+| `sport/` | the sports ground of the Feldbergschule ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `map/` | the shortest way over the streets, and the pictures and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
@@ -1864,7 +1866,7 @@ After a catch officers get out and beat the player's figure up as in a cartoon (
 **Check it.**
 
 1. Run `npx vitest run tests/unit/police tests/unit/audio tests/unit/npc tests/unit/ui`. All tests pass.
-2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places, on 4 routes, behind a queue at 8 places and off the street at 8 places. A player at 140 km/h gets away on 4 routes. It is never inside a house or an obstacle, and it touches no player on foot at 8 places when it drives off.
+2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places, on 4 routes, behind a queue at 8 places and at least at nine of ten of 24 places off the street. A player at 140 km/h gets away on 4 routes. It is never inside a house or an obstacle, and it touches no player on foot at 8 places when it drives off.
 3. Run `npm run build`, then `npx playwright test tests/e2e/police.spec.ts tests/e2e/arrest.spec.ts`. All tests pass.
 
 ### B40. Missions: places and rules (REQ-050)
@@ -2247,6 +2249,8 @@ flowchart LR
 **Camera.** It stands over the right shoulder, nearer than outside. It tests its way in steps of 5 cm through the air of the rooms, comes in at once and goes back slowly ([camera.ts](../src/inside/camera.ts)). Nearer than 0.65 m it looks from the eyes of the player. Walls are faces that only their own room sees.
 
 **What frees it.** `dispose()` in [house.ts](../src/inside/house.ts) frees each geometry, each texture, the shadow map and the person, and gives the figure of the player back to the world. The materials stay, so their shaders are made only once per session. The house adds no listener to the page. A [test](../tests/unit/inside/house.test.ts) makes 50 visits and counts what is left: nothing.
+
+**When the door stays shut.** The picture stays dark for at most 8 s when the rooms do not load; then the hint says that the door is stuck. The police win against the door: a player who is caught while the picture gets dark stays outside (REQ-061).
 
 **Coming out.** The player stands where they went in. When a car or a person stands there now, the nearest free place is taken, as after a landing with the airplane.
 
