@@ -222,8 +222,9 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   // and seven for the houses.
   await expect(dialog.getByRole("link", { name: "Beige Wall 001", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
-    // The siren recording (src/audio/credits.ts), three.js and the game itself, then the look.
-    attribution.length + treeCredits.length + 3 + 10,
+    // The engine, lever and siren recordings (src/audio/credits.ts), three.js and the game
+    // itself, then the look.
+    attribution.length + treeCredits.length + 5 + 10,
   );
 
   await page.keyboard.press("KeyF");

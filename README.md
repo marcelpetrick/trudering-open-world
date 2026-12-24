@@ -42,7 +42,7 @@
 - ⏱️ **A speedometer like in a car.** Watch the needle, the gear, the engine ring and the odometer while you drive; the 50 km/h mark is red. The airplane has a scale of its own. Press **O** to turn it off.
 - 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
 - 🛹 **Jump.** Find the ten wooden ramps on the open ground around the town. Take a run, fly 30 m at 100 km/h, and beat your longest jump.
-- 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space** in a bend, then hold the drift with gas and steering against the slide. Hear the engine pull and tyres change tone as you leave the asphalt.
+- 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space** in a bend, then hold the drift with gas and steering against the slide. Hear a recorded engine pull through the gears, with a real gear lever at each shift, and the tyres change tone as you leave the asphalt.
 - 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
@@ -147,6 +147,8 @@ Errands wait at your start place: bread from the bakery, groceries or medicine, 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries. Press **L**, or the **What's new** button in the help, to see what each release brought and when.
 
 ![Touch controls, phone upright](docs/img/touch-portrait.png) ![Touch controls, phone sideways with the map open](docs/img/touch-landscape.png)
+
+The engine is cut from [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) by TheLittleCrow, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The gear lever and the handbrake are from [Some sounds](https://opengameart.org/content/some-sounds-0) by Ziph, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled.
 

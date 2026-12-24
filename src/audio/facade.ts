@@ -62,6 +62,8 @@ export interface AudioProbe {
   readonly windGain: number;
   /** REQ-051: the recorded or the generated siren while it sounds, else undefined. */
   readonly siren: SirenVoice | undefined;
+  /** REQ-042: the engine that the car has now, from the recordings or generated. */
+  readonly engine: "recording" | "generated";
 }
 
 /** What reached the sound so far, counted also while muted or before the start. */

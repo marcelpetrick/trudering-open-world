@@ -6,6 +6,10 @@
  * createSiren plays into the master volume, so mute and volume count for it too.
  */
 import { finite } from "./finite";
+import { createRecording, type Recording } from "./recording";
+
+export { createRecording as createSirenRecording };
+export type SirenRecording = Recording;
 
 /** What sounds: the loop of the recording or the generated tones. */
 export type SirenVoice = "recording" | "generated";
@@ -40,36 +44,6 @@ export function sirenGain(distance: number | undefined): number {
   const rest = SIREN_NEAR / SIREN_FAR;
   return (SIREN_NEAR / Math.max(distance, SIREN_NEAR) - rest) / (1 - rest);
 }
-
-/**
- * The recording on its way from the file to the audio graph. load() fetches the file once the
- * game is ready, decode() waits for the sound to start; either one may come first. The buffer
- * stays undefined until both are done, and for good if the file does not load or decode.
- */
-export function createSirenRecording(fetchFile: () => Promise<ArrayBuffer>) {
-  let arrive!: (data: Promise<ArrayBuffer>) => void;
-  const file = new Promise<ArrayBuffer>((resolve) => (arrive = resolve));
-  // Without a file the generated siren plays, so a failure needs no message.
-  file.catch(() => undefined);
-  let buffer: AudioBuffer | undefined;
-  return {
-    /** Call once. */
-    load: () => arrive(fetchFile()),
-    decode(ctx: BaseAudioContext): void {
-      file
-        .then((data) => ctx.decodeAudioData(data))
-        .then(
-          (decoded) => (buffer = decoded),
-          () => undefined,
-        );
-    },
-    get buffer() {
-      return buffer;
-    },
-  };
-}
-
-export type SirenRecording = ReturnType<typeof createSirenRecording>;
 
 /**
  * The siren in an audio graph. Call play() once per frame with the distance to the police car,

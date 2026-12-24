@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { sirenCredit } from "../audio/credits";
+import { engineCredit, leverCredit, sirenCredit } from "../audio/credits";
 import { treeCredits } from "../trees/credits";
 
 export interface SourceEntry {
@@ -22,6 +22,8 @@ const LICENCE_URLS: Readonly<Record<string, string>> = {
 
 const codeAndAssetCredits: readonly SourceEntry[] = [
   ...treeCredits,
+  engineCredit,
+  leverCredit,
   sirenCredit,
   {
     what: "three.js",

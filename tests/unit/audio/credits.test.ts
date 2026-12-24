@@ -2,7 +2,7 @@
 // CC BY 4.0 asks for the author, a link to the work, the licence and a note of the changes.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { sirenCredit } from "../../../src/audio/credits";
+import { engineCredit, leverCredit, sirenCredit } from "../../../src/audio/credits";
 import { collectSources } from "../../../src/ui/sources";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -45,5 +45,49 @@ describe("the credit of the recorded siren (REQ-009, REQ-051)", () => {
     expect(line).toContain("Work With Sounds / Konrad Gutkowski");
     expect(line).toContain(`[CC BY 4.0](${LICENCE})`);
     expect(line).toContain("cut to a loop, mono, resampled");
+  });
+});
+
+describe("the credits of the recorded engine and levers (REQ-009, REQ-042)", () => {
+  const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
+  const credits = [
+    {
+      credit: engineCredit,
+      note: "web/public/sounds/engine.LICENSE.txt",
+      author: "TheLittleCrow",
+      url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
+      changes: "cut to five loops at fixed engine speeds, mono, resampled, level evened",
+      files: ["engine-930", "engine-1800", "engine-2700", "engine-4050", "engine-5250"],
+    },
+    {
+      credit: leverCredit,
+      note: "web/public/sounds/levers.LICENSE.txt",
+      author: "Ziph",
+      url: "https://opengameart.org/content/some-sounds-0",
+      changes: "cut short, mono, resampled",
+      files: ["gear-shift-1", "gear-shift-4", "handbrake"],
+    },
+  ];
+
+  it("name the author, the work, the licence and the changes in the Sources dialog", () => {
+    for (const { credit, author, url, changes } of credits) {
+      expect(credit.text).toContain(`by ${author}, changed: ${changes}`);
+      expect([credit.licence, credit.url, credit.licenceUrl]).toEqual(["CC0 1.0", url, CC0]);
+      expect(collectSources({ attribution: [] })).toContainEqual(credit);
+    }
+  });
+
+  it("ship with a licence file and a README line that say the same", () => {
+    for (const { credit, note, author, changes, files } of credits) {
+      const licence = read(note);
+      for (const part of [author, credit.url, "CC0 1.0", CC0, changes, ...files]) {
+        expect(licence, note).toContain(part);
+      }
+      const line = read("README.md")
+        .split("\n")
+        .find((text) => text.includes(`(${credit.url})`));
+      expect(line).toContain(author);
+      expect(line).toContain(`[CC0 1.0](${CC0})`);
+    }
   });
 });

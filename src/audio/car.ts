@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Car sound logic per frame: shift events, rev blips, overrun crackle, brake squeal with an
+ * Car sound logic per frame: gear shifts, the handbrake, overrun crackle, brake squeal with an
  * ABS pulse, tyre skid, wind and reverse whine. Pure; webAudio.ts plays the result.
  */
 import {
@@ -26,6 +26,8 @@ export interface AudioCarState {
   readonly rpm: number;
   readonly throttle: number;
   readonly brake: number;
+  /** The handbrake is pulled (REQ-042). */
+  readonly handbrake?: boolean | undefined;
   readonly gear: number;
   readonly speed: number;
   readonly slip: number;
@@ -39,10 +41,12 @@ export type ShiftEvent = "up" | "down" | "reverse" | "neutral";
 export interface CarSoundMemory {
   readonly speed: number;
   readonly gear: number;
-  /** Time left of the downshift blip. */
-  readonly blip: number;
-  /** Time left of the upshift throttle cut. */
-  readonly cut: number;
+  /** The engine speed of the last frame. */
+  readonly rpm: number;
+  /** Time left of a gear shift, and the engine speed from which it glides. */
+  readonly shiftLeft: number;
+  readonly shiftFrom: number;
+  readonly handbrake: boolean;
   /** Time since the throttle was lifted. */
   readonly overrun: number;
   /** Time since the key turned (negative during the door delay). */
@@ -53,6 +57,8 @@ export interface CarSoundMemory {
 export interface CarSoundFrame {
   readonly memory: CarSoundMemory;
   readonly event: ShiftEvent | undefined;
+  /** The handbrake was pulled in this frame. */
+  readonly handbrake: boolean;
   readonly rpm: number;
   readonly load: number;
   readonly voice: EngineVoice;
@@ -119,9 +125,8 @@ export const SQUEAL_SPEED = 30 / 3.6;
 const SQUEAL_FADE = 3;
 /** 200 km/h in m/s: the wind is loudest here. */
 export const TOP_SPEED = 200 / 3.6;
-export const SHIFT_CUT_SECONDS = 0.18;
-export const BLIP_SECONDS = 0.25;
-export const BLIP_RPM = 900;
+/** A shift closes the throttle this long, if the car does not say (its shiftPause). */
+export const DEFAULT_SHIFT_SECONDS = 0.25;
 /** Strongest braking of the car in m/s², if the car does not say. */
 export const DEFAULT_BRAKE_DECEL = 9;
 /** Squeal starts and is full at these fractions of the strongest braking; ABS pulses from ABS_FROM. */
@@ -136,15 +141,16 @@ const CRACKLE_SECONDS = 2.5;
 const CRACKLE_RATE = 18;
 /** Below this throttle the engine is on the overrun. */
 const LIFTED = 0.05;
-const BLIP_LOAD = 0.7;
 /** Teeth on the straight-cut reverse gear: its whine is this order of the engine. */
 const REVERSE_TEETH = 17;
 
 export const QUIET: CarSoundMemory = {
   speed: 0,
   gear: 0,
-  blip: 0,
-  cut: 0,
+  rpm: 0,
+  shiftLeft: 0,
+  shiftFrom: 0,
+  handbrake: false,
   overrun: CRACKLE_SECONDS,
   engineTime: 0,
   running: false,
@@ -224,6 +230,7 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
     rpm: finite(state.rpm),
     throttle: finite(state.throttle),
     brake: finite(state.brake),
+    handbrake: state.handbrake,
     gear: finite(state.gear, lastGear),
     speed: finite(state.speed),
     slip: finite(state.slip),
@@ -236,7 +243,8 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
  * One frame of car sound. dt is the frame time in seconds; a frame of 0 s changes no levels.
  * A bad dt (NaN, infinite, negative) counts as 0 and a bad number in the state as 0, so
  * the output is always finite. maxBrakeDecel is the car's strongest braking in m/s².
- * No shift is named while the door closes and the engine starts, so the first frame in the
+ * A shift up or down closes the throttle for shiftSeconds, and the engine speed glides from the
+ * old gear to the new one. No shift is named while the door closes and the engine starts, so the first frame in the
  * car only takes over the gear.
  */
 export function stepCarSound(
@@ -246,19 +254,24 @@ export function stepCarSound(
   spec: EngineSpec,
   random: Random,
   maxBrakeDecel = DEFAULT_BRAKE_DECEL,
+  shiftSeconds = DEFAULT_SHIFT_SECONDS,
 ): CarSoundFrame {
   const dt = rawDt > 0 && Number.isFinite(rawDt) ? rawDt : 0;
   const state = cleanState(rawState, memory.gear);
   const event = memory.engineTime < 0 ? undefined : shiftEvent(memory.gear, state.gear);
-  const blip = event === "down" ? BLIP_SECONDS : Math.max(0, memory.blip - dt);
-  const cut = event === "up" ? SHIFT_CUT_SECONDS : Math.max(0, memory.cut - dt);
-  const throttle = clamp(Math.abs(state.throttle), 0, 1);
-  const load = cut > 0 ? 0 : blip > 0 ? Math.max(throttle, BLIP_LOAD) : throttle;
+  const shifts = event === "up" || event === "down";
+  const left = shifts ? shiftSeconds : memory.shiftLeft - dt;
+  // What rounding leaves of the last frame counts as done.
+  const shiftLeft = left > 1e-9 ? left : 0;
+  const shiftFrom = shifts ? memory.rpm : memory.shiftFrom;
+  const load = shiftLeft > 0 ? 0 : clamp(Math.abs(state.throttle), 0, 1);
   const engineTime = memory.engineTime + dt;
-  const blipRpm = BLIP_RPM * Math.sin((Math.PI * blip) / BLIP_SECONDS);
   const start = ignitionRpm(engineTime, spec.idleRpm);
+  const share = shiftLeft > 0 ? shiftLeft / shiftSeconds : 0;
+  const wanted = Math.max(state.rpm, start);
+  const glided = wanted + (shiftFrom - wanted) * share * share * (3 - 2 * share);
   // The starter alone turns the engine until it catches.
-  const driven = engineTime < CRANK_SECONDS ? start : Math.max(state.rpm + blipRpm, start);
+  const driven = engineTime < CRANK_SECONDS ? start : glided;
   const rpm = memory.running ? Math.min(driven, spec.redlineRpm) : 0;
   const overrun = load < LIFTED ? memory.overrun + dt : 0;
   const speed = Math.abs(state.speed);
@@ -269,13 +282,17 @@ export function stepCarSound(
     memory: {
       speed: state.speed,
       gear: state.gear,
-      blip,
-      cut,
+      rpm,
+      shiftLeft,
+      shiftFrom,
+      handbrake: state.handbrake === true,
       overrun,
       engineTime,
       running: memory.running,
     },
     event,
+    // Not while the door closes: a brake that is on as the player gets in makes no click.
+    handbrake: memory.engineTime >= 0 && state.handbrake === true && !memory.handbrake,
     rpm,
     load,
     voice: engineVoice(rpm, load, spec),
@@ -286,6 +303,7 @@ export function stepCarSound(
     skid: skidGain(state.slip, speed),
     wind: wind(speed),
     whine: reverseWhine(state.gear, rpm, speed),
-    crackles: scatter(crackleRate(rpm, load, overrun), dt, random),
+    // A shift closes the throttle too, but the lever must be heard, not the exhaust.
+    crackles: shiftLeft > 0 ? [] : scatter(crackleRate(rpm, load, overrun), dt, random),
   };
 }

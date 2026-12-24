@@ -61,18 +61,21 @@ export function soundMode({ state }: Pick<PlayerPlace, "state">): AudioMode {
   return state === "car" ? "car" : "walk";
 }
 
-/** The engine and the brakes of a vehicle, for its sound. */
+/** The engine, the brakes and the gearbox of a vehicle, for its sound. */
 export interface VehicleSound {
   readonly engine: EngineSpec;
   readonly brakeDecel: number;
+  /** How long a gear shift closes the throttle, in seconds. */
+  readonly shiftSeconds: number;
 }
 
 export function carAudioOptions(
-  spec: Pick<VehicleSpec, "idleRpm" | "redlineRpm" | "brakeDecel" | "cylinders">,
+  spec: Pick<VehicleSpec, "idleRpm" | "redlineRpm" | "brakeDecel" | "cylinders" | "shiftPause">,
 ): VehicleSound {
   return {
     engine: { idleRpm: spec.idleRpm, redlineRpm: spec.redlineRpm, cylinders: spec.cylinders },
     brakeDecel: spec.brakeDecel,
+    shiftSeconds: spec.shiftPause,
   };
 }
 

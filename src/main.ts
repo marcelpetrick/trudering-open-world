@@ -25,6 +25,7 @@ import {
   trackSpeed,
 } from "./audio/bridge";
 import { sirenCredit } from "./audio/credits";
+import { createCarRecordings } from "./audio/carSounds";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
@@ -279,17 +280,18 @@ const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
 // U or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
-// The recorded siren loads once the game is ready; without it a generated one plays (REQ-051).
-const sirenRecording = createSirenRecording(async () => {
-  const response = await fetch(
-    new URL(sirenCredit.file, new URL(import.meta.env.BASE_URL, document.baseURI)),
-  );
-  if (!response.ok) throw new Error(`Could not load the siren (HTTP ${response.status}).`);
+// The recorded siren, engine and levers load once the game is ready; without them generated
+// sounds play (REQ-051, REQ-042).
+const fetchSound = async (file: string) => {
+  const response = await fetch(new URL(file, new URL(import.meta.env.BASE_URL, document.baseURI)));
+  if (!response.ok) throw new Error(`Could not load ${file} (HTTP ${response.status}).`);
   return response.arrayBuffer();
-});
+};
+const sirenRecording = createSirenRecording(() => fetchSound(sirenCredit.file));
+const carRecordings = createCarRecordings(fetchSound);
 const audio = browserAudio(
   window,
-  { ...carAudioOptions(redHatchback), siren: sirenRecording },
+  { ...carAudioOptions(redHatchback), siren: sirenRecording, car: carRecordings },
   (muted) => muteViews.set(muted),
 );
 const muteViews = createMuteViews(audio.muted);
@@ -2446,7 +2448,8 @@ async function start() {
     if (driving && steps > 0) {
       const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(car.x, car.z);
-      audio.update(carTelemetry(car, input, vehicle.spec, surface), steps * STEP);
+      const telemetry = carTelemetry(car, input, vehicle.spec, surface);
+      audio.update({ ...telemetry, handbrake: input.handbrake }, steps * STEP);
     }
     // REQ-038: the scrape sounds while a loose bumper drags; repair or tear-off ends it.
     if (steps > 0) {
@@ -2948,6 +2951,7 @@ async function start() {
         startRender = { calls, triangles };
         ready();
         if (patrol) sirenRecording.load();
+        if (!manual) carRecordings.load();
       }
       drawn = Math.min(drawn + 1, 2);
     };

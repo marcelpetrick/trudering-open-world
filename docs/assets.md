@@ -16,7 +16,7 @@ How to keep it complete:
 | [GPL-3.0-or-later](../LICENSE) | share changes under the same licence | the project's own code, texts and models |
 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | name the source, link the licence, say what was changed | Bavarian survey data, the siren recording |
 | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | name OpenStreetMap; share a derived database under the same licence | OpenStreetMap data |
-| [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | nothing; we name the authors anyway | textures |
+| [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | nothing; we name the authors anyway | textures, the engine, gear lever and handbrake recordings |
 | MIT | keep the copyright notice | libraries |
 
 ## Map data
@@ -94,15 +94,26 @@ To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in 
 
 | Sound | Source | Licence |
 |---|---|---|
-| engine, tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second siren for when the recording does not load | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+| tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake and siren for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
 
-One sound is a recording. It is in [web/public/sounds/](../web/public/sounds/).
+The engine, the gear lever, the handbrake and the siren are recordings. They are in [web/public/sounds/](../web/public/sounds/), about 310 kB together, and load after the game has started.
 
 | File | Source | Author | Licence | What was changed |
 |---|---|---|---|---|
+| `sounds/engine-930.wav`, `sounds/engine-1800.wav`, `sounds/engine-2700.wav`, `sounds/engine-4050.wav`, `sounds/engine-5250.wav` | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) | TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to five loops at fixed engine speeds, mono, resampled, level evened: whole engine cycles, cross-faded at the seam, 16,000 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
+| `sounds/gear-shift-1.wav`, `sounds/gear-shift-2.wav`, `sounds/gear-shift-3.wav`, `sounds/gear-shift-4.wav`, `sounds/handbrake.wav` | [Some sounds](https://opengameart.org/content/some-sounds-0) (`gear01`, `gear07`, `gear10`, `gear11`, `handbrake`) | Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut short, mono, resampled: 0.32 s for a shift and 0.48 s for the handbrake, 22,050 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
 | `sounds/police-siren.wav` | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg), the siren of a police car of the city of Essen | Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | cut to a loop, mono, resampled: one two-tone period of 1.46 s, cross-faded at the seam, 22,050 Hz, 16-bit, by [our script](../tools/cut_siren_loop.py) |
 
-The credit is also in `sounds/police-siren.LICENSE.txt` beside the sound, in the game under **Sources** and in the [README](../README.md#controls).
+Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt` and `sounds/police-siren.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
+
+To cut the engine and lever sounds again:
+
+1. Download the two recordings from the pages above. Put each in its own new, empty folder outside the repository.
+2. Decode the engine: `ffmpeg -i 669622_5672786-hq.mp3 -ac 1 -ar 32000 -c:a pcm_s16le engine.wav`.
+3. Unpack the lever sounds: `unzip all-in-one_0.zip -d ziph`.
+4. Run `python3 tools/cut_car_sounds.py engine.wav ziph` in the repository root.
+
+It is done when the script prints one line for each of the ten files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
 
 ## Models and characters
 

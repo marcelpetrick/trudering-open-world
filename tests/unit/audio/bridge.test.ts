@@ -92,6 +92,9 @@ describe("carAudioOptions", () => {
     expect(carAudioOptions(redHatchback)).toEqual({
       engine: { idleRpm: 900, redlineRpm: 6800, cylinders: 4 },
       brakeDecel: 9.7,
+      shiftSeconds: 0.25,
     });
+    // The sound of a shift lasts as long as the gearbox drives no wheel.
+    expect(carAudioOptions(buggy).shiftSeconds).toBe(0.2);
   });
 });

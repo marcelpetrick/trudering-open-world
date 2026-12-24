@@ -40,9 +40,10 @@ describe("road textures", () => {
         url: "https://polyhaven.com/a/concrete_floor_02",
       },
     ]);
-    // Each texture is its own line next to the tree textures, the siren and the two code and asset credits.
+    // Each texture is its own line next to the tree textures, the engine, lever and siren
+    // recordings and the two code and asset credits.
     const lines = collectSources({ attribution: TEXTURE_CREDITS }).map((entry) => entry.what);
-    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 3);
+    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 5);
     expect(lines).toContain("Concrete Pavement texture");
   });
 });

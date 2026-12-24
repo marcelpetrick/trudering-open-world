@@ -31,6 +31,7 @@ function fakeApi() {
       engineLevel: 1,
       windGain: 0,
       siren: "recording",
+      engine: "recording",
     }),
   };
   let starts = 0;
@@ -390,6 +391,7 @@ describe("createGameAudio", () => {
       engineLevel: 1,
       windGain: 0,
       siren: "recording",
+      engine: "recording",
     });
   });
 });
@@ -538,7 +540,11 @@ describe("the propeller of the toy airplane (REQ-057)", () => {
 });
 
 describe("the vehicle and its tracks (REQ-058)", () => {
-  const sound = { engine: { idleRpm: 700, redlineRpm: 2600, cylinders: 12 }, brakeDecel: 6 };
+  const sound = {
+    engine: { idleRpm: 700, redlineRpm: 2600, cylinders: 12 },
+    brakeDecel: 6,
+    shiftSeconds: 0.25,
+  };
 
   it("gives the engine of the vehicle to the sound, also when it starts later", () => {
     const fake = fakeApi();

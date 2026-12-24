@@ -198,7 +198,7 @@ The list below is the plan of phase 1. It shows ideas for the larger map, such a
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
 - **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** sound made in the browser with the Web Audio API; the police siren is the only recording ([assets.md](assets.md#sounds)): engine, gear shifts, brakes, skid, wind and footsteps ([B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
+- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake and the police siren from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -704,7 +704,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
    - oriented box against building footprints;
    - chase camera;
    - press **F** near the car to enter or leave it.
-5. **Sounds:** engine, car door and footsteps, made in the browser ([B20](#b20-sound-procedural-web-audio-2026-12-15)). No sound files; the recorded police siren came later ([B39](#b39-police-chase-req-051)).
+5. **Sounds:** engine, car door and footsteps, made in the browser ([B20](#b20-sound-procedural-web-audio-2026-12-15)). No sound files; the recorded police siren came later ([B39](#b39-police-chase-req-051)), and the recorded engine and gear lever after it ([B20](#b20-sound-procedural-web-audio-2026-12-15)).
 6. **Cats:** not in the first prototype (vision V-06 comes next). The asset exists: the Vuena low-poly cat, CC0, with 12 clips including walk, run and sit. It can be tinted ginger or white and scaled chubby or slim.
 
 **Minimal asset set** (CC0, except EZ-Tree, which is MIT; licences verified on the source pages on 2026-12-14):
@@ -959,7 +959,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 | Option | Verdict |
 |---|---|
-| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency and no sound files (the police siren of REQ-051 is the one later exception), and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
+| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency; it needed no sound files at first (the police siren of REQ-051 and the car of REQ-042 are the later exceptions), and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
 | [Tone.js](https://github.com/Tonejs/Tone.js) 15.1.22 (MIT, maintained) | Good synth and scheduling toolkit, but built for music. It would add a dependency for a few oscillators, filters and gains that the API already has. |
 | [howler.js](https://github.com/goldfire/howler.js) 2.2.4 (MIT, last release 2023) with CC0 samples | Plays sound files well, but an engine made from loops needs many recordings to cover idle to redline under load and off load. No release since 2023. |
 | three.js `Audio` / `PositionalAudio` (already a dependency) | Only a thin wrapper around the same API. Useful later for 3D position (other cars, the cats). |
@@ -973,6 +973,11 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - `drift.ts` (REQ-066): the squeal of a drift. Two tones, 6 % apart, beat against each other over a hiss. Level and pitch follow the slip of the rear axle and the speed. On soft ground there is only a rustle. While it sounds, the plain skid sound of `car.ts` goes down to 20 %, so both are one sound.
   - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings, the stored mute choice and the start on the first user gesture.
   - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m. The engine idle (900 rpm) and redline (6,800 rpm) come from the car spec.
+- Since 2026-12-23 (REQ-042) the car plays recordings (`carSounds.ts`, cut by [tools/cut_car_sounds.py](../tools/cut_car_sounds.py)):
+  - Five engine loops of 0.9 to 1.02 s at 933, 1,800, 2,706, 4,040 and 5,228 rpm. Each holds whole engine cycles. Its length is a multiple of 160 samples at 16 kHz, so it is a whole number of samples at 44.1 and 48 kHz too.
+  - All five run at once, each at the rate `wanted rpm / loop rpm`. So their firing strokes stay in step, and two neighbours cross-fade without beating. The level and a low-pass follow the load.
+  - A shift closes the throttle for the car's `shiftPause`, glides the engine speed to the new gear and plays one of four lever recordings, never the same twice in a row. The handbrake clicks once when it is pulled.
+  - The files load after the first drawn frame. The generated engine, shift and handbrake sound until every file is decoded, and for good when one fails.
 - `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and plays the horn: two sawtooth tones (420 Hz and 505 Hz) through a band-pass, held for 0.45 s. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
 - `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
   1. The audio is created when the page starts, before the world loads, so an early key press counts.
@@ -1808,7 +1813,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/sight.ts](../src/police/sight.ts) | Whether the camera sees a place, so the police car appears out of view. |
 | [src/police/table.ts](../src/police/table.ts) | The rules in words for the player: the table in Help and in the [README](../README.md#controls). |
 | [src/audio/siren.ts](../src/audio/siren.ts) | The siren: the loop of the recording, or two generated tones without it. |
-| [src/audio/credits.ts](../src/audio/credits.ts) | The credit of the recording for the Sources dialog. |
+| [src/audio/credits.ts](../src/audio/credits.ts) | The credits of the recordings for the Sources dialog. |
 | [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
 | [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner: "Polizei: Bitte anhalten!" during the chase, "Polizei: Angehalten!" during the hold. |
 | [src/ui/hudBottom.ts](../src/ui/hudBottom.ts) | Keeps the lower edge of the HUD box in the CSS variable `--hud-bottom`, so the banner stands below the box in a low window. On an upright touch screen it stands below the round buttons. |

@@ -20,9 +20,26 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
   });
   const attribution = Object.freeze([osm, trees, dgm, { ...trees, what: "Einzelba\u0308ume" }]);
 
+  const cc0 = {
+    licence: "CC0 1.0",
+    licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+  };
+
   expect(collectSources({ attribution })).toEqual([
     { ...dgm, ...ccBy },
     { ...trees, ...ccBy },
+    {
+      ...cc0,
+      what: "Engine sounds",
+      text: "Car Engine Contact Recording - Mini Cooper S 2019 Gunning it by TheLittleCrow, changed: cut to five loops at fixed engine speeds, mono, resampled, level evened",
+      url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
+    },
+    {
+      ...cc0,
+      what: "Gear lever and handbrake sounds",
+      text: "Some sounds by Ziph, changed: cut short, mono, resampled",
+      url: "https://opengameart.org/content/some-sounds-0",
+    },
     ...["014", "019", "024"].map((id) => ({
       what: `Leaf texture LeafSet${id}`,
       text: "ambientCG, Lennart Demes",
@@ -66,7 +83,7 @@ it("keeps the licence link of an entry and adds none for an unknown licence", ()
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 6);
+  expect(sources).toHaveLength(manifest.attribution.length + 8);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },

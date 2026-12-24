@@ -109,6 +109,45 @@ test("REQ-019 the first key press starts the audio; the engine follows the car",
   expect(errors).toEqual([]);
 });
 
+test("REQ-042 the car plays the recorded engine once the files are there", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await open(page, "?mute=0&volume=0");
+  await page.keyboard.press("KeyF");
+  await expect
+    .poll(async () => (await audio(page)).probe?.engine, { timeout: 30_000 })
+    .toBe("recording");
+  // The pedals, a gear shift and the handbrake run through the recordings without an error.
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.car.speed ?? 0), { timeout: 60_000 })
+    .toBeGreaterThan(14);
+  await page.keyboard.up("KeyW");
+  await page.keyboard.down("Space");
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.car.speed ?? 1), { timeout: 30_000 })
+    .toBe(0);
+  await page.keyboard.up("Space");
+  expect(errors).toEqual([]);
+});
+
+test("REQ-042 without the engine files the car keeps the generated engine", async ({ page }) => {
+  test.setTimeout(120_000);
+  let blocked = 0;
+  await page.route("**/sounds/engine-*.wav", (route) => {
+    blocked++;
+    return route.abort();
+  });
+  const errors = await open(page, "?mute=0&volume=0");
+  await page.keyboard.press("KeyF");
+  await expect
+    .poll(async () => (await audio(page)).probe?.engineLevel ?? 0, { timeout: 10_000 })
+    .toBeGreaterThan(0.95);
+  expect((await audio(page)).probe?.engine).toBe("generated");
+  expect(blocked).toBe(5);
+  // The browser itself reports each blocked file; the game reports nothing.
+  expect(errors.filter((text) => !text.startsWith("Failed to load resource"))).toEqual([]);
+});
+
 test("REQ-019 walking makes one footstep per footfall, by the ground under the foot", async ({
   page,
 }) => {

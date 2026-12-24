@@ -2,8 +2,9 @@
 /**
  * Web Audio glue: builds the node graph and plays what the pure modules compute
  * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
- * in an OfflineAudioContext. Every sound is synthesised here; only the police siren is a
- * recording (siren.ts).
+ * in an OfflineAudioContext. The police siren (siren.ts) and the car's engine, gear lever and
+ * handbrake (carSounds.ts) are recordings; every other sound is synthesised here, and these too
+ * until their files are there.
  */
 import { SILENT, driveCurve, harmonics, hitEnvelope, whiteNoise } from "./buffers";
 import {
@@ -14,6 +15,13 @@ import {
   stopEngine,
   type AudioCarState,
 } from "./car";
+import {
+  createEngineLoops,
+  createLeverSounds,
+  engineTimbre,
+  loopMix,
+  type CarRecordings,
+} from "./carSounds";
 import { crashSound } from "./crash";
 import { createSqueal, skidShare } from "./drift";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
@@ -50,6 +58,10 @@ export interface AudioOptions {
   readonly brakeDecel?: number;
   /** The recorded police siren (REQ-051); without it the generated one plays. */
   readonly siren?: SirenRecording;
+  /** The recorded engine and levers (REQ-042); without them the generated sounds play. */
+  readonly car?: CarRecordings;
+  /** How long a gear shift of the first car closes the throttle, in seconds. */
+  readonly shiftSeconds?: number;
 }
 
 /** Time constant of parameter changes, in seconds. */
@@ -83,6 +95,7 @@ export function createAudio(
   const volume = options.volume ?? MASTER_VOLUME;
   let spec = options.engine ?? DEFAULT_ENGINE;
   let brakeDecel = options.brakeDecel;
+  let shiftSeconds = options.shiftSeconds;
   const random = createRandom(options.seed ?? 1);
   const noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * NOISE_SECONDS), ctx.sampleRate);
   noise.copyToChannel(whiteNoise(noise.length, random), 0);
@@ -159,7 +172,11 @@ export function createAudio(
   const limiterDepth = depth(0, limiterMod.gain);
   // The square wave goes through a low-pass so the gain bounces without clicking at the edges.
   oscillator("square", 16, filter("lowpass", LFO_EDGE_HZ, 0.7, limiterDepth));
-  const post = gain(0.45, limiterMod);
+  // The generated engine; the recorded one joins behind it, at the limiter.
+  // Under load it is as loud as the recording, so the engine does not jump in volume when that
+  // arrives while the car pulls.
+  const synth = gain(0.24, limiterMod);
+  const post = gain(0.45, synth);
   const shaper = ctx.createWaveShaper();
   shaper.curve = driveCurve();
   shaper.oversample = "2x";
@@ -178,7 +195,7 @@ export function createAudio(
   oscillator("sine", 2.3, wobble);
   oscillator("sine", 0.7, wobble);
   // Intake roar: band-passed noise that follows the rpm.
-  const intakeGain = gain(0, limiterMod);
+  const intakeGain = gain(0, synth);
   const intake = filter("bandpass", 500, 1.5, intakeGain);
   noiseLoop(0, intake);
   // Exhaust: low-passed noise, pulsed by the crank rumble so it chuffs with each firing.
@@ -286,6 +303,12 @@ export function createAudio(
     burst(at + 0.3, "lowpass", 260, 0.8, 0.4, 0.004, 0.12);
     thump(at + 0.3, 82, 50, 0.32, 0.12);
   };
+  /** The generated handbrake: the clicks of its ratchet. */
+  const ratchet = (at: number) => {
+    for (const delay of [0, 0.045, 0.085, 0.13]) {
+      burst(at + delay, "highpass", 2800, 0.7, 0.16, 0.001, 0.018);
+    }
+  };
   const clutch = (at: number, reverse: boolean) => {
     burst(at, "lowpass", 220, 0.8, 0.35, 0.004, 0.09);
     thump(at, 70, 45, 0.3, 0.08);
@@ -370,8 +393,13 @@ export function createAudio(
   // REQ-066: it makes its nodes when the tail first slides.
   const squealing = createSqueal(ctx, master, noise);
   let skidLeft = 1;
+  // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
+  options.car?.decode(ctx);
+  const loops = createEngineLoops(ctx, limiterMod);
+  const levers = createLeverSounds(ctx, master, random);
 
   const silenceCar = () => {
+    loops.stop();
     set(engineOut.gain, 0, SPIN_DOWN);
     for (const voice of [growl, light, rumble]) set(voice.frequency, 0, SPIN_DOWN);
     for (const node of [
@@ -393,8 +421,13 @@ export function createAudio(
   return {
     update(state: AudioCarState, dt: number) {
       if (mode !== "car") return;
-      const frame = stepCarSound(memory, state, dt, spec, random, brakeDecel);
+      const frame = stepCarSound(memory, state, dt, spec, random, brakeDecel, shiftSeconds);
       memory = frame.memory;
+      const recorded = options.car?.buffers;
+      if (recorded && frame.engineLevel > 0) {
+        loops.play(loopMix(frame.rpm, frame.load, spec), recorded);
+        set(synth.gain, 0);
+      }
       const voice = frame.voice;
       set(growl.frequency, voice.fundamentalHz, PITCH_SMOOTH);
       set(light.frequency, voice.fundamentalHz, PITCH_SMOOTH);
@@ -427,7 +460,14 @@ export function createAudio(
       set(windGain.gain, frame.wind.gain);
       set(whine.frequency, frame.whine.hz, PITCH_SMOOTH);
       set(whineGain.gain, frame.whine.gain);
-      if (frame.event) clutch(now(), frame.event === "reverse");
+      if (frame.event) {
+        if (recorded) levers.shift(recorded, engineTimbre(spec.cylinders).lever);
+        else clutch(now(), frame.event === "reverse");
+      }
+      if (frame.handbrake) {
+        if (recorded) levers.handbrake(recorded);
+        else ratchet(now());
+      }
       for (const offset of frame.crackles) pop(now() + offset);
     },
     footstep(surface: Surface, intensity: number) {
@@ -509,6 +549,7 @@ export function createAudio(
     vehicle(sound) {
       spec = sound.engine;
       brakeDecel = sound.brakeDecel;
+      shiftSeconds = sound.shiftSeconds;
       // The new engine starts with its own starter and flare.
       if (mode === "car") memory = startEngine(QUIET);
     },
@@ -525,6 +566,7 @@ export function createAudio(
         engineLevel: engineOut.gain.value,
         windGain: windGain.gain.value,
         siren: siren.voice,
+        engine: loops.playing ? "recording" : "generated",
       };
     },
     setMode(next: AudioMode) {

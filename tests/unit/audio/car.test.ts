@@ -2,11 +2,9 @@
 import { describe, expect, it } from "vitest";
 import * as carSound from "../../../src/audio/car";
 import {
-  BLIP_RPM,
-  BLIP_SECONDS,
   DEFAULT_BRAKE_DECEL,
+  DEFAULT_SHIFT_SECONDS,
   QUIET,
-  SHIFT_CUT_SECONDS,
   SQUEAL_SPEED,
   START_DELAY,
   TOP_SPEED,
@@ -201,45 +199,70 @@ describe("stepCarSound", () => {
     );
     expect(frame.rpm).toBe(6500);
   });
-  it("cuts the load for 0.18 s on an upshift", () => {
+  it("closes the throttle for the length of a shift and lets the engine fall to the new gear", () => {
+    expect(DEFAULT_SHIFT_SECONDS).toBe(0.25);
+    const memory = { ...running, overrun: 0, rpm: 6000 };
     const state = { ...still, rpm: 4000, throttle: 1, gear: 2, speed: 15 };
-    const frame = stepCarSound(
-      { ...running, overrun: 0 },
-      state,
-      0.05,
-      DEFAULT_ENGINE,
-      fixed(0.99),
-    );
-    expect(SHIFT_CUT_SECONDS).toBe(0.18);
-    expect(frame.event).toBe("up");
-    expect(frame.load).toBe(0);
-    expect(frame.memory.cut).toBe(0.18);
-    // The cut lifts the load at high rpm, so an upshift can pop once, like a sporty exhaust.
-    expect(frame.crackles).toHaveLength(1);
-    let memory = frame.memory;
-    for (let i = 0; i < 3; i++)
-      memory = stepCarSound(memory, state, 0.05, DEFAULT_ENGINE, fixed(0)).memory;
-    const after = stepCarSound(memory, state, 0.05, DEFAULT_ENGINE, fixed(0));
-    expect(after.load).toBe(1);
-    expect(after.memory.cut).toBe(0);
+    const step = (from: CarSoundMemory) =>
+      stepCarSound(from, state, 0.1, DEFAULT_ENGINE, fixed(0.99), DEFAULT_BRAKE_DECEL, 0.4);
+    const start = step(memory);
+    expect(start.event).toBe("up");
+    expect([start.load, start.rpm]).toEqual([0, 6000]);
+    // The closed throttle of a shift is not an overrun: the exhaust does not pop over the lever.
+    expect(crackleRate(6000, 0, 0.1)).toBeGreaterThan(0);
+    expect(start.crackles).toEqual([]);
+    const quarter = step(start.memory);
+    const half = step(quarter.memory);
+    // A smooth fall: slow at both ends, half of the way at half of the time.
+    expect(quarter.rpm).toBeCloseTo(4000 + 2000 * 0.84375, 6);
+    expect(half.rpm).toBeCloseTo(5000, 6);
+    expect(half.load).toBe(0);
+    const after = step(step(half.memory).memory);
+    expect([after.load, after.rpm]).toEqual([1, 4000]);
+    expect(after.memory.shiftLeft).toBe(0);
   });
-  it("blips the throttle and the rpm on a downshift", () => {
-    const memory = { ...running, gear: 3 };
-    const state = { ...still, rpm: 3000, throttle: 0, gear: 2, speed: 15 };
-    const start = stepCarSound(memory, state, BLIP_SECONDS / 2, DEFAULT_ENGINE, fixed(0.99));
-    expect(start.event).toBe("down");
-    expect(start.load).toBe(0.7);
-    expect(start.rpm).toBeCloseTo(3000, 6);
-    const middle = stepCarSound(start.memory, state, BLIP_SECONDS / 2, DEFAULT_ENGINE, fixed(0.99));
-    expect(middle.rpm).toBeCloseTo(3000 + BLIP_RPM, 6);
-    const end = stepCarSound(middle.memory, state, BLIP_SECONDS / 2, DEFAULT_ENGINE, fixed(0.99));
-    expect(end.load).toBe(0);
-    expect(end.rpm).toBe(3000);
-  });
-  it("keeps more throttle than the blip asks for", () => {
-    const memory = { ...running, gear: 3 };
+  it("revs the engine up to the new gear on a downshift", () => {
+    const memory = { ...running, gear: 3, rpm: 2000 };
     const state = { ...still, rpm: 3000, throttle: 0.9, gear: 2, speed: 15 };
-    expect(stepCarSound(memory, state, 0.01, DEFAULT_ENGINE, fixed(0)).load).toBe(0.9);
+    const start = stepCarSound(memory, state, 0.125, DEFAULT_ENGINE, fixed(0));
+    expect(start.event).toBe("down");
+    expect([start.load, start.rpm]).toEqual([0, 2000]);
+    const middle = stepCarSound(start.memory, state, 0.125, DEFAULT_ENGINE, fixed(0));
+    expect(middle.rpm).toBeCloseTo(2500, 6);
+    const end = stepCarSound(middle.memory, state, 0.125, DEFAULT_ENGINE, fixed(0));
+    expect([end.load, end.rpm]).toEqual([0.9, 3000]);
+  });
+  it("shifts into reverse with the lever alone, without a glide", () => {
+    const memory = { ...running, rpm: 850 };
+    const state = { ...still, gear: -1, throttle: -1 };
+    const frame = stepCarSound(memory, state, 1 / 60, DEFAULT_ENGINE, fixed(0));
+    expect([frame.event, frame.load, frame.memory.shiftLeft]).toEqual(["reverse", 1, 0]);
+  });
+  it("names the pull of the handbrake once, not the hold and not the release", () => {
+    let memory = running;
+    const pulls = [false, true, true, false, undefined, true].map((handbrake) => {
+      const frame = stepCarSound(
+        memory,
+        handbrake === undefined ? still : { ...still, handbrake },
+        1 / 60,
+        DEFAULT_ENGINE,
+        fixed(0),
+      );
+      memory = frame.memory;
+      return frame.handbrake;
+    });
+    expect(pulls).toEqual([false, true, false, false, false, true]);
+  });
+  it("does not click for a handbrake that is on as the player gets in", () => {
+    const entered = startEngine(QUIET);
+    const frame = stepCarSound(
+      entered,
+      { ...still, handbrake: true },
+      1 / 60,
+      DEFAULT_ENGINE,
+      fixed(0),
+    );
+    expect(frame.handbrake).toBe(false);
   });
   it("squeals and pulses when braking hard", () => {
     const memory = { ...running, speed: 20 };
