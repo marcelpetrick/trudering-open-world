@@ -26,6 +26,10 @@ const LIMITS: Record<BreakKind, number> = {
   bikeStand: 25,
   postBox: 25,
   camera: 35,
+  goal: 25,
+  floodlight: 50,
+  hoop: 35,
+  table: 35,
   parkedCar: 25,
 };
 const kinds = Object.entries(LIMITS) as [BreakKind, number][];
@@ -62,6 +66,10 @@ describe("break rules (A-57)", () => {
     bikeStand: [25, 32.1, 3.6],
     postBox: [25, 32.1, 3.6],
     camera: [35, 44.9, 5.1],
+    goal: [25, 32.1, 3.6],
+    floodlight: [50, 64.1, 7.2],
+    hoop: [35, 44.9, 5.1],
+    table: [35, 44.9, 5.1],
     parkedCar: [25, 32.1, 3.6],
   };
   it.each(Object.entries(TABLE) as [BreakKind, readonly number[]][])(

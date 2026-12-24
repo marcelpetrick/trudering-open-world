@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference types="node" />
 // REQ-050: the missions on the shipped map: real shops, street distances and a whole errand.
-import { readFileSync } from "node:fs";
 import { Mesh, Ray, Vector3 } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -30,6 +29,7 @@ import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src
 import { createRng } from "../../../src/npc/rng";
 import { shadowCells } from "../../../src/shadows";
 import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
+import { worldFile as bytes, worldJson as read } from "../worldFile";
 
 // Counts the lanes that a look-up measures; the functions themselves stay the same.
 vi.mock("../../../src/npc/graph", async (load) => {
@@ -37,13 +37,6 @@ vi.mock("../../../src/npc/graph", async (load) => {
   return { ...graph, nearestOnLane: vi.fn(graph.nearestOnLane) };
 });
 
-const bytes = (name: string) => {
-  const data = readFileSync(
-    new URL(`../../../web/public/world/turnerschule/${name}`, import.meta.url),
-  );
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-};
-const read = (name: string): unknown => JSON.parse(new TextDecoder().decode(bytes(name)));
 const manifest = read("manifest.json") as {
   spawn: { player: number[] };
   terrain: TerrainGrid;
@@ -64,6 +57,15 @@ function gapTo(lane: Lane, { x, z }: Spot): number {
 /** Metres along the streets to the start by map ID, with the map data of 2026-12-14. */
 const DISTANCES = {
   bakery: {
+    "node/2262959537": 2982,
+    "node/2381593002": 2377,
+    "node/2661577973": 3397,
+    "node/279876611": 2515,
+    "node/3467855750": 2994,
+    "node/4466187578": 2685,
+    "node/469175393": 3330,
+    "node/4920826060": 2492,
+    "node/698354586": 2369,
     "node/11190413637": 937,
     "node/270507125": 2003,
     "node/457351088": 1040,
@@ -73,16 +75,30 @@ const DISTANCES = {
     "node/7658830935": 1223,
   },
   supermarket: {
+    "node/12097291958": 2670,
+    "node/2262959539": 2955,
+    "node/3650935242": 3010,
+    "node/420371429": 3301,
+    "node/5874070024": 2498,
+    "way/29088897": 2837,
     "node/1659326795": 724,
     "node/270586993": 861,
     "node/7640345091": 1217,
     "node/9826327499": 915,
   },
   pharmacy: {
+    "node/2262959543": 3000,
+    "node/279840984": 2475,
+    "node/8387676432": 2304,
     "node/1559355042": 882,
     "node/270586935": 666,
   },
   car_repair: {
+    "node/1266391582": 1842,
+    "node/1593022079": 2625,
+    "node/279876587": 3023,
+    "node/5455016705": 2991,
+    "node/9525206300": 2159,
     "node/1893291870": 1124,
     "node/2445052811": 880,
     "node/2683126816": 842,
@@ -92,6 +108,7 @@ const DISTANCES = {
     "way/41107579": 2356,
   },
   school: {
+    "node/2661592964": 2496,
     "way/24889597": 2451,
     "way/27597492": 26,
   },
@@ -140,7 +157,7 @@ describe("the places of the area", () => {
 
   it("have no sign that stands above the wall that carries it", { timeout: 60_000 }, async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const { scene } = await loader.parseAsync(bytes("buildings.glb"), "");
+    const { scene } = await loader.parseAsync(bytes("buildings.glb.gz"), "");
     const meshes: Mesh[] = [];
     scene.traverse((object) => {
       if (!(object instanceof Mesh)) return;
@@ -209,7 +226,7 @@ describe("the places of the area", () => {
 
   it("have a paint shop at every car repair shop", () => {
     const shops = places.filter(({ kind }) => kind === "car_repair");
-    expect(shops).toHaveLength(7);
+    expect(shops).toHaveLength(12);
     for (const shop of shops) {
       expect(paintShopAt({ mode: "car", pogo: false, ...shop.visit, speed: 0 }, places)).toBe(shop);
     }
@@ -236,6 +253,7 @@ describe("the car at a workshop: finding #1 of the second review", () => {
         return [shop.name, rolled === undefined ? "out of reach" : Math.abs(rolled)];
       });
     // No free lane lies within 15 m of the sign of AR, and that spot is 10.14 m from its point.
+    // The A.T.U and Mahag stand 30 m back in their yards: the player drives in to their points.
     expect(Object.fromEntries(paintedAt)).toEqual({
       "Autodienst Vrdoljak": 0,
       "Automobilforum Kuttendreier": 0,
@@ -244,6 +262,11 @@ describe("the car at a workshop: finding #1 of the second review", () => {
       "B&G Fahrzeugtechnik": 0,
       "Autohaus Erwin Schott GmbH": 0,
       AR: 1,
+      "Auto- und Motorradservice Trudering": 0,
+      "Autowerkstatt Kraft": 0,
+      "Mandl & Dreyer GmbH": 0,
+      "A.T.U": "out of reach",
+      Mahag: "out of reach",
     });
   });
 });
@@ -265,7 +288,7 @@ describe("the errands from the start", () => {
     }
     const targets = places.filter(({ kind }) => kind !== "car_repair");
     const gaps = targets.map(({ visit }) => Math.min(...lanes.map((lane) => gapTo(lane, visit))));
-    expect(gaps).toHaveLength(15);
+    expect(gaps).toHaveLength(34);
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1.5);
   });
 
@@ -275,15 +298,17 @@ describe("the errands from the start", () => {
     expect(errands.missing).toEqual([]);
   });
 
-  it("lead a pedestrian to both schools", () => {
+  it("lead a pedestrian to all three schools", () => {
     const seeds = Array.from({ length: 25 }, (_, seed) => seed);
     const schools = (start: Spot) => {
       const task = errandsFrom(start, places, streets);
       return new Set(seeds.map((seed) => task.choose("school", createRng(seed))?.place.name));
     };
     // Kreitmaier and the south of the area. The gate of the Turnerschule is too near to the start.
-    expect(schools({ x: 13.7, z: -345.7 })).toEqual(new Set(["Turnerschule", "Markgrafenschule"]));
-    expect(schools(home)).toEqual(new Set(["Markgrafenschule"]));
+    expect(schools({ x: 13.7, z: -345.7 })).toEqual(
+      new Set(["Turnerschule", "Markgrafenschule", "Feldbergschule"]),
+    );
+    expect(schools(home)).toEqual(new Set(["Markgrafenschule", "Feldbergschule"]));
   });
 
   it("start at home and not at the shop: finding #2 of the review", () => {
@@ -477,8 +502,8 @@ describe("the errands from the start", () => {
       [910, 934],
       [968, 1000],
     ],
-    ["the way to school from the start", home, ["school"], 3000, 1, [917, 917], [1000, 1000]],
-    ["the way to school from Kreitmaier", met, ["school"], 3000, 2, [907, 908], [994, 1000]],
+    ["the way to school from the start", home, ["school"], 3000, 2, [914, 917], [1000, 1000]],
+    ["the way to school from Kreitmaier", met, ["school"], 3000, 3, [905, 908], [994, 1000]],
   ] as const)(
     "give at least 900 points for a clean drive that keeps the limits: %s",
     (_name, start, kinds, far, count, atLimits, at50) => {

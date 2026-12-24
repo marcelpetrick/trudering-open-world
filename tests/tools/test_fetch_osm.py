@@ -37,7 +37,7 @@ def test_query_uses_bbox():
     # South, west, north, east in degrees. The coordinate transform may change the last digits.
     [bbox] = re.findall(r"\[bbox:([^\]]+)\]", fetch_osm.QUERY)
     assert [float(value) for value in bbox.split(",")] == pytest.approx(
-        [48.097611, 11.660169, 48.12279, 11.710483], abs=1e-6
+        [48.097611, 11.649865, 48.129931, 11.710847], abs=1e-6
     )
 
 

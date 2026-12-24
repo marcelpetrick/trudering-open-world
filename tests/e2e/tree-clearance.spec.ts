@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-037: no tree stands in the road. The served world is checked at five streets where the
 // survey put trees at the kerb or on the asphalt.
+import { gunzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { parseTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
 import { parseRoads } from "../../src/roads/format";
@@ -23,13 +24,16 @@ test("REQ-037 no tree stands within 0.5 m of the carriageway at five sample stre
   const read = async (name: string) => {
     const response = await request.get(`world/turnerschule/${name}`);
     expect(response.ok(), name).toBe(true);
-    return new Uint8Array(await response.body()).buffer;
+    const body = await response.body();
+    // The server may send a packed file as it is or with Content-Encoding.
+    const packed = body[0] === 0x1f && body[1] === 0x8b;
+    return Uint8Array.from(packed ? gunzipSync(body) : body).buffer;
   };
   const manifest = JSON.parse(new TextDecoder().decode(await read("manifest.json"))) as {
     terrain: TerrainGrid;
   };
-  const terrain = parseTerrain(manifest.terrain, await read("terrain.bin"));
-  const roads = createRoadQueries(parseRoads(await read("roads.bin")).meshes, terrain);
+  const terrain = parseTerrain(manifest.terrain, await read("terrain.bin.gz"));
+  const roads = createRoadQueries(parseRoads(await read("roads.bin.gz")).meshes, terrain);
   // trees.bin: per tree int16 x and z in decimetres and uint16 height in centimetres.
   const data = new DataView(await read("trees.bin"));
   const trees = Array.from({ length: data.byteLength / 6 }, (_, i) => ({

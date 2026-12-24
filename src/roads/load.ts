@@ -3,6 +3,7 @@
 // cannot run it. parseRoads, createRoads and createRoadQueries are unit-tested.
 import { Group, TextureLoader, type Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import { unpack } from "../unpack";
 import { mountRoadBatches, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { createRoadQueries, surfaceHeight } from "./height";
@@ -16,7 +17,7 @@ import { ROAD_VIEW_CELL } from "./mesh";
 export async function loadRoads(url: URL, field: HeightField) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
-  const bytes = await response.arrayBuffer();
+  const bytes = await unpack(response, url.pathname).arrayBuffer();
   const data = parseRoads(bytes);
   const loader = new TextureLoader();
   const textures: Partial<Record<RoadMaterial, Texture>> = {};

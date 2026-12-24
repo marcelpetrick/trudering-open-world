@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """ALKIS street surfaces (REQ-032)."""
 
+import gzip
 import json
 import struct
 from itertools import pairwise
@@ -188,7 +189,7 @@ def test_sidewalk_leaves_clearance_for_the_existing_osm_lane():
 
 @pytest.fixture(scope="module")
 def asphalt_index():
-    _, meshes, _ = decode((WORLD / "roads.bin").read_bytes())
+    _, meshes, _ = decode(gzip.decompress((WORLD / "roads.bin.gz").read_bytes()))
     return shapely.STRtree(
         [
             triangle
@@ -265,7 +266,7 @@ def test_wasserturmstrasse_transect_keeps_the_paved_side_street_connection(aspha
 
 
 def test_carriageway_and_flat_verge_do_not_overlap_in_the_shipped_mesh(asphalt_index):
-    _, meshes, _ = decode((WORLD / "roads.bin").read_bytes())
+    _, meshes, _ = decode(gzip.decompress((WORLD / "roads.bin.gz").read_bytes()))
     grass = np.concatenate(
         [
             shapely.polygons(mesh.xz()[mesh.indices[(mesh.lifts[mesh.indices] == 30).all(axis=1)]])

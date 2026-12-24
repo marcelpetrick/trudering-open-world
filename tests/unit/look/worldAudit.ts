@@ -5,8 +5,6 @@
  * worldAudit.test.ts tests each one on a small example; worldAudit.real.test.ts runs them on the
  * files of the game. The building checks run twice: on the data and on what the game draws.
  */
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import {
   Group,
   Mesh,
@@ -34,6 +32,7 @@ import { createRoadQueries } from "../../../src/roads/height";
 import { parseSigns } from "../../../src/signs/data";
 import { parseStreetLife } from "../../../src/street";
 import type { StreetLifeData } from "../../../src/street/furniture";
+import { worldFile as binary, worldJson as json } from "../worldFile";
 
 type Ring = readonly Point[];
 type GroundAt = (x: number, z: number) => number;
@@ -319,17 +318,9 @@ interface Building {
   top: number;
 }
 
-const folder = new URL("../../../web/public/world/turnerschule/", import.meta.url);
-const file = (name: string) => readFileSync(new URL(name, folder));
-function binary(name: string) {
-  const bytes = file(name);
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-const json = (name: string): unknown => JSON.parse(file(name).toString("utf8"));
-
 async function loadBuildings() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const { scene } = await loader.parseAsync(binary("buildings.glb"), "");
+  const { scene } = await loader.parseAsync(binary("buildings.glb.gz"), "");
   return scene;
 }
 
@@ -374,11 +365,12 @@ function readBuildings(scene: Group): Building[] {
 /** The shipped world: the data, and the houses and street furniture as the game draws them. */
 export async function loadAuditWorld() {
   const manifest = json("manifest.json") as { terrain: TerrainGrid };
-  const field = parseTerrain(manifest.terrain, binary("terrain.bin"));
+  const field = parseTerrain(manifest.terrain, binary("terrain.bin.gz"));
   const groundAt: GroundAt = (x, z) => terrainTriangleHeight(field, x, z);
-  const { facades, rows } = JSON.parse(
-    gunzipSync(file("building-appearance-osm.json.gz")).toString("utf8"),
-  ) as { facades: HouseStyles; rows: OsmRows };
+  const { facades, rows } = json("building-appearance-osm.json.gz") as {
+    facades: HouseStyles;
+    rows: OsmRows;
+  };
   const styles = localStyles(facades, rows);
   const scene = await loadBuildings();
   const buildings = readBuildings(scene);
@@ -407,7 +399,7 @@ export async function loadAuditWorld() {
     trees: parseTrees(repackTrees(binary("trees.bin"), binary("tree-landclass.bin"))),
     collider: createCollider(rings, []),
     lanes: parseRoadGraph(json("roadgraph.json")).lanes,
-    surfaceAt: createRoadQueries(parseRoads(binary("roads.bin")).meshes, field).surfaceAt,
+    surfaceAt: createRoadQueries(parseRoads(binary("roads.bin.gz")).meshes, field).surfaceAt,
     streetData: street as StreetLifeData,
     street: parseStreetLife(street),
     names: parseSigns(json("signs.json")).signs,

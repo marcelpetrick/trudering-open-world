@@ -16,6 +16,7 @@ import {
   Vector3,
   type Object3D,
 } from "three";
+import { cellKey, worldPositions } from "./worldPositions";
 
 /** Layer of the car and the walker: seen by the camera, drawn only into the mover map. */
 export const MOVER_LAYER = 1;
@@ -102,20 +103,17 @@ const SHADOW_CELL = 200;
  * while the camera still draws each source mesh in one call.
  */
 export function shadowCells(meshes: readonly Mesh[]): Mesh[] {
-  const cells = new Map<string, number[]>();
-  const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
+  const cells = new Map<number, number[]>();
   for (const mesh of meshes) {
-    mesh.updateWorldMatrix(true, false);
-    const position = mesh.geometry.getAttribute("position");
-    for (let first = 0; first < position.count; first += 3) {
-      corners.forEach((corner, index) =>
-        corner.fromBufferAttribute(position, first + index).applyMatrix4(mesh.matrixWorld),
-      );
-      const [a, b, c] = corners;
-      const key = `${Math.floor((a.x + b.x + c.x) / 3 / SHADOW_CELL)},${Math.floor((a.z + b.z + c.z) / 3 / SHADOW_CELL)}`;
-      const cell = cells.get(key) ?? [];
-      cell.push(...a.toArray(), ...b.toArray(), ...c.toArray());
-      cells.set(key, cell);
+    const places = worldPositions(mesh);
+    const at = (index: number) => places[index] as number;
+    for (let first = 0; first < places.length; first += 9) {
+      const x = Math.floor((at(first) + at(first + 3) + at(first + 6)) / 3 / SHADOW_CELL);
+      const z = Math.floor((at(first + 2) + at(first + 5) + at(first + 8)) / 3 / SHADOW_CELL);
+      const key = cellKey(x, z);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = []));
+      for (let index = first; index < first + 9; index++) cell.push(at(index));
     }
   }
   const material = new MeshBasicMaterial();

@@ -2,7 +2,7 @@
 
 This page describes how to add a new area to the world, for example the 1 km circle around the Markgrafenschule ([REQ-049](requirements.md#requirements)). It lists the steps and the effort for agentic work: subagents write and test the code, and the coordinator reviews, runs the full pipeline and merges.
 
-> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits and sizes below describe the one-circle world. Today the world has two circles, 45.1 MB of data, 12,537 buildings and 26,027 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049) and [the requirements](requirements.md#requirements).
+> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits and sizes below describe the one-circle world. Today the world has three circles, 45.9 MB of data, 17,494 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
 
 ## What limited the map before REQ-049
 
@@ -43,6 +43,10 @@ After steps 3 and 5 exist, a new area is mostly data and checks:
 | Docs, review, release | 1 h |
 
 **About 2 to 3 hours per further area, as long as the world data stays under 50 MB.**
+
+**Missing north of the third circle.** The raw data ends 163 m north of the circle around the Feldbergschule (REQ-069),
+at N 5,334,000. The circle itself is complete. From the air the ground is a grey strip there. To fill it, download the
+DGM1 and DOP40 tiles 697_5334, 698_5334 and 699_5334 and build the world again.
 
 ## Beyond about two areas: streaming
 

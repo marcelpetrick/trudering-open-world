@@ -1,14 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from shapely import union_all
 from shapely.geometry.base import BaseGeometry
 
-from . import CRS, EXTENT, RADIUS, STEP, E, N, area_bounds, circles, legacy_area
+from . import (
+    CRS,
+    EXTENT,
+    GROUND_TILE_SIZE,
+    RADIUS,
+    STEP,
+    E,
+    N,
+    area_bounds,
+    circles,
+    home_first,
+    legacy_area,
+    tile_origin,
+)
 from .appearance import (
     APPEARANCE_DEFAULTS,
     OSM_CREDIT,
@@ -21,18 +34,21 @@ from .buildings import Building, Rings, collision, read_buildings
 from .glb import compress, glb
 from .house_fronts import facade_rows
 from .landclass import landclass_png
+from .order import order_street_life, places
 from .osm import FOREST_EDGE, OsmElement, read_building_features, read_osm, spawn
-from .rasters import GROUND_TILE_PX, GROUND_TILE_SIZE, Orthophoto, mosaic, terrain
+from .rasters import GROUND_TILE_PX, Orthophoto, mosaic, terrain
 from .roadgraph import build_graph
 from .roadgraph import encode as encode_graph
 from .roads import road_layers, roads_file
-from .shapes import SHAPE_TABLE_FILENAME, shape_table
+from .shapes import SHAPE_TABLE_FILENAME, gzip_bytes, shape_table
 from .shops import FILENAME as SHOPS_FILENAME
 from .shops import SOURCES as SHOP_SOURCES
 from .shops import build_shops, report, update_world
 from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .species import assign_species
+from .sports import FILENAME as SPORTS_FILENAME
+from .sports import add_street_life, sports_file, sports_ground
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
 from .trees import fit_trees, read_trees
@@ -62,7 +78,7 @@ ATTRIBUTION = [
         "what": (
             "Roads, sidewalks, kerbs, street spawn points, tree placement and species, "
             "land-class mask, street names and sign positions, street life, "
-            "and the lane and footpath graph"
+            "the sports ground, and the lane and footpath graph"
         ),
         "text": "© OpenStreetMap contributors, available under the ODbL",
         "licence": "ODbL 1.0",
@@ -84,7 +100,26 @@ def street_signs(
 ) -> tuple[int, bytes]:
     """Return the number of sign posts and the bytes of signs.json (posts and street lines)."""
     posts = build_signs(osm_path, [building.footprint for building in buildings], roadway=roadway)
-    return len(posts), encode(posts, street_lines(osm_path))
+    posts = home_first(posts, places)
+    return len(posts), encode(posts, home_first(street_lines(osm_path), line_places))
+
+
+def line_places(line: Mapping[str, Any]) -> Iterable[Sequence[float]]:
+    return cast(Iterable[Sequence[float]], line["points"])
+
+
+def footprint_place(building: Building) -> Iterable[Sequence[float]]:
+    middle = building.footprint.centroid
+    return [(middle.x - E, N - middle.y)]
+
+
+def write_files(out: Path, files: Sequence[tuple[str, bytes]]) -> None:
+    check_world_size(sum(len(content) for _, content in files))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "ground").mkdir(exist_ok=True)
+    for filename, content in files:
+        (out / filename).write_bytes(content)
+        print(f"{filename}: {len(content):,} bytes")
 
 
 def build(raw: Path, out: Path) -> None:
@@ -93,7 +128,7 @@ def build(raw: Path, out: Path) -> None:
     ground = terrain(raw / "dgm1")
     photo = Orthophoto(*mosaic(raw / "dop40", 3, "int16", -1))
     lod2_dates: list[str | None] = []
-    buildings = list(read_buildings(raw / "lod2", tile_dates=lod2_dates))
+    buildings = home_first(read_buildings(raw / "lod2", tile_dates=lod2_dates), footprint_place)
     osm_path = raw / "osm.json"
     tree_path = raw / "trees" / "124028_baeume.gpkg"
     roads, forest = read_osm(osm_path)
@@ -133,11 +168,13 @@ def build(raw: Path, out: Path) -> None:
     streetlife["parkedCars"] = clear_of_lanes(
         cast(list[list[float]], streetlife["parkedCars"]), graph
     )
+    ground_plan = sports_ground(elements)
+    streetlife = add_street_life(order_street_life(streetlife), ground_plan)
     products = {
-        "terrain": ("terrain.bin", ground.grid.tobytes()),
+        "terrain": ("terrain.bin.gz", gzip_bytes(ground.grid.tobytes())),
         "ground": ("ground.webp", photo.webp()),
         "landclass": ("landclass.png", landclass_png(osm_path)),
-        "buildings": ("buildings.glb", compress(model)),
+        "buildings": ("buildings.glb.gz", gzip_bytes(compress(model))),
         "buildingShape": (SHAPE_TABLE_FILENAME, shape_table(shapes)),
         "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance, facades)),
         "trees": ("trees.bin", trees),
@@ -145,16 +182,19 @@ def build(raw: Path, out: Path) -> None:
         "collision": ("collision.bin", collision(buildings)),
         "signs": ("signs.json", signs),
         "roadgraph": ("roadgraph.json", encode_graph(graph)),
-        "roads": ("roads.bin", roads_file(layers)[0]),
+        "roads": ("roads.bin.gz", gzip_bytes(roads_file(layers)[0])),
         "streetlife": ("streetlife.json", encode_streetlife(streetlife)),
     }
+    if surfaces := sports_file(ground_plan):
+        products["sports"] = (SPORTS_FILENAME, surfaces)
     player_x, _, player_z, _ = starts["player"]
-    shops, places, left_out = build_shops(
+    shops, shop_places, left_out = build_shops(
         elements, {key: products[key][1] for key in SHOP_SOURCES}, (player_x, player_z)
     )
     products["shops"] = (SHOPS_FILENAME, shops)
     height, width = ground.grid.shape
     x_min, z_min, x_max, z_max = area_bounds()
+    tile_x, tile_z = tile_origin()
     manifest = {
         "format": 2,
         "pipelineVersion": (Path(__file__).resolve().parents[1] / "VERSION")
@@ -184,12 +224,14 @@ def build(raw: Path, out: Path) -> None:
         "groundTiles": {
             "size": GROUND_TILE_SIZE,
             "px": GROUND_TILE_PX,
-            "xMin": x_min,
-            "zMin": z_min,
+            "xMin": tile_x,
+            "zMin": tile_z,
             "files": list(tiles),
         },
         "attribution": [*ATTRIBUTION, ALKIS_CREDIT] if use_alkis else ATTRIBUTION,
     }
+    if ground_plan.surfaces:
+        manifest["sports"] = ground_plan.middle()
     if not legacy_area():
         manifest["area"] = {"circles": circles()}
         manifest["bounds"] = {"xMin": x_min, "zMin": z_min, "xMax": x_max, "zMax": z_max}
@@ -199,12 +241,7 @@ def build(raw: Path, out: Path) -> None:
         "utf-8"
     )
     files = (*products.values(), *tiles.items(), ("manifest.json", data))
-    check_world_size(sum(len(content) for _, content in files))
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "ground").mkdir(exist_ok=True)
-    for filename, content in files:
-        (out / filename).write_bytes(content)
-        print(f"{filename}: {len(content):,} bytes")
+    write_files(out, files)
     print(
         f"{len(buildings):,} buildings, {len(tree_classes):,} trees, "
         f"{fallbacks:,} extruded buildings"
@@ -217,7 +254,7 @@ def build(raw: Path, out: Path) -> None:
     print(
         f"{len(appearance):,} OSM matches, {len(buildings) - len(appearance):,} unmatched buildings"
     )
-    print(report(places, left_out))
+    print(report(shop_places, left_out))
 
 
 def main() -> None:

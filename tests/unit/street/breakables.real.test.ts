@@ -73,22 +73,26 @@ describe("REQ-059 the shipped map", () => {
           .map((name) => [name, names.filter((other) => other === name).length]),
       );
     expect(count(barrierPieces(world.street).map(({ kind }) => kind))).toEqual({
-      fence: 241,
-      hedge: 1207,
+      fence: 345,
+      hedge: 1410,
     });
     expect(count(collectThings(world.street).map(({ kind }) => kind))).toEqual({
-      bench: 163,
-      bikeStand: 42,
-      bin: 110,
-      busShelter: 22,
+      bench: 290,
+      bikeStand: 74,
+      bin: 177,
+      busShelter: 42,
       camera: 2,
-      postBox: 15,
+      floodlight: 8,
+      goal: 18,
+      hoop: 5,
+      postBox: 19,
+      table: 3,
     });
     expect(count(world.trees.map(({ height }) => treeKind(height)))).toEqual({
-      bigTree: 20259,
-      smallTree: 5768,
+      bigTree: 23017,
+      smallTree: 8085,
     });
-    expect(world.rings).toHaveLength(12_537);
+    expect(world.rings).toHaveLength(17_494);
   });
 
   it("opens a real hedge and a real fence for the car, thrown cars and the police", () => {
@@ -129,7 +133,7 @@ describe("REQ-059 the shipped map", () => {
 
   it("no house breaks at 200 km/h", () => {
     let houses = 0;
-    // Every 60th of the 12,537 outlines, all over the map.
+    // Every 60th of the 17,494 outlines, all over the map.
     for (const ring of world.rings.filter((_, i) => i % 60 === 0)) {
       const [a, b] = ring;
       if (!a || !b || Math.hypot(b.x - a.x, b.z - a.z) < 4) continue;

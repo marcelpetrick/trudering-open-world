@@ -73,7 +73,7 @@ test("two hits knock over the street-name post near the start and cost health ea
   expect((first.speeds[drop + 1] ?? NaN) / (first.speeds[drop] ?? NaN)).toBeGreaterThan(0.5);
   expect(first.car.health).toBe(94);
   expect(Math.min(...first.speeds)).toBeGreaterThanOrEqual(0);
-  expect(first.posts).toMatchObject({ total: 2877, bent: 1, broken: 0 });
+  expect(first.posts).toMatchObject({ total: 4396, bent: 1, broken: 0 });
   expect(first.posts.knocked).toHaveLength(1);
   const bent = first.posts.knocked[0];
   expect(bent).toMatchObject({ kind: "streetName", stage: "bent", obstacle: true, landed: false });

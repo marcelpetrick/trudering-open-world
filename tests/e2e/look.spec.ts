@@ -35,10 +35,10 @@ test("high quality shows the sky look within the start-view budget", async ({ pa
       return { quality: state.quality, tiles: [...state.tiles] };
     });
   expect((await look()).quality).toBe("high");
-  // The spawn lies in ground tile 4_1 (REQ-049); it streams in after the first frames.
+  // The spawn lies in ground tile 6_3 (REQ-069); it streams in after the first frames.
   await expect
     .poll(async () => (await look()).tiles, { timeout: 60_000 })
-    .toContain("ground/4_1.webp");
+    .toContain("ground/6_3.webp");
 
   const samples = await page.evaluate(() =>
     [...(window as unknown as { __samples: Sample[] }).__samples].filter(({ calls }) => calls > 0),

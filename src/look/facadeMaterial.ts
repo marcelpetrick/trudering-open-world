@@ -322,17 +322,24 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         surface = mix(surface, mix(casingColour, vec3(0.42, 0.42, 0.40), garage), casing);
         vec2 leafCell = doorCell + slide * 0.10;
         float leafInside = lookBox(leafCell, doorHalf, metreAA);
+        // A wide house door has two leaves that are mostly glass; their handles meet in the middle.
+        float twoLeaves = step(1.0, doorHalf.x) * (1.0 - garage);
+        float seam = lookBox(leafCell, vec2(0.012, doorHalf.y), metreAA) * twoLeaves;
+        float leafWidth = mix(doorHalf.x, doorHalf.x * 0.5, twoLeaves);
+        leafCell.x = mix(leafCell.x, leafWidth - abs(leafCell.x), twoLeaves);
         vec3 timber = doorPick < 0.45 ? vec3(0.190, 0.095, 0.045)
           : doorPick < 0.65 ? vec3(0.095, 0.055, 0.032)
           : doorPick < 0.8 ? vec3(0.62, 0.61, 0.57)
           : doorPick < 0.92 ? vec3(0.075, 0.085, 0.095) : vec3(0.045, 0.100, 0.062);
-        float panels = lookBox(vec2(leafCell.x, abs(leafCell.y + 0.42) - 0.23), vec2(doorHalf.x - 0.17, 0.17), metreAA);
-        float panelRim = lookBox(vec2(leafCell.x, abs(leafCell.y + 0.42) - 0.23), vec2(doorHalf.x - 0.145, 0.195), metreAA) - panels;
-        float light = lookBox(leafCell - vec2(0.0, 0.46), vec2(doorHalf.x - 0.19, 0.36), metreAA);
-        float handle = lookBox(leafCell - vec2(doorHalf.x - 0.1, 0.0), vec2(0.018, 0.09), metreAA);
+        float panels = lookBox(vec2(leafCell.x, abs(leafCell.y + 0.42) - 0.23), vec2(leafWidth - 0.17, 0.17), metreAA);
+        float panelRim = lookBox(vec2(leafCell.x, abs(leafCell.y + 0.42) - 0.23), vec2(leafWidth - 0.145, 0.195), metreAA) - panels;
+        float light = lookBox(leafCell - vec2(0.0, 0.46), vec2(leafWidth - 0.19, 0.36), metreAA);
+        light = max(light, panels * twoLeaves);
+        float handle = lookBox(leafCell - vec2(leafWidth - 0.1, 0.0), vec2(0.018, 0.09), metreAA);
         vec3 leafColour = timber * (1.0 - 0.45 * panelRim) * (0.94 + 0.12 * lookNoise(uv * vec2(30.0, 3.0)));
         leafColour = mix(leafColour, vec3(0.11, 0.115, 0.11), light);
         leafColour = mix(leafColour, vec3(0.45, 0.45, 0.43), handle);
+        leafColour *= 1.0 - 0.7 * seam;
         float section = abs(fract((leafCell.y + doorHalf.y) / 0.5) - 0.5) * 0.5;
         float groove = 1.0 - smoothstep(0.010, 0.014 + metreAA.y, 0.25 - section);
         vec3 roller = doorPick < 0.45 ? vec3(0.60, 0.60, 0.57)

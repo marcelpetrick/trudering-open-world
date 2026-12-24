@@ -2,7 +2,6 @@
 /// <reference types="node" />
 // REQ-057 acceptance: 900 low flights of 20 s through the shipped streets, gardens and roofs never
 // cross a drawn house triangle, the ground or a plant, and never stand still while W is held.
-import { readFileSync } from "node:fs";
 import { Mesh, Ray, Vector3 } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -24,16 +23,10 @@ import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries } from "../../../src/roads/height";
 import { shadowCells } from "../../../src/shadows";
 import { createBushRecords, type PlantRecord } from "../../../src/trees/instances";
+import { worldFile as binary, worldJson } from "../worldFile";
 import { createStandstill } from "./fixtures";
 
-const folder = new URL("../../../web/public/world/turnerschule/", import.meta.url);
-function binary(name: string) {
-  const bytes = readFileSync(new URL(name, folder));
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-const manifest = JSON.parse(
-  readFileSync(new URL("manifest.json", folder), "utf8"),
-) as WorldShape & {
+const manifest = worldJson("manifest.json") as WorldShape & {
   terrain: TerrainGrid;
   files: { terrain: string; roads: string };
 };
@@ -110,7 +103,7 @@ describe("REQ-057 the plane in the shipped world", () => {
 
   beforeAll(async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const { scene } = await loader.parseAsync(binary("buildings.glb"), "");
+    const { scene } = await loader.parseAsync(binary("buildings.glb.gz"), "");
     const meshes: Mesh[] = [];
     scene.traverse((object) => {
       if (!(object instanceof Mesh)) return;

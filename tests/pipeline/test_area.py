@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""REQ-049. Exercise the area through the world builders and the shipped manifest."""
+"""REQ-049, REQ-069. Exercise the area through the world builders and the shipped manifest."""
 
 import io
 import json
@@ -52,20 +52,24 @@ def test_named_streets_and_landclasses_are_clipped(tmp_path):
         {"name": "West", "points": [[-2481, 474], [-2400, 474]]},
     ]
     mask = landclass(osm)
-    assert mask.shape == (2674, 3656)
+    assert mask.shape == (3442, 4424)
     assert [
-        int(mask[z + 1100, x + 2556]) for x, z in [(0, 0), (-2420, 474), (-2490, 474), (1050, 0)]
+        int(mask[z + 1868, x + 3324]) for x, z in [(0, 0), (-2420, 474), (-2490, 474), (1050, 0)]
     ] == [3, 3, 0, 0]
 
 
-def test_street_life_keeps_mapped_objects_in_either_circle(tmp_path):
+def test_street_life_keeps_mapped_objects_in_each_circle(tmp_path):
     osm = tmp_path / "osm.json"
     elements = []
-    for x, y in [(0, 0), (-1456, -474), (-2400, 0)]:
+    for x, y in [(0, 0), (-1456, -474), (-2400, 900), (-2400, -900)]:
         position = way([(x, y)])["geometry"][0]
         elements.append({"type": "node", "tags": {"amenity": "bench"}, **position})
     osm.write_text(json.dumps({"elements": elements}), encoding="utf-8")
-    assert build_streetlife(osm, [], (0, 0))["benches"] == [[0, 0], [-1456, 474]]
+    assert build_streetlife(osm, [], (0, 0))["benches"] == [
+        [0, 0],
+        [-1456, 474],
+        [-2400, -900],
+    ]
 
 
 def test_overview_uses_the_rectangular_bounds(monkeypatch):
@@ -78,8 +82,8 @@ def test_overview_uses_the_rectangular_bounds(monkeypatch):
 
     monkeypatch.setattr(photo, "_ground_pixels", pixels)
     with Image.open(io.BytesIO(photo.webp())) as image:
-        assert image.size == (4096, 2996)
-    assert inputs == [((698050, 5330700, 701706, 5333374), (4096, 2996))]
+        assert image.size == (4096, 3187)
+    assert inputs == [((697282, 5330700, 701706, 5334142), (4096, 3187))]
 
 
 def test_walk_links_do_not_snap_across_an_exterior_gap():

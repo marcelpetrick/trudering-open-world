@@ -141,7 +141,7 @@ test("REQ-050 an errand on foot and a car repair shop: points, high score and co
   const problems = await load(page);
   await phase(page, "offered");
   const offer = await missions(page);
-  expect(offer).toMatchObject({ from: "home", signs: 22, scores: [], marker: undefined });
+  expect(offer).toMatchObject({ from: "home", signs: 46, scores: [], marker: undefined });
   if (!offer.errand) throw new Error("no offer");
   const line = page.locator("#mission");
   await expect(line).toHaveText(`${offer.errand.text}Press E to accept`);

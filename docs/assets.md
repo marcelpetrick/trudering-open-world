@@ -26,7 +26,7 @@ How to keep it complete:
 | Buildings (LoD2, 4 tiles) | [LDBV open data, LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | walls and roofs as 3D meshes, footprints for collisions |
 | Terrain (DGM1, 14 tiles) | [LDBV open data](https://www.geodaten.bayern.de) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | heights on a 2 m grid |
 | Aerial photos (DOP40, 14 tiles, flown 2024-08-24) | [LDBV open data, DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | colours of the ground and the roofs |
-| Single trees (Einzelbäume, state 2025-02-13) | [LDBV tree file](https://geodaten.bayern.de/odd/m/8/baeume3d/data/124028_baeume.gpkg) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | place, height and crown of 26,027 trees |
+| Single trees (Einzelbäume, state 2025-02-13) | [LDBV tree file](https://geodaten.bayern.de/odd/m/8/baeume3d/data/124028_baeume.gpkg) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | place, height and crown of 31,102 trees |
 | Land use (ALKIS Tatsächliche Nutzung) | [LDBV open data, land use](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | outlines of the streets |
 | OpenStreetMap (state 2026-12-14) | [OpenStreetMap](https://www.openstreetmap.org/copyright), read through the [Overpass API](https://overpass-api.de/) | ODbL 1.0 | © OpenStreetMap contributors | streets, lanes, sidewalks, signs, street furniture, tree species, building tags |
 
@@ -39,8 +39,8 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 | File | Made from |
 |---|---|
 | `manifest.json` | list of the files, area, dates and credits |
-| `terrain.bin` | DGM1 |
-| `buildings.glb` | LoD2, DGM1, DOP40 (roof colours) |
+| `terrain.bin.gz` | DGM1 |
+| `buildings.glb.gz` | LoD2, DGM1, DOP40 (roof colours) |
 | `building-shape.json.gz` | LoD2 |
 | `building-appearance-osm.json.gz` | OpenStreetMap building tags, matched to the LoD2 buildings |
 | `collision.bin` | LoD2 |
@@ -48,7 +48,8 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 | `landclass.png` | OpenStreetMap |
 | `trees.bin` | tree data; trees on a street are moved with OpenStreetMap and ALKIS |
 | `tree-landclass.bin` | tree data, OpenStreetMap, ALKIS |
-| `roads.bin` | OpenStreetMap, ALKIS |
+| `roads.bin.gz` | OpenStreetMap, ALKIS |
+| `sports.bin` | OpenStreetMap (pitches, track, sand), DOP40 (which surfaces and lines a pitch has) |
 | `roadgraph.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `signs.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `streetlife.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |

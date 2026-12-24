@@ -193,7 +193,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | done (0.23.9), in v0.24.0 |
 | 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | the owner said yes to the files (2026-12-24); next free place |
 | 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | built; waits for the owner: the rooms pass the size limit of the scripts |
-| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | in work |
+| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | built ([B34a](tech.md#b34a-the-sports-ground-and-the-school-req-069)), ships after v0.24.0 |
 | 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | after step 7 |
 | 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | in work |
 | 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | in work |

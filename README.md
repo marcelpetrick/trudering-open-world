@@ -15,7 +15,7 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-> **TL;DR** Munich-Trudering as a free open-world game in your browser: 12,537 real buildings and 26,027 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into a red hatchback, a buggy or a tank, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
+> **TL;DR** Munich-Trudering as a free open-world game in your browser: 17,494 real buildings and 31,102 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into a red hatchback, a buggy or a tank, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
@@ -32,7 +32,7 @@
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
-- 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around the Turnerschule and 1 km around the Markgrafenschule.
+- 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule with its sports ground.
 - 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to land.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
@@ -144,7 +144,7 @@ The **Sources** button lists every dataset, sound and code credit. The corner of
 
 ## Current state
 
-**v0.24 playable preview.** Explore the areas around the Turnerschule and the Markgrafenschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
+**v0.24 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
 
 ![Turnerschule slice](docs/img/turnerschule-slice-map.png)
 

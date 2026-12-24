@@ -64,8 +64,8 @@ const everyBuilding = (size: (index: number) => number | undefined) =>
 
 describe("REQ-033 the shipped buildings", () => {
   it("has one outline for each building, in the same order", () => {
-    expect(world.buildings).toHaveLength(12_537);
-    expect(world.rings).toHaveLength(12_537);
+    expect(world.buildings).toHaveLength(17_494);
+    expect(world.rings).toHaveLength(17_494);
   });
 
   it("stands on slopes: corners more than 0.5 m in or above the ground", () => {
@@ -79,7 +79,7 @@ describe("REQ-033 the shipped buildings", () => {
       const { low } = range(index);
       return low < -0.5 ? -low : undefined;
     });
-    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1244, 19]);
+    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1658, 23]);
   });
 
   it("draws every plinth and step down to the ground", () => {
@@ -90,7 +90,7 @@ describe("REQ-033 the shipped buildings", () => {
         z,
         size: gap,
       }));
-    expect(edges(world.plain.plinths)).toHaveLength(7505);
+    expect(edges(world.plain.plinths)).toHaveLength(9755);
     expect(report("hanging plinth", edges(world.drawn.plinths))).toBe(0);
   }, 60_000);
 
@@ -122,19 +122,21 @@ describe("REQ-033 the shipped buildings", () => {
         "door high above the ground",
         ({ middle }, garage) => -middle - (garage ? 0.5 : 1),
       ),
-    }).toEqual({ buried: [354, 3], oneEdge: [15, 2], garage: [106, 3], high: [12, 12] });
+    }).toEqual({ buried: [426, 4], oneEdge: [19, 3], garage: [132, 3], high: [15, 15] });
   }, 60_000);
 
-  it("hides the two buildings inside another one; two more overlap by over 1 m²", () => {
+  it("hides the three buildings inside another one; three more overlap by over 1 m²", () => {
     const pairs = overlaps(world.rings, 1).map(({ a, b, area }) => ({
       ...placeOf(a),
       what: `buildings ${buildingOf(a).id} and ${buildingOf(b).id}`,
       size: area,
     }));
-    expect(report("overlap", pairs)).toBe(4);
+    expect(report("overlap", pairs)).toBe(6);
     const drawn = new Set(world.drawn.walls.getAttribute("_building").array);
     const hidden = world.buildings.filter(({ id }) => !drawn.has(id));
-    expect(hidden.map(({ id }) => id).sort((a, b) => a - b)).toEqual([6_423_515, 6_632_269]);
+    expect(hidden.map(({ id }) => id).sort((a, b) => a - b)).toEqual([
+      6_423_515, 6_632_269, 11_407_748,
+    ]);
   }, 60_000);
 
   it("has absurd sizes: lower than 2 m, higher than 40 m, or less than 6 m² of ground", () => {
@@ -146,33 +148,34 @@ describe("REQ-033 the shipped buildings", () => {
       return area < 6 ? 6 - area : undefined;
     });
     expect([report("low", low), report("high", high), report("small", small)]).toEqual([
-      55, 0, 198,
+      102, 0, 300,
     ]);
   });
 
-  it("draws the 23 shafts below 3 m² without a door", () => {
+  it("draws the 37 shafts below 3 m² without a door", () => {
     const shafts = world.buildings.filter(
       ({ top, base }, index) => ringArea(ringOf(index)) < 3 && top - base >= 3.5,
     );
-    expect(shafts).toHaveLength(23);
+    expect(shafts).toHaveLength(37);
     const doors = new Set(drawnDoors(world.drawn.walls).map(({ building }) => building));
     expect(shafts.filter(({ id }) => doors.has(id))).toEqual([]);
   });
 
-  it("draws the surveyed bus shelter without a door, a step or windows", () => {
-    // The stop whose own shelter is left out (STOP_REPAIRS in src/street/index.ts).
+  it("draws the surveyed bus shelters without a door, a step or windows", () => {
+    // The stops whose own shelter is left out (STOP_REPAIRS in src/street/index.ts).
     const stops = world.streetData.busStops.filter(
       ({ shelter }, i) => shelter && !world.street.busStops[i]?.shelter,
     );
-    expect(stops).toHaveLength(1);
-    const stop = stops[0] as Point;
-    const shelters = world.buildings.filter((_, index) =>
-      ringOf(index).some(({ x, z }) => Math.hypot(x - stop.x, z - stop.z) < 1),
-    );
-    expect(shelters).toHaveLength(1);
-    const { id } = shelters[0] as (typeof shelters)[number];
-    expect(world.styles[id]?.slice(3)).toEqual([0, 0, false, null]);
-    expect(drawnDoors(world.drawn.walls).filter(({ building }) => building === id)).toEqual([]);
+    expect(stops).toHaveLength(4);
+    for (const stop of stops) {
+      const shelters = world.buildings.filter((_, index) =>
+        ringOf(index).some(({ x, z }) => Math.hypot(x - stop.x, z - stop.z) < 3.5),
+      );
+      expect(shelters).toHaveLength(1);
+      const { id } = shelters[0] as (typeof shelters)[number];
+      expect(world.styles[id]?.slice(3)).toEqual([0, 0, false, null]);
+      expect(drawnDoors(world.drawn.walls).filter(({ building }) => building === id)).toEqual([]);
+    }
   });
 
   it("stands on a lane: outlines less than 1 m from its centre line", () => {
@@ -181,12 +184,12 @@ describe("REQ-033 the shipped buildings", () => {
       const gap = laneGap(ringOf(index), search);
       return gap < 1 ? 1 - gap : undefined;
     });
-    expect(report("building on a lane", close)).toBe(10);
+    expect(report("building on a lane", close)).toBe(19);
     const onRoad = everyBuilding((index) => {
       const corners = ringOf(index).filter(({ x, z }) => world.surfaceAt(x, z) === "carriageway");
       return corners.length > 0 ? corners.length : undefined;
     });
-    expect(report("building corner on the carriageway", onRoad)).toBe(180);
+    expect(report("building corner on the carriageway", onRoad)).toBe(236);
   }, 60_000);
 
   it("has houses without a door towards the street, and doors that open into a wall", () => {
@@ -216,10 +219,10 @@ describe("REQ-033 the shipped buildings", () => {
       none: report("no door", none.map(place)),
       elsewhere: report("street wall without the door", elsewhere.map(place)),
       blocked: report("door into a wall", blocked),
-    }).toEqual({ houses: 6878, towardsStreet: 5218, none: 49, elsewhere: 1802, blocked: 49 });
-    // The fit takes 20 doors away: those of shafts, of hidden buildings and in the ground.
+    }).toEqual({ houses: 9627, towardsStreet: 7284, none: 71, elsewhere: 2547, blocked: 74 });
+    // The fit takes 34 doors away: those of shafts, of hidden buildings and in the ground.
     const noDoorInData = houses.filter(({ index }) => !world.styles[buildingOf(index).id]?.[6]);
-    expect(noDoorInData).toHaveLength(29);
+    expect(noDoorInData).toHaveLength(37);
   }, 60_000);
 });
 
@@ -271,14 +274,14 @@ describe("REQ-059 the things in the street", () => {
     return tally(found);
   };
 
-  it("keeps furniture out of houses; four trunks stand in or at a shed", () => {
+  it("keeps furniture out of houses; six trunks stand in or at a shed", () => {
     expect(tally(things({ ...emptyStreetLife(), ...world.streetData }).filter(inHouse))).toEqual({
-      bench: 1,
+      bench: 2,
       bin: 1,
-      busShelter: 1,
+      busShelter: 3,
     });
     expect(note("in a house", [...things(world.street), ...trees()].filter(inHouse))).toEqual({
-      tree: 4,
+      tree: 6,
     });
   });
 
@@ -291,10 +294,11 @@ describe("REQ-059 the things in the street", () => {
     const all = [...things(world.street), ...trees()];
     expect(note("on a lane", all.filter(close))).toEqual({
       bench: 1,
+      bikeStand: 1,
       bin: 1,
-      lamp: 5,
+      lamp: 15,
       sign: 1,
-      tree: 18,
+      tree: 24,
     });
     // None of them stands on the drawn carriageway: the lane cuts the corner there.
     const onRoad = ({ x, z }: Thing) => world.surfaceAt(x, z) === "carriageway";
@@ -323,6 +327,6 @@ describe("REQ-059 the things in the street", () => {
         .filter((piece) => piece[key] > 0)
         .map(({ what, x, z, ...piece }) => ({ what, x, z, size: piece[key] * 0.25 }));
     expect(report("barrier in a house", bad("house"))).toBe(0);
-    expect(report("barrier on a lane", bad("lane"))).toBe(1);
+    expect(report("barrier on a lane", bad("lane"))).toBe(2);
   });
 });

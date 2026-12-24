@@ -324,6 +324,61 @@ describe("createLookGround", () => {
     expect(failing.loaded()).toEqual([]);
   });
 
+  it("builds the finest level of a patch only when the player comes near (REQ-069)", () => {
+    const wide = parseTerrain(
+      { width: 401, height: 5, step: 2, xMin: 0, zMin: 0, heightUnit: 0.01 },
+      new ArrayBuffer(401 * 5 * 2),
+    );
+    const ground = createLookGround(wide, {
+      rects: [],
+      overview: new MeshStandardMaterial(),
+      tileMaterial: vi.fn(),
+      patchCells: 4,
+      lodDistances: [0, 10, 20],
+      loadRadius: 1,
+      unloadRadius: 5,
+    });
+    const vertices = (patch: number) =>
+      meshesOf(ground)[patch]?.map(
+        (mesh) => (mesh as unknown as Mesh).geometry.getAttribute("position").count,
+      );
+    // Until then the next level stands in for it: 9 grid points, and 12 more for the edges.
+    expect(vertices(0)).toEqual([21, 21, 17]);
+    ground.update(0, 0);
+    expect(vertices(0)).toEqual([25, 21, 17]);
+    // Patches 0 to 4 have their middle within 40 m; 5 is the one ahead that each check builds.
+    const built = () =>
+      Array.from({ length: 100 }, (_, n) => n).filter((n) => vertices(n)?.[0] === 25);
+    expect(built()).toEqual([0, 1, 2, 3, 4, 5]);
+    ground.update(16, 0);
+    expect(built()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(vertices(99)).toEqual([21, 21, 17]);
+    // Patch 99 has its middle at x = 796. It is ready 30 m before the level is drawn.
+    ground.update(796 - 10 - 121, 4);
+    expect(vertices(99)).toEqual([21, 21, 17]);
+    ground.update(796 - 10 - 30, 4);
+    expect(vertices(99)).toEqual([25, 21, 17]);
+  });
+
+  it("draws no ground where the world has no tile (REQ-069)", () => {
+    const ground = createLookGround(flat, {
+      rects: [
+        { file: "west", i: 0, j: 0, x0: -8, z0: -8, size: 8 },
+        { file: "east", i: 1, j: 1, x0: 0, z0: 0, size: 8 },
+      ],
+      overview: new MeshStandardMaterial(),
+      tileMaterial: vi.fn(),
+      patchCells: 4,
+      lodDistances: [0],
+      loadRadius: 1,
+      unloadRadius: 5,
+    });
+    expect(ground.group.children.map(({ position }) => [position.x, position.z])).toEqual([
+      [-4, -4],
+      [4, 4],
+    ]);
+  });
+
   it("keeps the overview everywhere when there are no tiles (low quality)", () => {
     const overview = new MeshStandardMaterial();
     const tileMaterial = vi.fn();

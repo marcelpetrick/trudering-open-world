@@ -22,6 +22,11 @@ describe("parseTerrain", () => {
     expect(vertexHeight(field, 2, 0)).toBe(3);
     expect(vertexHeight(field, 1, 1)).toBe(9);
   });
+  it("reads ground below the zero height (REQ-069)", () => {
+    const data = new DataView(bytes([0, 0, 0, 0, 0, 0]));
+    data.setInt16(2, -150, true);
+    expect(vertexHeight(parseTerrain(grid, data.buffer), 1, 0)).toBeCloseTo(-1.5, 9);
+  });
   it("rejects data that does not match the grid", () => {
     expect(() => parseTerrain(grid, bytes([1, 2, 3]))).toThrow(
       "Terrain data does not match the manifest grid.",

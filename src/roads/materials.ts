@@ -3,7 +3,7 @@ import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Texture } fr
 import type { RoadMaterial } from "./format";
 
 /** How the shader varies a surface so that it does not look flat and tiled. */
-export type RoadLook = "asphalt" | "paving" | "kerb" | "paint" | "grass";
+export type RoadLook = "asphalt" | "paving" | "kerb" | "paint" | "grass" | "mown" | "rubber";
 export const ROAD_FADE = { start: 85, end: 115 };
 
 export interface RoadMaterialSpec {
@@ -61,6 +61,12 @@ export const ROAD_MATERIALS: Record<RoadMaterial, RoadMaterialSpec> = {
   paint: { color: 0xeeeeea, roughness: 0.6, repeat: 1, offset: -2, desaturate: 0, look: "paint" },
   // Grass verge (Grünstreifen) between the kerb and a separate sidewalk.
   grass: { color: 0x5f7d3c, roughness: 1, repeat: 1, offset: -1, desaturate: 0, look: "grass" },
+  // The sports ground (REQ-069), in the colours of the aerial photo.
+  turf: { color: 0x6fa75f, roughness: 0.95, repeat: 1, offset: -1, desaturate: 0, look: "mown" },
+  lawn: { color: 0x5a7338, roughness: 1, repeat: 1, offset: -1, desaturate: 0, look: "mown" },
+  track: { color: 0xb05a4c, roughness: 0.95, repeat: 1, offset: -1, desaturate: 0, look: "rubber" },
+  court: { color: 0x9c4444, roughness: 0.95, repeat: 1, offset: -1, desaturate: 0, look: "rubber" },
+  sand: { color: 0xd8cbb0, roughness: 1, repeat: 1, offset: -1, desaturate: 0, look: "grass" },
 };
 
 /** Texture repeats along the paving texture: 3 slabs across and 6 rows (running bond). */
@@ -142,6 +148,17 @@ const LOOKS: Record<RoadLook, string> = {
   grass: /* glsl */ `
     diffuseColor.rgb *= 0.75 + 0.35 * roadNoise(vRoadWorld.xz / 0.7);
     diffuseColor.rgb *= 0.9 + 0.2 * roadNoise(vRoadWorld.xz / 7.0);
+  `,
+  // The mower drives up and down: a light and a dark stripe, each 5.5 m wide.
+  mown: /* glsl */ `
+    float stripe = smoothstep(-0.06, 0.06, sin(vRoadAcross.x * 3.14159265 / 5.5));
+    diffuseColor.rgb *= mix(0.88, 1.08, stripe);
+    diffuseColor.rgb *= 0.86 + 0.16 * roadNoise(vRoadWorld.xz / 0.15);
+    diffuseColor.rgb *= 0.92 + 0.16 * roadNoise(vRoadWorld.xz / 6.0);
+  `,
+  rubber: /* glsl */ `
+    diffuseColor.rgb *= 0.88 + 0.16 * roadNoise(vRoadWorld.xz * 8.0);
+    diffuseColor.rgb *= 0.92 + 0.14 * roadNoise(vRoadWorld.xz / 5.0);
   `,
 };
 
@@ -231,13 +248,9 @@ export function createRoadMaterials(
     material.customProgramCacheKey = () => `roads-${spec.look}-${fade}`;
     return material;
   };
-  return {
-    asphalt: make("asphalt"),
-    paving: make("paving"),
-    concrete: make("concrete"),
-    paint: make("paint"),
-    grass: make("grass"),
-  };
+  return Object.fromEntries(
+    (Object.keys(ROAD_MATERIALS) as RoadMaterial[]).map((name) => [name, make(name)]),
+  ) as Record<RoadMaterial, MeshStandardMaterial>;
 }
 
 /**

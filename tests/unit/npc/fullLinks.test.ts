@@ -352,6 +352,51 @@ describe("short dead ends (REQ-026)", () => {
     expect([firstTurn(fork(14.9)), firstTurn(fork(15.1))]).toEqual([1, 2]);
     expect(firstTurn(fork(10, true))).toBe(2);
   });
+
+  /** The same dead end, but a node cuts it in two: `first` m before it and `second` m behind it. */
+  function cut(first: number, second: number) {
+    const points = (...xz: [number, number][]) => xz;
+    const middle = 5 + first;
+    const end = Math.round((middle + 1 + second) * 10) / 10;
+    const lanes = [
+      lane(points([0, 100], [0, 5]), 30, [1, 2], { to: 0 }),
+      lane(points([0, 5], [0, -5]), 30, [3], { j: 0 }),
+      lane(points([0, 5], [5, 0]), 30, [4], { j: 0 }),
+      lane(points([0, -5], [0, -300]), 30, [], { to: 1 }),
+      lane(points([5, 0], [middle, 0]), 30, [5], { to: 2 }),
+      lane(points([middle, 0], [middle + 1, 0]), 30, [6], { j: 2 }),
+      lane(points([middle + 1, 0], [end, 0]), 30, [7], { to: 3 }),
+      lane(points([end, 0], [end, -3]), 30, [8], { j: 3 }),
+      lane(points([end, -3], [middle + 1, -3]), 30, [9], { to: 2 }),
+      lane(points([middle + 1, -3], [middle, -3]), 30, [10], { j: 2 }),
+      lane(points([middle, -3], [5, -3]), 30, [11], { to: 0 }),
+      lane(points([5, -3], [0, -5]), 30, [3], { j: 0 }),
+    ];
+    const nodes = { id: [100, 200, 300, 400], xz: [0, 0, 0, -3000, 50, 0, 200, 0] };
+    return graphOf(lanes, undefined, nodes);
+  }
+
+  it("count as one dead end when a node cuts them in two", () => {
+    expect([firstTurn(cut(3, 11.9)), firstTurn(cut(3, 12.1))]).toEqual([1, 2]);
+  });
+
+  it("hold the next car back until the first one has turned round and is out again", () => {
+    // The end of the street at (-2825, -1179) on the shipped map: a node 1 m before its end.
+    const points = (...xz: [number, number][]) => xz;
+    const graph = graphOf([
+      lane(points([0, 70], [0, 4]), 30, [1], { to: 0 }),
+      lane(points([0, 4], [0, 0]), 30, [2], { j: 0 }),
+      lane(points([0, 0], [0, -1]), 30, [3], { to: 1 }),
+      lane(points([0, -1], [0, -2], [-2, -1]), 5, [4], { j: 1 }),
+      lane(points([-2, -1], [-2, 0]), 30, [5], { to: 0 }),
+      lane(points([-2, 0], [-2, 4]), 30, [6], { j: 0 }),
+      lane(points([-2, 4], [-2, 70]), 30, [], { to: 2 }),
+    ]);
+    const cars = [58, 51, 44].map((s, id) =>
+      createCar(graph, { id, lane: 0, s, speed: 8, variant: 2, paint: 0 }, () => 0),
+    );
+    expect(run(graph, cars, 90)).toEqual([]);
+  });
 });
 
 describe("a new car (REQ-026)", () => {
@@ -386,31 +431,40 @@ describe("traffic on the shipped map (REQ-026)", () => {
     [-2414, 717, 1],
     [-2414, 717, 6],
     [-257, 962, 5],
-  ])("no car stands longer than 60 s around (%i, %i), seed %i", (x, z, seed) => {
-    let now = 0;
-    const npc = createNpcSimulation(world.graph, {
-      seed,
-      trafficLightState: (node, heading) => {
-        const group = groupOf(node, heading);
-        const aspect = group === undefined ? "off" : carAspect(now, group);
-        return aspect === "redAmber" ? "red" : aspect;
-      },
-      pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
-    });
-    const stood = new Map<number, number>();
-    let longest = 0;
-    for (let i = 0; i < 6 * 60 * 30; i++) {
-      now = i * DT;
-      npc.step(DT, { x, z });
-      for (const { id, speed } of npc.cars) {
-        const time = speed < 0.1 ? (stood.get(id) ?? 0) + DT : 0;
-        stood.set(id, time);
-        longest = Math.max(longest, time);
+    // Streets that end just behind a node, at the edge of the Feldbergschule circle (REQ-069).
+    [-1739, -1463, 2],
+    [-1739, -1463, 3],
+    [-2739, -1063, 3],
+  ])(
+    "no car stands longer than 60 s around (%i, %i), seed %i",
+    (x, z, seed) => {
+      let now = 0;
+      const npc = createNpcSimulation(world.graph, {
+        seed,
+        trafficLightState: (node, heading) => {
+          const group = groupOf(node, heading);
+          const aspect = group === undefined ? "off" : carAspect(now, group);
+          return aspect === "redAmber" ? "red" : aspect;
+        },
+        pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
+      });
+      const stood = new Map<number, number>();
+      let longest = 0;
+      for (let i = 0; i < 6 * 60 * 30; i++) {
+        now = i * DT;
+        npc.step(DT, { x, z });
+        for (const { id, speed } of npc.cars) {
+          const time = speed < 0.1 ? (stood.get(id) ?? 0) + DT : 0;
+          stood.set(id, time);
+          longest = Math.max(longest, time);
+        }
       }
-    }
-    expect(npc.cars).toHaveLength(10);
-    expect(longest).toBeLessThan(60);
-  });
+      expect(npc.cars).toHaveLength(10);
+      expect(longest).toBeLessThan(60);
+      // Six simulated minutes take more than the usual 5 s on a busy machine.
+    },
+    60_000,
+  );
 
   it("crosses a red line only on a link too short to stand on, when it holds the junction", () => {
     let now = 0;

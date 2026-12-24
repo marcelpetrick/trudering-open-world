@@ -84,6 +84,16 @@ def test_chimney_limits(key, residential, pitch, expected):
     assert wants_chimney(key, residential, pitch) is expected
 
 
+def test_a_main_entrance_is_wide_and_wins_over_the_street_and_a_mapped_door():
+    footprint = box(0, 0, 8, 6)
+    walls = [wall((0, 0), (8, 0)), wall((8, 0), (8, 6))]
+    roads = STRtree([LineString([(0, -3), (8, -3)])])
+    fixed = (walls, footprint, 0, STRtree([footprint]), roads, [Point(2, 0)], False)
+    assert street_front(*fixed, Point(8.3, 2.5)) == (1, 2.5, 2.4, 2.1)
+    # Too far from every wall: the mapped door counts.
+    assert street_front(*fixed, Point(9, 2.5)) == (0, 2, 1, 2.1)
+
+
 def test_front_rejects_raised_narrow_and_shared_walls_and_fits_the_open_wall():
     footprint = box(0, 0, 8, 6)
     walls = [

@@ -70,10 +70,14 @@ const STOP_REPAIRS: readonly Partial<BusStopRecord>[] = [
   { x: -40.19, z: 400.75, shelter: false, bench: false, bin: false },
   // Its bin would stand on the carriageway.
   { x: 294.34, z: -709.52, bin: false },
+  // Three of the stops in front of the Feldbergschule: the survey has their shelters too.
+  { x: -1887.28, z: -562.27, shelter: false, bench: false },
+  { x: -1892.95, z: -553.48, shelter: false, bench: false },
+  { x: -1893.15, z: -580.9, shelter: false, bench: false },
 ];
 
 /**
- * Fills missing lists, so an older or partial file still loads, and repairs two bus stops. The
+ * Fills missing lists, so an older or partial file still loads, and repairs five bus stops. The
  * stops keep their order, because names such as "stopBin:27" count on it.
  */
 export function parseStreetLife(json: unknown): StreetLifeData {

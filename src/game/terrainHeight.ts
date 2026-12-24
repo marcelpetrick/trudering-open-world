@@ -16,7 +16,10 @@ export interface HeightField {
   data: DataView;
 }
 
-/** Wraps terrain.bin (little-endian uint16 per vertex) after checking it fits the grid. */
+/**
+ * Wraps terrain.bin (little-endian int16 per vertex) after checking it fits the grid. Heights count
+ * from the lowest ground of the first two circles; a later circle may lie lower (REQ-069).
+ */
 export function parseTerrain(grid: TerrainGrid, bytes: ArrayBuffer): HeightField {
   if (grid.width < 2 || grid.height < 2) {
     throw new Error("Terrain grid needs at least 2 × 2 vertices.");
@@ -30,7 +33,7 @@ export function parseTerrain(grid: TerrainGrid, bytes: ArrayBuffer): HeightField
 /** Height in metres of the vertex in column col and row row. */
 export function vertexHeight(field: HeightField, col: number, row: number): number {
   const { width, heightUnit } = field.grid;
-  return field.data.getUint16(2 * (row * width + col), true) * heightUnit;
+  return field.data.getInt16(2 * (row * width + col), true) * heightUnit;
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);

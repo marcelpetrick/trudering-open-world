@@ -208,17 +208,21 @@ const stubLinks = new WeakMap<RoadGraph, ReadonlySet<number>>();
 function stubsOf(graph: RoadGraph): ReadonlySet<number> {
   let stubs = stubLinks.get(graph);
   if (!stubs) {
-    /** True when every way on from the lane leads back to the node it comes from. */
-    const leadsBack = ({ next }: Lane, node: number) =>
-      next.length > 0 &&
-      next.every((turn) => laneAt(graph, turn).next.every((on) => laneAt(graph, on).node === node));
+    /**
+     * True when every way on from the lane leads back to the node `from` within `room` metres. A
+     * node may cut the dead end in two.
+     */
+    const isStub = (at: number, from: number, room: number): boolean => {
+      const { length, next, node } = laneAt(graph, at);
+      const ways = next.flatMap((turn) => laneAt(graph, turn).next);
+      return (
+        length < room &&
+        next.length > 0 &&
+        ways.every((on) => laneAt(graph, on).node === from || isStub(on, node, room - length))
+      );
+    };
     const intoStub = ({ junction, node, next }: Lane) =>
-      junction &&
-      next.length > 0 &&
-      next.every((at) => {
-        const lane = laneAt(graph, at);
-        return lane.length < STUB_LENGTH && leadsBack(lane, node);
-      });
+      junction && next.length > 0 && next.every((at) => isStub(at, node, STUB_LENGTH));
     stubs = new Set(graph.lanes.flatMap((lane, index) => (intoStub(lane) ? [index] : [])));
     stubLinks.set(graph, stubs);
   }
@@ -407,10 +411,17 @@ function wayThrough(graph: RoadGraph, car: TrafficCar, index: number) {
 
 /**
  * True when the other car drives ahead of this one on the same way, past the junction after the
- * approach `index`. It has its way out, so this car may follow it.
+ * approach `index`. It has its way out, so this car may follow it. At the end of a street the way
+ * may turn round and cross that junction again: then the other car must be past it again too.
  */
 function drivesAhead(graph: RoadGraph, car: TrafficCar, other: TrafficCar, index: number) {
-  return other.speed >= STANDING && wayThrough(graph, car, index).indexOf(other.lane) > 0;
+  if (other.speed < STANDING) return false;
+  const { node } = laneAt(graph, index);
+  const way = wayThrough(graph, car, index);
+  const last = way.findLastIndex(
+    (at) => laneAt(graph, at).junction && laneAt(graph, at).node === node,
+  );
+  return way.indexOf(other.lane) > Math.max(0, last);
 }
 
 /**

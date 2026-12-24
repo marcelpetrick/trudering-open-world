@@ -416,10 +416,10 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     sizes = capsys.readouterr().out
     assert "1 buildings, 2 trees" in sizes
     assert manifest["files"] == {
-        "terrain": "terrain.bin",
+        "terrain": "terrain.bin.gz",
         "ground": "ground.webp",
         "landclass": "landclass.png",
-        "buildings": "buildings.glb",
+        "buildings": "buildings.glb.gz",
         "buildingShape": "building-shape.json.gz",
         "buildingAppearance": "building-appearance-osm.json.gz",
         "trees": "trees.bin",
@@ -427,13 +427,13 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "collision": "collision.bin",
         "signs": "signs.json",
         "roadgraph": "roadgraph.json",
-        "roads": "roads.bin",
+        "roads": "roads.bin.gz",
         "streetlife": "streetlife.json",
         "shops": "shops.json",
     }
     assert (out / "shops.json").read_bytes() == b'{"format":1,"places":[]}'
     assert "bakery 0, supermarket 0, pharmacy 0, car_repair 0, school 0; 0 left out" in sizes
-    header, meshes, edges = decode((out / manifest["files"]["roads"]).read_bytes())
+    header, meshes, edges = decode(gzip.decompress((out / manifest["files"]["roads"]).read_bytes()))
     assert header["stats"]["carriagewayKm"] == 0.1
     assert {mesh.material for mesh in meshes} == {"asphalt"}
     assert edges == []
@@ -449,7 +449,8 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         if path.is_file():
             assert f"{path.relative_to(out)}: {path.stat().st_size:,} bytes" in sizes
 
-    terrain = np.fromfile(out / "terrain.bin", dtype="<u2").reshape(1101, 1101)
+    heights = gzip.decompress((out / "terrain.bin.gz").read_bytes())
+    terrain = np.frombuffer(heights, dtype="<i2").reshape(1101, 1101)
     assert (terrain[0, 0], terrain[550, 550], terrain[-1, -1]) == (50, 1150, 2250)
     with Image.open(out / "ground.webp") as ground:
         assert (ground.format, ground.size) == ("WEBP", (4096, 4096))
@@ -486,7 +487,9 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert manifest["spawn"]["car"][:3] == pytest.approx([4, 11.45, -5], abs=1e-6)
     assert manifest["spawn"]["car"][3] == pytest.approx(np.pi / 2)
 
-    document, binary = glb(out / "buildings.glb")
+    model = out / "buildings.glb"
+    model.write_bytes(gzip.decompress((out / "buildings.glb.gz").read_bytes()))
+    document, binary = glb(model)
     assert document.get("extensionsRequired") == ["EXT_meshopt_compression"]
     assert {
         view["extensions"]["EXT_meshopt_compression"]["mode"] for view in document["bufferViews"]
@@ -517,7 +520,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
             }
             process.stdout.write(output);
             """,
-            str(out / "buildings.glb"),
+            str(model),
         ],
         stdout=subprocess.PIPE,
         check=True,
@@ -616,7 +619,7 @@ def test_build_writes_osm_appearance_separately(raw, tmp_path):
         )["rows"]
         == {}
     )
-    for name in ("buildings.glb", "collision.bin", manifest["files"]["buildingShape"]):
+    for name in ("buildings.glb.gz", "collision.bin", manifest["files"]["buildingShape"]):
         assert (out / name).read_bytes() == (untagged / name).read_bytes()
     defaults = manifest["buildingAppearance"]
     assert defaults["profileByType"]["house"] == "residential"
@@ -642,7 +645,9 @@ def test_build_writes_sampled_and_fallback_roof_colours_per_building(raw, tmp_pa
     monkeypatch.setattr("pipeline.__main__.compress", lambda model: model)
     build(raw, tmp_path / "world")
 
-    document, binary = glb(tmp_path / "world" / "buildings.glb")
+    model = tmp_path / "buildings.glb"
+    model.write_bytes(gzip.decompress((tmp_path / "world" / "buildings.glb.gz").read_bytes()))
+    document, binary = glb(model)
     roofs = document["meshes"][0]["primitives"][1]
     assert document["materials"][roofs["material"]]["name"] == "Roofs"
     keys = accessor(document, binary, roofs["attributes"]["_BUILDING"], "<f4")
@@ -696,7 +701,8 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path, with_alkis):
             "what": (
                 "Roads, sidewalks, kerbs, street spawn points, tree placement and species, "
                 "land-class mask, "
-                "street names and sign positions, street life, and the lane and footpath graph"
+                "street names and sign positions, street life, the sports ground, "
+                "and the lane and footpath graph"
             ),
             "text": "© OpenStreetMap contributors, available under the ODbL",
             "licence": "ODbL 1.0",
@@ -722,7 +728,7 @@ def test_manifest_credits_every_input_dataset(raw, tmp_path, with_alkis):
         else []
     )
     if with_alkis:
-        header, _, _ = decode((out / manifest["files"]["roads"]).read_bytes())
+        header, _, _ = decode(gzip.decompress((out / manifest["files"]["roads"]).read_bytes()))
         assert header["stats"]["carriagewayM2"] == 580
         assert header["stats"]["vergeM2"] == 220
     assert (
@@ -799,13 +805,8 @@ def test_common_date_requires_matching_valid_dates(values, expected):
     assert common_date(values, "%Y-%m-%d") == expected
 
 
-def test_build_rectangular_world_from_two_circles(raw, tmp_path, monkeypatch):
-    import pipeline
-    from pipeline.__main__ import build
-    from pipeline.rasters import terrain
-    from pipeline.roads import Ground
-
-    monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE, (-1456, 474, 1000)))
+def write_wide_area(raw):
+    """Ground, photo, houses and trees that reach to a second circle in the west."""
     # A 50 m source grid covers the rectangle. Its eastward slope distinguishes the origins.
     heights = np.broadcast_to(np.linspace(530, 550, 76), (56, 76)).astype("float32")
     for folder, data in [
@@ -837,6 +838,15 @@ def test_build_rectangular_world_from_two_circles(raw, tmp_path, monkeypatch):
             (E - 1456, E - 1456, N - 474, N - 474),
         )
 
+
+def test_build_rectangular_world_from_two_circles(raw, tmp_path, monkeypatch):
+    import pipeline
+    from pipeline.__main__ import build
+    from pipeline.rasters import terrain
+    from pipeline.roads import Ground
+
+    monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE, (-1456, 474, 1000)))
+    write_wide_area(raw)
     out = tmp_path / "area"
     build(raw, out)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
@@ -849,3 +859,34 @@ def test_build_rectangular_world_from_two_circles(raw, tmp_path, monkeypatch):
     assert ground.height(-1456, 474) == 5.97
     assert Ground.of(ground).heights([-1456], [474]).tolist() == [5.97]
     assert struct.unpack_from("<hhH", (out / "trees.bin").read_bytes(), 12) == (-14560, 4740, 1000)
+
+
+def test_the_third_circle_brings_its_house_last_and_the_sports_ground(raw, tmp_path, monkeypatch):
+    # REQ-069. The middle of the pitch goes into the manifest: the game loads the file near it.
+    from shapely.geometry import box
+
+    import pipeline
+    from pipeline.__main__ import build
+    from pipeline.sports import SportsGround, Surface
+
+    circles = (pipeline.START_CIRCLE, (0, 474, 1000), (-1456, 0, 1000))
+    monkeypatch.setattr(pipeline, "CIRCLES", circles)
+    pitch = SportsGround((Surface("turf", box(-30, -20, -10, 21)),), {"goals": [[-30, 0, 0, 5]]})
+    monkeypatch.setattr("pipeline.__main__.sports_ground", lambda _: pitch)
+    write_wide_area(raw)
+    out = tmp_path / "area"
+    build(raw, out)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["area"]["circles"] == [list(circle) for circle in circles]
+    assert manifest["counts"]["buildings"] == 2
+    assert manifest["files"]["sports"] == "sports.bin"
+    assert manifest["sports"] == {"x": -20, "z": 0}
+    assert (out / "sports.bin").read_bytes()[:4] == b"RDS1"
+    street_life = json.loads((out / "streetlife.json").read_text(encoding="utf-8"))
+    assert street_life["goals"] == [[-30, 0, 0, 5]]
+    # The outline of the house in the west follows that of the old one: x of its first corner.
+    outlines = (out / "collision.bin").read_bytes()
+    (corners,) = struct.unpack_from("<H", outlines, 4)
+    second = 6 + 8 * corners
+    assert struct.unpack_from("<f", outlines, 6)[0] > -1000
+    assert struct.unpack_from("<f", outlines, second + 2)[0] < -1000

@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.14.24",
+  "pipelineVersion": "0.23.1",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -10,17 +10,17 @@
   "radius": 1000,
   "extent": 1100,
   "counts": {
-    "buildings": 12537,
-    "trees": 26027,
-    "signs": 315,
-    "lanes": 3966
+    "buildings": 17494,
+    "trees": 31102,
+    "signs": 467,
+    "lanes": 6136
   },
   "terrain": {
-    "width": 1829,
-    "height": 1338,
+    "width": 2213,
+    "height": 1722,
     "step": 2,
-    "xMin": -2556,
-    "zMin": -1100,
+    "xMin": -3324,
+    "zMin": -1868,
     "heightUnit": 0.01
   },
   "spawn": {
@@ -38,10 +38,10 @@
     ]
   },
   "files": {
-    "terrain": "terrain.bin",
+    "terrain": "terrain.bin.gz",
     "ground": "ground.webp",
     "landclass": "landclass.png",
-    "buildings": "buildings.glb",
+    "buildings": "buildings.glb.gz",
     "buildingShape": "building-shape.json.gz",
     "buildingAppearance": "building-appearance-osm.json.gz",
     "trees": "trees.bin",
@@ -49,8 +49,9 @@
     "collision": "collision.bin",
     "signs": "signs.json",
     "roadgraph": "roadgraph.json",
-    "roads": "roads.bin",
+    "roads": "roads.bin.gz",
     "streetlife": "streetlife.json",
+    "sports": "sports.bin",
     "shops": "shops.json"
   },
   "buildingAppearance": {
@@ -102,25 +103,15 @@
   "groundTiles": {
     "size": 512,
     "px": 1280,
-    "xMin": -2556,
-    "zMin": -1100,
+    "xMin": -3580,
+    "zMin": -2124,
     "files": [
-      "ground/0_0.webp",
-      "ground/1_0.webp",
       "ground/2_0.webp",
       "ground/3_0.webp",
-      "ground/4_0.webp",
-      "ground/5_0.webp",
-      "ground/6_0.webp",
-      "ground/7_0.webp",
-      "ground/0_1.webp",
       "ground/1_1.webp",
       "ground/2_1.webp",
       "ground/3_1.webp",
       "ground/4_1.webp",
-      "ground/5_1.webp",
-      "ground/6_1.webp",
-      "ground/7_1.webp",
       "ground/0_2.webp",
       "ground/1_2.webp",
       "ground/2_2.webp",
@@ -129,6 +120,8 @@
       "ground/5_2.webp",
       "ground/6_2.webp",
       "ground/7_2.webp",
+      "ground/8_2.webp",
+      "ground/9_2.webp",
       "ground/0_3.webp",
       "ground/1_3.webp",
       "ground/2_3.webp",
@@ -137,7 +130,8 @@
       "ground/5_3.webp",
       "ground/6_3.webp",
       "ground/7_3.webp",
-      "ground/0_4.webp",
+      "ground/8_3.webp",
+      "ground/9_3.webp",
       "ground/1_4.webp",
       "ground/2_4.webp",
       "ground/3_4.webp",
@@ -145,14 +139,32 @@
       "ground/5_4.webp",
       "ground/6_4.webp",
       "ground/7_4.webp",
-      "ground/0_5.webp",
-      "ground/1_5.webp",
+      "ground/8_4.webp",
+      "ground/9_4.webp",
       "ground/2_5.webp",
       "ground/3_5.webp",
       "ground/4_5.webp",
       "ground/5_5.webp",
       "ground/6_5.webp",
-      "ground/7_5.webp"
+      "ground/7_5.webp",
+      "ground/8_5.webp",
+      "ground/9_5.webp",
+      "ground/2_6.webp",
+      "ground/3_6.webp",
+      "ground/4_6.webp",
+      "ground/5_6.webp",
+      "ground/6_6.webp",
+      "ground/7_6.webp",
+      "ground/8_6.webp",
+      "ground/9_6.webp",
+      "ground/2_7.webp",
+      "ground/3_7.webp",
+      "ground/4_7.webp",
+      "ground/5_7.webp",
+      "ground/6_7.webp",
+      "ground/7_7.webp",
+      "ground/8_7.webp",
+      "ground/9_7.webp"
     ]
   },
   "attribution": [
@@ -181,7 +193,7 @@
       "url": "https://www.geodaten.bayern.de"
     },
     {
-      "what": "Roads, sidewalks, kerbs, street spawn points, tree placement and species, land-class mask, street names and sign positions, street life, and the lane and footpath graph",
+      "what": "Roads, sidewalks, kerbs, street spawn points, tree placement and species, land-class mask, street names and sign positions, street life, the sports ground, and the lane and footpath graph",
       "text": "© OpenStreetMap contributors, available under the ODbL",
       "licence": "ODbL 1.0",
       "url": "https://www.openstreetmap.org/copyright"
@@ -200,6 +212,10 @@
       "url": "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung"
     }
   ],
+  "sports": {
+    "x": -2139,
+    "z": -380
+  },
   "area": {
     "circles": [
       [
@@ -211,12 +227,17 @@
         -1456,
         474,
         1000
+      ],
+      [
+        -2039,
+        -563,
+        1000
       ]
     ]
   },
   "bounds": {
-    "xMin": -2556,
-    "zMin": -1100,
+    "xMin": -3324,
+    "zMin": -1868,
     "xMax": 1100,
     "zMax": 1574
   },

@@ -8,10 +8,13 @@ import {
   Uint8BufferAttribute,
 } from "three";
 import { describe, expect, it } from "vitest";
+import { CHASE_BASE_FOV } from "../../../src/car/camera";
 import {
   DETAIL_CELL,
   DETAIL_DISTANCE,
   DETAIL_HYSTERESIS,
+  HOUSE_DISTANCE,
+  HOUSE_REFRESH,
   createBuildingLod,
 } from "../../../src/look/buildingLod";
 import { shadowCells } from "../../../src/shadows";
@@ -193,15 +196,61 @@ describe("building level of detail (REQ-001)", () => {
     walls.geometry.setAttribute("_wall", new Float32BufferAttribute(perTriangle([-1, 0, 1]), 1));
     const lod = createBuildingLod([walls], materials);
     const index = walls.geometry.index;
-    lod.update(5000, 0);
+    lod.update(eastOf(DETAIL_DISTANCE + 1), 0);
     const version = index?.version;
-    lod.update(5001, 0);
+    lod.update(eastOf(DETAIL_DISTANCE + 2), 0);
     expect(index?.version).toBe(version);
     lod.update(0, 0);
     expect(index?.version).toBe((version ?? 0) + 1);
     expect(index?.updateRanges).toEqual([{ start: 6, count: 3 }]);
     lod.update(1, 0);
     expect(index?.version).toBe((version ?? 0) + 1);
+  });
+
+  // REQ-069: with three circles the town is wider than any view.
+  it("leaves out the houses that no view reaches, and keeps the order of the others", () => {
+    const far = 40 * DETAIL_CELL;
+    const walls = mesh(materials.walls, [flat(far, 1), flat(1, 1), flat(far, 1), flat(1, 1)]);
+    walls.geometry.setAttribute("_wall", new Float32BufferAttribute(perTriangle([0, 0, 1, -1]), 1));
+    const lod = createBuildingLod([walls], materials);
+    expect(drawn(walls)).toEqual([0, 1, 2, 3]);
+    lod.update(0, 0);
+    expect(drawn(walls)).toEqual([1, 3]);
+    expect(walls.geometry.index?.updateRanges).toEqual([{ start: 0, count: 6 }]);
+    lod.update(far - HOUSE_DISTANCE - DETAIL_CELL - 1, 0);
+    expect(drawn(walls)).toEqual([1]);
+    lod.update(far - HOUSE_DISTANCE, 0);
+    expect(drawn(walls)).toEqual([0, 1, 2]);
+    lod.update(far, 0);
+    expect(drawn(walls)).toEqual([0, 2]);
+    lod.update(far, 10 * far);
+    expect(walls.visible).toBe(false);
+  });
+
+  it("looks for far houses again only after a stretch of road, or after a jump", () => {
+    const roofs = mesh(materials.roofs, [flat(1, 1)]);
+    const lod = createBuildingLod([roofs], materials);
+    const visibleAt = (distance: number) => {
+      lod.update(eastOf(distance), 0);
+      return roofs.visible;
+    };
+    // A whole rewrite of the index takes some milliseconds: 200 m of driving must do without it.
+    expect(HOUSE_REFRESH).toBeGreaterThan(200);
+    const step = HOUSE_REFRESH / 10;
+    expect(visibleAt(HOUSE_DISTANCE)).toBe(true);
+    for (let n = 1; n < 10; n++) expect(visibleAt(HOUSE_DISTANCE + n * step)).toBe(true);
+    expect(visibleAt(HOUSE_DISTANCE + HOUSE_REFRESH)).toBe(false);
+    for (let n = 9; n > 0; n--) expect(visibleAt(HOUSE_DISTANCE + n * step)).toBe(false);
+    expect(visibleAt(HOUSE_DISTANCE)).toBe(true);
+    expect(visibleAt(HOUSE_DISTANCE + DETAIL_HYSTERESIS + 1)).toBe(false);
+  });
+
+  it("keeps every house that a 16:9 view can show", () => {
+    // The far plane cuts at 1,400 m of depth (main.ts). At top speed the view opens a bit more;
+    // what is missing at its sides then lies behind 95 % of fog.
+    const up = Math.tan((CHASE_BASE_FOV * Math.PI) / 360);
+    const sideways = 1400 * Math.hypot(1, (up * 16) / 9);
+    expect(HOUSE_DISTANCE - HOUSE_REFRESH).toBeGreaterThan(sideways);
   });
 
   it("keeps every triangle in the vertex buffer, so the near shadows stay as they were", () => {

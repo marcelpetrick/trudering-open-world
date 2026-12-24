@@ -52,18 +52,27 @@ describe("street life", () => {
     expect(canvasFits).toBe(true);
   });
 
-  it("clears the furniture of two bus stops that stands in a house and on a lane (A-60)", () => {
+  it("clears the furniture of five bus stops that stands in a house or on a lane (A-60)", () => {
     const stop = { heading: 0, shelter: true, bench: true, bin: true };
-    const [inHouse, onLane, other] = [
+    const [inHouse, onLane, north, south, west, other] = [
       [-40.19, 400.75],
       [294.34, -709.52],
+      [-1887.28, -562.27],
+      [-1892.95, -553.48],
+      [-1893.15, -580.9],
       [-40.19, 402],
     ].map(([x = 0, z = 0]) => ({ ...stop, x, z }));
-    const { busStops } = parseStreetLife({ busStops: [inHouse, onLane, other] });
+    const { busStops } = parseStreetLife({
+      busStops: [inHouse, onLane, north, south, west, other],
+    });
     // The list keeps its length and order: names such as stopBin:27 count on it.
     expect(busStops).toEqual([
       { ...inHouse, shelter: false, bench: false, bin: false },
       { ...onLane, bin: false },
+      // Three of the stops in front of the Feldbergschule.
+      { ...north, shelter: false, bench: false },
+      { ...south, shelter: false, bench: false },
+      { ...west, shelter: false, bench: false },
       other,
     ]);
   });

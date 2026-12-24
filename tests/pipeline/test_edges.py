@@ -355,9 +355,9 @@ def test_terrain_invalid_tiles(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match=f"Expected 1 band.*{CRS}"):
         mosaic(tmp_path, 1, "float32", -9999)
     grid = np.zeros((24, 24))
-    grid[12:] = 900
+    grid[12:] = 400
     raster(tile, [grid], "float32")
-    with pytest.raises(ValueError, match="exceeds Uint16"):
+    with pytest.raises(ValueError, match="exceeds Int16"):
         terrain(tmp_path)
 
 

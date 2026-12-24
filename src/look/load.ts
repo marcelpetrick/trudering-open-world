@@ -2,6 +2,7 @@
 // Browser glue: fetch and the texture loader need a page. The e2e tests load the real slice
 // through it; buildLook (world.ts) and the format 2 helpers are unit-tested.
 import { TextureLoader } from "three";
+import { unpack } from "../unpack";
 import type { Manifest } from "../world";
 import { HOUSE_TEXTURES, lookTextures } from "./credits";
 import { localStyles, type OsmRows } from "./houseRules";
@@ -12,11 +13,10 @@ import { loadTileTexture } from "./tileImage";
 import type { LookAssets } from "./world";
 
 async function loadHouseStyles(response: Response): Promise<HouseStyles | undefined> {
-  // Preview may serve the precompressed asset with Content-Encoding. Fetch decodes that body.
-  const source = response.headers.has("content-encoding")
-    ? response
-    : new Response(response.body?.pipeThrough(new DecompressionStream("gzip")));
-  const { facades, rows = {} } = (await source.json()) as { facades?: HouseStyles; rows?: OsmRows };
+  const { facades, rows = {} } = (await response.json()) as {
+    facades?: HouseStyles;
+    rows?: OsmRows;
+  };
   return facades && localStyles(facades, rows);
 }
 
@@ -47,7 +47,11 @@ export async function loadLookAssets(
   const [treeClasses, groundDetail, houseStyles] = await Promise.all([
     fetchFile(new URL(files.treeClasses, manifestUrl)).then((response) => response.arrayBuffer()),
     quality === "high" ? loadGroundDetail() : undefined,
-    appearance ? fetchFile(new URL(appearance, manifestUrl)).then(loadHouseStyles) : undefined,
+    appearance
+      ? fetchFile(new URL(appearance, manifestUrl))
+          .then((response) => unpack(response, appearance))
+          .then(loadHouseStyles)
+      : undefined,
   ]);
   return {
     quality,

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { readFileSync } from "node:fs";
 import {
   BoxGeometry,
   Color,
@@ -31,6 +30,7 @@ import { createRoadQueries } from "../../src/roads/height";
 import type { LookAssets } from "../../src/look/world";
 import { buildWorld, type Manifest } from "../../src/world";
 import slice from "../../web/public/world/turnerschule/manifest.json";
+import { worldFile } from "./worldFile";
 
 const manifest: Manifest = {
   radius: 3,
@@ -354,24 +354,18 @@ it("keeps procedural bushes away from buildings, pavement and the end of the ter
 
 // Builds the whole real slice (all surveyed trees off the road, REQ-037, and the bushes): slow on a loaded machine.
 it("places every surveyed tree and draws distinct trees and bushes around the start", () => {
-  function bytes(file: string) {
-    const data = readFileSync(
-      new URL(`../../web/public/world/turnerschule/${file}`, import.meta.url),
-    );
-    return Uint8Array.from(data).buffer;
-  }
-  const terrain = bytes(slice.files.terrain);
+  const terrain = worldFile(slice.files.terrain);
   // World format 2 keeps the species of each tree in its own file.
-  const trees = repackTrees(bytes(slice.files.trees), bytes(slice.files.treeClasses));
+  const trees = repackTrees(worldFile(slice.files.trees), worldFile(slice.files.treeClasses));
   const field = parseTerrain(slice.terrain, terrain);
-  const road = createRoadQueries(parseRoads(bytes(slice.files.roads)).meshes, field);
+  const road = createRoadQueries(parseRoads(worldFile(slice.files.roads)).meshes, field);
   const realSlice = slice as unknown as Manifest;
   const { group, updateTreeLod, heightAt } = buildWorld(
     realSlice,
     {
       trees,
       terrain,
-      collision: bytes(slice.files.collision),
+      collision: worldFile(slice.files.collision),
       ground: new Texture(),
       buildings: new Group(),
     },
@@ -379,8 +373,8 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
   );
   const records = parseTrees(trees);
   expect(records).toHaveLength(slice.counts.trees);
-  // Both circles of REQ-049: the Turnerschule and the Markgrafenschule areas.
-  expect(records).toHaveLength(26_027);
+  // The three circles: the Turnerschule, the Markgrafenschule and the Feldbergschule (REQ-069).
+  expect(records).toHaveLength(31_102);
   updateTreeLod(new Vector3(0, 2000, 0));
   const impostors = group.getObjectByName("impostors") as InstancedMesh;
   expect(impostors.count).toBeGreaterThan(records.length);
@@ -461,8 +455,11 @@ describe("buildWorld with the format 2 look assets", () => {
     });
     world.look?.update(0, 0);
     expect(wall.geometry.drawRange).toEqual({ start: 0, count: 36 });
-    world.look?.update(5000, 0);
+    world.look?.update(1000, 0);
     expect(wall.geometry.drawRange).toEqual({ start: 0, count: 30 });
+    // Nobody can see so far (REQ-069).
+    world.look?.update(5000, 0);
+    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 0 });
   });
 
   it("pulls a plinth down to the drawn terrain below it (REQ-059, A-60)", () => {
@@ -492,7 +489,6 @@ describe("buildWorld with the format 2 look assets", () => {
     const lod = world.layers.terrain.children[0] as LOD;
     expect(lod.position.toArray()).toEqual([-2, 0, 1]);
     const patch = lod.children[0] as Mesh;
-    expect(patch.geometry.getAttribute("position").count).toBe(42);
     const shaderForPatch = () => {
       const shader = {
         uniforms: {},
@@ -507,6 +503,7 @@ describe("buildWorld with the format 2 look assets", () => {
     expect(overview.uniforms.lookMaskRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
     expect(overview.fragmentShader).toContain("(lookPlace.y - lookOrthoRect.y) / lookOrthoRect.w");
     world.look?.update(-2, 1);
+    expect(patch.geometry.getAttribute("position").count).toBe(42);
     await world.look?.settled();
     const streamed = shaderForPatch();
     expect(streamed.uniforms.lookOrthoRect?.value).toEqual({ x: -4, y: -4, z: 8, w: 8 });

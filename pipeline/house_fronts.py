@@ -22,6 +22,9 @@ from .roadwidth import CLASS_WIDTHS, road_class
 Door = tuple[int, float, float, float]
 # Wall material, colour, roof material, floors, window style, garage and door.
 FacadeRow = tuple[str, str, str, int, int, bool, Door | None]
+# The glass double door of the Feldbergschule, under its name sign (REQ-069, A-69). Local x and z.
+MAIN_ENTRANCE = (-1970.62, -518.29)
+MAIN_WIDTH = 2.4
 
 
 def door_wall(
@@ -62,20 +65,22 @@ def street_front(
     roads: STRtree,
     entrances: Sequence[BaseGeometry] | NDArray[np.object_],
     garage: bool,
+    main: Point | None = None,
 ) -> Door | None:
-    """Use a mapped entrance within 0.8 m or the closest eligible wall to a road."""
-    candidates: list[tuple[bool, float, int, float, float, float]] = []
+    """Use a main or a mapped entrance within 0.8 m, or the closest eligible wall to a road."""
+    candidates: list[tuple[int, float, int, float, float, float]] = []
     for index, rings in enumerate(walls):
         wall = door_wall(rings, footprint, base, footprints)
         if wall is None:
             continue
         segment, surface, u0 = wall
-        entrance = min(entrances, key=segment.distance, default=None)
+        wide = main is not None and segment.distance(main) <= 0.8
+        entrance = main if wide else min(entrances, key=segment.distance, default=None)
         mapped = entrance is not None and segment.distance(entrance) <= 0.8
         road = roads.nearest(segment)
         # A mapped wall has an entrance.
         centre = segment.project(entrance) if mapped else segment.length / 2  # type: ignore[arg-type]
-        width = 2.5 if garage else 1.0
+        width = MAIN_WIDTH if wide else 2.5 if garage else 1.0
         height = 2.1
         half = width / 2 + 0.07
         if segment.length < 2 * half:
@@ -89,7 +94,8 @@ def street_front(
         distance = (
             cast(float, segment.distance(roads.geometries[road])) if road is not None else 0.0
         )
-        candidates.append((not mapped, distance, index, u, width, height))
+        rank = 0 if wide else 1 if mapped else 2
+        candidates.append((rank, distance, index, u, width, height))
     best = min(candidates, default=None)
     return best[2:] if best else None
 
@@ -118,6 +124,7 @@ def facade_rows(
             if item["type"] == "node" and item.get("tags", {}).get("entrance") in {"yes", "main"}
         ]
     )
+    main = Point(E + MAIN_ENTRANCE[0], N - MAIN_ENTRANCE[1])
     rows: dict[int, FacadeRow] = {}
     for building in buildings:
         key = keys[building.identifier]
@@ -136,6 +143,7 @@ def facade_rows(
                 entrances.query(building.footprint, predicate="dwithin", distance=0.8)
             ],
             garage,
+            main,
         )
         # Shutters use a second bit of the building seed. Keep them on house windows.
         shutters = residential_style(building, tags) and key % 3 == 0

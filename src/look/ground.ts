@@ -102,7 +102,10 @@ export function patchGeometry(field: HeightField, patch: Patch, stride: number):
 }
 
 export interface LookGroundOptions {
-  /** Orthophoto tiles that may be streamed in; empty keeps the overview everywhere. */
+  /**
+   * Orthophoto tiles that may be streamed in; only the ground under them is drawn. Empty draws
+   * all of it with the overview.
+   */
   rects: readonly TileRect[];
   /** Material of every patch without a loaded tile. */
   overview: Material;
@@ -120,11 +123,19 @@ export interface LookGroundOptions {
 
 /** The focus must move this far (metres) before the tiles are checked again. */
 const REFRESH = 16;
+/**
+ * The finest level of a patch is built at the latest this far (metres) before it is drawn. Up to
+ * AHEAD metres before, one patch is built at each check, so that no frame has to build a whole row.
+ */
+const LATEST = 30;
+const AHEAD = 120;
 
 export function createLookGround(field: HeightField, options: LookGroundOptions) {
   const { width, height, step, xMin, zMin } = field.grid;
   const group = new Group();
   const byTile = new Map<string, Mesh[]>();
+  /** The patches whose finest level is not built yet. It has most of the points (REQ-069). */
+  let coarse: { x: number; z: number; mesh: Mesh; build: () => BufferGeometry }[] = [];
   for (const patch of groundPatches(width, height, options.patchCells)) {
     const lod = new LOD();
     const centreX = xMin + (patch.col + patch.cols / 2) * step;
@@ -137,11 +148,23 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
         centreZ >= rect.z0 &&
         centreZ < rect.z0 + rect.size,
     );
-    options.lodDistances.forEach((distance, level) => {
+    // The world has photo tiles wherever a player can get near (REQ-069); no ground elsewhere.
+    if (options.rects.length > 0 && !tile) continue;
+    const build = (level: number) => {
       const geometry = patchGeometry(field, patch, 2 ** level);
       geometry.translate(-centreX, 0, -centreZ);
       geometry.computeBoundingSphere();
+      return geometry;
+    };
+    // The second level stands in for the finest one until the player comes near.
+    const [, second] = options.lodDistances;
+    const standIn = second === undefined ? undefined : build(1);
+    options.lodDistances.forEach((distance, level) => {
+      const geometry = level < 2 && standIn ? standIn : build(level);
       const mesh = new Mesh(geometry, options.overview);
+      if (level === 0 && standIn) {
+        coarse.push({ x: centreX, z: centreZ, mesh, build: () => build(0) });
+      }
       mesh.receiveShadow = true;
       lod.addLevel(mesh, distance);
       if (tile) byTile.set(tile.file, [...(byTile.get(tile.file) ?? []), mesh]);
@@ -182,9 +205,22 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     return false;
   }
 
+  /** Builds the finest level of the patches near the focus, one per check ahead of time. */
+  function refine(x: number, z: number) {
+    const drawn = options.lodDistances[1] ?? 0;
+    let spare = 1;
+    coarse = coarse.filter((patch) => {
+      const early = Math.hypot(patch.x - x, patch.z - z) - drawn;
+      if (early > AHEAD || (early > LATEST && spare-- <= 0)) return true;
+      patch.mesh.geometry = patch.build();
+      return false;
+    });
+  }
+
   function stream(x: number, z: number) {
     if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
     last = { x, z };
+    refine(x, z);
     const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
     for (const rect of tiles) {
       const current = state.get(rect.file);

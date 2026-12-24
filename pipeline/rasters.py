@@ -18,10 +18,23 @@ from rasterio.warp import reproject
 from shapely import contains_xy, intersects_xy
 from shapely.geometry.base import BaseGeometry
 
-from . import CRS, EXTENT, STEP, E, N, area_bounds, area_shape, legacy_area, projected_bounds
+from . import (
+    CRS,
+    EXTENT,
+    GROUND_TILE_SIZE,
+    STEP,
+    E,
+    N,
+    area_bounds,
+    area_shape,
+    ground_used,
+    home_bounds,
+    legacy_area,
+    projected_bounds,
+    tile_origin,
+)
 
 GROUND_SIZE = 4096
-GROUND_TILE_SIZE = 512
 GROUND_TILE_PX = 1280
 ROOF_INSET = 0.5
 Bounds = tuple[float, float, float, float]
@@ -120,12 +133,18 @@ def terrain(folder: Path) -> Terrain:
     size = ((x_max - x_min) // STEP + 1, (z_max - z_min) // STEP + 1)
     (heights,) = resample(source, transform, bounds, size, nodata, Resampling.bilinear)
     valid = heights != nodata
-    base = math.floor(float(heights[valid].min()))
+    # The first circles set the zero height, so nothing there moves when lower ground joins.
+    west, north, east, south = home_bounds()
+    home = np.s_[
+        (north - z_min) // STEP : (south - z_min) // STEP + 1,
+        (west - x_min) // STEP : (east - x_min) // STEP + 1,
+    ]
+    base = math.floor(float(heights[home][valid[home]].min()))
     heights[~valid] = base
     values = np.rint((heights.astype("float64") - base) * 100)
-    if values.max() > 65535:
-        raise ValueError("Terrain elevation range exceeds Uint16 centimetres")
-    return Terrain(base, values.astype("<u2"), x_min, z_min)
+    if np.abs(values).max() > np.iinfo("int16").max:
+        raise ValueError("Terrain elevation range exceeds Int16 centimetres")
+    return Terrain(base, values.astype("<i2"), x_min, z_min)
 
 
 @dataclass
@@ -142,7 +161,9 @@ class Orthophoto:
 
     def tiles(self) -> Iterator[tuple[str, bytes]]:
         """Yield tile paths and WebP bytes in row order from the north-west corner."""
-        west, south, east, north = projected_bounds()
+        _, south, east, _ = projected_bounds()
+        x_min, z_min = tile_origin()
+        west, north = E + x_min, N - z_min
         size, px = GROUND_TILE_SIZE, GROUND_TILE_PX
         resolution = size / px
         for j in range(math.ceil((north - south) / size)):
@@ -150,6 +171,8 @@ class Orthophoto:
             bottom = max(top - size, south)
             height = round((top - bottom) / resolution)
             for i in range(math.ceil((east - west) / size)):
+                if not ground_used(x_min + i * size, z_min + j * size, size):
+                    continue
                 left = west + i * size
                 right = min(left + size, east)
                 width = round((right - left) / resolution)

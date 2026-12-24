@@ -9,10 +9,15 @@ SHAPE_FIELDS = ("eaveCm", "storeys")
 SHAPE_TABLE_FILENAME = "building-shape.json.gz"
 
 
+def gzip_bytes(data: bytes) -> bytes:
+    """Pack a file without a time stamp, so equal input gives equal output."""
+    return gzip.compress(data, mtime=0)
+
+
 def gzip_json(data: object) -> bytes:
     """Encode UTF-8 JSON deterministically: fixed separators, no timestamp in the gzip header."""
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    return gzip.compress((encoded + "\n").encode("utf-8"), mtime=0)
+    return gzip_bytes((encoded + "\n").encode("utf-8"))
 
 
 def shape_table(shapes: Mapping[int, tuple[int, int]]) -> bytes:

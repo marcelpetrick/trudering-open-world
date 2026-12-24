@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { readFileSync } from "node:fs";
 import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
 import { parseCollision, type Point } from "../../../src/game/collision";
 import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
-
 import { terrainTriangleHeight } from "../../../src/roads/drape";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
+import { worldFile as worldBytes, worldJson } from "../../unit/worldFile";
 
-const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
-function worldBytes(name: string) {
-  const data = readFileSync(new URL(name, world));
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-}
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", world), "utf8")) as {
+const manifest = worldJson("manifest.json") as {
   terrain: TerrainGrid;
   spawn: Record<"car" | "player", [number, number, number, number]>;
   bounds: Record<"xMin" | "zMin" | "xMax" | "zMax", number>;
   area: { circles: [x: number, z: number, radius: number][] };
   files: { streetlife: string };
 };
-/** The playable circles (REQ-049): the Turnerschule first, then the Markgrafenschule. */
+/** The playable circles (REQ-049, REQ-069): Turnerschule, Markgrafenschule, Feldbergschule. */
 export const areaCircles = manifest.area.circles;
 export const areaBounds = manifest.bounds;
-const signals = (
-  JSON.parse(readFileSync(new URL(manifest.files.streetlife, world), "utf8")) as {
-    signals: Point[];
-  }
-).signals;
+const { signals } = worldJson(manifest.files.streetlife) as { signals: Point[] };
 
 /**
  * The index of the traffic signal at (x, z) in streetlife.json. The order changes when the
@@ -38,10 +28,10 @@ export function signalAt(x: number, z: number) {
   if (index < 0) throw new RangeError(`No signal stands at (${x}, ${z}).`);
   return index;
 }
-const field = parseTerrain(manifest.terrain, worldBytes("terrain.bin"));
+const field = parseTerrain(manifest.terrain, worldBytes("terrain.bin.gz"));
 export const terrainAt = ({ x, z }: Point) => heightAt(field, x, z);
 export const drawnTerrainAt = ({ x, z }: Point) => terrainTriangleHeight(field, x, z);
-const roads = createRoadQueries(parseRoads(worldBytes("roads.bin")).meshes, field);
+const roads = createRoadQueries(parseRoads(worldBytes("roads.bin.gz")).meshes, field);
 const groundAt = surfaceHeight(roads.heightAt, field);
 export const contactAt = ({ x, z }: Point) => groundAt(x, z);
 const rings = parseCollision(worldBytes("collision.bin"));

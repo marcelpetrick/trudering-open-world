@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 from rasterio.transform import from_origin
 
-from pipeline import rasters
+from pipeline import E, N, rasters
 
 
 def test_overview_keeps_the_4096_px_texture_and_detail_tiles_stay_1280_px():
@@ -28,6 +28,7 @@ def test_ground_tiles_keep_native_resolution_and_overview_grade(monkeypatch):
     west, north = 699506, 5333374
     bounds = (west, north - 600, west + 600, north)
     monkeypatch.setattr(rasters, "projected_bounds", lambda: bounds)
+    monkeypatch.setattr(rasters, "tile_origin", lambda: (west - E, N - north))
     monkeypatch.setattr(rasters, "GROUND_SIZE", 600)
     pixels = np.zeros((3, 600, 600), dtype="int16")
     pixels[:, :512, 512:] = 128

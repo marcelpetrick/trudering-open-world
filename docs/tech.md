@@ -145,7 +145,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | 1. fetch | LDBV tiles (LoD2, DGM1, DOP40, Einzelbäume), Geofabrik PBF or Overpass, GTFS | `data/raw/`, checksums recorded in `data/raw/manifest.json` |
 | 2. terrain | DGM1 mosaic → 2 m grid (flat area; 1 m along cuttings optional) | `terrain/<i>_<j>.bin.gz` (Uint16, cm or dm) per 512 m tile |
 | 3. ground | DOP40, colour-graded and resampled per [B18](#b18-performance-devices-and-look-research-2026-12-14) | `ortho/<i>_<j>.ktx2` (+ low-res WebP overview for the minimap) |
-| 4. roads | Cut carriageways, sidewalk bands and rounded junctions from ALKIS street areas. Use the OSM width rules outside mapped stretches. Triangulate in 200 m tiles. | `roads.bin` for surfaces and `roadgraph.json` for traffic and pedestrians |
+| 4. roads | Cut carriageways, sidewalk bands and rounded junctions from ALKIS street areas. Use the OSM width rules outside mapped stretches. Triangulate in 200 m tiles. | `roads.bin.gz` for surfaces and `roadgraph.json` for traffic and pedestrians |
 | 5. buildings | LoD2 CityGML: Wall/Roof/GroundSurface polygons → triangulate → per-vertex roof colour sampled from DOP → facade UVs (u = distance along wall, v = height; one window tile per storey) → material by function code (house, apartment, garage, commercial, church) | `buildings/<cell>.glb.gz` per 250 m cell, plus `buildings-low/<sector>.glb.gz` per 1 km |
 | 6. collision | building ground polygons, walls and fences (OSM `barrier`), tree trunks | `collision/<cell>.bin.gz` (packed rings) |
 | 7. trees | Einzelbäume points clipped to area → height (attribute or nDSM) → species class by rule (forest core = spruce/pine; edges = beech/oak/birch; streets = lime/maple; gardens = fruit/birch) | `trees/<tile>.bin.gz` (our own compact binary format: position, height, species) |
@@ -225,7 +225,7 @@ The list below is the plan of phase 1. It shows ideas for the larger map, such a
 
 **Turnerschule trees and bushes ([REQ-024](requirements.md#requirements), [REQ-040](requirements.md#requirements)).** Thirteen tree types keep the measured LDBV positions and heights. Broadleaf: beech, oak, lime, birch, maple, chestnut and fruit tree. Needle: spruce, blue spruce, fir, pine, larch and thuja. Broadleaf types share the broadleaf atlas, needle types the conifer atlas. [pipeline/species.py](../pipeline/species.py) picks the type of each tree: an OSM `species`, `genus` or `leaf_type` within 3 m decides; otherwise a stable seeded choice from the mix of its place (forest, 25 m forest edge, within 4 m of a road, garden, small garden tree below 9 m), as A-37 states. The class byte goes to `tree-landclass.bin` (2 + type index). Position seeds vary the lean, turn, width and tint of each tree. About 30 % of the trees within 300 m of the start are needle trees, 73 % in the forest.
 
-Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders contain 26,027 records in the two circles of [REQ-049](requirements.md#requirements): 11,964 within 1,000 m of the Turnerschule and 14,063 only in the Markgrafenschule circle. Before REQ-049 they held 11,963: the 12,062 surveyed trees less the 99 dropped from the road ([REQ-037](requirements.md#requirements)).
+Short, multi-stem bushes grow near a seeded sample of tree positions. Placement checks the terrain extent, building footprints, wall and trunk clearance, and the carriageway and sidewalk surfaces. The bushes are decorative. The tree data and trunk colliders contain 31,102 records in the three circles: 11,964 within 1,000 m of the Turnerschule, 14,065 only in the Markgrafenschule circle ([REQ-049](requirements.md#requirements)) and 5,073 only in the Feldbergschule circle ([REQ-069](requirements.md#requirements)). Before REQ-049 they held 11,963: the 12,062 surveyed trees less the 99 dropped from the road ([REQ-037](requirements.md#requirements)).
 
 The renderer uses full branch and leaf geometry below 30 m, simpler geometry below 80 m, and clump cards below 250 m. Above that distance, a quad shows one of 64 baked views of its variant. The view selection also covers steep flyover angles. The three mesh levels and shadow meshes use the same wind time. Load both leaf atlases and bake the views before the first frame so tree shadows are present on the initial static map.
 
@@ -362,7 +362,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 
 #### Posts that can be knocked over (REQ-041)
 
-- Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 2,877 posts of the world are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
+- Drive into a street-name post, traffic light, street lamp, traffic sign or bollard. All 4,396 posts of the world are thin circles in the car grid ([posts.ts](../src/street/posts.ts)). A hit below 15 km/h only scratches the car (A-38). Faster hits cost health and dent the car by the A-32 curve.
 - Watch the first hit of 15 km/h or more bend the post away from the car. It swings past 20° on a damped spring and settles at 20°. The second such hit, or one hit of 70 km/h or more, breaks it.
 - Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
 - The car keeps 60 % of its speed at a post. A broken post leaves the car grid, so the car rolls on over it.
@@ -381,19 +381,23 @@ Every obstacle of the car that is not a house gives way when it is hit hard enou
 
 | Obstacle | Count | In the car grid | Drawn as |
 |---|---:|---|---|
-| Fence | 65 lines, 241 straight pieces, 6.5 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
-| Hedge | 507 lines, 1,207 straight pieces, 11.8 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
-| Tree, 9 m or higher | 20,259 | trunk circle | instance |
-| Tree below 9 m | 5,768 | trunk circle | instance |
-| Bench | 163 (33 at bus stops) | box | instance |
-| Bin | 110 (44 at bus stops) | circle | instance |
-| Bus shelter | 22 | box | instance |
-| Bicycle stand | 42 | box | instance |
-| Post box | 15 | box | instance |
+| Fence | 103 lines, 345 straight pieces, 9.8 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Hedge | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
+| Tree, 9 m or higher | 23,017 | trunk circle | instance |
+| Tree below 9 m | 8,085 | trunk circle | instance |
+| Bench | 290 (56 at bus stops) | box | instance |
+| Bin | 177 (74 at bus stops) | circle | instance |
+| Bus shelter | 42 | box | instance |
+| Bicycle stand | 74 | box | instance |
+| Post box | 19 | box | instance |
 | Speed camera | 2 | circle | instance |
-| Posts (lamps, signs, signals, name posts, bollards) | 2,877 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
-| Parked car | 46 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
-| Houses, garages and other buildings | 12,537 outlines | outline | holds |
+| Goal | 18 | box | instance |
+| Floodlight mast | 8 | circle | instance |
+| Basketball hoop | 5 | circle | instance |
+| Table tennis table | 3 | box | instance |
+| Posts (lamps, signs, signals, name posts, bollards) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
+| Parked car | 84 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
+| Houses, garages and other buildings | 17,494 outlines | outline | holds |
 | Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
 
 Benches, bins, shelters, stands, post boxes and cameras did not stop the car before. Bushes and shop signs on house walls still have no collision.
@@ -413,6 +417,10 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 | Bicycle stand | 25 km/h | 85 % | 60 % | metal |
 | Post box | 25 km/h | 80 % | 60 % | metal |
 | Speed camera | 35 km/h | 75 % | 80 % | metal |
+| Goal | 25 km/h | 85 % | 40 % | metal |
+| Basketball hoop | 35 km/h | 75 % | 80 % | metal |
+| Table tennis table | 35 km/h | 60 % | 100 % | thud |
+| Floodlight mast | 50 km/h | 35 % | 100 % | metal |
 | Parked car | 25 km/h | 35 % in the middle, more at its edge | 60 % | metal |
 
 **Limits per vehicle.** The table above holds for the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. The [rules test](../tests/unit/street/breakRules.test.ts) checks these numbers.
@@ -1055,7 +1063,7 @@ Where OSM tags two opposing carriageways of the same road, the divider between t
 lanes stays grass. Cross streets and junction arms cut openings through the divider.
 It cuts kerb ramps before slicing tiles and triangulates on a centimetre grid.
 
-The world manifest points to `roads.bin` alongside the street signs and traffic graph.
+The world manifest points to `roads.bin.gz` alongside the street signs and traffic graph.
 Lane and junction paths keep their OSM positions where the drawn asphalt covers them.
 A path that leaves the asphalt is pulled onto it, 0.12 m inside its edge, wherever the
 asphalt is within 2 m. A path farther away keeps its mapped route. The walking links are
@@ -1081,7 +1089,7 @@ decimetre grid within 3 m that lies on a verge, sidewalk or flat verge and keeps
 the road. A tree with no such point is dropped. On the 2026-12-14 data, 152 trunks touched the
 road and 203 stood within 0.5 m. 104 moved and 99 were dropped; 95 of the dropped trees had
 no verge or sidewalk within 3 m. The world shipped 11,963 trees before REQ-049; with the
-Markgrafenschule circle it ships 26,027. Each tree keeps its height
+Markgrafenschule circle it shipped 26,027, and with the Feldbergschule circle it ships 31,102. Each tree keeps its height
 and its byte in `tree-landclass.bin`.
 The road mesh combines ALKIS geometry (CC BY 4.0) with
 OSM data (ODbL 1.0). Both sources are linked in the Sources dialog.
@@ -1153,15 +1161,15 @@ Added on 2026-12-15 after the owner asked to make the world pretty ("textures an
 
 **What the client does with world format 2** (code in `src/look/`):
 
-1. Loads `buildings.glb` with `EXT_meshopt_compression` through three.js' `MeshoptDecoder` (D-009).
+1. Loads and unpacks `buildings.glb.gz` with `EXT_meshopt_compression` through three.js' `MeshoptDecoder` (D-009).
 2. Picks the building material by its glTF name: `Walls`, `Roofs`, `Plinths`, and merges the parts of each material into one mesh (one draw call each; every part spans the whole slice, so none could be culled).
    - Walls use the building ID for a stable plaster colour across mesh parts. The shader adds the CC0 finish ([B30](#b30-house-facades-and-roofs-req-033-and-req-034)), baked eave occlusion, ground occlusion `1 − 0.35·exp(−v/1.5)`, and windows per storey and bay (D-010). The glass reflects the sky light.
    - Roofs: the measured roof colour, CC0 flat tiles laid along the slope of pitched faces, gravel on flat roofs.
    - Plinths: a band of grey CC0 render with its baked ground occlusion.
-3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps.
+3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps. The finest level of a patch is built when the camera comes near; until then the second one stands in for it.
 4. Streams the 0.4 m tiles within 400 m of the camera and frees them beyond 600 m (low: 250 m and 400 m). A patch shows the 4096 px overview until its tile has loaded.
 5. Blends CC0 grass, forest floor and asphalt near the camera using the land-class mask. Two world-space texture scales and slow noise hide tiling. Forest floor covers the photographed tree tops. The mask groups all paved surfaces in class 3. Bright neutral margins in that class get a procedural paving-block pattern, a visual estimate from the orthophoto.
-6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance. The clearance left 11,963 trees; since REQ-049 the world ships 26,027 trees in two circles.
+6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance. The clearance left 11,963 trees; since REQ-069 the world ships 31,102 trees in three circles.
 7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 81 ground patches are culled by three.js, one level of detail each.
 
 Set quality with `?quality=low` or `?quality=high`. The browser stores the choice. See [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing) for the defaults and capability check.
@@ -1206,7 +1214,7 @@ the format 2 files.
 vehicle asphalt. It fits signal posts to the carriageway edge and clips fences and hedges to
 the slice and away from asphalt. Lane lines, edge lines, stop lines and crossing bars use the
 same roadway. The road builder paints each baked zebra crossing once.
-The world manifest lists `streetlife.json` beside `roads.bin` and `roadgraph.json`.
+The world manifest lists `streetlife.json` beside `roads.bin.gz` and `roadgraph.json`.
 Check the OSM credit in the Sources dialog.
 
 The [road graph builder](../pipeline/roadgraph.py) ends controlled approach lanes at
@@ -1391,7 +1399,7 @@ part. It adds three draw calls to each pass that draws it, and none while it is 
 
 Open the high-quality [house scenes](../tests/e2e/scenes/houses.spec.ts) to check street-facing doors, the difference between brick and plaster, and a dormer and chimney on the same roof.
 
-The [appearance builder](../pipeline/appearance.py) reads OSM wall material and colour first. It uses the LoD2 function, building height and stable building key when tags are missing. The [entrance builder](../pipeline/house_fronts.py) checks for an OSM entrance within 0.8 m of an exterior wall. Otherwise it picks the eligible wall closest to a road. It checks clearance for a 1.0 × 2.1 m house door or a 2.5 × 2.1 m garage door. The ODbL appearance table holds these choices by building key. It places 6,633 doors, including 867 garage doors. It leaves six of the 3,238 buildings marked residential in LoD2 without a door because no exterior wall passed the clearance checks.
+The [appearance builder](../pipeline/appearance.py) reads OSM wall material and colour first. It uses the LoD2 function, building height and stable building key when tags are missing. The [entrance builder](../pipeline/house_fronts.py) checks for an OSM entrance within 0.8 m of an exterior wall. Otherwise it picks the eligible wall closest to a road. It checks clearance for a 1.0 × 2.1 m house door or a 2.5 × 2.1 m garage door. The ODbL appearance table holds these choices by building key. It places 15,739 doors in the three circles, including 2,134 garage doors. A building without a wall that passes the clearance checks gets no door. The Feldbergschule has a glass double door of 2.4 m under its name sign (`MAIN_ENTRANCE`, [A-69](requirements.md#assumptions-to-confirm)).
 
 The [local rules](../src/look/houseRules.ts) change this table when the game loads it ([A-55](requirements.md#assumptions-to-confirm)): most untagged brick becomes plaster, untagged plaster gets a colour of the area, and loud mapped colours become pale.
 
@@ -1401,7 +1409,7 @@ The [house textures](../src/look/surfaces.ts) give brightness and relief; the co
 
 The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
 
-Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 12,537 buildings (7,343 of them within 1,000 m of the Turnerschule) and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
+Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 17,494 buildings (7,343 of them within 1,000 m of the Turnerschule) and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
 
 ### B31. Thrown traffic cars (REQ-039)
 
@@ -1519,32 +1527,83 @@ uses 168 calls with the D-025 margin. The close-ups use 94 calls and
 1,546,394 triangles for the stands, 93 calls and 1,484,898 triangles for
 the post box, and 115 calls and 1,566,869 triangles for the parked car.
 
-### B34. Playable area and raster bounds (REQ-049)
+### B34. Playable area and raster bounds (REQ-049 and REQ-069)
 
 The [world builder](../pipeline/__main__.py) keeps world objects in the union
-of the Turnerschule and Markgrafenschule circles. Their local centres are
-(0, 0) and (−1456, 474), each with a 1000 m radius. The origin remains
+of the Turnerschule, Markgrafenschule and Feldbergschule circles. Their local centres are
+(0, 0), (−1456, 474) and (−2039, −563), each with a 1000 m radius. The origin remains
 E 700606, N 5332274 in EPSG:25832. Local x increases east and local z increases
 south. A building stays whole when its footprint centre is inside the area.
 Named road lines for the HUD keep up to 25 m beyond the playable edge.
 
 Read the circles from `manifest.area.circles`. Read the rectangular raster
 limits from `manifest.bounds`. The limits include 100 m of margin and round
-outward to the 2 m grid. The terrain is 1829 × 1338 vertices, including both
-ends. The far orthophoto is 4096 × 2996 pixels. Detail tiles and the land-class
-mask start at the rectangle's north-west corner. Raster pixels missing from
+outward to the 2 m grid. For the third circle they grow by whole ground patches
+(256 m), so the patches of the older circles stay where they were. The terrain is
+2213 × 1722 vertices, including both ends. The far orthophoto is 4096 × 3187 pixels.
+The land-class mask starts at the rectangle's north-west corner. The detail tiles start
+at (−3580, −2124), so each tile of the older circles covers the same 512 m as before. Raster pixels missing from
 the source in exterior corners use neutral ground colour or the terrain base
 height. A missing pixel inside the playable area stops the build.
 
 Build with only the Turnerschule circle to get the previous byte layout,
 including the original manifest. With the same raw inputs and repository
 version, a byte comparison against the build from `72dedaa560fc` matched all
-39 files. The two-circle manifest keeps the legacy `radius` and `extent` values.
+39 files (before REQ-069 packed three files). The manifest keeps the legacy `radius` and
+`extent` values.
+
+**Ground without a use is left out.** The rectangle around three circles has wide corners that no
+player gets near. The pipeline ships a detail tile only when it touches the rectangle of the first two
+circles or lies within 100 m of the third one (`ground_used` in [the area code](../pipeline/__init__.py)):
+59 of 80 tiles. The game draws a ground patch only where the world has a tile
+([ground.ts](../src/look/ground.ts)). So the views in the first two circles keep their number of draw calls.
+
+**What stays when a circle is added.** The pipeline lists everything of the first
+two circles first, in the old order ([order.py](../pipeline/order.py)). So numbers such as
+`stopBin:27` keep their meaning. Heights count from the lowest ground of the first two circles
+and are signed 16-bit centimetres, because the new ground goes 1.72 m lower.
+
+**Packed files (D-028).** `terrain.bin.gz`, `buildings.glb.gz` and `roads.bin.gz` are packed with
+gzip. [unpack.ts](../src/unpack.ts) unpacks them with the `DecompressionStream` of the browser. When
+a server already unpacks `.gz` files (it sends `content-encoding`), the file is taken as it is.
 
 Run the [world acceptance checks](../tests/pipeline/test_world_acceptance.py)
-to verify both circles, the 50 m tolerance for placements, and the 50 MB limit.
+to verify each circle, the 50 m tolerance for placements, and the 50 MB limit.
 The checked-in build uses the existing OSM extract. The
 [OSM query](../tools/fetch_osm.py) uses the WGS84 bounds for the next extract.
+
+### B34a. The sports ground and the school (REQ-069)
+
+The [sports builder](../pipeline/sports.py) makes the Bezirkssportanlage at Feldbergstraße 65 and the
+yard of the Feldbergschule. OpenStreetMap gives the outlines of the pitches, the running track, the sand
+and one fence. It does not tell where lines, goals, masts and tables are. The builder adds them
+with the rules of [A-69](requirements.md#assumptions-to-confirm).
+
+| Part | From | In the game |
+|---|---|---|
+| 3 artificial turf and 3 grass pitches | outlines of the map | stripes of 5.5 m, football lines of 12 cm, goals of 7.32 m with nets |
+| Running track | outline of the map | red rubber, 4 lanes of 1.22 m, a finish line; two sand pits on the long jump strip |
+| Court of 40 × 20 m | outline of the map | red tartan, handball lines of 5 cm, 2 goals, 4 hoops |
+| Park pitches and the asphalt pitches beside the school | outlines of the map | the photo stays; 6 goals and 1 hoop |
+| 8 floodlight masts, 3 table tennis tables | the aerial photo, by hand | instances of the street furniture |
+| High mesh fence around the artificial turf | rule | 4 m high behind the goals, 2 m at the sides; open gates of 4 m |
+
+- **`sports.bin`** has the format of `roads.bin` with other materials (turf, lawn, track, court, sand,
+  paint). [ground.ts](../src/sport/ground.ts) loads it when the player is within 750 m of the middle
+  (`manifest.sports`) and draws it within 600 m. It lies on the terrain with the same code as the roads. At
+  the start of the game it costs no download and no draw call.
+- **Goals, masts, hoops, tables, benches and fences** are records in `streetlife.json`. The
+  street furniture draws them, stops the car at them and breaks them ([table](#only-houses-hold-req-059)).
+- **The school.** Its name sign, its place on the errand list and its spot for visitors come from the
+  [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
+
+**Check it.**
+
+1. Run `python -m pytest tests/pipeline/test_sports.py tests/pipeline/test_third_circle.py`. All tests pass.
+2. Run `npx vitest run tests/unit/sport`. All tests pass.
+3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts`. The walker and the car get in
+   through the gate, and the fence beside it stops the slow car.
+4. Open the game with `?view=-2060,60,-250,-2160,8,-380`. The three green pitches, the red track and the masts show.
 
 ### B35. Reading the world area in the client (REQ-049)
 
@@ -1559,18 +1618,19 @@ further away.
 Without that field, use the circle of `radius` centred at the origin. Walking,
 riding the pogo stick and driving stop at the edge of the playable area. The airplane
 stays within 150 m of the circles and inside `bounds`. The terrain corners beyond were filled
-with the base height and drop by up to 20.6 m, at least 211 m from the edge. The
+with the base height. They drop by up to 5.2 m at 163 m north of the Feldbergschule circle, and by up to 20.6 m
+farther away from the other circles. The
 [area edge scene](../tests/e2e/scenes/area_edge.spec.ts) checks all three at the outer edge of
 the Markgrafenschule circle.
 
 ### B36. Level of detail of the buildings (REQ-001, D-025)
 
 Each house draws its small parts only near the camera. [The building level](../src/look/buildingLod.ts)
-sorts the triangles while the game loads. The shipped `buildings.glb` stays as it is.
+sorts the triangles while the game loads. The shipped `buildings.glb.gz` stays as it is.
 
 | Part | Near | Far |
 | --- | --- | --- |
-| Walls and roof planes, including the 0.4 m roof overhang | drawn | drawn |
+| Walls and roof planes, including the 0.4 m roof overhang | drawn | drawn up to 2,200 m |
 | Chimneys, dormers, roof windows, gutters and ridge caps | drawn | left out |
 | Boards and undersides of the eaves | drawn | left out |
 | Parapets of flat roofs | drawn | left out |
@@ -1595,12 +1655,20 @@ The fog alone does not hide a house at 400 m. It covers 25 % (high) or 35 % (low
 pixels on a 720-line screen and the fog lowers their contrast. [The measurements](perf.md#far-building-level-req-001)
 compare five distances.
 
+**Houses out of reach (REQ-069).** Walls and roof planes farther than 2,200 m away are left out. The
+far plane of the camera cuts everything at 1,400 m of depth. That is at most 1,908 m away at the sides
+of a 16:9 view, so the picture does not change. At top speed the view is wider; what is missing at its
+sides lies behind 95 % of fog. The game checks this again after 250 m of way or after a jump. Then it writes the
+whole index once. The order of the triangles stays that of the file. [The measurements](perf.md#third-circle-req-069)
+show the gain.
+
 **What the far level does not change.** Windows, doors, shutters and balconies are drawn by the
 [facade shader](../src/look/facadeMaterial.ts) and cost no triangles, so they stay at every
 distance. The far roof of a flat house lies 0.3 m below the top of its wall, as in the near level.
 
 Run `npx vitest run tests/unit/look/buildingLod.test.ts`. It passes when each part is in the right
-level, the hysteresis holds and only the end of the index is uploaded.
+level, the hysteresis holds, only the end of the index is uploaded for the small parts, and the houses
+out of reach are left out.
 
 ### B37. Minimap (REQ-054 and REQ-062)
 
@@ -1616,12 +1684,12 @@ The minimap shows the streets within about 300 m of the player ([REQ-054](requir
 
 How it works:
 
-- **Streets.** The map takes the carriageway triangles of [roads.bin](../web/public/world/turnerschule/roads.bin), at their real width. One pixel of outline keeps narrow lanes visible.
+- **Streets.** The map takes the carriageway triangles of [roads.bin.gz](../web/public/world/turnerschule/roads.bin.gz), at their real width. One pixel of outline keeps narrow lanes visible.
 - **Cache.** Each 200 m road tile is drawn once into a bitmap of its own, when it first comes into reach. With north up, the map then only copies up to 16 bitmaps. A tile is a whole number of pixels, so tiles meet without seams.
 - **Turned streets.** The turning map copies the bitmaps into one sheet of 6 × 6 tiles and draws the sheet turned. No street is drawn again for a new heading. The sheet has room for every heading. It is put together again only when another corner of the tiles is the nearest one, so at most about every 200 m. Turning the bitmaps one by one took about twice as long ([numbers](perf.md#turning-minimap-and-route-req-062-and-req-063)).
 - **The turn.** The heading that is up follows the player with a time constant of 0.15 s, the short way round, at the same speed at every frame rate. Below 0.002 rad it is there, and the map stands still. The player stands at 62 % of the height.
 - **Upright marks.** Marks are placed with the turned offset and drawn upright. Only the car box turns. The N is a mark at the edge in the direction of north.
-- **World shape.** Places count from the first road tile. The map reads no world size, radius or origin, so it also works for the two circles of [REQ-049](requirements.md#requirements).
+- **World shape.** Places count from the first road tile. The map reads no world size, radius or origin, so it also works for the three circles of [REQ-049](requirements.md#requirements) and [REQ-069](requirements.md#requirements).
 - **Directions.** x is east and points right. z is south and points down. A heading of h points to (sin h, cos h).
 - **Markers.** The yellow arrow is the player, or the car while driving. The red box is the car. Beyond the edge it becomes a red dot at the edge.
 - **Redraws.** The map redraws only when a marker or the streets moved by a pixel or a heading turned by about 3 degrees. The turning map redraws for half a pixel and for 1/100 rad, one pixel at its edge. While hidden, the canvas is not in the page and nothing is drawn.
@@ -1994,34 +2062,34 @@ A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world fil
 
 | Check | Data | Drawn | By eye |
 |---|---:|---:|---|
-| Corner more than 0.5 m in the ground | 1,244 | 1,244 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
-| Corner more than 0.5 m above the ground | 19 | 19 | The plinth now reaches the ground; the walls stay level. |
-| Door more than 0.5 m in the ground | 354 | 3 | Wrong. The door and its step move up the wall. Three low walls leave no more room; at least half of the door shows. |
-| Door more than 0.5 m in the ground at one edge only | 15 | 2 | The ground rises along the wall. |
-| Garage door more than 0.2 m in the ground | 106 | 3 | Wrong, because no step hides it. The door moves up to the ground. Three low walls leave no more room. |
-| House door more than 1 m, garage door more than 0.5 m above the ground | 12 | 12 | Nine house doors, the worst 1.33 m up, stand on a high step. Three garage doors, the worst 0.64 m up, have no ramp. Open. |
-| Gap of more than 2 cm below a plinth or step | 7,505 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
-| Outlines that share more than 1 m² | 4 pairs | 2 pairs | Two buildings lay inside another one and showed through it; they are not drawn. |
-| Outline less than 1 m from the centre line of a lane | 10 | 10 | Narrow roads at house walls. One outline touches the line. |
-| Building with a corner on the carriageway | 180 | 180 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
-| Lower than 2 m | 55 | 55 | Terraces and low walls. |
+| Corner more than 0.5 m in the ground | 1,658 | 1,658 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
+| Corner more than 0.5 m above the ground | 23 | 23 | The plinth now reaches the ground; the walls stay level. |
+| Door more than 0.5 m in the ground | 426 | 4 | Wrong. The door and its step move up the wall. Four low walls leave no more room; at least half of the door shows. |
+| Door more than 0.5 m in the ground at one edge only | 19 | 3 | The ground rises along the wall. |
+| Garage door more than 0.2 m in the ground | 132 | 3 | Wrong, because no step hides it. The door moves up to the ground. Three low walls leave no more room. |
+| House door more than 1 m, garage door more than 0.5 m above the ground | 15 | 15 | Eleven house doors, the worst 2.29 m up, stand on a high step. Four garage doors, the worst 0.69 m up, have no ramp. Open. |
+| Gap of more than 2 cm below a plinth or step | 9,755 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
+| Outlines that share more than 1 m² | 6 pairs | 3 pairs | Three buildings lay inside another one and showed through it; they are not drawn. |
+| Outline less than 1 m from the centre line of a lane | 19 | 19 | Narrow roads at house walls. One outline touches the line. |
+| Building with a corner on the carriageway | 236 | 236 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
+| Lower than 2 m | 102 | 102 | Terraces and low walls. |
 | Higher than 40 m | 0 | 0 | |
-| Less than 6 m² of ground | 198 | 198 | 23 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall and the roof of the house beside them. One stands alone and keeps its own. |
-| House without a door | 29 | 49 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
-| Door not on a wall that looks at the street | 1,802 of 5,218 | 1,802 | Wrong, but only a new world build can move the doors. |
-| Door that opens into a neighbour | 49 | 49 | Mostly sheds; the door is hidden. |
-| Furniture in a house | 1 stop | 0 | The shelter, bench and bin of one bus stop. They are left out, and the building there is drawn as a plain shelter. |
-| Trunk in or at a building | 4 | 4 | Sheds below a crown. |
+| Less than 6 m² of ground | 300 | 300 | 37 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall and the roof of the house beside them. One stands alone and keeps its own. |
+| House without a door | 37 | 71 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
+| Door not on a wall that looks at the street | 2,547 of 7,284 | 2,547 | Wrong, but only a new world build can move the doors. |
+| Door that opens into a neighbour | 74 | 74 | Mostly sheds; the door is hidden. |
+| Furniture in a house | 3 stops | 0 | The shelters, two benches and one bin of three bus stops, two of them in front of the Feldbergschule. A fourth stop there has its shelter in the survey too, 3 m beside our own; that one would stand twice. They are left out, and the buildings there are drawn as plain shelters. |
+| Trunk in or at a building | 6 | 6 | Sheds below a crown. |
 | Bin on the carriageway | 1 | 0 | The bin of another bus stop. It is left out. |
-| Post, bench or bin less than 1 m from the centre line of a lane | 8 | 8 | They stand beside the carriageway, where the lane cuts a corner. |
-| Trunk less than 1 m from the centre line of a lane | 18 | 18 | Beside the carriageway too. |
-| Fence or hedge in a house, on a lane | 0, 1 | 0, 1 | The end of one fence, 25 cm long. |
+| Post, bench, bin or bicycle stand less than 1 m from the centre line of a lane | 19 | 19 | They stand beside the carriageway, where the lane cuts a corner. |
+| Trunk less than 1 m from the centre line of a lane | 24 | 24 | Beside the carriageway too. |
+| Fence or hedge in a house, on a lane | 0, 2 | 0, 2 | The end of one fence line, 75 cm long. |
 
 A house in this table has at least one storey, is at least 3.5 m high and is no garage.
 
 - [houseFit.ts](../src/look/houseFit.ts) repairs the houses while they load ([A-60](requirements.md#assumptions-to-confirm)). The data files and the outlines for collisions do not change.
 - [facadeMaterial.ts](../src/look/facadeMaterial.ts) rounds the number of storeys. Before, a rounding error drew scraps of windows on the plain wall above the top storey. 5,797 buildings have a wall that ends more than 1 m above their top storey; not each one showed them. A [picture test](../tests/e2e/scenes/houses.spec.ts) checks one of them.
-- [parseStreetLife](../src/street/index.ts) repairs the two bus stops, so the picture and the collisions agree.
+- [parseStreetLife](../src/street/index.ts) repairs the five bus stops, so the picture and the collisions agree.
 - A second [picture test](../tests/e2e/scenes/houses.spec.ts) looks at one lifted door. The audit reads the lift from the data for the shader, so only a picture shows that the shader uses it.
 - The repairs make the preparation of the houses about 0.7 s longer while the game loads, measured in Node.js on a busy machine ([numbers](perf.md#house-repairs-while-the-game-loads-req-033-and-req-001)).
 

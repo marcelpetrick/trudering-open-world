@@ -781,7 +781,7 @@ describe("the map", () => {
     expect(lightJunctions(posts, [])).toEqual([]);
   });
 
-  it("marks each of the 12 junctions of the shipped map once (REQ-021)", () => {
+  it("marks each of the 29 junctions of the shipped map once (REQ-021)", () => {
     const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
     const read = (name: string): unknown => JSON.parse(readFileSync(new URL(name, world), "utf8"));
     const { signals, signalApproaches } = parseStreetLife(read("streetlife.json"));
@@ -792,7 +792,7 @@ describe("the map", () => {
       () => "off",
     );
     const marks = lightJunctions(signals, junctionOfSignal);
-    expect(marks).toHaveLength(12);
+    expect(marks).toHaveLength(29);
     // The wide junction that had three marks, 32 to 41 m apart, has one.
     const near = marks.filter(({ x, z }) => Math.hypot(x - 123, z + 298) < 60);
     expect(near).toHaveLength(1);

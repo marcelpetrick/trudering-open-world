@@ -81,15 +81,17 @@ class HandMade(NamedTuple):
     front: XY
 
 
-# The map has both schools as buildings without a name, so the names stand here by hand. The front
-# is chosen by hand too: these buildings are large, and the wall nearest to their centre faces a
-# yard or another school building.
+# The map has the first two schools as buildings without a name, so the names stand here by hand.
+# The front is chosen by hand too: these buildings are large, and the wall nearest to their centre
+# faces a yard or another school building.
 SCHOOLS: dict[str, HandMade] = {
     # The main building. This gable faces the gate at Turnerstraße.
     "way/27597492": HandMade("Turnerschule", (-34, -54)),
     # Tagged school=elementary, 64 m from the centre of the second circle (A-46). This corner
     # faces Markgrafenstraße.
     "way/24889597": HandMade("Markgrafenschule", (-1455.5, 426.5)),
+    # The primary school at Feldbergstraße 85 (REQ-069). This gable faces the street.
+    "node/2661592964": HandMade("Feldbergschule", (-1969, -517)),
 }
 
 
@@ -236,6 +238,9 @@ def post_points(life: Mapping[str, Any]) -> Iterator[Point]:
     """Lamps, signs, lights and other street furniture that a walker bumps into."""
     for key in ("lamps", "signs", "bollards", "bins", "benches", "bikeStands", "postBoxes"):
         yield from (Point(item[:2]) for item in life[key])
+    # The sports ground (sports.py); a small test world has none.
+    for key in ("goals", "floodlights", "hoops", "tables"):
+        yield from (Point(item[:2]) for item in life.get(key, []))
     for key in ("signals", "busStops"):
         yield from (Point(item["x"], item["z"]) for item in life[key])
 

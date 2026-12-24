@@ -46,6 +46,10 @@ export const PIECE_SHAPES: Readonly<Record<BreakKind, readonly Shape[]>> = {
   bikeStand: [METAL],
   postBox: [{ ...METAL, color: 0xfaab05 }],
   camera: [METAL],
+  goal: [{ ...METAL, color: 0xe0e2e2 }],
+  floodlight: [METAL],
+  hoop: [{ ...METAL, color: 0xe0e2e2 }],
+  table: [{ count: 12, color: 0x807f7a, size: [0.24, 0.08, 0.18] }],
   parkedCar: [{ count: 10, color: 0xa9bfca, size: [0.1, 0.012, 0.08] }],
 };
 

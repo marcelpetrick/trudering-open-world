@@ -61,7 +61,7 @@ const pick = <T>(list: readonly T[], share: number) =>
   list[Math.min(list.length - 1, Math.floor(share * list.length))] as T;
 
 /** The look of a piece; the pieces of one mapped line look alike. The map does not tell the kind. */
-export function barrierLook({ kind, seed }: BarrierPiece): BarrierLook {
+export function barrierLook({ kind, seed, look }: BarrierPiece): BarrierLook {
   // The later digits of the seed choose the colour, so that every kind has all of its colours.
   const second = (seed * 97) % 1;
   if (kind === "hedge") {
@@ -70,6 +70,7 @@ export function barrierLook({ kind, seed }: BarrierPiece): BarrierLook {
     ) as [number, number, number];
     return { kind, color: [r, g, b], seed };
   }
+  if (look) return { kind: look, color: pick(WIRE, second), seed };
   if (seed < 0.4) return { kind: "boards", color: pick(WOOD, second), seed };
   if (seed < 0.75) return { kind: "pickets", color: pick(PICKET, second), seed };
   return { kind: "mesh", color: pick(WIRE, second), seed };

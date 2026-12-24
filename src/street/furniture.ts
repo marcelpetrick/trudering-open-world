@@ -30,6 +30,12 @@ export interface BusStopRecord {
 /** x, z and heading in radians from +x toward +z. */
 export type OrientedSite = readonly [number, number, number];
 
+/** x, z and, where the map tells more, the heading that it faces. */
+export type SeatSite = readonly [x: number, z: number, heading?: number];
+
+/** x, z of the middle of the goal line, the heading into the pitch, and the width in metres. */
+export type GoalSite = readonly [number, number, number, number];
+
 /** The content of streetlife.json (see pipeline/streetlife.py). */
 export interface StreetLifeData {
   markings: MarkingRecord[];
@@ -50,18 +56,26 @@ export interface StreetLifeData {
   hedges: BarrierRecord[];
   fences: BarrierRecord[];
   bollards: XZ[];
-  benches: XZ[];
+  benches: SeatSite[];
   bins: XZ[];
   bikeStands: OrientedSite[];
   postBoxes: OrientedSite[];
   parkedCars: OrientedSite[];
   speedTraps: SpeedTrapRecord[];
+  /** The sports ground (REQ-069, pipeline/sports.py). */
+  goals: GoalSite[];
+  floodlights: OrientedSite[];
+  hoops: OrientedSite[];
+  /** Table tennis tables; the heading is that of the long side. */
+  tables: OrientedSite[];
 }
 
 /** A mapped hedge or fence: its line and height in metres. */
 export interface BarrierRecord {
   readonly p: readonly XZ[];
   readonly h: number;
+  /** A mesh fence; without it the place of the line chooses the look. */
+  readonly look?: "mesh";
 }
 
 export function emptyStreetLife(): StreetLifeData {
@@ -83,6 +97,10 @@ export function emptyStreetLife(): StreetLifeData {
     postBoxes: [],
     parkedCars: [],
     speedTraps: [],
+    goals: [],
+    floodlights: [],
+    hoops: [],
+    tables: [],
   };
 }
 
@@ -102,9 +120,19 @@ const COLLECTION_LABEL: Rgb = [0.85, 0.84, 0.77];
 const POST_YELLOW: Rgb = [0.98, 0.67, 0.02];
 const STAINLESS: Rgb = [0.56, 0.59, 0.61];
 const CAMERA: Rgb = [0.6, 0.62, 0.63];
+const NET: Rgb = [0.72, 0.74, 0.76];
+const RING: Rgb = [0.85, 0.25, 0.05];
+const TABLE_TOP: Rgb = [0.1, 0.24, 0.3];
+const CONCRETE: Rgb = [0.5, 0.5, 0.48];
 
 const LAMP = { height: 6.5, radius: 0.07, reach: 1.35, lensDrop: 0.205, lensRadius: 0.22 };
 const SIGN_BOTTOM = 2.2;
+/** Height under the bar and depth of the net at the ground, by the width of the goal (m). */
+export const goalSize = (width: number) =>
+  width > 6 ? { height: 2.44, depth: 2 } : { height: 2, depth: 1 };
+export const FLOODLIGHT = { height: 16, radius: 0.16 };
+export const HOOP = { height: 3.95, radius: 0.08 };
+export const TABLE = { height: 0.91, length: 2.74, width: 1.525 };
 const BOLLARD = { radius: 0.08, height: 0.9 };
 const LITTER_BIN = { radius: 0.2, height: 0.8 };
 
@@ -263,7 +291,7 @@ class Furniture {
     this.solid.cylinder([x, this.heightAt(x, z), z], radius, height, color, 6);
   }
 
-  bench([x, z]: XZ) {
+  bench([x, z]: SeatSite) {
     const y = this.heightAt(x, z);
     this.solid.box([x, y + 0.45, z], [1.8, 0.08, 0.44], 0, WOOD);
     this.solid.box([x, y + 0.67, z + 0.18], [1.8, 0.36, 0.08], 0, WOOD);
@@ -286,6 +314,82 @@ class Furniture {
     this.solid.box([x, y + 0.47, z], [0.13, 0.94, 0.13], 0, FRAME);
     this.solid.box([x + 0.18, y + 1.37, z], [0.012, 0.036, 0.34], 0, HOUSING);
     this.solid.box([x + 0.18, y + 1.16, z], [0.012, 0.094, 0.22], 0, COLLECTION_LABEL);
+  }
+
+  /** Posts and a bar 0.12 m thick, and a net of strips, which the eye takes for its meshes. */
+  goal([x, z, , width]: GoalSite) {
+    const y = this.heightAt(x, z);
+    const { height, depth } = goalSize(width);
+    const half = width / 2;
+    for (const side of [-1, 1]) {
+      const at = z + side * (half + 0.06);
+      this.solid.box([x, y + height / 2, at], [0.12, height, 0.12], 0, WHITE_EDGE);
+      for (const [from, up, long, tall] of [
+        [depth - 0.03, height / 2, 0.06, height],
+        [depth / 2, 0.03, depth, 0.06],
+        [depth / 2, height + 0.03, depth, 0.06],
+      ] as const)
+        this.solid.box([x - from, y + up, at], [long, tall, 0.06], 0, WHITE_EDGE);
+      for (let up = 0.4; up < height; up += 0.4)
+        this.solid.box([x - depth / 2, y + up, at], [depth, 0.02, 0.02], 0, NET, ["left", "right"]);
+      for (let back = 0.4; back < depth - 0.1; back += 0.4)
+        this.solid.box([x - back, y + height / 2, at], [0.02, height, 0.02], 0, NET, [
+          "top",
+          "bottom",
+        ]);
+    }
+    this.solid.box([x, y + height + 0.06, z], [0.12, 0.12, width + 0.24], 0, WHITE_EDGE);
+    const back = x - depth + 0.03;
+    this.solid.box([back, y + 0.03, z], [0.06, 0.06, width], 0, WHITE_EDGE);
+    this.solid.box([back, y + height + 0.03, z], [0.06, 0.06, width], 0, WHITE_EDGE);
+    for (let up = 0.4; up < height; up += 0.4)
+      this.solid.box([back, y + up, z], [0.02, 0.02, width], 0, NET, ["front", "back"]);
+    for (let across = 0.4 - half; across < half; across += 0.4) {
+      this.solid.box([back, y + height / 2, z + across], [0.02, height, 0.02], 0, NET, [
+        "top",
+        "bottom",
+      ]);
+      this.solid.box([x - depth / 2, y + height + 0.03, z + across], [depth, 0.02, 0.02], 0, NET, [
+        "left",
+        "right",
+      ]);
+    }
+  }
+
+  /** A mast with four lamps on a cross bar; they look down at the pitch. */
+  floodlight([x, z]: OrientedSite) {
+    const y = this.heightAt(x, z);
+    const { height, radius } = FLOODLIGHT;
+    this.solid.cylinder([x, y, z], radius, height, POLE);
+    this.solid.box([x, y + height - 0.3, z], [0.12, 0.12, 3.2], 0, POLE);
+    for (const side of [-1.35, -0.5, 0.5, 1.35]) {
+      this.solid.box([x + 0.1, y + height - 0.3, z + side], [0.22, 0.5, 0.6], 0, FRAME);
+      this.solid.box([x + 0.215, y + height - 0.3, z + side], [0.02, 0.42, 0.52], 0, WHITE_EDGE);
+    }
+  }
+
+  /** The ring hangs 3.05 m high, 1.2 m in front of the post. */
+  hoop([x, z]: OrientedSite) {
+    const y = this.heightAt(x, z);
+    this.solid.cylinder([x, y, z], HOOP.radius, 3.3, POLE);
+    this.solid.box([x + 0.5, y + 3.25, z], [1, 0.1, 0.1], 0, POLE);
+    this.solid.box([x + 1.02, y + 3.425, z], [0.04, 1.05, 1.8], 0, WHITE_EDGE);
+    for (const side of [-0.225, 0.225]) {
+      this.solid.box([x + 1.265, y + 3.05, z + side], [0.47, 0.025, 0.025], 0, RING);
+      this.solid.box([x + 1.265 + side, y + 3.05, z], [0.025, 0.025, 0.47], 0, RING);
+      for (const other of [-0.12, 0.12])
+        this.solid.box([x + 1.265 + side * 0.8, y + 2.85, z + other], [0.02, 0.4, 0.02], 0, NET);
+    }
+  }
+
+  /** A concrete table tennis table with a steel net, as school yards have. */
+  table([x, z]: OrientedSite) {
+    const y = this.heightAt(x, z);
+    const { length, width } = TABLE;
+    this.solid.box([x, y + 0.72, z], [length, 0.08, width], 0, TABLE_TOP);
+    this.solid.box([x, y + 0.835, z], [0.03, 0.15, width], 0, STAINLESS);
+    for (const end of [-0.8, 0.8])
+      this.solid.box([x + end, y + 0.34, z], [0.2, 0.68, width * 0.7], 0, CONCRETE);
   }
 
   camera({ heading, camera: [x, z] }: SpeedTrapRecord, index: number) {
@@ -311,6 +415,10 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.bikeStands.forEach((stand) => furniture.bikeStand(stand));
   data.postBoxes.forEach((box) => furniture.postBox(box));
   data.speedTraps.forEach((trap, index) => furniture.camera(trap, index));
+  data.goals.forEach((goal) => furniture.goal(goal));
+  data.floodlights.forEach((mast) => furniture.floodlight(mast));
+  data.hoops.forEach((hoop) => furniture.hoop(hoop));
+  data.tables.forEach((table) => furniture.table(table));
   return {
     solid: furniture.solid,
     faces: furniture.faces,

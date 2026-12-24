@@ -12,7 +12,7 @@ from shapely import STRtree, from_wkb, get_parts, intersects_xy, points, prepare
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 
-from . import E, N, circles, inside_area, projected_bounds
+from . import E, N, circles, home_first, inside_area, projected_bounds
 from .osm import tree_kind
 
 TREE_RECORD = struct.Struct("<hhH")
@@ -44,7 +44,7 @@ def tree_tables(con: sqlite3.Connection) -> list[str]:
 
 
 def read_trees(path: Path, forest: BaseGeometry) -> tuple[bytes, bytes]:
-    records, kinds = bytearray(), bytearray()
+    found: list[tuple[float, float, float]] = []
     west, south, east, north = projected_bounds(margin=0)
     bounds = (west, east, south, north)
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
@@ -59,15 +59,15 @@ def read_trees(path: Path, forest: BaseGeometry) -> tuple[bytes, bytes]:
                 point = geopackage_point(blob)
                 x, z = point.x - E, N - point.y
                 if inside_area(x, z):
-                    records.extend(
-                        TREE_RECORD.pack(
-                            round(x * 10),
-                            round(z * 10),
-                            round(height * 100),
-                        )
-                    )
-                    kinds.append(tree_kind(forest, x, z))
-    return bytes(records), bytes(kinds)
+                    found.append((x, z, height))
+    trees = home_first(found, lambda tree: [tree[:2]])
+    return (
+        b"".join(
+            TREE_RECORD.pack(round(x * 10), round(z * 10), round(height * 100))
+            for x, z, height in trees
+        ),
+        bytes(tree_kind(forest, x, z) for x, z, _ in trees),
+    )
 
 
 def roadside_offsets() -> NDArray[np.int64]:

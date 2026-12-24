@@ -751,6 +751,73 @@ About 36 MB arrive before the scene is ready. The goal of 15 s (REQ-001) is miss
 this busy laptop. Still to do: repeat it on an idle machine, then load less before the first
 picture, for example the far area after the start.
 
+### Third circle (REQ-069)
+
+[REQ-069](requirements.md#requirements) adds 1 km around the Feldbergschule. The world has 4,957 more
+houses (40 %) and 5,075 more trees. Measured on 2026-12-24 against the build before (0.23.1).
+
+**Bytes.** Three files are packed now ([D-028](decisions.md#decisions)).
+
+| Part | Before | After |
+| --- | ---: | ---: |
+| Houses (`buildings.glb`) | 21,284,344 | 18,930,317 (packed) |
+| Terrain | 4,894,404 | 3,624,523 (packed) |
+| Road surfaces | 2,290,540 | 2,151,071 (packed) |
+| Far photo (`ground.webp`) | 3,258,696 | 3,556,846 |
+| Near photo tiles, loaded around the player | 10,833,160 (48) | 13,887,650 (59) |
+| Outlines for collisions | 807,278 | 1,105,656 |
+| Traffic and walking graph | 628,820 | 976,573 |
+| Street life | 276,322 | 451,109 |
+| Land classes | 233,136 | 357,835 |
+| House colours, doors and shapes | 245,332 | 337,352 |
+| Street signs, shops, manifest | 119,917 | 185,753 |
+| Trees and the ground they stand on | 182,189 | 217,714 |
+| Sports ground, loaded within 750 m | – | 96,748 |
+| **All world files** | **45,054,138** | **45,879,147** (+1.8 %) |
+| **Arrives before the scene is ready** | **36,565,623** | **33,683,430** (−7.9 %) |
+
+**Load time.** The first try took 2 s to 3 s longer. So the game now does less at the start:
+
+- It builds the finest ground mesh of a patch only near the player.
+- It sorts the houses for the shadows and for the [far level](tech.md#b36-level-of-detail-of-the-buildings-req-001-d-025)
+  with plain numbers.
+- It joins the house parts without a copy.
+
+Time to the `world-ready` mark: fresh browser, 960 × 540, low quality, SwiftShader. The runs alternate between
+the two builds. The laptop was busy with other work (load average 20 to 27 on 20 threads), so
+compare only the two rows of a line. The first line was measured before the last of the three steps.
+
+| Line | Build | Runs in order (s) | Median (s) | CPU time of the main thread, median (s) |
+| --- | --- | --- | ---: | ---: |
+| local server | before | 20.9, 16.9, 23.4, 21.7, 20.5, 23.7 | 21.3 | 9.3 |
+| local server | after | 19.3, 21.8, 20.7, 23.7, 20.7, 23.1 | 21.3 | 9.1 |
+| 50 Mbit/s | before | 41.1, 31.9, 22.1, 40.9, 50.3, 22.3 | 36.4 | 11.9 |
+| 50 Mbit/s | after | 40.4, 37.0, 18.7, 44.8, 34.4, 22.1 | 35.7 | 10.1 |
+
+A longer series at 50 Mbit/s ran before the last step, 11 runs for each build: median 25.6 s before (21.2 to 31.6) and
+27.8 s after (21.2 to 48.2). So the build before that step was still slower.
+
+The time on an idle machine and on a real graphics card is not measured.
+
+**Start view.** The budget gate counts 176 draw calls (before 175) and 1,462,850 triangles (before 1,390,280, limit 1,529,308).
+Without the 2,200 m limit for the houses and with ground in the empty corners, the junction view of
+[roads.spec.ts](../tests/e2e/scenes/roads.spec.ts) needed 233 draw calls; now it needs 219, as before.
+
+**While moving.** Leaving out far houses costs time when the set changes. Measured in Node.js over 1,400 m on three
+routes, on the busy laptop:
+
+| Step | How often | Median | Longest | Index data to upload |
+| --- | --- | ---: | ---: | ---: |
+| Small parts of a cell change | about every 6 m | 0.7 ms | 14.5 ms | 2.4 to 3.0 MB |
+| Set of drawn houses changes | about every 280 m | 9 to 16 ms | 20.7 ms | 10.3 to 11.0 MB |
+
+The time of the upload on a real graphics card is not measured.
+
+**Traffic.** 309 runs of six minutes each with 10 cars, in Node.js: 174 around 58 places of the new area and 135 in
+the older ones. No jam stays. The longest stop is 63.5 s in the new area, at (−1389, −724), and 37.8 s in the old one.
+Before the two new rules in [traffic.ts](../src/npc/traffic.ts), cars locked up at two street ends at the edge of the
+circle, at (−1650, −1478) and (−2825, −1179). [A test](../tests/unit/npc/fullLinks.test.ts) drives there.
+
 ### The road worker without Three.js (REQ-001)
 
 The road worker prepares the road surface around the player beside the main thread. Until 0.21.7 it

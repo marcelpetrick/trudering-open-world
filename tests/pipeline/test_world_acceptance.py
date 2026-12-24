@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Acceptance checks on the shipped world data (REQ-002, REQ-004, REQ-049)."""
+"""Acceptance checks on the shipped world data (REQ-002, REQ-004, REQ-049, REQ-069)."""
 
+import gzip
 import json
 import struct
 from pathlib import Path
@@ -10,12 +11,12 @@ import pytest
 from PIL import Image
 from shapely import Polygon
 
-from pipeline.roads import decode
+from pipeline.roads import POSITION_SCALE, decode
 from pipeline.trees import TREE_FIELDS
 
 WORLD = Path(__file__).resolve().parents[2] / "web/public/world/turnerschule"
 # The survey data of 2026-12-14.
-SURVEYED_BUILDINGS = (7343, 6147)
+SURVEYED_BUILDINGS = (7343, 6147, 7550)
 SURVEYED_TREES = 12062
 
 
@@ -42,31 +43,40 @@ def distance_from_centres(manifest, points):
     return np.linalg.norm(offsets, axis=-1)
 
 
-def check_positions(manifest, points):
+def check_positions(manifest, points, reach=1050):
     distances = distance_from_centres(manifest, points)
-    assert distances.min(axis=1).max(initial=0) <= 1050
+    assert distances.min(axis=1).max(initial=0) <= reach
     return tuple((distances <= 1000.1).sum(axis=0))
 
 
-def count_only_in_second(manifest, points):
-    """Points in the Markgrafenschule circle and outside the Turnerschule circle.
+def only_in(manifest, points, circle):
+    """Points in one circle and outside the circles before it.
 
-    The circles overlap, so a module that still clips to the first circle keeps some points of
-    the second. Only these points show that the second circle was built.
+    The circles overlap, so a module that still clips to the first circles keeps some points of
+    the next one. Only these points show that the circle was built.
     """
     check_positions(manifest, points)
-    first, second = (distance_from_centres(manifest, points) <= 1000.1).T
-    return int((second & ~first).sum())
+    inside = distance_from_centres(manifest, points) <= 1000.1
+    return int((inside[:, circle] & ~inside[:, :circle].any(axis=1)).sum())
+
+
+def shipped(manifest, key):
+    data = (WORLD / manifest["files"][key]).read_bytes()
+    return gzip.decompress(data) if manifest["files"][key].endswith(".gz") else data
 
 
 def test_every_surveyed_building_of_the_area_is_shipped(manifest):
     assert (manifest["origin"]["e"], manifest["origin"]["n"]) == (700606, 5332274)
     assert manifest["radius"] == 1000
     footprints = rings((WORLD / manifest["files"]["collision"]).read_bytes())
-    assert len(footprints) == manifest["counts"]["buildings"] == 12_537
+    assert len(footprints) == manifest["counts"]["buildings"] == 17_494
     centres = [Polygon(ring).centroid.coords[0] for ring in footprints]
     assert check_positions(manifest, centres) == SURVEYED_BUILDINGS
-    check_positions(manifest, np.concatenate(footprints))
+    # Two long houses at the north edge of the third circle reach 1,089 m and 1,115 m from its
+    # middle: a house belongs to the area when its centroid lies inside.
+    check_positions(manifest, np.concatenate(footprints), reach=1116)
+    reaches = [distance_from_centres(manifest, ring).min(axis=1).max() for ring in footprints]
+    assert sum(reach > 1050 for reach in reaches) == 2
 
 
 def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):
@@ -74,10 +84,11 @@ def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):
     classes = (WORLD / manifest["files"]["treeClasses"]).read_bytes()
     assert len(trees) == len(classes) == manifest["counts"]["trees"]
     xy = np.column_stack((trees["x"], trees["z"])) / 10
-    first, second = check_positions(manifest, xy)
+    first, second, third = check_positions(manifest, xy)
     # REQ-037 may drop a few trees that stand on a road and have no free verge within 3 m.
     assert SURVEYED_TREES * 0.99 <= first <= SURVEYED_TREES
     assert 15_800 <= second <= 16_200
+    assert 7_350 <= third <= 7_600
     assert (distance_from_centres(manifest, xy).min(axis=1) <= 1000.1).all()
     heights = trees["height"] / 100
     assert heights.min() >= 5
@@ -91,8 +102,6 @@ def test_every_listed_file_exists(manifest):
 
 
 def test_house_finishes_and_door_sizes_in_the_shipped_slice(manifest):
-    import gzip
-
     with gzip.open(WORLD / manifest["files"]["buildingAppearance"], "rt", encoding="utf-8") as file:
         facades = json.load(file)["facades"]
     assert len(facades) == manifest["counts"]["buildings"]
@@ -106,47 +115,53 @@ def test_house_finishes_and_door_sizes_in_the_shipped_slice(manifest):
     assert len({row[1] for row in facades.values()}) >= 8
     for garage in (False, True):
         dimensions = {tuple(row[6][2:]) for row in facades.values() if row[6] and row[5] == garage}
-        assert dimensions == {(2.5 if garage else 1.0, 2.1)}
+        # The wide one is the entrance of the Feldbergschule (REQ-069).
+        assert dimensions == ({(2.5, 2.1)} if garage else {(1.0, 2.1), (2.4, 2.1)})
 
 
 def test_shipped_area_manifest_and_rectangular_products(manifest):
-    assert manifest["area"] == {"circles": [[0, 0, 1000], [-1456, 474, 1000]]}
-    assert manifest["bounds"] == {"xMin": -2556, "zMin": -1100, "xMax": 1100, "zMax": 1574}
+    assert manifest["area"] == {"circles": [[0, 0, 1000], [-1456, 474, 1000], [-2039, -563, 1000]]}
+    assert manifest["bounds"] == {"xMin": -3324, "zMin": -1868, "xMax": 1100, "zMax": 1574}
     assert manifest["terrain"] == {
-        "width": 1829,
-        "height": 1338,
+        "width": 2213,
+        "height": 1722,
         "step": 2,
-        "xMin": -2556,
-        "zMin": -1100,
+        "xMin": -3324,
+        "zMin": -1868,
         "heightUnit": 0.01,
     }
-    assert (WORLD / "terrain.bin").stat().st_size == 1829 * 1338 * 2
+    assert len(shipped(manifest, "terrain")) == 2213 * 1722 * 2
 
     assert (manifest["extent"], manifest["radius"]) == (1100, 1000)
     detail = manifest["groundTiles"]
     assert (detail["xMin"], detail["zMin"], detail["size"], detail["px"]) == (
-        -2556,
-        -1100,
+        -3580,
+        -2124,
         512,
         1280,
     )
-    assert detail["files"] == [f"ground/{x}_{z}.webp" for z in range(6) for x in range(8)]
+    # The rectangle of the first two circles, and the ground around the third one (REQ-069).
+    columns = [range(2, 4), range(1, 5), range(10), range(10), range(1, 10), *[range(2, 10)] * 3]
+    assert detail["files"] == [f"ground/{x}_{z}.webp" for z, row in enumerate(columns) for x in row]
+    shipped_tiles = {f"ground/{path.name}" for path in (WORLD / "ground").iterdir()}
+    assert shipped_tiles == set(detail["files"])
     with Image.open(WORLD / manifest["files"]["ground"]) as overview:
-        assert overview.size == (4096, 2996)
+        assert overview.size == (4096, 3187)
     with Image.open(WORLD / manifest["files"]["landclass"]) as mask:
-        assert mask.size == (3656, 2674)
+        assert mask.size == (4424, 3442)
         z, x = np.nonzero(np.asarray(mask))
-        check_positions(manifest, np.column_stack((x - 2555.5, z - 1099.5)))
+        check_positions(manifest, np.column_stack((x - 3323.5, z - 1867.5)))
     assert (
         sum(path.stat().st_size for path in WORLD.parent.rglob("*") if path.is_file()) < 50_000_000
     )
 
 
-def test_shipped_roads_paths_and_signs_cover_both_circles(manifest):
-    _, meshes, edges = decode((WORLD / manifest["files"]["roads"]).read_bytes())
-    first, second = check_positions(manifest, np.concatenate([mesh.xz() for mesh in meshes]))
+def test_shipped_roads_paths_and_signs_cover_every_circle(manifest):
+    _, meshes, edges = decode(shipped(manifest, "roads"))
+    first, second, third = check_positions(manifest, np.concatenate([mesh.xz() for mesh in meshes]))
     assert first >= 80_000
     assert second >= 60_000
+    assert third >= 60_000
     check_positions(
         manifest,
         np.concatenate(
@@ -155,39 +170,47 @@ def test_shipped_roads_paths_and_signs_cover_both_circles(manifest):
     )
     graph = json.loads((WORLD / manifest["files"]["roadgraph"]).read_text(encoding="utf-8"))
     lanes = np.concatenate([np.reshape(lane["p"], (-1, 2)) for lane in graph["lanes"]])
-    # Today (2026-12-21) only in the second circle: 8,885 lane points, 212 nodes, 3,897 walk
-    # points and 112 signs.
-    for positions, minimum in (
-        (lanes, 8_000),
-        (graph["nodes"]["xz"], 190),
-        (graph["walk"]["xz"], 3_500),
+    # Today (2026-12-24) only in the second circle: 8,771 lane points, 195 nodes, 3,862 walk
+    # points and 113 signs; only in the third: 11,841, 384, 3,617 and 151.
+    for positions, second, third in (
+        (lanes, 8_000, 10_600),
+        (graph["nodes"]["xz"], 190, 345),
+        (graph["walk"]["xz"], 3_500, 3_250),
     ):
         points = np.asarray(positions) * graph["unit"]
         assert check_positions(manifest, points)[0] >= 100
-        assert count_only_in_second(manifest, points) >= minimum
+        assert only_in(manifest, points, 1) >= second
+        assert only_in(manifest, points, 2) >= third
     signs = json.loads((WORLD / manifest["files"]["signs"]).read_text(encoding="utf-8"))
     points = [[sign["x"], sign["z"]] for sign in signs["signs"]]
     assert check_positions(manifest, points)[0] >= 100
-    assert count_only_in_second(manifest, points) >= 100
+    assert only_in(manifest, points, 1) >= 100
+    assert only_in(manifest, points, 2) >= 135
     check_positions(manifest, [point for street in signs["streets"] for point in street["points"]])
 
 
-# Minimum count only in the second circle, about 90 % of the count on 2026-12-21 (in brackets).
-SECOND_CIRCLE_LIFE = {
-    "manholes": 550,  # 616
-    "lamps": 800,  # 898
-    "signs": 110,  # 127
-    "bollards": 25,  # 28
-    "bins": 30,  # 35
-    "benches": 60,  # 67
-    "bikeStands": 28,  # 32
-    "postBoxes": 7,  # 8
-    "parkedCars": 23,  # 26
-    "markings": 2_000,  # 2,232 points
-    "hedges": 230,  # 255 points
-    "fences": 43,  # 48 points
-    "signals": 46,  # 52
-    "busStops": 27,  # 30
+# Minimum counts only in the second and only in the third circle, about 90 % of the counts on
+# 2026-12-24 (in brackets).
+CIRCLE_LIFE = {
+    "manholes": (550, 605),  # 616, 674
+    "lamps": (800, 900),  # 898, 1,002
+    "signs": (110, 120),  # 126, 134
+    "bollards": (25, 24),  # 28, 27
+    "bins": (30, 33),  # 35, 37
+    "benches": (60, 93),  # 67, 104
+    "bikeStands": (28, 28),  # 32, 32
+    "postBoxes": (7, 3),  # 8, 4
+    "parkedCars": (23, 34),  # 26, 38
+    "markings": (1_980, 3_400),  # 2,207, 3,803 points
+    "hedges": (225, 265),  # 252, 297 points
+    "fences": (43, 127),  # 48, 142 points
+    "signals": (46, 184),  # 52, 205
+    "busStops": (27, 27),  # 30, 31
+    # The sports ground and the school yard; two goals stand near the edge of the second circle.
+    "goals": (2, 16),
+    "floodlights": (0, 8),
+    "hoops": (0, 5),
+    "tables": (0, 3),
 }
 
 
@@ -199,15 +222,43 @@ def street_life_points(life, key):
     return [item[:2] for item in life[key]]
 
 
-def test_shipped_street_life_covers_both_circles(manifest):
+def test_shipped_street_life_covers_every_circle(manifest):
     life = json.loads((WORLD / manifest["files"]["streetlife"]).read_text(encoding="utf-8"))
     assert check_positions(manifest, street_life_points(life, "lamps"))[0] >= 1000
-    found = {
-        key: count_only_in_second(manifest, street_life_points(life, key))
-        for key in [*SECOND_CIRCLE_LIFE, "speedTraps"]
-    }
-    short = {key: found[key] for key, minimum in SECOND_CIRCLE_LIFE.items() if found[key] < minimum}
-    assert short == {}
-    # The speed traps stand on Turnerstraße and the main roads near the spawn: first circle only.
-    assert found["speedTraps"] == 0
+    for circle in (1, 2):
+        found = {
+            key: only_in(manifest, street_life_points(life, key), circle)
+            for key in [*CIRCLE_LIFE, "speedTraps"]
+        }
+        short = {
+            key: found[key]
+            for key, minimum in CIRCLE_LIFE.items()
+            if found[key] < minimum[circle - 1]
+        }
+        assert short == {}
+        # The speed traps stand on Turnerstraße and the main roads near the spawn.
+        assert found["speedTraps"] == 0
     check_positions(manifest, [item["camera"] for item in life["speedTraps"]])
+
+
+def test_the_sports_ground_is_shipped_with_its_surfaces_and_lines(manifest):
+    header, meshes, _ = decode((WORLD / manifest["files"]["sports"]).read_bytes())
+    area = dict.fromkeys(header["materials"], 0.0)
+    for mesh in meshes:
+        corners = (np.asarray(mesh.tile) + mesh.positions / POSITION_SCALE)[mesh.indices]
+        a, b = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+        area[mesh.material] += float(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / 2)
+    # Square metres; the lines are 12 cm wide, 5 cm on the court.
+    assert {name: round(value) for name, value in area.items()} == {
+        "turf": 15_851,
+        "lawn": 18_324,
+        "track": 4_330,
+        "court": 831,
+        "sand": 292,
+        "paint": 539,
+    }
+    points = np.concatenate([mesh.xz() for mesh in meshes])
+    # Everything lies around the middle in the manifest, so the game knows when to load it.
+    middle = manifest["sports"]
+    assert np.linalg.norm(points - (middle["x"], middle["z"]), axis=1).max() < 300
+    assert only_in(manifest, points, 2) + only_in(manifest, points, 1) == len(points)

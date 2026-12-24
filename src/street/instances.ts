@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { InstancedMesh, Matrix4, Vector3, type MeshStandardMaterial, type Sphere } from "three";
-import { buildFurniture, emptyStreetLife, type StreetLifeData } from "./furniture";
+import {
+  buildFurniture,
+  emptyStreetLife,
+  type OrientedSite,
+  type StreetLifeData,
+} from "./furniture";
 import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
 import { createPacking, type Packed, type StreetVisibility } from "./packing";
@@ -88,7 +93,13 @@ export function instanceFurniture(
   add(
     "Benches",
     { benches: [[0, 0]] },
-    data.benches.map(([x, z], i) => ({ x, z, post: `bench:${i}` })),
+    // The drawn bench looks to -z; without a heading it stays like that.
+    data.benches.map(([x, z, facing = -Math.PI / 2], i) => ({
+      x,
+      z,
+      heading: facing + Math.PI / 2,
+      post: `bench:${i}`,
+    })),
   );
   add(
     "Bins",
@@ -139,6 +150,23 @@ export function instanceFurniture(
       post: `camera:${i}`,
     })),
   );
+
+  const sites = (name: string, list: readonly OrientedSite[]) =>
+    list.map(([x, z, heading], i) => ({ x, z, heading, post: `${name}:${i}` }));
+  const goals = data.goals.map(([x, z, heading, width], i) => ({
+    ...{ x, z, heading, width },
+    post: `goal:${i}`,
+  }));
+  for (const width of new Set(goals.map((goal) => goal.width))) {
+    add(
+      `Goals (${width} m)`,
+      { goals: [[0, 0, 0, width]] },
+      goals.filter((goal) => goal.width === width),
+    );
+  }
+  add("Floodlights", { floodlights: [[0, 0, 0]] }, sites("floodlight", data.floodlights));
+  add("Basketball hoops", { hoops: [[0, 0, 0]] }, sites("hoop", data.hoops));
+  add("Table tennis tables", { tables: [[0, 0, 0]] }, sites("table", data.tables));
 
   return {
     lenses,

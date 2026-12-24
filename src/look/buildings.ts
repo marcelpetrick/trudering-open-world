@@ -30,6 +30,30 @@ export interface BuildingMaterials {
   plinths: Material;
 }
 
+const STANDING = new Matrix4();
+
+/** The face normals of a flattened geometry, as computeVertexNormals of Three.js makes them. */
+export function flatNormals({ attributes }: BufferGeometry): Float32BufferAttribute {
+  const position = attributes.position as BufferAttribute;
+  const places = position.array;
+  const normals = new Float32Array(places.length);
+  const at = (index: number) => places[index] as number;
+  for (let i = 0; i < places.length; i += 9) {
+    // The sides from the second corner to the third and to the first.
+    const [bx, by, bz] = [at(i + 3), at(i + 4), at(i + 5)];
+    const [cx, cy, cz] = [at(i + 6) - bx, at(i + 7) - by, at(i + 8) - bz];
+    const [ax, ay, az] = [at(i) - bx, at(i + 1) - by, at(i + 2) - bz];
+    const [x, y, z] = [cy * az - cz * ay, cz * ax - cx * az, cx * ay - cy * ax];
+    const length = Math.hypot(x, y, z) || 1;
+    for (let corner = i; corner < i + 9; corner += 3) {
+      normals[corner] = x / length;
+      normals[corner + 1] = y / length;
+      normals[corner + 2] = z / length;
+    }
+  }
+  return new Float32BufferAttribute(normals, 3);
+}
+
 /**
  * Joins the parts of one material into its first part, in the space of `scene`. The pipeline
  * splits each material at 65,535 vertices, and every part spans the whole slice, so the
@@ -39,12 +63,13 @@ function mergeParts(scene: Group, parts: Mesh[]): Mesh[] {
   const [first] = parts as [Mesh, ...Mesh[]];
   if (parts.length === 1) return parts;
   const toScene = new Matrix4().copy(scene.matrixWorld).invert();
-  const geometries = parts.map((part) =>
-    part.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(toScene, part.matrixWorld)),
-  );
+  // The parts of the shipped houses stand at the origin and need no copy.
+  const geometries = parts.map((part) => {
+    const place = new Matrix4().multiplyMatrices(toScene, part.matrixWorld);
+    return place.equals(STANDING) ? part.geometry : part.geometry.clone().applyMatrix4(place);
+  });
   // mergeGeometries returns null when the attributes differ, despite its declared type.
   const merged = mergeGeometries(geometries) as BufferGeometry | null;
-  for (const geometry of geometries) geometry.dispose();
   // Parts with different attributes cannot share one buffer; they stay apart.
   if (!merged) return parts;
   for (const part of parts) {
@@ -117,7 +142,7 @@ export function prepareLookBuildings(
     const indexed = part.geometry;
     part.geometry = indexed.toNonIndexed();
     indexed.dispose();
-    part.geometry.computeVertexNormals();
+    part.geometry.setAttribute("normal", flatNormals(part.geometry));
     if (role !== "unknown") part.material = materials[role];
     part.receiveShadow = true;
     byRole.set(role, [...(byRole.get(role) ?? []), part]);

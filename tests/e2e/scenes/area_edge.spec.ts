@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-049: at the outer edge of the Markgrafenschule circle, far from the Turnerschule circle,
+// REQ-049: at the outer edge of the Markgrafenschule circle, far from the other two circles,
 // the walker and the car stop inside the area, and the airplane (REQ-057) stays within 150 m of
 // the circles and inside the bounds.
 import { expect, test } from "@playwright/test";
@@ -11,8 +11,8 @@ test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 const [centreX, centreZ, radius] = areaCircles[1] ?? [NaN, NaN, NaN];
 /** The fly margin in src/main.ts. */
 const FLY_MARGIN = 150;
-/** North-west of the Markgrafenschule: no wall, tree, post or fence within 4 m of the run. */
-const CLEAR_EDGE = 220;
+/** South-west of the Markgrafenschule: no wall, tree or fence within 4 m of the run. */
+const CLEAR_EDGE = 142;
 /** South-west: the margin is reached before the bounds (1,556 m from the centre at the corner). */
 const FLY_SOUTH_WEST = 135;
 
@@ -80,12 +80,12 @@ test("REQ-049 REQ-057 the airplane goes no further than 150 m beyond the Markgra
   expect(trace.slice(1).every(({ mode }) => mode === "fly")).toBe(true);
 });
 
-test("REQ-049 REQ-057 the airplane flies on along the west bounds of the world", async ({
+test("REQ-049 REQ-057 the airplane flies on along the south bounds of the world", async ({
   page,
 }, info) => {
   const { last, trace } = await runScene(page, info, {
     mode: "walk",
-    player: outward(180, radius - 3),
+    player: outward(90, radius - 3),
     ticks: 300,
     inputs: FLIGHT,
   });
@@ -95,8 +95,8 @@ test("REQ-049 REQ-057 the airplane flies on along the west bounds of the world",
       return target.x < xMin || target.x > xMax || target.z < zMin || target.z > zMax;
     }),
   ).toEqual([]);
-  const along = trace.filter(({ camera: { target } }) => Math.abs(target.x - xMin) < 1e-6);
+  const along = trace.filter(({ camera: { target } }) => Math.abs(target.z - zMax) < 1e-6);
   expect(along.length).toBeGreaterThan(0);
   const [reached] = along as [(typeof along)[number]];
-  expect(Math.abs(last.camera.target.z - reached.camera.target.z)).toBeGreaterThan(5);
+  expect(Math.abs(last.camera.target.x - reached.camera.target.x)).toBeGreaterThan(5);
 });

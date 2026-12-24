@@ -17,7 +17,7 @@ test("REQ-021 and REQ-022 the built slice ships street life named by the manifes
   expect(manifest.format).toBe(2);
   expect(manifest.files.streetlife).toBe("streetlife.json");
   // 8 × 6 tiles of 512 m over both circles (REQ-049).
-  expect(manifest.groundTiles.files).toHaveLength(48);
+  expect(manifest.groundTiles.files).toHaveLength(59);
   let worldBytes = (await manifestResponse.body()).length;
   for (const file of [...Object.values(manifest.files), ...manifest.groundTiles.files]) {
     const asset = await request.head(`world/turnerschule/${file}`);
@@ -103,8 +103,8 @@ test("REQ-018 and REQ-021 measure the start view with street life", async ({ pag
   expect(withStreetLife.calls).toBeLessThanOrEqual(193);
   expect(withStreetLife.triangles).toBeGreaterThan(baseline.triangles);
   expect(withStreetLife.triangles).toBeLessThanOrEqual(1_529_308);
-  // The look streams the 0.4 m ground tiles near the camera (D-023); the spawn lies in 4_1.
-  expect(groundTiles).toContain("4_1.webp");
+  // The look streams the 0.4 m ground tiles near the camera (D-023); the spawn lies in 6_3.
+  expect(groundTiles).toContain("6_3.webp");
 });
 
 test("REQ-018 ships all eight mapped street-object types and parked cars", async ({ request }) => {

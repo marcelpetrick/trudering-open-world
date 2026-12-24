@@ -19,6 +19,10 @@ export type BreakKind =
   | "bikeStand"
   | "postBox"
   | "camera"
+  | "goal"
+  | "floodlight"
+  | "hoop"
+  | "table"
   | "parkedCar";
 
 export interface BreakRule {
@@ -49,6 +53,10 @@ export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
   bikeStand: { kmh: 25, keep: 0.85, harm: 0.6, sound: "metal" },
   postBox: { kmh: 25, keep: 0.8, harm: 0.6, sound: "metal" },
   camera: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
+  goal: { kmh: 25, keep: 0.85, harm: 0.4, sound: "metal" },
+  floodlight: { kmh: 50, keep: 0.35, harm: 1, sound: "metal" },
+  hoop: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
+  table: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
   // What the vehicle keeps comes from the hit of the two cars (shoved.ts); this is a hit in the middle.
   parkedCar: { kmh: 25, keep: 0.35, harm: 0.6, sound: "metal" },
 };

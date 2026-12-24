@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/// <reference types="node" />
 // REQ-056: the buggy on the steep banks of the shipped map. It may jump over the crest, as any car
 // does at 60 km/h, but it does not hover while it climbs.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createBuggyModel } from "../../../src/car/buggy";
 import type { CarState } from "../../../src/car/physics";
@@ -10,18 +8,14 @@ import { buggy } from "../../../src/car/spec";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
+import { worldFile, worldJson } from "../worldFile";
 
-const folder = new URL("../../../web/public/world/turnerschule/", import.meta.url);
-function binary(name: string) {
-  const bytes = readFileSync(new URL(name, folder));
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")) as {
+const manifest = worldJson("manifest.json") as {
   terrain: Parameters<typeof parseTerrain>[0];
   files: Record<"terrain" | "roads", string>;
 };
-const field = parseTerrain(manifest.terrain, binary(manifest.files.terrain));
-const roads = createRoadQueries(parseRoads(binary(manifest.files.roads)).meshes, field);
+const field = parseTerrain(manifest.terrain, worldFile(manifest.files.terrain));
+const roads = createRoadQueries(parseRoads(worldFile(manifest.files.roads)).meshes, field);
 const groundAt = surfaceHeight(roads.heightAt, field);
 
 /** Every bank of 35 to 65 % over 5 m with free ground before and behind it: x, z and heading. */

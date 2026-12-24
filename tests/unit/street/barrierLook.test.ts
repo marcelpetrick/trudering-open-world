@@ -59,6 +59,16 @@ const ys = (face: number[][] | undefined) => (face ?? []).map(([, y]) => y);
 const xs = (face: number[][] | undefined) => (face ?? []).map(([x]) => x);
 
 describe("the look of a mapped line", () => {
+  it("is mesh for a fence of a sports ground (REQ-069)", () => {
+    const p = [0, 1, 2].map((x): [number, number] => [x, 0]);
+    const fences = Array.from({ length: 30 }, (_, i) => ({
+      p: p.map(([x]): [number, number] => [x + i, i]),
+      h: 4,
+      look: "mesh" as const,
+    }));
+    const pieces = barrierPieces({ hedges: [], fences });
+    expect(new Set(pieces.map((piece) => barrierLook(piece).kind))).toEqual(new Set(["mesh"]));
+  });
   it("is one of three fences, the same for the whole line, and every kind occurs", () => {
     const pieces = line("fences", 0, 1, 60);
     const kinds = pieces.map((piece) => barrierLook(piece).kind);

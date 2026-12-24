@@ -8,10 +8,11 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  SphereGeometry,
   Uint8BufferAttribute,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { prepareLookBuildings } from "../../../src/look/buildings";
+import { flatNormals, prepareLookBuildings } from "../../../src/look/buildings";
 import { ROOF_MATERIALS } from "../../../src/look/houseStyle";
 import { box, walls } from "./houseBoxes";
 
@@ -100,6 +101,18 @@ describe("prepareLookBuildings", () => {
     expect(roofs.geometry.hasAttribute("lookFacadeLayout")).toBe(false);
     expect(other.geometry.hasAttribute("lookFacadeLayout")).toBe(false);
   });
+});
+
+it("computes the same face normals as Three.js, also for a triangle without an area", () => {
+  const geometry = new SphereGeometry(7, 9, 6).toNonIndexed().translate(-2000.5, 8, 563.25);
+  const position = geometry.getAttribute("position");
+  for (const corner of [0, 1, 2]) position.setXYZ(corner, 3, 4, 5);
+  const own = flatNormals(geometry).array;
+  geometry.deleteAttribute("normal");
+  geometry.computeVertexNormals();
+  const theirs = geometry.getAttribute("normal").array;
+  expect(own).toHaveLength(theirs.length);
+  own.forEach((value, i) => expect(value).toBeCloseTo(theirs[i] ?? NaN, 6));
 });
 
 it("packs the roof finish and merges the raised step into the plinth mesh", () => {

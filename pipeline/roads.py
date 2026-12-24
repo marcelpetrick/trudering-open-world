@@ -1327,7 +1327,12 @@ def vertex_bytes(positions: np.ndarray, lifts: np.ndarray) -> bytes:
     return pad(vertices.tobytes())
 
 
-def encode(meshes: Iterable[Mesh], edges: Iterable[Edges], stats: dict[str, object]) -> bytes:
+def encode(
+    meshes: Iterable[Mesh],
+    edges: Iterable[Edges],
+    stats: dict[str, object],
+    materials: Sequence[str] = MATERIALS,
+) -> bytes:
     """RDS1 file: magic, JSON length, JSON header (UTF-8), then the buffers it points to."""
     body = bytearray()
     mesh_entries: list[MeshEntry] = []
@@ -1371,7 +1376,7 @@ def encode(meshes: Iterable[Mesh], edges: Iterable[Edges], stats: dict[str, obje
         "liftUnit": LIFT_UNIT,
         "edgeBottoms": [ROAD_LIFT, -SKIRT_DEPTH],
         "edgeMaterial": "concrete",
-        "materials": list(MATERIALS),
+        "materials": list(materials),
         "meshes": mesh_entries,
         "edges": edge_entries,
         "stats": stats,

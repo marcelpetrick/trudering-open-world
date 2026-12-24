@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-059: the street furniture that stops a car until it breaks: benches, bins, bus shelters,
- * bicycle stands, post boxes and speed cameras. The sizes are those of the drawn shapes
+ * bicycle stands, post boxes, speed cameras and what stands on a sports ground. The sizes are those of the drawn shapes
  * (furniture.ts). A name such as "bench:3" is the one of its instance (instances.ts).
  */
 import type { PointXZ } from "../car/collision";
 import type { BreakKind } from "./breakRules";
-import type { StreetLifeData } from "./furniture";
+import { FLOODLIGHT, goalSize, HOOP, TABLE, type StreetLifeData } from "./furniture";
 
 export interface Thing {
   readonly kind: BreakKind;
@@ -65,9 +65,10 @@ function roundThing(
 /** Every breakable piece of street furniture, by the names of its instances. */
 export function collectThings(street: StreetLifeData): Thing[] {
   return [
-    ...street.benches.map(([x, z], i) =>
-      boxThing("bench", `bench:${i}`, 0.85, { x, z, face: Math.PI / 2, depth: 0.22, width: 0.9 }),
-    ),
+    ...street.benches.map(([x, z, facing = -Math.PI / 2], i) => {
+      const face = facing + Math.PI;
+      return boxThing("bench", `bench:${i}`, 0.85, { x, z, face, depth: 0.22, width: 0.9 });
+    }),
     ...street.bins.map((site, i) => roundThing("bin", `bin:${i}`, 0.8, site, 0.2)),
     ...street.bikeStands.map(([x, z, face], i) =>
       boxThing("bikeStand", `bikeStand:${i}`, 0.79, { x, z, face, depth: 0.26, width: 0.41 }),
@@ -94,5 +95,24 @@ export function collectThings(street: StreetLifeData): Thing[] {
     ...street.speedTraps.map(({ camera, heading: face }, i) =>
       roundThing("camera", `camera:${i}`, 3, camera, 0.08, { lift: 0.23, face }),
     ),
+    // REQ-069: the sports ground. The net stands behind the goal line.
+    ...street.goals.map(([goalX, goalZ, face, wide], i) => {
+      const { height, depth } = goalSize(wide);
+      const [x, z] = from(goalX, goalZ, face, -depth / 2, 0);
+      const box = { x, z, face, depth: depth / 2, width: wide / 2 + 0.12 };
+      return boxThing("goal", `goal:${i}`, height + 0.12, box);
+    }),
+    ...street.floodlights.map(([x, z, face], i) => {
+      const { height, radius } = FLOODLIGHT;
+      const rest = { lift: 0.3, face };
+      return roundThing("floodlight", `floodlight:${i}`, height, [x, z], radius, rest);
+    }),
+    ...street.hoops.map(([x, z, face], i) =>
+      roundThing("hoop", `hoop:${i}`, HOOP.height, [x, z], HOOP.radius, { lift: 0.1, face }),
+    ),
+    ...street.tables.map(([x, z, face], i) => {
+      const box = { x, z, face, depth: TABLE.length / 2, width: TABLE.width / 2 };
+      return boxThing("table", `table:${i}`, TABLE.height, box);
+    }),
   ];
 }

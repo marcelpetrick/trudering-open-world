@@ -32,7 +32,9 @@ export interface Manifest extends WorldShape {
   terrain: TerrainGrid;
   spawn: { player: Pose; car: Pose };
   files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> &
-    Partial<Record<"landclass" | "treeClasses" | "roads" | "streetlife", string>>;
+    Partial<Record<"landclass" | "treeClasses" | "roads" | "streetlife" | "sports", string>>;
+  /** The middle of the sports ground (REQ-069). */
+  sports?: { x: number; z: number };
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */
   attribution: SourceEntry[];
 }

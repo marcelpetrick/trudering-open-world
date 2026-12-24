@@ -20,6 +20,8 @@ export interface BarrierPiece {
   readonly line: number;
   /** Half of the width that stops a car, in m; undefined when the piece is too low for that. */
   readonly halfWidth: number | undefined;
+  /** A mesh fence by the data; otherwise the seed chooses the look. */
+  readonly look?: "mesh" | undefined;
 }
 
 /** A stretch that stands, in m from the start of its piece. */
@@ -52,7 +54,7 @@ function seedOf([x, z]: PointXZ = [0, 0]): number {
 /** Every drawn piece: the hedges, then the fences, in the order of the drawn boxes. */
 export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): BarrierPiece[] {
   return (["hedge", "fence"] as const).flatMap((kind) =>
-    data[`${kind}s`].flatMap(({ p, h }, index) => {
+    data[`${kind}s`].flatMap(({ p, h, look }, index) => {
       const seed = seedOf(p[0]);
       const line = kind === "hedge" ? index : data.hedges.length + index;
       return p.slice(1).flatMap((b, i): BarrierPiece[] => {
@@ -61,7 +63,7 @@ export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): 
         if (length === 0) return [];
         const solid = h >= MIN_HEIGHT && length >= MIN_LENGTH;
         const halfWidth = solid ? (kind === "fence" ? 0.025 : 0.4) : undefined;
-        return [{ kind, a, b, length, height: h, seed, line, halfWidth }];
+        return [{ kind, a, b, length, height: h, seed, line, halfWidth, look }];
       });
     }),
   );
