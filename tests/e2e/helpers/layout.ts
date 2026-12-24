@@ -70,3 +70,26 @@ export async function coveredControls(page: Page) {
   );
   return { count: parts.length, pairs: overlappingPairs(parts) };
 }
+
+/**
+ * Leaves out the 3D picture: the game runs and draws as always, but the graphics commands do nothing.
+ * For tests that measure only the parts of the page. A machine without a graphics card needs up to
+ * 10 s for one picture of 1920 x 1080. Call it before the page loads.
+ */
+export const withoutPicture = (page: Page) =>
+  page.addInitScript(() => {
+    const context = WebGL2RenderingContext.prototype;
+    const nothing = () => undefined;
+    Object.assign(context, {
+      drawArrays: nothing,
+      drawArraysInstanced: nothing,
+      drawElements: nothing,
+      drawElementsInstanced: nothing,
+    });
+    const original = Reflect.get(context, "getExtension") as (name: string) => unknown;
+    context.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      const found = original.call(this, name);
+      if (name !== "WEBGL_multi_draw" || !found) return found;
+      return { multiDrawArraysWEBGL: nothing, multiDrawElementsWEBGL: nothing };
+    } as typeof context.getExtension;
+  });

@@ -5,7 +5,7 @@ import { expect as expectNow, test, type Page } from "@playwright/test";
 import { VEHICLES } from "../../src/car/spec";
 import { ODOMETER_STORAGE_KEY } from "../../src/ui/odometer";
 import type { SpeedometerState } from "../../src/ui/speedometer";
-import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 import { drawnSince, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** The dial comes, moves and goes with the next drawn frame; a slow machine needs seconds for it. */
@@ -310,12 +310,16 @@ async function expectClear(page: Page, label: string) {
   return { kind: place?.kind, shown: own.length === 1 };
 }
 
-test("REQ-064 on a desktop from 800 x 600 up the full dial covers nothing, with and without the map", async ({
-  page,
-}) => {
-  test.setTimeout(400_000);
-  const errors = await load(page);
-  for (const key of ["KeyF", "KeyV"]) {
+for (const [key, vehicle] of [
+  ["KeyF", "car"],
+  ["KeyV", "airplane"],
+] as const) {
+  test(`REQ-064 on a desktop from 800 x 600 up the full dial of the ${vehicle} covers nothing, with and without the map`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await withoutPicture(page);
+    const errors = await load(page);
     await page.keyboard.press(key);
     await expect(dial(page)).toBeVisible();
     for (const map of ["on", "off"]) {
@@ -330,9 +334,9 @@ test("REQ-064 on a desktop from 800 x 600 up the full dial covers nothing, with 
       }
       await page.keyboard.press("KeyN");
     }
-  }
-  expect(errors).toEqual([]);
-});
+    expect(errors).toEqual([]);
+  });
+}
 
 test("REQ-063 REQ-064 the big map hides the dial, also in a window with room beside the map", async ({
   page,
@@ -361,7 +365,8 @@ test.describe("on a touch screen", () => {
   test("REQ-064 a smaller dial or only the number covers nothing, upright and sideways", async ({
     page,
   }) => {
-    test.setTimeout(600_000);
+    test.setTimeout(400_000);
+    await withoutPicture(page);
     const errors = await load(page);
     const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
     const kinds: Record<string, unknown> = {};
