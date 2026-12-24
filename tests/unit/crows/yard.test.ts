@@ -97,6 +97,20 @@ describe("the way to the sports ground (REQ-070)", () => {
     expect(loads).toHaveBeenCalledTimes(1);
   });
 
+  it("loads one flock when the player leaves and comes back before it is there", async () => {
+    let arrive: () => void = () => undefined;
+    const { yard, loads, crows } = setup(() => new Promise<void>((done) => (arrive = done)));
+    for (const place of [NEAR, FAR, NEAR, FAR]) yard.look(place, undefined);
+    expect(loads).toHaveBeenCalledTimes(1);
+    arrive();
+    await settled();
+    yard.look(FAR, undefined);
+    expect(crows.group.visible).toBe(false);
+    yard.look(NEAR, undefined);
+    expect(crows.group.visible).toBe(true);
+    expect(loads).toHaveBeenCalledTimes(1);
+  });
+
   it("tries again at the next visit when they do not load", async () => {
     let online = false;
     const { yard, loads, warn } = setup(() =>

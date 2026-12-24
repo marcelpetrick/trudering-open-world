@@ -46,6 +46,7 @@ export function pitchDistance(pitches: readonly Pitch[], { x, z }: Spot): number
 export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions<C>) {
   let crows: C | undefined;
   let asked = false;
+  let loading = false;
   let distance = Infinity;
   let feeds = false;
   /** Seconds since the throw began. */
@@ -56,9 +57,14 @@ export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions
 
   function open() {
     asked = true;
+    loading = true;
     load().then(
-      (loaded) => (crows = loaded),
+      (loaded) => {
+        crows = loaded;
+        loading = false;
+      },
       (error: unknown) => {
+        loading = false;
         warn(error);
       },
     );
@@ -82,8 +88,8 @@ export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions
     /** Once per frame: from where the game is seen, and the player while they walk outside. */
     look(from: Spot, walker: Spot | undefined) {
       distance = pitchDistance(pitches, from);
-      // After a failed try the next visit loads again.
-      if (distance >= CROW_RANGE) asked = crows !== undefined;
+      // After a failed try the next visit loads again; a load on its way counts for that visit too.
+      if (distance >= CROW_RANGE) asked = loading || crows !== undefined;
       else if (!asked) open();
       if (crows) crows.group.visible = distance < CROW_RANGE;
       feeds =
