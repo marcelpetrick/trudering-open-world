@@ -51,11 +51,17 @@
 
 ![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
 
+![Under a red and white parachute after leaving the airplane high above the houses of Trudering](docs/img/readme-parachute.png)
+
 ![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
 
 ![A rammed yellow traffic car tumbling through the air beside the dented red hatchback](docs/img/readme-crash.png)
 
 ![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
+
+![In the living room of a house: a sofa, a lamp, a table with a book, and a picture of a ginger cat](docs/img/readme-rooms.png)
+
+![On the red running track of the sports ground beside the Feldbergschule, with a goal and white lines on the turf](docs/img/readme-sports-ground.png)
 
 ## Controls
 
