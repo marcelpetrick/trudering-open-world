@@ -608,6 +608,8 @@ async function start() {
   const fpsMeter = createFpsMeter();
   let fps: FpsReading | undefined;
   const walkerFrame = blendWalker(walker, walker, 0);
+  /** How far the smoothed ground of the gait lies above the drawn one (m). */
+  let figureRaise = 0;
   let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
   const character = createCharacter();
   markMovers(character.group);
@@ -801,7 +803,8 @@ async function start() {
       },
       get figure() {
         return {
-          pelvis: character.rig.pelvis.position.y,
+          // Above the smoothed ground of the gait (REQ-043), so a kerb does not count.
+          pelvis: character.rig.pelvis.position.y - figureRaise,
           elbow: -character.rig.arms[0].fore.rotation.x,
           planted: [walker.stride.feet[0].planted, walker.stride.feet[1].planted] as const,
         };
@@ -2068,7 +2071,8 @@ async function start() {
         // Sample at the drawn position so interpolation does not float across a kerb.
         walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
         // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-        if (!pogo) raisePose(walkerFrame.pose, walkerFrame.figureY - walkerFrame.y);
+        figureRaise = pogo ? 0 : walkerFrame.figureY - walkerFrame.y;
+        raisePose(walkerFrame.pose, figureRaise);
         // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
         const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
         lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT + jump, walkerFrame.z);

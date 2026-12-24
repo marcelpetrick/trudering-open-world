@@ -19,6 +19,8 @@ interface Frame {
   readonly cars: number;
   readonly dots: number;
   readonly dial: boolean;
+  /** The step of the last picture: a slow machine leaves out pictures, and the dial with them. */
+  readonly drawn: number;
 }
 
 /** Notes every frame from now on, as the page draws it. */
@@ -42,6 +44,7 @@ const watch = (page: Page) =>
         cars: cars.length,
         dots: window.__minimap?.police.length ?? 0,
         dial: window.__speedometer?.shown ?? false,
+        drawn: game.drawn.ticks,
       });
       requestAnimationFrame(look);
     };
@@ -120,6 +123,8 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   await withoutDamage(page);
   const errors = await load(page);
   await drive(page);
+  // The dial comes with the next drawn picture.
+  await page.waitForFunction(() => window.__speedometer?.shown === true, null, { timeout: 60_000 });
   const programs = await programsOf(page);
   await watch(page);
   await startChase(page);
@@ -143,7 +148,11 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   expect(frames.some(({ act, figure }) => act === "beat" && figure)).toBe(true);
   // REQ-064: the dial shows in the chase and covers nothing of the scene.
   expect(frames.some(({ phase, dial }) => phase === "chasing" && dial)).toBe(true);
-  expect(frames.filter(({ act, dial }) => act === "beat" && dial)).toEqual([]);
+  // Only pictures drawn since the catch count.
+  const caughtAt = frames.find(({ phase }) => phase === "caught")?.tick ?? Infinity;
+  const beaten = frames.filter(({ act, drawn }) => act === "beat" && drawn >= caughtAt);
+  expect(beaten.length).toBeGreaterThan(0);
+  expect(beaten.filter(({ dial }) => dial)).toEqual([]);
   // Two police cars, both on the map.
   expect(Math.max(...frames.map(({ cars }) => cars))).toBeGreaterThanOrEqual(2);
   expect(Math.max(...frames.map(({ dots }) => dots))).toBeGreaterThanOrEqual(2);
