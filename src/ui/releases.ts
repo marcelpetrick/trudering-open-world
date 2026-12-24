@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.24.0",
+    changes: [
+      "Up to four police cars chase you, and officers beat you up as in a cartoon.",
+      "M opens a big map: click a goal and follow the route. The small map turns with you.",
+      "The sound is on U now, because M opens the map.",
+      "A speedometer shows your speed, gear and kilometres, also in the airplane.",
+      "The game runs more smoothly while you drive and fly, and cars wait when you come.",
+    ],
+  },
+  {
     version: "0.23.0",
     released: "2026-12-23T22:02:02Z",
     changes: [
