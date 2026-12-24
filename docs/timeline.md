@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.25.0 – 2026-12-24 14:49 UTC
+
+Go inside. Press E at a house door and look around: every house has its own rooms, always the same. The town grows by the Feldbergschule, its sports ground and 1 km around it. Leave the airplane in the air and glide down with a parachute. On foot, press S twice and your car comes to you. The screenshot shows a living room on Reiherweg. Next: drifts and jumps, real car sounds, crashes that follow the masses of the cars, and crows on the sports ground.
+
+![v0.25.0: the player stands in a living room with yellow patterned wallpaper, a green sofa, a low table and a large picture of an orange cat](img/timeline/v0.25.0.png)
+
 ## v0.24.0 – 2026-12-24 13:13 UTC
 
 Up to four police cars chase you, and when they stop you, the officers get out and beat you up as in a cartoon. The small map turns with you, and M opens a big map: click a goal, and both maps show the way. A dial shows speed, gear and kilometres. The game stutters less while you drive and fly. The screenshot shows the red car at 90 km/h on Turnerstraße. Next: rooms behind the doors, the Feldbergschule with its sports ground, and a parachute.
