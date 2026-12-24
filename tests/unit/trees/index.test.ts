@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-024: the drawn trees: detail levels, colours, wind and impostors.
 import {
   Color,
   InstancedMesh,

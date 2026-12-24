@@ -116,6 +116,16 @@ describe("the box of a barrier", () => {
     });
   });
 
+  it("keeps its usual thickness when it is too low to stop a car", () => {
+    const width = (kind: "hedges" | "fences") => {
+      const [low] = line(kind, 0, 0.15) as [BarrierPiece];
+      expect(low.halfWidth).toBeUndefined();
+      return faces(low, [0, 10], look("boards")).sideB?.map(([, , z]) => z);
+    };
+    expect(width("fences")).toEqual([0.025, 0.025, 0.025, 0.025]);
+    expect(width("hedges")).toEqual([0.4, 0.4, 0.4, 0.4]);
+  });
+
   it("measures the pattern in metres along the piece and up from the ground", () => {
     const { uv, barrier } = faces(fence, [2, 7], look("pickets"));
     const [side] = uv;

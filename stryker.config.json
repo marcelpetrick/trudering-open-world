@@ -2,9 +2,10 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
   "vitest": {
-    "configFile": "vitest.config.ts"
+    "configFile": "vitest.mutation.config.ts"
   },
   "coverageAnalysis": "perTest",
+  "dryRunTimeoutMinutes": 20,
   "mutate": ["src/**/*.ts", "tools/clipTimeline.ts", "!src/**/*.d.ts"],
   "reporters": ["clear-text", "progress", "html", "json"],
   "concurrency": 8,

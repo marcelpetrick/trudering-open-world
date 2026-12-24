@@ -275,6 +275,7 @@ def test_typescript_coverage(tmp_path):
         "--coverage.reporter=json-summary",
         f"--coverage.reportsDirectory={tmp_path / 'vitest'}",
         "--coverage.thresholds.lines=0",
+        "--coverage.thresholds.branches=0",
     ]
     assert options["cwd"] == tree
 

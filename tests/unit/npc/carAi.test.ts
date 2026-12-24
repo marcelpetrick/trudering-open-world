@@ -268,6 +268,16 @@ describe("traffic car states (REQ-028)", () => {
     expect(waiting.state).toBe(state);
   });
 
+  it("passes when somebody stands beside the opposite lane, but not on it", () => {
+    const stateWith = (x: number) => {
+      const graph = twoWay();
+      const { blocker, waiting } = queuedBehindWreck(graph);
+      run(graph, [blocker, waiting], 3.2, input({ obstacles: [{ x, z: -110, radius: 0.2 }] }));
+      return waiting.state;
+    };
+    expect([stateWith(-1.5), stateWith(-6)]).toEqual(["wait", "pass"]);
+  });
+
   it("passes a blocking vehicle whose optional speed is absent", () => {
     const graph = twoWay();
     const base = playerCar(50 + half + PLAYER_RADIUS + 2);

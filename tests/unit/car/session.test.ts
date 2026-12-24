@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Owner 2026-12-15: at 0 % the car explodes, the player is thrown out, and after some seconds a
+// REQ-020, owner 2026-12-15: at 0 % the car explodes, the player is thrown out, and after some seconds a
 // new car stands at the spawn point with 100 %.
 import { describe, expect, test } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";

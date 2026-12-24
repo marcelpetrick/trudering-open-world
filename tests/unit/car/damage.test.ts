@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-020, REQ-036, REQ-041: what a crash costs, and when it counts as a new one.
 import { expect, test } from "vitest";
 import type { CrashContact, CrashKind } from "../../../src/car/collision";
 import {

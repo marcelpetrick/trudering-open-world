@@ -113,20 +113,23 @@ function parseLane(
     zs.push(z);
   }
   if (xs.length === 1) {
-    xs.push(xs[0] ?? 0);
-    zs.push(zs[0] ?? 0);
+    xs.push(...xs);
+    zs.push(...zs);
   }
   const along = new Float64Array(xs.length);
+  let length = 0;
   for (let k = 1; k < xs.length; k++) {
-    along[k] =
-      (along[k - 1] ?? 0) +
-      Math.hypot((xs[k] ?? 0) - (xs[k - 1] ?? 0), (zs[k] ?? 0) - (zs[k - 1] ?? 0));
+    length += Math.hypot(
+      (xs[k] as number) - (xs[k - 1] as number),
+      (zs[k] as number) - (zs[k - 1] as number),
+    );
+    along[k] = length;
   }
   return {
     xs: Float64Array.from(xs),
     zs: Float64Array.from(zs),
     along,
-    length: along[along.length - 1] ?? 0,
+    length,
     speed: v * KMH,
     next,
     node: ends[0] ?? 0,

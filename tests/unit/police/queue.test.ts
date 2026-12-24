@@ -246,6 +246,25 @@ describe("after the player off the street (REQ-051, A-53)", () => {
     expect(distance(last(poses), player)).toBeGreaterThan(gap + 30);
   });
 
+  it("looks for a new way when the player drives on inside the yard", () => {
+    const grid = createCarCollisionGrid(YARD);
+    const police = driver({ grid: () => grid });
+    const first = { x: 32, z: 14, heading: 0, speed: 0 };
+    const seen = view({ player: first, canSee: north });
+    let pose = last(run(police, 8, seen));
+    // It has just left its lane for the yard when the player drives to another place there.
+    while (pose.x < -1) pose = last(run(police, 1 / 60, seen));
+    const player = { ...first, x: 20 };
+    expect(distance(first, player)).toBeGreaterThan(POLICE.movedOn);
+    const poses = there(run(police, 20, view({ player, canSee: north })));
+    expectDriven([pose, ...poses], [], grid);
+    expect(distance(last(poses), player)).toBeLessThan(POLICE.catchRange);
+    // About 10 s. By the first place it would be there only after 14 s.
+    const caught = poses.findIndex((at) => distance(at, player) < POLICE.catchRange);
+    expect(caught).toBeGreaterThan(0);
+    expect(caught).toBeLessThan(steps(12));
+  }, 30_000);
+
   it("drives back to the street when the player is gone from the yard", () => {
     const grid = createCarCollisionGrid(YARD);
     const police = driver({ grid: () => grid });

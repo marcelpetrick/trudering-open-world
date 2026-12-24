@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Trees (owner wish 2026-12-15): the leaf atlases load, the trees show and cast shadows, and
+// REQ-024, REQ-040 (owner wish 2026-12-15): the leaf atlases load, the trees show and cast shadows, and
 // the fly view over the trees stays within the frame budget of the plan.
 import { expect, test, type Page } from "@playwright/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-020: a crash at full speed, the explosion, the ejected driver and the new car.
 import { expect, test, type Page } from "@playwright/test";
 
 const TREE = { x: -84.5, z: -97.28, heading: 0 };

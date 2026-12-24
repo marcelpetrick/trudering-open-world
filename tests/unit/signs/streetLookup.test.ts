@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-016: the name of the nearest street within 25 m, for the HUD.
 import { describe, expect, it } from "vitest";
 import { createStreetLookup, createStreetTicker } from "../../../src/signs/streetLookup";
 

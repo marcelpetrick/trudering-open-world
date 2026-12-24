@@ -10,6 +10,7 @@ import {
   desiredVelocity,
   fixedSteps,
   gaitSwing,
+  limitWalker,
   spawnWalker,
   stepWalker,
   type WalkerWorld,
@@ -154,6 +155,41 @@ describe("stepWalker", () => {
   });
 });
 
+describe("a walk to the east", () => {
+  it("is as fast as one to the south, from any place", () => {
+    const start = spawnWalker(-20, 7, Math.PI / 2, open);
+    let state = start;
+    for (let i = 0; i < 120; i++) state = stepWalker(state, ahead, Math.PI / 2, open);
+    const south = walk(120);
+    expect(state.x + 20).toBeCloseTo(south.z, 9);
+    expect(state.z).toBeCloseTo(7, 9);
+    expect([state.vx, state.vz]).toEqual([expect.closeTo(WALK_SPEED, 6), expect.closeTo(0, 9)]);
+    expect(state.speed).toBeCloseTo(WALK_SPEED, 6);
+    // One step without keys keeps most of the speed.
+    expect(stepWalker(state, idle, 0, open).vx).toBeCloseTo((state.vx * 5) / 6, 9);
+  });
+});
+
+it("turns to the side on a step to the side", () => {
+  // The camera looks along +z, so the target speed along z is exactly 0.
+  const right = walk(120, { forward: 0, strafe: 1, run: false });
+  expect(right.heading).toBeCloseTo(-Math.PI / 2, 6);
+});
+
+describe("limitWalker", () => {
+  const contains = (x: number, z: number) => Math.hypot(x, z) <= 10;
+  it("lets the walker move and slide inside the area", () => {
+    const resolve = limitWalker((_px, _pz, x, z) => ({ x: x - 0.5, z }), contains);
+    expect(resolve(1, 2, 3, 4)).toEqual({ x: 2.5, z: 4 });
+  });
+  it("keeps the last place at the edge, also when a wall pushes the walker over it", () => {
+    const free = limitWalker((_px, _pz, x, z) => ({ x, z }), contains);
+    expect(free(9, 1, 11, 1)).toEqual({ x: 9, z: 1 });
+    const pushed = limitWalker((_px, _pz, x, z) => ({ x: x + 5, z }), contains);
+    expect(pushed(8, 1, 9, 1)).toEqual({ x: 8, z: 1 });
+  });
+});
+
 describe("gaitSwing", () => {
   it("is the figure pose of the gait", () => {
     const state = walk(40);
@@ -178,6 +214,18 @@ describe("blendWalker", () => {
     const half = blendWalker(a, b, 0.5);
     expect(half.z).toBeCloseTo((a.z + b.z) / 2, 12);
     expect(half.heading).toBeCloseTo((a.heading + b.heading) / 2, 12);
+  });
+  it("blends the height and the figure's ground on a slope", () => {
+    const slope: WalkerWorld = {
+      resolve: (_px, _pz, x, z) => ({ x, z }),
+      heightAt: (_x, z) => 3 + 0.1 * z,
+    };
+    const low = walk(100, ahead, 0, slope);
+    const high = stepWalker(low, ahead, 0, slope);
+    expect(high.y).toBeGreaterThan(low.y);
+    const quarter = blendWalker(low, { ...high, stride: { ...high.stride, base: 4 } }, 0.25);
+    expect(quarter.y).toBeCloseTo(0.75 * low.y + 0.25 * high.y, 12);
+    expect(quarter.figureY).toBeCloseTo(0.75 * low.stride.base + 0.25 * 4, 12);
   });
   it("reuses a render buffer without changing a previous snapshot", () => {
     const snapshot = blendWalker(a, b, 0.25);
@@ -207,6 +255,11 @@ describe("fixedSteps", () => {
   });
   it("runs no step for a short frame", () => {
     expect(fixedSteps(0, 0.01)).toEqual({ steps: 0, rest: 0.01 });
+  });
+  it("keeps the rest at exactly the step limit", () => {
+    const { steps, rest } = fixedSteps(0, 6.5 / 60, 6);
+    expect(steps).toBe(6);
+    expect(rest).toBeCloseTo(0.5 / 60, 10);
   });
   it("drops time beyond the step limit after a stall", () => {
     expect(fixedSteps(0, 2, 6)).toEqual({ steps: 6, rest: 0 });

@@ -225,7 +225,8 @@ def python_coverage(tree: Path, report: Path, run: Runner) -> float | None:
 def typescript_coverage(tree: Path, report: Path, run: Runner) -> float | None:
     """Line coverage in % of the Vitest run in tree, or None if the tests fail."""
     command = ["npm", "test", "--", "--coverage.reporter=json-summary"]
-    command += [f"--coverage.reportsDirectory={report}", "--coverage.thresholds.lines=0"]
+    command += [f"--coverage.reportsDirectory={report}"]
+    command += ["--coverage.thresholds.lines=0", "--coverage.thresholds.branches=0"]
     summary = report / "coverage-summary.json"
     if not passes(run, command, tree) or not summary.is_file():
         return None

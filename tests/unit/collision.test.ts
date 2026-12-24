@@ -174,6 +174,70 @@ describe("resolve", () => {
   });
 });
 
+/** Most houses stand far from the origin and at an angle, so nothing may depend on either. */
+describe("a turned house far from the origin", () => {
+  const TURN = 0.6;
+  const CENTRE = { x: -37.3, z: 61.9 };
+  const HALF = { u: 7, v: 3 };
+  const [cos, sin] = [Math.cos(TURN), Math.sin(TURN)];
+  /** From the frame of the house to the world. */
+  const world = (u: number, v: number): Point => ({
+    x: CENTRE.x + u * cos - v * sin,
+    z: CENTRE.z + u * sin + v * cos,
+  });
+  const ring = [
+    world(-HALF.u, -HALF.v),
+    world(HALF.u, -HALF.v),
+    world(HALF.u, HALF.v),
+    world(-HALF.u, HALF.v),
+  ];
+  // The trunk stands 5 m beside the long wall.
+  const trunk = world(0, HALF.v + 5);
+  const collider = createCollider([ring, [...ring].reverse(), ring], [trunk]);
+
+  it("is solid exactly inside its walls", () => {
+    for (let u = -9.05; u < 10; u += 0.7)
+      for (let v = -5.05; v < 6; v += 0.7) {
+        const { x, z } = world(u, v);
+        const inside = Math.abs(u) < HALF.u && Math.abs(v) < HALF.v;
+        expect(collider.insideFootprint(x, z), `${u} ${v}`).toBe(inside);
+      }
+  });
+
+  it("measures the distance to each wall, each corner and the trunk", () => {
+    const clearance = (u: number, v: number) => {
+      const { x, z } = world(u, v);
+      return collider.clearance(x, z, 4);
+    };
+    expect(clearance(3, -4)).toBeCloseTo(1, 9);
+    expect(clearance(-5, 5)).toBeCloseTo(2, 9);
+    expect(clearance(9, 1)).toBeCloseTo(2, 9);
+    expect(clearance(-7.5, 0)).toBeCloseTo(0.5, 9);
+    expect(clearance(7.3, 3.4)).toBeCloseTo(0.5, 9);
+    expect(clearance(1, 8)).toBeCloseTo(1 - TRUNK_RADIUS, 9);
+    expect(clearance(0, 5)).toBeCloseTo(2, 9);
+  });
+
+  it("pushes the capsule straight out of the wall and out of the trunk, and says which it was", () => {
+    const seen: string[] = [];
+    const push = (u: number, v: number) => {
+      const from = world(-9, v);
+      const to = world(u, v);
+      const next = collider.resolve(from.x, from.z, to.x, to.z, 0.3, (what) => seen.push(what));
+      const [dx, dz] = [next.x - CENTRE.x, next.z - CENTRE.z];
+      return [dx * cos + dz * sin, dz * cos - dx * sin];
+    };
+    expect(push(2, 3.1)).toEqual([expect.closeTo(2, 9), expect.closeTo(3.3, 9)]);
+    expect(push(2, -3.2)).toEqual([expect.closeTo(2, 9), expect.closeTo(-3.3, 9)]);
+    expect(new Set(seen.splice(0))).toEqual(new Set(["wall"]));
+    expect(push(0.1, 8)).toEqual([expect.closeTo(0.3 + TRUNK_RADIUS, 9), expect.closeTo(8, 9)]);
+    expect(seen.splice(0)).toEqual(["trunk"]);
+    // Inside the house there is no way out: back to the start.
+    expect(push(0, 0)).toEqual([expect.closeTo(-9, 9), expect.closeTo(0, 9)]);
+    expect(seen).toEqual(["blocked"]);
+  });
+});
+
 describe("removeTrunk (REQ-059)", () => {
   // The first trunk stands on the border of four grid cells.
   const trunks = [
@@ -191,6 +255,20 @@ describe("removeTrunk (REQ-059)", () => {
       [15.5, 16.5],
     ] as const)
       expect(collider.clearance(x, z, 5)).toBeCloseTo(Math.hypot(0.9, 0.5) - TRUNK_RADIUS, 6);
+  });
+  it("finds a trunk from the next grid cell, and no longer after it fell", () => {
+    // Each trunk reaches 0.15 m over a border of the 4 m cells; the search area does not.
+    for (const [x, z, fromX, fromZ] of [
+      [16.1, 18, 15.6, 18],
+      [15.9, 18, 16.4, 18],
+      [18, 16.1, 18, 15.6],
+      [18, 15.9, 18, 16.4],
+    ] as const) {
+      const collider = createCollider([], [{ x, z }]);
+      expect(collider.clearance(fromX, fromZ, 0.3)).toBeCloseTo(0.25, 9);
+      collider.removeTrunk(x, z);
+      expect(collider.clearance(fromX, fromZ, 0.3)).toBe(0.3);
+    }
   });
   it("changes nothing where no trunk has that exact place", () => {
     const collider = createCollider([square(0, 0, 10)], trunks);

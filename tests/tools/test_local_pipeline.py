@@ -2,9 +2,11 @@
 """Run the pipeline with stubbed toolchain commands."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import tomllib
 from contextlib import suppress
@@ -46,8 +48,12 @@ TOOL = """#!/usr/bin/env bash
 set -eu
 NODE_VERSION="${NODE_VERSION:-24.5.0}"
 case "${0##*/}:$*" in
-  python3:--version) echo "Python 3.14.10" ;;
-  python3:*sys.exit*) ;;
+  python3:--version) echo "Python ${PYTHON_VERSION:-3.14.10}" ;;
+  python3:*sys.exit*)
+    # The real interpreter answers the question of the script for another version.
+    minor="${PYTHON_VERSION:-3.14.10}"; minor="${minor#*.}"
+    exec "$REAL_PYTHON" -c "import sys; sys.version_info = (3, ${minor%%.*}); $2"
+    ;;
   python3:"-m venv "*)
     printf 'venv %s\\n' "${*:3}" >> calls
     mkdir -p .venv/bin
@@ -129,6 +135,7 @@ def pipeline(tmp_path):
 
     def run(on_start=None, **settings):
         env = dict(os.environ, PATH=f"{bin_path}:{os.environ['PATH']}", TMPDIR=str(tmp_path))
+        env["REAL_PYTHON"] = sys.executable
         # A CI job sets its own part and shard; each test chooses them itself.
         for name in ("PIPELINE_PART", "PW_SHARD"):
             env.pop(name, None)
@@ -251,6 +258,31 @@ def test_installs_run_on_every_invocation(
     assert code == 0, output
     assert second == first * 2
     assert output.splitlines()[-1] == "localPipeline: PASS"
+
+
+def test_pipeline_rejects_python_older_than_3_14_before_setup(pipeline):
+    """REQ-011: the pipeline needs Python 3.14."""
+    code, output, calls = pipeline(PYTHON_VERSION="3.13.9")
+    assert code == 1
+    assert output.endswith("localPipeline: FAIL: Python 3.13.9 is older than 3.14\n")
+    assert calls == []
+    code, output, calls = pipeline(PYTHON_VERSION="3.15.0")
+    assert code == 0, output
+    assert calls[: len(INSTALL_CALLS)] == INSTALL_CALLS
+
+
+def test_the_repository_builds_no_container_image():
+    """REQ-013: no container file in git, and no workflow builds or publishes an image."""
+    names = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.casefold()
+    assert "localpipeline.sh" in names
+    assert not re.search(r"dockerfile|containerfile|docker-compose|compose\.ya?ml", names)
+    for workflow in (ROOT / ".github/workflows").glob("*.yml"):
+        text = workflow.read_text(encoding="utf-8").casefold()
+        assert not re.search(
+            r"docker|podman|buildah|ghcr\.io|^\s*(container|packages):", text, re.M
+        )
 
 
 @pytest.mark.parametrize("version", ["24.2.0", "24.11.3", "25.0.0", "26.1.0"])
@@ -504,3 +536,15 @@ def test_lint_configuration_enables_the_best_practice_rule_sets():
     assert "projectService: true" in eslint
     shellcheck = (ROOT / ".shellcheckrc").read_text(encoding="utf-8").splitlines()
     assert "enable=all" in shellcheck
+
+
+def test_coverage_gates_in_the_configuration_files():
+    """REQ-074: 100 % lines and at least 99 % branches, also outside localPipeline.sh."""
+    vitest = (ROOT / "vitest.config.ts").read_text(encoding="utf-8")
+    gate = re.search(r"thresholds: \{\s*lines: (\d+),\s*branches: (\d+),", vitest)
+    assert gate, "vitest.config.ts has no gate for lines and branches"
+    assert (int(gate[1]), int(gate[2])) == (100, 99)
+    coverage = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+        "coverage"
+    ]
+    assert coverage == {"run": {"branch": True}, "report": {"fail_under": 100}}

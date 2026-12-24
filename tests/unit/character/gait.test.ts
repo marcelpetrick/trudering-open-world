@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Owner 2026-12-15: "the walking animation is ugly". Planted feet, cadence, blends and breathing.
+// REQ-025, REQ-043, owner 2026-12-15: "the walking animation is ugly". Planted feet, cadence, blends and breathing.
 import { describe, expect, it } from "vitest";
 import {
   RUN,

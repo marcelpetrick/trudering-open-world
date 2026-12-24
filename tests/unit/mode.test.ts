@@ -70,6 +70,19 @@ describe("distanceToCar", () => {
   });
 });
 
+describe("a car at an angle", () => {
+  it("measures from its own sides, in front, behind and beside it", () => {
+    const turned = { ...car, heading: 0.6 };
+    const [sin, cos] = [Math.sin(0.6), Math.cos(0.6)];
+    const at = (side: number, along: number) =>
+      distanceToCar({ x: 10 + side * cos + along * sin, z: 20 - side * sin + along * cos }, turned);
+    expect(at(0, 4.05)).toBeCloseTo(2, 9);
+    expect(at(0, -3.05)).toBeCloseTo(1, 9);
+    expect(at(2.4, 1)).toBeCloseTo(1.5, 9);
+    expect(at(-3.9, -6.05)).toBeCloseTo(5, 9);
+  });
+});
+
 describe("canEnterCar", () => {
   it("accepts 3 m from the body and refuses beyond", () => {
     expect(ENTER_DISTANCE).toBe(3);
@@ -169,6 +182,12 @@ describe("exitPlacement", () => {
     expect(tried[1]?.[0]).toBeCloseTo(10 - 1.4, 9);
     expect(spot?.x).toBeCloseTo(10, 9);
     expect(spot?.z).toBeCloseTo(20 - 2.55, 9);
+  });
+
+  it("takes the front when only that is free", () => {
+    const spot = exitPlacement(car, 0.3, (_x, z) => z > 21);
+    expect(spot?.x).toBeCloseTo(10, 9);
+    expect(spot?.z).toBeCloseTo(20 + 2.55, 9);
   });
 
   it("returns undefined when every exit is blocked", () => {

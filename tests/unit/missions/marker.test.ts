@@ -28,6 +28,23 @@ describe("the marker of the target", () => {
     expect(size.x).toBeLessThan(4);
   });
 
+  it("has a pointer above the head, with its tip down", () => {
+    const { mesh } = createTargetMarker(() => 0);
+    const positions = mesh.geometry.getAttribute("position");
+    const corners = Array.from({ length: positions.count }, (_, index) => ({
+      y: positions.getY(index),
+      out: Math.hypot(positions.getX(index), positions.getZ(index)),
+    }));
+    // The pointer is wider than the beam, which is 0.45 m, at its top only.
+    const wide = corners.filter(({ out }) => out > 0.5);
+    expect(Math.max(...wide.map(({ out }) => out))).toBeCloseTo(0.9, 6);
+    for (const { y } of wide) expect(y).toBeCloseTo(4.2, 6);
+    const tips = corners.filter(({ y, out }) => out < 1e-6 && y > 0 && y < 4);
+    expect(tips.length).toBeGreaterThan(0);
+    for (const { y } of tips) expect(y).toBeCloseTo(2.6, 6);
+    expect(Math.max(...corners.map(({ y }) => y))).toBeCloseTo(40, 6);
+  });
+
   it("goes with the errand", () => {
     const { mesh, show } = createTargetMarker(() => 0);
     show({ x: 1, z: 1 });

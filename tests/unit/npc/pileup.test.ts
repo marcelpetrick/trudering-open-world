@@ -274,3 +274,25 @@ it("uses the first car shape for an unknown variant in the physics wreck", () =>
   expect(unknown?.wreck.body).toEqual(first?.wreck.body);
   expect(unknown?.impulse).toBeCloseTo(0.65 * (30 / 3.6), 12);
 });
+
+it("pushes two overlapping cars apart, but does not slow them when they already part", () => {
+  const pileup = createPileup(flat);
+  const right = { x: shape.width - 0.2, z: 0, heading: 0 };
+  pileup.throwCar(
+    laneCar(1, 0, 0).car,
+    { x: 0, z: 0, heading: 0 },
+    {
+      ...{ point: [shape.width / 2, 0], normal: [1, 0], closing: 8 },
+    },
+  );
+  pileup.throwCar(laneCar(2, right.x, 0).car, right, sideHit(right.x, 0, 8 * 3.6));
+  const [a, b] = pileup.wrecks;
+  if (!a || !b) throw new Error("no wrecks");
+  expect([Math.sign(a.body.vx), Math.sign(b.body.vx)]).toEqual([-1, 1]);
+  const alone = createPileup(flat);
+  alone.throwCar(laneCar(2, right.x, 0).car, right, sideHit(right.x, 0, 8 * 3.6));
+  pileup.step([]);
+  alone.step([]);
+  expect(b.body.x - a.body.x).toBeGreaterThanOrEqual(shape.width - 1e-9);
+  expect(b.body.vx).toBeCloseTo(alone.wrecks[0]?.body.vx ?? 0, 9);
+});

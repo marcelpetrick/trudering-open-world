@@ -255,6 +255,135 @@ describe("the signs in the street", () => {
     expect(edges(low, wallsOf({ from: 190, to: 210, tops: [12, 12], z: 9 }))).toEqual([1.3, 2.2]);
   });
 
+  /** Most shops stand at an angle to the map and far from its middle. */
+  describe("on a turned house", () => {
+    const TURN = 0.6;
+    const SPOT = { x: -37, z: 61 };
+    const [cos, sin] = [Math.cos(TURN), Math.sin(TURN)];
+    /** From the sign: metres along the wall and out of it. */
+    const toWorld = (along: number, out: number) => ({
+      x: SPOT.x + out * cos - along * sin,
+      z: SPOT.z + out * sin + along * cos,
+    });
+    const toSign = (x: number, z: number) => ({
+      along: (z - SPOT.z) * cos - (x - SPOT.x) * sin,
+      out: (x - SPOT.x) * cos + (z - SPOT.z) * sin,
+    });
+    const shop = place("pharmacy", -30, 60, { sign: { ...SPOT, heading: TURN } });
+    /** A wall along the front of the house, or `out` metres before it, with a top at each end. */
+    const front = (from: number, to: number, [a, b]: [number, number], out = 0) => {
+      const [near, far] = [toWorld(from, out), toWorld(to, out)];
+      const geometry = new BufferGeometry();
+      const corners = [
+        ...[near.x, -1, near.z, far.x, -1, far.z, far.x, b, far.z],
+        ...[near.x, -1, near.z, far.x, b, far.z, near.x, a, near.z],
+      ];
+      geometry.setAttribute("position", new Float32BufferAttribute(corners, 3));
+      geometry.computeBoundingSphere();
+      return geometry;
+    };
+    /** Where the sign is, seen from its place on the map. */
+    function sign(from: number, to: number, houses: BufferGeometry[] = []) {
+      const inHouse = (x: number, z: number) => {
+        const { along, out } = toSign(x, z);
+        return out < 0 && out > -8 && along > from && along < to;
+      };
+      const positions = build([shop], inHouse, houses).mesh.geometry.getAttribute("position");
+      const points = Array.from({ length: positions.count }, (_, index) => ({
+        ...toSign(positions.getX(index), positions.getZ(index)),
+        y: positions.getY(index),
+      }));
+      const range = (key: "along" | "out" | "y") => {
+        const values = points.map((point) => point[key]);
+        return [Math.min(...values), Math.max(...values)].map((value) => {
+          return Math.round(1000 * value) / 1000;
+        });
+      };
+      return { along: range("along"), out: range("out"), y: range("y") };
+    }
+
+    it("lies flat before the wall, 0.03 m from it", () => {
+      expect(sign(-20, 20)).toEqual({
+        along: [-1.6, 1.6],
+        out: [0.03, 0.16],
+        // The ground is at x / 100.
+        y: [-0.37 + 2.35, -0.37 + 3.25].map((y) => expect.closeTo(y, 3) as number),
+      });
+    });
+
+    it("moves along the wall, away from the near corner", () => {
+      expect(sign(-0.72, 20).along).toEqual([expect.closeTo(-0.6, 3), expect.closeTo(2.6, 3)]);
+      expect(sign(-20, 0.72).along).toEqual([expect.closeTo(-2.6, 3), expect.closeTo(0.6, 3)]);
+    });
+
+    it("hangs below the lowest place of its own wall", () => {
+      // The top falls by 0.1 m each metre: 1.84 m at the end of the sign.
+      const own = front(-10, 10, [3, 1]);
+      expect(sign(-20, 20, [own]).y).toEqual([expect.closeTo(0.84, 3), expect.closeTo(1.74, 3)]);
+      // A low wall 0.2 m before it is another one; one 0.1 m before it is part of it.
+      const usual = [expect.closeTo(1.98, 3), expect.closeTo(2.88, 3)];
+      const high = front(-10, 10, [9, 9]);
+      expect(sign(-20, 20, [high, front(-10, 10, [1, 1], 0.2)]).y).toEqual(usual);
+      expect(sign(-20, 20, [front(-10, 10, [2, 2], 0.1)]).y[1]).toBeCloseTo(1.9, 3);
+    });
+  });
+
+  it("have the colour of their kind, behind white text of the right size", () => {
+    const { calls, fills } = painted(shops);
+    expect(fills).toEqual([
+      ["#ffffff", 0, 432, 1024, 16],
+      ["#7a4a1c", 0, 0, 512, 144],
+      ["#1f6136", 512, 0, 512, 144],
+      ["#9c1f2b", 0, 144, 512, 144],
+      ["#24466f", 512, 144, 512, 144],
+      ["#4a4f55", 0, 288, 512, 144],
+    ]);
+    expect(calls.slice(0, 2)).toEqual([
+      ["Bäckerei", 256, 30, 464, "600 34px system-ui, sans-serif", "#ffffff"],
+      ["bakery 0", 256, 92, 464, "700 64px system-ui, sans-serif", "#ffffff"],
+    ]);
+  });
+
+  it("each show their own cell of the texture", () => {
+    const { geometry } = build().mesh;
+    const uvs = geometry.getAttribute("uv");
+    const [width, height] = [1024, 448];
+    // The face with the text is the last quad of each sign.
+    const perSign = uvs.count / shops.length;
+    shops.forEach((_, index) => {
+      const corners = Array.from({ length: 4 }, (_, corner) => {
+        const vertex = (index + 1) * perSign - 4 + corner;
+        return [uvs.getX(vertex) * width, (1 - uvs.getY(vertex)) * height].map(Math.round);
+      });
+      const { x, y } = signCells(shops.length).cells[index] as { x: number; y: number };
+      const cell = [
+        [x, y],
+        [x, y + SIGN_CELL.height],
+        [x + SIGN_CELL.width, y],
+        [x + SIGN_CELL.width, y + SIGN_CELL.height],
+      ];
+      expect(new Set(corners.map(String))).toEqual(new Set(cell.map(String)));
+    });
+  });
+
+  /** What the signs paint, with the colour and the font at that moment. */
+  function painted(places: typeof shops) {
+    const fills: unknown[][] = [];
+    const calls: unknown[][] = [];
+    const context = {
+      ...{ fillStyle: "", font: "", textAlign: "", textBaseline: "" },
+      fillRect: (...area: number[]) => fills.push([context.fillStyle, ...area]),
+      fillText: (...text: unknown[]) => calls.push([...text, context.font, context.fillStyle]),
+      measureText: (text: string) => ({ width: 40 * text.length }),
+    };
+    createShopSigns(places, {
+      ...{ heightAt: () => 0, inHouse: longWalls, houses: [], anisotropy: 1 },
+      canvas: { width: 0, height: 0, getContext: () => context },
+    });
+    expect([context.textAlign, context.textBaseline]).toEqual(["center", "middle"]);
+    return { fills, calls };
+  }
+
   it("need a 2D canvas", () => {
     const canvas = fakeCanvas(null) as Parameters<typeof createShopSigns>[1]["canvas"];
     expect(() =>

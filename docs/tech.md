@@ -1,6 +1,6 @@
 # Tech: inspiration from Kudowa-Zdrój, and how we build Trudering
 
-Status: written in phase 1 (investigation), 2026-12-14. Part B is now partly built: the data pipeline in `pipeline/` and a first web client preview in `src/`. The [README](../README.md#current-state) says what works today.
+Status: written in phase 1 (investigation), 2026-12-14. Most of part B is built: the data pipeline in `pipeline/` and the game client in `src/`. Sections marked "proposal", "first cut" or "planned" show the plan of phase 1; each says next to it what is there today. The [README](../README.md#current-state) says what works today.
 Data sources are in [research.md](research.md).
 
 **Sources for part A:** the public blog post (Quesma blog, 2026-12-10), the public game page and its sources page. **Part A is a high-level summary for inspiration only (clean-room rule, visions W-13).**
@@ -121,7 +121,7 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 
 ### B4. Repository layout (proposal)
 
-**Layout today:** `index.html` and the TypeScript client in `src/` sit in the repository root, with Vite settings in `vite.config.ts`. The world files are committed under `web/public/world/` (D-005 in [plan.md](plan.md)). The Python pipeline is in `pipeline/`, the helper scripts are in `tools/`, and the tests are in `tests/` (`unit/`, `e2e/`, `pipeline/`, `tools/`). The workflows are `ci.yml` and `release.yml`. The block below shows the proposed layout for the larger map.
+**Layout today:** `index.html` and the TypeScript client in `src/` sit in the repository root, with Vite settings in `vite.config.ts`. The world files are committed under `web/public/world/` (D-005 in [plan.md](plan.md)). The Python pipeline is in `pipeline/`, the helper scripts are in `tools/`, the history chart is in `scripts/`, and the tests are in `tests/` (`unit/`, `e2e/`, `pipeline/`, `tools/`, `perf/`). The workflows are `ci.yml` and `release.yml`. The block below shows the proposed layout for the larger map.
 
 ```text
 web/                     Vite project, built to static files
@@ -157,6 +157,26 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 - **Determinism:** pin input versions (OSM date, LDBV tile dates, GTFS version) in `world.lock.json`, so CI builds are reproducible.
 
 ### B6. Runtime modules (first cut)
+
+**Modules today.** Each folder of `src/` holds one part of the game. Rules and maths are pure functions with unit tests; files that need WebGL or the page are in the [list of exclusions](testing.md#coverage-exclusions).
+
+| Module | What it does |
+|---|---|
+| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts` | start, game loop with fixed 60 Hz steps, loading and building the world |
+| `game/` | keys, modes (on foot, driving, flying), walker, collision, camera, options, choice of the vehicle |
+| `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
+| `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
+| `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
+| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) |
+| `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
+| `police/` | the chase ([B39](#b39-police-chase-req-051)) |
+| `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
+| `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
+| `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
+| `touch/`, `ui/` | touch controls; HUD, map and overlays |
+| `perf/` | the profile run with `?profile` |
+
+The list below is the plan of phase 1. It shows ideas for the larger map, such as the streamer.
 
 - **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (see [B18](#b18-performance-devices-and-look-research-2026-12-14)), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
 - **world/:**
@@ -516,15 +536,15 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 ```mermaid
 C4Context
   title System context: Trudering open world
-  Person(player, "Player", "Plays in a desktop browser")
+  Person(player, "Player", "Plays in a browser on a computer or phone")
   Person(dev, "Developer", "Runs the pipeline, reviews, releases")
   System(game, "Trudering open world", "Static browser game plus offline data pipeline")
   System_Ext(ldbv, "LDBV OpenData", "LoD2, DGM1, DOP40, single trees (CC BY 4.0)")
-  System_Ext(osm, "OpenStreetMap / Geofabrik", "Roads, POIs, forest outlines (ODbL)")
+  System_Ext(osm, "OpenStreetMap / Overpass API", "Roads, POIs, forest outlines (ODbL)")
   System_Ext(gh, "GitHub", "Repo, Actions, Pages, Releases")
   Rel(player, game, "plays via HTTPS")
   Rel(dev, gh, "pushes commits to")
-  Rel(game, ldbv, "pipeline downloads tiles from")
+  Rel(game, ldbv, "pipeline reads downloaded tiles of")
   Rel(game, osm, "pipeline downloads extract from")
   Rel(gh, game, "builds and hosts")
   UpdateRelStyle(dev, gh, $offsetX="5", $offsetY="75")
@@ -541,13 +561,13 @@ C4Container
   Person(player, "Player")
   System_Boundary(sys, "Trudering open world") {
     Container(pipeline, "Data pipeline", "Python 3.14", "Turns raw geodata into compact world files")
-    ContainerDb(world, "World files", "GLB, KTX2, WebP, packed binaries", "Buildings, ground, trees, collision, roads")
-    Container(web, "Game client", "TypeScript, Three.js, Vite, GLSL", "Renders the world; walking and car control")
+    ContainerDb(world, "World files", "GLB, WebP, PNG, JSON, packed binaries", "Buildings, ground, trees, collision, roads, signs, shops")
+    Container(web, "Game client", "TypeScript, Three.js, Vite, GLSL", "Renders the world; walking, driving, flying, traffic, errands")
     Container(ci, "Pipeline scripts", "localPipeline.sh, GitHub Actions", "Lint, test, build, deploy")
   }
   System_Ext(pages, "GitHub Pages", "Static hosting")
   Rel(pipeline, world, "writes")
-  Rel(ci, pipeline, "runs")
+  Rel(ci, pipeline, "tests")
   Rel(ci, pages, "deploys web client and world files to")
   Rel(pages, player, "serves files to")
   Rel(web, world, "loads over HTTP")
@@ -555,7 +575,10 @@ C4Container
   UpdateRelStyle(web, world, $offsetX="-60", $offsetY="10")
 ```
 
-Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14 and again in the maintenance check on the same day. The `UpdateRelStyle` offsets keep the relationship labels from overlapping. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. Update them whenever the architecture changes.
+Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14 and again in the maintenance check on the same day. The `UpdateRelStyle` offsets keep the relationship labels from overlapping. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. On 2026-12-24 some words in both changed to fit the code; the elements and relationships stayed the same. This change was read by hand and not rendered yet. Update them whenever the architecture changes.
+
+- **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
+- **The browser** keeps the options, the vehicle, its colour, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
 
 ### B12. Development loop (adapted from Kudowa)
 

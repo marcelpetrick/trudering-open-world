@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Load the Playwright configuration without starting a browser or server."""
 
+import functools
 import json
 import os
 import re
@@ -8,6 +9,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
+from tools import check_requirement_tests as check
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -86,6 +89,18 @@ def test_every_browser_test_runs_in_exactly_one_job():
     assert sorted(test for job in jobs for test in job) == sorted(everything)
 
 
+def test_the_table_of_tests_names_the_job_of_every_browser_test_file():
+    """REQ-074: the jobs in docs/testing.md are those in which Playwright runs the files."""
+    listed = {
+        (f"tests/e2e/{path}", part)
+        for part in ("e2e", "touch", "scenes")
+        for path in re.findall(r"(\S+\.spec\.ts):", "\n".join(browser_tests(part)))
+    }
+    files = [path for path in check.test_files(ROOT) if path.startswith("tests/e2e/")]
+    assert listed == {(path, check.runner_of(path).job.split()[0]) for path in files}
+
+
+@functools.cache
 def browser_tests(part, shard=None):
     """The tests that localPipeline.sh runs with these settings, as Playwright lists them."""
     env = os.environ.copy()

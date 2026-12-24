@@ -147,6 +147,46 @@ test("a clockwise footprint in a concave notch remains a separate obstacle", () 
   });
 });
 
+test("a turned building far from the origin keeps its courtyard open and its notch solid", () => {
+  const heading = 0.6;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  /** From the frame of the building to the world; the car faces along its z axis. */
+  const world = (x: number, z: number) =>
+    [-240 + x * cos + z * sin, 310 - x * sin + z * cos] as const;
+  const turned = (ring: readonly (readonly [number, number])[]) =>
+    ring.map(([x, z]) => world(x, z));
+  const hall = [
+    ...[[0, 0] as const, [30, 0] as const, [30, 8] as const],
+    ...[[20, 8] as const, [20, 20] as const, [0, 20] as const],
+  ];
+  const courtyard = [...rectangle(4, 4, 16, 16)].reverse();
+  // Clockwise as a courtyard, and inside the bounds of the hall, but beside its walls.
+  const shed = [...rectangle(25, 14, 29, 19)].reverse();
+  for (let first = 0; first < 4; first++) {
+    const from = (ring: typeof shed) => [...ring.slice(first), ...ring.slice(0, first)];
+    const grid = createCarCollisionGrid([hall, from(courtyard), from(shed)].map(turned));
+    const at = (x: number, z: number) => {
+      const [worldX, worldZ] = world(x, z);
+      return { ...pose, x: worldX, z: worldZ, heading };
+    };
+    /** Where the car ends, in the frame of the building. */
+    const drive = (start: CarState, end: CarState) => {
+      const { x, z } = resolveCarCollision(grid, start, end);
+      const [dx, dz] = [x + 240, z - 310];
+      return [dx * cos - dz * sin, dx * sin + dz * cos];
+    };
+    const inside = at(10, 10);
+    expect(resolveCarCollision(grid, inside, inside)).toBe(inside);
+    // Half the width of the car is 0.9 m, half its length 2.05 m.
+    expect(drive(inside, at(4.5, 10))).toEqual([expect.closeTo(4.9, 5), expect.closeTo(10, 5)]);
+    expect(drive(inside, at(10, 14.2))).toEqual([expect.closeTo(10, 5), expect.closeTo(13.95, 5)]);
+    const between = at(22, 15);
+    expect(resolveCarCollision(grid, between, between)).toBe(between);
+    expect(drive(between, at(24.4, 15))).toEqual([expect.closeTo(24.1, 5), expect.closeTo(15, 5)]);
+    expect(drive(between, at(20.7, 15))).toEqual([expect.closeTo(20.9, 5), expect.closeTo(15, 5)]);
+  }
+});
+
 test("the rotated footprint rebounds slightly on a fast frontal impact", () => {
   const grid = createCarCollisionGrid([rectangle(5, -10, 7, 10)]);
   const entry = { ...pose, x: 2.8, heading: Math.PI / 2, speed: 10 };

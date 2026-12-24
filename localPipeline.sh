@@ -148,7 +148,7 @@ step "Toolchain: python3 >= 3.14 (REQ-011), node >= 24.2, shellcheck"
 # Each version is read into a variable first, so a failing command is not hidden in a message.
 python_version="$(python3 --version 2>&1)"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 14) else 1)' ||
-  fail "python3 $python_version is older than 3.14"
+  fail "$python_version is older than 3.14"
 node_version="$(node --version)"
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
 node_minor="$(node -p 'process.versions.node.split(".")[1]')"

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-022: when a speed camera flashes.
 import { describe, expect, it } from "vitest";
 import {
   createSpeedTrapWatch,

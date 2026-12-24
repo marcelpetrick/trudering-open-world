@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Owner 2026-12-15: "the walking animation is ugly". Walks, runs and stands the jointed figure
+// REQ-025, REQ-043, owner 2026-12-15: "the walking animation is ugly". Walks, runs and stands the jointed figure
 // in side view and keeps a screenshot of each pose. The unit tests in tests/unit/character/
 // measure foot slide, cadence and the blends; this test checks the figure in the real game.
 import { expect, test, type Page } from "@playwright/test";

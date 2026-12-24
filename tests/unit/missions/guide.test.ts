@@ -53,6 +53,16 @@ describe("the guide", () => {
     expect(view?.heading).toBeCloseTo(Math.atan2(6, 9), 9);
   });
 
+  it("points along the second street of a route far from the origin", () => {
+    const player = { x: -50, z: 200 };
+    const { streets } = counted(() => ({
+      ...{ metres: 60, seconds: 6 },
+      points: [player, { x: -56, z: 208 }, { x: -44, z: 224 }],
+    }));
+    // 10 m along the first street, then 5 of the 20 m of the second one.
+    expect(createGuide(streets).step(player, EAST)?.heading).toBeCloseTo(Math.atan2(-3, 12), 9);
+  });
+
   it("points to the target when it is nearer than that", () => {
     const { streets } = counted(() => ({
       metres: 5,

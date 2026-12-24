@@ -184,6 +184,14 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     expect(npc.events).toEqual([]);
   });
 
+  it("drives to the lane end when the blanket begins just behind it", () => {
+    const { npc, car, picnic } = approachingBlanket(-401.3);
+    Object.assign(car, { s: 365, speed: 8 });
+    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    expect(npc.cars).not.toContain(car);
+    expect(npc.events).toEqual([]);
+  });
+
   it("stops for a blanket overlapping the lane end even with its centre beyond it", () => {
     const { npc, car, picnic, contact } = approachingBlanket(-400.5);
     Object.assign(car, { s: 365, speed: 8 });

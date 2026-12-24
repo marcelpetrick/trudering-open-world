@@ -30,16 +30,17 @@ const pillarSill: Corner = [0.684, 0.892, -0.27];
 const quarter: Corner = [0.664, 0.893, -1.61];
 
 const mirror = ([x, y, z]: Corner): Corner => [-x, y, z];
-const side = (name: GlassName, points: readonly Corner[]) =>
-  name.endsWith("Right") ? points.map(mirror) : points;
+/** The panes of the left side; the right side is their mirror image. */
+const frontLeft: readonly Corner[] = [pillarSill, frontSill, frontRoof, pillarRoof];
+const rearLeft: readonly Corner[] = [quarter, pillarSill, pillarRoof, rearRoof];
 
 export const PANE_CORNERS: Readonly<Record<GlassName, readonly Corner[]>> = {
   windshield: [mirror(frontSill), frontSill, frontRoof, mirror(frontRoof)],
   rear: [rearSill, mirror(rearSill), mirror(rearRoof), rearRoof],
-  frontLeft: [pillarSill, frontSill, frontRoof, pillarRoof],
-  frontRight: side("frontRight", [pillarSill, frontSill, frontRoof, pillarRoof]),
-  rearLeft: [quarter, pillarSill, pillarRoof, rearRoof],
-  rearRight: side("rearRight", [quarter, pillarSill, pillarRoof, rearRoof]),
+  frontLeft,
+  frontRight: frontLeft.map(mirror),
+  rearLeft,
+  rearRight: rearLeft.map(mirror),
 };
 
 export function paneGeometry(name: GlassName): BufferGeometry {

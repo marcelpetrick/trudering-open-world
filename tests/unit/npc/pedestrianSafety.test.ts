@@ -285,3 +285,11 @@ describe("people never under the player's car (REQ-031)", () => {
     expect(someone.shouting).toBe(0);
   });
 });
+
+it("a person walled in on every side is still moved out from under the car (REQ-031)", () => {
+  const { smallest } = drive({
+    ...{ kmh: 50, people: [person(1, 30)], startX: 0, seconds: 4 },
+    insideFootprint: () => true,
+  });
+  expect(smallest).toBeGreaterThanOrEqual(-1e-9);
+});

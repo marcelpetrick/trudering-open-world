@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-016: the size, the lines and the letters of a street-name plate.
 import { describe, expect, it } from "vitest";
 import { isSignVisible, layoutPlate, streetNameGraphemes } from "../../../src/signs/layout";
 

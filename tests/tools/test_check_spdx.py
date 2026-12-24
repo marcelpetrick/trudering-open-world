@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unit and integration tests for tools/check_spdx.py."""
+"""Unit and integration tests for tools/check_spdx.py (REQ-010)."""
 
 import runpy
 import subprocess

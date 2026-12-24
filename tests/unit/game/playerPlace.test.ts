@@ -56,6 +56,14 @@ describe("where the player is", () => {
     expect(at({ plane, ground: "car" })).toEqual(place);
   });
 
+  it("counts only the speed along the nose of the airplane", () => {
+    const heading = 0.6;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    // 12 m/s ahead and 5 m/s to the side.
+    const flying = { ...plane, heading, vx: 12 * sin + 5 * cos, vz: 12 * cos - 5 * sin };
+    expect(at({ plane: flying }).speed).toBeCloseTo(12, 9);
+  });
+
   it("gives the airplane a speed below 0 when it flies backwards, as for the car", () => {
     expect(at({ plane: { ...plane, vx: -8, vz: 0 } }).speed).toBeCloseTo(-8, 9);
   });

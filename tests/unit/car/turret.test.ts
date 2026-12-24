@@ -4,6 +4,7 @@ import { Vector3, type Mesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import {
   createCarCollisionGrid,
+  tallThings,
   type CarCollisionGrid,
   type CollisionRing,
 } from "../../../src/car/collision";
@@ -223,4 +224,13 @@ describe("the gun of the tank in the open", () => {
     expect(Math.abs(gunOf(near).angle)).toBeGreaterThan(0.08);
     expect(Math.abs(gunOf(near).angle)).toBeLessThan(0.4);
   });
+});
+
+it("sees houses as tall things, but no fence and no parked car", () => {
+  const outline = [box(2, 2, 6, 6)];
+  const seen = (kind?: "fence" | "parked") =>
+    tallThings(createCarCollisionGrid(outline, [], undefined, kind), 0, 0, 10);
+  expect(seen().houses.length).toBeGreaterThan(0);
+  expect(seen("fence")).toEqual({ houses: [], trees: [] });
+  expect(seen("parked")).toEqual({ houses: [], trees: [] });
 });

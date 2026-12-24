@@ -159,11 +159,12 @@ The **Sources** button lists every dataset, sound and code credit. The corner of
 | [docs/reviews/](docs/reviews/2026-12-14.md) | Review records: findings, evidence and resolutions |
 | [docs/maintenance-deferrals.md](docs/maintenance-deferrals.md) | Dependency updates and warnings that wait for a fix or a decision |
 | [docs/testing.md](docs/testing.md) | Testing strategy: levels, rules and what the pipeline checks |
+| [docs/perf.md](docs/perf.md) | Frame times, budgets and how to measure them |
 | [docs/workflow.md](docs/workflow.md), [AGENTS.md](AGENTS.md) | Project and workflow rules |
 
 ## Build and test
 
-You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.nvmrc](.nvmrc)), npm, Git and [ShellCheck](https://www.shellcheck.net/).
+You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer ([.nvmrc](.nvmrc) names the major version that CI uses), npm, Git and [ShellCheck](https://www.shellcheck.net/).
 
 1. Run the full pipeline:
 
@@ -171,7 +172,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24 LTS or newer (the version in [.
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement names existing tests ([testing.md](docs/testing.md)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a 100 % line coverage gate (Python and the pipeline scripts also 100 % of branches, see [testing.md](docs/testing.md#coverage-gates)). `tools/coverage_total.py` then adds up all three reports and checks the repository-wide gate of 99 % of lines and of branches. Last come the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement has tests and that every test file runs in a CI job ([table](docs/testing.md#tests-of-each-requirement)), the type check, the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a coverage gate: 100 % of lines, and 99 % of branches for TypeScript or 100 % for Python and the pipeline scripts ([testing.md](docs/testing.md#coverage-gates)). `tools/coverage_total.py` then adds up all three reports and checks the repository-wide gate of 99 % of lines and of branches. Last come the build and the end-to-end test in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
    Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:
@@ -188,7 +189,7 @@ GitHub Actions run the same script on every push and pull request ([ci.yml](.git
 
 After all jobs pass on `main`, a last job publishes the repository-wide coverage to the `badges` branch; the two coverage badges at the top read it. The `main` branch is protected: the `checks` and `e2e` jobs are required checks (`touch` and `scenes` run too, but do not block yet), force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
 
-Mutation testing is set up but not part of the pipeline, by owner decision ([MD-007](docs/maintenance-deferrals.md)). Run `npm run mutation` by hand; it takes about an hour and writes `reports/mutation/`.
+Mutation testing is set up but not part of the pipeline, by owner decision ([MD-007](docs/maintenance-deferrals.md)). Run it by hand for one folder, for example `npx stryker run --mutate "src/missions/**/*.ts"`. It takes about 6 minutes and writes `reports/mutation/`.
 
 ### Release and deploy
 

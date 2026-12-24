@@ -51,6 +51,7 @@ export default defineConfig({
       reporter: ["text", "json-summary"],
       thresholds: {
         lines: 100,
+        branches: 99,
         "src/cats/**": { lines: 100, branches: 100, functions: 100, statements: 100 },
       },
     },

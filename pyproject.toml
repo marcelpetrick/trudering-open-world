@@ -68,6 +68,13 @@ supermarkt = "supermarkt"
 line-length = 100
 target-version = ["py314"]
 
+# The same gate as in localPipeline.sh, for every coverage run by hand (REQ-045, REQ-074).
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
