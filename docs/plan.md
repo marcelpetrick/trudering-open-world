@@ -202,10 +202,25 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 (graphics card) next |
 | 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); the outside links and the Mermaid pictures were checked on 2026-12-24 ([result](reviews/2026-12-24.md#links-and-diagrams)) |
 | 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | done; the steps that are not done yet follow in the next releases |
-| 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | after steps 12 and 13, which change the options and the walls |
-| 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | after the fixes of the review of v0.26.0 |
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
+
+#### Plan for v0.27.0 to v0.30.0 (owner wishes of 2026-12-24)
+
+Order: work on the same files runs one after the other; everything else runs at the same time, with at most four subagents. Each release gets a review of its whole branch, and every finding is fixed first.
+
+| Step | Task | Done when | Release and order |
+|---|---|---|---|
+| 12, 13, 8 | Text size and FPS box, performance iteration 2, crows, and the nine findings of the review of v0.26.0 | as in the plan above | v0.27.0 |
+| 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.28.0; after steps 12 and 13, which change the options and the walls |
+| 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.28.0; after the fixes of the review of v0.26.0 |
+| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | v0.29.0; starts at once |
+| 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.29.0; after the fixes of the review of v0.26.0 |
+| 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | v0.30.0 |
+| 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.30.0 |
+| 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.30.0 |
+
+**Decisions:** the night is one fixed winter night with Orion and the moon, the same for everybody. The stars come from the open list of the d3-celestial project (BSD licence). **Risks:** the new cars and the night both cost time on the graphics card, so each is measured before it is merged. The crash tests expect the outlines and masses of today's cars, so the new bodies stay close to them.
 
 #### After v0.24.0
 
@@ -380,6 +395,8 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 2026-12-24 | "Make sure our code is safe and can't crash anything. Review the branch and fix all. Get the rest of the functionality done." | kills are guarded (0.26.3); the branch review of v0.27.0 follows when its parts are merged |
 | 2026-12-24 | "We need a night mode, switched in the options: dark, a starry sky realistic to Trudering, the moon; by day a visible sun and clouds; at night light cones of cars and street lights, and some windows lit." | REQ-075, step 16 |
 | 2026-12-24 | "More destructible things: ram a tree and the bark is visibly damaged; with enough damage the tree falls." | REQ-076, step 17 |
+| 2026-12-24 | "The model of the other cars has to be improved. Realistic cars like ours. And they are sometimes honking; make them more realistic." | REQ-077 and REQ-078, steps 18 and 19 |
+| 2026-12-24 | "Write a really big plan and get all done. Review the branch yourself and fix the issues." | [the plan for v0.27.0 to v0.30.0](#plan-for-v0270-to-v0300-owner-wishes-of-2026-12-24) |
 
 ## Risks
 
