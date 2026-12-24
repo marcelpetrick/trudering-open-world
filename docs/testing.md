@@ -121,7 +121,7 @@ This table shows which tests prove a requirement, and in which CI jobs they run 
 | REQ-006 | [car/physics](../tests/unit/car/physics.test.ts), [mode](../tests/unit/mode.test.ts) | – | [car](../tests/e2e/car.spec.ts), [car_feel](../tests/e2e/car_feel.spec.ts), [scenes/movement](../tests/e2e/scenes/movement.spec.ts), [scenes/street](../tests/e2e/scenes/street.spec.ts) | [car/world](../tests/unit/car/world.real.test.ts) | checks, e2e 1/3 to 3/3, scenes |
 | REQ-007 (not finished) | – | – | – | – | – |
 | REQ-008 | [pogo/follow](../tests/unit/pogo/follow.test.ts), [ui/releases](../tests/unit/ui/releases.test.ts) | – | [cats](../tests/e2e/cats.spec.ts) | – | checks, e2e 1/3 to 3/3 |
-| REQ-009 | [audio/credits](../tests/unit/audio/credits.test.ts), [ui/assets](../tests/unit/ui/assets.test.ts), [world](../tests/unit/world.test.ts) | [build](../tests/pipeline/test_build.py) | [car](../tests/e2e/car.spec.ts), [smoke](../tests/e2e/smoke.spec.ts) | – | checks, e2e 1/3 to 3/3 |
+| REQ-009 | [audio/credits](../tests/unit/audio/credits.test.ts), [ui/assets](../tests/unit/ui/assets.test.ts), [world](../tests/unit/world.test.ts) | [build](../tests/pipeline/test_build.py) | [car](../tests/e2e/car.spec.ts), [help](../tests/e2e/help.spec.ts), [smoke](../tests/e2e/smoke.spec.ts) | – | checks, e2e 1/3 to 3/3 |
 | REQ-010 | [check_spdx](../tests/tools/test_check_spdx.py) | – | – | – | checks |
 | REQ-011 | [local_pipeline](../tests/tools/test_local_pipeline.py) | – | – | – | checks |
 | REQ-012 | [git_isolation](../tests/tools/test_git_isolation.py), [local_pipeline](../tests/tools/test_local_pipeline.py) | – | – | – | checks |

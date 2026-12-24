@@ -39,6 +39,15 @@ test("the HUD hint line ends with H help", async ({ page }) => {
   await expect(page.locator("#controls")).toHaveText(/ · H help$/);
 });
 
+test("REQ-009 the credits on the screen open in a new tab, so the game goes on", async ({
+  page,
+}) => {
+  await load(page);
+  const links = page.locator("#credit a");
+  await expect(links).toHaveCount(3);
+  for (const link of await links.all()) await expect(link).toHaveAttribute("target", "_blank");
+});
+
 test("H opens the help and H or Esc closes it; keyboard focus returns", async ({ page }) => {
   const errors = await load(page);
   const dialog = helpDialog(page);
