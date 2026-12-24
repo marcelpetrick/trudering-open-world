@@ -216,6 +216,8 @@
           top: calc(var(--touch-header-bottom) + 0.5rem);
           left: max(0.75rem, env(safe-area-inset-left));
           transform: none;
+          /* It ends left of the note of a called car, which starts at 49 % (66 % less half of 34). */
+          max-width: calc(48vw - max(0.75rem, env(safe-area-inset-left)));
         }
       }
       /* An upright tablet has the round buttons in the middle too. */
@@ -833,13 +835,14 @@
       dialog.changelog ul {
         margin: 0;
       }
-      /* Paint shop (REQ-050): two columns of 48 px targets. */
+      /* Paint shop (REQ-050): two columns of 48 px targets where they fit. */
       dialog.paint {
         width: min(28rem, calc(100vw - 1.5rem));
       }
       dialog.paint fieldset {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        /* The longest name, Turquoise, needs 9.2rem in a wide font; else there is one column. */
+        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
         margin: 0.6rem 0 0;
         padding: 0;
         border: 0;
