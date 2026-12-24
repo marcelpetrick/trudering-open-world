@@ -11,7 +11,7 @@ import type { Box } from "../npc/collision";
 import { lanePose, type Lane, type RoadGraph } from "../npc/graph";
 import { createRoads } from "../police/route";
 import { clearOfBoxes, type Solid } from "../police/space";
-import { isBlocked, type CarCollisionGrid } from "./collision";
+import { hasRoom, type CarCollisionGrid } from "./collision";
 import type { VehicleSpec } from "./spec";
 
 export const CALL = {
@@ -130,7 +130,7 @@ export function createCarCaller(world: CallWorld) {
   /** True when the vehicle stands in nothing fixed at this pose. */
   function fits(pose: CarPose): boolean {
     const car = { x: pose.x, z: pose.z, heading: pose.heading, speed: 0, steerAngle: 0 };
-    if (isBlocked(world.grid(), car, world.spec())) return false;
+    if (!hasRoom(world.grid(), car, world.spec())) return false;
     const { long, wide } = size();
     const [sin, cos] = [Math.sin(pose.heading), Math.cos(pose.heading)];
     return [

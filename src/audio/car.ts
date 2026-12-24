@@ -33,6 +33,8 @@ export interface AudioCarState {
   readonly slip: number;
   readonly brakeSlip?: number | undefined;
   readonly surface?: RoadSurface | undefined;
+  /** The wheels touch nothing, so they do not roll (REQ-067). */
+  readonly airborne?: boolean | undefined;
 }
 
 export type ShiftEvent = "up" | "down" | "reverse" | "neutral";
@@ -236,6 +238,7 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
     slip: finite(state.slip),
     brakeSlip: state.brakeSlip === undefined ? undefined : finite(state.brakeSlip),
     surface: state.surface,
+    airborne: state.airborne,
   };
 }
 
@@ -299,7 +302,7 @@ export function stepCarSound(
     engineLevel: memory.running ? engineLevel(engineTime) : 0,
     starter: memory.running ? starterLevel(engineTime) : 0,
     brake: brakeSound(brakeLoad * maxBrakeDecel, speed, maxBrakeDecel),
-    tyres: { ...tyre, gain: tyre.gain * clamp(speed / 40, 0, 1) },
+    tyres: { ...tyre, gain: state.airborne ? 0 : tyre.gain * clamp(speed / 40, 0, 1) },
     skid: skidGain(state.slip, speed),
     wind: wind(speed),
     whine: reverseWhine(state.gear, rpm, speed),

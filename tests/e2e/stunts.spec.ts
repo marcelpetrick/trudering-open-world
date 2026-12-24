@@ -129,3 +129,55 @@ test("REQ-067 the car flies over a ramp, lands unhurt, and the HUD names the lon
   await expect(notice).toBeHidden({ timeout: 60_000 });
   expect(errors).toEqual([]);
 });
+
+test("REQ-067 the car jumps onto a parked car: both are hit from above once, and it slides off", async ({
+  page,
+}) => {
+  const [x, z, degrees] = RAMPS[0] as [number, number, number];
+  const heading = (degrees * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  /** A place so far (m) along the way of the ramp and beside it. */
+  const at = (along: number, across: number) =>
+    [x + along * sin + across * cos, z + along * cos - across * sin] as const;
+  // Beside the free way of the ramp, so the ramp stays where it is. The car drives over the ramp at
+  // an angle of 15° and comes down there.
+  const [parkedX, parkedZ] = at(27, 5.7);
+  let row = -1;
+  await page.route("**/world/turnerschule/streetlife.json", async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { parkedCars: [number, number, number][] };
+    // The street data counts the heading from +x.
+    row = json.parkedCars.push([parkedX, parkedZ, Math.PI / 2 - heading]) - 1;
+    await route.fulfill({ response, json });
+  });
+  const errors = await load(page);
+  await page.keyboard.press("KeyF");
+  const [ramp] = (await state(page)).jumps.ramps;
+  expect([ramp?.x, ramp?.z]).toEqual([x, z]);
+  await page.evaluate(() => {
+    const events: unknown[] = [];
+    window.addEventListener("car-event", ({ detail }) => events.push(detail));
+    Object.assign(window, { carEvents: events });
+  });
+  const [startX, startZ] = at(5 - 20 * Math.cos(Math.PI / 12), -0.3 - 20 * Math.sin(Math.PI / 12));
+  await teleport(page, { x: startX, z: startZ, heading: heading + Math.PI / 12 }, 110);
+  const seen = async () =>
+    page.evaluate(
+      () => (window as unknown as { carEvents: WindowEventMap["car-event"]["detail"][] }).carEvents,
+    );
+  await expect
+    .poll(async () => (await seen()).map(({ type }) => type), { timeout: 60_000 })
+    .toContain("land");
+  const events = await seen();
+  const roofs = events.flatMap((event) => (event.type === "roof" ? [event] : []));
+  expect(roofs).toMatchObject([{ roof: { kind: "parked", id: row } }]);
+  expect(roofs[0]?.speed).toBeGreaterThan(1.4);
+  expect(roofs[0]?.speed).toBeLessThan(6);
+  // Later it rolls into a fence of the field, which is a hit of its own.
+  const hits = events.flatMap((event) => (event.type === "crash" ? [event.crash] : []));
+  expect(hits.filter(({ kind }) => kind === "car")).toHaveLength(1);
+  expect(hits[0]?.kind).toBe("car");
+  expect(hits[0]?.cost).toBeGreaterThan(0);
+  expect(hits[0]?.cost).toBeLessThan(5);
+  expect(errors).toEqual([]);
+});

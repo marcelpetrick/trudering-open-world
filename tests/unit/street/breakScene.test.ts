@@ -204,3 +204,13 @@ it("does nothing where the obstacle holds", () => {
   expect(pieces.burst).not.toHaveBeenCalled();
   expect(sound).not.toHaveBeenCalled();
 });
+
+it("REQ-067: a landing on a parked car dents its roof, and its shadow follows", () => {
+  const { scene, showShoved, dentShoved, refreshShadows } = setup();
+  scene.press(0, [80, 0], 5, redHatchback.mass);
+  expect(showShoved.mock.calls[0]?.[0]).toMatchObject([{ id: 0 }]);
+  expect(dentShoved.mock.calls).toEqual([
+    [expect.objectContaining({ index: 0, x: 80, z: 0, speed: 5, dent: [0, -1, 0] })],
+  ]);
+  expect(refreshShadows).toHaveBeenCalledTimes(1);
+});

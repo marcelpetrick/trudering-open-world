@@ -27,7 +27,7 @@ export interface Landing extends Pick<Flight, "top" | "seconds" | "length"> {
   readonly speed: number;
 }
 
-const GRAVITY = 9.81;
+export const GRAVITY = 9.81;
 /** Slower than this (m/s) a car does not leave the ground. */
 const LEAST_SPEED = 0.5;
 /** The car flies when its free path is higher than the springs reach at one of these times (s). */

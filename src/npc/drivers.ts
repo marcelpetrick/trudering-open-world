@@ -57,6 +57,8 @@ export interface DriverWorld {
   readonly boxes: readonly (Box & Velocity)[];
   /** True where nobody can stand: in a house. */
   readonly inside: (x: number, z: number) => boolean;
+  /** The railings of bridges, which stop a walker (A-66). */
+  readonly railings?: readonly Box[] | undefined;
 }
 
 /** What they say: short German lines as in REQ-031, at most 16 graphemes each. */
@@ -228,10 +230,11 @@ export function createDrivers() {
     toWorld(box, { side: side * (box.halfWidth + ROOM), along: 0.1 });
 
   /** The door that opens: the left one, else the right one, else none. */
-  function openDoor({ box }: DriverCar, { boxes, inside }: DriverWorld) {
+  function openDoor({ box }: DriverCar, { boxes, inside, railings = [] }: DriverWorld) {
+    const solid = [...boxes, ...railings];
     return [1, -1].find((side) => {
       const { x, z } = doorOf(box, side);
-      return !inside(x, z) && !boxes.some((other) => circleOutOfBox(x, z, DRIVER_RADIUS, other));
+      return !inside(x, z) && !solid.some((other) => circleOutOfBox(x, z, DRIVER_RADIUS, other));
     });
   }
 
@@ -277,9 +280,9 @@ export function createDrivers() {
         if (driver.shouting === 0) say(driver);
       } else if (there) enter(driver, "ready");
     }
-    // Nothing touches them, however close it comes.
+    // Nothing touches them, however close it comes, and a railing stops them.
     for (let pass = 0; pass < 3; pass++) {
-      for (const other of world.boxes) {
+      for (const other of [...world.boxes, ...(world.railings ?? [])]) {
         const out = circleOutOfBox(driver.x, driver.z, DRIVER_RADIUS, other);
         if (out) Object.assign(driver, out);
       }

@@ -415,6 +415,14 @@ describe("telemetry for the engine sound", () => {
     expect(carTelemetry(parked, { ...idle, handbrake: true }).brake).toBe(1);
   });
 
+  test("tells while the car is in the air (REQ-067)", () => {
+    const flight = { y: 2, climb: 0, above: 2, top: 2, seconds: 0.5, length: 10 };
+    expect(carTelemetry({ ...cruising, flight }, idle)).toEqual({
+      ...carTelemetry(cruising, idle),
+      airborne: true,
+    });
+  });
+
   test("slip follows the simulated tyre motion", () => {
     const fast = { ...parked, speed: 30 };
     expect(carTelemetry(fast, { ...idle, steer: 1 }).slip).toBe(0);

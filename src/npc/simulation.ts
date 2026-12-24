@@ -3,6 +3,7 @@
  * Traffic and pedestrians around the player: spawning in a ring, stepping, and the contacts
  * with the player's car and the walker. No three.js here; index.ts draws the result.
  */
+import type { Roof } from "../car/roof";
 import { redHatchback, type VehicleSpec } from "../car/spec";
 import { CAR_SHAPES, PAINTS } from "./carShapes";
 import {
@@ -87,7 +88,10 @@ export interface NpcOptions {
   readonly busyPlaces?: readonly BusyPlace[];
   /** Called when a traffic car honks at the player (REQ-028), for the sound. */
   readonly onHonk?: (event: NpcEvent) => void;
-  /** Called when a person jumps aside from the player's car and shouts (REQ-031). */
+  /**
+   * Called when a person jumps aside from the player's car and shouts (REQ-031), and when the driver
+   * of a hit car complains (REQ-068), for the sound.
+   */
   readonly onShout?: (event: NpcEvent) => void;
   /** REQ-039: ground height under thrown cars (0 without it). */
   readonly groundAt?: (x: number, z: number) => number;
@@ -97,8 +101,8 @@ export interface NpcOptions {
   readonly knock?: FlightWorld["knock"];
   /** REQ-039: most wrecks at once (MAX_WRECKS without it). */
   readonly maxWrecks?: number;
-  /** REQ-068: called when the driver of a hit car complains, for the sound. */
-  readonly onComplain?: (event: NpcEvent) => void;
+  /** REQ-068: the railings of bridges now, which stop the drivers on foot (A-66). */
+  readonly railings?: () => readonly Box[];
   /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
   readonly onWreck?: (event: WreckEvent) => void;
   /** Times the traffic, the people and their spawning apart (?profile, tests/perf). */
@@ -310,7 +314,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let flightClock = 0;
   // REQ-068: the damage, the drivers and the way back into the traffic.
   const aftermath = createAftermath(graph, flightWorld, inside, ({ id, x, z }) =>
-    options.onComplain?.(record("complain", id, x, z)),
+    options.onShout?.(record("complain", id, x, z)),
   );
 
   function record(kind: NpcEvent["kind"], id: number, x: number, z: number) {
@@ -595,6 +599,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
           ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
         ],
         people: walkers,
+        railings: pileup.wrecks.length > 0 ? options.railings?.() : undefined,
       });
       const wrecks = lowWrecks();
       const drivers = aftermath.drivers.map(({ x, z }) => ({ x, z, radius: DRIVER_RADIUS }));
@@ -705,6 +710,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     states,
     /** REQ-068: the damage, the drivers and the damaged cars that drive again. */
     aftermath,
+    /** Where everybody outside is now: the people, and the drivers of hit cars (REQ-068). */
+    everybody(): { x: number; z: number }[] {
+      const walking = people.map((one) => pedestrianPose(graph.walk, one));
+      return [...walking, ...aftermath.drivers].map(({ x, z }) => ({ x, z }));
+    },
     /** The latest reactions (REQ-028), oldest first. */
     get events(): readonly NpcEvent[] {
       return events;
@@ -747,6 +757,27 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const thrown = pileup.throwCar({ ...car, speed }, pose, hit, crash);
       if (thrown) cars = cars.filter((other) => other !== car);
       return thrown;
+    },
+    /** REQ-067: the cars that the player's car may come down on: the traffic and the wrecks. */
+    roofs(): Roof[] {
+      const all = [
+        ...carBoxes().map((box, i) => ({ ...box, id: (cars[i] as TrafficCar).id })),
+        ...lowWrecks(),
+      ];
+      return all.map(({ x, z, heading, halfLength, halfWidth, id }) => ({
+        ...{ x, z, heading, halfLength, halfWidth },
+        ...{ kind: "traffic", id },
+      }));
+    },
+    /**
+     * REQ-067: the player's car comes down on one of them at `closing` m/s. A traffic car leaves its
+     * lane; without room for one more wreck it only stands still for a while.
+     */
+    pressDown(id: number, point: Push["point"], closing: number) {
+      const lane = laneCars().find(({ car }) => car.id === id);
+      const pressed = pileup.pressDown(id, lane, point, closing);
+      if (pressed) cars = cars.filter((car) => car.id !== id);
+      else if (lane) Object.assign(lane.car, { stalled: STALL_SECONDS, speed: 0 });
     },
     /**
      * REQ-058: a tank rolls over every car that it touches: a traffic car leaves its lane, and

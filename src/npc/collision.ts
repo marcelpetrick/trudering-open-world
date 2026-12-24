@@ -23,6 +23,14 @@ export interface MovingCar {
   readonly z: number;
   readonly heading: number;
   readonly speed: number;
+  /** In a drift the nose is turned by the slip angle (rad) off the way of the car (REQ-066). */
+  readonly tyres?: { readonly slipAngle: number } | undefined;
+}
+
+/** The unit [x, z] along which a car drives at a positive speed: its way, not its nose. */
+export function wayOf({ heading, tyres }: Pick<MovingCar, "heading" | "tyres">): [number, number] {
+  const way = heading - (tyres?.slipAngle ?? 0);
+  return [Math.sin(way), Math.cos(way)];
 }
 
 /**
@@ -36,7 +44,7 @@ export interface Velocity {
 }
 
 /**
- * REQ-039: the player's speed after a push of `impulse` m/s (equal masses) along `normal`, the
+ * REQ-059: the player's speed after a push of `impulse` m/s by a parked car along `normal`, the
  * unit vector from the hit car towards the player's car. The car keeps its speed along the
  * heading; a push across it only steers it nowhere (the car does not slide sideways).
  */
@@ -50,12 +58,13 @@ export function keepSpeed(
   );
 }
 
-/** The mass (kg) of every car of the traffic, and of the red car. */
+/** The mass (kg) of the red car, which counts for every parked car. */
 const CAR_MASS = redHatchback.mass;
 
 /**
- * The rules of a hit are for two cars of one mass (A-36). A vehicle of `mass` kg that hits a car
- * at `impact` m/s pushes it like an equal car at this closing speed.
+ * The push of a parked car is a rule for two cars of one mass (pushBody in flight.ts, A-57). A
+ * vehicle of `mass` kg that hits it at `impact` m/s pushes it like an equal car at this closing
+ * speed. A hit from above dents every car by this speed (REQ-067).
  */
 export function closingFor(impact: number, mass: number): number {
   return (impact * 2 * mass) / (mass + CAR_MASS);
@@ -164,8 +173,8 @@ export function touchPoint(a: Box, b: Box, { nx, nz }: Contact): [number, number
 
 /**
  * Resolves the player's car against NPC cars. A hard hit bounces back a little, a soft one
- * stops the car, as with walls. `impact` is the closing speed along the contact normal and `point`
- * the place of the hardest contact.
+ * stops the car, as with walls. A drifting car moves along its way (wayOf). `impact` is the closing
+ * speed along the contact normal and `point` the place of the hardest contact.
  */
 export function resolveCarAgainstBoxes<T extends MovingCar>(
   car: T,
@@ -189,8 +198,7 @@ export function resolveCarAgainstBoxes<T extends MovingCar>(
     const contact = boxContact(own, other);
     if (!contact) return;
     const { nx, nz, depth } = contact;
-    const fx = Math.sin(result.heading);
-    const fz = Math.cos(result.heading);
+    const [fx, fz] = wayOf(result);
     const into = result.speed * (fx * nx + fz * nz);
     const otherX = other.vx ?? other.speed * Math.sin(other.heading);
     const otherZ = other.vz ?? other.speed * Math.cos(other.heading);

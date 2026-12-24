@@ -10,7 +10,8 @@ import {
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { boxContact, type Box } from "../../../src/npc/collision";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { boxContact, closingFor, type Box } from "../../../src/npc/collision";
 import { bodyHeading } from "../../../src/npc/flight";
 import { parkedCarAt } from "../../../src/police/chase";
 import { createBreakables } from "../../../src/street/breakables";
@@ -292,6 +293,37 @@ describe("REQ-059 a parked car", () => {
     expect(field.parkedCars()[0]?.z).toBeGreaterThan(box.z);
   });
 
+  it("is dented from above by a landing, and stays a solid car at its place (REQ-067)", () => {
+    const sites: OrientedSite[] = [
+      [40, 6, ALONG],
+      [0, 6, ALONG],
+    ];
+    const { field } = run({ kmh: 0, sites, seconds: 0 });
+    const box = field.parkedCars()[1] as Box;
+    const roofs = field.roofs();
+    expect(roofs).toEqual([
+      { ...field.parkedCars()[0], kind: "parked", id: 0 },
+      { ...box, kind: "parked", id: 1 },
+    ]);
+    const { height } = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+    expect(field.press(1, [0.3, 6.5], 5, 2500)).toEqual({
+      ...{ index: 1, x: 0.3, y: height, z: 6.5 },
+      ...{ speed: closingFor(5, 2500), dent: [0, -1, 0] },
+    });
+    // It has a body of its own now, which rests.
+    expect(field.shoved()).toMatchObject([{ id: 1, body: { x: 0, z: 6, resting: true } }]);
+    expect(field.lying()).toEqual([box]);
+    // A second landing dents the same car again.
+    expect(field.press(1, [0, 6], 3, 1250)).toMatchObject({ index: 1, speed: 3 });
+    expect(field.shoved()).toHaveLength(1);
+    expect(field.step(STEP).slid).toEqual([]);
+    const pose = { x: 0, z: 6, heading: 0, speed: 5, steerAngle: 0 };
+    expect(collideCar(field.grid, { ...pose, z: -2 }, pose).contact?.kind).toBe("building");
+    // A flat car is no roof.
+    field.drop(collideCar(field.grid, { ...pose, z: -2 }, pose).obstacle as object);
+    expect(field.roofs()).toHaveLength(1);
+  });
+
   it("needs more speed from the light buggy", () => {
     const limit = 25 * Math.sqrt(1250 / buggy.mass);
     const at = (kmh: number) => run({ kmh, sites: [[0, 5, ALONG]], spec: buggy }).field.breaks;
@@ -340,6 +372,25 @@ describe("REQ-059 a parked car", () => {
     };
     return { field, wait, shove };
   }
+
+  it("is not pushed by a car that flies over it (REQ-067)", () => {
+    const end = (above?: number) => {
+      const { field } = shovedCar(() => true);
+      for (let tick = 0; tick < 120; tick++) {
+        const { x, z } = field.parkedCars()[1] as Box;
+        const flight = above === undefined ? undefined : { above };
+        field.step(STEP, { x: x + 0.5, z, heading: 0, length: 4, width: 1.8, flight });
+      }
+      const { x, z } = field.parkedCars()[1] as Box;
+      return [x, z];
+    };
+    const alone = shovedCar(() => true);
+    alone.wait(2);
+    const { x, z } = alone.field.parkedCars()[1] as Box;
+    expect(end(1.51)).toEqual([x, z]);
+    expect(end(1.5)).toEqual(end());
+    expect(end()).not.toEqual([x, z]);
+  });
 
   it("tells the traffic while it slides, and is a plain box once it stands", () => {
     const { field, wait } = shovedCar(() => true);

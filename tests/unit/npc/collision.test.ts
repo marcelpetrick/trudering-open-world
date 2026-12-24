@@ -98,6 +98,33 @@ describe("NPC car collision", () => {
     expect(resolveCarAgainstBoxes(standing, [facing], 2, 1).impact).toBeCloseTo(0, 12);
   });
 
+  it("judges a drifting car by its way, not by its nose (REQ-066)", () => {
+    const kmh60 = 60 / 3.6;
+    /** The way and the slip in degrees; the hit car stands along z. */
+    const drift = (way: number, slip: number, x: number) => {
+      const slipAngle = (slip * Math.PI) / 180;
+      const car = { x, z: 0, heading: (way * Math.PI) / 180 + slipAngle, speed: kmh60 };
+      return resolveCarAgainstBoxes(
+        { ...car, tyres: { slipAngle } },
+        [{ ...box(0, 0), speed: 0 }],
+        2,
+        1,
+      );
+    };
+    // Along the side of the car with the nose turned 40° towards it: no hit, no loss of speed.
+    const along = drift(0, 40, -2.4);
+    expect([along.hit, along.car.speed]).toEqual([0, kmh60]);
+    expect(along.normal[0]).toBeCloseTo(-1, 12);
+    expect(along.impact).toBeCloseTo(0, 12);
+    // 30° into its side with the nose turned away: a hit of 30 km/h, as without slip.
+    for (const slip of [0, -40]) {
+      const into = drift(30, slip, slip === 0 ? -2.2 : -2.3);
+      expect(into.normal[0]).toBeCloseTo(-1, 12);
+      expect(into.impact).toBeCloseTo(30 / 3.6, 12);
+      expect(into.car.speed).toBeCloseTo(-0.08 * kmh60, 12);
+    }
+  });
+
   it("keeps the part of the player's speed that the push leaves (REQ-039)", () => {
     // Driving north at 20 m/s into a car ahead: the push of 13 m/s comes back along -z.
     expect(keepSpeed({ heading: 0, speed: 20 }, [0, -1], 13)).toBeCloseTo(7, 12);

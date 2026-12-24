@@ -224,6 +224,8 @@ export interface CarTelemetry {
   /** Longitudinal slip under braking, scaled to the threshold for peak brake force. */
   readonly brakeSlip: number;
   readonly surface: RoadSurface;
+  /** The wheels touch nothing (REQ-067). */
+  readonly airborne?: true;
 }
 
 export interface TyreState {
@@ -313,6 +315,7 @@ export function carTelemetry(
       : 0,
     brakeSlip: moving ? Math.max(state.tyres?.brakeSlip ?? 0, Number(rearLocked)) : 0,
     surface,
+    ...(state.flight && { airborne: true }),
   };
 }
 

@@ -9,7 +9,7 @@ import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
 import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength } from "../../../src/npc/traffic";
-import { hitAt, straight } from "./fixtures";
+import { hitAt, straight, walkGraph } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
 const view: NpcView = { x: 0, z: 30, canSee: () => true };
@@ -51,7 +51,8 @@ const kinds = (npc: ReturnType<typeof oneCar>["npc"]) => npc.events.map(({ kind 
 describe("REQ-068 after a crash of a traffic car", () => {
   it("the driver gets out and complains, and the car drives on in its lane", () => {
     const heard: number[] = [];
-    const { npc, id, run, hit, graph } = oneCar({ onComplain: (event) => heard.push(event.id) });
+    // A complaint sounds like the shout of any other person.
+    const { npc, id, run, hit, graph } = oneCar({ onShout: (event) => heard.push(event.id) });
     hit(20);
     expect(npc.cars).toEqual([]);
     expect(npc.aftermath.waits(id)).toBe(true);
@@ -206,6 +207,51 @@ describe("REQ-068 after a crash of a traffic car", () => {
     run(0.2, { ...view, walker: { x, z } });
     const [now] = npc.states().drivers;
     expect(Math.hypot((now?.x ?? 0) - x, (now?.z ?? 0) - z)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("REQ-068 the driver among the others", () => {
+  it("counts as somebody outside, as the people do", () => {
+    const { npc, run, hit } = oneCar();
+    expect(npc.everybody()).toEqual([]);
+    hit(20);
+    run(8);
+    const [driver] = npc.states().drivers;
+    expect(npc.everybody()).toEqual([{ x: driver?.x, z: driver?.z }]);
+    const crowd = createNpcSimulation(walkGraph(), {
+      carRing: none,
+      pedestrianRing: { min: 0, max: 100, despawn: 200, target: 5 },
+    });
+    crowd.step(FLIGHT_STEP, { x: 0, z: 0 });
+    const people = crowd.states().pedestrians.map(({ x, z }) => ({ x, z }));
+    expect(people.length).toBeGreaterThan(0);
+    expect(crowd.everybody()).toEqual(people);
+  });
+
+  it("stops at the railing of a bridge when they run from a car", () => {
+    /** The shortest way from the middle of a lane to a railing on the shipped map (m). */
+    const BESIDE = 3.76;
+    /** How far past the line of the railing they get, to the right. */
+    const farthest = (railed: boolean) => {
+      const rail = { x: 0, z: 0, heading: 0, halfLength: 2000, halfWidth: 0 };
+      const { npc, run, hit } = oneCar(railed ? { railings: () => [rail] } : {});
+      hit(20);
+      const body = npc.wrecks[0]?.body;
+      if (!body) throw new Error("no wreck");
+      // The lane leads to the north, so its right side is +x.
+      rail.x = body.x + BESIDE;
+      let far = -Infinity;
+      for (let t = 0; t < 14; t += FLIGHT_STEP) {
+        const from = t < 6 ? 60 : Math.max(4.4, 60 - (t - 6) * 11);
+        const speed = t >= 6 && from > 4.4 ? 11 : 0;
+        const car = { x: body.x + 1.5, z: body.z + from, heading: Math.PI, speed };
+        run(FLIGHT_STEP, { ...view, car });
+        for (const { x } of npc.states().drivers) far = Math.max(far, x - rail.x);
+      }
+      return far;
+    };
+    expect(farthest(false)).toBeGreaterThan(0.1);
+    expect(farthest(true)).toBeCloseTo(-DRIVER_RADIUS, 9);
   });
 });
 

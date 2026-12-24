@@ -130,7 +130,8 @@ export function createPileup(
     return true;
   }
 
-  function throwCar(car: ThrownCar, pose: Pose2, hit: Hit, crash = true) {
+  /** Takes a traffic car off its lane; it moves on as it did. Undefined without room for it. */
+  function derail(car: ThrownCar, pose: Pose2): Wreck | undefined {
     if (!makeRoom()) return undefined;
     const shape = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
     const body = createBody({ ...pose, speed: car.speed }, shape, world.groundAt(pose.x, pose.z));
@@ -145,6 +146,13 @@ export function createPileup(
       hitAt: time,
     };
     wrecks.push(wreck);
+    return wreck;
+  }
+
+  function throwCar(car: ThrownCar, pose: Pose2, hit: Hit, crash = true) {
+    const wreck = derail(car, pose);
+    if (!wreck) return undefined;
+    const { body } = wreck;
     const struck = strikeBody(body, hit);
     if (crash) report("thrown", car.id, hit, struck.closing);
     else body.pressed = PRESS_SECONDS;
@@ -232,6 +240,22 @@ export function createPileup(
       wreck.crushed = 0;
       wreck.hitAt = time;
       report("hit", wreck.id, push, push.closing);
+    },
+    /**
+     * REQ-067: the player's car comes down on a car, a traffic car (`lane`) or the wreck with this
+     * ID, at `closing` m/s. That dents it from above and does not move it. False without room for
+     * one more wreck, or without the car.
+     */
+    pressDown(id: number, lane: LaneCar | undefined, [x, z]: Push["point"], closing: number) {
+      const wreck = lane ? derail(lane.car, lane.box) : wrecks.find((one) => one.id === id);
+      if (!wreck) return false;
+      const { body } = wreck;
+      Object.assign(body, { resting: false, still: 0, time: 0 });
+      wreck.hitAt = time;
+      const y = body.y + body.halfHeight;
+      const kind = lane ? "thrown" : "hit";
+      onEvent?.({ kind, id, x, y, z, speed: closing, dent: [0, -1, 0] });
+      return true;
     },
     /** Takes away the oldest wreck when no more may be made, so that the next throw works. */
     forceRoom() {

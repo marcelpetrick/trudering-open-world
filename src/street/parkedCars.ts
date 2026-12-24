@@ -13,6 +13,7 @@ import {
   type CollisionRing,
   type Passing,
 } from "../car/collision";
+import { ROOF_HEIGHT } from "../car/roof";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
 import type { Box } from "../npc/collision";
 import { createCarGeometry } from "../npc/look";
@@ -51,7 +52,11 @@ export function ringOf({ x, z, heading, halfLength, halfWidth }: Box): Collision
 }
 
 /** A car in the air passes over a parked one from this height (m) on (REQ-067). */
-export const PARKED: Passing = { top: 1.5 };
+export const PARKED = { top: ROOF_HEIGHT } as const satisfies Passing;
+
+/** True while a vehicle flies over the cars, and over whatever lies on the street. */
+export const isOver = (flight?: { readonly above: number }): boolean =>
+  (flight?.above ?? 0) > PARKED.top;
 
 /** Add solid car bodies to the same swept collision grid as building walls. */
 export function withParkedCars(

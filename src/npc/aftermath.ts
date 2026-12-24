@@ -30,6 +30,8 @@ export interface Joined {
 export interface Around {
   readonly boxes: readonly (Box & Velocity)[];
   readonly people: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** The railings of bridges, for the drivers on foot: a car knows them from `wall`. */
+  readonly railings?: readonly Box[] | undefined;
 }
 
 interface CrashRecord {
@@ -149,7 +151,9 @@ export function createAftermath(
         return { id, box: bodyBox(body), still, hitAt, crushed, drives: able && places >= 0 };
       });
       const all = [...around.boxes, ...wrecks.map(boxOf)];
-      for (const driver of drivers.step(dt, cars, { boxes: all, inside })) onComplain(driver);
+      const { railings } = around;
+      for (const driver of drivers.step(dt, cars, { boxes: all, inside, railings }))
+        onComplain(driver);
       for (const wreck of wrecks) {
         const { id, body } = wreck;
         const record = recordOf(id);

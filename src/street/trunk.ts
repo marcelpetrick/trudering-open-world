@@ -14,6 +14,8 @@ export interface Hull {
   readonly heading: number;
   readonly length: number;
   readonly width: number;
+  /** Its height (m) above the ground while it is in the air (REQ-067). */
+  readonly flight?: { readonly above: number } | undefined;
 }
 
 /** A tree on its way down or on the ground. */

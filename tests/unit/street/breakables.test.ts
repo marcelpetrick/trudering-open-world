@@ -509,6 +509,29 @@ describe("REQ-059 falling", () => {
     expect(pieces(() => false).every(({ offStreet }) => offStreet)).toBe(true);
   });
 
+  it("a car on the ground pushes a trunk away, and one in the air over it does not (REQ-067)", () => {
+    const moved = (above?: number) => {
+      const field = world("bigTree");
+      const tree = hit(field, 70).done?.fallen;
+      settle(field);
+      if (!tree?.shift) throw new Error("no trunk");
+      const { x, z, shift, state } = tree;
+      const [dx, dz] = state.toward;
+      for (let step = -20; step <= 20; step++)
+        field.step(1 / 60, {
+          x: x + shift[0] + 3 * dx + step * 0.4,
+          z: z + shift[1] + 3 * dz,
+          heading: Math.PI / 2,
+          ...{ length: 4.1, width },
+          ...(above !== undefined && { flight: { above } }),
+        });
+      return Math.hypot(tree.shift[0] - shift[0], tree.shift[1] - shift[1]);
+    };
+    expect(moved()).toBeGreaterThan(1);
+    expect(moved(1.5)).toBe(moved());
+    expect(moved(1.51)).toBe(0);
+  });
+
   it("furniture slides on and lies flat", () => {
     const field = world("bench");
     const bench = hit(field, 40).done?.fallen;

@@ -19,6 +19,7 @@ import { kerbContact, type RoadProbe } from "./roadDamage";
 import {
   driveFactor,
   FULL_HEALTH,
+  MIN_IMPACT_SPEED,
   stepDamage,
   withoutDamage,
   type CrashEvent,
@@ -33,6 +34,7 @@ import {
   type CarInput,
   type CarState,
 } from "./physics";
+import { stepOnRoof, turnOnRoof, type Roof, type RoofHit } from "./roof";
 import { redHatchback, type VehicleSpec } from "./spec";
 import { bendFromDrift, driftAngle, hardDrift, wheelPull } from "./wheelDamage";
 
@@ -57,6 +59,8 @@ export type CarEvent =
   | { readonly type: "respawn"; readonly car: CarState }
   /** REQ-067: the end of a jump. */
   | ({ readonly type: "land" } & Landing)
+  /** REQ-067: it came down on another car, which takes its share of the hit. */
+  | ({ readonly type: "roof" } & RoofHit)
   /** REQ-058: it rolled over a post or a parked car at `speed` m/s; take it out of the grid. */
   | (RolledOver & { readonly type: "crush"; readonly speed: number });
 
@@ -98,12 +102,16 @@ function applyDamage(
 }
 
 /** REQ-067: a hard landing is a hit from below at the nose, which comes down first. */
-function hitGround(car: CarPose, { speed }: Landing, spec: VehicleSpec): CrashContact | undefined {
-  const impactSpeed = landingImpact(speed, spec);
+function hitBelow(
+  car: CarPose,
+  { length }: VehicleSpec,
+  kind: "ground" | "car",
+  impactSpeed: number,
+): CrashContact | undefined {
   if (impactSpeed === 0) return undefined;
   const [dx, dz] = [Math.sin(car.heading), Math.cos(car.heading)];
-  const point = [car.x + (dx * spec.length) / 2, car.z + (dz * spec.length) / 2] as const;
-  return { kind: "ground", point, normal: [-dx, -dz], impactSpeed };
+  const point = [car.x + (dx * length) / 2, car.z + (dz * length) / 2] as const;
+  return { kind, point, normal: [-dx, -dz], impactSpeed };
 }
 
 /** Rise by run of the ground from the rear to the front axle. */
@@ -171,6 +179,8 @@ export function stepCarSession(
     spec?: VehicleSpec;
     /** REQ-059: breaks what the car runs into; without it every obstacle holds. */
     breaks?: Breaks | undefined;
+    /** REQ-067: the cars that the vehicle may come down on; asked only at that height. */
+    roofs?: (() => readonly Roof[]) | undefined;
   },
 ): SessionStep {
   if (session.wreck !== undefined) {
@@ -187,7 +197,13 @@ export function stepCarSession(
   const spec = options.spec ?? redHatchback;
   const { road } = options;
   const flown = previous.flight && road ? flyStep(previous, input, spec, road.groundAt) : undefined;
+  const roof =
+    flown &&
+    road &&
+    options.roofs &&
+    stepOnRoof(previous, flown.car, spec, road.groundAt, options.roofs);
   const proposal =
+    roof?.car ??
     flown?.car ??
     stepCar(
       previous,
@@ -219,7 +235,8 @@ export function stepCarSession(
   );
   const { car: found, contact, obstacle } = result;
   const push = stepPush(session.push, result, input, spec);
-  const limited = limitCar(previous, found, options.contains);
+  const inside = limitCar(previous, found, options.contains);
+  const limited = roof && (contact || inside !== found) ? turnOnRoof(inside, proposal) : inside;
   const crushed = spec.crushes && !limited.flight ? rolledOver(grid, limited, spec) : [];
   const keep = crushed.reduce((share, { kind }) => share * keepRolling(kind, spec), 1);
   const rolled = keep < 1 ? { ...limited, speed: limited.speed * keep } : limited;
@@ -232,8 +249,13 @@ export function stepCarSession(
     !contact && road && spec.kerbHurts && !flown && !flight
       ? kerbContact(previous, car, road, spec)
       : undefined;
-  const landing = flown?.landing;
-  const other = kerb ?? (landing && hitGround(car, landing, spec));
+  const landing = roof ? undefined : flown?.landing;
+  // A soft touch of a roof is no hit; a car that slides on it touches it anew in each step.
+  const fall = roof && roof.hit.speed >= MIN_IMPACT_SPEED ? roof.hit : undefined;
+  const other =
+    kerb ??
+    (fall && hitBelow(car, spec, "car", fall.speed)) ??
+    (landing && hitBelow(car, spec, "ground", landingImpact(landing.speed, spec)));
   const resolved = stepDamage(
     bendFromDrift(worn, previous.speed, drift.angle, drift.seconds),
     contact ?? other,
@@ -250,7 +272,8 @@ export function stepCarSession(
   const speed = Math.abs(limited.speed);
   const flat = crushed.map((thing): CarEvent => ({ ...thing, type: "crush", speed }));
   const lands = landing ? [{ ...landing, type: "land" } as const] : [];
-  return { ...after, events: [...through.events, ...flat, ...lands, ...after.events] };
+  const falls = fall ? [{ ...fall, type: "roof" } as const] : [];
+  return { ...after, events: [...through.events, ...flat, ...lands, ...falls, ...after.events] };
 }
 
 /**

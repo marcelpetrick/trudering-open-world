@@ -77,11 +77,13 @@ function setVehicle(spec: VehicleBody, from: CarState, to: CarState, without?: o
   skipped = without;
 }
 
-const blocks = (obstacle: Obstacle) =>
+/** Solid for this vehicle at its height, wherever it comes from. */
+const solid = (obstacle: Obstacle) =>
   obstacle !== skipped &&
   !(crushes && crushable(obstacle)) &&
-  !(obstacle.top !== undefined && above > obstacle.top) &&
-  !obstacle.open?.(fromX, fromZ, wayX, wayZ);
+  !(obstacle.top !== undefined && above > obstacle.top);
+const blocks = (obstacle: Obstacle) =>
+  solid(obstacle) && !obstacle.open?.(fromX, fromZ, wayX, wayZ);
 /** Largest distance (m) of a box point from the car centre. */
 let cornerReach = 0;
 const slop = 1e-6;
@@ -934,6 +936,15 @@ export function isBlocked(
 ): boolean {
   setVehicle(spec, car, car);
   return overlap(grid, car, (obstacle) => blocks(obstacle) && !gives(obstacle)) !== undefined;
+}
+
+/**
+ * True when the vehicle can be put at this pose. Nothing is open to it there: it has not driven
+ * onto a ramp, so it must not stand in one either (REQ-067).
+ */
+export function hasRoom(grid: CarCollisionGrid, car: CarState, spec: VehicleBody): boolean {
+  setVehicle(spec, car, car);
+  return overlap(grid, car, solid) === undefined;
 }
 
 /** Everything that counts under the vehicle where it stands now. */

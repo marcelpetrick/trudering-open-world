@@ -201,6 +201,9 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.stopCar({ ...car, z: 0.8 })).toBeUndefined();
     // A longer vehicle (REQ-058) touches it earlier.
     expect(patrol.stopCar({ ...car, z: 0.8 }, tank)?.z).toBeCloseTo(5 - 2.05 - tank.length / 2, 5);
+    // A drifting car slides along its side with the nose towards it, and keeps its speed (REQ-066).
+    const drifting = { x: -2.5, z: 5, heading: 0.7, speed: 15, tyres: { slipAngle: 0.7 } };
+    expect(patrol.stopCar(drifting)?.speed).toBe(15);
     expect(patrol.stopWalker(0.8, 5, 0.3)).toEqual({ x: 1.2, z: 5 });
     expect(patrol.stopWalker(1.3, 5, 0.3)).toBeUndefined();
   });

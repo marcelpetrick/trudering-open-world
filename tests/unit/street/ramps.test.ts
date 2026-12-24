@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-067: the shape of a wooden ramp, how a car gets on it, and the rule that places ramps.
 import { describe, expect, test } from "vitest";
-import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
+import { collideCar, createCarCollisionGrid, hasRoom, isBlocked } from "../../../src/car/collision";
 import type { CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
+import { redHatchback } from "../../../src/car/spec";
 import {
   nearWalk,
   placeRamps,
@@ -73,6 +74,22 @@ describe("a car at a ramp", () => {
     expect(meets(22, 20, -Math.PI / 2)).toBe("fence");
     expect(meets(15, 14, 0)).toBe("fence");
     expect(meets(15, 26, Math.PI)).toBe("fence");
+  });
+
+  test("a vehicle put into its high part has no room, but one that stands there is not moved", () => {
+    const at = (x: number, z: number): CarState => ({ x, z, heading: 0, speed: 0, steerAngle: 0 });
+    // On the high part, behind its edge, before its low end, and well beside it.
+    const room = ([x, z]: readonly [number, number]) => hasRoom(grid, at(x, z), redHatchback);
+    const places = [
+      [14.5, 20],
+      [16.5, 20],
+      [11, 20],
+      [14.5, 25],
+    ] as const;
+    expect(places.map(room)).toEqual([false, false, true, true]);
+    const stands = at(14.5, 20);
+    expect(isBlocked(grid, stands, redHatchback)).toBe(false);
+    expect(collideCar(grid, stands, stands)).toEqual({ car: stands });
   });
 
   test("rolls off its side after a crooked run-up without a crash", () => {

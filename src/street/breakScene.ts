@@ -59,11 +59,13 @@ export function createBreakScene(options: BreakSceneOptions) {
     options.sound(BREAK_RULES[kind].sound, level(speed));
     if (barrier) options.setBarrier(barrier.ref, barrier.standing);
     if (fallen?.tree !== undefined) options.removeTrunk(fallen.x, fallen.z);
-    if (knock) {
-      options.showShoved(breakables.shoved());
-      options.dentShoved(knock);
-      options.refreshShadows();
-    }
+    if (knock) dent(knock);
+  }
+
+  function dent(knock: Knock) {
+    options.showShoved(breakables.shoved());
+    options.dentShoved(knock);
+    options.refreshShadows();
   }
 
   function place(fallen: Fallen) {
@@ -91,6 +93,8 @@ export function createBreakScene(options: BreakSceneOptions) {
 
   return {
     breaks,
+    /** REQ-067: a vehicle comes down on a parked car (see createParkedField). */
+    press: (...hit: Parameters<Breakables["press"]>) => dent(breakables.press(...hit)),
     /** One fixed step of everything that falls, slides or flies; `hull` is the player's vehicle. */
     step(dt: number, hull?: Hull) {
       const { moved, landed, slid, knocks } = breakables.step(dt, hull);

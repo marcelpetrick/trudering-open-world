@@ -128,6 +128,7 @@ describe("the things on the street", () => {
         const step = stepCarSession(session, { ...idle, throttle: 1 }, field.grid, {
           spawn,
           road: { groundAt: ground, surfaceAt: () => "carriageway" },
+          roofs: field.roofs,
           breaks: (obstacle, contact, car, earlier, vehicle) =>
             field.strike(obstacle, contact, { ...car, ...vehicle }, earlier),
         });
@@ -135,8 +136,9 @@ describe("the things on the street", () => {
         field.step(1 / 60, { ...session.car, length: 4.1, width: 1.8 });
         lands += step.events.filter(({ type }) => type === "land").length;
         const { x, z } = session.car;
-        // At most the way of one step and the way out of an obstacle.
-        expect(Math.hypot(x - before.x, z - before.z)).toBeLessThan(2.5);
+        // At most the way of one step, and the way out of a hedge; off a car it slides.
+        const most = target === 40 ? Math.abs(before.speed) / 60 + 0.1 : 2.5;
+        expect(Math.hypot(x - before.x, z - before.z)).toBeLessThan(most);
       }
       expect(lands).toBe(1);
       expect(session.car.z).toBeGreaterThan(target + 5);

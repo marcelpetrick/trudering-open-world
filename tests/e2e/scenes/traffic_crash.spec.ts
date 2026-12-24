@@ -272,14 +272,16 @@ test("REQ-068 after a hit from behind the driver gets out and complains, and the
           ticks++;
         }
         const { drivers = [], cars = [], wrecks = [] } = states() ?? {};
-        return { ticks, drivers, cars, wrecks };
+        return { ticks, drivers, cars, wrecks, shouts: game.audio.shouts };
       },
       { id: waiting.id, what, limit },
     );
-  const out = await until("complains", 900);
+  const out = await until("complains", 1200);
   const [driver] = out.drivers;
   if (!driver) throw new Error("The driver is still in the car.");
   expect(driver.id).toBe(waiting.id);
+  // The complaint is heard as a shout; no pedestrian is there (REQ-031).
+  expect(out.shouts).toBe(1);
   expect(out.wrecks.map(({ id }) => id)).toContain(waiting.id);
   expect(out.cars.map(({ id }) => id)).not.toContain(waiting.id);
   const floor = contactAt(driver);

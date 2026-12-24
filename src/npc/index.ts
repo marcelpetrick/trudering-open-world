@@ -26,7 +26,7 @@ import { keepRolling } from "../car/crush";
 import { redHatchback } from "../car/spec";
 import { uploadSlots } from "../uploadSlots";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
-import type { MovingCar } from "./collision";
+import { closingFor, wayOf, type MovingCar } from "./collision";
 import { FLIGHT_STEP, type Body, type FlightWorld } from "./flight";
 import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
 import type { Hit } from "./impact";
@@ -471,7 +471,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       contacts.set(target.id, time);
       const fresh = last === undefined || time - last >= REARM_SECONDS - 1e-9;
       const crashed = fresh && result.impact >= CRASH_SPEED;
-      const [ahead, aside] = [Math.cos(car.heading), Math.sin(car.heading)];
+      const [aside, ahead] = wayOf(car);
       const { point, normal, impact } = result;
       const [vx, vz] = [car.speed * aside, car.speed * ahead];
       const hit: Hit = { point, normal, mass: vehicle.mass, vx, vz };
@@ -488,6 +488,22 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       if (!struck) return result.car;
       const [kickX, kickZ] = struck.kick;
       return { ...result.car, speed: car.speed + kickX * aside + kickZ * ahead };
+    },
+    /**
+     * REQ-067: the player's car comes down on this car at `speed` m/s (stepCarSession), which is no
+     * crash of its own for onCrash.
+     */
+    landOn(
+      id: number,
+      point: readonly [number, number],
+      speed: number,
+      { mass }: PlayerVehicle = redHatchback,
+    ) {
+      contacts.set(id, time);
+      ramming = true;
+      simulation.pressDown(id, point, closingFor(speed, mass));
+      ramming = false;
+      simulation.alarm(...point);
     },
     blockWalker: (x: number, z: number, radius: number) => simulation.blockWalker(x, z, radius),
     get stats() {

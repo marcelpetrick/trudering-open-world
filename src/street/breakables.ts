@@ -30,6 +30,7 @@ import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
+import { isOver } from "./parkedCars";
 import { boxOutline, createParkedField, type Knock } from "./shoved";
 import {
   fallAside,
@@ -452,8 +453,12 @@ export function createBreakables(options: {
       ...parked.boxes.filter((_, index) => parked.stands(index)),
       ...railings(),
     ],
-    /** The parked cars that were shoved away, for the picture. */
+    /** What stands of the railings of the bridges. */
+    railings,
+    /** The parked cars that were shoved away or dented, for the picture. */
     shoved: () => parked.shoved,
+    roofs: parked.roofs,
+    press: (...hit: Parameters<typeof parked.press>) => parked.press(...hit),
     /** What may lie in the way: trunks, marked off the street, and shoved cars, but no flat ones. */
     lying: (): readonly Lying[] => [
       ...onStreets(),
@@ -531,10 +536,11 @@ export function createBreakables(options: {
       return done;
     },
     /**
-     * One fixed step (60 Hz). `hull` is the player's vehicle, which pushes a trunk and a sliding
-     * car out of its way.
+     * One fixed step (60 Hz). `vehicle` is the one of the player, which pushes a trunk and a sliding
+     * car out of its way, but not while it flies over them.
      */
-    step(dt: number, hull?: Hull): Step {
+    step(dt: number, vehicle?: Hull): Step {
+      const hull = isOver(vehicle?.flight) ? undefined : vehicle;
       clock += dt;
       const moved = new Set<Fallen>();
       const landed: Step["landed"][number][] = [];

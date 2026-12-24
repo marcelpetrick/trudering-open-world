@@ -9,10 +9,11 @@ import {
   type CallWorld,
 } from "../../../src/car/call";
 import { createCarCollisionGrid } from "../../../src/car/collision";
-import { redHatchback } from "../../../src/car/spec";
+import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
-import type { Box } from "../../../src/npc/collision";
+import { boxContact, type Box } from "../../../src/npc/collision";
+import { RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
 import { graphOf, lane, straight } from "../npc/fixtures";
 
 interface Point {
@@ -221,6 +222,35 @@ describe("the called car", () => {
     expect(first.arrived).toBe(true);
     expect(first.pose.heading).toBe(0);
     expect(reach(first.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+  });
+
+  it("never comes into the high part of a ramp (REQ-067)", () => {
+    const ramp = { x: 300, z: -200, heading: 0.4, length: 7, height: 0.9 };
+    const { ring: outline, passing } = rampObstacle(ramp);
+    const grid = createCarCollisionGrid([outline], [], 12, "fence", passing);
+    const [sin, cos] = [Math.sin(ramp.heading), Math.cos(ramp.heading)];
+    const along = (metres: number) => ({ x: ramp.x + metres * sin, z: ramp.z + metres * cos });
+    const from = 0.42 * ramp.length;
+    const high = {
+      ...{ ...along((from + ramp.length) / 2), heading: ramp.heading },
+      ...{ halfLength: (ramp.length - from) / 2, halfWidth: RAMP_WIDTH / 2 },
+    };
+    for (const spec of [redHatchback, tank]) {
+      const wrong: string[] = [];
+      for (let turn = 0; turn < 16; turn++)
+        for (const far of [3, 5, 7]) {
+          const angle = (turn * Math.PI) / 8;
+          const middle = along(ramp.length / 2);
+          const beside = {
+            x: middle.x + far * Math.sin(angle),
+            z: middle.z + far * Math.cos(angle),
+          };
+          const { pose } = ride(worldOf({ grid: () => grid, spec: () => spec }), beside).first;
+          const body = { ...pose, halfLength: spec.length / 2, halfWidth: spec.width / 2 };
+          if ((boxContact(body, high)?.depth ?? 0) > 1e-6) wrong.push(`${turn} ${far}`);
+        }
+      expect(wrong).toEqual([]);
+    }
   });
 
   it("does not drive through a wall across the street", () => {

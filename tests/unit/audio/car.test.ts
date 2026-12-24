@@ -430,6 +430,16 @@ it("uses the measured brake slip and distinguishes ground at the same speed", ()
   expect(grass.skid).toBeCloseTo(0.3, 10);
 });
 
+it("the tyres make no rolling noise in the air, and the engine and the wind go on (REQ-067)", () => {
+  const drive = { ...still, speed: 25, surface: "carriageway" } as const;
+  const sound = (state: AudioCarState) =>
+    stepCarSound({ ...running, speed: 25 }, state, 1 / 60, DEFAULT_ENGINE, fixed(0));
+  const [ground, air] = [sound(drive), sound({ ...drive, airborne: true })];
+  expect(ground.tyres.gain).toBeGreaterThan(0.02);
+  expect(air.tyres).toEqual({ ...ground.tyres, gain: 0 });
+  expect({ ...air, tyres: ground.tyres }).toEqual(ground);
+});
+
 it("scales crash, glass and debris separately from a light tap to a hard impact", () => {
   expect(carSound).toHaveProperty("impactVoice");
   expect(carSound.impactVoice("crash", 0)).toEqual({ gain: 0, hz: 180, decay: 0.1 });

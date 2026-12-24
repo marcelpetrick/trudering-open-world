@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-059: parked cars that a hard hit shoves away. Such a car takes over the push as in a hit of
- * two equal cars (flight.ts), slides and turns on its wheels, and stays where it stops, until it is
- * towed off a street (breakables.ts). On its way it is out of the grid: it gives way to the player's
- * vehicle and it stops at everything that is in the grid. The traffic pushes back by itself
- * (simulation.ts). Then it is solid again at its new place. No three.js.
+ * two equal cars (pushBody in flight.ts; the traffic follows the real masses, impact.ts), slides and
+ * turns on its wheels, and stays where it stops, until it is towed off a street (breakables.ts). On
+ * its way it is out of the grid: it gives way to the player's vehicle and it stops at everything
+ * that is in the grid. The traffic pushes back by itself (simulation.ts). Then it is solid again at
+ * its new place. No three.js.
  */
 import type { CarCollisionGrid, CollisionRing, CrashContact, Passing } from "../car/collision";
+import type { Roof } from "../car/roof";
 import { gridWall } from "../car/wreckWall";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
 import {
@@ -226,6 +228,20 @@ export function createParkedField<
         keep: Math.min(1, Math.max(0, left / vehicle.speed)),
         knock: { index, x, y: groundAt(x, z) + BUMPER, z, speed: impactSpeed, dent },
       };
+    },
+    /** REQ-067: the parked cars that a vehicle may come down on. */
+    roofs: (): Roof[] =>
+      boxes.flatMap((box, id) => (cleared.has(id) ? [] : [{ ...box, kind: "parked", id }])),
+    /**
+     * REQ-067: a vehicle of `mass` kg comes down on the car at `speed` m/s. That dents it from above
+     * and does not move it.
+     */
+    press(index: number, [x, z]: CrashContact["point"], speed: number, mass: number): Knock {
+      const still = !shoved.has(index);
+      const { body } = carOf(index);
+      if (still) body.resting = true;
+      const y = body.y + body.halfHeight;
+      return { index, x, y, z, speed: closingFor(speed, mass), dent: [0, -1, 0] };
     },
     /** One fixed step: the cars that moved, and their hits at walls. */
     step(hull?: Hull): { slid: readonly Wreck[]; knocks: Knock[] } {

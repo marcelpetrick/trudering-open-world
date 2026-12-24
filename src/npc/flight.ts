@@ -3,16 +3,18 @@
  * REQ-039: a traffic car rammed by the player's car, as one rigid box with real gravity (A-36).
  * Fixed 60 Hz steps: position, velocity, orientation quaternion and angular velocity. The
  * eight box corners touch the ground with friction and bounce; walls, houses and trunks stop
- * the footprint through a callback (the car collision grid in the game). Masses are equal, so
- * every quantity here is per unit mass. No three.js: wrecks.ts draws the result. A post in the
- * way is knocked over by the A-38 rules of the player's car (REQ-041); a broken one gives way.
+ * the footprint through a callback (the car collision grid in the game). Every quantity here is
+ * per unit mass. There are two rules for the push of a hit: a traffic car takes it by the real
+ * masses (strikeBody in impact.ts, REQ-068), and only a parked car by the older rule for two equal
+ * cars (pushBody below, REQ-059). No three.js: wrecks.ts draws the result. A post in the way is
+ * knocked over by the A-38 rules of the player's car (REQ-041); a broken one gives way.
  */
 import type { GaveWay } from "../car/breakThrough";
 import { POST_KEEP } from "../car/collision";
 
 export const FLIGHT_STEP = 1 / 60;
 export const GRAVITY = 9.81;
-/** Share of the closing speed that bounces back in a hit of two cars (equal masses). */
+/** Share of the closing speed that bounces back when a parked car is hit (pushBody). */
 export const RESTITUTION = 0.3;
 /** Below this hit speed (km/h) the car is shoved and turns only a little. */
 export const SHOVE_KMH = 30;
@@ -367,8 +369,8 @@ function capThrow(body: Body) {
 }
 
 /**
- * The hit of an equal car: the body takes over its push, turns about the contact, and a side
- * hit of LIFT_KMH or more lifts and rolls it (A-36). Returns the impulse per unit mass; the
+ * The hit of an equal car on a parked car (street/shoved.ts): the body takes over its push, turns
+ * about the contact, and a side hit of LIFT_KMH or more lifts and rolls it (A-36). Returns the impulse per unit mass; the
  * hitter gets the same impulse the other way.
  */
 export function pushBody(body: Body, push: Push): number {

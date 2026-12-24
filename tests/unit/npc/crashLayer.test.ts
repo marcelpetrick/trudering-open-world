@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { redHatchback } from "../../../src/car/spec";
 import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
 import type { BubbleCanvas } from "../../../src/npc/bubbles";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { closingFor } from "../../../src/npc/collision";
 import { DRIVER_LINES } from "../../../src/npc/drivers";
 import { HAZARD_OFF, createWreckGeometry } from "../../../src/npc/look";
 import { SHOUT_LINES } from "../../../src/npc/shout";
@@ -125,6 +127,76 @@ describe("REQ-068 a crash in the layer", () => {
     front.run(1);
     expect(front.layer.stats.steam).toBeGreaterThan(5);
     expect(car.id).toBe(front.car.id);
+  });
+
+  it("a drifting car pushes the hit car the way it drives, not where its nose points (REQ-066)", () => {
+    const { layer, car } = street();
+    const at = carPose(graph, car);
+    const throwCar = vi.spyOn(layer.simulation, "throwCar");
+    // It drives towards +x into the left side; the nose is turned 40° out of the way.
+    const [way, slipAngle, speed] = [Math.PI / 2, (40 * Math.PI) / 180, 60 / 3.6];
+    const heading = way + slipAngle;
+    const after = layer.collideCar({
+      x: at.x - 2.6,
+      z: at.z,
+      heading,
+      speed,
+      tyres: { slipAngle },
+    });
+    const [, , hit] = throwCar.mock.calls[0] ?? [];
+    expect(hit?.vx).toBeCloseTo(speed, 9);
+    expect(hit?.vz).toBeCloseTo(0, 9);
+    const struck = throwCar.mock.results[0]?.value as { kick: readonly number[] } | undefined;
+    const kick = struck?.kick[0] ?? 0;
+    expect(kick).toBeLessThan(-5);
+    expect(after.speed).toBeCloseTo(speed + kick, 9);
+  });
+
+  it("a car that the player lands on is dented from above and leaves its lane (REQ-067)", () => {
+    const onCrash = vi.fn();
+    const onWreck = vi.fn<(fx: WreckFx) => void>();
+    const { layer, car, run } = street({ onCrash, onWreck });
+    const { x, z } = carPose(graph, car);
+    expect(layer.simulation.roofs()).toMatchObject([{ kind: "traffic", id: car.id, x, z }]);
+    const alarm = vi.spyOn(layer.simulation, "alarm");
+    layer.landOn(car.id, [x, z], 5, { ...redHatchback, mass: 2500 });
+    const { height, mass } = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
+    // The heavier the vehicle, the harder the hit (closingFor).
+    const speed = closingFor(5, 2500);
+    expect(speed).toBeGreaterThan(6);
+    const [event] = onWreck.mock.calls[0] ?? [];
+    expect(event).toMatchObject({ kind: "thrown", id: car.id, x, z, y: height, byPlayer: true });
+    expect(event?.speed).toBeCloseTo(speed, 9);
+    expect(layer.stats).toMatchObject({ cars: 0, wrecks: 1 });
+    expect(layer.simulation.aftermath.damageOf(car.id)?.wear).toBeCloseTo(speed * 3.6, 9);
+    expect(alarm).toHaveBeenCalledWith(x, z);
+    // The player's car has its own share of the hit already (session.ts).
+    expect(onCrash).not.toHaveBeenCalled();
+    const [wreck] = layer.simulation.wrecks;
+    expect(wreck?.body).toMatchObject({ mass, vy: 0, wx: 0, wy: 0, wz: 0 });
+    run(3);
+    expect(wreck?.body).toMatchObject({ resting: true, face: "wheels" });
+    expect(layer.simulation.roofs()).toContainEqual(
+      expect.objectContaining({ kind: "traffic", id: car.id, x: wreck?.body.x }),
+    );
+    // Hit once more, it is dented again.
+    onWreck.mockClear();
+    layer.landOn(car.id, [x, z], 4);
+    expect(onWreck.mock.calls[0]?.[0]).toMatchObject({ kind: "hit", id: car.id, speed: 4 });
+    expect(wreck?.body.resting).toBe(false);
+  });
+
+  it("a car that the player lands on stands still when no more wrecks may be made", () => {
+    const onWreck = vi.fn<(fx: WreckFx) => void>();
+    const { layer, car } = street({ onWreck, maxWrecks: 0 });
+    const { x, z } = carPose(graph, car);
+    layer.landOn(car.id, [x, z], 5);
+    expect(onWreck).not.toHaveBeenCalled();
+    expect(layer.stats).toMatchObject({ cars: 1, wrecks: 0 });
+    expect(car).toMatchObject({ speed: 0, stalled: 3 });
+    // A car that has gone in the meantime is no error.
+    layer.landOn(999, [x, z], 5);
+    expect(layer.stats.cars).toBe(1);
   });
 
   it("a car that the player presses against for 0.3 s gives way, without a crash", () => {

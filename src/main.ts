@@ -530,6 +530,7 @@ async function start() {
         // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
         // player's car can break gives way to them too (REQ-068).
         wall: wreckGrid(() => breakables.grid, breaking.breaks),
+        railings: breakables.railings,
         // REQ-041: they knock posts over by the same rules as the player's car.
         knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
         onWreck: (fx) => {
@@ -1531,6 +1532,8 @@ async function start() {
         if (parked !== undefined) countHit("parked", parked);
       } else if (event.type === "crush") {
         crushThing(event);
+      } else if (event.type === "roof") {
+        landOnCar(event);
       } else if (event.type === "land") {
         audio.wheelThump(stunts?.land(car, vehicle.spec, event.speed) ?? 0);
         jumpNotice.land(event, streetNow);
@@ -1658,6 +1661,15 @@ async function start() {
     streetLife?.crushParkedCar(index);
     streetLife?.showShoved(breakables.shoved());
     countHit("parked", index);
+  }
+
+  /** REQ-067: the car came down on another one; its own share of the hit is a crash event. */
+  function landOnCar({ roof: { kind, id }, point, speed }: Extract<CarEvent, { type: "roof" }>) {
+    effects.bump(crashStrength(speed));
+    if (kind === "police") return;
+    if (kind === "parked") breaking.press(id, point, speed, vehicle.spec.mass);
+    else npc?.landOn(id, point, speed, vehicle.spec);
+    countHit(kind, id);
   }
 
   function applySession(step: ReturnType<typeof stepCarSession>) {
@@ -2018,8 +2030,8 @@ async function start() {
     },
   ];
 
-  /** The people whom the police car must not touch. */
-  const peopleNear = () => (npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []);
+  /** The people whom the police car must not touch, the drivers of hit cars among them. */
+  const peopleNear = () => npc?.simulation.everybody() ?? [];
 
   const picnicBlanket = () =>
     picnic.phase === "idle"
@@ -2229,6 +2241,11 @@ async function start() {
             contains: world.area.contains,
             damage: gameOptions.current.carDamage,
             spec: vehicle.spec,
+            roofs: () => [
+              ...breakables.roofs(),
+              ...(npc?.simulation.roofs() ?? []),
+              ...(patrol?.boxes ?? []).map((box, id) => ({ ...box, kind: "police" as const, id })),
+            ],
           }),
         );
         if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks && !car.flight)
@@ -2409,7 +2426,7 @@ async function start() {
         player,
         cars: [...otherCars(), ...(patrol?.boxes ?? [])],
         plane: flight?.plane,
-        people: peopleNear(),
+        people: npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : [],
         cats: cats.state(),
       };
       for (let step = 0; step < steps; step++) yard.step(STEP, walkerFrame, around);
