@@ -657,7 +657,8 @@ def test_read_ways_keeps_highways_at_ground_level_inside_the_area():
         {"type": "node", "id": 99, "lat": 48.1, "lon": 11.7},
     ]
     ways = read_ways(elements, AREA)
-    assert [way.id for way in ways] == [1, 4]
+    # The street on the bridge is drawn: the ground below it is lifted (REQ-067).
+    assert [way.id for way in ways] == [1, 3, 4]
     assert ways[0].nodes == (1, 2)
     assert ways[0].line.coords[0] == pytest.approx((0, 0), abs=0.01)
     # North is -z in the local frame.

@@ -73,7 +73,7 @@ describe("REQ-059 the shipped map", () => {
           .map((name) => [name, names.filter((other) => other === name).length]),
       );
     expect(count(barrierPieces(world.street).map(({ kind }) => kind))).toEqual({
-      fence: 345,
+      fence: 347,
       hedge: 1410,
     });
     expect(count(collectThings(world.street).map(({ kind }) => kind))).toEqual({
@@ -92,7 +92,7 @@ describe("REQ-059 the shipped map", () => {
       bigTree: 23017,
       smallTree: 8085,
     });
-    expect(world.rings).toHaveLength(17_494);
+    expect(world.rings).toHaveLength(17_493);
   });
 
   it("opens a real hedge and a real fence for the car, thrown cars and the police", () => {
@@ -133,7 +133,7 @@ describe("REQ-059 the shipped map", () => {
 
   it("no house breaks at 200 km/h", () => {
     let houses = 0;
-    // Every 60th of the 17,494 outlines, all over the map.
+    // Every 60th of the 17,493 outlines, all over the map.
     for (const ring of world.rings.filter((_, i) => i % 60 === 0)) {
       const [a, b] = ring;
       if (!a || !b || Math.hypot(b.x - a.x, b.z - a.z) < 4) continue;

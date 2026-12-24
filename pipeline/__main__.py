@@ -49,6 +49,7 @@ from .source_dates import source_dates
 from .species import assign_species
 from .sports import FILENAME as SPORTS_FILENAME
 from .sports import add_street_life, sports_file, sports_ground
+from .street_ground import lift_streets, railings, without_decks
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
 from .trees import fit_trees, read_trees
@@ -125,11 +126,15 @@ def write_files(out: Path, files: Sequence[tuple[str, bytes]]) -> None:
 def build(raw: Path, out: Path) -> None:
     if out.resolve().is_relative_to(raw.resolve()):
         raise ValueError("Output must be outside the raw input directory")
+    osm_path = raw / "osm.json"
+    elements: list[OsmElement] = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     ground = terrain(raw / "dgm1")
+    bridges, concrete = lift_streets(ground, elements)
     photo = Orthophoto(*mosaic(raw / "dop40", 3, "int16", -1))
     lod2_dates: list[str | None] = []
-    buildings = home_first(read_buildings(raw / "lod2", tile_dates=lod2_dates), footprint_place)
-    osm_path = raw / "osm.json"
+    buildings = home_first(
+        without_decks(read_buildings(raw / "lod2", tile_dates=lod2_dates), bridges), footprint_place
+    )
     tree_path = raw / "trees" / "124028_baeume.gpkg"
     roads, forest = read_osm(osm_path)
     trees, tree_classes = read_trees(tree_path, forest)
@@ -140,11 +145,10 @@ def build(raw: Path, out: Path) -> None:
     eaves = {key: eave_cm for key, (eave_cm, _) in shapes.items()}
     appearance = match_appearance(buildings, read_building_features(osm_path), keys, eaves)
     tiles = dict(photo.tiles())
-    elements: list[OsmElement] = json.loads(osm_path.read_text(encoding="utf-8"))["elements"]
     facades = facade_rows(buildings, keys, walls, shapes, appearance, elements)
     alkis = raw / "alkis"
     use_alkis = alkis.is_dir()
-    layers = road_layers(elements, alkis if use_alkis else None)
+    layers = road_layers(elements, alkis if use_alkis else None, concrete)
     roadway = layers.road
     roadside = union_all([layers.verge, layers.flat_verge, layers.paving, layers.walk_asphalt])
     trees, tree_classes, tree_stats = fit_trees(trees, tree_classes, roadway, roadside)
@@ -168,6 +172,10 @@ def build(raw: Path, out: Path) -> None:
     streetlife["parkedCars"] = clear_of_lanes(
         cast(list[list[float]], streetlife["parkedCars"]), graph
     )
+    streetlife["fences"] = [
+        *cast(list[dict[str, Any]], streetlife["fences"]),
+        *(railing for deck in bridges for railing in railings(deck)),
+    ]
     ground_plan = sports_ground(elements)
     streetlife = add_street_life(order_street_life(streetlife), ground_plan)
     products = {

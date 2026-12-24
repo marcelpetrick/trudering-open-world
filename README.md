@@ -15,7 +15,7 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-> **TL;DR** Munich-Trudering as a free open-world game in your browser: 17,494 real buildings and 31,102 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into a red hatchback, a buggy or a tank, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
+> **TL;DR** Munich-Trudering as a free open-world game in your browser: 17,493 real buildings and 31,102 real trees of thirteen kinds from open geodata. Take two cats past garden hedges and glowing street lamps, or hop into a red hatchback, a buggy or a tank, race through a Blitzer, crash until the doors fly off, repair, explode. Play on desktop or phone.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 

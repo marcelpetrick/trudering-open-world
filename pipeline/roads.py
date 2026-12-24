@@ -13,7 +13,7 @@ import math
 import struct
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 from typing import TypedDict, cast
@@ -33,6 +33,7 @@ from .rasters import Terrain
 from .roadgraph import directions, drivable, lane_offset
 from .roadwidth import (
     CLASS_WIDTHS,
+    FOOTWAY_WIDTH,
     carriageway_width,
     half_width,
     is_carriageway_area,
@@ -40,6 +41,7 @@ from .roadwidth import (
     polygon_edge,
     polygons_near,
 )
+from .street_ground import bridge_area, bridge_ways
 
 CAR_ROADS = CLASS_WIDTHS.keys() - {"pedestrian"}
 PEDESTRIAN_AREAS = frozenset({"pedestrian", "footway", "platform", "bus_stop"})
@@ -53,8 +55,6 @@ SIDEWALK_WIDTHS = {
     "living_street": 1.8,
     "service": 1.5,
 }
-# Default footway width (research.md §15.3).
-FOOTWAY_WIDTH = 1.8
 GRID = 0.01
 MITRE_LIMIT = 2.0
 KERB_HEIGHT = 0.12
@@ -266,6 +266,8 @@ class Layers:
     flat_verge: BaseGeometry = field(default_factory=Polygon)
     parking: BaseGeometry = field(default_factory=Polygon)
     parking_exclusions: BaseGeometry = field(default_factory=Polygon)
+    # The bare top and the walls of the bridges, from street_ground.level.
+    concrete: BaseGeometry = field(default_factory=Polygon)
 
     @cached_property
     def raised(self) -> BaseGeometry:
@@ -324,15 +326,21 @@ def signed_area(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
     )
 
 
-def read_ways(elements: Iterable[OsmElement], area: BaseGeometry) -> list[Way]:
-    """Highway ways at ground level that reach into the area, in the local frame."""
+def read_ways(elements: Sequence[OsmElement], area: BaseGeometry) -> list[Way]:
+    """Highway ways at ground level that reach into the area, in the local frame.
+
+    The ground is lifted below the bridges of streets (street_ground.py), so their ways count too.
+    """
     ways = []
+    lifted = bridge_ways(elements)
     for item in elements:
         tags = item.get("tags", {})
         if item["type"] != "way" or "highway" not in tags:
             continue
-        # Bridges and tunnels need their own levels; they are not draped on the terrain.
-        if tags.get("bridge", "no") != "no" or tags.get("tunnel") in ("yes", "culvert"):
+        # Tunnels and bridges for walkers need their own levels; they are not draped on the terrain.
+        if tags.get("tunnel") in ("yes", "culvert") or (
+            tags.get("bridge", "no") != "no" and item["id"] not in lifted
+        ):
             continue
         line = way_line(item["geometry"])
         if line.intersects(area):
@@ -1267,6 +1275,7 @@ def mesh_layers(layers: Layers) -> tuple[list[Mesh], list[Edges]]:
         ("paving", polygons([layers.parking]), flat, None),
         ("asphalt", raised_parts(layers.walk_asphalt), raised_lift, walking),
         ("concrete", raised_parts(layers.kerb), raised_lift, None),
+        ("concrete", polygons([layers.concrete]), flat, None),
         ("paint", polygons([layers.paint]), constant(ROAD_LIFT + PAINT_LIFT), None),
         ("grass", raised_parts(layers.verge), raised_lift, None),
     ]
@@ -1451,16 +1460,38 @@ class SurfaceHeight:
         return None if best is None else float(self.ground.heights([x], [z])[0] + best)
 
 
-def road_layers(elements: Sequence[OsmElement], alkis: Path | None = None) -> Layers:
-    """The road layers of the playable area, with district archives when supplied."""
+def with_concrete(layers: Layers, concrete: BaseGeometry) -> Layers:
+    """Draw the concrete of the bridges where neither street nor sidewalk covers it."""
+    if concrete.is_empty:
+        return layers
+    street = merge([layers.road, layers.paving, layers.walk_asphalt, layers.kerb, layers.parking])
+    return replace(
+        layers,
+        concrete=cut(concrete, street),
+        verge=cut(layers.verge, concrete),
+        flat_verge=cut(layers.flat_verge, concrete),
+    )
+
+
+def road_layers(
+    elements: Sequence[OsmElement],
+    alkis: Path | None = None,
+    concrete: BaseGeometry | None = None,
+) -> Layers:
+    """The road layers of the playable area, with district archives when supplied.
+
+    concrete: the tops and walls of the bridges, see street_ground.level.
+    """
     area = area_shape()
     ways = read_ways(elements, area)
     # Leave room to classify and round kerbs across the edge before clipping the mesh.
     parcels = None
     if alkis is not None:
         axes = [w.line for w in ways if drivable(w.tags)]
-        parcels = read_parcels(alkis, area.buffer(30), street_axes=axes)
-    return build_layers(
+        parcels = merge(
+            [read_parcels(alkis, area.buffer(30), street_axes=axes), bridge_area(elements)]
+        )
+    layers = build_layers(
         ways,
         area,
         carriageway_areas(elements, area),
@@ -1469,6 +1500,7 @@ def road_layers(elements: Sequence[OsmElement], alkis: Path | None = None) -> La
         nodes=node_tags(elements),
         parcels=parcels,
     )
+    return with_concrete(layers, concrete or Polygon())
 
 
 def build_roads(osm_path: Path) -> tuple[bytes, dict[str, object]]:

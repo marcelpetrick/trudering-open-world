@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Acceptance checks on the shipped world data (REQ-002, REQ-004, REQ-049, REQ-069)."""
+"""Acceptance checks on the shipped world data (REQ-002, REQ-004, REQ-049, REQ-067, REQ-069)."""
 
 import gzip
 import json
@@ -9,14 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
-from shapely import Polygon
+from shapely import LineString, Polygon
 
-from pipeline.roads import POSITION_SCALE, decode
+from pipeline.roads import POSITION_SCALE, Ground, SurfaceHeight, decode
 from pipeline.trees import TREE_FIELDS
 
 WORLD = Path(__file__).resolve().parents[2] / "web/public/world/turnerschule"
 # The survey data of 2026-12-14.
-SURVEYED_BUILDINGS = (7343, 6147, 7550)
+SURVEYED_BUILDINGS = (7343, 6147, 7549)
 SURVEYED_TREES = 12062
 
 
@@ -69,7 +69,7 @@ def test_every_surveyed_building_of_the_area_is_shipped(manifest):
     assert (manifest["origin"]["e"], manifest["origin"]["n"]) == (700606, 5332274)
     assert manifest["radius"] == 1000
     footprints = rings((WORLD / manifest["files"]["collision"]).read_bytes())
-    assert len(footprints) == manifest["counts"]["buildings"] == 17_494
+    assert len(footprints) == manifest["counts"]["buildings"] == 17_493
     centres = [Polygon(ring).centroid.coords[0] for ring in footprints]
     assert check_positions(manifest, centres) == SURVEYED_BUILDINGS
     # Two long houses at the north edge of the third circle reach 1,089 m and 1,115 m from its
@@ -77,6 +77,46 @@ def test_every_surveyed_building_of_the_area_is_shipped(manifest):
     check_positions(manifest, np.concatenate(footprints), reach=1116)
     reaches = [distance_from_centres(manifest, ring).min(axis=1).max() for ring in footprints]
     assert sum(reach > 1050 for reach in reaches) == 2
+
+
+def test_schmuckerweg_crosses_the_railway_on_its_bridge(manifest):
+    """REQ-067: level from end to end, a railing on both sides, and nothing in the way."""
+    size = manifest["terrain"]
+    grid = np.frombuffer(shipped(manifest, "terrain"), "<i2")
+    ground = Ground(
+        grid.reshape(size["height"], size["width"]), size["xMin"], size["zMin"], size["step"]
+    )
+    # The middle of the street, from bank to bank.
+    middle = LineString([(-1722.79, -1221.88), (-1700.71, -1290.89)])
+    along = np.arange(0, middle.length)
+    points = np.array([middle.interpolate(way).coords[0] for way in along])
+    heights = ground.heights(points[:, 0], points[:, 1])
+    assert (heights.min(), heights.max()) == (
+        pytest.approx(13.32, abs=0.01),
+        pytest.approx(13.37, abs=0.01),
+    )
+    # The railway runs more than 7 m lower, 20 m to the west.
+    railway = np.array([middle.offset_curve(20).interpolate(way).coords[0] for way in along])
+    assert ground.heights(railway[:, 0], railway[:, 1]).min() < 6
+    # The carriageway is drawn without a gap, 6 m wide or more. The street bends at both banks.
+    on_deck = along[4:-4]
+    _, meshes, _ = decode(shipped(manifest, "roads"))
+    asphalt = SurfaceHeight([mesh for mesh in meshes if mesh.material == "asphalt"], ground)
+    for side in (-3, 0, 3):
+        lane = middle.offset_curve(side) if side else middle
+        lifts = [
+            (asphalt.height(x, z) or 0) - ground.heights([x], [z])[0]
+            for x, z in (lane.interpolate(way).coords[0] for way in on_deck)
+        ]
+        assert lifts == pytest.approx([0.03] * len(on_deck), abs=0.002)
+    # No house, and no fence but the railings beside the sidewalks.
+    street = middle.buffer(5.1, cap_style="flat")
+    footprints = rings((WORLD / manifest["files"]["collision"]).read_bytes())
+    assert not any(Polygon(ring).intersects(street) for ring in footprints)
+    fences = json.loads(shipped(manifest, "streetlife"))["fences"]
+    lines = [LineString(fence["p"]) for fence in fences if fence.get("rail")]
+    assert [line.distance(middle) for line in lines] == pytest.approx([5.43, 5.43], abs=0.02)
+    assert not any(LineString(fence["p"]).intersects(street) for fence in fences)
 
 
 def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):

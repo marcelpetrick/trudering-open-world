@@ -5,6 +5,7 @@
  * piece can be 240 m long, so it is cut only where it is hit.
  */
 import type { PointXZ } from "../car/collision";
+import type { Box } from "../npc/collision";
 import type { StreetLifeData } from "./furniture";
 
 export interface BarrierPiece {
@@ -22,6 +23,8 @@ export interface BarrierPiece {
   readonly halfWidth: number | undefined;
   /** A mesh fence by the data; otherwise the seed chooses the look. */
   readonly look?: "mesh" | undefined;
+  /** The railing of a bridge, which also stops a walker. */
+  readonly rail?: boolean | undefined;
 }
 
 /** A stretch that stands, in m from the start of its piece. */
@@ -54,7 +57,7 @@ function seedOf([x, z]: PointXZ = [0, 0]): number {
 /** Every drawn piece: the hedges, then the fences, in the order of the drawn boxes. */
 export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): BarrierPiece[] {
   return (["hedge", "fence"] as const).flatMap((kind) =>
-    data[`${kind}s`].flatMap(({ p, h, look }, index) => {
+    data[`${kind}s`].flatMap(({ p, h, look, rail }, index) => {
       const seed = seedOf(p[0]);
       const line = kind === "hedge" ? index : data.hedges.length + index;
       return p.slice(1).flatMap((b, i): BarrierPiece[] => {
@@ -63,7 +66,7 @@ export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): 
         if (length === 0) return [];
         const solid = h >= MIN_HEIGHT && length >= MIN_LENGTH;
         const halfWidth = solid ? (kind === "fence" ? 0.025 : 0.4) : undefined;
-        return [{ kind, a, b, length, height: h, seed, line, halfWidth, look }];
+        return [{ kind, a, b, length, height: h, seed, line, halfWidth, look, rail }];
       });
     }),
   );
@@ -96,6 +99,13 @@ export function stretchRing(piece: BarrierPiece, [from, to]: Stretch, halfWidth:
     [bx - dx, bz - dz],
     [ax - dx, az - dz],
   ] as const satisfies readonly PointXZ[];
+}
+
+/** The same stretch as a box without a width, for people. */
+export function stretchBox(piece: BarrierPiece, [from, to]: Stretch): Box {
+  const [x, z] = pointOn(piece, (from + to) / 2);
+  const heading = Math.atan2(piece.b[0] - piece.a[0], piece.b[1] - piece.a[1]);
+  return { x, z, heading, halfLength: (to - from) / 2, halfWidth: 0 };
 }
 
 /**

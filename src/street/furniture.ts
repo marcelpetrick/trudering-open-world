@@ -76,6 +76,8 @@ export interface BarrierRecord {
   readonly h: number;
   /** A mesh fence; without it the place of the line chooses the look. */
   readonly look?: "mesh";
+  /** The railing of a bridge: it also stops a walker, so nobody falls down (REQ-067). */
+  readonly rail?: boolean;
 }
 
 export function emptyStreetLife(): StreetLifeData {

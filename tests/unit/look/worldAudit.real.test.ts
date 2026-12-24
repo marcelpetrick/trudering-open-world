@@ -64,8 +64,8 @@ const everyBuilding = (size: (index: number) => number | undefined) =>
 
 describe("REQ-033 the shipped buildings", () => {
   it("has one outline for each building, in the same order", () => {
-    expect(world.buildings).toHaveLength(17_494);
-    expect(world.rings).toHaveLength(17_494);
+    expect(world.buildings).toHaveLength(17_493);
+    expect(world.rings).toHaveLength(17_493);
   });
 
   it("stands on slopes: corners more than 0.5 m in or above the ground", () => {
@@ -79,7 +79,7 @@ describe("REQ-033 the shipped buildings", () => {
       const { low } = range(index);
       return low < -0.5 ? -low : undefined;
     });
-    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1658, 23]);
+    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1657, 22]);
   });
 
   it("draws every plinth and step down to the ground", () => {
@@ -90,7 +90,7 @@ describe("REQ-033 the shipped buildings", () => {
         z,
         size: gap,
       }));
-    expect(edges(world.plain.plinths)).toHaveLength(9755);
+    expect(edges(world.plain.plinths)).toHaveLength(9749);
     expect(report("hanging plinth", edges(world.drawn.plinths))).toBe(0);
   }, 60_000);
 
@@ -184,7 +184,7 @@ describe("REQ-033 the shipped buildings", () => {
       const gap = laneGap(ringOf(index), search);
       return gap < 1 ? 1 - gap : undefined;
     });
-    expect(report("building on a lane", close)).toBe(19);
+    expect(report("building on a lane", close)).toBe(18);
     const onRoad = everyBuilding((index) => {
       const corners = ringOf(index).filter(({ x, z }) => world.surfaceAt(x, z) === "carriageway");
       return corners.length > 0 ? corners.length : undefined;
@@ -219,7 +219,7 @@ describe("REQ-033 the shipped buildings", () => {
       none: report("no door", none.map(place)),
       elsewhere: report("street wall without the door", elsewhere.map(place)),
       blocked: report("door into a wall", blocked),
-    }).toEqual({ houses: 9627, towardsStreet: 7284, none: 71, elsewhere: 2547, blocked: 74 });
+    }).toEqual({ houses: 9627, towardsStreet: 7285, none: 71, elsewhere: 2547, blocked: 74 });
     // The fit takes 34 doors away: those of shafts, of hidden buildings and in the ground.
     const noDoorInData = houses.filter(({ index }) => !world.styles[buildingOf(index).id]?.[6]);
     expect(noDoorInData).toHaveLength(37);

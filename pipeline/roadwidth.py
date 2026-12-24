@@ -34,6 +34,8 @@ LANE_WIDTHS = {
     "service": 3,
 }
 DRIVEWAY_WIDTH = 3
+# Default footway width (research.md §15.3).
+FOOTWAY_WIDTH = 1.8
 # A one-way road without a valid `lanes` tag has one lane.
 ONE_WAY = {"yes", "-1"}
 # A mapped carriageway polygon sets the edge at junctions inside it or this close to it.

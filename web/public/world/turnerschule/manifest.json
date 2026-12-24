@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.23.1",
+  "pipelineVersion": "0.24.9",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -10,7 +10,7 @@
   "radius": 1000,
   "extent": 1100,
   "counts": {
-    "buildings": 17494,
+    "buildings": 17493,
     "trees": 31102,
     "signs": 467,
     "lanes": 6136

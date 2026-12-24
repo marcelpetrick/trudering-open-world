@@ -368,7 +368,7 @@ Drive faster than 25 km/h, steer a little and hold **Space**. The tail breaks lo
 Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the length and the time of the jump. The choices are in [A-66](requirements.md#assumptions-to-confirm).
 
 - [flight.ts](../src/car/flight.ts) looks one step ahead. When the ground falls away faster than gravity and the springs can follow, the car leaves it. In the air it keeps its speed and direction, falls with 9.81 m/s², and turns its nose along its path. It lands when the wheels touch the ground.
-- A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 3,966 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit, and on 9 of them at 20 km/h more.
+- A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 6,136 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit. At 20 km/h more, the red car lifts off on or 3 m beside 25 of them, the buggy on 10 and the tank on 9. What stays beside the lanes is listed in [B34b](#b34b-bridges-and-pits-below-the-streets-req-067-req-069).
 - The landing presses the springs by its speed. Above `air.hard` it is a crash from below, with the damage of [A-32](requirements.md#assumptions-to-confirm).
 - An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
 - [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it.
@@ -433,7 +433,7 @@ Every obstacle of the car that is not a house gives way when it is hit hard enou
 
 | Obstacle | Count | In the car grid | Drawn as |
 |---|---:|---|---|
-| Fence | 103 lines, 345 straight pieces, 9.8 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Fence | 105 lines, 347 straight pieces, 10.0 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
 | Hedge | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
 | Tree, 9 m or higher | 23,017 | trunk circle | instance |
 | Tree below 9 m | 8,085 | trunk circle | instance |
@@ -449,7 +449,7 @@ Every obstacle of the car that is not a house gives way when it is hit hard enou
 | Table tennis table | 3 | box | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
 | Parked car | 84 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
-| Houses, garages and other buildings | 17,494 outlines | outline | holds |
+| Houses, garages and other buildings | 17,493 outlines | outline | holds |
 | Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
 
 Benches, bins, shelters, stands, post boxes and cameras did not stop the car before. Bushes and shop signs on house walls still have no collision.
@@ -1471,7 +1471,7 @@ The [house textures](../src/look/surfaces.ts) give brightness and relief; the co
 
 The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
 
-Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 17,494 buildings (7,343 of them within 1,000 m of the Turnerschule) and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
+Run the [world build](../README.md#world-data) with the local input directory to regenerate this slice. Check that the manifest lists 17,493 buildings (7,343 of them within 1,000 m of the Turnerschule) and that the [frame budget](perf.md#house-facades-and-roofs-req-033-and-req-034) matches the browser measurements.
 
 ### B31. Thrown traffic cars (REQ-039)
 
@@ -1689,6 +1689,55 @@ with the rules of [A-69](requirements.md#assumptions-to-confirm).
 3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts`. The walker and the car get in
    through the gate, and the fence beside it stops the slow car.
 4. Open the game with `?view=-2060,60,-250,-2160,8,-380`. The three green pitches, the red track and the masts show.
+
+### B34b. Bridges and pits below the streets (REQ-067, REQ-069)
+
+The game has one ground height for each place. The terrain model of the survey leaves bridges out,
+so a street on a bridge ran down the bank and up again. [street_ground.py](../pipeline/street_ground.py)
+corrects the ground before anything is placed on it.
+
+These are all bridges and underpasses with lanes for cars in the three circles. Heights are in metres
+above the base (523 m), along the middle of the street, from 4 m before the bridge to 4 m behind it:
+
+| Place x, z | Street | In the map | Before | Now |
+|---|---|---|---|---|
+| -1712, -1256 (third circle) | Schmuckerweg over the railway, 50 km/h | way 4297589, `bridge=yes`, `layer=1`, 64 m | 13.33 to 13.39, down to 5.93 between them | 13.32 to 13.37, level |
+| 244, -699 (first circle) | Schneiderhofstraße under the railway, 30 km/h | way 206575917, `tunnel=yes`, `layer=-1`, 32 m | 6.07 to 5.96, at most 6.42 between them | as before, it is smooth |
+| -1863, -727 (third circle) | a service way through a house, 20 km/h | way 1304845122, `tunnel=building_passage`, 35 m | 7.62 to 7.69 | as before, it is level |
+
+**A bridge.**
+
+- The ground follows the line between its two ends. The ends lie 4 m beyond the mapped bridge, where
+  the bank has its full height.
+- The ground is as wide as the street, its mapped sidewalks and 1 m more on each side. The next cell of
+  the 2 m grid is the wall. The bare top and the walls are drawn as concrete.
+- The street, its sidewalks and its markings are drawn like everywhere else. In the survey the area of
+  the street ends at the railway, so the area of the bridge is added to it.
+- The survey has the deck as a building (code `53001_1800`). It is left out, so nothing covers or blocks
+  the street.
+- A mesh railing of 1.1 m stands on both sides (`"rail": true` in `streetlife.json`). A car breaks it
+  from 15 km/h, like every fence. It also stops a walker
+  ([breakables.ts](../src/street/breakables.ts)); all other fences let a walker pass (A-7).
+- A bridge for walkers alone is still not drawn.
+
+**A pit.** The survey flight recorded road works at Truderinger Straße and Bajuwarenstraße (-2156, -1238),
+0.5 to 0.9 m deep, and an open shaft beside Salzmesserstraße (-2081, -1538), 3 m deep. A car took off at
+their edges. `PITS` lists both, and the ground spans them from their rims.
+
+**What still makes a car hop at its speed limit.** No lane does, and no carriageway within 3 m of one,
+but for one place: the drawn street at Feldbergstraße (-2300, 419) begins on the ramp of an underground
+garage, 3 m deep, 2 m beside lane 2009. Off the street, 3 m beside a lane, four pits stay in the third
+circle, because they are real: a garden bank, cellar steps, a light shaft and a garage ramp.
+[The test](../tests/unit/car/flight.real.test.ts) lists these places and fails at any other. Two metres
+beside lane 5507, on a sidewalk, the red car hops 0.19 m; the test does not check sidewalks there.
+
+**Check it.**
+
+1. Run `python -m pytest tests/pipeline/test_street_ground.py tests/pipeline/test_world_acceptance.py`. All
+   tests pass.
+2. Run `npx vitest run tests/unit/car/flight.real.test.ts`. All tests pass.
+3. Open the game with `?view=-1698.5,15.4,-1300,-1711,12.6,-1257`. The street runs level between two
+   railings. With `?view=-1757,9,-1275,-1711,11,-1257` the concrete wall shows above the railway.
 
 ### B35. Reading the world area in the client (REQ-049)
 
@@ -2148,21 +2197,21 @@ A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world fil
 
 | Check | Data | Drawn | By eye |
 |---|---:|---:|---|
-| Corner more than 0.5 m in the ground | 1,658 | 1,658 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
-| Corner more than 0.5 m above the ground | 23 | 23 | The plinth now reaches the ground; the walls stay level. |
+| Corner more than 0.5 m in the ground | 1,657 | 1,657 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
+| Corner more than 0.5 m above the ground | 22 | 22 | The plinth now reaches the ground; the walls stay level. |
 | Door more than 0.5 m in the ground | 426 | 4 | Wrong. The door and its step move up the wall. Four low walls leave no more room; at least half of the door shows. |
 | Door more than 0.5 m in the ground at one edge only | 19 | 3 | The ground rises along the wall. |
 | Garage door more than 0.2 m in the ground | 132 | 3 | Wrong, because no step hides it. The door moves up to the ground. Three low walls leave no more room. |
 | House door more than 1 m, garage door more than 0.5 m above the ground | 15 | 15 | Eleven house doors, the worst 2.29 m up, stand on a high step. Four garage doors, the worst 0.69 m up, have no ramp. Open. |
-| Gap of more than 2 cm below a plinth or step | 9,755 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
+| Gap of more than 2 cm below a plinth or step | 9,749 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
 | Outlines that share more than 1 m² | 6 pairs | 3 pairs | Three buildings lay inside another one and showed through it; they are not drawn. |
-| Outline less than 1 m from the centre line of a lane | 19 | 19 | Narrow roads at house walls. One outline touches the line. |
+| Outline less than 1 m from the centre line of a lane | 18 | 18 | Narrow roads at house walls. One outline touches the line. |
 | Building with a corner on the carriageway | 236 | 236 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
 | Lower than 2 m | 102 | 102 | Terraces and low walls. |
 | Higher than 40 m | 0 | 0 | |
 | Less than 6 m² of ground | 300 | 300 | 37 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall and the roof of the house beside them. One stands alone and keeps its own. |
 | House without a door | 37 | 71 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
-| Door not on a wall that looks at the street | 2,547 of 7,284 | 2,547 | Wrong, but only a new world build can move the doors. |
+| Door not on a wall that looks at the street | 2,547 of 7,285 | 2,547 | Wrong, but only a new world build can move the doors. |
 | Door that opens into a neighbour | 74 | 74 | Mostly sheds; the door is hidden. |
 | Furniture in a house | 3 stops | 0 | The shelters, two benches and one bin of three bus stops, two of them in front of the Feldbergschule. A fourth stop there has its shelter in the survey too, 3 m beside our own; that one would stand twice. They are left out, and the buildings there are drawn as plain shelters. |
 | Trunk in or at a building | 6 | 6 | Sheds below a crown. |

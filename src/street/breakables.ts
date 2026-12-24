@@ -20,6 +20,7 @@ import {
   openingAt,
   pointOn,
   spareBoxes,
+  stretchBox,
   stretchRing,
   type BarrierPiece,
   type Stretch,
@@ -244,6 +245,14 @@ export function createBreakables(options: {
     if (item) stretches.set(item, { ref, stretch });
   }
   pieces.forEach((piece, ref) => stand(ref, piece, [0, piece.length]));
+  /** What stands of the railings of the bridges. */
+  const rails = pieces.flatMap((piece, ref) => (piece.rail ? [{ piece, ref }] : []));
+  const railings = () =>
+    rails.flatMap(({ piece, ref }) =>
+      (standing.get(ref) ?? [[0, piece.length] as const]).map((stretch) =>
+        stretchBox(piece, stretch),
+      ),
+    );
   const things = new Map<object, ReturnType<typeof collectThings>[number]>();
   for (const thing of collectThings(street)) {
     const { footprint, x, z, height: top } = thing;
@@ -435,8 +444,14 @@ export function createBreakables(options: {
     },
     /** Where each parked car is now, by its row in the street data. */
     parkedCars: () => parked.boxes,
-    /** The parked cars that are an obstacle on foot: all but the flat ones and the towed ones. */
-    standingCars: (): readonly Box[] => parked.boxes.filter((_, index) => parked.stands(index)),
+    /**
+     * What stops a walker: the parked cars, but not the flat and the towed ones, and the railings
+     * of bridges.
+     */
+    standingCars: (): readonly Box[] => [
+      ...parked.boxes.filter((_, index) => parked.stands(index)),
+      ...railings(),
+    ],
     /** The parked cars that were shoved away, for the picture. */
     shoved: () => parked.shoved,
     /** What may lie in the way: trunks, marked off the street, and shoved cars, but no flat ones. */

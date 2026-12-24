@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { buggy, CAR_LENGTH, redHatchback, tank } from "../../../src/car/spec";
 import { createBreakables, type Hitter } from "../../../src/street/breakables";
+import { circleOutOfBox } from "../../../src/npc/collision";
 import { clearOfWalls } from "../../../src/police/space";
 import { emptyStreetLife, type StreetLifeData } from "../../../src/street/furniture";
 import type { BreakKind } from "../../../src/street/breakRules";
@@ -130,7 +131,41 @@ describe("REQ-059 every kind on both sides of its limit", () => {
   });
 });
 
+describe("REQ-067 the railing of a bridge", () => {
+  it("stops a walker until a car has torn it open; other fences let walkers pass (A-7)", () => {
+    const p = [
+      [-20, 0],
+      [20, 0],
+    ] as const;
+    const railing = { p, h: 1.1, look: "mesh", rail: true } as const;
+    const field = createBreakables({
+      grid: createCarCollisionGrid([], []),
+      street: { ...emptyStreetLife(), fences: [{ p, h: 1.1, look: "mesh" }, railing] },
+      trees: [],
+      groundAt: flat,
+    });
+    const passes = (x: number) =>
+      field.standingCars().every((box) => !circleOutOfBox(x, 0.1, 0.3, box));
+    expect(field.standingCars()).toHaveLength(1);
+    expect([-19.9, 0, 19.9].map(passes)).toEqual([false, false, false]);
+    expect(passes(20.5)).toBe(true);
+    // The first fence lies at the same place, so the car needs two hits.
+    expect(hit(field, 14).done).toBeUndefined();
+    hit(field, 60);
+    hit(field, 60);
+    expect(free(field)).toBe(true);
+    expect([-10, 0, 10].map(passes)).toEqual([false, true, false]);
+  });
+});
+
 describe("REQ-059 what holds", () => {
+  it("stays as it is when something is taken out where the grid is empty", () => {
+    const field = world("fence");
+    const far = { bounds: { minX: 900, minZ: 900, maxX: 901, maxZ: 901 } };
+    expect(field.drop(far)).toBeUndefined();
+    expect(free(field)).toBe(false);
+  });
+
   const house = [
     [-20, 0],
     [20, 0],
