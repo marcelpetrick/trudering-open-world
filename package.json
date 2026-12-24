@@ -24,7 +24,7 @@
     "mutation": "stryker run"
   },
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-npm": "7.0.1",
@@ -33,7 +33,7 @@
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "24.19.5",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "markdownlint-cli2": "0.25.0",
