@@ -2393,6 +2393,8 @@ async function start() {
     house.update({ ...orbit, yaw }, rest / STEP, seconds);
     showPolice();
     audio.crows(undefined);
+    // Nobody feeds the crows in a house, also not in one beside the sports ground (REQ-070).
+    yard?.look(walker, undefined);
     if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
     audio.flush();
   }

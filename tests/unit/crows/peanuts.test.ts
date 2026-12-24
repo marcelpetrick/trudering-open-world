@@ -75,5 +75,9 @@ describe("the peanuts (REQ-070)", () => {
     const many = Array.from({ length: MOST_PEANUTS + 4 }, (_, id) => aged(id, 0));
     expect(freshPeanuts(many).map(({ id }) => id)).toEqual(many.slice(4).map(({ id }) => id));
     expect(freshPeanuts(many)).toHaveLength(36);
+    // The crow that eats the oldest one keeps it; the oldest free ones go instead.
+    const held = many.map((one) => (one.id === 0 ? { ...one, holder: 5 } : one));
+    const left = freshPeanuts(held).map(({ id }) => id);
+    expect(left).toEqual([0, ...many.slice(5).map(({ id }) => id)]);
   });
 });

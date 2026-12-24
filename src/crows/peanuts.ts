@@ -98,5 +98,6 @@ export function stepPeanut(
 /** The peanuts that stay: not too old, and no more than fit. A held one always stays. */
 export function freshPeanuts(nuts: readonly Peanut[]): Peanut[] {
   const kept = nuts.filter(({ age, holder }) => holder !== undefined || age < PEANUT_AGE);
-  return kept.slice(Math.max(0, kept.length - MOST_PEANUTS));
+  let extra = kept.length - MOST_PEANUTS;
+  return kept.filter(({ holder }) => holder !== undefined || extra-- <= 0);
 }
