@@ -8,7 +8,7 @@ import { STEP } from "./walker";
 
 export type Mode = "walk" | "car" | "fly";
 
-/** Flying is on top of walking or driving: the landing returns to the ground mode. */
+/** Flying is on top of the ground mode: the fly camera of the tests may stand over a car. */
 export interface ModeState {
   readonly ground: "walk" | "car";
   readonly flying: boolean;
@@ -34,9 +34,13 @@ export function currentMode(state: ModeState): Mode {
   return state.flying ? "fly" : state.ground;
 }
 
-/** V: starts the toy airplane from any mode, or lands it (REQ-057). */
+/**
+ * V: starts the toy airplane from any mode, or leaves it (REQ-057). A flight starts on foot, so it
+ * also ends on foot and the vehicle stays where it was left (REQ-071). The fly camera of the scene
+ * tests is put over a vehicle without a start, and returns to it.
+ */
 export function pressFly(state: ModeState): ModeState {
-  return { ...state, flying: !state.flying };
+  return state.flying ? { ...state, flying: false } : { ground: "walk", flying: true };
 }
 
 /** F or Enter: gets in when near the car, gets out when an exit is free; ignored while flying. */

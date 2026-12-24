@@ -6,7 +6,7 @@
  */
 import type { ModeState } from "./mode";
 
-export type PlayerState = "foot" | "pogo" | "picnic" | "car" | "plane";
+export type PlayerState = "foot" | "pogo" | "picnic" | "car" | "plane" | "chute";
 
 interface Body {
   readonly x: number;
@@ -28,7 +28,7 @@ interface Flyer {
 
 export interface PlayerPlace extends Body {
   readonly state: PlayerState;
-  /** Metres above the ground: the airplane, and a jump on the pogo stick. */
+  /** Metres above the ground: the airplane, the parachute, and a jump on the pogo stick. */
   readonly height: number;
 }
 
@@ -42,15 +42,21 @@ export interface PlayerSources {
   readonly seated: boolean;
   /** While it is in the air. The fly camera without an airplane leaves the player on the ground. */
   readonly plane: Flyer | undefined;
+  /** While the figure hangs under the parachute (REQ-071). */
+  readonly chute?: Pick<Flyer, "x" | "y" | "z" | "heading"> | undefined;
   readonly groundAt: (x: number, z: number) => number;
 }
 
 export function playerPlace(now: PlayerSources): PlayerPlace {
-  const { plane, pogo, groundAt } = now;
+  const { plane, pogo, chute, groundAt } = now;
   const onGround = (state: PlayerState, { x, z, heading, speed }: Body): PlayerPlace => {
     return { state, x, z, heading, speed, height: 0 };
   };
-  const above = (state: PlayerState, { x, y, z, heading }: Flyer, speed: number): PlayerPlace => {
+  const above = (
+    state: PlayerState,
+    { x, y, z, heading }: Pick<Flyer, "x" | "y" | "z" | "heading">,
+    speed: number,
+  ): PlayerPlace => {
     return { state, x, z, heading, speed, height: y - groundAt(x, z) };
   };
   if (plane) {
@@ -58,6 +64,7 @@ export function playerPlace(now: PlayerSources): PlayerPlace {
     // Along the nose and signed, as the speed of the car.
     return above("plane", plane, vx * Math.sin(heading) + vz * Math.cos(heading));
   }
+  if (chute) return above("chute", chute, 0);
   if (now.ground === "car") return onGround("car", now.car);
   if (now.seated) return onGround("picnic", now.walker);
   if (pogo) return above("pogo", pogo, Math.hypot(pogo.vx, pogo.vz));
@@ -66,10 +73,10 @@ export function playerPlace(now: PlayerSources): PlayerPlace {
 
 /** True while the figure stands, bounces or sits in the street, where others meet it. */
 export function onFoot({ state }: PlayerPlace): boolean {
-  return state !== "car" && state !== "plane";
+  return state !== "car" && state !== "plane" && state !== "chute";
 }
 
-/** Where the player hears from. Only the airplane is high enough to make a difference. */
+/** Where the player hears from. Only the airplane and the parachute are high enough to count. */
 export function playerEar({ state, x, z, height }: PlayerPlace) {
-  return { x, z, height: state === "plane" ? height : 0 };
+  return { x, z, height: state === "plane" || state === "chute" ? height : 0 };
 }

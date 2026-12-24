@@ -160,6 +160,28 @@
       #police-banner:not(:empty) {
         padding: 0.6em 1em;
       }
+      /* Why the called car does not come (REQ-071): below the figure, for a few seconds. */
+      #call-hint {
+        position: fixed;
+        bottom: 30%;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 31;
+        box-sizing: border-box;
+        width: max-content;
+        max-width: 90vw;
+        border-radius: 6px;
+        background: rgb(18 27 30 / 90%);
+        color: #ffffff;
+        font:
+          16px system-ui,
+          sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
+      #call-hint:not(:empty) {
+        padding: 0.5em 0.9em;
+      }
       /* On a phone it takes the free space: left below the header, or below the round buttons. */
       @media (orientation: landscape) and (max-height: 30rem) {
         body.touch-active #police-banner {

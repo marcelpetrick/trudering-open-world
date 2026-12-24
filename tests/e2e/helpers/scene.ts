@@ -31,7 +31,10 @@ export async function captureSceneFailure(page: Page, info: TestInfo) {
   if (png) await info.attach("failed scene", { body: png, contentType: "image/png" });
 }
 
-function checkTrace(trace: readonly SceneState[], ticks: number) {
+/** True for a tick at which the figure may be in the air, under the parachute (REQ-071). */
+type Aloft = (tick: number) => boolean;
+
+function checkTrace(trace: readonly SceneState[], ticks: number, aloft: Aloft) {
   expect(trace.map(({ tick }) => tick)).toEqual(
     Array.from({ length: ticks + 1 }, (_, tick) => tick),
   );
@@ -46,10 +49,11 @@ function checkTrace(trace: readonly SceneState[], ticks: number) {
   );
   expect(nonFinite, "finite poses and contact speeds on every tick").toEqual([]);
   expect(
-    trace.filter(({ player, car }) =>
+    trace.filter(({ tick, player, car }) =>
       [player, car].some((pose) => {
         const height = contactAt(pose);
-        return Math.abs(pose.y - height) > 0.01 || Math.abs(pose.groundY - height) > 0.01;
+        const off = pose === player && aloft(tick) ? height - pose.y : Math.abs(pose.y - height);
+        return off > 0.01 || Math.abs(pose.groundY - height) > 0.01;
       }),
     ),
     "player feet and car base within 1 cm of their ground heights",
@@ -62,6 +66,7 @@ export async function runScene(
   spec: SceneStart & Omit<SceneSpec, "hz" | "seed">,
   budget: RenderBudget = { calls: 225, triangles: 2_500_000 },
   query = "",
+  aloft: Aloft = () => false,
 ) {
   const sceneSpec: SceneSpec = {
     ...spec,
@@ -89,7 +94,7 @@ export async function runScene(
     body: JSON.stringify({ spec: sceneSpec, trace, render, graphics, errors, timing }),
     contentType: "application/json",
   });
-  checkTrace(trace, spec.ticks);
+  checkTrace(trace, spec.ticks, aloft);
   expect(errors, "browser errors").toEqual([]);
   expect(graphics?.errors, "WebGL errors").toEqual([]);
   expect(graphics?.renderer).toMatch(/SwiftShader/i);

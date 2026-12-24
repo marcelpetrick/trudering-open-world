@@ -28,6 +28,11 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     hud: { walk: "WASD walk", car: "W/S drive", fly: "WASD fly" },
   },
   {
+    keys: "S twice",
+    codes: [],
+    does: { walk: "call your car: it drives up to you" },
+  },
+  {
     keys: "A D ← →",
     codes: ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"],
     does: { walk: "step left and right", car: "steer", fly: "turn left and right" },
@@ -110,7 +115,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
     does: {
       walk: "start the toy airplane",
       car: "start the toy airplane",
-      fly: "land near the point below, or go back to driving",
+      fly: "leave the airplane on foot: beside it on the ground, with a parachute from the air",
     },
     hud: { walk: "V fly", car: "V fly", fly: "V land" },
   },
@@ -189,13 +194,16 @@ export const TOUCH_ROWS: readonly TouchRow[] = [
   },
   { gesture: "Drag on the right", effect: "look around" },
   { gesture: "Pinch", effect: "zoom" },
-  { gesture: "Walk buttons", effect: "Car (get in), Fly, Picnic, Pogo" },
+  {
+    gesture: "Walk buttons",
+    effect: "Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo",
+  },
   { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
   {
     gesture: "Car buttons",
     effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
   },
-  { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk lands" },
+  { gesture: "Fly buttons", effect: "▲ and ▼ fly up and down, Walk leaves the airplane on foot" },
   {
     gesture: "Errand button",
     effect: "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",

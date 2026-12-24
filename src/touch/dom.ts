@@ -43,7 +43,8 @@ export type TouchButton =
   | "handbrake"
   | "repair"
   | "errand"
-  | "paint";
+  | "paint"
+  | "callCar";
 
 export interface TouchSink {
   /** Full stick state. Positive x is right and negative y is forward. */
@@ -78,6 +79,8 @@ export interface TouchControls {
   setMuted(muted: boolean): void;
   /** The label of the errand button and whether the paint button shows (REQ-050). */
   setMissions(errand: string | undefined, paint: boolean): void;
+  /** Whether the Call car button shows: on foot, with the car far away (REQ-071). */
+  setCallCar(shown: boolean): void;
   /** Lets go of the stick and every held button; a finger still down does nothing until it lifts. */
   release(): void;
   dispose(): void;
@@ -109,6 +112,7 @@ const LABELS = {
   repair: ["Fix", "Hold to repair the car"],
   errand: ["Errand", "Errand"],
   paint: ["Paint", "Paint the car"],
+  callCar: ["Call car", "Call your car"],
 } satisfies Record<TouchButton, [string, string]>;
 
 function button(action: TouchButton, extra = "", [text, label] = LABELS[action]): string {
@@ -140,7 +144,7 @@ const MARKUP = `
     ${button("errand", "touch-errand")}
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
-    ${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
+    ${button("callCar")}${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="pogo" role="group" aria-label="Pogo stick controls">
     ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
@@ -202,8 +206,10 @@ export function mountTouchControls(
   const enterCar = required(panel, '[data-touch-button="enterCar"]') as HTMLButtonElement;
   const errandButton = required(panel, '[data-touch-button="errand"]') as HTMLButtonElement;
   const paintButton = required(panel, '[data-touch-button="paint"]') as HTMLButtonElement;
+  const callButton = required(panel, '[data-touch-button="callCar"]') as HTMLButtonElement;
   errandButton.hidden = true;
   paintButton.hidden = true;
+  callButton.hidden = true;
   const stick = required(panel, ".touch-stick") as HTMLElement;
   const knob = required(stick, "span") as HTMLElement;
   const top = required(panel, ".touch-top") as HTMLElement;
@@ -589,6 +595,11 @@ export function mountTouchControls(
       );
       paintButton.hidden = !paint;
       // The row at the top and the pedals have a new size.
+      updateDisplay();
+    },
+    setCallCar(shown) {
+      if (callButton.hidden === !shown) return;
+      callButton.hidden = !shown;
       updateDisplay();
     },
     release: reset,

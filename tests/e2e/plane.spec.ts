@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: V starts a toy airplane. It climbs, flies, never goes through the ground, a tree or a
-// house, shows on the map, and lands the player near the point below it.
+// house and shows on the map. REQ-071: V leaves it on foot, high up with a parachute.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { sirenGain } from "../../src/audio/siren";
 import type { VehicleId } from "../../src/car/spec";
@@ -25,6 +25,10 @@ const player = (page: Page) =>
     const { x, z } = window.__game?.player ?? { x: NaN, z: NaN };
     return { x, z };
   });
+
+/** Waits until the figure under the parachute stands. */
+const down = (page: Page) =>
+  page.waitForFunction(() => window.__game?.chute === undefined, null, { timeout: 120_000 });
 
 test("REQ-057 the airplane takes off, stays above the ground and lands the player", async ({
   page,
@@ -66,6 +70,7 @@ test("REQ-057 the airplane takes off, stays above the ground and lands the playe
   await page.keyboard.press("KeyV");
   await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("walk");
   expect(await page.evaluate(() => window.__game?.plane === undefined)).toBe(true);
+  await down(page);
   const landed = await player(page);
   // It may roll on for a few frames between the reading and the key.
   expect(Math.hypot(landed.x - over.x, landed.z - over.z)).toBeLessThan(65);
@@ -119,7 +124,7 @@ const now = (page: Page) =>
 const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
-test("REQ-057 the police follow the airplane but never catch it, and V leads back to the wreck of the empty vehicle", async ({
+test("REQ-057 the police follow the airplane but never catch it, and its crew stays out of an explosion of the empty vehicle", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -134,7 +139,10 @@ test("REQ-057 the police follow the airplane but never catch it, and V leads bac
   await pressFly(page, "fly");
   await hits(page, [101, 102, 103, 104], 6);
   expect((await now(page)).police).toMatchObject({ phase: "idle", hits: 0 });
-  await pressFly(page, "car");
+  await pressFly(page, "walk");
+  await down(page);
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await now(page)).mode).toBe("car");
   await hits(page, [201, 202, 203, 204], 6);
   expect((await now(page)).police.phase).toBe("chasing");
 
@@ -162,17 +170,20 @@ test("REQ-057 the police follow the airplane but never catch it, and V leads bac
   const metres = Math.hypot(apart(ear, police.car), ear.y - ear.groundY);
   expect(police.siren).toBeCloseTo(sirenGain(metres), 6);
 
-  // The empty vehicle explodes: the player flies on, and V leads beside the wreck.
+  // The empty vehicle explodes: the player flies on, and V puts them out where they are.
   await hits(page, [undefined], 180);
   const burning = await now(page);
   expect(burning.car).toMatchObject({ wreck: true, explosions: 1 });
   expect(burning.mode).toBe("fly");
   expect(burning.plane?.visible).toBe(true);
+  const above = (await now(page)).plane;
+  if (!above) throw new Error("no airplane");
   await pressFly(page, "walk");
+  await down(page);
   const back = await now(page);
   expect(back.plane).toBeUndefined();
-  expect(apart(back.player, away.car)).toBeGreaterThan(2);
-  expect(apart(back.player, away.car)).toBeLessThan(15);
+  expect(apart(back.player, above)).toBeLessThan(65);
+  expect(apart(back.player, away.car)).toBeGreaterThan(40);
   expect(errors).toEqual([]);
 });
 
@@ -191,7 +202,7 @@ for (const [id, driver, tracks] of [
   // Its driver sits inside and is never drawn.
   ["tank", undefined, true],
 ] as const satisfies readonly (readonly [VehicleId, boolean | undefined, boolean])[]) {
-  test(`REQ-057 in flight nobody sits in the ${id} and its engine is off, and V brings both back`, async ({
+  test(`REQ-057 in flight nobody sits in the ${id} and its engine is off, and V leaves it where it is`, async ({
     page,
   }, testInfo) => {
     test.setTimeout(240_000);
@@ -259,9 +270,14 @@ for (const [id, driver, tracks] of [
     expect(new Set(flying.map((frame) => frame.tracks))).toEqual(new Set([0]));
     expect(new Set(flying.map((frame) => frame.driver))).toEqual(new Set([driver && false]));
 
-    await pressFly(page, "car");
-    await expect.poll(engine).toBeGreaterThan(0.95);
-    expect(await vehicle()).toMatchObject({ id, driver });
+    const left = (await now(page)).car;
+    await pressFly(page, "walk");
+    await down(page);
+    // On foot: nobody sits in the vehicle, its engine stays off and it stayed where it was.
+    await expect.poll(engine).toBeLessThan(0.01);
+    expect(await vehicle()).toMatchObject({ id, driver: driver && false });
+    const after = await now(page);
+    expect(apart(after.car, left)).toBeLessThan(0.5);
     expect(errors).toEqual([]);
   });
 }

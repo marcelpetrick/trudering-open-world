@@ -302,7 +302,11 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
     },
   ] as const;
   for (const { mode, taps, shows } of modes) {
-    for (const name of taps) await press(name);
+    for (const name of taps) {
+      await press(name);
+      // Out of the airplane the figure may still hang under its parachute (REQ-071).
+      await page.waitForFunction(() => window.__game?.chute === undefined);
+    }
     await expect(page.getByRole("button", { name: shows, exact: true })).toBeVisible();
     // The offer of an errand (REQ-050) ends in the fly view, which takes its button away.
     await expect(page.locator('[data-touch-button="errand"]')).toBeVisible({

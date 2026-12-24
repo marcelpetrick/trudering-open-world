@@ -33,7 +33,7 @@
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
 - 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule with its sports ground.
-- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to land.
+- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** twice and it drives up to you.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell any tree at 50 km/h. The gaps stay open until you reload the page.
@@ -61,6 +61,7 @@
 | Key | Walking | Driving | Flying |
 |---|---|---|---|
 | W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
+| S twice | call your car: it drives up to you | | |
 | A D ← → | step left and right | steer | turn left and right |
 | Shift | run; on the pogo stick: bounce faster | | fly faster |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
@@ -72,7 +73,7 @@
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
 | E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
 | C | | paint the car at a car repair shop | sink (hold) |
-| V | start the toy airplane | start the toy airplane | land near the point below, or go back to driving |
+| V | start the toy airplane | start the toy airplane | leave the airplane on foot: beside it on the ground, with a parachute from the air |
 | U | sound off and on | sound off and on | sound off and on |
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
@@ -86,10 +87,10 @@
 | Stick on the left | walk, steer or fly; push it far to run or to fly faster |
 | Drag on the right | look around |
 | Pinch | zoom |
-| Walk buttons | Car (get in), Fly, Picnic, Pogo |
+| Walk buttons | Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Walk (get off) |
 | Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
-| Fly buttons | ▲ and ▼ fly up and down, Walk lands |
+| Fly buttons | ▲ and ▼ fly up and down, Walk leaves the airplane on foot |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |

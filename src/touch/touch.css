@@ -118,6 +118,23 @@ body.touch-active {
   gap: 12px;
 }
 
+/* On foot far from the car there are five buttons (REQ-071). On a narrow phone they stand closer
+   together; the narrowest ones get a second row, with the car button still under the thumb. */
+.touch-arc[data-touch-mode="walk"] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 420px) {
+  .touch-arc[data-touch-mode="walk"] {
+    gap: 8px;
+  }
+
+  .touch-arc[data-touch-mode="walk"] button {
+    padding-inline: 6px;
+  }
+}
+
 /* In the car: exit and handbrake above, brake and gas below, gas under the right thumb. */
 .touch-pedals {
   display: grid;

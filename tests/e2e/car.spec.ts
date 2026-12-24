@@ -57,14 +57,20 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
     "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
   );
 
-  // V flies from the car and returns to it; F does nothing while flying.
+  // V flies from the car and ends on foot beside it; F does nothing while flying.
   await page.keyboard.press("KeyV");
   await expect.poll(async () => (await state(page)).mode).toBe("fly");
   await expect(page.locator("#mode")).toHaveText("Fly");
   await page.keyboard.press("KeyF");
   expect((await state(page)).mode).toBe("fly");
+  const left = (await state(page)).car;
   await page.keyboard.press("KeyV");
+  await expect.poll(async () => (await state(page)).mode).toBe("walk");
+  await expect.poll(() => page.evaluate(() => window.__game?.chute === undefined)).toBe(true);
+  expect((await state(page)).car).toEqual(left);
+  await page.keyboard.press("KeyF");
   await expect.poll(async () => (await state(page)).mode).toBe("car");
+  const seat = (await state(page)).player;
 
   // Three seconds of simulated time: a loaded machine simulates slower than the wall clock.
   await page.keyboard.down("KeyW");
@@ -77,7 +83,7 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   expect(driving.car.speed).toBeGreaterThan(0);
   expect(Math.hypot(driving.car.x - start.car.x, driving.car.z - start.car.z)).toBeGreaterThan(3);
   // The player stays where they got in while the car drives.
-  expect(driving.player).toEqual(start.player);
+  expect(driving.player).toEqual(seat);
 
   // F while the car still rolls: the player gets out, the car brakes to a stop by itself.
   await page.keyboard.press("KeyF");

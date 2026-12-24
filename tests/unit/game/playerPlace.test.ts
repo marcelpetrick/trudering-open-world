@@ -37,6 +37,14 @@ describe("where the player is", () => {
     expect(at({ seated: true })).toEqual({ state: "picnic", ...walker, height: 0 });
   });
 
+  it("is the figure under the parachute, high up and not on foot (REQ-071)", () => {
+    const chute = { x: 8, y: 32, z: 1, heading: 2 };
+    const place = at({ chute });
+    expect(place).toEqual({ state: "chute", x: 8, z: 1, heading: 2, speed: 0, height: 20 });
+    expect(onFoot(place)).toBe(false);
+    expect(playerEar(place)).toEqual({ x: 8, z: 1, height: 20 });
+  });
+
   it("is the vehicle while driving, with its signed speed", () => {
     expect(at({ ground: "car" })).toEqual({ state: "car", ...car, height: 0 });
   });

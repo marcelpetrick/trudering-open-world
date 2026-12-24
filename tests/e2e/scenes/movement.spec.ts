@@ -179,32 +179,55 @@ test("REQ-006 F leaves the car parked when the player is 3.10 m away", async ({ 
   expect(trace.map(({ car }) => car)).toEqual(Array(31).fill(first.car));
 });
 
-test("REQ-005 flies up and returns to a grounded walker with V", async ({ page }, info) => {
-  const { first, last, trace, atTick } = await runScene(page, info, {
-    mode: "walk",
-    player: { x: -60, z: -143, heading: (3 * Math.PI) / 2 },
-    walkPitch: -0.35,
-    ticks: 120,
-    inputs: [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
-  });
+/** V twice: up with the airplane, forward, and out of it high up, then time to come down. */
+const UP_AND_OUT = [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)];
+const DOWN_AGAIN = 300;
+const underParachute = (tick: number) => tick > 45;
+
+test("REQ-005 REQ-071 flies up and returns to a grounded walker with V", async ({ page }, info) => {
+  const { first, last, trace, atTick } = await runScene(
+    page,
+    info,
+    {
+      mode: "walk",
+      player: { x: -60, z: -143, heading: (3 * Math.PI) / 2 },
+      walkPitch: -0.35,
+      ticks: DOWN_AGAIN,
+      inputs: UP_AND_OUT,
+    },
+    undefined,
+    "",
+    underParachute,
+  );
   const fly = trace.slice(1, 46);
   expect(fly.every(({ mode }) => mode === "fly")).toBe(true);
   expect(fly.map(({ player }) => player)).toEqual(Array(45).fill(first.player));
   expect(atTick(45).camera.eye.y - first.camera.eye.y).toBeGreaterThanOrEqual(3);
   expect(trace.slice(46).every(({ mode }) => mode === "walk")).toBe(true);
+  // High up when V is pressed, on its feet at the end.
+  expect(atTick(46).player.y - atTick(46).player.groundY).toBeGreaterThan(3);
+  expect(last.player.y).toBeCloseTo(last.player.groundY, 6);
   expect(last.camera.target.y - last.player.y).toBeCloseTo(1.5, 6);
   expect(last.camera.eye.y).toBeGreaterThan(last.player.y);
 });
 
-test("REQ-006 flies up and resumes the parked car with V", async ({ page }, info) => {
-  const { first, last, trace, atTick } = await runScene(page, info, {
-    mode: "car",
-    ticks: 120,
-    inputs: [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)],
-  });
+test("REQ-006 REQ-071 flies up from the car and comes back on foot with V", async ({
+  page,
+}, info) => {
+  const { first, last, trace, atTick } = await runScene(
+    page,
+    info,
+    { mode: "car", ticks: DOWN_AGAIN, inputs: UP_AND_OUT },
+    undefined,
+    "",
+    underParachute,
+  );
   expect(trace.slice(1, 46).every(({ mode }) => mode === "fly")).toBe(true);
   expect(atTick(45).camera.eye.y - first.camera.eye.y).toBeGreaterThanOrEqual(3);
-  expect(trace.slice(46).every(({ mode }) => mode === "car")).toBe(true);
-  expect(last.camera.target.y).toBeGreaterThan(last.car.y);
-  expect(trace.map(({ car }) => car)).toEqual(Array(121).fill(first.car));
+  expect(trace.slice(46).every(({ mode }) => mode === "walk")).toBe(true);
+  expect(atTick(46).player.y - atTick(46).player.groundY).toBeGreaterThan(3);
+  expect(last.player.y).toBeCloseTo(last.player.groundY, 6);
+  expect(last.camera.target.y - last.player.y).toBeCloseTo(1.5, 6);
+  // The car stays where it was left.
+  expect(trace.map(({ car }) => car)).toEqual(Array(DOWN_AGAIN + 1).fill(first.car));
 });

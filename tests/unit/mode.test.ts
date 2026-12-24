@@ -38,13 +38,22 @@ describe("mode state machine", () => {
     expect(pressUse(driving, true, false)).toBe(driving);
   });
 
-  it("flies from walk and car mode and returns to the mode it came from", () => {
+  it("flies from walk and car mode and comes back to walking", () => {
     const flying = pressFly(START_MODE);
     expect(currentMode(flying)).toBe("fly");
     expect(pressFly(flying)).toEqual(START_MODE);
+    expect(currentMode(pressFly({ ground: "car", flying: false }))).toBe("fly");
+  });
+
+  it("leaves the airplane on foot, also after a start from a vehicle (REQ-071)", () => {
     const fromCar = pressFly({ ground: "car", flying: false });
-    expect(currentMode(fromCar)).toBe("fly");
-    expect(currentMode(pressFly(fromCar))).toBe("car");
+    expect(fromCar).toEqual({ ground: "walk", flying: true });
+    expect(pressFly(fromCar)).toEqual({ ground: "walk", flying: false });
+  });
+
+  it("returns the fly camera of the tests to the vehicle below it (REQ-071)", () => {
+    // Only a scene script flies with the vehicle mode kept: a flight in the game starts on foot.
+    expect(pressFly({ ground: "car", flying: true })).toEqual({ ground: "car", flying: false });
   });
 
   it("ignores F while flying", () => {

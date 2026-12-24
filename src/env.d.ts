@@ -128,6 +128,8 @@ interface Window {
      * (rad), its speed (m/s), the ground below, whether it is drawn, and the propeller sound (0 to
      * 1; 0 while muted).
      */
+    /** The figure under the parachute (REQ-071). */
+    readonly chute: { x: number; y: number; z: number; groundY: number } | undefined;
     readonly plane:
       | (import("./plane/flight").PlanePose & {
           readonly speed: number;

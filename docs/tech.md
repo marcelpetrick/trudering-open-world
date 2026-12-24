@@ -167,7 +167,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
-| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) |
+| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
@@ -919,7 +919,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 - `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and plays the horn: two sawtooth tones (420 Hz and 505 Hz) through a band-pass, held for 0.45 s. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
 - `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
   1. The audio is created when the page starts, before the world loads, so an early key press counts.
-  2. Each change of the mode calls `setMode` with `soundMode(playerNow())`: getting into the car closes the door and starts the engine; leaving it stops the engine. **V** counts as both: in the airplane the engine of the waiting vehicle is off (REQ-057), and landing at the wheel starts it.
+  2. Each change of the mode calls `setMode` with `soundMode(playerNow())`: getting into the car closes the door and starts the engine; leaving it stops the engine. **V** counts as both: in the airplane the engine of the waiting vehicle is off (REQ-057), and it stays off after the player leaves the airplane (REQ-071).
   3. Each frame that steps the car sends its telemetry (`carTelemetry`: rpm, gear, throttle, brake, speed, slip). Frames without a physics step send nothing. The tyres report the surface, axle slip and how much the brakes loaded the tyres. Crash, glass and panel sounds use the impact speed.
   4. Each walker step that plants a foot plays one footstep for the ground under that foot.
   5. The NPC layer's `onHonk` plays the horn at the level for its distance from the player.
@@ -2021,7 +2021,7 @@ Where the time of an entry comes from:
 
 ### B42. Toy airplane (REQ-057)
 
-**V** starts a yellow toy airplane and lands it again ([REQ-057](requirements.md#requirements), [A-56](requirements.md#assumptions-to-confirm)). It is a toy: it hovers without input, never stalls and never breaks.
+**V** starts a yellow toy airplane and leaves it again, on foot ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071), [REQ-057](requirements.md#requirements), [A-56](requirements.md#assumptions-to-confirm)). It is a toy: it hovers without input, never stalls and never breaks.
 
 | File | Job |
 |---|---|
@@ -2030,15 +2030,16 @@ Where the time of an entry comes from:
 | [src/plane/solids.ts](../src/plane/solids.ts) | What is solid: the ground, the triangles of the houses, and the trees and bushes. |
 | [src/plane/outline.ts](../src/plane/outline.ts) | The radius of trunk and crown at each height, per kind of tree. |
 | [src/plane/camera.ts](../src/plane/camera.ts) | The view behind the airplane. It stops in front of walls, crowns and the ground. |
-| [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to the point below the airplane. |
+| [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to a point. |
+| [src/plane/chute.ts](../src/plane/chute.ts) | Out of the airplane: beside it, or down with the parachute. |
 | [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
 | [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
 
 **Start by a vehicle.** From the wheel of the red car the airplane starts above the car. The buggy and the tank are too high for that, so there it starts beside the vehicle (`planeStart` in [mode.ts](../src/game/mode.ts), [test](../tests/unit/game/vehicleSize.test.ts)).
 
-**Where the player is.** `playerPlace` in [playerPlace.ts](../src/game/playerPlace.ts) gives the one answer: on foot, on the pogo stick, at the picnic, in the car or in the airplane, with the place, the height and the speed. The traffic, the police, the errands, the map and what the player hears of the street ask it. In the airplane the figure and the vehicle wait on the ground, and nobody is there ([test](../tests/unit/game/playerPlace.test.ts)). So do not read `mode.ground` or the walker to find the player: they say where **V** leads back to. The sound (`soundMode` in [bridge.ts](../src/audio/bridge.ts)) and the driver in the vehicle follow it too: in flight the seat is empty and the engine and the tracks are silent, and **V** brings them back. The street name takes the airplane from `streetFocus` in [streetName.ts](../src/ui/streetName.ts).
+**Where the player is.** `playerPlace` in [playerPlace.ts](../src/game/playerPlace.ts) gives the one answer: on foot, on the pogo stick, at the picnic, in the car or in the airplane, with the place, the height and the speed. The traffic, the police, the errands, the map and what the player hears of the street ask it. In the airplane the figure and the vehicle wait on the ground, and nobody is there ([test](../tests/unit/game/playerPlace.test.ts)). So do not read the walker to find the player: in flight it waits where it was. The sound (`soundMode` in [bridge.ts](../src/audio/bridge.ts)) and the driver in the vehicle follow `playerPlace` too: in flight the seat is empty and the engine and the tracks are silent. The street name takes the airplane from `streetFocus` in [streetName.ts](../src/ui/streetName.ts).
 
-**The empty vehicle.** It can roll on, crash and explode while the player flies. Its hits do not count for a police chase. After an explosion the player flies on, and **V** leads to a free place beside the wreck ([test](../tests/e2e/plane.spec.ts)).
+**The empty vehicle.** It can roll on, crash and explode while the player flies. Its hits do not count for a police chase. After an explosion the player flies on ([test](../tests/e2e/plane.spec.ts)).
 
 **Contacts.** For contacts the airplane is a ball of 1.05 m radius around the whole model. A step is cut into moves of at most 0.35 m. A move counts only when the ball is free at its end. So no wall, roof or trunk can lie between two places.
 
@@ -2176,3 +2177,25 @@ The rule: work per frame depends on what changes in that frame, not on what stan
 - **Car against obstacles** ([collision.ts](../src/car/collision.ts)). A thing that is farther away than twice the move of the tick is left out before any distance is measured. The slow shape around a triangle is built only when the rectangles of the box and the triangle meet. The way out of a house is worked out only for the pose that is pushed out, not for each of the 18 steps that look for the moment of the hit. Before the change was accepted, 120,000 random moves on the shipped map gave the same result with the old and the new code; 65,126 of them hit something. The new code took 20.7 s instead of 61.7 s.
 
 To add something that is drawn in many copies: use `createPacking` or `createSlots`, and write a test that sums up `updateRanges`.
+
+### B47. Leaving the airplane and calling the car (REQ-071)
+
+**Leaving.** **V** in flight always ends on foot ([REQ-071](requirements.md#requirements), [A-70](requirements.md#assumptions-to-confirm)). `pressFly` in [mode.ts](../src/game/mode.ts) sets the ground mode to walking at the take-off, so no flight of the game can lead back into a vehicle. The fly camera of the scene tests has no take-off; **V** returns it to the vehicle below it. `exitPlane` in [chute.ts](../src/plane/chute.ts) then decides: up to 3 m above the ground the figure stands beside the airplane, higher up a parachute opens.
+
+**Parachute.** `stepChute` moves it in fixed 60 Hz steps. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over an open place it sinks and steers. Else it moves to the nearest open place, and rises where a wall or a crown is in the way. So it never goes through a house. The walker moves with it, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
+
+**Call.** The keys go through [doubleTap.ts](../src/game/doubleTap.ts); the second tap calls. `callProblem` in [call.ts](../src/car/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes the nearest free place. The lane graph is sorted only at the first call. Scene mode has no call.
+
+| File | Job |
+|---|---|
+| [src/plane/chute.ts](../src/plane/chute.ts) | The exit and the parachute. |
+| [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
+| [src/car/call.ts](../src/car/call.ts) | The hints, the way up the street, the drive and the free place. |
+| [src/game/doubleTap.ts](../src/game/doubleTap.ts) | The double tap, and which elements take text. |
+| [src/ui/callHint.ts](../src/ui/callHint.ts) | The short hint on the screen. |
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/car/call.test.ts tests/unit/game/doubleTap.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts --project=chromium`. All tests pass.
+3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** twice. The car drives up.

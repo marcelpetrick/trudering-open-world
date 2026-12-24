@@ -108,6 +108,9 @@ import {
   RUN_SPEED,
   STEP,
   WALK_SPEED,
+  desiredVelocity,
+  type MoveInput,
+  type WalkerState,
   blendWalker,
   fixedSteps,
   limitWalker,
@@ -138,7 +141,7 @@ import type { PolicePose } from "./police/drive";
 import { createPoliceModel, POLICE_SHAPE } from "./police/model";
 import { createPatrol, travelOf } from "./police/patrol";
 import { createSight } from "./police/sight";
-import { longerBy } from "./police/space";
+import { clearOfBoxes, longerBy, peopleBoxes } from "./police/space";
 import { createSquad } from "./police/squad";
 import { withParkedCars } from "./street/parkedCars";
 import { createBreakables } from "./street/breakables";
@@ -164,7 +167,11 @@ import {
   type PlaneInput,
   type PlaneWorld,
 } from "./plane/flight";
-import { landingSpot } from "./plane/landing";
+import { CALL, CALL_HINTS, callProblem, createCarCaller, type Arrival } from "./car/call";
+import { createDoubleTap, typing } from "./game/doubleTap";
+import { createCallHint } from "./ui/callHint";
+import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
+import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createSolids } from "./plane/solids";
 import { createPogoModel, soleHeight } from "./pogo/model";
@@ -227,8 +234,6 @@ const FAR = 1400;
  * filled with a flat base height and drop by up to 20.6 m at least 211 m from the edge (REQ-049).
  */
 const FLY_MARGIN = 150;
-/** The plane landed this near (m) to its start leaves the player where they were (REQ-057). */
-const SAME_PLACE = 3;
 /**
  * Longest frame time that is simulated, in seconds. Walker steps are cheap, so slow
  * frames (software WebGL draws a few per second) still move the player at real speed.
@@ -240,6 +245,8 @@ const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 const BELOW_GROUND = -500;
 /** Half the width of somebody on foot, for the traffic that waits for them. */
 const HALF_BODY = 0.35;
+/** Half the square that the figure needs where it comes down (m). */
+const FIGURE_HALF = { long: RADIUS, wide: RADIUS };
 
 function requireElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
@@ -430,6 +437,7 @@ async function start() {
       pogo,
       seated: picnic.phase === "sitting",
       plane: flight?.plane,
+      chute,
       groundAt: world.heightAt,
     });
   /** The same as drawn between two steps, for the sun, the traffic area and the map. */
@@ -637,6 +645,14 @@ async function start() {
   markMovers(planeModel.group);
   planeModel.group.visible = false;
   scene.add(planeModel.group);
+  // REQ-071: out of the airplane high up the figure comes down with a small parachute.
+  const chuteModel = createChuteModel();
+  markMovers(chuteModel.group);
+  chuteModel.group.visible = false;
+  scene.add(chuteModel.group);
+  let chute: Chute | undefined;
+  /** The pogo stick went up in the airplane and comes back on the ground (REQ-047). */
+  let pogoInBag = false;
   // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
   // vehicle before the police car would compile one more when the police car first shows.
   scene.add(garage);
@@ -651,9 +667,7 @@ async function start() {
   function takeOff(from: { x: number; z: number }, heading: number) {
     const plane = launchPlane(from, heading, planeWorld);
     const pose = { ...plane.last };
-    const start = { x: plane.x, z: plane.z };
-    // The place to land is set once the vehicle has exploded: V then leads beside its wreck.
-    return { plane, pose, view: newPlaneCamera(heading), start, toWreck: false };
+    return { plane, pose, view: newPlaneCamera(heading) };
   }
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
@@ -703,11 +717,13 @@ async function start() {
   function changeVehicle(id: string): string | undefined {
     const next = vehicleSpec(id);
     if (next === vehicle.spec) return undefined;
+    cancelCall();
     if (custody?.busy) return "Not now: the police hold you. Choose again when they have gone.";
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       picnic.phase === IDLE_PICNIC.phase && !pogo && canStand(x, z);
-    const aside = mode.ground === "walk" ? stepAside(walker, car, next, RADIUS, free) : walker;
+    const walking = currentMode(mode) === "walk" && !chute;
+    const aside = walking ? stepAside(walker, car, next, RADIUS, free) : walker;
     const problem = swapProblem(car, next, {
       wrecked: session.wreck !== undefined,
       // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
@@ -786,6 +802,11 @@ async function start() {
             spring: springCompression(pogo),
           }
         );
+      },
+      get chute() {
+        if (!chute) return undefined;
+        const { x, y, z } = chute;
+        return { x, y, z, groundY: world.heightAt(x, z) };
       },
       get plane() {
         if (!flight) return undefined;
@@ -1017,6 +1038,80 @@ async function start() {
     stick: { x: 0, y: 0 },
     held: new Set(),
   };
+  // REQ-071: S twice on foot, or the touch button, calls the car. Scene mode has no call.
+  const callHint = createCallHint(document.body);
+  const callTap = createDoubleTap("KeyS");
+  /** The walker before the first tap, so that the double tap makes no step back. */
+  let beforeTap: WalkerState | undefined;
+  const caller =
+    lanes && !manual
+      ? createCarCaller({
+          graph: lanes,
+          spec: () => vehicle.spec,
+          grid: () => breakables.grid,
+          contains: world.area.contains,
+          inHouse: world.collider.insideFootprint,
+          seen: (x, z) => sight.canSee(x, z),
+          bodies: () => [
+            ...trafficCars(),
+            ...(npc?.simulation.wreckBoxes().filter(({ low }) => low) ?? []),
+            ...breakables.standingCars(),
+            ...(patrol?.boxes ?? []),
+            ...peopleBoxes(peopleNear()),
+            { x: walker.x, z: walker.z, heading: 0, halfLength: RADIUS, halfWidth: RADIUS },
+          ],
+        })
+      : undefined;
+  /** Puts the car where its drive has it; the damage comes along. */
+  function moveCalled({ pose, speed, arrived }: Arrival) {
+    const moved = newCarSession(pose);
+    session = { ...moved, car: { ...moved.car, speed }, damage: session.damage };
+    car = session.car;
+    vehicle.ride?.(car, world.heightAt);
+    if (arrived) audio.honk(honkGain(earDistance(car.x, car.z)));
+  }
+  /** The car that was on its way stays where it is. */
+  function cancelCall() {
+    if (!caller?.coming) return;
+    caller.cancel();
+    session = { ...session, car: { ...car, speed: 0 } };
+    car = session.car;
+    walkerWorld.resolve = resolveWalker();
+  }
+  function callCar() {
+    if (!caller) return;
+    const problem = callProblem({
+      police: [custody?.busy, patrol?.held].includes(true),
+      // No building can be entered and no vehicle tows yet.
+      indoors: false,
+      towing: false,
+      airborne: flight !== undefined || chute !== undefined,
+      wreck: session.wreck !== undefined,
+      coming: caller.coming,
+      distance: distanceToCar(walker, car, vehicle.spec),
+    });
+    if (problem) {
+      callHint.show(CALL_HINTS[problem]);
+      return;
+    }
+    const first = caller.call(walker);
+    if (!first) {
+      callHint.show(CALL_HINTS.nowhere);
+      return;
+    }
+    // It leaves its old place at once.
+    moveCalled(first);
+    placeCar(0);
+    walkerWorld.resolve = resolveWalker();
+    chase = undefined;
+  }
+  /** Whether the touch button to call the car shows. */
+  const callOffered = () =>
+    caller !== undefined &&
+    currentMode(mode) === "walk" &&
+    !chute &&
+    session.wreck === undefined &&
+    distanceToCar(walker, car, vehicle.spec) > CALL.near;
   const touchControls: TouchControls = mountTouchControls(
     document.body,
     {
@@ -1042,7 +1137,8 @@ async function start() {
           action === "picnic" ||
           action === "pogo" ||
           action === "errand" ||
-          action === "paint"
+          action === "paint" ||
+          action === "callCar"
         ) {
           if (!pressed) return;
           if (action === "fly") toggleFlight();
@@ -1050,6 +1146,7 @@ async function start() {
           else if (action === "pogo") togglePogo();
           else if (action === "errand") pressErrand();
           else if (action === "paint") openPaint();
+          else if (action === "callCar") callCar();
           else useCar();
         } else if (pressed) touch.held.add(action);
         else touch.held.delete(action);
@@ -1091,35 +1188,90 @@ async function start() {
   function pressErrand() {
     if (!custody?.busy) missions?.press();
   }
-  /** V or the touch Fly button (REQ-057): the airplane takes off here, or lands. */
+  /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
   function toggleFlight() {
-    if (custody?.busy) return;
+    if (custody?.busy || chute) return;
     const next = pressFly(mode);
     if (next.flying) {
       const driving = mode.ground === "car";
       const from = driving ? planeStart(car, vehicle.spec) : (pogo ?? walker);
       flight = takeOff(from, driving ? car.heading : orbit.yaw);
-    } else if (flight && mode.ground === "walk" && !flight.toWreck) {
-      land(flight);
+    } else if (flight) {
+      leaveFlight(flight);
     }
     setMode(next);
   }
-  /** The player gets out on free ground near the point below; a car waits where it stands. */
-  function land({ plane, start }: NonNullable<typeof flight>) {
-    if (Math.hypot(plane.x - start.x, plane.z - start.z) < SAME_PLACE) return;
-    const free = (x: number, z: number) =>
-      canStand(x, z) && distanceToCar({ x, z }, car, vehicle.spec) > RADIUS;
-    const spot = landingSpot(world.area.clampFlyTarget(plane.x, plane.z, 0), free);
-    if (!spot) return;
+  /** What a figure in the air must not come down on, and what it must not glide through. */
+  function exitWorld(): ChuteWorld {
+    const bodies = [
+      ...otherCars(),
+      ...breakables.standingCars(),
+      ...(patrol?.boxes ?? []),
+      ...peopleBoxes(peopleNear()),
+    ];
+    return {
+      groundAt: world.heightAt,
+      touches: (x, y, z, radius) => planeWorld.solids.touch(x, y, z, radius) > 0,
+      canStand: (x, z) =>
+        canStand(x, z) && clearOfBoxes(bodies, { x, z, heading: 0 }, 0, FIGURE_HALF),
+    };
+  }
+  /** REQ-071: out of the airplane, on foot; the vehicle stays where it was left. */
+  function leaveFlight({ plane }: NonNullable<typeof flight>) {
+    pogoInBag = pogo !== undefined;
+    leavePogo();
+    planeWorld.solids.prepare(plane.x, plane.z);
+    const { x, z } = world.area.clampFlyTarget(plane.x, plane.z, 0);
+    const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, exitWorld());
+    if (!exit.chute) {
+      standAt(exit.spot ?? { x: spawnX, z: spawnZ }, plane.heading);
+      return;
+    }
+    chute = exit.chute;
+    hang(chute);
+    orbit = { ...orbit, yaw: plane.heading };
+  }
+  /** The figure on its own feet at a place, looking ahead. */
+  function standAt(spot: { x: number; z: number }, heading: number) {
     walkerWorld.resolve = resolveWalker();
-    walker = spawnWalker(spot.x, spot.z, plane.heading, walkerWorld);
+    walker = spawnWalker(spot.x, spot.z, heading, walkerWorld);
     previousWalker = walker;
     blendWalker(walker, walker, 0, walkerFrame);
-    orbit = { ...orbit, yaw: plane.heading };
-    // The pogo stick comes along (REQ-047).
-    if (!pogo) return;
+    orbit = { ...orbit, yaw: heading };
+    if (!pogoInBag) return;
+    pogoInBag = false;
     pogo = mountPogo(walker, walkerWorld);
     previousPogo = pogo;
+    showControls(currentMode(mode));
+  }
+  /** The walker keeps its place under the parachute, so that everything sees the player there. */
+  function hang({ x, y, z, heading }: Chute) {
+    walker = { ...spawnWalker(x, z, heading, walkerWorld), y };
+    previousWalker = walker;
+    blendWalker(walker, walker, 0, walkerFrame);
+    walkerFrame.y = y;
+    chuteModel.group.position.set(x, y, z);
+    chuteModel.group.rotation.y = heading;
+    chuteModel.group.visible = true;
+  }
+  /** Fixed steps under the parachute: it sinks and drifts, steered a little (REQ-071). */
+  function glide(steps: number, input: MoveInput) {
+    const bodies = exitWorld();
+    for (let step = 0; step < steps && chute; step++) {
+      planeWorld.solids.prepare(chute.x, chute.z);
+      const wish = desiredVelocity({ ...input, run: false }, orbit.yaw);
+      const next = stepChute(chute, { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED }, bodies);
+      chute = next.chute;
+      hang(chute);
+      stepMissions();
+      if (!next.landed) continue;
+      const { x, z, heading } = chute;
+      const yaw = orbit.yaw;
+      chute = undefined;
+      chuteModel.group.visible = false;
+      standAt({ x, z }, heading);
+      orbit = { ...orbit, yaw };
+    }
   }
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
@@ -1132,7 +1284,7 @@ async function start() {
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
-    if (custody?.busy) return;
+    if (custody?.busy || chute) return;
     const on = pressPogo(pogo !== undefined, currentMode(mode), picnic.phase === "idle");
     if (!on) {
       dismount();
@@ -1144,7 +1296,7 @@ async function start() {
     showControls(currentMode(mode));
   }
   function togglePicnic() {
-    if (custody?.busy) return;
+    if (custody?.busy || chute) return;
     if (picnic.phase !== "idle") {
       picnic = endPicnic(picnic);
       return;
@@ -1178,7 +1330,7 @@ async function start() {
   // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
-    if (custody?.busy) return;
+    if (custody?.busy || chute) return;
     if (mode.ground === "walk") {
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
       const next = pressUse(
@@ -1242,9 +1394,7 @@ async function start() {
             ...orbit,
             yaw: Math.atan2(car.x - walker.x, car.z - walker.z) + Math.PI / 6,
           };
-          // In the airplane the player flies on (REQ-057).
-          if (flight) flight.toWreck = true;
-          setMode({ ...START_MODE, flying: flight !== undefined });
+          setMode(START_MODE);
         }
       } else {
         respawns += 1;
@@ -1456,6 +1606,7 @@ async function start() {
         );
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
+    callTap.reset();
     touchControls.release();
     dialog.showModal();
   }
@@ -1593,6 +1744,22 @@ async function start() {
       if (event.repeat) return;
       picnic = endPicnic(picnic);
     }
+    // REQ-071: S tapped twice on foot calls the car.
+    if (!caller || currentMode(mode) !== "walk" || pogo || chute || typing(event.target)) {
+      callTap.reset();
+    } else {
+      const tap = callTap.down(event.code, event.repeat, event.timeStamp);
+      if (tap === "first") beforeTap = walker.speed === 0 ? walker : undefined;
+      if (tap === "second") {
+        // The first tap may have begun a step back: the figure is where it was.
+        if (beforeTap) {
+          walker = beforeTap;
+          previousWalker = beforeTap;
+        }
+        callCar();
+      }
+      if (tap === "second" || tap === "held") return;
+    }
     keys.add(event.code);
   });
   window.addEventListener("keyup", (event) => {
@@ -1602,7 +1769,10 @@ async function start() {
       event.preventDefault();
     }
   });
-  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("blur", () => {
+    keys.clear();
+    callTap.reset();
+  });
 
   // On foot and in the airplane: drag to look around, wheel to zoom.
   let drag: { id: number; x: number; y: number } | undefined;
@@ -1823,7 +1993,9 @@ async function start() {
   function stepMissions() {
     if (!missions) return;
     const { state, x, z, speed } = playerNow();
-    missions.step({ mode: currentMode(mode), pogo: state === "pogo", x, z, speed });
+    // Under the parachute nobody reaches a checkpoint.
+    const at = state === "chute" ? "fly" : currentMode(mode);
+    missions.step({ mode: at, pogo: state === "pogo", x, z, speed });
   }
 
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
@@ -1842,7 +2014,19 @@ async function start() {
       if (view !== "walk") stepMissions();
     };
     profile?.begin("car");
-    if (driving || car.speed !== 0 || session.wreck !== undefined) {
+    // REQ-071: the called car drives by itself; anything else that happens to the player ends that.
+    const waiting = view === "walk" && !chute && !custody?.busy && !patrol?.held;
+    if (!waiting || session.wreck !== undefined) cancelCall();
+    if (caller?.coming) {
+      for (let step = 0; step < steps; step++) {
+        const next = caller.step(walker);
+        if (next) moveCalled(next);
+        panelDebris.step(STEP);
+        stepScrape();
+        stepOthers();
+      }
+      walkerWorld.resolve = resolveWalker();
+    } else if (driving || car.speed !== 0 || session.wreck !== undefined) {
       for (let step = 0; step < steps; step++) {
         const start = car;
         const previousCar = driving && session.wreck === undefined ? car : undefined;
@@ -2051,7 +2235,9 @@ async function start() {
       } else {
         moveCar(steps, view);
         profile?.begin("walker");
-        if (pogo) {
+        if (chute) {
+          glide(steps, input);
+        } else if (pogo) {
           bounce(steps, { ...input, jump: jumpHeld(keys, touch) });
         } else {
           for (let step = 0; step < steps; step++) {
@@ -2068,10 +2254,11 @@ async function start() {
           }
           blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
         }
-        // Sample at the drawn position so interpolation does not float across a kerb.
-        walkerFrame.y = world.heightAt(walkerFrame.x, walkerFrame.z);
+        // Sample at the drawn position so interpolation does not float across a kerb. Under the
+        // parachute the figure hangs at its own height.
+        walkerFrame.y = chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
         // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-        figureRaise = pogo ? 0 : walkerFrame.figureY - walkerFrame.y;
+        figureRaise = pogo || chute ? 0 : walkerFrame.figureY - walkerFrame.y;
         raisePose(walkerFrame.pose, figureRaise);
         // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
         const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
@@ -2127,6 +2314,7 @@ async function start() {
     const repairHeld =
       repairPressed(keys, touch) &&
       !custody?.busy &&
+      !chute &&
       canRepair(view, distanceToCar(walker, car, vehicle.spec), session.wreck !== undefined);
     const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
     repairCarry = repair.carry;
@@ -2245,6 +2433,7 @@ async function start() {
     profile?.begin("map");
     const mission = missions?.frame();
     if (mission) touchControls.setMissions(errandButton(mission), mission.workshop !== undefined);
+    touchControls.setCallCar(callOffered());
     maps?.frame({
       ...{ player: playerDrawn(), car, police: policeDrawn, mission, errand: missions?.map },
       travel: mode.ground === "car" ? "car" : "foot",
