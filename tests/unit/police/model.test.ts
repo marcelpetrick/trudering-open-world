@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Box3, Color, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { HALF_LENGTH, HALF_WIDTH } from "../../../src/police/drive";
 import {
@@ -13,14 +13,15 @@ import {
 
 function parts() {
   const model = createPoliceModel();
-  const meshes: Mesh[] = [];
+  const meshes: InstancedMesh[] = [];
   model.group.traverse((part) => {
-    if (part instanceof Mesh) meshes.push(part as Mesh);
+    if (part instanceof InstancedMesh) meshes.push(part as InstancedMesh);
   });
-  return { model, meshes, body: meshes[0] as Mesh, lamps: meshes.slice(1) };
+  return { model, meshes, body: meshes[0] as InstancedMesh, lamps: meshes.slice(1) };
 }
 const pose = { x: 10, y: 5, z: -20, heading: Math.PI / 2, speed: 0 };
-const glow = (lamp: Mesh | undefined) => (lamp?.material as MeshStandardMaterial).emissiveIntensity;
+const glow = (lamp: InstancedMesh | undefined) =>
+  (lamp?.material as MeshStandardMaterial).emissiveIntensity;
 
 describe("the police car model (REQ-051)", () => {
   it("costs at most 6 draw calls with its shadow and 6,000 triangles", () => {
@@ -41,19 +42,40 @@ describe("the police car model (REQ-051)", () => {
   });
 
   it("is hidden until it is placed, and again after the chase", () => {
-    const { model } = parts();
+    const { model, meshes } = parts();
     expect(model.group.visible).toBe(false);
-    model.update(pose, true, 0);
+    model.update([undefined, pose], true, 0);
     expect(model.group.visible).toBe(true);
-    expect(model.group.position.toArray()).toEqual([10, 5, -20]);
-    expect(model.group.rotation.y).toBe(Math.PI / 2);
-    model.update(undefined, true, 0);
+    const placed = new Matrix4();
+    for (const mesh of meshes) {
+      expect([mesh.count, mesh.frustumCulled]).toEqual([1, false]);
+      mesh.getMatrixAt(0, placed);
+      const nose = new Vector3(0, 0, 1).applyMatrix4(placed);
+      expect(nose.toArray()).toEqual([11, 5, expect.closeTo(-20, 5)]);
+    }
+    model.update([], true, 0);
     expect(model.group.visible).toBe(false);
   });
 
+  it("draws four cars with the calls of one (REQ-061)", () => {
+    const { model, meshes } = parts();
+    model.update([pose, { ...pose, x: 20 }, undefined, { ...pose, x: 30 }], true, 0);
+    const placed = new Matrix4();
+    for (const mesh of meshes) {
+      expect(mesh.count).toBe(3);
+      mesh.getMatrixAt(2, placed);
+      expect(new Vector3().setFromMatrixPosition(placed).x).toBe(30);
+      expect(mesh.instanceMatrix.version).toBe(1);
+    }
+    expect(meshes[0]?.instanceMatrix.count).toBe(4);
+  });
+
   it("stands on the ground and fits into the box of its collisions", () => {
-    const { model } = parts();
-    const box = new Box3().setFromObject(model.group);
+    const box = new Box3();
+    for (const { geometry } of parts().meshes) {
+      geometry.computeBoundingBox();
+      box.union(geometry.boundingBox as Box3);
+    }
     expect(box.min.y).toBe(0);
     expect(box.max.y).toBeGreaterThan(POLICE_SHAPE.height + 0.1);
     expect(box.max.x).toBeLessThanOrEqual(HALF_WIDTH);
@@ -84,13 +106,13 @@ describe("the police car model (REQ-051)", () => {
   it("flashes its two blue lights in turn during a chase only", () => {
     const { model, lamps } = parts();
     const [left, right] = lamps;
-    model.update(pose, true, 0);
+    model.update([pose], true, 0);
     expect([glow(left) > 1, glow(right)]).toEqual([true, 0]);
-    model.update(pose, true, FLASH_SECONDS);
+    model.update([pose], true, FLASH_SECONDS);
     expect([glow(left), glow(right) > 1]).toEqual([0, true]);
-    model.update(pose, true, 2 * FLASH_SECONDS);
+    model.update([pose], true, 2 * FLASH_SECONDS);
     expect(glow(left)).toBeGreaterThan(1);
-    model.update(pose, false, 0);
+    model.update([pose], false, 0);
     expect([glow(left), glow(right)]).toEqual([0, 0]);
     // At most three flashes a second, so that they are safe to look at.
     expect(1 / FLASH_SECONDS).toBeLessThanOrEqual(3);

@@ -208,9 +208,9 @@ interface Window {
     readonly missions: import("./missions/install").MissionState | undefined;
     /**
      * REQ-051: the police chase; undefined in scene mode. The phase, the counted hits of the last
-     * 30 s, the police car as drawn, the siren level (0 to 1; 0 while muted),
-     * and the smallest gap to a traffic car in any step since the police car came (m; below 0 for
-     * an overlap).
+     * 30 s, the nearest police car and all of them (REQ-061) as drawn, the arrest scene while it
+     * runs, the siren level (0 to 1; 0 while muted), and the smallest gap to a traffic car in any
+     * step since the first police car came (m; below 0 for an overlap).
      */
     readonly police:
       | {
@@ -218,6 +218,29 @@ interface Window {
           readonly hits: number;
           readonly car:
             { readonly x: number; readonly z: number; readonly heading: number } | undefined;
+          readonly cars: readonly {
+            readonly x: number;
+            readonly z: number;
+            readonly heading: number;
+          }[];
+          readonly arrest:
+            | {
+                readonly act: import("./police/arrest").ArrestAct;
+                readonly seconds: number;
+                /** The player's figure as drawn; not shown while it still sits in the vehicle. */
+                readonly figure: {
+                  readonly x: number;
+                  readonly y: number;
+                  readonly z: number;
+                  readonly shown: boolean;
+                };
+                readonly officers: readonly {
+                  readonly x: number;
+                  readonly z: number;
+                  readonly shown: boolean;
+                }[];
+              }
+            | undefined;
           readonly siren: number;
           readonly gap: number | undefined;
         }

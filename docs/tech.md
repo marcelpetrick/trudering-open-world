@@ -1610,12 +1610,12 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage and police chases on and off ([REQ-052](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). Both are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases and the arrest scene on and off ([REQ-052](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
 | [src/game/options.ts](../src/game/options.ts) | The choices: defaults, reading and storing. It has no page code. |
-| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with two checkboxes, and the O key rule. |
+| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with three checkboxes, and the O key rule. |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | The rule for which overlay a key opens or closes. |
 | [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
@@ -1623,9 +1623,10 @@ The options turn car damage and police chases on and off ([REQ-052](requirements
 
 How it works:
 
-- **Read a choice.** Read `gameOptions.current.carDamage` or `gameOptions.current.policeChases` at the moment it counts. Do not keep a copy: a change counts from the next step on.
-- **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police car, the siren and the banner go.
-- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage` and `trudering-open-world.police-chases`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
+- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases` or `arrestScene` at the moment it counts. Do not keep a copy: a change counts from the next step on.
+- **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police cars, the siren and the banner go.
+- **Arrest scene off.** A catch holds the player for 5 s ([REQ-061](#the-arrest-scene-req-061)). Off during the scene, the scene ends in the same step.
+- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases` and `trudering-open-world.arrest-scene`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
 - **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
 
 **Check it.**
@@ -1643,11 +1644,12 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/chase.ts](../src/police/chase.ts) | The rules: counts hits and goes from idle to chasing, caught and leaving. |
 | [src/police/route.ts](../src/police/route.ts) | The way along the lanes to a place, over the lane data of the traffic. |
 | [src/police/steer.ts](../src/police/steer.ts) | Steering and speed of the police car. |
-| [src/police/drive.ts](../src/police/drive.ts) | The police car: appears, follows its way, passes other cars, avoids walls, drives off. |
+| [src/police/drive.ts](../src/police/drive.ts) | One police car: appears, follows its way, passes other cars, avoids walls, drives off. |
+| [src/police/squad.ts](../src/police/squad.ts) | The two to four cars of a chase ([below](#more-police-cars-req-061)). |
 | [src/police/detour.ts](../src/police/detour.ts) | The search for a way off the lane, and steering along it. |
 | [src/police/space.ts](../src/police/space.ts) | Whether a car has room at a place: a quick yes or no against walls, cars and people. |
 | [src/police/model.ts](../src/police/model.ts) | The car body, the word POLIZEI and the two blue lights. |
-| [src/police/patrol.ts](../src/police/patrol.ts) | Puts rules and driver together for the game: hits, steps, the hold, the lights, the siren distance and the solid body. |
+| [src/police/patrol.ts](../src/police/patrol.ts) | Puts rules and squad together for the game: hits, steps, the hold, the lights, the siren distance and the solid body. |
 | [src/police/sight.ts](../src/police/sight.ts) | Whether the camera sees a place, so the police car appears out of view. |
 | [src/police/table.ts](../src/police/table.ts) | The rules in words for the player: the table in Help and in the [README](../README.md#controls). |
 | [src/audio/siren.ts](../src/audio/siren.ts) | The siren: the loop of the recording, or two generated tones without it. |
@@ -1666,8 +1668,8 @@ The rules:
 | Police car appears | 80 to 150 m away on a street, out of view where possible. |
 | Top speed | 90 km/h. |
 | Caught | Within 7 m (8.8 m from the middle of the tank) and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. Never in the airplane. |
-| Hold | 5 s. Then the hit list is empty and no chase starts for 20 s, and not before the police car has gone. |
-| Escaped | Farther than 250 m for 15 s, or 120 s in total. |
+| Hold | Until the [arrest scene](#the-arrest-scene-req-061) is over, at most 15 s; 5 s without it. Then the hit list is empty and no chase starts for 20 s, and not before the police car has gone. |
+| Escaped | Farther than 250 m from every police car for 15 s, or 120 s in total. |
 | Chases off, on foot, on the pogo stick or in the airplane | No hit counts. Turning chases off also ends a running chase at once. |
 
 How it works:
@@ -1695,7 +1697,7 @@ How it works:
   With traffic the car started again elsewhere 37 times before and once after. A player who drives away fast escapes as before: of 30 routes at 110 km/h 24 got away by distance before and 22 after (median 55 s both), and at 140 km/h 26 and 28 (44 s and 39 s). All the others got away when the time ran out. The car hit a standing player 8 times in 120 when it drove off before, and never after.
 - **Step time.** Old and new driver measured side by side in Node, 60 chases each. With traffic, the mean step took 0.33 ms before and 0.32 ms after, and the 99th percentile 3.1 and 1.4 ms. Steps over 3 ms fell from 1.1 % to 0.15 %. In yards the mean rose from 0.21 to 0.37 ms, and steps over 3 ms fell from 0.37 % to 0.21 %. The first step looks for the place where the car appears and takes up to about 8 ms. A step in which the car touches a wall can take 4 to 15 ms: that is the collision sweep of the player's car. In yards this happens more often than before.
 - **Leaving.** It drives off at 50 km/h and goes once it is out of view and 60 m away. Out of view it also goes after 20 s without 8 m of progress, also when no way leads on or its street ends. In view it goes at 300 m. After 60 s it goes in any case.
-- **Start without a dropped frame.** The first steps of the first chase take several times as long as later ones. `warmUp` of the driver runs a trial chase of 4 s of game time while the game loads (about 0.2 to 0.4 s in Node on a loaded machine). Three cars close the street in it, so the first search for a way of its own is done there too. It changes nothing in the game and takes no random numbers. The hidden model is in the scene when the game compiles its materials, so the first show of the police car makes no new shader program.
+- **Start without a dropped frame.** The first steps of the first chase take several times as long as later ones. `warmUp` of the driver runs a trial chase of 4 s of game time while the game loads (about 0.2 to 0.4 s in Node on a loaded machine). Three cars close the street in it, so the first search for a way of its own is done there too. It changes nothing in the game and takes no random numbers. The hidden model is in the scene when the game compiles its materials, so the first show of the police cars makes no new shader program. The shadow of instanced meshes needs a program that `compile` does not build. So the first frame draws one police car 500 m below the ground.
 - **Model.** The body is the hatchback of the traffic cars in silver. The letters are flat faces, so there is no picture to load. The car carries no coat of arms. Each blue light is on for 0.35 s in turn.
 - **Loop.** One two-tone period is 32,275 samples (1.4637 s), found by correlation at 2.30 s, where two periods in a row match by 0.968. The seam lies inside the low tone. There the first 0.1 s fade from the sound that follows the period in the recording, so the step from the end to the start is a step of the recording. To cut it again, follow `python3 tools/cut_siren_loop.py --help`. It is done when it prints the start and the length.
 - **Siren.** It loops [a recording](assets.md#sounds) of a German police car, `web/public/sounds/police-siren.wav` (65 kB). The page fetches it once the game is ready. If it does not load or decode, two generated tones of 440 and 585 Hz take turns every 0.75 s. The choice is made each time the siren starts, so a running siren never changes its voice. The recording gets the level 0.5 and the generated tones 0.2: that is about the same loudness (A-weighted). The siren is full up to 25 m and silent from 400 m. It has no Doppler shift, like the other sounds of the game. It plays into the master volume, so mute and volume count.
@@ -1707,18 +1709,61 @@ In the game:
 - **Hold.** While the player is caught, the car gets the input of a car without a driver: it brakes and stands. The gas pedal does nothing.
 - **Others.** Traffic keeps its distance to the police car as to any other car. No traffic car appears within 25 m of it. People jump aside. A traffic car behind the standing police car waits for it.
 - **Posts.** The police car bends and breaks posts by the rules of the player's car ([REQ-041](requirements.md#requirements)). Those hits do not count for the player.
-- **Map.** The police car is a blue dot, at the edge when it is out of reach.
+- **Map.** Each police car is a blue dot, at the edge when it is out of reach.
 - **Banner.** It has the role `status`, so a screen reader says each new text. On a phone it lies left below the header, or below the round buttons when the phone is upright.
 - **Scene mode.** In the scene-test build `?scene=1` has no police, so the reference pictures stay the same.
-- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the police car, the level of the siren and `gap`. That is the smallest gap to a traffic car in any fixed step since the police car came, below 0 for an overlap. It is measured to the traffic itself, not to the list of cars that the police car gets, so a car missing from that list shows. `window.__game.audio.probe.siren` says `recording` or `generated` while it sounds.
+- **Test hook.** `window.__game.police` gives the phase, the counted hits, the place of the nearest police car (`car`) and of all (`cars`), the running `arrest` scene, the level of the siren and `gap`. That is the smallest gap to a traffic car in any fixed step since the police car came, below 0 for an overlap. It is measured to the traffic itself, not to the list of cars that the police car gets, so a car missing from that list shows. `window.__game.audio.probe.siren` says `recording` or `generated` while it sounds.
 
-**Budget.** 4 draw calls and 512 triangles while the car shows, counted from its meshes: 3 for the camera and 1 for the shadow of the body. The game showed the same: 152 calls with the police car in view and 148 after it had gone, in the same view (Chromium with SwiftShader, 2026-12-22). The limits are 6 and 6,000. A hidden car costs none. The siren holds audio nodes only while it is heard.
+#### More police cars (REQ-061)
+
+[squad.ts](../src/police/squad.ts) steps one driver per car. The numbers are in [A-61](requirements.md#assumptions-to-confirm).
+
+- **One after the other.** The cars come 0, 4, 25 and 50 s after the start. A later car looks for a place on another side of the player than the cars before it. When there is none, any unseen place in the ring counts.
+- **No crash among them.** Each car plans round the others as round traffic. The cars step one after the other, so the later one sees where the earlier one is now.
+- **Shared work.** All cars share the lane data and the way field to the player. Only one car at a time searches a way of its own.
+- **Nearest car.** The rules, the siren and the escape look at the car nearest to the player.
+- **Measured (2026-12-23).** 40 seeded chases each on the real map with a player who follows the lanes, brakes in bends and steers round a single police car at walking pace ([pursuit.ts](../tests/unit/police/pursuit.ts)). "Caught" and "away" (farther than 250 m for 15 s) give the count and the median time. In all other chases the player got away when the 120 s ran out. No player was caught before 30 s, and no two police cars overlapped.
+
+  | Player | 1 car | 2 cars | 3 cars | 4 cars |
+  |---|---|---|---|---|
+  | 60 km/h | 0 caught, 0 away | 1 (30 s), 1 (77 s) | 9 (66 s), 0 | 9 (90 s), 0 |
+  | 90 km/h | 0, 5 (86 s) | 1 (53 s), 1 (69 s) | 4 (95 s), 0 | 7 (69 s), 0 |
+  | 140 km/h | 0, 18 (73 s) | 2 (99 s), 12 (68 s) | 3 (59 s), 5 (75 s) | 4 (78 s), 4 (95 s) |
+
+  So a moving player gets away in at least three of four chases, and the later cars need no weakening. The player of the simulation has no traffic around them and never hides.
+
+#### The arrest scene (REQ-061)
+
+After a catch officers get out and beat the player's figure up as in a cartoon ([A-61](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [src/police/custody.ts](../src/police/custody.ts) | From the catch to the end: waits until the cars stand, starts the scene once, says when the player is free. |
+| [src/police/arrest.ts](../src/police/arrest.ts) | The play in fixed steps: who gets out, where everybody stands, and what is heard. The times are in `SCENE`. |
+| [src/police/arrestPlace.ts](../src/police/arrestPlace.ts) | Where the figure gets out, and where an officer has room. |
+| [src/police/footpath.ts](../src/police/footpath.ts) | The way of an officer round vehicles and walls. |
+| [src/police/arrestPoses.ts](../src/police/arrestPoses.ts) | The poses: getting out, swinging, staggering, sitting, getting up. |
+| [src/police/arrestLines.ts](../src/police/arrestLines.ts) | The shouts. |
+| [src/police/arrestView.ts](../src/police/arrestView.ts) | The place of the camera. |
+| [src/police/arrestStage.ts](../src/police/arrestStage.ts) | The figures, the stars and the bubbles in the scene graph. |
+| [src/character/uniform.ts](../src/character/uniform.ts) | The colours and the extra parts of the uniform. |
+
+- **Three acts.** The officers run up while the figure gets out (at most 4.3 s), they beat it up (3.2 s), and they go back while it sits and gets up (at most 4.5 s). Each act has a time limit and the scene ends after 12 s in any case. A way on foot has at most 13 m, so that nobody is late. It starts at most 2 s after the catch. [chase.ts](../src/police/chase.ts) frees the player after 15 s even if the scene does not say so.
+- **Too little room.** An officer needs a free door, a free place round the figure and a way between them. Who has none stays in the car. When nobody can come, the plain hold of 5 s runs.
+- **Broken off.** An option turned off ends the scene at once, and the player stands beside the vehicle. An explosion ends it too and throws the player out as in any explosion. So does a jump of the player by the test hook.
+- **Keys.** The functions behind F, V, J, P, E and R do nothing while `custody.busy`. The vehicle menu opens and says why it changes nothing.
+- **View.** The camera takes the nearest free place at the side, 5.6 m away or closer, from which it sees the figure down to its feet and the police car. If a car hides the feet on every side, it looks over its roof. It keeps 1.3 m away from vehicles where it can. Officers leave this side free when there is another place, a third or fourth one stays in the car otherwise, and nobody walks through the camera.
+- **Officers.** They are the player's figure with other colours, a vest, a cap and a baton, in about half as many triangles. Four rigs share one geometry and one material. They walk with the gait of the player.
+- **Traffic and people.** While the scene runs, traffic and people get the officers and the figure as solid things beside the police cars, so cars wait and people keep off. An alarm every 2 s makes people nearby stop and look.
+- **Sound.** Thumps and the whistle are made in [crash.ts](../src/audio/crash.ts) from noise and tones. No file is loaded.
+
+**Budget.** 4 draw calls for any number of police cars, and 512 triangles for each, counted from the meshes: 3 for the camera and 1 for the shadow of the bodies. The game showed the same: 152 calls with the police car in view and 148 after it had gone, in the same view (Chromium with SwiftShader, 2026-12-22). The limits are 6 and 6,000. A hidden car costs none. The siren holds audio nodes only while it is heard.
 
 **Check it.**
 
 1. Run `npx vitest run tests/unit/police tests/unit/audio tests/unit/npc tests/unit/ui`. All tests pass.
 2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places, on 4 routes, behind a queue at 8 places and off the street at 8 places. A player at 140 km/h gets away on 4 routes. It is never inside a house or an obstacle, and it touches no player on foot at 8 places when it drives off.
-3. Run `npm run build`, then `npx playwright test tests/e2e/police.spec.ts`. All tests pass.
+3. Run `npm run build`, then `npx playwright test tests/e2e/police.spec.ts tests/e2e/arrest.spec.ts`. All tests pass.
 
 ### B40. Missions: places and rules (REQ-050)
 

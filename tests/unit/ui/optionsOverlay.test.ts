@@ -16,9 +16,9 @@ function render(options: GameOptions = DEFAULT_OPTIONS) {
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
-  const [damage, police] = all(element, "input");
-  if (!damage || !police) throw new Error("no checkboxes");
-  return { container, dialog, element, calls, damage, police };
+  const [damage, police, arrest] = all(element, "input");
+  if (!damage || !police || !arrest) throw new Error("no checkboxes");
+  return { container, dialog, element, calls, damage, police, arrest };
 }
 
 const press = (code: string, over: Partial<Parameters<typeof isOptionsToggle>[0]> = {}) => ({
@@ -57,14 +57,16 @@ describe("renderOptions (REQ-052)", () => {
   it("has a native checkbox inside its label for each option, with a note", () => {
     const { element } = render();
     const labels = all(element, "label");
-    expect(labels.map(textOf)).toEqual(["Car damage", "Police chases"]);
+    expect(labels.map(textOf)).toEqual(["Car damage", "Police chases", "Arrest scene"]);
     expect(labels.map((label) => label.children.map(({ tag }) => tag))).toEqual([
+      ["input", "span"],
       ["input", "span"],
       ["input", "span"],
     ]);
     expect(all(element, "input").map((input) => Object.fromEntries(input.attributes))).toEqual([
       { type: "checkbox", name: "carDamage", "aria-describedby": "option-carDamage" },
       { type: "checkbox", name: "policeChases", "aria-describedby": "option-policeChases" },
+      { type: "checkbox", name: "arrestScene", "aria-describedby": "option-arrestScene" },
     ]);
     const notes = all(element, "p");
     expect(notes.map((note) => [note.attributes.get("id"), note.textContent])).toEqual([
@@ -76,16 +78,22 @@ describe("renderOptions (REQ-052)", () => {
         "option-policeChases",
         `${POLICE.hitsToStart} crashes into cars, signs, lamps or traffic lights within ${POLICE.hitWindow} s start a police chase; off, no chase starts and a running one ends.`,
       ],
+      [
+        "option-arrestScene",
+        `After a catch, officers get out and beat you up as in a cartoon. Off: the catch only holds you for ${POLICE.holdTime} s.`,
+      ],
     ]);
   });
 
   it("shows the current choices", () => {
     const both = render();
     expect([both.damage.checked, both.police.checked]).toEqual([true, true]);
-    const damageOff = render({ carDamage: false, policeChases: true });
+    const damageOff = render({ ...DEFAULT_OPTIONS, carDamage: false });
     expect([damageOff.damage.checked, damageOff.police.checked]).toEqual([false, true]);
-    const policeOff = render({ carDamage: true, policeChases: false });
+    const policeOff = render({ ...DEFAULT_OPTIONS, policeChases: false });
     expect([policeOff.damage.checked, policeOff.police.checked]).toEqual([true, false]);
+    const sceneOff = render({ ...DEFAULT_OPTIONS, arrestScene: false });
+    expect([sceneOff.police.checked, sceneOff.arrest.checked]).toEqual([true, false]);
   });
 
   it("reports each change of a checkbox at once", () => {

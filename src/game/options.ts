@@ -7,14 +7,21 @@ export interface GameOptions {
   readonly carDamage: boolean;
   /** Police may chase the player (REQ-051); without it no chase may start. */
   readonly policeChases: boolean;
+  /** Officers get out after a catch (REQ-061); without it the catch only holds the player. */
+  readonly arrestScene: boolean;
 }
 
-export const DEFAULT_OPTIONS: GameOptions = { carDamage: true, policeChases: true };
+export const DEFAULT_OPTIONS: GameOptions = {
+  carDamage: true,
+  policeChases: true,
+  arrestScene: true,
+};
 
 /** The key of each choice in localStorage: "1" on, "0" off. */
 export const OPTION_STORAGE_KEYS: Readonly<Record<keyof GameOptions, string>> = {
   carDamage: "trudering-open-world.car-damage",
   policeChases: "trudering-open-world.police-chases",
+  arrestScene: "trudering-open-world.arrest-scene",
 };
 
 /**
@@ -30,7 +37,11 @@ export function readOptions(storage: () => Pick<Storage, "getItem">): GameOption
       return DEFAULT_OPTIONS[name];
     }
   };
-  return { carDamage: read("carDamage"), policeChases: read("policeChases") };
+  return {
+    carDamage: read("carDamage"),
+    policeChases: read("policeChases"),
+    arrestScene: read("arrestScene"),
+  };
 }
 
 export interface OptionStore {

@@ -79,27 +79,30 @@ export const PALETTE = {
   lace: rgb(0xdedad2),
 } as const;
 
+/** The colours of a figure: those of the player, or those of a uniform (REQ-061). */
+export type Palette = Readonly<Record<keyof typeof PALETTE, Rgb>>;
+
 /**
  * Denim: a diagonal twill, a little mottling, lighter wear on the thighs and knees (wear 0 to 1)
  * and creases darker (crease 0 to 1).
  */
-export function denim(p: Vec3, wear: number, crease: number): Rgb {
+export function denim(p: Vec3, wear: number, crease: number, colours: Palette = PALETTE): Rgb {
   const twill = 0.5 + 0.5 * Math.sin((p[1] + p[0] * 0.7 + p[2] * 0.7) * 900);
   const mottle = noise(scaled(p, 38));
-  const base = mix(PALETTE.denim, PALETTE.denimLight, 0.55 * wear + 0.25 * mottle);
+  const base = mix(colours.denim, colours.denimLight, 0.55 * wear + 0.25 * mottle);
   return shade(base, (0.92 + 0.08 * twill) * (1 - 0.3 * crease));
 }
 
 /** Jacket cloth: a fine canvas weave with soft mottling; creases darker. */
-export function canvas(p: Vec3, crease: number): Rgb {
+export function canvas(p: Vec3, crease: number, colours: Palette = PALETTE): Rgb {
   const weave = 0.5 + 0.25 * Math.sin(p[1] * 1400) + 0.25 * Math.sin((p[0] + p[2]) * 1400);
   const mottle = noise(scaled(p, 30));
-  return shade(PALETTE.jacket, (0.9 + 0.06 * weave + 0.1 * mottle) * (1 - 0.28 * crease));
+  return shade(colours.jacket, (0.9 + 0.06 * weave + 0.1 * mottle) * (1 - 0.28 * crease));
 }
 
 /** Knitted rib band (cuffs, hem, collar): fine vertical ridges. */
-export function rib(angle: number): Rgb {
-  return shade(PALETTE.rib, 0.85 + 0.15 * (0.5 + 0.5 * Math.cos(angle * 60)));
+export function rib(angle: number, colours: Palette = PALETTE): Rgb {
+  return shade(colours.rib, 0.85 + 0.15 * (0.5 + 0.5 * Math.cos(angle * 60)));
 }
 
 /** Skin with a faint, even mottling. */

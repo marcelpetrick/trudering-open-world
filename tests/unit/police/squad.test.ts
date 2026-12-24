@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-061: two to four police cars in one chase, each from its own place and never through another.
+import { describe, expect, it } from "vitest";
+import { boxContact } from "../../../src/npc/collision";
+import { createRng } from "../../../src/npc/rng";
+import type { ChasePhase } from "../../../src/police/chase";
+import type { PolicePose } from "../../../src/police/drive";
+import { POLICE, steps } from "../../../src/police/rules";
+import { bodyOf, createSquad } from "../../../src/police/squad";
+import { distance, open, street, view } from "./street";
+
+function squad() {
+  const random = createRng(3);
+  return createSquad({
+    graph: street(),
+    grid: () => open,
+    heightAt: () => 0,
+    contains: () => true,
+    pick: (count) => random.int(count),
+  });
+}
+const PLAYER = { x: -1.5, z: 0, heading: 0, speed: 0 };
+/** The player drives away at 90 km/h, so nobody arrives; back at the start after each 400 m. */
+const fleeing = (step: number) => ({ ...PLAYER, z: ((step * 25) / 60) % 400, speed: 25 });
+
+function chase(seconds: number, phase: ChasePhase = "chasing", police = squad()) {
+  const all: (readonly (PolicePose | undefined)[])[] = [];
+  for (let i = 0; i < steps(seconds); i++)
+    all.push(police.step(phase, view({ player: fleeing(i), boxes: [] })));
+  return { all, police };
+}
+const first = (all: readonly (readonly (PolicePose | undefined)[])[], car: number) =>
+  all.findIndex((poses) => poses[car] !== undefined);
+
+describe("the police cars of a chase (REQ-061)", () => {
+  it("come one after the other: two soon, the third and the fourth while the player gets away", () => {
+    expect(POLICE.cars.map(({ after }) => after)).toEqual([0, 4, 25, 50]);
+    const { all } = chase(56);
+    expect(first(all, 0)).toBe(0);
+    POLICE.cars.slice(1).forEach(({ after }, index) => {
+      const came = first(all, index + 1) / 60;
+      expect(came).toBeGreaterThanOrEqual(after);
+      expect(came).toBeLessThan(after + 5);
+    });
+    expect(all[0]).toHaveLength(4);
+  });
+
+  it("come from 80 to 150 m away, the second one from the other side", () => {
+    const { all } = chase(10);
+    const [one, two] = [first(all, 0), first(all, 1)];
+    const [a, b] = [all[one]?.[0], all[two]?.[1]] as [PolicePose, PolicePose];
+    for (const [pose, step] of [
+      [a, one],
+      [b, two],
+    ] as const) {
+      expect(distance(pose, fleeing(step))).toBeGreaterThanOrEqual(POLICE.spawnMin - 1);
+      expect(distance(pose, fleeing(step))).toBeLessThanOrEqual(POLICE.spawnMax + 1);
+    }
+    const beside = all[two]?.[0] as PolicePose;
+    const player = fleeing(two);
+    expect(Math.sign(beside.z - player.z)).toBe(-Math.sign(b.z - player.z));
+  });
+
+  it("never drive through each other, also when all of them reach a player who stands", () => {
+    const police = squad();
+    let arrived = 0;
+    for (let i = 0; i < steps(75); i++) {
+      const bodies = police
+        .step(
+          "chasing",
+          view({ player: PLAYER, boxes: [{ ...PLAYER, halfLength: 2, halfWidth: 0.9 }] }),
+        )
+        .filter((pose) => pose !== undefined)
+        .map(bodyOf);
+      bodies.forEach((one, k) =>
+        bodies.slice(k + 1).forEach((two) => {
+          expect(boxContact(one, two)?.depth ?? 0).toBeLessThan(0.01);
+        }),
+      );
+      arrived = bodies.filter((body) => distance(body, PLAYER) < 25).length;
+    }
+    expect(arrived).toBe(4);
+  });
+
+  it("start again with the first car in the next chase, and none waits its turn while it leaves", () => {
+    const { all, police } = chase(10);
+    expect(all.at(-1)?.filter(Boolean)).toHaveLength(2);
+    const leaving = chase(20, "leaving", police).all;
+    expect(leaving.every((poses) => poses[2] === undefined && poses[3] === undefined)).toBe(true);
+    expect(police.step("idle", view())).toEqual([undefined, undefined, undefined, undefined]);
+    const again = chase(5, "chasing", police).all;
+    expect(first(again, 0)).toBe(0);
+    expect(first(again, 1)).toBeGreaterThanOrEqual(steps(4));
+  });
+
+  it("warms up with a trial chase and leaves the squad idle", () => {
+    const police = squad();
+    police.warmUp({ x: -1.5, z: 0 });
+    expect(police.step("idle", view())).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});

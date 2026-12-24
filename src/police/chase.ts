@@ -6,7 +6,7 @@
  * idle -> chasing: the fourth counted hit within 30 s.
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
  * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
- * caught -> leaving: after the hold of 5 s.
+ * caught -> leaving: after the hold of 5 s, or with the end of the arrest scene (REQ-061).
  * leaving -> idle: the police car has gone.
  * any -> idle: chases are turned off (REQ-052).
  */
@@ -42,6 +42,9 @@ export interface ChaseState {
   readonly driving: boolean;
 }
 
+/** The arrest scene (REQ-061) after a catch: it is about to begin or runs, or it has ended. */
+export type SceneState = "on" | "over";
+
 export interface ChaseView {
   /** The setting of REQ-052: false turns chases off. */
   readonly enabled: () => boolean;
@@ -51,10 +54,12 @@ export interface ChaseView {
   readonly flying?: boolean | undefined;
   /** The car, the walker or the airplane over the ground; speed in m/s (signed). */
   readonly player: { readonly x: number; readonly z: number; readonly speed: number };
-  /** The police car, or undefined while there is none. */
+  /** The nearest police car, or undefined while there is none. */
   readonly police: { readonly x: number; readonly z: number } | undefined;
   /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
   readonly longer?: number | undefined;
+  /** Without an arrest scene the hold lasts holdTime. */
+  readonly scene?: SceneState | undefined;
 }
 
 export const NO_CHASE: ChaseState = {
@@ -140,6 +145,10 @@ function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseSt
   return { ...state, close, far };
 }
 
+/** The longest hold in seconds: whatever happens in the scene, the player is free after sceneMost. */
+const holdOf = (scene: SceneState | undefined) =>
+  scene === "over" ? 0 : scene === "on" ? POLICE.sceneMost : POLICE.holdTime;
+
 /** One fixed step of 1/60 s. */
 export function stepChase(state: ChaseState, view: ChaseView): ChaseState {
   const step = state.step + 1;
@@ -152,7 +161,7 @@ export function stepChase(state: ChaseState, view: ChaseView): ChaseState {
     hits: state.hits.filter(({ at }) => step - at <= steps(POLICE.hitWindow)),
   };
   if (state.phase === "chasing") return chase(next, state.driving, view);
-  if (state.phase === "caught" && next.inPhase >= steps(POLICE.holdTime)) {
+  if (state.phase === "caught" && next.inPhase >= steps(holdOf(view.scene))) {
     return { ...enter(next, "leaving"), hits: [], quietUntil: step + steps(POLICE.quietTime) };
   }
   if (state.phase === "leaving" && !view.police) return enter(next, "idle");

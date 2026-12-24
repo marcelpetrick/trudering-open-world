@@ -112,13 +112,17 @@ void main() {
 }
 `;
 
-/** An instanced mesh for up to `capacity` bubbles with the shout lines. */
-export function createBubbles(canvas: BubbleCanvas, capacity: number) {
+/** An instanced mesh for up to `capacity` bubbles with the given lines: those of the shouts. */
+export function createBubbles(
+  canvas: BubbleCanvas,
+  capacity: number,
+  lines: readonly string[] = SHOUT_LINES,
+) {
   canvas.width = BUBBLE_CELL.width;
-  canvas.height = SHOUT_LINES.length * BUBBLE_CELL.height;
+  canvas.height = lines.length * BUBBLE_CELL.height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Speech bubbles need a 2D canvas.");
-  drawBubbleAtlas(context, SHOUT_LINES);
+  drawBubbleAtlas(context, lines);
   const map = new CanvasTexture(canvas as unknown as HTMLCanvasElement);
   map.colorSpace = SRGBColorSpace;
   const geometry = new PlaneGeometry(BUBBLE_SIZE.width, BUBBLE_SIZE.height);
@@ -128,7 +132,7 @@ export function createBubbles(canvas: BubbleCanvas, capacity: number) {
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { map: { value: map }, rows: { value: SHOUT_LINES.length } },
+    uniforms: { map: { value: map }, rows: { value: lines.length } },
     toneMapped: false,
   });
   const mesh = new InstancedMesh(geometry, material, capacity);
@@ -141,7 +145,7 @@ export function createBubbles(canvas: BubbleCanvas, capacity: number) {
   const matrices = mesh.instanceMatrix.array as Float32Array;
   return {
     mesh,
-    /** Puts bubble `slot` above the feet at (x, y, z), with shout line `line`. */
+    /** Puts bubble `slot` above the feet at (x, y, z), with line number `line`. */
     write(slot: number, x: number, y: number, z: number, line: number) {
       writeTransform(matrices, slot, x, y + BUBBLE_LIFT, z, 0);
       rows.setX(slot, line);

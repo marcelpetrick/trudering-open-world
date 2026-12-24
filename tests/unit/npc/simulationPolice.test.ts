@@ -12,7 +12,7 @@ const nobody = { min: 20, max: 100, despawn: 200, target: 0 };
 const box = { halfLength: 2.05, halfWidth: 0.9 };
 
 /** One traffic car on a straight lane towards -z, 60 m before the police car. */
-function following(police: NonNullable<NpcView["police"]>) {
+function following(police: { readonly z: number }) {
   const npc = createNpcSimulation(straight(), {
     carRing: { min: 40, max: 150, despawn: 400, target: 1 },
     pedestrianRing: nobody,
@@ -28,9 +28,12 @@ describe("the police car among the traffic (REQ-051)", () => {
   it("stops a traffic car behind a standing police car, without a honk or a pass", () => {
     const police = { x: 0, z: -200, heading: Math.PI, speed: 0, ...box };
     const { npc, car } = following(police);
-    npc.step(20, { x: 0, z: -130, police });
+    npc.step(20, { x: 0, z: -130, police: [police] });
     expect(car.speed).toBeLessThan(0.1);
     const gap = 200 - box.halfLength - (car.s + halfLength(car));
+    // Another police car beside the lane does not change that (REQ-061).
+    npc.step(1, { x: 0, z: -130, police: [{ ...police, x: 5 }, police] });
+    expect(car.speed).toBeLessThan(0.1);
     expect(gap).toBeGreaterThan(1);
     expect(gap).toBeLessThan(4);
     expect(npc.events).toEqual([]);
@@ -42,7 +45,7 @@ describe("the police car among the traffic (REQ-051)", () => {
   it("leaves a police car beside the lane alone", () => {
     const police = { x: 5, z: -200, heading: Math.PI, speed: 0, ...box };
     const { npc, car } = following(police);
-    npc.step(8, { x: 0, z: -130, police });
+    npc.step(8, { x: 0, z: -130, police: [police] });
     expect(car.s).toBeGreaterThan(200);
   });
 
@@ -57,8 +60,8 @@ describe("the police car among the traffic (REQ-051)", () => {
       return npc.cars.length;
     };
     expect(spawned()).toBe(1);
-    expect(spawned({ x: 0, z: -97.5, heading: 0, speed: 0, ...box })).toBe(0);
-    expect(spawned({ x: 26, z: -97.5, heading: 0, speed: 0, ...box })).toBe(1);
+    expect(spawned([{ x: 0, z: -97.5, heading: 0, speed: 0, ...box }])).toBe(0);
+    expect(spawned([{ x: 26, z: -97.5, heading: 0, speed: 0, ...box }])).toBe(1);
   });
 
   it("makes people jump aside from it and never stand under it", () => {
@@ -71,15 +74,15 @@ describe("the police car among the traffic (REQ-051)", () => {
     const there = pedestrianPose(graph.walk, one);
     // A standing police car scares nobody.
     const police = { x: there.x, z: there.z - 6, heading: 0, speed: 0, ...box };
-    npc.step(DT, { x: 0, z: 0, police });
+    npc.step(DT, { x: 0, z: 0, police: [police] });
     expect(state(one.id)?.state).toBe("walk");
-    npc.step(DT, { x: 0, z: 0, police: { ...police, speed: 30 / 3.6 } });
+    npc.step(DT, { x: 0, z: 0, police: [{ ...police, speed: 30 / 3.6 }] });
     expect(state(one.id)?.state).toBe("flee");
     expect(npc.events.map(({ kind, id }) => [kind, id])).toEqual([["flee", one.id]]);
 
     const here = pedestrianPose(graph.walk, two);
     const onTop = { x: here.x + 0.2, z: here.z, heading: 0, speed: 0, ...box };
-    npc.step(0.3, { x: 0, z: 0, police: onTop });
+    npc.step(0.3, { x: 0, z: 0, police: [onTop] });
     const moved = pedestrianPose(graph.walk, two);
     expect(circleOutOfBox(moved.x, moved.z, PERSON_RADIUS, onTop)).toBeUndefined();
   });

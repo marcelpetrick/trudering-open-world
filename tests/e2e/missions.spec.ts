@@ -343,8 +343,12 @@ test("REQ-050 neither a police catch nor a wreck ends an errand", async ({ page 
   const caught = await missions(page);
   expect(caught.phase).toBe("running");
 
-  // A tree at 180 km/h. The catch holds the car for 5 s first.
-  await expect.poll(async () => (await game(page)).police?.phase).not.toBe("caught");
+  // A tree at 180 km/h. The arrest scene comes first; it ends with the player beside the car.
+  await expect
+    .poll(async () => (await game(page)).police?.phase, { timeout: 120_000 })
+    .not.toBe("caught");
+  expect((await missions(page)).phase).toBe("running");
+  await drive(page);
   await put(page, "car", { x: -84.5, z: -97.28 }, 0, 181 / 3.6);
   await expect.poll(async () => (await game(page)).car.wreck).toBe(true);
   const wrecked = await missions(page);

@@ -86,6 +86,13 @@ describe("speech bubbles (REQ-031)", () => {
     expect([mesh.count, mesh.visible]).toEqual([0, false]);
   });
 
+  it("carry other lines when they are given (REQ-061)", () => {
+    const canvas = fakeCanvas();
+    const { mesh } = createBubbles(canvas, 2, ["Zack!", "Aua!"]);
+    expect(canvas.height).toBe(2 * BUBBLE_CELL.height);
+    expect(mesh.material.uniforms.rows?.value).toBe(2);
+  });
+
   it("need a 2D canvas", () => {
     expect(() => createBubbles(fakeCanvas(null), 4)).toThrow("Speech bubbles need a 2D canvas.");
   });

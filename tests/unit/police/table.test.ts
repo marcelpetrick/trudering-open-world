@@ -4,19 +4,25 @@ import { describe, expect, it } from "vitest";
 import { POLICE } from "../../../src/police/rules";
 import { POLICE_HEADS, POLICE_NOTE, policeMarkdown, policeRows } from "../../../src/police/table";
 
-describe("the police rules for the player (REQ-051)", () => {
+describe("the police rules for the player (REQ-051, REQ-061)", () => {
   it("says when a chase starts and how it ends, with the numbers of the rules", () => {
     expect(policeRows()).toEqual([
       ["Chase starts", "4 hits on cars, signs, lamps or traffic lights within 30 s"],
+      ["Police cars", "1 at once, more after 4, 25 and 50 s"],
       [
         "Caught",
         "police within 7 m while you move slower than 10 km/h for 1.5 s, or you get out near them",
       ],
       ["In the airplane", "the police follow but cannot catch you; you escape as on the ground"],
-      ["After a catch", "your car is held for 5 s, then play goes on"],
-      ["You escape", "more than 250 m away for 15 s, or after 2 minutes"],
+      [
+        "After a catch",
+        "officers get out and beat you up as in a cartoon, for at most 15 s; with the arrest scene off you are held for 5 s",
+      ],
+      ["You escape", "more than 250 m away from all of them for 15 s, or after 2 minutes"],
     ]);
-    expect(POLICE_NOTE).toBe("Press O and clear Police chases to turn the chases off.");
+    expect(POLICE_NOTE).toBe(
+      "Press O and clear Police chases to turn the chases off, or Arrest scene to be held without officers.",
+    );
   });
 
   it("reads every number from the constants, so a changed rule changes the table", () => {
@@ -24,6 +30,8 @@ describe("the police rules for the player (REQ-051)", () => {
       ...POLICE,
       hitsToStart: 11,
       hitWindow: 12,
+      cars: [{ after: 0 }, { after: 0 }, { after: 21 }, { after: 22 }],
+      sceneMost: 20,
       catchRange: 13,
       catchSpeed: 14 / 3.6,
       catchTime: 15.5,
@@ -33,7 +41,14 @@ describe("the police rules for the player (REQ-051)", () => {
       chaseTime: 19 * 60,
     });
     const numbers = other.map(([, rule]) => rule.match(/[\d.]+/g));
-    expect(numbers).toEqual([["11", "12"], ["13", "14", "15.5"], null, ["16"], ["17", "18", "19"]]);
+    expect(numbers).toEqual([
+      ["11", "12"],
+      ["2", "21", "22"],
+      ["13", "14", "15.5"],
+      null,
+      ["20", "16"],
+      ["17", "18", "19"],
+    ]);
   });
 
   it("stands in the README word for word", () => {

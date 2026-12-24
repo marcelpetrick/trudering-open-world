@@ -403,16 +403,16 @@ describe("the map", () => {
     expect(canvas.context.named("arc")).toHaveLength(1);
   });
 
-  it("shows the police car as a blue dot during a chase, also at the edge (REQ-051)", () => {
+  it("shows each police car as a blue dot during a chase, also at the edge (REQ-051, REQ-061)", () => {
     const { minimap, canvas } = setup();
     const { context } = canvas;
     const count = () => context.named("clearRect").length;
     minimap.update(at(0, 0), at(20, 0));
-    expect(minimap.state.police).toBeUndefined();
+    expect(minimap.state.police).toEqual([]);
     const plain = new Set(context.named("fill").map(([colour]) => colour));
     context.calls.length = 0;
 
-    minimap.update(at(0, 0), at(20, 0), { x: 100, z: -50 });
+    minimap.update(at(0, 0), at(20, 0), [{ x: 100, z: -50 }]);
     expect(count()).toBe(1);
     expect(context.named("arc")).toEqual([[0, 0, 4, 0, 2 * Math.PI]]);
     // 0.335 pixels per metre; the dot is drawn after the car and before the player.
@@ -421,23 +421,29 @@ describe("the map", () => {
     const colours = context.named("fill").map(([colour]) => colour);
     expect(colours).toHaveLength(3);
     expect(plain.has(colours[1])).toBe(false);
-    expect(minimap.state.police).toEqual({
-      x: expect.closeTo(133.5, 9) as number,
-      y: expect.closeTo(83.25, 9) as number,
-      inside: true,
-    });
+    expect(minimap.state.police).toEqual([
+      {
+        x: expect.closeTo(133.5, 9) as number,
+        y: expect.closeTo(83.25, 9) as number,
+        inside: true,
+      },
+    ]);
 
-    minimap.update(at(0, 0), at(20, 0), { x: 100, z: -50 });
+    minimap.update(at(0, 0), at(20, 0), [{ x: 100, z: -50 }]);
     expect(count()).toBe(1);
-    minimap.update(at(0, 0), at(20, 0), { x: 1000, z: 0 });
+    minimap.update(at(0, 0), at(20, 0), [{ x: 1000, z: 0 }]);
     expect(count()).toBe(2);
-    expect(minimap.state.police).toEqual({ x: 194, y: 100, inside: false });
+    expect(minimap.state.police).toEqual([{ x: 194, y: 100, inside: false }]);
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(20, 0), [{ x: 1000, z: 0 }, at(0, 30), at(0, -30)]);
+    expect(context.named("arc")).toHaveLength(3);
+    expect(minimap.state.police).toHaveLength(3);
     // The dot goes with the police car.
     context.calls.length = 0;
     minimap.update(at(0, 0), at(20, 0));
     expect(count()).toBe(1);
     expect(context.named("arc")).toEqual([]);
-    expect(minimap.state.police).toBeUndefined();
+    expect(minimap.state.police).toEqual([]);
   });
 
   it("marks the junctions with traffic lights that lie on the map (REQ-021)", () => {

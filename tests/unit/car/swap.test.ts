@@ -29,7 +29,7 @@ describe("who needs the room", () => {
   it.each([
     ["a traffic car", { traffic: [boxAt(1, 1)] }],
     ["a car that the tank flattened", { traffic: [], thrown: [{ ...boxAt(1, 1), low: true }] }],
-    ["the police car", { traffic: [], police: boxAt(1, 1) }],
+    ["a police car", { traffic: [], police: [boxAt(30, 1), boxAt(1, 1)] }],
     ["the picnic blanket", { traffic: [], blanket: boxAt(1, 1) }],
   ])("%s under the red car refuses it", (_name, things) => {
     expect(problem(things, redHatchback)).toBe(

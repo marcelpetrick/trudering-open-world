@@ -24,27 +24,53 @@ const blocked = (): never => {
 };
 
 describe("the stored options (REQ-052)", () => {
-  it("has car damage and police chases on by default", () => {
-    expect(DEFAULT_OPTIONS).toEqual({ carDamage: true, policeChases: true });
-    expect(readOptions(() => memory())).toEqual({ carDamage: true, policeChases: true });
+  it("has car damage, police chases and the arrest scene on by default", () => {
+    expect(DEFAULT_OPTIONS).toEqual({ carDamage: true, policeChases: true, arrestScene: true });
+    expect(readOptions(() => memory())).toEqual({
+      carDamage: true,
+      policeChases: true,
+      arrestScene: true,
+    });
   });
 
   it("uses one key of the game per option", () => {
     expect(OPTION_STORAGE_KEYS).toEqual({
       carDamage: "trudering-open-world.car-damage",
       policeChases: "trudering-open-world.police-chases",
+      arrestScene: "trudering-open-world.arrest-scene",
     });
   });
 
   const cases: [string, Record<string, string>, GameOptions][] = [
-    ["both off", { carDamage: "0", policeChases: "0" }, { carDamage: false, policeChases: false }],
-    ["both on", { carDamage: "1", policeChases: "1" }, { carDamage: true, policeChases: true }],
-    ["damage off only", { carDamage: "0" }, { carDamage: false, policeChases: true }],
-    ["police off only", { policeChases: "0" }, { carDamage: true, policeChases: false }],
+    [
+      "both off",
+      { carDamage: "0", policeChases: "0" },
+      { carDamage: false, policeChases: false, arrestScene: true },
+    ],
+    [
+      "both on",
+      { carDamage: "1", policeChases: "1" },
+      { carDamage: true, policeChases: true, arrestScene: true },
+    ],
+    [
+      "damage off only",
+      { carDamage: "0" },
+      { carDamage: false, policeChases: true, arrestScene: true },
+    ],
+    [
+      "arrest scene off only (REQ-061)",
+      { arrestScene: "0" },
+      { carDamage: true, policeChases: true, arrestScene: false },
+    ],
+    [
+      "police off only",
+      { policeChases: "0" },
+      { carDamage: true, policeChases: false, arrestScene: true },
+    ],
     [
       "broken values",
       { carDamage: "false", policeChases: "🚓" },
-      { carDamage: true, policeChases: true },
+      { carDamage: true, policeChases: true, arrestScene: true },
     ],
   ];
   it.each(cases)("reads %s", (_name, stored, expected) => {
@@ -69,15 +95,15 @@ describe("createOptions (REQ-052)", () => {
   it("applies a change at once, stores it and keeps the other option", () => {
     const storage = memory();
     const options = createOptions(() => storage);
-    expect(options.current).toEqual({ carDamage: true, policeChases: true });
+    expect(options.current).toEqual({ carDamage: true, policeChases: true, arrestScene: true });
 
     options.set("carDamage", false);
-    expect(options.current).toEqual({ carDamage: false, policeChases: true });
+    expect(options.current).toEqual({ carDamage: false, policeChases: true, arrestScene: true });
     expect([...storage.values]).toEqual([["trudering-open-world.car-damage", "0"]]);
 
     options.set("policeChases", false);
     options.set("carDamage", true);
-    expect(options.current).toEqual({ carDamage: true, policeChases: false });
+    expect(options.current).toEqual({ carDamage: true, policeChases: false, arrestScene: true });
     expect([...storage.values]).toEqual([
       ["trudering-open-world.car-damage", "1"],
       ["trudering-open-world.police-chases", "0"],
@@ -87,7 +113,11 @@ describe("createOptions (REQ-052)", () => {
   it("starts with the stored choices, as after a reload", () => {
     const storage = memory();
     createOptions(() => storage).set("policeChases", false);
-    expect(createOptions(() => storage).current).toEqual({ carDamage: true, policeChases: false });
+    expect(createOptions(() => storage).current).toEqual({
+      carDamage: true,
+      policeChases: false,
+      arrestScene: true,
+    });
   });
 
   it("still applies a change when the storage is blocked or full", () => {
@@ -96,7 +126,7 @@ describe("createOptions (REQ-052)", () => {
       const options = createOptions(storage);
       expect(options.current).toEqual(DEFAULT_OPTIONS);
       options.set("carDamage", false);
-      expect(options.current).toEqual({ carDamage: false, policeChases: true });
+      expect(options.current).toEqual({ carDamage: false, policeChases: true, arrestScene: true });
     }
     expect(setItem).toHaveBeenCalledExactlyOnceWith("trudering-open-world.car-damage", "0");
   });

@@ -7,6 +7,7 @@ import { HALF_LENGTH, HALF_WIDTH, type PolicePose } from "../../../src/police/dr
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";
 import { graphOf, lane } from "../npc/fixtures";
+import { oneCar } from "./oneCar";
 import { car, distance, driver, jumps } from "./street";
 
 /** A one-way street southwards from z = -600 to 600. */
@@ -29,7 +30,7 @@ const gapTo = (pose: PolicePose, body: Box) =>
 
 /** A chase of a car on the street, up to the step in which the police car drives off. */
 function untilLeaving(graph = oneWay, player = PLAYER_CAR) {
-  const patrol = createPatrol(driver({ graph }), () => true);
+  const patrol = createPatrol(oneCar(driver({ graph })), () => true);
   const view: PatrolView = {
     driving: true,
     afoot: false,
@@ -138,7 +139,7 @@ describe("a player on foot (REQ-051, A-53)", () => {
   });
 
   it("is still caught: the police car stops in front of them", () => {
-    const patrol = createPatrol(driver(), () => true);
+    const patrol = createPatrol(oneCar(driver()), () => true);
     for (const id of [1, 2, 3, 4]) patrol.hit("traffic", id, true);
     const { view } = untilLeaving();
     let least = Infinity;

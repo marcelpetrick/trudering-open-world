@@ -11,18 +11,17 @@ import type { VehicleSpec } from "./spec";
 export function inTheWay({
   traffic,
   thrown = [],
-  police,
+  police = [],
   blanket,
 }: {
   readonly traffic: readonly Box[];
   /** Cars that were thrown or pressed flat; `low` is false while one flies over the others. */
   readonly thrown?: readonly (Box & { readonly low: boolean })[] | undefined;
-  readonly police?: Box | undefined;
+  readonly police?: readonly Box[] | undefined;
   /** The blanket of a picnic. */
   readonly blanket?: Box | undefined;
 }): Box[] {
-  const alone = [police, blanket].filter((box) => box !== undefined);
-  return [...traffic, ...thrown.filter(({ low }) => low), ...alone];
+  return [...traffic, ...thrown.filter(({ low }) => low), ...police, ...(blanket ? [blanket] : [])];
 }
 
 /**

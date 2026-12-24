@@ -94,6 +94,23 @@ describe("crashSound", () => {
       burst("bandpass", 0.04, 1900, 0.8, 0.18, 0.03, 0.4),
     ]);
   });
+  it("is a soft, short thump for a baton and two blows for the whistle (REQ-061)", () => {
+    expect(crashSound("baton", 1)).toEqual([
+      { kind: "thump", at: 0, hz: 210, endHz: 90, peak: 0.4, decay: 0.11 },
+      {
+        ...{ kind: "burst", at: 0, type: "lowpass", hz: 420, q: 0.8 },
+        ...{ peak: 0.3, attack: 0.004, decay: 0.09 },
+      },
+    ]);
+    const whistle = crashSound("whistle", 1);
+    expect(whistle.map(({ at }) => at)).toEqual([0, 0, 0, 0.36, 0.36]);
+    // All of it lies near 2.3 kHz and is quieter than any crash.
+    for (const { hz, peak } of whistle) {
+      expect(hz).toBeGreaterThan(2300);
+      expect(hz).toBeLessThan(2400);
+      expect(peak).toBe(0.12);
+    }
+  });
   it("is a dull thud for a landing and a bright tinkle for glass", () => {
     expect(crashSound("ground", 1)).toEqual([
       { kind: "thump", at: 0, hz: 55, endHz: 35, peak: 0.7, decay: 0.3 },

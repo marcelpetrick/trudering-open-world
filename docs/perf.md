@@ -178,6 +178,21 @@ The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the s
 | Buggy | 158 | 1,472,742 |
 | Tank | 142 | 1,527,290 |
 
+## Police cars and the arrest scene (REQ-061)
+
+Outside a chase nothing is drawn and no step is taken, so a frame costs the same as before. All police cars are instances of the same three meshes. Counted from the meshes, shadows included:
+
+| What shows | Draw calls | Triangles |
+|---|---:|---:|
+| 1 police car | 4 | 512 |
+| 4 police cars | 4 | 2,048 |
+| 1 officer | 2 | 16,338 |
+| Stars and 3 bubbles | 2 | 56 |
+
+- **The scene in the game:** at most 182 draw calls and 1,458,446 triangles, with the red car, two police cars, four officers, traffic and people at the start point (Chromium with SwiftShader, 720 × 405, 2026-12-24). The limits are 206 and 1,689,036. The [browser test](../tests/e2e/arrest.spec.ts) checks each frame of the scene against them.
+- **Step time:** four cars take about three times as long as one. In Node, on the shipped map at 90 km/h, two runs gave 0.27 and 0.48 ms per step on average for one car, and 0.82 and 1.47 ms for four. The slowest 1 % took 3.6 and 6.5 ms for one car, and 4.6 and 11.7 ms for four. The machine was busy in both runs, so this is a hint and not a proof. A step has 16.7 ms.
+- **Download:** the scripts are 19 kB larger without gzip. No file is loaded.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:

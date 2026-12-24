@@ -23,7 +23,7 @@
 
 ## Highlights
 
-- 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds and a police car comes with blue lights and a recorded siren. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases or car damage off.
+- 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds and up to four police cars come with blue lights and a recorded siren. If they stop you, officers get out and beat you up as in a cartoon. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases, the arrest scene or car damage off.
 - 🥖 **Run errands against the clock.** Fetch bread from a real bakery nearby, or groceries or medicine, and hurry home on foot, on the pogo stick or by car. [Collect points](#controls) for your list of best results. Seven car repair shops paint your car in ten colours.
 - 🦘 **Pogo stick.** Press **J** on foot and bounce along; hold **Space** for an 8 m leap over the lawn while the cats bound after you.
 - 🏠 **Houses with character.** Street-facing front doors, garage doors, brick, clinker, wood and plaster walls, shutters and balconies, and roofs with gutters, chimneys and dormers.
@@ -75,7 +75,7 @@
 | M | sound off and on | sound off and on | sound off and on |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases | show or hide the options: car damage and police chases |
+| O | show or hide the options: car damage, police chases and the arrest scene | show or hide the options: car damage, police chases and the arrest scene | show or hide the options: car damage, police chases and the arrest scene |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -90,7 +90,7 @@
 | Fly buttons | ▲ and ▼ fly up and down, Walk lands |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Map button | show or hide the map of the streets around you |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage and police chases |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases and the arrest scene |
 | ? button | show or hide this help; its About button shows who made the game, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
@@ -106,19 +106,20 @@
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top.
 
-Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Both are on at first, and the browser remembers your choice.
+Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. All three are on at first, and the browser remembers your choice.
 
-Crash too often and the police chase you, with blue lights and a siren. The blue dot on the map is the police car. It drives round queues, over the sidewalk if it must, and follows you off the street.
+Crash too often and the police chase you, with blue lights and a siren. The blue dots on the map are the police cars. They drive round queues, over the sidewalk if they must, and follow you off the street.
 
 | Police chase | Rule |
 |---|---|
 | Chase starts | 4 hits on cars, signs, lamps or traffic lights within 30 s |
+| Police cars | 1 at once, more after 4, 25 and 50 s |
 | Caught | police within 7 m while you move slower than 10 km/h for 1.5 s, or you get out near them |
 | In the airplane | the police follow but cannot catch you; you escape as on the ground |
-| After a catch | your car is held for 5 s, then play goes on |
-| You escape | more than 250 m away for 15 s, or after 2 minutes |
+| After a catch | officers get out and beat you up as in a cartoon, for at most 15 s; with the arrest scene off you are held for 5 s |
+| You escape | more than 250 m away from all of them for 15 s, or after 2 minutes |
 
-Press O and clear Police chases to turn the chases off.
+Press O and clear Police chases to turn the chases off, or Arrest scene to be held without officers.
 
 ![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
 

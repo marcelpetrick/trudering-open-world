@@ -83,6 +83,14 @@ export class FigureBuilder {
   private readonly skinWeight: number[] = [];
   private readonly indices: number[] = [];
 
+  /** `detail` scales the sides of the large tubes and spheres; 1 is the player's figure. */
+  constructor(private readonly detail = 1) {}
+
+  /** Small parts (eyes, ears, fingers) keep their sides: they would lose their shape. */
+  private sidesOf(count: number): number {
+    return count <= 14 ? count : Math.round(count * this.detail);
+  }
+
   /** Adds a vertex and returns its index. */
   vertex(p: Vec3, color: Rgb, influence: Influence): number {
     const [bone, other, weight] = influence;
@@ -106,7 +114,8 @@ export class FigureBuilder {
 
   /** A closed tube through the rings; consecutive rings are joined by quads. */
   tube(rings: readonly Ring[], options: TubeOptions): void {
-    const { sides, exponent = 2 } = options;
+    const { exponent = 2 } = options;
+    const sides = this.sidesOf(options.sides);
     const power = 2 / exponent;
     const starts: number[] = [];
     rings.forEach((ring, k) => {
@@ -177,10 +186,12 @@ export class FigureBuilder {
    * maps a unit direction to a point, a colour and an influence.
    */
   sphere(
-    columns: number,
-    rows: number,
+    fullColumns: number,
+    fullRows: number,
     shape: (dir: Vec3, u: number, v: number) => { p: Vec3; color: Rgb; bones: Influence },
   ): void {
+    const columns = this.sidesOf(fullColumns);
+    const rows = this.sidesOf(fullRows);
     const top = (() => {
       const { p, color, bones } = shape([0, 1, 0], 0, 0);
       return this.vertex(p, color, bones);

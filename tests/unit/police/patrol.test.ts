@@ -11,7 +11,7 @@ import { peopleBoxes } from "../../../src/police/space";
 
 const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
 
-function setup(pose: PolicePose | undefined = POSE) {
+function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] = []) {
   const seen: { phase: ChasePhase; view: PoliceView }[] = [];
   const world: { enabled: boolean; pose: PolicePose | undefined; traffic: Box[] } = {
     enabled: true,
@@ -22,7 +22,7 @@ function setup(pose: PolicePose | undefined = POSE) {
     {
       step(phase, view) {
         seen.push({ phase, view });
-        return phase === "idle" ? undefined : world.pose;
+        return phase === "idle" ? [undefined] : [undefined, world.pose, ...more];
       },
     },
     () => world.enabled,
@@ -58,7 +58,7 @@ describe("the patrol (REQ-051)", () => {
     patrol.step(view);
     expect(patrol.phase).toBe("idle");
     expect([patrol.hits, patrol.held, patrol.flashing]).toEqual([0, false, false]);
-    expect([patrol.pose, patrol.box]).toEqual([undefined, undefined]);
+    expect([patrol.pose, patrol.poses, patrol.boxes]).toEqual([undefined, [], []]);
     expect(seen.map(({ phase }) => phase)).toEqual(["idle"]);
     expect(asked()).toBe(0);
   });
@@ -87,14 +87,9 @@ describe("the patrol (REQ-051)", () => {
     expect(asked()).toBe(2);
     expect(patrol.pose).toBe(POSE);
     expect(patrol.flashing).toBe(true);
-    expect(patrol.box).toEqual({
-      x: 0,
-      z: 5,
-      heading: 0,
-      speed: 0,
-      halfLength: 2.05,
-      halfWidth: 0.9,
-    });
+    expect(patrol.boxes).toEqual([
+      { x: 0, z: 5, heading: 0, speed: 0, halfLength: 2.05, halfWidth: 0.9 },
+    ]);
   });
 
   it("holds the player for 5 s after a catch, then lets go with the lights off", () => {
@@ -132,7 +127,7 @@ describe("the patrol (REQ-051)", () => {
     patrol.step(view);
     // The driver hears it too, so the next chase starts at a new place.
     expect(seen.map(({ phase }) => phase)).toEqual(["chasing", "idle"]);
-    expect([patrol.phase, patrol.pose, patrol.box]).toEqual(["idle", undefined, undefined]);
+    expect([patrol.phase, patrol.pose, patrol.boxes]).toEqual(["idle", undefined, []]);
     start();
     expect([patrol.phase, patrol.hits]).toEqual(["idle", 0]);
   });
@@ -198,6 +193,71 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.stopCar({ ...car, z: 0.8 }, tank)?.z).toBeCloseTo(5 - 2.05 - tank.length / 2, 5);
     expect(patrol.stopWalker(0.8, 5, 0.3)).toEqual({ x: 1.2, z: 5 });
     expect(patrol.stopWalker(1.3, 5, 0.3)).toBeUndefined();
+  });
+});
+
+describe("a patrol of several cars (REQ-061)", () => {
+  const FAR: PolicePose = { x: 40, z: 0, heading: 0, speed: 3, y: 0 };
+  const BESIDE: PolicePose = { x: 0, z: -4, heading: 0, speed: 0, y: 0 };
+
+  it("lets the nearest car catch, whichever it is", () => {
+    for (const [first, others] of [
+      [FAR, [BESIDE]],
+      [BESIDE, [FAR]],
+    ] as const) {
+      const { patrol, view, start } = setup(first, others);
+      start();
+      for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
+      expect(patrol.phase).toBe("caught");
+      expect(patrol.pose).toBe(BESIDE);
+      expect(patrol.poses).toEqual([first, ...others]);
+      expect(patrol.boxes.map(({ x, z }) => [x, z])).toEqual(
+        [first, ...others].map(({ x, z }) => [x, z]),
+      );
+    }
+  });
+
+  it("lets the player escape only when they are far from every car", () => {
+    const away = { ...FAR, x: 400 };
+    const near = { ...FAR, x: 200 };
+    const { patrol, view, start } = setup(away, [near]);
+    start();
+    for (let i = 0; i < steps(POLICE.escapeTime) + 1; i++) patrol.step(view);
+    expect(patrol.phase).toBe("chasing");
+    const free = setup(away, [{ ...near, x: 260 }]);
+    free.start();
+    for (let i = 0; i < steps(POLICE.escapeTime); i++) free.patrol.step(free.view);
+    expect(free.patrol.phase).toBe("leaving");
+  });
+
+  it("sounds one siren: that of the car nearest to the listener", () => {
+    const { patrol, view, start } = setup(FAR, [BESIDE]);
+    start();
+    patrol.step(view);
+    expect(patrol.distance({ x: 40, z: 9 })).toBe(9);
+    expect(patrol.distance({ x: 0, z: -10 })).toBe(6);
+  });
+
+  it("is solid with every car, and measures the gap of every car", () => {
+    const { patrol, world, view, start } = setup(FAR, [BESIDE]);
+    start();
+    world.traffic = [{ x: 40, z: 5, heading: 0, halfLength: 2, halfWidth: 1 }];
+    patrol.step(view);
+    expect(patrol.gap).toBeCloseTo(0.95, 9);
+    expect(patrol.stopWalker(40.8, 0, 0.3)).toEqual({ x: 41.2, z: 0 });
+    expect(patrol.stopWalker(0.8, -4, 0.3)).toEqual({ x: 1.2, z: -4 });
+    expect(patrol.stopWalker(20, 0, 0.3)).toBeUndefined();
+    expect(patrol.stopCar({ x: 40, z: -3, heading: 0, speed: 1 })?.z).toBeCloseTo(-4.1, 5);
+  });
+
+  it("hands the state of the arrest scene to the rules", () => {
+    const { patrol, view, start } = setup();
+    start();
+    for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
+    for (let i = 0; i < steps(POLICE.holdTime) + 5; i++) patrol.step({ ...view, scene: "on" });
+    expect(patrol.held).toBe(true);
+    patrol.step({ ...view, scene: "over" });
+    expect(patrol.phase).toBe("leaving");
   });
 });
 

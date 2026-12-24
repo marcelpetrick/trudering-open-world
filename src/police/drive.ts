@@ -63,6 +63,8 @@ export interface PoliceView {
   readonly longer?: number | undefined;
   /** Every other car as a solid box: traffic, thrown cars and the player's car. */
   readonly boxes: readonly (Box & Velocity)[];
+  /** The other police cars of the chase (REQ-061), solid too, also right beside the player. */
+  readonly partners?: readonly (Box & Velocity)[] | undefined;
   /** The people, and what they sit on: the police car stops before them and never pushes. */
   readonly people: readonly Solid[];
   /** True where the camera sees a place. */
@@ -184,19 +186,11 @@ interface Unit {
   anchor: Place & { at: number; turn: number };
 }
 
-export function createPoliceDriver(world: PoliceWorld) {
-  const { graph } = world;
+/** What the cars of one chase share (REQ-061), so that more cars cost little more. */
+export function createPoliceOffice(graph: RoadGraph) {
   const roads = createRoads(graph);
-  const laneAt = (index: number) => graph.lanes[index] as Lane;
-  let clock = 0;
-  let unit: Unit | undefined;
-  let field: WayField = roads.wayTo(new Map());
-  let planAt = 0;
-  let placeAt = 0;
-  /** The step in which it began to drive off. */
-  let leftAt: number | undefined;
-
-  const isFree = (at: Pose, margin = 0) => clearOfWalls(world.grid(), at, margin);
+  /** The way to the player's lanes, found anew only when the player has moved. */
+  const known = new Map<number, { readonly place: Place; readonly way: WayField }>();
 
   /** The lanes that lead to the player: the closest one and those about as close. */
   function lanesOf(player: Place, spread: number): Map<number, number> {
@@ -209,19 +203,51 @@ export function createPoliceDriver(world: PoliceWorld) {
     return new Map();
   }
 
-  /** The way to the player's lanes, found anew only when the player has moved. */
-  const known = new Map<number, { readonly place: Place; readonly way: WayField }>();
-  function wayFor(player: Place, spread: number): WayField {
-    const last = known.get(spread);
-    if (last?.place.x === player.x && last.place.z === player.z) return last.way;
-    const way = roads.wayTo(lanesOf(player, spread));
-    known.set(spread, { place: { x: player.x, z: player.z }, way });
-    return way;
-  }
+  /** Each car says here whether it searches a way of its own: only one does at a time. */
+  const searches: (() => boolean)[] = [];
+  return {
+    roads,
+    searches,
+    wayFor: (player: Place, spread: number): WayField => {
+      const last = known.get(spread);
+      if (last?.place.x === player.x && last.place.z === player.z) return last.way;
+      const way = roads.wayTo(lanesOf(player, spread));
+      known.set(spread, { place: { x: player.x, z: player.z }, way });
+      return way;
+    },
+  };
+}
+
+export type PoliceOffice = ReturnType<typeof createPoliceOffice>;
+
+/** `maxSpeed` is the top speed of this car: see POLICE.cars (REQ-061). */
+export function createPoliceDriver(
+  world: PoliceWorld,
+  office: PoliceOffice = createPoliceOffice(world.graph),
+  maxSpeed: number = POLICE.maxSpeed,
+) {
+  const { graph } = world;
+  const { roads, wayFor, searches } = office;
+  const laneAt = (index: number) => graph.lanes[index] as Lane;
+  let clock = 0;
+  let unit: Unit | undefined;
+  let field: WayField = roads.wayTo(new Map());
+  let planAt = 0;
+  let placeAt = 0;
+  /** The step in which it began to drive off. */
+  let leftAt: number | undefined;
+
+  const isFree = (at: Pose, margin = 0) => clearOfWalls(world.grid(), at, margin);
+
+  const searching = () => unit?.detour !== undefined;
+  searches.push(searching);
+  /** Another car of the chase searches now, so this one waits with its own search. */
+  const othersSearch = () => searches.some((other) => other !== searching && other());
 
   /** The start of a chase: a street place in the ring with a short way, out of view if any. */
   function findPlace(view: PoliceView, hiddenOnly: boolean): Slot | undefined {
-    const { player, boxes, canSee } = view;
+    const { player, boxes, partners = [], canSee } = view;
+    const taken = [...boxes, ...partners];
     const places = roads
       .ring(player.x, player.z, POLICE.spawnMin, POLICE.spawnMax)
       .map((slot) => ({ slot, way: roads.distance(field, { lane: slot.ref, s: slot.at }) }))
@@ -229,7 +255,7 @@ export function createPoliceDriver(world: PoliceWorld) {
         ({ slot, way }) =>
           way < Infinity &&
           world.contains(slot.x, slot.z) &&
-          boxes.every((box) => between(box, slot) >= POLICE.spawnSpacing) &&
+          taken.every((box) => between(box, slot) >= POLICE.spawnSpacing) &&
           isFree(lanePose(laneAt(slot.ref), slot.at)),
       );
     const hidden = places.filter(({ slot }) => !canSee(slot.x, slot.z));
@@ -238,8 +264,14 @@ export function createPoliceDriver(world: PoliceWorld) {
       // Everything is in view: the farthest place shows it the least.
       return places.sort((a, b) => between(b.slot, player) - between(a.slot, player))[0]?.slot;
     }
-    const best = Math.min(...hidden.map(({ way }) => way));
-    const good = hidden.filter(({ way }) => way <= best + POLICE.spawnChoice);
+    // Another car of the chase comes from another side, so from another street if there is one.
+    const sideOf = ({ x, z }: Place) => Math.atan2(x - player.x, z - player.z);
+    const apart = hidden.filter(({ slot }) =>
+      partners.every((other) => Math.cos(sideOf(other) - sideOf(slot)) < POLICE.otherSide),
+    );
+    const choice = apart.length > 0 ? apart : hidden;
+    const best = Math.min(...choice.map(({ way }) => way));
+    const good = choice.filter(({ way }) => way <= best + POLICE.spawnChoice);
     return good[world.pick(good.length)]?.slot;
   }
 
@@ -259,7 +291,7 @@ export function createPoliceDriver(world: PoliceWorld) {
 
   function putAt(slot: Slot) {
     const lane = laneAt(slot.ref);
-    const car = { ...lanePose(lane, slot.at), speed: Math.min(lane.speed, POLICE.maxSpeed) };
+    const car = { ...lanePose(lane, slot.at), speed: Math.min(lane.speed, maxSpeed) };
     unit = {
       car,
       track: { lane: slot.ref, s: slot.at },
@@ -437,7 +469,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const { speed } = state.car;
     return {
       gap: ahead.gap,
-      limit: idmAcceleration(speed, POLICE.maxSpeed, ahead.gap, speed - ahead.speed, PURSUIT),
+      limit: idmAcceleration(speed, maxSpeed, ahead.gap, speed - ahead.speed, PURSUIT),
     };
   }
 
@@ -524,7 +556,9 @@ export function createPoliceDriver(world: PoliceWorld) {
     faces: (heading: number) => boolean,
     view: PoliceView,
   ) {
-    const bodies = [...view.boxes, ...view.people].map((body) => swept(body, POLICE.foresight));
+    const bodies = [...view.boxes, ...(view.partners ?? []), ...view.people].map((body) =>
+      swept(body, POLICE.foresight),
+    );
     const free = (pose: Pose, margin: number, size?: typeof NARROW) =>
       world.contains(pose.x, pose.z) &&
       clearOfBoxes(bodies, pose, margin, size) &&
@@ -563,7 +597,7 @@ export function createPoliceDriver(world: PoliceWorld) {
       }
       return;
     }
-    if (clock < state.detourAt) return;
+    if (clock < state.detourAt || othersSearch()) return;
     const { player, longer = 0 } = view;
     const near = !leaving && between(car, player) <= POLICE.nearRange;
     if (trail) {
@@ -640,10 +674,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const distance = between(car, player);
     const heading = Math.atan2(player.x - car.x, player.z - car.z);
     const away = Math.max(0, player.speed * Math.cos(player.heading - heading));
-    const speed = Math.min(
-      POLICE.maxSpeed,
-      away + brakeSpeed(distance - POLICE.stopRange - longer),
-    );
+    const speed = Math.min(maxSpeed, away + brakeSpeed(distance - POLICE.stopRange - longer));
     const aim = later(player, lead);
     return { drive: steerTo(state, aim, speed), aim };
   }
@@ -662,7 +693,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const reach = Math.min(POLICE.aimMax, POLICE.aimBase + POLICE.aimTime * Math.abs(car.speed));
     const aim = beside(roads.poseAt(legs, reach), state.shift);
     const speed = Math.min(
-      leaving ? POLICE.leaveSpeed : POLICE.maxSpeed,
+      leaving ? POLICE.leaveSpeed : maxSpeed,
       bendSpeed((distance) => roads.poseAt(legs, distance).heading, car.speed),
       brakeSpeed(way),
     );
@@ -711,11 +742,12 @@ export function createPoliceDriver(world: PoliceWorld) {
     const wanted = solid({ ...next, heading: before.heading + turn });
     const free = collideCar(world.grid(), before, wanted);
     let { car } = free;
-    const touched = resolveCarAgainstBoxes(car, view.boxes, HALF_LENGTH, HALF_WIDTH);
+    const boxes = [...view.boxes, ...(view.partners ?? [])];
+    const touched = resolveCarAgainstBoxes(car, boxes, HALF_LENGTH, HALF_WIDTH);
     if (touched.hit >= 0) {
       car = collideCar(world.grid(), before, touched.car).car;
-      const other = view.boxes[touched.hit] as Box;
-      const own = between(other, view.player) <= POLICE.ownCar;
+      const other = boxes[touched.hit] as Box;
+      const own = touched.hit < view.boxes.length && between(other, view.player) <= POLICE.ownCar;
       if (!own) state.pressedUntil = clock + steps(POLICE.lookTime);
     }
     // It stops at people. From someone whom it touches already it may drive away, not closer.
@@ -782,6 +814,7 @@ export function createPoliceDriver(world: PoliceWorld) {
     const { player, longer = 0 } = view;
     const bodies = [
       ...(chasing ? view.boxes.filter((box) => between(box, player) > POLICE.ownCar) : view.boxes),
+      ...(view.partners ?? []),
       ...view.people,
     ];
     state.direct = chasing && seesPlayer(state, view, bodies);

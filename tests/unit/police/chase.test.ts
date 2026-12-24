@@ -175,6 +175,19 @@ describe("catch (REQ-051)", () => {
     const over = hits(run(free, steps(20), view(undefined)), 4);
     expect(over.phase).toBe("chasing");
   });
+
+  it("holds as long as the arrest scene runs, but never longer than 15 s (REQ-061)", () => {
+    const caught = run(chasing(), steps(1.5), view(5, slow));
+    const scene = view(5, { ...slow, scene: "on" });
+    const long = run(caught, steps(15) - 1, scene);
+    expect(long.phase).toBe("caught");
+    expect(stepChase(long, scene).phase).toBe("leaving");
+    // The end of the scene lets go at once, also before the 5 s are over.
+    const early = stepChase(run(caught, 60, scene), view(5, { ...slow, scene: "over" }));
+    expect(early).toMatchObject({ phase: "leaving", hits: [] });
+    // A scene that did not begin leaves the 5 s as they are.
+    expect(stepChase(run(caught, steps(5) - 1, scene), view(5, slow)).phase).toBe("leaving");
+  });
 });
 
 describe("a chase of the airplane (REQ-057, A-56)", () => {

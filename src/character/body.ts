@@ -3,10 +3,19 @@
 // sneakers, with the head and hands from head.ts and hands.ts. All of it is made in code.
 import type { BufferGeometry } from "three";
 import { FigureBuilder, type Influence, type Ring, type Vec3 } from "./builder";
-import { PALETTE, canvas, denim, mix, noise, rib, shade, skin } from "./cloth";
+import { PALETTE, canvas, denim, mix, noise, rib, shade, skin, type Palette } from "./cloth";
 import { BONES, HIP_HALF_WIDTH, JOINT_Y, SHOULDER_OUT, SIDES } from "./dimensions";
 import { addHands } from "./hands";
 import { addHead } from "./head";
+
+/** What a figure wears: the player's clothes, or a uniform (REQ-061). */
+export interface Outfit {
+  readonly colours: Palette;
+  /** Share of the sides of the large tubes and spheres. */
+  readonly detail: number;
+  /** Adds what is worn over the clothes. */
+  readonly extras: (b: FigureBuilder) => void;
+}
 
 const X: Vec3 = [1, 0, 0];
 const Y: Vec3 = [0, 1, 0];
@@ -34,8 +43,15 @@ function rings(rows: readonly Row[], x = 0): Ring[] {
 
 const { pelvis: P, spine: S, chest: C, neck: N, head: H } = BONES;
 
+/** Skin binding of cloth on the trunk: over the shoulders it follows the collarbones. */
+export function shoulderBones(p: Vec3, ring: Ring): Influence {
+  const share = smooth01((Math.abs(p[0]) - 0.12) / 0.06) * smooth01((p[1] - 1.35) / 0.06);
+  if (share === 0) return ring.bones;
+  return inf(C, BONES.arm[p[0] > 0 ? 0 : 1].clavicle, 0.85 * share);
+}
+
 /** The jacket: rolled rib hem, pockets, zip, a seam across the chest and a standing collar. */
-function addJacket(b: FigureBuilder) {
+function addJacket(b: FigureBuilder, colours: Palette) {
   const rows: Row[] = [
     [0.9, 0.158, 0.094, 0.104, 0, inf(P)],
     [0.874, 0.182, 0.11, 0.126, 0, inf(P)],
@@ -67,30 +83,26 @@ function addJacket(b: FigureBuilder) {
     color: (angle, ring, p) => {
       const [x, y, z] = p;
       // The inner lip of the collar shows the shirt.
-      if (ring === rows.length - 1) return PALETTE.shirt;
-      if (ring >= collar) return shade(canvas(p, 0.25), 0.92);
-      if (ring <= 2 || y < 0.925) return rib(angle);
+      if (ring === rows.length - 1) return colours.shirt;
+      if (ring >= collar) return shade(canvas(p, 0.25, colours), 0.92);
+      if (ring <= 2 || y < 0.925) return rib(angle, colours);
       const front = z > 0;
-      if (front && Math.abs(x) < 0.004) return mix(PALETTE.zipper, PALETTE.jacket, 0.4);
+      if (front && Math.abs(x) < 0.004) return mix(colours.zipper, colours.jacket, 0.4);
       // Pocket flaps: a slanted opening and the pocket edge.
       const pocketX = Math.abs(x) - 0.105;
       if (front && Math.abs(pocketX) < 0.045 && y > 0.94 && y < 1.07) {
         const slit = Math.abs(y - (1.06 - 0.6 * (pocketX + 0.045)));
-        if (slit < 0.004) return shade(PALETTE.rib, 0.7);
-        if (Math.abs(pocketX) > 0.041 || y < 0.944) return shade(canvas(p, 0), 0.8);
+        if (slit < 0.004) return shade(colours.rib, 0.7);
+        if (Math.abs(pocketX) > 0.041 || y < 0.944) return shade(canvas(p, 0, colours), 0.8);
       }
       // Side seams.
-      if (Math.abs(Math.abs(Math.sin(angle)) - 1) < 0.004) return shade(canvas(p, 0), 0.85);
+      if (Math.abs(Math.abs(Math.sin(angle)) - 1) < 0.004)
+        return shade(canvas(p, 0, colours), 0.85);
       const crease = band(y, 1.0, 1.16, 0.03) * Math.abs(Math.sin(angle)) ** 2;
-      return canvas(p, crease * (0.5 + 0.5 * Math.sin(y * 95)));
+      return canvas(p, crease * (0.5 + 0.5 * Math.sin(y * 95)), colours);
     },
     // The shoulders of the jacket move with the collarbones.
-    bones: (p, ring) => {
-      const share = smooth01((Math.abs(p[0]) - 0.12) / 0.06) * smooth01((p[1] - 1.35) / 0.06);
-      if (share === 0) return ring.bones;
-      const arm = BONES.arm[p[0] > 0 ? 0 : 1];
-      return inf(C, arm.clavicle, 0.85 * share);
-    },
+    bones: shoulderBones,
     push: (angle, ring, p) => {
       if (ring >= collar || ring <= 2) return 0;
       const y = p[1];
@@ -102,7 +114,7 @@ function addJacket(b: FigureBuilder) {
 }
 
 /** Trousers: the seat, then each leg from the hip to the hem over the shoe. */
-function addTrousers(b: FigureBuilder) {
+function addTrousers(b: FigureBuilder, colours: Palette) {
   b.tube(
     rings([
       [1.07, 0.145, 0.09, 0.094, 0, inf(P, S, 0.2)],
@@ -117,7 +129,7 @@ function addTrousers(b: FigureBuilder) {
       axisB: Z,
       exponent: 2.4,
       capEnd: true,
-      color: (_angle, _ring, p) => denim(p, 0.1, 0),
+      color: (_angle, _ring, p) => denim(p, 0.1, 0, colours),
     },
   );
   SIDES.forEach((side, i) => {
@@ -153,7 +165,7 @@ function addTrousers(b: FigureBuilder) {
       color: (angle, ring, p) => {
         const y = p[1];
         // The turned-up hem.
-        if (ring === rows.length - 1) return shade(PALETTE.denim, 0.7);
+        if (ring === rows.length - 1) return shade(colours.denim, 0.7);
         const front = Math.max(0, Math.cos(angle));
         const wear =
           front * (band(y, 0.66, 0.86, 0.08) * 0.8 + band(y, 0.47, 0.55, 0.05) * 0.9) +
@@ -163,7 +175,7 @@ function addTrousers(b: FigureBuilder) {
             Math.max(0, -Math.cos(angle)) *
             (0.5 + 0.5 * Math.sin(y * 260)) +
           band(y, 0.105, 0.2, 0.02) * (0.5 + 0.5 * Math.sin(y * 170 + angle * 2));
-        return denim(p, wear, crease);
+        return denim(p, wear, crease, colours);
       },
       push: (angle, ring, p) => {
         if (ring >= rows.length - 1) return 0;
@@ -179,7 +191,7 @@ function addTrousers(b: FigureBuilder) {
 }
 
 /** Sleeves from the shoulder cap to a ribbed cuff over the wrist. */
-function addSleeves(b: FigureBuilder) {
+function addSleeves(b: FigureBuilder, colours: Palette) {
   SIDES.forEach((side, i) => {
     const { clavicle: K, upper: U, fore: F, hand: Hd } = BONES.arm[i] as (typeof BONES.arm)[number];
     const top = JOINT_Y.shoulder;
@@ -211,10 +223,10 @@ function addSleeves(b: FigureBuilder) {
       axisB: Z,
       capStart: true,
       color: (angle, ring, p) => {
-        if (ring >= cuff) return rib(angle);
+        if (ring >= cuff) return rib(angle, colours);
         const y = p[1];
         const inner = band(y, elbow - 0.05, elbow + 0.05, 0.03) * Math.max(0, Math.cos(angle));
-        return canvas(p, inner * (0.5 + 0.5 * Math.sin(y * 220)));
+        return canvas(p, inner * (0.5 + 0.5 * Math.sin(y * 220)), colours);
       },
       push: (angle, ring, p) => {
         if (ring >= cuff || ring < 3) return 0;
@@ -249,7 +261,7 @@ function addNeck(b: FigureBuilder) {
 }
 
 /** Sneakers: a flat sole, a suede upper, toe cap, laces and a heel tab; the front bends with the toe bone. */
-function addShoes(b: FigureBuilder) {
+function addShoes(b: FigureBuilder, colours: Palette) {
   SIDES.forEach((side, i) => {
     const { foot: F, toe: T } = BONES.leg[i] as (typeof BONES.leg)[number];
     const x0 = side * HIP_HALF_WIDTH;
@@ -289,33 +301,35 @@ function addShoes(b: FigureBuilder) {
         warp: (p) => [p[0], Math.max(p[1], 0), p[2]],
         color: (_angle, ring, p) => {
           const [x, y, z] = p;
-          if (y < 0.004) return shade(PALETTE.sole, 0.8);
-          if (y < sole) return y > sole - 0.003 ? shade(PALETTE.sole, 0.85) : PALETTE.sole;
+          if (y < 0.004) return shade(colours.sole, 0.8);
+          if (y < sole) return y > sole - 0.003 ? shade(colours.sole, 0.85) : colours.sole;
           const top = (profile[ring] as [number, number, number, number])[2];
           const centre = x0 - side * 0.006 * Math.max(0, z) * 5;
           if (z > 0.0 && z < 0.125 && top - y < 0.012 && Math.abs(x - centre) < 0.022) {
-            return Math.sin(z * 260) > 0.1 ? PALETTE.lace : shade(PALETTE.shoe, 0.6);
+            return Math.sin(z * 260) > 0.1 ? colours.lace : shade(colours.shoe, 0.6);
           }
-          if (z > 0.15 || z < -0.075 || y < sole + 0.006) return PALETTE.shoeTrim;
+          if (z > 0.15 || z < -0.075 || y < sole + 0.006) return colours.shoeTrim;
           // A side stripe and suede mottling.
           const stripe = Math.abs(y - (0.03 + 0.25 * (z + 0.03))) < 0.005 && z > -0.03 && z < 0.12;
-          if (stripe) return PALETTE.sole;
-          return shade(PALETTE.shoe, 0.9 + 0.15 * noise([x * 90, y * 90, z * 90]));
+          if (stripe) return colours.sole;
+          return shade(colours.shoe, 0.9 + 0.15 * noise([x * 90, y * 90, z * 90]));
         },
       },
     );
   });
 }
 
-/** The whole clothed figure in its bind pose, as one geometry. */
-export function buildBody(): BufferGeometry {
-  const b = new FigureBuilder();
-  addJacket(b);
-  addTrousers(b);
-  addSleeves(b);
+/** The whole clothed figure in its bind pose, as one geometry; the player's without an outfit. */
+export function buildBody(outfit?: Outfit): BufferGeometry {
+  const colours = outfit?.colours ?? PALETTE;
+  const b = new FigureBuilder(outfit?.detail);
+  addJacket(b, colours);
+  addTrousers(b, colours);
+  addSleeves(b, colours);
   addNeck(b);
-  addShoes(b);
+  addShoes(b, colours);
   addHands(b);
   addHead(b);
+  outfit?.extras(b);
   return b.build();
 }

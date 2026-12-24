@@ -2,20 +2,24 @@
 /**
  * The police car of the chase (REQ-051): the low-poly hatchback of the traffic in silver with
  * blue stripes, the word POLIZEI and two blue lights that flash in turn. The word is made of
- * flat faces, so there is no picture to load. The car carries no coat of arms.
+ * flat faces, so there is no picture to load. The car carries no coat of arms. All police cars of a
+ * chase (REQ-061) are instances of the same three meshes, so four cost no more calls than one.
  */
 import {
   BoxGeometry,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  DynamicDrawUsage,
   Group,
-  Mesh,
+  InstancedMesh,
+  Matrix4,
   MeshStandardMaterial,
 } from "three";
 import { CAR_SHAPES } from "../npc/carShapes";
 import { createCarGeometry } from "../npc/look";
 import type { PolicePose } from "./drive";
+import { POLICE } from "./rules";
 
 /** The body shape: the hatchback fits into the collision box of drive.ts. */
 const VARIANT = 0;
@@ -30,8 +34,11 @@ type Quad = readonly [Point, Point, Point, Point];
 
 export interface PoliceModel {
   readonly group: Group;
-  /** Places the car, or hides it without a pose. `flashing` runs the blue lights by `seconds`. */
-  update(pose: PolicePose | undefined, flashing: boolean, seconds: number): void;
+  /**
+   * Places a car at each pose; without one the group is hidden. `flashing` runs the blue lights by
+   * `seconds`.
+   */
+  update(poses: readonly (PolicePose | undefined)[], flashing: boolean, seconds: number): void;
 }
 
 /** An upright rectangle of a letter: left, right, bottom, top. */
@@ -212,35 +219,53 @@ function createLight(side: number) {
     emissiveIntensity: 0,
     roughness: 0.3,
   });
-  const mesh = new Mesh(new BoxGeometry(...LIGHT), material);
-  mesh.position.set((side * LIGHT[0]) / 2, POLICE_SHAPE.height + FOOT_HEIGHT + LIGHT[1] / 2, BAR_Z);
-  return { mesh, material };
+  const geometry = new BoxGeometry(...LIGHT).translate(
+    (side * LIGHT[0]) / 2,
+    POLICE_SHAPE.height + FOOT_HEIGHT + LIGHT[1] / 2,
+    BAR_Z,
+  );
+  return { mesh: new InstancedMesh(geometry, material, POLICE.cars.length), material };
 }
 
-/** Builds the car once; it stays hidden and costs no draw call until `update` places it. */
+/** Builds the cars once; they stay hidden and cost no draw call until `update` places one. */
 export function createPoliceModel(): PoliceModel {
   const shell = new Shell();
   addBody(shell);
   addLivery(shell);
   addFoot(shell);
-  const body = new Mesh(
+  const body = new InstancedMesh(
     shell.geometry(),
     new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }),
+    POLICE.cars.length,
   );
   body.castShadow = true;
   body.receiveShadow = true;
   const lights = [createLight(1), createLight(-1)] as const;
+  const meshes = [body, ...lights.map(({ mesh }) => mesh)];
+  for (const mesh of meshes) {
+    // The cars move in every frame, so cached bounds would be stale.
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  }
   const group = new Group();
-  group.name = "police car";
+  group.name = "police cars";
   group.visible = false;
-  group.add(body, ...lights.map(({ mesh }) => mesh));
+  group.add(...meshes);
+  const matrix = new Matrix4();
   return {
     group,
-    update(pose, flashing, seconds) {
-      group.visible = pose !== undefined;
-      if (!pose) return;
-      group.position.set(pose.x, pose.y, pose.z);
-      group.rotation.y = pose.heading;
+    update(poses, flashing, seconds) {
+      const cars = poses.filter((pose) => pose !== undefined);
+      group.visible = cars.length > 0;
+      if (cars.length === 0) return;
+      cars.forEach(({ x, y, z, heading }, index) => {
+        matrix.makeRotationY(heading).setPosition(x, y, z);
+        for (const mesh of meshes) mesh.setMatrixAt(index, matrix);
+      });
+      for (const mesh of meshes) {
+        mesh.count = cars.length;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
       const turn = Math.floor(seconds / FLASH_SECONDS) % 2;
       lights.forEach(({ material }, i) => {
         material.emissiveIntensity = flashing && i === turn ? LIGHT_ON : 0;

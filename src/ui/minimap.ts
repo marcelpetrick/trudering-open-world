@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The minimap (REQ-054, A-48): the streets within about 300 m of the player, north up, with
-// markers for the traffic lights (REQ-021), the player, the car, the police car of a chase (REQ-051) and the way of an errand
+// markers for the traffic lights (REQ-021), the player, the car, the police cars of a chase (REQ-051) and the way of an errand
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
@@ -70,8 +70,8 @@ export interface MinimapState {
   readonly player: MapPoint | undefined;
   /** The red car, in CSS pixels from the top left corner of the map. */
   readonly car: MapMarker | undefined;
-  /** REQ-051: the police car during a chase, in the same units. */
-  readonly police: MapMarker | undefined;
+  /** REQ-051, REQ-061: the police cars during a chase, in the same units. */
+  readonly police: readonly MapMarker[];
   /** REQ-050: the goal of an errand, in the same units. */
   readonly goal: MapMarker | undefined;
   /** REQ-021: junctions with traffic lights on the map as last drawn. */
@@ -99,7 +99,7 @@ export interface Minimap {
   readonly state: MinimapState;
   toggle(): void;
   /** Call it once per drawn frame; it draws only when something on the map moved. */
-  update(player: MapPose, car: MapPose, police?: MapPoint, errand?: MapErrand): void;
+  update(player: MapPose, car: MapPose, police?: readonly MapPoint[], errand?: MapErrand): void;
 }
 
 declare global {
@@ -227,7 +227,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
     | {
         player: MapPose;
         car: MapPose;
-        police: MapPoint | undefined;
+        police: readonly MapPoint[];
         errand: MapErrand | undefined;
       }
     | undefined;
@@ -313,7 +313,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
     const left = Math.round((player.x - origin.x) * scale);
     const top = Math.round((player.z - origin.z) * scale);
     const marker = carMarker(player, car);
-    const patrol = police && carMarker(player, police);
+    const patrol = police.map((one) => carMarker(player, one));
     const goal = errand && carMarker(player, errand.goal);
     const next = [
       left,
@@ -322,7 +322,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
       Math.round(marker.y),
       Math.round(player.heading * HEADING_STEPS),
       Math.round(car.heading * HEADING_STEPS),
-      ...(patrol ? [Math.round(patrol.x), Math.round(patrol.y)] : []),
+      ...patrol.flatMap(({ x, y }) => [Math.round(x), Math.round(y)]),
       ...(goal ? ["goal", Math.round(goal.x), Math.round(goal.y)] : []),
     ].join();
     if (next === painted && errand?.route === paintedRoute) return;
@@ -371,7 +371,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
     } else {
       shape(carX, carY, 0, CAR, dot);
     }
-    if (patrol) shape(middle + patrol.x, middle + patrol.y, 0, POLICE, dot);
+    for (const { x, y } of patrol) shape(middle + x, middle + y, 0, POLICE, dot);
     shape(middle, middle, canvasAngle(player.heading), PLAYER, () => {
       context.moveTo(0, -6.5);
       context.lineTo(4, 5);
@@ -415,7 +415,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
         shown,
         player: latest && { x: latest.player.x, z: latest.player.z },
         car: place(latest?.car),
-        police: place(latest?.police),
+        police: (latest?.police ?? []).flatMap((one) => place(one) ?? []),
         goal: place(latest?.errand?.goal),
         lights: lightCount,
         tiles: tileCount,
@@ -423,7 +423,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
       };
     },
     toggle,
-    update(player, car, police, errand) {
+    update(player, car, police = [], errand) {
       latest = { player, car, police, errand };
       paint();
     },

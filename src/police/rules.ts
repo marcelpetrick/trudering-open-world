@@ -27,6 +27,8 @@ export const POLICE = {
   leaveCarRange: 15,
   /** The player's car is held this long. */
   holdTime: 5,
+  /** With the arrest scene (REQ-061) they are held until it ends, and never longer than this. */
+  sceneMost: 15,
   /** No new chase starts this long after the hold. */
   quietTime: 20,
 
@@ -48,6 +50,18 @@ export const POLICE = {
   warmUpGap: 25,
   /** Seconds between two tries to find a place. */
   spawnRetry: 0.5,
+  /**
+   * The police cars of a chase (REQ-061): each comes this many seconds after the start and has this
+   * top speed. The first one is the strongest. More cars come only while the player gets away.
+   */
+  cars: [
+    { after: 0, maxSpeed: 90 / 3.6 },
+    { after: 4, maxSpeed: 90 / 3.6 },
+    { after: 25, maxSpeed: 90 / 3.6 },
+    { after: 50, maxSpeed: 90 / 3.6 },
+  ],
+  /** A later car comes from another side: the cosine of the angle to each other one is below this. */
+  otherSide: 0.5,
   /** Among the unseen places, those with a way at most this much longer than the best. */
   spawnChoice: 60,
   /** While it drives off, it goes once it is out of view and this far away. */

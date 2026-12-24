@@ -2,7 +2,14 @@
 // The player figure: one smooth skinned mesh on a 21-bone skeleton. The mesh is made in code
 // (src/character/body.ts); every vertex follows up to two bones, so the skin bends over the
 // joints, and the whole figure is one draw call with one material.
-import { Bone, MeshStandardMaterial, Skeleton, SkinnedMesh } from "three";
+import {
+  Bone,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  type BufferGeometry,
+  type Material,
+} from "three";
 import { buildBody } from "./body";
 import {
   ANKLE_HEIGHT,
@@ -58,8 +65,18 @@ function bone(name: string, x: number, y: number, z = 0, order: "YXZ" | "XYZ" = 
   return node;
 }
 
-/** Builds the skinned figure in its bind pose: feet at y = 0, facing +z, legs straight. */
-export function createRig(): Rig {
+/** The material of a figure: the colours are in the vertices. */
+export const figureMaterial = () =>
+  new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+
+/**
+ * Builds the skinned figure in its bind pose: feet at y = 0, facing +z, legs straight. It is the
+ * player's figure unless a shared geometry and material are given (the officers, REQ-061).
+ */
+export function createRig(
+  geometry: BufferGeometry = buildBody(),
+  material: Material = figureMaterial(),
+): Rig {
   const pelvis = bone("pelvis", 0, HIP_HEIGHT);
   const spine = bone("spine", 0, SPINE_UP);
   const chest = bone("chest", 0, CHEST_UP);
@@ -97,10 +114,7 @@ export function createRig(): Rig {
   for (const arm of arms) bones.push(arm.clavicle, arm.upper, arm.fore, arm.hand);
   for (const leg of legs) bones.push(leg.thigh, leg.shin, leg.foot, leg.toe);
 
-  const mesh = new SkinnedMesh(
-    buildBody(),
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
-  );
+  const mesh = new SkinnedMesh(geometry, material);
   mesh.name = "player figure";
   mesh.add(pelvis);
   mesh.updateMatrixWorld(true);

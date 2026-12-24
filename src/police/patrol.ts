@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The police chase as the game uses it (REQ-051): it puts the rules (chase.ts) and the driver
- * (drive.ts) together. main.ts reports the hits of the player's car, calls step once per fixed
- * 60 Hz step and shows what comes out: the police car, the hold, the lights and the siren.
+ * The police chase as the game uses it (REQ-051, REQ-061): it puts the rules (chase.ts) and the
+ * police cars (squad.ts) together. main.ts reports the hits of the player's car, calls step once per
+ * fixed 60 Hz step and shows what comes out: the police cars, the hold, the lights and the siren.
+ * The car nearest to the player catches, and the player escapes from it.
  */
 import {
   boxGap,
@@ -13,17 +14,20 @@ import {
   type Velocity,
 } from "../npc/collision";
 import { redHatchback, type VehicleSpec } from "../car/spec";
-import { hitKey, NO_CHASE, recordHit, stepChase, type ChasePhase, type HitKind } from "./chase";
 import {
-  HALF_LENGTH,
-  HALF_WIDTH,
-  type PoliceDriver,
-  type PolicePose,
-  type PoliceView,
-} from "./drive";
+  hitKey,
+  NO_CHASE,
+  recordHit,
+  stepChase,
+  type ChasePhase,
+  type HitKind,
+  type SceneState,
+} from "./chase";
+import type { PolicePose, PoliceView } from "./drive";
 import { peopleBoxes } from "./space";
+import { bodyOf, type Squad } from "./squad";
 
-export interface PatrolView extends Omit<PoliceView, "boxes" | "people"> {
+export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partners"> {
   /** True in the car. A player who neither drives nor is afoot sits in the airplane. */
   readonly driving: boolean;
   /** Every other car as a solid box; asked for only during a chase. */
@@ -36,6 +40,8 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people"> {
   readonly blanket: Box | undefined;
   /** The traffic cars on their own, to measure the gap to them. */
   readonly traffic: () => readonly Box[];
+  /** The arrest scene after a catch (custody.ts). */
+  readonly scene?: SceneState | undefined;
 }
 
 /** The unit [x, z] a car moves in: along its heading, or against it in reverse. */
@@ -45,19 +51,19 @@ export function travelOf({ heading, speed }: Pick<MovingCar, "heading" | "speed"
 }
 
 /** `enabled` reads the choice of REQ-052 each time it counts. */
-export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => boolean) {
+export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean) {
   let chase = NO_CHASE;
-  let pose: PolicePose | undefined;
+  let poses: readonly PolicePose[] = [];
+  let nearest: PolicePose | undefined;
   let gap: number | undefined;
-  const box = (): (Box & Velocity) | undefined =>
-    pose && {
-      x: pose.x,
-      z: pose.z,
-      heading: pose.heading,
-      speed: pose.speed,
-      halfLength: HALF_LENGTH,
-      halfWidth: HALF_WIDTH,
-    };
+  const boxes = (): (Box & Velocity)[] => poses.map(bodyOf);
+  const away = (from: { readonly x: number; readonly z: number }) => (pose: PolicePose) =>
+    Math.hypot(pose.x - from.x, pose.z - from.z);
+  /** The poses, the nearest to a place first. */
+  const nearestTo = (from: { readonly x: number; readonly z: number }) => {
+    const distance = away(from);
+    return [...poses].sort((a, b) => distance(a) - distance(b));
+  };
 
   return {
     get phase(): ChasePhase {
@@ -67,16 +73,22 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
     get hits(): number {
       return chase.hits.length;
     },
-    /** The police car, or undefined while there is none. */
+    /** The police car nearest to the player, or undefined while there is none. */
     get pose(): PolicePose | undefined {
-      return pose;
+      return nearest;
     },
-    /** The body of the police car, for whoever must not drive or walk through it. */
-    get box() {
-      return box();
+    /** All police cars. */
+    get poses(): readonly PolicePose[] {
+      return poses;
+    },
+    /** The same, the nearest to a place first. */
+    nearestTo,
+    /** The bodies of the police cars, for whoever must not drive or walk through them. */
+    get boxes() {
+      return boxes();
     },
     /**
-     * The smallest gap (m) to a traffic car in any step since the police car came, below 0 for
+     * The smallest gap (m) to a traffic car in any step since the first police car came, below 0 for
      * an overlap; undefined without a police car or traffic. The browser tests read it.
      */
     get gap(): number | undefined {
@@ -86,7 +98,7 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
     get held(): boolean {
       return chase.phase === "caught";
     },
-    /** The blue lights are on; it drives off without them. */
+    /** The blue lights are on; they drive off without them. */
     get flashing(): boolean {
       return chase.phase === "chasing" || chase.phase === "caught";
     },
@@ -96,50 +108,71 @@ export function createPatrol(driver: Pick<PoliceDriver, "step">, enabled: () => 
     },
     /** One fixed step of 1/60 s. */
     step(view: PatrolView): void {
-      const { driving, player, longer, boxes, people, traffic, canSee, afoot, blanket } = view;
-      // With chases off the driver drops its car in this step too.
+      const { driving, player, longer, people, traffic, canSee, afoot, blanket, scene } = view;
+      // With chases off the squad drops its cars in this step too.
       const phase = enabled() ? chase.phase : "idle";
       const idle = phase === "idle";
       const soft = () => [
         ...peopleBoxes(afoot ? [...people(), player] : people()),
         ...(blanket ? [{ ...blanket, speed: 0 }] : []),
       ];
-      pose = driver.step(phase, {
+      const seen = squad.step(phase, {
         player,
         longer,
-        boxes: idle ? [] : boxes(),
+        boxes: idle ? [] : view.boxes(),
         people: idle ? [] : soft(),
         canSee,
       });
+      poses = seen.filter((pose) => pose !== undefined);
+      [nearest] = nearestTo(player);
       const flying = !driving && !afoot;
-      chase = stepChase(chase, { enabled, driving, flying, player, longer, police: pose });
-      const body = box();
-      if (!body) gap = undefined;
-      else for (const car of traffic()) gap = Math.min(gap ?? Infinity, boxGap(body, car));
+      chase = stepChase(chase, {
+        enabled,
+        driving,
+        flying,
+        player,
+        longer,
+        police: nearest,
+        scene,
+      });
+      const bodies = boxes();
+      if (bodies.length === 0) {
+        gap = undefined;
+        return;
+      }
+      for (const car of traffic()) {
+        for (const body of bodies) gap = Math.min(gap ?? Infinity, boxGap(body, car));
+      }
     },
-    /** How far the siren is from a listener, who may fly; undefined while it is off. */
+    /**
+     * How far the siren is from a listener, who may fly; undefined while it is off. Only the nearest
+     * car is heard, so more cars are not louder.
+     */
     distance(ear: {
       readonly x: number;
       readonly z: number;
       readonly height?: number;
     }): number | undefined {
+      const [pose] = nearestTo(ear);
       if (chase.phase !== "chasing" || !pose) return undefined;
-      return Math.hypot(pose.x - ear.x, pose.z - ear.z, ear.height ?? 0);
+      return Math.hypot(away(ear)(pose), ear.height ?? 0);
     },
-    /** The player's car moved out of the police car, or undefined when they do not touch. */
+    /** The player's car moved out of the police cars, or undefined when they do not touch. */
     stopCar<T extends MovingCar>(
       car: T,
       { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
     ): T | undefined {
-      const body = box();
-      if (!body) return undefined;
-      const { car: freed, hit } = resolveCarAgainstBoxes(car, [body], length / 2, width / 2);
+      const { car: freed, hit } = resolveCarAgainstBoxes(car, boxes(), length / 2, width / 2);
       return hit < 0 ? undefined : freed;
     },
-    /** The walker moved out of the police car, or undefined when they do not touch. */
+    /** The walker moved out of the police cars, or undefined when they do not touch. */
     stopWalker(x: number, z: number, radius: number): { x: number; z: number } | undefined {
-      const body = box();
-      return body && circleOutOfBox(x, z, radius, body);
+      let place: { x: number; z: number } | undefined;
+      for (const body of boxes()) {
+        const from = place ?? { x, z };
+        place = circleOutOfBox(from.x, from.z, radius, body) ?? place;
+      }
+      return place;
     },
   };
 }

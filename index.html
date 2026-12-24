@@ -471,6 +471,15 @@
         padding-left: 2.1rem;
         color: #d3ddd8;
       }
+      /* A phone held sideways: a wide dialog keeps each note short, so all three options fit. */
+      @media (max-height: 26rem) {
+        dialog.options {
+          width: min(40rem, calc(100vw - 1.5rem));
+        }
+        dialog.options label {
+          margin-top: 0;
+        }
+      }
       /* What's new (REQ-055): each version with its date and time on one line, if it fits. */
       dialog.changelog {
         width: min(38rem, calc(100vw - 1.5rem));
