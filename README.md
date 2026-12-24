@@ -32,6 +32,7 @@
 - 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!” or “Six seven!”
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
+- 🐦‍⬛ **Feed the crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. The crows fly down one after another, peck, squabble and call. Feed them often and they come closer, until one or two walk with you.
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
 - 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule with its sports ground.
 - 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** twice and it drives up to you.
@@ -68,6 +69,8 @@
 
 ![On the red running track of the sports ground beside the Feldbergschule, with a goal and white lines on the turf](docs/img/readme-sports-ground.png)
 
+![Feeding the crows on the sports ground: some fly down, others peck at the peanuts in front of the player and the two cats](docs/img/readme-crows.png)
+
 ## Controls
 
 | Key | Walking | Driving | Flying |
@@ -83,7 +86,7 @@
 | G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
-| E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
+| E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand; on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
 | C | | paint the car at a car repair shop | sink (hold) |
 | V | start the toy airplane | start the toy airplane | leave the airplane on foot: beside it on the ground, with a parachute from the air |
 | U | sound off and on | sound off and on | sound off and on |
@@ -105,6 +108,7 @@
 | Fly buttons | ▲ and ▼ fly up and down, Walk leaves the airplane on foot |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Door button | at a house door you face: go in, or out again; it stands in the place of Picnic |
+| Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
 | ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: car damage, police chases, the arrest scene, the turning map and the speedometer |
@@ -155,6 +159,8 @@ On a phone, hold it either way; landscape shows more of the street. Press **H** 
 The engine is cut from [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) by TheLittleCrow, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The gear lever and the handbrake are from [Some sounds](https://opengameart.org/content/some-sounds-0) by Ziph, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled.
+
+The crows are [Raven 2](https://freesound.org/s/67356/) by Bidone, [Raven Squawks](https://freesound.org/s/476693/) by mycompasstv and [flock of crows](https://freesound.org/s/565911/) by Fenodyrie, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), changed: cut to single calls and a loop, less noise, mono, resampled.
 
 The **Sources** button lists every dataset, sound and code credit. The corner of the HUD shows the frames per second.
 

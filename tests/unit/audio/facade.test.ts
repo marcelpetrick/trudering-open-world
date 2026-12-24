@@ -23,6 +23,7 @@ function fakeApi() {
     propeller: (...args) => void calls.push(["propeller", ...args]),
     tracks: (...args) => void calls.push(["tracks", ...args]),
     squeal: (...args) => void calls.push(["squeal", ...args]),
+    crows: (...args) => void calls.push(["crows", ...args]),
     vehicle: (...args) => void calls.push(["vehicle", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
@@ -333,6 +334,9 @@ describe("createGameAudio", () => {
       propellerLevel: 0,
       trackLevel: 0,
       squealLevel: 0,
+      crowLevel: 0,
+      crowCalls: 0,
+      lastCrowCall: undefined,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -361,6 +365,9 @@ describe("createGameAudio", () => {
       propellerLevel: 0,
       trackLevel: 0,
       squealLevel: 0,
+      crowLevel: 0,
+      crowCalls: 0,
+      lastCrowCall: undefined,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -450,6 +457,48 @@ it("plays impacts only after unlock and while the page can be heard", () => {
   audio.setHidden(true);
   audio.impact("debris", 30);
   expect(fake.calls.filter(([name]) => name === "impact")).toEqual([["impact", "glass", 15]]);
+});
+
+describe("the crows (REQ-070)", () => {
+  const caw = { kind: "call", place: 0, rate: 1, gain: 0.5, pan: 0 } as const;
+  const happy = { ...caw, kind: "happy" } as const;
+
+  it("are counted and played, with the level of the flock behind them", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.crows({ calls: [caw], level: 0.5 });
+    expect(audio.stats).toMatchObject({ crowCalls: 1, crowLevel: 0.5, lastCrowCall: caw });
+    audio.unlock();
+    fake.calls.length = 0;
+    const both = { calls: [caw, happy], level: 0.25 };
+    audio.crows(both);
+    expect(audio.stats).toMatchObject({ crowCalls: 3, crowLevel: 0.25, lastCrowCall: happy });
+    const before = audio.stats;
+    audio.crows({ calls: [], level: 0.25 });
+    // Nothing new: the same object, so a frame costs nothing.
+    expect(audio.stats).toBe(before);
+    audio.crows(undefined);
+    expect(audio.stats).toMatchObject({ crowCalls: 3, crowLevel: 0, lastCrowCall: happy });
+    expect(fake.calls).toEqual([
+      ["crows", both],
+      ["crows", { calls: [], level: 0.25 }],
+      ["crows", undefined],
+    ]);
+  });
+
+  it("are silent while muted and end in a hidden tab", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.crows({ calls: [], level: 1 });
+    fake.calls.length = 0;
+    audio.setHidden(true);
+    expect(audio.stats.crowLevel).toBe(0);
+    expect(fake.calls).toEqual([["crows", undefined], ["mute", true], ["suspend"]]);
+    audio.crows({ calls: [caw], level: 1 });
+    expect(fake.calls.at(-1)).toEqual(["crows", undefined]);
+    expect(audio.stats).toMatchObject({ crowCalls: 1, crowLevel: 0 });
+  });
 });
 
 describe("the siren of the police car (REQ-051)", () => {

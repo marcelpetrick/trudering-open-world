@@ -2,7 +2,13 @@
 // CC BY 4.0 asks for the author, a link to the work, the licence and a note of the changes.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { engineCredit, leverCredit, sirenCredit } from "../../../src/audio/credits";
+import {
+  crowCredits,
+  crowSounds,
+  engineCredit,
+  leverCredit,
+  sirenCredit,
+} from "../../../src/audio/credits";
 import { collectSources } from "../../../src/ui/sources";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -88,6 +94,44 @@ describe("the credits of the recorded engine and levers (REQ-009, REQ-042)", () 
         .find((text) => text.includes(`(${credit.url})`));
       expect(line).toContain(author);
       expect(line).toContain(`[CC0 1.0](${CC0})`);
+    }
+  });
+});
+
+describe("the credits of the crows (REQ-009, REQ-070)", () => {
+  const notes = [crowSounds.calls, crowSounds.flock].map((name) =>
+    read(`web/public/${name.replace(".wav", ".LICENSE.txt")}`),
+  );
+
+  it.each(crowCredits.map((credit) => [credit.what, credit] as const))(
+    "%s: the author and the work are in Sources, in the licence file, in the README and in the docs",
+    (_, credit) => {
+      const [work, author] = (credit.text.split(", changed")[0] as string).split(" by ");
+      const note = notes.find((text) => text.includes(credit.url)) ?? "";
+      const lines = [
+        note,
+        ...["README.md", "docs/assets.md"].map(
+          (name) =>
+            read(name)
+              .split("\n")
+              .find((line) => line.includes(`(${credit.url})`)) ?? "",
+        ),
+      ];
+      for (const line of lines) {
+        expect(line).toContain(work);
+        expect(line).toContain(author);
+        expect(line).toMatch(/CC0 1\.0/);
+      }
+      expect(collectSources({ attribution: [] })).toContainEqual({
+        ...credit,
+        licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      });
+    },
+  );
+
+  it("ship both sounds", () => {
+    for (const name of [crowSounds.calls, crowSounds.flock]) {
+      expect(read(`web/public/${name}`).slice(0, 4)).toBe("RIFF");
     }
   });
 });

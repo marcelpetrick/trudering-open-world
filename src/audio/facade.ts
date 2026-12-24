@@ -6,6 +6,7 @@
 import type { VehicleSound } from "./bridge";
 import type { AudioCarState, ImpactSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
+import type { CrowSound } from "./crowCalls";
 import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
 import { propellerLevel } from "./propeller";
@@ -47,6 +48,8 @@ export interface AudioApi {
   tracks(speed: number | undefined): void;
   /** REQ-066: the slide of the tail in a drift, or undefined without one; once per frame. */
   squeal(slide: Slide | undefined): void;
+  /** REQ-070: the crows as the player hears them, or undefined far away; once per frame. */
+  crows(sound: CrowSound | undefined): void;
   setMode(mode: AudioMode): void;
   mute(muted: boolean): void;
 }
@@ -88,6 +91,11 @@ export interface AudioStats {
   readonly trackLevel: number;
   /** REQ-066: level 0..1 of the squeal now; 0 while muted or in a hidden tab. */
   readonly squealLevel: number;
+  /** REQ-070: level 0..1 of the flock of crows now; 0 while muted or in a hidden tab. */
+  readonly crowLevel: number;
+  /** REQ-070: how many calls of the crows reached the player, and the last one. */
+  readonly crowCalls: number;
+  readonly lastCrowCall: CrowSound["calls"][number] | undefined;
   readonly crashes: number;
   readonly lastCrashGain: number;
   /** Impact sounds of the player's car asked for (crash, glass, debris). */
@@ -154,6 +162,9 @@ export function createGameAudio(
     propellerLevel: 0,
     trackLevel: 0,
     squealLevel: 0,
+    crowLevel: 0,
+    crowCalls: 0,
+    lastCrowCall: undefined,
     crashes: 0,
     lastCrashGain: 0,
     impacts: 0,
@@ -194,12 +205,23 @@ export function createGameAudio(
     if (level !== stats.squealLevel) stats = { ...stats, squealLevel: level };
     api?.squeal(heard);
   };
+  const crows = (sound: CrowSound | undefined) => {
+    const heard = silent() ? undefined : sound;
+    const { calls = [] } = sound ?? {};
+    const crowLevel = heard?.level ?? 0;
+    if (calls.length > 0 || crowLevel !== stats.crowLevel) {
+      const lastCrowCall = calls.at(-1) ?? stats.lastCrowCall;
+      stats = { ...stats, crowLevel, crowCalls: stats.crowCalls + calls.length, lastCrowCall };
+    }
+    api?.crows(heard);
+  };
   const apply = () => {
     // A hidden tab draws no frames, so no later call would end these loops.
     if (silent() && stats.sirenLevel > 0) siren(undefined);
     if (silent() && stats.propellerLevel > 0) propeller(undefined);
     if (silent() && stats.trackLevel > 0) tracks(undefined);
     if (silent() && stats.squealLevel > 0) squeal(undefined);
+    if (silent() && stats.crowLevel > 0) crows(undefined);
     if (!api) return;
     api.mute(silent());
     if (silent()) api.suspend();
@@ -241,6 +263,7 @@ export function createGameAudio(
     propeller,
     tracks,
     squeal,
+    crows,
     vehicle(sound) {
       vehicle = sound;
       api?.vehicle(sound);

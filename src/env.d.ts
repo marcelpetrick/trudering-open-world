@@ -110,6 +110,29 @@ interface Window {
       { readonly x: number; readonly z: number } | undefined,
       { readonly x: number; readonly z: number } | undefined,
     ];
+    /**
+     * REQ-070: the crows of the sports ground, undefined until the player first comes near them.
+     * `shown`: they are in the picture and move; `feeds`: E would throw peanuts here.
+     */
+    readonly crows:
+      | (Readonly<Record<"fed" | "eaten" | "stolen" | "carried" | "frights", number>> & {
+          readonly shown: boolean;
+          readonly feeds: boolean;
+          readonly throws: number;
+          /** 0 at the start of a visit, 1 after some feedings. */
+          readonly trust: number;
+          readonly followers: number;
+          /** Peanuts that fly, lie in the grass or hang in a bill. */
+          readonly peanuts: number;
+          readonly birds: readonly (SceneVector & {
+            readonly mode: import("./crows/crow").Crow["mode"];
+            readonly act: import("./crows/crow").Crow["act"];
+          })[];
+          /** Calls that reached the player so far, and the level of the flock behind them. */
+          readonly calls: number;
+          readonly level: number;
+        })
+      | undefined;
     /** REQ-035: phase and world positions of the visible picnic items and cats. */
     readonly picnic: {
       readonly state: import("./picnic/state").PicnicState["phase"];

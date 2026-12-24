@@ -1,0 +1,11 @@
+crow-flock.wav
+
+Title:    flock of crows.wav (carrion crows, Corvus corone, in Lübeck)
+Author:   Fenodyrie
+Source:   https://freesound.org/s/565911/
+
+Licence:  Creative Commons Zero 1.0 Universal (CC0 1.0)
+          https://creativecommons.org/publicdomain/zero/1.0/
+Changes:  cut to a loop, less noise, mono, resampled (11,025 Hz, 16-bit WAV)
+
+This licence is for crow-flock.wav only. The game itself is GPL-3.0-or-later.

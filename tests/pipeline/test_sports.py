@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The sports ground at the Feldbergschule (REQ-069)."""
 
+import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,8 +11,10 @@ import pytest
 from shapely.geometry import LineString, Point, box
 
 from pipeline import E, N, sports
+from pipeline.__main__ import main
 from pipeline.roads import decode
 from pipeline.sports import Frame, Pitch, add_street_life, frame_of, pitch_lines, sports_file
+from pipeline.streetlife import encode
 from tests.pipeline.test_build import way
 
 FOOTBALL = 1
@@ -267,6 +271,33 @@ def small_pitch():
 def test_the_fixture_of_the_game_tests_matches_the_encoder():
     fixture = Path(__file__).resolve().parents[1] / "fixtures" / "sports_pitch.bin"
     assert fixture.read_bytes() == small_pitch()
+
+
+def test_the_furniture_can_be_built_alone_into_a_built_world(site, tmp_path, monkeypatch, capsys):
+    """REQ-069: a moved mast needs no new build of the whole world."""
+    raw, world = tmp_path / "raw", tmp_path / "world"
+    raw.mkdir()
+    world.mkdir()
+    (raw / "osm.json").write_text(json.dumps({"elements": site}), encoding="utf-8")
+    before = add_street_life({"fences": [], "benches": [[1, 2]]}, sports.sports_ground(site))
+    path = world / "streetlife.json"
+    path.write_bytes(encode(before))
+    (world / "other.json").write_text("Grüße", encoding="utf-8")
+    arguments = ["pipeline", "sports", "--raw", str(raw), "--out", str(world)]
+    monkeypatch.setattr(sys, "argv", arguments)
+
+    main()
+    assert path.read_bytes() == encode(before)
+
+    monkeypatch.setattr(sports, "MASTS", ((-40, 3),))
+    main()
+    [mast] = json.loads(path.read_bytes())["floodlights"]
+    assert mast[:2] == [-40, 3]
+    assert path.read_bytes() == encode(before | {"floodlights": [mast]})
+    assert (world / "other.json").read_text(encoding="utf-8") == "Grüße"
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "streetlife.json: goals 4, floodlights 1, hoops 5, tables 1"
+    )
 
 
 def test_the_ids_are_those_of_the_feldbergschule():

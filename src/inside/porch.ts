@@ -5,7 +5,7 @@
  */
 import { circleOutOfBox, type Box } from "../npc/collision";
 import type { DoorIndex, HouseDoor } from "./doors";
-import { doorHint, NOT_INSIDE, useKey } from "./doorKey";
+import { doorHint, NOT_INSIDE } from "./doorKey";
 
 /** Seconds until the picture is dark, and until it is bright again. */
 export const FADE = 0.16;
@@ -127,11 +127,11 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       atHand = player && options.doors.at(player.x, player.z, player.heading);
       if (player && !loading && options.doors.near(player.x, player.z)) load();
     },
-    /** E or the Door button. False when E means the errand now (doorKey.ts). */
+    /** E or the Door button. False when E means something else now (doorKey.ts). */
     press(): boolean {
       if (phase === "entering" || phase === "leaving") return true;
       const way = side();
-      if (useKey(way !== undefined) === "errand") return false;
+      if (!way) return false;
       if (way === "in") {
         door = atHand;
         pressedAt = options.now();
@@ -168,9 +168,9 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       pictures++;
       if (pictures === 2) stats.enterMs = options.now() - pressedAt;
     },
-    /** What the hint box says. */
-    text(errand: boolean, touch: boolean): string {
-      return notice.left > 0 ? notice.text : doorHint({ door: side(), errand, touch });
+    /** What the hint box says. `crows`: they wait for peanuts here (REQ-070). */
+    text(errand: boolean, touch: boolean, crows = false): string {
+      return notice.left > 0 ? notice.text : doorHint({ door: side(), errand, touch, crows });
     },
   };
 }

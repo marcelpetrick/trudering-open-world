@@ -94,17 +94,20 @@ To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in 
 
 | Sound | Source | Licence |
 |---|---|---|
-| tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake and siren for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+| tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
 
-The engine, the gear lever, the handbrake and the siren are recordings. They are in [web/public/sounds/](../web/public/sounds/), about 310 kB together, and load after the game has started.
+The engine, the gear lever, the handbrake, the siren and the crows are recordings. They are in [web/public/sounds/](../web/public/sounds/), about 500 kB together. The crows load when the player comes near them, the others after the game has started.
 
 | File | Source | Author | Licence | What was changed |
 |---|---|---|---|---|
 | `sounds/engine-930.wav`, `sounds/engine-1800.wav`, `sounds/engine-2700.wav`, `sounds/engine-4050.wav`, `sounds/engine-5250.wav` | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) | TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to five loops at fixed engine speeds, mono, resampled, level evened: whole engine cycles, cross-faded at the seam, 16,000 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
 | `sounds/gear-shift-1.wav`, `sounds/gear-shift-2.wav`, `sounds/gear-shift-3.wav`, `sounds/gear-shift-4.wav`, `sounds/handbrake.wav` | [Some sounds](https://opengameart.org/content/some-sounds-0) (`gear01`, `gear07`, `gear10`, `gear11`, `handbrake`) | Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut short, mono, resampled: 0.32 s for a shift and 0.48 s for the handbrake, 22,050 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
 | `sounds/police-siren.wav` | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg), the siren of a police car of the city of Essen | Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | cut to a loop, mono, resampled: one two-tone period of 1.46 s, cross-faded at the seam, 22,050 Hz, 16-bit, by [our script](../tools/cut_siren_loop.py) |
+| `sounds/crow-calls.wav` (calls 1 to 5) | [Raven 2](https://freesound.org/s/67356/) | Bidone | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to single calls, less noise, mono, resampled: 16,000 Hz, 16-bit, by [our script](../tools/cut_crow_calls.py) |
+| `sounds/crow-calls.wav` (calls 6 and 7) | [Raven Squawks](https://freesound.org/s/476693/), ravens (*Corvus corax*) in Alaska | mycompasstv | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | the same; the traffic below 900 Hz is cut away |
+| `sounds/crow-flock.wav` | [flock of crows](https://freesound.org/s/565911/), carrion crows (*Corvus corone*) in Lübeck | Fenodyrie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to a loop of 3.6 s, less noise, mono, resampled: 11,025 Hz, 16-bit, by the same script |
 
-Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt` and `sounds/police-siren.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
+Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt`, `sounds/police-siren.LICENSE.txt`, `sounds/crow-calls.LICENSE.txt` and `sounds/crow-flock.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
 
 To cut the engine and lever sounds again:
 

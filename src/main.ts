@@ -24,9 +24,10 @@ import {
   soundMode,
   trackSpeed,
 } from "./audio/bridge";
-import { sirenCredit } from "./audio/credits";
+import { crowSounds, sirenCredit } from "./audio/credits";
 import { createCarRecordings } from "./audio/carSounds";
 import { crashMix } from "./audio/crashMix";
+import { createCrowHearing } from "./audio/crowCalls";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
@@ -54,6 +55,8 @@ import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
 import { createFigurePose, raisePose } from "./character/pose";
+import { readPitches } from "./crows/pitches";
+import { createYard } from "./crows/yard";
 import { createCarEffects } from "./fx/index";
 import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
 import { crashStrength } from "./fx/shake";
@@ -122,7 +125,7 @@ import {
   type WalkerWorld,
 } from "./game/walker";
 import { createDoorIndex, readDoors } from "./inside/doors";
-import { INSIDE_CONTROLS } from "./inside/doorKey";
+import { errandWaits, INSIDE_CONTROLS, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace, isClear } from "./inside/porch";
 import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
@@ -290,9 +293,19 @@ const fetchSound = async (file: string) => {
 };
 const sirenRecording = createSirenRecording(() => fetchSound(sirenCredit.file));
 const carRecordings = createCarRecordings(fetchSound);
+// The crows (REQ-070) load when the player comes near them.
+const crowRecordings = {
+  calls: createSirenRecording(() => fetchSound(crowSounds.calls)),
+  flock: createSirenRecording(() => fetchSound(crowSounds.flock)),
+};
 const audio = browserAudio(
   window,
-  { ...carAudioOptions(redHatchback), siren: sirenRecording, car: carRecordings },
+  {
+    ...carAudioOptions(redHatchback),
+    siren: sirenRecording,
+    car: carRecordings,
+    crows: crowRecordings,
+  },
   (muted) => muteViews.set(muted),
 );
 const muteViews = createMuteViews(audio.muted);
@@ -836,6 +849,32 @@ async function start() {
     orbit = { ...orbit, yaw: heading + Math.PI, pitch: 0.35 };
     showControls("walk");
   }
+  // REQ-070: the crows of the sports ground. Their code and sounds load within 250 m of it. Scene
+  // mode has none, so its reference pictures stay the same.
+  const pitches = readPitches(streetObjects.goals);
+  const hearCrows = createCrowHearing();
+  const yard = manual
+    ? undefined
+    : createYard({
+        pitches,
+        load: async () => {
+          const { openCrows } = await import("./crows/open");
+          const crows = await openCrows({
+            street: streetObjects,
+            trees: world.trees,
+            pitches,
+            groundAt: world.heightAt,
+            solids: planeWorld.solids,
+            breaks: () => breakables.breaks,
+            compile: (group) => renderer.compileAsync(group, camera, scene),
+            scene,
+          });
+          crowRecordings.calls.load();
+          crowRecordings.flock.load();
+          return crows;
+        },
+        warn: (error) => console.warn("The crows do not load.", error),
+      });
   // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
   let ticks = 0;
   // Frames drawn, and the step count of the last one (the figure is posed only when drawn).
@@ -861,6 +900,17 @@ async function start() {
       },
       get cats() {
         return cats.state();
+      },
+      get crows() {
+        if (!yard?.crows) return undefined;
+        const { flock, group } = yard.crows;
+        return {
+          ...{ shown: group.visible, feeds: yard.feeds, throws: yard.throws, ...flock.stats },
+          ...{ trust: flock.trust, followers: flock.followers, peanuts: flock.peanuts.length },
+          birds: flock.crows.map(({ x, y, z, mode, act }) => ({ x, y, z, mode, act })),
+          calls: audio.stats.crowCalls,
+          level: audio.stats.crowLevel,
+        };
       },
       get picnic() {
         return {
@@ -1237,6 +1287,7 @@ async function start() {
           action === "pogo" ||
           action === "errand" ||
           action === "door" ||
+          action === "feed" ||
           action === "paint" ||
           action === "callCar"
         ) {
@@ -1246,6 +1297,7 @@ async function start() {
           else if (action === "pogo") togglePogo();
           else if (action === "errand") pressErrand();
           else if (action === "door") porch?.press();
+          else if (action === "feed") yard?.press(false);
           else if (action === "paint") openPaint();
           else if (action === "callCar") callCar();
           else useCar();
@@ -1846,8 +1898,9 @@ async function start() {
       else if (event.code === PICNIC_KEY) togglePicnic();
       else if (event.code === POGO_KEY) togglePogo();
       else if (event.code === ERRAND_KEY) {
-        // At a door E is the door, everywhere else the errand (REQ-065, src/inside/doorKey.ts).
-        if (!porch?.press()) pressErrand();
+        // At a door E is the door, on the sports ground it feeds the crows, everywhere else it is
+        // the errand (REQ-065, REQ-070, src/inside/doorKey.ts).
+        if (!porch?.press() && !yard?.press(errandWaits(missions?.state))) pressErrand();
       } else if (event.code === PAINT_KEY) openPaint();
       else useCar();
       return;
@@ -2339,8 +2392,31 @@ async function start() {
     }
     house.update({ ...orbit, yaw }, rest / STEP, seconds);
     showPolice();
+    audio.crows(undefined);
     if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
     audio.flush();
+  }
+
+  /** The crows (REQ-070), once per frame, after everybody they look at. */
+  function stepCrows(steps: number, from: { x: number; z: number }, strolls: boolean) {
+    if (!yard) return;
+    yard.look(from, strolls ? walker : undefined);
+    const player = playerNow();
+    if (yard.distance !== undefined) {
+      const around = {
+        player,
+        cars: [...otherCars(), ...(patrol?.boxes ?? [])],
+        plane: flight?.plane,
+        people: peopleNear(),
+        cats: cats.state(),
+      };
+      for (let step = 0; step < steps; step++) yard.step(STEP, walkerFrame, around);
+      yard.show(rest);
+    }
+    const [rightX, , rightZ] = camera.matrixWorld.elements;
+    audio.crows(
+      hearCrows(yard.takeCalls(), yard.distance, { ...playerEar(player), rightX, rightZ }),
+    );
   }
 
   function advance(seconds: number, steps: number) {
@@ -2506,6 +2582,9 @@ async function start() {
 
     const focus = view === "fly" && !flight ? camera.position : playerDrawn();
     sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
+    profile?.begin("crows");
+    stepCrows(steps, focus, strolls);
+    profile?.end("crows");
     if (npc) {
       profile?.begin("npc");
       camera.updateMatrixWorld();
@@ -2550,10 +2629,13 @@ async function start() {
     const errands = missions?.frame(atDoor);
     if (errands) touchControls.setMissions(errandButton(errands), errands.workshop !== undefined);
     touchControls.setDoor(atDoor);
+    const crows = yard?.feeds === true;
+    touchControls.setFeed(crows);
     if (porch) {
       const waits = errands?.phase === "offered" || errands?.confirming === true;
       const touches = document.body.classList.contains("touch-active");
-      porchView?.show(porch.text(waits, touches), porch.dark);
+      const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
+      porchView?.show(porch.text(waits, touches, feeds), porch.dark);
     }
     touchControls.setCallCar(callOffered());
     maps?.frame({
@@ -2624,7 +2706,7 @@ async function start() {
     } else if (pogo) {
       poseCharacter(character, pogoPose(pogoFrame.spring, riderPose));
     } else {
-      poseCharacter(character, walkerFrame.pose);
+      poseCharacter(character, yard?.pose(walkerFrame.pose) ?? walkerFrame.pose);
     }
     profile?.end("figure");
     profile?.begin("map");

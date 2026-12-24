@@ -1,0 +1,15 @@
+crow-calls.wav
+
+Title:    Raven 2.mp3 (calls 1 to 5)
+Author:   Bidone
+Source:   https://freesound.org/s/67356/
+
+Title:    Raven Squawks (calls 6 and 7: ravens, Corvus corax, in Alaska)
+Author:   mycompasstv
+Source:   https://freesound.org/s/476693/
+
+Licence:  Creative Commons Zero 1.0 Universal (CC0 1.0)
+          https://creativecommons.org/publicdomain/zero/1.0/
+Changes:  cut to single calls, less noise, mono, resampled (16,000 Hz, 16-bit WAV)
+
+This licence is for crow-calls.wav only. The game itself is GPL-3.0-or-later.

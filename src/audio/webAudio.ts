@@ -2,7 +2,7 @@
 /**
  * Web Audio glue: builds the node graph and plays what the pure modules compute
  * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
- * in an OfflineAudioContext. The police siren (siren.ts) and the car's engine, gear lever and
+ * in an OfflineAudioContext. The police siren (siren.ts), the crows (crows.ts) and the car's engine, gear lever and
  * handbrake (carSounds.ts) are recordings; every other sound is synthesised here, and these too
  * until their files are there.
  */
@@ -23,6 +23,7 @@ import {
   type CarRecordings,
 } from "./carSounds";
 import { crashSound } from "./crash";
+import { createCrowSounds, type CrowRecordings } from "./crows";
 import { createSqueal, skidShare } from "./drift";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
 import {
@@ -62,6 +63,8 @@ export interface AudioOptions {
   readonly car?: CarRecordings;
   /** How long a gear shift of the first car closes the throttle, in seconds. */
   readonly shiftSeconds?: number;
+  /** The recorded crows (REQ-070); without them a generated caw plays. */
+  readonly crows?: CrowRecordings;
 }
 
 /** Time constant of parameter changes, in seconds. */
@@ -392,6 +395,9 @@ export function createAudio(
   const rattle = createTrackRattle(ctx, master, noise);
   // REQ-066: it makes its nodes when the tail first slides.
   const squealing = createSqueal(ctx, master, noise);
+  options.crows?.calls.decode(ctx);
+  options.crows?.flock.decode(ctx);
+  const crows = createCrowSounds(ctx, master, options.crows);
   let skidLeft = 1;
   // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
   options.car?.decode(ctx);
@@ -546,6 +552,7 @@ export function createAudio(
       skidLeft = skidShare(slide);
       squealing.play(slide);
     },
+    crows: (sound) => crows.play(sound),
     vehicle(sound) {
       spec = sound.engine;
       brakeDecel = sound.brakeDecel;

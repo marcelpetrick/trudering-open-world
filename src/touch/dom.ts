@@ -45,6 +45,7 @@ export type TouchButton =
   | "repair"
   | "errand"
   | "door"
+  | "feed"
   | "paint"
   | "callCar";
 
@@ -85,6 +86,8 @@ export interface TouchControls {
   setCallCar(shown: boolean): void;
   /** Shows the Door button while the player can open a house door (REQ-065). */
   setDoor(shown: boolean): void;
+  /** Shows the Feed button while the crows of the sports ground wait for peanuts (REQ-070). */
+  setFeed(shown: boolean): void;
   /** Lets go of the stick and every held button; a finger still down does nothing until it lifts. */
   release(): void;
   dispose(): void;
@@ -116,6 +119,7 @@ const LABELS = {
   repair: ["Fix", "Hold to repair the car"],
   errand: ["Errand", "Errand"],
   door: ["Door", "Go through the door"],
+  feed: ["Feed", "Feed the crows"],
   paint: ["Paint", "Paint the car"],
   callCar: ["Call car", "Call your car"],
 } satisfies Record<TouchButton, [string, string]>;
@@ -149,7 +153,7 @@ const MARKUP = `
     ${button("errand", "touch-errand")}
   </div>
   <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
-    ${button("callCar")}${button("door")}${button("picnic")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
+    ${button("callCar")}${button("door")}${button("picnic")}${button("feed")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
   </div>
   <div class="touch-arc" data-touch-mode="pogo" role="group" aria-label="Pogo stick controls">
     ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
@@ -217,7 +221,11 @@ export function mountTouchControls(
   const callButton = required(panel, '[data-touch-button="callCar"]') as HTMLButtonElement;
   const doorButtons = panel.querySelectorAll<HTMLElement>('[data-touch-button="door"]');
   const picnicButton = required(panel, '[data-touch-button="picnic"]') as HTMLButtonElement;
+  const feedButton = required(panel, '[data-touch-button="feed"]') as HTMLButtonElement;
+  // The first Pogo button is that of the walker; the other one gets off the stick.
+  const pogoButton = required(panel, '[data-touch-button="pogo"]') as HTMLButtonElement;
   for (const door of doorButtons) door.hidden = true;
+  feedButton.hidden = true;
   errandButton.hidden = true;
   paintButton.hidden = true;
   callButton.hidden = true;
@@ -618,6 +626,12 @@ export function mountTouchControls(
       // The door takes the place of the picnic, so the row keeps its width.
       picnicButton.hidden = shown;
       for (const door of doorButtons) door.hidden = !shown;
+      updateDisplay();
+    },
+    setFeed(shown) {
+      if (feedButton.hidden === !shown) return;
+      feedButton.hidden = !shown;
+      pogoButton.hidden = shown;
       updateDisplay();
     },
     release: reset,

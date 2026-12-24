@@ -12,11 +12,13 @@ Positions are in the local frame (x east, z south, metres). Headings are in radi
 toward +z.
 """
 
+import json
 import math
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -42,9 +44,12 @@ from .roads import (
     tiles,
     triangulate,
 )
+from .streetlife import encode as encode_streetlife
 
 FILENAME = "sports.bin"
 MATERIALS = ("turf", "lawn", "track", "court", "sand", "paint")
+# The keys of streetlife.json that only this builder fills.
+OWN_RECORDS = ("goals", "floodlights", "hoops", "tables")
 # Metres above the ground: the surface, and the lines on it.
 SURFACE_LIFT = 0.03
 LINE_LIFT = 0.05
@@ -106,7 +111,8 @@ MASTS: tuple[XZ, ...] = (
     (-2191.5, -394.4),
     (-2212, -346.5),
     (-2111.3, -415),
-    (-2129.7, -368.4),
+    # On the photo it stands 1.5 m further south, in the way through the open east gate.
+    (-2129.2, -369.8),
     (-2148.2, -322.9),
     (-2165, -276.7),
     (-2179.6, -240.6),
@@ -448,8 +454,22 @@ def add_street_life(life: Mapping[str, Any], ground: SportsGround) -> dict[str, 
         fences = [item for item in fences if not line.buffer(0.1).covers(LineString(item["p"]))]
         fences += pieces
     result: dict[str, Any] = dict(life) | {"fences": fences}
-    for key in ("goals", "floodlights", "hoops", "tables"):
+    for key in OWN_RECORDS:
         result[key] = []
     for key, records in ground.life.items():
         result[key] = [*result[key], *records]
     return result
+
+
+def update_world(raw: Path, world: Path) -> str:
+    """Write goals, floodlights, hoops and tables into a built world; the rest stays as it is.
+
+    The surfaces, the benches and the fences need a full build.
+    """
+    path = world / "streetlife.json"
+    life = json.loads(path.read_text(encoding="utf-8"))
+    elements = json.loads((raw / "osm.json").read_text(encoding="utf-8"))["elements"]
+    ground = sports_ground(elements)
+    own = {key: ground.life.get(key, []) for key in OWN_RECORDS}
+    path.write_bytes(encode_streetlife(life | own))
+    return f"{path.name}: " + ", ".join(f"{key} {len(records)}" for key, records in own.items())

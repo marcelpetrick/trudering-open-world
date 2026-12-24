@@ -35,3 +35,29 @@ export const sirenCredit = {
   url: "https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg",
   licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
 } as const satisfies SourceEntry & { readonly file: string };
+
+/** The crows (REQ-070), made by tools/cut_crow_calls.py. CC0 asks for nothing; we say it anyway. */
+export const crowSounds = {
+  calls: "sounds/crow-calls.wav",
+  flock: "sounds/crow-flock.wav",
+} as const;
+export const crowCredits = [
+  {
+    what: "Raven calls",
+    text: "Raven 2 by Bidone, changed: cut to single calls, less noise, mono, resampled",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/67356/",
+  },
+  {
+    what: "Raven calls from Alaska",
+    text: "Raven Squawks by mycompasstv, changed: cut to single calls, less noise, mono, resampled",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/476693/",
+  },
+  {
+    what: "Flock of crows",
+    text: "flock of crows by Fenodyrie, changed: cut to a loop, less noise, mono, resampled",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/565911/",
+  },
+] as const satisfies readonly SourceEntry[];

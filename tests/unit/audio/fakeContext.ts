@@ -3,7 +3,12 @@
 import { vi } from "vitest";
 
 export function fakeContext() {
-  const param = () => ({ value: 0, setTargetAtTime: vi.fn() });
+  const param = () => ({
+    value: 0,
+    setTargetAtTime: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+  });
   const node = () => ({
     type: "",
     loop: false,
@@ -11,6 +16,8 @@ export function fakeContext() {
     gain: param(),
     frequency: param(),
     Q: param(),
+    pan: param(),
+    playbackRate: param(),
     onended: undefined as (() => void) | undefined,
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -30,6 +37,7 @@ export function fakeContext() {
     createOscillator: make,
     createBufferSource: make,
     createBiquadFilter: make,
+    createStereoPanner: make,
   };
   return { ctx: ctx as unknown as BaseAudioContext, created };
 }

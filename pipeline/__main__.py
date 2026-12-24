@@ -49,6 +49,7 @@ from .source_dates import source_dates
 from .species import assign_species
 from .sports import FILENAME as SPORTS_FILENAME
 from .sports import add_street_life, sports_file, sports_ground
+from .sports import update_world as update_sports
 from .street_ground import lift_streets, railings, without_decks
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
@@ -274,9 +275,14 @@ def main() -> None:
     command = subcommands.add_parser("shops", help="build only shops.json for a built world")
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
+    command = subcommands.add_parser("sports", help="build only the goals, masts, hoops and tables")
+    command.add_argument("--raw", type=Path, required=True)
+    command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
     args = parser.parse_args()
     if args.command == "shops":
         print(update_world(args.raw, args.out))
+    elif args.command == "sports":
+        print(update_sports(args.raw, args.out))
     else:
         build(args.raw, args.out)
 

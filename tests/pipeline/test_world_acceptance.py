@@ -281,6 +281,26 @@ def test_shipped_street_life_covers_every_circle(manifest):
     check_positions(manifest, [item["camera"] for item in life["speedTraps"]])
 
 
+def test_no_floodlight_stands_in_an_open_gate_of_the_sports_ground(manifest):
+    """REQ-069: a way of 4 m leads through each gate and 5 m on to both sides."""
+    life = json.loads((WORLD / manifest["files"]["streetlife"]).read_text(encoding="utf-8"))
+    fences = [np.array(item["p"]) for item in life["fences"] if item.get("look") == "mesh"]
+    gates = [
+        (one[-1], other[0])
+        for one in fences
+        for other in fences
+        if 3.9 < np.linalg.norm(other[0] - one[-1]) < 4.1
+    ]
+    assert len(gates) == 6
+    masts = np.array(life["floodlights"])[:, :2]
+    for a, b in gates:
+        along = (b - a) / np.linalg.norm(b - a)
+        offsets = masts - (a + b) / 2
+        beside = np.abs(offsets @ along)
+        behind = np.abs(offsets @ np.array([-along[1], along[0]]))
+        assert not np.any((beside < 2.2) & (behind < 5)), (a, b)
+
+
 def test_the_sports_ground_is_shipped_with_its_surfaces_and_lines(manifest):
     header, meshes, _ = decode((WORLD / manifest["files"]["sports"]).read_bytes())
     area = dict.fromkeys(header["materials"], 0.0)

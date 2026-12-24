@@ -11,7 +11,7 @@ import {
   controlsMarkdown,
   hudHint,
 } from "../../../src/ui/controls";
-import { DOOR_RULE } from "../../../src/inside/doorKey";
+import { CROW_RULE, DOOR_RULE } from "../../../src/inside/doorKey";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
 import { isChangelogToggle } from "../../../src/ui/changelogOverlay";
 import { isMinimapToggle } from "../../../src/ui/minimap";
@@ -116,7 +116,7 @@ describe("the shared controls table", () => {
       keys: "E",
       codes: ["KeyE"],
       does: {
-        walk: `accept the offered errand; ${again}; ${DOOR_RULE}`,
+        walk: `accept the offered errand; ${again}; ${DOOR_RULE}; ${CROW_RULE}`,
         car: `accept the offered errand; ${again}`,
         fly: again,
       },
@@ -158,6 +158,7 @@ describe("the shared controls table", () => {
       "Fly buttons",
       "Errand button",
       "Door button",
+      "Feed button",
       "Map button",
       "Tap on the map",
       "⚙ button",
@@ -168,6 +169,9 @@ describe("the shared controls table", () => {
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Door button")?.effect).toBe(
       "at a house door you face: go in, or out again; it stands in the place of Picnic",
+    );
+    expect(TOUCH_ROWS.find((row) => row.gesture === "Feed button")?.effect).toBe(
+      "on the sports ground: throw peanuts to the crows; it stands in the place of Pogo",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
       "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",

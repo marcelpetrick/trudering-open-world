@@ -692,3 +692,26 @@ test("REQ-065 the Door button leads into a house, the stick through its rooms, a
   await expect(page.getByRole("button", { name: "Get in the car" })).toBeVisible(slow);
   expect(errors).toEqual([]);
 });
+
+test("REQ-070 the Feed button throws peanuts to the crows in the place of Pogo", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const errors = await load(page, "?teleport&volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const feed = page.getByRole("button", { name: "Feed the crows" });
+  const pogo = page.getByRole("button", { name: "Pogo stick" });
+  const slow = { timeout: 90_000 };
+  await expect(feed).toBeHidden();
+  await expect(pogo).toBeVisible();
+  // The middle of a pitch of the sports ground.
+  await place(page, -2160, -378, 0);
+  await expect(feed).toBeVisible(slow);
+  await expect(pogo).toBeHidden();
+  await expect(page.locator("#door-hint")).toHaveText("Tap Feed to feed the crows", slow);
+  await expectCleanLayout(page);
+  await feed.tap();
+  await expect.poll(() => page.evaluate(() => window.__game?.crows?.throws), slow).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__game?.crows?.fed), slow).toBe(1);
+  expect(errors).toEqual([]);
+});

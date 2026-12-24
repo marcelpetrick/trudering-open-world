@@ -198,7 +198,7 @@ The list below is the plan of phase 1. It shows ideas for the larger map, such a
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
 - **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake and the police siren from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
+- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake the police siren and the crows from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -959,7 +959,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 | Option | Verdict |
 |---|---|
-| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency; it needed no sound files at first (the police siren of REQ-051 and the car of REQ-042 are the later exceptions), and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
+| Web Audio API, built into the browser, with our own synthesis | **Selected.** Needs no new dependency; it needed no sound files at first (the police siren of REQ-051 and the car of REQ-042 and the crows of REQ-070 are the later exceptions), and all code is ours under GPL-3.0-or-later. The same node graph renders in an `OfflineAudioContext`, so a test can check it without speakers. |
 | [Tone.js](https://github.com/Tonejs/Tone.js) 15.1.22 (MIT, maintained) | Good synth and scheduling toolkit, but built for music. It would add a dependency for a few oscillators, filters and gains that the API already has. |
 | [howler.js](https://github.com/goldfire/howler.js) 2.2.4 (MIT, last release 2023) with CC0 samples | Plays sound files well, but an engine made from loops needs many recordings to cover idle to redline under load and off load. No release since 2023. |
 | three.js `Audio` / `PositionalAudio` (already a dependency) | Only a thin wrapper around the same API. Useful later for 3D position (other cars, the cats). |
@@ -1679,6 +1679,10 @@ with the rules of [A-69](requirements.md#assumptions-to-confirm).
   the start of the game it costs no download and no draw call.
 - **Goals, masts, hoops, tables, benches and fences** are records in `streetlife.json`. The
   street furniture draws them, stops the car at them and breaks them ([table](#only-houses-hold-req-059)).
+- **The mast at the east gate.** On the photo one mast stands in the way through the open east gate of the
+  artificial turf. The builder puts it 1.5 m further north, beside the bench, so the way is free.
+- **Only the sports records.** `python -m pipeline sports --raw <raw folder> --out web/public/world/turnerschule`
+  builds only the records of the sports ground in `streetlife.json` again. All other records stay as they are.
 - **The school.** Its name sign, its place on the errand list and its spot for visitors come from the
   [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
 
@@ -2386,3 +2390,64 @@ flowchart LR
 
 1. Run `npx vitest run tests/unit/inside`. All tests pass.
 2. Run `PW_PORT=4893 npx playwright test tests/e2e/inside.spec.ts` after `npm run build`. Both tests pass.
+
+### B49. The crows of the sports ground (REQ-070)
+
+**Purpose.** 26 crows live on the sports ground, and the player feeds them with E. This section says how the parts work together, what they cost, and how the sounds are made. The rules for the player are in [A-67](requirements.md#assumptions-to-confirm).
+
+```mermaid
+%% Purpose: from the key E to a crow that eats. C4 component view, scope: src/crows in the game client.
+flowchart LR
+  main["main.ts<br/>keys, frame loop"] -->|"place of the player, E"| yard["yard.ts<br/>250 m, throw, hint"]
+  street["goals of streetlife.json"] -->|"readPitches"| pitches["pitches.ts<br/>where the ground is"]
+  pitches --> yard
+  yard -->|"first time within 250 m: import()"| open["open.ts<br/>loaded once"]
+  open -->|"goals, masts, trees"| perches["perches.ts<br/>places to sit"]
+  open --> flock["flock.ts<br/>what each crow wants"]
+  scares["scares.ts<br/>cars, airplane, runners, cats"] -->|"what to flee from"| flock
+  flock --> flight["flight.ts<br/>boids with a goal"]
+  obstacles["obstacles.ts<br/>goals, masts, houses, trees"] -->|"way out"| flight
+  flock -->|"poses, peanuts"| mesh["mesh.ts<br/>2 draw calls"]
+  flock -->|"calls"| hearing["audio/crowCalls.ts<br/>which slice, how loud, from where"]
+```
+
+**Where they are.** The goals in the street data say it: two big goals in a row are the ends of a pitch ([pitches.ts](../src/crows/pitches.ts)). No place is written down twice, so a new map moves the crows too.
+
+**What the start of the game has.** Only [yard.ts](../src/crows/yard.ts), the pitches, the throw and the rule of E are in the start code. The crows are a part of 23 kB that loads with the sounds when the player is within 250 m of the pitches. A load that fails is tried again at the next visit. Scene mode has no crows, so its reference pictures stay the same.
+
+**The flock.** [flock.ts](../src/crows/flock.ts) runs in fixed steps of 1/60 s, without three.js. All chances come from one seed, so the same events give the same flock. A crow is on the grass, on a perch or in the air.
+
+- **In the air** it goes for a goal, keeps 2 m away from its neighbours and takes on the direction of those within 12 m ([flight.ts](../src/crows/flight.ts)). It turns away from everything that the airplane feels too ([B42](#b42-toy-airplane-req-057)), and from goals and masts.
+- **A peanut** flies in an arc, bounces and lies there until it is eaten or 120 s old. At most two crows go for the same one. A crow without a peanut may rob its neighbour.
+- **Trust** grows with each feeding. It sets how soon they come, how near, and from when one or two follow the player.
+- **A perch that falls**, such as a goal hit by the car, is empty from that moment.
+
+**The picture.** One mesh holds all crows and their soft shade on the ground, a second one the peanuts. A crow has 664 triangles. The shader folds and beats the wings, turns the head and moves the legs ([shader.ts](../src/crows/shader.ts)), so the processor writes only one matrix and 9 numbers for each crow. The crows cast no shadow into the shadow map.
+
+**The sound.** [cut_crow_calls.py](../tools/cut_crow_calls.py) cuts seven single calls and a loop of 3.6 s out of the three recordings ([credits](assets.md#sounds)). Both files together have 194,186 bytes. `createCrowHearing` in [crowCalls.ts](../src/audio/crowCalls.ts) picks the slice, the direction and the level; a happy call is quicker and higher. At most 6 calls sound at once. If a file does not load, the engine makes a caw of its own.
+
+**Cost.** Measured on 2026-12-24 over 14,400 steps on the real map, on one core of a laptop that was very busy with other work: 0.16 ms per step (median) while most crows are on the ground and 0.33 ms while more than half of them fly, and 0.02 ms per frame for the picture. They add at most 2 draw calls. The time on the graphics card is not measured. The start code grows by the small part in `yard.ts`; its limit and baseline are unchanged ([perf.md](perf.md)).
+
+| File | Job |
+|---|---|
+| [src/crows/yard.ts](../src/crows/yard.ts) | The small part in the start code: distance, loading, E, the time of a throw. |
+| [src/crows/open.ts](../src/crows/open.ts) | The entry of the part that loads later. |
+| [src/crows/flock.ts](../src/crows/flock.ts), [crow.ts](../src/crows/crow.ts) | What each crow wants, and how its body moves. |
+| [src/crows/flight.ts](../src/crows/flight.ts), [obstacles.ts](../src/crows/obstacles.ts) | Flying, landing, and what is in the way. |
+| [src/crows/perches.ts](../src/crows/perches.ts), [pitches.ts](../src/crows/pitches.ts) | Where they sit, and where the ground is. |
+| [src/crows/peanuts.ts](../src/crows/peanuts.ts), [throw.ts](../src/crows/throw.ts) | The peanuts, and the arm of the figure. |
+| [src/crows/scares.ts](../src/crows/scares.ts) | What frightens them. |
+| [src/crows/model.ts](../src/crows/model.ts), [shader.ts](../src/crows/shader.ts), [mesh.ts](../src/crows/mesh.ts) | The bird, its moving parts and the two instanced meshes. |
+| [src/audio/crowCalls.ts](../src/audio/crowCalls.ts), [crows.ts](../src/audio/crows.ts) | What the player hears, and how it is played. |
+
+**Make the sounds again.**
+
+1. Decode the three recordings to WAV files in one folder. The names stand at the top of [the script](../tools/cut_crow_calls.py).
+2. Run `python3 -m tools.cut_crow_calls <folder>`. It writes both files in `web/public/sounds/` and prints their sizes.
+3. Run `python -m pytest tests/tools/test_cut_crow_calls.py`. All tests pass.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/crows tests/unit/audio tests/unit/inside/doorKey.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/crows.spec.ts`. Both tests pass.
+3. Open the game with `?teleport`. Run `__teleport("walker", -2160, -378, 0)` in the console of the browser. Press **E**. The figure throws, and the crows come down and eat.

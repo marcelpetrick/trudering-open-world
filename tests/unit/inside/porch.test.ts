@@ -118,6 +118,9 @@ describe("the porch: through a door and back (REQ-065)", () => {
     porch.look({ ...AT_DOOR, heading: Math.PI });
     expect(porch.side).toBeUndefined();
     expect(porch.press()).toBe(false);
+    expect(porch.text(false, false)).toBe("");
+    // REQ-070: on the sports ground E feeds the crows.
+    expect(porch.text(false, false, true)).toBe("Press E to feed the crows");
     porch.look(AT_DOOR);
     await settled();
     porch.press();
