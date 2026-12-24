@@ -211,13 +211,13 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 | Step | Task | Done when | Release and order |
 |---|---|---|---|
-| 8, 14 | Crows, maintenance and the kill guard | as in the plan above | v0.27.0, small, so that it ships soon |
+| 8, 14 | Crows, maintenance and the kill guard | as in the plan above | done, in v0.27.0. v0.26.0 was tagged but never published: its release build was very slow and one test ran into its time limit. So v0.27.0 also brings the drifts, jumps, sounds, crashes and the bridge |
 | 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | v0.28.0; the first tasks to be merged |
 | 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.28.0; after steps 12 and 13, which change the options and the walls |
 | 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.28.0; after the fixes of the review of v0.26.0 |
 | 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | v0.29.0; starts at once |
 | 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.29.0; after the fixes of the review of v0.26.0 |
-| 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | v0.30.0 |
+| 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.30.0 |
 | 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.30.0 |
 

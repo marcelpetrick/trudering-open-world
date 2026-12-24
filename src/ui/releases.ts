@@ -2,7 +2,7 @@
 // Every published release and what is new in it for the player (REQ-055), newest first.
 // Add the entry with the release commit, without a time: the release build supplies it. After
 // the release, write the time of the GitHub release here (docs/workflow.md, "Release and deploy").
-// v0.6.0, v0.7.0 and v0.9.0 were never published; the next release brought what is in them.
+// v0.6.0, v0.7.0, v0.9.0 and v0.26.0 were never published; the next release brought what is in them.
 
 export interface Release {
   readonly version: string;
@@ -14,10 +14,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.26.0",
+    version: "0.27.0",
     changes: [
-      "Drift: pull the handbrake in a fast bend and hold the slide, with smoke and squeal.",
-      "Jump: find ten wooden ramps, take a run and beat your longest jump.",
+      "Drift with the handbrake and hold the slide. Find ten wooden ramps and jump.",
+      "Crows live on the sports ground. Press E to throw peanuts; soon they trust you.",
       "The engine, the gear lever and the handbrake have real, recorded sounds.",
       "Crashes push cars by their weight. Drivers get out, complain and drive on.",
       "A new bridge crosses the railway on Schmuckerweg.",
