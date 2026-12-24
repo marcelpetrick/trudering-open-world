@@ -543,48 +543,52 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **System context.** Level 1; scope: the whole game and its outside world. Purpose: show who uses the system and which external systems it depends on.
 
 ```mermaid
-C4Context
-  title System context: Trudering open world
-  Person(player, "Player", "Plays in a browser on a computer or phone")
-  Person(dev, "Developer", "Runs the pipeline, reviews, releases")
-  System(game, "Trudering open world", "Static browser game plus offline data pipeline")
-  System_Ext(ldbv, "LDBV OpenData", "LoD2, DGM1, DOP40, single trees (CC BY 4.0)")
-  System_Ext(osm, "OpenStreetMap / Overpass API", "Roads, POIs, forest outlines (ODbL)")
-  System_Ext(gh, "GitHub", "Repo, Actions, Pages, Releases")
-  Rel(player, game, "plays via HTTPS")
-  Rel(dev, gh, "pushes commits to")
-  Rel(game, ldbv, "pipeline reads downloaded tiles of")
-  Rel(game, osm, "pipeline downloads extract from")
-  Rel(gh, game, "builds and hosts")
-  UpdateRelStyle(dev, gh, $offsetX="5", $offsetY="75")
-  UpdateRelStyle(game, ldbv, $offsetX="-60", $offsetY="-20")
-  UpdateRelStyle(game, osm, $offsetX="-110")
-  UpdateRelStyle(gh, game, $offsetX="10", $offsetY="10")
+flowchart TB
+  player(["<b>Player</b><br/>[Person]<br/>Plays in a browser on a computer or phone"])
+  dev(["<b>Developer</b><br/>[Person]<br/>Runs the pipeline, reviews, releases"])
+  game["<b>Trudering open world</b><br/>[Software system]<br/>Static browser game plus offline data pipeline"]
+  gh["<b>GitHub</b><br/>[External system]<br/>Repo, Actions, Pages, Releases"]
+  ldbv["<b>LDBV OpenData</b><br/>[External system]<br/>LoD2, DGM1, DOP40, single trees (CC BY 4.0)"]
+  osm["<b>OpenStreetMap, Overpass API</b><br/>[External system]<br/>Roads, POIs, forest outlines (ODbL)"]
+  player -->|plays via HTTPS| game
+  dev -->|pushes commits to| gh
+  gh -->|builds and hosts| game
+  game -->|pipeline reads downloaded tiles of| ldbv
+  game -->|pipeline downloads extract from| osm
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+  classDef external fill:#686868,stroke:#4d4d4d,color:#fff
+  class player,dev person
+  class game system
+  class gh,ldbv,osm external
 ```
 
 **Containers.** Level 2; scope: inside the system boundary. Purpose: show the deployable parts and data stores.
 
 ```mermaid
-C4Container
-  title Containers: Trudering open world
-  Person(player, "Player")
-  System_Boundary(sys, "Trudering open world") {
-    Container(pipeline, "Data pipeline", "Python 3.14", "Turns raw geodata into compact world files")
-    ContainerDb(world, "World files", "GLB, WebP, PNG, JSON, packed binaries", "Buildings, ground, trees, collision, roads, signs, shops")
-    Container(web, "Game client", "TypeScript, Three.js, Vite, GLSL", "Renders the world; walking, driving, flying, traffic, errands")
-    Container(ci, "Pipeline scripts", "localPipeline.sh, GitHub Actions", "Lint, test, build, deploy")
-  }
-  System_Ext(pages, "GitHub Pages", "Static hosting")
-  Rel(pipeline, world, "writes")
-  Rel(ci, pipeline, "tests")
-  Rel(ci, pages, "deploys web client and world files to")
-  Rel(pages, player, "serves files to")
-  Rel(web, world, "loads over HTTP")
-  UpdateRelStyle(ci, pipeline, $offsetX="10", $offsetY="-30")
-  UpdateRelStyle(web, world, $offsetX="-60", $offsetY="10")
+flowchart TB
+  subgraph sys["Trudering open world [Software system]"]
+    ci["<b>Pipeline scripts</b><br/>[Container: localPipeline.sh, GitHub Actions]<br/>Lint, test, build, deploy"]
+    pipeline["<b>Data pipeline</b><br/>[Container: Python 3.14]<br/>Turns raw geodata into compact world files"]
+    world[("<b>World files</b><br/>[Container: GLB, WebP, PNG, JSON, packed binaries]<br/>Buildings, ground, trees, collision, roads, signs, shops")]
+    web["<b>Game client</b><br/>[Container: TypeScript, Three.js, Vite, GLSL]<br/>Renders the world; walking, driving, flying, traffic, errands"]
+  end
+  pages["<b>GitHub Pages</b><br/>[External system]<br/>Static hosting"]
+  player(["<b>Player</b><br/>[Person]"])
+  ci -->|tests| pipeline
+  pipeline -->|writes| world
+  web -->|loads over HTTP| world
+  ci -->|deploys web client and world files to| pages
+  pages -->|serves files to| player
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef container fill:#23699f,stroke:#174a72,color:#fff
+  classDef external fill:#686868,stroke:#4d4d4d,color:#fff
+  class player person
+  class ci,pipeline,world,web container
+  class pages external
 ```
 
-Both diagrams use Mermaid C4 syntax. They were rendered locally with `@mermaid-js/mermaid-cli` 12.2.0 during the review on 2026-12-14 and again in the maintenance check on the same day. The `UpdateRelStyle` offsets keep the relationship labels from overlapping. GitHub's Mermaid C4 support is marked experimental, so check them on GitHub after each push. On 2026-12-24 some words in both changed to fit the code; the elements and relationships stayed the same. This change was read by hand and not rendered yet. Update them whenever the architecture changes.
+Both diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
 - **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
 - **The browser** keeps the options, the vehicle, its colour, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
