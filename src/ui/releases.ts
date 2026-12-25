@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.29.0",
+    released: "2026-12-25T23:21:47Z",
     changes: [
       "Traffic, parked cars and taxis look real: eight types with glass, seats and number plates.",
       "Cars and the tank leave tracks on grass and lawns, and the tracks fade after a while.",
