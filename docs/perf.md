@@ -540,6 +540,28 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 3. If a scene has more triangles than its limit, run `npm run bench:scenes -- --layers --scenes start` with the name of the scene. The table names the layer that has grown.
 4. Raise a limit only on purpose. Write the old value, the new value and the reason here.
 
+**2026-12-25: new limits for the wider world (REQ-069).** The first limits were measured in the world with two schools.
+
+| Scene | Old limit | Measured now | New limit |
+|---|---:|---:|---:|
+| start | 644,376 | 608,971 | 669,868 |
+| junction | 488,391 | 516,663 | 568,329 |
+| forest | 521,267 | 491,201 | 540,321 |
+| drive50 | 629,341 | 595,444 | 654,988 |
+| planeHigh | 462,016 | 527,298 | 580,028 |
+
+A count of the layers in junction and planeHigh, two schools → three, shows what has grown:
+
+| Layer | junction | planeHigh | Reason |
+|---|---:|---:|---|
+| Houses | 104,418 → 151,481 | 164,616 → 200,808 | 40 % more houses in the world; those in view are drawn |
+| Trees | 100,190 → 112,350 | 65,123 → 77,376 | more trees in the world |
+| Street furniture | 22,265 → 26,951 | 19,825 → 24,516 | more streets |
+| Ground | 122,440 → 124,888 | 119,908 → 123,462 | more ground |
+| Other | 232 → 6,536 | 1,236 → 6,534 | the ten ramps (REQ-067) |
+
+The ramps are one mesh with one draw call. It is drawn also when no ramp is in view. This stays: it is about 1 % of the triangles, and squares of their own would need a second way for their shadows.
+
 ### Review of the architecture
 
 - **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
