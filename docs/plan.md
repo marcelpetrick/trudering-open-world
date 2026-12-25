@@ -235,7 +235,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 | Step | Task | Done when | Release |
 |---|---|---|---|
-| 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | built, not on `main` yet: one browser test of the phone errand fails with it; v0.28.0 |
+| 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | done (0.27.21 to 0.27.23), in v0.28.0 |
 | 24 | Speed 1 (REQ-073): culling. Only squares of the world inside the view and inside the shadow box are drawn | step 13, iteration 2: triangles per scene fall; a limit in CI | done (0.27.10 to 0.27.13), in v0.28.0 |
 | 25 | Speed 2 (REQ-073): hidden things. For each section of street the pipeline works out beforehand which squares the houses hide; the game leaves them out | no visible thing is missing in 200 views from random places; the gain is measured before it is kept | v0.29.0 |
 | 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.31.0 |
@@ -249,6 +249,11 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option. Also the two overlaps in small windows that [the review](reviews/2026-12-25.md) left open: the note of the called car and the police banner over the minimap | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | v0.31.0 |
 | 35 | First fixes of the [architecture review](reviews/2026-12-24.md#between-v0270-and-v0280-code-and-architecture): one list of solid things, one owner for the place of the player, and the three small findings | each has a test; nobody leaves a house into a parked car | done (0.27.6), in v0.28.0 |
 | 36 | `main.ts` in parts: seven cuts, one commit each, without a change in behavior; a C4 component view of the frame | the scene pictures and the browser tests stay the same; the new modules count for the coverage | v0.29.0 (cuts 1, 3 and 7, before step 28), v0.31.0 (the rest) |
+| 37 | Review of all code, in two halves, and of all assets: rights, quality, size (owner, 2026-12-25) | every file is read; findings of high or medium severity are fixed, the others stand here with their step | v0.28.0 (what is high), v0.29.0 |
+| 38 | The software bill of materials names everything that ships, also map data, textures and sounds, in SPDX and in CycloneDX form; the pipeline checks both (REQ-060) | both files pass the check of their standard; a shipped file without an entry fails a test | v0.28.0 |
+| 39 | More silly remarks of the player in the arrest scene (REQ-061) | no remark comes again before all have been said | v0.28.0 |
+| 40 | Tracks on grass (REQ-081) behind the red car, the buggy and the tank, which go away by themselves | none on the street; no more than one more draw call | v0.29.0 |
+| 41 | Traffic cars that crumple, fold and get squashed under the tank (REQ-082) | the tank gets over a parked car and leaves it flat; no scene is slower | v0.29.0; after step 18 |
 
 **Corrected on 2026-12-25** after a check of the plan in a fresh context, which found four high points:
 
@@ -461,6 +466,11 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-24 | "Get the functional aspects done, like the three schools, the crows and the sports ground." | the schools and the sports ground are live since v0.25.0 (REQ-049, REQ-069); the crows are done (0.26.7) and come with v0.27.0 (REQ-070) |
 | 2026-12-24 | "Also do intermediate code and architecture reviews." | [working style, point 10](../AGENTS.md#working-style-owner-2026-12-24); the first one runs on the candidate of v0.28.0 |
 | 2026-12-24 | "Get the quality up, the performance has to get better." | REQ-073 and REQ-079, [steps 24 to 34](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24); [working style, point 11](../AGENTS.md#working-style-owner-2026-12-24): no release may be slower or look worse than the one before |
+| 2026-12-25 | "Review if we have a proper SBOM as part of the release page, in SPDX format and also CycloneDX." | REQ-060, step 38: the releases have both files already, but they name only the game and three.js, and only the SPDX file is checked |
+| 2026-12-25 | "Review all the code and the assets." | step 37 |
+| 2026-12-25 | "Make the cars and the tank also leave temporary tracks when you drive over grass or lawn." | REQ-081, step 40 |
+| 2026-12-25 | "More funny sayings of the avatar when the police beats him." | REQ-061, step 39 |
+| 2026-12-25 | "The other cars shall be more destructible, fold, and get squished when the tank drives over the bonnet." | REQ-082, step 41 |
 
 ## Risks
 

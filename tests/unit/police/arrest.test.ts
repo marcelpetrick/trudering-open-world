@@ -8,7 +8,12 @@ import {
   type ArrestCue,
   type ArrestSetting,
 } from "../../../src/police/arrest";
-import { FIGURE_LINES, OFFICER_LINES } from "../../../src/police/arrestLines";
+import {
+  DIZZY_LINES,
+  EXCUSE_LINES,
+  FIGURE_LINES,
+  OFFICER_LINES,
+} from "../../../src/police/arrestLines";
 import { arrestRoom } from "../../../src/police/arrestPlace";
 import { HALF_LENGTH, HALF_WIDTH } from "../../../src/police/space";
 import { LONGEST_WAY } from "../../../src/police/footpath";
@@ -266,6 +271,26 @@ describe("the arrest scene (REQ-061)", () => {
       expect(lines.length).toBeGreaterThanOrEqual(6);
       expect(new Set(lines).size).toBe(lines.length);
     }
+  });
+
+  it("lets the figure make an excuse, three remarks and a last one, and none again too soon", () => {
+    const arrest = createArrest({ heightAt: () => 0, seed: 3 });
+    const said: string[] = [];
+    const scene = () => {
+      arrest.start(setting());
+      const lines: string[] = [];
+      while (arrest.running)
+        for (const cue of arrest.step()) if (cue.kind === "shout") lines.push(cue.line);
+      const from = (list: readonly string[]) => lines.filter((line) => list.includes(line));
+      expect(from(EXCUSE_LINES)).toHaveLength(1);
+      expect(from(FIGURE_LINES)).toHaveLength(3);
+      expect(from(DIZZY_LINES)).toHaveLength(1);
+      said.push(...from(FIGURE_LINES));
+    };
+    // Six scenes use all 18 remarks once; then the list starts again.
+    for (let i = 0; i < FIGURE_LINES.length / 3; i++) scene();
+    expect(new Set(said).size).toBe(FIGURE_LINES.length);
+    for (let i = 0; i < 20; i++) scene();
   });
 
   it("stops at once when it is broken off, and can start again", () => {

@@ -16,7 +16,14 @@ import {
   type WalkerWorld,
 } from "../game/walker";
 import { createRng } from "../npc/rng";
-import { ARREST_LINES, DIZZY_LINE, FIGURE_LINES, GOODBYE_LINE, OFFICER_LINES } from "./arrestLines";
+import {
+  ARREST_LINES,
+  DIZZY_LINES,
+  EXCUSE_LINES,
+  FIGURE_LINES,
+  GOODBYE_LINE,
+  OFFICER_LINES,
+} from "./arrestLines";
 import { doorPose, HIT, recoverPose, smooth, staggerPose, swingPose } from "./arrestPoses";
 import { apart, findFootpath, lengthOf, type Spot } from "./footpath";
 import { HALF_WIDTH } from "./space";
@@ -50,6 +57,8 @@ export const SCENE = {
   /** A second car this near sends two officers, or one. */
   nearCar: 12,
   farCar: 14,
+  /** The figure makes an excuse this long after the start. */
+  excuse: 1.6,
   /** A line stays this long. */
   bubble: 1.5,
   /** The scene begins this long after the catch at the latest, also when a car still rolls. */
@@ -57,6 +66,9 @@ export const SCENE = {
   /** No scene is longer. With settle it stays within POLICE.sceneMost. */
   longest: 12,
 } as const;
+
+/** Nobody says more lines of one list in a scene. */
+const MOST_LINES = 3;
 
 interface Pose extends Spot {
   readonly heading: number;
@@ -175,8 +187,14 @@ export function createArrest({
   /** Where the walker's own step puts an officer: on their way, see walk. */
   let place: Spot = { x: 0, z: 0 };
   const world: WalkerWorld = { resolve: () => place, heightAt };
-  /** The lines that were not said in this scene. */
-  let unsaid: readonly string[] = [];
+  /** The lines that were not said yet. A list starts again when it could run out in a scene. */
+  let unsaid = ARREST_LINES;
+  function renewLines() {
+    for (const lines of [OFFICER_LINES, EXCUSE_LINES, FIGURE_LINES, DIZZY_LINES]) {
+      const said = lines.filter((line) => !unsaid.includes(line));
+      if (lines.length - said.length < MOST_LINES) unsaid = [...unsaid, ...said];
+    }
+  }
   const pick = (lines: readonly string[]) => {
     const left = lines.filter((line) => unsaid.includes(line));
     const line = left[random.int(left.length)] as string;
@@ -292,6 +310,7 @@ export function createArrest({
 
   function approach(now: ArrestSetting) {
     if (passed(0.5)) say(officers[0], pick(OFFICER_LINES), now);
+    if (passed(SCENE.excuse)) say(undefined, pick(EXCUSE_LINES), now);
     let there = inAct >= SCENE.figureOut + SCENE.outTime;
     for (const officer of officers) {
       const since = inAct - officer.delay;
@@ -323,9 +342,10 @@ export function createArrest({
       const [x, z] = [figure.x + 0.5 * Math.sin(turn), figure.z + 0.5 * Math.cos(turn)];
       cues.push({ kind: "dust", x, z });
     }
-    if (passed(0.5)) say(undefined, pick(FIGURE_LINES), now);
-    if (passed(1.3)) say(officers.at(-1), pick(OFFICER_LINES), now);
-    if (passed(2.2)) say(undefined, pick(FIGURE_LINES), now);
+    if (passed(0.2)) say(undefined, pick(FIGURE_LINES), now);
+    if (passed(1)) say(officers.at(-1), pick(OFFICER_LINES), now);
+    if (passed(1.3)) say(undefined, pick(FIGURE_LINES), now);
+    if (passed(2.4)) say(undefined, pick(FIGURE_LINES), now);
     if (inAct >= SCENE.beat) enter("back");
   }
 
@@ -335,7 +355,7 @@ export function createArrest({
       cues.push({ kind: "whistle", x, z });
       say(officers[0], GOODBYE_LINE, now);
     }
-    if (passed(0.8)) say(undefined, DIZZY_LINE, now);
+    if (passed(0.8)) say(undefined, pick(DIZZY_LINES), now);
     let gone = inAct >= SCENE.sit + SCENE.rise;
     for (const officer of officers) {
       if (inAct < officer.delay + 0.3) walk(officer, now, 1);
@@ -393,7 +413,7 @@ export function createArrest({
       officers = callOut(at);
       if (officers.length === 0) return false;
       setting = at;
-      unsaid = ARREST_LINES;
+      renewLines();
       clock = 0;
       enter("approach");
       const { x, z, heading } = at.figure;

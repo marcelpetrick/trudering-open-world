@@ -15,6 +15,18 @@ export const OFFICER_LINES = [
   "Hände hoch!",
   "Schluss jetzt!",
 ] as const;
+/** What the player tries before the officers are there. */
+export const EXCUSE_LINES = [
+  "I bin's Taxi!",
+  "Kaffee, Chef?",
+  "Is scho Wiesn?",
+  "Der Baum war's!",
+  "Parkschein? Da!",
+  "Gas war links?",
+  "Mein Navi war's!",
+  "I muaß aufs Klo!",
+] as const;
+/** What the player says to the blows. */
 export const FIGURE_LINES = [
   "Aua!",
   "Des kitzelt!",
@@ -22,14 +34,35 @@ export const FIGURE_LINES = [
   "Ned die Frisur!",
   "Is ja gut!",
   "Mei Hintern!",
+  "Mei Leberkas!",
+  "Ned ins Gsicht!",
+  "Links juckt's!",
+  "Is des Massage?",
+  "Bitte tiefer!",
+  "Au, mei Karma!",
+  "I sag's Mama!",
+  "Zefix, mei Zeh!",
+  "Bio-Watschn?",
+  "Takt halten!",
+  "Noch a Runde?",
+  "Des gibt Punkte!",
 ] as const;
-/** When the officers go, and when the player gets up. */
+/** What the player says when they get up, with stars round the head. */
+export const DIZZY_LINES = [
+  "Wo bin i?",
+  "Schöne Sterne!",
+  "Nomoi, bitte!",
+  "Wer hat gwonna?",
+  "Fünf Sterne!",
+] as const;
+/** When the officers go. */
 export const GOODBYE_LINE = "Feierabend!";
-export const DIZZY_LINE = "Wo bin i?";
 
+/** Each line is a row of 96 pixels in one picture: at most 42, so that it fits 4096 pixels. */
 export const ARREST_LINES: readonly string[] = [
   ...OFFICER_LINES,
+  ...EXCUSE_LINES,
   ...FIGURE_LINES,
+  ...DIZZY_LINES,
   GOODBYE_LINE,
-  DIZZY_LINE,
 ];
