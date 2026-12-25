@@ -74,9 +74,10 @@ const rootSize = (page: Page) =>
  * is that touch, without one that would press something. The text size follows the layout.
  */
 async function touchAgain(page: Page) {
-  await page.evaluate(() =>
-    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" })),
-  );
+  await page.evaluate(() => {
+    for (const type of ["pointerdown", "pointerup"])
+      window.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }));
+  });
   await expect(page.locator("body")).toHaveClass(/touch-active/);
 }
 
@@ -290,6 +291,52 @@ for (const device of TOUCH_DEVICES) {
     });
   });
 }
+
+test.describe("a tablet with a keyboard", () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
+
+  test("REQ-072 the first tap after a key, and the first click after a tap, reach their option", async ({
+    page,
+  }) => {
+    test.setTimeout(200_000);
+    const errors = await load(page);
+    await choose(page, 200, true);
+    const options = page.getByRole("dialog", { name: "Options" });
+    const radio = (name: string) => options.getByRole("radio", { name, exact: true });
+    const layout = page.locator("body");
+    // W and O are game keys: the layout for a keyboard shows, with its smaller limit.
+    await page.keyboard.press("KeyW");
+    await page.keyboard.press("KeyO");
+    await expect(layout).not.toHaveClass(/touch-active/);
+    await expect.poll(() => rootSize(page)).toBe(16);
+    // A finger and a button stay down for a moment, so the page has time to move.
+    const middleOf = async (name: string) => {
+      const option = options.getByText(name, { exact: true });
+      await option.scrollIntoViewIfNeeded();
+      const box = await option.boundingBox();
+      if (!box) throw new Error(`${name} does not show`);
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const cdp = await page.context().newCDPSession(page);
+    const finger = await middleOf("175 %");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+    await page.waitForTimeout(150);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(radio("175 %")).toBeChecked();
+    await expect(layout).toHaveClass(/touch-active/);
+    await expect.poll(() => rootSize(page)).toBe(28);
+    // The other way round, with a mouse.
+    const mouse = await middleOf("150 %");
+    await page.mouse.move(mouse.x, mouse.y);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await expect(radio("150 %")).toBeChecked();
+    await expect(layout).not.toHaveClass(/touch-active/);
+    await expect.poll(() => rootSize(page)).toBe(16);
+    expect(errors).toEqual([]);
+  });
+});
 
 /** Where a dialog is scrolled to, after two more pictures: then every part has its new size. */
 const placeOf = (page: Page, name: string) =>

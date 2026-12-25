@@ -86,6 +86,7 @@ import { createDisplayOptions, createOptions } from "./game/options";
 import { onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
+import { createAfterPress } from "./ui/afterPress";
 import { createFpsMeter, type FpsReading } from "./ui/fps";
 import { createFpsBox } from "./ui/fpsBox";
 import "./ui/fpsBox.css";
@@ -335,15 +336,18 @@ textScale.watch(() => {
   worldText.value = textScale.world;
 });
 // The layout for fingers has room for other sizes than the one for a keyboard. The other parts
-// move only when the size is another one then.
+// move only when the size is another one then, and never under a finger that is down.
 const forFingers = () => document.body.classList.contains("touch-active");
 let fingers = forFingers();
-new MutationObserver(() => {
+const followLayout = createAfterPress(window, () => {
   if (forFingers() === fingers) return;
   fingers = !fingers;
   const { factor } = textScale;
   textScale.apply();
   if (textScale.factor !== factor) window.dispatchEvent(new Event("resize"));
+});
+new MutationObserver(() => {
+  if (forFingers() !== fingers) followLayout();
 }).observe(document.body, { attributeFilter: ["class"] });
 
 async function start() {
