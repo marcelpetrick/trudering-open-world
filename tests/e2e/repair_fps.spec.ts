@@ -11,11 +11,15 @@ const START = { x: -84.5, z: -101.9, heading: 0 };
 
 const health = (page: Page) => page.evaluate(() => window.__game?.car.health ?? NaN);
 
+// Without a graphics card one picture can take 5 s, and the first number needs four of them.
+const FIRST_NUMBER = { timeout: 60_000 };
+
 test("the HUD shows frames per second that change over time", async ({ page }) => {
+  test.setTimeout(240_000);
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const box = page.locator("#fps");
-  await expect(box.locator(".fps-value")).toHaveText(/^\d+fps$/, { timeout: 15_000 });
+  await expect(box.locator(".fps-value")).toHaveText(/^\d+fps$/, FIRST_NUMBER);
   await expect(box.locator(".fps-ms")).toHaveText(/^\d+\.\d ms$/);
   // REQ-072: the colour has a word, and the graph has its columns and lines.
   await expect(box.locator(".fps-word")).toHaveText(/^(● smooth|▲ fair|■ slow)$/);
@@ -23,18 +27,16 @@ test("the HUD shows frames per second that change over time", async ({ page }) =
   const first = await page.evaluate(() => window.__game?.fps);
   expect(first?.fps).toBeGreaterThan(0);
   // A new reading arrives after every second of drawn frames.
-  await expect
-    .poll(() => page.evaluate(() => window.__game?.fps), { timeout: 15_000 })
-    .not.toEqual(first);
+  await expect.poll(() => page.evaluate(() => window.__game?.fps), FIRST_NUMBER).not.toEqual(first);
 });
 
 test("the frames per second match the frames actually drawn", async ({ page }) => {
   // A slow software renderer can take several seconds for one frame, so the window is counted in
   // drawn frames, not in seconds.
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
-  await expect(page.locator("#fps .fps-value")).toHaveText(/^\d/, { timeout: 15_000 });
+  await expect(page.locator("#fps .fps-value")).toHaveText(/^\d/, FIRST_NUMBER);
   // Until 6 more frames are drawn, count them and average the HUD readings. On a busy GPU the game
   // skips drawing some animation frames; the counter must show the drawn ones, not the callbacks.
   const { drawnRate, shown, readings } = await page.evaluate(async () => {
@@ -71,7 +73,7 @@ test("REQ-072 the graph is drawn once per second, not in every frame", async ({ 
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const graph = page.locator("#fps .fps-graph svg");
-  await expect(graph).toBeVisible({ timeout: 15_000 });
+  await expect(graph).toBeVisible(FIRST_NUMBER);
   const { frames, changes } = await page.evaluate(async () => {
     const game = window.__game;
     const picture = document.querySelector("#fps .fps-graph svg")?.parentElement;
