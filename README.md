@@ -49,6 +49,10 @@
 
 ![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat after you, a black car on the other lane](docs/img/readme-walk.png)
 
+Eight types of cars drive through the streets, from the small car to the delivery van. Come close, and you see the driver and the number plate.
+
+![Traffic on Turnerstraße: a white, a grey and another white car wait in a row behind the red hatchback, and a black car waits in the side street](docs/img/readme-traffic.png)
+
 ![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
 
 ![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
@@ -65,7 +69,7 @@
 
 ![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
 
-![In the living room of a house: a sofa, a lamp, a table with a book, and a picture of a ginger cat](docs/img/readme-rooms.png)
+![In the living room of a house: a sofa, a plant, a table with a book, three pictures on the wall and a shelf full of books](docs/img/readme-rooms.png)
 
 ![On the red running track of the sports ground beside the Feldbergschule, with a goal and white lines on the turf](docs/img/readme-sports-ground.png)
 
