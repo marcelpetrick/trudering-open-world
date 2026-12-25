@@ -19,7 +19,7 @@
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![The red hatchback at 56 km/h on Turnerstraße, with the speedometer and the small map with the route in the corner](docs/img/readme-car.png)
+![The red hatchback at 51 km/h on Turnerstraße, a dark van on the other lane, with the speedometer and the small map with the route in the corner](docs/img/readme-car.png)
 
 ## Highlights
 

@@ -637,6 +637,23 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 - Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
 - Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
 
+#### Before v0.29.0: compared with v0.28.0
+
+Measured on 2026-12-25 on the laptop of the tables above, with its graphics card, while other programs kept the processor busy (load average 23 to 47 on 20 threads). Times are ms per picture, v0.28.0 → v0.29.0.
+
+The drive with 50 km/h ran in both versions **at the same time**, so that heat and load hit both alike:
+
+| Round | Processor, median | Processor, 95 % | Graphics card, median | Longest picture |
+|---|---|---|---|---|
+| 1 | 7.2 → 7.1 | 18.8 → 18.5 | 19.9 → 19.8 | 313 → 107 |
+| 2 | 12.3 → 12.2 | 28.8 → 27.5 | 14.0 → 14.0 | 97 → 75 |
+| 3, processor down to 399 MHz | 13.0 → 12.5 | 32.8 → 31.1 | 13.8 → 14.3 | 5,178 → 2,863 |
+
+One after the other, median of three runs: the police chase needs 16.9 → 9.9 ms on the processor, and its slowest 1 % of the pictures 111 → 41 ms. The start needs 14.3 → 16.8 ms there, but its runs differ from 9.3 to 17.2 ms, so this says nothing. Draw calls stay the same (157 at the start, 138 on the drive); the new cars add 1 % triangles.
+
+- **Runs one after the other mislead on this laptop.** Two of four such drives of v0.29.0 had pictures of more than 1 s (up to 2.6 s), and none of five of v0.28.0. In round 3 above both versions had them. The processor falls to 400 MHz from heat, a picture then has to catch up 30 steps, and that makes the next one late too ([step 44](plan.md)).
+- **Pictures:** of the reference pictures without trees only `richcity-parked-car.png` differs. It shows a real car now.
+
 #### Before v0.28.0: compared with v0.27.0
 
 Measured on 2026-12-25 with `--gpu` on the same laptop, both builds in turns, two rounds. Other programs kept the machine very busy (load average 63 to 82), so only the comparison counts, not the single number. Each cell has round 1 / round 2.
