@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.28.0 – 2026-12-25 14:55 UTC
+
+The game runs two to almost three times as fast as v0.27.0 on a graphics card, with the same pictures. An error in one part, a missing file or a lost picture no longer ends the game. Set the text size from 80 to 200 %, and see the last 10 seconds of the frame rate in a graph. When the police beat you up, you answer with many new silly remarks. The release page now lists every part of the game in SPDX and in CycloneDX form. The screenshot was taken on a very busy computer, so the graph still shows the long start in red. Next: tracks on grass, new traffic cars that fold, softer light, and then the night.
+
+![v0.28.0: the player stands behind the red car on Turnerstraße with the two cats, and a box at the top right shows the frames per second with a graph](img/timeline/v0.28.0.png)
+
 ## v0.27.0 – 2026-12-24 21:55 UTC
 
 Drift with the handbrake, jump over ten wooden ramps, and feed the crows on the sports ground: press E, and they come down for the peanuts. The engine, the gear lever and the handbrake have recorded sounds. Crashes push cars by their weight, and drivers get out and complain. A new bridge crosses the railway on Schmuckerweg. v0.26.0 was never published; its changes are in this version. The screenshot shows the crows on the northern pitch. Next: faster pictures, sharper light, text size, and a game that does not crash.

@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.28.0",
+    released: "2026-12-25T14:55:57Z",
     changes: [
       "The game runs much more smoothly, with up to 60 pictures per second.",
       "An error in one part, a missing file or a lost picture no longer ends the game.",
