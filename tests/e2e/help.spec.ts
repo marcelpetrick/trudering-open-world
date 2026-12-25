@@ -2,7 +2,7 @@
 // REQ-048: H opens the help overlay, H or Esc closes it, the game keeps running behind it.
 // REQ-053: I or the About button opens the separate About overlay, also from the open help.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { POLICE_NOTE, policeRows } from "../../src/police/table";
 import { ABOUT } from "../../src/ui/about";
 import { CONTROL_ROWS } from "../../src/ui/controls";

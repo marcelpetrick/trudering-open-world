@@ -69,6 +69,26 @@ function horizonColor(renderer: WebGLRenderer, sky: Sky): Color {
   return sum;
 }
 
+/** Clouds and the disc of the sun are left out of the baked lighting and the horizon colour. */
+function clearSky(sunDirection: Vector3): Sky {
+  const sky = createSky(sunDirection);
+  uniform(sky, "cloudCoverage").value = 0;
+  uniform(sky, "showSunDisc").value = 0;
+  sky.scale.setScalar(5);
+  return sky;
+}
+
+/** Bakes the light of the sky; it lives only on the graphics card. */
+function bakeLight(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
+  const lightingScene = new Scene();
+  lightingScene.add(sky);
+  const pmrem = new PMREMGenerator(renderer);
+  const light = pmrem.fromScene(lightingScene, 0.04);
+  lightingScene.remove(sky);
+  pmrem.dispose();
+  return light;
+}
+
 /**
  * Adds the physically based sky (three.js Sky) with its sun in the direction of the shadow
  * light, and bakes it into the scene's environment light (PMREM). Returns the horizon colour
@@ -80,22 +100,11 @@ export function installSky(
   sunDirection: Vector3,
   fogTint: number,
 ) {
-  const sky = createSky(sunDirection);
-  // Clouds are left out of the baked lighting and the horizon colour.
-  const coverage = uniform(sky, "cloudCoverage").value as number;
-  uniform(sky, "cloudCoverage").value = 0;
-  uniform(sky, "showSunDisc").value = 0;
-  sky.scale.setScalar(5);
+  const sky = clearSky(sunDirection);
   const horizon = horizonFog(horizonColor(renderer, sky), fogTint);
-  const lightingScene = new Scene();
-  lightingScene.add(sky);
-  const pmrem = new PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(lightingScene, 0.04);
-  lightingScene.remove(sky);
-  pmrem.dispose();
-  scene.environment = environment.texture;
+  scene.environment = bakeLight(renderer, sky).texture;
 
-  uniform(sky, "cloudCoverage").value = coverage;
+  uniform(sky, "cloudCoverage").value = SKY_UNIFORMS.cloudCoverage;
   uniform(sky, "showSunDisc").value = 1;
   // Give the visible horizon and the mist the same colour, including below the far terrain edge.
   // Three.js mixes fog in after tone mapping, in the output colour space, so the sky does too.
@@ -122,6 +131,13 @@ export function installSky(
     /** Lets the clouds drift (seconds). */
     tick: (seconds: number) => {
       uniform(sky, "time").value = seconds;
+    },
+    /** REQ-080: bakes the light again after a lost graphics context. */
+    relight: () => {
+      const clear = clearSky(sunDirection);
+      scene.environment = bakeLight(renderer, clear).texture;
+      clear.geometry.dispose();
+      clear.material.dispose();
     },
   };
 }

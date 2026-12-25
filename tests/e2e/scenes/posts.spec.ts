@@ -2,7 +2,7 @@
 // REQ-041: posts can be knocked over. Two hits bend and then break a street-name post, and
 // each costs health; one hit of 70 km/h or more fells a traffic light at once. The scenes run
 // on the manual scene clock (60 Hz ticks), so every run gives the same result.
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { openScene } from "../helpers/scene";
 import { signalAt } from "../helpers/sceneWorld";
 

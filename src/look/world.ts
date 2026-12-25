@@ -25,7 +25,6 @@ export interface LookAssets {
   rects: TileRect[];
   /** The land-class mask and detail textures used on high. */
   groundDetail?: Omit<GroundDetail, "bounds"> | undefined;
-  treeClasses: ArrayBuffer;
   /** Loads an image of the walls and roofs by name; the houses are drawn without it until then. */
   loadSurface: LoadSurface;
   houseStyles?: HouseStyles | undefined;
@@ -98,6 +97,8 @@ export function buildLook(
       ground.update(x, z, upload);
       lod.update(x, z);
     },
+    /** After a lost graphics context (REQ-080). */
+    restore: surfaces.restore,
     loaded: ground.loaded,
     /** Resolves when the ground tiles in reach and the house textures are loaded. */
     settled: async () => {

@@ -139,6 +139,22 @@ function parseLane(
   };
 }
 
+/**
+ * REQ-080: nothing gets ahead on a circle of lanes without length, so a car would look for its next
+ * lane for ever.
+ */
+function checkCircles(lanes: readonly Pick<Lane, "length" | "next">[]) {
+  const dots = new Set(lanes.flatMap(({ length }, index) => (length === 0 ? [index] : [])));
+  let left: number;
+  do {
+    left = dots.size;
+    // Whoever leads to no other lane without length is in no such circle.
+    for (const dot of dots)
+      if (!(lanes[dot] as Lane).next.some((on) => dots.has(on))) dots.delete(dot);
+  } while (dots.size < left);
+  for (const dot of dots) fail(`lane ${dot}`);
+}
+
 function parseWalk(walk: unknown, unit: number): WalkGraph {
   const data = walk as Partial<RoadGraphData["walk"]> | null;
   if (typeof data !== "object" || data === null) fail("walk");
@@ -182,6 +198,7 @@ export function parseRoadGraph(data: unknown): RoadGraph {
   const lanes = records.map((record, index) =>
     parseLane(record, index, records.length, nodes.id.length, unit),
   );
+  checkCircles(lanes);
   lanes.forEach((lane, index) => {
     for (const next of lane.next) {
       const target = lanes[next];

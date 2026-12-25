@@ -2,7 +2,7 @@
 // REQ-054: the minimap shows the streets around the player, follows the walk and the drive, and
 // N or the touch Map button shows and hides it. REQ-062: it turns, so that the way ahead is up.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import type { MinimapState } from "../../src/ui/minimap";
 import { coveredControls, overlaps } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";

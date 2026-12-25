@@ -2,7 +2,7 @@
 // REQ-006: F gets into the red car within 3 m, W drives it, F gets out beside it.
 // REQ-009: the Sources button opens the dialog with every dataset credit.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { sirenCredit } from "../../src/audio/credits";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { createCollider, parseCollision } from "../../src/game/collision";

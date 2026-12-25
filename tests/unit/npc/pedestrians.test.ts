@@ -146,6 +146,28 @@ describe("pedestrians", () => {
     expect(pedestrianPose(point, walker)).toEqual({ x: 6, z: 8, heading: 0 });
   });
 
+  it("does not look for ever where all paths have no length, and passes one on its way (REQ-080)", () => {
+    // Two paths between two vertices at the same place, and nothing else.
+    const { walk: dots } = graphOf([], { xz: [60, 80, 60, 80], e: [0, 1, 0, 0, 1, 0] });
+    const walker = person(0, 0, true);
+    let asked = 0;
+    const random = () => {
+      if (++asked > 100) throw new Error("looks for ever");
+      return 0.5;
+    };
+    stepPedestrians(dots, [walker], DT, world({ random }));
+    // Each of the 8 choices takes one number.
+    expect([walker.edge, walker.t, asked]).toEqual([0, 0, 8]);
+    const { walk: way } = graphOf([], {
+      xz: [0, 0, 100, 0, 100, 0, 200, 0],
+      e: [0, 1, 0, 1, 2, 0, 2, 3, 0],
+    });
+    const other = person(0, 9.99, true);
+    stepPedestrians(way, [other], DT, world({ random: () => 0.5 }));
+    expect(other.edge).toBe(2);
+    expect(other.t).toBeGreaterThan(0);
+  });
+
   it("waits at a zero-length crossing when a moving car is near its single point", () => {
     const { walk: paths } = graphOf([], { xz: [0, 0, 400, 0], e: [0, 1, 0, 1, 1, 1] });
     const walker = person(0, 39.99, true);

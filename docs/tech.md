@@ -2502,3 +2502,51 @@ The [size test](../tests/unit/ui/pixelSizes.test.ts) fails on a fixed `px` size 
 
 1. Run `npx vitest run tests/unit/ui`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/text_size.spec.ts --workers 1`. All tests pass.
+
+### B51. The game does not crash (REQ-080)
+
+**Purpose.** An error, a missing file or a lost graphics card must not end the game. This section says what stops where, and what the player reads.
+
+```mermaid
+%% Purpose: where an error goes. C4 component view, scope: src/guard in the game client.
+flowchart LR
+  main["main.ts<br/>start, frame loop"] -->|"each optional part"| parts["parts.ts<br/>log once, count, restart or off"]
+  loaders["loadWorld.ts and the other loaders"] -->|"each file"| files["files.ts, worldFiles.ts<br/>needed or optional"]
+  canvas["canvas"] -->|"context lost, restored"| context["context.ts<br/>pause, make again, go on"]
+  page["errors that nobody caught"] --> watch["watch.ts<br/>is there still a picture?"]
+  files -->|"a needed file is missing"| notice["notice.ts<br/>box with Load again"]
+  context --> notice
+  watch --> notice
+  parts -->|"count per part"| hook["window.__guard<br/>browser tests expect 0"]
+  files -->|"count"| hook
+  watch -->|"count"| hook
+```
+
+**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
+
+**Files.** The game needs the list of files, the ground, the houses and their walls. Without one of them it says which one is missing and offers to load again. All others have a replacement:
+
+| Missing or broken | The game then has |
+|---|---|
+| Trees, roads, street life, signs, shops, sports ground | none of them; without the roads no sports ground either |
+| Road graph | no people, no traffic, no police, no errands and no call of the car |
+| Photo of the ground, pictures of the surfaces | plain colours |
+| Tags of the houses and pictures of their walls | the usual look |
+| Pictures of the trees | hidden trees; their trunks still stop a car |
+| A part that loads later (houses, crows) | a shut door, no crows; the next visit tries again |
+
+A file that is cut short counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
+
+**Graphics context.** A driver that restarts takes the picture away. The simulation and the sound wait, and a box says so. three.js makes most things again by itself. [main.ts](../src/main.ts) makes again what was drawn only once: the light of the sky, the pictures of far trees, the shadow of houses and trees, and the walls. The fences of the pictures before belong to the old context, so [framesInFlight.ts](../src/look/framesInFlight.ts) counts them as done, and the frame loop waits for none of them. After 8 s without a restore the box offers to load again.
+
+**Errors that nobody caught.** They are counted and stay in the console. The box appears only when no new picture comes within 6 s ([watch.ts](../src/guard/watch.ts)).
+
+**Signals.** No code of the project may signal a process that it did not start. [test_signals.py](../tests/tools/test_signals.py) knows each line that sends a signal, with the reason why it is safe. A new one, also in a comment, fails there until somebody has checked it.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/guard tests/unit/robot`. All tests pass in about a minute.
+2. Run `ROBOT_MINUTES=30 npx vitest run tests/unit/robot` for a longer game. It passes in 1 to 5 minutes, depending on what else the computer does.
+3. Run `npm run build`, then `PLAY_ROUNDS=20 npx playwright test tests/e2e/long_play.spec.ts -g memory`. It plays 30 minutes of game time in equal rounds in about 6 minutes, and the memory stays level. The pipeline plays 3 rounds.
+4. Run `npx playwright test tests/e2e/crash_free.spec.ts tests/e2e/context_lost.spec.ts tests/e2e/long_play.spec.ts`. All tests pass.
+5. Open the game with `?teleport`. Run `__guard.breakNext("people")` in the console of the browser. The people vanish and come back, and `__guard.caught` names the part.

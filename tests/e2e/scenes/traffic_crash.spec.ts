@@ -3,7 +3,7 @@
 // school, so nothing stops a thrown car within its reach. The traffic car waits at the red
 // light; the player's car then rolls into it at a set speed (the test clock runs per tick).
 // REQ-041: a knocked-over signal switches its junction off, also when a thrown car hits it.
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { contactAt } from "../helpers/sceneWorld";
 
 const X0 = 265;

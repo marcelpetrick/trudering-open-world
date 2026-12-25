@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../helpers/test";
 import { captureSceneFailure, openScene, runScene } from "../helpers/scene";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
@@ -93,8 +93,10 @@ test("REQ-033 keeps the wall beside balcony windows free of black dots (A-55)", 
 
 test("REQ-033 draws a finish without its image and stays within 16 texture units (A-55)", async ({
   page,
+  allowed,
 }) => {
   test.setTimeout(240_000);
+  allowed.push("files");
   const texts: string[] = [];
   page.on("console", (message) => texts.push(message.text()));
   await page.route("**/textures/houses/brick.webp", (route) => route.abort());

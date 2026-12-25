@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { lanePose, parseRoadGraph } from "../../src/npc/graph";
 import type { StreetLifeData } from "../../src/street";
 import { signalGroups } from "../../src/street/approaches";

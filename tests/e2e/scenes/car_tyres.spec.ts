@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../helpers/test";
 import { redHatchback } from "../../../src/car/spec";
 import { openScene } from "../helpers/scene";
 

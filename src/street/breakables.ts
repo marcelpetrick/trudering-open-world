@@ -265,6 +265,8 @@ export function createBreakables(options: {
   const treeAt = new Map(trees.map(({ x, z }, index) => [placeKey(x, z), index]));
 
   const breaks: Break[] = [];
+  /** Where each parked car stands in this list. */
+  const shovedAt = new Map<number, number>();
   const falling = new Set<Fallen>();
   let felled: Felled[] = [];
   /** The trunks on a street as boxes; undefined after one of them has moved. */
@@ -532,7 +534,10 @@ export function createBreakables(options: {
         };
         done = { ...hit, impact, fallen: fall(item, car, travel, speed, what) };
       }
-      breaks.push(done);
+      // Only parked cars break more than once: the last hit stays, so the list has an end (REQ-080).
+      const known = row === undefined ? undefined : shovedAt.get(row);
+      if (row !== undefined && known === undefined) shovedAt.set(row, breaks.length);
+      breaks[known ?? breaks.length] = done;
       return done;
     },
     /**
@@ -559,7 +564,7 @@ export function createBreakables(options: {
       for (const { id } of slid) trackCar(id);
       return { moved: [...moved], landed, slid, knocks };
     },
-    /** Everything broken so far, in order. */
+    /** Everything broken so far, in order; a parked car once, with its last hit. */
     breaks: breaks as readonly Break[],
   };
 }

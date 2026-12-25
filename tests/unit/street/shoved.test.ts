@@ -107,6 +107,34 @@ describe("REQ-059 a parked car", () => {
     expect(shoved.box.x).toBeCloseTo(0, 1);
   });
 
+  it("is in the list of what broke once, however often it is shoved (REQ-080)", () => {
+    const sites: OrientedSite[] = [
+      [0, 5, ALONG],
+      [30, 5, ALONG],
+    ];
+    const { field } = run({ kmh: 40, sites });
+    const shove = (row: number, impactSpeed: number) => {
+      const { x, z } = field.parkedCars()[row] as Box;
+      const cars = [...field.grid.cells.values()].flat().filter(({ kind }) => kind === "parked");
+      const car = cars.find(({ bounds }) => Math.abs((bounds.minX + bounds.maxX) / 2 - x) < 1);
+      const contact: CrashContact = {
+        kind: "building",
+        point: [x, z - 2],
+        normal: [0, -1],
+        impactSpeed,
+      };
+      const hitter = { x, z: z - 4, heading: 0, speed: impactSpeed, mass: 1200, width: 1.8 };
+      expect(field.strike(car as object, contact, hitter)).toBeDefined();
+      for (let tick = 0; tick < 600; tick++) field.step(STEP);
+    };
+    shove(1, 12);
+    for (const speed of [13, 14, 15]) shove(0, speed);
+    expect(field.breaks.map(({ parked, speed }) => [parked, speed])).toEqual([
+      [0, 15],
+      [1, 12],
+    ]);
+  });
+
   it("counts for the police as a hit at this parked car, held or shoved (REQ-051)", () => {
     const sites: OrientedSite[] = [
       [40, 40, ALONG],

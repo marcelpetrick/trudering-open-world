@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-047: the pogo stick. J gets on, Space charges a big jump, the cats bound after it,
 // F gets into the car, J gets off, and P still starts the picnic.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../helpers/test";
 import { captureSceneFailure, openScene } from "../helpers/scene";
 import { contactAt, distance, insideFootprint, wallAt } from "../helpers/sceneWorld";
 

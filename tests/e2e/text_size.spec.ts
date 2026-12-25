@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-072: the text size option scales the whole interface, and at no size does anything leave the
 // screen or cover another part; the choice stays after a reload. The FPS box shows the frames.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 
 /** The largest size that each window has room for (A-72). */

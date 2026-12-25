@@ -3,6 +3,8 @@
 // cannot run it. parseRoads, createRoads and createRoadQueries are unit-tested.
 import { Group, TextureLoader, type Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import { optional } from "../guard/files";
+import { messageOf } from "../guard/parts";
 import { unpack } from "../unpack";
 import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
@@ -14,7 +16,7 @@ import { ROAD_VIEW_CELL } from "./mesh";
  * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
  * Contact uses the road height or the terrain.
  */
-export async function loadRoads(url: URL, field: HeightField) {
+export async function loadRoads(url: URL, field: HeightField, warn: (text: string) => void) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
   const bytes = await unpack(response, url.pathname).arrayBuffer();
@@ -32,7 +34,14 @@ export async function loadRoads(url: URL, field: HeightField) {
         `${import.meta.env.BASE_URL}textures/roads/${texture}`,
         document.baseURI,
       );
-      textures[name] = await loader.loadAsync(textureUrl.href);
+      // Without its picture a surface has its plain colour (REQ-080).
+      const picture = await optional(
+        `The picture of the ${name}`,
+        () => loader.loadAsync(textureUrl.href),
+        undefined,
+        warn,
+      );
+      if (picture) textures[name] = picture;
     }),
   );
   const { heightAt, surfaceAt } = createRoadQueries(data.meshes, field);
@@ -74,7 +83,9 @@ export async function loadRoads(url: URL, field: HeightField) {
         };
       });
       // During gameplay the old tiles stay visible while the next one is prepared.
-      void task.catch((error: unknown) => console.error(error));
+      void task.catch((error: unknown) =>
+        warn(`The view of the roads stopped: ${messageOf(error)}`),
+      );
       pending = task;
       if (initial) {
         worker.postMessage(initial, [bytes]);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parseStreetLife } from "../../../src/street";
 import { captureSceneFailure, runScene } from "../helpers/scene";

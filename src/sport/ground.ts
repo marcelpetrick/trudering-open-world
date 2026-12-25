@@ -6,6 +6,7 @@
  */
 import { Group } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import { messageOf } from "../guard/parts";
 import { createRoadMount } from "../roads/batches";
 import { parseRoads } from "../roads/format";
 import { createRoadMaterials } from "../roads/materials";
@@ -19,6 +20,7 @@ export function createSportsGround(
   load: () => Promise<ArrayBuffer>,
   field: HeightField,
   middle: { readonly x: number; readonly z: number },
+  warn: (text: string) => void,
 ) {
   const group = new Group();
   group.name = "Sports ground";
@@ -37,7 +39,10 @@ export function createSportsGround(
       group.visible = distance < SPORTS_VIEW;
       if (started || distance > SPORTS_LOAD) return;
       started = true;
-      build().catch((error: unknown) => console.warn("Could not load the sports ground", error));
+      // The photo of the ground stays (REQ-080).
+      build().catch((error: unknown) =>
+        warn(`The sports ground did not load: ${messageOf(error)}`),
+      );
     },
   };
 }

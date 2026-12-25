@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: V starts a toy airplane. It climbs, flies, never goes through the ground, a tree or a
 // house and shows on the map. REQ-071: V leaves it on foot, high up with a parachute.
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { sirenGain } from "../../src/audio/siren";
 import type { VehicleId } from "../../src/car/spec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";

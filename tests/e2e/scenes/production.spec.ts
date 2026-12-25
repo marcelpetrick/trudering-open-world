@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 
 test("REQ-001 REQ-054 production build ignores ?scene=1: animation loop and map stay", async ({
   page,

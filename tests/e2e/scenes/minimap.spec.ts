@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { captureSceneFailure, openScene } from "../helpers/scene";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));

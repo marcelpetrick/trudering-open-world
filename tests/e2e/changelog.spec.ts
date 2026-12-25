@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-055: L or the What's new button in the help lists every release with its date and time.
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./helpers/test";
 import { releaseTimeText, withBuildTime } from "../../src/ui/changelogOverlay";
 import { RELEASES } from "../../src/ui/releases";
 import { overlaps, withoutPicture } from "./helpers/layout";

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { TextureLoader } from "three";
+import { Texture, TextureLoader } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { parseTerrain } from "./game/terrainHeight";
-import { repackTrees } from "./look/format2";
-import { loadLookAssets } from "./look/load";
+import { needed, optional } from "./guard/files";
+import { readCollision, readManifest, readTerrain, readTrees } from "./guard/worldFiles";
+import { loadLookAssets, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
@@ -12,7 +13,7 @@ import { createSportsGround } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
 import { unpack } from "./unpack";
-import { buildWorld, type Manifest } from "./world";
+import { buildWorld } from "./world";
 
 async function fetchFile(url: URL) {
   const response = await fetch(url);
@@ -23,36 +24,52 @@ async function fetchFile(url: URL) {
 /**
  * Fetches the Turnerschule slice next to the page and builds the world from it. The quality
  * (src/look/settings.ts) sets how far format 2 streams its 0.4 m ground tiles and whether
- * the detail textures are used.
+ * the detail textures are used. Without the ground, the houses or their walls it fails with a
+ * NeededFileError; every other file has a simpler replacement and goes to `warn` (REQ-080).
  */
-export async function loadWorld(quality: QualitySetting = "low") {
+export async function loadWorld(quality: QualitySetting, warn: (text: string) => void) {
   const manifestUrl = new URL(
     `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
     document.baseURI,
   );
-  const manifest = (await (await fetchFile(manifestUrl)).json()) as Manifest;
+  const manifest = await readManifest(async () => (await fetchFile(manifestUrl)).json());
   type Name = "terrain" | "ground" | "buildings" | "trees" | "collision";
   const url = (name: Name) => new URL(manifest.files[name], manifestUrl);
   const buffer = async (name: Name) =>
     unpack(await fetchFile(url(name)), manifest.files[name]).arrayBuffer();
   const houses = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const terrainPromise = buffer("terrain");
+  const terrainPromise = readTerrain(manifest.terrain, () => buffer("terrain"));
   const roadFile = manifest.files.roads;
   const roadPromise = roadFile
     ? terrainPromise.then((terrain) =>
-        loadRoads(new URL(roadFile, manifestUrl), parseTerrain(manifest.terrain, terrain)),
+        optional(
+          "The roads",
+          () =>
+            loadRoads(
+              new URL(roadFile, manifestUrl),
+              parseTerrain(manifest.terrain, terrain),
+              warn,
+            ),
+          undefined,
+          warn,
+        ),
       )
     : undefined;
   const [terrain, ground, buildings, trees, collision, roads, treeTextures, look] =
     await Promise.all([
       terrainPromise,
-      new TextureLoader().loadAsync(url("ground").href),
-      buffer("buildings").then((bytes) => houses.parseAsync(bytes, "")),
-      buffer("trees"),
-      buffer("collision"),
+      optional(
+        "The photo of the ground",
+        () => new TextureLoader().loadAsync(url("ground").href),
+        new Texture(),
+        warn,
+      ),
+      needed("The houses", async () => houses.parseAsync(await buffer("buildings"), "")),
+      readTrees(() => buffer("trees"), loadTreeClasses(manifest, manifestUrl, fetchFile), warn),
+      readCollision(() => buffer("collision")),
       roadPromise,
-      loadTreeTextures(),
-      loadLookAssets(manifest, manifestUrl, fetchFile, quality),
+      loadTreeTextures(warn),
+      loadLookAssets(manifest, manifestUrl, fetchFile, quality, warn),
     ]);
   const world = buildWorld(
     manifest,
@@ -60,7 +77,7 @@ export async function loadWorld(quality: QualitySetting = "low") {
       terrain,
       ground,
       buildings: buildings.scene,
-      trees: look ? repackTrees(trees, look.treeClasses) : trees,
+      trees,
       collision,
       look,
     },
@@ -77,20 +94,24 @@ export async function loadWorld(quality: QualitySetting = "low") {
           async () => (await fetchFile(new URL(sports, manifestUrl))).arrayBuffer(),
           parseTerrain(manifest.terrain, terrain),
           manifest.sports,
+          warn,
         )
       : undefined;
   if (pitches) world.group.add(pitches.group);
   const heightAt = roads?.groundAt ?? world.heightAt;
   const streetFile = manifest.files.streetlife;
   const streetLife = streetFile
-    ? await loadStreetLife(
-        new URL(streetFile, manifestUrl),
-        { terrain: heightAt },
-        document.createElement("canvas"),
-      ).catch((error: unknown) => {
-        console.warn("Could not load street life", error);
-        return undefined;
-      })
+    ? await optional(
+        "The street life",
+        () =>
+          loadStreetLife(
+            new URL(streetFile, manifestUrl),
+            { terrain: heightAt },
+            document.createElement("canvas"),
+          ),
+        undefined,
+        warn,
+      )
     : undefined;
   if (streetLife) world.group.add(streetLife.group);
   return {

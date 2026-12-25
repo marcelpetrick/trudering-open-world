@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-064, A-63: the speedometer shows while driving and flying, tells the truth, covers nothing
 // and goes with its option; the odometer stays after a reload.
-import { expect as expectNow, test, type Page } from "@playwright/test";
+import { expect as expectNow, test, type Page } from "./helpers/test";
 import { VEHICLES } from "../../src/car/spec";
 import { ODOMETER_STORAGE_KEY } from "../../src/ui/odometer";
 import type { SpeedometerState } from "../../src/ui/speedometer";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-028: traffic cars and people react to the player in the real game (production build,
 // real time, seed 1). The test hook shows each NPC's state and the latest reactions.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { MAX_CALLS } from "./helpers/budget";
 
 type Npc = NonNullable<NonNullable<Window["__game"]>["npc"]>;

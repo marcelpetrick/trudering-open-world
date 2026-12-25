@@ -124,6 +124,16 @@ export function createHouseSurfaces(load: LoadSurface, relief: boolean) {
       renderer ??= graphics;
       shown ??= show(renderer);
     },
+    /**
+     * REQ-080: the graphics card has lost the images. The houses are drawn without them until the
+     * materials compile again, which copies them in once more.
+     */
+    restore: () => {
+      shown = undefined;
+      uniforms.lookWallReady.value.fill(0);
+      uniforms.lookWallRelief.value.fill(0);
+      uniforms.lookRoofReady.value = uniforms.lookRoofRelief.value = 0;
+    },
     /** Resolves when the images are loaded and, once a frame was drawn, on screen. */
     async settled() {
       await start();

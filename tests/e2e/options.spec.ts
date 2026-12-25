@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-052: O, the help or the touch settings open the options; car damage off keeps the car whole;
 // the choices stay after a reload.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./helpers/test";
 import { coveredControls, overlaps, withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 

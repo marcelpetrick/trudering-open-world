@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { openScene } from "../helpers/scene";
 
 const TREE = { x: -84.5, z: -97.28, heading: 0 };

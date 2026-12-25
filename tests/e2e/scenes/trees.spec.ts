@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-040: needle trees stand in the gardens near the start, not only in the forest.
 import { existsSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "../helpers/budget";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 

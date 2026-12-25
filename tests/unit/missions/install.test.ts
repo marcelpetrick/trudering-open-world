@@ -105,6 +105,17 @@ describe("installMissions (REQ-050)", () => {
     expect(game.state.phase).toBe("idle");
   });
 
+  it("REQ-080 leaves nothing behind when it is taken away, and can come again", () => {
+    const { game, scene, header } = setup();
+    game?.step(walking(0));
+    game?.frame();
+    expect([scene.children.length, header.children.length]).toEqual([2, 3]);
+    game?.remove();
+    expect([scene.children, header.children]).toEqual([[], []]);
+    game?.remove();
+    expect([scene.children, header.children]).toEqual([[], []]);
+  });
+
   it("has no goal on the map when no errand waits", () => {
     const { game } = setup([WORKSHOP]);
     expect(game?.map).toBeUndefined();

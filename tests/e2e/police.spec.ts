@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: four hits start a police chase, a catch holds the car for 5 s, an escape ends it.
 // REQ-052: with police chases off no chase starts, and turning them off ends a running one.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { CAR_WIDTH } from "../../src/car/spec";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS } from "./helpers/budget";

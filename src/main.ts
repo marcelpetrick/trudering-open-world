@@ -134,16 +134,17 @@ import { createWalkerWorld, standWalker } from "./game/walkerPlace";
 import { createDoorIndex, readDoors } from "./inside/doors";
 import { errandWaits, INSIDE_CONTROLS, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace } from "./inside/porch";
+import type { House } from "./inside/house";
 import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
 import { installLook } from "./look/install";
 import { parseView } from "./look/view";
-import { installMissions } from "./missions/install";
+import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
-import { createNpcLayer, loadRoadGraph } from "./npc";
+import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
@@ -154,10 +155,10 @@ import { createArrest, SCENE, type ArrestCue, type Player3D } from "./police/arr
 import { arrestRoom, arrestSetting } from "./police/arrestPlace";
 import { createArrestStage } from "./police/arrestStage";
 import { pickView } from "./police/arrestView";
-import { createCustody } from "./police/custody";
+import { createCustody, type Custody } from "./police/custody";
 import type { PolicePose } from "./police/drive";
 import { createPoliceModel, POLICE_SHAPE } from "./police/model";
-import { createPatrol, travelOf } from "./police/patrol";
+import { createPatrol, travelOf, type Patrol } from "./police/patrol";
 import { createSight } from "./police/sight";
 import { longerBy } from "./police/space";
 import { createSquad } from "./police/squad";
@@ -250,7 +251,10 @@ import { readGauge } from "./ui/speedoGauge";
 import { createSpeedometer } from "./ui/speedometer";
 import "./ui/speedometer.css";
 import { collectSources, renderSources } from "./ui/sources";
-import { MAX_PIXEL_RATIO, choosePixelRatio } from "./viewport";
+import { createGuard } from "./guard";
+import { optional } from "./guard/files";
+import { messageOf } from "./guard/parts";
+import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "./viewport";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
@@ -297,6 +301,9 @@ const helpContainer = requireElement("#help");
 const hudHeader = requireElement("header");
 const hudFooter = requireElement("footer");
 versionLabel.textContent = `v${version.trim()}`;
+// REQ-080: each part that the game can do without has a guard of its own; an error of the core
+// (walking, driving, the ground, the picture) has none, so that it is seen.
+const guard = createGuard(window, console);
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
 // U or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
 // The recorded siren, engine and levers load once the game is ready; without them generated
@@ -313,7 +320,7 @@ const crowRecordings = {
   calls: createSirenRecording(() => fetchSound(crowSounds.calls)),
   flock: createSirenRecording(() => fetchSound(crowSounds.flock)),
 };
-const audio = browserAudio(
+const sounds = browserAudio(
   window,
   {
     ...carAudioOptions(redHatchback),
@@ -323,6 +330,16 @@ const audio = browserAudio(
   },
   (muted) => muteViews.set(muted),
 );
+const soundPart = guard.part("sound", {
+  off: () => sounds.setHidden(true),
+  restart() {
+    sounds.setHidden(document.hidden);
+    audio = guardSounds();
+  },
+});
+const guardSounds = () =>
+  soundPart.wrap(sounds, { toggleMute: () => true, probe: () => undefined });
+let audio = guardSounds();
 const muteViews = createMuteViews(audio.muted);
 muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
 // The choices of the options menu (REQ-052). Read gameOptions.current where a choice counts:
@@ -364,6 +381,30 @@ async function start() {
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.touchAction = "none";
   document.body.prepend(renderer.domElement);
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  // REQ-080: what is drawn once and then lives only on the graphics card, made again after a loss.
+  const remakes: (() => void)[] = [];
+  const once = (make: () => void) => {
+    remakes.push(make);
+    make();
+  };
+  /** The start is over: a restored picture goes on by itself. */
+  let running = false;
+  const graphics = guard.watchGraphics({
+    canvas: renderer.domElement,
+    pause() {
+      renderer.setAnimationLoop(null);
+      audio.setHidden(true);
+    },
+    restore: () => remakes.forEach((make) => make()),
+    resume() {
+      audio.setHidden(document.hidden);
+      if (running) runAnimation();
+    },
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (graphics.lost) audio.setHidden(true);
+  });
 
   const scene = new Scene();
   // The look (installLook below) sets the sky, the fog and the strength of this fill.
@@ -377,16 +418,24 @@ async function start() {
   const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
   function resize() {
-    if (renderer.getSize(drawingBuffer).equals(viewportSize.set(innerWidth, innerHeight))) return;
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    camera.aspect = window.innerWidth / window.innerHeight;
+    // A window can have no size for a moment (REQ-080).
+    const { width, height, aspect } = viewportSize(innerWidth, innerHeight);
+    if (renderer.getSize(drawingBuffer).equals(wantedSize.set(width, height))) return;
+    renderer.setSize(width, height);
+    camera.aspect = aspect;
     camera.updateProjectionMatrix();
     effects.setViewport(renderer.getDrawingBufferSize(drawingBuffer).y, camera.fov);
   }
   const drawingBuffer = new Vector2();
-  const viewportSize = new Vector2();
+  const wantedSize = new Vector2();
+  const effectsPart = guard.part("effects", {
+    off() {
+      for (const shown of effectGroups) shown.visible = false;
+    },
+  });
   // Smoke and fire of a damaged car, and the explosion at 0 % (two draw calls).
-  const effects = createCarEffects();
+  const effects = effectsPart.wrap(createCarEffects(), { shake: () => ({ x: 0, y: 0, z: 0 }) });
+  const effectGroups: Object3D[] = [effects.group];
   scene.add(effects.group);
   window.addEventListener("resize", resize);
   resize();
@@ -397,13 +446,14 @@ async function start() {
   const fogDensity = fog.density;
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
-  const world = rampWorld(await loadWorld(look.quality), ramps);
+  const world = rampWorld(await loadWorld(look.quality, guard.missing), ramps);
   // REQ-050: the shops load beside the rest. Scene mode has no missions.
   const shops = manual
     ? Promise.resolve([])
-    : loadShops(world.files, world.manifestUrl, (text) => console.warn(text));
+    : loadShops(world.files, world.manifestUrl, guard.missing);
   const { far } = camera;
-  world.bakeTreeImpostors(renderer);
+  once(() => world.bakeTreeImpostors(renderer));
+  remakes.push(look.restore, () => (sun.shadow.needsUpdate = true));
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
   scene.add(world.group);
@@ -418,10 +468,10 @@ async function start() {
           )
           .catch(() => undefined)
       : undefined;
-  const panelDebris = createPanelDebris(scene, world.heightAt);
+  const panelDebris = effectsPart.wrap(createPanelDebris(scene, world.heightAt), {});
   // REQ-038: sparks behind a dragging bumper (two draw calls while they fly) and the road
   // marks (one draw call once there are any).
-  const scrape = createScrapeEffects(scene, world.heightAt);
+  const scrape = effectsPart.wrap(createScrapeEffects(scene, world.heightAt), {});
   let scraping: ScrapeSource[] = [];
   // The car just before the latest crash, and that crash: a torn-off door flies with both.
   let beforeCrash: CarState | undefined;
@@ -439,12 +489,15 @@ async function start() {
   // REQ-066, REQ-067: tyre marks, tyre smoke and landings. The pictures of the scene mode have none.
   const stunts = manual
     ? undefined
-    : createStunts({
-        parent: scene,
-        groundAt: world.heightAt,
-        softAt: (x, z) => world.roads?.surfaceAt(x, z) === "other",
-        effects,
-      });
+    : effectsPart.wrap(
+        createStunts({
+          parent: scene,
+          groundAt: world.heightAt,
+          softAt: (x, z) => world.roads?.surfaceAt(x, z) === "other",
+          effects,
+        }),
+        { land: () => 0 },
+      );
   let streetSeconds = 0;
   let streetNow = 0;
   const streets = await installStreetSigns({
@@ -453,6 +506,7 @@ async function start() {
     heightAt: world.heightAt,
     anchor: requireElement(".details"),
     url: signsUrl(world.files, world.manifestUrl),
+    warn: guard.missing,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
   // REQ-041: the posts that can be knocked over. They are obstacles of the car grid until they
@@ -469,7 +523,8 @@ async function start() {
     groundAt: world.heightAt,
     onStreet: (x, z) => world.roads?.surfaceAt(x, z) === "carriageway",
   });
-  const pieces = createPieces(world.heightAt);
+  const pieces = effectsPart.wrap(createPieces(world.heightAt), {});
+  effectGroups.push(pieces.mesh);
   scene.add(pieces.mesh);
   const breaking = createBreakScene({
     breakables,
@@ -531,7 +586,13 @@ async function start() {
   // The police drive on the same lanes (REQ-051), also while a browser test runs without traffic.
   const lanes =
     npcWanted || !manual
-      ? await loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl))
+      ? // Without the lanes there is no traffic, no police and no errand (REQ-080).
+        await optional(
+          "The lanes of the streets",
+          () => loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl)),
+          undefined,
+          guard.missing,
+        )
       : undefined;
   if (!manual) installRamps(ramps, world, breakables, lanes?.walk);
   const roadGraph = npcWanted ? lanes : undefined;
@@ -545,57 +606,79 @@ async function start() {
       streetData?.signals ?? [],
       (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
     );
-  const npc = roadGraph
-    ? createNpcLayer(roadGraph, {
-        seed: 1,
-        heightAt: world.heightAt,
-        insideFootprint: world.collider.insideFootprint,
-        // REQ-026, A-59: how many people walk around the player, and where most of them are.
-        pedestrianRing: crowdRing(look.quality, location.search),
-        busyPlaces: busyPlaces(await shops, streetData?.busStops ?? []),
-        trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
-        profile,
-        // Traffic sends the relative impact speed to the damage model.
-        onCrash: (crash) =>
-          window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
-        // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
-        onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
-        onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
-        // REQ-031: the speech bubble atlas.
-        canvas: document.createElement("canvas"),
-        // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
-        // player's car can break gives way to them too (REQ-068).
-        wall: wreckGrid(() => breakables.grid, breaking.breaks),
-        railings: breakables.railings,
-        // REQ-041: they knock posts over by the same rules as the player's car.
-        knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
-        onWreck: (fx) => {
-          const { x, y, z } = fx;
-          if (fx.kind === "panel") {
-            panelDebris.npcPanel(fx, fx, fx.paint);
-            return;
-          }
-          if (fx.kind === "glass") {
-            const motion = {
-              x,
-              z,
-              heading: Math.atan2(fx.vx, fx.vz),
-              speed: Math.hypot(fx.vx, fx.vz),
-            };
-            panelDebris.shardsAt(fx, motion);
-          }
-          const surface = world.roads?.surfaceAt(x, z) ?? "carriageway";
-          const plan = wreckFx.plan(fx, earDistance(x, z), surface);
-          if (plan.sparks > 0) scrape.burst({ x, y, z }, plan.sparks, plan.push);
-          if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
-          // The crash of the car the player's car hits merges with its impact: one per hit.
-          crashMix(plan.sound, fx.speed).forEach(({ kind, gain }, i) => {
-            audio.crash(kind, gain, fx.byPlayer && i === 0);
-          });
-        },
-      })
-    : undefined;
-  if (npc) scene.add(npc.object3d);
+  const crowded = busyPlaces(await shops, streetData?.busStops ?? []);
+  /** The people and the traffic; another seed gives them other places. */
+  const makePeople = (graph: RoadGraph, seed: number) =>
+    createNpcLayer(graph, {
+      seed,
+      heightAt: world.heightAt,
+      insideFootprint: world.collider.insideFootprint,
+      // REQ-026, A-59: how many people walk around the player, and where most of them are.
+      pedestrianRing: crowdRing(look.quality, location.search),
+      busyPlaces: crowded,
+      trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
+      profile,
+      // Traffic sends the relative impact speed to the damage model.
+      onCrash: (crash) => window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
+      // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
+      onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
+      onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
+      // REQ-031: the speech bubble atlas.
+      canvas: document.createElement("canvas"),
+      // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
+      // player's car can break gives way to them too (REQ-068).
+      wall: wreckGrid(() => breakables.grid, breaking.breaks),
+      railings: breakables.railings,
+      // REQ-041: they knock posts over by the same rules as the player's car.
+      knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
+      onWreck: (fx) => {
+        const { x, y, z } = fx;
+        if (fx.kind === "panel") {
+          panelDebris.npcPanel(fx, fx, fx.paint);
+          return;
+        }
+        if (fx.kind === "glass") {
+          const motion = {
+            x,
+            z,
+            heading: Math.atan2(fx.vx, fx.vz),
+            speed: Math.hypot(fx.vx, fx.vz),
+          };
+          panelDebris.shardsAt(fx, motion);
+        }
+        const surface = world.roads?.surfaceAt(x, z) ?? "carriageway";
+        const plan = wreckFx.plan(fx, earDistance(x, z), surface);
+        if (plan.sparks > 0) scrape.burst({ x, y, z }, plan.sparks, plan.push);
+        if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
+        // The crash of the car the player's car hits merges with its impact: one per hit.
+        crashMix(plan.sound, fx.speed).forEach(({ kind, gain }, i) => {
+          audio.crash(kind, gain, fx.byPlayer && i === 0);
+        });
+      },
+    });
+  const peoplePart = guard.part("people", {
+    off() {
+      if (npc) scene.remove(npc.object3d);
+      npc = undefined;
+    },
+    restart: () => addPeople(),
+  });
+  let npc: ReturnType<typeof makePeople> | undefined;
+  let crowds = 0;
+  function addPeople() {
+    if (!roadGraph) return;
+    crowds += 1;
+    npc = peoplePart.wrap(makePeople(roadGraph, crowds), {
+      collideCar: (car) => car,
+    });
+    scene.add(npc.object3d);
+  }
+  addPeople();
+  /** What the people and the traffic say about themselves; nothing without them. */
+  const ofPeople = <T>(read: (people: NonNullable<typeof npc>) => readonly T[]): readonly T[] =>
+    peoplePart.run(() => npc && read(npc), undefined) ?? [];
+  const walkers = () =>
+    ofPeople((people) => (lanes ? peopleNow(lanes.walk, people.simulation.pedestrians) : []));
   // REQ-051: the police chase. Scene mode has none, so its reference pictures stay the same. The
   // trial chase of warmUp and the hidden model take the slow first steps into the loading time.
   const sight = createSight(camera, world.heightAt);
@@ -611,19 +694,50 @@ async function start() {
         })
       : undefined;
   squad?.warmUp({ x: carX, z: carZ });
-  const patrol = squad && createPatrol(squad, () => gameOptions.current.policeChases);
-  const policeModel = patrol && createPoliceModel();
+  const policePart = guard.part("police", {
+    off() {
+      // The player is free where they are.
+      patrol = custody = undefined;
+      policeDrawn = [];
+      arrested = arrestView = undefined;
+      arrest.stop();
+      audio.siren(undefined);
+      policeBanner?.show("idle");
+      if (policeModel) policeModel.group.visible = false;
+      if (arrestStage) arrestStage.group.visible = false;
+      character.group.visible = mode.ground === "walk" && !flight;
+    },
+    restart: () => addPolice(),
+  });
+  let patrol: Patrol | undefined;
+  let custody: Custody | undefined;
+  function addPolice() {
+    if (!squad) return;
+    patrol = policePart.wrap(
+      createPatrol(squad, () => gameOptions.current.policeChases),
+      {
+        nearestTo: () => [],
+        distance: () => undefined,
+        stopCar: () => undefined,
+      },
+    );
+    custody = policePart.wrap(
+      createCustody(arrest, () => gameOptions.current.arrestScene),
+      { step: () => [] },
+    );
+  }
+  const policeModel = squad && createPoliceModel();
   if (policeModel) {
     markMovers(policeModel.group);
     scene.add(policeModel.group);
   }
   /** The police cars as drawn, the nearest to the player first. */
   let policeDrawn: readonly PolicePose[] = [];
-  const policeBanner = patrol && createPoliceBanner(document.body);
+  const policeBanner = squad && createPoliceBanner(document.body);
   // REQ-061: the arrest scene after a catch. Its figures are in the scene, hidden, from the start.
   const arrest = createArrest({ heightAt: world.heightAt, seed: 3 });
-  const custody = patrol && createCustody(arrest, () => gameOptions.current.arrestScene);
-  const arrestStage = patrol && createArrestStage(document.createElement("canvas"));
+  addPolice();
+  const arrestStage = squad && createArrestStage(document.createElement("canvas"));
   if (arrestStage) {
     markMovers(arrestStage.group);
     scene.add(arrestStage.group);
@@ -632,25 +746,37 @@ async function start() {
   let arrestView: ReturnType<typeof pickView> | undefined;
   let arrested: Player3D | undefined;
   trackHudBottom(hudHeader);
+  const touchShown = () => document.body.classList.contains("touch-active");
   // REQ-050: timed errands, signs at the shops and the paint shop. The signs and the hidden marker
   // are in the scene before the shaders are compiled.
-  const missions =
+  const errandPart = guard.part("errands", {
+    off() {
+      missions?.remove();
+      missions = undefined;
+    },
+    restart: () => {
+      missions = makeMissions();
+    },
+  });
+  const places = await shops;
+  const makeMissions = () =>
     lanes &&
     installMissions({
-      places: await shops,
+      places,
       lanes: lanes.lanes,
       home: { x: world.spawn[0], z: world.spawn[2] },
       heightAt: world.heightAt,
       inHouse: world.collider.insideFootprint,
       houses: world.solids.houses,
-      people: () => (npc ? peopleNow(lanes.walk, npc.simulation.pedestrians) : []),
+      people: walkers,
       storage: () => window.localStorage,
       scene,
       header: hudHeader,
       canvas: document.createElement("canvas"),
       anisotropy: renderer.capabilities.getMaxAnisotropy(),
-      touch: () => document.body.classList.contains("touch-active"),
+      touch: touchShown,
     });
+  let missions = errandPart.run(makeMissions, undefined);
   // REQ-058: the chosen vehicle. Only its model is in the scene. The others are built ahead in
   // small steps between the frames, and their shaders compile in the background (REQ-073).
   const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
@@ -673,14 +799,14 @@ async function start() {
   }
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
   let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
-  const trafficCars = () => npc?.simulation.carBoxes() ?? [];
+  const trafficCars = () => ofPeople((people) => people.simulation.carBoxes());
   /** The people in the streets, the drivers of hit cars among them. */
-  const peopleNear = () => npc?.simulation.everybody() ?? [];
+  const peopleNear = () => ofPeople((people) => people.simulation.everybody());
   const ownVehicle = () => ({ car, spec: vehicle.spec });
   /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
   const bodiesNow = createBodies({
     traffic: trafficCars,
-    wrecks: () => npc?.simulation.wreckBoxes() ?? [],
+    wrecks: () => ofPeople((people) => people.simulation.wreckBoxes()),
     vehicle: ownVehicle,
     parked: breakables.standingCars,
     police: () => patrol?.boxes ?? [],
@@ -725,7 +851,12 @@ async function start() {
   const character = createCharacter();
   markMovers(character.group);
   scene.add(character.group);
-  const cats = createCats(scene, world.collider, world.heightAt, MAX_FRAME);
+  const allCats = createCats(scene, world.collider, world.heightAt, MAX_FRAME);
+  const catPart = guard.part("cats", { off: () => (allCats.group.visible = false) });
+  const cats = catPart.wrap(allCats, {
+    state: () => [undefined, undefined],
+    picnicState: () => [undefined, undefined],
+  });
   markMovers(cats.group);
   const picnicModel = createPicnicModel();
   markMovers(picnicModel.group);
@@ -853,6 +984,11 @@ async function start() {
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
   // has none, so its reference pictures stay the same.
   const houseWalls = world.look?.buildings ?? [];
+  const housePart = guard.part("houses", {
+    // The player stands in front of the door again.
+    off: () => porch?.eject(),
+    restart: () => undefined,
+  });
   const porch = manual
     ? undefined
     : createPorch({
@@ -860,7 +996,7 @@ async function start() {
         load: async () => {
           const { openHouses } = await import("./inside/open");
           const tags = world.files.buildingAppearance;
-          return openHouses({
+          const open = await openHouses({
             meshes: houseWalls,
             places: shops,
             appearance: tags ? new URL(tags as string, world.manifestUrl) : undefined,
@@ -871,6 +1007,16 @@ async function start() {
               audio.footstep("indoor", stepIntensity(speed, WALK_SPEED, RUN_SPEED)),
             createCanvas: () => document.createElement("canvas"),
           });
+          return (door) => {
+            if (!housePart.on) throw new Error("the houses are off");
+            const house = open(door);
+            const work: Pick<House, "step" | "update" | "draw"> = {
+              step: (...now) => house.step(...now),
+              update: (...now) => house.update(...now),
+              draw: (...now) => house.draw(...now),
+            };
+            return { ...house, ...housePart.wrap(work, {}) };
+          };
         },
         sound: () => audio.houseDoor(),
         entered(_, { heading }) {
@@ -879,7 +1025,7 @@ async function start() {
         },
         left: leaveHouse,
         now: () => performance.now(),
-        warn: (error) => console.warn("The house does not open.", error),
+        warn: (error) => guard.missing(`A house has a problem: ${messageOf(error)}`),
       });
   const porchView = porch && createPorchView(document.body);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
@@ -892,9 +1038,19 @@ async function start() {
   // mode has none, so its reference pictures stay the same.
   const pitches = readPitches(streetObjects.goals);
   const hearCrows = createCrowHearing();
-  const yard = manual
-    ? undefined
-    : createYard({
+  const crowPart = guard.part("crows", {
+    off() {
+      if (yard?.crows) scene.remove(yard.crows.group);
+      yard = undefined;
+      audio.crows(undefined);
+    },
+    restart: () => {
+      yard = makeYard();
+    },
+  });
+  const makeYard = () =>
+    crowPart.wrap(
+      createYard({
         pitches,
         load: async () => {
           const { openCrows } = await import("./crows/open");
@@ -912,8 +1068,11 @@ async function start() {
           crowRecordings.flock.load();
           return crows;
         },
-        warn: (error) => console.warn("The crows do not load.", error),
-      });
+        warn: (error) => guard.missing(`The crows do not load: ${messageOf(error)}`),
+      }),
+      { press: () => false, pose: (gait) => gait, takeCalls: () => [] },
+    );
+  let yard = manual ? undefined : makeYard();
   // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
   let ticks = 0;
   // Frames drawn, and the step count of the last one (the figure is posed only when drawn).
@@ -1007,6 +1166,10 @@ async function start() {
       get render() {
         const { calls, triangles } = renderer.info.render;
         return { calls, triangles };
+      },
+      get memory() {
+        const { geometries, textures } = renderer.info.memory;
+        return { geometries, textures, programs: renderer.info.programs?.length ?? 0 };
       },
       get shaderPrograms() {
         return renderer.info.programs?.length ?? 0;
@@ -1235,7 +1398,13 @@ async function start() {
   const callTap = createDoubleTap("KeyS");
   /** The walker before the first tap, so that the double tap makes no step back. */
   let beforeTap: WalkerState | undefined;
-  const caller =
+  const callPart = guard.part("car call", {
+    off() {
+      cancelCall();
+      caller = undefined;
+    },
+  });
+  let caller =
     lanes && !manual
       ? createCarCaller({
           graph: lanes,
@@ -1247,6 +1416,7 @@ async function start() {
           bodies: () => bodiesNow({ without: ["vehicle"] }),
         })
       : undefined;
+  caller &&= callPart.wrap(caller, { call: () => undefined, step: () => undefined });
   /** Puts the car where its drive has it; the damage comes along. */
   function moveCalled({ pose, speed, arrived }: Arrival) {
     const moved = newCarSession(pose);
@@ -1381,7 +1551,7 @@ async function start() {
   }
   /** E or the touch Errand button (REQ-050). In the arrest scene no such button does anything. */
   function pressErrand() {
-    if (!custody?.busy) missions?.press();
+    if (!custody?.busy) errandPart.run(() => missions?.press(), undefined);
   }
   /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
   function toggleFlight() {
@@ -1846,7 +2016,15 @@ async function start() {
 
   // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
   // test build has none, so the reference pictures show the 3D view alone.
-  const minimap =
+  const mapPart = guard.part("maps", {
+    off() {
+      maps?.dialog.close();
+      for (const id of ["map", "minimap", "minimap-button"])
+        document.querySelector(`#${id}`)?.remove();
+      minimap = maps = undefined;
+    },
+  });
+  let minimap =
     world.roads && !manual
       ? createMinimap({
           roads: world.roads,
@@ -1864,7 +2042,7 @@ async function start() {
   const mapContainer = document.createElement("div");
   mapContainer.id = "map";
   vehiclesContainer.after(mapContainer);
-  const maps =
+  let maps =
     minimap && world.roads && lanes
       ? createMaps({
           minimap,
@@ -1876,7 +2054,7 @@ async function start() {
           houses: world.outlines,
           graph: lanes,
           streets: streets.lines,
-          places: await shops,
+          places,
           lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
           pixelRatio: window.devicePixelRatio,
           textScale: () => textScale.factor,
@@ -1889,7 +2067,14 @@ async function start() {
     flight?.pose.heading ?? (playerNow().state === "car" ? car.heading : orbit.yaw);
   // The speedometer (REQ-064). As the minimap, it is not in the reference pictures of the scenes
   // and not in the profiling run.
-  const speedometer =
+  const dialPart = guard.part("speedometer", {
+    off() {
+      document.querySelector("#speedometer")?.remove();
+      document.body.classList.remove("speedometer-shown");
+      speedometer = undefined;
+    },
+  });
+  let speedometer =
     manual || profile
       ? undefined
       : createSpeedometer(
@@ -1923,9 +2108,9 @@ async function start() {
       return;
     }
     // Esc closes the result of an errand while no dialog is open (REQ-050).
-    if (event.code === "Escape" && missions?.closeResult()) return;
+    if (event.code === "Escape" && errandPart.run(() => missions?.closeResult(), false)) return;
     if (isMinimapToggle(event)) {
-      minimap?.toggle();
+      mapPart.run(() => minimap?.toggle(), undefined);
       return;
     }
     const route = routeKey(navigating, event.code, onControl(event));
@@ -2022,7 +2207,6 @@ async function start() {
 
   // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
   // input.
-  const gl = renderer.getContext() as WebGL2RenderingContext;
   const inFlight = createFramesInFlight(gl);
 
   let effectSeconds = 0;
@@ -2047,8 +2231,8 @@ async function start() {
   }
 
   /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
-  function stepPolice() {
-    if (!patrol) return;
+  const stepPolice = () => policePart.run(() => patrol && runPatrol(patrol), undefined);
+  function runPatrol(patrol: Patrol) {
     const player = playerNow();
     const driving = player.state === "car";
     const { canSee } = sight;
@@ -2079,11 +2263,11 @@ async function start() {
     () => bodiesNow({ without: ["people", "walker", "picnic"] }),
   );
   /** Everybody stands: the scene may begin (REQ-061). */
-  const allStand = (police: NonNullable<typeof patrol>) =>
+  const allStand = (police: Patrol) =>
     Math.abs(playerNow().speed) < 0.2 && Math.abs(police.pose?.speed ?? 0) < 0.2;
 
   /** The place of the scene; on foot the player leaves the pogo stick and the picnic. */
-  function arrestPlace(police: NonNullable<typeof patrol>) {
+  function arrestPlace(police: Patrol) {
     const driving = mode.ground === "car";
     if (!driving) {
       dismount();
@@ -2113,11 +2297,13 @@ async function start() {
   }
 
   /** One fixed step of the arrest scene (REQ-061), after the step of the chase. */
-  function stepArrest(police: NonNullable<typeof patrol>) {
-    if (!custody) return;
+  function stepArrest(police: Patrol) {
+    // The part can end in the middle of this step (REQ-080).
+    const now = custody;
+    if (!now) return;
     const before = arrest.running;
     if (before) room.refresh();
-    const cues = custody.step({
+    const cues = now.step({
       phase: police.phase,
       standing: () => allStand(police),
       setting: () => {
@@ -2128,18 +2314,18 @@ async function start() {
     });
     cues.forEach(playCue);
     // The engine stops and the door opens.
-    if (!before && custody.place && mode.ground === "car") audio.setMode("walk");
-    if (!arrest.running && !custody.busy && !custody.released) arrestView = undefined;
+    if (!before && now.place && mode.ground === "car") audio.setMode("walk");
+    if (!arrest.running && !now.busy && !now.released) arrestView = undefined;
     // People nearby stop and watch (REQ-028).
-    const { place } = custody;
+    const { place } = now;
     if (place && Math.round(arrest.seconds / STEP) % 120 === 1) {
-      npc?.simulation.alarm(place.x, place.z);
+      peoplePart.run(() => npc?.simulation.alarm(place.x, place.z), undefined);
     }
-    if (custody.released) endArrest(custody.released);
+    if (now.released) endArrest(now.released);
   }
 
   /** The best view of a figure at a place, clear of walls, trees and vehicles. */
-  function viewOf({ x, z }: { x: number; z: number }, police: NonNullable<typeof patrol>) {
+  function viewOf({ x, z }: { x: number; z: number }, police: Patrol) {
     planeWorld.solids.prepare(x, z);
     return pickView({
       figure: { x, y: world.heightAt(x, z), z },
@@ -2161,7 +2347,7 @@ async function start() {
   }
 
   /** The player is free beside the vehicle, with the camera on the side where it was. */
-  function endArrest({ x, z, heading }: NonNullable<NonNullable<typeof custody>["released"]>) {
+  function endArrest({ x, z, heading }: NonNullable<Custody["released"]>) {
     placeWalker({ x, z }, heading);
     if (arrestView) {
       orbit = { ...orbit, yaw: Math.atan2(x - arrestView.eye.x, z - arrestView.eye.z) };
@@ -2170,8 +2356,8 @@ async function start() {
   }
 
   /** The police cars, their banner and the siren, once per frame. */
-  function showPolice() {
-    if (!patrol) return;
+  const showPolice = () => policePart.run(() => patrol && drawPolice(patrol), undefined);
+  function drawPolice(patrol: Patrol) {
     policeDrawn = patrol.nearestTo(playerNow());
     // The first frame draws a car deep below the ground: its shadow has a shader of its own, which
     // renderer.compile does not build.
@@ -2182,8 +2368,8 @@ async function start() {
   }
 
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
-  function stepMissions() {
-    if (!missions) return;
+  const stepMissions = () => errandPart.run(() => missions && playMissions(missions), undefined);
+  function playMissions(missions: MissionGame) {
     const { state, x, z, speed } = playerNow();
     // Under the parachute nobody reaches a checkpoint.
     const at = state === "chute" ? "fly" : currentMode(mode);
@@ -2244,7 +2430,7 @@ async function start() {
             spec: vehicle.spec,
             roofs: () => [
               ...breakables.roofs(),
-              ...(npc?.simulation.roofs() ?? []),
+              ...ofPeople((people) => people.simulation.roofs()),
               ...(patrol?.boxes ?? []).map((box, id) => ({ ...box, kind: "police" as const, id })),
             ],
           }),
@@ -2417,24 +2603,27 @@ async function start() {
   }
 
   /** The crows (REQ-070), once per frame, after everybody they look at. */
-  function stepCrows(steps: number, from: { x: number; z: number }, strolls: boolean) {
-    if (!yard) return;
-    yard.look(from, strolls ? walker : undefined);
+  const stepCrows = (...now: Parameters<typeof playCrows>) =>
+    crowPart.run(() => playCrows(...now), undefined);
+  function playCrows(steps: number, from: { x: number; z: number }, strolls: boolean) {
+    const crows = yard;
+    if (!crows) return;
+    crows.look(from, strolls ? walker : undefined);
     const player = playerNow();
-    if (yard.distance !== undefined) {
+    if (crows.distance !== undefined) {
       const around = {
         player,
         cars: bodiesNow({ without: ["parked", "people", "walker", "picnic"] }),
         plane: flight?.plane,
-        people: npc && lanes ? peopleNow(lanes.walk, npc.simulation.pedestrians) : [],
+        people: walkers(),
         cats: cats.state(),
       };
-      for (let step = 0; step < steps; step++) yard.step(STEP, walkerFrame, around);
-      yard.show(rest);
+      for (let step = 0; step < steps; step++) crows.step(STEP, walkerFrame, around);
+      crows.show(rest);
     }
     const [rightX, , rightZ] = camera.matrixWorld.elements;
     audio.crows(
-      hearCrows(yard.takeCalls(), yard.distance, { ...playerEar(player), rightX, rightZ }),
+      hearCrows(crows.takeCalls(), crows.distance, { ...playerEar(player), rightX, rightZ }),
     );
   }
 
@@ -2582,7 +2771,7 @@ async function start() {
     character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
     character.group.rotation.y = walkerFrame.heading;
     placeStick();
-    const cast = showArrest();
+    const cast = policePart.run(showArrest, []);
     profile?.begin("cats");
     const seats =
       picnic.phase === "sitting" || (picnic.phase === "settingUp" && tea.deploy > 0)
@@ -2638,6 +2827,7 @@ async function start() {
 
   function ready() {
     status.hidden = true;
+    guard.started();
     performance.mark("world-ready");
     window.__ready = true;
   }
@@ -2645,37 +2835,33 @@ async function start() {
   /** The errands, the hint at a door, the touch buttons for them, the maps and the speedometer. */
   function drawHud() {
     const atDoor = porch?.side !== undefined;
-    const errands = missions?.frame(atDoor);
+    const errands = errandPart.run(() => missions?.frame(atDoor), undefined);
     if (errands) touchControls.setMissions(errandButton(errands), errands.workshop !== undefined);
     touchControls.setDoor(atDoor);
     const crows = yard?.feeds === true;
     touchControls.setFeed(crows);
     if (porch) {
       const waits = errands?.phase === "offered" || errands?.confirming === true;
-      const touches = document.body.classList.contains("touch-active");
       const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
-      porchView?.show(porch.text(waits, touches, feeds), porch.dark);
+      porchView?.show(porch.text(waits, housePart.run(touchShown, false), feeds), porch.dark);
     }
     touchControls.setCallCar(callOffered());
-    maps?.frame({
-      ...{
-        player: playerDrawn(),
-        car,
-        police: policeDrawn,
-        mission: errands,
-        errand: missions?.map,
-      },
-      travel: mode.ground === "car" ? "car" : "foot",
+    const shown = {
+      ...{ player: playerDrawn(), car, police: policeDrawn, mission: errands },
+      errand: missions?.map,
+      travel: mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
-    });
+    };
+    mapPart.run(() => maps?.frame(shown), undefined);
     // Only with a drawn frame: while the GPU is behind, each change of the page would wait for it.
-    speedometer?.update({
+    const dial = {
       ...undialed,
       // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
       // cover the picture of the scene.
       gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
       on: gameOptions.current.speedometer,
-    });
+    };
+    dialPart.run(() => speedometer?.update(dial), undefined);
     undialed.seconds = undialed.driven = 0;
   }
 
@@ -2694,9 +2880,10 @@ async function start() {
     blastQueued = false;
     effectSeconds = 0;
     if (porch?.house) {
+      const { house } = porch;
       porch.drawn();
       drawHud();
-      porch.house.draw(renderer, camera.aspect);
+      house.draw(renderer, camera.aspect);
       drawn.frames += 1;
       drawn.ticks = ticks;
       return;
@@ -2996,9 +3183,12 @@ async function start() {
   }
 
   let submitted: number | undefined;
+  // The page is ready once the GPU has finished the first frame.
+  let pictures = 0;
   if (profile) return;
   await settleStart();
-  runAnimation();
+  running = true;
+  if (!graphics.lost) runAnimation();
 
   async function settleStart() {
     const startEye = cameraPosition(
@@ -3006,7 +3196,13 @@ async function start() {
       { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
       world.heightAt,
     );
-    await world.roads?.update(startEye.x, startEye.z);
+    // Without the view of the roads the photo of the ground shows them (REQ-080).
+    await optional(
+      "The view of the roads",
+      () => world.roads?.update(startEye.x, startEye.z),
+      undefined,
+      guard.missing,
+    );
     // Compile the shaders and convert the car's reflection map now, not in the first frame. The
     // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
     renderer.compile(scene, camera);
@@ -3020,8 +3216,6 @@ async function start() {
 
   /** The work of one frame at the time `now` (ms); `previous` is the time before the first one. */
   function frameLoop(previous: number) {
-    // The page is ready once the GPU has finished the first frame.
-    let drawn = 0;
     return (now: number) => {
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       resize();
@@ -3051,20 +3245,22 @@ async function start() {
         submitted = now;
       }
       inFlight.sent(now);
-      if (drawn === 1) {
+      guard.drawn();
+      if (pictures === 1) {
         const { calls, triangles } = renderer.info.render;
         startRender = { calls, triangles };
         ready();
         if (patrol) sirenRecording.load();
         if (!manual) carRecordings.load();
       }
-      drawn += 1;
-      if (drawn % STEP_AHEAD === 0) vehicleModels.step();
+      pictures += 1;
+      if (pictures % STEP_AHEAD === 0) vehicleModels.step();
     };
   }
 }
 
 void start().catch((error: unknown) => {
-  status.textContent = "Could not load Turnerschule. Reload to try again.";
+  status.hidden = true;
+  guard.failed(error);
   console.error(error);
 });

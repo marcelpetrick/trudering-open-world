@@ -71,13 +71,23 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
     outside();
     say(STUCK);
   }
+  /** The house goes and the world is there again, whatever happens to the house (REQ-080). */
+  function leave() {
+    const [gone, from] = [house, door];
+    house = undefined;
+    outside();
+    if (!gone || !from) return;
+    try {
+      stats.freed = gone.dispose();
+    } catch (error) {
+      options.warn(error);
+    }
+    options.left(from);
+  }
   /** In the dark: the world changes to the house, or the house to the world. */
   function change() {
-    if (phase === "leaving" && house && door) {
-      stats.freed = house.dispose();
-      house = undefined;
-      options.left(door);
-      outside();
+    if (phase === "leaving") {
+      leave();
       return;
     }
     if (failed || waited > LOAD_WAIT) stuck();
@@ -147,6 +157,8 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
       say(NOT_INSIDE);
       return true;
     },
+    /** REQ-080: out of a house that failed, at once. */
+    eject: leave,
     /** Nobody goes in now: the police hold the player at the door (REQ-061). */
     stay() {
       if (phase === "entering") outside();

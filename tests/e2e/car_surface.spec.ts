@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-027: on the asphalt carriageway the car reaches 50 km/h in half the time it needs on
 // grass, a sidewalk or other ground (assumption A-24: half the drive force off the road).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { stepCar, surfaceTraction } from "../../src/car/physics";
 
 const KMH_50 = 50 / 3.6;

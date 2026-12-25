@@ -20,15 +20,10 @@ export async function loadAtlas(
 }
 
 /** Loads both atlases before the first scene draw and static shadow pass. */
-export async function loadTreeTextures(): Promise<TreeTextures> {
+export async function loadTreeTextures(warn: (text: string) => void): Promise<TreeTextures> {
   const loader = new TextureLoader();
   const load = (name: Foliage) =>
-    loadAtlas(
-      loader,
-      name,
-      new URL(`textures/trees/${name}.webp`, document.baseURI).href,
-      (message) => console.error(message),
-    );
+    loadAtlas(loader, name, new URL(`textures/trees/${name}.webp`, document.baseURI).href, warn);
   const [broadleaf, conifer] = await Promise.all([load("broadleaf"), load("conifer")]);
   return { broadleaf, conifer };
 }

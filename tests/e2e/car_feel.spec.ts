@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-006: the car accelerates through its gears, brakes and stops like a sporty hatchback
 // (top speed 200 km/h, owner 2026-12-15).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { CHASE_BASE_FOV } from "../../src/car/camera";
 import { stepCar } from "../../src/car/physics";
 import { redHatchback } from "../../src/car/spec";

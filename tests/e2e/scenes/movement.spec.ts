@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { CAR_LENGTH } from "../../../src/car/spec";
 import { captureSceneFailure, down, runScene, tap, up } from "../helpers/scene";
 import { bodyDistance, carCorners, distance, insideFootprint, wallAt } from "../helpers/sceneWorld";

@@ -2,7 +2,7 @@
 // REQ-005: holding W walks the player, and the player never enters a building footprint.
 // The second test drives the walk-mode controls of the scene glue (drag, V, wheel).
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { RADIUS } from "../../src/game/walker";
 import { createCollider, parseCollision } from "../../src/game/collision";

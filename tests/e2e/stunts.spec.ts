@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-066, REQ-067: a drift on the street and a jump over a wooden ramp in the built game.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { load, teleport, type Pose } from "./helpers/police";
 import { MAX_CALLS } from "./helpers/budget";
 import { ticks, ticksPassed } from "./helpers/simTime";

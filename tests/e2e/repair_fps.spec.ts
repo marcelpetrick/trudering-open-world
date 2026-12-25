@@ -2,8 +2,8 @@
 // REQ-030: holding R repairs the car, 10 % health per second, for free.
 // REQ-029: the HUD shows the frames per second the game actually draws.
 // REQ-072: the box of the frame rate costs next to nothing, because it changes once per second.
-import { expect, test, type Page } from "@playwright/test";
 import { withoutPicture } from "./helpers/layout";
+import { expect, test, type Page } from "./helpers/test";
 
 /** A free 7 m run up to a real trunk of the slice (tree at x -84.5, z -94.9), facing +z. */
 const START = { x: -84.5, z: -101.9, heading: 0 };

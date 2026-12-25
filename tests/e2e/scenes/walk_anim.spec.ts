@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-043: the player figure walks, runs, stops and stands in the real game. The scene build
 // runs on the manual test clock: every step is one 60 Hz tick, so each run gives the same result.
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));

@@ -2,7 +2,7 @@
 // REQ-074: whole journeys through the normal page, the same ones with the keyboard and by touch on
 // a phone. Each step has tests with exact limits elsewhere; here the steps follow each other in one
 // game. The waits count game ticks or wait for a state, never for a time on the clock.
-import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Locator, type Page } from "./helpers/test";
 import { ticks, ticksPassed } from "./helpers/simTime";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */

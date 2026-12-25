@@ -983,6 +983,19 @@
         }
       }
     </style>
+    <script>
+      // REQ-080: without its program the game cannot say anything; src/guard does that afterwards.
+      addEventListener(
+        "error",
+        () => {
+          const status = document.querySelector("#status");
+          if (window.__guard || !status) return;
+          status.textContent =
+            "The game did not load. Check the connection, then load the page again.";
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <!-- First in the page: after H and Esc the next Tab then reaches the Sources button. -->

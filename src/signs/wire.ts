@@ -36,6 +36,7 @@ export interface StreetSignsSetup {
   /** signs.json, or null when the world has none. */
   url: URL | null;
   anisotropy: number;
+  warn: (text: string) => void;
 }
 
 /**
@@ -44,10 +45,7 @@ export interface StreetSignsSetup {
  */
 export async function installStreetSigns(setup: StreetSignsSetup) {
   const { scene, camera, heightAt, anchor } = setup;
-  const { signs, streets } = await signsOrNone(
-    () => loadSigns(setup.url),
-    (text) => console.warn(text),
-  );
+  const { signs, streets } = await signsOrNone(() => loadSigns(setup.url), setup.warn);
   const built = createStreetSigns(signs, heightAt, setup.anisotropy);
   scene.add(built.object3d);
 

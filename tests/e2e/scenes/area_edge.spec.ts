@@ -2,7 +2,7 @@
 // REQ-049: at the outer edge of the Markgrafenschule circle, far from the other two circles,
 // the walker and the car stop inside the area, and the airplane (REQ-057) stays within 150 m of
 // the circles and inside the bounds.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { captureSceneFailure, down, runScene, tap } from "../helpers/scene";
 import { areaBounds, areaCircles } from "../helpers/sceneWorld";
 

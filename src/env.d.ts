@@ -86,6 +86,8 @@ interface WindowEventMap {
 }
 
 interface Window {
+  /** REQ-080: the errors so far and what the player reads about them. */
+  readonly __guard?: import("./guard").GuardState;
   /** Set to true after the first frame is rendered; the end-to-end test waits for it. */
   __ready?: boolean;
   /** Read-only view of the game state for the end-to-end tests; set once the world is loaded. */
@@ -186,6 +188,8 @@ interface Window {
     };
     readonly startRender: { readonly calls: number; readonly triangles: number } | undefined;
     readonly render: { readonly calls: number; readonly triangles: number };
+    /** REQ-080: what three.js holds on the graphics card now. */
+    readonly memory: Readonly<Record<"geometries" | "textures" | "programs", number>>;
     /** Compiled shader programs; a new one in play means a dropped frame. */
     readonly shaderPrograms: number;
     /** Redraws of the cached shadow map of buildings and trees so far. */

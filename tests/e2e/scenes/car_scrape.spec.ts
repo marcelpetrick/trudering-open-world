@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-038: a loose bumper scrapes sparks and a line over the asphalt, a dangling wheel pulls
 // the car off its line, and a torn-off door flies clear of the car. R repairs all of it.
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { openScene } from "../helpers/scene";
 
 /** The car's spawn on the Turnerstraße carriageway (as in car_surface.spec.ts). */

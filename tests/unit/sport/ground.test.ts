@@ -29,7 +29,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 describe("the sports ground", () => {
   it("loads once, when the player comes near, and shows only from near", async () => {
     const load = vi.fn(() => Promise.resolve(file()));
-    const ground = createSportsGround(load, field, { x: 0, z: 0 });
+    const warn = vi.fn();
+    const ground = createSportsGround(load, field, { x: 0, z: 0 }, warn);
     ground.update(SPORTS_LOAD + 1, 0);
     expect(load).not.toHaveBeenCalled();
     ground.update(SPORTS_LOAD - 1, 0);
@@ -52,7 +53,12 @@ describe("the sports ground", () => {
   });
 
   it("shows the pitches from far, with the stripes of the mower", async () => {
-    const ground = createSportsGround(() => Promise.resolve(file()), field, { x: 0, z: 0 });
+    const ground = createSportsGround(
+      () => Promise.resolve(file()),
+      field,
+      { x: 0, z: 0 },
+      vi.fn(),
+    );
     ground.update(0, 0);
     await flush();
     const camera = new PerspectiveCamera(60, 1, 0.1, 1400);
@@ -77,16 +83,16 @@ describe("the sports ground", () => {
   });
 
   it("stays without the pitches when the file cannot be loaded", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const warn = vi.fn();
     const load = vi.fn(() => Promise.reject(new Error("HTTP 404")));
-    const ground = createSportsGround(load, field, { x: 0, z: 0 });
+    const ground = createSportsGround(load, field, { x: 0, z: 0 }, warn);
     ground.update(0, 0);
     await flush();
     ground.update(0, 0);
     expect(load).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledOnce();
+    // REQ-080: the guard counts it.
+    expect(warn.mock.calls).toEqual([["The sports ground did not load: HTTP 404"]]);
     expect(ground.group.children).toEqual([]);
-    warn.mockRestore();
   });
 
   it("carries the metres along the pitch for the stripes of the mower", () => {

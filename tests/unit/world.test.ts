@@ -424,7 +424,6 @@ describe("buildWorld with the format 2 look assets", () => {
   const look: LookAssets = {
     quality: "high",
     rects: [],
-    treeClasses: new ArrayBuffer(0),
     loadSurface: () => Promise.reject(new Error("no house textures here")),
     groundDetail: {
       mask: new Texture(),

@@ -27,6 +27,7 @@ interface LookWorld {
     | {
         update(x: number, z: number, upload: (texture: Texture) => void): void;
         loaded(): string[];
+        restore(): void;
       }
     | undefined;
 }
@@ -60,6 +61,7 @@ export function installLook(
   const sunDirection = new Vector3().subVectors(sun.position, sun.target.position).normalize();
 
   let tick: (seconds: number) => void = () => undefined;
+  let relight: () => void = () => undefined;
   if (quality === "high") {
     const sky = installSky(scene, renderer, sunDirection, atmosphere.fogTint);
     scene.background = null;
@@ -68,6 +70,7 @@ export function installLook(
     sun.intensity = atmosphere.sun;
     sun.color.setHex(0xffefd9);
     tick = sky.tick;
+    relight = sky.relight;
   } else {
     scene.fog = new FogExp2(atmosphere.fogColor, atmosphere.fogDensity);
     scene.background = scene.fog.color;
@@ -115,6 +118,12 @@ export function installLook(
       profile?.end("tiles");
       tick(seconds);
       renderer.render(scene, camera);
+    },
+    /** REQ-080: makes the sky light and the images of the houses again after a lost context. */
+    restore: () => {
+      relight();
+      renderer.info.reset();
+      shown?.look?.restore();
     },
   };
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-015: touch controls on phones and tablets (Playwright touch emulation per device).
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
-import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Locator, type Page } from "./helpers/test";
 import { VEHICLES } from "../../src/car/spec";
 import { hudText } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";

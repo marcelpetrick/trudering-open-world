@@ -35,7 +35,7 @@ export interface MissionGameOptions {
   readonly people: () => readonly Person[];
   /** A getter, because reading window.localStorage itself can throw. */
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
-  readonly scene: Pick<Object3D, "add">;
+  readonly scene: Pick<Object3D, "add" | "remove">;
   /** The HUD box; the line and the result box stand in it. */
   readonly header: HTMLElement;
   /** For the texture of the signs. */
@@ -62,6 +62,8 @@ export interface MissionGame {
   press(): void;
   /** Closes the result box; false when it is not open. */
   closeResult(): boolean;
+  /** REQ-080: takes the signs, the marker, the line and the result box away. */
+  remove(): void;
   /** What the minimap shows. */
   readonly map: MapErrand | undefined;
   readonly state: MissionState;
@@ -99,6 +101,11 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
       if (!director.view.result) return false;
       director.closeResult();
       return true;
+    },
+    remove() {
+      options.scene.remove(signs, marker.mesh);
+      for (const id of ["mission", "mission-news", "mission-result"])
+        options.header.querySelector(`#${id}`)?.remove();
     },
     get map() {
       const { goal, route } = director.view;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-070: the crows of the sports ground in the built game: E throws peanuts, the crows come down
 // and eat them, and a car scares them up. The waits count game ticks, never wall-clock time.
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { place } from "./helpers/house";
 import { drawnNow } from "./helpers/simTime";
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-024, REQ-040 (owner wish 2026-12-15): the leaf atlases load, the trees show and cast shadows, and
 // the fly view over the trees stays within the frame budget of the plan.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { MeshStandardMaterial, ShaderLib, Vector4, WebGLRenderTarget } from "three";
 import { OrthographicCamera, Scene } from "three";
@@ -175,13 +175,15 @@ test("loads both leaf atlases and draws tree shadows in the first shadow map", a
   expect(errors).toEqual([]);
 });
 
-test("a broken atlas is logged and keeps the trees hidden without stopping the game", async ({
+test("REQ-080 a broken atlas is logged and keeps the trees hidden without stopping the game", async ({
   page,
+  allowed,
 }) => {
   test.setTimeout(120_000);
+  allowed.push("files");
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "warning") errors.push(message.text());
   });
   await page.route("**/textures/trees/broadleaf.webp", (route) => route.abort());
   await page.goto("./");

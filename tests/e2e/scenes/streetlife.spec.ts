@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../helpers/test";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { StreetLifeData } from "../../../src/street";
 import { openScene } from "../helpers/scene";

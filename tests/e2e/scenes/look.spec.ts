@@ -2,7 +2,7 @@
 // REQ-023 look (D-023): three fixed views on the high quality, compared with reference
 // images, plus colour probes for the sky, the fog and the facade windows.
 import { existsSync } from "node:fs";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "../helpers/test";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 import { pixelRatios } from "../helpers/scenePixels";
 

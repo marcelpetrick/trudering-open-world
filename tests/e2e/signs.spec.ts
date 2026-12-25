@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-016: street-name signs stand at the junctions and the HUD shows the street name.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./helpers/test";
 import { createStreetLookup } from "../../src/signs/streetLookup";
 
 type Point = readonly [number, number];
@@ -259,7 +259,11 @@ test("while driving, the HUD names the street of the car, not of the walker (ste
   expect(errors).toEqual([]);
 });
 
-test("the game starts without signs when signs.json cannot be loaded", async ({ page }) => {
+test("the game starts without signs when signs.json cannot be loaded", async ({
+  page,
+  allowed,
+}) => {
+  allowed.push("files");
   await page.route("**/signs.json", (route) => route.fulfill({ status: 500, body: "down" }));
   const { errors, warnings } = await start(page, "./", true);
   expect((await streetSigns(page))?.posts).toBe(0);

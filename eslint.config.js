@@ -31,4 +31,14 @@ export default defineConfig(
       "@typescript-eslint/no-confusing-void-expression": ["error", { ignoreArrowShorthand: true }],
     },
   },
+  {
+    files: ["tests/e2e/**/*.spec.ts"],
+    rules: {
+      // REQ-080: the test of helpers/test.ts fails for every error that the game caught.
+      "no-restricted-imports": [
+        "error",
+        { name: "@playwright/test", message: "Import from tests/e2e/helpers/test.ts." },
+      ],
+    },
+  },
 );

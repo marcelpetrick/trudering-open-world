@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-065: into a house with E, through an inner door, up the stairs and out again, in the built
 // game. The waits count game ticks, never wall-clock time.
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { NOT_INSIDE } from "../../src/inside/doorKey";
 import { POLICE } from "../../src/police/rules";
 import { doorWay, HOME_DOOR, house, inside, phase, place, toDoor } from "./helpers/house";

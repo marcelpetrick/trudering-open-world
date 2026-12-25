@@ -2,7 +2,7 @@
 // REQ-069: the sports ground at Feldbergstraße. The gates in the fence around the artificial turf
 // are open: a walker and a slow car get in. The fence beside a gate stops the slow car (REQ-059).
 // A walker passes every fence (A-7), so the car has to show that the fence stands.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { captureSceneFailure, down, runScene } from "../helpers/scene";
 
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));

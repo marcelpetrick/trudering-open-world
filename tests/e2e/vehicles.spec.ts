@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-058, REQ-056: the vehicle menu by keyboard and touch, the choice after a reload, and one
 // drive with each vehicle.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { stepCar } from "../../src/car/physics";
 import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../../src/car/spec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";

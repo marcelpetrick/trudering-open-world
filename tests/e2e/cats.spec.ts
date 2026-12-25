@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-008: two cats follow the walking player within 6 m, and they hide while the player drives.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 
 test.use({ viewport: { width: 1280, height: 720 } });
 

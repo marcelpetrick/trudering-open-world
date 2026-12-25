@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-026: traffic cars and pedestrians appear around the player and stay within the budget.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 
 /** How many steps are measured: enough that a few slow ones do not decide. */

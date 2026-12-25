@@ -2,7 +2,7 @@
 // REQ-059: only houses are indestructible. The car drives through a fence, a hedge and a tree of
 // the real map and shoves a parked car, a slow car is stopped, and a house holds at 200 km/h. The
 // scene runs on the manual clock (60 Hz ticks), so every run gives the same result.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../helpers/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
 import { openScene } from "../helpers/scene";
 import { contactAt, wallAt } from "../helpers/sceneWorld";

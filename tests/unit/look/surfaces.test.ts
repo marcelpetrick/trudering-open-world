@@ -124,6 +124,26 @@ describe("house surfaces", () => {
     ]);
   });
 
+  it("REQ-080 copies the images again after a lost graphics context, without a new download", async () => {
+    const { asked, load } = loader();
+    const { renderer, copies } = fakeRenderer();
+    const surfaces = createHouseSurfaces(load, true);
+    const { uniforms } = surfaces;
+    const ready = () => [
+      ...[...uniforms.lookWallReady.value, ...uniforms.lookWallRelief.value],
+      ...[uniforms.lookRoofReady.value, uniforms.lookRoofRelief.value],
+    ];
+    surfaces.attach(renderer);
+    await surfaces.settled();
+    surfaces.restore();
+    expect(ready()).toEqual(Array.from({ length: 14 }, () => 0));
+    // The materials compile again in the next picture.
+    surfaces.attach(renderer);
+    await surfaces.settled();
+    expect(ready()).toEqual(Array.from({ length: 14 }, () => 1));
+    expect([copies.length, asked.length]).toEqual([24, 14]);
+  });
+
   it("asks for no normal maps on low quality", async () => {
     const { asked, load } = loader();
     const { renderer, copies } = fakeRenderer();

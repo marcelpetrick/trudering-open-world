@@ -2,7 +2,7 @@
 // REQ-037: no tree stands in the road. The served world is checked at five streets where the
 // survey put trees at the kerb or on the asphalt.
 import { gunzipSync } from "node:zlib";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { parseTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
 import { parseRoads } from "../../src/roads/format";
 import { createRoadQueries } from "../../src/roads/height";

@@ -124,6 +124,17 @@ describe("road graph", () => {
     expect(() => parseRoadGraph({ ...valid(), ...change })).toThrow(`Road graph: bad ${part}`);
   });
 
+  it("rejects a circle of lanes without length, on which a car would drive for ever (REQ-080)", () => {
+    const dot = (...next: number[]) => ({ p: [3, 3, 3, 3], v: 36, next, to: 0 });
+    const long = (...next: number[]) => ({ p: [3, 3, 9, 3], v: 36, next, to: 0 });
+    const read = (...lanes: unknown[]) => parseRoadGraph({ ...valid(), lanes }).lanes.length;
+    expect(() => read(dot(0))).toThrow("Road graph: bad lane 0");
+    expect(() => read(long(1), dot(2, 0), dot(1))).toThrow("Road graph: bad lane 1");
+    // Lanes without length that lead on, that join, or that end are fine.
+    expect(read(dot(1), long(0))).toBe(2);
+    expect(read(dot(1, 2), dot(3), dot(3), dot())).toBe(4);
+  });
+
   it("rejects a document that is not an object", () => {
     expect(() => parseRoadGraph(null)).toThrow("Road graph: bad format");
     expect(parseRoadGraph(valid()).lanes).toHaveLength(1);

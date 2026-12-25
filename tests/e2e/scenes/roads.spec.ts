@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../helpers/test";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 import { pixelRatios } from "../helpers/scenePixels";
 import { contactAt, drawnTerrainAt } from "../helpers/sceneWorld";

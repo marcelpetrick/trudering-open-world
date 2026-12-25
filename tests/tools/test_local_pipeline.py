@@ -121,7 +121,7 @@ case "${0##*/}:$*" in
       until [[ -s stalled-pid ]]; do sleep 0.01; done
       if [[ "$BLACK_FAILURE" == killed ]]; then
         echo "black wrapper killed" >&2
-        kill -KILL "$PPID"
+        ((PPID > 1)) && kill -KILL "$PPID"
         exit
       fi
       sleep 30 &
@@ -208,7 +208,7 @@ def pipeline(tmp_path):
 
 @pytest.mark.parametrize("pid", ["", "0", "1", "-1", "01", "12 1", "abc"])
 def test_group_kill_refuses_a_pid_that_would_reach_other_processes(pid):
-    # kill -- -1 signals every process of the user, so no test here may send a real signal.
+    """REQ-080: "kill -- -1" signals every process of the user, so no test here sends a signal."""
     assert group_kill(pid) == ""
 
 
@@ -242,6 +242,7 @@ def kill_child(pid, *, group=False):
 @pytest.mark.parametrize("pid", [-1, 0, 1])
 @pytest.mark.parametrize("group", [False, True])
 def test_kill_child_refuses_a_pid_that_would_reach_other_processes(monkeypatch, pid, group):
+    """REQ-080: the helper of these tests has the same guard as the script."""
     sent = []
     monkeypatch.setattr(os, "kill", lambda *args: sent.append(args))
     monkeypatch.setattr(os, "killpg", lambda *args: sent.append(args))
@@ -597,7 +598,7 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
 
 
 @pytest.mark.parametrize(
-    ("shard", "weights"), [("1/3", "57:63:70"), ("3/3", "57:63:70"), ("1/2", ""), ("", "")]
+    ("shard", "weights"), [("1/3", "75:62:80"), ("3/3", "75:62:80"), ("1/2", ""), ("", "")]
 )
 def test_the_three_shards_of_ci_share_the_time_and_not_the_number_of_tests(
     pipeline, tmp_path, shard, weights

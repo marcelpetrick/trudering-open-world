@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-015: on a desktop with a mouse the touch controls stay hidden; keys and mouse work as before.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 
 test("a desktop with a mouse shows no touch controls and keeps the key help", async ({ page }) => {
   await page.goto("./");

@@ -524,6 +524,12 @@ function walkRound(
   return past ? Infinity : Math.max(0, block.from - along);
 }
 
+/**
+ * REQ-080: so many paths without length, or missing ones, somebody passes in one step. Where there
+ * is nothing else they would look for the next one for ever.
+ */
+const MOST_POINTS = 8;
+
 function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   if (person.waited > 0) {
     if (person.waited < MAX_WAIT && carsNear(walk, person.edge, world)) {
@@ -537,6 +543,7 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
   person.t += way;
   person.phase = (person.phase + (way * 2 * Math.PI) / STRIDE) % (2 * Math.PI);
   let length = walk.edges[person.edge]?.length ?? 0;
+  let points = 0;
   while (person.t >= length) {
     const vertex = endVertex(walk, person, true);
     const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person.edge, world);
@@ -552,6 +559,10 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     if (walk.edges[edge]?.crossing && carsNear(walk, edge, world)) {
       person.t = 0;
       person.waited = dt;
+      break;
+    }
+    if (length === 0 && ++points === MOST_POINTS) {
+      person.t = 0;
       break;
     }
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-001 look (D-023): high quality loads with sky and streamed ground tiles,
 // stays within the draw-call and triangle budget, and logs no console errors.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 
 interface Sample {

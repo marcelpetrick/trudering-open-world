@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-071: out of the airplane always on foot, and S twice (or the Call car button) brings the
 // vehicle to the player.
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 

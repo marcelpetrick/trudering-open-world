@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-050: timed errands on foot and by car, their points and high scores, the paint shop and the
 // tasks of pedestrians, in the built game. The waits count game ticks, never wall-clock time.
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { PAINT_STORAGE_KEY } from "../../src/missions/paint";
 import { HIGH_SCORE_KEY, type HighScore } from "../../src/missions/score";
 import { MAX_CALLS } from "./helpers/budget";
-import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
+import {
+  outsideScreen,
+  overlappingPairs,
+  shownParts,
+  withoutPicture,
+  type Box,
+} from "./helpers/layout";
 import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */
@@ -407,8 +413,12 @@ for (const [what, broken] of [
   ["without shops.json", false],
   ["with a broken shops.json", true],
 ] as const) {
-  test(`REQ-050 a world ${what} runs without missions and without an error`, async ({ page }) => {
+  test(`REQ-050 a world ${what} runs without missions and without an error`, async ({
+    page,
+    allowed,
+  }) => {
     if (broken) {
+      allowed.push("files");
       await page.route("**/shops.json", (route) => route.fulfill({ body: "{ not JSON" }));
     } else {
       await page.route("**/turnerschule/manifest.json", async (route) => {
@@ -588,6 +598,37 @@ test.describe("a phone", () => {
     const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
     let mapOpen = false;
 
+    async function stopBox() {
+      const box = await page.getByRole("button", { name: "Stop the errand" }).boundingBox();
+      if (!box) throw new Error("no Stop button");
+      return box;
+    }
+    /** The first tap on Stop asks; the button and the boxes of the HUD keep their places. */
+    async function asksInPlace(width: number, height: number) {
+      await page.setViewportSize({ width, height });
+      await drawnNow(page);
+      await drawnNow(page);
+      // A pressed button shrinks a little around its centre.
+      const centre = ({ x, y, width, height }: Box) =>
+        [x + width / 2, y + height / 2].map((value) => Math.round(value * 10) / 10);
+      const places = async () => ({
+        stop: centre(await stopBox()),
+        header: (await page.locator("header").boundingBox()) as Box,
+        footer: await page.locator("footer").boundingBox(),
+      });
+      const before = await places();
+      await tap("Stop the errand");
+      const ask = page.locator("#mission .ask");
+      await expect(ask).toHaveText("Tap Stop again to stop the errand");
+      await drawnNow(page);
+      expect(await places(), `${width} x ${height}`).toEqual(before);
+      // The question stands inside the box of the HUD.
+      const { y, height: tall } = (await ask.boundingBox()) as Box;
+      const { header } = before;
+      expect(y + tall, `${width} x ${height}`).toBeLessThanOrEqual(header.y + header.height);
+      await expect(ask).toBeHidden();
+    }
+
     /** Taps Stop on one spot until the errand ends, and returns what each touch did at once. */
     const stopByTouch = async () => {
       await page.evaluate(() => {
@@ -599,11 +640,10 @@ test.describe("a phone", () => {
         });
       });
       const ended = async () => (await missions(page)).ended === "aborted";
-      // On a slow machine two taps can be more than 3 s apart. Then the next one asks again.
+      const box = await stopBox();
+      // On a slow machine two taps can be more than 3 s apart. Then the next one asks again. All taps
+      // go to one spot: the button must not move away while the game asks.
       do {
-        // The button moves when the text of the errand gets another line.
-        const box = await page.getByRole("button", { name: "Stop the errand" }).boundingBox();
-        if (!box) throw new Error("no Stop button");
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
         // The button is gone after the end, and a further tap would go to what lies below it.
         await ticksPassed(page, await ticks(page), 1);
@@ -651,6 +691,8 @@ test.describe("a phone", () => {
           await tap(what === "errand" ? "Accept the errand" : "Get in the car");
         },
         async running() {
+          await asksInPlace(844, 390);
+          await asksInPlace(360, 640);
           const touches = await stopByTouch();
           expect(touches.length).toBeGreaterThanOrEqual(2);
           expect(touches[0]).toEqual({ confirming: true, ended: undefined });

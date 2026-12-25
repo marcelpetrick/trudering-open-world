@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063: M opens the big map over the game; a click sets a goal, and both maps show the route to
 // it. The next stop of a running errand goes first. On a phone a tap on the minimap opens the map.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./helpers/test";
 import type { MapsState } from "../../src/ui/maps";
 import { withoutPicture } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";

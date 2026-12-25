@@ -2,6 +2,8 @@
 // Browser glue: fetch and the texture loader need a page. The e2e tests load the real slice
 // through it; buildLook (world.ts) and the format 2 helpers are unit-tested.
 import { TextureLoader } from "three";
+import { optional } from "../guard/files";
+import { messageOf } from "../guard/parts";
 import { unpack } from "../unpack";
 import type { Manifest } from "../world";
 import { HOUSE_TEXTURES, lookTextures } from "./credits";
@@ -20,12 +22,27 @@ async function loadHouseStyles(response: Response): Promise<HouseStyles | undefi
   return facades && localStyles(facades, rows);
 }
 
-/** Loads the format 2 extras (mask, tree classes, CC0 textures); undefined for format 1. */
+/** The classes of the trees in format 2; undefined for format 1. */
+export function loadTreeClasses(
+  manifest: Manifest,
+  manifestUrl: URL,
+  fetchFile: (url: URL) => Promise<Response>,
+): Promise<ArrayBuffer> | undefined {
+  if (!isFormat2(manifest)) return undefined;
+  const url = new URL(manifest.files.treeClasses, manifestUrl);
+  return fetchFile(url).then((response) => response.arrayBuffer());
+}
+
+/**
+ * Loads the format 2 extras (mask, house styles, CC0 textures); undefined for format 1. Without a
+ * file of them the ground and the houses look simpler (REQ-080).
+ */
 export async function loadLookAssets(
   manifest: Manifest & { files: { buildingAppearance?: string } },
   manifestUrl: URL,
   fetchFile: (url: URL) => Promise<Response>,
   quality: QualitySetting,
+  warn: (text: string) => void,
 ): Promise<LookAssets | undefined> {
   if (!isFormat2(manifest)) return undefined;
   const { groundTiles, files } = manifest;
@@ -44,20 +61,28 @@ export async function loadLookAssets(
     return { mask, grass, forestFloor, asphalt };
   }
   const appearance = files.buildingAppearance;
-  const [treeClasses, groundDetail, houseStyles] = await Promise.all([
-    fetchFile(new URL(files.treeClasses, manifestUrl)).then((response) => response.arrayBuffer()),
-    quality === "high" ? loadGroundDetail() : undefined,
+  const [groundDetail, houseStyles] = await Promise.all([
+    quality === "high"
+      ? optional("The detail of the ground", loadGroundDetail, undefined, warn)
+      : undefined,
     appearance
-      ? fetchFile(new URL(appearance, manifestUrl))
-          .then((response) => unpack(response, appearance))
-          .then(loadHouseStyles)
+      ? optional(
+          "The colours of the houses",
+          async () =>
+            loadHouseStyles(unpack(await fetchFile(new URL(appearance, manifestUrl)), appearance)),
+          undefined,
+          warn,
+        )
       : undefined,
   ]);
   return {
     quality,
     rects: tileRects(groundTiles),
-    treeClasses,
-    loadSurface: (name) => image(`${HOUSE_TEXTURES}${name}.webp`),
+    loadSurface: (name) =>
+      image(`${HOUSE_TEXTURES}${name}.webp`).catch((error: unknown) => {
+        warn(`The house picture ${name} did not load: ${messageOf(error)}`);
+        throw error;
+      }),
     houseStyles,
     groundDetail,
     loadTile: (rect) =>

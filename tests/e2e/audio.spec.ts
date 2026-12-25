@@ -2,7 +2,7 @@
 // REQ-019: the game makes sound in the real page (production build). Every page here plays at
 // ?volume=0 and Chromium runs with --mute-audio, so no test outputs audio. ?mute=0 lets the
 // audio graph start under automation; without it an automated browser starts muted.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 
 type Audio = NonNullable<Window["__game"]>["audio"];
 type Npc = NonNullable<NonNullable<Window["__game"]>["npc"]>;

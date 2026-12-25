@@ -32,7 +32,7 @@ interface Setup {
 function setup({ load }: Setup = {}) {
   const calls: string[] = [];
   const at = { door: true, time: 0 };
-  const house: OpenHouse = {
+  const house = {
     atDoor: () => at.door,
     dispose: () => {
       calls.push("dispose");
@@ -56,6 +56,43 @@ function setup({ load }: Setup = {}) {
   return { porch, calls, at, loads, run, house };
 }
 const settled = () => new Promise((done) => setTimeout(done, 0));
+
+describe("the porch and a house that fails (REQ-080)", () => {
+  async function inside(dispose?: () => never) {
+    const all = setup();
+    if (dispose) all.house.dispose = dispose;
+    all.porch.look(AT_DOOR);
+    await settled();
+    all.porch.press();
+    all.run(3 * FADE);
+    expect(all.porch.phase).toBe("inside");
+    all.calls.length = 0;
+    return all;
+  }
+  const broken = () => {
+    throw new Error("broken");
+  };
+
+  it("puts the player in front of the door at once", async () => {
+    const { porch, calls } = await inside();
+    porch.eject();
+    expect([porch.phase, porch.house, porch.busy]).toEqual(["outside", undefined, false]);
+    expect(calls).toEqual(["dispose", "left 7"]);
+    porch.eject();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("leaves a house that cannot be freed, at once and through its door", async () => {
+    const ejected = await inside(broken);
+    ejected.porch.eject();
+    expect(ejected.calls).toEqual(["warn Error: broken", "left 7"]);
+    const { porch, calls, run } = await inside(broken);
+    porch.press();
+    run(3 * FADE);
+    expect(porch.phase).toBe("outside");
+    expect(calls).toEqual(["sound", "warn Error: broken", "left 7"]);
+  });
+});
 
 describe("the porch: through a door and back (REQ-065)", () => {
   it("loads the houses once, when the first door is near", async () => {

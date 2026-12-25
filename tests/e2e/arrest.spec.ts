@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-061: after a catch officers get out of the police car and beat the player up as in a cartoon.
 // Then the player is free beside the vehicle.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { drive, load, phase, police, startChase } from "./helpers/police";
