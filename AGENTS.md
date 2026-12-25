@@ -78,8 +78,8 @@ Run implementation and review tasks as subagents, up to four at a time:
 1. **Prepare.** Create a git worktree on a `wip/<task>` branch from `main`.
 2. **Brief.** Write a brief with the outcome, the files the subagent may touch, the checks that must pass, and a report format (result, files, evidence, open points).
 3. **Run.** The subagent works only in its worktree. It never commits, pushes or tags.
-4. **Check.** The coordinator reads the report and the diff, re-runs `./localPipeline.sh`, and has the change reviewed in a fresh context.
-5. **Commit.** The coordinator commits on `main` (Conventional Commit, requirement ID, patch bump), pushes, and removes the worktree.
+4. **Check.** The coordinator reads the report and the diff, runs every unit test, lint and document check, and has the change reviewed in a fresh context.
+5. **Commit and merge.** The coordinator commits on the `wip/<task>` branch (Conventional Commit, requirement ID, patch bump) and pushes it. When all six CI jobs are green on that commit, the coordinator moves `main` to it without a merge commit, pushes `main`, and removes the worktree.
 6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
 7. **Parallel work.** Use only the subagent accounts the owner currently allows. At most four subagents run at the same time (owner, 2026-12-22), and only when their file scopes do not overlap. Each brief lists the files it may touch.
 8. **Clean up.** After each merge, remove the worktree, its installed packages and any downloads and scratch files of the task.
@@ -103,6 +103,9 @@ The current plan is in [docs/plan.md](docs/plan.md).
 9. **Say what is left.** Each status report names what is done, what runs, and what waits for the owner.
 10. **Review in between.** Do not wait for the release. Review the code of each finished task in a fresh context before its merge. Once per release, review the architecture of the whole game: borders between the modules, rules that must hold in many places, who frees what. Write the findings into [docs/reviews](docs/reviews), and each one that stays open into [docs/plan.md](docs/plan.md) with the step that fixes it.
 11. **Faster and prettier with each release.** Before each release, measure the scenes of [docs/perf.md](docs/perf.md) and compare the pictures with the release before. Do not release a version that is slower or looks worse, unless the owner says yes.
+12. **Documents are part of the release.** Before each release, compare every document with the merged game: [README.md](README.md) with its screenshots, this file, the plan, the requirements, the decisions, the architecture and the test table. Correct what is old before the tag (owner, 2026-12-25).
+13. **Run all unit tests before each push,** not only those of the changed files. On 2026-12-25 a change of the traffic cars broke a test of another part, and only CI found it.
+14. **Do not push to a branch while CI runs on it,** unless the run is no longer needed: a new push cancels the older run.
 
 The work is complete when the plan shows every step as done, CI and the release are green, and no worktree of a finished task is left.
 
@@ -118,7 +121,7 @@ GitHub Pages deploys only from a release. To release and deploy:
 2. In the same commit, add the entry of the version to [src/ui/releases.ts](src/ui/releases.ts): 1 to 5 bullets for players, no time. After the release, write its time there ([how](docs/workflow.md#release-and-deploy)).
 3. Run `./localPipeline.sh` and push `main`.
 4. Tag the commit `v<version>` and push the tag.
-5. The release workflow runs the six jobs and builds once. When all are green, it publishes the GitHub release with its assets and deploys the same build to Pages. Expect about 25 minutes. If a job is red, use "Re-run failed jobs"; you need no new tag ([how](docs/workflow.md#when-a-release-job-fails)).
+5. The release workflow runs the six jobs and builds once. When all are green, it publishes the GitHub release with its assets and deploys the same build to Pages. Expect 25 to 45 minutes. If a job is red, use "Re-run failed jobs"; you need no new tag ([how](docs/workflow.md#when-a-release-job-fails)).
 
 The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the HUD.
 
