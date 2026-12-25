@@ -378,7 +378,7 @@ Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the len
 - A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 6,136 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit. At 20 km/h more, the red car lifts off on or 3 m beside 25 of them, the buggy on 10 and the tank on 9. What stays beside the lanes is listed in [B34b](#b34b-bridges-and-pits-below-the-streets-req-067-req-069).
 - The landing presses the springs by its speed. Above `air.hard` it is a crash from below, with the damage of [A-32](requirements.md#assumptions-to-confirm).
 - An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
-- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at 1.5 m. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives off it; after that the flat car stops it again (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
+- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at the height of that body ([carShapes.ts](../src/npc/carShapes.ts)): 1.42 m for a saloon, 2.25 m for a delivery van. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives off it; after that the flat car stops it again (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
 - In the air the tyres roll on nothing, so their rolling noise is silent.
 - [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it.
 - A ramp is solid from its back and sides. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)). All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
@@ -504,12 +504,12 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 - **Falling.** The way of the car is its real motion: the heading less the slip angle. Furniture slides on and falls that way, up to 25° to the side on which it stands, by the rules of a post.
 - **A felled tree** ([trunk.ts](../src/street/trunk.ts)). It falls 50° off the way of the car when it stands in its middle and 70° when it stands at its edge, to its own side. Its foot moves out of the track with the speed of the car, at least 3 m/s. A car that touches the trunk pushes it away. So the trunk is in the body of the car for at most 3 steps, also when the car stops right behind the stump. Before this rule it was up to 350 steps. Only the lower 80 % of the tree count, and only what is lower than 2.2 m. Each step looks only at the trunks that still move and those near the vehicle, so [the cost of this step stays flat](perf.md#many-felled-trees) over a long drive. People look only at the pieces around them, from a grid with cells of 8 m that each step fills anew. That still costs a little for each piece within 200 m: about 0.4 ms in all with 500 trees.
 - **A trunk on a street.** Traffic waits behind it for 3 s and [goes round it](../src/npc/traffic.ts) when the way is free, else it stays; new cars keep 25 m away and people walk round it. It gets the lower 65 % of the tree as short boxes. After 30 s it is taken away when no part of it is in view. The time starts when it first lies on a street. Beside the street it stays.
-- **A shoved car** ([shoved.ts](../src/street/shoved.ts)). The push is the older rule for two equal cars, with a bounce of 0.3 (`pushBody` in [flight.ts](../src/npc/flight.ts)); a heavier or lighter vehicle counts as a faster or slower one (`closingFor` in [collision.ts](../src/npc/collision.ts)). Traffic cars follow the real masses instead ([impact.ts](../src/npc/impact.ts), [B31](#b31-thrown-traffic-cars-req-039)). The parked car stays on its wheels. While it slides it is out of the grid: the player's vehicle pushes it on, but not while it flies over it, and it stops at whatever is in the grid. A car that turns beside a wall is moved off it, and without room to turn it stops as it was. Then it is an obstacle again at its new place, for the player, thrown cars, the police, the traffic and the walker. If it would pin the vehicle against a house, it stays out of the grid until the vehicle has left. A moving traffic car that it slides into is thrown; at a standing or slow one it stops. On a street it is towed away by the rule of the trunk. A flat car is no obstacle for traffic.
+- **A shoved car** ([shoved.ts](../src/street/shoved.ts)). The push is the older rule for two equal cars, with a bounce of 0.3 (`pushBody` in [flight.ts](../src/npc/flight.ts)). What the vehicle loses counts along its way and not along its nose, so a car that drifts into it is slowed like one that drives straight; a heavier or lighter vehicle counts as a faster or slower one (`closingFor` in [collision.ts](../src/npc/collision.ts)). Traffic cars follow the real masses instead ([impact.ts](../src/npc/impact.ts), [B31](#b31-thrown-traffic-cars-req-039)). The parked car stays on its wheels. While it slides it is out of the grid: the player's vehicle pushes it on, but not while it flies over it, and it stops at whatever is in the grid. A car that turns beside a wall is moved off it, and without room to turn it stops as it was. Then it is an obstacle again at its new place, for the player, thrown cars, the police, the traffic and the walker. If it would pin the vehicle against a house, it stays out of the grid until the vehicle has left. A moving traffic car that it slides into is thrown; at a standing or slow one it stops. On a street it is towed away by the rule of the trunk. A flat car is no obstacle for traffic.
 - **The way round.** A traffic car moves aside only as far as it must, on the smaller free side: to the left at most 0.5 m over the middle of the opposite lane, but 1.4 m also where the lanes lie closer together, and to the right at most 0.5 m. It first checks for people, other cars and walls beside the thing. Traffic that comes towards it stops for it, so 40 m are enough. The player and the police car may not stop. So they must be farther away than they drive while the car goes round and back: about 120 m at 50 km/h and 220 m at 100 km/h when the thing lies in the middle of the lane, and more where the limit is low. The distance is the straight line, whatever the street, because the route of the car reaches only about 70 m ahead and may turn off before them. Only a vehicle within 8 m of the line of the car that heads less than 15° off the straight way from it counts as driving away. A player who turns round at a dead end, or drives through a loop road at 150 km/h, can still meet the car. [The test](../tests/unit/npc/oncoming.real.test.ts) meets the player at about 50 places of the shipped map. It may start on a junction or cross one, and claims it first. A car that is stuck does not hold up those whose way is clear. It does not wait for an oncoming car that stands where the two would meet as close on their own lanes. So a car that moves aside can overlap a standing one by up to 0.4 m more than its lane already does.
 - **Where traffic still waits.** This is a sample, because the result depends on the other traffic. Each of the 46 parked cars was shoved from behind at 30 and 60 km/h, which gives 92 cases. Traffic ran for 240 s in view of the player, with the random seeds 1, 2, 3, 4, 5, 7, 8 and 11. A car waited for 60 s or more in 4 to 10 of the 92 cases, 54 of 736 in all; before cars went round, it was 17 to 19 in three other runs. In 16 cases a car cut a corner of the shoved car on a turn link (A-57).
   - With all eight seeds: cars 11, 17, 21 and 44 at 60 km/h. Cars 21 and 44 lie in the middle of a junction, and the way is too narrow for all arms or shut by the queue across. Cars 11 and 17 lie on a turning place, where the turning car would touch them.
   - With some seeds: car 33 at 30 km/h (6 of 8); cars 0, 15 and 22 at 30 km/h and car 43 at 60 km/h (2 or 3 of 8); car 2 at 60 km/h (2 of 8); cars 14, 20 and 44 at 30 km/h (1 of 8). The longest of these waits was 231 s, at car 33.
-- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one, and one in the shadow map. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
+- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
 - **After the break.** The thing leaves the one grid that the player's car, thrown cars and the police share. A felled trunk also leaves the grid of the walker and the cats. Everything stands again when the page loads again.
 - **Police and options.** Only a parked car, held or shoved, counts for a [police chase](#b39-police-chase-req-051). With car damage off, things break and the car stays whole.
 - **The airplane.** It still meets a felled tree where it stood, because it has its own shapes ([B42](#b42-toy-airplane-req-057)).
@@ -1494,7 +1494,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | `src/npc/impact.ts` | The hit of a vehicle or of another thrown car: how far the car is pushed, how it turns, and what the hitter loses. |
 | `src/npc/pileup.ts` | The list of thrown cars (at most 6). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
 | `src/npc/simulation.ts` | Takes a hit car off its lane into the pile-up, steps the flights, and gives the wrecks to traffic and people. |
-| `src/npc/wrecks.ts` | One mesh per wreck. It follows the box, dents where it is hit or lands, cracks and breaks its glass, and blinks its hazard lights. |
+| `src/npc/wrecks.ts` | One mesh per wreck, the near body of [B54](#b54-bodies-of-the-traffic-cars-req-077). It follows the box, dents where it is hit or lands, cracks and breaks its glass, and blinks its hazard lights. |
 | `src/npc/wreckGrid.ts` | What a wreck runs into, through the car collision grid. Houses and thick trees stop it. What a car can break gives way ([REQ-059](#only-houses-hold-req-059)). |
 | `src/npc/crashDamage.ts` | What a hit breaks, by its place and speed, and whether the car still drives. |
 | `src/npc/drivers.ts` | The driver: gets out, walks round the car, complains, runs from danger, gets in again. |
@@ -1504,7 +1504,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | `src/audio/crashMix.ts` | Which sounds a hit makes, by its speed. |
 | `src/fx/wreckFx.ts`, `src/audio/crash.ts` | Sparks, dust and the crash sound of each event. |
 
-**The push.** The impulse per kg of the hit car is J = 1.15 · c / (1 + arm² / I + q). c is the closing speed at the contact along its normal. arm is the lever of the hit about the centre, and I is the inertia about the up axis per kg. q is the mass of the hit car divided by the mass of the hitter; when the hitter is a sliding car, its own lever counts too. Up to 1 m/s there is no bounce: the factor is 1. Friction across the contact is at most 0.35 · J. The hitter loses q · J, so the momentum stays the same. The masses are in `carShapes.ts` (1,200 to 1,950 kg) and `spec.ts`. The velocity of the player's car points along its way, the heading less the slip angle, so a drifting car hits where it slides ([REQ-066](requirements.md#requirements)). Only a shoved parked car keeps the older rule with equal masses and a bounce of 0.3 (`pushBody` in `flight.ts`, [REQ-059](#only-houses-hold-req-059)).
+**The push.** The impulse per kg of the hit car is J = 1.15 · c / (1 + arm² / I + q). c is the closing speed at the contact along its normal. arm is the lever of the hit about the centre, and I is the inertia about the up axis per kg. q is the mass of the hit car divided by the mass of the hitter; when the hitter is a sliding car, its own lever counts too. Up to 1 m/s there is no bounce: the factor is 1. Friction across the contact is at most 0.35 · J. The hitter loses q · J, so the momentum stays the same. The masses are in `carShapes.ts` (1,050 to 2,100 kg) and `spec.ts`. The velocity of the player's car points along its way, the heading less the slip angle, so a drifting car hits where it slides ([REQ-066](requirements.md#requirements)). `wayOf` and `travelOf` in [collision.ts](../src/npc/collision.ts) give this way for everything that a car touches: traffic, parked cars, posts, fences and trees, people who jump aside, and the doors and glass that it loses. Only a shoved parked car keeps the older rule with equal masses and a bounce of 0.3 (`pushBody` in `flight.ts`, [REQ-059](#only-houses-hold-req-059)).
 
 **Pressing.** A vehicle that keeps touching a hit car presses it along. For 0.25 s after each touch the ground holds the car with 0.2 of the friction. A car that is pressed against a thing for 0.5 s breaks it as a hit of 26 km/h does. A vehicle that only leans on a car closes in slower than 0.02 m/s; it lets the car come to rest and does not press it.
 
@@ -1527,7 +1527,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | Hub cap beside the hit | 25 km/h | Lies on the road |
 | Engine, hit on the front | 30 km/h | Steam; full at 80 km/h |
 
-Undamaged traffic cars share their geometry. A car gets its own when it is hit.
+Undamaged traffic cars share their geometry. A car gets its own when it is hit, and then takes two draw calls: body and glass.
 
 **After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. A door behind a railing does not open, however near the railing is. When a car is pushed against the railing beside the driver, the driver slips past the end of the car and never goes over the railing ([test](../tests/unit/npc/drivers.test.ts)). Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
 
@@ -1548,7 +1548,7 @@ Undamaged traffic cars share their geometry. A car gets its own when it is hit.
 
 **Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. Two scenes add a signal: the player's car bends it and the waiting car crosses on red, and a thrown car is shoved into it. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
 
-**Budget** (reported, not reduced, D-025): car in the air 208 draw calls, 1,448,337 triangles; rolled car at rest 146 calls, 1,364,388 triangles; pile-up 190 calls, 1,380,362 triangles. Each wreck adds one draw call, two with its shadow. Each panel knocked off a wreck is its own mesh too, within the shared cap of 12 loose panels. The worst case (6 wrecks and 12 panels in view) is not measured.
+**Budget** (reported, not reduced, D-025): car in the air 200 draw calls, 788,415 triangles; rolled car at rest 141 calls, 623,964 triangles; pile-up 182 calls, 609,884 triangles (2026-12-25). Since [REQ-077](requirements.md#requirements) each wreck adds one draw call and 7,530 triangles; it casts no shadow of its own but a dark ground. See the [numbers](perf.md#bodies-of-the-traffic-cars-req-077). Each panel knocked off a wreck is its own mesh too, within the shared cap of 12 loose panels. The worst case (6 wrecks and 12 panels in view) is not measured.
 
 ### B32. Linters and audits (REQ-046, D-027)
 
@@ -1597,7 +1597,8 @@ road across a verge cannot supply the kerb.
 The [street renderer](../src/street/index.ts) instances the steel hoops,
 yellow post boxes and parked bodies. It packs objects whose bounds lie in
 the camera view, including fallen posts at their current pose.
-[Parked cars](../src/street/parkedCars.ts) reuse traffic geometry and paint.
+[Parked cars](../src/street/parkedCars.ts) use the bodies, levels of detail and paint of the
+traffic ([B54](#b54-bodies-of-the-traffic-cars-req-077)).
 Their aligned bodies feed the swept collision grid, so impacts can damage
 the player's car and stop thrown wrecks.
 
@@ -1891,7 +1892,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/squad.ts](../src/police/squad.ts) | The two to four cars of a chase ([below](#more-police-cars-req-061)). |
 | [src/police/detour.ts](../src/police/detour.ts) | The search for a way off the lane, and steering along it. |
 | [src/police/space.ts](../src/police/space.ts) | Whether a car has room at a place: a quick yes or no against walls, cars and people. |
-| [src/police/model.ts](../src/police/model.ts) | The car body, the word POLIZEI and the two blue lights. |
+| [src/police/model.ts](../src/police/model.ts) | The body, a saloon of [B54](#b54-bodies-of-the-traffic-cars-req-077) in the colours of the police, and the two blue lights. |
 | [src/police/patrol.ts](../src/police/patrol.ts) | Puts rules and squad together for the game: hits, steps, the hold, the lights, the siren distance and the solid body. |
 | [src/police/sight.ts](../src/police/sight.ts) | Whether the camera sees a place, so the police car appears out of view. |
 | [src/police/table.ts](../src/police/table.ts) | The rules in words for the player: the table in Help and in the [README](../README.md#controls). |
@@ -2000,7 +2001,7 @@ After a catch officers get out and beat the player's figure up as in a cartoon (
 - **Traffic and people.** While the scene runs, traffic and people get the officers and the figure as solid things beside the police cars, so cars wait and people keep off. An alarm every 2 s makes people nearby stop and look.
 - **Sound.** Thumps and the whistle are made in [crash.ts](../src/audio/crash.ts) from noise and tones. No file is loaded.
 
-**Budget.** 4 draw calls for any number of police cars, and 512 triangles for each, counted from the meshes: 3 for the camera and 1 for the shadow of the bodies. The game showed the same: 152 calls with the police car in view and 148 after it had gone, in the same view (Chromium with SwiftShader, 2026-12-22). The limits are 6 and 6,000. A hidden car costs none. The siren holds audio nodes only while it is heard.
+**Budget.** At most 4 draw calls for any number of police cars, counted from the meshes: one for the cars closer than 20 m, one for those farther away, and one for each of the two blue lights. A car has 7,554 triangles close by and 1,466 far away. It casts no shadow of its own but a dark ground, like the traffic ([B54](#b54-bodies-of-the-traffic-cars-req-077)). The [unit test](../tests/unit/police/model.test.ts) holds these numbers. A hidden car costs none. The siren holds audio nodes only while it is heard.
 
 **Check it.**
 
@@ -2648,3 +2649,60 @@ The map has one bit for each square metre, 1.9 MB in all. The share of soft cell
 1. Run `npx vitest run tests/unit/fx tests/unit/car/stunts.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/tracks.spec.ts --workers 1`. Both tests pass.
 3. Open the game with `?teleport`, get into the car and run `__teleport("car", -2190, -440, 3.5, 10)` in the console of the browser. Drive on. `__game.jumps.tracks` grows, and two lines lie behind the car.
+
+### B54. Bodies of the traffic cars (REQ-077)
+
+[REQ-077](requirements.md#requirements) · [A-77](requirements.md#assumptions-to-confirm) · [cost](perf.md#bodies-of-the-traffic-cars-req-077)
+
+All bodies are made in code, without a model file, a brand or a new library. The eight types of the traffic and the police car share one mesh layout, so one draw call can show all of them.
+
+| File | Job |
+|---|---|
+| [carShapes.ts](../src/npc/carShapes.ts) | Outline, mass, mix and paint of each type. The physics uses only this file. |
+| [carDesigns.ts](../src/npc/carDesigns.ts) | The drawn form of each type: curves, windows, doors, lamps, places of the axles. |
+| [carCurve.ts](../src/npc/carCurve.ts), [carSkin.ts](../src/npc/carSkin.ts) | Smooth curves, and the curved surface of a body with its exact normals. |
+| [carShell.ts](../src/npc/carShell.ts), [carParts.ts](../src/npc/carParts.ts) | The closed shell with wheel arches, the cabin; wheels, lamps, mirrors, seats, driver, plates. |
+| [carMold.ts](../src/npc/carMold.ts), [carFinish.ts](../src/npc/carFinish.ts), [carForms.ts](../src/npc/carForms.ts) | Collect the triangles, join their normals, name what a surface is made of, and keep the mesh of each type at each level. |
+| [carMaterial.ts](../src/npc/carMaterial.ts), [carPlates.ts](../src/npc/carPlates.ts) | The shader code (GLSL) and the letters. |
+| [carMotion.ts](../src/npc/carMotion.ts) | Wheels, steering, springs, brake lamps and indicators of the moving cars. |
+| [carFleet.ts](../src/npc/carFleet.ts), [carWreck.ts](../src/npc/carWreck.ts) | The instanced meshes of the levels, and the mesh of a car with damage. |
+
+**One mesh for all types.** At one level every type has the same triangles; only the points differ. The points and normals of all types are in one float texture. The vertex shader reads it by the number of the vertex (`gl_VertexID`) and the type of the instance. A part that a type does not have shrinks to a point.
+
+**Built in small steps.** The game never builds all types at once: that would take longer than 100 ms. While it loads, each type of a level is built in a task of its own (`setTimeout`). A type that must be drawn before its turn is built at once, so the picture is always complete. Until the first view, parked cars count as far away. See the [measured times](perf.md#bodies-of-the-traffic-cars-req-077).
+
+**Two levels of detail, one draw call each.** The near level is drawn up to 20 m, the far one from there on. A car goes back to the near level only 2 m closer, so it never flickers. A level without a car takes no draw call. The traffic is drawn in the meshes of the parked cars: it takes their first slots, and the parked cars move up behind it (`carHost` in [parkedCars.ts](../src/street/parkedCars.ts)). Without parked cars the traffic has its own meshes.
+
+**Clear glass without a second draw call.** The glass covers half of the antialiasing samples of a pixel (`alphaToCoverage`), so what is behind it shows through the others. Nothing must be sorted. In a window at a flat angle the glass covers more samples, in steps of a quarter. The soft edge of the dark ground works in the same way. The dark ground is a flat sheet, but the road is not flat, so in depth it counts as 0.25 m nearer to the camera; a slope does not cut it off. Far cars have dark glass that nobody can look through.
+
+**What the shader draws.** Door gaps, the inside of the lamps, plates, grille slats, and on far cars the spokes are drawn in the fragment shader, not with triangles.
+
+**Instance attributes.**
+
+| Attribute | Values |
+|---|---|
+| `instanceVariant`, `instancePaint`, `instancePlate` | Type, colour, number of the plate |
+| `instancePose` | Turn of the wheels, steering angle, nose down, lean (rad) |
+| `instanceLamps` | Brake lamps, left and right indicator, driver inside (0 to 1) |
+
+They lie one after the other in one buffer. So the cars of a level are two uploads in a frame: their places, and the rest.
+
+**The police car.** It is the saloon, 4.1 m long, in silver ([carDesigns.ts](../src/npc/carDesigns.ts), `POLICE_VARIANT`). It never drives in the traffic, as it is not in `CAR_MIX`. The shader draws the blue band and the word POLIZEI on it, only for this type. The two blue lights are boxes of their own on the roof ([B39](#b39-police-chase-req-051)).
+
+**Heights.** The height of a body in `CAR_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/npc/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a flat one with what is left of it.
+
+**When the people start again.** After an error the [guard](#b51-the-game-does-not-crash-req-080) throws the layer of the traffic away and makes a new one. `dispose` frees the meshes of the hit cars and gives the slots in the meshes of the parked cars back. The texture with the points goes with the last material that reads it. After a lost graphics context three.js sends the meshes and the textures again, as their data stays in memory.
+
+**Lamps for the night.** The vertex attribute `piece` marks the parts: 1 to 4 are the lamps (front left, front right, rear left, rear right), 12 the third brake lamp, 14 the taxi sign. See `PIECE` in [carMold.ts](../src/npc/carMold.ts). It is the same in all types and at all levels.
+
+**Damage.** A hit car gets the near body as a mesh of its own, with its points in its own buffers. The attribute `wear` holds broken lamps, cracked glass and the depth of the dents in the paint. The shader gives a dent creases and scratches there, without a triangle or a draw call more. Broken panes leave the index list. The dark ground under a car shows only while it stands on its wheels.
+
+**Shared reflections.** Three.js filters the small sky picture of the car paint with 42 draw calls at its first use. The traffic, the red car and the buggy now share one picture, so this happens once.
+
+**To add a type:** add a row to `CAR_SHAPES`, a design to `CAR_DESIGNS` in the same place, and its number to `CAR_MIX`. Then run the check.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/npc tests/unit/street`. All tests pass.
+2. Run `npx playwright test --project=scenes tests/e2e/scenes/cars.spec.ts`. Both tests pass. Each test attaches its picture to the report.
+3. Open the report with `npx playwright show-report` and look at the pictures `cars-near` and `cars-far`: eight cars stand in a row. The police car is not among them; see [the picture of an arrest](img/arrest.png).

@@ -7,7 +7,14 @@
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver.
  */
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
-import { circleExits, circleOutOfBox, type Box, type Velocity } from "./collision";
+import {
+  circleExits,
+  circleOutOfBox,
+  wayAngle,
+  type Box,
+  type MovingCar,
+  type Velocity,
+} from "./collision";
 import type { Pose, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 
@@ -76,11 +83,7 @@ export interface Pusher {
 }
 
 /** A car that moves at people: where it is, the heading it moves in and its speed (m/s). */
-export interface Threat {
-  readonly x: number;
-  readonly z: number;
-  readonly heading: number;
-  readonly speed: number;
+export interface Threat extends MovingCar {
   /** Half the width of the band it sweeps (m); the player's car width without it. */
   readonly halfWidth?: number | undefined;
   /** Half the length of the player's vehicle (m); the red car's without it. */
@@ -619,8 +622,9 @@ function threatOf(
   if (Math.hypot(dx, dz) > fleeRange(car.speed, halfLength)) return undefined;
   // The direction the car moves in, and its left (cos h, -sin h) for that direction.
   const sign = Math.sign(car.speed);
-  const fx = Math.sin(car.heading) * sign;
-  const fz = Math.cos(car.heading) * sign;
+  const way = wayAngle(car);
+  const fx = Math.sin(way) * sign;
+  const fz = Math.cos(way) * sign;
   const along = dx * fx + dz * fz;
   const left = dx * fz - dz * fx;
   const behind = passing ? halfLength + PERSON_RADIUS : 0;

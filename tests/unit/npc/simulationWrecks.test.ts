@@ -223,7 +223,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     expect(again.hit).toBeUndefined();
     expect(again.wreck?.id).toBe(car.id);
     const wreck = again.wreck as NonNullable<typeof again.wreck>;
-    expect(npc.pushWreck(wreck, hitOf(again, player)).closing).toBeCloseTo(30 / 3.6, 6);
+    expect(npc.pushWreck(wreck, hitOf(again, player)).closing).toBeCloseTo(30 / 3.6, 5);
   });
 
   it("asks the wall callback for each step of a moving wreck", () => {

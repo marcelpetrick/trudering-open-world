@@ -4,13 +4,15 @@
  * slides on and off at the end, or creeps off when it is slow. So nothing moves it out sideways in
  * one step. Pure state, one step of 1/60 s at a time.
  */
-import { boxContact, type Box } from "../npc/collision";
+import { CAR_SHAPES } from "../npc/carShapes";
+import { boxContact, type Box, type CarBox } from "../npc/collision";
 import { GRAVITY, type Flight, type GroundAt } from "./flight";
 import { CAR_STEP_SECONDS, type CarState, type TyreState } from "./physics";
 import type { VehicleSpec } from "./spec";
 
-/** The height (m) of a car of the street: whoever flies higher passes over it. */
-export const ROOF_HEIGHT = 1.5;
+/** The lowest and the highest roof (m) of the cars on the streets. */
+const HEIGHTS = CAR_SHAPES.map(({ height }) => height);
+const [LOWEST, HIGHEST] = [Math.min(...HEIGHTS), Math.max(...HEIGHTS)];
 /** The vehicle stays this much (m) higher than the roof, so that it still passes over the car. */
 const SKIN = 0.01;
 /** Metal on metal: the slide on the roof loses this speed (m/s) in each second. */
@@ -19,7 +21,7 @@ const GRIP = 4;
 const CREEP = 2;
 
 /** A car that a vehicle may come down on. */
-export interface Roof extends Box {
+export interface Roof extends CarBox {
   readonly kind: "traffic" | "parked" | "police";
   /** Its ID in the traffic, or its row. */
   readonly id: number;
@@ -54,11 +56,16 @@ export function stepOnRoof(
   roofs: () => readonly Roof[],
 ): { readonly car: CarState; readonly hit: RoofHit } | undefined {
   const flight = from.flight as Flight;
-  const top = ROOF_HEIGHT + SKIN;
-  if (crushes || flight.above <= ROOF_HEIGHT || (to.flight?.above ?? 0) > top) return undefined;
+  const above = to.flight?.above ?? 0;
+  if (crushes || flight.above <= LOWEST || above > HIGHEST + SKIN) return undefined;
   const hull = { ...to, halfLength: length / 2, halfWidth: width / 2 };
-  const roof = roofs().find((box) => boxContact(hull, box));
+  let roof: Roof | undefined;
+  for (const box of roofs()) {
+    const reached = flight.above > box.height && above <= box.height + SKIN;
+    if (reached && box.height > (roof?.height ?? 0) && boxContact(hull, box)) roof = box;
+  }
   if (!roof) return undefined;
+  const top = roof.height + SKIN;
   const pace = Math.abs(to.speed);
   const change = GRIP * CAR_STEP_SECONDS;
   const next = pace > CREEP ? Math.max(CREEP, pace - change) : Math.min(CREEP, pace + change);

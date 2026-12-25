@@ -14,7 +14,9 @@ import {
   MAX_WRECKS,
   UNSEEN_SECONDS,
   createPileup,
+  wreckHeight,
   type LaneCar,
+  type Wreck,
   type WreckEvent,
 } from "../../../src/npc/pileup";
 import { hitAt } from "./fixtures";
@@ -242,6 +244,59 @@ describe("pile-up of thrown cars", () => {
     expect(bottomHeight(wreck.body, flat.groundAt)).toBeGreaterThan(CLEARS_CARS);
     expect(pileup.step([laneCar(2, 0.5, 0)])).toEqual([]);
     expect(pileup.boxes()[0]?.low).toBe(false);
+  });
+
+  it("flies at 1.6 m over a small car and into a delivery van (REQ-077)", () => {
+    const knocked = (variant: number) => {
+      const pileup = createPileup(flat);
+      pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 10));
+      const { body } = pileup.wrecks[0] as Wreck;
+      Object.assign(body, { y: 1.6 + body.halfHeight, wx: 0, wy: 0, wz: 0 });
+      const { car, box } = laneCar(2, 1.5, 0);
+      return pileup.step([{ car: { ...car, variant }, box }]);
+    };
+    const named = (name: string) => CAR_SHAPES.findIndex((one) => one.name === name);
+    expect(knocked(named("small car"))).toEqual([]);
+    expect(knocked(named("delivery van"))).toEqual([2]);
+  });
+
+  it("knows how high a wreck is as it lies, and flies over another only above that (REQ-077)", () => {
+    const pileup = createPileup(flat);
+    for (const [id, variant] of [
+      [1, 1],
+      [2, 6],
+    ] as const)
+      pileup.throwCar(
+        { ...laneCar(id, 0, 0).car, variant },
+        { x: 0, z: 9 * id, heading: 0 },
+        {
+          ...sideHit(0, 9 * id, 3),
+        },
+      );
+    const [saloon, van] = pileup.wrecks as [Wreck, Wreck];
+    expect(pileup.boxes().map(({ height }) => height)).toEqual([1.42, 2.25]);
+    van.body.face = "side";
+    expect(wreckHeight(van)).toBe(1.9);
+    van.body.face = "roof";
+    expect(wreckHeight(van)).toBe(2.25);
+    van.crushed = 1;
+    expect(wreckHeight(van)).toBeCloseTo(0.765, 9);
+    delete van.crushed;
+    van.body.face = "wheels";
+    /** The saloon comes over the van, or the other way round; true when they touch. */
+    const touch = (above: Wreck, below: Wreck, high: number) => {
+      const upright = { qx: 0, qy: 0, qz: 0, qw: 1 };
+      const still = { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, x: 0, z: 0, ...upright };
+      Object.assign(below.body, still, { y: below.body.halfHeight });
+      Object.assign(above.body, still, { x: 0.5, y: high + above.body.halfHeight });
+      const { x } = below.body;
+      pileup.step([]);
+      return Math.abs(below.body.x - x) > 0.01;
+    };
+    expect(touch(saloon, van, 1.6)).toBe(true);
+    expect(touch(saloon, van, 2.3)).toBe(false);
+    expect(touch(van, saloon, 1.6)).toBe(false);
+    expect(touch(van, saloon, 1.3)).toBe(true);
   });
 
   it("shares the push with a resting wreck it runs into", () => {

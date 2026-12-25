@@ -6,7 +6,7 @@ import { outOfBodies } from "../../../src/game/bodies";
 import type { Box } from "../../../src/npc/collision";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose, PoliceView } from "../../../src/police/drive";
-import { createPatrol, travelOf, type PatrolView } from "../../../src/police/patrol";
+import { createPatrol, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";
 import { peopleBoxes } from "../../../src/police/space";
 
@@ -89,7 +89,7 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.pose).toBe(POSE);
     expect(patrol.flashing).toBe(true);
     expect(patrol.boxes).toEqual([
-      { x: 0, z: 5, heading: 0, speed: 0, halfLength: 2.05, halfWidth: 0.9 },
+      { x: 0, z: 5, heading: 0, speed: 0, halfLength: 2.05, halfWidth: 0.9, height: 1.42 },
     ]);
   });
 
@@ -202,6 +202,11 @@ describe("the patrol (REQ-051)", () => {
     expect(patrol.stopCar({ ...car, z: 0.8 })).toBeUndefined();
     // A longer vehicle (REQ-058) touches it earlier.
     expect(patrol.stopCar({ ...car, z: 0.8 }, tank)?.z).toBeCloseTo(5 - 2.05 - tank.length / 2, 5);
+    // In the air it passes over the roof (REQ-067), which is as high as the body.
+    const flying = (above: number) => patrol.stopCar({ ...car, flight: { above } });
+    expect(flying(1.43)).toBeUndefined();
+    expect(flying(1.42)?.z).toBeCloseTo(5 - 4.1, 5);
+    expect(patrol.boxes[0]?.height).toBe(1.42);
     // A drifting car slides along its side with the nose towards it, and keeps its speed (REQ-066).
     const drifting = { x: -2.5, z: 5, heading: 0.7, speed: 15, tyres: { slipAngle: 0.7 } };
     expect(patrol.stopCar(drifting)?.speed).toBe(15);
@@ -272,15 +277,5 @@ describe("a patrol of several cars (REQ-061)", () => {
     expect(patrol.held).toBe(true);
     patrol.step({ ...view, scene: "over" });
     expect(patrol.phase).toBe("leaving");
-  });
-});
-
-describe("travelOf", () => {
-  it("is the direction the car drives, also backwards", () => {
-    const [x, z] = travelOf({ heading: Math.PI / 2, speed: 3 });
-    expect([x, z]).toEqual([1, expect.closeTo(0, 12)]);
-    expect(travelOf({ heading: 0, speed: 0 })).toEqual([0, 1]);
-    const back = travelOf({ heading: Math.PI / 2, speed: -3 });
-    expect(back).toEqual([-1, expect.closeTo(0, 12)]);
   });
 });

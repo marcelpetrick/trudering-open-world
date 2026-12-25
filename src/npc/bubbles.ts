@@ -138,6 +138,9 @@ export function createBubbles(
     uniforms: { map: { value: map }, rows: { value: lines.length }, grow: worldText },
     toneMapped: false,
   });
+  material.addEventListener("dispose", () => {
+    map.dispose();
+  });
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = "Speech bubbles";
   mesh.count = 0;

@@ -153,6 +153,25 @@ describe("people never under a thrown traffic car (REQ-039)", () => {
     expect(2.3 + wide.jump).toBeGreaterThan(2.25 + PERSON_RADIUS + 0.5);
   });
 
+  it("jump from the way of a drifting car, not from where its nose points", () => {
+    const state = (slipAngle: number) => {
+      const someone = person(1, 30, 1);
+      // The nose points across the path; with a slip of a quarter turn the car slides along it.
+      const playerCar = { x: 23, z: 0, heading: 0, speed: 12, tyres: { slipAngle } };
+      stepPedestrians(walk, [someone], DT, {
+        random: () => 0.9,
+        insideFootprint: () => false,
+        cars: [],
+        pushers: [],
+        boxes: [],
+        playerCar,
+      });
+      return pedestrianState(walk, someone);
+    };
+    expect(state(0)).toBe("walk");
+    expect(state(-Math.PI / 2)).toBe("flee");
+  });
+
   it("ignore a wreck that has come to rest", () => {
     const someone = person(1, 30);
     stepPedestrians(walk, [someone], DT, {

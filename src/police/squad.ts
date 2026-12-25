@@ -10,6 +10,7 @@ import {
   createPoliceDriver,
   createPoliceOffice,
   HALF_LENGTH,
+  HEIGHT,
   HALF_WIDTH,
   type PolicePose,
   type PoliceView,
@@ -25,6 +26,7 @@ export const bodyOf = ({ x, z, heading, speed }: PolicePose) => ({
   speed,
   halfLength: HALF_LENGTH,
   halfWidth: HALF_WIDTH,
+  height: HEIGHT,
 });
 
 export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLICE.cars) {

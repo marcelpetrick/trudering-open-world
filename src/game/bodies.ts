@@ -6,14 +6,14 @@
  */
 import type { CarPose } from "../car/session";
 import type { VehicleSpec } from "../car/spec";
-import { boxContact, circleOutOfBox, type Box, type Velocity } from "../npc/collision";
+import { boxContact, circleOutOfBox, type Box, type CarBox, type Velocity } from "../npc/collision";
 import { PICNIC_HALF_SIZE } from "../picnic/placement";
 import type { PicnicState } from "../picnic/state";
 import { landingSpot } from "../plane/landing";
 import { clearOfBoxes, peopleBoxes, type Solid } from "../police/space";
 import { RADIUS } from "./walker";
 
-export type Body = Box & Velocity & Pick<Solid, "round">;
+export type Body = Box & Velocity & Pick<Solid, "round"> & Partial<Pick<CarBox, "height">>;
 
 interface Spot {
   readonly x: number;

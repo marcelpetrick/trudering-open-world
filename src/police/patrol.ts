@@ -7,8 +7,11 @@
  */
 import {
   boxGap,
+  isOver,
   resolveCarAgainstBoxes,
   type Box,
+  type CarBox,
+  type Flying,
   type MovingCar,
   type Velocity,
 } from "../npc/collision";
@@ -45,19 +48,13 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   readonly scene?: SceneState | undefined;
 }
 
-/** The unit [x, z] a car moves in: along its heading, or against it in reverse. */
-export function travelOf({ heading, speed }: Pick<MovingCar, "heading" | "speed">) {
-  const forward = speed < 0 ? -1 : 1;
-  return [forward * Math.sin(heading), forward * Math.cos(heading)] as const;
-}
-
 /** `enabled` reads the choice of REQ-052 each time it counts. */
 export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean) {
   let chase = NO_CHASE;
   let poses: readonly PolicePose[] = [];
   let nearest: PolicePose | undefined;
   let gap: number | undefined;
-  const boxes = (): (Box & Velocity)[] => poses.map(bodyOf);
+  const boxes = (): (CarBox & Velocity)[] => poses.map(bodyOf);
   const away = (from: { readonly x: number; readonly z: number }) => (pose: PolicePose) =>
     Math.hypot(pose.x - from.x, pose.z - from.z);
   /** The poses, the nearest to a place first. */
@@ -160,11 +157,12 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
       return Math.hypot(away(ear)(pose), ear.height ?? 0);
     },
     /** The player's car moved out of the police cars, or undefined when they do not touch. */
-    stopCar<T extends MovingCar>(
+    stopCar<T extends MovingCar & Flying>(
       car: T,
       { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
     ): T | undefined {
-      const { car: freed, hit } = resolveCarAgainstBoxes(car, boxes(), length / 2, width / 2);
+      const solid = boxes().filter((box) => !isOver(car, box));
+      const { car: freed, hit } = resolveCarAgainstBoxes(car, solid, length / 2, width / 2);
       return hit < 0 ? undefined : freed;
     },
   };

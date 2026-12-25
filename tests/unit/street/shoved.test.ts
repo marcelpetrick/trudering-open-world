@@ -415,8 +415,9 @@ describe("REQ-059 a parked car", () => {
     const alone = shovedCar(() => true);
     alone.wait(2);
     const { x, z } = alone.field.parkedCars()[1] as Box;
-    expect(end(1.51)).toEqual([x, z]);
-    expect(end(1.5)).toEqual(end());
+    // It is a saloon, 1.42 m high.
+    expect(end(1.43)).toEqual([x, z]);
+    expect(end(1.42)).toEqual(end());
     expect(end()).not.toEqual([x, z]);
   });
 

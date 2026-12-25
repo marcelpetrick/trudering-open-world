@@ -4,11 +4,12 @@
 import { describe, expect, test } from "vitest";
 import { createCarCollisionGrid, isBlocked, type CollisionRing } from "../../../src/car/collision";
 import type { CarInput, CarState } from "../../../src/car/physics";
-import type { Roof } from "../../../src/car/roof";
+import { stepOnRoof, type Roof } from "../../../src/car/roof";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { boxContact, resolveCarAgainstBoxes, type Box } from "../../../src/npc/collision";
-import { isOver, parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
+import { boxContact, resolveCarAgainstBoxes, type CarBox } from "../../../src/npc/collision";
+import type { OrientedSite } from "../../../src/street/furniture";
+import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 
 const STEP = 1 / 60;
 const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
@@ -17,12 +18,22 @@ const spawn = { x: 0, z: 0, heading: 0 };
 const ACROSS = 0;
 const ALONG = Math.PI / 2;
 
+/** Rows of the street data with a hatchback, a small car and a delivery van. */
+const [HATCHBACK, SMALL_CAR, DELIVERY_VAN] = [0, 5, 15];
+/** The car of a row at (0, 0); those of the rows before it are far away. */
+const sitesFor = (row: number, turn: number): OrientedSite[] =>
+  Array.from({ length: row + 1 }, (_, i) => [900 * (row - i), 0, turn]);
+const boxFor = (row: number, turn: number) => parkedBoxes(sitesFor(row, turn))[row] as CarBox;
+
 interface Drop {
+  readonly row?: number;
   readonly kind: Roof["kind"];
   readonly speed: number;
   readonly turn?: number;
   readonly aside?: number;
-  readonly above?: number;
+  readonly behind?: number;
+  /** How far (m) over the roof it starts. */
+  readonly over?: number;
   readonly climb?: number;
   readonly slip?: number;
   readonly houses?: readonly CollisionRing[];
@@ -33,11 +44,13 @@ interface Drop {
 
 /** Comes down over a car at (0, 0), as in the game: the grid, then the other cars. */
 function drop({
+  row = HATCHBACK,
   kind,
   speed,
   turn = ACROSS,
   aside = 0,
-  above = 1.6,
+  behind = 0,
+  over = 0.1,
   climb = -4,
   slip = 0,
   houses = [],
@@ -45,12 +58,13 @@ function drop({
   contains,
   seconds = 8,
 }: Drop) {
-  const [box] = parkedBoxes([[0, 0, turn]]) as [Box];
+  const box = boxFor(row, turn);
+  const above = box.height + over;
   const bare = createCarCollisionGrid(houses);
-  const grid = kind === "parked" ? withParkedCars(bare, [[0, 0, turn]]) : bare;
+  const grid = kind === "parked" ? withParkedCars(bare, sitesFor(row, turn)) : bare;
   const tyres = { yawRate: 0.4, lateralAccel: 0, slipAngle: slip, frontSlip: 0, rearSlip: 0 };
   const car = {
-    ...{ x: aside, z: 0, heading: 0, speed, steerAngle: 0 },
+    ...{ x: aside, z: -behind, heading: 0, speed, steerAngle: 0 },
     tyres: { ...tyres, rearLocked: false, roadSteer: 0, loadShift: 0 },
     flight: { y: above, climb, above, top: 2, seconds: 0.5, length: 9 },
   } as CarState;
@@ -73,7 +87,7 @@ function drop({
     });
     session = next.session;
     events.push(...next.events);
-    if (kind !== "parked" && !isOver(session.car.flight)) {
+    if (kind !== "parked" && (session.car.flight?.above ?? 0) <= box.height) {
       const { halfLength, halfWidth } = body;
       const other = { ...box, speed: 0 };
       const { car: freed } = resolveCarAgainstBoxes(session.car, [other], halfLength, halfWidth);
@@ -123,13 +137,13 @@ describe("REQ-067 a landing on another car", () => {
   test("the damage grows with the falling speed, and a soft touch leaves none", () => {
     const cost = (climb: number) => drop({ kind: "parked", speed: 10, climb }).crashes[0]?.cost;
     expect([cost(-0.5), cost(-4), cost(-8)]).toEqual([undefined, 3, 7]);
-    expect(drop({ kind: "parked", speed: 10, above: 1.52, climb: -0.5 }).hits).toHaveLength(0);
+    expect(drop({ kind: "parked", speed: 10, over: 0.02, climb: -0.5 }).hits).toHaveLength(0);
   });
 
   test("the hit is on the roof, under the vehicle", () => {
     const { hits } = drop({ kind: "traffic", speed: 0, aside: 1.5 });
     const [hit] = hits as [Extract<CarEvent, { type: "roof" }>];
-    const [box] = parkedBoxes([[0, 0, ACROSS]]) as [Box];
+    const box = boxFor(HATCHBACK, ACROSS);
     const spot = { x: hit.point[0], z: hit.point[1], heading: 0, halfLength: 0, halfWidth: 0 };
     expect(boxContact({ ...spot, halfLength: 1e-3, halfWidth: 1e-3 }, box)).toBeDefined();
     expect(Math.abs(hit.point[0] - 1.5)).toBeLessThan(1);
@@ -141,7 +155,7 @@ describe("REQ-067 a landing on another car", () => {
     expect(up.length).toBeGreaterThan(20);
     for (const { speed, flight, tyres } of up) {
       expect(speed).toBeGreaterThanOrEqual(2);
-      expect(flight?.above).toBeCloseTo(1.51, 6);
+      expect(flight?.above).toBeCloseTo(1.47, 6);
       // The time on the roof is no part of the jump.
       expect(flight).toMatchObject({
         seconds: up[0]?.flight?.seconds,
@@ -178,16 +192,60 @@ describe("REQ-067 a landing on another car", () => {
     expect(run.jump).toBeLessThan(0.1);
   });
 
+  for (const [name, row, height] of [
+    ["a small car", SMALL_CAR, 1.48],
+    ["a delivery van", DELIVERY_VAN, 2.25],
+  ] as const)
+    for (const kind of ["parked", "traffic"] as const)
+      test(`the roof of ${name} (${kind}) is as high as its body (REQ-077)`, () => {
+        const { path, hits, jump, overlaps, session } = drop({ row, kind, speed: 6, turn: ALONG });
+        expect(hits).toHaveLength(1);
+        const up = path.filter(({ flight }) => flight?.climb === 0);
+        expect(up.length).toBeGreaterThan(20);
+        for (const { flight } of up) expect(flight?.above).toBeCloseTo(height + 0.01, 6);
+        expect(jump).toBeLessThan(0.1);
+        expect([overlaps, session.car.flight]).toEqual([false, undefined]);
+      });
+
+  test("at 1.6 m a car passes over a small car and runs into a delivery van (REQ-077)", () => {
+    for (const kind of ["parked", "traffic"] as const) {
+      const at = { kind, speed: 20, behind: 6, climb: 1, seconds: 0.15, turn: ALONG } as const;
+      const small = drop({ ...at, row: SMALL_CAR, over: 1.6 - 1.48 });
+      expect([small.session.car.speed, small.hits.length]).toEqual([20, 0]);
+      const van = drop({ ...at, row: DELIVERY_VAN, over: 1.6 - 2.25 });
+      expect(van.session.car.speed).toBeLessThan(19);
+      expect(van.hits).toHaveLength(0);
+    }
+  });
+
+  test("where two roofs come into question in one step, the higher one holds it", () => {
+    const [low, high] = [boxFor(HATCHBACK, ACROSS), boxFor(SMALL_CAR, ACROSS)];
+    const roofs = () => [
+      { ...low, kind: "traffic" as const, id: 1 },
+      { ...high, kind: "traffic" as const, id: 2 },
+    ];
+    const flight = { y: 1.5, climb: -9, above: 1.5, top: 2, seconds: 0.5, length: 9 };
+    const tyres = { yawRate: 0, lateralAccel: 0, slipAngle: 0, frontSlip: 0, rearSlip: 0 };
+    const from = {
+      ...{ x: 0, z: 0, heading: 0, speed: 5, steerAngle: 0, flight },
+      tyres: { ...tyres, rearLocked: false, roadSteer: 0, loadShift: 0 },
+    } as CarState;
+    const to = { ...from, flight: { ...flight, above: 1.35, y: 1.35 } };
+    const landed = stepOnRoof(from, to, redHatchback, () => 0, roofs);
+    expect(landed?.hit.roof.id).toBe(2);
+    expect(landed?.car.flight?.above).toBeCloseTo(1.49, 9);
+  });
+
   test("beside a car, or lower than its roof, there is no roof", () => {
     expect(drop({ kind: "traffic", speed: 0, aside: 6 }).hits).toHaveLength(0);
-    const low = drop({ kind: "traffic", speed: 0, aside: 6, above: 1.5 });
+    // Nobody looks for cars below the lowest roof, that of a saloon, nor over the highest one.
+    const low = drop({ kind: "traffic", speed: 0, aside: 6, over: 1.41 - 1.46 });
     expect([low.hits.length, low.asked]).toEqual([0, 0]);
-    // While it is still higher nobody looks for cars.
-    expect(drop({ kind: "traffic", speed: 0, climb: 9, seconds: 0.5 }).asked).toBe(0);
+    expect(drop({ kind: "traffic", speed: 0, over: 1, climb: 9, seconds: 0.5 }).asked).toBe(0);
   });
 
   test("a fast fall from above the roof to the ground in one step is a hit too", () => {
-    const { hits, jump } = drop({ kind: "parked", speed: 5, above: 1.55, climb: -95 });
+    const { hits, jump } = drop({ kind: "parked", speed: 5, over: 0.05, climb: -95 });
     expect(hits).toHaveLength(1);
     expect(jump).toBeLessThan(0.1);
   });

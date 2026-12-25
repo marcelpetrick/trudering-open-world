@@ -29,7 +29,7 @@
 - 🏠 **Houses with character.** Street-facing front doors, garage doors, brick, clinker, wood and plaster walls, shutters and balconies, and roofs with gutters, chimneys and dormers.
 - 🚪 **Go into the houses.** Walk up to a front door and press **E**. The rooms are made at that moment, for every house with a door: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say. During a chase it is a good place to hide.
 - 🧺 **Have a picnic.** Press **P** on foot to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
-- 🚦 **Streets with traffic.** Cars stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!” or “Six seven!”
+- 🚦 **Streets with traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi, brake, steer and blink. They stop at red traffic lights and roll on when they turn green. Pedestrians dodge approaching cars and shout “Pass doch auf!” or “Six seven!”
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🐦‍⬛ **Feed the crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. The crows fly down one after another, peck, squabble and call. Feed them often and they come closer, until one or two walk with you.
@@ -47,7 +47,7 @@
 - 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
-![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat bounding after you](docs/img/readme-walk.png)
+![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat after you, a black car on the other lane](docs/img/readme-walk.png)
 
 ![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
 
@@ -57,7 +57,7 @@
 
 ![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
 
-![After a hit at 50 km/h: the bonnet of the red hatchback is folded up, the side of a white traffic car is dented, and its driver stands beside it and says "Zefix!"](docs/img/readme-crash.png)
+![After a hit at 50 km/h: the bonnet of the red hatchback is folded up, a white traffic car is pushed to the kerb, and its driver stands beside it and says "Leasingwagen!"](docs/img/readme-crash.png)
 
 ![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels and black tyre marks behind it](docs/img/readme-drift.png)
 

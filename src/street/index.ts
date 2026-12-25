@@ -270,6 +270,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
 
   return {
     group,
+    carHost: parked?.host,
     drawCalls: group.children.length,
     triangles:
       lineTriangles +
@@ -319,7 +320,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
         ? (point) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE
         : undefined;
       props.update(inView, reach);
-      parked?.update(inView, reach);
+      parked?.update(inView, reach, eye);
       lensPacking.update(inView, reach);
     },
     /**

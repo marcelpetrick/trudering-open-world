@@ -68,6 +68,7 @@ import { peopleNow } from "../../../src/missions/people";
 import { createHighScores } from "../../../src/missions/score";
 import { createStreets } from "../../../src/missions/streets";
 import { createNpcLayer } from "../../../src/npc";
+import { travelOf } from "../../../src/npc/collision";
 import { parseRoadGraph } from "../../../src/npc/graph";
 import { createRng } from "../../../src/npc/rng";
 import { wreckGrid } from "../../../src/npc/wreckGrid";
@@ -87,7 +88,7 @@ import { arrestRoom, arrestSetting } from "../../../src/police/arrestPlace";
 import { pickView } from "../../../src/police/arrestView";
 import { parkedCarAt, type HitKind } from "../../../src/police/chase";
 import { createCustody } from "../../../src/police/custody";
-import { createPatrol, travelOf } from "../../../src/police/patrol";
+import { createPatrol } from "../../../src/police/patrol";
 import { createSight } from "../../../src/police/sight";
 import { longerBy } from "../../../src/police/space";
 import { createSquad } from "../../../src/police/squad";
@@ -381,7 +382,7 @@ export function createGame(map: GameMap, seed: number) {
         ],
       }),
     );
-    if (session.wreck === undefined && (car.flight?.above ?? 0) < 1.5) {
+    if (session.wreck === undefined) {
       car = limitCar(car, people.collideCar(car, spec), area.contains);
       const stopped = patrol.stopCar(car, spec);
       if (stopped) {

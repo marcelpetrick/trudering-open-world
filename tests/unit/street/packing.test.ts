@@ -15,7 +15,10 @@ const data = parseStreetLife({
   parkedCars: Array.from({ length: 80 }, (_, i) => [i * 15 - 600, 9, 0]),
 });
 const street = () => createStreetLife(data, { terrain: () => 0 }, fakeCanvas());
-const NAMES = ["Street lamps", "Lights", "Bins", "Signals (car)", "Parked cars"];
+const NAMES = [
+  ...["Street lamps", "Lights", "Bins", "Signals (car)"],
+  ...["Parked cars 0", "Parked cars 1"],
+];
 const meshesOf = (life: ReturnType<typeof street>) =>
   NAMES.map((name) => life.group.getObjectByName(name) as InstancedMesh);
 
@@ -26,9 +29,24 @@ const attributesOf = (mesh: InstancedMesh) =>
   );
 /** The numbers in the drawn slots of every attribute. */
 const drawn = (life: ReturnType<typeof street>) =>
-  meshesOf(life).map((mesh) =>
-    attributesOf(mesh).map(({ array, itemSize }) => [...array.slice(0, mesh.count * itemSize)]),
-  );
+  meshesOf(life)
+    .slice(0, 4)
+    .map((mesh) =>
+      attributesOf(mesh).map(({ array, itemSize }) => [...array.slice(0, mesh.count * itemSize)]),
+    );
+/** Every parked car once, with its place and look; its level depends a little on the way (REQ-077). */
+const carsOf = (life: ReturnType<typeof street>) =>
+  meshesOf(life)
+    .slice(4)
+    .flatMap((mesh) =>
+      Array.from({ length: mesh.count }, (_, slot) =>
+        attributesOf(mesh).map(({ array, itemSize }) =>
+          [...array.slice(slot * itemSize, (slot + 1) * itemSize)].join(),
+        ),
+      ),
+    )
+    .map(String)
+    .sort();
 const seen = new WeakMap<InstancedBufferAttribute, number>();
 /** Slots that three.js would upload since the last call: the marked ones, or all without marks. */
 function uploaded(life: ReturnType<typeof street>) {
@@ -52,6 +70,7 @@ function camera(x: number, angle: number) {
 describe("the street in view (REQ-073)", () => {
   it("draws the same slots as a street that is packed anew for each view", () => {
     const life = street();
+    let cars = 0;
     for (let step = 0; step < 60; step++) {
       const eye = camera(step * 9 - 300, step * 0.11);
       life.update(step / 4, step * 250);
@@ -65,7 +84,10 @@ describe("the street in view (REQ-073)", () => {
       fresh.update(step / 4, step * 250);
       fresh.updateView(eye);
       expect(drawn(life)).toEqual(drawn(fresh));
+      expect(carsOf(life)).toEqual(carsOf(fresh));
+      cars += carsOf(life).length;
     }
+    expect(cars).toBeGreaterThan(50);
   });
 
   it("uploads nothing while the same things stay in view", () => {

@@ -3,19 +3,22 @@ import {
   Color,
   InstancedMesh,
   Matrix4,
-  type BufferGeometry,
+  PerspectiveCamera,
+  type InterleavedBufferAttribute,
   type Mesh,
-  type MeshStandardMaterial,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
+import { STILL, createFleet, plateOf, type CarHost } from "../../../src/npc/carFleet";
 import { CAR_SHAPES, PAINTS } from "../../../src/npc/carShapes";
 import type { Box } from "../../../src/npc/collision";
 import { createBody } from "../../../src/npc/flight";
 import type { Wreck } from "../../../src/npc/pileup";
+import { CAR_RING } from "../../../src/npc/spawn";
 import { parkedCarAt } from "../../../src/police/chase";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
+import { instanceValues } from "../npc/fixtures";
 import { fakeCanvas } from "./fakeCanvas";
 
 const data = parseStreetLife({
@@ -25,33 +28,87 @@ const data = parseStreetLife({
   ],
 });
 
-it("packs the stationary traffic geometry and its paint with the visible car transforms", () => {
+/** The meshes of the levels of detail, near first. */
+const levelsOf = (life: ReturnType<typeof createStreetLife>) =>
+  [0, 1].map((level) => life.group.getObjectByName(`Parked cars ${level}`) as InstancedMesh);
+const counts = (life: ReturnType<typeof createStreetLife>) =>
+  levelsOf(life).map(({ count }) => count);
+
+it("packs the bodies of the traffic with their paint, each at the level of its distance", () => {
   const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
-  const cars = life.group.getObjectByName("Parked cars") as InstancedMesh<
-    BufferGeometry,
-    MeshStandardMaterial
-  >;
-  expect(cars).toBeInstanceOf(InstancedMesh);
-  expect(cars.count).toBe(2);
-  expect(Array.from(cars.instanceMatrix.array.slice(12, 15))).toEqual([7, 3, 2]);
-  expect(cars.instanceMatrix.array[8]).toBe(1);
-  expect(cars.geometry.getAttribute("instanceVariant").getX(0)).toBe(0);
+  const [near, far] = levelsOf(life) as [InstancedMesh, InstancedMesh];
+  expect(near).toBeInstanceOf(InstancedMesh);
+  // Before the first view all are small, so that loading does not build every near body at once.
+  expect(counts(life)).toEqual([0, 2]);
+  life.updateView({ x: 7, z: 2 });
+  expect(counts(life)).toEqual([1, 0]);
+  expect(Array.from(near.instanceMatrix.array.slice(12, 15))).toEqual([7, 3, 2]);
+  expect(near.instanceMatrix.array[8]).toBe(1);
+  expect(near.geometry.getAttribute("instanceVariant").getX(0)).toBe(0);
   const colour = new Color(PAINTS[0]);
-  const paints = cars.geometry.getAttribute("instancePaint");
+  const paints = near.geometry.getAttribute("instancePaint");
   expect([paints.getX(0), paints.getY(0), paints.getZ(0)]).toEqual(
     [colour.r, colour.g, colour.b].map(Math.fround),
   );
-  const shader = {
-    vertexShader: "#include <common>\n#include <begin_vertex>\n#include <color_vertex>",
-  };
-  cars.material.onBeforeCompile(shader as never, {} as never);
-  expect(shader.vertexShader).toContain("attribute float instanceVariant;");
-  expect(shader.vertexShader).toContain("if (abs(variant - instanceVariant) > 0.5)");
-  expect(shader.vertexShader).toContain("mix(vColor.rgb, instancePaint, paint)");
+  // Nobody sits in it, and its lamps are off.
+  expect(instanceValues(near, "instanceLamps")).toEqual([0, 0, 0, 0]);
   life.updateView({ x: 600, z: 0 });
-  expect(cars.count).toBe(1);
-  expect(cars.geometry.getAttribute("instanceVariant").getX(0)).toBe(1);
-  expect(Array.from(cars.instanceMatrix.array.slice(12, 15))).toEqual([600, 3, 0]);
+  expect(counts(life)).toEqual([1, 0]);
+  expect([near.visible, far.visible]).toEqual([true, false]);
+  expect(near.geometry.getAttribute("instanceVariant").getX(0)).toBe(1);
+  expect(Array.from(near.instanceMatrix.array.slice(12, 15))).toEqual([600, 3, 0]);
+  life.updateView({ x: 550, z: 0 });
+  expect(counts(life)).toEqual([0, 1]);
+  expect(Array.from(far.instanceMatrix.array.slice(12, 15))).toEqual([600, 3, 0]);
+  // From high above the same place it is far away too.
+  const camera = new PerspectiveCamera(60, 1, 0.1, 500);
+  camera.position.set(600, 103, 0);
+  camera.lookAt(600, 0, 0.01);
+  life.updateView(camera);
+  expect(counts(life)).toEqual([0, 1]);
+  camera.position.y = 20;
+  life.updateView(camera);
+  expect(counts(life)).toEqual([1, 0]);
+});
+
+it("draws the moving cars in the same meshes, before the parked ones (REQ-077)", () => {
+  const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+  const host = life.carHost as CarHost;
+  const [near, far] = levelsOf(life) as [InstancedMesh, InstancedMesh];
+  expect(host.meshes.map(({ mesh }) => mesh)).toEqual(levelsOf(life));
+  life.updateView({ x: 600, z: 0 });
+  const fleet = createFleet("Cars", CAR_RING.target, host);
+  const show = (cars: number, distance: number) => {
+    fleet.begin();
+    for (let id = 0; id < cars; id++) {
+      fleet.put({ id, variant: 5, paint: 0 }, { x: id, y: 0, z: 0, heading: 0 }, STILL, distance);
+    }
+    fleet.end();
+  };
+  const variants = (mesh: InstancedMesh) =>
+    Array.from({ length: mesh.count }, (_, slot) =>
+      mesh.geometry.getAttribute("instanceVariant").getX(slot),
+    );
+  show(2, 5);
+  expect(variants(near)).toEqual([5, 5, 1]);
+  expect(Array.from(near.instanceMatrix.array.slice(44, 47))).toEqual([600, 3, 0]);
+  const { data: written } = near.geometry.getAttribute(
+    "instanceVariant",
+  ) as InterleavedBufferAttribute;
+  const { version } = written;
+  // The parked cars are written again only when their slots change.
+  show(2, 5);
+  expect(written.version).toBe(version + 1);
+  // All of them fit in front of the parked ones, in every level.
+  show(CAR_RING.target, 30);
+  expect(variants(near)).toEqual([1]);
+  expect(variants(far)).toEqual(Array.from({ length: CAR_RING.target }, () => 5));
+  expect([near.visible, far.visible]).toEqual([true, true]);
+  show(0, 0);
+  expect(counts(life)).toEqual([1, 0]);
+  expect(far.visible).toBe(false);
+  // Every site and every moving car has a slot.
+  expect(near.instanceMatrix.count).toBe(2 + CAR_RING.target);
 });
 
 it("adds a solid aligned with the visible body and preserves existing trunk collisions", () => {
@@ -65,6 +122,20 @@ it("adds a solid aligned with the visible body and preserves existing trunk coll
   expect(hit(2)?.kind).toBe("building");
   expect(hit(5)).toBeUndefined();
   expect(hit(9)?.kind).toBe("tree");
+});
+
+it("each parked car stops a car in the air up to its own height (REQ-077)", () => {
+  // The rows of a small car and of a delivery van, 100 m apart.
+  const sites = Array.from({ length: 16 }, (_, row): [number, number, number] => [100 * row, 0, 0]);
+  const grid = withParkedCars(createCarCollisionGrid([]), sites);
+  const stops = (row: number, above: number) => {
+    const flight = { y: above, climb: 0, above, top: above, seconds: 0, length: 0 };
+    const at = (z: number) => ({ x: 100 * row, z, heading: 0, speed: 20, steerAngle: 0, flight });
+    return collideCar(grid, at(-4), at(-2)).contact !== undefined;
+  };
+  expect([1.48, 1.49].map((above) => stops(5, above))).toEqual([true, false]);
+  expect([1.49, 2.25, 2.26].map((above) => stops(15, above))).toEqual([true, true, false]);
+  expect(parkedBoxes(sites).map(({ height }) => height)[15]).toBe(2.25);
 });
 
 it("finds the parked car of a crash by the box that the grid stands for (REQ-051)", () => {
@@ -81,6 +152,7 @@ it("finds the parked car of a crash by the box that the grid stands for (REQ-051
     heading: Math.PI / 2,
     halfLength: 1.95,
     halfWidth: 0.86,
+    height: 1.46,
   });
   const grid = withParkedCars(createCarCollisionGrid([], []), sites);
   sites.forEach(([x, z], index) => {
@@ -111,15 +183,18 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
 
   it("draws the car at its new place instead of the old one, dented and without hazard lights", () => {
     const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
-    const cars = life.group.getObjectByName("Parked cars") as InstancedMesh;
-    const before = cars.count;
+    life.updateView({ x: box.x, z: box.z });
+    expect(counts(life)).toEqual([1, 0]);
+    const plate = levelsOf(life)[0]?.geometry.getAttribute("instancePlate").getX(0);
     life.showShoved([car()]);
-    expect(cars.count).toBe(before - 1);
+    expect(counts(life)).toEqual([0, 0]);
     const mesh = life.group.getObjectByName("NPC wreck") as Mesh;
     expect(mesh.position.toArray()).toEqual([box.x, 3, box.z + 5]);
-    expect(mesh.castShadow).toBe(cars.castShadow);
-    const colours = [...mesh.geometry.getAttribute("color").array];
-    expect(Math.max(...colours)).toBeLessThan(2);
+    expect(mesh.castShadow).toBe(false);
+    // It keeps its number plate, and nobody switches on its lamps.
+    expect(plate).toBeCloseTo(plateOf(0), 6);
+    expect(mesh.geometry.getAttribute("instancePlate").getX(0)).toBeCloseTo(plateOf(0), 6);
+    expect(instanceValues(mesh, "instanceLamps")).toEqual([0, 0, 0, 0]);
     const nose = () => [...mesh.geometry.getAttribute("position").array];
     const smooth = nose();
     life.dentShoved({
@@ -131,7 +206,7 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
     expect(mesh.scale.y).toBeCloseTo(0.34, 9);
     // It stays away from its old place in a new view.
     life.updateView({ x: box.x, z: box.z });
-    expect(cars.count).toBe(0);
+    expect(counts(life)).toEqual([0, 0]);
   });
 
   it("does nothing in a street without parked cars", () => {
@@ -144,8 +219,8 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
 describe("things that the tank rolls over (REQ-058)", () => {
   it("presses that parked car flat where it stands, and it stays flat in a new view", () => {
     const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
-    const cars = life.group.getObjectByName("Parked cars") as InstancedMesh;
-    const heights = () =>
+    const [near, far] = levelsOf(life) as [InstancedMesh, InstancedMesh];
+    const heights = (cars = near) =>
       Array.from({ length: cars.count }, (_, i) => {
         const matrix = new Matrix4();
         cars.getMatrixAt(i, matrix);
@@ -153,7 +228,7 @@ describe("things that the tank rolls over (REQ-058)", () => {
       });
     life.crushParkedCar(1);
     const flat = Math.fround(0.34);
-    expect(heights()).toEqual([
+    expect(heights(far)).toEqual([
       [7, 3, 1],
       [600, 3, flat],
     ]);

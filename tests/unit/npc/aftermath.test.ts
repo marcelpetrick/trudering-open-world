@@ -175,6 +175,29 @@ describe("REQ-068 after a crash of a traffic car", () => {
     expect(npc.wrecks[0]?.crushed).toBe(1);
   });
 
+  it("a tank that slides pushes the car along its way, not along its nose", () => {
+    const { npc, graph, car } = oneCar();
+    const { x, z } = carPose(graph, car);
+    // The nose points along z, the tank slides along +x.
+    npc.crushCars({ x, z, heading: 0, speed: 5, tyres: { slipAngle: -Math.PI / 2 } }, tank);
+    const { vx, vz } = npc.wrecks[0]?.body as { vx: number; vz: number };
+    expect(vx).toBeGreaterThan(1);
+    expect(vz).toBeCloseTo(0, 12);
+  });
+
+  it("a tank at 2 m flies over a small car and presses a delivery van (REQ-077)", () => {
+    const pressedAt = (variant: number, above: number) => {
+      const { npc, graph, car } = oneCar();
+      Object.assign(car, { variant });
+      const { x, z } = carPose(graph, car);
+      return npc.crushCars({ x, z, heading: 0, speed: 5, flight: { above } }, tank).length;
+    };
+    const [small, van] = [4, 6];
+    expect([small, van].map((variant) => CAR_SHAPES[variant]?.height)).toEqual([1.48, 2.25]);
+    expect([pressedAt(small, 2), pressedAt(van, 2)]).toEqual([0, 1]);
+    expect([pressedAt(small, 1.4), pressedAt(van, 2.3)]).toEqual([1, 0]);
+  });
+
   it("at most four damaged cars drive in the traffic", () => {
     expect(MAX_BATTERED).toBe(4);
     const { npc, run, graph } = oneCar({}, 5, 900);

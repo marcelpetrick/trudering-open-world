@@ -390,7 +390,7 @@ it("packs props and lenses in front of the camera when it turns in the same cell
   const camera = new PerspectiveCamera(50, 1, 0.1, 100);
   camera.position.y = 2;
   const counts = () =>
-    ["Street lamps", "Lights", "Bins", "Parked cars"].map(
+    ["Street lamps", "Lights", "Bins", "Parked cars 1"].map(
       (name) => (life.group.getObjectByName(name) as InstancedMesh).count,
     );
   camera.lookAt(0, 2, -10);

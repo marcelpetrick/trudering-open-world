@@ -22,5 +22,5 @@ Terms and data sources used in this project, in plain words. Each entry says wha
 | DGM | Digital terrain model: the height of the bare ground | terrain heights |
 | OSM | OpenStreetMap, the free world map made by volunteers (ODbL) | road centre lines, widths, lanes, tags for shops, lamps, benches and more |
 | CC0 | "No rights reserved": free to use without credit | wall and roof materials ([D-024](decisions.md#decisions)) |
-| LOD | Level of detail: simpler models for things far away | trees: LOD 0 below 30 m, 1 up to 80 m, 2 up to 250 m, impostor beyond |
+| LOD | Level of detail: simpler models for things far away | trees: LOD 0 below 30 m, 1 up to 80 m, 2 up to 250 m, impostor beyond; traffic and parked cars: 0 below 20 m, 1 beyond |
 | Draw call | One request from the game to the graphics card to draw something | budget of 150 in the start view ([D-025](decisions.md#decisions)) |

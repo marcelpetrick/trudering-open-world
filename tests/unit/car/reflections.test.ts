@@ -18,6 +18,8 @@ describe("reflection sky", () => {
     expect(channel(0, 0, 0)).toBeLessThan(0.2);
     expect(channel(5, 5, 3)).toBe(1);
     expect(texture.version).toBeGreaterThan(0);
+    // All cars share one, because three.js needs 42 draw calls to filter it (REQ-077).
+    expect(createReflectionMap()).toBe(texture);
   });
 
   it("has a bright sun, a pale horizon, a blue zenith and a dark ground", () => {

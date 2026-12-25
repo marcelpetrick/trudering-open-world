@@ -147,6 +147,7 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
+import { travelOf } from "./npc/collision";
 import { bodyHeading, bottomHeight } from "./npc/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
@@ -159,13 +160,13 @@ import { createArrestStage } from "./police/arrestStage";
 import { pickView } from "./police/arrestView";
 import { createCustody, type Custody } from "./police/custody";
 import type { PolicePose } from "./police/drive";
-import { createPoliceModel, POLICE_SHAPE } from "./police/model";
-import { createPatrol, travelOf, type Patrol } from "./police/patrol";
+import { createPoliceModel } from "./police/model";
+import { createPatrol, type Patrol } from "./police/patrol";
 import { createSight } from "./police/sight";
 import { longerBy } from "./police/space";
 import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
-import { isOver, withParkedCars } from "./street/parkedCars";
+import { withParkedCars } from "./street/parkedCars";
 import { rampAt, type Ramp } from "./street/ramps";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
@@ -667,6 +668,8 @@ async function start() {
       // REQ-026, A-59: how many people walk around the player, and where most of them are.
       pedestrianRing: crowdRing(look.quality, location.search),
       busyPlaces: crowded,
+      // REQ-077: the parked cars draw the traffic in their meshes.
+      carHost: streetLife?.carHost,
       trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
       profile,
       // Traffic sends the relative impact speed to the damage model.
@@ -709,20 +712,28 @@ async function start() {
     });
   const peoplePart = guard.part("people", {
     off() {
-      if (npc) takeAway(npc.object3d);
       npc = undefined;
+      dropPeople?.();
     },
     restart: () => addPeople(),
   });
   let npc: ReturnType<typeof makePeople> | undefined;
   let crowds = 0;
+  /** Takes the people and the traffic out of the picture, and frees them on the graphics card. */
+  let dropPeople: (() => void) | undefined;
   function addPeople() {
     if (!roadGraph) return;
     crowds += 1;
-    npc = peoplePart.wrap(makePeople(roadGraph, crowds), {
+    const layer = makePeople(roadGraph, crowds);
+    npc = peoplePart.wrap(layer, {
       collideCar: (car) => car,
     });
-    scene.add(npc.object3d);
+    scene.add(layer.object3d);
+    // The guard is off by then, so this is the layer without it.
+    dropPeople = () => {
+      scene.remove(layer.object3d);
+      layer.dispose();
+    };
   }
   addPeople();
   /** What the people and the traffic say about themselves; nothing without them. */
@@ -2413,11 +2424,11 @@ async function start() {
       police: police.nearestTo({ x, z })[0] ?? { x, z },
       camera: camera.position,
       vehicles: [
-        // The kinds without a height of their own, and then the police and the own vehicle.
-        ...bodiesNow({ without: ["vehicle", "police", "people", "walker", "picnic"] }).map(
-          (box) => ({ ...box, height: 1.6 }),
-        ),
-        ...police.boxes.map((box) => ({ ...box, height: POLICE_SHAPE.height })),
+        // Cars have a height of their own; a railing and a tree on the ground count as this high.
+        ...bodiesNow({ without: ["vehicle", "people", "walker", "picnic"] }).map((box) => ({
+          ...box,
+          height: box.height ?? 1.6,
+        })),
         {
           ...{ x: car.x, z: car.z, heading: car.heading, height: vehicle.spec.height },
           ...{ halfLength: vehicle.spec.length / 2, halfWidth: vehicle.spec.width / 2 },
@@ -2440,10 +2451,9 @@ async function start() {
   const showPolice = () => policePart.run(() => patrol && drawPolice(patrol), undefined);
   function drawPolice(patrol: Patrol) {
     policeDrawn = patrol.nearestTo(playerNow());
-    // The first frame draws a car deep below the ground: its shadow has a shader of its own, which
-    // renderer.compile does not build.
-    const cars = drawn.frames === 0 ? [{ ...car, y: BELOW_GROUND }] : policeDrawn;
-    policeModel?.update(cars, patrol.flashing, ticks * STEP);
+    // The first frame draws a car deep below the ground, so that the first chase needs no loading.
+    const cars = drawn.frames === 0 ? [{ ...car, y: BELOW_GROUND }] : patrol.poses;
+    policeModel?.update(cars, camera.position, patrol.flashing, ticks * STEP);
     policeBanner?.show(patrol.phase);
     audio.siren(patrol.distance(playerEar(playerNow())));
   }
@@ -2533,8 +2543,6 @@ async function start() {
         );
         if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks && !car.flight)
           playWheelThumps();
-        // REQ-067: high in the air it passes over the other cars.
-        const over = isOver(car.flight);
         panelDebris.step(STEP);
         stepScrape();
         if (previousCar && session.wreck === undefined) {
@@ -2547,8 +2555,9 @@ async function start() {
           );
           if (hit) speedOverlay?.show(hit.message, streetNow);
         }
-        // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener.
-        if (npc && session.wreck === undefined && !over) {
+        // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener. In the air
+        // the car passes over those that are lower (REQ-067).
+        if (npc && session.wreck === undefined) {
           const freed = limitCar(car, npc.collideCar(car, vehicle.spec), world.area.contains);
           if (freed !== car) {
             session = { ...session, car: freed };
@@ -2557,7 +2566,7 @@ async function start() {
         }
         // The police cars are solid too; the way out of them never leads into a wall.
         const stopped =
-          session.wreck === undefined && !over ? patrol?.stopCar(car, vehicle.spec) : undefined;
+          session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
         if (stopped) {
           const { car: clear } = collideCar(
             breakables.grid,

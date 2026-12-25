@@ -10,21 +10,24 @@
 import type { CarCollisionGrid, CollisionRing, CrashContact, Passing } from "../car/collision";
 import type { Roof } from "../car/roof";
 import { gridWall } from "../car/wreckWall";
-import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
+import { CAR_SHAPES, paintOf, type CarShape } from "../npc/carShapes";
 import {
   boxContact,
   closingFor,
+  isOver,
   keepSpeed,
   lossFor,
   nearestOnBox,
   type Box,
+  type CarBox,
+  type MovingCar,
 } from "../npc/collision";
 import { bodyHeading, createBody, pushBody, stepBody, type FlightEvent } from "../npc/flight";
 import type { Wreck } from "../npc/pileup";
 import type { WreckHit } from "../npc/wrecks";
 import type { OrientedSite } from "./furniture";
 import type { PointXZ } from "./posts";
-import { PARKED, parkedBoxes, ringOf, variantAt } from "./parkedCars";
+import { parkedBoxes, ringOf, variantAt } from "./parkedCars";
 import type { Hull } from "./trunk";
 
 /** The grid of the car, in which a parked car comes and goes. */
@@ -79,7 +82,7 @@ export function createParkedField<
   groundAt: (x: number, z: number) => number,
 ) {
   /** Where each car is now, by its row. */
-  const boxes: Box[] = parkedBoxes(sites);
+  const boxes: CarBox[] = parkedBoxes(sites);
   const rowOf = new Map<object, number>();
   for (const item of solids.items) {
     if (item.kind !== "parked") continue;
@@ -102,8 +105,8 @@ export function createParkedField<
   }
 
   /** The outline of the car where its body is now. */
-  const boxOf = ({ id, body }: Wreck): Box => ({
-    ...(boxes[id] as Box),
+  const boxOf = ({ id, body }: Wreck): CarBox => ({
+    ...(boxes[id] as CarBox),
     x: body.x,
     z: body.z,
     heading: bodyHeading(body),
@@ -116,7 +119,7 @@ export function createParkedField<
     const car = shoved.get(index) ?? {
       id: index,
       variant,
-      paint: PAINTS[index % PAINTS.length] as number,
+      paint: paintOf(variant, index),
       body: createBody({ x, z, heading, speed: 0 }, shape, groundAt(x, z)),
       ...{ startX: x, startZ: z, unseen: 0, hitAt: 0 },
     };
@@ -151,7 +154,7 @@ export function createParkedField<
    * The outline after the step, always clear of what is in the grid: a car that turns beside a wall
    * is moved off it, and one without room to turn stops as it was.
    */
-  function settled(car: Wreck): Box {
+  function settled(car: Wreck): CarBox {
     const { body } = car;
     const wall = wallFor(boxes[car.id] as Box);
     let box = boxOf(car);
@@ -159,7 +162,7 @@ export function createParkedField<
     if (!freed) return box;
     box = { ...box, x: freed.x, z: freed.z };
     if (wall(box, box)) {
-      box = boxes[car.id] as Box;
+      box = boxes[car.id] as CarBox;
       const turn = { qx: 0, qy: Math.sin(box.heading / 2), qz: 0, qw: Math.cos(box.heading / 2) };
       Object.assign(body, { ...STILL, ...turn, resting: true });
     }
@@ -210,7 +213,7 @@ export function createParkedField<
       item: Item,
       index: number,
       { point, normal, impactSpeed }: CrashContact,
-      vehicle: { readonly heading: number; readonly speed: number; readonly mass: number },
+      vehicle: Pick<MovingCar, "heading" | "speed" | "tyres"> & { readonly mass: number },
     ): { keep: number; knock: Knock } {
       solids.remove(item);
       rowOf.delete(item);
@@ -243,13 +246,18 @@ export function createParkedField<
       const y = body.y + body.halfHeight;
       return { index, x, y, z, speed: closingFor(speed, mass), dent: [0, -1, 0] };
     },
-    /** One fixed step: the cars that moved, and their hits at walls. */
-    step(hull?: Hull): { slid: readonly Wreck[]; knocks: Knock[] } {
+    /**
+     * One fixed step: the cars that moved, and their hits at walls. A `vehicle` in the air over one
+     * does not push it.
+     */
+    step(vehicle?: Hull): { slid: readonly Wreck[]; knocks: Knock[] } {
       const slid = [...moving];
       const knocks: Knock[] = [];
       for (const car of slid) {
         const { body, id } = car;
-        const wall = wallFor(boxes[id] as Box);
+        const before = boxes[id] as CarBox;
+        const hull = vehicle && !isOver(vehicle, before) ? vehicle : undefined;
+        const wall = wallFor(before);
         const events = [
           ...stepBody(body, { groundAt, wall }),
           ...(hull ? makeRoom(car, hull) : []),
@@ -260,7 +268,7 @@ export function createParkedField<
           if (knock) knocks.push(knock);
         }
         if (!body.resting) continue;
-        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked", PARKED);
+        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked", { top: before.height });
         if (hull && pinned(boxes[id], hull)) {
           solids.remove(item as Item);
           continue;
@@ -280,7 +288,7 @@ export function createParkedField<
     tow(index: number) {
       cleared.add(index);
       shoved.delete(index);
-      boxes[index] = { ...(boxes[index] as Box), halfLength: 0, halfWidth: 0 };
+      boxes[index] = { ...(boxes[index] as CarBox), halfLength: 0, halfWidth: 0 };
       for (const [item, row] of rowOf) if (row === index) solids.remove(item as Item);
     },
   };

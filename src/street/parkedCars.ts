@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {
-  Color,
-  InstancedBufferAttribute,
-  InstancedMesh,
-  Matrix4,
-  MeshStandardMaterial,
-  type Sphere,
-} from "three";
+import { Group, Matrix4, Vector3 } from "three";
 import {
   createCarCollisionGrid,
   type CarCollisionGrid,
   type CollisionRing,
-  type Passing,
 } from "../car/collision";
-import { ROOF_HEIGHT } from "../car/roof";
-import { CAR_SHAPES, PAINTS, type CarShape } from "../npc/carShapes";
-import type { Box } from "../npc/collision";
-import { createCarGeometry } from "../npc/look";
+import { LEVEL_COUNT, carForm } from "../npc/carForms";
+import { STILL, createCarMeshes, levelFor, plateOf, type CarHost } from "../npc/carFleet";
+import { CAR_SHAPES, paintOf, variantOf, type CarShape } from "../npc/carShapes";
+import type { Box, CarBox } from "../npc/collision";
+import { CAR_RING } from "../npc/spawn";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
-import { createPacking } from "./packing";
+import { createPacking, type StreetVisibility } from "./packing";
 
 /** The body of the parked car in this row, as an index into CAR_SHAPES. */
-export const variantAt = (index: number) => index % CAR_SHAPES.length;
+export const variantAt = variantOf;
 const yawForCar = (heading: number) => Math.PI / 2 - heading;
 const CORNERS = [
   [-1, -1],
@@ -35,10 +28,11 @@ const CORNERS = [
 const FLATTENED = new Matrix4().makeScale(1.06, 0.34, 1.03);
 
 /** The outline of each parked car, to tell which one a crash touched (REQ-051). */
-export function parkedBoxes(sites: readonly OrientedSite[]): Box[] {
-  return sites.map(([x, z, heading], index) => {
-    const { length, width } = CAR_SHAPES[variantAt(index)] as CarShape;
-    return { x, z, heading: yawForCar(heading), halfLength: length / 2, halfWidth: width / 2 };
+export function parkedBoxes(sites: readonly OrientedSite[]): CarBox[] {
+  return sites.map(([x, z, site], index) => {
+    const { length, width, height } = CAR_SHAPES[variantAt(index)] as CarShape;
+    const heading = yawForCar(site);
+    return { x, z, heading, halfLength: length / 2, halfWidth: width / 2, height };
   });
 }
 
@@ -51,105 +45,105 @@ export function ringOf({ x, z, heading, halfLength, halfWidth }: Box): Collision
   ]);
 }
 
-/** A car in the air passes over a parked one from this height (m) on (REQ-067). */
-export const PARKED = { top: ROOF_HEIGHT } as const satisfies Passing;
-
-/** True while a vehicle flies over the cars, and over whatever lies on the street. */
-export const isOver = (flight?: { readonly above: number }): boolean =>
-  (flight?.above ?? 0) > PARKED.top;
-
-/** Add solid car bodies to the same swept collision grid as building walls. */
+/** Add solid car bodies, each as high as it is, to the same swept grid as building walls. */
 export function withParkedCars(
   grid: CarCollisionGrid,
   sites: readonly OrientedSite[],
 ): CarCollisionGrid {
   if (!sites.length) return grid;
-  const rings = parkedBoxes(sites).map(ringOf);
-  const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked", PARKED);
+  const boxes = parkedBoxes(sites);
   const cells = new Map(grid.cells);
-  for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
+  for (const top of new Set(boxes.map(({ height }) => height))) {
+    const rings = boxes.filter(({ height }) => height === top).map(ringOf);
+    const parked = createCarCollisionGrid(rings, [], grid.cellSize, "parked", { top });
+    for (const [key, items] of parked.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
+  }
   return { ...grid, cells };
 }
 
-/** Draw the traffic bodies at fixed sites, using the same body and paint attributes. */
+/** Draws the bodies of the traffic cars at fixed sites, in the same levels of detail (REQ-077). */
 export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: HeightAt) {
   if (!sites.length) return;
-  const geometry = createCarGeometry();
-  geometry.computeBoundingSphere();
-  const bounds = geometry.boundingSphere as Sphere;
-  const variants = new InstancedBufferAttribute(new Float32Array(sites.length), 1);
-  const paints = new InstancedBufferAttribute(new Float32Array(sites.length * 3), 3);
-  geometry.setAttribute("instanceVariant", variants);
-  geometry.setAttribute("instancePaint", paints);
-  const material = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.6,
-    metalness: 0.05,
-  });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-attribute float variant;
-attribute float paint;
-attribute float instanceVariant;
-attribute vec3 instancePaint;`,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-if (abs(variant - instanceVariant) > 0.5) transformed = vec3(0.0);`,
-      )
-      .replace(
-        "#include <color_vertex>",
-        `#include <color_vertex>
-vColor.rgb = mix(vColor.rgb, instancePaint, paint);`,
-      );
-  };
-  const mesh = new InstancedMesh(geometry, material, sites.length);
+  const mesh = new Group();
   mesh.name = "Parked cars";
-  mesh.frustumCulled = false;
   const parked = sites.map(([x, z, heading], index) => {
-    const y = heightAt(x, z);
-    const matrix = new Matrix4().makeRotationY(yawForCar(heading)).setPosition(x, y, z);
+    const variant = variantAt(index);
+    const { length, width, height } = CAR_SHAPES[variant] as CarShape;
+    const middle = new Vector3(0, height / 2, 0);
+    const matrix = new Matrix4().makeRotationY(yawForCar(heading));
+    matrix.setPosition(x, heightAt(x, z), z);
     return {
-      gone: false,
-      variant: variantAt(index),
-      paint: new Color(PAINTS[index % PAINTS.length]),
-      matrix,
-      center: bounds.center.clone().applyMatrix4(matrix),
-      radius: bounds.radius,
+      ...{
+        gone: false,
+        level: LEVEL_COUNT - 1,
+        variant,
+        paint: paintOf(variant, index),
+        plate: plateOf(index),
+      },
+      ...{ matrix, middle, center: middle.clone().applyMatrix4(matrix) },
+      radius: Math.hypot(length, width, height) / 2,
     };
   });
 
-  const packing = createPacking(
-    mesh,
-    parked,
-    [mesh.instanceMatrix, variants, paints],
-    ({ matrix, variant, paint }, slot) => {
-      mesh.setMatrixAt(slot, matrix);
-      variants.setX(slot, variant);
-      paints.setXYZ(slot, paint.r, paint.g, paint.b);
+  const levels = createCarMeshes("Parked cars", sites.length + CAR_RING.target).map(
+    (cars, level) => {
+      mesh.add(cars.mesh);
+      /** Each level packs all cars, but sees only its own ones. */
+      const items = parked.map((car) => ({
+        ...{ car, center: car.center, radius: car.radius },
+        get gone() {
+          return car.gone || car.level !== level;
+        },
+      }));
+      const packing = createPacking(cars.mesh, items, cars.slots, ({ car }, slot) => {
+        cars.mesh.setMatrixAt(slot, car.matrix);
+        cars.look(slot, car.variant, car.paint, car.plate);
+        cars.pose(slot, STILL);
+      });
+      packing.update(() => true);
+      return { cars, items, packing };
     },
   );
-  packing.update(() => true);
+  const refresh = (changed: readonly number[]) => {
+    for (const { items, packing } of levels)
+      packing.refresh(changed.map((index) => items[index] as (typeof items)[number]));
+  };
+  /** The moving cars are drawn in the first slots of the same meshes. */
+  const host: CarHost = {
+    meshes: levels.map(({ cars }) => cars),
+    lead(level, count) {
+      (levels[level] as (typeof levels)[number]).packing.lead(count);
+    },
+  };
   return {
-    mesh,
-    update: packing.update,
+    ...{ mesh, host },
+    /** Packs the cars in view, each at the level for its distance from the eye. */
+    update(
+      view: StreetVisibility,
+      reach: StreetVisibility | undefined,
+      eye: { readonly x: number; readonly y?: number; readonly z: number },
+    ) {
+      for (const car of parked) {
+        const { x, y, z } = car.center;
+        const above = y - (eye.y ?? y);
+        car.level = levelFor(Math.hypot(x - eye.x, above, z - eye.z), car.level);
+      }
+      for (const { packing } of levels) packing.update(view, reach);
+    },
     /** REQ-059: these cars have left their places for good. */
     take(indices: readonly number[]) {
       for (const index of indices) (parked[index] as (typeof parked)[number]).gone = true;
-      packing.refresh([]);
+      refresh([]);
     },
     /** REQ-058: the tank has rolled over this car; it stays flat. */
     crush(index: number) {
       const car = parked[index];
       if (!car) return;
       car.matrix.multiply(FLATTENED);
-      car.center.copy(bounds.center).applyMatrix4(car.matrix);
-      packing.refresh([car]);
+      car.center.copy(car.middle).applyMatrix4(car.matrix);
+      refresh([index]);
     },
-    triangles: (geometry.getAttribute("position").count * sites.length) / 3,
+    /** All cars at the level that most of them have, the far one. */
+    triangles: (sites.length * carForm(0, LEVEL_COUNT - 1).index.length) / 3,
   };
 }

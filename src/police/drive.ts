@@ -27,6 +27,7 @@ import {
   gapToBody,
   HALF_LENGTH,
   HALF_WIDTH,
+  HEIGHT,
   swept,
   type Solid,
 } from "./space";
@@ -79,7 +80,7 @@ export interface PolicePose extends Motion {
 }
 
 /** The box of the collision sweep; the model (model.ts) fits inside it. */
-export { HALF_LENGTH, HALF_WIDTH };
+export { HALF_LENGTH, HALF_WIDTH, HEIGHT };
 
 /** A quick driver: short gaps, strong brakes. */
 const PURSUIT: IdmParameters = {
@@ -98,6 +99,8 @@ interface Place {
   readonly x: number;
   readonly z: number;
 }
+/** The end of a lane and the start of the next one are at most this far (m) apart. */
+const LANE_GAP = 2;
 const between = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.z - b.z);
 const solid = ({ x, z, heading, speed }: Motion): CarState => ({
   x,
@@ -416,7 +419,12 @@ export function createPoliceDriver(
     to: number,
   ): Ahead | undefined {
     let found: Ahead | undefined;
+    const own = legs[0] as Leg;
+    // The way is never shorter than the straight line, so what is farther away is not on it.
+    const here = lanePose(laneAt(own.lane), -own.start);
+    const reach = Math.max(-from, to) + Math.abs(shift) + HALF_WIDTH + POLICE.sideGap + LANE_GAP;
     for (const box of boxes) {
+      if (between(box, here) > reach + 2 * (box.halfLength + box.halfWidth)) continue;
       for (const { lane, start } of legs) {
         const hit = nearestOnLane(laneAt(lane), box.x, box.z);
         const at = start + hit.s;

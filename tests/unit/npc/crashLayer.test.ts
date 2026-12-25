@@ -12,11 +12,9 @@ import type { BubbleCanvas } from "../../../src/npc/bubbles";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { closingFor } from "../../../src/npc/collision";
 import { DRIVER_LINES } from "../../../src/npc/drivers";
-import { HAZARD_OFF, createWreckGeometry } from "../../../src/npc/look";
 import { SHOUT_LINES } from "../../../src/npc/shout";
 import { carPose, halfLength } from "../../../src/npc/traffic";
-import { isOver } from "../../../src/street/parkedCars";
-import { hitAt, straight } from "./fixtures";
+import { hitAt, instanceValues, straight } from "./fixtures";
 
 const DT = 1 / 60;
 const graph = straight(1500);
@@ -102,11 +100,10 @@ describe("REQ-068 a crash in the layer", () => {
     const place = carPose(graph, now);
     expect([mesh.position.x, mesh.position.z]).toEqual([place.x, place.z]);
     expect(place.z).toBeLessThan(pose.z - 20);
-    const lamps = createWreckGeometry(car.variant, car.paint).hazard;
-    const colours = mesh.geometry.getAttribute("color");
     for (let i = 0; i < 60; i++) {
       run(DT);
-      expect(colours.getX(lamps.start)).toBeCloseTo(HAZARD_OFF[0], 6);
+      // No hazard lights, and the driver sits in the car again.
+      expect(instanceValues(mesh, "instanceLamps")).toEqual([0, 0, 0, 1]);
     }
     // Hit again, it is the same mesh with one more dent.
     hit(30);
@@ -222,8 +219,7 @@ describe("REQ-068 a crash in the layer", () => {
         );
         session = next.session;
         roofs += next.events.filter(({ type }) => type === "roof").length;
-        if (!isOver(session.car.flight))
-          session = { ...session, car: layer.collideCar(session.car, redHatchback) };
+        session = { ...session, car: layer.collideCar(session.car, redHatchback) };
         const now = session.car;
         const pace = Math.max(Math.abs(before.speed), Math.abs(now.speed));
         jump = Math.max(jump, Math.hypot(now.x - before.x, now.z - before.z) - pace / 60);
@@ -232,13 +228,14 @@ describe("REQ-068 a crash in the layer", () => {
       return { layer, roofs, jump, above: heights, speed: session.car.speed, box };
     };
     // On its wheels at its full height the wreck holds the car.
-    const whole = comeDown(false, 1.6, -4);
+    const { height } = CAR_SHAPES[street().car.variant] ?? CAR_SHAPES[0];
+    const whole = comeDown(false, height + 0.1, -4);
     const held = ({ layer, box }: typeof whole) =>
       layer.simulation.roofs().some(({ id }) => id === box.id);
     expect(held(whole)).toBe(true);
-    expect([whole.roofs, whole.above[9]]).toEqual([1, expect.closeTo(1.51, 6)]);
+    expect([whole.roofs, whole.above[9]]).toEqual([1, expect.closeTo(height + 0.01, 6)]);
     // Flat, it does not: the car is on the ground within half a second and rolls off.
-    const flat = comeDown(true, 1.6, -4);
+    const flat = comeDown(true, height + 0.1, -4);
     expect(held(flat)).toBe(false);
     expect([flat.roofs, flat.above[29]]).toEqual([0, 0]);
     expect(flat.jump).toBeLessThan(0.1);

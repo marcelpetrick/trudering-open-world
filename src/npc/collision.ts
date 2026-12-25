@@ -11,6 +11,20 @@ export interface Box {
   readonly halfWidth: number;
 }
 
+/** A car as a box. A vehicle in the air passes over it above its height (m, REQ-067). */
+export interface CarBox extends Box {
+  readonly height: number;
+}
+
+/** How high (m) a vehicle is above the ground while it flies (REQ-067). */
+export interface Flying {
+  readonly flight?: { readonly above: number } | undefined;
+}
+
+/** True while a vehicle is in the air above the roof of the car. */
+export const isOver = ({ flight }: Flying, { height }: Pick<CarBox, "height">): boolean =>
+  (flight?.above ?? 0) > height;
+
 /** Move the first box by (nx, nz) * depth to free it from the second. */
 export interface Contact {
   nx: number;
@@ -27,10 +41,21 @@ export interface MovingCar {
   readonly tyres?: { readonly slipAngle: number } | undefined;
 }
 
+/** The angle (rad) of the way of a car at a positive speed: its nose without the slip. */
+export function wayAngle({ heading, tyres }: Pick<MovingCar, "heading" | "tyres">): number {
+  return heading - (tyres?.slipAngle ?? 0);
+}
+
 /** The unit [x, z] along which a car drives at a positive speed: its way, not its nose. */
-export function wayOf({ heading, tyres }: Pick<MovingCar, "heading" | "tyres">): [number, number] {
-  const way = heading - (tyres?.slipAngle ?? 0);
+export function wayOf(car: Pick<MovingCar, "heading" | "tyres">): [number, number] {
+  const way = wayAngle(car);
   return [Math.sin(way), Math.cos(way)];
+}
+
+/** The unit [x, z] in which a car moves now: along its way, or against it in reverse. */
+export function travelOf(car: Pick<MovingCar, "heading" | "speed" | "tyres">): [number, number] {
+  const [x, z] = wayOf(car);
+  return car.speed < 0 ? [-x, -z] : [x, z];
 }
 
 /**
@@ -45,17 +70,16 @@ export interface Velocity {
 
 /**
  * REQ-059: the player's speed after a push of `impulse` m/s by a parked car along `normal`, the
- * unit vector from the hit car towards the player's car. The car keeps its speed along the
- * heading; a push across it only steers it nowhere (the car does not slide sideways).
+ * unit vector from the hit car towards the player's car. Only the part of the push along the way
+ * of the car counts, in a drift too; a push across its way changes nothing.
  */
 export function keepSpeed(
-  car: Pick<MovingCar, "heading" | "speed">,
+  car: Pick<MovingCar, "heading" | "speed" | "tyres">,
   normal: readonly [number, number],
   impulse: number,
 ): number {
-  return (
-    car.speed + impulse * (normal[0] * Math.sin(car.heading) + normal[1] * Math.cos(car.heading))
-  );
+  const [x, z] = wayOf(car);
+  return car.speed + impulse * (normal[0] * x + normal[1] * z);
 }
 
 /** The mass (kg) of the red car, which counts for every parked car. */

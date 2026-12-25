@@ -180,12 +180,13 @@ The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the s
 
 ## Police cars and the arrest scene (REQ-061)
 
-Outside a chase nothing is drawn and no step is taken, so a frame costs the same as before. All police cars are instances of the same three meshes. Counted from the meshes, shadows included:
+Outside a chase nothing is drawn and no step is taken, so a frame costs the same as before. All police cars are instances of the same meshes: one for each level of detail and one for each blue light. Since [REQ-077](requirements.md#requirements) they have the bodies of the traffic and no shadow pass. Counted from the meshes:
 
 | What shows | Draw calls | Triangles |
 |---|---:|---:|
-| 1 police car | 4 | 512 |
-| 4 police cars | 4 | 2,048 |
+| 1 police car, closer than 20 m | 3 | 7,554 |
+| 1 police car, farther away | 3 | 1,466 |
+| 4 police cars, near and far | at most 4 | at most 30,216 |
 | 1 officer | 2 | 16,338 |
 | Stars and 3 bubbles | 2 | 56 |
 
@@ -221,6 +222,61 @@ A sweep on the shipped map plays 240 s after a crash with the car nearest to the
 
 The sweep was a single measurement and is not in the pipeline; [crashJam.real.test.ts](../tests/unit/npc/crashJam.real.test.ts) repeats six of its cases there. Without a crash no car stands so long, before or after. The seven runs that are left have a car that cannot drive any more. It stays on the lane while the player looks at it, as before.
 
+## Bodies of the traffic cars (REQ-077)
+
+[REQ-077](requirements.md#requirements) · [How it works](tech.md#b54-bodies-of-the-traffic-cars-req-077)
+
+Triangles and vertices of one car, counted from the mesh data (2026-12-25). Before, each car had 464 triangles at every distance, those of all four types in one mesh.
+
+| Level | From | Triangles | Vertices | Draw calls for all cars of the level |
+|---|---:|---:|---:|---:|
+| Near | 0 m | 7,530 | 6,354 | 1 |
+| Far | 20 m | 1,442 | 1,520 | 1 |
+| Hit car, at any distance | – | 7,530 | 6,354 | 1 for each car |
+
+The traffic is drawn in the meshes of the parked cars, so all cars together take at most 2 draw calls. That is as many as before the change.
+
+The [typical scenes](#typical-scenes-req-073) before (0.27.22, commit `c453c7e`) and after, on high, 1280 × 720. Draw calls and triangles are the mean of all frames, the shadows included:
+
+| Scene | Draw calls | Most in one frame | Triangles | Limit of triangles |
+|---|---:|---:|---:|---:|
+| Start | 157.0 → 156.4 | 199 → 157 | 609,483 → 616,143 | 669,868 |
+| Junction | 82.0 → 82.0 | 124 → 83 | 517,528 → 520,904 | 568,329 |
+| Drive at 50 km/h | 142.5 → 142.7 | 191 → 174 | 612,382 → 615,366 | 654,988 |
+| Police chase | 144 → 143 | 191 → 177 | 623,124 → 625,923 | – |
+| Crash | 140 → 140 | 171 → 171 | 623,090 → 625,986 | – |
+
+The traffic starts at random places, so the draw calls of the first three rows are the mean of four starts. In one of the four the scripted drive hits a traffic car by chance, and its glass, steam and tyre marks take 1.3 calls more. That is the whole rise of the drive: the other three starts need 142.5 → 142.3. No triangle limit had to change.
+
+Processor time of a frame (ms), mean of each run. The runs of the two builds took turns on a computer that others used too, so compare only the runs of one row:
+
+| Scene | Before | After |
+|---|---:|---:|
+| Start | 3.72, 4.91 | 3.56, 3.64 |
+| Junction | 3.46, 3.48, 4.41 | 3.23, 3.21, 3.31 |
+| Drive at 50 km/h | 3.64, 4.58 | 3.63, 3.95 |
+| Police chase | 6.09, 5.81, 5.74 | 4.81, 5.53, 4.71 |
+| Crash | 4.53, 4.64 | 4.09, 4.06 |
+
+The time of the police chase depends on the cars that stand in the way of the police car by chance: over five starts it looked 3.2 to 5.0 million times for the place of a car on a lane before, and 3.9 to 5.4 million times after. Now it does this only for cars that are close enough to be on its way, which takes the police from 1.5 to 0.6 ms in a frame.
+
+The [crash scenes](../tests/e2e/scenes/traffic_crash.spec.ts), one picture each:
+
+| Picture | Draw calls | Triangles |
+|---|---:|---:|
+| Car in the air | 200 → 200 | 777,481 → 788,415 |
+| Rolled car at rest | 142 → 141 | 614,029 → 623,964 |
+| Pile-up | 186 → 182 | 613,159 → 609,884 |
+| Driver beside the car | 182 → 182 | 503,856 → 514,640 |
+
+- **Many cars.** With 20 more cars in the view at the start, the busiest frame has 182 draw calls and 793,906 triangles ([traffic.spec.ts](../tests/e2e/traffic.spec.ts), 2026-12-25). The limits are 206 and 1,689,036.
+- **Nothing new for each frame.** The numbers of a car (type, paint, plate, wheels, lamps) lie in one buffer that is made once. So the cars of a level are two uploads in a frame.
+- **First frame with a car.** It has 42 more draw calls, once: Three.js filters the picture of the sky for the reflections. The red car did this before as well; now all cars share one picture.
+- **Time to build.** Each type of a level is built in a task of its own while the game loads. The longest task takes 35 to 53 ms on the processor, and 35 to 109 ms on the clock (6 cold runs in Node.js 26, load average 20 on 20 threads). All 16 bodies of the traffic together take 106 to 160 ms; the police car adds two. An idle machine and a browser are not measured.
+- **Download.** The start code grew from 1,419,048 to 1,461,475 bytes. The limit is 1,462,099 ([D-029](decisions.md#decisions)), so only about 600 bytes are left for the next feature. No file is loaded.
+- **Drawn by the processor.** In SwiftShader, as in CI, a picture of the arrest scene (640 × 360, two police cars) takes 17.9 to 21.0 s of processor time before and mostly 16.3 to 21.2 s after. In each of four runs after the change, one part of the run took more than twice as long; in the last run this was one picture of 20 (52 s), with the same draw calls, triangles and programs. The three runs before the change have no such picture. The cause is not known.
+- **Graphics card.** The frame time on a graphics card is not measured.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:
@@ -233,7 +289,7 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 
 - **Graphics memory:** one more vertex attribute in the mesh of the street furniture, 16 bytes per vertex. The boxes of the fences and hedges with the spare ones take 0.8 MB of it (calculated).
 - **Download:** the scripts are 5 kB larger with gzip, together with the shoved cars and felled trunks. No image is loaded.
-- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, and one more in the shadow map. Both end when it is towed away.
+- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, which ends when it is towed away. Since [REQ-077](#bodies-of-the-traffic-cars-req-077) it is not drawn in the shadow map.
 - **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. On the laptop's Intel Iris Xe the frame time with them in view was the same before and after, about 17 ms at 60 Hz. A phone is not measured.
 
 ### Many felled trees

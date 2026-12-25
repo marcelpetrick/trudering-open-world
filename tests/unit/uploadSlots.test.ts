@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { InstancedMesh } from "three";
+import { InstancedInterleavedBuffer, InstancedMesh } from "three";
 import { describe, expect, it } from "vitest";
 import { MOST_RANGES, uploadSlots } from "../../src/uploadSlots";
 
@@ -14,6 +14,12 @@ describe("uploadSlots (REQ-073)", () => {
       { start: 144, count: 16 },
     ]);
     expect(matrices.version).toBe(5);
+  });
+
+  it("counts a slot of a buffer with many attributes as one stride (REQ-077)", () => {
+    const buffer = new InstancedInterleavedBuffer(new Float32Array(130), 13);
+    uploadSlots(buffer, 2, 3);
+    expect([buffer.version, buffer.updateRanges]).toEqual([1, [{ start: 26, count: 39 }]]);
   });
 
   it("marks a run of slots at once, and nothing for an empty run", () => {

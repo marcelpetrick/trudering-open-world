@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Proportions of the four original low-poly NPC body shapes, in metres. Each car faces +z;
- * the cabin spans from `cabinRear` to `cabinFront` at the belt line and is pulled in to
- * `roofRear` and `roofFront` at the roof.
+ * The body types of the traffic and parked cars (REQ-077): outline, height and mass, in metres and
+ * kg. Each car faces +z; the cabin spans from `cabinRear` to `cabinFront` at the belt line and is
+ * pulled in to `roofRear` and `roofFront` at the roof. The drawn form is in carDesigns.ts.
  */
 export interface CarShape {
   readonly name: string;
@@ -17,6 +17,8 @@ export interface CarShape {
   readonly cabinFront: number;
   readonly roofRear: number;
   readonly roofFront: number;
+  /** The one paint of this type (sRGB hex); without it the car has one of PAINTS. */
+  readonly paint?: number;
 }
 
 export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
@@ -68,10 +70,98 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     roofRear: -2.4,
     roofFront: 0.85,
   },
+  {
+    name: "small car",
+    length: 3.55,
+    width: 1.64,
+    height: 1.48,
+    mass: 1050,
+    belt: 0.86,
+    cabinRear: -1.66,
+    cabinFront: 0.72,
+    roofRear: -1.45,
+    roofFront: 0.05,
+  },
+  {
+    name: "SUV",
+    length: 4.45,
+    width: 1.84,
+    height: 1.65,
+    mass: 1650,
+    belt: 1,
+    cabinRear: -2.05,
+    cabinFront: 0.85,
+    roofRear: -1.85,
+    roofFront: 0.15,
+  },
+  {
+    // No longer or wider than the van: a parking place has room for 4.94 m by 1.94 m (tech.md B33).
+    name: "delivery van",
+    length: 4.9,
+    width: 1.9,
+    height: 2.25,
+    mass: 2100,
+    belt: 1.15,
+    cabinRear: -2.37,
+    cabinFront: 1.5,
+    roofRear: -2.35,
+    roofFront: 0.8,
+  },
+  {
+    name: "taxi",
+    length: 4.7,
+    width: 1.83,
+    height: 1.46,
+    mass: 1700,
+    belt: 0.84,
+    cabinRear: -1.45,
+    cabinFront: 0.9,
+    roofRear: -1,
+    roofFront: 0.3,
+    paint: 0xe6d9b0,
+  },
+  {
+    // A short saloon: it fits into the box in which the police drive (space.ts in src/police).
+    name: "police car",
+    length: 4.1,
+    width: 1.78,
+    height: 1.42,
+    mass: 1500,
+    belt: 0.8,
+    cabinRear: -1.23,
+    cabinFront: 0.77,
+    roofRear: -0.87,
+    roofFront: 0.27,
+    paint: 0xb9bdc1,
+  },
 ];
 
-/** Common paint colours (sRGB hex): white, silver, greys, black, blues, red, green, beige. */
-export const PAINTS: readonly number[] = [
-  0xf1f1ee, 0xb9bdc1, 0x7d8288, 0x3f4247, 0x1c1d20, 0x2d5a96, 0x8fb1d4, 0xa3302b, 0x3c6a49,
-  0xc9b68e, 0xd8b23a,
+/** The police car (REQ-051): it is no part of the traffic. */
+export const POLICE_VARIANT = 8;
+
+/** How often each type comes: one turn of the mix has each index of CAR_SHAPES so many times. */
+export const CAR_MIX: readonly number[] = [
+  0, 1, 2, 3, 5, 4, 0, 5, 2, 0, 1, 4, 5, 0, 2, 6, 5, 4, 1, 0, 3, 2, 5, 7,
 ];
+
+const [WHITE, SILVER, GREY, IRON, SLATE] = [0xeff0ee, 0xb4b9be, 0x7b8188, 0x4b5056, 0x33373c];
+const [BLACK, NAVY, BLUE, RED, GREEN] = [0x121316, 0x1f3f73, 0x2f6aa8, 0x9d1c20, 0x2f4a3b];
+
+/**
+ * Paint colours (sRGB hex), each as often as on German streets (share of new cars, rounded): 32 %
+ * grey and silver, 24 % black, 20 % white, 12 % blue, 8 % red, 4 % green.
+ */
+export const PAINTS: readonly number[] = [
+  ...[WHITE, BLACK, SILVER, NAVY, GREY, BLACK, WHITE, IRON, RED, BLACK, SILVER, WHITE, SLATE],
+  ...[BLUE, BLACK, GREY, WHITE, GREEN, SLATE, BLACK, NAVY, WHITE, IRON, BLACK, RED],
+];
+
+/** The type of a car by its number in a list or a draw from the mix. */
+export const variantOf = (index: number): number => CAR_MIX[index % CAR_MIX.length] ?? -1;
+
+/** The height (m) of a car of this type. */
+export const heightOf = (variant: number): number => (CAR_SHAPES[variant] ?? CAR_SHAPES[0]).height;
+
+/** The paint of a car of this type by its number in a list or a draw. */
+export const paintOf = (variant: number, index: number): number =>
+  CAR_SHAPES[variant]?.paint ?? PAINTS[index % PAINTS.length] ?? 0;

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-031: the speech bubbles of shouting people, all in one instanced mesh (1 draw call).
-import { CanvasTexture, InstancedBufferAttribute, InstancedMesh, SRGBColorSpace } from "three";
-import { describe, expect, it } from "vitest";
+import {
+  CanvasTexture,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  SRGBColorSpace,
+  type Texture,
+} from "three";
+import { describe, expect, it, vi } from "vitest";
 import { worldText } from "../../../src/ui/worldText";
 import {
   BUBBLE_CELL,
@@ -95,6 +101,14 @@ describe("speech bubbles (REQ-031)", () => {
     const { mesh } = createBubbles(canvas, 2, ["Zack!", "Aua!"]);
     expect(canvas.height).toBe(2 * BUBBLE_CELL.height);
     expect(mesh.material.uniforms.rows?.value).toBe(2);
+  });
+
+  it("free their picture with their material (REQ-080)", () => {
+    const { material } = createBubbles(fakeCanvas(), 1).mesh;
+    const freed = vi.fn();
+    (material.uniforms.map as { value: Texture }).value.addEventListener("dispose", freed);
+    material.dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
   });
 
   it("need a 2D canvas", () => {

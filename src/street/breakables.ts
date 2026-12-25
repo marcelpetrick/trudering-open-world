@@ -30,7 +30,6 @@ import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
-import { isOver } from "./parkedCars";
 import { boxOutline, createParkedField, type Knock } from "./shoved";
 import {
   fallAside,
@@ -41,7 +40,7 @@ import {
   type Aside,
   type Hull,
 } from "./trunk";
-import type { Box } from "../npc/collision";
+import { isOver, travelOf, type Box } from "../npc/collision";
 import type { Wreck } from "../npc/pileup";
 import type { Lying } from "../npc/simulation";
 
@@ -117,6 +116,8 @@ export interface Break extends GaveWay {
 
 /** Furniture falls at most this far (rad) beside the way of the car, on the side it stands on. */
 const ASIDE = (25 * Math.PI) / 180;
+/** A vehicle higher than this (m) in the air flies over whatever has fallen on the street. */
+const FALLEN = { height: 1.5 };
 /** A tree starts to turn with this share of the speed over its height (rad/s), at most so fast. */
 const TREE_KICK = 1.5;
 const TREE_RATE = 1.2;
@@ -136,13 +137,6 @@ const NEAR_WAY = 20;
 
 /** True where the camera sees a place. */
 type Sees = (x: number, z: number) => boolean;
-
-/** The unit direction in which a vehicle moves: a slide turns it off the heading (collision.ts). */
-function travelOf({ heading, speed, tyres }: Hitter): PointXZ {
-  const way = Math.sign(speed) || 1;
-  const angle = heading - (tyres?.slipAngle ?? 0);
-  return [way * Math.sin(angle), way * Math.cos(angle)];
-}
 
 const placeKey = (x: number, z: number) => `${x},${z}`;
 
@@ -545,7 +539,7 @@ export function createBreakables(options: {
      * car out of its way, but not while it flies over them.
      */
     step(dt: number, vehicle?: Hull): Step {
-      const hull = isOver(vehicle?.flight) ? undefined : vehicle;
+      const hull = vehicle && !isOver(vehicle, FALLEN) ? vehicle : undefined;
       clock += dt;
       const moved = new Set<Fallen>();
       const landed: Step["landed"][number][] = [];
@@ -560,7 +554,7 @@ export function createBreakables(options: {
         if (giveWay(one, dt, hull)) moved.add(one.fallen);
         if (moved.has(one.fallen)) track(one);
       }
-      const { slid, knocks } = parked.step(hull);
+      const { slid, knocks } = parked.step(vehicle);
       for (const { id } of slid) trackCar(id);
       return { moved: [...moved], landed, slid, knocks };
     },

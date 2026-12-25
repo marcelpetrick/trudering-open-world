@@ -5,7 +5,7 @@
  * other wrecks, and is taken away once it rests out of view (the wreck rule of REQ-026). No
  * three.js: wrecks.ts draws them.
  */
-import { CAR_SHAPES } from "./carShapes";
+import { CAR_SHAPES, heightOf } from "./carShapes";
 import { boxContact, touchPoint, type Box, type Velocity } from "./collision";
 import {
   bodyBox,
@@ -23,13 +23,13 @@ import {
 } from "./flight";
 import { BOUNCE, NUDGE, strikeBody, type Hit, type Struck } from "./impact";
 
-/** At most this many wrecks at once (a pile-up); each is one draw call, two with its shadow. */
+/** At most this many wrecks at once (a pile-up); each is one draw call. */
 export const MAX_WRECKS = 6;
 /** A resting wreck out of view this long (s) is taken off the road. */
 export const UNSEEN_SECONDS = 1;
 /** A wreck hit this recently (s) is kept even when all MAX_WRECKS are taken. */
 export const KEEP_HIT_SECONDS = 1;
-/** A wreck whose lowest corner is higher than this (m) passes over cars. */
+/** A wreck whose lowest corner is higher than this (m) passes over people and the player's car. */
 export const CLEARS_CARS = 1.4;
 /** Height (m) of a bumper above the ground, where cars touch. */
 export const BUMPER_HEIGHT = 0.55;
@@ -80,6 +80,11 @@ export interface Wreck {
 /** Share of its height that a car keeps while a tank rolls over it. */
 export function crushScale(crushed: number): number {
   return 1 - (1 - FLAT_SHARE) * crushed;
+}
+
+/** How high (m) a wreck is as it lies: on its wheels, on its side or on its roof, maybe flat. */
+export function wreckHeight({ body, crushed = 0 }: Pick<Wreck, "body" | "crushed">): number {
+  return 2 * (body.face === "side" ? body.halfWidth : body.halfHeight) * crushScale(crushed);
 }
 
 /** A throw, a new hit, or a landing, wall hit or scrape of a wreck (see FlightEvent). */
@@ -159,10 +164,7 @@ export function createPileup(
     return { wreck, ...struck };
   }
 
-  /** Low enough to hit cars, the player's car and people. */
-  function low(body: Body) {
-    return bottomHeight(body, world.groundAt) <= CLEARS_CARS;
-  }
+  const bottomOf = (body: Body) => bottomHeight(body, world.groundAt);
 
   /** The hit that a sliding body gives at the point. */
   function hitOf(
@@ -298,16 +300,22 @@ export function createPileup(
           onEvent?.({ ...rest, id: wreck.id, dent });
         }
         const { body } = wreck;
-        if (body.resting || Math.hypot(body.vx, body.vz) < MOVING || !low(body)) continue;
+        if (body.resting || Math.hypot(body.vx, body.vz) < MOVING) continue;
+        const bottom = bottomOf(body);
         for (const lane of traffic) {
+          if (bottom > heightOf(lane.car.variant)) continue;
           if (thrown.includes(lane.car.id) || this.has(lane.car.id)) continue;
           if (chain(wreck, lane)) thrown.push(lane.car.id);
         }
       }
-      const flat = wrecks.filter(({ body }) => low(body));
-      for (let i = 0; i < flat.length; i++) {
-        for (let j = i + 1; j < flat.length; j++) bump(flat[i] as Wreck, flat[j] as Wreck);
-      }
+      const spans = wrecks.map((wreck) => {
+        const bottom = bottomOf(wreck.body);
+        return { wreck, bottom, top: bottom + wreckHeight(wreck) };
+      });
+      spans.forEach((a, i) => {
+        for (const b of spans.slice(i + 1))
+          if (a.bottom <= b.top && b.bottom <= a.top) bump(a.wreck, b.wreck);
+      });
       return thrown;
     },
     /**
@@ -323,16 +331,24 @@ export function createPileup(
       wrecks = wrecks.filter(({ id }) => !gone.includes(id));
       return gone;
     },
-    /** The footprint, velocity and ID of each wreck; `low` while it can touch cars. */
+    /**
+     * The footprint, height, velocity and ID of each wreck; `low` while it can touch people and the
+     * player's car, `flat` once a tank has rolled over it.
+     */
     boxes() {
-      return wrecks.map(({ id, body }) => ({
-        ...bodyBox(body),
-        id,
-        speed: 0,
-        vx: body.vx,
-        vz: body.vz,
-        low: low(body),
-      }));
+      return wrecks.map((wreck) => {
+        const { id, body, crushed } = wreck;
+        return {
+          ...bodyBox(body),
+          height: wreckHeight(wreck),
+          flat: crushed !== undefined,
+          id,
+          speed: 0,
+          vx: body.vx,
+          vz: body.vz,
+          low: bottomOf(body) <= CLEARS_CARS,
+        };
+      });
     },
     remove(id: number) {
       wrecks = wrecks.filter((wreck) => wreck.id !== id);

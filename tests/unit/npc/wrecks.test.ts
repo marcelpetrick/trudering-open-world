@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-036 and REQ-039: a thrown traffic car as its own mesh: it follows its body, dents where it
 // is hit or lands, and loses the glass of the pane that is hit.
-import { BufferAttribute, Group, Mesh } from "three";
+import {
+  Group,
+  Mesh,
+  Vector3,
+  type BufferGeometry,
+  type InterleavedBufferAttribute,
+  type Material,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/npc/flight";
 import { newDamage, type CarDamage } from "../../../src/npc/crashDamage";
-import {
-  BROKEN_LAMP,
-  HAZARD_OFF,
-  HAZARD_ON,
-  bumperPiece,
-  createWreckGeometry,
-  lampPiece,
-} from "../../../src/npc/look";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
+import { carForm } from "../../../src/npc/carForms";
+import { FINISH, PANE, PIECE } from "../../../src/npc/carMold";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { createPileup, type Wreck } from "../../../src/npc/pileup";
+import { DENT_RADIUS, MAX_DENT } from "../../../src/npc/wreck";
 import { MAX_WRECKS, createWrecks, paneOf, type WreckHit } from "../../../src/npc/wrecks";
-import { hitAt } from "./fixtures";
+import { hitAt, instanceValues } from "./fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 
@@ -30,8 +34,20 @@ function thrown(kmh: number, x = 0, z = 0) {
   return { pileup, wreck: pileup.wrecks[0] as Wreck };
 }
 
-function shift(mesh: Mesh, variant: number, paint: number) {
-  const rest = createWreckGeometry(variant, paint).geometry.getAttribute("position").array;
+/** The numbers of the triangles that a wreck draws, without those at the end of its index. */
+function drawn({ geometry }: { readonly geometry: BufferGeometry }) {
+  return Array.from(geometry.index?.array.slice(0, geometry.drawRange.count) ?? []);
+}
+/** The panes, and the ground as -1, that are drawn. */
+function shownPanes(mesh: Mesh) {
+  const { panes, pieces } = carForm(1, 0);
+  return new Set(drawn(mesh).map((i) => (pieces[i] === PIECE.ground ? -1 : (panes[i] as number))));
+}
+/** The brake lamps, the left and right indicators and the driver. */
+const lampsOf = (mesh: Mesh) => instanceValues(mesh, "instanceLamps");
+
+function shift(mesh: Mesh, variant: number) {
+  const rest = carForm(variant, 0).positions;
   const now = mesh.geometry.getAttribute("position").array;
   let largest = 0;
   let at = 0;
@@ -80,10 +96,29 @@ describe("wreck meshes (REQ-039)", () => {
     expect(mesh.position.y).toBeGreaterThan(0.3);
     expect(Math.abs(mesh.quaternion.z)).toBeGreaterThan(0.05);
     const dispose = vi.spyOn(mesh.geometry, "dispose");
+    // Its place is in a buffer of its own.
+    const freed = vi.fn();
+    mesh.addEventListener("dispose" as "added", freed);
     pileup.remove(1);
     meshes.sync(pileup.wrecks);
     expect([meshes.size, parent.children.length]).toEqual([0, 0]);
-    expect(dispose).toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(freed).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves nothing behind when the layer goes (REQ-080)", () => {
+    const { pileup } = thrown(30);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    const dispose = vi.spyOn(mesh.geometry, "dispose");
+    const freed = vi.fn();
+    (mesh.material as Material).addEventListener("dispose", freed);
+    meshes.dispose();
+    expect([meshes.size, parent.children.length]).toEqual([0, 0]);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(freed).toHaveBeenCalledTimes(1);
   });
 
   it("copies the shadow settings and layers of the batch", () => {
@@ -108,10 +143,20 @@ describe("wreck meshes (REQ-039)", () => {
     meshes.sync(pileup.wrecks);
     // The player's car hits the front at 8 m/s: 8 x 0.025 m = 0.2 m inwards (towards -z).
     meshes.dent(1, { x: wreck.body.x, y: 0.55, z: 2.25, dent: [0, 0, -1], speed: 8 });
-    const { largest, move } = shift(parent.children[0] as Mesh, 1, 0x2d5a96);
+    const { largest, move } = shift(parent.children[0] as Mesh, 1);
     expect(largest).toBeGreaterThan(0.15);
     expect(largest).toBeLessThanOrEqual(0.2 + 1e-6);
     expect(move[2]).toBeLessThan(0);
+    // The dented paint folds and is scraped, the more the deeper; the rest and the lamps stay whole.
+    const { finishes, positions } = carForm(1, 0);
+    const wear = (parent.children[0] as Mesh).geometry.getAttribute("wear");
+    const at = (i: number) => positions[3 * i + 2] as number;
+    const folds = Array.from(finishes, (finish, i) => [finish, at(i), wear.getX(i)] as const);
+    // (The windscreen has cracks of its own.)
+    const bent = folds.filter(([finish, , share]) => share > 0 && finish !== FINISH.glass);
+    expect(new Set(bent.map(([finish]) => finish))).toEqual(new Set([FINISH.paint]));
+    expect(Math.min(...bent.map(([, z]) => z))).toBeGreaterThan(2.25 - DENT_RADIUS);
+    expect(Math.max(...bent.map(([, , share]) => share))).toBeCloseTo(largest / MAX_DENT, 1);
     // A hit on a wreck that went is ignored.
     meshes.dent(99, { x: 0, y: 0, z: 0, dent: [0, 0, -1], speed: 8 });
   });
@@ -124,7 +169,7 @@ describe("wreck meshes (REQ-039)", () => {
     meshes.sync(pileup.wrecks);
     // The ground pushes up; the roof is at the bottom now.
     meshes.dent(1, { x: 0, y: 0, z: 0, dent: [0, 1, 0], speed: 6 });
-    const { largest, move } = shift(parent.children[0] as Mesh, 1, 0x2d5a96);
+    const { largest, move } = shift(parent.children[0] as Mesh, 1);
     expect(largest).toBeGreaterThan(0.1);
     // In the frame of the car the roof moves down, into the cabin.
     expect(move[1]).toBeLessThan(0);
@@ -139,16 +184,21 @@ describe("wreck meshes (REQ-039)", () => {
     const side: WreckHit = { x: -0.89, y: 0.9, z: 0, dent: [1, 0, 0], speed: 15 / 3.6 };
     meshes.dent(1, { ...side, speed: 14.9 / 3.6 });
     const mesh = parent.children[0] as Mesh;
-    expect(mesh.geometry.index).toBeNull();
+    const { panes, index } = carForm(1, 0);
+    const wear = mesh.geometry.getAttribute("wear");
+    const cracks = (pane: number) =>
+      Math.max(...Array.from(panes, (at, i) => (at === pane ? wear.getX(i) : 0)));
+    expect(cracks(PANE.lowX)).toBe(0);
     meshes.dent(1, side);
-    expect(mesh.geometry.index).toBeNull();
+    // Cracks shine in this window only.
+    expect(cracks(PANE.lowX)).toBeGreaterThan(0.2);
+    expect(cracks(PANE.highX)).toBe(0);
+    expect(drawn(mesh)).toHaveLength(index.length);
     expect(onShatter).not.toHaveBeenCalled();
     meshes.dent(1, side);
-    const pane = mesh.geometry.getAttribute("pane");
-    expect(mesh.geometry.index?.count).toBeLessThan(pane.count);
-    expect(new Set(Array.from(mesh.geometry.index?.array ?? [], (i) => pane.getX(i)))).toEqual(
-      new Set([0, 1, 2, 4]),
-    );
+    expect(shownPanes(mesh)).toEqual(new Set([-1, 0, 1, 2, 4]));
+    const gone = Array.from(index).filter((i) => panes[i] === PANE.lowX).length;
+    expect(drawn(mesh)).toHaveLength(index.length - gone);
     expect(onShatter).toHaveBeenCalledTimes(1);
     const shatter = onShatter.mock.calls[0];
     if (!shatter) throw new Error("no shatter");
@@ -180,55 +230,106 @@ describe("wreck meshes (REQ-039)", () => {
     const meshes = createWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
-    const lamps = createWreckGeometry(1, 0x2d5a96).hazard;
-    const lamp = () =>
-      Array.from(
-        (mesh.geometry.getAttribute("color") as BufferAttribute).array.slice(
-          lamps.start * 3,
-          lamps.start * 3 + 3,
-        ),
-      );
-    expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
+    expect(lampsOf(mesh)).toEqual([0, 1, 1, 0]);
     meshes.update(0.4);
-    expect(lamp()).toEqual(HAZARD_OFF.map(Math.fround));
+    expect(lampsOf(mesh)).toEqual([0, 0, 0, 0]);
     meshes.update(0.35);
-    expect(lamp()).toEqual(HAZARD_ON.map(Math.fround));
+    expect(lampsOf(mesh)).toEqual([0, 1, 1, 0]);
+    // Parked cars have nobody who switches them on.
+    const dark = new Group();
+    const parked = createWrecks(dark, new Mesh(), undefined, false);
+    parked.sync(pileup.wrecks);
+    parked.update(0.01);
+    expect(lampsOf(dark.children[0] as Mesh)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("shows the driver only while one sits inside, and uploads only what has changed", () => {
+    const { pileup } = thrown(0);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    const { data: lamps } = mesh.geometry.getAttribute(
+      "instanceLamps",
+    ) as InterleavedBufferAttribute;
+    meshes.update(0.01, undefined, (id) => id === 1);
+    expect(lampsOf(mesh)[3]).toBe(1);
+    const { version } = lamps;
+    meshes.update(0.01, undefined, (id) => id === 1);
+    expect(lamps.version).toBe(version);
+    meshes.update(0.01, undefined, (id) => id === 2);
+    expect(lampsOf(mesh)[3]).toBe(0);
+    expect(lamps.version).toBeGreaterThan(version);
+  });
+
+  it("turns the wheels of a car that rolls, not of one that flies, and drops its ground", () => {
+    const { pileup, wreck } = thrown(0);
+    const parent = new Group();
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    const mesh = parent.children[0] as Mesh;
+    const turn = () => mesh.geometry.getAttribute("instancePose").getX(0);
+    const { wheel } = CAR_DESIGNS[1] as CarDesign;
+    Object.assign(wreck.body, { vx: 0, vz: 3, vy: 0, face: "wheels" });
+    meshes.update(0.1);
+    expect(turn()).toBeCloseTo(0.3 / wheel, 6);
+    expect(shownPanes(mesh).has(-1)).toBe(true);
+    wreck.body.vy = 2;
+    meshes.update(0.1);
+    expect(turn()).toBeCloseTo(0.3 / wheel, 6);
+    expect(shownPanes(mesh).has(-1)).toBe(false);
+    // Back on the road for 0.2 s, the ground under it is dark again.
+    Object.assign(wreck.body, { vy: 0, vz: 0 });
+    meshes.update(0.1);
+    expect(shownPanes(mesh).has(-1)).toBe(false);
+    meshes.update(0.11);
+    expect(shownPanes(mesh).has(-1)).toBe(true);
+  });
+
+  it("dents every type at every side, with unit normals and stiff wheels (REQ-077)", () => {
+    CAR_SHAPES.forEach((shape, variant) => {
+      const pileup = createPileup(flat);
+      const car = { id: 1, variant, paint: 0x2d5a96, speed: 0 };
+      pileup.throwCar(car, { x: 0, z: 0, heading: 0 }, hitAt([-shape.width / 2, 0], [-1, 0], 0));
+      const parent = new Group();
+      const meshes = createWrecks(parent, new Mesh());
+      meshes.sync(pileup.wrecks);
+      const mesh = parent.children[0] as Mesh;
+      const [side, end, top] = [shape.width / 2, shape.length / 2, shape.height];
+      const hits: [number, number, number, number, number, number][] = [
+        [-side, 0.6, 1.2, 1, 0, 0],
+        [side, 0.6, -1.2, -1, 0, 0],
+        [0, 0.5, end, 0, 0, -1],
+        [0, 0.5, -end, 0, 0, 1],
+        [0, top, 0, 0, -1, 0],
+      ];
+      for (const [x, y, z, dx, dy, dz] of hits) {
+        const before = Float32Array.from(mesh.geometry.getAttribute("position").array);
+        meshes.dent(1, { x, y, z, dent: [dx, dy, dz], speed: 12 });
+        const after = mesh.geometry.getAttribute("position").array;
+        const moved = before.reduce(
+          (most, v, i) => Math.max(most, Math.abs((after[i] ?? 0) - v)),
+          0,
+        );
+        expect(moved).toBeGreaterThan(0.15);
+        expect(moved).toBeLessThanOrEqual(0.3 + 1e-6);
+      }
+      const { pieces, positions } = carForm(variant, 0);
+      const now = mesh.geometry.getAttribute("position").array;
+      const normals = mesh.geometry.getAttribute("normal").array;
+      pieces.forEach((piece, i) => {
+        const at = 3 * i;
+        const length = Math.hypot(normals[at] ?? 0, normals[at + 1] ?? 0, normals[at + 2] ?? 0);
+        expect(Math.abs(length - 1)).toBeLessThan(1e-5);
+        if (piece >= PIECE.wheel && piece < PIECE.wheel + 4) expect(now[at]).toBe(positions[at]);
+      });
+      expect(shownPanes(mesh)).toEqual(new Set([-1, 0]));
+    });
   });
 });
 
-it("fills added mesh positions with zeros when the dent snapshot is shorter", () => {
-  const { pileup } = thrown(0);
-  const parent = new Group();
-  const meshes = createWrecks(parent, new Mesh());
-  meshes.sync(pileup.wrecks);
-  const mesh = parent.children[0] as Mesh;
-  const before = Float32Array.from(mesh.geometry.getAttribute("position").array);
-  const positions = new Float32Array(before.length + 3).fill(1);
-  positions.set(before);
-  mesh.geometry.setAttribute("position", new BufferAttribute(positions, 3));
-  meshes.dent(1, { x: 10, y: 1, z: 10, dent: [0, 0, -1], speed: 5 });
-  expect(positions.slice(0, before.length)).toEqual(before);
-  expect([...positions.slice(before.length)]).toEqual([0, 0, 0]);
-});
-
-it("reports the wreck origin when a pane has no saved position", () => {
-  const { pileup, wreck } = thrown(0, 3, 5);
-  const parent = new Group();
-  const onShatter = vi.fn<NonNullable<Parameters<typeof createWrecks>[2]>>();
-  const meshes = createWrecks(parent, new Mesh(), onShatter);
-  meshes.sync(pileup.wrecks);
-  const mesh = parent.children[0] as Mesh;
-  const size = mesh.geometry.getAttribute("position").count;
-  const panes = new Float32Array(size + 1);
-  panes[size] = 1;
-  mesh.geometry.setAttribute("pane", new BufferAttribute(panes, 1));
-  meshes.dent(1, { x: 3, y: 1, z: 7.25, dent: [0, 0, -1], speed: 10 });
-  expect(onShatter).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 0, z: 5 }, wreck.body, 1);
-  expect(mesh.geometry.index?.count).toBe(size);
-});
-
 describe("REQ-068 the damage of a hit car", () => {
-  const PAINT = 0x2d5a96;
+  const design = CAR_DESIGNS[1] as CarDesign;
   /** A standing saloon that faces +z, and the vertices of its pieces. */
   function car() {
     const { pileup, wreck } = thrown(0);
@@ -236,15 +337,19 @@ describe("REQ-068 the damage of a hit car", () => {
     const meshes = createWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
-    const { pieces } = createWreckGeometry(1, PAINT);
-    const of = (name: "position" | "color", piece: number) => {
-      const attribute = mesh.geometry.getAttribute(name);
+    const { pieces } = carForm(1, 0);
+    const of = (piece: number) => {
+      const attribute = mesh.geometry.getAttribute("position");
       return [...pieces].flatMap((p, i) =>
         p === piece ? [[attribute.getX(i), attribute.getY(i), attribute.getZ(i)] as const] : [],
       );
     };
+    const broken = (piece: number) => {
+      const attribute = mesh.geometry.getAttribute("wear");
+      return new Set([...pieces].flatMap((p, i) => (p === piece ? [attribute.getX(i)] : [])));
+    };
     const wear = (change: Partial<CarDamage>) => meshes.wear(1, { ...newDamage(), ...change });
-    return { meshes, wreck, of, wear };
+    return { meshes, wreck, of, broken, wear };
   }
   const span = (points: readonly (readonly number[])[], axis: number) => {
     const values = points.map((point) => point[axis] ?? 0);
@@ -253,27 +358,28 @@ describe("REQ-068 the damage of a hit car", () => {
 
   it("a hanging bumper holds at one side and drops to the road at the other", () => {
     const { of, wear } = car();
-    const front = bumperPiece(0);
-    const before = of("position", front);
+    const front = PIECE.bumper;
+    const before = of(front);
     const [low] = span(before, 1);
-    expect(low).toBeCloseTo(0.28, 6);
+    expect(low).toBeCloseTo(design.sill, 6);
     expect(wear({ bumpers: ["hanging", "on"], hinges: [1, 1] })).toEqual([]);
-    const now = of("position", front);
-    const end = (side: number) => now.filter((_, i) => side * (before[i]?.[0] ?? 0) > 0.85);
+    const now = of(front);
+    const end = (side: number) => now.filter((_, i) => side * (before[i]?.[0] ?? 0) > 0.8);
     // It holds on the left (+x) and hangs on the right, still above the road.
-    expect(span(end(1), 1)[0]).toBeGreaterThan(0.26);
-    expect(span(end(-1), 1)[0]).toBeLessThan(0.05);
-    expect(span(end(-1), 1)[0]).toBeGreaterThan(-0.06);
+    expect(span(end(1), 1)[0]).toBeGreaterThan(design.sill - 0.03);
+    expect(span(end(-1), 1)[0]).toBeLessThan(design.sill - 0.2);
+    expect(span(end(-1), 1)[0]).toBeGreaterThan(-0.15);
     // The loose end swings away from the car, and the rear bumper stays.
-    expect(span(end(-1), 2)[1]).toBeGreaterThan(span(before, 2)[1] + 0.1);
-    expect(span(of("position", bumperPiece(1)), 1)[0]).toBeCloseTo(0.28, 6);
+    const loose = before.filter(([x]) => x < -0.8);
+    expect(span(end(-1), 2)[1]).toBeGreaterThan(span(loose, 2)[1] + 0.1);
+    expect(span(of(PIECE.bumper + 1), 1)[0]).toBeCloseTo(design.sill, 6);
     // The other way round at the rear.
     const other = car();
     other.wear({ bumpers: ["on", "hanging"], hinges: [1, -1] });
-    const rear = other.of("position", bumperPiece(1));
-    const right = rear.filter(([x]) => x > 0.8);
-    expect(span(right, 1)[0]).toBeLessThan(0.05);
-    expect(span(rear, 2)[0]).toBeLessThan(-2.3);
+    const rear = other.of(PIECE.bumper + 1);
+    const right = rear.filter(([x]) => x > 0.7);
+    expect(span(right, 1)[0]).toBeLessThan(design.sill - 0.2);
+    expect(span(rear, 2)[0]).toBeLessThan(-(CAR_SHAPES[1]?.length ?? 0) / 2);
   });
 
   it("a lost bumper is off the car and lies in front of it, once", () => {
@@ -283,14 +389,14 @@ describe("REQ-068 the damage of a hit car", () => {
     expect(more).toEqual([]);
     expect(bumper).toMatchObject({ kind: "bumper", heading: 0 });
     expect(bumper?.length).toBeCloseTo(2 * wreck.body.halfWidth, 9);
-    expect([bumper?.x, bumper?.y]).toEqual([0, 0.39]);
+    expect([bumper?.x, bumper?.y]).toEqual([0, design.sill + 0.19]);
     expect(bumper?.z).toBeCloseTo(wreck.body.halfLength + 0.1, 9);
-    expect(new Set(of("position", bumperPiece(0)).map(String)).size).toBe(1);
+    expect(new Set(of(PIECE.bumper).map(String)).size).toBe(1);
     expect(wear(lost)).toEqual([]);
   });
 
   it("a broken lamp is dark, and its glass and a hub cap fall at the right corner", () => {
-    const { of, wear, wreck } = car();
+    const { broken, wear, wreck } = car();
     const { halfLength, halfWidth } = wreck.body;
     const damage: Partial<CarDamage> = {
       lamps: [false, false, false, true],
@@ -300,29 +406,105 @@ describe("REQ-068 the damage of a hit car", () => {
     expect(loose.map(({ kind }) => kind)).toEqual(["cap", "glass"]);
     // The cap of the front left wheel, the lamp at the rear right.
     expect(loose[0]?.x).toBeCloseTo(halfWidth + 0.1, 9);
-    expect(loose[0]?.z).toBeCloseTo(halfLength - 0.78, 9);
+    expect(loose[0]?.y).toBeCloseTo(design.wheel, 9);
+    expect(loose[0]?.z).toBeCloseTo(design.front, 9);
+    // The other axle, on the other side.
+    const [rear] = car().wear({ caps: [false, false, false, true] });
+    expect(rear?.x).toBeCloseTo(-(halfWidth + 0.1), 9);
+    expect(rear?.z).toBeCloseTo(design.rear, 9);
     expect(loose[1]?.x).toBeCloseTo(-(halfWidth - 0.26), 9);
     expect(loose[1]?.z).toBeCloseTo(-(halfLength + 0.1), 9);
-    const dark = BROKEN_LAMP.map(Math.fround);
-    expect(of("color", lampPiece(3))[0]).toEqual(dark);
-    expect(of("color", lampPiece(2))[0]).not.toEqual(dark);
+    expect(loose[1]?.y).toBeCloseTo(design.taillamp.low[0], 9);
+    expect([0, 1, 2, 3].map((lamp) => [...broken(PIECE.lamp + lamp)])).toEqual([
+      [0],
+      [0],
+      [0],
+      [1],
+    ]);
     expect(wear(damage)).toEqual([]);
   });
+
+  it.each(CAR_SHAPES.map(({ name }, variant) => ({ name, variant })))(
+    "the $name loses its bumpers and lamps, lies on its side and its roof, and gets pressed flat (REQ-077)",
+    ({ variant }) => {
+      const pileup = createPileup(flat);
+      const start = { id: 1, variant, paint: 0, speed: 0 };
+      pileup.throwCar(start, { x: 0, z: 0, heading: 0 }, hitAt([-0.8, 0], [-1, 0], 0));
+      const wreck = pileup.wrecks[0] as Wreck;
+      const { height } = CAR_SHAPES[variant] as (typeof CAR_SHAPES)[number];
+      const parent = new Group();
+      const meshes = createWrecks(parent, new Mesh());
+      meshes.sync(pileup.wrecks);
+      const mesh = parent.children[0] as Mesh;
+      const loose = meshes.wear(1, {
+        ...newDamage(),
+        ...{ bumpers: ["lost", "hanging"], hinges: [1, 1] },
+        ...{ lamps: [true, true, true, true], caps: [true, true, true, true] },
+      });
+      const kinds = loose.map(({ kind }) => kind).sort();
+      expect(kinds).toEqual([
+        "bumper",
+        "cap",
+        "cap",
+        "cap",
+        "cap",
+        "glass",
+        "glass",
+        "glass",
+        "glass",
+      ]);
+      const { pieces, positions } = carForm(variant, 0);
+      const wear = mesh.geometry.getAttribute("wear");
+      const now = mesh.geometry.getAttribute("position").array;
+      pieces.forEach((piece, i) => {
+        const lamp = piece >= PIECE.lamp && piece < PIECE.lamp + 4;
+        expect(wear.getX(i)).toBe(lamp ? 1 : 0);
+        if (piece === PIECE.bumper) expect(now[3 * i]).toBe(0);
+        if (piece === PIECE.body) expect(now[3 * i]).toBe(positions[3 * i]);
+      });
+      expect(now.every(Number.isFinite)).toBe(true);
+
+      // How high the drawn car reaches in the world, and how low.
+      const reach = () => {
+        meshes.sync(pileup.wrecks);
+        mesh.updateMatrixWorld(true);
+        const heights = Array.from(pieces.keys())
+          .filter((i) => pieces[i] !== PIECE.ground && pieces[i] !== PIECE.sign)
+          .map((i) => mesh.localToWorld(new Vector3().fromArray(now, 3 * i)).y);
+        return [Math.min(...heights), Math.max(...heights)] as const;
+      };
+      const { body } = wreck;
+      const [r, middle] = [Math.SQRT1_2, body.halfWidth];
+      Object.assign(body, { qx: 0, qy: 0, qz: r, qw: r, y: middle });
+      const [low, high] = reach();
+      expect(low).toBeGreaterThan(-0.06);
+      expect(high).toBeLessThan(2 * middle + 0.06);
+      Object.assign(body, { qx: 0, qy: 0, qz: 1, qw: 0, y: body.halfHeight });
+      const [roof, wheels] = reach();
+      expect(roof).toBeGreaterThan(-0.05);
+      // The loose end of the bumper reaches a little below the road when the car stands.
+      expect(wheels).toBeGreaterThan(height - 0.01);
+      expect(wheels).toBeLessThan(height + 0.1);
+      Object.assign(body, { qx: 0, qy: 0, qz: 0, qw: 1, y: body.halfHeight });
+      const [, standing] = reach();
+      wreck.crushed = 1;
+      expect(reach()[1]).toBeLessThan(0.5 * standing);
+    },
+  );
 
   it("a car without a mesh has nothing to lose", () => {
     expect(car().meshes.wear(9, { ...newDamage(), bumpers: ["lost", "lost"] })).toEqual([]);
   });
 
   it("the hazard lights stay off while somebody drives the car", () => {
-    const { hazard } = createWreckGeometry(1, PAINT);
     const parent = new Group();
     const { pileup } = thrown(0);
     const own = createWrecks(parent, new Mesh());
     own.sync(pileup.wrecks);
     own.update(0.01, () => false);
     const mesh = parent.children[0] as Mesh;
-    expect(mesh.geometry.getAttribute("color").getX(hazard.start)).toBeCloseTo(HAZARD_OFF[0], 6);
+    expect(lampsOf(mesh)).toEqual([0, 0, 0, 0]);
     own.update(0.01, (id) => id === 1);
-    expect(mesh.geometry.getAttribute("color").getX(hazard.start)).toBe(HAZARD_ON[0]);
+    expect(lampsOf(mesh)).toEqual([0, 1, 1, 0]);
   });
 });

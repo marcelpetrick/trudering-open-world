@@ -80,6 +80,47 @@ test("REQ-026 more people walk around the player on high quality", async ({ page
   expect(render?.triangles ?? Infinity).toBeLessThanOrEqual(MAX_TRIANGLES);
 });
 
+test("REQ-077 the frame budget holds with 20 more cars in view", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Two rows of parked cars from 5 m to 68 m ahead of the player: near and far bodies at once.
+  await page.route("**/world/*/streetlife.json", async (route) => {
+    const response = await route.fetch();
+    const manifest = await page.request.get(new URL("manifest.json", route.request().url()).href);
+    const { spawn } = (await manifest.json()) as { spawn: { player: number[] } };
+    const [x = 0, , z = 0, heading = 0] = spawn.player;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const street = (await response.json()) as { parkedCars: number[][] };
+    for (let i = 0; i < 20; i++) {
+      const [ahead, side] = [5 + 7 * Math.floor(i / 2), i % 2 ? 1.6 : -1.6];
+      const place = [x + ahead * sin + side * cos, z + ahead * cos - side * sin, heading];
+      street.parkedCars.push(place);
+    }
+    await route.fulfill({ response, json: street });
+  });
+  await page.addInitScript(() => {
+    const most = { calls: 0, triangles: 0 };
+    Object.defineProperty(window, "__most", { value: most });
+    const look = () => {
+      const { calls = 0, triangles = 0 } = window.__game?.render ?? {};
+      most.calls = Math.max(most.calls, calls);
+      most.triangles = Math.max(most.triangles, triangles);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto("./?npc=1&quality=high");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => window.__game?.npc?.cars ?? 0)).toBeGreaterThan(5);
+  await page.waitForTimeout(3000);
+  const most = await page.evaluate(
+    () => (window as unknown as { __most: { calls: number; triangles: number } }).__most,
+  );
+  console.log(`Highest frame with 20 more cars: ${JSON.stringify(most)}`);
+  expect(most.calls).toBeGreaterThan(0);
+  expect(most.calls).toBeLessThanOrEqual(MAX_CALLS);
+  expect(most.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+});
+
 test("REQ-026 traffic stays off in browser tests unless asked for", async ({ page }) => {
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });

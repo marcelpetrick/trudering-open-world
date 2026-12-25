@@ -78,6 +78,11 @@ test("REQ-038 a torn-off door starts with the car's speed plus the push of the h
   const launch = doorLaunch("frontRight", glancing);
   expect(launch.vx).toBeCloseTo(20 + -0.6 * 0.25 * kmh(40), 12);
   expect(launch.vz).toBeCloseTo(4, 12);
+  // A drifting car moves along its way, not along its nose: this one slides along +x.
+  const sliding = { heading: 0, speed: 20, x: 0, z: 0, tyres: { slipAngle: -Math.PI / 2 } };
+  const lost = doorLaunch("frontLeft", { normal: [0, 0], impactSpeed: kmh(40), car: sliding });
+  expect(lost.vx).toBeCloseTo(20 + 4, 12);
+  expect(lost.vz).toBeCloseTo(0, 12);
 });
 
 function flight(car: { heading: number; speed: number; x: number; z: number }, impact: number) {

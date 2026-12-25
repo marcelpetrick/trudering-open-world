@@ -6,12 +6,15 @@
  */
 import type { CarCollisionGrid } from "../car/collision";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
+import { POLICE_VARIANT, heightOf } from "../npc/carShapes";
 import { boxGap, type Box } from "../npc/collision";
 import type { Pose } from "../npc/graph";
 
 /** The box of the police car. */
 export const HALF_LENGTH = CAR_LENGTH / 2;
 export const HALF_WIDTH = CAR_WIDTH / 2;
+/** How high a police car is, up to its roof (m). */
+export const HEIGHT = heightOf(POLICE_VARIANT);
 
 /**
  * How much farther out (m) the front of a vehicle is than that of the red car (REQ-058). The

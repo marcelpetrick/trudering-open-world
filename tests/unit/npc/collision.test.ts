@@ -6,6 +6,7 @@ import {
   circleExits,
   circleOutOfBox,
   keepSpeed,
+  travelOf,
   nearestOnBox,
   resolveCarAgainstBoxes,
   touchPoint,
@@ -134,6 +135,22 @@ describe("NPC car collision", () => {
     expect(keepSpeed({ heading: 0, speed: -10 }, [0, 1], 6.5)).toBeCloseTo(-3.5, 12);
     // Heading east (+x) into a car ahead.
     expect(keepSpeed({ heading: Math.PI / 2, speed: 10 }, [-1, 0], 4)).toBeCloseTo(6, 12);
+  });
+
+  it("takes the push along the way of a drifting car, not along its nose (REQ-059, REQ-068)", () => {
+    // The nose points along z, the car slides along +x: a slip of a quarter turn.
+    const sliding = { heading: 0, speed: 20, tyres: { slipAngle: -Math.PI / 2 } };
+    expect(keepSpeed(sliding, [-1, 0], 13)).toBeCloseTo(7, 12);
+    expect(keepSpeed(sliding, [0, -1], 13)).toBeCloseTo(20, 12);
+  });
+
+  it("knows the direction in which a car moves, also backwards and in a drift", () => {
+    expect(travelOf({ heading: Math.PI / 2, speed: 3 })).toEqual([1, expect.closeTo(0, 12)]);
+    expect(travelOf({ heading: 0, speed: 0 })).toEqual([0, 1]);
+    const back = travelOf({ heading: Math.PI / 2, speed: -3 });
+    expect(back).toEqual([-1, expect.closeTo(0, 12)]);
+    const drift = travelOf({ heading: 0, speed: 3, tyres: { slipAngle: -Math.PI / 2 } });
+    expect(drift).toEqual([1, expect.closeTo(0, 12)]);
   });
 
   it("keeps the first car as the hit one when no contact closes in", () => {

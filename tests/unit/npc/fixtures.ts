@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { BufferGeometry } from "three";
 import type { Hit } from "../../../src/npc/impact";
 import { parseRoadGraph, type LaneRecord, type RoadGraph } from "../../../src/npc/graph";
+
+/** The values of an instance attribute of one car, also when it shares a buffer with others. */
+export function instanceValues(
+  { geometry }: { readonly geometry: BufferGeometry },
+  name: string,
+  slot = 0,
+): number[] {
+  const attribute = geometry.getAttribute(name);
+  return Array.from({ length: attribute.itemSize }, (_, i) => attribute.getComponent(slot, i));
+}
 
 type Point = readonly [number, number];
 

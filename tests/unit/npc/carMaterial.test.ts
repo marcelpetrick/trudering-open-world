@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-077: the material of the cars puts its code into the shaders of three.js.
+import {
+  CustomBlending,
+  DoubleSide,
+  FrontSide,
+  NormalBlending,
+  OneFactor,
+  ShaderLib,
+  ZeroFactor,
+  type DataTexture,
+  type MeshPhysicalMaterial,
+  type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
+} from "three";
+import { describe, expect, it, vi } from "vitest";
+import { carForm } from "../../../src/npc/carForms";
+import { createCarMaterial, showType } from "../../../src/npc/carMaterial";
+import { LETTERS } from "../../../src/npc/carPlates";
+import { CAR_SHAPES, POLICE_VARIANT } from "../../../src/npc/carShapes";
+
+interface Shader {
+  uniforms: Record<string, { value: unknown }>;
+  vertexShader: string;
+  fragmentShader: string;
+}
+function compile(material: MeshPhysicalMaterial, change: Partial<Shader> = {}): Shader {
+  const { vertexShader, fragmentShader } = ShaderLib.physical;
+  const shader: Shader = { uniforms: {}, vertexShader, fragmentShader, ...change };
+  const parameters = shader as unknown as WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(parameters, undefined as unknown as WebGLRenderer);
+  return shader;
+}
+
+describe("REQ-077 the points of all types in one texture", () => {
+  const imageOf = (material: MeshPhysicalMaterial) => {
+    const { value } = compile(material).uniforms.carPoints as { value: DataTexture };
+    return value;
+  };
+
+  it("has place, finish, normal and light of each vertex where the shader reads it", () => {
+    const { image } = imageOf(createCarMaterial(1));
+    const data = image.data as Float32Array;
+    expect(data).toHaveLength(4 * image.width * image.height);
+    const variant = CAR_SHAPES.length - 1;
+    showType(1, variant);
+    const form = carForm(variant, 1);
+    const count = form.pieces.length;
+    for (const i of [0, 17, count - 1]) {
+      const from = 8 * (variant * count + i);
+      expect([...data.slice(from, from + 8)]).toEqual([
+        ...form.positions.slice(3 * i, 3 * i + 3),
+        form.finishes[i],
+        ...form.normals.slice(3 * i, 3 * i + 3),
+        form.lights[i],
+      ]);
+    }
+  });
+
+  it("gets one type in each task, and at once a type that is drawn", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    try {
+      const forms = await import("../../../src/npc/carForms");
+      const fresh = await import("../../../src/npc/carMaterial");
+      const texture = imageOf(fresh.createCarMaterial(0));
+      const count = forms.carForm(0, 0).pieces.length;
+      const { data } = texture.image as { data: Float32Array };
+      /** The types whose points are there. */
+      const filled = () =>
+        CAR_SHAPES.flatMap((_, variant) => {
+          const from = 8 * variant * count;
+          return data.subarray(from, from + 8 * count).some((value) => value !== 0)
+            ? [variant]
+            : [];
+        });
+      expect(filled()).toEqual([0]);
+      vi.advanceTimersToNextTimer();
+      expect(filled()).toEqual([0, 1]);
+      const { version } = texture;
+      fresh.showType(0, 5);
+      expect(filled()).toEqual([0, 1, 5]);
+      expect(texture.version).toBe(version + 1);
+      // What is there already is not uploaded again.
+      fresh.showType(0, 5);
+      expect(texture.version).toBe(version + 1);
+      vi.runAllTimers();
+      expect(filled()).toEqual(CAR_SHAPES.map((_, variant) => variant));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("frees its textures with the last car, and shows them again to the next one (REQ-080)", async () => {
+  vi.resetModules();
+  const fresh = await import("../../../src/npc/carMaterial");
+  const texturesOf = (material: MeshPhysicalMaterial) => {
+    const { carPoints, carLetters } = compile(material).uniforms;
+    return [carPoints, carLetters].map((uniform) => uniform?.value as DataTexture);
+  };
+  const [parked, traffic] = [fresh.createCarMaterial(1), fresh.createCarMaterial(1)];
+  const textures = texturesOf(parked);
+  expect(texturesOf(traffic)).toEqual(textures);
+  const freed = textures.map((texture) => {
+    const listener = vi.fn();
+    texture.addEventListener("dispose", listener);
+    return listener;
+  });
+  const times = () => freed.map(({ mock }) => mock.calls.length);
+  // The traffic breaks: the parked cars still need them. A second call changes nothing.
+  traffic.dispose();
+  traffic.dispose();
+  expect(times()).toEqual([0, 0]);
+  parked.dispose();
+  expect(times()).toEqual([1, 1]);
+  // The points stay in memory, so a new layer needs no new bodies: three.js uploads them again.
+  const again = texturesOf(fresh.createCarMaterial(1));
+  expect(again[0]).toBe(textures[0]);
+  expect(again.map(({ version }) => version > 0)).toEqual([true, true]);
+});
+
+describe("REQ-077 the material of the cars", () => {
+  it("reads the points by vertex and type, and gives every surface its finish", () => {
+    const shader = compile(createCarMaterial(0));
+    expect(shader.vertexShader).toContain("gl_VertexID");
+    expect(shader.vertexShader).toContain("vec3 transformed = carBody;");
+    expect(shader.vertexShader).not.toContain("#include <beginnormal_vertex>");
+    for (const code of ["carTint.w;", "carShine.x;", "+= carGlow;", "carShine.y;"])
+      expect(shader.fragmentShader).toContain(code);
+    expect(shader.uniforms.carCount?.value).toBe(carForm(0, 0).pieces.length);
+    for (const name of ["carHubs", "carDoors", "carEdges", "carEnds", "carBelts"])
+      expect(shader.uniforms[name]?.value).toHaveLength(CAR_SHAPES.length);
+    // Every number that the shader reads by a finish is there.
+    expect(shader.uniforms.carTints?.value).toHaveLength(20);
+    expect(shader.uniforms.carGloss?.value).toHaveLength(20);
+  });
+
+  it("writes the word POLIZEI on the police car only, with letters of the plates (REQ-051)", () => {
+    const { fragmentShader } = compile(createCarMaterial(0));
+    const [, numbers = ""] = /int\[7\]\((.*?)\)/.exec(fragmentShader) ?? [];
+    const word = numbers.split(", ").map((letter) => LETTERS[Number(letter)]);
+    expect(word.join("")).toBe("P0LIZEI");
+    expect(fragmentShader).toContain(`if (carType == ${POLICE_VARIANT}) carTint.rgb = carLivery(`);
+  });
+
+  it("folds and scrapes the dented sheet of a hit car only (REQ-039)", () => {
+    const [near, own] = [createCarMaterial(0), createCarMaterial(0, true)].map(
+      (material) => compile(material).fragmentShader,
+    ) as [string, string];
+    // The fold is a part of a car of its own: the traffic is compiled without it.
+    for (const code of [near, own]) expect(code).toContain("normal = nonPerturbedNormal = ");
+    const fold = own.slice(0, own.indexOf("normal = nonPerturbedNormal = "));
+    expect(fold.lastIndexOf("#ifdef CAR_OWN")).toBeGreaterThan(fold.lastIndexOf("#endif"));
+  });
+
+  it("shares the points of a level between the traffic and the wrecks", () => {
+    const points = [createCarMaterial(0), createCarMaterial(0, true), createCarMaterial(1)].map(
+      (material) => compile(material).uniforms.carPoints?.value,
+    );
+    expect(points[1]).toBe(points[0]);
+    expect(points[2]).not.toBe(points[0]);
+  });
+
+  it("draws clear glass and the body in one call, without sorting", () => {
+    const [near, far, wreck] = [
+      createCarMaterial(0),
+      createCarMaterial(1),
+      createCarMaterial(0, true),
+    ];
+    for (const material of [near, wreck]) {
+      expect(material.defines).toHaveProperty("CAR_NEAR");
+      expect([material.transparent, material.alphaToCoverage]).toEqual([false, true]);
+      // The colour replaces what is there, and the picture itself stays opaque.
+      expect([material.blending, material.blendSrc, material.blendDst]).toEqual([
+        ...[CustomBlending, OneFactor, ZeroFactor],
+      ]);
+      expect([material.blendSrcAlpha, material.blendDstAlpha]).toEqual([ZeroFactor, OneFactor]);
+      expect(material.side).toBe(DoubleSide);
+    }
+    expect(far.defines).not.toHaveProperty("CAR_NEAR");
+    expect([far.transparent, far.alphaToCoverage]).toEqual([false, false]);
+    expect([far.blending, far.side]).toEqual([NormalBlending, FrontSide]);
+    expect(near.defines).not.toHaveProperty("CAR_OWN");
+    expect(wreck.defines).toHaveProperty("CAR_OWN");
+    const keys = [near, far, wreck].map((material) => material.customProgramCacheKey());
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it("says so when an update of three.js has moved a part of the shader", () => {
+    const material = createCarMaterial(0);
+    expect(() => compile(material, { vertexShader: "void main() {}" })).toThrow(
+      "The shader of three.js has no common.",
+    );
+  });
+});

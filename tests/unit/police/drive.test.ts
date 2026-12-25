@@ -346,6 +346,26 @@ describe("other cars (REQ-051)", () => {
     expect(distance(last(poses), seen.player)).toBeLessThan(7);
   });
 
+  it("spends no time on a car that is too far away to be on its way", () => {
+    const player = { x: -1.5, z: 300, heading: 0, speed: 0 };
+    let looks = 0;
+    const far = {
+      ...car(-1.5, 560),
+      get heading() {
+        looks += 1;
+        return 0;
+      },
+    };
+    const police = driver();
+    // It has its place on the street, more than 200 m from that car.
+    const start = last(run(police, 0.5, view({ player })));
+    expect(distance(start, far)).toBeGreaterThan(100);
+    looks = 0;
+    run(police, 0.4, view({ player, boxes: [far] }));
+    // The collision looks at each car four times in a step; the way along the lanes not once.
+    expect(looks / steps(0.4)).toBe(4);
+  });
+
   it("passes a queue on a narrow street, whose lanes lie closer together than two cars", () => {
     const player = { x: -0.7, z: 0, heading: 0, speed: 0 };
     const queue = [car(-0.7, -40), car(-0.7, -33), car(-0.7, -26)];

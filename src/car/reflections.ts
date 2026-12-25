@@ -49,11 +49,15 @@ export function skyColor(elevation: number, azimuth: number): Rgb {
   return [base[0] + glow, base[1] + glow * 0.95, base[2] + glow * 0.85];
 }
 
+let map: DataTexture | undefined;
+
 /**
  * A small equirectangular sky for reflections on paint, glass and chrome: the scene has no
- * environment of its own. Three.js turns it into a filtered cube map on the first render.
+ * environment of its own. Three.js turns it into a filtered cube map on the first render
+ * (42 draw calls), so that all cars share one (REQ-077).
  */
 export function createReflectionMap(): DataTexture {
+  if (map) return map;
   const data = new Uint16Array(WIDTH * HEIGHT * 4);
   for (let row = 0; row < HEIGHT; row++) {
     const elevation = Math.sin(((row + 0.5) / HEIGHT - 0.5) * Math.PI);
@@ -72,5 +76,6 @@ export function createReflectionMap(): DataTexture {
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
-  return texture;
+  map = texture;
+  return map;
 }

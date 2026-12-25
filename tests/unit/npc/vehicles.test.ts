@@ -144,15 +144,19 @@ describe("traffic cars and the mass of the vehicle", () => {
     const red = ram(undefined, 50);
     expect(ram(redHatchback, 50).after).toEqual(red.after);
     expect(red.crashes).toHaveLength(1);
-    // The hit car weighs 1200 kg and a hit bounces by 0.15 (REQ-068).
-    const lost = (mass: number) => (1.15 * 1200) / (mass + 1200);
+    // The mass of the hit car counts, and a hit bounces by 0.15 (REQ-068).
+    const hit = red.layer.simulation.wrecks[0]?.body.mass ?? 0;
+    const lost = (mass: number) => (1.15 * hit) / (mass + hit);
     expect(red.after.speed).toBeCloseTo((50 / 3.6) * (1 - lost(redHatchback.mass)), 6);
     const light = ram(buggy, 50);
     expect(light.after.speed).toBeCloseTo((50 / 3.6) * (1 - lost(buggy.mass)), 6);
     expect(light.after.speed).toBeLessThan(red.after.speed);
     expect(light.layer.simulation.wrecks[0]?.crushed).toBeUndefined();
     const speed = (layer: typeof red.layer) => layer.simulation.states().wrecks[0]?.speed ?? 0;
-    expect(speed(light.layer)).toBeCloseTo(((1.15 * buggy.mass) / 1960) * (50 / 3.6), 6);
+    expect(speed(light.layer)).toBeCloseTo(
+      ((1.15 * buggy.mass) / (buggy.mass + hit)) * (50 / 3.6),
+      6,
+    );
     expect(speed(light.layer)).toBeLessThan(speed(red.layer));
   });
 

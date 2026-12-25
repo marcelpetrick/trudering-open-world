@@ -5,13 +5,17 @@
  */
 import type { Roof } from "../car/roof";
 import { redHatchback, type VehicleSpec } from "../car/spec";
-import { CAR_SHAPES, PAINTS } from "./carShapes";
+import { CAR_MIX, CAR_SHAPES, PAINTS, paintOf, variantOf } from "./carShapes";
 import {
   boxContact,
   nearestOnBox,
   resolveCarAgainstBoxes,
   touchPoint,
+  isOver,
+  wayOf,
   type Box,
+  type CarBox,
+  type Flying,
   type MovingCar,
 } from "./collision";
 import {
@@ -51,14 +55,7 @@ import {
   type Pedestrian,
   type PedestrianEvent,
 } from "./pedestrians";
-import {
-  CLEARS_CARS,
-  createPileup,
-  crushScale,
-  type LaneCar,
-  type Wreck,
-  type WreckEvent,
-} from "./pileup";
+import { CLEARS_CARS, wreckHeight, createPileup, type Wreck, type WreckEvent } from "./pileup";
 import { createRng, mixSeed } from "./rng";
 import { SHOUT_LINES } from "./shout";
 import {
@@ -230,11 +227,6 @@ export interface NpcContact<T> {
 /** What the traffic needs to know of the player's vehicle (REQ-058). */
 export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "crushes">;
 
-/** How high (m) the player's car is while it flies (REQ-067). */
-interface Flying {
-  readonly flight?: { readonly above: number } | undefined;
-}
-
 /** Longest simulation step in s; longer frames are split. */
 const MAX_STEP = 1 / 30;
 /** Seconds between spawn checks. */
@@ -357,13 +349,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       inTheWay.some(({ x, z }) => Math.hypot(x - slot.x, z - slot.z) < CAR_SPACING);
     if (crowded) return;
     const lane = graph.lanes[slot.ref];
+    const variant = variantOf(rng.int(CAR_MIX.length));
     const start = {
       id: nextId++,
       lane: slot.ref,
       s: slot.at,
       speed: 0.6 * (lane?.speed ?? 0),
-      variant: rng.int(CAR_SHAPES.length),
-      paint: PAINTS[rng.int(PAINTS.length)] ?? 0,
+      variant,
+      paint: paintOf(variant, rng.int(PAINTS.length)),
     };
     cars.push(createCar(graph, start, pick));
   }
@@ -460,7 +453,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     });
   }
 
-  function carBoxes(): (Box & { speed: number })[] {
+  function carBoxes(): (CarBox & { speed: number })[] {
     return cars.map((car) => {
       const { x, z, heading } = carPose(graph, car);
       const shape = CAR_SHAPES[car.variant];
@@ -470,15 +463,16 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         heading,
         halfLength: (shape?.length ?? 0) / 2,
         halfWidth: (shape?.width ?? 0) / 2,
+        height: shape?.height ?? 0,
         speed: car.speed,
       };
     });
   }
 
   /** The traffic cars on their lanes, for chain hits. */
-  function laneCars(): LaneCar[] {
+  function laneCars() {
     const boxes = carBoxes();
-    return cars.map((car, i) => ({ car, box: boxes[i] as Box & { speed: number } }));
+    return cars.map((car, i) => ({ car, box: boxes[i] as (typeof boxes)[number] }));
   }
 
   /** One fixed step of the thrown cars; the cars they knock away leave the traffic. */
@@ -536,26 +530,19 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return pileup.boxes().filter(({ low }) => low);
   }
 
-  /** REQ-058: the height (m) of a wreck that a tank has pressed flat; undefined for the others. */
-  function flatHeight(id: number): number | undefined {
-    const wreck = pileup.wrecks.find((one) => one.id === id);
-    if (wreck?.crushed === undefined) return undefined;
-    return 2 * wreck.body.halfHeight * crushScale(wreck.crushed);
-  }
-
   /** The flat wrecks on which the player's car has come down, until it has left them. */
   const cameDownOn = new Set<number>();
 
   /**
-   * REQ-067: the wrecks that stop the player's car. It comes down over a flat one and drives off it,
-   * so nothing moves it out sideways in one step.
+   * REQ-067: the wrecks that stop the player's car, which passes over them in the air. It comes down
+   * over a flat one and drives off it, so nothing moves it out sideways in one step.
    */
-  function wrecksInWay({ flight, ...hull }: Box & Flying) {
+  function wrecksInWay(hull: Box & Flying) {
     return lowWrecks().filter((box) => {
-      const height = flatHeight(box.id);
-      if (height === undefined) return true;
+      const over = isOver(hull, box);
+      if (!box.flat) return !over;
       if (!boxContact(hull, box)) cameDownOn.delete(box.id);
-      else if (flight && flight.above > height) cameDownOn.add(box.id);
+      else if (over) cameDownOn.add(box.id);
       return !cameDownOn.has(box.id);
     });
   }
@@ -760,19 +747,20 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     /**
      * Frees the player's car from NPC cars; a hit car stands still for a while. `point` is
-     * where the hit car was touched, `normal` points from it to the player's car.
+     * where the hit car was touched, `normal` points from it to the player's car. In the air the
+     * car passes over those that are lower (REQ-067).
      */
     collideCar<T extends MovingCar & Flying>(
       car: T,
       { length, width }: PlayerVehicle = redHatchback,
     ): NpcContact<T> {
-      const boxes = carBoxes();
+      const lanes = laneCars().filter(({ box }) => !isOver(car, box));
       const wrecks = wrecksInWay({ ...car, halfLength: length / 2, halfWidth: width / 2 });
-      const all = [...boxes, ...wrecks];
+      const all = [...lanes.map(({ box }) => box), ...wrecks];
       const result = resolveCarAgainstBoxes(car, all, length / 2, width / 2);
-      const hit = cars[result.hit];
+      const hit = lanes[result.hit]?.car;
       const hitSpeed = hit?.speed ?? 0;
-      const thrown = wrecks[result.hit - boxes.length];
+      const thrown = wrecks[result.hit - lanes.length];
       const wreck = pileup.wrecks.find(({ id }) => id === thrown?.id);
       const point = result.point ?? [result.car.x, result.car.z];
       if (hit) {
@@ -800,10 +788,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     roofs(): Roof[] {
       const all = [
         ...carBoxes().map((box, i) => ({ ...box, id: (cars[i] as TrafficCar).id })),
-        ...lowWrecks().filter(({ id }) => flatHeight(id) === undefined),
+        ...lowWrecks().filter(({ flat }) => !flat),
       ];
-      return all.map(({ x, z, heading, halfLength, halfWidth, id }) => ({
-        ...{ x, z, heading, halfLength, halfWidth },
+      return all.map(({ x, z, heading, halfLength, halfWidth, height, id }) => ({
+        ...{ x, z, heading, halfLength, halfWidth, height },
         ...{ kind: "traffic", id },
       }));
     },
@@ -821,12 +809,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      * REQ-058: a tank rolls over every car that it touches: a traffic car leaves its lane, and
      * all of them are pressed flat. Returns the contact with each car that was not flat yet.
      */
-    crushCars(car: MovingCar, { length, width, mass }: PlayerVehicle): CrushedCar[] {
+    crushCars(car: MovingCar & Flying, { length, width, mass }: PlayerVehicle): CrushedCar[] {
       const hull = { ...car, halfLength: length / 2, halfWidth: width / 2 };
-      const vx = car.speed * Math.sin(car.heading);
-      const vz = car.speed * Math.cos(car.heading);
-      const contactWith = (box: Box): Push | undefined => {
-        const contact = boxContact(hull, box);
+      const [aside, ahead] = wayOf(car);
+      const [vx, vz] = [car.speed * aside, car.speed * ahead];
+      const contactWith = (box: CarBox): Push | undefined => {
+        const contact = isOver(car, box) ? undefined : boxContact(hull, box);
         if (!contact) return undefined;
         const { x, z } = nearestOnBox(box, car.x, car.z);
         return { point: [x, z], normal: [contact.nx, contact.nz], closing: Math.abs(car.speed) };
@@ -840,7 +828,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         cars = cars.filter(({ id }) => id !== hit.id);
       }
       for (const wreck of pileup.wrecks) {
-        const push = wreck.crushed === undefined && contactWith(bodyBox(wreck.body));
+        const height = wreckHeight(wreck);
+        const push = wreck.crushed === undefined && contactWith({ ...bodyBox(wreck.body), height });
         if (!push || bottomHeight(wreck.body, groundAt) > CLEARS_CARS) continue;
         pileup.crush(wreck, push, [vx, vz]);
         crushed.push({ ...push, id: wreck.id });
