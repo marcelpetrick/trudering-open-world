@@ -637,7 +637,8 @@ Measured on 2026-12-25 in Node, on the shipped map, with the same scripts on the
 | What | Before | Now |
 |---|---:|---:|
 | Scratches cut in one step of a slide, 24 on the car | 24 | 0 or 1 |
-| Scratches cut for one health point of a repair, 24 on the car | 24 | at most 1 |
+| Scratches cut in one picture of a repair, 24 on the car | 24 | at most 1 |
+| Old scratches cut in one picture after a hit, 24 on the bent panels | 24 | at most 1 |
 | Meshes of 24 scratches | 24 | 24 |
 | Corners of the street network searched when a pedestrian asks | all, twice | none |
 | Corners searched in any other step | all, when an errand starts | at most 200 |

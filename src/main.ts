@@ -2493,7 +2493,7 @@ async function start() {
     // REQ-071: the called car drives by itself; anything else that happens to the player ends that.
     const waiting = view === "walk" && !chute && !custody?.busy && !patrol?.held;
     if (!waiting || session.wreck !== undefined) cancelCall();
-    // Until a place is found, the car stays in its own steps.
+    // Until a place is found, the car stays in its own steps. One part of the search per picture.
     if (caller?.searching) answerCall(caller.search());
     if (caller?.coming && !caller.searching) {
       for (let step = 0; step < steps; step++) {
@@ -2854,8 +2854,8 @@ async function start() {
     repairCarry = repair.carry;
     if (repair.fraction > 0) {
       session = { ...session, damage: repair.damage };
+      // The next picture shows the rest of the damage with it.
       vehicle.restore(repair.fraction);
-      vehicle.showDamage(session.damage, 0);
     }
     const hud =
       hudText(view, car.speed, pogo !== undefined, vehicle.spec.id) +

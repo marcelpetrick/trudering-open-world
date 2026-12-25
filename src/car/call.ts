@@ -122,8 +122,6 @@ interface Drive {
   readonly s: number;
   readonly speed: number;
   readonly steps: number;
-  /** The search for a free place once the car is too late. */
-  instead?: Search<CarPose | undefined>;
 }
 
 const poseOn = (way: Way, s: number) => lanePose(way as Lane, s);
@@ -278,20 +276,22 @@ export function createCarCaller(world: CallWorld) {
     return spot ? stand(spot) : "nowhere";
   }
 
-  /** The tries of one step; the result once the search is over. */
-  function goOn<T>(running: Search<T>): { readonly found: T } | undefined {
-    bodies = world.bodies();
-    for (let tries = 0; tries < CALL.tries; tries++) {
-      const { done, value } = running.next();
-      if (done) return { found: value };
-    }
-    return undefined;
+  /** For a car that is too late: a free place, or else the one where it stands. */
+  function* insteadOf(here: CarPose, player: Point): Search<CallAnswer> {
+    return stand((yield* freeSpot(player)) ?? here);
   }
 
+  /** The tries of one picture; the answer once the search is over. */
   function searchOn(): CallAnswer | undefined {
-    const over = search && goOn(search);
-    if (over) search = undefined;
-    return over?.found;
+    if (!search) return undefined;
+    bodies = world.bodies();
+    for (let tries = 0; tries < CALL.tries; tries++) {
+      const { done, value } = search.next();
+      if (!done) continue;
+      search = undefined;
+      return value;
+    }
+    return undefined;
   }
 
   return {
@@ -299,16 +299,16 @@ export function createCarCaller(world: CallWorld) {
     get coming(): boolean {
       return drive !== undefined || search !== undefined;
     },
-    /** True while a place is searched for and the car has not left its old one. */
+    /** True while a place is searched for and the car stands. */
     get searching(): boolean {
-      return drive === undefined && search !== undefined;
+      return search !== undefined;
     },
-    /** Where the car is now; undefined when `search` has to go on in the next steps. */
+    /** Where the car is now; undefined when `search` has to go on in the next pictures. */
     call(player: Point): CallAnswer | undefined {
       search = answerTo({ x: player.x, z: player.z });
       return searchOn();
     },
-    /** The next part of the search after a call. */
+    /** The next part of the search, once per picture: a slow picture has many steps. */
     search: searchOn,
     /** One fixed step of the drive; undefined while no car is on its way. */
     step(player: Point): Arrival | undefined {
@@ -317,12 +317,10 @@ export function createCarCaller(world: CallWorld) {
       const here = poseOn(way, s);
       const steps = drive.steps + 1;
       if (steps >= CALL.seconds / STEP) {
-        // Too late: it stands still until a free place is found; without one it stays here.
-        drive.instead ??= freeSpot({ x: player.x, z: player.z });
-        const over = goOn(drive.instead);
-        if (!over) return { pose: here, speed: 0, arrived: false };
+        // Too late: it stands still while `search` looks for a free place.
         drive = undefined;
-        return stand(over.found ?? here);
+        search = insteadOf(here, { x: player.x, z: player.z });
+        return { pose: here, speed: 0, arrived: false };
       }
       bodies = world.bodies();
       const braking = Math.sqrt(2 * CALL.brake * (way.length - s));

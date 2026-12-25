@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The scratches on the car, one mesh each (REQ-036). Each is cut from the body of the car, and 24 of
- * them take most of a picture. So a picture cuts only what changed (REQ-073): the scratch that grows
- * in a slide, those on a panel that a hit has bent, and at most one in a repair.
+ * them take most of a picture. So a picture cuts only what is new and else one at most (REQ-073):
+ * the scratch that grows in a slide, or the next one on a panel that a hit or a repair has moved.
  */
 import { Euler, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry } from "three";
 import type { BufferAttribute, MeshBasicMaterial } from "three";
@@ -53,8 +53,10 @@ export function createScratchDecals(
 ) {
   let list: readonly Scratch[] = [];
   let shown: Shown[] = [];
-  /** A repair moved the panel below these; each picture cuts the one that waits longest. */
+  /** A hit or a repair moved the panel below these; a picture cuts the one that waits longest. */
   const waiting = new Set<Shown>();
+  /** The scratches that this picture has cut. */
+  let cuts = 0;
 
   const surfaceOf = ({ scratch }: Shown) => panels[scratch.panel].surface as Mesh;
   /** Counts the changes of the shape: each dent and each step of a repair uploads the panel again. */
@@ -67,6 +69,7 @@ export function createScratchDecals(
     item.length = Math.max(item.length, scratch.length);
     item.shape = shapeOf(item);
     waiting.delete(item);
+    cuts += 1;
     mesh.geometry.dispose();
     mesh.geometry = cutFrom(panels[scratch.panel], surface, scratch, item.length);
     mesh.layers.mask = surface.layers.mask;
@@ -132,6 +135,7 @@ export function createScratchDecals(
   return {
     /** Shows this list; call it in every picture, also with the same one. */
     show(scratches: readonly Scratch[]) {
+      cuts = 0;
       const changed = scratches !== list;
       list = scratches;
       const repaired = changed && follow(scratches);
@@ -139,12 +143,13 @@ export function createScratchDecals(
         const shape = shapeOf(item);
         if (shape === item.shape) continue;
         item.shape = shape;
-        if (repaired) waiting.add(item);
-        else cut(item);
+        waiting.add(item);
       }
-      if (changed && !repaired) return;
+      if (cuts > 0) return;
       // The end of a slide shows as soon as the scratch grows no more.
-      const [next = shown.find(({ scratch, length }) => scratch.length > length)] = waiting;
+      const sliding = changed && !repaired;
+      const longer = ({ scratch, length }: Shown) => !sliding && scratch.length > length;
+      const [next = shown.find(longer)] = waiting;
       if (next) cut(next);
     },
   };

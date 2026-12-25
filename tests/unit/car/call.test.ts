@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-071: the called car drives up along the street, or appears on a free spot nearby.
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   CALL,
   CALL_HINTS,
@@ -70,13 +70,17 @@ const boxAt = (x: number, z: number): Box => ({
   ...{ halfLength: 0.3, halfWidth: 0.3 },
 });
 
+/** What the car does in one step: it searches or it drives, as in the game. */
+const goOn = (caller: CarCaller, from: Point = player) =>
+  (caller.searching ? caller.search() : caller.step(from)) as Arrival | undefined;
+
 /** Calls and steps until the car has arrived; every pose on the way. */
 function ride(world: CallWorld, from: Point = player) {
   const caller = createCarCaller(world);
   const first = brought(caller, from);
   const frames = [first];
   for (let step = 0; step <= CALL.seconds / STEP && caller.coming; step++) {
-    const next = caller.step(from);
+    const next = goOn(caller, from);
     if (next) frames.push(next);
   }
   return { caller, first, frames, last: frames.at(-1) as (typeof frames)[number] };
@@ -325,8 +329,9 @@ describe("the called car", () => {
     blocked = true;
     let last;
     let steps = 0;
-    for (; caller.coming; steps++) last = caller.step(player);
-    expect(steps).toBe(CALL.seconds / STEP);
+    for (; caller.coming; steps++) last = goOn(caller) ?? last;
+    // The search starts in the picture after the last step of the drive.
+    expect(steps).toBe(CALL.seconds / STEP + 1);
     expect(last).toMatchObject({ speed: 0, arrived: true });
     expect(reach(last?.pose as CarPose)).toBeLessThanOrEqual(CALL.stopWithin);
   });
@@ -337,12 +342,12 @@ describe("the called car", () => {
     const caller = createCarCaller(world);
     const first = brought(caller);
     full = true;
-    let last: Arrival | undefined = first;
-    while (caller.coming) last = caller.step(player);
+    let last = first;
+    while (caller.coming) last = goOn(caller) ?? last;
     expect(last).toMatchObject({ speed: 0, arrived: true });
     // Held up before the person, far from the player, and nowhere else to go.
-    expect(last?.pose.z).toBeGreaterThan(-185);
-    expect(last?.pose.z).toBeLessThan(first.pose.z);
+    expect(last.pose.z).toBeGreaterThan(-185);
+    expect(last.pose.z).toBeLessThan(first.pose.z);
   });
 
   it("stops where it is when the player walks into its way close by", () => {
@@ -416,22 +421,42 @@ describe("the called car", () => {
       brought(caller);
       full = true;
       const goes = [];
-      while (caller.coming) goes.push(inOneGo(() => caller.step(player)));
-      expect(Math.max(...goes.map(({ tests }) => tests))).toBeLessThanOrEqual(MOST);
-      const waited = goes.slice(CALL.seconds / STEP - 1);
-      expect(waited.length).toBeGreaterThan(10);
-      const { pose } = waited.at(-1)?.result as Arrival;
-      waited.forEach(({ result }, i) => {
-        expect(result).toEqual({ pose, speed: 0, arrived: i === waited.length - 1 });
-      });
+      while (!caller.searching) goes.push(inOneGo(() => caller.step(player)));
+      expect(goes).toHaveLength(CALL.seconds / STEP);
+      const { pose } = goes.at(-1)?.result as Arrival;
+      expect(goes.at(-1)?.result).toEqual({ pose, speed: 0, arrived: false });
+      // A slow picture has many steps, but only one part of the search.
+      expect(inOneGo(() => caller.step(player))).toEqual({ tests: 0, result: undefined });
+      const parts = [];
+      while (caller.coming) parts.push(inOneGo(() => caller.search()));
+      expect(Math.max(...[...goes, ...parts].map(({ tests }) => tests))).toBeLessThanOrEqual(MOST);
+      expect(parts.length).toBeGreaterThan(10);
+      expect(parts.pop()?.result).toEqual({ pose, speed: 0, arrived: true });
+      expect(parts.every(({ result }) => result === undefined)).toBe(true);
     });
 
     it("finds each lane without a look through all of them", () => {
       const graph = straight();
-      const lanes = [...graph.lanes];
-      const indexOf = vi.spyOn(lanes, "indexOf");
-      ride(worldOf({ graph: { ...graph, lanes } }));
-      expect(indexOf).not.toHaveBeenCalled();
+      const [lane] = graph.lanes as [(typeof graph.lanes)[number]];
+      // 500 more streets, all far away.
+      const far = Array.from({ length: 500 }, (_, i) => ({
+        ...lane,
+        xs: lane.xs.map((x) => x + 1000 + 10 * i),
+        next: [],
+      }));
+      const read = new Set<string | symbol>();
+      const lanes = new Proxy([...graph.lanes, ...far], {
+        get(target, key, receiver) {
+          read.add(key);
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+      const caller = createCarCaller(worldOf({ graph: { ...graph, lanes } }));
+      expect(read.size).toBeGreaterThan(500);
+      read.clear();
+      expect(brought(caller).arrived).toBe(false);
+      expect(read.size).toBeGreaterThan(0);
+      expect(read.size).toBeLessThan(10);
     });
 
     it.each(["in view", "taken"])(

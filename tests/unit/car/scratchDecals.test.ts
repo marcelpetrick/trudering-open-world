@@ -136,7 +136,7 @@ test("a scratch below 12 mm waits until it is long enough", () => {
 const car = { x: 0, z: 0, heading: 0 };
 const hit = { point: [0.9, 0.3], normal: [-1, 0], impactSpeed: 35 / 3.6 } as const;
 
-test("a hit cuts only the scratches on the panels that it bends", () => {
+test("a hit cuts only the scratches on the panels that it bends, one per picture", () => {
   const model = createCarModel();
   const scratches = many(24);
   const { panels } = model.damageRig;
@@ -159,11 +159,27 @@ test("a hit cuts only the scratches on the panels that it bends", () => {
     PLACES.map((name) => [name, decalsOn(model, name).map((m) => m.geometry)]),
   );
   const result = damageOf(scratches, { panels: { frontLeft: { dent: 0.2, hinge: 0 } } });
-  expect(cuts(() => syncCarDamage(model, result, 0))).toBe(3 * bent.length);
+  const pictures = Array.from({ length: 24 }, () => cuts(() => syncCarDamage(model, result, 0)));
+  expect(Math.max(...pictures)).toBe(1);
+  expect(pictures.reduce((sum, one) => sum + one, 0)).toBe(3 * bent.length);
   for (const name of PLACES) {
     const same = decalsOn(model, name).every((m, i) => m.geometry === shapes.get(name)?.[i]);
     expect(same, name).toBe(!bent.includes(name));
   }
+});
+
+test("a slide along a bent panel cuts one scratch per picture, also the others that wait", () => {
+  const model = createCarModel();
+  const [last, ...others] = many(24) as [Scratch, ...Scratch[]];
+  syncCarDamage(model, damageOf([...others, last]), 0);
+  dentCarModel(model, car, hit);
+  const lengths = Array.from({ length: 30 }, (_, i) => last.length + 0.01 * (i + 1));
+  const pictures = lengths.map((length) =>
+    cuts(() => syncCarDamage(model, damageOf([...others, { ...last, length }]), 0)),
+  );
+  expect(Math.max(...pictures)).toBe(1);
+  // It grows by 30 cm, and the scratches beside it do not wait for its end.
+  expect(pictures.reduce((sum, one) => sum + one, 0)).toBeGreaterThanOrEqual(12);
 });
 
 /** One health point of a repair, from `left` missing points, as the game does it. */
