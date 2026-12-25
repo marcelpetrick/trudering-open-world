@@ -292,6 +292,14 @@
           bottom: max(20%, calc(var(--edge) + 4.65rem));
         }
       }
+      /* A little higher and narrow: the banner has its full size, so the note stays small. */
+      @container game (max-height: 34.5rem) and (max-width: 43rem) {
+        :root[style*="font-size"] body:not(.touch-active) #call-hint {
+          --widest: 48vw;
+          bottom: max(20%, calc(var(--edge) + 4.65rem));
+          font-size: 0.8rem;
+        }
+      }
       /* The credit is smaller here, and the minimap too. */
       @container game (max-height: 28rem) {
         :root[style*="font-size"] body:not(.touch-active) #call-hint {

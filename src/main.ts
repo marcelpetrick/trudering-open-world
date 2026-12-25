@@ -334,6 +334,17 @@ const textScale = createTextScale(window, () => displayOptions.current.textSize)
 textScale.watch(() => {
   worldText.value = textScale.world;
 });
+// The layout for fingers has room for other sizes than the one for a keyboard. The other parts
+// move only when the size is another one then.
+const forFingers = () => document.body.classList.contains("touch-active");
+let fingers = forFingers();
+new MutationObserver(() => {
+  if (forFingers() === fingers) return;
+  fingers = !fingers;
+  const { factor } = textScale;
+  textScale.apply();
+  if (textScale.factor !== factor) window.dispatchEvent(new Event("resize"));
+}).observe(document.body, { attributeFilter: ["class"] });
 
 async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";

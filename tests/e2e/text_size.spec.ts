@@ -12,6 +12,13 @@ const DESKTOPS = [
   { width: 1024, height: 600, automatic: 100, largest: 150, dialogs: false },
   { width: 1000, height: 500, automatic: 100, largest: 125, dialogs: false },
   { width: 1024, height: 768, automatic: 100, largest: 175, dialogs: false },
+  // Just above the layout of a low window.
+  { width: 800, height: 650, automatic: 100, largest: 125, dialogs: false },
+  // Narrow ones: the errand box, the notes and the minimap share the width.
+  { width: 640, height: 720, automatic: 100, largest: 100, dialogs: false },
+  { width: 700, height: 900, automatic: 100, largest: 100, dialogs: false },
+  { width: 800, height: 900, automatic: 100, largest: 125, dialogs: false },
+  { width: 960, height: 1200, automatic: 100, largest: 150, dialogs: false },
   { width: 1280, height: 720, automatic: 100, largest: 200, dialogs: true },
   { width: 1920, height: 1080, automatic: 100, largest: 200, dialogs: false },
   { width: 2560, height: 1440, automatic: 125, largest: 200, dialogs: false },
@@ -29,6 +36,8 @@ const TOUCH_DEVICES = [
       { width: 640, height: 320, automatic: 100, largest: 100, dialogs: false },
       { width: 375, height: 553, automatic: 100, largest: 100, dialogs: false },
     ],
+    withKeyboard: [{ width: 844, height: 390, automatic: 100, largest: 100, dialogs: false }],
+    fingersAgain: 125,
   },
   {
     name: "tablet",
@@ -37,6 +46,8 @@ const TOUCH_DEVICES = [
       { width: 834, height: 1194, automatic: 100, largest: 200, dialogs: true },
       { width: 1194, height: 834, automatic: 100, largest: 200, dialogs: true },
     ],
+    withKeyboard: [{ width: 1024, height: 600, automatic: 100, largest: 150, dialogs: false }],
+    fingersAgain: 175,
   },
 ] as const;
 
@@ -58,39 +69,54 @@ async function load(page: Page) {
 const rootSize = (page: Page) =>
   page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 
-/** Chooses a text size in the options, as the player does. */
-async function choose(page: Page, size: number | "auto") {
+/**
+ * A key or a click switches a touch screen to the keyboard; the next touch switches it back. This
+ * is that touch, without one that would press something. The text size follows the layout.
+ */
+async function touchAgain(page: Page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" })),
+  );
+  await expect(page.locator("body")).toHaveClass(/touch-active/);
+}
+
+/** Chooses a text size in the options, as the player does, with the mouse or with a finger. */
+async function choose(page: Page, size: number | "auto", touch = false) {
   await page.keyboard.press("KeyO");
   const options = page.getByRole("dialog", { name: "Options" });
   const name = size === "auto" ? "Automatic" : `${size} %`;
-  await options.getByText(name, { exact: true }).click();
+  if (touch) await touchAgain(page);
+  const choice = options.getByText(name, { exact: true });
+  await (touch ? choice.tap() : choice.click());
   await expect(options.getByRole("radio", { name, exact: true })).toBeChecked();
+  if (touch) await touchAgain(page);
   const note = await options.locator("#note-textSize").textContent();
   await page.keyboard.press("KeyO");
   await expect(options).toBeHidden();
+  if (touch) await touchAgain(page);
   return note;
 }
 
-/**
- * A key or a click switches a touch screen to the keyboard; the next touch switches it back. This
- * is that touch, without one that would press something.
- */
-const touchAgain = (page: Page) =>
-  page.evaluate(() =>
-    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" })),
-  );
-
 /** On the smallest phones held sideways the frame rate is a line in the HUD box (A-72). */
 const IN_HUD_BOX = "header / fps";
+/**
+ * In a narrow desktop window at 100 % the note of a called car stands as before the option: it
+ * touches the minimap, and the dial, which the game never shows together with it.
+ */
+const NARROW_AS_BEFORE = ["minimap / call-hint", "call-hint / speedometer"];
 
 /** The parts of the HUD, once they keep apart; they follow a new size within a few frames. */
-async function expectApart(page: Page, at: string) {
+async function expectApart(page: Page, at: string, normal = false) {
   await expect
     .poll(
       async () => {
         const parts = await shownParts(page, HUD);
-        const small = (page.viewportSize()?.width ?? 0) === 640;
-        const pairs = overlappingPairs(parts).filter((pair) => !small || pair !== IN_HUD_BOX);
+        const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+        const known = [
+          ...(width === 640 && height === 320 ? [IN_HUD_BOX] : []),
+          ...(width <= 800 && normal ? NARROW_AS_BEFORE : []),
+        ];
+        const pairs = overlappingPairs(parts).filter((pair) => !known.includes(pair));
         return [pairs, outsideScreen(page, parts)];
       },
       { message: at, timeout: 20_000 },
@@ -99,7 +125,7 @@ async function expectApart(page: Page, at: string) {
 }
 
 /** Every dialog lies on the screen and needs no sideways scrolling. */
-async function expectDialogs(page: Page, at: string) {
+async function expectDialogs(page: Page, at: string, touch: boolean) {
   const dialogs = [
     ["Help", () => page.keyboard.press("KeyH")],
     ["About", () => page.keyboard.press("KeyI")],
@@ -114,6 +140,7 @@ async function expectDialogs(page: Page, at: string) {
     await open();
     const dialog = page.getByRole("dialog", { name, exact: true });
     await expect(dialog).toBeVisible();
+    if (touch) await touchAgain(page);
     const fit = await dialog.evaluate((element) => {
       const { left, top, right, bottom } = element.getBoundingClientRect();
       return {
@@ -153,27 +180,24 @@ async function checkSizes(
 ) {
   const { width, height, automatic, largest } = view;
   await page.setViewportSize({ width, height });
-  await choose(page, "auto");
+  await choose(page, "auto", touch);
   expect(await rootSize(page)).toBe((font * automatic) / 100);
   for (const size of sizes) {
     const shown = Math.min(size, largest);
-    const note = await choose(page, size);
+    const note = await choose(page, size, touch);
     expect(note).toContain(`${shown} %`);
     if (size > largest) expect(note).toContain("does not fit");
     expect(await rootSize(page)).toBe((font * shown) / 100);
     const at = `${width}x${height} at ${size}`;
-    if (touch) {
-      await touchAgain(page);
-      await expect(page.locator(".touch-settings summary")).toBeVisible();
-    }
+    if (touch) await expect(page.locator(".touch-settings summary")).toBeVisible();
     await showNotices(page);
-    await expectApart(page, at);
+    await expectApart(page, at, !touch && shown === 100);
     // Touch buttons are never too small to tap.
     for (const button of await shownParts(page, ".touch-controls :is(button, summary)")) {
       expect(Math.min(button.box.width, button.box.height), button.name).toBeGreaterThanOrEqual(44);
     }
     if (view.dialogs && (size === sizes[0] || size === sizes.at(-1))) {
-      await expectDialogs(page, at);
+      await expectDialogs(page, at, touch);
     }
   }
 }
@@ -226,6 +250,21 @@ for (const device of TOUCH_DEVICES) {
       deviceScaleFactor: 2,
     });
 
+    test("REQ-072 the limit follows the layout for a keyboard on a touch screen", async ({
+      page,
+    }) => {
+      test.setTimeout(400_000);
+      const errors = await load(page);
+      await expect(page.locator(".touch-settings summary")).toBeVisible();
+      await page.keyboard.press("KeyW");
+      await expect(page.locator("body")).not.toHaveClass(/touch-active/);
+      for (const view of device.withKeyboard) await checkSizes(page, view, [100, 200]);
+      // With the next touch the layout for fingers is back, and with it the limit of that one.
+      await touchAgain(page);
+      await expect.poll(() => rootSize(page)).toBe((16 * device.fingersAgain) / 100);
+      expect(errors).toEqual([]);
+    });
+
     test("REQ-072 every text size keeps the touch buttons, the HUD and the dialogs apart", async ({
       page,
     }) => {
@@ -251,6 +290,49 @@ for (const device of TOUCH_DEVICES) {
     });
   });
 }
+
+/** Where a dialog is scrolled to, after two more pictures: then every part has its new size. */
+const placeOf = (page: Page, name: string) =>
+  page.getByRole("dialog", { name, exact: true }).evaluate(async (dialog) => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return dialog.scrollTop;
+  });
+
+/** Scrolls a dialog to a share of its whole way, and tells the place. */
+const scrollTo = (page: Page, name: string, share: number) =>
+  page.getByRole("dialog", { name, exact: true }).evaluate((dialog, part) => {
+    dialog.scrollTop = Math.round((dialog.scrollHeight - dialog.clientHeight) * part);
+    return dialog.scrollTop;
+  }, share);
+
+test("REQ-072 the options keep their place when a choice applies", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await choose(page, 200);
+  await page.keyboard.press("KeyO");
+  const end = await scrollTo(page, "Options", 1);
+  expect(end).toBeGreaterThan(300);
+  await page.getByRole("dialog", { name: "Options" }).getByText("Small", { exact: true }).click();
+  await expect(page.locator("#fps")).toHaveAttribute("data-size", "small");
+  expect(await placeOf(page, "Options")).toBe(end);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-072 the help keeps its place when the window gets another size", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await choose(page, 200);
+  await page.keyboard.press("KeyH");
+  const place = await scrollTo(page, "Help", 0.8);
+  expect(place).toBeGreaterThan(3000);
+  // Only higher: in a wider window the lines break elsewhere, and the place moves with the text.
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(760);
+  expect(await placeOf(page, "Help")).toBe(place);
+  expect(errors).toEqual([]);
+});
 
 test("REQ-072 the text size and the FPS box stay after a reload, small, large or off", async ({
   page,

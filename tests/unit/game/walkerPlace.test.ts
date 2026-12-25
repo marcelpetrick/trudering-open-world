@@ -203,6 +203,85 @@ describe("a walker between a car and a wall (REQ-080)", () => {
   });
 });
 
+describe("a walker beside the railing of a bridge (REQ-080, REQ-067)", () => {
+  const rail = (x: number) => ({ x, z: 0, heading: 0, halfLength: 30, halfWidth: 0 });
+
+  it.each([
+    [0.5, -0.31, 8],
+    [0.5, -0.9, 14],
+    [0.02, -0.4, 3],
+    [0.3, -0.6, 25],
+  ])("stays on the deck when a wreck stops %f m before it", (gap, x, speed) => {
+    const { world, wreck } = yard([], { parked: () => [rail(0)] });
+    Object.assign(wreck, { heading: Math.PI / 2, low: true });
+    let walker = spawnWalker(x, 0.2, 0, world);
+    for (let step = 0; step < 200; step++) {
+      wreck.x = Math.min(-gap, -6 + (step * speed) / 60) - wreck.halfLength;
+      walker = stepWalker(walker, STAND, 0, world);
+      expect(walker.x).toBeLessThan(0);
+    }
+    expect(circleOutOfBox(walker.x, walker.z, RADIUS - 1e-6, wreck)).toBeUndefined();
+    expect(Math.max(...ways(walker, world))).toBeGreaterThan(5);
+  });
+
+  it("looks along the deck for a place when the car has none beside it, never over the railing", () => {
+    // Two cars close the deck before and behind the wreck, from one railing to the other.
+    const closed = { x: -1.5, heading: 0, halfLength: 2, halfWidth: 1.5 };
+    const parked = () => [rail(0), rail(-3), { ...closed, z: 4.25 }, { ...closed, z: -4.25 }];
+    const { world, wreck } = yard([], { parked });
+    Object.assign(wreck, { x: -1.5, halfWidth: 1.4, low: true });
+    const { x, z } = world.resolve(-0.31, 0, -0.31, 0);
+    expect([x > -2.7, x < -0.3 + 1e-6]).toEqual([true, true]);
+    // Past the end of the next car, not at the end of the railing 30 m away.
+    expect(Math.abs(z)).toBeGreaterThan(6.5);
+    expect(Math.abs(z)).toBeLessThan(9);
+  });
+
+  it("goes back rather than over it when no place is free", () => {
+    const world = createWalkerWorld({
+      collider: createCollider([], []),
+      contains: (x) => Math.abs(x) < 0.2,
+      heightAt: () => 0,
+      vehicle: () => FAR,
+      bodiesNow: createBodies({
+        ...NOTHING,
+        vehicle: () => FAR,
+        // Longer than the search is wide.
+        parked: () => [{ ...rail(0), halfLength: 90 }],
+      }),
+    });
+    expect(world.resolve(-0.05, 0, 0.05, 0)).toEqual({ x: -0.05, z: 0 });
+    expect(world.resolve(-0.05, 0, -0.02, 0)).toEqual({ x: -0.02, z: 0 });
+  });
+});
+
+describe("the way to a free place (REQ-080)", () => {
+  /** A wreck ends nose first 0.27 m before a long wall, with the player between them. */
+  function pinned(...pillars: readonly Point[][]) {
+    const { world, wreck } = yard([house(-20, 0, 20, 10), ...pillars]);
+    Object.assign(wreck, { z: -0.27 - wreck.halfLength, low: true });
+    return world.resolve(0.2, -0.3, 0.2, -0.3);
+  }
+
+  it("leads to the nearer side of the car", () => {
+    expect(pinned().x).toBeCloseTo(1.2, 9);
+  });
+
+  it("leads through a house when there is no other: out of a closed yard", () => {
+    const walls = [house(-3, -3, 0, 5), house(2, -3, 5, 5), house(0, 2, 2, 5), house(0, -3, 2, 0)];
+    const { world, wreck, inside } = yard(walls);
+    Object.assign(wreck, { x: 1, z: 0.9, halfLength: 0.8, low: true });
+    const { x, z } = world.resolve(1, 1.65, 1, 1.65);
+    expect(inside(x, z)).toBe(false);
+    expect(x < -3 || x > 5 || z < -3 || z > 5).toBe(true);
+    expect(Math.hypot(x - 1, z - 1.65)).toBeLessThan(6);
+  });
+
+  it("never through a part of a house while another place is free", () => {
+    expect(pinned(house(0.55, -0.7, 0.85, 0)).x).toBeCloseTo(-1.2, 9);
+  });
+});
+
 describe("a walker in a house or under their own car (REQ-080)", () => {
   it("stands outside after one step, and keeps still there", () => {
     const { world, inside } = yard([house(0, -10, 10, 10)]);
@@ -245,6 +324,36 @@ describe("the cost of a step", () => {
     world.resolve(-1.25, 0, -1.15, 0);
     expect(clearance.mock.calls.length).toBeGreaterThan(0);
     expect(clearance.mock.calls.length).toBeLessThan(50);
+  });
+});
+
+describe("the cost of a step in a narrow yard", () => {
+  it("looks for the way out once while nobody moves, and again when something has moved", () => {
+    const walls = [house(-9, -9, 0, 9), house(2.8, -9, 9, 9), house(0, 2.8, 2.8, 9)];
+    const { world, wreck, clearance } = yard(walls);
+    // Across the open end.
+    Object.assign(wreck, { x: 1.4, z: -0.9, heading: Math.PI / 2, low: true });
+    const press = { ...STAND, forward: 1 };
+    let walker = spawnWalker(0.35, 0.35, 0, world);
+    const cost = () => {
+      clearance.mockClear();
+      walker = stepWalker(walker, press, Math.PI, world);
+      return clearance.mock.calls.length;
+    };
+    for (let step = 0; step < 10; step++) cost();
+    const at = { x: walker.x, z: walker.z };
+    const costs = Array.from({ length: 60 }, cost);
+    expect({ x: walker.x, z: walker.z }).toEqual(at);
+    expect(Math.max(...costs)).toBe(0);
+    // The rounding of a push is no move.
+    world.resolve(at.x, at.z, at.x, at.z);
+    clearance.mockClear();
+    world.resolve(at.x, at.z, at.x + 1e-9, at.z);
+    world.resolve(at.x, at.z, at.x - 1e-9, at.z);
+    expect(clearance.mock.calls.length).toBe(0);
+    // The car gives a little way: the answer may be another one.
+    wreck.z -= 0.001;
+    expect(cost() + cost()).toBeGreaterThan(100);
   });
 });
 

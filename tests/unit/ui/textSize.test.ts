@@ -72,9 +72,16 @@ describe("the text sizes (REQ-072)", () => {
     [800, 450, 125],
     [775, 450, 100],
     [1160, 720, 175],
-    // Held upright, and square.
-    [720, 1280, 200],
-    [1000, 1000, 175],
+    // A narrow one: the errand box, the notes and the minimap share the width.
+    [640, 720, 100],
+    [700, 900, 100],
+    [799, 900, 100],
+    [800, 900, 125],
+    [960, 1200, 150],
+    [1200, 1000, 175],
+    // The layout of a low window is narrower: 28 rem high, here at 125 %.
+    [790, 560, 125],
+    [790, 561, 100],
   ])("limits a desktop window of %i x %i to %i %%", (width, height, size) => {
     expect(largestSize(width, height)).toBe(size);
   });
@@ -123,18 +130,32 @@ describe("the text sizes (REQ-072)", () => {
   });
 });
 
-/** A window; `font` is the font size of the browser in px. */
+/** A window; `font` is the font size of the browser in px, `touch` tells the layout that shows. */
 function fakeWindow(width: number, height: number, { font = 16, touch = false } = {}) {
   const listeners: (() => void)[] = [];
-  const style = { fontSize: "" };
+  const written: string[] = [];
+  let fontSize = "";
+  const style = {
+    get fontSize() {
+      return fontSize;
+    },
+    set fontSize(value: string) {
+      written.push((fontSize = value));
+    },
+  };
+  const layout = { touch };
   const view = {
     innerWidth: width,
     innerHeight: height,
-    matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" && touch }),
     getComputedStyle: () => ({
       fontSize: `${(font * parseFloat(style.fontSize || "100%")) / 100}px`,
     }),
-    document: { documentElement: { style } },
+    document: {
+      documentElement: { style },
+      body: {
+        classList: { contains: (name: string) => name === "touch-active" && layout.touch },
+      },
+    },
     addEventListener: (type: string, listener: () => void) => {
       expect(type).toBe("resize");
       listeners.push(listener);
@@ -144,7 +165,7 @@ function fakeWindow(width: number, height: number, { font = 16, touch = false } 
     Object.assign(view, { innerWidth: nextWidth, innerHeight: nextHeight });
     for (const listener of listeners) listener();
   };
-  return { view: view as unknown as Window, style, resize };
+  return { view: view as unknown as Window, style, written, layout, resize };
 }
 
 describe("createTextScale (REQ-072)", () => {
@@ -172,6 +193,26 @@ describe("createTextScale (REQ-072)", () => {
     expect(scale.note()).toContain("It shows 125 %");
     resize(1920, 1080);
     expect([style.fontSize, scale.factor]).toEqual(["200%", 3]);
+  });
+
+  it("never takes the size away to measure, so an open dialog keeps its place", () => {
+    const { view, style, written, resize } = fakeWindow(1280, 720, { font: 24 });
+    const scale = createTextScale(view, () => 80);
+    resize(1300, 720);
+    scale.apply();
+    expect(style.fontSize).toBe("80%");
+    expect(scale.factor).toBeCloseTo(1.2, 9);
+    expect(written).not.toContain("");
+  });
+
+  it("follows the layout that shows, for fingers or for a keyboard", () => {
+    const { view, style, layout } = fakeWindow(844, 390, { touch: true });
+    const scale = createTextScale(view, () => 200);
+    expect(style.fontSize).toBe("125%");
+    layout.touch = false;
+    scale.apply();
+    expect(style.fontSize).toBe("");
+    expect(scale.note()).toContain("It shows 100 %");
   });
 
   it("applies a new choice at once and tells its watchers", () => {

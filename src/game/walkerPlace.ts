@@ -5,7 +5,14 @@
  */
 import { circleExits } from "../npc/collision";
 import { landingSpot } from "../plane/landing";
-import { clearOfBodies, outOfBodies, type BodiesNow, type OwnVehicle } from "./bodies";
+import {
+  clearOfBodies,
+  outOfBodies,
+  overRailing,
+  type BodiesNow,
+  type Body,
+  type OwnVehicle,
+} from "./bodies";
 import type { Collider, Point } from "./collision";
 import { distanceToCar, walkerCollision } from "./mode";
 import {
@@ -57,6 +64,38 @@ function leadsAway(from: Point, heading: number, isFree: (x: number, z: number) 
   return false;
 }
 
+/** True when the straight way between two places goes through a house. */
+function throughHouse(from: Point, to: Point, { insideFootprint }: Collider): boolean {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const steps = Math.ceil(Math.hypot(dx, dz) / SQUARE);
+  for (let step = 1; step < steps; step++)
+    if (insideFootprint(from.x + (dx * step) / steps, from.z + (dz * step) / steps)) return true;
+  return false;
+}
+
+/** Bodies up to here (m) from the walker decide where they can go. */
+const NEAR = 10;
+
+/** What a search for a place depends on, in numbers: the places and the bodies near them. */
+function searchedFor(places: readonly Point[], solids: readonly Body[]): number[] {
+  const [{ x, z }] = places as [Point];
+  const near = solids.filter((body) => {
+    const reach = NEAR + body.halfLength;
+    return Math.abs(body.x - x) < reach && Math.abs(body.z - z) < reach;
+  });
+  return [
+    ...places.flatMap((place) => [place.x, place.z]),
+    ...near.flatMap((body) => [body.x, body.z, body.heading, body.halfLength, body.halfWidth]),
+  ];
+}
+
+/** True when nothing has moved; the rounding of a push is no move. */
+const isStill = (now: readonly number[], then: readonly number[]) =>
+  now.length === then.length &&
+  now.every((value, at) => Math.abs(value - (then[at] as number)) < TOLERANCE);
+
+const isSame = (a: Point, b: Point) => a.x === b.x && a.z === b.z;
+
 /** The world of the walker and the pogo stick. The own vehicle is swept, all others push. */
 export function createWalkerWorld(places: WalkerPlaces): WalkerWorld {
   const { collider, contains, heightAt, vehicle, bodiesNow, observe } = places;
@@ -73,10 +112,15 @@ export function createWalkerWorld(places: WalkerPlaces): WalkerWorld {
   /**
    * Where the walker stands when a body pushes them, or when they are in a wall already (REQ-080):
    * where the push ends, else where they were, else beside the body, else the nearest place. Each
-   * is free and leads away. When there is none, they stay clear of the walls.
+   * is free and leads away, and the straight way there crosses no house. Only when there is none
+   * does it cross one, but never a railing. Without any place they stay clear of the walls.
    */
-  function freePlace(before: Point, atWall: Point, pushed: Point): Point {
-    const solids = bodiesNow({ without: ["people", "walker", "picnic"] });
+  function searchPlace(
+    before: Point,
+    atWall: Point,
+    pushed: Point,
+    solids: readonly Body[],
+  ): Point {
     const isFree = (x: number, z: number) =>
       contains(x, z) &&
       !collider.insideFootprint(x, z) &&
@@ -84,16 +128,43 @@ export function createWalkerWorld(places: WalkerPlaces): WalkerWorld {
       collider.clearance(x, z, RADIUS) >= RADIUS - TOLERANCE;
     const touched = solids.filter((body) => !clearOfBodies(atWall, RADIUS, [body]));
     const heading = touched[0]?.heading ?? 0;
-    const isGood = (x: number, z: number) => leadsAway({ x, z }, heading, isFree);
+    const crossesRailing = (to: Point) => overRailing(before, to, solids);
+    // Whoever is in a house already has to come out of it.
+    const starts = collider.insideFootprint(before.x, before.z);
+    const crossesHouse = (to: Point) => !starts && throughHouse(before, to, collider);
+    const isClear = (to: Point) => !crossesRailing(to) && !crossesHouse(to);
     // While the walker gets on, there is no need to look for a way.
     const getsOn = Math.hypot(pushed.x - before.x, pushed.z - before.z) > NOWHERE;
-    if (getsOn && isFree(pushed.x, pushed.z)) return pushed;
-    const exits = touched.flatMap((body) => circleExits(atWall.x, atWall.z, RADIUS, body));
+    if (getsOn && isFree(pushed.x, pushed.z) && isClear(pushed)) return pushed;
+    // The end of a long body may be far away: the nearest place is a better one then.
+    const distance = ({ x, z }: Point) => Math.hypot(x - atWall.x, z - atWall.z);
+    const exits = touched
+      .flatMap((body) => circleExits(atWall.x, atWall.z, RADIUS, body))
+      .filter((exit) => distance(exit) < WAY_OUT)
+      .sort((a, b) => distance(a) - distance(b));
+    function nearest(canGo: (to: Point) => boolean): Point | undefined {
+      const isGood = (x: number, z: number) =>
+        isFree(x, z) && canGo({ x, z }) && leadsAway({ x, z }, heading, isFree);
+      return (
+        [pushed, before, ...exits].find((place) => isGood(place.x, place.z)) ??
+        landingSpot(atWall, isGood)
+      );
+    }
     return (
-      [pushed, before, ...exits].find((place) => isGood(place.x, place.z)) ??
-      landingSpot(atWall, isGood) ??
-      atWall
+      nearest(isClear) ??
+      nearest((to) => !crossesRailing(to)) ??
+      (crossesRailing(atWall) ? before : atWall)
     );
+  }
+
+  let found: { of: readonly number[]; place: Point } = { of: [], place: { x: 0, z: 0 } };
+
+  /** The place of the last step while the walker and the bodies near them have not moved. */
+  function freePlace(before: Point, atWall: Point, pushed: Point): Point {
+    const solids = bodiesNow({ without: ["people", "walker", "picnic"] });
+    const of = searchedFor([before, atWall, pushed], solids);
+    if (!isStill(of, found.of)) found = { of, place: searchPlace(before, atWall, pushed, solids) };
+    return found.place;
   }
 
   /** Where the walker was put beside a body or a house: the way there is no speed of theirs. */
@@ -115,7 +186,7 @@ export function createWalkerWorld(places: WalkerPlaces): WalkerWorld {
       return atWall;
     const before = { x: prevX, z: prevZ };
     const place = freePlace(before, atWall, pushed);
-    if (place !== pushed && (place.x !== prevX || place.z !== prevZ)) hop = place;
+    if (!isSame(place, pushed) && !isSame(place, before)) hop = place;
     return place;
   };
   return { resolve: limitWalker(resolve, contains), heightAt };

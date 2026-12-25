@@ -6,7 +6,7 @@
  */
 import type { CarPose } from "../car/session";
 import type { VehicleSpec } from "../car/spec";
-import { circleOutOfBox, type Box, type Velocity } from "../npc/collision";
+import { boxContact, circleOutOfBox, type Box, type Velocity } from "../npc/collision";
 import { PICNIC_HALF_SIZE } from "../picnic/placement";
 import type { PicnicState } from "../picnic/state";
 import { landingSpot } from "../plane/landing";
@@ -98,6 +98,16 @@ export const clearOfBodies = ({ x, z }: Spot, radius: number, bodies: readonly B
     if (Math.abs(x - body.x) >= reach || Math.abs(z - body.z) >= reach) return false;
     return circleOutOfBox(x, z, radius - TOUCH, body) !== undefined;
   });
+
+/** True when the straight way between two places crosses a railing: of all boxes, only it has no width. */
+export function overRailing(from: Spot, to: Spot, bodies: readonly Box[]): boolean {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const way: Box = {
+    ...{ x: from.x + dx / 2, z: from.z + dz / 2, heading: Math.atan2(dx, dz) },
+    ...{ halfLength: Math.hypot(dx, dz) / 2, halfWidth: 0 },
+  };
+  return bodies.some((body) => body.halfWidth === 0 && boxContact(way, body) !== undefined);
+}
 
 /** Half the square that the figure needs (m). */
 const FIGURE = { long: RADIUS, wide: RADIUS };
