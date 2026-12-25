@@ -218,13 +218,34 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await expect(
     dialog.getByRole("link", { name: "Trudering Open World", exact: true }),
   ).toBeVisible();
+  // The licence texts of the code ship with the game, as the MIT licence asks.
+  for (const [licence, texts] of [
+    [
+      "MIT",
+      [
+        /Copyright .*three\.js authors/,
+        /Copyright .*Kapoulkine/,
+        /Copyright .*Vite/,
+        /Permission is hereby/,
+      ],
+    ],
+    ["GPL-3.0-or-later", [/GNU GENERAL PUBLIC LICENSE\s+Version 3/]],
+  ] as const) {
+    const link = dialog.getByRole("link", { name: licence, exact: true }).first();
+    const answer = await page.request.get(
+      new URL((await link.getAttribute("href")) ?? "", page.url()).href,
+    );
+    expect(answer.status()).toBe(200);
+    const body = await answer.text();
+    for (const text of texts) expect(body).toMatch(text);
+  }
   // The ten CC0 textures of the look (src/look/credits.ts) are listed too: three for the ground
   // and seven for the houses.
   await expect(dialog.getByRole("link", { name: "Beige Wall 001", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
-    // The engine, lever, siren and three crow recordings (src/audio/credits.ts), three.js and the game
-    // itself, then the look.
-    attribution.length + treeCredits.length + 8 + 10,
+    // The engine, lever, siren and three crow recordings (src/audio/credits.ts), three.js,
+    // meshoptimizer and the game itself, then the look.
+    attribution.length + treeCredits.length + 9 + 10,
   );
 
   await page.keyboard.press("KeyF");

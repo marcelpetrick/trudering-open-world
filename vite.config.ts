@@ -2,12 +2,13 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { buildTools, runtimeLibraries } from "./src/ui/libraries.ts";
+import { LICENCE_FILE, NOTICES_FILE, noticesText } from "./src/ui/notices.ts";
 import { buildReleaseTime } from "./src/ui/releaseCheck.ts";
 import { RELEASES } from "./src/ui/releases.ts";
 
 const version = readFileSync(new URL("./VERSION", import.meta.url), "utf8").trim();
-const readJson = (name: string) =>
-  JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8")) as never;
+const readText = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
+const readJson = (name: string) => JSON.parse(readText(name)) as never;
 // The runtime libraries with version and licence for the help overlay (REQ-048).
 const pkg = readJson("./package.json");
 const lock = readJson("./package-lock.json");
@@ -17,7 +18,42 @@ const tools = buildTools(pkg, lock);
 // The release workflow sets RELEASE_TIME for What's new (REQ-055); a wrong value stops the build.
 const releaseTime = buildReleaseTime(process.env["RELEASE_TIME"], RELEASES);
 
+// The build ships the licence of the game and those of the libraries in it (REQ-009).
+const three = libraries.find(({ name }) => name === "three")?.version;
+const licenceTexts = {
+  [LICENCE_FILE]: readText("./LICENSE"),
+  [NOTICES_FILE]: noticesText([
+    {
+      name: "three.js",
+      ...(three && { version: three }),
+      url: "https://github.com/mrdoob/three.js",
+      licence: readText("./node_modules/three/LICENSE"),
+    },
+    {
+      // The part that unpacks the buildings; it comes with three.js in a version of its own.
+      name: "meshoptimizer",
+      url: "https://github.com/zeux/meshoptimizer",
+      licence: readText("./node_modules/meshoptimizer/LICENSE.md"),
+    },
+    {
+      // Its small helpers load the parts of the game. The rest of its file is about its own tools.
+      name: "Vite",
+      url: "https://github.com/vitejs/vite",
+      licence: readText("./node_modules/vite/LICENSE.md").split("\n# Licenses of bundled")[0] ?? "",
+    },
+  ]),
+};
+
 export default defineConfig({
+  plugins: [
+    {
+      name: "licence-texts",
+      generateBundle() {
+        for (const [fileName, source] of Object.entries(licenceTexts))
+          this.emitFile({ type: "asset", fileName, source });
+      },
+    },
+  ],
   // Relative asset paths, so the build works under /trudering-open-world/ on GitHub Pages.
   base: "./",
   // World data from the pipeline (D-005) is served at ./world/...

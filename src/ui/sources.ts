@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { crowCredits, engineCredit, leverCredit, sirenCredit } from "../audio/credits";
 import { treeCredits } from "../trees/credits";
+import { LICENCE_FILE, NOTICES_FILE } from "./notices";
 
 export interface SourceEntry {
   readonly what: string;
@@ -31,14 +32,21 @@ const codeAndAssetCredits: readonly SourceEntry[] = [
     text: "three.js authors",
     licence: "MIT",
     url: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
-    licenceUrl: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+    licenceUrl: `./${NOTICES_FILE}`,
+  },
+  {
+    what: "meshoptimizer",
+    text: "Arseny Kapoulkine, unpacks the buildings; part of three.js",
+    licence: "MIT",
+    url: "https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md",
+    licenceUrl: `./${NOTICES_FILE}`,
   },
   {
     what: "Trudering Open World",
     text: "Project code and original assets",
     licence: "GPL-3.0-or-later",
     url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
-    licenceUrl: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
+    licenceUrl: `./${LICENCE_FILE}`,
   },
 ];
 
@@ -74,9 +82,9 @@ export function renderSources(
   close.textContent = "Close";
   form.append(close);
 
-  /** A link to an external address, else plain text. */
+  /** A link to an external address or to a file beside the game, else plain text. */
   const part = (text: string, url = "") => {
-    const external = /^https?:\/\//i.test(url);
+    const external = /^(https?:\/|\.)\//i.test(url);
     const element = document.createElement(external ? "a" : "span");
     if (external) {
       element.setAttribute("href", url);

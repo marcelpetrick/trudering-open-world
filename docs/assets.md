@@ -23,9 +23,9 @@ How to keep it complete:
 
 | Data | Source | Licence | Credit | What we made of it |
 |---|---|---|---|---|
-| Buildings (LoD2, 4 tiles) | [LDBV open data, LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | walls and roofs as 3D meshes, footprints for collisions |
-| Terrain (DGM1, 14 tiles) | [LDBV open data](https://www.geodaten.bayern.de) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | heights on a 2 m grid |
-| Aerial photos (DOP40, 14 tiles, flown 2024-08-24) | [LDBV open data, DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | colours of the ground and the roofs |
+| Buildings (LoD2, 6 tiles) | [LDBV open data, LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | walls and roofs as 3D meshes, footprints for collisions |
+| Terrain (DGM1, 18 tiles) | [LDBV open data](https://www.geodaten.bayern.de) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | heights on a 2 m grid |
+| Aerial photos (DOP40, 18 tiles, flown 2024-08-24) | [LDBV open data, DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | colours of the ground and the roofs |
 | Single trees (Einzelbäume, state 2025-02-13) | [LDBV tree file](https://geodaten.bayern.de/odd/m/8/baeume3d/data/124028_baeume.gpkg) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | place, height and crown of 31,102 trees |
 | Land use (ALKIS Tatsächliche Nutzung) | [LDBV open data, land use](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | outlines of the streets |
 | OpenStreetMap (state 2026-12-14) | [OpenStreetMap](https://www.openstreetmap.org/copyright), read through the [Overpass API](https://overpass-api.de/) | ODbL 1.0 | © OpenStreetMap contributors | streets, lanes, sidewalks, signs, street furniture, tree species, building tags |
@@ -132,6 +132,8 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 |---|---|---|
 | [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, model loading and camera control | MIT |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md) | packs the building file; the unpacking part comes with three.js | MIT |
+
+The build writes two files beside the game: `THIRD-PARTY-NOTICES.txt` with the copyright lines and the licence texts of these libraries and of Vite, whose small helpers are in the bundle, as the MIT licence asks, and `LICENSE.txt` with the licence of the game. The **Sources** dialog links both.
 
 The exact versions are in [package-lock.json](../package-lock.json) and in the game under **About**. Each [release](https://github.com/marcelpetrick/trudering-open-world/releases) has a software bill of materials (SBOM). The build and test tools are not part of the game; [package.json](../package.json), [requirements-pipeline.txt](../requirements-pipeline.txt) and [requirements-dev.txt](../requirements-dev.txt) list them.
 

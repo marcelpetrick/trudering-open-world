@@ -52,6 +52,13 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
       licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
     })),
     {
+      what: "meshoptimizer",
+      text: "Arseny Kapoulkine, unpacks the buildings; part of three.js",
+      licence: "MIT",
+      url: "https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md",
+      licenceUrl: "./THIRD-PARTY-NOTICES.txt",
+    },
+    {
       what: "Police siren",
       text: "WWS Policecarsiren by Work With Sounds / Konrad Gutkowski, changed: cut to a loop, mono, resampled",
       licence: "CC BY 4.0",
@@ -66,14 +73,14 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
       text: "three.js authors",
       licence: "MIT",
       url: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
-      licenceUrl: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+      licenceUrl: "./THIRD-PARTY-NOTICES.txt",
     },
     {
       what: "Trudering Open World",
       text: "Project code and original assets",
       licence: "GPL-3.0-or-later",
       url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
-      licenceUrl: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
+      licenceUrl: "./LICENSE.txt",
     },
   ]);
 });
@@ -89,7 +96,7 @@ it("keeps the licence link of an entry and adds none for an unknown licence", ()
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 11);
+  expect(sources).toHaveLength(manifest.attribution.length + 12);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },

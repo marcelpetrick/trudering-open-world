@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { noticesText } from "../../../src/ui/notices";
+
+const licenceOf = (path: string) =>
+  readFileSync(new URL(`../../../node_modules/${path}`, import.meta.url), "utf8");
+const three = {
+  name: "three.js",
+  version: "0.1.0",
+  url: "https://example.org/three",
+  licence: licenceOf("three/LICENSE"),
+};
+
+describe("the licence texts beside the game (REQ-009)", () => {
+  it("hold the copyright line and the full text of each library", () => {
+    const text = noticesText([
+      three,
+      { ...three, name: "meshoptimizer", licence: licenceOf("meshoptimizer/LICENSE.md") },
+    ]);
+    expect(text).toMatch(/three\.js 0\.1\.0\nhttps:/);
+    expect(text).toMatch(/Copyright .*three\.js authors/);
+    expect(text).toMatch(/Copyright .*Arseny Kapoulkine/);
+    expect(text.match(/Permission is hereby granted/g)).toHaveLength(2);
+    expect(text.match(/WITHOUT WARRANTY OF ANY KIND/g)).toHaveLength(2);
+  });
+
+  it("name a library also without its version", () => {
+    const { name, url, licence } = three;
+    expect(noticesText([{ name, url, licence }])).toContain("three.js\nhttps:");
+  });
+
+  it.each(["", "Copyright 2026 somebody", "Permission is hereby granted"])(
+    "stop the build when a text is not complete: %j",
+    (licence) => {
+      expect(() => noticesText([{ ...three, licence }])).toThrow("three.js is not complete");
+    },
+  );
+});

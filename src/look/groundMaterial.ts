@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial,
   NearestFilter,
   NoColorSpace,
+  RedFormat,
   RepeatWrapping,
   SRGBColorSpace,
   Vector4,
@@ -45,6 +46,8 @@ export function repeatingColor(texture: Texture, anisotropy: number) {
 export function prepareMask(mask: Texture) {
   mask.flipY = false;
   mask.colorSpace = NoColorSpace;
+  // One byte per place on the graphics card in place of four: 15 MB, not 61.
+  mask.format = RedFormat;
   mask.minFilter = NearestFilter;
   mask.magFilter = NearestFilter;
   mask.generateMipmaps = false;

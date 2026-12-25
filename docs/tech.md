@@ -105,7 +105,8 @@ Format 2 includes `tree-landclass.bin` (manifest key `treeClasses`) and
 Run `python -m pipeline build --raw <raw-directory> --out <output-directory>`
 to reconstruct them. [pipeline/osm.py](../pipeline/osm.py) extracts the forest
 extent from `osm.json`; [pipeline/trees.py](../pipeline/trees.py) classifies each
-tree in the same order as the LDBV-only `trees.bin`. The class file stores one
+tree in the same order as `trees.bin`. That file is from LDBV, but the roads of
+OpenStreetMap moved or dropped some trees, so ODbL covers it too. The class file stores one
 byte per tree (0 inside the forest interior, 1 outside).
 [pipeline/landclass.py](../pipeline/landclass.py) rebuilds the land-class mask.
 
