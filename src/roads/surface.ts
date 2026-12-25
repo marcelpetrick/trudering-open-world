@@ -23,10 +23,10 @@ interface Place {
 
 /**
  * A new buffer has room for this many times the tiles that are there. The first tiles come while the
- * game loads. No place on the map needs more, so a drive never uploads a whole buffer again, but for
- * the small one of the paint.
+ * game loads, so a drive never uploads a whole buffer again. The start has little grass and paint;
+ * other places have much more (room.real.test.ts).
  */
-const ROOM = 3;
+export const streetRoom = (name: RoadMaterial) => (name === "grass" ? 4 : name === "paint" ? 5 : 3);
 
 /** The start of the first gap with `count` places between the parts, or -1. */
 export function findGap(parts: readonly Part[], count: number, room: number): number {
@@ -64,8 +64,18 @@ function buffers(vertices: number, values: number, across: boolean): BufferGeome
   return geometry;
 }
 
-/** Squares beyond `reach` metres are left out. */
-export function createSurface(name: RoadMaterial, material: Material, reach: number) {
+export interface SurfaceOptions {
+  /** Squares beyond this distance in metres are left out. */
+  readonly reach: number;
+  /** A new buffer has room for this many times the tiles that are there. */
+  readonly room: number;
+}
+
+export function createSurface(
+  name: RoadMaterial,
+  material: Material,
+  { reach, room: spare }: SurfaceOptions,
+) {
   const mesh = new Mesh(new BufferGeometry(), material);
   mesh.name = `roads ${name}`;
   mesh.receiveShadow = true;
@@ -95,8 +105,8 @@ export function createSurface(name: RoadMaterial, material: Material, reach: num
     const all = [...places.values()];
     mesh.geometry.dispose();
     mesh.geometry = buffers(
-      ROOM * sum(all.map(({ vertices }) => vertices)),
-      ROOM * sum(all.map(({ values }) => values)),
+      spare * sum(all.map(({ vertices }) => vertices)),
+      spare * sum(all.map(({ values }) => values)),
       ACROSS.has(ROAD_MATERIALS[name].look),
     );
     const next = { vertices: 0, values: 0 };

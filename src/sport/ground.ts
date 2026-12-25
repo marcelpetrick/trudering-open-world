@@ -25,8 +25,9 @@ export function createSportsGround(
   let started = false;
   async function build() {
     const batches = createRoads(parseRoads(await load()), field);
-    // The pitches do not fade out like the streets: `update` hides all of them at once.
-    const mount = createRoadMount(group, createRoadMaterials({}), Infinity);
+    // The pitches do not fade out like the streets: `update` hides all of them at once. No tile
+    // follows, so the buffers need no room for more.
+    const mount = createRoadMount(group, createRoadMaterials({}), { reach: Infinity, room: 1 });
     mount({ add: [{ key: "sports", batches }], drop: [] });
   }
   return {

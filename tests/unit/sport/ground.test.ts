@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadMaterials, patchShader, ROAD_MATERIALS } from "../../../src/roads/materials";
+import { createRoads } from "../../../src/roads/mesh";
 import { createSportsGround, SPORTS_LOAD, SPORTS_VIEW } from "../../../src/sport/ground";
 
 const file = () => {
@@ -64,6 +65,13 @@ describe("the sports ground", () => {
     );
     // The streets end at 115 m; the pitches must not.
     expect((turf as unknown as { _multiDrawCount: number })._multiDrawCount).toBeGreaterThan(0);
+    // Nothing is added later, so nothing empty goes to the graphics card (REQ-073).
+    const batch = createRoads(parseRoads(file()), field).find(
+      ({ material }) => material === "turf",
+    );
+    expect((turf.geometry as BufferGeometry).getAttribute("position").count).toBe(
+      (batch?.positions.length ?? 0) / 3,
+    );
     const along = (turf.geometry as BufferGeometry).getAttribute("across").array;
     expect(Math.max(...along)).toBeCloseTo(20, 1);
   });

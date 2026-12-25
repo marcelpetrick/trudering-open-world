@@ -158,7 +158,7 @@ interface Source extends Pick<RoadData, "meshes" | "edges"> {
 }
 
 /** Sorts the roads by tile. A kerb belongs to the tile of its middle. */
-function roadTiles({ tileSize, meshes, edges }: RoadData): Map<string, Source> {
+export function roadTiles({ tileSize, meshes, edges }: RoadData): Map<string, Source> {
   const tiles = new Map<string, Source>();
   const tileAt = ([left, top, right, bottom]: Bounds) => {
     const column = Math.floor((left + right) / 2 / tileSize);

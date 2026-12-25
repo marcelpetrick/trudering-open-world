@@ -9,7 +9,7 @@ export type SyncContext = Pick<
   WebGL2RenderingContext,
   | "SYNC_GPU_COMMANDS_COMPLETE"
   | "SYNC_STATUS"
-  | "SIGNALED"
+  | "UNSIGNALED"
   | "fenceSync"
   | "getSyncParameter"
   | "deleteSync"
@@ -38,7 +38,8 @@ export function createFramesInFlight(gl: SyncContext): FramesInFlight {
       // The fences of a lost context never signal.
       if (gl.isContextLost()) waiting = [];
       for (const { fence, since } of [...waiting]) {
-        if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) break;
+        // Null: the context was lost and is back, so nothing will signal this fence (REQ-080).
+        if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED) break;
         gl.deleteSync(fence);
         waiting.shift();
         took = now - since;

@@ -5,19 +5,21 @@ import { createFramesInFlight, type SyncContext } from "../../../src/look/frames
 
 /** A graphics card that finishes a picture only when the test says so. */
 function card() {
-  const made: { done: boolean; deleted: boolean }[] = [];
+  const made: { done: boolean; deleted: boolean; gone: boolean }[] = [];
   let lost = false;
   const gl: SyncContext = {
     SYNC_GPU_COMMANDS_COMPLETE: 37143,
     SYNC_STATUS: 37140,
-    SIGNALED: 37145,
+    UNSIGNALED: 37144,
     fenceSync() {
       if (lost) return null;
-      made.push({ done: false, deleted: false });
+      made.push({ done: false, deleted: false, gone: false });
       return made.at(-1) as unknown as WebGLSync;
     },
-    getSyncParameter: (sync) =>
-      !lost && (sync as unknown as { done: boolean }).done ? 37145 : 37144,
+    getSyncParameter: (sync) => {
+      const { done, gone } = sync as unknown as { done: boolean; gone: boolean };
+      return lost || gone ? null : done ? 37145 : 37144;
+    },
     deleteSync(sync) {
       (sync as unknown as { deleted: boolean }).deleted = true;
     },
@@ -31,6 +33,8 @@ function card() {
     },
     lose: () => {
       lost = true;
+      // A restored context does not know the fences of the time before.
+      for (const fence of made) fence.gone = true;
     },
     restore: () => {
       lost = false;
@@ -90,6 +94,15 @@ describe("pictures in flight (REQ-073)", () => {
     const { frames } = warm(ms);
     frames.sent(100);
     expect(frames.full(116)).toBe(waits);
+  });
+
+  it("goes on when the context was lost and restored between two pictures (REQ-080)", () => {
+    const { frames, lose, restore } = warm();
+    frames.sent(16);
+    frames.sent(33);
+    lose();
+    restore();
+    expect(frames.full(5000)).toBe(false);
   });
 
   it("does not wait for pictures that a lost graphics context has taken along (REQ-080)", () => {

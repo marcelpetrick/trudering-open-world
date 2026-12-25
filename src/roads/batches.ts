@@ -5,7 +5,7 @@ import type { MeshCell } from "../look/cells";
 import { standStill } from "../look/standStill";
 import type { RoadMaterial } from "./format";
 import { ROAD_FADE } from "./materials";
-import { createSurface } from "./surface";
+import { createSurface, streetRoom, type SurfaceOptions } from "./surface";
 
 export interface RoadBatch {
   material: RoadMaterial;
@@ -31,18 +31,22 @@ export type RoadViewReply = { add: RoadTile[]; drop: string[] } | null;
 /**
  * Puts the tiles of the worker into the group: one mesh per material, so at most five draw calls. A
  * tile that stays keeps its place on the graphics card, so a step of the camera uploads only the
- * tiles that are new (REQ-073). What lies beyond `reach` metres is not drawn.
+ * tiles that are new (REQ-073). `options` are for a surface that is no street.
  */
 export function createRoadMount(
   group: Group,
   materials: Record<RoadMaterial, Material>,
-  reach: number = ROAD_FADE.end,
+  options?: SurfaceOptions,
 ) {
   const surfaces = new Map<RoadMaterial, ReturnType<typeof createSurface>>();
   const surfaceOf = (name: RoadMaterial) => {
     const known = surfaces.get(name);
     if (known) return known;
-    const surface = createSurface(name, materials[name], reach);
+    const surface = createSurface(
+      name,
+      materials[name],
+      options ?? { reach: ROAD_FADE.end, room: streetRoom(name) },
+    );
     surfaces.set(name, surface);
     group.add(surface.mesh);
     standStill(surface.mesh);
