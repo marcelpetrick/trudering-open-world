@@ -122,6 +122,21 @@ describe("road surface query", () => {
     expect(createRoadQueries([], field).surfaceAt(0.5, 0.5)).toBe("other");
   });
 
+  it("tells a verge, a street and ground without any road surface apart in one search (REQ-081)", () => {
+    const face = {
+      ...{ x: 0, z: 0, indices: new Uint32Array([0, 1, 2]) },
+      positions: new Float32Array([0, 0, 0, 2, 2, 0]),
+    };
+    const low = new Float32Array([0.05, 0.05, 0.05]);
+    const high = new Float32Array([0.15, 0.15, 0.15]);
+    const verge = { ...face, material: "grass", lifts: low } as const;
+    expect(createRoadQueries([verge], field).coverAt(0.5, 0.5)).toBe("other");
+    expect(createRoadQueries([verge], field).coverAt(9, 9)).toBeUndefined();
+    // The sidewalk on top of it wins.
+    const walk = { ...face, material: "paving", lifts: high } as const;
+    expect(createRoadQueries([verge, walk], field).coverAt(0.5, 0.5)).toBe("sidewalk");
+  });
+
   it("uses zero for missing vertex data and for asphalt without a lane width", () => {
     const { heightAt, surfaceAt } = createRoadQueries(
       [

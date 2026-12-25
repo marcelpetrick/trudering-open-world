@@ -29,6 +29,10 @@ KNOWN = {
         # The pid is $! of the job that the script has just started.
         'kill -TERM "$jobs_pid" 2>/dev/null || true',
     ],
+    "src/fx/softGround.ts": [
+        # A worker of the page, not a process.
+        "worker?.terminate();",
+    ],
     "src/roads/load.ts": [
         # A worker of the page, not a process.
         "worker.terminate();",
@@ -47,6 +51,13 @@ KNOWN = {
         'monkeypatch.setattr(os, "killpg", lambda *args: sent.append(args))',
         # The object of a process that the test has started.
         "process.send_signal(signum)",
+    ],
+    "tests/unit/fx/softGround.test.ts": [
+        # The stand-in for that worker of the page.
+        "terminate: ReturnType<typeof vi.fn>;",
+        "terminate = vi.fn();",
+        "expect(worker.terminate).toHaveBeenCalledOnce();",
+        "expect(made[0]?.terminate).toHaveBeenCalledOnce();",
     ],
 }
 

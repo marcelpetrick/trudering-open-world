@@ -61,6 +61,7 @@ import { readPitches } from "./crows/pitches";
 import { createYard } from "./crows/yard";
 import { createCarEffects } from "./fx/index";
 import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
+import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { crashStrength } from "./fx/shake";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
@@ -146,6 +147,7 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
+import { bodyHeading, bottomHeight } from "./npc/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./npc/rng";
@@ -164,7 +166,7 @@ import { longerBy } from "./police/space";
 import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
 import { isOver, withParkedCars } from "./street/parkedCars";
-import type { Ramp } from "./street/ramps";
+import { rampAt, type Ramp } from "./street/ramps";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
@@ -277,6 +279,11 @@ const STEP_AHEAD = 15;
 const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 /** Height of the police car that only the first frame draws (m). */
 const BELOW_GROUND = -500;
+/** REQ-081: a hit car leaves tracks from this speed (m/s) on, at most so high (m) above the ground. */
+const ROLLING = 0.3;
+const ON_WHEELS = 0.12;
+/** The numbers of the tracks of hit cars follow those of the police cars (squad.ts has up to 4). */
+const MOST_POLICE = 10;
 /** Half the width of somebody on foot, for the traffic that waits for them. */
 const HALF_BODY = 0.35;
 
@@ -376,7 +383,8 @@ async function start() {
     : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
-  const renderer = new WebGLRenderer({ antialias: true });
+  // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
+  const renderer = new WebGLRenderer({ antialias: true, stencil: true });
   renderer.setPixelRatio(choosePixelRatio(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -495,6 +503,31 @@ async function start() {
     () => document.createElement("div"),
     (element) => document.body.append(element),
   );
+  // REQ-081: the map of the soft ground is read when the player first gets in.
+  let softGround: SoftGround | undefined;
+  let softGroundAsked = false;
+  function readSoftGround() {
+    if (softGroundAsked) return;
+    softGroundAsked = true;
+    const { landclass, ground } = world.files;
+    if (typeof landclass !== "string" || typeof ground !== "string") return;
+    const url = (file: string) => new URL(file, world.manifestUrl).href;
+    void optional(
+      "The map of the soft ground",
+      async () => {
+        softGround = await loadSoftGround(url(landclass), url(ground), world.area.bounds);
+      },
+      undefined,
+      guard.missing,
+    );
+  }
+  /** The share of grass and earth; 0 on every street, path and ramp, and 1 on a drawn verge. */
+  const softAt = (x: number, z: number) => {
+    if (!world.roads || rampAt(ramps, x, z)) return 0;
+    const cover = world.roads.coverAt(x, z);
+    if (cover !== undefined) return cover === "other" ? 1 : 0;
+    return softGround?.(x, z);
+  };
   // REQ-066, REQ-067: tyre marks, tyre smoke and landings. The pictures of the scene mode have none.
   const stunts = manual
     ? undefined
@@ -502,11 +535,13 @@ async function start() {
         createStunts({
           parent: scene,
           groundAt: world.heightAt,
-          softAt: (x, z) => world.roads?.surfaceAt(x, z) === "other",
+          softAt,
           effects,
+          eye: camera.position,
         }),
         { land: () => 0 },
       );
+  if (stunts) effectGroups.push(stunts.mesh);
   let streetSeconds = 0;
   let streetNow = 0;
   const streets = await installStreetSigns({
@@ -1238,6 +1273,8 @@ async function start() {
           longest: jumpNotice.longest,
           flight: car.flight,
           tyreMarks: stunts?.marks ?? 0,
+          tracks: stunts?.tracks ?? 0,
+          softGround: softGround && car.flight === undefined ? softAt(car.x, car.z) : undefined,
           squeal: audio.stats.squealLevel,
         };
       },
@@ -2406,6 +2443,17 @@ async function start() {
     missions.step({ ...place, pogo: state === "pogo", speed });
   }
 
+  /** REQ-081: the police cars, and hit cars on their wheels, leave tracks on soft ground too. */
+  function followOthers() {
+    if (!stunts) return;
+    patrol?.poses.forEach((pose, i) => stunts.follow(i, pose));
+    for (const { id, body } of ofPeople((people) => people.simulation.wrecks)) {
+      const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
+      if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
+      stunts.follow(MOST_POLICE + id, { x: body.x, z: body.z, heading: bodyHeading(body) });
+    }
+  }
+
   // Fixed steps of the car with its damage. A car left while moving brakes to a stop by
   // itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
   function moveCar(steps: number, view: Mode) {
@@ -2415,6 +2463,8 @@ async function start() {
       const { length, width } = vehicle.spec;
       profile?.begin("breakables");
       breaking.step(STEP, { ...car, length, width });
+      if (driving) readSoftGround();
+      followOthers();
       stunts?.step(STEP, car, vehicle.spec);
       profile?.end("breakables");
       profile?.begin("police");

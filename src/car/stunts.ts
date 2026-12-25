@@ -1,18 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-066, REQ-067: what the player sees and hears of a slide and of a landing: marks and smoke of
- * the tyres, dust under the wheels, a shake of the view, and the numbers for the sound.
+ * REQ-066, REQ-067, REQ-081: what the player sees and hears of a slide and of a landing: marks and
+ * smoke of the tyres, dust under the wheels, a shake of the view, and the numbers for the sound. And
+ * the tracks that a vehicle leaves on soft ground.
  */
 import type { Object3D } from "three";
 import type { Slide } from "../audio/drift";
 import type { CarEffects } from "../fx";
 import { emissionCount } from "../fx/explosion";
 import { createRandom } from "../fx/random";
-import { createTyreMarks } from "../fx/tyreMarks";
+import { createTyreMarks, MARKS_SHOW, type Mark } from "../fx/tyreMarks";
 import { tyreSmoke } from "../fx/tyreSmoke";
 import type { CarState } from "./physics";
 import { skidOf, wheelSpots } from "./skid";
-import type { VehicleSpec } from "./spec";
+import { redHatchback, type VehicleSpec } from "./spec";
+
+type Pose = Pick<CarState, "x" | "z" | "heading">;
+type Changing<T> = { -readonly [K in keyof T]: T[K] };
+
+/** The wheels of the player's vehicle have the numbers 0 to 3, and those of other cars follow. */
+const OTHERS = 4;
+
+/** From this share of soft ground on, a slide tears up earth instead of leaving rubber. */
+const SOFT = 0.5;
+
+/** How a wheel moves: whether it rolls on, and its slip on hard and on soft ground (0 to 1). */
+interface Slip {
+  readonly rolls: boolean;
+  readonly hard: number;
+  readonly soft: number;
+}
+const ROLLING: Slip = { rolls: true, hard: 0, soft: 0 };
 
 /** Puffs a second from a rear wheel that slides fully. */
 const SMOKE = 26;
@@ -22,48 +40,110 @@ const SOFT_LANDING = 3;
 export function createStunts(options: {
   readonly parent: Object3D;
   readonly groundAt: (x: number, z: number) => number;
-  /** True on grass and earth. */
-  readonly softAt: (x: number, z: number) => boolean;
+  /** The share of grass and earth from 0 to 1; undefined while the map of it is not loaded. */
+  readonly softAt: (x: number, z: number) => number | undefined;
   readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
+  /** Where the picture is seen from; it moves. */
+  readonly eye: { readonly x: number; readonly z: number };
 }) {
-  const { parent, groundAt, softAt, effects } = options;
+  const { parent, groundAt, softAt, effects, eye } = options;
   const marks = createTyreMarks(parent, groundAt);
   const random = createRandom(6606);
   let carry = 0;
   let slide: Slide | undefined;
+  /** Used again for each wheel, so that a wheel needs no object of its own in each step. */
+  const wheel: Changing<Mark> = {
+    ...{ wheel: 0, x: 0, z: 0, look: "rubber", strength: 0, torn: 0 },
+  };
+
+  /**
+   * The wheel so far ahead of the middle and to its left marks the ground, if there is a reason.
+   * True on soft ground: this one answer also decides on the smoke and the sound.
+   */
+  function mark(
+    number: number,
+    { x, z, heading }: Pose,
+    [ahead, left]: readonly [number, number],
+    { print }: VehicleSpec,
+    { rolls, hard, soft }: Slip,
+  ): boolean {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    wheel.wheel = number;
+    wheel.x = x + ahead * sin + left * cos;
+    wheel.z = z + ahead * cos - left * sin;
+    const share = softAt(wheel.x, wheel.z);
+    // While the map is not loaded, a slide off the road is on earth.
+    const isSoft = (share ?? 1) >= SOFT;
+    const slip = isSoft ? soft : hard;
+    const rubber = !isSoft && slip > 0;
+    wheel.look = rubber ? "rubber" : print.tread;
+    wheel.torn = isSoft ? slip : 0;
+    // Without the map only a slide is sure to leave something.
+    wheel.strength = rubber || share === undefined ? slip : rolls ? share : share * slip;
+    marks.roll(wheel);
+    return isSoft;
+  }
+
+  /** The two tracks behind a vehicle, or the marks of its rear wheels: left and right. */
+  function markRear(first: number, pose: Pose, spec: VehicleSpec, slip: Slip) {
+    const { behind } = spec.print;
+    return [1, -1].map((side, i) =>
+      mark(first + i, pose, [-behind, (side * spec.track) / 2], spec, slip),
+    );
+  }
 
   return {
-    /** Tyre marks on the ground now. */
+    /** All marks and tracks; the part of the effects hides it after an error (REQ-080). */
+    mesh: marks.mesh,
+    /** Marks of sliding tyres on the ground now. */
     get marks() {
-      return marks.count;
+      return marks.slides;
+    },
+    /** Pieces of tracks on soft ground now. */
+    get tracks() {
+      return marks.tracks;
     },
     /** The slide of the tail for the sound; undefined while the tyres grip. */
     get slide() {
       return slide;
     },
+    /**
+     * Another car on its wheels: a number of its own, and its place in this step. Before `step`.
+     * Too far from the eye it leaves nothing, so the store stays free for what the player sees.
+     */
+    follow(id: number, car: Pose): void {
+      if (Math.hypot(car.x - eye.x, car.z - eye.z) > MARKS_SHOW) return;
+      markRear(OTHERS + 2 * id, car, redHatchback, ROLLING);
+    },
     /** One fixed step of the vehicle. */
     step(dt: number, car: CarState, spec: VehicleSpec): void {
       const { front, rear } = skidOf(car, spec);
-      const spots = front > 0 || rear > 0 ? wheelSpots(car, spec) : [];
-      const wheels = spots.map(({ x, z }, wheel) => ({
-        wheel,
-        x,
-        z,
-        strength: wheel < 2 ? front : rear,
-        soft: softAt(x, z),
-      }));
-      marks.step(dt, wheels);
-      const soft = softAt(car.x, car.z);
+      let soft: readonly boolean[] = [];
+      if (!car.flight) {
+        // On the street a tyre that grips leaves nothing, also while the other axle slides.
+        soft = markRear(2, car, spec, { rolls: true, hard: rear, soft: Math.max(front, rear) });
+        if (front > 0) {
+          const ahead = spec.wheelBase - spec.rearAxleOffset;
+          const sliding = { rolls: false, hard: front, soft: front };
+          mark(0, car, [ahead, spec.track / 2], spec, sliding);
+          mark(1, car, [ahead, -spec.track / 2], spec, sliding);
+        }
+      }
+      marks.step(dt);
       const speed = Math.abs(car.speed);
-      slide = rear > 0 ? { slip: rear, speed, soft } : undefined;
+      // One tyre on the street is enough for a squeal.
+      slide = rear > 0 ? { slip: rear, speed, soft: soft.every(Boolean) } : undefined;
       const puffs = emissionCount(SMOKE * rear, dt, carry);
       carry = puffs.carry;
       const travel = car.heading - (car.tyres?.slipAngle ?? 0);
       const velocity = [car.speed * Math.sin(travel), car.speed * Math.cos(travel)] as const;
       for (let puff = 0; puff < puffs.count; puff++)
-        for (const wheel of wheels.slice(2))
-          effects.puff(
-            tyreSmoke({ ...wheel, y: groundAt(wheel.x, wheel.z) }, velocity, wheel.soft, random),
+        wheelSpots(car, spec)
+          .slice(2)
+          .forEach(({ x, z }, i) =>
+            effects.puff(
+              tyreSmoke({ x, y: groundAt(x, z), z }, velocity, soft[i] === true, random),
+            ),
           );
     },
     /** A landing at this speed (m/s, straight down). Returns the strength of its thump. */

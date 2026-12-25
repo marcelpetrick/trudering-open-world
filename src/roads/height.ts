@@ -91,6 +91,8 @@ export function createRoadQueries(meshes: readonly RoadMesh[], ground: HeightFie
     surfaceAt: (x: number, z: number): RoadSurface => {
       return top(x, z)?.surface ?? "other";
     },
+    /** REQ-081: the drawn surface; "other" is a grass verge, and undefined the bare terrain. */
+    coverAt: (x: number, z: number): RoadSurface | undefined => top(x, z)?.surface,
   };
 }
 

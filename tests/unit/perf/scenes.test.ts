@@ -65,6 +65,7 @@ describe("the scenes", () => {
       "crash",
       "menus",
       "tank",
+      "lawn",
     ]);
     for (const { name, frames, events } of SCENES) {
       expect(frames, name).toBeGreaterThanOrEqual(600);

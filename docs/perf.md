@@ -342,6 +342,7 @@ Compare only runs from the same machine. To compare two builds on a busy machine
 | crash | Six runs at 60 to 70 km/h: at a fence, a hedge, a tree, a lamp, a parked car and a sign. |
 | menus | Help, the map and the vehicle menu open, and the vehicle changes. |
 | tank | The tank drives through hedges. |
+| lawn | The red car drives curves over the pitches of the sports ground and leaves tracks ([REQ-081](requirements.md#requirements)). New with that requirement, so the tables below do not have it. |
 
 ### Before and now, iteration 1
 

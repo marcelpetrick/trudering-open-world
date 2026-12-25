@@ -166,4 +166,15 @@ export const SCENES: readonly BenchScene[] = [
     ],
     storage: { ...NO_POLICE, [VEHICLE_STORAGE_KEY]: "tank" },
   },
+  {
+    name: "lawn",
+    what: "curves over the pitches of the sports ground, with tracks on the grass",
+    frames: 1800,
+    setup: [press("KeyF"), down("KeyW"), down("KeyA")],
+    events: [0, 300, 600, 900, 1200, 1500].map((at) => ({
+      at,
+      ...put("car", -2190 - at / 60, -440 - at / 60, Math.PI + 0.36, 36),
+    })),
+    storage: NO_DAMAGE,
+  },
 ];

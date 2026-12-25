@@ -44,7 +44,7 @@ export async function loadRoads(url: URL, field: HeightField, warn: (text: strin
       if (picture) textures[name] = picture;
     }),
   );
-  const { heightAt, surfaceAt } = createRoadQueries(data.meshes, field);
+  const { heightAt, surfaceAt, coverAt } = createRoadQueries(data.meshes, field);
   const group = new Group();
   group.name = "roads";
   const roadMaterials = createRoadMaterials(textures, true);
@@ -61,6 +61,7 @@ export async function loadRoads(url: URL, field: HeightField, warn: (text: strin
     tileSize: data.tileSize,
     groundAt: surfaceHeight(heightAt, field),
     surfaceAt,
+    coverAt,
     /** Uploads the road pictures; call it once while the game loads. */
     warmUp: (upload: (texture: Texture) => void) => uploadRoadTextures(roadMaterials, upload),
     update(x: number, z: number) {

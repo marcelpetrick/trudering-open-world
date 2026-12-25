@@ -368,7 +368,7 @@ Drive faster than 25 km/h, steer a little and hold **Space**. The tail breaks lo
 | Smallest radius of the path | – | 55 m | 145 m | 59 m | 68 m |
 | With gas and straight wheels: grip after | – | 1 s | 1 s | 1 s | 1 s |
 
-**What shows it.** [skid.ts](../src/car/skid.ts) turns the slip of each axle into a share from 0 to 1. [stunts.ts](../src/car/stunts.ts) uses it for the [marks](../src/fx/tyreMarks.ts) (one draw call, a ring buffer of 1,200 pieces, gone after 24 s), the [smoke](../src/fx/tyreSmoke.ts) (26 puffs a second from each rear wheel, in the particle draw call of the engine smoke) and the [squeal](#b20-sound-procedural-web-audio-2026-12-15).
+**What shows it.** [skid.ts](../src/car/skid.ts) turns the slip of each axle into a share from 0 to 1. [stunts.ts](../src/car/stunts.ts) uses it for the [marks](../src/fx/tyreMarks.ts) (one draw call, shared with the [tracks on grass](#b53-tracks-on-grass-req-081); on the street gone after 24 s), the [smoke](../src/fx/tyreSmoke.ts) (26 puffs a second from each rear wheel, in the particle draw call of the engine smoke) and the [squeal](#b20-sound-procedural-web-audio-2026-12-15).
 
 #### Jumps and ramps (REQ-067)
 
@@ -2534,6 +2534,7 @@ flowchart LR
 | Photo of the ground, pictures of the surfaces | plain colours |
 | Tags of the houses and pictures of their walls | the usual look |
 | Pictures of the trees | hidden trees; their trunks still stop a car |
+| Land map or ground photo, for the [soft ground](#b53-tracks-on-grass-req-081) | tracks on verges and behind slides only |
 | A part that loads later (houses, crows) | a shut door, no crows; the next visit tries again |
 
 A file that is cut short counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
@@ -2597,3 +2598,47 @@ flowchart LR
 | `@cyclonedx/cyclonedx-npm --validate` | 7.0.1, Apache-2.0 | Checks only the file that it writes itself, which knows npm packages and no data, textures or sounds. Removed: nothing uses it any more. |
 
 jsonschema needs attrs 26.1.0, jsonschema-specifications 2025.9.1, referencing 0.37.0 and rpds-py 2026.12.2. It checks times only with rfc3339-validator 0.1.4 (needs six 1.17.0) and addresses only with rfc3987-syntax 1.1.0 (needs lark 1.3.1). Without them it accepts a wrong time and says nothing, so [test_sbom.py](../tests/tools/test_sbom.py) checks that a wrong one is found. All nine are MIT licensed, compatible with GPL-3.0-or-later, and not part of the release. The other packages of the extra `json-validation` check formats that this SBOM does not use, so they are not installed.
+
+### B53. Tracks on grass (REQ-081)
+
+**Purpose.** A vehicle that drives over grass leaves tracks for a minute. This section says which ground counts, how the tracks are drawn, and what they cost. The choices are in [A-76](requirements.md#assumptions-to-confirm).
+
+```mermaid
+%% Purpose: from the wheels to the tracks. C4 component view, scope: the game client.
+flowchart LR
+  main["main.ts<br/>fixed step of 1/60 s"] -->|"the player's car; police and hit cars"| stunts["stunts.ts<br/>place, look and strength of each wheel"]
+  stunts -->|"how soft is it here?"| soft["softAt in main.ts"]
+  soft -->|"street, path, verge"| roads["roads/height.ts"]
+  soft -->|"all other ground"| ground["softGround.ts<br/>1 bit for each m²"]
+  ground -->|"both pictures, once"| worker["softGroundWorker.ts<br/>reads them beside the game"]
+  stunts -->|"roll, step"| marks["tyreMarks.ts<br/>one mesh, 4,800 pieces"]
+```
+
+**Which ground is soft.** The first rule that fits decides:
+
+1. A carriageway, a path, a sidewalk, a bridge or a ramp is hard.
+2. A verge that the game draws as grass is soft.
+3. [softGround.ts](../src/fx/softGround.ts) decides the rest. Forest is soft. Grass is soft, but not where the photo is red: that is a running track or a court. Paved land and water are hard. Most yards, gardens and fields have no class. There the photo decides: the colours of plants and soil are soft, grey is hard.
+
+The map has one bit for each square metre, 1.9 MB in all. The share of soft cells in 3 × 3 gives soft edges. The game reads both pictures when the player first sits in a vehicle. Until then, or when a file is missing, only the verges and slides leave tracks.
+
+**Who reads the map.** A worker does ([softGroundWorker.ts](../src/fx/softGroundWorker.ts)), because the browser stops the page while it decodes a big picture. Where a browser has no canvas in a worker, or the worker fails or does not answer within 20 s, the page reads the map with the same code ([softBits.ts](../src/fx/softBits.ts)), 16 rows at a time with a pause after each. Measured on 2026-12-25 on a busy computer, three times each, on a page with only this loader: 1 to 2 long tasks of 64 to 120 ms before the worker, and none with it.
+
+**One rule for a slide.** [stunts.ts](../src/car/stunts.ts) asks for the ground under each wheel once in a step. That answer decides on the mark, the smoke and the sound. On hard ground a tyre leaves rubber only for its own slip, so a hard bend marks the street under the front tyres alone.
+
+**How they are drawn.** [tyreMarks.ts](../src/fx/tyreMarks.ts) keeps the rubber of [slides](#drift-with-the-handbrake-req-066) and all tracks in one mesh.
+
+- **One store.** The pieces lie in a ring. A new piece overwrites the oldest one, and only its four corners go to the graphics card. The shader fades each piece by its age.
+- **Soft ends.** The first and the last corners of a strip have the strength 0. Neighbours share their corners, so pressed grass turns into torn earth without a step.
+- **No dark crossings.** The colours multiply the picture. The stencil buffer lets only the first piece darken a point, and the newest piece is drawn first. For this the renderer has `stencil: true` in [main.ts](../src/main.ts).
+- **No flicker.** The pitches of the sports ground are drawn 3 to 5 cm above the ground that the wheels touch. So the shader moves a track up to 6.5 cm towards the eye, for the depth only. The pattern turns into its mean far away, and tracks fade between 70 and 120 m. Other cars that are farther away lay none, so the store stays free.
+- **After an error.** When the part of the effects goes off, it hides the mesh, because nothing fades the tracks any more ([B51](#b51-the-game-does-not-crash-req-080)).
+- **Kerbs.** A piece whose middle lies more than 3 cm off the ground is left out.
+
+**Add a pattern.** Add its name to `Tread` in [spec.ts](../src/car/spec.ts) and its width to `LOOKS` in [tyreMarks.ts](../src/fx/tyreMarks.ts), then its lines to the fragment shader there. Set `print` of the vehicle to it.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/fx tests/unit/car/stunts.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/tracks.spec.ts --workers 1`. Both tests pass.
+3. Open the game with `?teleport`, get into the car and run `__teleport("car", -2190, -440, 3.5, 10)` in the console of the browser. Drive on. `__game.jumps.tracks` grows, and two lines lie behind the car.

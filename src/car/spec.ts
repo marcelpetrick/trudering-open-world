@@ -65,6 +65,15 @@ export interface Drift {
   readonly calm: number;
 }
 
+/** What a vehicle presses into soft ground (REQ-081). */
+export type Tread = "tyre" | "coarse" | "links";
+
+/** Where its two tracks begin: so far (m) behind the middle, on each side at half of `track`. */
+export interface Print {
+  readonly tread: Tread;
+  readonly behind: number;
+}
+
 export type VehicleId = "hatchback" | "buggy" | "tank";
 
 /**
@@ -88,6 +97,7 @@ export interface VehicleSpec {
   /** Distance from the footprint centre back to the rear axle. The centre carries the mass. */
   readonly rearAxleOffset: number;
   readonly wheelRadius: number;
+  readonly print: Print;
   readonly mass: number;
   /** Height of the centre of mass: how much load moves forwards under braking. */
   readonly massHeight: number;
@@ -214,6 +224,8 @@ export const redHatchback: VehicleSpec = {
   track: 1.56,
   rearAxleOffset: 1.3,
   wheelRadius: 0.32,
+  // The rear wheels roll over the marks of the front ones.
+  print: { tread: "tyre", behind: 1.3 },
   mass: 1250,
   massHeight: 0.53,
   yawRadius: 1.2,
@@ -309,6 +321,7 @@ export const buggy: VehicleSpec = {
   track: 1.56,
   rearAxleOffset: 1.2,
   wheelRadius: 0.37,
+  print: { tread: "coarse", behind: 1.2 },
   mass: 760,
   massHeight: 0.56,
   yawRadius: 1.0,
@@ -394,6 +407,8 @@ export const tank: VehicleSpec = {
   rearAxleOffset: 2.45,
   // The drive sprocket.
   wheelRadius: 0.35,
+  // The middle of a track runs along itself, also in a turn on the spot.
+  print: { tread: "links", behind: 0 },
   mass: 60000,
   massHeight: 1.1,
   yawRadius: 2.6,

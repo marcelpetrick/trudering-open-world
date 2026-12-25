@@ -245,7 +245,8 @@ interface Window {
     /**
      * REQ-066, REQ-067: the ramps, the longest jump since the page loaded, the jump that runs (m
      * above the ground, m, s), the tyre marks on the ground, and the squeal level (0 to 1; 0 while
-     * muted).
+     * muted). REQ-081: the pieces of tracks on soft ground, and how soft it is under the middle of
+     * the car (0 to 1; undefined in the air and until the map of the soft ground is read).
      */
     readonly jumps: {
       readonly ramps: readonly import("./street/ramps").Ramp[];
@@ -253,6 +254,8 @@ interface Window {
       readonly flight:
         { readonly above: number; readonly length: number; readonly seconds: number } | undefined;
       readonly tyreMarks: number;
+      readonly tracks: number;
+      readonly softGround: number | undefined;
       readonly squeal: number;
     };
     /**
