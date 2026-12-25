@@ -17,7 +17,6 @@ import {
 } from "../game/walker";
 import { createRng } from "../npc/rng";
 import {
-  ARREST_LINES,
   DIZZY_LINES,
   EXCUSE_LINES,
   FIGURE_LINES,
@@ -67,7 +66,7 @@ export const SCENE = {
   longest: 12,
 } as const;
 
-/** Nobody says more lines of one list in a scene. */
+/** Nobody says more lines of one list in a scene; each list is longer than that. */
 const MOST_LINES = 3;
 
 interface Pose extends Spot {
@@ -187,18 +186,16 @@ export function createArrest({
   /** Where the walker's own step puts an officer: on their way, see walk. */
   let place: Spot = { x: 0, z: 0 };
   const world: WalkerWorld = { resolve: () => place, heightAt };
-  /** The lines that were not said yet. A list starts again when it could run out in a scene. */
-  let unsaid = ARREST_LINES;
-  function renewLines() {
-    for (const lines of [OFFICER_LINES, EXCUSE_LINES, FIGURE_LINES, DIZZY_LINES]) {
-      const said = lines.filter((line) => !unsaid.includes(line));
-      if (lines.length - said.length < MOST_LINES) unsaid = [...unsaid, ...said];
-    }
-  }
+  /** Of each list, the lines of this round that were not said yet, and all that were said. */
+  const rounds = new Map<readonly string[], { left: readonly string[]; said: readonly string[] }>();
+  /** Every line of a list comes once before one comes again, and none soon after itself. */
   const pick = (lines: readonly string[]) => {
-    const left = lines.filter((line) => unsaid.includes(line));
-    const line = left[random.int(left.length)] as string;
-    unsaid = unsaid.filter((other) => other !== line);
+    const { left, said } = rounds.get(lines) ?? { left: [], said: [] };
+    const now = left.length > 0 ? left : lines;
+    const recent = said.slice(-MOST_LINES);
+    const free = now.filter((line) => !recent.includes(line));
+    const line = free[random.int(free.length)] as string;
+    rounds.set(lines, { left: now.filter((other) => other !== line), said: [...recent, line] });
     return line;
   };
 
@@ -413,7 +410,6 @@ export function createArrest({
       officers = callOut(at);
       if (officers.length === 0) return false;
       setting = at;
-      renewLines();
       clock = 0;
       enter("approach");
       const { x, z, heading } = at.figure;

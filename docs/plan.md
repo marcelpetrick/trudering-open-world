@@ -255,6 +255,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 40 | Tracks on grass (REQ-081) behind the red car, the buggy and the tank, which go away by themselves | none on the street; no more than one more draw call | v0.29.0 |
 | 41 | Traffic cars that crumple, fold and get squashed under the tank (REQ-082) | the tank gets over a parked car and leaves it flat; no scene is slower | v0.29.0; after step 18 |
 | 42 | Smaller and checked world files (REQ-073, REQ-080): better packing of buildings, terrain and roads, a size and a hash for each file; from the [asset review](reviews/2026-12-25.md#all-assets) | the first load is about 7 MB smaller with the same pictures; a wrong file is found | v0.29.0 |
+| 43 | No stutter (REQ-073, REQ-068), from the review of the code: scratches are rebuilt one by one, no search of the whole street network in one step, wall hits of thrown cars at the right place and only once | tests count the work of a step; the numbers before and after are in [perf.md](perf.md) | v0.28.0 when it is ready in time, else v0.29.0 |
 
 **Corrected on 2026-12-25** after a check of the plan in a fresh context, which found four high points:
 

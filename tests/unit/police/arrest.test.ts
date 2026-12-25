@@ -293,6 +293,28 @@ describe("the arrest scene (REQ-061)", () => {
     for (let i = 0; i < 20; i++) scene();
   });
 
+  it.each([
+    ["officers", OFFICER_LINES],
+    ["excuses", EXCUSE_LINES],
+    ["remarks", FIGURE_LINES],
+    ["last lines", DIZZY_LINES],
+  ])("says all %s before one comes again, and none in two scenes in a row", (_, list) => {
+    for (let seed = 1; seed <= 3; seed++) {
+      const arrest = createArrest({ heightAt: () => 0, seed });
+      const said: string[] = [];
+      while (said.length < 2 * list.length) {
+        arrest.start(setting());
+        while (arrest.running)
+          for (const cue of arrest.step())
+            if (cue.kind === "shout" && (list as readonly string[]).includes(cue.line))
+              said.push(cue.line);
+      }
+      expect(new Set(said.slice(0, list.length)).size).toBe(list.length);
+      expect(new Set(said.slice(list.length, 2 * list.length)).size).toBe(list.length);
+      said.forEach((line, i) => expect(said.slice(Math.max(0, i - 3), i)).not.toContain(line));
+    }
+  });
+
   it("stops at once when it is broken off, and can start again", () => {
     const arrest = createArrest({ heightAt: () => 0, seed: 1 });
     arrest.start(setting());
