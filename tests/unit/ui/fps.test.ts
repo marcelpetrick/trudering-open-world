@@ -82,7 +82,8 @@ describe("the history of the frame times (REQ-072)", () => {
     expect(meter.history()).toEqual([...Array<number>(99).fill(50), 100]);
   });
 
-  it("costs far less than 0.1 ms per frame", () => {
+  // The browser test repair_fps.spec.ts checks that the box is drawn only once per second.
+  it("counts a frame in far less than 0.1 ms", () => {
     const meter = createFpsMeter();
     const frames = 100_000;
     const start = performance.now();

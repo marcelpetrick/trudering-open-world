@@ -183,7 +183,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 Three questions have lists of their own. `roofs` tells on which cars a vehicle can come down, with their IDs. The traffic gets its obstacles by kind, because it treats each kind in its own way. The drivers of hit cars get theirs inside the traffic simulation.
 
-**Where the walker goes.** `placeWalker` in `main.ts` puts the player on their feet at a place. The walker, their last step and the drawn figure move together ([walkerPlace.ts](../src/game/walkerPlace.ts)). `createWalkerWorld` there reads the own vehicle in each step, so nobody has to tell the walker that it has moved ([test](../tests/unit/game/walkerPlace.test.ts)). Out of a house `stepOut` finds a place that is in no car and in no person.
+**Where the walker goes.** `placeWalker` in `main.ts` puts the player on their feet at a place. The walker, their last step and the drawn figure move together ([walkerPlace.ts](../src/game/walkerPlace.ts)). `createWalkerWorld` there reads the own vehicle in each step, so nobody has to tell the walker that it has moved ([test](../tests/unit/game/walkerPlace.test.ts)). A car can push the player, but never into a house (REQ-080): when the push ends in a wall, or in a corner that has no way out, they stand at the nearest free place that has one. The same frees a player who is already in a house. The search runs only while something touches the player. Out of a house `stepOut` finds a place that is in no car and in no person.
 
 The list below is the plan of phase 1. It shows ideas for the larger map, such as the streamer.
 
@@ -2481,6 +2481,8 @@ flowchart LR
 
 **One root size.** The interface is in `rem`. The [text size](../src/ui/textSize.ts) sets the font size of `<html>` in percent, so every part scales together. At 100 % it sets nothing.
 
+**The largest size.** A window shows a size only when it has the room (`ROOM` in [textSize.ts](../src/ui/textSize.ts)). At 100 % a touch screen needs 560 x 312 px. A desktop window needs 560 x 360 px and a sum of both sides of 1000 px, for example 640 x 360: there the errand box stands between the HUD box and the credit. A browser with a larger font needs more in proportion. The factor of the text size is 1 at 16 px, so the maps stay sharp there too.
+
 **Rules for a new part of the interface.**
 
 1. Write every size in `rem` or `em`. 1 rem is 16 px at 100 %. Only hairlines of 1 or 2 px stay in `px`.
@@ -2489,7 +2491,7 @@ flowchart LR
 4. A picture on a canvas: count in units of its CSS size at 100 % and multiply by the factor of the text size, as the [minimap](../src/ui/minimap.ts) and the [big map](../src/ui/bigMap.ts) do.
 5. A part that JavaScript places in px: divide the measured boxes by the factor, place, multiply back, as the [speedometer](../src/ui/speedometer.ts) does.
 6. A part that stands on the HUD: add it to the parts that the speedometer keeps clear of in `measureSpace`.
-7. A window that is low for its text size has rules of its own in [index.html](../index.html) (`max-height` in `rem`). Check a new part at 200 % in 1280 x 720 and on a phone.
+7. A window that is low for its text size has rules of its own in [index.html](../index.html) (`max-height` in `rem`). Check a new part at 200 % in 1280 x 720, in the low windows of the [browser test](../tests/e2e/text_size.spec.ts) and on a phone.
 8. On a touch screen, the key of the [layout](../src/main.ts) is `--fps-corner`: where [fpsBox.css](../src/ui/fpsBox.css) sets it, the touch buttons stand below the FPS box.
 
 The [size test](../tests/unit/ui/pixelSizes.test.ts) fails on a fixed `px` size and on a media query that asks a width or a height. Its exceptions carry their reason.

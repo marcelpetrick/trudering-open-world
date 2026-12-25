@@ -11,6 +11,8 @@ import {
   worldScale,
 } from "../../../src/ui/textSize";
 
+const PHONE = { browser: 1, touch: true };
+
 describe("the text sizes (REQ-072)", () => {
   it("offers the sizes of the owner", () => {
     expect(TEXT_SIZES).toEqual([80, 90, 100, 125, 150, 175, 200]);
@@ -37,8 +39,6 @@ describe("the text sizes (REQ-072)", () => {
   });
 
   it.each([
-    [1280, 720, 200],
-    [3840, 2160, 200],
     // A tablet, both ways.
     [834, 1194, 200],
     [1194, 834, 200],
@@ -53,14 +53,50 @@ describe("the text sizes (REQ-072)", () => {
     [360, 640, 100],
     [640, 320, 100],
     [200, 165, 100],
-  ])("limits a window of %i x %i to %i %%", (width, height, size) => {
+  ])("limits a touch screen of %i x %i to %i %%", (width, height, size) => {
+    expect(largestSize(width, height, { browser: 1, touch: true })).toBe(size);
+  });
+
+  it.each([
+    [3840, 2160, 200],
+    [1280, 720, 200],
+    [1280, 719, 175],
+    [1024, 768, 175],
+    // Lower ones: the errand box and the credit need the height.
+    [1366, 650, 175],
+    [1280, 600, 150],
+    [1024, 600, 150],
+    [1000, 500, 125],
+    [844, 390, 100],
+    // A low window that is narrow too: the credit has a third line.
+    [800, 450, 125],
+    [775, 450, 100],
+    [1160, 720, 175],
+    // Held upright, and square.
+    [720, 1280, 200],
+    [1000, 1000, 175],
+  ])("limits a desktop window of %i x %i to %i %%", (width, height, size) => {
     expect(largestSize(width, height)).toBe(size);
+  });
+
+  it("limits by the font size of the browser, but never what Automatic wants", () => {
+    // 24 px instead of 16 px: 1280 x 720 has the room of 853 x 480.
+    const large = { browser: 1.5, touch: false };
+    expect(largestSize(1280, 720, large)).toBe(125);
+    expect(shownSize(200, 1280, 720, large)).toBe(125);
+    expect(shownSize("auto", 1280, 720, large)).toBe(100);
+    // 4K at 200 % of 24 px has the room of 1280 x 720 at 16 px.
+    expect(shownSize("auto", 3840, 2160, large)).toBe(200);
+    expect(worldScale(200, 1280, 720, large)).toBe(1.25);
+    expect(sizeNote(200, 1280, 720, large)).toBe(
+      "200 % does not fit this window. It shows 125 %, the largest that fits here.",
+    );
   });
 
   it("shows the choice, within the limit of the window; small sizes always fit", () => {
     expect(shownSize("auto", 2560, 1440)).toBe(125);
     expect(shownSize(200, 1280, 720)).toBe(200);
-    expect(shownSize(200, 390, 844)).toBe(125);
+    expect(shownSize(200, 390, 844, PHONE)).toBe(125);
     expect(shownSize(150, 640, 320)).toBe(100);
     expect(shownSize(80, 640, 320)).toBe(80);
   });
@@ -74,25 +110,30 @@ describe("the text sizes (REQ-072)", () => {
 
   it("says what shows, and why it is less than the choice", () => {
     expect(sizeNote("auto", 2560, 1440)).toBe("Automatic picks 125 % for this window.");
-    expect(sizeNote("auto", 390, 844)).toBe(
+    expect(sizeNote("auto", 390, 844, PHONE)).toBe(
       "Automatic picks 100 % for this window. The largest that fits here is 125 %.",
     );
     expect(sizeNote(150, 1920, 1080)).toBe("The text shows at 150 %.");
     expect(sizeNote(100, 360, 640)).toBe(
       "The text shows at 100 %. The largest that fits here is 100 %.",
     );
-    expect(sizeNote(200, 390, 844)).toBe(
+    expect(sizeNote(200, 390, 844, PHONE)).toBe(
       "200 % does not fit this window. It shows 125 %, the largest that fits here.",
     );
   });
 });
 
-function fakeWindow(width: number, height: number) {
+/** A window; `font` is the font size of the browser in px. */
+function fakeWindow(width: number, height: number, { font = 16, touch = false } = {}) {
   const listeners: (() => void)[] = [];
   const style = { fontSize: "" };
   const view = {
     innerWidth: width,
     innerHeight: height,
+    matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" && touch }),
+    getComputedStyle: () => ({
+      fontSize: `${(font * parseFloat(style.fontSize || "100%")) / 100}px`,
+    }),
     document: { documentElement: { style } },
     addEventListener: (type: string, listener: () => void) => {
       expect(type).toBe("resize");
@@ -119,8 +160,22 @@ describe("createTextScale (REQ-072)", () => {
     expect(style.fontSize).toBe("");
   });
 
+  it("counts from the font size of the browser, whatever size shows before", () => {
+    const { view, style, resize } = fakeWindow(1280, 720, { font: 24 });
+    let choice: "auto" | 200 = "auto";
+    const scale = createTextScale(view, () => choice);
+    // 24 px: the maps draw 1.5 times the pixels.
+    expect([style.fontSize, scale.factor, scale.world]).toEqual(["", 1.5, 1]);
+    choice = 200;
+    scale.apply();
+    expect([style.fontSize, scale.factor]).toEqual(["125%", 1.875]);
+    expect(scale.note()).toContain("It shows 125 %");
+    resize(1920, 1080);
+    expect([style.fontSize, scale.factor]).toEqual(["200%", 3]);
+  });
+
   it("applies a new choice at once and tells its watchers", () => {
-    const { view, style, resize } = fakeWindow(390, 844);
+    const { view, style, resize } = fakeWindow(390, 844, { touch: true });
     let choice: 80 | 200 = 80;
     const scale = createTextScale(view, () => choice);
     const seen: [number, string][] = [];

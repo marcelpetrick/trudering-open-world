@@ -275,6 +275,38 @@
           font-size: 0.8rem;
         }
       }
+      /* REQ-072: the credit and the minimap grow with the text size. At any size but 100 %, where
+         the page has a font size of its own, the note stands above the one and left of the other. */
+      :root[style*="font-size"] body:not(.touch-active) #call-hint {
+        --edge: clamp(0.75rem, 3vw, 1.75rem);
+        --map: 12.5rem;
+        --widest: 90vw;
+        max-width: max(
+          10rem,
+          min(var(--widest), calc(100vw - 2 * (var(--edge) + var(--map) + 0.25rem)))
+        );
+      }
+      @container game (max-height: 32rem) {
+        :root[style*="font-size"] body:not(.touch-active) #call-hint {
+          --widest: 48vw;
+          bottom: max(20%, calc(var(--edge) + 4.65rem));
+        }
+      }
+      /* The credit is smaller here, and the minimap too. */
+      @container game (max-height: 28rem) {
+        :root[style*="font-size"] body:not(.touch-active) #call-hint {
+          --map: min(12.5rem, 35dvh);
+          --widest: 46vw;
+          bottom: calc(var(--edge) + 3.25rem);
+        }
+      }
+      /* In a narrow window it has a third line. */
+      @container game (max-height: 28rem) and
+        ((max-width: 38rem) or ((max-width: 40rem) and (min-height: 25rem))) {
+        :root[style*="font-size"] body:not(.touch-active) #call-hint {
+          bottom: calc(var(--edge) + 4.3rem);
+        }
+      }
       /* REQ-072: on a touch screen the note of a called car keeps clear of the banner and the
          buttons: at the foot of a sideways screen, right of the middle when it is low for its text
          size, low on an upright one. */

@@ -87,6 +87,18 @@ export function outOfBodies(place: Spot, radius: number, bodies: readonly Box[])
   return bodies.reduce((at, body) => circleOutOfBox(at.x, at.z, radius, body) ?? at, place);
 }
 
+/** A place that a body would only just touch counts as clear of it (m). */
+const TOUCH = 1e-6;
+
+/** True when a round thing at a place touches none of the bodies. */
+export const clearOfBodies = ({ x, z }: Spot, radius: number, bodies: readonly Box[]): boolean =>
+  !bodies.some((body) => {
+    // Most bodies are far away: that takes no angles.
+    const reach = radius + body.halfLength + body.halfWidth;
+    if (Math.abs(x - body.x) >= reach || Math.abs(z - body.z) >= reach) return false;
+    return circleOutOfBox(x, z, radius - TOUCH, body) !== undefined;
+  });
+
 /** Half the square that the figure needs (m). */
 const FIGURE = { long: RADIUS, wide: RADIUS };
 

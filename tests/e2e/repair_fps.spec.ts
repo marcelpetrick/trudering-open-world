@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-030: holding R repairs the car, 10 % health per second, for free.
 // REQ-029: the HUD shows the frames per second the game actually draws.
+// REQ-072: the box of the frame rate costs next to nothing, because it changes once per second.
 import { expect, test, type Page } from "@playwright/test";
+import { withoutPicture } from "./helpers/layout";
 
 /** A free 7 m run up to a real trunk of the slice (tree at x -84.5, z -94.9), facing +z. */
 const START = { x: -84.5, z: -101.9, heading: 0 };
@@ -60,6 +62,33 @@ test("the frames per second match the frames actually drawn", async ({ page }) =
   // skipped callbacks was off by a factor of 80.
   expect(shown / drawnRate).toBeGreaterThan(0.4);
   expect(shown / drawnRate).toBeLessThan(2.5);
+});
+
+test("REQ-072 the graph is drawn once per second, not in every frame", async ({ page }) => {
+  // Without the 3D picture there are many frames per second, also without a graphics card.
+  await withoutPicture(page);
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
+  const graph = page.locator("#fps .fps-graph svg");
+  await expect(graph).toBeVisible({ timeout: 15_000 });
+  const { frames, changes } = await page.evaluate(async () => {
+    const game = window.__game;
+    const picture = document.querySelector("#fps .fps-graph svg")?.parentElement;
+    if (!game || !picture) throw new Error("the game has no frame rate box");
+    let changes = 0;
+    const observer = new MutationObserver((records) => {
+      changes += records.filter(({ addedNodes }) => addedNodes.length > 0).length;
+    });
+    observer.observe(picture, { childList: true });
+    const before = game.drawn.frames;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    observer.disconnect();
+    return { frames: game.drawn.frames - before, changes };
+  });
+  // Enough frames to tell the two apart.
+  expect(frames).toBeGreaterThan(8);
+  expect(changes).toBeGreaterThan(0);
+  expect(changes).toBeLessThanOrEqual(4);
 });
 
 test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {

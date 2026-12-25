@@ -6,6 +6,12 @@ import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./h
 
 /** The largest size that each window has room for (A-72). */
 const DESKTOPS = [
+  // Low windows of a laptop: the errand box, the notes and the credit share little height.
+  { width: 1366, height: 650, automatic: 100, largest: 175, dialogs: false },
+  { width: 1280, height: 600, automatic: 100, largest: 150, dialogs: false },
+  { width: 1024, height: 600, automatic: 100, largest: 150, dialogs: false },
+  { width: 1000, height: 500, automatic: 100, largest: 125, dialogs: false },
+  { width: 1024, height: 768, automatic: 100, largest: 175, dialogs: false },
   { width: 1280, height: 720, automatic: 100, largest: 200, dialogs: true },
   { width: 1920, height: 1080, automatic: 100, largest: 200, dialogs: false },
   { width: 2560, height: 1440, automatic: 125, largest: 200, dialogs: false },
@@ -139,17 +145,22 @@ interface View {
 }
 
 /** Each size in one window: the root size, the note, the HUD and, at the ends, the dialogs. */
-async function checkSizes(page: Page, view: View, sizes: readonly number[], touch: boolean) {
+async function checkSizes(
+  page: Page,
+  view: View,
+  sizes: readonly number[],
+  { touch = false, font = 16 } = {},
+) {
   const { width, height, automatic, largest } = view;
   await page.setViewportSize({ width, height });
   await choose(page, "auto");
-  expect(await rootSize(page)).toBe((16 * automatic) / 100);
+  expect(await rootSize(page)).toBe((font * automatic) / 100);
   for (const size of sizes) {
     const shown = Math.min(size, largest);
     const note = await choose(page, size);
     expect(note).toContain(`${shown} %`);
     if (size > largest) expect(note).toContain("does not fit");
-    expect(await rootSize(page)).toBe((16 * shown) / 100);
+    expect(await rootSize(page)).toBe((font * shown) / 100);
     const at = `${width}x${height} at ${size}`;
     if (touch) {
       await touchAgain(page);
@@ -175,8 +186,35 @@ test("REQ-072 every text size keeps the HUD and the dialogs of a desktop window 
   const errors = await load(page);
   await page.keyboard.press("KeyF");
   await expect(page.locator("#speedometer")).toBeVisible({ timeout: 60_000 });
-  for (const desktop of DESKTOPS) await checkSizes(page, desktop, [80, 100, 150, 200], false);
+  for (const desktop of DESKTOPS) await checkSizes(page, desktop, [80, 100, 150, 200]);
   expect(errors).toEqual([]);
+});
+
+test("REQ-072 a larger font of the browser counts for the limit and for the maps", async ({
+  playwright,
+  baseURL,
+}, { project }) => {
+  test.setTimeout(400_000);
+  const { launchOptions } = project.use;
+  const args = [...(launchOptions?.args ?? []), "--blink-settings=defaultFontSize=24"];
+  const browser = await playwright.chromium.launch({ ...launchOptions, args });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 720 } });
+    await withoutPicture(page);
+    const errors = await load(page);
+    await page.keyboard.press("KeyF");
+    await expect(page.locator("#speedometer")).toBeVisible({ timeout: 60_000 });
+    expect(await rootSize(page)).toBe(24);
+    // The map is drawn as large as it shows.
+    const map = page.locator("#minimap");
+    await expect(map).toHaveAttribute("width", "300");
+    expect((await map.boundingBox())?.width).toBe(300);
+    const view = { width: 1280, height: 720, automatic: 100, largest: 125, dialogs: true };
+    await checkSizes(page, view, [100, 200], { font: 24 });
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
 });
 
 for (const device of TOUCH_DEVICES) {
@@ -194,7 +232,7 @@ for (const device of TOUCH_DEVICES) {
       test.setTimeout(900_000);
       const errors = await load(page);
       await expect(page.locator(".touch-settings summary")).toBeVisible();
-      for (const view of device.views) await checkSizes(page, view, device.sizes, true);
+      for (const view of device.views) await checkSizes(page, view, device.sizes, { touch: true });
       // In the car the pedals take more room. A tap, so the touch buttons stay.
       await page.setViewportSize(device.views[0]);
       await touchAgain(page);
