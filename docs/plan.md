@@ -215,7 +215,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | done (0.27.18, on `main`), in v0.28.0; before the release all scenes are measured once more on a quiet machine |
 | 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.31.0; after step 28 |
 | 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.30.0; beside step 28 |
-| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | started; v0.29.0 |
+| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | done (0.28.8 to 0.28.10), in v0.29.0 |
 | 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.32.0; after steps 16 and 18 |
 | 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.33.0 |

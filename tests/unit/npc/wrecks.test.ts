@@ -12,6 +12,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/npc/flight";
 import { newDamage, type CarDamage } from "../../../src/npc/crashDamage";
+import { UNSEEN } from "../../../src/npc/carFleet";
 import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
 import { carForm } from "../../../src/npc/carForms";
 import { FINISH, PANE, PIECE } from "../../../src/npc/carMold";
@@ -104,6 +105,32 @@ describe("wreck meshes (REQ-039)", () => {
     expect([meshes.size, parent.children.length]).toEqual([0, 0]);
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(freed).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws a hit car once while the game loads, where nobody sees it (REQ-073)", () => {
+    const { pileup } = thrown(30);
+    const parent = new Group();
+    const template = new Mesh();
+    template.layers.set(3);
+    const meshes = createWrecks(parent, template);
+    const undo = meshes.rehearse();
+    const hidden = parent.children[0] as Mesh;
+    // It is drawn although it is out of the view, and it is no wreck.
+    expect([hidden.position.y, hidden.frustumCulled, hidden.visible]).toEqual([
+      ...[UNSEEN, false, true],
+    ]);
+    expect([meshes.size, hidden.layers.mask, hidden.castShadow]).toEqual([0, 8, false]);
+    const [freed, kept] = [vi.fn(), vi.fn()];
+    hidden.addEventListener("dispose" as "added", freed);
+    hidden.geometry.addEventListener("dispose", freed);
+    (hidden.material as Material).addEventListener("dispose", kept);
+    undo();
+    expect(parent.children).toEqual([]);
+    expect(freed).toHaveBeenCalledTimes(2);
+    expect(kept).not.toHaveBeenCalled();
+    // The first wreck has the same material, so it finds the shader ready.
+    meshes.sync(pileup.wrecks);
+    expect((parent.children[0] as Mesh).material).toBe(hidden.material);
   });
 
   it("leaves nothing behind when the layer goes (REQ-080)", () => {

@@ -5,6 +5,7 @@
  * or lands, with broken glass and blinking hazard lights. The pile-up decides when a wreck goes.
  */
 import type { Object3D } from "three";
+import { UNSEEN } from "./carFleet";
 import { FINISH, PANE, PIECE } from "./carMold";
 import { createOwnCar, createOwnMaterial, type OwnCar } from "./carWreck";
 import { newDamage, type CarDamage } from "./crashDamage";
@@ -123,18 +124,27 @@ export function createWrecks(
   const material = createOwnMaterial();
   const shown = new Map<number, Shown>();
 
+  function add(mesh: OwnCar["mesh"]) {
+    mesh.name = "NPC wreck";
+    mesh.castShadow = template.castShadow;
+    mesh.receiveShadow = true;
+    mesh.layers.mask = template.layers.mask;
+    parent.add(mesh);
+  }
+
+  function drop(mesh: OwnCar["mesh"]) {
+    parent.remove(mesh);
+    mesh.dispose();
+    mesh.geometry.dispose();
+  }
+
   function create(wreck: Wreck): Shown {
     const item: Shown = {
       ...createOwnCar(wreck, material),
       ...{ id: wreck.id, body: wreck.body, damage: newDamage() },
       ...{ glass: new Map(), time: 0, settled: SETTLED },
     };
-    const { mesh } = item;
-    mesh.name = "NPC wreck";
-    mesh.castShadow = template.castShadow;
-    mesh.receiveShadow = true;
-    mesh.layers.mask = template.layers.mask;
-    parent.add(mesh);
+    add(item.mesh);
     const lit = hazards ? 1 : 0;
     show(item, { left: lit, right: lit });
     shown.set(wreck.id, item);
@@ -142,9 +152,7 @@ export function createWrecks(
   }
 
   function remove(item: Shown) {
-    parent.remove(item.mesh);
-    item.mesh.dispose();
-    item.mesh.geometry.dispose();
+    drop(item.mesh);
     shown.delete(item.id);
   }
 
@@ -227,6 +235,19 @@ export function createWrecks(
     },
     has(id: number) {
       return shown.has(id);
+    },
+    /**
+     * REQ-073: shows a hit car deep below the ground until the returned function runs, so that the
+     * first crash finds the shader ready.
+     */
+    rehearse(): () => void {
+      const { mesh } = createOwnCar({ id: 0, variant: 0, paint: 0 }, material);
+      mesh.position.y = UNSEEN;
+      mesh.frustumCulled = false;
+      add(mesh);
+      return () => {
+        drop(mesh);
+      };
     },
     /** Takes all meshes away and frees them and their material (REQ-080). */
     dispose() {

@@ -6,7 +6,14 @@ import {
   type CollisionRing,
 } from "../car/collision";
 import { LEVEL_COUNT, carForm } from "../npc/carForms";
-import { STILL, createCarMeshes, levelFor, plateOf, type CarHost } from "../npc/carFleet";
+import {
+  STILL,
+  createCarMeshes,
+  drawUnseen,
+  levelFor,
+  plateOf,
+  type CarHost,
+} from "../npc/carFleet";
 import { CAR_SHAPES, paintOf, variantOf, type CarShape } from "../npc/carShapes";
 import type { Box, CarBox } from "../npc/collision";
 import { CAR_RING } from "../npc/spawn";
@@ -117,6 +124,8 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
   };
   return {
     ...{ mesh, host },
+    /** Draws each level once unseen, until the returned function runs. */
+    rehearse: () => drawUnseen(host.meshes),
     /** Packs the cars in view, each at the level for its distance from the eye. */
     update(
       view: StreetVisibility,

@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "./helpers/test";
 import { load, teleport, type Pose } from "./helpers/police";
 import { MAX_CALLS } from "./helpers/budget";
+import { JUMP, PARKED_AT } from "./helpers/roofJump";
 import { ticks, ticksPassed } from "./helpers/simTime";
 
 /** A straight street with 12 m of free ground to both sides. */
@@ -140,8 +141,8 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
   const at = (along: number, across: number) =>
     [x + along * sin + across * cos, z + along * cos - across * sin] as const;
   // Beside the free way of the ramp, so the ramp stays where it is. The car drives over the ramp at
-  // an angle of 15° and comes down there.
-  const [parkedX, parkedZ] = at(27, 5.7);
+  // an angle and comes down there, whatever type of car this row has (REQ-077).
+  const [parkedX, parkedZ] = at(PARKED_AT.along, PARKED_AT.across);
   let row = -1;
   await page.route("**/world/turnerschule/streetlife.json", async (route) => {
     const response = await route.fetch();
@@ -159,8 +160,8 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
     window.addEventListener("car-event", ({ detail }) => events.push(detail));
     Object.assign(window, { carEvents: events });
   });
-  const [startX, startZ] = at(5 - 20 * Math.cos(Math.PI / 12), -0.3 - 20 * Math.sin(Math.PI / 12));
-  await teleport(page, { x: startX, z: startZ, heading: heading + Math.PI / 12 }, 110);
+  const [startX, startZ] = at(JUMP.along, JUMP.across);
+  await teleport(page, { x: startX, z: startZ, heading: heading + JUMP.turn }, JUMP.kmh);
   const seen = async () =>
     page.evaluate(
       () => (window as unknown as { carEvents: WindowEventMap["car-event"]["detail"][] }).carEvents,
@@ -173,7 +174,7 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
   expect(roofs).toMatchObject([{ roof: { kind: "parked", id: row } }]);
   expect(roofs[0]?.speed).toBeGreaterThan(1.4);
   expect(roofs[0]?.speed).toBeLessThan(6);
-  // Later it rolls into a fence of the field, which is a hit of its own.
+  // About a second later it runs into a house, which is a hit of its own.
   const hits = events.flatMap((event) => (event.type === "crash" ? [event.crash] : []));
   expect(hits.filter(({ kind }) => kind === "car")).toHaveLength(1);
   expect(hits[0]?.kind).toBe("car");

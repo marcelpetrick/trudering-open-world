@@ -19,6 +19,7 @@ import {
 import { uploadSlots, type SlotBuffer } from "../uploadSlots";
 import { LEVEL_COUNT, carForm } from "./carForms";
 import { createCarMaterial, showType } from "./carMaterial";
+import { CAR_SHAPES } from "./carShapes";
 import { writeTransform } from "./instances";
 
 /** A car is drawn at the far level from this distance (m) on. */
@@ -136,6 +137,38 @@ export function createCarMeshes(name: string, count: number): CarMesh[] {
   });
 }
 
+/** Below every ground (m): a car there is drawn, and nobody sees it. */
+export const UNSEEN = -500;
+
+/**
+ * REQ-073: puts a car deep below the ground into each level that has none, until the returned
+ * function runs. The first picture does so while the game loads. Then the first car close by finds
+ * its shader, its buffers and the points of all types on the graphics card.
+ */
+export function drawUnseen(meshes: readonly CarMesh[]): () => void {
+  meshes.forEach((_, level) => {
+    CAR_SHAPES.forEach((_, variant) => {
+      showType(level, variant);
+    });
+  });
+  const empty = meshes.filter(({ mesh }) => mesh.count === 0);
+  for (const car of empty) {
+    const { mesh, slots } = car;
+    writeTransform(mesh.instanceMatrix.array as Float32Array, 0, 0, UNSEEN, 0, 0);
+    car.look(0, 0, 0, 0);
+    car.pose(0, STILL);
+    for (const attribute of slots) uploadSlots(attribute, 0);
+    mesh.count = 1;
+    mesh.visible = true;
+  }
+  return () => {
+    for (const { mesh } of empty) {
+      mesh.count = 0;
+      mesh.visible = false;
+    }
+  };
+}
+
 /** A mesh or a cloud of points with one material. */
 export interface Drawn {
   readonly geometry: BufferGeometry;
@@ -217,6 +250,8 @@ export function createFleet(name: string, count: number, host?: CarHost) {
         mesh.visible = drawn > 0;
       });
     },
+    /** Draws each level once unseen (drawUnseen). */
+    rehearse: () => drawUnseen(meshes),
     /** Frees the meshes, or gives their slots back to the host, also after half a frame (REQ-080). */
     dispose() {
       meshes.forEach(({ mesh }, level) => {

@@ -111,6 +111,28 @@ it("draws the moving cars in the same meshes, before the parked ones (REQ-077)",
   expect(near.instanceMatrix.count).toBe(2 + CAR_RING.target);
 });
 
+it("draws both levels and a hit car once unseen while the game loads (REQ-073)", () => {
+  const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+  life.updateView({ x: 600, z: 0 });
+  expect(counts(life)).toEqual([1, 0]);
+  const before = life.group.children.length;
+  const undo = life.rehearse();
+  expect(counts(life)).toEqual([1, 1]);
+  expect(life.group.children.slice(before).map(({ name }) => name)).toEqual(["NPC wreck"]);
+  undo();
+  expect(counts(life)).toEqual([1, 0]);
+  expect(life.group.children).toHaveLength(before);
+  // The next car of the far level is written into its slot anew.
+  life.updateView({ x: 550, z: 0 });
+  const far = levelsOf(life)[1] as InstancedMesh;
+  expect(Array.from(far.instanceMatrix.array.slice(12, 15))).toEqual([600, 3, 0]);
+  // Without parked cars there is nothing to draw.
+  const empty = createStreetLife(parseStreetLife({}), { terrain: () => 3 }, fakeCanvas());
+  const parts = empty.group.children.length;
+  empty.rehearse()();
+  expect(empty.group.children).toHaveLength(parts);
+});
+
 it("adds a solid aligned with the visible body and preserves existing trunk collisions", () => {
   const grid = createCarCollisionGrid([], [{ x: 7, z: 9, radius: 0.3 }]);
   const combined = withParkedCars(grid, data.parkedCars);

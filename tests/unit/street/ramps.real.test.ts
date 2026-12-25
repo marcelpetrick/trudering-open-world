@@ -6,8 +6,12 @@ import { writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import type { CarState } from "../../../src/car/physics";
-import { newCarSession, stepCarSession } from "../../../src/car/session";
+import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/npc/carShapes";
+import type { CarBox } from "../../../src/npc/collision";
+import type { OrientedSite } from "../../../src/street/furniture";
+import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import {
   nearWalk,
   placeRamps,
@@ -16,6 +20,7 @@ import {
   withRamps,
   type Ramp,
 } from "../../../src/street/ramps";
+import { JUMP, PARKED_AT } from "../../e2e/helpers/roofJump";
 import { greyPixels, loadRealWorld } from "../realWorld";
 
 const world = loadRealWorld();
@@ -141,6 +146,49 @@ describe("the ramps of the shipped map", () => {
       // For the tables in the documents: RAMP_TABLE is the start of a file name.
       const table = process.env.RAMP_TABLE;
       if (table) writeFileSync(`${table}${index}.txt`, rows.join("\n"));
+    },
+  );
+
+  // The browser test stunts.spec.ts plays this jump with the one type that stands there.
+  test.each(
+    CAR_SHAPES.slice(0, POLICE_VARIANT).map(({ name }, variant) => [name, variant] as const),
+  )(
+    "the jump of the browser test onto a parked %s is one hit from above, with damage",
+    (_, variant) => {
+      const [ramp] = ramps as [Ramp];
+      const row = CAR_MIX.indexOf(variant);
+      const [px, pz] = around(ramp, PARKED_AT.along, PARKED_AT.across);
+      // The rows before it stand far away.
+      const sites = Array.from({ length: row + 1 }, (_, i): OrientedSite => [
+        px + 9000 * (row - i),
+        pz,
+        Math.PI / 2 - ramp.heading,
+      ]);
+      const box = parkedBoxes(sites)[row] as CarBox;
+      const [x, z] = around(ramp, JUMP.along, JUMP.across);
+      const heading = ramp.heading + JUMP.turn;
+      const start: CarState = { x, z, heading, speed: JUMP.kmh / 3.6, steerAngle: 0 };
+      const grid = withParkedCars(world.grid, sites);
+      const events: CarEvent[] = [];
+      let session = { ...newCarSession(start), car: start };
+      while (!events.some(({ type }) => type === "land")) {
+        const next = stepCarSession(session, idle, grid, {
+          spawn: start,
+          road: { groundAt, surfaceAt: world.surfaceAt },
+          surfaceAt: world.surfaceAt,
+          roofs: () => [{ ...box, kind: "parked", id: row }],
+        });
+        session = next.session;
+        events.push(...next.events);
+      }
+      expect(events).toMatchObject([
+        { type: "roof", roof: { kind: "parked", id: row } },
+        { type: "crash", crash: { kind: "car" } },
+        { type: "land" },
+      ]);
+      const loss = 100 - session.damage.health;
+      expect(loss).toBeGreaterThan(0);
+      expect(loss).toBeLessThan(5);
     },
   );
 });

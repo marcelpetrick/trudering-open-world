@@ -285,8 +285,6 @@ const MAX_FRAME = 0.5;
 const STEP_AHEAD = 15;
 /** The player's input while the police hold them (REQ-061) or a door opens (REQ-065). */
 const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
-/** Height of the police car that only the first frame draws (m). */
-const BELOW_GROUND = -500;
 /** REQ-081: a hit car leaves tracks from this speed (m/s) on, at most so high (m) above the ground. */
 const ROLLING = 0.3;
 const ON_WHEELS = 0.12;
@@ -727,6 +725,7 @@ async function start() {
     const layer = makePeople(roadGraph, crowds);
     npc = peoplePart.wrap(layer, {
       collideCar: (car) => car,
+      rehearse: () => () => undefined,
     });
     scene.add(layer.object3d);
     // The guard is off by then, so this is the layer without it.
@@ -2451,9 +2450,7 @@ async function start() {
   const showPolice = () => policePart.run(() => patrol && drawPolice(patrol), undefined);
   function drawPolice(patrol: Patrol) {
     policeDrawn = patrol.nearestTo(playerNow());
-    // The first frame draws a car deep below the ground, so that the first chase needs no loading.
-    const cars = drawn.frames === 0 ? [{ ...car, y: BELOW_GROUND }] : patrol.poses;
-    policeModel?.update(cars, camera.position, patrol.flashing, ticks * STEP);
+    policeModel?.update(patrol.poses, camera.position, patrol.flashing, ticks * STEP);
     policeBanner?.show(patrol.phase);
     audio.siren(patrol.distance(playerEar(playerNow())));
   }
@@ -2970,6 +2967,18 @@ async function start() {
     undialed.seconds = undialed.driven = 0;
   }
 
+  /**
+   * REQ-073: the first picture, which belongs to loading, draws every kind of car once deep below the
+   * ground. So no later picture waits for a shader, a texture or a buffer. Scene mode does not.
+   */
+  function rehearseCars() {
+    if (manual || drawn.frames > 0) return () => undefined;
+    const undo = [streetLife?.rehearse(), npc?.rehearse(), policeModel?.rehearse()];
+    return () => {
+      for (const step of undo) step?.();
+    };
+  }
+
   function draw() {
     const { engineAt } = vehicle.spec;
     const engineX = car.x + engineAt.ahead * Math.sin(car.heading);
@@ -3025,7 +3034,9 @@ async function start() {
     profile?.end("map");
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
+    const endRehearsal = rehearseCars();
     look.render(world, ticks * STEP, profile);
+    endRehearsal();
     profile?.end("render");
     if (profile) {
       // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
@@ -3310,7 +3321,9 @@ async function start() {
     );
     // Compile the shaders and convert the car's reflection map now, not in the first frame. The
     // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
+    const endRehearsal = rehearseCars();
     renderer.compile(scene, camera);
+    endRehearsal();
     world.roads?.warmUp((texture) => renderer.initTexture(texture));
     renderer.info.reset();
   }

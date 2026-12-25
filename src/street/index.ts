@@ -340,6 +340,13 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     },
     /** Shows only the stretches of a fence or hedge piece that stand (REQ-059, barriers.ts). */
     setBarrier: (ref: number, standing: readonly Stretch[]) => barriers.set(ref, standing),
+    /** REQ-073: draws each kind of parked car once unseen, until the returned function runs. */
+    rehearse(): () => void {
+      const undo = [parked?.rehearse(), shoved?.rehearse()];
+      return () => {
+        for (const step of undo) step?.();
+      };
+    },
     /** REQ-059: draws the parked cars that were shoved away where they are now. */
     showShoved(cars: readonly Wreck[]) {
       if (!parked || !shoved) return;

@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: a frame of the street costs what comes into view, not what stands in the district.
-import { InstancedBufferAttribute, InstancedMesh, Matrix4, PerspectiveCamera } from "three";
+import {
+  InstancedBufferAttribute,
+  InstancedMesh,
+  InterleavedBufferAttribute,
+  Matrix4,
+  PerspectiveCamera,
+  type TypedArray,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
+import type { SlotBuffer } from "../../../src/uploadSlots";
 import { fakeCanvas } from "./fakeCanvas";
 
 /** A street of 1.2 km along x with lamps, lights, bins and parked cars. */
@@ -22,44 +30,62 @@ const NAMES = [
 const meshesOf = (life: ReturnType<typeof street>) =>
   NAMES.map((name) => life.group.getObjectByName(name) as InstancedMesh);
 
-/** Every per-instance attribute of a mesh. */
-const attributesOf = (mesh: InstancedMesh) =>
-  [mesh.instanceMatrix, mesh.instanceColor, ...Object.values(mesh.geometry.attributes)].filter(
-    (attribute) => attribute instanceof InstancedBufferAttribute,
-  );
-/** The numbers in the drawn slots of every attribute. */
-const drawn = (life: ReturnType<typeof street>) =>
-  meshesOf(life)
-    .slice(0, 4)
-    .map((mesh) =>
-      attributesOf(mesh).map(({ array, itemSize }) => [...array.slice(0, mesh.count * itemSize)]),
-    );
-/** Every parked car once, with its place and look; its level depends a little on the way (REQ-077). */
-const carsOf = (life: ReturnType<typeof street>) =>
-  meshesOf(life)
-    .slice(4)
-    .flatMap((mesh) =>
-      Array.from({ length: mesh.count }, (_, slot) =>
-        attributesOf(mesh).map(({ array, itemSize }) =>
-          [...array.slice(slot * itemSize, (slot + 1) * itemSize)].join(),
-        ),
-      ),
-    )
-    .map(String)
-    .sort();
-const seen = new WeakMap<InstancedBufferAttribute, number>();
-/** Slots that three.js would upload since the last call: the marked ones, or all without marks. */
+/** Every buffer with numbers of the instances of a mesh; attributes can share one (REQ-077). */
+const buffersOf = (mesh: InstancedMesh): SlotBuffer[] => {
+  const all = [mesh.instanceMatrix, mesh.instanceColor, ...Object.values(mesh.geometry.attributes)];
+  return [
+    ...new Set(
+      all.flatMap((one): SlotBuffer[] => {
+        if (one instanceof InterleavedBufferAttribute) return [one.data];
+        return one instanceof InstancedBufferAttribute ? [one] : [];
+      }),
+    ),
+  ];
+};
+const sizeOf = (buffer: SlotBuffer) => ("stride" in buffer ? buffer.stride : buffer.itemSize);
+
+/** What the graphics card holds of each buffer. */
+const card = new WeakMap<SlotBuffer, { version: number; array: TypedArray }>();
+/**
+ * Sends to the card what three.js would send since the last call: the marked ranges, or all without
+ * marks. Returns the number of slots.
+ */
 function uploaded(life: ReturnType<typeof street>) {
   let slots = 0;
-  for (const attribute of meshesOf(life).flatMap(attributesOf)) {
-    const changed = seen.get(attribute) !== attribute.version;
-    seen.set(attribute, attribute.version);
-    if (changed && attribute.updateRanges.length === 0) slots += attribute.count;
-    for (const { count } of attribute.updateRanges) slots += count / attribute.itemSize;
-    attribute.clearUpdateRanges();
+  for (const buffer of meshesOf(life).flatMap(buffersOf)) {
+    const { array, version, updateRanges } = buffer;
+    const held = card.get(buffer);
+    if (!held || updateRanges.length === 0) {
+      if (held?.version !== version) slots += buffer.count;
+      card.set(buffer, { version, array: held?.version === version ? held.array : array.slice() });
+    } else {
+      for (const { start, count } of updateRanges) {
+        held.array.set(array.subarray(start, start + count), start);
+        slots += count / sizeOf(buffer);
+      }
+      held.version = version;
+    }
+    buffer.clearUpdateRanges();
   }
   return slots;
 }
+
+/** The numbers of an instance in each buffer, as the card holds them. */
+const slotOf = (mesh: InstancedMesh, slot: number) =>
+  buffersOf(mesh).map((buffer) => {
+    const size = sizeOf(buffer);
+    return [...(card.get(buffer)?.array.subarray(slot * size, (slot + 1) * size) ?? [])];
+  });
+const slotsOf = (mesh: InstancedMesh) =>
+  Array.from({ length: mesh.count }, (_, slot) => slotOf(mesh, slot));
+/** The drawn slots of everything but the cars. */
+const drawn = (life: ReturnType<typeof street>) => meshesOf(life).slice(0, 4).map(slotsOf);
+/**
+ * Every parked car once, with its place, type, paint, plate, pose and lamps; its level depends a
+ * little on the way (REQ-077).
+ */
+const carsOf = (life: ReturnType<typeof street>) =>
+  meshesOf(life).slice(4).flatMap(slotsOf).map(String).sort();
 function camera(x: number, angle: number) {
   const eye = new PerspectiveCamera(50, 1.6, 0.1, 1000);
   eye.position.set(x, 2, 0);
@@ -75,26 +101,33 @@ describe("the street in view (REQ-073)", () => {
       const eye = camera(step * 9 - 300, step * 0.11);
       life.update(step / 4, step * 250);
       life.updateView(eye);
+      uploaded(life);
       if (step === 20) life.setPostPose("lamp", 20, new Matrix4().makeTranslation(3, 0, -4), true);
       if (step === 25) life.crushParkedCar(24);
+      uploaded(life);
       if (step < 30) continue;
       const fresh = street();
       fresh.setPostPose("lamp", 20, new Matrix4().makeTranslation(3, 0, -4), true);
       fresh.crushParkedCar(24);
       fresh.update(step / 4, step * 250);
       fresh.updateView(eye);
+      uploaded(fresh);
       expect(drawn(life)).toEqual(drawn(fresh));
       expect(carsOf(life)).toEqual(carsOf(fresh));
       cars += carsOf(life).length;
     }
     expect(cars).toBeGreaterThan(50);
+    // The matrix, and one buffer with the other 13 numbers of a car.
+    const near = life.group.getObjectByName("Parked cars 0") as InstancedMesh;
+    expect(buffersOf(near).map(sizeOf)).toEqual([16, 13]);
   });
 
   it("uploads nothing while the same things stay in view", () => {
     const life = street();
     life.updateView(camera(0, 0));
     expect(uploaded(life)).toBeGreaterThan(0);
-    const versions = () => meshesOf(life).map((mesh) => attributesOf(mesh).map((a) => a.version));
+    const versions = () =>
+      meshesOf(life).map((mesh) => buffersOf(mesh).map(({ version }) => version));
     const before = versions();
     life.updateView(camera(0.01, 0.0001));
     expect(versions()).toEqual(before);
@@ -107,10 +140,7 @@ describe("the street in view (REQ-073)", () => {
     life.updateView(camera(-40, -Math.PI / 2));
     uploaded(life);
     life.updateView(camera(-39, -Math.PI / 2 - 0.02));
-    const all = meshesOf(life).reduce(
-      (sum, mesh) => sum + mesh.count * attributesOf(mesh).length,
-      0,
-    );
+    const all = meshesOf(life).reduce((sum, mesh) => sum + mesh.count * buffersOf(mesh).length, 0);
     expect(uploaded(life)).toBeLessThan(all / 4);
   });
 });

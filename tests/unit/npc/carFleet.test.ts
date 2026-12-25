@@ -3,7 +3,10 @@
 import {
   DynamicDrawUsage,
   InterleavedBufferAttribute,
+  Matrix4,
   MeshPhysicalMaterial,
+  ShaderLib,
+  type DataTexture,
   type InstancedMesh,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
@@ -12,8 +15,10 @@ import {
   FAR_FROM,
   STILL,
   carGeometry,
+  UNSEEN,
   createCarMeshes,
   createFleet,
+  drawUnseen,
   levelFor,
   paintColour,
   plateOf,
@@ -21,6 +26,7 @@ import {
 } from "../../../src/npc/carFleet";
 import { carForm } from "../../../src/npc/carForms";
 import { PIECE } from "../../../src/npc/carMold";
+import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { instanceValues } from "./fixtures";
 
 describe("REQ-077 level of detail", () => {
@@ -111,6 +117,44 @@ describe("REQ-077 the cars in traffic", () => {
     expect([0, 1].map((slot) => instanceValues(far, "instanceVariant", slot))).toEqual([[2], [4]]);
     // How many are drawn is up to the host.
     expect(far.count).toBe(0);
+  });
+
+  it("draws an empty level once with a car that nobody sees, and undoes it (REQ-073)", () => {
+    const meshes = createCarMeshes("Cars", 2) as [CarMesh, CarMesh];
+    const [near, far] = meshes;
+    far.look(0, 3, 0, 0);
+    far.mesh.setMatrixAt(0, new Matrix4().makeTranslation(1, 2, 3));
+    far.mesh.count = 1;
+    const undo = drawUnseen(meshes);
+    expect(UNSEEN).toBe(-500);
+    expect([near.mesh.count, near.mesh.visible, far.mesh.count]).toEqual([1, true, 1]);
+    expect([...near.mesh.instanceMatrix.array.slice(12, 15)]).toEqual([0, UNSEEN, 0]);
+    for (const buffer of near.slots) expect(buffer.updateRanges).toHaveLength(1);
+    // A level with a car to draw stays as it is.
+    expect([...far.mesh.instanceMatrix.array.slice(12, 15)]).toEqual([1, 2, 3]);
+    undo();
+    expect([near.mesh.count, near.mesh.visible, far.mesh.count]).toEqual([0, false, 1]);
+  });
+
+  it("then has every type on the graphics card, so none is sent later (REQ-073)", async () => {
+    // The points of the types are kept for good, so a fresh copy of the module starts without them.
+    vi.useFakeTimers();
+    vi.resetModules();
+    const fresh = await import("../../../src/npc/carFleet");
+    const meshes = fresh.createCarMeshes("Cars", 1);
+    fresh.drawUnseen(meshes);
+    vi.useRealTimers();
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    for (const car of meshes) {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      car.mesh.material.onBeforeCompile(shader as never, undefined as never);
+      const { carPoints } = shader.uniforms as { carPoints: { value: DataTexture } };
+      const { version } = carPoints.value;
+      CAR_SHAPES.forEach((_, variant) => {
+        car.look(0, variant, 0, 0);
+      });
+      expect(carPoints.value.version).toBe(version);
+    }
   });
 
   it("remembers the level of each car for one frame", () => {

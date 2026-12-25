@@ -274,8 +274,57 @@ The [crash scenes](../tests/e2e/scenes/traffic_crash.spec.ts), one picture each:
 - **First frame with a car.** It has 42 more draw calls, once: Three.js filters the picture of the sky for the reflections. The red car did this before as well; now all cars share one picture.
 - **Time to build.** Each type of a level is built in a task of its own while the game loads. The longest task takes 35 to 53 ms on the processor, and 35 to 109 ms on the clock (6 cold runs in Node.js 26, load average 20 on 20 threads). All 16 bodies of the traffic together take 106 to 160 ms; the police car adds two. An idle machine and a browser are not measured.
 - **Download.** The start code grew from 1,420,549 to 1,462,886 bytes, above the limit of 1,462,099 ([D-029](decisions.md#decisions)). The build now takes the lines of remarks and the indentation out of the shader text ([slimShaders.ts](../src/look/slimShaders.ts)): 1,452,821 bytes, with the same pictures. No file is loaded.
-- **Drawn by the processor.** In SwiftShader, as in CI, a picture of the arrest scene (640 × 360, two police cars) takes 17.9 to 21.0 s of processor time before and mostly 16.3 to 21.2 s after. In each of four runs after the change, one part of the run took more than twice as long; in the last run this was one picture of 20 (52 s), with the same draw calls, triangles and programs. The three runs before the change have no such picture. The cause is not known.
+- **Nothing waits for the first near car.** The first picture belongs to loading. It draws each kind of car once, 500 m below the ground: both levels of the parked and the moving cars and of the police car, and a car with damage. That adds 4 draw calls and 30,144 triangles to this one picture. The shader of the hit car is there at the start (61 programs, before 60).
+- **Drawn by the processor.** In SwiftShader, as in CI, a picture of the arrest scene takes the same processor time before and after the change, about 20 s. Single pictures take three to five times as long, in all versions. The cars do not cause this: [the computer slows itself down](#a-slow-picture-in-the-arrest-scene).
 - **Graphics card.** The frame time on a graphics card is not measured.
+
+### A slow picture in the arrest scene
+
+Some pictures of the arrest scene took several times as long as their neighbours. Two causes were possible: the first near car, or a near car that fills much of the picture. Neither is right.
+
+**What was measured** (2026-12-25, SwiftShader, 640 × 360, 16 drawing threads, a computer that others used too). The game went from the start through the chase to the beating, with the same steps in each run. Each logged picture was drawn to its end. The log has the processor time of the browser's graphics process, the cars in each near mesh and the distance of the nearest car.
+
+| Build | Pictures | Usual picture of the beating (median) | Slow pictures |
+|---|---:|---:|---|
+| Before the bodies (`7c0ffb3`) | 65 | 19.9 s | 75, 44, 53 and 104 s |
+| With the bodies (`5845892`), run 1 | 29 | 19.4 s | 88 s |
+| With the bodies (`5845892`), run 2 | 29 | 21.9 s | none |
+| Cars drawn once while loading, run 1 | 49 | 21.8 s | 98 and 61 s |
+| Cars drawn once while loading, run 2 | 69 | 21.2 s | 75, 61 and 68 s |
+
+The very first picture is not in the last column. It uploads the whole world and takes 31 to 55 s.
+
+- **Not the first near car.** Before the fix, the picture in which the near mesh of the parked cars goes from 0 to 1 took 21.7 and 18.9 s, and the one with the first near police car 21.1 and 20.0 s. The pictures around them took 18.9 to 21.3 s. After the fix they took 20.8 and 22.3 s in run 1. In run 2 one of them was slow by chance, see below.
+- **Not the size of a near car.** All pictures of the beating have one parked car and two police cars in the near meshes, and the nearest is 7.6 m away. The slow ones are among them, at other steps in each run.
+- **Not the cars at all.** The build without the new bodies has slow pictures too. The three runs without one, in the first measurement, were too short to show it.
+
+**The cause is the clock of the processor.** In the last run a fixed calculation outside the browser was timed every 0.7 s:
+
+| Picture | Processor time | Clock (median) | Fixed calculation: median, longest |
+|---|---:|---:|---:|
+| Usual | 17 to 23 s | 1,955 to 2,640 MHz | 0.37 to 1.06 s, 1.12 s |
+| First near parked car | 75 s | 400 MHz | 2.6 s, 4.8 s |
+| Beating, step 1138 | 61 s | 1,980 MHz | 1.0 s, 4.9 s |
+| Beating, step 1139 | 68 s | 400 MHz | 4.0 s, 4.9 s |
+
+The computer runs at its limit of heat all the time. Now and then it goes down to 400 MHz for some ten seconds, and everything on it takes four to five times as long. The picture after that is quicker than usual, at 2,640 MHz. Draw calls, triangles, programs and uploads stay the same. So compare times on this computer only together with its clock, and never judge by a single picture.
+
+### Garbage of the bodies
+
+New objects per picture (KiB), from the [scene benchmark](#typical-scenes-req-073) on 2026-12-25: 1280 × 720, high, without draw calls. The builds before the bodies (`7c0ffb3`) and with all changes took turns, two runs each. The amount does not depend on the clock.
+
+| Scene | Before | After | Change of the mean |
+|---|---:|---:|---:|
+| Start | 609, 527 | 618, 537 | +1.8 % |
+| Junction | 492, 491 | 500, 487 | +0.4 % |
+| Drive at 50 km/h | 687, 671 | 719, 712 | +5.4 % |
+| Police chase | 1911, 2024 | 1304, 1303 | −33.8 % |
+| Crash | 1000, 996 | 1032, 1022 | +2.9 % |
+
+- **Police chase:** a third less. This fits the change above: the police car now looks only at cars that can be on its way.
+- **Drive:** the two builds have other traffic in this scene (9 and 10 cars at the end of one run). In the heap profile the rise is spread over the code that both builds have. None of the 25 functions with the most garbage belongs to the new bodies.
+- **Crash:** both builds end in the same state. The largest rises in the heap profile are in the renderer of three.js and in the part of the code with the hit cars. Which line makes them is not measured.
+- **Shaders in play:** the crash scene adds 1 shader program, before 2.
 
 ## Fences, hedges and shoved cars (REQ-059)
 
@@ -473,7 +522,7 @@ Counted per layer at high quality. The table [below](#before-and-now-iteration-2
 | 22 | Near trees outside the view | 174,000 (start), 428,000 (forest) | none: their shadows stay | repaired |
 | 8 | The buggy and the tank are built when they are chosen | 90 and 60 ms once | none | repaired: built ahead in small steps |
 | 9 | A dent copies and uploads all parts of the car | 38 copies and 10 to 18 ms per hit | none | repaired for the own car: 10 copies, 1 to 3 ms |
-| 23 | Shaders that compile in play | the scratches of the first crash, 3 for the tank, 1 for a wreck | none | repaired, but for the wreck: it is in [wrecks.ts](../src/npc/wrecks.ts), which was not part of this task |
+| 23 | Shaders that compile in play | the scratches of the first crash, 3 for the tank, 1 for a wreck | none | repaired, the wreck with [REQ-077](#bodies-of-the-traffic-cars-req-077) |
 | 24 | The start of a picture waited for the end of the last one | see [below](#why-30-pictures-per-second-and-60-now) | none | repaired: up to two pictures on their way ([D-031](decisions.md#decisions)) |
 | 15 | The shadow of what stands still is drawn again after 12 m | 125,000 triangles in one frame, up to 3 times per second | medium: spreading it over frames can show an edge | open: measure on the card first |
 | 28 | The first look at a new place uploads all its ground patches at once | 24 MB in one frame after a jump in crash, seen while the patches were made wider | none | repaired: one unseen patch per picture is uploaded ahead, the nearest first |
@@ -552,7 +601,7 @@ The place with the most differences, enlarged twice, before on the left and now 
 |---|---|---|
 | The street in view was uploaded again every 10 m, up to 5.5 MB | drive50, drive120 | Only the tiles that are new; one tile ahead of time per 10 m |
 | Index lists of 9 to 11 MB | drive50, police, airplane | Uploaded once while loading |
-| New shaders | crash: the scratches; menus: 3 for the tank | They compile while loading or in the background. One is left: the first shoved car of a game ([wrecks.ts](../src/npc/wrecks.ts)). |
+| New shaders | crash: the scratches; menus: 3 for the tank | They compile while loading or in the background, since [REQ-077](#bodies-of-the-traffic-cars-req-077) also that of the first shoved car. |
 | Building a vehicle | menus: 90 and 60 ms | 14 steps for the buggy and 8 for the tank, one in every 15th picture: both are ready about 330 pictures after the start. A step takes 0.5 to 8 ms once the code is warm, up to 40 ms the first time on the busy machine. |
 | A dent | crash: up to 18 ms | 1 to 3 ms |
 
@@ -664,7 +713,7 @@ Rows 8 and 10 and the first half of row 9 are repaired in [iteration 2](#ranked-
 
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|
-| 9 | A shoved car gets all its normals again ([wrecks.ts:237](../src/npc/wrecks.ts)), and its shader compiles in the first crash | crash: 18 ms per hit; 1 new program | one slow frame less per crash | low |
+| 9 | A shoved car gets all its normals again ([wrecks.ts](../src/npc/wrecks.ts)). Its shader compiles while loading since [REQ-077](#bodies-of-the-traffic-cars-req-077). | crash: 18 ms per hit, measured before REQ-077 | one slow frame less per crash | low |
 | 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts:159](../src/look/buildingLod.ts), [markings.ts:191](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
 | 11 | Garbage of traffic and people ([traffic.ts:671](../src/npc/traffic.ts), [pedestrians.ts:901](../src/npc/pedestrians.ts), [signs/instances.ts:132](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
 | 12 | Three.js walks all objects and builds the matrices of things that never move | about half of the mean frame; 0.4 ms for matrices alone | 0.3 to 0.4 ms per frame; no matrix update for static things | none |

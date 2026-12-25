@@ -412,6 +412,13 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   return {
     object3d,
     simulation,
+    /** REQ-073: draws each kind of car once unseen, until the returned function runs. */
+    rehearse(): () => void {
+      const undo = [cars.rehearse(), wrecks.rehearse()];
+      return () => {
+        for (const step of undo) step();
+      };
+    },
     /**
      * REQ-080: frees what the graphics card holds for the layer once it is out of the game. The
      * parked cars go on in their meshes.

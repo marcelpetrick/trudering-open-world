@@ -14,7 +14,7 @@ import {
   Matrix4,
   MeshStandardMaterial,
 } from "three";
-import { STILL, createFleet } from "../npc/carFleet";
+import { FAR_FROM, STILL, UNSEEN, createFleet } from "../npc/carFleet";
 import { CAR_DESIGNS, type CarDesign } from "../npc/carDesigns";
 import { CAR_SHAPES, POLICE_VARIANT, paintOf, type CarShape } from "../npc/carShapes";
 import type { PolicePose } from "./drive";
@@ -43,6 +43,11 @@ export interface PoliceModel {
     flashing: boolean,
     seconds: number,
   ): void;
+  /**
+   * REQ-073: draws both levels and the lights deep below the ground until the returned function
+   * runs, so that the first chase needs no loading.
+   */
+  rehearse(): () => void;
 }
 
 /** Middle of the light bar on the roof, and the size of one light: width, height, length (m). */
@@ -85,8 +90,15 @@ export function createPoliceModel(): PoliceModel {
   group.visible = false;
   group.add(...bodies.meshes, ...lights.map(({ mesh }) => mesh));
   const matrix = new Matrix4();
-  return {
+  const model: PoliceModel = {
     group,
+    rehearse() {
+      const near = { x: 0, y: UNSEEN, z: 0, heading: 0, speed: 0 };
+      model.update([near, { ...near, x: FAR_FROM }], near, false, 0);
+      return () => {
+        model.update([], near, false, 0);
+      };
+    },
     update(poses, eye, flashing, seconds) {
       let count = 0;
       bodies.begin();
@@ -112,4 +124,5 @@ export function createPoliceModel(): PoliceModel {
       });
     },
   };
+  return model;
 }

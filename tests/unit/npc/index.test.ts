@@ -552,6 +552,22 @@ describe("NPC layer", () => {
     expect(plain.stats.drawnBubbles).toBe(0);
   });
 
+  it("draws its cars and a hit car once unseen while the game loads (REQ-073)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
+    const names = () => layer.object3d.children.map(({ name }) => name);
+    const cars = instanced(layer.object3d.children).slice(0, 2);
+    const before = names();
+    expect(countOf(cars)).toBe(0);
+    const undo = layer.rehearse();
+    expect(cars.map(({ count, visible }) => [count, visible])).toEqual([
+      [1, true],
+      [1, true],
+    ]);
+    expect(names()).toEqual([...before, "NPC wreck"]);
+    undo();
+    expect([countOf(cars), names()]).toEqual([0, before]);
+  });
+
   it("goes without a trace when it broke, and a new one takes over (REQ-080)", () => {
     const life = createStreetLife(
       parseStreetLife({ parkedCars: [[0, 0, 0]] }),

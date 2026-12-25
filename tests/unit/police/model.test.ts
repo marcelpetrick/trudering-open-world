@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Box3, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { UNSEEN } from "../../../src/npc/carFleet";
 import { POLICE_VARIANT } from "../../../src/npc/carShapes";
 import { HALF_LENGTH, HALF_WIDTH, HEIGHT } from "../../../src/police/drive";
 import { createPoliceModel, FLASH_SECONDS, POLICE_SHAPE } from "../../../src/police/model";
@@ -48,6 +49,19 @@ describe("the police car model (REQ-051)", () => {
     }
     model.update([], NEAR, true, 0);
     expect(model.group.visible).toBe(false);
+  });
+
+  it("draws both levels of detail and the lights unseen while the game loads (REQ-073)", () => {
+    const { model, meshes, near, far } = parts();
+    const undo = model.rehearse();
+    expect(model.group.visible).toBe(true);
+    // Both levels show one car, and each light is on both.
+    expect(meshes.map(({ visible, count }) => [visible, count])).toEqual([
+      ...[1, 1, 2, 2].map((count) => [true, count]),
+    ]);
+    for (const mesh of [near, far]) expect(mesh.instanceMatrix.array[13]).toBe(UNSEEN);
+    undo();
+    expect([model.group.visible, near.count, far.count]).toEqual([false, 0, 0]);
   });
 
   it("draws four cars with the calls of one, and no fifth (REQ-061)", () => {
