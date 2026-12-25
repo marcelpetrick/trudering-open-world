@@ -1,8 +1,8 @@
 # Task: add more map
 
-This page describes how to add a new area to the world, for example the 1 km circle around the Markgrafenschule ([REQ-049](requirements.md#requirements)). It lists the steps and the effort for agentic work: subagents write and test the code, and the coordinator reviews, runs the full pipeline and merges.
+This page describes how to add a new area to the world. The first example was the 1 km circle around the Markgrafenschule ([REQ-049](requirements.md#requirements)). It lists the steps and the effort for agentic work: subagents write and test the code, and the coordinator reviews, runs the full pipeline and merges.
 
-> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits and sizes below describe the one-circle world. Today the world has three circles, 45.9 MB of data, 17,493 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
+> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits, sizes and times below describe the one-circle world. Steps 1 to 8 are done, and the third circle is in too. For one more area, use [Each further area](#each-further-area). Today the world has three circles, 45.9 MB of data, 17,493 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
 
 The estimate that a third circle passes 50 MB was too high: the binary files are now stored as gzip, so the three circles fit without streaming.
 
@@ -35,7 +35,7 @@ Times are wall-clock hours for agentic work. A subagent run includes its own tes
 
 ## Each further area
 
-After steps 3 and 5 exist, a new area is mostly data and checks:
+Steps 3 and 5 are done, so a new area is mostly data and checks. The circles are in the list `CIRCLES` in [pipeline/\_\_init\_\_.py](../pipeline/__init__.py). Put a new one at the end: `HOME_COUNT` keeps the pictures and lists of the first two circles unchanged, not yet those of the third. The terrain grid and the OSM box follow the list.
 
 | Step | Effort |
 |---|---|

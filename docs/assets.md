@@ -95,7 +95,7 @@ To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in 
 
 | Sound | Source | Licence |
 |---|---|---|
-| tyres, brakes, wind, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+| tyres, brakes, wind, propeller, tank tracks, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
 
 The engine, the gear lever, the handbrake, the siren and the crows are recordings. They are in [web/public/sounds/](../web/public/sounds/), about 500 kB together. The crows load when the player comes near them, the others after the game has started.
 
@@ -121,7 +121,7 @@ It is done when the script prints one line for each of the ten files and their t
 
 ## Models and characters
 
-The red car, the buggy, the tank, the traffic cars, the player, the pedestrians, the two cats, the trees, the pogo stick, the picnic, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
+The red car, the buggy, the tank, the airplane, the parachute, the traffic cars, the police cars and officers, the player, the pedestrians, the two cats, the crows, the trees, the rooms and their furniture, the pogo stick, the picnic, the wooden ramps, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
 
 ## Fonts and icons
 
@@ -131,7 +131,7 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 
 | Library | Used for | Licence |
 |---|---|---|
-| [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, model loading and camera control | MIT |
+| [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, model loading, shapes and scratches | MIT |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md) | packs the building file; the unpacking part comes with three.js | MIT |
 | [earcut](https://github.com/mapbox/earcut/blob/v3.0.2/LICENSE) 3.0.2 | cuts flat shapes into triangles; copied into three.js | ISC |
 | [quickhull3d](https://github.com/mauriciopoppe/quickhull3d/blob/master/LICENSE) | finds the hull around points; rewritten for three.js | MIT |

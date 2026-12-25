@@ -24,7 +24,7 @@
 ## Highlights
 
 - 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds and up to four police cars come with blue lights and a recorded siren. If they stop you, officers get out and beat you up as in a cartoon. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases, the arrest scene or car damage off.
-- 🥖 **Run errands against the clock.** Fetch bread from a real bakery nearby, or groceries or medicine, and hurry home on foot, on the pogo stick or by car. [Collect points](#controls) for your list of best results. Seven car repair shops paint your car in ten colours.
+- 🥖 **Run errands against the clock.** Fetch bread from a real bakery nearby, or groceries or medicine, and hurry home on foot, on the pogo stick or by car. [Collect points](#controls) for your list of best results. Twelve car repair shops paint your car in ten colours.
 - 🦘 **Pogo stick.** Press **J** on foot and bounce along; hold **Space** for an 8 m leap over the lawn while the cats bound after you.
 - 🏠 **Houses with character.** Street-facing front doors, garage doors, brick, clinker, wood and plaster walls, shutters and balconies, and roofs with gutters, chimneys and dormers.
 - 🚪 **Go into the houses.** Walk up to a front door and press **E**. The rooms are made at that moment, for every house with a door: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say. During a chase it is a good place to hide.
@@ -168,9 +168,9 @@ The **Sources** button lists every dataset, sound and code credit. The box at th
 
 ## Current state
 
-**v0.26 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
+**v0.29 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
 
-![Turnerschule slice](docs/img/turnerschule-slice-map.png)
+![The first circle: 1 km around the Turnerschule](docs/img/turnerschule-slice-map.png)
 
 *Map: Data source: Bavarian Surveying Administration ([Bayerische Vermessungsverwaltung – www.geodaten.bayern.de](https://www.geodaten.bayern.de)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified (orthophoto, trees). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL (roads).*
 
@@ -182,7 +182,7 @@ The **Sources** button lists every dataset, sound and code credit. The box at th
 | [docs/requirements.md](docs/requirements.md) | Requirements with IDs and acceptance criteria |
 | [docs/assets.md](docs/assets.md) | Sources, authors and licences of all data, textures, sounds and libraries, with links |
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
-| [docs/plan.md](docs/plan.md) | MVP plan: milestones and acceptance checks |
+| [docs/plan.md](docs/plan.md) | The plan: steps, releases, owner wishes and risks |
 | [docs/improvement_ideas.md](docs/improvement_ideas.md) | Open data we could add for a more real Trudering |
 | [docs/tasks_add_more_map.md](docs/tasks_add_more_map.md) | How to add a new map area: steps and effort |
 | [docs/timeline.md](docs/timeline.md) | Screenshots of each deployed version |
@@ -203,7 +203,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer ([.nvmrc](.nvmrc) na
    ./localPipeline.sh
    ```
 
-   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement has tests and that every test file runs in a CI job ([table](docs/testing.md#tests-of-each-requirement)), the type check, and at the same time the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a coverage gate: 100 % of lines, and 99 % of branches for TypeScript or 100 % for Python and the pipeline scripts ([testing.md](docs/testing.md#coverage-gates)). `tools/coverage_total.py` then adds up all three reports and checks the repository-wide gate of 99 % of lines and of branches. Last come the build and the end-to-end test in headless Chromium.
+   It installs the pinned Python tools into `.venv` and the npm packages with `npm ci`. Then it runs every lint, format and audit check in parallel: type-aware ESLint, Prettier, Ruff, Black, mypy `--strict`, ShellCheck, shfmt, markdownlint, yamllint, actionlint, typos, zizmor, pip-audit and npm audit ([D-027](docs/decisions.md#d-027-best-practice-linters-and-audits)). The audits need network access. Then it runs the SPDX and VERSION checks, the check that every finished requirement has tests and that every test file runs in a CI job ([table](docs/testing.md#tests-of-each-requirement)), the type check, and at the same time the TypeScript unit tests (Vitest), the pipeline script tests (`node --test`, [D-009](docs/decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and the Python tests (pytest), each with a coverage gate: 100 % of lines, and 99 % of branches for TypeScript or 100 % for Python and the pipeline scripts ([testing.md](docs/testing.md#coverage-gates)). `tools/coverage_total.py` then adds up all three reports and checks the repository-wide gate of 99 % of lines and of branches. Last come the build, the SBOM check, the performance budget and the end-to-end tests in headless Chromium.
    It is done when the last line reads `localPipeline: PASS`. The first failure stops it with a nonzero exit code.
    Set `PW_PORT=4317 ./localPipeline.sh` to run end-to-end tests on port 4317 in another worktree. The default is 4173.
 2. Start the development server:
@@ -213,7 +213,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer ([.nvmrc](.nvmrc) na
    npm run dev
    ```
 
-   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.8.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
+   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.29.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push to a branch and every pull request ([ci.yml](.github/workflows/ci.yml)), split into six parallel jobs of up to 45 minutes. A run takes 20 to 30 minutes. A release runs the same six jobs. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests), `PIPELINE_PART=touch` (the browser tests on phones and a tablet), `PIPELINE_PART=scenes` (the scenes, except driving and movement) or `PIPELINE_PART=e2e` (the other browser tests), and optionally `PW_SHARD=1/3` for a share of the browser tests. You can see it worked when the last line reads `localPipeline: PASS`.
@@ -224,7 +224,7 @@ Mutation testing is set up but not used: the game comes first, by owner decision
 
 ### Release and deploy
 
-Bump [VERSION](VERSION) to the next minor version, commit the change, then tag that commit `vX.Y.Z` and push the tag. The [release workflow](.github/workflows/release.yml) runs all tests in parallel, builds once from the tag, publishes the build zip, `SHA256SUMS`, an SBOM (list of all shipped code, data, textures and sounds) in SPDX and CycloneDX format and a changelog on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases), and deploys the same build to the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/). Expect about 25 minutes. Follow the [release checklist](docs/workflow.md#release-and-deploy) to verify both outcomes.
+Bump [VERSION](VERSION) to the next minor version, add its entry to [releases.ts](src/ui/releases.ts), commit both, then tag that commit `vX.Y.Z` and push the tag. The [release workflow](.github/workflows/release.yml) runs all tests in parallel, builds once from the tag, publishes the build zip, `SHA256SUMS`, an SBOM (list of all shipped code, data, textures and sounds) in SPDX and CycloneDX format and a changelog on the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases), and deploys the same build to the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/). Expect 25 to 45 minutes. Follow the [release checklist](docs/workflow.md#release-and-deploy) to verify both outcomes.
 
 ## World data
 
@@ -235,6 +235,7 @@ The files in `web/public/world/turnerschule/` are built offline by the Python pi
    - `dop40/`: DOP40 orthophoto tiles (GeoTIFF)
    - `lod2/`: LoD2 building tiles (CityGML)
    - `trees/124028_baeume.gpkg`: single trees
+   - `alkis/`: land use, two ZIP files ([list](docs/research.md#152-official-street-areas-alkis-tatsächliche-nutzung))
    - `osm.json`: the OpenStreetMap extract from `tools/fetch_osm.py`
 2. Build the world (`./localPipeline.sh` installs the packages into `.venv` first):
 
@@ -246,12 +247,12 @@ The files in `web/public/world/turnerschule/` are built offline by the Python pi
 
 ## Research tools
 
-These scripts need **Python 3.14** and `requests`.
+These scripts need **Python 3.14**. The first one also needs the packages that `./localPipeline.sh` installs into `.venv`.
 
 1. Download the OpenStreetMap extract:
 
    ```sh
-   python3 tools/fetch_osm.py
+   .venv/bin/python tools/fetch_osm.py
    ```
 
    It is done when `data/raw/osm.json` exists.

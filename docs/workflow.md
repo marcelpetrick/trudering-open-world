@@ -6,7 +6,8 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
 
 - **No Docker image or GHCR publishing unless it is really needed.** The game is a static site on GitHub Pages, so a container is not needed right now (see [visions.md](visions.md) W-06).
 - The vision file of this project is [docs/visions.md](visions.md).
-- Phase 1 is research only (W-01). The implementation steps below start in phase 2.
+- Phase 1 was research only (W-01). It is done; the steps below apply now.
+- Rule 2 changed: work happens on a `wip/<task>` branch, and `main` moves to its commit when CI is green ([AGENTS.md](../AGENTS.md#subagent-workflow-this-project)).
 
 ## Rules
 
@@ -16,7 +17,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    - semantic versioning: every commit bumps the patch version, and major features bump the minor version;
    - every commit must pass the pipeline before it is committed and pushed;
    - push continuously.
-3. Set up `localPipeline.sh` as early as possible. It runs all tests, linting, formatting, type and static checks, coverage and builds, and later the e2e checks. Keep test coverage at **95% or more**; [AGENTS.md](../AGENTS.md) raises this floor to 99%, and REQ-045 sets the gates to 100%. GitHub Actions mirror the local pipeline and stay green.
+3. Set up `localPipeline.sh` as early as possible. It runs all tests, linting, formatting, type and static checks, coverage and builds, and later the e2e checks. Keep test coverage at **95% or more**; [AGENTS.md](../AGENTS.md) raises this floor to 99%, and REQ-045 sets the gates to 100% of lines ([gates](testing.md#coverage-gates)). GitHub Actions mirror the local pipeline and stay green.
 4. Write small reusable scripts for repeated tasks, and document every script.
 5. Make the local version work first. *(Docker and GHCR publishing only if needed; see the exceptions above.)*
 6. Use GPLv3 (GPL-3.0-or-later). Keep the `LICENSE` file and add copyright and license headers where appropriate.
@@ -43,7 +44,7 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    git tag -a "$tag" -m "Release $tag" && git push origin "refs/tags/$tag"
    ```
 
-4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Expect about 25 minutes, up to 45 on a slow day: the check of the tag, then the six test jobs of CI and the build at the same time, then `Publish the GitHub release` and `Deploy to GitHub Pages`. Wait until all jobs are green. If one is red, see [When a release job fails](#when-a-release-job-fails). The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. The SBOM lists all that is in the zip: the game, the packages and each source of data, textures and sounds. The build job makes and checks both files with [tools/sbom.py](../tools/sbom.py), and the publish job stops when one is missing. To make and check them yourself, run `npm run build`, then `.venv/bin/python -m zipfile -c coverage/game.zip dist/.` and `.venv/bin/python tools/sbom.py coverage/game.zip`. It is done when it prints one line with "valid" for each file.
+4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Expect 25 to 45 minutes: the check of the tag, then the six test jobs of CI and the build at the same time, then `Publish the GitHub release` and `Deploy to GitHub Pages`. Wait until all jobs are green. If one is red, see [When a release job fails](#when-a-release-job-fails). The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. The SBOM lists all that is in the zip: the game, the packages and each source of data, textures and sounds. The build job makes and checks both files with [tools/sbom.py](../tools/sbom.py), and the publish job stops when one is missing. To make and check them yourself, run `npm run build`, then `.venv/bin/python -m zipfile -c coverage/game.zip dist/.` and `.venv/bin/python tools/sbom.py coverage/game.zip`. It is done when it prints one line with "valid" for each file.
 5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag. Record the screenshot in the [deployment timeline](timeline.md).
 6. Write the time of the release into its entry in [src/ui/releases.ts](../src/ui/releases.ts), for example `released: "2026-12-22T14:49:32Z"`. This command prints it:
 

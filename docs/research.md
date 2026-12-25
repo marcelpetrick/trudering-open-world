@@ -2,7 +2,7 @@
 
 Units: MB = 10⁶ bytes, GB = 10⁹ bytes (sizes from HTTP `Content-Length` or `du -b`).
 
-Status: phase 1 (investigation). Compiled and spot-checked on **2026-12-14**.
+Status: phase 1 (investigation), done. Compiled and spot-checked on **2026-12-14**; the numbers are from the day named beside them. [tech.md](tech.md) says what the game uses today.
 
 Each source was checked online. Every URL marked ✅ answered **HTTP 200 or 206** to a ranged request on that date. "Verified" means it was checked against the downloaded data itself (OSM extract or GTFS feed).
 
@@ -74,7 +74,7 @@ Key quarter and station positions from OSM (lat, lon):
 
 ### 3.2 Our extract (verified)
 
-`tools/fetch_osm.py` downloaded bbox **48.098–48.140 N, 11.630–11.715 E** on 2026-12-14. That is slightly west and north of the proposed game area: it includes Berg am Laim and Neuperlach edges and misses the southern forest. It returned 53,002 elements: 10,751 nodes, 42,163 ways and 88 relations. Run `python3 tools/osm_inventory.py` to reproduce the numbers below.
+`tools/fetch_osm.py` downloaded bbox **48.098–48.140 N, 11.630–11.715 E** on 2026-12-14. That is slightly west and north of the proposed game area: it includes Berg am Laim and Neuperlach edges and misses the southern forest. It returned 53,002 elements: 10,751 nodes, 42,163 ways and 88 relations. Run `python3 tools/osm_inventory.py` on that extract to reproduce the numbers below. Today `tools/fetch_osm.py` takes its box from the world area in [pipeline/](../pipeline/__init__.py), so a new download gives other numbers.
 
 ### 3.3 Buildings (20,183 ways + 34 relations)
 
@@ -119,7 +119,7 @@ Key quarter and station positions from OSM (lat, lon):
 - **Sports:** TSV Waldtrudering, Bezirkssportanlage Feldbergstraße.
 - **Libraries:** Stadtbibliothek Waldtrudering.
 - **Fire stations:** Freiwillige Feuerwehr, Abteilung Waldtrudering.
-- **Truderinger Waldwirtschaft:** in this extract it appears only as an `amenity=restaurant` node and a `leisure=playground` way. The `amenity=biergarten` area (way 245172381, cited in [§10](#10-landmarks-worth-modelling-by-hand-osm-20-m)) exists in live OSM but is missing from the extract, because the query has no `way["amenity"]`. To be fixed in `tools/fetch_osm.py`.
+- **Truderinger Waldwirtschaft:** in this extract it appears only as an `amenity=restaurant` node and a `leisure=playground` way. The `amenity=biergarten` area (way 245172381, cited in [§10](#10-landmarks-worth-modelling-by-hand-osm-20-m)) exists in live OSM but is missing from the extract, because the query of that day had no `way["amenity"]`. The query in `tools/fetch_osm.py` has it now.
 
 ---
 
@@ -374,10 +374,10 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 
 ## 13. Open questions
 
-1. **Final play-area bounds:** include Riemer Park / Riemer See and Messestadt in the north? Include the A94?
-2. **Ground texture:** ship real DOP orthophoto draping (a realistic but "photo" look, like Kudowa) or a stylised procedural ground (smaller, cleaner)?
-3. **Re-run the OSM extract** for the agreed bounds; the current extract misses the southern Truderinger Wald.
-4. **Which landmarks get hand-made models first** (station, St. Peter und Paul, Christi Himmelfahrt, Waldwirtschaft, Mariengrotte)?
+1. **Final play-area bounds:** answered for now. The world is 1 km around each of three schools (REQ-049, REQ-069 in [requirements.md](requirements.md#requirements)).
+2. **Ground texture:** answered. The game shows the real orthophoto, colour-graded ([D-004](decisions.md#decisions)).
+3. **OSM extract for the agreed bounds:** answered. `tools/fetch_osm.py` takes its box from the world area.
+4. Still open: **Which landmarks get hand-made models first** (station, St. Peter und Paul, Christi Himmelfahrt, Waldwirtschaft, Mariengrotte)?
 
 ---
 
@@ -414,7 +414,7 @@ Photos: one line per file (author, licence, source URL, "changed"), generated fr
 How to repeat it:
 
 1. Download the tile list with `aria2c -i urls.txt`, using the URL patterns in [§4](#4-bavarian-surveying-administration-ldbv--bvv-opendata-the-main-source).
-2. Run the analysis script. It is kept outside the repo for now and will become a pipeline step in phase 2.
+2. Count again. The analysis script of that day is not in the repo; [pipeline/](../pipeline/) reads the same files today.
 3. It is complete when the numbers below come out again.
 
 ### 14.2 Buildings (LDBV LoD2)
@@ -511,7 +511,7 @@ Estimated shipped size for the slice: **under 15 MB**. That is an estimate:
 | Part | Size |
 |---|---|
 | Ortho | 2–6 MB |
-| Buildings | about 4–6 MB gzipped (to be measured in phase 2) |
+| Buildings | about 4–6 MB gzipped (estimate before the first build) |
 | Trees | 0.1 MB |
 | Roads and terrain | under 1 MB |
 
@@ -569,7 +569,7 @@ How it was counted:
   - **50** kerb nodes, all tagged `kerb=*`; **28** of them also `barrier=kerb`.
   - **0** `area:highway` polygons.
   - Four direct OSM API map queries gave the same kerb, area and crossing-node counts.
-  - Our download query does not fetch kerb or crossing nodes and has no `area:highway` selector. It holds two other `highway` areas with `area=yes` (one pedestrian area, one bus stop).
+  - Our download query of that day did not fetch kerb or crossing nodes and had no `area:highway` selector; today it has all three. The extract holds two other `highway` areas with `area=yes` (one pedestrian area, one bus stop).
   - The kerb and crossing-node counts for the 2026-12-14 snapshot itself are **not verified**.
   - [OSM kerb tagging](https://wiki.openstreetmap.org/wiki/Key:kerb) · [OSM road areas](https://wiki.openstreetmap.org/wiki/Key:area:highway) · [Overpass query service](https://maps.mail.ru/osm/tools/overpass/api/interpreter) · [OSM map API](https://wiki.openstreetmap.org/wiki/API_v0.6#Retrieving_map_data_by_bounding_box:_GET_/api/0.6/map)
 
@@ -697,16 +697,16 @@ The approach follows open road builders: OSM2World builds roads from lane and wi
 
 ### 15.5 Street objects in the download query
 
-Read from [tools/fetch_osm.py](../tools/fetch_osm.py) on 2026-12-15. It is the input for REQ-018.
+Read from [tools/fetch_osm.py](../tools/fetch_osm.py) on 2026-12-15, before REQ-018. Today the query fetches both lists below, and also crossings, traffic lights, kerbs, traffic signs and `area:highway`.
 
-What the query fetches today:
+What the query fetched on that day:
 
 - all ways with `highway`, so the **3** bus-stop ways in [§15.1](#151-osm-road-tags-in-the-slice) are in the extract;
 - all ways with `amenity`;
 - ways with `barrier=hedge` only;
 - nodes with `amenity` **only when they have a `name`**, so most benches, bins, bicycle parking and post boxes are missing.
 
-What REQ-018 adds:
+What REQ-018 added:
 
 | Selector | Element types |
 |---|---|

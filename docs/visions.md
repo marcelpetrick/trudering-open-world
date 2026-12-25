@@ -1,6 +1,6 @@
 # Vision
 
-This file records the product vision from the project owner's own words, as given on 2026-12-14. Git history gives the timestamps.
+This file records the product vision from the project owner's own words, as given on 2026-12-14. Git history gives the timestamps. Later decisions are in [decisions.md](decisions.md), and the state of each wish is in [requirements.md](requirements.md).
 
 ## Goal
 

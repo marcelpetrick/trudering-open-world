@@ -1,6 +1,7 @@
 # Article bullet points
 
 Ten talking points for an article about the project, as of v0.5.1 (2026-12-15).
+Several points are old now: the [README](../README.md) says what the game can do today.
 Pair them with the screenshots in [timeline.md](timeline.md).
 
 1. **The idea: your own neighbourhood as a playable open world.**
