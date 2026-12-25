@@ -205,7 +205,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 
 **Risks:** two police cars can make a chase unfair (chases are simulated with one and with two), the search for a route can cost a frame (it is split), and players know M as mute (What's new names the new key).
 
-#### Plan for v0.27.0 to v0.30.0 (owner wishes of 2026-12-24)
+#### Plan for v0.27.0 to v0.32.0 (owner wishes of 2026-12-24)
 
 Order: work on the same files runs one after the other; everything else runs at the same time, with at most four subagents. Each release gets a review of its whole branch, and every finding is fixed first.
 
@@ -213,13 +213,13 @@ Order: work on the same files runs one after the other; everything else runs at 
 |---|---|---|---|
 | 8, 14 | Crows, maintenance and the kill guard | as in the plan above | done, in v0.27.0. v0.26.0 was tagged but never published: its release build was very slow and one test ran into its time limit. So v0.27.0 also brings the drifts, jumps, sounds, crashes and the bridge |
 | 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | done (0.27.18, on `main`), in v0.28.0; before the release all scenes are measured once more on a quiet machine |
-| 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.28.0; after steps 12 and 13, which change the options and the walls |
-| 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.28.0; after the fixes of the review of v0.26.0 |
-| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | started; v0.29.0 |
-| 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.29.0; after the fixes of the review of v0.26.0 |
+| 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.30.0; after step 28 |
+| 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.29.0; beside step 28 |
+| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | started; v0.29.0, before step 16 |
+| 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.31.0; after steps 16 and 18 |
 | 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
-| 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.30.0 |
-| 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.30.0 |
+| 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.32.0 |
+| 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.32.0 |
 
 **How it runs:** the [working style in AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24). Subagents do the work, up to four at a time; the plan is attacked in a fresh context before the night and the horns start; a release follows each group of steps.
 
@@ -237,18 +237,43 @@ Order: work on the same files runs one after the other; everything else runs at 
 |---|---|---|---|
 | 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | built, not on `main` yet: one browser test of the phone errand fails with it; v0.28.0 |
 | 24 | Speed 1 (REQ-073): culling. Only squares of the world inside the view and inside the shadow box are drawn | step 13, iteration 2: triangles per scene fall; a limit in CI | done (0.27.10 to 0.27.13), in v0.28.0 |
-| 25 | Speed 2 (REQ-073): hidden things. For each section of street the pipeline works out beforehand which squares the houses hide; the game leaves them out | no visible thing is missing in 200 views from random places; the gain is measured before it is kept | v0.28.0 |
-| 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.29.0 |
-| 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.29.0 |
-| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | v0.28.0 |
-| 29 | Pretty 2, sky: a visible sun and moving clouds, together with the night (step 16) | as REQ-075 | v0.28.0 |
-| 30 | Pretty 3, ground: grass, gravel, soil and paving with detail near the player; the photo gives only the colour; no white patches at the houses | as step 28 | v0.29.0 |
-| 31 | Pretty 4, plants: blades of grass and flowers near the player, bark with relief, crowns with depth and light that shines through | as step 28; together with the wounds of step 17 | v0.29.0 |
-| 32 | Pretty 5, streets and houses: worn asphalt, patches, drain covers, dirt at the kerb, fallen leaves; gutters, chimneys, balconies, windows that reflect the sky | as step 28 | v0.30.0 |
-| 33 | Pretty 6, cars, people and cats: paint and glass that reflect the street, smoother people and cats (after step 18) | as step 28 | v0.30.0 |
-| 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option. Also the two overlaps in small windows that [the review](reviews/2026-12-25.md) left open: the note of the called car and the police banner over the minimap | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | v0.29.0 |
+| 25 | Speed 2 (REQ-073): hidden things. For each section of street the pipeline works out beforehand which squares the houses hide; the game leaves them out | no visible thing is missing in 200 views from random places; the gain is measured before it is kept | v0.29.0 |
+| 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.31.0 |
+| 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.31.0 |
+| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | v0.29.0; after three cuts of step 36 |
+| 29 | Pretty 2, sky: a visible sun and moving clouds, together with the night (step 16) | as REQ-075 | v0.30.0 |
+| 30 | Pretty 3, ground: grass, gravel, soil and paving with detail near the player; the photo gives only the colour; no white patches at the houses | as step 28 | v0.31.0 |
+| 31 | Pretty 4, plants: blades of grass and flowers near the player, bark with relief, crowns with depth and light that shines through | as step 28; together with the wounds of step 17 | v0.31.0 |
+| 32 | Pretty 5, streets and houses: worn asphalt, patches, drain covers, dirt at the kerb, fallen leaves; gutters, chimneys, balconies, windows that reflect the sky | as step 28 | v0.32.0 |
+| 33 | Pretty 6, cars, people and cats: paint and glass that reflect the street, smoother people and cats (after step 18) | as step 28 | v0.32.0 |
+| 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option. Also the two overlaps in small windows that [the review](reviews/2026-12-25.md) left open: the note of the called car and the police banner over the minimap | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | v0.31.0 |
 | 35 | First fixes of the [architecture review](reviews/2026-12-24.md#between-v0270-and-v0280-code-and-architecture): one list of solid things, one owner for the place of the player, and the three small findings | each has a test; nobody leaves a house into a parked car | done (0.27.6), in v0.28.0 |
-| 36 | `main.ts` in parts: seven cuts, one commit each, without a change in behavior; a C4 component view of the frame | the scene pictures and the browser tests stay the same; the new modules count for the coverage | v0.28.0 (the first three, before step 16), v0.29.0 (the rest) |
+| 36 | `main.ts` in parts: seven cuts, one commit each, without a change in behavior; a C4 component view of the frame | the scene pictures and the browser tests stay the same; the new modules count for the coverage | v0.29.0 (cuts 1, 3 and 7, before step 28), v0.31.0 (the rest) |
+
+**Corrected on 2026-12-25** after a check of the plan in a fresh context, which found four high points:
+
+1. **Smaller releases.** v0.28.0 comes as soon as the crash-free work (step 23) is on `main`. v0.29.0 has the light, the wounds of the trees and the new traffic cars, v0.30.0 the night, v0.31.0 the horns.
+2. **One after the other:** cuts of `main.ts`, light, night, horns. Light and night both change `src/look` and `src/shadows.ts`. The traffic cars are finished before the night, because both change how a car looks. The wounds of the trees run beside the light, because the two need different files.
+3. **Night without new lights.** Each new light makes the graphics card translate every surface again. So the moon uses the light of the sun, and headlights and street lamps are a part of the surfaces that is always there and only switched on.
+4. **Limits.** The [triangle limit of each scene](../tests/perf/triangleLimits.ts) counts, by day and by night, not the old common limit, which is almost three times what a scene draws today. On the owner's graphics card the mean work per picture stays at or below 13 ms at 1280 × 720.
+5. **The sky of the night** is that of 2026-12-18, 21:30 in Trudering: the moon is 67 % lit and 42° high in the south-west, Orion stands in the south-east. North in the game is north of the map grid, 1.99° east of true north, and the places of the stars count that.
+
+| Cut of `main.ts` (step 36) | To | Checked by |
+|---|---|---|
+| 1 Hooks of the scene tests and of the profiling | `src/perf/hooks.ts` | scene pictures |
+| 2 `__game` and `__teleport` | `src/game/debug.ts` | all browser tests |
+| 3 Menus and maps | `src/ui/menus.ts` | `journeys.spec.ts` |
+| 4 Touch, keys, pointer | `src/game/input.ts` | `touch.spec.ts` |
+| 5 Police and arrest | `src/police/scene.ts` | `arrest.spec.ts` |
+| 6 Events of the car | `src/car/events.ts` | stunt and crash tests |
+| 7 One step and one picture as a list of parts | `src/game/frame.ts` | scene pictures, speed test |
+
+**Open for the owner** (the choice in the second column applies without an answer):
+
+| Question | Without an answer |
+|---|---|
+| The sun stands in the north-west today, where it is never high. Move it to the south-west, as on a real afternoon? All shadows turn. | yes, in step 28 |
+| May the prettier light cost up to 1.5 ms per picture? | no: what it costs must be saved elsewhere |
 
 **Order:** speed before beauty, because the new details need the time that speed 1 to 3 win. Each step works in rounds: measure or look, change, compare, review in a fresh context, and again until the review finds nothing. A step that makes the game slower than the release before is not merged.
 
@@ -428,7 +453,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-24 | "We need a night mode, switched in the options: dark, a starry sky realistic to Trudering, the moon; by day a visible sun and clouds; at night light cones of cars and street lights, and some windows lit." | REQ-075, step 16 |
 | 2026-12-24 | "More destructible things: ram a tree and the bark is visibly damaged; with enough damage the tree falls." | REQ-076, step 17 |
 | 2026-12-24 | "The model of the other cars has to be improved. Realistic cars like ours. And they are sometimes honking; make them more realistic." | REQ-077 and REQ-078, steps 18 and 19 |
-| 2026-12-24 | "Write a really big plan and get all done. Review the branch yourself and fix the issues." | [the plan for v0.27.0 to v0.30.0](#plan-for-v0270-to-v0300-owner-wishes-of-2026-12-24) |
+| 2026-12-24 | "Write a really big plan and get all done. Review the branch yourself and fix the issues." | [the plan for v0.27.0 to v0.32.0](#plan-for-v0270-to-v0320-owner-wishes-of-2026-12-24) |
 | 2026-12-24 | "Delegate as much as possible, up to four subagents, fitting models. Update the plan and AGENTS.md, cut releases step by step, and fix the GitHub pipelines." | [working style](../AGENTS.md#working-style-owner-2026-12-24); all red runs were on old work branches and are fixed there; the slow release is step 20 |
 | 2026-12-24 | "Make the game as pretty as possible. Think how it looks right now, make a list of improvements, put them to the plan and get them done." | REQ-079; [steps 28 to 34](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
 | 2026-12-24 | "Review the performance and check what can be changed so that we get more fps with the same quality. Think about culling and viewports, or pre-rendering, so that we have the fastest game." | REQ-073; [steps 24 to 27](#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) |
