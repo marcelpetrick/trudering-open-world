@@ -220,6 +220,14 @@ def bark(out: Path, seed: int) -> None:
     )
 
 
+# How ImageMagick writes an atlas: the colours in quality 82, the alpha exactly.
+WEBP = (
+    *("-define", "webp:exact=true"),
+    *("-define", "webp:alpha-quality=100"),
+    *("-quality", "82"),
+)
+
+
 def atlas(cells: list[Path], bleed: str, out: Path) -> None:
     run(
         "(",
@@ -237,14 +245,47 @@ def atlas(cells: list[Path], bleed: str, out: Path) -> None:
         bleed,
         "-alpha",
         "background",
-        "-define",
-        "webp:exact=true",
-        "-define",
-        "webp:alpha-quality=100",
-        "-quality",
-        "82",
+        *WEBP,
         str(out),
     )
+
+
+# Pixels (with any alpha) that a piece needs to stay. The sprays have 49,000 and more, the loose
+# needles beside them at most 144.
+MIN_PIECE = 1000
+
+
+def chunks(data: bytes) -> dict[bytes, bytes]:
+    """The parts of a WebP file by name, in their order."""
+    parts: dict[bytes, bytes] = {}
+    at = 12
+    while at < len(data):
+        size = int.from_bytes(data[at + 4 : at + 8], "little")
+        parts[data[at : at + 4]] = data[at + 8 : at + 8 + size]
+        at += 8 + size + size % 2
+    return parts
+
+
+def with_alpha_of(picture: bytes, other: bytes) -> bytes:
+    """The picture with the alpha of the other one; its colours stay as they are in the file."""
+    parts = chunks(picture) | {b"ALPH": chunks(other)[b"ALPH"]}
+    body = b"".join(
+        kind + len(part).to_bytes(4, "little") + part + bytes(len(part) % 2)
+        for kind, part in parts.items()
+    )
+    return b"RIFF" + (4 + len(body)).to_bytes(4, "little") + b"WEBP" + body
+
+
+def drop_loose_pieces(path: Path, work: Path) -> None:
+    """Makes small pieces that touch nothing else clear: loose needles beside the sprays."""
+    kept, cleaned = work / "kept.png", work / "cleaned.webp"
+    mask = ["-alpha", "extract", "-threshold", "0"]
+    join = ["-define", f"connected-components:area-threshold={MIN_PIECE}"]
+    join += ["-define", "connected-components:mean-color=true", "-connected-components", "8"]
+    run(str(path), *mask, *join, str(kept))
+    alpha = ["(", "+clone", "-alpha", "extract", str(kept), "-compose", "Darken", "-composite", ")"]
+    run(str(path), *alpha, "-compose", "CopyOpacity", "-composite", *WEBP, str(cleaned))
+    path.write_bytes(with_alpha_of(path.read_bytes(), cleaned.read_bytes()))
 
 
 def build(source: Path, target: Path) -> None:
@@ -276,6 +317,7 @@ def build(source: Path, target: Path) -> None:
             "#2f4a28",
             target / "conifer.webp",
         )
+        drop_loose_pieces(target / "conifer.webp", work)
 
 
 def main(argv: list[str] | None = None) -> None:

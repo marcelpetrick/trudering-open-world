@@ -41,13 +41,13 @@ async function readAside(request: SoftBitsRequest): Promise<Uint8Array | undefin
 }
 
 export async function loadSoftGround(
-  classesUrl: string,
-  photoUrl: string,
+  classes: Blob,
+  photo: Blob,
   { xMin, zMin, xMax, zMax }: WorldBounds,
   tools: SoftGroundTools = browserTools,
 ): Promise<SoftGround> {
   const [width, height] = [xMax - xMin, zMax - zMin];
-  const request = { classesUrl, photoUrl, width, height };
+  const request = { classes, photo, width, height };
   const bits = (await readAside(request)) ?? (await readSoftBits(request, tools));
   return (x, z) => {
     const [column, row] = [Math.floor(x - xMin), Math.floor(z - zMin)];

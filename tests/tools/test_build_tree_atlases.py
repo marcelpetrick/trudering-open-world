@@ -9,9 +9,14 @@ import sys
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from tools import build_tree_atlases as atlases
+
+# A pixel and its neighbours on both sides.
+RING = (-1, 0, 1)
 
 
 @pytest.fixture
@@ -133,7 +138,10 @@ def test_atlas_joins_four_cells_into_a_webp(magick):
 
 def test_build_writes_both_atlases_and_is_repeatable(tmp_path, magick, monkeypatch):
     monkeypatch.setattr(atlases, "leaves", lambda *args: [Path("t.png")])
+    cleaned = []
+    monkeypatch.setattr(atlases, "drop_loose_pieces", lambda path, _: cleaned.append(path.name))
     atlases.build(Path("src"), tmp_path / "new" / "dir")
+    assert cleaned == ["conifer.webp"]
     first = [list(c) for c in magick]
     outputs = [c[-1] for c in magick if c[-1].endswith(".webp")]
     assert outputs == [
@@ -200,6 +208,73 @@ def test_script_entry_point_prints_help(monkeypatch, capsys):
         runpy.run_path(str(Path(atlases.__file__)), run_name="__main__")
     assert stop.value.code == 0
     assert "--download" in capsys.readouterr().out
+
+
+def riff(*chunks):
+    body = b"".join(
+        kind + len(data).to_bytes(4, "little") + data + b"\0" * (len(data) % 2)
+        for kind, data in chunks
+    )
+    return b"RIFF" + (4 + len(body)).to_bytes(4, "little") + b"WEBP" + body
+
+
+def test_the_alpha_of_another_picture_replaces_only_that_part():
+    picture = riff((b"VP8X", b"head"), (b"ALPH", b"old"), (b"VP8 ", b"colours"))
+    other = riff((b"VP8X", b"HEAD"), (b"ALPH", b"newer"), (b"VP8 ", b"other"))
+    assert atlases.with_alpha_of(picture, other) == riff(
+        (b"VP8X", b"head"), (b"ALPH", b"newer"), (b"VP8 ", b"colours")
+    )
+
+
+@pytest.mark.skipif(shutil.which("magick") is None, reason="ImageMagick is not installed")
+def test_loose_pieces_go_and_every_other_pixel_stays(tmp_path):
+    path = tmp_path / "atlas.webp"
+    # A spray of 100 x 60 pixels with a half clear edge, a hole, and two loose needles beside it.
+    drawn = np.full((256, 256, 4), (48, 80, 32, 0), dtype=np.uint8)
+    drawn[20:80, 20:120, 3] = 255
+    drawn[20:80, 120:122, 3] = 128
+    drawn[40:44, 60:64, 3] = 0
+    drawn[100:102, 150:159, 3] = 128
+    drawn[102, 152, 3] = 1
+    drawn[120:122, 40:44, 3] = 255
+    Image.fromarray(drawn).save(tmp_path / "drawn.png")
+    atlases.run(str(tmp_path / "drawn.png"), *atlases.WEBP, str(path))
+    before = np.asarray(Image.open(path).convert("RGBA"))
+    colours = atlases.chunks(path.read_bytes())[b"VP8 "]
+    assert before[100, 150, 3] == 128
+    assert before[120, 40, 3] == 255
+
+    atlases.drop_loose_pieces(path, tmp_path)
+
+    after = np.asarray(Image.open(path).convert("RGBA"))
+    expected = before.copy()
+    expected[100:103, 150:159, 3] = 0
+    expected[120:122, 40:44, 3] = 0
+    assert np.array_equal(after, expected)
+    assert after[41, 61, 3] == 0
+    assert atlases.chunks(path.read_bytes())[b"VP8 "] == colours
+    cleaned = path.read_bytes()
+    atlases.drop_loose_pieces(path, tmp_path)
+    assert path.read_bytes() == cleaned
+
+
+def test_the_shipped_sprays_have_no_loose_needles():
+    """REQ-024: single needles in the air beside a branch look like dirt in the picture."""
+    alpha = np.asarray(Image.open(atlases.OUTPUT / "conifer.webp").getchannel("A"))
+    # The bark fills the cell at the bottom right.
+    for y, x in ((0, 0), (0, 512), (512, 0)):
+        cell = alpha[y : y + 512, x : x + 512] > 0
+        spray = np.zeros_like(cell)
+        spray[256, 0] = cell[256, 0]
+        while True:
+            padded = np.pad(spray, 1)
+            near = np.any([np.roll(padded, (i, j), (0, 1)) for i in RING for j in RING], axis=0)
+            grown = near[1:-1, 1:-1] & cell
+            if np.array_equal(grown, spray):
+                break
+            spray = grown
+        assert spray.sum() > 40_000
+        assert (cell & ~spray).sum() == 0
 
 
 @pytest.mark.skipif(shutil.which("magick") is None, reason="ImageMagick is not installed")

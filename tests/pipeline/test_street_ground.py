@@ -11,11 +11,11 @@ import numpy as np
 import pytest
 import shapely
 from shapely.geometry import LineString, Point, box
-from test_build import E, N, raster, run_pipeline, way
+from test_build import E, N, build_command, raster, run_pipeline, way
 from test_build import raw as raw  # noqa: PLC0414 - the fixture of the small world
 
 from pipeline import roads, street_ground
-from pipeline.rasters import Terrain
+from pipeline.rasters import Terrain, unpack_terrain
 from pipeline.roads import Ground, SurfaceHeight, decode, read_ways
 from pipeline.street_ground import Deck, bridge_ways, decks, fill_pits, level, railings
 
@@ -160,14 +160,13 @@ def test_the_world_ships_the_street_on_its_bridge(raw, tmp_path, monkeypatch):
     ]
     (raw / "osm.json").write_text(json.dumps(osm), encoding="utf-8")
     out = tmp_path / "world"
-    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    monkeypatch.setattr(sys, "argv", build_command(raw, out))
     run_pipeline(monkeypatch)
     manifest = json.loads((out / "manifest.json").read_bytes())
     size = manifest["terrain"]
-    grid = np.frombuffer(gzip.decompress((out / "terrain.bin.gz").read_bytes()), "<i2")
-    ground = Ground(
-        grid.reshape(size["height"], size["width"]), size["xMin"], size["zMin"], size["step"]
-    )
+    heights = gzip.decompress((out / "terrain.bin.gz").read_bytes())
+    grid = unpack_terrain(heights, size["width"], size["height"])
+    ground = Ground(grid, size["xMin"], size["zMin"], size["step"])
     street = ground.heights(np.arange(-14, 15), np.full(29, -60.0))
     assert street == pytest.approx(np.full(29, 6.0))
     assert ground.heights([0], [-40]).tolist() == [0]

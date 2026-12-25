@@ -32,7 +32,7 @@ import { createRoadQueries } from "../../../src/roads/height";
 import { parseSigns } from "../../../src/signs/data";
 import { parseStreetLife } from "../../../src/street";
 import type { StreetLifeData } from "../../../src/street/furniture";
-import { worldFile as binary, worldJson as json } from "../worldFile";
+import { worldFile as binary, worldJson as json, worldTerrain } from "../worldFile";
 
 type Ring = readonly Point[];
 type GroundAt = (x: number, z: number) => number;
@@ -365,7 +365,7 @@ function readBuildings(scene: Group): Building[] {
 /** The shipped world: the data, and the houses and street furniture as the game draws them. */
 export async function loadAuditWorld() {
   const manifest = json("manifest.json") as { terrain: TerrainGrid };
-  const field = parseTerrain(manifest.terrain, binary("terrain.bin.gz"));
+  const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
   const groundAt: GroundAt = (x, z) => terrainTriangleHeight(field, x, z);
   const { facades, rows } = json("building-appearance-osm.json.gz") as {
     facades: HouseStyles;
@@ -386,7 +386,7 @@ export async function loadAuditWorld() {
     ) as [BufferGeometry, BufferGeometry];
     return { walls, plinths };
   };
-  const rings = parseCollision(binary("collision.bin"));
+  const rings = parseCollision(binary("collision.bin.gz"));
   const street = json("streetlife.json");
   return {
     groundAt,

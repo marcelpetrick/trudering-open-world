@@ -331,17 +331,15 @@ describe("street life", () => {
   });
 
   it("loads streetlife.json", async () => {
-    const fetchMock = vi.fn(() =>
+    const fetchFile = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify({ lamps: [[0, 0, 0]] }))),
     );
-    vi.stubGlobal("fetch", fetchMock);
-    const life = await loadStreetLife("/world/streetlife.json", flat, fakeCanvas());
-    expect(fetchMock).toHaveBeenCalledWith("/world/streetlife.json");
+    const url = new URL("https://example.org/world/streetlife.json");
+    const life = await loadStreetLife(url, fetchFile, flat, fakeCanvas());
+    expect(fetchFile).toHaveBeenCalledWith(url);
     expect(life.drawCalls).toBe(2);
-    vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 404 })));
-    await expect(loadStreetLife("/missing.json", flat, fakeCanvas())).rejects.toThrow(
-      "Could not load /missing.json (HTTP 404)",
-    );
+    const gone = () => Promise.reject(new Error("HTTP 404"));
+    await expect(loadStreetLife(url, gone, flat, fakeCanvas())).rejects.toThrow("HTTP 404");
   });
 });
 

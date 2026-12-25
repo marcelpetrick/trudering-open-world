@@ -104,7 +104,7 @@ import { collectPosts, createPostField, type Post, type PointXZ } from "../../..
 import type { Manifest } from "../../../src/world";
 import { speechCanvas } from "../inside/fixtures";
 import { loadHouses } from "../inside/houses";
-import { worldFile, worldJson } from "../worldFile";
+import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
 /** The airplane may leave the circles of the world by this much (m), as in main.ts. */
 export const FLY_MARGIN = 150;
@@ -112,7 +112,7 @@ export const FLY_MARGIN = 150;
 /** What the files of the world hold; nothing in it changes during a game. */
 export async function loadMap() {
   const manifest = worldJson("manifest.json") as Manifest;
-  const field = parseTerrain(manifest.terrain, worldFile(manifest.files.terrain));
+  const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
   const roads = createRoadQueries(parseRoads(worldFile("roads.bin.gz")).meshes, field);
   const { scene } = await new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
@@ -131,7 +131,7 @@ export async function loadMap() {
     area: readWorldArea(manifest),
     roads,
     groundAt: surfaceHeight(roads.heightAt, field),
-    rings: parseCollision(worldFile("collision.bin")),
+    rings: parseCollision(worldFile("collision.bin.gz")),
     trees: parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin"))),
     street: parseStreetLife(worldJson("streetlife.json")),
     walls: shadowCells(meshes).map(({ geometry }) => geometry),

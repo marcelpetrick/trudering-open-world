@@ -3,7 +3,7 @@
 // survey put trees at the kerb or on the asphalt.
 import { gunzipSync } from "node:zlib";
 import { expect, test } from "./helpers/test";
-import { parseTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
+import { parseTerrain, unpackTerrain, type TerrainGrid } from "../../src/game/terrainHeight";
 import { parseRoads } from "../../src/roads/format";
 import { createRoadQueries } from "../../src/roads/height";
 
@@ -32,7 +32,8 @@ test("REQ-037 no tree stands within 0.5 m of the carriageway at five sample stre
   const manifest = JSON.parse(new TextDecoder().decode(await read("manifest.json"))) as {
     terrain: TerrainGrid;
   };
-  const terrain = parseTerrain(manifest.terrain, await read("terrain.bin.gz"));
+  const heights = unpackTerrain(manifest.terrain, await read("terrain.bin.gz"));
+  const terrain = parseTerrain(manifest.terrain, heights);
   const roads = createRoadQueries(parseRoads(await read("roads.bin.gz")).meshes, terrain);
   // trees.bin: per tree int16 x and z in decimetres and uint16 height in centimetres.
   const data = new DataView(await read("trees.bin"));

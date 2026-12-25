@@ -19,7 +19,9 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 
 from pipeline.appearance import seed
+from pipeline.rasters import unpack_terrain
 from pipeline.roads import decode
+from pipeline.world_files import file_checks
 
 E, N = 700606, 5332274
 GML = "http://www.opengis.net/gml"
@@ -34,6 +36,11 @@ def run_pipeline(monkeypatch):
     """
     monkeypatch.delitem(sys.modules, "pipeline.__main__", raising=False)
     runpy.run_module("pipeline", run_name="__main__")
+
+
+def build_command(raw, out):
+    paths = {"--raw": raw, "--out": out, "--tables": out.parent / "tables"}
+    return ["pipeline", "build", *(str(part) for pair in paths.items() for part in pair)]
 
 
 def raster(path, pixels, dtype, *, size=24, res=100, **tags):
@@ -262,8 +269,7 @@ def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch)
     osm_path.write_text(json.dumps(osm), encoding="utf-8")
     first, second = tmp_path / "first", tmp_path / "second"
     for out in (first, second):
-        arguments = ["pipeline", "build", "--raw", str(raw), "--out", str(out)]
-        monkeypatch.setattr(sys, "argv", arguments)
+        monkeypatch.setattr(sys, "argv", build_command(raw, out))
         run_pipeline(monkeypatch)
 
     data = (first / "signs.json").read_bytes()
@@ -297,7 +303,7 @@ def test_build_ships_street_life_and_splits_lanes_at_a_signal(raw, tmp_path, mon
     osm_path.write_text(json.dumps(osm), encoding="utf-8")
 
     out = tmp_path / "world"
-    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    monkeypatch.setattr(sys, "argv", build_command(raw, out))
     run_pipeline(monkeypatch)
     manifest = json.loads((out / "manifest.json").read_bytes())
     assert manifest["files"]["streetlife"] == "streetlife.json"
@@ -329,7 +335,7 @@ def test_the_shops_command_makes_the_same_files_as_the_build(raw, tmp_path, monk
     osm["elements"].append({"type": "node", "id": 7, "tags": tags} | spot)
     osm_path.write_text(json.dumps(osm), encoding="utf-8")
     out = tmp_path / "world"
-    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    monkeypatch.setattr(sys, "argv", build_command(raw, out))
     run_pipeline(monkeypatch)
     built = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
     [place] = json.loads(built[out / "shops.json"])["places"]
@@ -397,7 +403,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(writer, "compress", capture_source)
     out = tmp_path / "world"
-    monkeypatch.setattr(sys, "argv", ["pipeline", "build", "--raw", str(raw), "--out", str(out)])
+    monkeypatch.setattr(sys, "argv", build_command(raw, out))
     run_pipeline(monkeypatch)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["format"] == 2
@@ -420,11 +426,10 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         "ground": "ground.webp",
         "landclass": "landclass.png",
         "buildings": "buildings.glb.gz",
-        "buildingShape": "building-shape.json.gz",
         "buildingAppearance": "building-appearance-osm.json.gz",
         "trees": "trees.bin",
         "treeClasses": "tree-landclass.bin",
-        "collision": "collision.bin",
+        "collision": "collision.bin.gz",
         "signs": "signs.json",
         "roadgraph": "roadgraph.json",
         "roads": "roads.bin.gz",
@@ -449,8 +454,16 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         if path.is_file():
             assert f"{path.relative_to(out)}: {path.stat().st_size:,} bytes" in sizes
 
+    # REQ-080: the game compares each file with its entry in the manifest.
+    shipped = {str(path.relative_to(out)) for path in out.rglob("*") if path.is_file()}
+    assert set(manifest["fileChecks"]) == shipped - {"manifest.json"}
+    assert manifest["fileChecks"] == file_checks(
+        (name, (out / name).read_bytes()) for name in shipped - {"manifest.json"}
+    )
+    assert len(shipped) == 14 + 25
+
     heights = gzip.decompress((out / "terrain.bin.gz").read_bytes())
-    terrain = np.frombuffer(heights, dtype="<i2").reshape(1101, 1101)
+    terrain = unpack_terrain(heights, 1101, 1101)
     assert (terrain[0, 0], terrain[550, 550], terrain[-1, -1]) == (50, 1150, 2250)
     with Image.open(out / "ground.webp") as ground:
         assert (ground.format, ground.size) == ("WEBP", (4096, 4096))
@@ -471,7 +484,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         (412, -490, 1234),
         (-440, 300, 800),
     ]
-    assert struct.unpack("<IH8f", (out / "collision.bin").read_bytes()) == (
+    assert struct.unpack("<IH8f", gzip.decompress((out / "collision.bin.gz").read_bytes())) == (
         1,
         4,
         20,
@@ -515,7 +528,7 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
                 output.subarray(view.byteOffset, view.byteOffset + view.byteLength),
                 ext.count, ext.byteStride,
                 input.subarray(ext.byteOffset, ext.byteOffset + ext.byteLength),
-                ext.mode, "NONE",
+                ext.mode, ext.filter ?? "NONE",
               );
             }
             process.stdout.write(output);
@@ -526,19 +539,41 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
         check=True,
     ).stdout
     source_document, source_binary = glb(original_path)
-    assert document["accessors"] == source_document["accessors"]
-    for view in document["bufferViews"]:
+    # A place is at most 2 mm off and a wall coordinate 8 mm; everything else is exact.
+    (mesh,) = document["meshes"]
+    limits = {
+        part["attributes"][name]: limit
+        for part in mesh["primitives"]
+        for name, limit in (("POSITION", 0.002), ("TEXCOORD_0", 0.008))
+        if name in part["attributes"]
+    }
+    for index, (view, access, old) in enumerate(
+        zip(
+            document["bufferViews"],
+            document["accessors"],
+            source_document["accessors"],
+            strict=True,
+        )
+    ):
+        for end in ("min", "max"):
+            assert access.pop(end, []) == pytest.approx(old.pop(end, []), abs=0.002)
+        assert access == old
         offset, length = view["byteOffset"], view["byteLength"]
         source = source_binary[offset : offset + length]
         decoded = binary[offset : offset + length]
-        if view["target"] == 34963:
+        extension = view["extensions"]["EXT_meshopt_compression"]
+        assert extension.get("filter") == ("EXPONENTIAL" if index in limits else None)
+        if index in limits:
+            numbers = np.frombuffer(decoded, "<f4").astype("float64")
+            error = np.abs(numbers - np.frombuffer(source, "<f4"))
+            assert error.max() <= limits[index]
+        elif view["target"] == 34963:
             before = np.frombuffer(source, dtype="<u2").reshape(-1, 3)
             after = np.frombuffer(decoded, dtype="<u2").reshape(-1, 3)
             rotations = [np.all(after == np.roll(before, i, axis=1), axis=1) for i in range(3)]
             assert np.any(rotations, axis=0).all()
         else:
             assert decoded == source
-    (mesh,) = document["meshes"]
     walls, roofs, plinths = mesh["primitives"]
     names = [document["materials"][p["material"]]["name"] for p in mesh["primitives"]]
     assert names == ["Walls", "Roofs", "Plinths"]
@@ -556,7 +591,8 @@ def test_build_writes_world(raw, tmp_path, monkeypatch, capsys):
     assert ridge == {(25, 8, -19.6), (25, 8, -20), (25, 8, -30), (25, 8, -30.4)}
     assert len(roof) == 32
     assert set(map(tuple, color[color[:, 3] != 253])) == {(55, 55, 55, 254)}
-    shape = json.loads(gzip.decompress((out / "building-shape.json.gz").read_bytes()))
+    # No part of the game reads the shapes, so they stay out of the world folder.
+    shape = json.loads(gzip.decompress((tmp_path / "tables/building-shape.json.gz").read_bytes()))
     assert shape == {"fields": ["eaveCm", "storeys"], "rows": {"14409505": [500, 2]}}
     keys = accessor(document, binary, walls["attributes"]["_BUILDING"], "<f4")
     assert set(keys) == {14409505}
@@ -582,7 +618,8 @@ def test_build_writes_osm_appearance_separately(raw, tmp_path):
     osm["elements"].append(dict(tagged_house, id=1))
     path.write_text(json.dumps(osm), encoding="utf-8")
     out = tmp_path / "world"
-    build(raw, out)
+    tables = tmp_path / "tables"
+    build(raw, out, tables)
 
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["files"].get("buildingAppearance") == "building-appearance-osm.json.gz"
@@ -612,15 +649,17 @@ def test_build_writes_osm_appearance_separately(raw, tmp_path):
     # ODbL separation (D-010): no OSM value may reach the LoD2 and DOP40 products.
     untagged = tmp_path / "untagged"
     (raw / "osm.json").write_text(plain, encoding="utf-8")
-    build(raw, untagged)
+    build(raw, untagged, untagged / "tables")
     assert (
         json.loads(
             gzip.decompress((untagged / manifest["files"]["buildingAppearance"]).read_bytes())
         )["rows"]
         == {}
     )
-    for name in ("buildings.glb.gz", "collision.bin", manifest["files"]["buildingShape"]):
+    for name in ("buildings.glb.gz", "collision.bin.gz"):
         assert (out / name).read_bytes() == (untagged / name).read_bytes()
+    shapes = (tables / "building-shape.json.gz").read_bytes()
+    assert shapes == (untagged / "tables/building-shape.json.gz").read_bytes()
     defaults = manifest["buildingAppearance"]
     assert defaults["profileByType"]["house"] == "residential"
     assert defaults["profiles"]["residential"] == {
@@ -885,7 +924,7 @@ def test_the_third_circle_brings_its_house_last_and_the_sports_ground(raw, tmp_p
     street_life = json.loads((out / "streetlife.json").read_text(encoding="utf-8"))
     assert street_life["goals"] == [[-30, 0, 0, 5]]
     # The outline of the house in the west follows that of the old one: x of its first corner.
-    outlines = (out / "collision.bin").read_bytes()
+    outlines = gzip.decompress((out / "collision.bin.gz").read_bytes())
     (corners,) = struct.unpack_from("<H", outlines, 4)
     second = 6 + 8 * corners
     assert struct.unpack_from("<f", outlines, 6)[0] > -1000

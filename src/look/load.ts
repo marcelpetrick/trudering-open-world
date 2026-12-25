@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Browser glue: fetch and the texture loader need a page. The e2e tests load the real slice
 // through it; buildLook (world.ts) and the format 2 helpers are unit-tested.
-import { TextureLoader } from "three";
+import { TextureLoader, type Texture } from "three";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
-import { unpack } from "../unpack";
+import type { FetchFile, WorldFile } from "../guard/worldFetch";
 import type { Manifest } from "../world";
 import { HOUSE_TEXTURES, lookTextures } from "./credits";
 import { localStyles, type OsmRows } from "./houseRules";
@@ -14,8 +14,18 @@ import type { QualitySetting } from "./quality";
 import { loadTileTexture } from "./tileImage";
 import type { LookAssets } from "./world";
 
-async function loadHouseStyles(response: Response): Promise<HouseStyles | undefined> {
-  const { facades, rows = {} } = (await response.json()) as {
+/** A picture of the world as a texture. */
+export async function loadPicture(file: WorldFile): Promise<Texture> {
+  const address = URL.createObjectURL(await file.blob());
+  try {
+    return await new TextureLoader().loadAsync(address);
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+}
+
+async function loadHouseStyles(file: WorldFile): Promise<HouseStyles | undefined> {
+  const { facades, rows = {} } = (await file.json()) as {
     facades?: HouseStyles;
     rows?: OsmRows;
   };
@@ -26,11 +36,11 @@ async function loadHouseStyles(response: Response): Promise<HouseStyles | undefi
 export function loadTreeClasses(
   manifest: Manifest,
   manifestUrl: URL,
-  fetchFile: (url: URL) => Promise<Response>,
+  fetchFile: FetchFile,
 ): Promise<ArrayBuffer> | undefined {
   if (!isFormat2(manifest)) return undefined;
   const url = new URL(manifest.files.treeClasses, manifestUrl);
-  return fetchFile(url).then((response) => response.arrayBuffer());
+  return fetchFile(url).then((file) => file.arrayBuffer());
 }
 
 /**
@@ -40,20 +50,19 @@ export function loadTreeClasses(
 export async function loadLookAssets(
   manifest: Manifest & { files: { buildingAppearance?: string } },
   manifestUrl: URL,
-  fetchFile: (url: URL) => Promise<Response>,
+  fetchFile: FetchFile,
   quality: QualitySetting,
   warn: (text: string) => void,
 ): Promise<LookAssets | undefined> {
   if (!isFormat2(manifest)) return undefined;
   const { groundTiles, files } = manifest;
   const loader = new TextureLoader();
-  const at = (path: string) => new URL(path, manifestUrl).href;
   const image = (path: string) =>
     loader.loadAsync(new URL(import.meta.env.BASE_URL + path, document.baseURI).href);
   const texture = (name: keyof typeof lookTextures) => image(lookTextures[name].path);
   async function loadGroundDetail() {
     const [mask, grass, forestFloor, asphalt] = await Promise.all([
-      loader.loadAsync(at(files.landclass)),
+      fetchFile(new URL(files.landclass, manifestUrl)).then(loadPicture),
       texture("grass"),
       texture("forestFloor"),
       texture("asphalt"),
@@ -68,8 +77,7 @@ export async function loadLookAssets(
     appearance
       ? optional(
           "The colours of the houses",
-          async () =>
-            loadHouseStyles(unpack(await fetchFile(new URL(appearance, manifestUrl)), appearance)),
+          async () => loadHouseStyles(await fetchFile(new URL(appearance, manifestUrl))),
           undefined,
           warn,
         )

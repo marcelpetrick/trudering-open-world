@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { readDeltas } from "../deltas";
+
 /** Surfaces of the sports ground (REQ-069): artificial turf, lawn, running track, court, sand. */
 export type SportsMaterial = "turf" | "lawn" | "track" | "court" | "sand";
 
@@ -74,11 +76,15 @@ interface Header {
   stats: Record<string, unknown>;
 }
 
+/** The format that the pipeline writes (pipeline/roads.py): every buffer holds differences. */
+const FORMAT = 3;
 const VERTEX_BYTES = 6;
+/** A 16-bit number with its sign. */
+const signed = (value: number) => (value << 16) >> 16;
 const padded = (bytes: number) => Math.ceil(bytes / 4) * 4;
 
 function readVertices(
-  view: DataView,
+  bytes: Uint8Array,
   offset: number,
   count: number,
   x: number,
@@ -87,28 +93,42 @@ function readVertices(
 ) {
   const positions = new Float32Array(2 * count);
   const lifts = new Float32Array(count);
+  const table = readDeltas(bytes, offset, count, 3);
   for (let v = 0; v < count; v++) {
-    const at = offset + v * VERTEX_BYTES;
-    positions[2 * v] = x + view.getUint16(at, true) * header.positionUnit;
-    positions[2 * v + 1] = z + view.getUint16(at + 2, true) * header.positionUnit;
-    lifts[v] = view.getInt16(at + 4, true) * header.liftUnit;
+    positions[2 * v] = x + (table[3 * v] as number) * header.positionUnit;
+    positions[2 * v + 1] = z + (table[3 * v + 1] as number) * header.positionUnit;
+    lifts[v] = signed(table[3 * v + 2] as number) * header.liftUnit;
   }
   return { positions, lifts };
 }
 
+/** The corners of the triangles: 16 bits each, or a table of their low and high halves. */
+function readIndices(bytes: Uint8Array, offset: number, count: number, size: 2 | 4) {
+  const halves = readDeltas(bytes, offset, count, size / 2);
+  if (size === 2) return new Uint32Array(halves);
+  return Uint32Array.from(
+    { length: count },
+    (_, i) => (halves[2 * i] as number) + (halves[2 * i + 1] as number) * 0x10000,
+  );
+}
+
 /** Reads roads.bin: "RDS1", the JSON header length, the JSON header and the buffers. */
 export function parseRoads(buffer: ArrayBuffer): RoadData {
-  const bytes = new Uint8Array(buffer);
-  if (new TextDecoder().decode(bytes.subarray(0, 4)) !== "RDS1") {
+  const file = new Uint8Array(buffer);
+  if (new TextDecoder().decode(file.subarray(0, 4)) !== "RDS1") {
     throw new Error("Not a roads file (RDS1).");
   }
   const length = new DataView(buffer).getUint32(4, true);
-  const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + length))) as Header;
-  if (header.format !== 2) throw new Error(`Unsupported roads format ${header.format}.`);
-  const view = new DataView(buffer, 8 + length);
+  const header = JSON.parse(new TextDecoder().decode(file.subarray(8, 8 + length))) as Header;
+  if (header.format !== FORMAT) {
+    throw new Error(
+      `The roads file has format ${header.format}, but this game reads format ${FORMAT}.`,
+    );
+  }
+  const bytes = file.subarray(8 + length);
   const meshes = header.meshes.map((entry): RoadMesh => {
     const { positions, lifts } = readVertices(
-      view,
+      bytes,
       entry.offset,
       entry.vertices,
       entry.x,
@@ -116,13 +136,7 @@ export function parseRoads(buffer: ArrayBuffer): RoadData {
       header,
     );
     const start = entry.offset + padded(entry.vertices * VERTEX_BYTES);
-    const indices = new Uint32Array(entry.triangles * 3);
-    for (let i = 0; i < indices.length; i++) {
-      indices[i] =
-        entry.indexBytes === 2
-          ? view.getUint16(start + 2 * i, true)
-          : view.getUint32(start + 4 * i, true);
-    }
+    const indices = readIndices(bytes, start, entry.triangles * 3, entry.indexBytes);
     const mesh: RoadMesh = {
       x: entry.x,
       z: entry.z,
@@ -133,17 +147,18 @@ export function parseRoads(buffer: ArrayBuffer): RoadData {
     };
     if (entry.across) {
       const from = start + padded(indices.length * entry.indexBytes);
-      mesh.across = new Float32Array(2 * entry.vertices);
-      for (let i = 0; i < mesh.across.length; i++) {
-        mesh.across[i] = view.getInt16(from + 2 * i, true) * header.positionUnit;
-      }
+      mesh.across = Float32Array.from(
+        readDeltas(bytes, from, entry.vertices, 2),
+        (value) => signed(value) * header.positionUnit,
+      );
     }
     return mesh;
   });
   const edges: EdgeRun[] = [];
   for (const entry of header.edges) {
+    const runs = readDeltas(bytes, entry.offset, entry.runs, 2);
     const all = readVertices(
-      view,
+      bytes,
       entry.offset + 4 * entry.runs,
       entry.points,
       entry.x,
@@ -152,8 +167,8 @@ export function parseRoads(buffer: ArrayBuffer): RoadData {
     );
     let first = 0;
     for (let run = 0; run < entry.runs; run++) {
-      const count = view.getUint16(entry.offset + 4 * run, true);
-      const kind = view.getUint16(entry.offset + 4 * run + 2, true);
+      const count = runs[2 * run] as number;
+      const kind = runs[2 * run + 1] as number;
       edges.push({
         points: all.positions.slice(2 * first, 2 * (first + count)),
         tops: all.lifts.slice(first, first + count),

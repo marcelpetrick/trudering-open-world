@@ -6,17 +6,10 @@ import { expect, test } from "./helpers/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { RADIUS } from "../../src/game/walker";
 import { createCollider, parseCollision } from "../../src/game/collision";
+import { worldFile } from "../unit/worldFile";
 import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
-function footprints() {
-  const bytes = readFileSync(
-    new URL("../../web/public/world/turnerschule/collision.bin", import.meta.url),
-  );
-  const rings = parseCollision(
-    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  );
-  return createCollider(rings, []);
-}
+const footprints = () => createCollider(parseCollision(worldFile("collision.bin.gz")), []);
 
 test("holding W walks the player and never into a footprint", async ({ page }, testInfo) => {
   // Loading the world alone may take 30 s on a cold CI runner, when this test opens a shard.

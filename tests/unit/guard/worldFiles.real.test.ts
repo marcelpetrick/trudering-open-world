@@ -17,9 +17,15 @@ const nonsense = new TextEncoder().encode("<!doctype html><title>404</title>").b
 
 describe("REQ-080 the files that the game needs", () => {
   it("reads the shipped files", async () => {
-    expect(await readManifest(() => Promise.resolve(manifest))).toBe(manifest);
-    const terrain = worldFile(files.terrain);
-    expect(await readTerrain(manifest.terrain, give(terrain))).toBe(terrain);
+    const named = await readManifest(() => Promise.resolve(manifest));
+    // The address of each file names its release.
+    const all = [...Object.values(named.files), ...(named.groundTiles?.files ?? [])];
+    expect(all).toHaveLength(14 + 59);
+    for (const name of all) expect(name).toMatch(/^[\w/-]+(\.[a-z]+)+\?v=[0-9a-f]{8}$/);
+    expect({ ...named, files, groundTiles: manifest.groundTiles }).toEqual(manifest);
+    const { terrain: grid } = manifest;
+    const heights = await readTerrain(grid, give(worldFile(files.terrain)));
+    expect(heights.byteLength).toBe(2 * grid.width * grid.height);
     const collision = worldFile(files.collision);
     expect(await readCollision(give(collision))).toBe(collision);
   });
@@ -46,6 +52,13 @@ describe("REQ-080 the files that the game needs", () => {
     await expect(readCollision(collision)).rejects.toMatchObject({
       what: "The walls of the houses",
     });
+  });
+
+  it("says so when the ground is a file of an older pipeline", async () => {
+    const plain = new ArrayBuffer(2 * manifest.terrain.width * manifest.terrain.height);
+    await expect(readTerrain(manifest.terrain, give(plain))).rejects.toThrow(
+      "The terrain file is not of format TER2, which this game reads.",
+    );
   });
 
   it("does not take a wall without a place", async () => {

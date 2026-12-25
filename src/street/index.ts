@@ -19,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
+import type { FetchFile } from "../guard/worldFetch";
 import type { Wreck } from "../npc/pileup";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { createWrecks } from "../npc/wrecks";
@@ -385,8 +386,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
 
 export type StreetLife = ReturnType<typeof createStreetLife>;
 
-export async function loadStreetLife(url: string | URL, ground: StreetGround, canvas: CanvasLike) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load ${String(url)} (HTTP ${response.status})`);
-  return createStreetLife(parseStreetLife(await response.json()), ground, canvas);
+export async function loadStreetLife(
+  url: URL,
+  fetchFile: FetchFile,
+  ground: StreetGround,
+  canvas: CanvasLike,
+) {
+  return createStreetLife(parseStreetLife(await (await fetchFile(url)).json()), ground, canvas);
 }

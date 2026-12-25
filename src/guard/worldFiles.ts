@@ -5,11 +5,12 @@
  * game needs the list of files, the ground, the houses and their walls; it starts without the rest.
  */
 import { parseCollision } from "../game/collision";
-import { parseTerrain } from "../game/terrainHeight";
+import { unpackTerrain } from "../game/terrainHeight";
 import { parseTrees } from "../game/trees";
 import { isFormat2, repackTrees } from "../look/format2";
 import type { Manifest } from "../world";
 import { needed, optional } from "./files";
+import { withVersions } from "./worldFetch";
 
 type Bytes = () => Promise<ArrayBuffer>;
 type Warn = (text: string) => void;
@@ -35,15 +36,13 @@ function checkManifest(value: unknown): Manifest {
   return manifest as Manifest;
 }
 
+/** The list of the files; the name of each one ends with its short hash, for its address. */
 export const readManifest = (load: () => Promise<unknown>): Promise<Manifest> =>
-  needed("The list of the world files", async () => checkManifest(await load()));
+  needed("The list of the world files", async () => withVersions(checkManifest(await load())));
 
+/** The heights of the ground, as parseTerrain reads them. */
 export const readTerrain = (grid: Manifest["terrain"], load: Bytes): Promise<ArrayBuffer> =>
-  needed("The shape of the ground", async () => {
-    const bytes = await load();
-    parseTerrain(grid, bytes);
-    return bytes;
-  });
+  needed("The shape of the ground", async () => unpackTerrain(grid, await load()));
 
 export const readCollision = (load: Bytes): Promise<ArrayBuffer> =>
   needed("The walls of the houses", async () => {

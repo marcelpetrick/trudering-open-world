@@ -29,7 +29,7 @@ import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src
 import { createRng } from "../../../src/npc/rng";
 import { shadowCells } from "../../../src/shadows";
 import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
-import { worldFile as bytes, worldJson as read } from "../worldFile";
+import { worldFile as bytes, worldJson as read, worldTerrain } from "../worldFile";
 
 // Counts the lanes that a look-up measures; the functions themselves stay the same.
 vi.mock("../../../src/npc/graph", async (load) => {
@@ -128,13 +128,13 @@ describe("the places of the area", () => {
 
   it("have visit points where the walker of the game can stand", () => {
     const trees = parseTrees(repackTrees(bytes("trees.bin"), bytes("tree-landclass.bin")));
-    const collider = createCollider(parseCollision(bytes("collision.bin")), trees);
+    const collider = createCollider(parseCollision(bytes("collision.bin.gz")), trees);
     const blocked = places.filter(({ visit }) => !isStandable(collider, visit.x, visit.z, RADIUS));
     expect(blocked).toEqual([]);
   });
 
   it("have no sign that hangs in the air past a corner of its house", () => {
-    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin")), []);
+    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin.gz")), []);
     const hanging = places.filter((place) => {
       const canvas = fakeCanvas({ ...fakeContext(), measureText: () => ({ width: 100 }) });
       const mesh = createShopSigns([place], {
@@ -166,8 +166,8 @@ describe("the places of the area", () => {
       meshes.push(part);
     });
     const houses = shadowCells(meshes).map(({ geometry }) => geometry);
-    const field = parseTerrain(manifest.terrain, bytes(manifest.files.terrain));
-    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin")), []);
+    const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
+    const { insideFootprint } = createCollider(parseCollision(bytes("collision.bin.gz")), []);
     const [a, b, c, hit] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
     /** The metres from a point to the first house triangle in a direction. */
     const wayToHouse = (from: Vector3, toward: Vector3) => {

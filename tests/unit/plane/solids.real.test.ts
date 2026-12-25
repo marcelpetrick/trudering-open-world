@@ -23,18 +23,18 @@ import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries } from "../../../src/roads/height";
 import { shadowCells } from "../../../src/shadows";
 import { createBushRecords, type PlantRecord } from "../../../src/trees/instances";
-import { worldFile as binary, worldJson } from "../worldFile";
+import { worldFile as binary, worldJson, worldTerrain } from "../worldFile";
 import { createStandstill } from "./fixtures";
 
 const manifest = worldJson("manifest.json") as WorldShape & {
   terrain: TerrainGrid;
-  files: { terrain: string; roads: string };
+  files: { roads: string };
 };
 const area = readWorldArea(manifest);
-const field = parseTerrain(manifest.terrain, binary(manifest.files.terrain));
+const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
 const groundAt = (x: number, z: number) => heightAt(field, x, z);
 const trees = parseTrees(repackTrees(binary("trees.bin"), binary("tree-landclass.bin")));
-const collider = createCollider(parseCollision(binary("collision.bin")), trees);
+const collider = createCollider(parseCollision(binary("collision.bin.gz")), trees);
 const roads = createRoadQueries(parseRoads(binary(manifest.files.roads)).meshes, field);
 /** The bushes of the game: the same rule as in buildWorld (src/world.ts). */
 const bushes = createBushRecords(trees, (x, z, radius) => {

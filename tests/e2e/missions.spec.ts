@@ -13,6 +13,7 @@ import {
   type Box,
 } from "./helpers/layout";
 import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
+import { replaceWorldFiles } from "./helpers/worldRoute";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -419,7 +420,9 @@ for (const [what, broken] of [
   }) => {
     if (broken) {
       missing.push("Missions are off");
-      await page.route("**/shops.json", (route) => route.fulfill({ body: "{ not JSON" }));
+      await replaceWorldFiles(page, {
+        "shops.json": (route) => route.fulfill({ body: "{ not JSON" }),
+      });
     } else {
       await page.route("**/turnerschule/manifest.json", async (route) => {
         const response = await route.fetch();

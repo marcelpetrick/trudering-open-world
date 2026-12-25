@@ -356,7 +356,7 @@ for (const [name, file, answer] of [
   ["a page in place of the manifest", "manifest.json", { status: 200, body: "<!doctype html>" }],
   ["a cut terrain", "terrain.bin.gz", { status: 200, body: "\u001f" }],
   ["missing houses", "buildings.glb.gz", { status: 404, body: "" }],
-  ["empty walls", "collision.bin", { status: 200, body: "" }],
+  ["empty walls", "collision.bin.gz", { status: 200, body: "" }],
 ] as const) {
   test(`REQ-080 ${name}: the game says that it cannot start`, async ({ page }) => {
     await page.route(

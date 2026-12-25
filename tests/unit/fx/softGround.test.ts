@@ -28,6 +28,9 @@ test("lawn, also in deep shade, dry grass and soil count as soft; paving, gravel
     expect(isPlantOrSoil(r, g, b)).toBe(false);
 });
 
+const CLASSES = new Blob(["classes"]);
+const PHOTO = new Blob(["photo"]);
+
 /** A picture of one colour or value for each metre, from its top left corner. */
 function setup(
   size: number,
@@ -47,17 +50,19 @@ function setup(
     close: () => void closed.push(name),
   });
   const tools: SoftGroundTools = {
-    open: (url) => {
+    open: (file) => {
       // One picture at a time is open: each takes some 60 MB.
-      expect(closed).toHaveLength(url === "classes" ? 0 : 1);
+      expect(closed).toHaveLength(file === CLASSES ? 0 : 1);
       return Promise.resolve(
-        url === "classes" ? picture(url, (x, y) => [classAt(x, y), 0, 0]) : picture(url, photoAt),
+        file === CLASSES
+          ? picture("classes", (x, y) => [classAt(x, y), 0, 0])
+          : picture("photo", photoAt),
       );
     },
     pause: pauses,
   };
   const bounds = { xMin: -10, zMin: 20, xMax: size - 10, zMax: 20 + size };
-  return { closed, pauses, load: () => loadSoftGround("classes", "photo", bounds, tools) };
+  return { closed, pauses, load: () => loadSoftGround(CLASSES, PHOTO, bounds, tools) };
 }
 
 test("grass and forest are soft, paved land and water are not, whatever the photo shows", async () => {
@@ -111,12 +116,10 @@ test("the browser decodes each picture beside the frames and copies it in strips
     getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([1, 2, 3, 4]) })),
   };
   const getContext = vi.fn((): typeof context | null => context);
-  const answer = { ok: true, status: 404, blob: () => Promise.resolve("file") };
-  vi.stubGlobal("fetch", () => Promise.resolve(answer));
   vi.stubGlobal("createImageBitmap", decode);
   vi.stubGlobal("document", { createElement: () => ({ getContext }) });
-  const picture = await browserTools.open("photo.webp", 40, 40);
-  expect(decode).toHaveBeenCalledWith("file", {
+  const picture = await browserTools.open(PHOTO, 40, 40);
+  expect(decode).toHaveBeenCalledWith(PHOTO, {
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
   });
@@ -138,13 +141,11 @@ test("the browser decodes each picture beside the frames and copies it in strips
     }
   }
   vi.stubGlobal("OffscreenCanvas", Offscreen);
-  await browserTools.open("photo.webp", 40, 40);
+  await browserTools.open(PHOTO, 40, 40);
   expect(made).toHaveBeenCalledWith(40, STRIP_ROWS);
 
   getContext.mockReturnValue(null);
-  await expect(browserTools.open("photo.webp", 40, 40)).rejects.toThrow("no 2D canvas");
-  answer.ok = false;
-  await expect(browserTools.open("photo.webp", 40, 40)).rejects.toThrow("photo.webp (HTTP 404)");
+  await expect(browserTools.open(PHOTO, 40, 40)).rejects.toThrow("no 2D canvas");
 });
 
 interface WorkerStandIn {
@@ -186,7 +187,7 @@ test("a worker reads the pictures where the browser can: the page opens none", a
   expect(made).toHaveLength(1);
   const worker = made[0] as WorkerStandIn;
   expect(worker.url.pathname).toMatch(/softGroundWorker/);
-  expect(worker.sent).toEqual({ classesUrl: "classes", photoUrl: "photo", width: 40, height: 40 });
+  expect(worker.sent).toEqual({ classes: CLASSES, photo: PHOTO, width: 40, height: 40 });
   // Its memory goes with it.
   expect(worker.terminate).toHaveBeenCalledOnce();
 });

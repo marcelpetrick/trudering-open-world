@@ -5,7 +5,7 @@ import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terr
 import { terrainTriangleHeight } from "../../../src/roads/drape";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
-import { worldFile as worldBytes, worldJson } from "../../unit/worldFile";
+import { worldFile as worldBytes, worldJson, worldTerrain } from "../../unit/worldFile";
 
 const manifest = worldJson("manifest.json") as {
   terrain: TerrainGrid;
@@ -28,13 +28,13 @@ export function signalAt(x: number, z: number) {
   if (index < 0) throw new RangeError(`No signal stands at (${x}, ${z}).`);
   return index;
 }
-const field = parseTerrain(manifest.terrain, worldBytes("terrain.bin.gz"));
+const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
 export const terrainAt = ({ x, z }: Point) => heightAt(field, x, z);
 export const drawnTerrainAt = ({ x, z }: Point) => terrainTriangleHeight(field, x, z);
 const roads = createRoadQueries(parseRoads(worldBytes("roads.bin.gz")).meshes, field);
 const groundAt = surfaceHeight(roads.heightAt, field);
 export const contactAt = ({ x, z }: Point) => groundAt(x, z);
-const rings = parseCollision(worldBytes("collision.bin"));
+const rings = parseCollision(worldBytes("collision.bin.gz"));
 const footprints = rings.map((points) => {
   const xs = points.map(({ x }) => x);
   const zs = points.map(({ z }) => z);

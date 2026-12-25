@@ -470,7 +470,7 @@ async function start() {
   // REQ-050: the shops load beside the rest. Scene mode has no missions.
   const shops = manual
     ? Promise.resolve([])
-    : loadShops(world.files, world.manifestUrl, guard.missing);
+    : loadShops(world.files, world.manifestUrl, world.fetchFile, guard.missing);
   const { far } = camera;
   once(() => world.bakeTreeImpostors(renderer));
   remakes.push(
@@ -485,10 +485,9 @@ async function start() {
   const streetFile = world.files.streetlife;
   const streetData =
     streetLife && typeof streetFile === "string"
-      ? await fetch(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
-          .then(async (response) =>
-            response.ok ? parseStreetLife(await response.json()) : undefined,
-          )
+      ? await world
+          .fetchFile(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
+          .then(async (file) => parseStreetLife(await file.json()))
           .catch(() => undefined)
       : undefined;
   const panelDebris = effectsPart.wrap(createPanelDebris(scene, world.heightAt), {});
@@ -517,11 +516,16 @@ async function start() {
     softGroundAsked = true;
     const { landclass, ground } = world.files;
     if (typeof landclass !== "string" || typeof ground !== "string") return;
-    const url = (file: string) => new URL(file, world.manifestUrl).href;
+    const picture = async (file: string) =>
+      (await world.fetchFile(new URL(file, world.manifestUrl))).blob();
     void optional(
       "The map of the soft ground",
       async () => {
-        softGround = await loadSoftGround(url(landclass), url(ground), world.area.bounds);
+        softGround = await loadSoftGround(
+          await picture(landclass),
+          await picture(ground),
+          world.area.bounds,
+        );
       },
       undefined,
       guard.missing,
@@ -556,6 +560,7 @@ async function start() {
     heightAt: world.heightAt,
     anchor: requireElement(".details"),
     url: signsUrl(world.files, world.manifestUrl),
+    fetchFile: world.fetchFile,
     warn: guard.missing,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
@@ -639,7 +644,11 @@ async function start() {
       ? // Without the lanes there is no traffic, no police and no errand (REQ-080).
         await optional(
           "The lanes of the streets",
-          () => loadRoadGraph(new URL(String(world.files.roadgraph), world.manifestUrl)),
+          () =>
+            loadRoadGraph(
+              new URL(String(world.files.roadgraph), world.manifestUrl),
+              world.fetchFile,
+            ),
           undefined,
           guard.missing,
         )
@@ -1067,7 +1076,7 @@ async function start() {
             meshes: houseWalls,
             places: shops,
             appearance: tags ? new URL(tags as string, world.manifestUrl) : undefined,
-            fetchFile: (url, init) => fetch(url, init),
+            fetchFile: world.fetchFile,
             inHouse: world.collider.insideFootprint,
             player: character,
             onStep: (speed) =>

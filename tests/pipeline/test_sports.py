@@ -15,6 +15,7 @@ from pipeline.__main__ import main
 from pipeline.roads import decode
 from pipeline.sports import Frame, Pitch, add_street_life, frame_of, pitch_lines, sports_file
 from pipeline.streetlife import encode
+from pipeline.world_files import file_check
 from tests.pipeline.test_build import way
 
 FOOTBALL = 1
@@ -283,6 +284,8 @@ def test_the_furniture_can_be_built_alone_into_a_built_world(site, tmp_path, mon
     path = world / "streetlife.json"
     path.write_bytes(encode(before))
     (world / "other.json").write_text("Grüße", encoding="utf-8")
+    manifest = {"files": {"streetlife": "streetlife.json"}, "text": "für"}
+    (world / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     arguments = ["pipeline", "sports", "--raw", str(raw), "--out", str(world)]
     monkeypatch.setattr(sys, "argv", arguments)
 
@@ -294,6 +297,10 @@ def test_the_furniture_can_be_built_alone_into_a_built_world(site, tmp_path, mon
     [mast] = json.loads(path.read_bytes())["floodlights"]
     assert mast[:2] == [-40, 3]
     assert path.read_bytes() == encode(before | {"floodlights": [mast]})
+    # The game refuses a file whose size is not the one in the manifest.
+    checks = {"streetlife.json": file_check("streetlife.json", path.read_bytes())}
+    written = json.loads((world / "manifest.json").read_text(encoding="utf-8"))
+    assert written == manifest | {"fileChecks": checks}
     assert (world / "other.json").read_text(encoding="utf-8") == "Grüße"
     assert capsys.readouterr().out.splitlines()[-1] == (
         "streetlife.json: goals 4, floodlights 1, hoops 5, tables 1"

@@ -4,6 +4,7 @@
  * gets a function that makes the inside of the house behind a door.
  */
 import type { Mesh } from "three";
+import type { FetchFile } from "../guard/worldFetch";
 import type { OsmRows } from "../look/houseRules";
 import type { Place } from "../missions/places";
 import type { HouseDoor } from "./doors";
@@ -16,24 +17,17 @@ export interface OpenOptions extends Omit<HouseOptions, "facts"> {
   readonly places: Promise<readonly Place[]>;
   /** The file with the OpenStreetMap tags; the browser still has it from the start of the game. */
   readonly appearance: URL | undefined;
-  readonly fetchFile: (url: URL, init: RequestInit) => Promise<Response>;
+  readonly fetchFile: FetchFile;
   /** True inside the footprint of a house. */
   readonly inHouse: (x: number, z: number) => boolean;
 }
 
 /** The tags by building; none when the file is missing or broken: the size then decides. */
-async function loadTags(
-  url: URL | undefined,
-  fetchFile: OpenOptions["fetchFile"],
-): Promise<OsmRows> {
+async function loadTags(url: URL | undefined, fetchFile: FetchFile): Promise<OsmRows> {
   if (!url) return {};
   try {
-    const response = await fetchFile(url, { cache: "force-cache" });
-    // A server may send the packed file with Content-Encoding; the browser then unpacks it.
-    const source = response.headers.has("content-encoding")
-      ? response
-      : new Response(response.body?.pipeThrough(new DecompressionStream("gzip")));
-    return ((await source.json()) as { rows?: OsmRows }).rows ?? {};
+    const file = await fetchFile(url, { cache: "force-cache" });
+    return ((await file.json()) as { rows?: OsmRows }).rows ?? {};
   } catch {
     return {};
   }

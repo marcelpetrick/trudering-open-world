@@ -240,9 +240,9 @@ The renderer uses full branch and leaf geometry below 30 m, simpler geometry bel
 
 **Rebuild the leaf atlases.** The inputs are [LeafSet014](https://ambientcg.com/a/LeafSet014), [LeafSet019](https://ambientcg.com/a/LeafSet019) and [LeafSet024](https://ambientcg.com/a/LeafSet024), all 1K JPG scans by ambientCG under [CC0 1.0](https://docs.ambientcg.com/license/). The game's Sources dialog lists each scan.
 
-1. Install the pinned Python dependencies and ImageMagick with WebP support. The recorded build uses ImageMagick 7.1.2-35.
-2. Run `python3 tools/build_tree_atlases.py --download`. The script reads the colour and opacity maps and builds both 1024 × 1024 WebP files in [web/public/textures/trees](../web/public/textures/trees/). It draws the bark from seeded noise.
-3. Run `sha256sum web/public/textures/trees/*.webp`. The broadleaf hash is `cdeee681d2065bb16ce7af73b31e5d9bfa591629389f3fbe0deb419a5f199ef1`. The conifer hash is `7c08f79045ea34487a8cd0c7134cf23f0b71258e2f58e9e2d723532e27696eec`.
+1. Install the pinned Python dependencies and ImageMagick with WebP support. The recorded build uses ImageMagick 7.1.2-35, and 7.1.2-38 for the last step.
+2. Run `python3 tools/build_tree_atlases.py --download`. The script reads the colour and opacity maps and builds both 1024 × 1024 WebP files in [web/public/textures/trees](../web/public/textures/trees/). It draws the bark from seeded noise. Then it makes loose pieces of needles invisible: a piece of fewer than 1000 pixels that touches no twig would float in the air. Only the opacity changes.
+3. Run `sha256sum web/public/textures/trees/*.webp`. The broadleaf hash is `cdeee681d2065bb16ce7af73b31e5d9bfa591629389f3fbe0deb419a5f199ef1`. The conifer hash is `25c42958d129279617b79af8931fb918df3d4216c08f1cb7606a7838eeaffb48`.
 
 Run the [atlas tests](../tests/tools/test_build_tree_atlases.py) to check the build recipe and a synthetic image build. Run the [world tests](../tests/unit/world.test.ts) to check surveyed tree placement and bush clearance. The [browser checks](../tests/e2e/trees.spec.ts) verify atlas loading, first-frame shadows, impostor orientation and the frame budget.
 
@@ -1658,9 +1658,22 @@ two circles first, in the old order ([order.py](../pipeline/order.py)). So numbe
 `stopBin:27` keep their meaning. Heights count from the lowest ground of the first two circles
 and are signed 16-bit centimetres, because the new ground goes 1.72 m lower.
 
-**Packed files (D-028).** `terrain.bin.gz`, `buildings.glb.gz` and `roads.bin.gz` are packed with
-gzip. [unpack.ts](../src/unpack.ts) unpacks them with the `DecompressionStream` of the browser. When
+**Packed files (D-028, D-034).** `terrain.bin.gz`, `buildings.glb.gz`, `roads.bin.gz` and `collision.bin.gz` are
+packed with gzip. [unpack.ts](../src/unpack.ts) unpacks them with the `DecompressionStream` of the browser. When
 a server already unpacks `.gz` files (it sends `content-encoding`), the file is taken as it is.
+
+- **Houses.** [meshopt.mjs](../pipeline/meshopt.mjs) rounds positions to 2 mm and wall coordinates to 8 mm. Colours, building
+  numbers, wall numbers and triangles stay exact.
+- **Terrain and roads.** They hold differences instead of the numbers ([deltas.py](../pipeline/deltas.py) writes them,
+  [deltas.ts](../src/deltas.ts) reads them; change both together). `terrain.bin` starts with `TER2`; `roads.bin` and
+  `sports.bin` have format 3. The game refuses an older file and says so.
+- **Checks.** `fileChecks` in `manifest.json` lists for each file its size (`bytes`), its size after unpacking (`unpacked`, only for
+  `.gz`) and its `sha256`. [worldFetch.ts](../src/guard/worldFetch.ts) compares the size and puts the first 8 digits of the hash
+  into the address (`?v=`). `manifest.json` itself is asked for anew at each start. So a browser never mixes the files of two releases.
+- **After a change by hand.** Do not edit a world file by hand: its size no longer fits, and the game treats it as missing.
+  Build it with the pipeline, which writes the checks. The commands `shops` and `sports` renew the checks of the files they write.
+- **`building-shape.json.gz`** (outline and height of each house, for tests and tools) is not shipped, because the game does not read
+  it. The build writes it to `data/build/`, or to the folder after `--tables`.
 
 Run the [world acceptance checks](../tests/pipeline/test_world_acceptance.py)
 to verify each circle, the 50 m tolerance for placements, and the 50 MB limit.
@@ -2210,13 +2223,13 @@ A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world fil
 
 | Check | Data | Drawn | By eye |
 |---|---:|---:|---|
-| Corner more than 0.5 m in the ground | 1,657 | 1,657 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
+| Corner more than 0.5 m in the ground | 1,656 | 1,656 | Houses on slopes; the worst corner is 5.6 m deep. Only the doors looked wrong. |
 | Corner more than 0.5 m above the ground | 22 | 22 | The plinth now reaches the ground; the walls stay level. |
 | Door more than 0.5 m in the ground | 426 | 4 | Wrong. The door and its step move up the wall. Four low walls leave no more room; at least half of the door shows. |
 | Door more than 0.5 m in the ground at one edge only | 19 | 3 | The ground rises along the wall. |
 | Garage door more than 0.2 m in the ground | 132 | 3 | Wrong, because no step hides it. The door moves up to the ground. Three low walls leave no more room. |
 | House door more than 1 m, garage door more than 0.5 m above the ground | 15 | 15 | Eleven house doors, the worst 2.29 m up, stand on a high step. Four garage doors, the worst 0.69 m up, have no ramp. Open. |
-| Gap of more than 2 cm below a plinth or step | 9,749 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
+| Gap of more than 2 cm below a plinth or step | 9,753 edges | 0 | Wrong. The lower edges, also those of the sides of a step, follow the ground. |
 | Outlines that share more than 1 m² | 6 pairs | 3 pairs | Three buildings lay inside another one and showed through it; they are not drawn. |
 | Outline less than 1 m from the centre line of a lane | 18 | 18 | Narrow roads at house walls. One outline touches the line. |
 | Building with a corner on the carriageway | 236 | 236 | Narrow roads and drives that touch a house or end in it. Open: their course and width come from the world build. |
@@ -2224,7 +2237,7 @@ A [test](../tests/unit/look/worldAudit.real.test.ts) reads the shipped world fil
 | Higher than 40 m | 0 | 0 | |
 | Less than 6 m² of ground | 300 | 300 | 37 of them are shafts: below 3 m² and at least 3.5 m high. They looked like towers and now take the wall and the roof of the house beside them. One stands alone and keeps its own. |
 | House without a door | 37 | 71 | Annexes and conservatories. The fit takes away the doors of shafts, of hidden buildings and of walls that end in the ground. |
-| Door not on a wall that looks at the street | 2,547 of 7,285 | 2,547 | Wrong, but only a new world build can move the doors. |
+| Door not on a wall that looks at the street | 2,548 of 7,287 | 2,548 | Wrong, but only a new world build can move the doors. |
 | Door that opens into a neighbour | 74 | 74 | Mostly sheds; the door is hidden. |
 | Furniture in a house | 3 stops | 0 | The shelters, two benches and one bin of three bus stops, two of them in front of the Feldbergschule. A fourth stop there has its shelter in the survey too, 3 m beside our own; that one would stand twice. They are left out, and the buildings there are drawn as plain shelters. |
 | Trunk in or at a building | 6 | 6 | Sheds below a crown. |
@@ -2519,7 +2532,7 @@ The [size test](../tests/unit/ui/pixelSizes.test.ts) fails on a fixed `px` size 
 %% Purpose: where an error goes. C4 component view, scope: src/guard in the game client.
 flowchart LR
   main["main.ts<br/>start, frame loop"] -->|"each optional part"| parts["parts.ts<br/>log once, count, restart or off"]
-  loaders["loadWorld.ts and the other loaders"] -->|"each file"| files["files.ts, worldFiles.ts<br/>needed or optional"]
+  loaders["loadWorld.ts and the other loaders"] -->|"each file"| files["files.ts, worldFiles.ts, worldFetch.ts<br/>right size? needed or optional"]
   canvas["canvas"] -->|"context lost, restored"| context["context.ts<br/>pause, make again, go on"]
   page["errors that nobody caught"] --> watch["watch.ts<br/>is there still a picture?"]
   files -->|"a needed file is missing"| notice["notice.ts<br/>box with Load again"]
@@ -2544,7 +2557,7 @@ flowchart LR
 | Land map or ground photo, for the [soft ground](#b53-tracks-on-grass-req-081) | tracks on verges and behind slides only |
 | A part that loads later (houses, crows) | a shut door, no crows; the next visit tries again |
 
-A file that is cut short counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
+A file that is cut short, or whose size is not the one in the manifest ([worldFetch.ts](../src/guard/worldFetch.ts)), counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
 
 **Graphics context.** A driver that restarts takes the picture away. The simulation and the sound wait, and a box says so. three.js makes most things again by itself. [main.ts](../src/main.ts) makes again what was drawn only once: the light of the sky, the pictures of far trees, the shadow of houses and trees, and the walls. The light of the sky comes back also when the picture goes while the world still loads. The fences of the pictures before belong to the old context, so [framesInFlight.ts](../src/look/framesInFlight.ts) counts them as done, and the frame loop waits for none of them. After 8 s without a restore the box offers to load again.
 

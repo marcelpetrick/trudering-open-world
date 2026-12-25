@@ -54,6 +54,7 @@ from .street_ground import lift_streets, railings, without_decks
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
 from .trees import fit_trees, read_trees
+from .world_files import MANIFEST, file_checks, manifest_bytes, unpacked
 
 # D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
 WORLD_MAX_BYTES = 50_000_000
@@ -124,7 +125,21 @@ def write_files(out: Path, files: Sequence[tuple[str, bytes]]) -> None:
         print(f"{filename}: {len(content):,} bytes")
 
 
-def build(raw: Path, out: Path) -> None:
+def write_world(out: Path, manifest: dict[str, Any], files: Sequence[tuple[str, bytes]]) -> None:
+    """Write the files, and the manifest with the size and the hash of each one."""
+    manifest["fileChecks"] = file_checks(files)
+    write_files(out, (*files, (MANIFEST, manifest_bytes(manifest))))
+
+
+def write_shapes(tables: Path | None, shapes: Mapping[int, tuple[int, int]]) -> None:
+    if tables is None:
+        return
+    tables.mkdir(parents=True, exist_ok=True)
+    (tables / SHAPE_TABLE_FILENAME).write_bytes(shape_table(shapes))
+
+
+def build(raw: Path, out: Path, tables: Path | None = None) -> None:
+    """Write the world into `out`, and into `tables` the products that the game does not read."""
     if out.resolve().is_relative_to(raw.resolve()):
         raise ValueError("Output must be outside the raw input directory")
     osm_path = raw / "osm.json"
@@ -180,15 +195,14 @@ def build(raw: Path, out: Path) -> None:
     ground_plan = sports_ground(elements)
     streetlife = add_street_life(order_street_life(streetlife), ground_plan)
     products = {
-        "terrain": ("terrain.bin.gz", gzip_bytes(ground.grid.tobytes())),
+        "terrain": ("terrain.bin.gz", gzip_bytes(ground.packed())),
         "ground": ("ground.webp", photo.webp()),
         "landclass": ("landclass.png", landclass_png(osm_path)),
         "buildings": ("buildings.glb.gz", gzip_bytes(compress(model))),
-        "buildingShape": (SHAPE_TABLE_FILENAME, shape_table(shapes)),
         "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance, facades)),
         "trees": ("trees.bin", trees),
         "treeClasses": ("tree-landclass.bin", tree_classes),
-        "collision": ("collision.bin", collision(buildings)),
+        "collision": ("collision.bin.gz", gzip_bytes(collision(buildings))),
         "signs": ("signs.json", signs),
         "roadgraph": ("roadgraph.json", encode_graph(graph)),
         "roads": ("roads.bin.gz", gzip_bytes(roads_file(layers)[0])),
@@ -198,7 +212,7 @@ def build(raw: Path, out: Path) -> None:
         products["sports"] = (SPORTS_FILENAME, surfaces)
     player_x, _, player_z, _ = starts["player"]
     shops, shop_places, left_out = build_shops(
-        elements, {key: products[key][1] for key in SHOP_SOURCES}, (player_x, player_z)
+        elements, {key: unpacked(*products[key]) for key in SHOP_SOURCES}, (player_x, player_z)
     )
     products["shops"] = (SHOPS_FILENAME, shops)
     height, width = ground.grid.shape
@@ -246,11 +260,8 @@ def build(raw: Path, out: Path) -> None:
         manifest["bounds"] = {"xMin": x_min, "zMin": z_min, "xMax": x_max, "zMax": z_max}
     if dates := source_dates(raw, lod2_dates, osm_path, tree_path):
         manifest["sourceDates"] = dates
-    data = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode(
-        "utf-8"
-    )
-    files = (*products.values(), *tiles.items(), ("manifest.json", data))
-    write_files(out, files)
+    write_world(out, manifest, (*products.values(), *tiles.items()))
+    write_shapes(tables, shapes)
     print(
         f"{len(buildings):,} buildings, {len(tree_classes):,} trees, "
         f"{fallbacks:,} extruded buildings"
@@ -272,6 +283,12 @@ def main() -> None:
     command = subcommands.add_parser("build", help="build the Turnerschule world")
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True)
+    command.add_argument(
+        "--tables",
+        type=Path,
+        default=Path("data/build"),
+        help="the folder for the products that the game does not read",
+    )
     command = subcommands.add_parser("shops", help="build only shops.json for a built world")
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
@@ -284,7 +301,7 @@ def main() -> None:
     elif args.command == "sports":
         print(update_sports(args.raw, args.out))
     else:
-        build(args.raw, args.out)
+        build(args.raw, args.out, args.tables)
 
 
 if __name__ == "__main__":

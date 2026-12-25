@@ -10,7 +10,7 @@ self.onmessage = async ({ data }: MessageEvent<SoftBitsRequest>) => {
     const bits = await readSoftBits(data, tools);
     self.postMessage(bits, { transfer: [bits.buffer] });
   } catch {
-    // The page reads the files again and names the one that is missing.
+    // The page reads the pictures again and says what is wrong.
     self.postMessage(undefined);
   }
 };

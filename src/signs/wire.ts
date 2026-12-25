@@ -4,6 +4,7 @@
 // geometry.ts, instances.ts, streetLookup.ts and ../ui/streetName.ts.
 import { Vector3, type Camera, type Scene } from "three";
 import type { ModeState } from "../game/mode";
+import type { FetchFile } from "../guard/worldFetch";
 import { showStreetName, streetFocus, type Position } from "../ui/streetName";
 import { signsOrNone } from "./data";
 import { createStreetSigns, PLATES_NAME } from "./index";
@@ -35,6 +36,7 @@ export interface StreetSignsSetup {
   anchor: Element;
   /** signs.json, or null when the world has none. */
   url: URL | null;
+  fetchFile: FetchFile;
   anisotropy: number;
   warn: (text: string) => void;
 }
@@ -45,7 +47,10 @@ export interface StreetSignsSetup {
  */
 export async function installStreetSigns(setup: StreetSignsSetup) {
   const { scene, camera, heightAt, anchor } = setup;
-  const { signs, streets } = await signsOrNone(() => loadSigns(setup.url), setup.warn);
+  const { signs, streets } = await signsOrNone(
+    () => loadSigns(setup.url, setup.fetchFile),
+    setup.warn,
+  );
   const built = createStreetSigns(signs, heightAt, setup.anisotropy);
   scene.add(built.object3d);
 

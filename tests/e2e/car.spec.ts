@@ -9,17 +9,10 @@ import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
 import { TEXTURE_CREDITS } from "../../src/roads/credits";
 import { treeCredits } from "../../src/trees/credits";
+import { worldFile } from "../unit/worldFile";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
-function footprints() {
-  const bytes = readFileSync(
-    new URL("../../web/public/world/turnerschule/collision.bin", import.meta.url),
-  );
-  const rings = parseCollision(
-    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  );
-  return createCollider(rings, []);
-}
+const footprints = () => createCollider(parseCollision(worldFile("collision.bin.gz")), []);
 
 async function load(page: Page) {
   const errors: string[] = [];

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Places for the missions: kinds, signs, visit points and the file on its own (REQ-050)."""
 
+import hashlib
 import json
 import math
 import struct
@@ -12,6 +13,7 @@ from rasterio.warp import transform
 from shapely.geometry import LineString, Polygon, box
 
 from pipeline import E, N
+from pipeline.shapes import gzip_bytes
 from pipeline.shops import (
     HandMade,
     LeftOut,
@@ -515,18 +517,20 @@ def test_update_world_adds_one_file_and_one_manifest_entry(tmp_path, schools):
     elements = [node(5, 10, shop="bakery", name="Bäckerei")]
     (raw / "osm.json").write_text(json.dumps({"elements": elements}), encoding="utf-8")
     names = {key: f"{key}.data" for key in ("collision", "roadgraph", "streetlife", "trees")}
+    names["collision"] += ".gz"
     for key, data in files().items():
-        (world / names[key]).write_bytes(data)
+        (world / names[key]).write_bytes(gzip_bytes(data) if key == "collision" else data)
     manifest = {"spawn": {"player": [-40.0, 13.4, 2.0, -0.85]}, "files": names, "text": "für"}
     before = {path.name: path.read_bytes() for path in world.iterdir()}
     (world / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     text = update_world(raw, world)
 
-    expected = manifest | {"files": names | {"shops": "shops.json"}}
+    data = (world / "shops.json").read_bytes()
+    checks = {"shops.json": {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}}
+    expected = manifest | {"files": names | {"shops": "shops.json"}, "fileChecks": checks}
     written = (world / "manifest.json").read_bytes()
     assert written == (json.dumps(expected, ensure_ascii=False, indent=2) + "\n").encode()
-    data = (world / "shops.json").read_bytes()
     assert data == build_shops(elements, files(), START)[0]
     assert "Bäckerei".encode() in data
     assert text.startswith(f"shops.json: {len(data)} bytes\nPlaces for missions: bakery 1,")

@@ -45,6 +45,7 @@ from .roads import (
     triangulate,
 )
 from .streetlife import encode as encode_streetlife
+from .world_files import MANIFEST, manifest_bytes, renew_checks
 
 FILENAME = "sports.bin"
 MATERIALS = ("turf", "lawn", "track", "court", "sand", "paint")
@@ -472,4 +473,8 @@ def update_world(raw: Path, world: Path) -> str:
     ground = sports_ground(elements)
     own = {key: ground.life.get(key, []) for key in OWN_RECORDS}
     path.write_bytes(encode_streetlife(life | own))
+    # The game compares the size of each file with the manifest (REQ-080).
+    manifest = json.loads((world / MANIFEST).read_text(encoding="utf-8"))
+    renew_checks(manifest, world, path.name)
+    (world / MANIFEST).write_bytes(manifest_bytes(manifest))
     return f"{path.name}: " + ", ".join(f"{key} {len(records)}" for key, records in own.items())

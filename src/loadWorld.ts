@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Texture, TextureLoader } from "three";
+import { Texture } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { parseTerrain } from "./game/terrainHeight";
 import { needed, optional } from "./guard/files";
+import { createWorldFetch } from "./guard/worldFetch";
 import { readCollision, readManifest, readTerrain, readTrees } from "./guard/worldFiles";
-import { loadLookAssets, loadTreeClasses } from "./look/load";
+import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
 import { createSportsGround } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
-import { unpack } from "./unpack";
 import { buildWorld } from "./world";
 
-async function fetchFile(url: URL) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
-  return response;
-}
+const load = (url: URL, init?: RequestInit) => fetch(url, init);
 
 /**
  * Fetches the Turnerschule slice next to the page and builds the world from it. The quality
@@ -32,11 +28,15 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
     `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
     document.baseURI,
   );
-  const manifest = await readManifest(async () => (await fetchFile(manifestUrl)).json());
+  const manifest = await readManifest(async () => {
+    // Its address stays the same in each release, so the browser asks the server for a newer one.
+    const fetchManifest = createWorldFetch(undefined, manifestUrl, load);
+    return (await fetchManifest(manifestUrl, { cache: "no-cache" })).json();
+  });
+  const fetchFile = createWorldFetch(manifest.fileChecks, manifestUrl, load);
   type Name = "terrain" | "ground" | "buildings" | "trees" | "collision";
   const url = (name: Name) => new URL(manifest.files[name], manifestUrl);
-  const buffer = async (name: Name) =>
-    unpack(await fetchFile(url(name)), manifest.files[name]).arrayBuffer();
+  const buffer = async (name: Name) => (await fetchFile(url(name))).arrayBuffer();
   const houses = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const terrainPromise = readTerrain(manifest.terrain, () => buffer("terrain"));
   const roadFile = manifest.files.roads;
@@ -47,6 +47,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
           () =>
             loadRoads(
               new URL(roadFile, manifestUrl),
+              fetchFile,
               parseTerrain(manifest.terrain, terrain),
               warn,
             ),
@@ -60,7 +61,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
       terrainPromise,
       optional(
         "The photo of the ground",
-        () => new TextureLoader().loadAsync(url("ground").href),
+        async () => loadPicture(await fetchFile(url("ground"))),
         new Texture(),
         warn,
       ),
@@ -106,6 +107,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
         () =>
           loadStreetLife(
             new URL(streetFile, manifestUrl),
+            fetchFile,
             { terrain: heightAt },
             document.createElement("canvas"),
           ),
@@ -128,5 +130,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
     streetLife,
     manifestUrl,
     files,
+    /** Fetches one of the files and refuses one that belongs to another release (REQ-080). */
+    fetchFile,
   };
 }

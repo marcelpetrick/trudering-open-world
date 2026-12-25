@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   heightAt,
   parseTerrain,
+  unpackTerrain,
   vertexHeight,
   type TerrainGrid,
 } from "../../src/game/terrainHeight";
+import { packDeltas } from "./packDeltas";
 
 // 3 × 2 vertices, 2 m apart; heights in centimetres, row by row (north row first).
 const grid: TerrainGrid = { width: 3, height: 2, step: 2, xMin: -2, zMin: 10, heightUnit: 0.01 };
@@ -36,6 +38,31 @@ describe("parseTerrain", () => {
     expect(() => parseTerrain({ ...grid, height: 1 }, bytes([1, 2, 3]))).toThrow(
       "Terrain grid needs at least 2 × 2 vertices.",
     );
+  });
+});
+
+describe("unpackTerrain (REQ-073)", () => {
+  // Each height less the one to the north, row by row; the first row stays as it is.
+  const rows = [100, -200, 300, 400, 1100, 400];
+  const file = (name: string, steps = rows) =>
+    Uint8Array.of(...new TextEncoder().encode(name), ...packDeltas(steps)).buffer;
+
+  it("adds up the steps to the east and to the south", () => {
+    const heights = unpackTerrain(grid, file("TER2"));
+    expect([...new Int16Array(heights)]).toEqual([100, -200, 300, 500, 900, 700]);
+    expect(vertexHeight(parseTerrain(grid, heights), 1, 0)).toBe(-2);
+  });
+  it("says so when the file has the older format", () => {
+    const old = new Uint8Array(bytes([100, 200, 300, 500, 900, 700])).buffer;
+    const message = "The terrain file is not of format TER2, which this game reads.";
+    expect(() => unpackTerrain(grid, old)).toThrow(message);
+    expect(() => unpackTerrain(grid, file("TER1"))).toThrow(message);
+    expect(() => unpackTerrain(grid, new ArrayBuffer(0))).toThrow(message);
+  });
+  it("rejects a file with fewer or more heights than the grid", () => {
+    const message = "Terrain data does not match the manifest grid.";
+    expect(() => unpackTerrain(grid, file("TER2", rows.slice(1)))).toThrow(message);
+    expect(() => unpackTerrain(grid, file("TER2", [...rows, 1]))).toThrow(message);
   });
 });
 

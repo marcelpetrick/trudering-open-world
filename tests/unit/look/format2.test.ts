@@ -69,6 +69,12 @@ describe("tileRects", () => {
     ]);
   });
 
+  it("takes a name with the short hash of its release (REQ-080)", () => {
+    const files = ["ground/3_12.webp?v=1_2a.b4"];
+    const [rect] = tileRects({ size: 10, px: 1, xMin: 0, zMin: 0, files });
+    expect(rect).toMatchObject({ file: files[0], i: 3, j: 12 });
+  });
+
   it("rejects a file name without column and row", () => {
     const tiles = { size: 512, px: 1280, xMin: 0, zMin: 0, files: ["ground/a.webp"] };
     expect(() => tileRects(tiles)).toThrow("ground/a.webp");

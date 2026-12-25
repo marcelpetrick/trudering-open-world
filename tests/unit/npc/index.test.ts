@@ -607,18 +607,13 @@ describe("NPC layer", () => {
       lanes: [],
       walk: { xz: [], e: [] },
     };
-    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body))));
-    vi.stubGlobal("fetch", fetch);
-    const graph = await loadRoadGraph(new URL("https://example.org/world/roadgraph.json"));
+    const fetchFile = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body))));
+    const url = new URL("https://example.org/world/roadgraph.json");
+    const graph = await loadRoadGraph(url, fetchFile);
     expect(graph.lanes).toEqual([]);
-    expect(fetch).toHaveBeenCalledWith(new URL("https://example.org/world/roadgraph.json"));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(new Response("", { status: 404 }))),
-    );
-    await expect(loadRoadGraph(new URL("https://example.org/x.json"))).rejects.toThrow(
-      "Could not load /x.json (HTTP 404).",
-    );
+    expect(fetchFile).toHaveBeenCalledWith(url);
+    const gone = () => Promise.reject(new Error("HTTP 404"));
+    await expect(loadRoadGraph(url, gone)).rejects.toThrow("HTTP 404");
   });
 });
 

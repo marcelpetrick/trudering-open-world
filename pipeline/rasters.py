@@ -33,7 +33,10 @@ from . import (
     projected_bounds,
     tile_origin,
 )
+from .deltas import pack_deltas, unpack_deltas
 
+# The first bytes of terrain.bin. A file without them stores plain heights, not differences.
+TERRAIN_MAGIC = b"TER2"
 GROUND_SIZE = 4096
 GROUND_TILE_PX = 1280
 ROOF_INSET = 0.5
@@ -120,6 +123,20 @@ class Terrain:
         if u + v <= 1:
             return cast(float, (nw + (ne - nw) * u + (sw - nw) * v) / 100)
         return cast(float, (se + (sw - se) * (1 - u) + (ne - se) * (1 - v)) / 100)
+
+    def packed(self) -> bytes:
+        """terrain.bin: each height less the one to the north, row by row as differences."""
+        heights = self.grid.astype("<u2")
+        steps = np.diff(heights, axis=0, prepend=heights[:1] * 0)
+        return TERRAIN_MAGIC + pack_deltas(steps.ravel())
+
+
+def unpack_terrain(data: bytes, width: int, height: int) -> NDArray[np.int16]:
+    """The heights of terrain.bin, row by row from the north."""
+    if not data.startswith(TERRAIN_MAGIC):
+        raise ValueError(f"Not a terrain file of format {TERRAIN_MAGIC.decode()}")
+    steps = unpack_deltas(data, len(TERRAIN_MAGIC), width * height).reshape(height, width)
+    return np.cumsum(steps, axis=0, dtype="<u2").astype("<i2")
 
 
 def terrain(folder: Path) -> Terrain:

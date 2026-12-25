@@ -13,6 +13,7 @@ import { heightAt, parseTerrain, type TerrainGrid } from "./game/terrainHeight";
 import { parseTrees } from "./game/trees";
 import { fitsBounds, readWorldArea, type WorldShape } from "./game/worldArea";
 import { lookTextureCredits } from "./look/credits";
+import type { FileChecks } from "./guard/worldFetch";
 import type { GroundTiles } from "./look/format2";
 import { buildLook, type LookAssets } from "./look/world";
 import { shadowCells } from "./shadows";
@@ -33,6 +34,8 @@ export interface Manifest extends WorldShape {
   spawn: { player: Pose; car: Pose };
   files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> &
     Partial<Record<"landclass" | "treeClasses" | "roads" | "streetlife" | "sports", string>>;
+  /** The size and the hash of each file, by its name (REQ-080). */
+  fileChecks?: FileChecks;
   /** The middle of the sports ground (REQ-069). */
   sports?: { x: number; z: number };
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */

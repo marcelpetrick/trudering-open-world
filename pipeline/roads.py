@@ -28,6 +28,7 @@ from shapely.ops import substring
 
 from . import EXTENT, STEP, area_shape
 from .alkis import read_parcels
+from .deltas import pack_deltas, unpack_deltas
 from .osm import OsmElement, way_line
 from .rasters import Terrain
 from .roadgraph import directions, drivable, lane_offset
@@ -97,6 +98,8 @@ MEDIAN_CORNER = 0.25
 PARCEL_RADIUS = {"motorway": 8, "trunk": 8, "primary": 8, "secondary": 8, "tertiary": 6}
 MATERIALS = ("asphalt", "paving", "concrete", "paint", "grass")
 MAGIC = b"RDS1"
+# Format 3 stores every buffer as differences (deltas.py).
+FORMAT = 3
 LIFT_UNIT = 0.001
 POSITION_SCALE = 100
 
@@ -1330,10 +1333,15 @@ def pad(data: bytes, filler: bytes = b"\0") -> bytes:
 
 
 def vertex_bytes(positions: np.ndarray, lifts: np.ndarray) -> bytes:
-    """Interleaved vertices: x and z as uint16 centimetres, lift as int16 millimetres."""
-    vertices = np.empty(len(positions), dtype=[("x", "<u2"), ("z", "<u2"), ("lift", "<i2")])
-    vertices["x"], vertices["z"], vertices["lift"] = positions[:, 0], positions[:, 1], lifts
-    return pad(vertices.tobytes())
+    """Vertices as differences: x and z as uint16 centimetres, lift as int16 millimetres."""
+    columns = (positions.astype("<u2"), lifts.astype("<i2").astype("<u2"))
+    return pad(pack_deltas(np.column_stack(columns)))
+
+
+def index_bytes(indices: np.ndarray, size: int) -> bytes:
+    """Corners of the triangles as differences: one column, or two for the halves of 32 bits."""
+    halves = indices.astype(f"<u{size}").ravel().view("<u2").reshape(-1, size // 2)
+    return pad(pack_deltas(halves))
 
 
 def encode(
@@ -1347,7 +1355,7 @@ def encode(
     mesh_entries: list[MeshEntry] = []
     edge_entries: list[EdgeEntry] = []
     for mesh in meshes:
-        index_bytes = 2 if len(mesh.positions) <= 65535 else 4
+        index_size = 2 if len(mesh.positions) <= 65535 else 4
         mesh_entries.append(
             {
                 "x": mesh.tile[0],
@@ -1355,15 +1363,15 @@ def encode(
                 "material": mesh.material,
                 "vertices": len(mesh.positions),
                 "triangles": len(mesh.indices),
-                "indexBytes": index_bytes,
+                "indexBytes": index_size,
                 "across": mesh.across is not None,
                 "offset": len(body),
             }
         )
         body += vertex_bytes(mesh.positions, mesh.lifts)
-        body += pad(mesh.indices.astype("<u2" if index_bytes == 2 else "<u4").tobytes())
+        body += index_bytes(mesh.indices, index_size)
         if mesh.across is not None:
-            body += pad(mesh.across.astype("<i2").tobytes())
+            body += pad(pack_deltas(mesh.across.astype("<i2")))
     for edge in edges:
         table = np.array([(len(points), int(not kerb)) for points, _, kerb in edge.runs], "<u2")
         points = np.concatenate([points for points, _, _ in edge.runs])
@@ -1377,9 +1385,9 @@ def encode(
                 "offset": len(body),
             }
         )
-        body += pad(table.tobytes()) + vertex_bytes(points, tops)
+        body += pad(pack_deltas(table)) + vertex_bytes(points, tops)
     header: Header = {
-        "format": 2,
+        "format": FORMAT,
         "tileSize": TILE,
         "positionUnit": 1 / POSITION_SCALE,
         "liftUnit": LIFT_UNIT,
@@ -1395,8 +1403,8 @@ def encode(
 
 
 def read_vertices(body: memoryview, offset: int, count: int) -> tuple[np.ndarray, np.ndarray]:
-    vertices = np.frombuffer(body, [("x", "<u2"), ("z", "<u2"), ("lift", "<i2")], count, offset)
-    return np.column_stack((vertices["x"], vertices["z"])), vertices["lift"].copy()
+    vertices = unpack_deltas(body, offset, count, 3)
+    return vertices[:, :2], vertices[:, 2].astype("<i2")
 
 
 def decode(data: bytes) -> tuple[Header, list[Mesh], list[Edges]]:
@@ -1404,6 +1412,8 @@ def decode(data: bytes) -> tuple[Header, list[Mesh], list[Edges]]:
         raise ValueError("Not a roads file (RDS1)")
     (length,) = struct.unpack_from("<I", data, 4)
     header: Header = json.loads(data[8 : 8 + length].decode("utf-8"))
+    if header["format"] != FORMAT:
+        raise ValueError(f"Found roads format {header['format']}, expected {FORMAT}")
     body = memoryview(data)[8 + length :]
     meshes: list[Mesh] = []
     edges: list[Edges] = []
@@ -1411,17 +1421,18 @@ def decode(data: bytes) -> tuple[Header, list[Mesh], list[Edges]]:
         offset, count = entry["offset"], entry["vertices"]
         positions, lifts = read_vertices(body, offset, count)
         offset += len(pad(b"\0" * (count * 6)))
-        dtype = "<u2" if entry["indexBytes"] == 2 else "<u4"
-        indices = np.frombuffer(body, dtype, entry["triangles"] * 3, offset).reshape(-1, 3)
-        offset += len(pad(b"\0" * (entry["triangles"] * 3 * entry["indexBytes"])))
+        corners, size = entry["triangles"] * 3, entry["indexBytes"]
+        halves = np.ascontiguousarray(unpack_deltas(body, offset, corners, size // 2))
+        indices = halves.view(f"<u{size}").reshape(-1, 3)
+        offset += len(pad(b"\0" * (corners * size)))
         across = None
         if entry["across"]:
-            across = np.frombuffer(body, "<i2", count * 2, offset).reshape(-1, 2)
+            across = unpack_deltas(body, offset, count, 2).astype("<i2")
         tile = (entry["x"], entry["z"])
         meshes.append(Mesh(tile, entry["material"], positions, lifts, indices, across))
     for edge_entry in header["edges"]:
         offset = edge_entry["offset"]
-        table = np.frombuffer(body, "<u2", edge_entry["runs"] * 2, offset).reshape(-1, 2)
+        table = unpack_deltas(body, offset, edge_entry["runs"], 2)
         offset += len(pad(b"\0" * (edge_entry["runs"] * 4)))
         points, tops = read_vertices(body, offset, edge_entry["points"])
         ends = np.cumsum(table[:, 0])

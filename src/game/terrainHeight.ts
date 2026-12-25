@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { readDeltas } from "../deltas";
+
 /** Terrain grid from the manifest: vertices row by row, the first row in the north. */
 export interface TerrainGrid {
   width: number;
@@ -16,8 +18,31 @@ export interface HeightField {
   data: DataView;
 }
 
+/** The first bytes of terrain.bin. An older file has plain heights and no name. */
+const NAME = "TER2";
+
 /**
- * Wraps terrain.bin (little-endian int16 per vertex) after checking it fits the grid. Heights count
+ * The heights of terrain.bin as parseTerrain reads them. The file stores for each height how much it
+ * differs from the one to the north, as a list of differences (REQ-073).
+ */
+export function unpackTerrain({ width, height }: TerrainGrid, file: ArrayBuffer): ArrayBuffer {
+  const bytes = new Uint8Array(file);
+  if (new TextDecoder().decode(bytes.subarray(0, NAME.length)) !== NAME) {
+    throw new Error(`The terrain file is not of format ${NAME}, which this game reads.`);
+  }
+  if (bytes.length !== NAME.length + 2 * width * height) {
+    throw new Error("Terrain data does not match the manifest grid.");
+  }
+  // Every browser stores numbers with the low byte first, as parseTerrain expects.
+  const heights = readDeltas(bytes, NAME.length, width * height);
+  for (let at = width; at < heights.length; at++) {
+    heights[at] = (heights[at] as number) + (heights[at - width] as number);
+  }
+  return heights.buffer;
+}
+
+/**
+ * Wraps the heights (little-endian int16 per vertex) after checking they fit the grid. They count
  * from the lowest ground of the first two circles; a later circle may lie lower (REQ-069).
  */
 export function parseTerrain(grid: TerrainGrid, bytes: ArrayBuffer): HeightField {

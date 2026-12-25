@@ -33,17 +33,15 @@ interface Picture {
 }
 
 export interface SoftGroundTools {
-  readonly open: (url: string, width: number, height: number) => Promise<Picture>;
+  readonly open: (file: Blob, width: number, height: number) => Promise<Picture>;
   /** Lets the game go on between two strips. */
   readonly pause: () => Promise<void>;
 }
 
 /** Decodes the pictures and copies the strips on a small canvas, in a worker or on the page. */
 export const browserTools: SoftGroundTools = {
-  async open(url, width, height) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status}).`);
-    const bitmap = await createImageBitmap(await response.blob(), {
+  async open(file, width, height) {
+    const bitmap = await createImageBitmap(file, {
       premultiplyAlpha: "none",
       colorSpaceConversion: "none",
     });
@@ -71,19 +69,19 @@ export const browserTools: SoftGroundTools = {
 
 /** Which pictures to read, and the size of the world (m). */
 export interface SoftBitsRequest {
-  readonly classesUrl: string;
-  readonly photoUrl: string;
+  readonly classes: Blob;
+  readonly photo: Blob;
   readonly width: number;
   readonly height: number;
 }
 
 /** Reads the land classes and the photo, one after the other: decoded, each takes about 60 MB. */
 export async function readSoftBits(
-  { classesUrl, photoUrl, width, height }: SoftBitsRequest,
+  { classes, photo, width, height }: SoftBitsRequest,
   { open, pause }: SoftGroundTools,
 ): Promise<Uint8Array> {
-  async function read(url: string, use: (cell: number, r: number, g: number, b: number) => void) {
-    const picture = await open(url, width, height);
+  async function read(file: Blob, use: (cell: number, r: number, g: number, b: number) => void) {
+    const picture = await open(file, width, height);
     for (let top = 0; top < height; top += STRIP_ROWS) {
       const count = Math.min(STRIP_ROWS, height - top);
       const pixels = picture.rows(top, count);
@@ -96,13 +94,13 @@ export async function readSoftBits(
     picture.close();
   }
 
-  const classes = new Uint8Array(width * height);
-  await read(classesUrl, (cell, value) => {
-    classes[cell] = value;
+  const kinds = new Uint8Array(width * height);
+  await read(classes, (cell, value) => {
+    kinds[cell] = value;
   });
-  const bits = new Uint8Array(Math.ceil(classes.length / 8));
-  await read(photoUrl, (cell, r, g, b) => {
-    const kind = classes[cell];
+  const bits = new Uint8Array(Math.ceil(kinds.length / 8));
+  await read(photo, (cell, r, g, b) => {
+    const kind = kinds[cell];
     const soft =
       kind === FOREST ||
       (kind === GRASS && !isRed(r, g)) ||

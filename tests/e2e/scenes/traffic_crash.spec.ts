@@ -5,6 +5,7 @@
 // REQ-041: a knocked-over signal switches its junction off, also when a thrown car hits it.
 import { expect, test, type Page, type TestInfo } from "../helpers/test";
 import { contactAt } from "../helpers/sceneWorld";
+import { replaceWorldFiles } from "../helpers/worldRoute";
 
 const X0 = 265;
 const Z0 = -335;
@@ -14,35 +15,25 @@ const SIGNAL = { x: X0, z: Z0 - 2 };
 
 /** One red-light lane through the open field east of the school (nothing to hit within reach). */
 async function mockLane(page: Page, signal = SIGNAL) {
-  await page.route("**/world/turnerschule/roadgraph.json", (route) =>
-    route.fulfill({
-      json: {
-        format: 1,
-        unit: 1,
-        nodes: { id: [7], xz: [X0, Z0] },
-        lanes: [
-          { p: [X0 - 45, Z0, X0, Z0], v: 30, next: [1], to: 0 },
-          { p: [X0, Z0, X0 + 25, Z0], v: 30, next: [], j: 0 },
-        ],
-        walk: { xz: [], e: [] },
-      },
-    }),
-  );
-  await page.route("**/world/turnerschule/manifest.json", async (route) => {
-    const response = await route.fetch();
-    const manifest = (await response.json()) as { files: Record<string, string> };
-    manifest.files.streetlife = "streetlife.json";
-    await route.fulfill({ response, json: manifest });
+  const lane = {
+    format: 1,
+    unit: 1,
+    nodes: { id: [7], xz: [X0, Z0] },
+    lanes: [
+      { p: [X0 - 45, Z0, X0, Z0], v: 30, next: [1], to: 0 },
+      { p: [X0, Z0, X0 + 25, Z0], v: 30, next: [], j: 0 },
+    ],
+    walk: { xz: [], e: [] },
+  };
+  const street = {
+    signalNodes: [7],
+    signalApproaches: [[7, 0, 1]],
+    signals: [{ ...signal, heading: Math.PI, kind: "car", group: 1 }],
+  };
+  await replaceWorldFiles(page, {
+    "roadgraph.json": (route) => route.fulfill({ json: lane }),
+    "streetlife.json": (route) => route.fulfill({ json: street }),
   });
-  await page.route("**/world/turnerschule/streetlife.json", (route) =>
-    route.fulfill({
-      json: {
-        signalNodes: [7],
-        signalApproaches: [[7, 0, 1]],
-        signals: [{ ...signal, heading: Math.PI, kind: "car", group: 1 }],
-      },
-    }),
-  );
 }
 
 type Teleport = (who: "car", x: number, z: number, heading: number, speed: number) => void;

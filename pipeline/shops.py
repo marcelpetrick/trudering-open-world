@@ -30,10 +30,10 @@ from . import area_shape, inside_area
 from .osm import LonLat, OsmElement, way_line
 from .roadgraph import NO_ACCESS, WALK
 from .trees import TREE_FIELDS
+from .world_files import MANIFEST, manifest_bytes, renew_checks, unpacked
 
 FORMAT = 1
 FILENAME = "shops.json"
-MANIFEST = "manifest.json"
 # The shipped files that the visit points must fit, by their key in the manifest.
 SOURCES = ("collision", "roadgraph", "streetlife", "trees")
 KINDS = ("bakery", "supermarket", "pharmacy", "car_repair", "school")
@@ -436,7 +436,7 @@ def build_shops(
 ) -> tuple[bytes, list[Place], list[LeftOut]]:
     """The bytes of shops.json, its places and the mapped places that it leaves out.
 
-    `files` holds the shipped bytes of SOURCES. `start` is the start position of the player.
+    `files` holds the unpacked bytes of SOURCES. `start` is the start position of the player.
     A map without one of the SCHOOLS raises a ValueError.
     """
     around = town(elements, files, start)
@@ -496,12 +496,13 @@ def update_world(raw: Path, world: Path) -> str:
     """Write shops.json into a built world, list it in the manifest and return the report."""
     path = world / MANIFEST
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    files = {key: (world / manifest["files"][key]).read_bytes() for key in SOURCES}
+    names = {key: manifest["files"][key] for key in SOURCES}
+    files = {key: unpacked(name, (world / name).read_bytes()) for key, name in names.items()}
     elements = json.loads((raw / "osm.json").read_text(encoding="utf-8"))["elements"]
     x, _, z, _ = manifest["spawn"]["player"]
     data, places, left_out = build_shops(elements, files, (x, z))
     manifest["files"]["shops"] = FILENAME
     (world / FILENAME).write_bytes(data)
-    text = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
-    path.write_bytes(text.encode("utf-8"))
+    renew_checks(manifest, world, FILENAME)
+    path.write_bytes(manifest_bytes(manifest))
     return f"{FILENAME}: {len(data):,} bytes\n{report(places, left_out)}"

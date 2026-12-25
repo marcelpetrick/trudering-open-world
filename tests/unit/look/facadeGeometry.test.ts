@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { facadeColor } from "../../../src/look/facade";
 import { prepareFacadeGeometry } from "../../../src/look/facadeGeometry";
@@ -254,6 +254,31 @@ it("places a raised doorstep in front of the chosen wall and leaves garage thres
   expect(points).toEqual([]);
   expect(mesh.geometry.getAttribute("lookDoor").getZ(0)).toBeCloseTo(-2.1);
   expect(mesh.geometry.getAttribute("lookFacadeLayout").getW(0)).toBe(0);
+});
+
+it("REQ-073 keeps a doorstep along the wall when its first triangle is a splinter", () => {
+  // The world file rounds places to 2 mm, so a triangle 1 cm wide can turn by many degrees.
+  const mesh = new Mesh(new BufferGeometry());
+  mesh.geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 0, 0, 0.01, 0, 0.002, 6, 0, 0, 6, 6, 0, 0, 6, 0], 3),
+  );
+  mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7, 7], 1));
+  mesh.geometry.setAttribute("_wall", new Float32BufferAttribute([2, 2, 2, 2, 2], 1));
+  mesh.geometry.setAttribute(
+    "uv",
+    new Float32BufferAttribute([0, 0, 0.01, 0, 6, 0, 6, 6, 0, 6], 2),
+  );
+  mesh.geometry.setIndex([0, 1, 4, 1, 2, 3, 1, 3, 4]);
+  const steps: number[] = [];
+  prepareFacadeGeometry(
+    mesh,
+    { "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 5, 1, 2.1]] },
+    steps,
+  );
+  const across = steps.filter((_, i) => i % 3 === 2);
+  expect(Math.min(...across)).toBeCloseTo(0, 2);
+  expect(Math.max(...across)).toBeCloseTo(0.43, 2);
 });
 
 describe("REQ-033 a door on a slope (A-60)", () => {

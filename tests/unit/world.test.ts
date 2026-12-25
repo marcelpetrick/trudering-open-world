@@ -30,7 +30,7 @@ import { createRoadQueries } from "../../src/roads/height";
 import type { LookAssets } from "../../src/look/world";
 import { buildWorld, type Manifest } from "../../src/world";
 import slice from "../../web/public/world/turnerschule/manifest.json";
-import { worldFile } from "./worldFile";
+import { worldFile, worldTerrain } from "./worldFile";
 
 const manifest: Manifest = {
   radius: 3,
@@ -354,7 +354,7 @@ it("keeps procedural bushes away from buildings, pavement and the end of the ter
 
 // Builds the whole real slice (all surveyed trees off the road, REQ-037, and the bushes): slow on a loaded machine.
 it("places every surveyed tree and draws distinct trees and bushes around the start", () => {
-  const terrain = worldFile(slice.files.terrain);
+  const terrain = worldTerrain(slice.terrain);
   // World format 2 keeps the species of each tree in its own file.
   const trees = repackTrees(worldFile(slice.files.trees), worldFile(slice.files.treeClasses));
   const field = parseTerrain(slice.terrain, terrain);

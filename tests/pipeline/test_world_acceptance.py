@@ -11,8 +11,10 @@ import pytest
 from PIL import Image
 from shapely import LineString, Polygon
 
+from pipeline.rasters import unpack_terrain
 from pipeline.roads import POSITION_SCALE, Ground, SurfaceHeight, decode
 from pipeline.trees import TREE_FIELDS
+from pipeline.world_files import MANIFEST, file_checks, unpacked
 
 WORLD = Path(__file__).resolve().parents[2] / "web/public/world/turnerschule"
 # The survey data of 2026-12-14.
@@ -61,14 +63,14 @@ def only_in(manifest, points, circle):
 
 
 def shipped(manifest, key):
-    data = (WORLD / manifest["files"][key]).read_bytes()
-    return gzip.decompress(data) if manifest["files"][key].endswith(".gz") else data
+    name = manifest["files"][key]
+    return unpacked(name, (WORLD / name).read_bytes())
 
 
 def test_every_surveyed_building_of_the_area_is_shipped(manifest):
     assert (manifest["origin"]["e"], manifest["origin"]["n"]) == (700606, 5332274)
     assert manifest["radius"] == 1000
-    footprints = rings((WORLD / manifest["files"]["collision"]).read_bytes())
+    footprints = rings(shipped(manifest, "collision"))
     assert len(footprints) == manifest["counts"]["buildings"] == 17_493
     centres = [Polygon(ring).centroid.coords[0] for ring in footprints]
     assert check_positions(manifest, centres) == SURVEYED_BUILDINGS
@@ -82,10 +84,8 @@ def test_every_surveyed_building_of_the_area_is_shipped(manifest):
 def test_schmuckerweg_crosses_the_railway_on_its_bridge(manifest):
     """REQ-067: level from end to end, a railing on both sides, and nothing in the way."""
     size = manifest["terrain"]
-    grid = np.frombuffer(shipped(manifest, "terrain"), "<i2")
-    ground = Ground(
-        grid.reshape(size["height"], size["width"]), size["xMin"], size["zMin"], size["step"]
-    )
+    grid = unpack_terrain(shipped(manifest, "terrain"), size["width"], size["height"])
+    ground = Ground(grid, size["xMin"], size["zMin"], size["step"])
     # The middle of the street, from bank to bank.
     middle = LineString([(-1722.79, -1221.88), (-1700.71, -1290.89)])
     along = np.arange(0, middle.length)
@@ -111,7 +111,7 @@ def test_schmuckerweg_crosses_the_railway_on_its_bridge(manifest):
         assert lifts == pytest.approx([0.03] * len(on_deck), abs=0.002)
     # No house, and no fence but the railings beside the sidewalks.
     street = middle.buffer(5.1, cap_style="flat")
-    footprints = rings((WORLD / manifest["files"]["collision"]).read_bytes())
+    footprints = rings(shipped(manifest, "collision"))
     assert not any(Polygon(ring).intersects(street) for ring in footprints)
     fences = json.loads(shipped(manifest, "streetlife"))["fences"]
     lines = [LineString(fence["p"]) for fence in fences if fence.get("rail")]
@@ -136,9 +136,16 @@ def test_the_surveyed_trees_are_shipped_with_believable_heights(manifest):
     assert 12 <= np.median(heights) <= 15
 
 
-def test_every_listed_file_exists(manifest):
+def test_the_manifest_lists_every_file_with_its_size_and_hash(manifest):
+    """REQ-073: no file that nobody reads. REQ-080: a wrong size or hash shows."""
     listed = [*manifest["files"].values(), *manifest["groundTiles"]["files"]]
-    assert [name for name in listed if not (WORLD / name).is_file()] == []
+    files = {
+        path.relative_to(WORLD).as_posix(): path.read_bytes()
+        for path in WORLD.rglob("*")
+        if path.is_file() and path.name != MANIFEST
+    }
+    assert sorted(files) == sorted(listed)
+    assert manifest["fileChecks"] == file_checks(files.items())
 
 
 def test_house_finishes_and_door_sizes_in_the_shipped_slice(manifest):
@@ -170,7 +177,9 @@ def test_shipped_area_manifest_and_rectangular_products(manifest):
         "zMin": -1868,
         "heightUnit": 0.01,
     }
-    assert len(shipped(manifest, "terrain")) == 2213 * 1722 * 2
+    # In centimetres. The lowest ground lies outside the first circles, which set the zero height.
+    grid = unpack_terrain(shipped(manifest, "terrain"), 2213, 1722)
+    assert (grid.min(), grid.max()) == (-172, 2427)
 
     assert (manifest["extent"], manifest["radius"]) == (1100, 1000)
     detail = manifest["groundTiles"]

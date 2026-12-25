@@ -2,6 +2,7 @@
 // REQ-016: street-name signs stand at the junctions and the HUD shows the street name.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "./helpers/test";
+import { worldAddress } from "./helpers/worldRoute";
 import { createStreetLookup } from "../../src/signs/streetLookup";
 
 type Point = readonly [number, number];
@@ -264,7 +265,9 @@ test("the game starts without signs when signs.json cannot be loaded", async ({
   missing,
 }) => {
   missing.push("signs.json");
-  await page.route("**/signs.json", (route) => route.fulfill({ status: 500, body: "down" }));
+  await page.route(worldAddress("signs.json"), (route) =>
+    route.fulfill({ status: 500, body: "down" }),
+  );
   const { errors, warnings } = await start(page, "./", true);
   expect((await streetSigns(page))?.posts).toBe(0);
   await expect(page.locator("#street")).toHaveText("");

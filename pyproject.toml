@@ -59,6 +59,8 @@ PNGs = "PNGs"
 # iy, iz: integer grid cell and moment of inertia along the y and z axes, next to ix.
 iy = "iy"
 iz = "iz"
+# ALPH: the part of a WebP file that holds the opacity.
+ALPH = "ALPH"
 
 [tool.typos.default.extend-words]
 # lod: level of detail (LOD) in names.

@@ -40,12 +40,11 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 
 | File | Made from |
 |---|---|
-| `manifest.json` | list of the files, area, dates and credits |
+| `manifest.json` | list of the files with their sizes and SHA-256, area, dates and credits |
 | `terrain.bin.gz` | DGM1 |
 | `buildings.glb.gz` | LoD2, DGM1, DOP40 (roof colours) |
-| `building-shape.json.gz` | LoD2 |
 | `building-appearance-osm.json.gz` | OpenStreetMap building tags, matched to the LoD2 buildings |
-| `collision.bin` | LoD2 |
+| `collision.bin.gz` | LoD2 |
 | `ground.webp` and `ground/*.webp` | DOP40 |
 | `landclass.png` | OpenStreetMap |
 | `trees.bin` | tree data; trees on a street are moved with OpenStreetMap and ALKIS |

@@ -5,7 +5,7 @@ import { Group, TextureLoader, type Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
-import { unpack } from "../unpack";
+import type { FetchFile } from "../guard/worldFetch";
 import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { createRoadQueries, surfaceHeight } from "./height";
@@ -16,10 +16,13 @@ import { ROAD_VIEW_CELL } from "./mesh";
  * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
  * Contact uses the road height or the terrain.
  */
-export async function loadRoads(url: URL, field: HeightField, warn: (text: string) => void) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
-  const bytes = await unpack(response, url.pathname).arrayBuffer();
+export async function loadRoads(
+  url: URL,
+  fetchFile: FetchFile,
+  field: HeightField,
+  warn: (text: string) => void,
+) {
+  const bytes = await (await fetchFile(url)).arrayBuffer();
   const data = parseRoads(bytes);
   const loader = new TextureLoader();
   const textures: Partial<Record<RoadMaterial, Texture>> = {};

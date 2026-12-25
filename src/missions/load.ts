@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { FetchFile } from "../guard/worldFetch";
 import { shopsOrNone, shopsUrl, type Place } from "./places";
 
 /** A world without the file has no places; that is no error. */
@@ -8,13 +9,12 @@ const NO_SHOPS = { format: 1, places: [] };
 export function loadShops(
   files: Readonly<Record<string, unknown>>,
   manifestUrl: URL,
+  fetchFile: FetchFile,
   warn: (text: string) => void,
 ): Promise<Place[]> {
   return shopsOrNone(async () => {
     const url = shopsUrl(files, manifestUrl);
     if (!url) return NO_SHOPS;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url.pathname}`);
-    return response.json() as Promise<unknown>;
+    return (await fetchFile(url)).json() as Promise<unknown>;
   }, warn);
 }

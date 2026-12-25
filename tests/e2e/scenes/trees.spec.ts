@@ -10,7 +10,8 @@ test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 /** Surveyed trees of the shipped world, seen from the south-east: [x, z, height]. */
 const TREES = {
   "blue-spruce": [-8.5, -8.1, 11.31],
-  fir: [-124.9, 165.1, 23.13],
+  // The next tree stands 11 m away, and no tree or house stands between the fir and the camera.
+  fir: [-181.3, -512.5, 15.16],
   thuja: [-192.7, -22.3, 5.78],
 } as const;
 

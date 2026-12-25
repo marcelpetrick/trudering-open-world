@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: the buffers of the streets have room for the densest places of the shipped map, so no
 // picture waits for the upload of a whole buffer.
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 import { parseRoads, type RoadMaterial } from "../../../src/roads/format";
 import { ROAD_FADE } from "../../../src/roads/materials";
 import { createRoads, ROAD_KEEP, ROAD_VIEW_CELL, roadTiles } from "../../../src/roads/mesh";
 import { streetRoom } from "../../../src/roads/surface";
+import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
-const world = new URL("../../../web/public/world/turnerschule/", import.meta.url);
-const unpacked = (name: string) => {
-  const { buffer, byteOffset, byteLength } = gunzipSync(readFileSync(new URL(name, world)));
-  return buffer.slice(byteOffset, byteOffset + byteLength);
-};
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", world), "utf8")) as {
+const manifest = worldJson("manifest.json") as {
   terrain: TerrainGrid;
   spawn: { player: [number, number, number] };
 };
 
 describe("the room for the streets of the shipped map", () => {
-  const ground = parseTerrain(manifest.terrain, unpacked("terrain.bin.gz"));
-  const tiles = [...roadTiles(parseRoads(unpacked("roads.bin.gz"))).values()];
+  const ground = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
+  const tiles = [...roadTiles(parseRoads(worldFile("roads.bin.gz"))).values()];
   /** Vertices and index values of one surface on the tiles within `reach` metres. */
   const work = (material: RoadMaterial, x: number, z: number, reach: number) => {
     const sum = { vertices: 0, values: 0 };

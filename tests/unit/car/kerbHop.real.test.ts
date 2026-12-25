@@ -8,13 +8,13 @@ import { buggy } from "../../../src/car/spec";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
-import { worldFile, worldJson } from "../worldFile";
+import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
 const manifest = worldJson("manifest.json") as {
   terrain: Parameters<typeof parseTerrain>[0];
-  files: Record<"terrain" | "roads", string>;
+  files: Record<"roads", string>;
 };
-const field = parseTerrain(manifest.terrain, worldFile(manifest.files.terrain));
+const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
 const roads = createRoadQueries(parseRoads(worldFile(manifest.files.roads)).meshes, field);
 const groundAt = surfaceHeight(roads.heightAt, field);
 

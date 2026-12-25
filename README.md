@@ -242,7 +242,7 @@ The files in `web/public/world/turnerschule/` are built offline by the Python pi
    .venv/bin/python -m pipeline build --raw data/raw --out web/public/world/turnerschule
    ```
 
-   It is done when it prints the size of each file and the building and tree counts.
+   It is done when it prints the size of each file and the building and tree counts. One table that only tools and tests read goes to `data/build/` (git ignores it too); name another folder with `--tables`.
 
 ## Research tools
 

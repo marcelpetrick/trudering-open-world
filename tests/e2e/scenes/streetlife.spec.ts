@@ -5,6 +5,7 @@ import type { StreetLifeData } from "../../../src/street";
 import { openScene } from "../helpers/scene";
 import { pixelRatios } from "../helpers/scenePixels";
 import { contactAt } from "../helpers/sceneWorld";
+import { replaceWorldFiles } from "../helpers/worldRoute";
 
 async function readStreetLife(page: Page) {
   const manifestResponse = await page.request.get("world/turnerschule/manifest.json");
@@ -187,36 +188,26 @@ for (const kmh of [40, 80]) {
 
 test("REQ-021 a traffic car waits at the displayed red and passes on green", async ({ page }) => {
   // One short approach with a seeded traffic spawn and an unobstructed exit.
-  await page.route("**/world/turnerschule/roadgraph.json", (route) =>
-    route.fulfill({
-      json: {
-        format: 1,
-        unit: 1,
-        nodes: { id: [7], xz: [100, 0] },
-        lanes: [
-          { p: [70, 0, 100, 0], v: 30, next: [1], to: 0 },
-          { p: [100, 0, 135, 0], v: 30, next: [], j: 0 },
-        ],
-        walk: { xz: [], e: [] },
-      },
-    }),
-  );
-  await page.route("**/world/turnerschule/manifest.json", async (route) => {
-    const response = await route.fetch();
-    const manifest = (await response.json()) as { files: Record<string, string> };
-    manifest.files.streetlife = "streetlife.json";
-    await route.fulfill({ response, json: manifest });
+  const approach = {
+    format: 1,
+    unit: 1,
+    nodes: { id: [7], xz: [100, 0] },
+    lanes: [
+      { p: [70, 0, 100, 0], v: 30, next: [1], to: 0 },
+      { p: [100, 0, 135, 0], v: 30, next: [], j: 0 },
+    ],
+    walk: { xz: [], e: [] },
+  };
+  const signal = {
+    signalNodes: [7],
+    // Lane 0 drives along +x (heading 0) into node 7, controlled by group 1.
+    signalApproaches: [[7, 0, 1]],
+    signals: [{ x: 100, z: -2, heading: Math.PI, kind: "car", group: 1 }],
+  };
+  await replaceWorldFiles(page, {
+    "roadgraph.json": (route) => route.fulfill({ json: approach }),
+    "streetlife.json": (route) => route.fulfill({ json: signal }),
   });
-  await page.route("**/world/turnerschule/streetlife.json", (route) =>
-    route.fulfill({
-      json: {
-        signalNodes: [7],
-        // Lane 0 drives along +x (heading 0) into node 7, controlled by group 1.
-        signalApproaches: [[7, 0, 1]],
-        signals: [{ x: 100, z: -2, heading: Math.PI, kind: "car", group: 1 }],
-      },
-    }),
-  );
   await page.goto("./?scene=1&npc=1");
   await page.waitForFunction(() => typeof window.__game?.runScene === "function");
   const { red, green, waiting, passing } = await page.evaluate(async (spec) => {

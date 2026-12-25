@@ -5,6 +5,7 @@ import { load, teleport, type Pose } from "./helpers/police";
 import { MAX_CALLS } from "./helpers/budget";
 import { JUMP, PARKED_AT } from "./helpers/roofJump";
 import { ticks, ticksPassed } from "./helpers/simTime";
+import { replaceWorldFiles } from "./helpers/worldRoute";
 
 /** A straight street with 12 m of free ground to both sides. */
 const STREET: Pose = { x: 101.8, z: -761.5, heading: 1.3118 };
@@ -144,12 +145,14 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
   // an angle and comes down there, whatever type of car this row has (REQ-077).
   const [parkedX, parkedZ] = at(PARKED_AT.along, PARKED_AT.across);
   let row = -1;
-  await page.route("**/world/turnerschule/streetlife.json", async (route) => {
-    const response = await route.fetch();
-    const json = (await response.json()) as { parkedCars: [number, number, number][] };
-    // The street data counts the heading from +x.
-    row = json.parkedCars.push([parkedX, parkedZ, Math.PI / 2 - heading]) - 1;
-    await route.fulfill({ response, json });
+  await replaceWorldFiles(page, {
+    "streetlife.json": async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as { parkedCars: [number, number, number][] };
+      // The street data counts the heading from +x.
+      row = json.parkedCars.push([parkedX, parkedZ, Math.PI / 2 - heading]) - 1;
+      await route.fulfill({ response, json });
+    },
   });
   const errors = await load(page);
   await page.keyboard.press("KeyF");

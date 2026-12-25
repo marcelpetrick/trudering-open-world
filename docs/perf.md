@@ -1205,6 +1205,50 @@ file that the worker loads.
 |---|---:|---:|
 | `roadViewWorker` | 157,984 bytes | 10,496 bytes |
 
+### Smaller world files (REQ-073)
+
+[REQ-073](requirements.md#requirements) · [D-034](decisions.md#d-034-smaller-and-checked-world-files) ·
+[How the files are packed](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069)
+
+Measured on 2026-12-25 against the world of v0.28.0, built from the same raw data.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| `buildings.glb.gz` | 18,929,124 | 13,726,103 |
+| `terrain.bin.gz` | 3,624,170 | 1,941,702 |
+| `roads.bin.gz` | 2,151,810 | 1,496,659 |
+| `collision.bin`, now `collision.bin.gz` | 1,105,590 | 884,590 |
+| `manifest.json`, now with sizes and hashes | 6,369 | 16,530 |
+| All other files of the first load | 5,970,256 | 5,970,256 |
+| **First load without the near photo tiles** | **31,787,319** | **24,035,840** (−24 %) |
+| `building-shape.json.gz`, read by nobody | 106,597 | not shipped |
+| **All world files** | **45,874,218** | **38,016,142** (−17 %) |
+
+At 50 Mbit/s the 7,751,479 bytes less save 1.2 s (calculated). The time until the scene is ready is not measured: the laptop
+was too busy (load average 60 to 145 on 20 threads). Measure it with `npm run bench` on an idle machine.
+
+**Time to unpack.** The computer was busy, so this is the time that the processor worked, not the time that passed.
+Node.js, the same engine as Chromium, four runs each, without the warm-up of a second call:
+
+| Step | Before | After |
+| --- | ---: | ---: |
+| Unzip the terrain, beside the page | 82 to 88 ms | 52 to 64 ms |
+| Undo the differences of the terrain, once while the game loads | – | 47 to 48 ms |
+| Unzip the roads, beside the page | 38 to 42 ms | 28 to 30 ms |
+| Read the roads, while the game loads | 30 to 35 ms | 44 to 50 ms |
+| Read the sports ground, while the game runs | 3 to 8 ms | 3 to 9 ms |
+
+- The terrain and the roads cost about 65 ms more on the page and about 40 ms less beside it. Their 2,337,619 bytes less
+  save 370 ms at 50 Mbit/s and 190 ms at 100 Mbit/s (calculated).
+- Only the sports ground is read while the game runs. In Chromium on the busy laptop it took 61 to 100 ms, before 35 to 87 ms;
+  that is time that passed, with other programs in between.
+- **The hash is not checked.** `crypto.subtle.digest` in Chromium took 35 to 64 ms for the houses, 7 to 22 ms for the terrain and
+  8 to 16 ms for the far photo, and the page stood still for all of it.
+
+**The houses are the same.** Every drawn house of both files was compared in Node.js. Places differ by at most 2 mm and wall
+coordinates by at most 8 mm. 14 of 142,833 walls get one more window, because their width lies on the limit. 74 door steps stood
+up to 26 cm beside their wall in v0.28.0; now they touch it, because the direction of a wall comes from all its triangles.
+
 ### House repairs while the game loads (REQ-033 and REQ-001)
 
 [REQ-033](requirements.md#requirements) · [A-60](requirements.md#assumptions-to-confirm) ·

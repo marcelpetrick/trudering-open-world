@@ -3,6 +3,7 @@
 
 import json
 import math
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -549,7 +550,7 @@ def test_encode_and_decode_round_trip_and_the_height_query():
     data = encode(meshes, edges, {"note": "ü"})
     header, decoded, decoded_edges = decode(data)
     assert data[:4] == b"RDS1"
-    assert header["format"] == 2
+    assert header["format"] == 3
     assert header["stats"] == {"note": "ü"}
     assert header["edgeBottoms"] == [ROAD_LIFT, -roads.SKIRT_DEPTH]
     for before, after in zip(meshes, decoded, strict=True):
@@ -581,6 +582,31 @@ def test_encode_and_decode_round_trip_and_the_height_query():
 def test_decode_rejects_other_files():
     with pytest.raises(ValueError, match="Not a roads file"):
         decode(b"glTF" + bytes(8))
+
+
+def test_decode_rejects_the_older_format_without_differences():
+    data = encode([], [], {}).replace(b'"format":3', b'"format":2')
+    with pytest.raises(ValueError, match="roads format 2, expected 3"):
+        decode(data)
+
+
+def test_the_file_stores_differences():
+    """REQ-073: neighbours differ little, so the high bytes are 0 and gzip packs them well."""
+    mesh = Mesh(
+        (0, 0),
+        "asphalt",
+        np.array([[1000, 2000], [1001, 2000], [1000, 2002]], "<u2"),
+        np.array([30, 30, -30], "<i2"),
+        np.array([[0, 1, 2]]),
+    )
+    data = encode([mesh], [], {})
+    (length,) = struct.unpack_from("<I", data, 4)
+    # Steps of x: 1000, 1, -1, of z: 2000, 0, 2, of the height: 30, 0, -60, of the indices: 0, 1, 1.
+    x = [2000 & 255, 2, 1, 2000 >> 8, 0, 0]
+    z = [4000 & 255, 0, 4, 4000 >> 8, 0, 0]
+    y = [60, 0, 119, 0, 0, 0]
+    corners = [0, 2, 2, 0, 0, 0]
+    assert list(data[8 + length :]) == [*x, *z, *y, 0, 0, *corners, 0, 0]
 
 
 def test_large_meshes_use_32_bit_indices():

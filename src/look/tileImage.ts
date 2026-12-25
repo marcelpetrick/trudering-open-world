@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Texture } from "three";
+import type { FetchFile } from "../guard/worldFetch";
 
 /**
  * Loads a ground tile as a decoded bitmap (REQ-073). The browser decodes an <img> only when it is
@@ -7,7 +8,7 @@ import { Texture } from "three";
  */
 export async function loadTileTexture(
   url: URL,
-  fetchFile: (url: URL) => Promise<Response>,
+  fetchFile: FetchFile,
   decode: (image: Blob, options: ImageBitmapOptions) => Promise<ImageBitmap>,
 ): Promise<Texture> {
   const bitmap = await decode(await (await fetchFile(url)).blob(), {

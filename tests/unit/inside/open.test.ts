@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-065: the module that the game loads at the first door.
-import { gzipSync } from "node:zlib";
 import { BufferGeometry, Mesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createCharacter } from "../../../src/character";
@@ -14,8 +13,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const mesh = houseMesh({ door: [0, 4, 1, 2.1] });
 const [door] = readDoors(mesh) as [HouseDoor];
 const url = new URL("https://example.org/tags.json.gz");
-const packed = (value: unknown, headers = {}) =>
-  new Response(gzipSync(JSON.stringify(value)), { headers });
+const tags = (value: unknown) => new Response(JSON.stringify(value));
 
 async function kindWith(answer: () => Promise<Response>, over: Partial<OpenOptions> = {}) {
   const open = await openHouses({
@@ -36,21 +34,15 @@ async function kindWith(answer: () => Promise<Response>, over: Partial<OpenOptio
 
 describe("the houses behind the doors (REQ-065)", () => {
   it("take the tag of the building from the file that the game has loaded before", async () => {
-    const fetchFile = vi.fn(() => Promise.resolve(packed({ rows: { 7: ["church"] } })));
+    const fetchFile = vi.fn(() => Promise.resolve(tags({ rows: { 7: ["church"] } })));
     expect(await kindWith(fetchFile)).toBe("church");
     expect(fetchFile).toHaveBeenCalledExactlyOnceWith(url, { cache: "force-cache" });
   });
 
-  it("read a file that the browser has unpacked already", async () => {
-    const body = JSON.stringify({ rows: { 7: ["school"] } });
-    const answer = new Response(body, { headers: { "content-encoding": "gzip" } });
-    expect(await kindWith(() => Promise.resolve(answer))).toBe("school");
-  });
-
   it("go by the size without a tag, without a file and with a broken one", async () => {
-    expect(await kindWith(() => Promise.resolve(packed({ rows: { 7: [3] } })))).toBe("home");
-    expect(await kindWith(() => Promise.resolve(packed({ rows: {} })))).toBe("home");
-    expect(await kindWith(() => Promise.resolve(packed({})))).toBe("home");
+    expect(await kindWith(() => Promise.resolve(tags({ rows: { 7: [3] } })))).toBe("home");
+    expect(await kindWith(() => Promise.resolve(tags({ rows: {} })))).toBe("home");
+    expect(await kindWith(() => Promise.resolve(tags({})))).toBe("home");
     expect(await kindWith(() => Promise.resolve(new Response("no")))).toBe("home");
     expect(await kindWith(() => Promise.reject(new Error("offline")))).toBe("home");
     const never = vi.fn();
@@ -59,7 +51,7 @@ describe("the houses behind the doors (REQ-065)", () => {
   }, 60_000);
 
   it("say so when the walls are missing", async () => {
-    await expect(kindWith(() => Promise.resolve(packed({})), { meshes: [] })).rejects.toThrow(
+    await expect(kindWith(() => Promise.resolve(tags({})), { meshes: [] })).rejects.toThrow(
       "walls of the houses are missing",
     );
   });

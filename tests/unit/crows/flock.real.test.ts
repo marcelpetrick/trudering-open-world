@@ -18,16 +18,13 @@ import { CROWS, openCrows, type OpenedCrows } from "../../../src/crows/open";
 import { thingPerches, treePerches } from "../../../src/crows/perches";
 import { onSportsGround, readPitches, type Pitch } from "../../../src/crows/pitches";
 import type { Neighbours } from "../../../src/crows/scares";
-import { worldFile, worldJson } from "../worldFile";
+import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
-const manifest = worldJson("manifest.json") as {
-  terrain: TerrainGrid;
-  files: { terrain: string };
-};
-const field = parseTerrain(manifest.terrain, worldFile(manifest.files.terrain));
+const manifest = worldJson("manifest.json") as { terrain: TerrainGrid };
+const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
 const groundAt = (x: number, z: number) => heightAt(field, x, z);
 const trees = parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin")));
-const collider = createCollider(parseCollision(worldFile("collision.bin")), trees);
+const collider = createCollider(parseCollision(worldFile("collision.bin.gz")), trees);
 const street = parseStreetLife(worldJson("streetlife.json"));
 const pitches = readPitches(street.goals);
 const STEP = 1 / 60;

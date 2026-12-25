@@ -24,6 +24,7 @@ import {
 } from "three";
 import { keepRolling } from "../car/crush";
 import { redHatchback } from "../car/spec";
+import type { FetchFile } from "../guard/worldFetch";
 import { uploadSlots } from "../uploadSlots";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
 import { STILL, createFleet, freeMesh, type CarHost, type Drawn } from "./carFleet";
@@ -539,8 +540,6 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
 }
 
 /** Fetches and checks roadgraph.json. */
-export async function loadRoadGraph(url: URL): Promise<RoadGraph> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status}).`);
-  return parseRoadGraph(await response.json());
+export async function loadRoadGraph(url: URL, fetchFile: FetchFile): Promise<RoadGraph> {
+  return parseRoadGraph(await (await fetchFile(url)).json());
 }

@@ -16,7 +16,7 @@ import { createBreakables } from "../../src/street/breakables";
 import { withParkedCars } from "../../src/street/parkedCars";
 import type { StreetLifeData } from "../../src/street/furniture";
 import type { Manifest } from "../../src/world";
-import { worldFile, worldJson } from "./worldFile";
+import { worldFile, worldJson, worldTerrain } from "./worldFile";
 
 const folder = new URL("../../web/public/world/turnerschule/", import.meta.url);
 const bytes = (name: string) => readFileSync(new URL(name, folder));
@@ -58,7 +58,7 @@ export function greyPixels(name: string): { width: number; height: number; data:
 
 export function loadRealWorld() {
   const manifest = worldJson("manifest.json") as Manifest;
-  const field = parseTerrain(manifest.terrain, worldFile(manifest.files.terrain));
+  const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
   const roads = createRoadQueries(
     parseRoads(worldFile(manifest.files.roads as string)).meshes,
     field,

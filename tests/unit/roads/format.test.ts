@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { parseRoads } from "../../../src/roads/format";
+import { packDeltas } from "../packDeltas";
 import { fixtureBuffer } from "./fixture";
 
 function roadsFile(header: object, body = new Uint8Array(0)) {
@@ -15,7 +16,7 @@ function roadsFile(header: object, body = new Uint8Array(0)) {
 }
 
 const empty = {
-  format: 2,
+  format: 3,
   tileSize: 200,
   positionUnit: 0.01,
   liftUnit: 0.001,
@@ -65,21 +66,12 @@ describe("parseRoads", () => {
   });
 
   it("reads 32-bit indices and UTF-8 text in the header", () => {
-    const body = new Uint8Array(6 * 3 + 2 + 12 + 12);
-    const view = new DataView(body.buffer);
-    [
-      [100, 200, 30],
-      [300, 200, 30],
-      [100, 400, -200],
-    ].forEach(([x = 0, z = 0, lift = 0], index) => {
-      view.setUint16(index * 6, x, true);
-      view.setUint16(index * 6 + 2, z, true);
-      view.setInt16(index * 6 + 4, lift, true);
-    });
-    [0, 2, 1].forEach((value, index) => view.setUint32(20 + index * 4, value, true));
-    // Offset and half width per vertex in centimetres.
-    [-270, 270, 0, 270, 135, 270].forEach((value, index) =>
-      view.setInt16(32 + 2 * index, value, true),
+    // Heights and offsets have a sign; an index of 32 bits is stored as its low and its high half.
+    const body = Uint8Array.of(
+      ...packDeltas([100, 200, 30, 300, 200, 30, 100, 400, -200], 3),
+      ...[0, 0],
+      ...packDeltas([0, 0, 2, 0, 1, 0], 2),
+      ...packDeltas([-270, 270, 0, 270, 135, 270], 2),
     );
     const header = {
       ...empty,
@@ -111,8 +103,23 @@ describe("parseRoads", () => {
     expect(() => parseRoads(new TextEncoder().encode("glTF0000").buffer)).toThrow(
       "Not a roads file (RDS1).",
     );
-    expect(() => parseRoads(roadsFile({ ...empty, format: 1 }))).toThrow(
-      "Unsupported roads format 1.",
+    expect(() => parseRoads(roadsFile({ ...empty, format: 2 }))).toThrow(
+      "The roads file has format 2, but this game reads format 3.",
     );
+  });
+
+  it("reads the high half of a 32-bit index", () => {
+    const mesh = { x: 0, z: 0, material: "asphalt", vertices: 0, triangles: 1, indexBytes: 4 };
+    const header = { ...empty, meshes: [{ ...mesh, across: false, offset: 0 }] };
+    const body = Uint8Array.from(packDeltas([1, 0, 2, 1, 65535, 2], 2));
+    const [read] = parseRoads(roadsFile(header, body)).meshes;
+    expect(Array.from(read?.indices ?? [])).toEqual([1, 65538, 196607]);
+  });
+
+  it("leaves the file as it is, because the page and the worker both read it", () => {
+    const file = fixtureBuffer();
+    const first = parseRoads(file);
+    expect(parseRoads(file)).toEqual(first);
+    expect(new Uint8Array(file)).toEqual(new Uint8Array(fixtureBuffer()));
   });
 });

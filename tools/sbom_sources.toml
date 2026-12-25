@@ -84,9 +84,8 @@ supplier = "Organization: Bayerische Vermessungsverwaltung"
 since = "2026-12-14"
 files = [
   "world/turnerschule/buildings.glb.gz",
-  "world/turnerschule/building-shape.json.gz",
   "world/turnerschule/building-appearance-osm.json.gz",
-  "world/turnerschule/collision.bin",
+  "world/turnerschule/collision.bin.gz",
   "world/turnerschule/roadgraph.json",
   "world/turnerschule/signs.json",
   "world/turnerschule/streetlife.json",

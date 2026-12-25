@@ -74,7 +74,7 @@ export function repackTrees(records: ArrayBuffer, classes: ArrayBuffer): ArrayBu
 /** The world square of every ground tile, in manifest order. */
 export function tileRects(tiles: GroundTiles): TileRect[] {
   return tiles.files.map((file) => {
-    const match = /(\d+)_(\d+)\.[a-z]+$/.exec(file);
+    const match = /(\d+)_(\d+)\.[a-z]+(?:\?|$)/.exec(file);
     if (!match) throw new Error(`Ground tile ${file} has no column_row name.`);
     const i = Number(match[1]);
     const j = Number(match[2]);

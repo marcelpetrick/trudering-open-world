@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/// <reference types="node" />
 // REQ-005 acceptance: walking into 10 sampled walls of the real slice stops within 0.35 m.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createCollider, parseCollision, type Point } from "../../src/game/collision";
 import { parseTrees } from "../../src/game/trees";
 import { repackTrees } from "../../src/look/format2";
 import { RADIUS, spawnWalker, stepWalker, type WalkerWorld } from "../../src/game/walker";
+import { worldFile, worldJson } from "./worldFile";
 
-function worldFile(name: string) {
-  const bytes = readFileSync(
-    new URL(`../../web/public/world/turnerschule/${name}`, import.meta.url),
-  );
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-
-const rings = parseCollision(worldFile("collision.bin"));
+const rings = parseCollision(worldFile("collision.bin.gz"));
 // World format 2 keeps the tree classes in their own file.
 const trees = parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin")));
 const collider = createCollider(rings, trees);
-const manifest = JSON.parse(
-  readFileSync(
-    new URL("../../web/public/world/turnerschule/manifest.json", import.meta.url),
-    "utf8",
-  ),
-) as { counts: { buildings: number }; spawn: { player: number[] } };
+const manifest = worldJson("manifest.json") as {
+  counts: { buildings: number };
+  spawn: { player: number[] };
+};
 const world: WalkerWorld = {
   resolve: (px, pz, x, z) => collider.resolve(px, pz, x, z, RADIUS),
   heightAt: () => 0,

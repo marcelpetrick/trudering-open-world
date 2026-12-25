@@ -15,6 +15,7 @@ from shapely.geometry import LineString, Point, Polygon
 from pipeline.roads import POSITION_SCALE, decode
 from pipeline.shops import SCHOOLS, SOURCES, connected_lanes, lane_lines, rings
 from pipeline.trees import TREE_FIELDS
+from pipeline.world_files import unpacked
 
 WORLD = Path(__file__).resolve().parents[2] / "web/public/world/turnerschule"
 
@@ -26,7 +27,8 @@ def manifest():
 
 @pytest.fixture(scope="module")
 def files(manifest):
-    return {key: (WORLD / manifest["files"][key]).read_bytes() for key in SOURCES}
+    names = {key: manifest["files"][key] for key in SOURCES}
+    return {key: unpacked(name, (WORLD / name).read_bytes()) for key, name in names.items()}
 
 
 @pytest.fixture(scope="module")

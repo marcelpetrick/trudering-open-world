@@ -1,33 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/// <reference types="node" />
 // REQ-006: the car collides with the same building rings and tree trunks as the walker.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createWorldCarGrid } from "../../../src/car/collision";
 import { stepCar } from "../../../src/car/physics";
 import { parseCollision } from "../../../src/game/collision";
 import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
+import { worldFile, worldJson } from "../worldFile";
 import { resolveCarCollision } from "./fixtures";
 
-function worldFile(name: string) {
-  const bytes = readFileSync(
-    new URL(`../../../web/public/world/turnerschule/${name}`, import.meta.url),
-  );
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-
-const manifest = JSON.parse(
-  readFileSync(
-    new URL("../../../web/public/world/turnerschule/manifest.json", import.meta.url),
-    "utf8",
-  ),
-) as { spawn: { car: number[] } };
+const manifest = worldJson("manifest.json") as { spawn: { car: number[] } };
 
 describe("car grid of the real slice", () => {
   const started = performance.now();
   const grid = createWorldCarGrid(
-    parseCollision(worldFile("collision.bin")),
+    parseCollision(worldFile("collision.bin.gz")),
     // World format 2 keeps the tree classes in their own file.
     parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin"))),
   );

@@ -135,19 +135,21 @@ export function prepareFacadeGeometry(
     walls.set(key, wall);
   });
 
-  // Use the triangle normal to project legacy wall coordinates along each face.
+  // The direction of a wall comes from the normals of all its triangles, the larger ones counting
+  // more: the places of the world file are rounded, and that can turn a splinter by many degrees.
   const edgeA = new Vector3();
   const edgeB = new Vector3();
   for (let triangle = 0; triangle < index.count; triangle += 3) {
     const first = index.getX(triangle);
-    const wall = walls.get(faces.root(first)) as Wall;
-    if (wall.tangent.lengthSq() > 0) continue;
+    const { tangent } = walls.get(faces.root(first)) as Wall;
     const origin = points[first] as Vector3;
     edgeA.subVectors(points[index.getX(triangle + 1)] as Vector3, origin);
     edgeB.subVectors(points[index.getX(triangle + 2)] as Vector3, origin);
     const normal = edgeA.cross(edgeB);
-    wall.tangent.set(normal.z, 0, -normal.x).normalize();
+    tangent.x += normal.z;
+    tangent.z -= normal.x;
   }
+  for (const { tangent } of walls.values()) tangent.normalize();
   const buildings = components(points.length);
   if (!ids) {
     const cornerOwner = new Map<string, number>();

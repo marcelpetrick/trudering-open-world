@@ -79,7 +79,7 @@ describe("REQ-033 the shipped buildings", () => {
       const { low } = range(index);
       return low < -0.5 ? -low : undefined;
     });
-    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1657, 22]);
+    expect([report("sunk corner", sunk), report("floating corner", floating)]).toEqual([1656, 22]);
   });
 
   it("draws every plinth and step down to the ground", () => {
@@ -90,7 +90,7 @@ describe("REQ-033 the shipped buildings", () => {
         z,
         size: gap,
       }));
-    expect(edges(world.plain.plinths)).toHaveLength(9749);
+    expect(edges(world.plain.plinths)).toHaveLength(9753);
     expect(report("hanging plinth", edges(world.drawn.plinths))).toBe(0);
   }, 60_000);
 
@@ -219,7 +219,7 @@ describe("REQ-033 the shipped buildings", () => {
       none: report("no door", none.map(place)),
       elsewhere: report("street wall without the door", elsewhere.map(place)),
       blocked: report("door into a wall", blocked),
-    }).toEqual({ houses: 9627, towardsStreet: 7285, none: 71, elsewhere: 2547, blocked: 74 });
+    }).toEqual({ houses: 9631, towardsStreet: 7287, none: 71, elsewhere: 2548, blocked: 74 });
     // The fit takes 34 doors away: those of shafts, of hidden buildings and in the ground.
     const noDoorInData = houses.filter(({ index }) => !world.styles[buildingOf(index).id]?.[6]);
     expect(noDoorInData).toHaveLength(37);
