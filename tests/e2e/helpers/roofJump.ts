@@ -7,7 +7,10 @@ const ANGLE = Math.PI / 12;
 /** The car crosses the middle line of the ramp near here: metres along and across. */
 const [ALONG, ACROSS] = [5, -0.3];
 
-/** Where the car starts: metres along the way of the ramp and across it, its turn and speed. */
+/**
+ * Where the car starts: metres along the way of the ramp and across it, its turn and speed. The speed
+ * has little margin: at 140 and at 144 km/h the car hits the side of a van.
+ */
 export const JUMP = {
   along: ALONG - 20 * Math.cos(ANGLE),
   across: ACROSS - 20 * Math.sin(ANGLE),

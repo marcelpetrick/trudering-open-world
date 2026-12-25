@@ -2971,13 +2971,21 @@ async function start() {
    * REQ-073: the first picture, which belongs to loading, draws every kind of car once deep below the
    * ground. So no later picture waits for a shader, a texture or a buffer. Scene mode does not.
    */
-  function rehearseCars() {
-    if (manual || drawn.frames > 0) return () => undefined;
+  function withEveryCar(work: () => void) {
+    if (manual || rehearsed) {
+      work();
+      return;
+    }
     const undo = [streetLife?.rehearse(), npc?.rehearse(), policeModel?.rehearse()];
-    return () => {
+    try {
+      work();
+    } finally {
       for (const step of undo) step?.();
-    };
+    }
   }
+  let rehearsed = false;
+  // A new graphics context has lost all of it (REQ-080).
+  remakes.push(() => (rehearsed = false));
 
   function draw() {
     const { engineAt } = vehicle.spec;
@@ -3034,9 +3042,10 @@ async function start() {
     profile?.end("map");
     profile?.begin("render");
     world.layers.terrain.updateVisibility?.(camera);
-    const endRehearsal = rehearseCars();
-    look.render(world, ticks * STEP, profile);
-    endRehearsal();
+    withEveryCar(() => {
+      look.render(world, ticks * STEP, profile);
+    });
+    rehearsed = true;
     profile?.end("render");
     if (profile) {
       // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
@@ -3321,9 +3330,7 @@ async function start() {
     );
     // Compile the shaders and convert the car's reflection map now, not in the first frame. The
     // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
-    const endRehearsal = rehearseCars();
-    renderer.compile(scene, camera);
-    endRehearsal();
+    withEveryCar(() => renderer.compile(scene, camera));
     world.roads?.warmUp((texture) => renderer.initTexture(texture));
     renderer.info.reset();
   }
