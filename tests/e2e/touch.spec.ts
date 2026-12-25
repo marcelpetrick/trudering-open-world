@@ -184,14 +184,15 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   expect(zoomed.yaw).toBe(turned.yaw);
 
   // Another finger takes the place of the first one: the view stays until the two move again.
-  await touch.start(1, width * 0.7, middle - 20);
-  await touch.start(2, width * 0.7, middle + 20);
+  // All start within 40 px of the middle: a low window has its buttons beyond that.
+  await touch.start(1, width * 0.7, middle);
+  await touch.start(2, width * 0.7, middle + 40);
   await touch.lift(1);
-  await touch.start(3, width * 0.7, middle - 100);
-  // From 120 px to 80 px; the browser leaves out a move of a few pixels.
-  await touch.move(3, width * 0.7, middle - 60);
+  await touch.start(3, width * 0.7, middle - 40);
+  // From 80 px to 40 px; the browser leaves out a move of a few pixels.
+  await touch.move(3, width * 0.7, middle);
   await touch.end();
-  expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(120 / 80, 6);
+  expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(80 / 40, 6);
 
   // Car: the car button gets in within 3 m; gas and the stick to the right drive a curve.
   await page.getByRole("button", { name: "Get in the car" }).tap();
