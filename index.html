@@ -216,7 +216,12 @@
           top: calc(var(--touch-header-bottom) + 0.5rem);
           left: max(0.75rem, env(safe-area-inset-left));
           transform: none;
-          /* It ends left of the note of a called car, which starts at 49 % (66 % less half of 34). */
+        }
+      }
+      /* A tablet with large text: the banner ends left of the note of a called car, which starts at
+         49 % (66 % less half of 34). A lower window has no room for a second line. */
+      @container game (orientation: landscape) and (min-height: 24rem) and (max-height: 30rem) {
+        body.touch-active #police-banner {
           max-width: calc(48vw - max(0.75rem, env(safe-area-inset-left)));
         }
       }

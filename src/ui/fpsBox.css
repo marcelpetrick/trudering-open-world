@@ -249,11 +249,12 @@ body.touch-active:has(#fps:not([hidden])) .touch-rotate {
     top: calc(var(--touch-column-top, 0.75rem) + 5.75rem);
   }
 
-  /* On one line beside it, down to 360 px of width. */
+  /* Beside it on one line, down to 360 px of width; with a wide font on two. The box is up to
+     8.5rem wide there: its longest word is "smooth". */
   body.touch-active:has(#fps:not([hidden])):not(:has(#mission-result:not([hidden])))
     #police-banner {
     top: calc(var(--touch-column-top) + 3.5rem);
-    max-width: calc(100vw - 8.5rem);
-    font-size: 1rem;
+    max-width: calc(100vw - 10rem);
+    font-size: 0.875rem;
   }
 }

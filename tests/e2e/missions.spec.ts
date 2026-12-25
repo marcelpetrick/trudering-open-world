@@ -598,11 +598,12 @@ test.describe("a phone", () => {
           touches.push({ confirming, ended });
         });
       });
-      const box = await page.getByRole("button", { name: "Stop the errand" }).boundingBox();
-      if (!box) throw new Error("no Stop button");
       const ended = async () => (await missions(page)).ended === "aborted";
       // On a slow machine two taps can be more than 3 s apart. Then the next one asks again.
       do {
+        // The button moves when the text of the errand gets another line.
+        const box = await page.getByRole("button", { name: "Stop the errand" }).boundingBox();
+        if (!box) throw new Error("no Stop button");
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
         // The button is gone after the end, and a further tap would go to what lies below it.
         await ticksPassed(page, await ticks(page), 1);
