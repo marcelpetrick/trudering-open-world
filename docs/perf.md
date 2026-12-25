@@ -531,6 +531,22 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 - Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
 - Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
 
+#### Before v0.28.0: compared with v0.27.0
+
+Measured on 2026-12-25 with `--gpu` on the same laptop, both builds in turns, two rounds. Other programs kept the machine very busy (load average 63 to 82), so only the comparison counts, not the single number. Each cell has round 1 / round 2.
+
+| Scene | Picture to picture, median (ms), v0.27.0 | Now | p99 (ms), v0.27.0 | Now | Work of the card, median (ms), v0.27.0 | Now |
+|---|---:|---:|---:|---:|---:|---:|
+| start | 52 / 58 | 22 / 20 | 114 / 103 | 95 / 58 | 17.0 / 18.5 | 10.4 / 10.2 |
+| drive50 | 53 / 50 | 19 / 18 | 1175 / 136 | 70 / 63 | 18.4 / 17.7 | 9.5 / 9.2 |
+| crash | 54 / 51 | 30 / 24 | 236 / 166 | 674 / 168 | 20.9 / 19.3 | 14.0 / 11.5 |
+| tank | 50 / 50 | 28 / 24 | 102 / 116 | 95 / 99 | 19.8 / 17.9 | 13.7 / 11.7 |
+
+- The card stood still for up to a second once in each build (drive50 before, crash now). Neither came back in the other round.
+- Processor alone, all 11 scenes, both builds at the same time: 59 to 68 % fewer triangles and, while driving and flying, 82 to 90 % less upload per picture. The mean time per picture is about the same: three scenes at 120 km/h, in crashes and in the tank were measured again and lie between 0 and +7 %. The update of the scene takes 0.3 to 0.7 ms longer under this load, because it now chooses what to draw.
+- In the first seconds single pictures take longer, because the vehicles that the player has not chosen are built ahead, one step every 15 pictures. A change of the vehicle no longer stops the picture for that: the longest picture of the scene `menus` went from 245 to 94 ms.
+- Seven fixed views in high quality: at most 0.03 % of the pixels differ by more than 8 of 255.
+
 #### The limit on triangles
 
 [triangleLimits.ts](../tests/perf/triangleLimits.ts) holds the most triangles per picture for five scenes: the measured mean plus 10 %. [budget.spec.ts](../tests/perf/budget.spec.ts) plays them in the pipeline, without a graphics card.
