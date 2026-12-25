@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, Texture, type BufferGeometry } from "three";
+import { readFileSync } from "node:fs";
+import {
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Texture,
+  type Box3,
+  type BufferGeometry,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
-import { tileRects, type Patch, type TileRect } from "../../../src/look/format2";
+import {
+  firstCut,
+  groundPatches,
+  tileRects,
+  type GroundTiles,
+  type Patch,
+  type TileRect,
+} from "../../../src/look/format2";
 import { createLookGround, patchGeometry } from "../../../src/look/ground";
+import { PATCH_CELLS } from "../../../src/look/world";
 
 function field(width: number, height: number, heightOf: (col: number, row: number) => number) {
   const grid: TerrainGrid = { width, height, step: 2, xMin: -4, zMin: -4, heightUnit: 0.01 };
@@ -564,6 +580,51 @@ describe("createLookGround", () => {
     expect(corners()).toBe(4 * 2 * 2 * 2 * 3);
     ground.update(-4, -4);
     expect(ahead(ground)).toEqual([1]);
+  });
+
+  it("cuts the patches at the edges of the tiles, also when the terrain begins within one", () => {
+    // Tiles of 16 m from -12; the terrain begins at -8, so the first patch is a short one.
+    const shifted = [-12, 4].map((x0, i) => ({ file: `${i}`, i, j: 0, x0, z0: -8, size: 16 }));
+    const ground = createLookGround(flat, {
+      rects: shifted,
+      overview: new MeshStandardMaterial(),
+      tileMaterial: vi.fn(),
+      patchCells: [8, 8],
+      squareCells: 4,
+      lodDistances: [0],
+      loadRadius: 1,
+      unloadRadius: 5,
+    });
+    const spans = meshesOf(ground).map(({ geometry, position }) => {
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox as Box3;
+      return [position.x + min.x, position.x + max.x];
+    });
+    expect(spans).toEqual([
+      [-8, 4],
+      [4, 8],
+    ]);
+  });
+
+  it("shows only one photo tile on each patch of the real world (REQ-069)", () => {
+    const { terrain, groundTiles } = JSON.parse(
+      readFileSync(
+        new URL("../../../web/public/world/turnerschule/manifest.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { terrain: TerrainGrid; groundTiles: GroundTiles };
+    const all = tileRects(groundTiles);
+    const { width, height, step, xMin, zMin } = terrain;
+    const first = firstCut(terrain, all, PATCH_CELLS);
+    for (const { col, row, cols, rows } of groundPatches(width, height, ...PATCH_CELLS, first)) {
+      const [west, east] = [xMin + col * step, xMin + (col + cols) * step];
+      const [north, south] = [zMin + row * step, zMin + (row + rows) * step];
+      for (const { x0, z0, size } of all) {
+        const inside = west >= x0 && east <= x0 + size && north >= z0 && south <= z0 + size;
+        const apart = east <= x0 || west >= x0 + size || south <= z0 || north >= z0 + size;
+        expect(inside || apart, `patch ${col}, ${row}`).toBe(true);
+      }
+    }
   });
 
   it("draws no ground where the world has no tile (REQ-069)", () => {

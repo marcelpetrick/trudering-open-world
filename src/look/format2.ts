@@ -110,24 +110,43 @@ export function materialRole(name: string): MaterialRole {
 
 /**
  * Cuts a terrain grid of width × height vertices into patches of at most `across` × `down`
- * cells, row by row from the north-west corner.
+ * cells, row by row from the north-west corner. `first` is where the first cuts are, if the first
+ * patches are smaller than the others.
  */
 export function groundPatches(
   width: number,
   height: number,
   across: number,
   down = across,
+  first: Cut = { col: 0, row: 0 },
 ): Patch[] {
-  const patches: Patch[] = [];
-  for (let row = 0; row < height - 1; row += down) {
-    for (let col = 0; col < width - 1; col += across) {
-      patches.push({
-        col,
-        row,
-        cols: Math.min(across, width - 1 - col),
-        rows: Math.min(down, height - 1 - row),
-      });
-    }
+  const columns = spans(width - 1, across, first.col);
+  return spans(height - 1, down, first.row).flatMap(([row, rows]) =>
+    columns.map(([col, cols]) => ({ col, row, cols, rows })),
+  );
+}
+
+type Cut = Pick<Patch, "col" | "row">;
+
+/** Start and length of the parts of at most `most` cells; the first ends at `cut` if that is not 0. */
+function spans(cells: number, most: number, cut: number): [start: number, length: number][] {
+  const parts: [number, number][] = [];
+  for (let start = 0, end = cut || most; start < cells; start = end, end += most) {
+    parts.push([start, Math.min(end, cells) - start]);
   }
-  return patches;
+  return parts;
+}
+
+/**
+ * Where to cut the grid first, so that all cuts follow the edges of the tiles. A patch shows one
+ * tile only, and the terrain may begin in the middle of a tile (REQ-069).
+ */
+export function firstCut(
+  { step, xMin, zMin }: Readonly<Record<"step" | "xMin" | "zMin", number>>,
+  [tile]: readonly TileRect[],
+  [across, down]: readonly [number, number],
+): Cut {
+  if (!tile) return { col: 0, row: 0 };
+  const after = (distance: number, most: number) => (((distance / step) % most) + most) % most;
+  return { col: after(tile.x0 - xMin, across), row: after(tile.z0 - zMin, down) };
 }

@@ -15,7 +15,7 @@ import {
 } from "three";
 import { vertexHeight, type HeightField } from "../game/terrainHeight";
 import type { CellBox } from "./cells";
-import { groundPatches, tilesNear, type Patch, type TileRect } from "./format2";
+import { firstCut, groundPatches, tilesNear, type Patch, type TileRect } from "./format2";
 import { cullRanges, outside, type DrawRange } from "./ranges";
 import { standStill } from "./standStill";
 
@@ -244,7 +244,8 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
   const strides = options.lodDistances.map((_, level) => 2 ** level);
   /** Patches with as many columns, rows and levels have the same index, so they share it. */
   const indexes = new Map<string, BufferAttribute>();
-  for (const patch of groundPatches(width, height, ...options.patchCells)) {
+  const first = firstCut(field.grid, options.rects, options.patchCells);
+  for (const patch of groundPatches(width, height, ...options.patchCells, first)) {
     const centreX = xMin + (patch.col + patch.cols / 2) * step;
     const centreZ = zMin + (patch.row + patch.rows / 2) * step;
     const tile = options.rects.find(

@@ -36,7 +36,7 @@ export interface LookAssets {
  * Columns and rows of terrain cells per patch: 256 × 128 cells of 2 m are half a ground tile of
  * 512 m. The points of a whole tile would need an index of twice the size.
  */
-const PATCH_CELLS = [256, 128] as const;
+export const PATCH_CELLS = [256, 128] as const;
 /** Terrain cells per square of a patch that picks its own level of detail: 128 m (REQ-073). */
 const SQUARE_CELLS = 64;
 const ANISOTROPY = 8;
