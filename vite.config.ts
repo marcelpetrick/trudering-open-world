@@ -36,6 +36,19 @@ const licenceTexts = {
       licence: readText("./node_modules/meshoptimizer/LICENSE.md"),
     },
     {
+      // Copied into three.js: it cuts flat shapes into triangles.
+      name: "earcut",
+      version: "3.0.2",
+      url: "https://github.com/mapbox/earcut",
+      licence: readText("./src/ui/licences/earcut.txt"),
+    },
+    {
+      // Rewritten for three.js: it finds the hull around points.
+      name: "quickhull3d",
+      url: "https://github.com/mauriciopoppe/quickhull3d",
+      licence: readText("./src/ui/licences/quickhull3d.txt"),
+    },
+    {
       // Its small helpers load the parts of the game. The rest of its file is about its own tools.
       name: "Vite",
       url: "https://github.com/vitejs/vite",

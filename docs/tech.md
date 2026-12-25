@@ -2574,17 +2574,20 @@ flowchart LR
 
 - the game, with the SHA-256 of the zip. The SBOM is not in the zip, so there is no circle;
 - three.js, the meshoptimizer decoder that three.js brings along (its version is in the head of that file, and it is not the version in `package.json`), and the small helpers of Vite;
+- the code that three.js copied from others: earcut and a port of quickhull3d. The port names no version, so it has none in the SBOM;
 - each credit of the Sources dialog with its files. The name in the SBOM is the name in the dialog, or a short one.
 
-**Relations.** The game contains each part and needs it to run; three.js contains the decoder. SPDX says this with `CONTAINS` and `DEPENDS_ON`. CycloneDX says it with the place in the file and with `dependencies`: the parts of the game are in the list `components` of the file, and the decoder is in the list `components` of three.js.
+**Relations.** The game contains each part and needs it to run; three.js contains the decoder, earcut and quickhull3d. SPDX says this with `CONTAINS` and `DEPENDS_ON`. CycloneDX says it with the place in the file and with `dependencies`: the parts of the game are in the list `components` of the file, and the three parts inside three.js are in its own list `components`.
 
 **Versions of sources.** Most sources have no version. The entry then has a date and says what it means: the state of the data, the day of the download, or the day it came into the game.
 
 **The same number for the same commit.** The serial number of the CycloneDX file and the address of the SPDX file end in a UUID made from the version and the commit. The time is the time of writing.
 
-**Texts of licences.** `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` need no source of their own: the parts they are about are in the list anyway. A build without them stops the tool.
+**Texts of licences.** `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` need no source of their own: the parts they are about are in the list anyway. A build without them stops the tool, and so does a part with code that `THIRD-PARTY-NOTICES.txt` does not name.
 
-**When the tool stops:** a shipped file, a package or a credit has no entry; an entry has no file, package or credit; a licence has no known SPDX identifier; the zip holds another bundle than this checkout; or a validator finds a mistake. For a licence without an SPDX identifier, extend the tool with a `LicenseRef` first. No source needs one today.
+**Code of others inside a package.** The tool finds it by the folder of the file (`libs`, `vendor`) or by a comment such as "copy of mapbox/earcut" or "port of quickhull3d". A copy without such a comment stays unseen, so look for one when you update a package. The build leaves out the code from paper.js in three.js; the list says so, and the tool stops when the game starts to use it.
+
+**When the tool stops:** a shipped file, a package or a credit has no entry; an entry has no file, package or credit; an installed package has another version than `package-lock.json`; a licence has no known SPDX identifier; the zip holds another bundle than this checkout; or a validator finds a mistake. For a licence without an SPDX identifier, extend the tool with a `LicenseRef` first. No source needs one today.
 
 **Validators compared** (versions and licences checked 2026-12-25):
 

@@ -25,6 +25,17 @@ describe("the licence texts beside the game (REQ-009)", () => {
     expect(text.match(/WITHOUT WARRANTY OF ANY KIND/g)).toHaveLength(2);
   });
 
+  it("hold the ISC text and the texts of the code that three.js copied", () => {
+    const own = (name: string) =>
+      readFileSync(new URL(`../../../src/ui/licences/${name}.txt`, import.meta.url), "utf8");
+    const text = noticesText([
+      { ...three, name: "earcut", licence: own("earcut") },
+      { ...three, name: "quickhull3d", licence: own("quickhull3d") },
+    ]);
+    expect(text).toMatch(/Copyright .*Mapbox/);
+    expect(text).toMatch(/Copyright .*Mauricio Poppe/);
+  });
+
   it("name a library also without its version", () => {
     const { name, url, licence } = three;
     expect(noticesText([{ name, url, licence }])).toContain("three.js\nhttps:");

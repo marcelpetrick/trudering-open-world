@@ -136,6 +136,16 @@ describe("scatter", () => {
 });
 
 describe("startEngine and stopEngine", () => {
+  it("has the engine run at once after a start that nobody could hear", () => {
+    const { engineLevel, starter } = stepCarSound(
+      startEngine(QUIET, true),
+      still,
+      1 / 60,
+      DEFAULT_ENGINE,
+    );
+    expect([engineLevel, starter]).toEqual([1, 0]);
+  });
+
   it("starts after the door delay and stops at once", () => {
     expect(START_DELAY).toBe(0.35);
     const started = startEngine(QUIET);

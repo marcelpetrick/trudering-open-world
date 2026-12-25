@@ -50,7 +50,7 @@ export interface AudioApi {
   squeal(slide: Slide | undefined): void;
   /** REQ-070: the crows as the player hears them, or undefined far away; once per frame. */
   crows(sound: CrowSound | undefined): void;
-  /** `quiet` leaves out the door. */
+  /** `quiet` leaves out the door and the starter. */
   setMode(mode: AudioMode, quiet?: boolean): void;
   mute(muted: boolean): void;
 }

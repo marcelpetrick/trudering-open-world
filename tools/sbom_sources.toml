@@ -32,15 +32,44 @@ note = "3D graphics"
 supplier = "Organization: VoidZero Inc. and Vite contributors"
 note = "the build adds its small helpers that load the parts of the game"
 
-# Code of others inside a file of a package. "version" finds the version in that file.
+# Code of others inside a file of a package. The tool finds it by the folder of the file (libs,
+# vendor), or by a comment such as "copy of mapbox/earcut" or "port of quickhull3d": then the name in
+# the comment stands behind the file. "version" finds the version in that file; without it the code
+# names none. "text" is the file with the licence, when the code itself has no copyright line. Add
+# the licence to vite.config.ts too: the tool stops when THIRD-PARTY-NOTICES.txt lacks the name.
 [embedded."node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"]
 name = "meshoptimizer"
 supplier = "Person: Arseny Kapoulkine"
 note = "unpacks the buildings; three.js brings it along"
 licence = "MIT"
 version = 'Built from meshoptimizer (\d[\d.]*)'
-purl = "pkg:github/zeux/meshoptimizer@v"
+purl = "pkg:github/zeux/meshoptimizer"
+tag = "v"
 homepage = "https://github.com/zeux/meshoptimizer"
+
+[embedded."node_modules/three/build/three.core.js: mapbox/earcut"]
+name = "earcut"
+supplier = "Organization: Mapbox"
+note = "cuts flat shapes into triangles; copied into three.js"
+licence = "ISC"
+version = 'copy of mapbox/earcut version (\d[\d.]*)'
+purl = "pkg:npm/earcut"
+homepage = "https://github.com/mapbox/earcut"
+text = "src/ui/licences/earcut.txt"
+
+[embedded."node_modules/three/examples/jsm/math/ConvexHull.js: quickhull3d"]
+name = "quickhull3d"
+supplier = "Person: Mauricio Poppe"
+note = "finds the hull around points; rewritten for three.js, which names no version"
+licence = "MIT"
+purl = "pkg:npm/quickhull3d"
+homepage = "https://github.com/mauriciopoppe/quickhull3d"
+text = "src/ui/licences/quickhull3d.txt"
+
+# Code of others that the build leaves out, and the only export of the file that needs it. When the
+# game starts to use that export, the tool stops: then the code needs an entry above.
+[left_out]
+"node_modules/three/build/three.core.js: paper.js" = "ShapePath"
 
 # The sources, by the name of their credit in the game.
 #   state, download or since: the version. "state" is the day that the source names for its data,

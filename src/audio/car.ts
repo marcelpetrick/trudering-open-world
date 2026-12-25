@@ -218,8 +218,9 @@ export function scatter(rate: number, dt: number, random: Random): number[] {
   return Array.from({ length: count }, () => random() * dt);
 }
 
-export function startEngine(memory: CarSoundMemory): CarSoundMemory {
-  return { ...memory, running: true, engineTime: -START_DELAY };
+/** Turns the key; with `runs` the engine runs at once, for a start that nobody could hear. */
+export function startEngine(memory: CarSoundMemory, runs = false): CarSoundMemory {
+  return { ...memory, running: true, engineTime: runs ? CRANK_SECONDS + 1 : -START_DELAY };
 }
 
 export function stopEngine(memory: CarSoundMemory): CarSoundMemory {

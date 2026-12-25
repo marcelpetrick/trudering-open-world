@@ -581,7 +581,7 @@ export function createAudio(
       mode = next;
       if (next === "car") {
         if (!quiet) door(now());
-        memory = startEngine(memory);
+        memory = startEngine(memory, quiet);
       } else {
         memory = stopEngine(memory);
         silenceCar();

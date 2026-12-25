@@ -24,6 +24,8 @@ CREATED = "2026-12-25T10:11:12Z"
 WORLD = "world/turnerschule/"
 PUBLIC = sbom.ROOT / "web/public"
 DECODER = "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"
+CORE = "node_modules/three/build/three.core.js"
+INSIDE_THREE = ["meshoptimizer", "earcut", "quickhull3d"]
 
 
 @pytest.fixture(scope="session")
@@ -72,9 +74,9 @@ def write(path: Path, document: dict[str, Any]) -> Path:
 
 
 def count_of(bundle: dict[str, Any]) -> int:
-    """The game, three packages, and each credit of the game that is not for code."""
+    """The game, five parts with code, and each credit of the game that is not for code."""
     code = {"Trudering Open World", "three.js", "meshoptimizer"}
-    return 4 + sum(credit["what"] not in code for credit in bundle["credits"])
+    return 6 + sum(credit["what"] not in code for credit in bundle["credits"])
 
 
 def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -82,7 +84,7 @@ def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
     return {
         package["externalRefs"][0]["referenceLocator"]: (
             package["name"],
-            package["versionInfo"],
+            package.get("versionInfo", ""),
             package["licenseDeclared"],
             package["supplier"].partition(": ")[2],
             package.get("attributionTexts", [package["copyrightText"]])[0],
@@ -103,7 +105,7 @@ def cyclonedx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
     return {
         part["purl"]: (
             part["name"],
-            part["version"],
+            part.get("version", ""),
             part["licenses"][0]["license"]["id"],
             part["supplier"]["name"],
             part["copyright"],
@@ -158,6 +160,18 @@ def test_the_decoder_inside_three_has_the_version_of_its_own_header(
     assert "Arseny Kapoulkine" in row[4]
 
 
+def test_the_libraries_copied_into_three_are_in_both_files(
+    documents: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    package = next(part for part in documents[0]["packages"] if part["name"] == "earcut")
+    assert (package["versionInfo"], package["licenseDeclared"]) == ("3.0.2", "ISC")
+    assert package["copyrightText"] == "Copyright (c) 2024, Mapbox"
+    part = next(part for part in all_parts(documents[1]) if part["name"] == "quickhull3d")
+    assert part["purl"] == "pkg:npm/quickhull3d"
+    assert part["licenses"][0]["license"]["id"] == "MIT"
+    assert "Mauricio Poppe" in part["copyright"]
+
+
 def test_the_minimum_elements_are_in_the_spdx_file(
     documents: tuple[dict[str, Any], dict[str, Any]],
 ) -> None:
@@ -171,7 +185,8 @@ def test_the_minimum_elements_are_in_the_spdx_file(
     for package in packages:
         assert re.match(r"(Person|Organization): \S", package["supplier"])
         assert package["name"]
-        assert re.match(r"\d", package["versionInfo"])
+        # Only the port in three.js names no version.
+        assert re.match(r"\d", package.get("versionInfo", "")) or package["name"] == "quickhull3d"
         assert package["licenseDeclared"] == package["licenseConcluded"]
     identifiers = {package["SPDXID"] for package in packages}
     assert len(identifiers) == len(packages)
@@ -179,15 +194,16 @@ def test_the_minimum_elements_are_in_the_spdx_file(
         (link["spdxElementId"], link["relationshipType"], link["relatedSpdxElement"])
         for link in document["relationships"]
     }
-    game, three, decoder = (f"SPDXRef-Package-{name}" for name in (NAME, "three", "meshoptimizer"))
+    game, three = (f"SPDXRef-Package-{name}" for name in (NAME, "three"))
+    inside = {f"SPDXRef-Package-{name}" for name in INSIDE_THREE}
     assert document["documentDescribes"] == [game]
     assert ("SPDXRef-DOCUMENT", "DESCRIBES", game) in links
-    assert {(game, "DEPENDS_ON", three), (three, "DEPENDS_ON", decoder)} <= links
-    # Each part is contained once, all of them in the game but the decoder.
+    assert (game, "DEPENDS_ON", three) in links
+    # Each part is contained once, all of them in the game but the code inside three.js.
     contained = {inner: outer for outer, kind, inner in links if kind == "CONTAINS"}
     assert contained.keys() == identifiers - {game}
-    assert {inner for inner, outer in contained.items() if outer != game} == {decoder}
-    assert contained[decoder] == three
+    assert {inner for inner, outer in contained.items() if outer != game} == inside
+    assert {contained[inner] for inner in inside} == {three}
     # What contains a part also needs it to run.
     assert {(outer, inner) for outer, kind, inner in links if kind == "DEPENDS_ON"} == {
         (outer, inner) for inner, outer in contained.items()
@@ -204,23 +220,23 @@ def test_the_minimum_elements_are_in_the_cyclonedx_file(
     assert metadata["supplier"] == {"name": "Marcel Petrick", "url": [sbom.PROJECT]}
     assert metadata["tools"]["components"][0]["version"] == VERSION
     game, parts = metadata["component"], all_parts(document)
-    # Nested means contained. The decoder is inside three.js, all others are directly in the game.
+    # Nested means contained. Three parts are inside three.js, all others directly in the game.
     nested = {part["name"]: part["components"] for part in parts if "components" in part}
     assert [(name, [part["name"] for part in inner]) for name, inner in nested.items()] == [
-        ("three", ["meshoptimizer"])
+        ("three", INSIDE_THREE)
     ]
     assert "compositions" not in document
     for part in [game, *parts]:
         assert part["supplier"]["name"]
         assert part["name"]
-        assert re.match(r"\d", part["version"])
+        assert re.match(r"\d", part.get("version", "")) or part["name"] == "quickhull3d"
     by_name = {part["name"]: part["bom-ref"] for part in parts}
     assert len({game["bom-ref"], *by_name.values()}) == len(parts) + 1
     needs = {entry["ref"]: entry["dependsOn"] for entry in document["dependencies"]}
     assert needs.keys() == {game["bom-ref"], *by_name.values()}
-    decoder = by_name["meshoptimizer"]
-    assert sorted(needs[game["bom-ref"]]) == sorted({*by_name.values()} - {decoder})
-    assert needs[by_name["three"]] == [decoder]
+    inside = {by_name[name] for name in INSIDE_THREE}
+    assert sorted(needs[game["bom-ref"]]) == sorted({*by_name.values()} - inside)
+    assert needs[by_name["three"]] == sorted(inside)
     assert needs[by_name["Red Bricks 04"]] == []
     kinds = {part["name"]: part["type"] for part in parts}
     assert (game["type"], kinds["three"], kinds["Red Bricks 04"]) == (
@@ -386,6 +402,65 @@ def test_code_of_others_without_an_entry_stops_the_tool(
     assert error.value.args == (problem,)
 
 
+@pytest.mark.parametrize(
+    ("comment", "name"),
+    [
+        ("// copy of some/library version 1.2", "some/library"),
+        (" * is a port of [hull](https://example.org/hull)", "hull"),
+        ("// Port of shapes.js' function", "shapes.js"),
+        ("// ported from https://example.org/x", "https"),
+        ("// Create a copy of the buffer", ""),
+        ("// the port of the server", ""),
+    ],
+)
+def test_a_comment_about_copied_code_needs_an_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comment: str, name: str
+) -> None:
+    module = "node_modules/three/new.js"
+    (tmp_path / module).parent.mkdir(parents=True)
+    (tmp_path / module).write_text(comment, encoding="utf-8")
+    (tmp_path / "ours.js").write_text(comment, encoding="utf-8")
+    monkeypatch.setattr(sbom, "ROOT", tmp_path)
+    assert sbom.foreign_code([module, "ours.js"]) == ({f"{module}: {name}"} if name else set())
+
+
+def test_copied_code_that_the_game_starts_to_use_stops_the_tool(
+    bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str]
+) -> None:
+    bundle["used"][CORE].append("ShapePath")
+    with pytest.raises(sbom.SbomError) as error:
+        sbom.components(bundle, listed, shipped)
+    assert error.value.args == (
+        f"{CORE}: paper.js: code of others in the bundle, but it has no entry",
+    )
+
+
+def test_a_package_in_another_version_than_locked_stops_the_tool(
+    listed: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "node_modules/three"
+    folder.mkdir(parents=True)
+    (folder / "package.json").write_text('{"version": "0.1.0"}', encoding="utf-8")
+    lock = {"packages": {"node_modules/three": {"version": "0.2.0"}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+    monkeypatch.setattr(sbom, "ROOT", tmp_path)
+    with pytest.raises(sbom.SbomError, match=r"0\.1\.0 is installed, .* 0\.2\.0\. Run npm ci"):
+        sbom.package("three", listed["package"]["three"])
+
+
+def test_code_whose_licence_text_does_not_ship_stops_the_tool(
+    bundle: dict[str, Any],
+    shipped: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sbom, "read_bundle", lambda: bundle)
+    path = zipped(tmp_path, shipped, notices="three.js, Vite, meshoptimizer, quickhull3d")
+    assert sbom.main([str(path)]) == 1
+    assert capsys.readouterr().err == "earcut: THIRD-PARTY-NOTICES.txt does not name it\n"
+
+
 def test_embedded_code_that_no_longer_names_its_version_stops_the_tool(
     bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str]
 ) -> None:
@@ -403,6 +478,8 @@ def test_an_entry_for_code_that_is_gone_stops_the_tool(
         sbom.components(bundle, listed, shipped)
     assert error.value.args == (
         f"{DECODER}: has an entry, but is not in the bundle",
+        "node_modules/three/examples/jsm/math/ConvexHull.js: quickhull3d:"
+        " has an entry, but is not in the bundle",
         "vite: has an entry, but is not in the bundle",
     )
 
@@ -499,12 +576,15 @@ def test_the_spdx_check_finds_a_wrong_reference_and_a_wrong_time(
     assert any("22:26:01.371Z" in problem for problem in sbom.spdx_problems(write(path, document)))
 
 
-def zipped(folder: Path, names: list[str]) -> Path:
+TEXTS = "three.js, Vite, meshoptimizer, earcut, quickhull3d"
+
+
+def zipped(folder: Path, names: list[str], notices: str = TEXTS) -> Path:
     path = folder / "game.zip"
     with zipfile.ZipFile(path, "w") as archive:
         archive.mkdir("textures")
         for name in names:
-            archive.writestr(name, name)
+            archive.writestr(name, notices if name == sbom.NOTICES else name)
     return path
 
 

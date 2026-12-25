@@ -55,6 +55,13 @@ VERSIONS = {
 }
 # Folders in which a package keeps code of others.
 FOREIGN = re.compile(r"/(libs|vendor|third[-_]party)/")
+# A comment that says where copied code comes from, such as "copy of mapbox/earcut version 3.0.2" or
+# "a port of [quickhull3d](https://...)". A "copy of the buffer" is none.
+COPIED = re.compile(
+    r"\b(?:port(?:ed)? (?:of|from) \[?(?!the\b|an?\b)([\w./-]*\w)|copy of \[?([\w.-]+/[\w./-]*\w))",
+    re.IGNORECASE,
+)
+NOTICES = "THIRD-PARTY-NOTICES.txt"
 
 
 class SbomError(Exception):
@@ -131,6 +138,20 @@ def package_of(module: str) -> str:
     return "/".join(parts[: 2 if path.startswith("@") else 1]) if installed else ""
 
 
+def foreign_code(modules: Iterable[str]) -> set[str]:
+    """The code of others inside the packages: the file, or the file and the name in a comment."""
+    found = set()
+    for module in modules:
+        if not package_of(module):
+            continue
+        if FOREIGN.search(module):
+            found.add(module)
+        path = ROOT / module
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        found |= {f"{module}: {port or copy}" for port, copy in COPIED.findall(text)}
+    return found
+
+
 def difference(found: set[str], entries: set[str], unlisted: str, gone: str) -> list[str]:
     return [
         *(f"{name}: {unlisted}" for name in found - entries),
@@ -145,7 +166,12 @@ def problems(bundle: dict[str, Any], listed: dict[str, Any], shipped: Iterable[s
     credits_of = {credit["what"]: credit["licence"] for credit in bundle["credits"]}
     modules = bundle["modules"]
     packages = {package_of(module) for module in modules} - {""}
-    foreign = {module for module in modules if package_of(module) and FOREIGN.search(module)}
+    left_out = {
+        code
+        for code, export in listed["left_out"].items()
+        if export not in bundle["used"].get(code.partition(": ")[0], ())
+    }
+    foreign = foreign_code(modules) - left_out
     in_bundle = "in the bundle, but it has no entry"
     not_in_bundle = "has an entry, but is not in the bundle"
     return sorted(
@@ -192,6 +218,11 @@ def package(name: str, entry: Mapping[str, str]) -> Component:
     about = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
     locked = lock["packages"][f"node_modules/{name}"]
+    if about["version"] != locked["version"]:
+        raise SbomError(
+            f"{name}: {about['version']} is installed, but package-lock.json has"
+            f" {locked['version']}. Run npm ci."
+        )
     algorithm, _, value = locked["integrity"].partition("-")
     return Component(
         name=name,
@@ -208,20 +239,26 @@ def package(name: str, entry: Mapping[str, str]) -> Component:
     )
 
 
-def embedded(module: str, entry: Mapping[str, str]) -> Component:
-    """Code of others inside a module of a package. The head of the module has its version."""
+def embedded(code: str, entry: Mapping[str, str]) -> Component:
+    """Code of others inside a module of a package. A comment in the module has its version."""
+    module = code.partition(": ")[0]
     text = (ROOT / module).read_text(encoding="utf-8")
-    found = re.search(entry["version"], text)
-    if found is None:
-        raise SbomError(f"{module}: does not name the version of {entry['name']}")
+    version = ""
+    if "version" in entry:
+        found = re.search(entry["version"], text)
+        if found is None:
+            raise SbomError(f"{module}: does not name the version of {entry['name']}")
+        version = found[1]
     return Component(
         name=entry["name"],
-        version=found[1],
+        version=version,
         licence=entry["licence"],
         supplier=entry["supplier"],
-        purl=entry["purl"] + found[1],
+        purl=entry["purl"] + (f"@{entry.get('tag', '')}{version}" if version else ""),
         homepage=entry["homepage"],
-        credit=copyright_line(text),
+        credit=copyright_line(
+            (ROOT / entry["text"]).read_text(encoding="utf-8") if "text" in entry else text
+        ),
         note=entry["note"],
         code=True,
         within=package_of(module),
@@ -256,12 +293,21 @@ def components(
     sources = listed["source"]
     return [
         *(package(name, entry) for name, entry in listed["package"].items()),
-        *(embedded(module, entry) for module, entry in listed["embedded"].items()),
+        *(embedded(code, entry) for code, entry in listed["embedded"].items()),
         *(
             source(credit, sources[credit["what"]], files)
             for credit in bundle["credits"]
             if credit["what"] in sources
         ),
+    ]
+
+
+def without_text(parts: Iterable[Component], notices: str) -> list[str]:
+    """The code of others whose licence is not in the text that ships beside the game."""
+    return [
+        f"{part.name}: {NOTICES} does not name it"
+        for part in parts
+        if part.code and part.name.casefold() not in notices.casefold()
     ]
 
 
@@ -290,7 +336,7 @@ def spdx_package(part: Component) -> dict[str, Any]:
     return {
         "name": part.name,
         "SPDXID": part.spdx_id,
-        "versionInfo": part.version,
+        **({"versionInfo": part.version} if part.version else {}),
         "supplier": part.supplier,
         "downloadLocation": part.download or "NOASSERTION",
         "filesAnalyzed": False,
@@ -360,7 +406,7 @@ def cyclonedx_component(part: Component, others: Iterable[Component] = ()) -> di
         "bom-ref": part.purl,
         "supplier": {"name": part.supplier.partition(": ")[2]},
         "name": part.name,
-        "version": part.version,
+        **({"version": part.version} if part.version else {}),
         "description": part.note,
         **({"hashes": [{"alg": algorithm, "content": digest}]} if digest else {}),
         "licenses": [{"license": {"id": part.licence, "acknowledgement": "declared"}}],
@@ -427,9 +473,12 @@ def main(arguments: list[str]) -> int:
     archive = Path(arguments[0])
     with zipfile.ZipFile(archive) as packed:
         shipped = [name for name in packed.namelist() if not name.endswith("/")]
+        notices = packed.read(NOTICES).decode("utf-8") if NOTICES in shipped else ""
     bundle = read_bundle()
     try:
         parts = components(bundle, read_list(), shipped)
+        if missing := without_text(parts, notices):
+            raise SbomError(*missing)
     except SbomError as error:
         print(*error.args, sep="\n", file=sys.stderr)
         return 1

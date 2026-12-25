@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Prints as JSON what the software bill of materials needs from the code of the game (REQ-060):
-// the maker, the credits of the Sources dialog, and the files and modules of the bundle.
+// the maker, the credits of the Sources dialog, the files and modules of the bundle, and what it uses
+// of each module of a package.
 // tools/sbom.py starts it: node tools/sbom_bundle.ts. It builds in memory and writes no file.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ const credits = collectSources({
 
 const files = new Set<string>();
 const modules = new Set<string>();
+const used: Record<string, string[]> = {};
 /** Notes each file, and each module that leaves code in it. A worker has a build of its own. */
 const note = (): Plugin => ({
   name: "sbom",
@@ -34,8 +36,11 @@ const note = (): Plugin => ({
       for (const file of Object.values(bundle)) {
         files.add(file.fileName);
         if (file.type === "asset") continue;
-        for (const [id, { renderedLength }] of Object.entries(file.modules)) {
-          if (renderedLength > 0) modules.add(id.replace(root, ""));
+        for (const [id, { renderedLength, renderedExports }] of Object.entries(file.modules)) {
+          if (renderedLength === 0) continue;
+          const name = id.replace(root, "");
+          modules.add(name);
+          if (name.startsWith("node_modules/")) (used[name] ??= []).push(...renderedExports);
         }
       }
     },
@@ -50,5 +55,11 @@ await build({
 });
 
 console.log(
-  JSON.stringify({ about: ABOUT, credits, files: [...files].sort(), modules: [...modules].sort() }),
+  JSON.stringify({
+    about: ABOUT,
+    credits,
+    files: [...files].sort(),
+    modules: [...modules].sort(),
+    used,
+  }),
 );
