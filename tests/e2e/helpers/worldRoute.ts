@@ -7,12 +7,14 @@ export const worldAddress = (name: string) => (url: URL) =>
 
 /**
  * Gives the game other content for some files of the world. Their sizes leave the list in the
- * manifest, else the game refuses them (REQ-080).
+ * manifest, else the game refuses them (REQ-080). Returns the names that the game has asked for: a
+ * test that needs its own file checks that the game took it.
  */
 export async function replaceWorldFiles(
   page: Page,
   answers: Readonly<Record<string, (route: Route) => Promise<void>>>,
-) {
+): Promise<ReadonlySet<string>> {
+  const asked = new Set<string>();
   await page.route(worldAddress("manifest.json"), async (route) => {
     const response = await route.fetch();
     const json = (await response.json()) as { fileChecks: Record<string, unknown> };
@@ -25,6 +27,10 @@ export async function replaceWorldFiles(
     await route.fulfill({ response, json: { ...json, fileChecks } });
   });
   for (const [name, answer] of Object.entries(answers)) {
-    await page.route(worldAddress(name), answer);
+    await page.route(worldAddress(name), async (route) => {
+      await answer(route);
+      asked.add(name);
+    });
   }
+  return asked;
 }

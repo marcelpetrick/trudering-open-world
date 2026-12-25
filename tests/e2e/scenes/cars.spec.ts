@@ -6,6 +6,7 @@ import { CAR_MIX } from "../../../src/npc/carShapes";
 import { MAX_CALLS, MAX_TRIANGLES } from "../helpers/budget";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 import { contactAt } from "../helpers/sceneWorld";
+import { replaceWorldFiles } from "../helpers/worldRoute";
 
 const Z0 = -335;
 /** The cars stand side by side, nose to the west, so far (m) apart. */
@@ -19,17 +20,12 @@ const place = (index: number, x: number): [number, number, number] => {
   return [x, Z0 + GAP * (column - (FIRST.length - 1) / 2), Math.PI];
 };
 
-async function mockRow(page: Page, x: number) {
-  await page.route("**/world/turnerschule/manifest.json", async (route) => {
-    const response = await route.fetch();
-    const manifest = (await response.json()) as { files: Record<string, string> };
-    manifest.files.streetlife = "streetlife.json";
-    await route.fulfill({ response, json: manifest });
+const mockRow = (page: Page, x: number) =>
+  replaceWorldFiles(page, {
+    "streetlife.json": (route) =>
+      route.fulfill({ json: { parkedCars: CAR_MIX.map((_, index) => place(index, x)) } }),
   });
-  await page.route("**/world/turnerschule/streetlife.json", (route) =>
-    route.fulfill({ json: { parkedCars: CAR_MIX.map((_, index) => place(index, x)) } }),
-  );
-}
+
 test.afterEach(({ page }, info) => captureSceneFailure(page, info));
 
 const views = [
@@ -45,7 +41,7 @@ for (const { name, x, away, side, up, from, to } of views) {
       expect(distance).toBeGreaterThan(from);
       expect(distance).toBeLessThan(to);
     }
-    await mockRow(page, x);
+    const asked = await mockRow(page, x);
     const ground = contactAt({ x, z: Z0 });
     const camera = {
       eye: { x: x - away, y: ground + up, z: Z0 - side },
@@ -54,6 +50,7 @@ for (const { name, x, away, side, up, from, to } of views) {
     const scene = { mode: "fly", returnTo: "walk", camera, screenshotCamera: camera } as const;
     const budget = { calls: MAX_CALLS, triangles: MAX_TRIANGLES };
     await runScene(page, info, { ...scene, ticks: 1, inputs: [] }, budget);
+    expect([...asked]).toEqual(["streetlife.json"]);
     const render = await page.evaluate(() => window.__game?.render);
     console.log(`REQ-077 ${name}: ${JSON.stringify(render)}`);
     await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
