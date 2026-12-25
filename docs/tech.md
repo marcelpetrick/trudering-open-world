@@ -576,7 +576,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 **Workflows today:**
 
 - `ci.yml` runs `./localPipeline.sh` on every push to a branch and every pull request, split into six parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests, then the driving and movement scenes), `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the other scenes and the production check). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same six jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX format and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same six jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX 1.7 format ([B52](#b52-the-software-bill-of-materials-req-060)) and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly, with one pull request for the small updates of each.
 
 **Workflows planned for the larger map:**
@@ -2551,3 +2551,46 @@ A file that is cut short counts as missing: each one is read and checked before 
 3. Run `npm run build`, then `PLAY_ROUNDS=20 npx playwright test tests/e2e/long_play.spec.ts -g memory`. It plays 30 minutes of game time in equal rounds in about 6 minutes, and the memory stays level. The pipeline plays 3 rounds.
 4. Run `npx playwright test tests/e2e/crash_free.spec.ts tests/e2e/context_lost.spec.ts tests/e2e/long_play.spec.ts`. All tests pass.
 5. Open the game with `?teleport`. Run `__guard.breakNext("people")` in the console of the browser. The people vanish and come back, and `__guard.caught` names the part.
+
+### B52. The software bill of materials (REQ-060)
+
+The SBOM lists all that ships in the build zip. [tools/sbom.py](../tools/sbom.py) writes it in two formats, SPDX 2.3 and CycloneDX 1.7, from one list of parts. So both files always say the same.
+
+**Purpose of the diagram:** it shows where each fact comes from (code view, scope: the SBOM step of the pipeline and of the release).
+
+```mermaid
+flowchart LR
+  zip["Build zip"] -- "file names, SHA-256" --> tool["tools/sbom.py"]
+  credits["Credits of the game<br/>src/ui/sources.ts, manifest.json"] -- "text, licence, address" --> probe["tools/sbom_bundle.ts"]
+  build["Vite build in memory"] -- "files and modules of the bundle" --> probe
+  probe -- "JSON" --> tool
+  list["tools/sbom_sources.toml"] -- "which file comes from which source, date, supplier" --> tool
+  installed["node_modules, package-lock.json"] -- "version, licence, copyright, SHA-512" --> tool
+  tool -- "writes, then checks with the SPDX validator" --> spdx["GAME.spdx.json"]
+  tool -- "writes, then checks with the official schema" --> cdx["GAME.sbom.cdx.json"]
+```
+
+**What is in it:**
+
+- the game, with the SHA-256 of the zip. The SBOM is not in the zip, so there is no circle;
+- three.js, the meshoptimizer decoder that three.js brings along (its version is in the head of that file, and it is not the version in `package.json`), and the small helpers of Vite;
+- each credit of the Sources dialog with its files. The name in the SBOM is the name in the dialog, or a short one.
+
+**Relations.** The game contains each part and needs it to run; three.js contains the decoder. SPDX says this with `CONTAINS` and `DEPENDS_ON`. CycloneDX says it with the place in the file and with `dependencies`: the parts of the game are in the list `components` of the file, and the decoder is in the list `components` of three.js.
+
+**Versions of sources.** Most sources have no version. The entry then has a date and says what it means: the state of the data, the day of the download, or the day it came into the game.
+
+**The same number for the same commit.** The serial number of the CycloneDX file and the address of the SPDX file end in a UUID made from the version and the commit. The time is the time of writing.
+
+**Texts of licences.** `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` need no source of their own: the parts they are about are in the list anyway. A build without them stops the tool.
+
+**When the tool stops:** a shipped file, a package or a credit has no entry; an entry has no file, package or credit; a licence has no known SPDX identifier; the zip holds another bundle than this checkout; or a validator finds a mistake. For a licence without an SPDX identifier, extend the tool with a `LicenseRef` first. No source needs one today.
+
+**Validators compared** (versions and licences checked 2026-12-25):
+
+| Option | Version and licence (PyPI, npm) | Fit |
+|---|---|---|
+| cyclonedx-python-lib with jsonschema | 11.14.0, Apache-2.0; 4.26.0, MIT | **Chosen.** Checks any file against the official 1.7 schema, without a network. The library was already pinned for pip-audit. |
+| `@cyclonedx/cyclonedx-npm --validate` | 7.0.1, Apache-2.0 | Checks only the file that it writes itself, which knows npm packages and no data, textures or sounds. Removed: nothing uses it any more. |
+
+jsonschema needs attrs 26.1.0, jsonschema-specifications 2025.9.1, referencing 0.37.0 and rpds-py 2026.12.2. It checks times only with rfc3339-validator 0.1.4 (needs six 1.17.0) and addresses only with rfc3987-syntax 1.1.0 (needs lark 1.3.1). Without them it accepts a wrong time and says nothing, so [test_sbom.py](../tests/tools/test_sbom.py) checks that a wrong one is found. All nine are MIT licensed, compatible with GPL-3.0-or-later, and not part of the release. The other packages of the extra `json-validation` check formats that this SBOM does not use, so they are not installed.

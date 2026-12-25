@@ -148,12 +148,15 @@ jobs:
           RELEASE_TIME: ${{ needs.tag.outputs.release-time }}
         run: npm run build
       - name: Package the release files
+        env:
+          # tools/sbom.py builds the bundle again in memory to see its packages. Only the same time
+          # gives the same file names, and it stops when they differ from those in the zip.
+          RELEASE_TIME: ${{ needs.tag.outputs.release-time }}
         run: |
           mkdir -p release
           (cd dist && zip -q -r -X "../release/trudering-open-world-$TAG.zip" .)
-          npm pkg set version="$(cat VERSION)"
-          npm run --silent sbom > "release/trudering-open-world-$TAG.sbom.cdx.json"
-          .venv/bin/python tools/spdx_sbom.py "release/trudering-open-world-$TAG.spdx.json"
+          # The SBOM in SPDX and in CycloneDX format, both checked (REQ-060).
+          .venv/bin/python tools/sbom.py "release/trudering-open-world-$TAG.zip"
           python3 tools/changelog.py "$TAG" > "release/CHANGELOG-$TAG.md"
           (cd release && sha256sum -- *.zip *.json *.md > SHA256SUMS)
           cat release/SHA256SUMS

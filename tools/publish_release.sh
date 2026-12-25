@@ -3,8 +3,8 @@
 #
 # Publishes the GitHub release of a version tag with all files of one folder (REQ-012).
 # Usage: tools/publish_release.sh TAG FOLDER
-# FOLDER holds the files, their SHA256SUMS and CHANGELOG-TAG.md. The release workflow sets GH_REPO
-# and GH_TOKEN for gh.
+# FOLDER holds the files, their SHA256SUMS and CHANGELOG-TAG.md. Without the SBOM in both formats
+# the script stops (REQ-060). The release workflow sets GH_REPO and GH_TOKEN for gh.
 #
 # The release stays a draft, which only the project can see, until GitHub has every file. So you
 # can start the script again after any failure:
@@ -23,6 +23,12 @@ tag="$1"
 folder="$2"
 
 (cd "$folder" && sha256sum --check --strict SHA256SUMS)
+for sbom in "trudering-open-world-$tag".{spdx,sbom.cdx}.json; do
+  if [[ ! -s "$folder/$sbom" ]]; then
+    echo "Release $tag: $sbom is missing or empty. Nothing was changed." >&2
+    exit 1
+  fi
+done
 notes="$folder/CHANGELOG-$tag.md"
 files=("$folder"/*)
 

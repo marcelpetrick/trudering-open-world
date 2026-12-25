@@ -207,6 +207,42 @@ def test_the_tests_and_the_build_get_the_same_release_time(tmp_path):
     assert step(RELEASE["jobs"]["build"], "Build")["env"] == {"RELEASE_TIME": TIME_OF_TAG}
 
 
+def test_the_release_files_are_the_zip_both_sboms_the_changelog_and_their_sums(tmp_path):
+    """REQ-060: one tool writes both SBOMs from the zip. The published names stay the same."""
+    build = RELEASE["jobs"]["build"]
+    # The tool builds the bundle again in memory: only the same time gives the same file names.
+    assert step(build, "Package the release files")["env"] == {"RELEASE_TIME": TIME_OF_TAG}
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/index.html").write_text("game", encoding="utf-8")
+    stubs = {
+        "bin/zip": 'echo zip > "$4"',
+        "bin/python3": 'echo "$*"',
+        ".venv/bin/python": 'echo "$*" > call\necho {} > "${2%.zip}.spdx.json"\n'
+        'echo {} > "${2%.zip}.sbom.cdx.json"',
+    }
+    for name, text in stubs.items():
+        stub = tmp_path / name
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text(f"#!/bin/sh\n{text}\n", encoding="utf-8")
+        stub.chmod(0o755)
+    path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
+    result = run_step(build, "Package the release files", tmp_path, PATH=path, TAG="v0.27.0")
+    assert result.returncode == 0, result.stderr
+    game = "trudering-open-world-v0.27.0"
+    assert (tmp_path / "call").read_text(encoding="utf-8") == (
+        f"tools/sbom.py release/{game}.zip\n"
+    )
+    files = {
+        f"{game}.zip",
+        f"{game}.spdx.json",
+        f"{game}.sbom.cdx.json",
+        "CHANGELOG-v0.27.0.md",
+    }
+    sums = (tmp_path / "release/SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    assert {line.partition("  ")[2] for line in sums} == files
+    assert {path.name for path in (tmp_path / "release").iterdir()} == {*files, "SHA256SUMS"}
+
+
 def test_a_branch_never_sets_the_release_time():
     """REQ-055: an empty RELEASE_TIME stops the build."""
     assert "RELEASE_TIME" not in (FOLDER / "ci.yml").read_text(encoding="utf-8")

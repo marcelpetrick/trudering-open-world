@@ -337,10 +337,11 @@ def test_installs_run_on_every_invocation(
         f"later python -m pytest -q --cov=tools{coverage_scope}"
         " --cov-branch --cov-report=term-missing"
         " --cov-report=json:coverage/python.json --cov-fail-under=100",
-        "later python tools/spdx_sbom.py coverage/sbom.spdx.json",
         "later python tools/coverage_total.py --reports coverage --badges coverage/badges"
         " --min-lines 99 --min-branches 99",
         "later npm run build",
+        "later python -m zipfile -c coverage/trudering-open-world.zip dist/.",
+        "later python tools/sbom.py coverage/trudering-open-world.zip",
         f"later npx playwright install{browser_flag} chromium",
         "later npx playwright test -c tests/perf/bench.config.ts budget.spec.ts",
         f"later npx playwright test{time_limit}",
@@ -573,12 +574,17 @@ def test_benchmark_budget_runs_before_browser_suite_on_one_shard(pipeline, shard
 
 
 def test_checks_part_runs_everything_but_the_browser_tests(pipeline):
+    """REQ-060: it ends with the SBOM, which needs the build."""
     code, output, calls = pipeline(PIPELINE_PART="checks")
     assert code == 0, output
     steps = later_steps(calls)
     assert any(step.startswith("npm test ") for step in steps)
     assert any(step.startswith("python -m pytest") for step in steps)
-    assert steps[-1] == "npm run build"
+    assert steps[-3:] == [
+        "npm run build",
+        "python -m zipfile -c coverage/trudering-open-world.zip dist/.",
+        "python tools/sbom.py coverage/trudering-open-world.zip",
+    ]
     assert not [step for step in steps if step.startswith("npx playwright")]
     assert lint_logs(output)
     assert output.rstrip().endswith("localPipeline: PASS")

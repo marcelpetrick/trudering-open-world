@@ -13,7 +13,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TAG = "v0.27.0"
 NOTES = f"CHANGELOG-{TAG}.md"
-FILES = {f"game-{TAG}.zip": "zip", f"game-{TAG}.spdx.json": "{}", NOTES: "## Changes\n"}
+GAME = f"trudering-open-world-{TAG}"
+SBOMS = [f"{GAME}.spdx.json", f"{GAME}.sbom.cdx.json"]
+FILES = {f"{GAME}.zip": "zip", **dict.fromkeys(SBOMS, "{}"), NOTES: "## Changes\n"}
 
 # The stub keeps the releases in releases.json: tag, draft, notes and the digest of each file.
 # FAIL_AFTER=1 breaks an upload after one file.
@@ -81,14 +83,19 @@ def digests(folder):
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in folder.iterdir()}
 
 
+def write_sums(folder):
+    (folder / "SHA256SUMS").unlink(missing_ok=True)
+    sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(digests(folder).items()))
+    (folder / "SHA256SUMS").write_text(sums, encoding="utf-8")
+
+
 @pytest.fixture
 def release(tmp_path):
     folder = tmp_path / "release"
     folder.mkdir()
     for name, text in FILES.items():
         (folder / name).write_text(text, encoding="utf-8")
-    sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(digests(folder).items()))
-    (folder / "SHA256SUMS").write_text(sums, encoding="utf-8")
+    write_sums(folder)
     stub = tmp_path / "bin" / "gh"
     stub.parent.mkdir()
     stub.write_text(GH.format(python=sys.executable), encoding="utf-8")
@@ -129,7 +136,7 @@ def test_a_new_release_is_a_draft_until_every_file_is_there(release):
     assert verbs == ["list", "create", "view", "edit"]
     assert releases == [complete(release)]
     assert set(releases[0]["files"]) == {*FILES, "SHA256SUMS"}
-    assert result.stdout.endswith(f"Release {TAG}: published with 4 files\n")
+    assert result.stdout.endswith(f"Release {TAG}: published with 5 files\n")
 
 
 def test_a_failed_upload_stays_a_draft_and_the_next_try_finishes_it(release):
@@ -201,7 +208,7 @@ def test_no_answer_from_github_does_not_count_as_other_files(release):
     assert releases[0]["draft"] is True
 
 
-@pytest.mark.parametrize("broken", [f"game-{TAG}.zip", NOTES])
+@pytest.mark.parametrize("broken", [f"{GAME}.zip", NOTES])
 def test_a_damaged_or_missing_file_stops_before_github_is_asked(release, broken):
     path = release / broken
     if broken == NOTES:
@@ -211,6 +218,21 @@ def test_a_damaged_or_missing_file_stops_before_github_is_asked(release, broken)
     result, verbs, releases = publish(release)
     assert result.returncode != 0
     assert broken in result.stderr + result.stdout
+    assert (verbs, releases) == ([], [])
+
+
+@pytest.mark.parametrize("sbom", SBOMS)
+@pytest.mark.parametrize("empty", [False, True])
+def test_a_release_without_both_sboms_stops_before_github_is_asked(release, sbom, empty):
+    """REQ-060: SHA256SUMS fits, so only this check can find the missing or empty file."""
+    if empty:
+        (release / sbom).write_text("", encoding="utf-8")
+    else:
+        (release / sbom).unlink()
+    write_sums(release)
+    result, verbs, releases = publish(release)
+    assert result.returncode == 1
+    assert result.stderr == f"Release {TAG}: {sbom} is missing or empty. Nothing was changed.\n"
     assert (verbs, releases) == ([], [])
 
 

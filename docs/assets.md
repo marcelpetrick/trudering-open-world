@@ -7,7 +7,9 @@ How to keep it complete:
 1. Before you add a file from somewhere else, check that its licence fits GPL-3.0-or-later ([tech.md](tech.md)) and get the owner's yes for the download.
 2. Add a row here with the source link, the author, the licence and what was changed.
 3. Add the same credit to the Sources list in the code.
-4. Run `npx vitest run tests/unit/ui/assets.test.ts`. It passes when every shipped file and every credit in the code is named here.
+4. Add the file to its source in [tools/sbom_sources.toml](../tools/sbom_sources.toml), with a date. The software bill of materials (SBOM) of the release needs it.
+5. Run `npx vitest run tests/unit/ui/assets.test.ts`. It passes when every shipped file and every credit in the code is named here.
+6. Run `.venv/bin/python -m pytest tests/tools/test_sbom.py`. It passes when every shipped file has a source there and the tables here name the same sources.
 
 ## Licences used
 
@@ -132,10 +134,11 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 |---|---|---|
 | [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, model loading and camera control | MIT |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md) | packs the building file; the unpacking part comes with three.js | MIT |
+| [Vite](https://github.com/vitejs/vite/blob/main/LICENSE) | builds the game; its small helpers that load the parts of the game are in the bundle | MIT |
 
-The build writes two files beside the game: `THIRD-PARTY-NOTICES.txt` with the copyright lines and the licence texts of these libraries and of Vite, whose small helpers are in the bundle, as the MIT licence asks, and `LICENSE.txt` with the licence of the game. The **Sources** dialog links both.
+The build writes two files beside the game: `THIRD-PARTY-NOTICES.txt` with the copyright lines and the licence texts of these libraries, as the MIT licence asks, and `LICENSE.txt` with the licence of the game. The **Sources** dialog links both.
 
-The exact versions are in [package-lock.json](../package-lock.json) and in the game under **About**. Each [release](https://github.com/marcelpetrick/trudering-open-world/releases) has a software bill of materials (SBOM). The build and test tools are not part of the game; [package.json](../package.json), [requirements-pipeline.txt](../requirements-pipeline.txt) and [requirements-dev.txt](../requirements-dev.txt) list them.
+The exact versions are in [package-lock.json](../package-lock.json) and in the game under **About**. Each [release](https://github.com/marcelpetrick/trudering-open-world/releases) has a software bill of materials (SBOM) in SPDX and in CycloneDX format. It lists everything on this page that ships, with version or date, licence and credit ([how](tech.md#b52-the-software-bill-of-materials-req-060)). The other build and test tools are not part of the game; [package.json](../package.json), [requirements-pipeline.txt](../requirements-pipeline.txt) and [requirements-dev.txt](../requirements-dev.txt) list them.
 
 ## Pictures and videos in this repository
 

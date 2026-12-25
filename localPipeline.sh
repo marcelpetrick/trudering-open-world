@@ -268,9 +268,6 @@ if [[ "$part" == all || "$part" == checks ]]; then
   [[ -d scripts ]] && cov_args+=(--cov=scripts)
   in_parallel start_tests
 
-  step "SBOM: a valid SPDX 2.3 file (REQ-060): tools/spdx_sbom.py"
-  python tools/spdx_sbom.py coverage/sbom.spdx.json
-
   step "Repository-wide coverage >= 99 % of lines and branches (REQ-045): tools/coverage_total.py"
   python tools/coverage_total.py --reports coverage --badges coverage/badges \
     --min-lines 99 --min-branches 99
@@ -278,6 +275,13 @@ fi
 
 step "Build: vite build"
 npm run build
+
+if [[ "$part" == all || "$part" == checks ]]; then
+  # The release does the same with its own zip.
+  step "SBOM: valid SPDX 2.3 and CycloneDX 1.7 files for all that ships (REQ-060): tools/sbom.py"
+  python -m zipfile -c coverage/trudering-open-world.zip dist/.
+  python tools/sbom.py coverage/trudering-open-world.zip
+fi
 
 if [[ "$part" != checks ]]; then
   step "End-to-end tests: playwright (chromium)${PW_SHARD:+, shard $PW_SHARD}"

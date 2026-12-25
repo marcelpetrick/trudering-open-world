@@ -1,0 +1,235 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# What tools/sbom.py must know beside the code (REQ-060). It is no list of credits: the text, the
+# licence and the address of a source come from the credits of the game (src/ui/sources.ts and the
+# manifest of the world). This file only says which shipped files come from which source.
+#
+# To add a file: add its credit to the game, then its entry here. The tool and
+# tests/tools/test_sbom.py stop when
+#   - a shipped file belongs to no entry, or an entry names a file that is not shipped;
+#   - a credit of the game has no entry, or an entry has no credit;
+#   - a package is in the bundle and not listed here, or the other way round.
+
+# Our own files that the build copies. The bundle itself needs no entry.
+# The two texts hold the licences of the parts below and of the game; a build without them stops.
+own = [
+  "manifest.webmanifest",
+  "world/turnerschule/manifest.json",
+  "LICENSE.txt",
+  "THIRD-PARTY-NOTICES.txt",
+]
+
+# Credits of the game for code. The packages below stand for them, so a credit may be missing.
+code_credits = ["Trudering Open World", "three.js", "meshoptimizer"]
+
+# The npm packages with code in the bundle. Before you add one, check that its licence fits
+# GPL-3.0-or-later. Version, licence and copyright come from the installed package.
+[package.three]
+supplier = "Organization: three.js authors"
+note = "3D graphics"
+
+[package.vite]
+supplier = "Organization: VoidZero Inc. and Vite contributors"
+note = "the build adds its small helpers that load the parts of the game"
+
+# Code of others inside a file of a package. "version" finds the version in that file.
+[embedded."node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"]
+name = "meshoptimizer"
+supplier = "Person: Arseny Kapoulkine"
+note = "unpacks the buildings; three.js brings it along"
+licence = "MIT"
+version = 'Built from meshoptimizer (\d[\d.]*)'
+purl = "pkg:github/zeux/meshoptimizer@v"
+homepage = "https://github.com/zeux/meshoptimizer"
+
+# The sources, by the name of their credit in the game.
+#   state, download or since: the version. "state" is the day that the source names for its data,
+#     "download" the day we took it, "since" the day it came into the game. Use the first one that
+#     is known.
+#   table: the name of the source in the table "Shipped map files" of docs/assets.md.
+#   name: a short name, when the credit is long.
+
+[source."LoD2 buildings"]
+table = "LoD2"
+supplier = "Organization: Bayerische Vermessungsverwaltung"
+since = "2026-12-14"
+files = [
+  "world/turnerschule/buildings.glb.gz",
+  "world/turnerschule/building-shape.json.gz",
+  "world/turnerschule/building-appearance-osm.json.gz",
+  "world/turnerschule/collision.bin",
+  "world/turnerschule/roadgraph.json",
+  "world/turnerschule/signs.json",
+  "world/turnerschule/streetlife.json",
+  "world/turnerschule/shops.json",
+]
+
+[source."DGM1 terrain"]
+table = "DGM1"
+supplier = "Organization: Bayerische Vermessungsverwaltung"
+since = "2026-12-14"
+files = ["world/turnerschule/terrain.bin.gz", "world/turnerschule/buildings.glb.gz"]
+
+[source."DOP40 ground and roof colours"]
+table = "DOP40"
+supplier = "Organization: Bayerische Vermessungsverwaltung"
+state = "2024-08-24"
+files = [
+  "world/turnerschule/ground.webp",
+  "world/turnerschule/ground/*.webp",
+  "world/turnerschule/buildings.glb.gz",
+  "world/turnerschule/sports.bin",
+]
+
+[source."Einzelbäume"]
+table = "tree data"
+supplier = "Organization: Bayerische Vermessungsverwaltung"
+state = "2025-02-13"
+files = ["world/turnerschule/trees.bin", "world/turnerschule/tree-landclass.bin"]
+
+[source."ALKIS Tatsächliche Nutzung"]
+table = "ALKIS"
+supplier = "Organization: Bayerische Vermessungsverwaltung"
+download = "2026-12-16"
+files = [
+  "world/turnerschule/trees.bin",
+  "world/turnerschule/tree-landclass.bin",
+  "world/turnerschule/roads.bin.gz",
+  "world/turnerschule/roadgraph.json",
+  "world/turnerschule/signs.json",
+  "world/turnerschule/streetlife.json",
+]
+
+[source."Roads, sidewalks, kerbs, street spawn points, tree placement and species, land-class mask, street names and sign positions, street life, the sports ground, and the lane and footpath graph"]
+name = "OpenStreetMap"
+table = "OpenStreetMap"
+supplier = "Organization: OpenStreetMap contributors"
+state = "2026-12-14"
+files = [
+  "world/turnerschule/landclass.png",
+  "world/turnerschule/trees.bin",
+  "world/turnerschule/tree-landclass.bin",
+  "world/turnerschule/roads.bin.gz",
+  "world/turnerschule/sports.bin",
+  "world/turnerschule/roadgraph.json",
+  "world/turnerschule/signs.json",
+  "world/turnerschule/streetlife.json",
+  "world/turnerschule/shops.json",
+]
+
+[source."Building appearance tags"]
+name = "OpenStreetMap building tags"
+table = "OpenStreetMap"
+supplier = "Organization: OpenStreetMap contributors"
+state = "2026-12-14"
+files = ["world/turnerschule/building-appearance-osm.json.gz"]
+
+[source."Beige Wall 001"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/plaster-smooth.webp", "textures/houses/plaster-smooth-normal.webp"]
+
+[source."Beige Wall 002"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/plaster-rough.webp", "textures/houses/plaster-rough-normal.webp"]
+
+[source."Red Bricks 04"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/brick.webp", "textures/houses/brick-normal.webp"]
+
+[source."Factory Brick"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/clinker.webp", "textures/houses/clinker-normal.webp"]
+
+[source."Brown Planks 05"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/wood.webp", "textures/houses/wood-normal.webp"]
+
+[source."Plaster Grey 04"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/plinth.webp", "textures/houses/plinth-normal.webp"]
+
+[source."Grey Roof 01"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-23"
+files = ["textures/houses/roof-tiles.webp", "textures/houses/roof-tiles-normal.webp"]
+
+[source."Asphalt 02"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/asphalt.webp"]
+
+[source."Leafy Grass"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/grass.webp"]
+
+[source."Forest Floor"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/forest-floor.webp"]
+
+[source."Clean Asphalt texture"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/roads/asphalt.webp"]
+
+[source."Concrete Pavement texture"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/roads/paving.webp"]
+
+[source."Concrete Floor 02 texture"]
+supplier = "Organization: Poly Haven"
+since = "2026-12-16"
+files = ["textures/roads/concrete.webp"]
+
+[source."Leaf texture LeafSet014"]
+supplier = "Organization: ambientCG"
+since = "2026-12-16"
+files = ["textures/trees/broadleaf.webp", "textures/trees/conifer.webp"]
+
+[source."Leaf texture LeafSet019"]
+supplier = "Organization: ambientCG"
+since = "2026-12-16"
+files = ["textures/trees/broadleaf.webp", "textures/trees/conifer.webp"]
+
+[source."Leaf texture LeafSet024"]
+supplier = "Organization: ambientCG"
+since = "2026-12-16"
+files = ["textures/trees/broadleaf.webp", "textures/trees/conifer.webp"]
+
+[source."Engine sounds"]
+supplier = "Person: TheLittleCrow"
+since = "2026-12-24"
+files = ["sounds/engine-*.wav", "sounds/engine.LICENSE.txt"]
+
+[source."Gear lever and handbrake sounds"]
+supplier = "Person: Ziph"
+since = "2026-12-24"
+files = ["sounds/gear-shift-*.wav", "sounds/handbrake.wav", "sounds/levers.LICENSE.txt"]
+
+[source."Police siren"]
+supplier = "Organization: Work With Sounds"
+since = "2026-12-22"
+files = ["sounds/police-siren.wav", "sounds/police-siren.LICENSE.txt"]
+
+[source."Raven calls"]
+supplier = "Person: Bidone"
+since = "2026-12-24"
+files = ["sounds/crow-calls.wav", "sounds/crow-calls.LICENSE.txt"]
+
+[source."Raven calls from Alaska"]
+supplier = "Person: mycompasstv"
+since = "2026-12-24"
+files = ["sounds/crow-calls.wav", "sounds/crow-calls.LICENSE.txt"]
+
+[source."Flock of crows"]
+supplier = "Person: Fenodyrie"
+since = "2026-12-24"
+files = ["sounds/crow-flock.wav", "sounds/crow-flock.LICENSE.txt"]
