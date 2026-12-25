@@ -499,7 +499,8 @@ describe("buildWorld with the format 2 look assets", () => {
       look: { ...look, rects: [{ file: "tile.webp", i: 0, j: 0, x0: -4, z0: -4, size: 8 }] },
     });
     const patch = world.layers.terrain.children[0] as Mesh;
-    expect(patch.position.toArray()).toEqual([-2, 0, 1]);
+    // The patch follows the tile, which begins 4 m inside the terrain.
+    expect(patch.position.toArray()).toEqual([0, 0, 1]);
     const shaderForPatch = () => {
       const shader = {
         uniforms: {},
@@ -515,8 +516,8 @@ describe("buildWorld with the format 2 look assets", () => {
     expect(overview.uniforms.lookMaskRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
     expect(overview.fragmentShader).toContain("(lookPlace.y - lookOrthoRect.y) / lookOrthoRect.w");
     world.look?.update(-2, 1);
-    // 42 points of the full level, then those of the three coarser ones.
-    expect(patch.geometry.getAttribute("position").count).toBeGreaterThan(42);
+    // 5 x 6 points of the full level, then those of the three coarser ones.
+    expect(patch.geometry.getAttribute("position").count).toBeGreaterThan(30);
     await world.look?.settled();
     const streamed = shaderForPatch();
     expect(streamed.uniforms.lookOrthoRect?.value).toEqual({ x: -4, y: -4, z: 8, w: 8 });
