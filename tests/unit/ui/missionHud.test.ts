@@ -62,6 +62,31 @@ describe("the errand in the HUD (REQ-050)", () => {
     expect(hint.textContent).toBe("Tap Errand to accept");
   });
 
+  it("asks on a touch screen in the place of the line, so that the Stop button keeps its place", () => {
+    const { hud, box, line, hint } = setup();
+    const ask = box.children[2] as TestElement;
+    expect([ask.tag, ask.className, ask.hidden]).toEqual(["p", "ask", true]);
+    const running = {
+      ...{ ...offered, phase: "running", target: errand.checkpoints[0], seconds: 5 },
+      ...{ confirming: true, workshop: { name: "Shop" } },
+    } as unknown as MissionView;
+    const texts = () => [line, hint, ask].map(({ textContent }) => textContent);
+    hud.show(running, true);
+    // The line and the hint stay and give the box its height (index.html).
+    expect(texts()).toEqual([
+      "Bread → Shop · 0:05",
+      "Tap Paint to paint the car",
+      "Tap Stop again to stop the errand",
+    ]);
+    expect(ask.hidden).toBe(false);
+    hud.show({ ...running, confirming: false }, true);
+    expect(texts()).toEqual(["Bread → Shop · 0:05", "Tap Paint to paint the car", ""]);
+    expect(ask.hidden).toBe(true);
+    // The keys do not move, so the hint has its own line there.
+    hud.show(running, false);
+    expect(texts()).toEqual(["Bread → Shop · 0:05", "Press E again to stop the errand", ""]);
+  });
+
   it("writes a text only when it changes, and each event once", () => {
     const { hud, line, status } = setup();
     const written: string[] = [];

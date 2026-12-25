@@ -21,12 +21,16 @@ export function createMissionHud(header: HTMLElement): MissionHud {
   box.setAttribute("id", "mission");
   const line = document.createElement("p");
   const hint = document.createElement("p");
-  box.append(line, hint);
+  // On a touch screen the question whether to stop covers the line and the hint. They keep the height
+  // of the box, so the Stop button does not move away from the finger.
+  const ask = document.createElement("p");
+  ask.className = "ask";
+  box.append(line, hint, ask);
   const status = document.createElement("div");
   status.setAttribute("id", "mission-news");
   status.setAttribute("role", "status");
   header.append(box, status);
-  for (const element of [box, line, hint]) element.hidden = true;
+  for (const element of [box, line, hint, ask]) element.hidden = true;
   let said: MissionNews | undefined;
 
   function write(element: HTMLElement, text: string) {
@@ -38,7 +42,9 @@ export function createMissionHud(header: HTMLElement): MissionHud {
   return {
     show(view, touch, atDoor) {
       write(line, missionText(view));
-      write(hint, hintText(view, touch, atDoor));
+      const asks = touch && view.confirming;
+      write(hint, hintText(asks ? { ...view, confirming: false } : view, touch, atDoor));
+      write(ask, asks ? hintText(view, touch) : "");
       const empty = line.hidden && hint.hidden;
       if (box.hidden !== empty) box.hidden = empty;
       if (view.news === said) return;

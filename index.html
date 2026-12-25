@@ -392,6 +392,20 @@
         font-size: 0.8rem;
         color: #ffdc72;
       }
+      /* On a touch screen, the question whether to stop. The hidden texts keep the height of the box,
+         so the button stays under the finger for the second tap. */
+      body.touch-active #mission:has(.ask:not([hidden])) {
+        position: relative;
+        inset: auto;
+      }
+      #mission:has(.ask:not([hidden])) p:not(.ask) {
+        visibility: hidden;
+      }
+      #mission p.ask {
+        position: absolute;
+        top: 0;
+        margin: 0;
+      }
       /* Only screen readers get this text. */
       #mission-news {
         position: absolute;

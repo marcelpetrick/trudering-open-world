@@ -6,6 +6,7 @@ export class TestElement {
   readonly listeners = new Map<string, () => void>();
   readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
   textContent = "";
+  className = "";
   /** The state of a checkbox or a radio button. */
   checked = false;
   hidden = false;
@@ -18,6 +19,12 @@ export class TestElement {
 
   replaceChildren(...children: TestElement[]) {
     this.children.splice(0, this.children.length, ...children);
+  }
+
+  /** Finds a direct child by its id: "#name". */
+  querySelector(selector: string): { remove(): void } | null {
+    const at = this.children.findIndex((child) => `#${child.attributes.get("id")}` === selector);
+    return at < 0 ? null : { remove: () => void this.children.splice(at, 1) };
   }
 
   setAttribute(name: string, value: string) {
