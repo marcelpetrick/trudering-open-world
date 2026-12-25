@@ -142,6 +142,7 @@ describe("startEngine and stopEngine", () => {
       still,
       1 / 60,
       DEFAULT_ENGINE,
+      fixed(0.5),
     );
     expect([engineLevel, starter]).toEqual([1, 0]);
   });
