@@ -96,9 +96,16 @@ test("REQ-072 the graph leaves out the time of the first picture, which belongs 
 }) => {
   test.setTimeout(180_000);
   await withoutPicture(page);
-  // The first picture ends with __ready: it takes 2 s longer here, as on a slow computer.
+  // Each picture up to __ready takes 2 s longer here, as on a slow computer.
   await page.addInitScript(() => {
     let ready = false;
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      request((now) => {
+        callback(now);
+        const end = performance.now() + (ready ? 0 : 2000);
+        while (performance.now() < end);
+      });
     Object.defineProperty(window, "__ready", {
       get: () => ready,
       set: (value: boolean) => {
