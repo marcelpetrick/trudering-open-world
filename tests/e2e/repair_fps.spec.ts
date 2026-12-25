@@ -2,6 +2,7 @@
 // REQ-030: holding R repairs the car, 10 % health per second, for free.
 // REQ-029: the HUD shows the frames per second the game actually draws.
 // REQ-072: the box of the frame rate costs next to nothing, because it changes once per second.
+import { graphics, SLOW } from "./helpers/guard";
 import { withoutPicture } from "./helpers/layout";
 import { expect, test, type Page } from "./helpers/test";
 
@@ -131,6 +132,45 @@ test("REQ-072 the graph leaves out the time of the first picture, which belongs 
   const first = JSON.parse((await number.getAttribute("data-first")) ?? "") as [number, number];
   // At any speed, no picture since then can be longer than the time since then.
   expect(first[0]).toBeLessThanOrEqual(Math.ceil(first[1]));
+});
+
+test("REQ-072 the graph leaves out the first picture after a lost graphics context", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await withoutPicture(page);
+  // That picture draws every kind of car again. Here it takes 12 s longer, and 10 s are in the graph.
+  await page.addInitScript(() => {
+    let slow = false;
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      request((now) => {
+        // A picture with a time before the restart would not count anyway.
+        callback(slow ? performance.now() : now);
+        if (!slow) return;
+        slow = false;
+        const end = performance.now() + 12_000;
+        while (performance.now() < end);
+        // The page reads the box itself: a slow test would come when the graph has moved on.
+        const number = document.querySelector("#fps .fps-value b") as HTMLElement;
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          number.dataset.longest = document.querySelector("#fps .fps-spike")?.textContent ?? "";
+        });
+        observer.observe(number, { childList: true });
+      });
+    window.addEventListener("webglcontextrestored", () => (slow = true), true);
+  });
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, SLOW);
+  await graphics(page, "lose");
+  await expect(page.getByRole("alert")).toContainText("took the picture away", SLOW);
+  await graphics(page, "restore");
+  const number = page.locator("#fps .fps-value b");
+  await expect(number).toHaveAttribute("data-longest", /ms/, SLOW);
+  const longest = Number.parseInt((await number.getAttribute("data-longest")) ?? "");
+  console.log(`Longest picture after the loss: ${longest} ms`);
+  expect(longest).toBeLessThan(12_000);
 });
 
 test("REQ-072 the box keeps its height at each speed, so the touch buttons below it stay in place", async ({

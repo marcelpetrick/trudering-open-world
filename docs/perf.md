@@ -1224,6 +1224,9 @@ Measured on 2026-12-25 against the world of v0.28.0, built from the same raw dat
 | `building-shape.json.gz`, read by nobody | 106,597 | not shipped |
 | **All world files** | **45,874,218** | **38,016,142** (−17 %) |
 
+The [performance budget](#check-a-performance-budget) follows: its world bytes went from 45,050,330 to
+38,020,238 (all files of the shipped folder), so that the files cannot grow by 30 % without a word.
+
 At 50 Mbit/s the 7,751,479 bytes less save 1.2 s (calculated). The time until the scene is ready is not measured: the laptop
 was too busy (load average 60 to 145 on 20 threads). Measure it with `npm run bench` on an idle machine.
 

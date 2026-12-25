@@ -2459,7 +2459,7 @@ async function start() {
   const showPolice = () => policePart.run(() => patrol && drawPolice(patrol), undefined);
   function drawPolice(patrol: Patrol) {
     policeDrawn = patrol.nearestTo(playerNow());
-    policeModel?.update(patrol.poses, camera.position, patrol.flashing, ticks * STEP);
+    policeModel?.update(patrol.places, camera.position, patrol.flashing, ticks * STEP);
     policeBanner?.show(patrol.phase);
     audio.siren(patrol.distance(playerEar(playerNow())));
   }
@@ -2479,7 +2479,7 @@ async function start() {
   /** REQ-081: the police cars, and hit cars on their wheels, leave tracks on soft ground too. */
   function followOthers() {
     if (!stunts) return;
-    patrol?.poses.forEach((pose, i) => stunts.follow(i, pose));
+    patrol?.places.forEach((pose, i) => pose && stunts.follow(i, pose));
     for (const { id, body } of ofPeople((people) => people.simulation.wrecks)) {
       const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
       if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
@@ -3054,6 +3054,8 @@ async function start() {
     withEveryCar(() => {
       look.render(world, ticks * STEP, profile);
     });
+    // It is long, also after a new graphics context, and says nothing about the speed (REQ-072).
+    if (!rehearsed) fpsMeter.pause(performance.now());
     rehearsed = true;
     profile?.end("render");
     if (profile) {

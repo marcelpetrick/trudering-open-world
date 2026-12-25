@@ -51,6 +51,7 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
 /** `enabled` reads the choice of REQ-052 each time it counts. */
 export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean) {
   let chase = NO_CHASE;
+  let places: readonly (PolicePose | undefined)[] = [];
   let poses: readonly PolicePose[] = [];
   let nearest: PolicePose | undefined;
   let gap: number | undefined;
@@ -79,7 +80,11 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
     get poses(): readonly PolicePose[] {
       return poses;
     },
-    /** The same, the nearest to a place first. */
+    /** The same, but each car keeps its place in the list, also when an earlier one is gone. */
+    get places(): readonly (PolicePose | undefined)[] {
+      return places;
+    },
+    /** All police cars, the nearest to a place first. */
     nearestTo,
     /** The bodies of the police cars, for whoever must not drive or walk through them. */
     get boxes() {
@@ -114,14 +119,14 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
         ...peopleBoxes(afoot ? [...people(), player] : people()),
         ...(blanket ? [{ ...blanket, speed: 0 }] : []),
       ];
-      const seen = squad.step(phase, {
+      places = squad.step(phase, {
         player,
         longer,
         boxes: idle ? [] : view.boxes(),
         people: idle ? [] : soft(),
         canSee,
       });
-      poses = seen.filter((pose) => pose !== undefined);
+      poses = places.filter((pose) => pose !== undefined);
       [nearest] = nearestTo(player);
       const flying = !driving && !afoot;
       chase = stepChase(chase, {

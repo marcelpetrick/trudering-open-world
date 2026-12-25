@@ -236,6 +236,16 @@ describe("a patrol of several cars (REQ-061)", () => {
     }
   });
 
+  it("keeps the place of each car in the list, also when an earlier car is gone (REQ-077)", () => {
+    const { patrol, view, start } = setup(BESIDE);
+    expect(patrol.places).toEqual([]);
+    start();
+    patrol.step(view);
+    // The squad of this test never has its first car.
+    expect(patrol.places).toEqual([undefined, BESIDE]);
+    expect(patrol.poses).toEqual([BESIDE]);
+  });
+
   it("lets the player escape only when they are far from every car", () => {
     const away = { ...FAR, x: 400 };
     const near = { ...FAR, x: 200 };
