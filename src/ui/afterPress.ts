@@ -34,6 +34,13 @@ export function createAfterPress(view: EventTarget, run: () => void): () => void
       pressed.delete((event as PointerEvent).pointerId);
       if (pressed.size === 0) runIn(CLICK);
     });
+  // The end of a press can get lost, for example in a menu of the browser or in another window.
+  for (const lost of ["blur", "visibilitychange", "contextmenu"])
+    on(lost, () => {
+      if (pressed.size === 0) return;
+      pressed.clear();
+      runIn(CLICK);
+    });
   on("click", () => {
     if (pressed.size === 0) runIn(0);
   });

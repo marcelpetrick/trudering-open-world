@@ -400,7 +400,10 @@ async function start() {
     restore: () => remakes.forEach((make) => make()),
     resume() {
       audio.setHidden(document.hidden);
-      if (running) runAnimation();
+      if (!running) return;
+      // The time without a picture is no slow frame.
+      fpsMeter.pause();
+      runAnimation();
     },
   });
   document.addEventListener("visibilitychange", () => {
@@ -2330,7 +2333,12 @@ async function start() {
         return place;
       },
     });
-    if (custody !== now) return;
+    if (custody !== now) {
+      // The scene can have begun after the part went off.
+      arrest.stop();
+      arrestView = undefined;
+      return;
+    }
     cues.forEach(playCue);
     // The engine stops and the door opens.
     if (!before && now.place && mode.ground === "car") audio.setMode("walk");

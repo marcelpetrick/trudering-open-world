@@ -7,10 +7,16 @@ import { TestElement } from "../ui/testDom";
 function setup() {
   const body = new TestElement("body");
   const reload = vi.fn();
-  const notice = createNotice(body as unknown as HTMLElement, reload);
+  const dialog = { close: vi.fn() };
+  const document = {
+    createElement: (tag: string) => new TestElement(tag),
+    querySelectorAll: (which: string) => (which === "dialog[open]" ? [dialog] : []),
+  };
+  const parent = { append: (box: TestElement) => body.append(box), ownerDocument: document };
+  const notice = createNotice(parent as unknown as HTMLElement, reload);
   const [box] = body.children as [TestElement];
   const [line, button] = box.children as [TestElement, TestElement];
-  return { box, line, button, notice, reload };
+  return { box, line, button, notice, reload, dialog };
 }
 
 describe("REQ-080 the notice", () => {
@@ -39,6 +45,14 @@ describe("REQ-080 the notice", () => {
     expect(line.textContent).toBe("still loads");
     notice.clear("loading");
     expect(box.hidden).toBe(true);
+  });
+
+  it("closes a dialog that would cover the button, and only for the button", () => {
+    const { notice, dialog } = setup();
+    notice.say("graphics", "no picture", false);
+    expect(dialog.close).not.toHaveBeenCalled();
+    notice.say("graphics", "no picture", true);
+    expect(dialog.close).toHaveBeenCalledTimes(1);
   });
 
   it("loads again on a click", () => {

@@ -145,6 +145,8 @@ test("REQ-080 the picture is lost again and again and comes back the same", asyn
   });
 
   await test.step("without a restore the player can load the game again", async () => {
+    await page.keyboard.press("KeyO");
+    await expect(page.getByRole("dialog", { name: "Options" })).toBeVisible(SLOW);
     await graphics(page, "lose");
     const again = page.getByRole("button", { name: "Load again" });
     await expect(notice(page)).toBeVisible(SLOW);

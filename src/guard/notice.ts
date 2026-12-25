@@ -42,6 +42,10 @@ export function createNotice(
     if (!now) return;
     if (line.textContent !== now.text) line.textContent = now.text;
     button.hidden = !now.again;
+    // An open dialog lies over the box, and the button in it would do nothing.
+    if (now.again)
+      for (const dialog of parent.ownerDocument.querySelectorAll<HTMLDialogElement>("dialog[open]"))
+        dialog.close();
   }
   return {
     /** Shows a reason; `again` offers the button that loads the page again. */

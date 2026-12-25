@@ -4,7 +4,13 @@ export class TestElement {
   readonly children: TestElement[] = [];
   readonly attributes = new Map<string, string>();
   readonly listeners = new Map<string, () => void>();
-  readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
+  readonly ownerDocument: {
+    createElement(tag: string): TestElement;
+    querySelectorAll?(): readonly TestElement[];
+  } = {
+    createElement: (tag: string) => new TestElement(tag),
+    querySelectorAll: () => [],
+  };
   textContent = "";
   className = "";
   /** The state of a checkbox or a radio button. */

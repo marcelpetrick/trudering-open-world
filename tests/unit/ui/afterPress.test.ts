@@ -66,6 +66,20 @@ describe("what waits for the end of a press (REQ-072)", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["blur", "visibilitychange", "contextmenu"])(
+    "forgets a press whose end never comes, on %s",
+    (type) => {
+      const { view, run, afterPress } = setup();
+      fire(view, "pointerdown", 1);
+      afterPress();
+      fire(view, type);
+      vi.advanceTimersByTime(1000);
+      expect(run).toHaveBeenCalledTimes(1);
+      afterPress();
+      expect(run).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("does nothing after a press when nothing waits", () => {
     const { view, run } = setup();
     fire(view, "pointerdown");
