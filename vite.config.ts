@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, parseSync } from "vite";
+import { slimShaders } from "./src/look/slimShaders.ts";
 import { buildTools, runtimeLibraries } from "./src/ui/libraries.ts";
 import { LICENCE_FILE, NOTICES_FILE, noticesText } from "./src/ui/notices.ts";
 import { buildReleaseTime } from "./src/ui/releaseCheck.ts";
@@ -64,6 +65,18 @@ export default defineConfig({
       generateBundle() {
         for (const [fileName, source] of Object.entries(licenceTexts))
           this.emitFile({ type: "asset", fileName, source });
+      },
+    },
+    {
+      name: "slim-shaders",
+      apply: "build",
+      enforce: "post",
+      transform: {
+        filter: { id: /\/src\/.*\.ts$/ },
+        handler: (code) => ({
+          code: slimShaders(code, (js) => parseSync("shader.js", js).program),
+          map: null,
+        }),
       },
     },
   ],
