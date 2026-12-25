@@ -54,6 +54,14 @@ function fingers(cdp: CDPSession) {
       down.set(id, { x, y });
       await send("touchMove");
     },
+    /** Lifts one finger; the others stay down. */
+    async lift(id: number) {
+      down.delete(id);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [...down].map(([other, { x, y }]) => ({ id: other, x, y })),
+      });
+    },
     /** Lifts every finger. */
     async end() {
       down.clear();
@@ -172,6 +180,15 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   const zoomed = (await game(page)).orbit;
   expect(zoomed.distance).toBeCloseTo(turned.distance / 2, 6);
   expect(zoomed.yaw).toBe(turned.yaw);
+
+  // Another finger takes the place of the first one: the view stays until the two move again.
+  await touch.start(1, width * 0.7, middle - 20);
+  await touch.start(2, width * 0.7, middle + 20);
+  await touch.lift(1);
+  await touch.start(3, width * 0.7, middle - 100);
+  await touch.move(3, width * 0.7, middle - 101);
+  await touch.end();
+  expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(120 / 121, 3);
 
   // Car: the car button gets in within 3 m; gas and the stick to the right drive a curve.
   await page.getByRole("button", { name: "Get in the car" }).tap();

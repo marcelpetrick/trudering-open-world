@@ -117,12 +117,21 @@ export function debrisBurst(origin: Point3, random: Random): Debris[] {
   });
 }
 
-/** Smoke and fire puffs per second from the engine bay: smoke below 60 %, fire below 15 %. */
+/** The car smokes below this health (%) and burns below the other one (REQ-036). */
+export const SMOKE_BELOW = 60;
+export const FIRE_BELOW = 15;
+
+/** Smoke and fire puffs per second from the engine bay. */
 export function damageRates(health: number, wreck: boolean): { smoke: number; fire: number } {
   if (wreck) return { smoke: 24, fire: 16 };
   return {
-    smoke: health < 30 ? 43 + 0.8 * (30 - health) : health < 60 ? 14 + 0.55 * (60 - health) : 0,
-    fire: health < 15 ? 15 + 0.6 * (15 - health) : 0,
+    smoke:
+      health < 30
+        ? 43 + 0.8 * (30 - health)
+        : health < SMOKE_BELOW
+          ? 14 + 0.55 * (SMOKE_BELOW - health)
+          : 0,
+    fire: health < FIRE_BELOW ? 15 + 0.6 * (FIRE_BELOW - health) : 0,
   };
 }
 

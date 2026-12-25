@@ -366,8 +366,11 @@ export function mountTouchControls(
       knob.style.transform = "translate(0px, 0px)";
       stick.hidden = false;
       sink.move(ZERO_STICK);
-    } else if (!pointers.claim(pointerId, "look", value)) {
-      if (!pointers.claim(pointerId, "pinch", value)) return;
+    } else {
+      const claimed =
+        pointers.claim(pointerId, "look", value) || pointers.claim(pointerId, "pinch", value);
+      if (!claimed) return;
+      // Also when a new finger takes the place of the first one and the second is still down.
       pinchDistance = spread();
     }
     capture(target, pointerId);

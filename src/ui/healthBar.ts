@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The car's health in the HUD: a small bar with the percent (owner 2026-12-15). */
+import { FIRE_BELOW, SMOKE_BELOW } from "../fx/explosion";
 
-/** Green while healthy, amber from the smoke threshold (50 %), red when it burns (below 20 %). */
+/** Green while healthy, amber when the car smokes, red when it burns. */
 export function healthColour(health: number): string {
-  if (health >= 50) return "#4caf50";
-  if (health >= 20) return "#f0a830";
+  if (health >= SMOKE_BELOW) return "#4caf50";
+  if (health >= FIRE_BELOW) return "#f0a830";
   return "#e53935";
 }
 

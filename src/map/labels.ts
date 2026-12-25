@@ -57,8 +57,19 @@ function lengths(points: StreetLine["points"]): number[] {
 export function layoutLabels(options: LabelOptions): Label[] {
   const { streets, places, scale, height, measure } = options;
   const labels: Label[] = [];
-  /** Circles along the labels so far, in pixels. */
-  const taken: (readonly [x: number, y: number])[] = [];
+  /** Two circles along labels keep this distance (pixels). */
+  const gap = 1.2 * height;
+  /** Those circles so far, by squares of that size: a circle too near is in one of nine squares. */
+  const taken = new Map<string, (readonly [x: number, y: number])[]>();
+  const square = (x: number, y: number) => `${Math.floor(x / gap)} ${Math.floor(y / gap)}`;
+  const isFree = (x: number, y: number) =>
+    [-gap, 0, gap].every((dx) =>
+      [-gap, 0, gap].every((dy) =>
+        (taken.get(square(x + dx, y + dy)) ?? []).every(
+          ([ox, oy]) => Math.hypot(x - ox, y - oy) >= gap,
+        ),
+      ),
+    );
 
   function add(label: Label, width: number): void {
     const [cos, sin] = [Math.cos(label.angle), Math.sin(label.angle)];
@@ -67,12 +78,14 @@ export function layoutLabels(options: LabelOptions): Label[] {
       const along = (k / steps - 0.5) * width;
       return [label.x * scale + along * cos, label.z * scale + along * sin] as const;
     });
-    const free = circles.every(([x, y]) =>
-      taken.every(([ox, oy]) => Math.hypot(x - ox, y - oy) >= 1.2 * height),
-    );
-    if (!free) return;
+    if (!circles.every(([x, y]) => isFree(x, y))) return;
     labels.push(label);
-    taken.push(...circles);
+    for (const circle of circles) {
+      const key = square(...circle);
+      const there = taken.get(key);
+      if (there) there.push(circle);
+      else taken.set(key, [circle]);
+    }
   }
 
   for (const { name, x, z } of places) {

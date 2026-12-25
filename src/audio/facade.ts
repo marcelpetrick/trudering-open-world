@@ -50,7 +50,8 @@ export interface AudioApi {
   squeal(slide: Slide | undefined): void;
   /** REQ-070: the crows as the player hears them, or undefined far away; once per frame. */
   crows(sound: CrowSound | undefined): void;
-  setMode(mode: AudioMode): void;
+  /** `quiet` leaves out the door. */
+  setMode(mode: AudioMode, quiet?: boolean): void;
   mute(muted: boolean): void;
 }
 
@@ -183,40 +184,42 @@ export function createGameAudio(
   let vehicle: VehicleSound | undefined;
   /** Muted by the player, hidden by the browser or broken: no sound and no CPU use. */
   const silent = () => muted || hidden || off;
+  /** The audio while the player can hear it. */
+  const heard = () => (silent() ? undefined : api);
   /** A silent siren holds no sound nodes, so it gets no distance then. */
   const siren = (distance: number | undefined) => {
-    const heard = silent() ? undefined : distance;
-    const sirenLevel = sirenGain(heard);
+    const played = silent() ? undefined : distance;
+    const sirenLevel = sirenGain(played);
     if (sirenLevel !== stats.sirenLevel) stats = { ...stats, sirenLevel };
-    api?.siren(heard);
+    api?.siren(played);
   };
   const propeller = (power: number | undefined) => {
-    const heard = silent() ? undefined : power;
-    const level = propellerLevel(heard);
+    const played = silent() ? undefined : power;
+    const level = propellerLevel(played);
     if (level !== stats.propellerLevel) stats = { ...stats, propellerLevel: level };
-    api?.propeller(heard);
+    api?.propeller(played);
   };
   const tracks = (speed: number | undefined) => {
-    const heard = silent() ? undefined : speed;
-    const level = trackLevel(heard);
+    const played = silent() ? undefined : speed;
+    const level = trackLevel(played);
     if (level !== stats.trackLevel) stats = { ...stats, trackLevel: level };
-    api?.tracks(heard);
+    api?.tracks(played);
   };
   const squeal = (slide: Slide | undefined) => {
-    const heard = silent() ? undefined : slide;
-    const level = squealLevel(heard);
+    const played = silent() ? undefined : slide;
+    const level = squealLevel(played);
     if (level !== stats.squealLevel) stats = { ...stats, squealLevel: level };
-    api?.squeal(heard);
+    api?.squeal(played);
   };
   const crows = (sound: CrowSound | undefined) => {
-    const heard = silent() ? undefined : sound;
+    const played = silent() ? undefined : sound;
     const { calls = [] } = sound ?? {};
-    const crowLevel = heard?.level ?? 0;
+    const crowLevel = played?.level ?? 0;
     if (calls.length > 0 || crowLevel !== stats.crowLevel) {
       const lastCrowCall = calls.at(-1) ?? stats.lastCrowCall;
       stats = { ...stats, crowLevel, crowCalls: stats.crowCalls + calls.length, lastCrowCall };
     }
-    api?.crows(heard);
+    api?.crows(played);
   };
   const apply = () => {
     // A hidden tab draws no frames, so no later call would end these loops.
@@ -236,27 +239,31 @@ export function createGameAudio(
     onMute?.(muted);
   };
   return {
-    update: (state, dt) => api?.update(state, dt),
+    // The clock of a silent audio stands still: what starts then would wait for the unmute, and all
+    // of it would sound at once. So single sounds go on only while the player can hear them.
+    update(state, dt) {
+      heard()?.update(state, dt);
+    },
     footstep(surface, intensity) {
       stats = { ...stats, footsteps: stats.footsteps + 1, lastSurface: surface };
-      api?.footstep(surface, intensity);
+      heard()?.footstep(surface, intensity);
     },
     wheelThump(intensity) {
       stats = { ...stats, wheelThumps: stats.wheelThumps + 1 };
-      api?.wheelThump(intensity);
+      heard()?.wheelThump(intensity);
     },
     impact(sound, speed) {
       stats = { ...stats, impacts: stats.impacts + 1 };
       if (sound === "crash") hit = louderHit(hit, { source: "impact", speed });
-      else if (!silent()) api?.impact(sound, speed);
+      else heard()?.impact(sound, speed);
     },
     honk(gain) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
-      api?.honk(gain);
+      heard()?.honk(gain);
     },
     shout(gain) {
       stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };
-      api?.shout(gain);
+      heard()?.shout(gain);
     },
     scrape(voice) {
       if (voice.gain !== stats.lastScrapeGain) stats = { ...stats, lastScrapeGain: voice.gain };
@@ -274,32 +281,33 @@ export function createGameAudio(
     crash(kind, gain, hitCrash = false) {
       stats = { ...stats, crashes: stats.crashes + 1, lastCrashGain: gain };
       if (hitCrash) hit = louderHit(hit, { source: "crash", kind, level: gain });
-      else api?.crash(kind, gain);
+      else heard()?.crash(kind, gain);
     },
     flush() {
       if (!hit) return;
       const voice = hit;
       hit = undefined;
       stats = { ...stats, hits: stats.hits + 1, lastHit: voice.source };
-      if (voice.source === "crash") api?.crash(voice.kind, voice.level);
-      else if (!silent()) api?.impact("crash", voice.speed);
+      if (voice.source === "crash") heard()?.crash(voice.kind, voice.level);
+      else heard()?.impact("crash", voice.speed);
     },
     picnic(sound) {
       const field = sound === "clink" ? "picnicClinks" : "picnicPours";
       stats = { ...stats, [field]: stats[field] + 1 };
-      api?.picnic(sound);
+      heard()?.picnic(sound);
     },
     boing(height) {
       stats = { ...stats, boings: stats.boings + 1 };
-      api?.boing(height);
+      heard()?.boing(height);
     },
     houseDoor() {
       stats = { ...stats, houseDoors: stats.houseDoors + 1 };
-      api?.houseDoor();
+      heard()?.houseDoor();
     },
     setMode(next) {
       mode = next;
-      api?.setMode(mode);
+      if (silent()) api?.setMode(mode, true);
+      else api?.setMode(mode);
     },
     mute,
     setHidden(next) {

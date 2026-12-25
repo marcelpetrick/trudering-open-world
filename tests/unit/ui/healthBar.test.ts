@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owner 2026-12-15: the HUD shows the car's health as a bar.
 import { expect, test } from "vitest";
+import { damageRates } from "../../../src/fx/explosion";
 import { createHealthBar, healthColour } from "../../../src/ui/healthBar";
 
 // Vitest runs in Node, so these tests record the DOM calls.
@@ -24,13 +25,12 @@ class TestElement {
   }
 }
 
-test("the colour is green from 50 %, amber from 20 % and red below", () => {
-  expect(healthColour(100)).toBe("#4caf50");
-  expect(healthColour(50)).toBe("#4caf50");
-  expect(healthColour(49)).toBe("#f0a830");
-  expect(healthColour(20)).toBe("#f0a830");
-  expect(healthColour(19)).toBe("#e53935");
-  expect(healthColour(0)).toBe("#e53935");
+test("the colour is green, amber when the car smokes and red when it burns (REQ-036)", () => {
+  for (let health = 0; health <= 100; health++) {
+    const { smoke, fire } = damageRates(health, false);
+    const colour = fire > 0 ? "#e53935" : smoke > 0 ? "#f0a830" : "#4caf50";
+    expect(healthColour(health), `${health} %`).toBe(colour);
+  }
 });
 
 test("builds a labelled meter that shows the health and hides while walking", () => {

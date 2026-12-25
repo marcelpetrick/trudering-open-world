@@ -313,6 +313,39 @@ describe("createGameAudio", () => {
     expect(fake.calls).toHaveLength(4);
     expect(audio.stats).toMatchObject({ crashes: 3, impacts: 3, hits: 2 });
   });
+  it("sends no sound to the audio while muted, because it would wait there for the unmute", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.mute(true);
+    fake.calls.length = 0;
+    audio.update(car, 0.016);
+    audio.footstep("grass", 0.5);
+    audio.wheelThump(1);
+    audio.impact("debris", 5);
+    audio.honk(1);
+    audio.shout(1);
+    audio.crash("glass", 1);
+    audio.crash("glass", 1, true);
+    audio.flush();
+    audio.picnic("clink");
+    audio.boing(1);
+    audio.houseDoor();
+    expect(fake.calls).toEqual([]);
+    const { footsteps, honks, shouts, crashes, boings, houseDoors } = audio.stats;
+    expect([footsteps, honks, shouts, crashes, boings, houseDoors]).toEqual([1, 1, 1, 2, 1, 1]);
+    // The place of the player changes, but no door sounds.
+    audio.setMode("car");
+    expect(fake.calls).toEqual([["setMode", "car", true]]);
+    audio.mute(false);
+    fake.calls.length = 0;
+    audio.setMode("walk");
+    audio.footstep("grass", 0.5);
+    expect(fake.calls).toEqual([
+      ["setMode", "walk"],
+      ["footstep", "grass", 0.5],
+    ]);
+  });
   it("counts a hit while muted but plays no impact then", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);

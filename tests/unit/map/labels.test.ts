@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063: the street names on the big map run along their streets, upright and without overlap.
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { layoutLabels, type LabelOptions } from "../../../src/map/labels";
 
 const line = (name: string, ...points: [number, number][]) => ({ name, points });
@@ -72,5 +73,27 @@ describe("the street names", () => {
     expect(labels).toEqual([
       { name: "Bäckerei", x: 50, z: expect.closeTo(-0.5, 0) as number, angle: 0 },
     ]);
+  });
+
+  it("lays out the shipped town at the largest scale without a hitch, and nothing overlaps", () => {
+    const { streets } = JSON.parse(
+      readFileSync(
+        new URL("../../../web/public/world/turnerschule/signs.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { streets: LabelOptions["streets"] };
+    const distances = vi.spyOn(Math, "hypot");
+    const labels = layout(streets, 4);
+    const checks = distances.mock.calls.length;
+    distances.mockRestore();
+    // Each circle of a name looks only at the ones beside it; before, it looked at all of them.
+    expect(checks).toBeLessThan(60_000);
+    expect(labels.length).toBeGreaterThan(300);
+    const middles = labels.map(({ x, z }) => [4 * x, 4 * z] as const);
+    middles.forEach(([x, y], i) =>
+      middles.slice(i + 1).forEach(([ox, oy]) => {
+        if (Math.hypot(x - ox, y - oy) < 12) throw new Error("two names on one place");
+      }),
+    );
   });
 });

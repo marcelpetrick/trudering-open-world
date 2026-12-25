@@ -576,16 +576,16 @@ export function createAudio(
         engine: loops.playing ? "recording" : "generated",
       };
     },
-    setMode(next: AudioMode) {
+    setMode(next: AudioMode, quiet = false) {
       if (next === mode) return;
       mode = next;
       if (next === "car") {
-        door(now());
+        if (!quiet) door(now());
         memory = startEngine(memory);
       } else {
         memory = stopEngine(memory);
         silenceCar();
-        door(now() + DOOR_AFTER_STOP);
+        if (!quiet) door(now() + DOOR_AFTER_STOP);
       }
     },
     mute(muted: boolean) {
