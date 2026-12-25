@@ -126,6 +126,34 @@ test("REQ-072 the graph leaves out the time of the first picture, which belongs 
   expect(first[0]).toBeLessThanOrEqual(Math.ceil(first[1]));
 });
 
+test("REQ-072 the box keeps its height at each speed, so the touch buttons below it stay in place", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await withoutPicture(page);
+  await page.goto("./");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 120_000 });
+  const heights = await page.evaluate(() => {
+    const box = document.querySelector("#fps") as HTMLElement;
+    // A copy, because the game writes into the box itself.
+    const copy = box.cloneNode(true) as HTMLElement;
+    copy.dataset.size = "small";
+    box.after(copy);
+    const [time, word] = [".fps-ms", ".fps-word"].map((name) => copy.querySelector(name));
+    if (!time || !word) throw new Error("no text in the box");
+    // Before the first number both are empty. Each sign can come from another font, and a font can
+    // be much taller than its text.
+    const tall = '<span style="font-size: 200%">■</span> slow';
+    return ["", "● smooth", "▲ fair", "■ slow", tall].map((text) => {
+      time.textContent = text && "16.7 ms";
+      word.innerHTML = text;
+      return copy.getBoundingClientRect().height;
+    });
+  });
+  expect(heights[0]).toBeGreaterThan(40);
+  expect(new Set(heights).size, heights.join(", ")).toBe(1);
+});
+
 test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {
   // The crash and the repair wait for health values, not for wall time.
   test.setTimeout(120_000);

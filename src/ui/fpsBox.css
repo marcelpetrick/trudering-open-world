@@ -65,6 +65,12 @@
   line-height: 1;
 }
 
+/* One height for each text and sign: the touch buttons stand below the box, and the signs of the
+   levels can come from fonts of different heights. */
+#fps :is(.fps-ms, .fps-word) {
+  height: 1.2em;
+}
+
 #fps .fps-ms {
   grid-area: ms;
   justify-self: end;
