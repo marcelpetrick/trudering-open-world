@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.28.0",
+    changes: [
+      "The game runs much more smoothly, with up to 60 pictures per second.",
+      "An error in one part, a missing file or a lost picture no longer ends the game.",
+      "Set the text size from 80 to 200 %. The new FPS box shows the last 10 seconds as a graph.",
+      "When the police beat you up, you now answer with many new excuses and silly remarks.",
+      "The big map zooms without a hitch, and nobody is pushed into a house any more.",
+    ],
+  },
+  {
     version: "0.27.0",
     released: "2026-12-24T21:55:50Z",
     changes: [
