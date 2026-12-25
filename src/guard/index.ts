@@ -14,6 +14,8 @@ import { createWatch } from "./watch";
 export interface GuardState {
   /** Errors that a part caught, and files that the game had to do without. */
   readonly caught: readonly Readonly<Caught>[];
+  /** The texts about the missing files, each once. */
+  readonly missing: readonly string[];
   /** Errors that nobody caught. */
   readonly errors: number;
   /** What the box says now. */
@@ -38,8 +40,10 @@ export function createGuard(page: Page, log: Pick<Console, "error" | "warn">) {
     notice,
     rests: () => page.document.hidden || context?.lost === true,
   });
+  const missing: string[] = [];
   const state: GuardState = {
     caught: parts.caught,
+    missing,
     get errors() {
       return watch.errors;
     },
@@ -60,6 +64,7 @@ export function createGuard(page: Page, log: Pick<Console, "error" | "warn">) {
     /** A file or a lazy module did not load, and the game goes on without it. */
     missing: (text: string) => {
       parts.count("files", text);
+      if (!missing.includes(text)) missing.push(text);
       log.warn(text);
     },
     /** The game runs. */

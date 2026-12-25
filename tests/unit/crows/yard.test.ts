@@ -42,11 +42,12 @@ function setup(load?: () => Promise<unknown>) {
     return crows;
   });
   const warn = vi.fn();
-  const yard = createYard({ pitches: PITCHES, load: loads, warn });
+  const free = vi.fn();
+  const yard = createYard({ pitches: PITCHES, load: loads, warn, free });
   const run = (seconds: number) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) yard.step(DT, FIGURE, AROUND);
   };
-  return { yard, loads, warn, crows, log, hands, run, call };
+  return { yard, loads, warn, free, crows, log, hands, run, call };
 }
 async function atTheCrows(...args: Parameters<typeof setup>) {
   const all = setup(...args);
@@ -109,6 +110,21 @@ describe("the way to the sports ground (REQ-070)", () => {
     yard.look(NEAR, undefined);
     expect(crows.group.visible).toBe(true);
     expect(loads).toHaveBeenCalledTimes(1);
+  });
+
+  it("REQ-080 frees the crows when it closes, also those that are still on their way", async () => {
+    const there = await atTheCrows();
+    there.yard.close();
+    expect(there.free.mock.calls).toEqual([[there.crows]]);
+    expect(there.yard.crows).toBeUndefined();
+
+    const early = setup();
+    early.yard.look(HERE, HERE);
+    early.yard.close();
+    expect(early.free).not.toHaveBeenCalled();
+    await settled();
+    expect(early.free.mock.calls).toEqual([[early.crows]]);
+    expect(early.yard.crows).toBeUndefined();
   });
 
   it("tries again at the next visit when they do not load", async () => {

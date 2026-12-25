@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-050: the missions in the scene and on the page, through a whole errand.
-import { Group, type Mesh } from "three";
+import { type BufferGeometry, Group, type Mesh, type MeshBasicMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { installMissions } from "../../../src/missions/install";
 import type { MissionPlayer } from "../../../src/missions/mission";
@@ -110,7 +110,20 @@ describe("installMissions (REQ-050)", () => {
     game?.step(walking(0));
     game?.frame();
     expect([scene.children.length, header.children.length]).toEqual([2, 3]);
+    const freed: string[] = [];
+    for (const { name, geometry, material } of scene.children as unknown as Pick<
+      Mesh<BufferGeometry, MeshBasicMaterial>,
+      "name" | "geometry" | "material"
+    >[]) {
+      geometry.addEventListener("dispose", () => freed.push(`${name} geometry`));
+      material.addEventListener("dispose", () => freed.push(`${name} material`));
+      material.map?.addEventListener("dispose", () => freed.push(`${name} map`));
+    }
     game?.remove();
+    expect(freed.sort()).toEqual([
+      ...["Errand target geometry", "Errand target material"],
+      ...["Shop signs geometry", "Shop signs map", "Shop signs material"],
+    ]);
     expect([scene.children, header.children]).toEqual([[], []]);
     game?.remove();
     expect([scene.children, header.children]).toEqual([[], []]);

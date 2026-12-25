@@ -250,9 +250,12 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
       }
       const outside = renderer.toneMappingExposure;
       renderer.toneMappingExposure = EXPOSURE;
-      renderer.info.reset();
-      renderer.render(scene, camera);
-      renderer.toneMappingExposure = outside;
+      try {
+        renderer.info.reset();
+        renderer.render(scene, camera);
+      } finally {
+        renderer.toneMappingExposure = outside;
+      }
     },
     /** What the tests in the browser read. */
     state() {

@@ -36,14 +36,21 @@ describe("REQ-080 the guard of the game", () => {
     crows.run(() => 1, 0);
     guard.missing("The trees did not load");
     guard.missing("The roads did not load");
+    // The next try fails too: the list stays short.
+    guard.missing("The roads did not load");
+    expect(state.missing).toEqual(["The trees did not load", "The roads did not load"]);
     expect(state.caught).toEqual([
       { part: "crows", message: "broken on purpose", count: 1 },
-      { part: "files", message: "The trees did not load", count: 2 },
+      { part: "files", message: "The trees did not load", count: 3 },
     ]);
     expect(log.error.mock.calls).toEqual([
       ['An error in the part "crows"; the game goes on.', new Error("broken on purpose")],
     ]);
-    expect(log.warn.mock.calls).toEqual([["The trees did not load"], ["The roads did not load"]]);
+    expect(log.warn.mock.calls).toEqual([
+      ["The trees did not load"],
+      ["The roads did not load"],
+      ["The roads did not load"],
+    ]);
   });
 
   it("says why the game cannot start and loads again on request", () => {

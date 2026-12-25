@@ -27,7 +27,6 @@ interface LookWorld {
     | {
         update(x: number, z: number, upload: (texture: Texture) => void): void;
         loaded(): string[];
-        restore(): void;
       }
     | undefined;
 }
@@ -119,11 +118,10 @@ export function installLook(
       tick(seconds);
       renderer.render(scene, camera);
     },
-    /** REQ-080: makes the sky light and the images of the houses again after a lost context. */
+    /** REQ-080: makes the sky light again after a lost context. */
     restore: () => {
       relight();
       renderer.info.reset();
-      shown?.look?.restore();
     },
   };
 }

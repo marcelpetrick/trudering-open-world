@@ -129,6 +129,8 @@ export interface GameAudio extends AudioApi {
   unlock(): void;
   /** Call when the page is hidden or shown (a hidden tab draws no frames, so no updates come). */
   setHidden(hidden: boolean): void;
+  /** REQ-080: silent until setOff(false), also when the page shows again or the player unmutes. */
+  setOff(off: boolean): void;
   /** Flips mute and returns the new state. */
   toggleMute(): boolean;
   readonly muted: boolean;
@@ -175,11 +177,12 @@ export function createGameAudio(
   let hit: HitVoice | undefined;
   let muted = startMuted;
   let hidden = false;
+  let off = false;
   let failed = false;
   let mode: AudioMode = "walk";
   let vehicle: VehicleSound | undefined;
-  /** Muted by the player or hidden by the browser: no sound and no CPU use. */
-  const silent = () => muted || hidden;
+  /** Muted by the player, hidden by the browser or broken: no sound and no CPU use. */
+  const silent = () => muted || hidden || off;
   /** A silent siren holds no sound nodes, so it gets no distance then. */
   const siren = (distance: number | undefined) => {
     const heard = silent() ? undefined : distance;
@@ -301,6 +304,10 @@ export function createGameAudio(
     mute,
     setHidden(next) {
       hidden = next;
+      apply();
+    },
+    setOff(next) {
+      off = next;
       apply();
     },
     unlock() {

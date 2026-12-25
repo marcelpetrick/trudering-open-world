@@ -52,6 +52,34 @@ export const drawsOnDemand = (page: Page) =>
     } as typeof context.getExtension;
   });
 
+/**
+ * Counts the draw commands into the page, and makes the next one into a shadow map fail on demand:
+ * an error in the middle of a picture. Call it after `withoutPicture` and before the page loads.
+ */
+export const watchDraws = (page: Page) =>
+  page.addInitScript(() => {
+    const context = WebGL2RenderingContext.prototype;
+    const draws = { toPage: 0, breakShadow: false };
+    Object.assign(window, { __watched: draws });
+    let toPage = true;
+    const bind = Reflect.get(context, "bindFramebuffer") as (...of: unknown[]) => void;
+    context.bindFramebuffer = function (target, buffer) {
+      if (target !== this.READ_FRAMEBUFFER) toPage = buffer === null;
+      bind.call(this, target, buffer);
+    };
+    for (const name of ["drawArrays", "drawElements", "drawElementsInstanced"]) {
+      const draw = Reflect.get(context, name) as (...of: unknown[]) => void;
+      Reflect.set(context, name, function (this: unknown, ...of: unknown[]) {
+        if (toPage) draws.toPage++;
+        else if (draws.breakShadow) {
+          draws.breakShadow = false;
+          throw new Error("a draw command fails on purpose");
+        }
+        draw.apply(this, of);
+      });
+    }
+  });
+
 export const draws = (page: Page, on: boolean) =>
   page.evaluate((on) => {
     (window as unknown as { __draws?: boolean }).__draws = on;

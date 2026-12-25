@@ -165,6 +165,26 @@ describe("createGameAudio", () => {
     expect(fake.calls.at(-2)).toEqual(["mute", true]);
     expect(fake.calls.at(-1)).toEqual(["suspend"]);
   });
+  it("REQ-080 stays off when the page shows again, until it is switched on", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.siren(10);
+    fake.calls.length = 0;
+    audio.setOff(true);
+    expect(fake.calls).toEqual([["siren", undefined], ["mute", true], ["suspend"]]);
+    fake.calls.length = 0;
+    audio.setHidden(true);
+    audio.setHidden(false);
+    audio.toggleMute();
+    audio.toggleMute();
+    audio.unlock();
+    expect(fake.calls.filter(([name]) => name === "wake")).toEqual([]);
+    expect(fake.calls.at(-1)).toEqual(["suspend"]);
+    fake.calls.length = 0;
+    audio.setOff(false);
+    expect(fake.calls).toEqual([["mute", false], ["wake"]]);
+  });
   it("does not start and does not wake while the page is hidden", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);

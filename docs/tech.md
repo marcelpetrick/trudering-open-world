@@ -2522,14 +2522,14 @@ flowchart LR
   watch -->|"count"| hook
 ```
 
-**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
+**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. The old people, crows and signs of the errands leave the graphics card ([takeAway.ts](../src/takeAway.ts)). A sound that is off for good stays off when the tab shows again. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
 
 **Files.** The game needs the list of files, the ground, the houses and their walls. Without one of them it says which one is missing and offers to load again. All others have a replacement:
 
 | Missing or broken | The game then has |
 |---|---|
-| Trees, roads, street life, signs, shops, sports ground | none of them; without the roads no sports ground either |
-| Road graph | no people, no traffic, no police, no errands and no call of the car |
+| Trees, roads, street life, signs, shops, sports ground | none of them; without the roads no sports ground and no maps either |
+| Road graph | no people, no traffic, no police, no errands, no maps and no call of the car |
 | Photo of the ground, pictures of the surfaces | plain colours |
 | Tags of the houses and pictures of their walls | the usual look |
 | Pictures of the trees | hidden trees; their trunks still stop a car |
@@ -2537,7 +2537,7 @@ flowchart LR
 
 A file that is cut short counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
 
-**Graphics context.** A driver that restarts takes the picture away. The simulation and the sound wait, and a box says so. three.js makes most things again by itself. [main.ts](../src/main.ts) makes again what was drawn only once: the light of the sky, the pictures of far trees, the shadow of houses and trees, and the walls. The fences of the pictures before belong to the old context, so [framesInFlight.ts](../src/look/framesInFlight.ts) counts them as done, and the frame loop waits for none of them. After 8 s without a restore the box offers to load again.
+**Graphics context.** A driver that restarts takes the picture away. The simulation and the sound wait, and a box says so. three.js makes most things again by itself. [main.ts](../src/main.ts) makes again what was drawn only once: the light of the sky, the pictures of far trees, the shadow of houses and trees, and the walls. The light of the sky comes back also when the picture goes while the world still loads. The fences of the pictures before belong to the old context, so [framesInFlight.ts](../src/look/framesInFlight.ts) counts them as done, and the frame loop waits for none of them. After 8 s without a restore the box offers to load again.
 
 **Errors that nobody caught.** They are counted and stay in the console. The box appears only when no new picture comes within 6 s ([watch.ts](../src/guard/watch.ts)).
 

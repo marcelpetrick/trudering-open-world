@@ -230,6 +230,7 @@ import { installStreetSigns } from "./signs/wire";
 import { createSpeedOverlay, parseStreetLife } from "./street";
 import { soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
+import { takeAway } from "./takeAway";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { createJumpNotice } from "./ui/jumpNotice";
@@ -331,9 +332,9 @@ const sounds = browserAudio(
   (muted) => muteViews.set(muted),
 );
 const soundPart = guard.part("sound", {
-  off: () => sounds.setHidden(true),
+  off: () => sounds.setOff(true),
   restart() {
-    sounds.setHidden(document.hidden);
+    sounds.setOff(false);
     audio = guardSounds();
   },
 });
@@ -441,6 +442,8 @@ async function start() {
   resize();
   // Sky, light and fog for the chosen quality (D-023).
   const look = installLook(renderer, scene, camera, sunShadows);
+  // The picture can also go while the world loads.
+  remakes.push(look.restore);
   // The clip capture can change the fog density and the far plane; these are the game's.
   const fog = scene.fog as FogExp2;
   const fogDensity = fog.density;
@@ -453,7 +456,10 @@ async function start() {
     : loadShops(world.files, world.manifestUrl, guard.missing);
   const { far } = camera;
   once(() => world.bakeTreeImpostors(renderer));
-  remakes.push(look.restore, () => (sun.shadow.needsUpdate = true));
+  remakes.push(
+    () => world.look?.restore(),
+    () => (sun.shadow.needsUpdate = true),
+  );
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
   scene.add(world.group);
@@ -658,7 +664,7 @@ async function start() {
     });
   const peoplePart = guard.part("people", {
     off() {
-      if (npc) scene.remove(npc.object3d);
+      if (npc) takeAway(npc.object3d);
       npc = undefined;
     },
     restart: () => addPeople(),
@@ -706,6 +712,8 @@ async function start() {
       if (policeModel) policeModel.group.visible = false;
       if (arrestStage) arrestStage.group.visible = false;
       character.group.visible = mode.ground === "walk" && !flight;
+      // The arrest scene stops the engine of the car that the player sits in.
+      audio.setMode(soundMode(playerNow()));
     },
     restart: () => addPolice(),
   });
@@ -986,7 +994,11 @@ async function start() {
   const houseWalls = world.look?.buildings ?? [];
   const housePart = guard.part("houses", {
     // The player stands in front of the door again.
-    off: () => porch?.eject(),
+    off() {
+      porch?.eject();
+      // An error in the middle of a picture leaves the target of a shadow map.
+      renderer.setRenderTarget(null);
+    },
     restart: () => undefined,
   });
   const porch = manual
@@ -1040,7 +1052,7 @@ async function start() {
   const hearCrows = createCrowHearing();
   const crowPart = guard.part("crows", {
     off() {
-      if (yard?.crows) scene.remove(yard.crows.group);
+      closeYard();
       yard = undefined;
       audio.crows(undefined);
     },
@@ -1048,30 +1060,35 @@ async function start() {
       yard = makeYard();
     },
   });
-  const makeYard = () =>
-    crowPart.wrap(
-      createYard({
-        pitches,
-        load: async () => {
-          const { openCrows } = await import("./crows/open");
-          const crows = await openCrows({
-            street: streetObjects,
-            trees: world.trees,
-            pitches,
-            groundAt: world.heightAt,
-            solids: planeWorld.solids,
-            breaks: () => breakables.breaks,
-            compile: (group) => renderer.compileAsync(group, camera, scene),
-            scene,
-          });
-          crowRecordings.calls.load();
-          crowRecordings.flock.load();
-          return crows;
-        },
-        warn: (error) => guard.missing(`The crows do not load: ${messageOf(error)}`),
-      }),
-      { press: () => false, pose: (gait) => gait, takeCalls: () => [] },
-    );
+  let closeYard: () => void = () => undefined;
+  const makeYard = () => {
+    const made = createYard({
+      pitches,
+      load: async () => {
+        const { openCrows } = await import("./crows/open");
+        const crows = await openCrows({
+          street: streetObjects,
+          trees: world.trees,
+          pitches,
+          groundAt: world.heightAt,
+          solids: planeWorld.solids,
+          breaks: () => breakables.breaks,
+          compile: (group) => renderer.compileAsync(group, camera, scene),
+          scene,
+        });
+        crowRecordings.calls.load();
+        crowRecordings.flock.load();
+        return crows;
+      },
+      warn: (error) => guard.missing(`The crows do not load: ${messageOf(error)}`),
+      free: ({ group }) => takeAway(group),
+    });
+    // While the part is off, the guard answers in place of its yard.
+    closeYard = () => {
+      made.close();
+    };
+    return crowPart.wrap(made, { press: () => false, pose: (gait) => gait, takeCalls: () => [] });
+  };
   let yard = manual ? undefined : makeYard();
   // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
   let ticks = 0;
@@ -1340,6 +1357,7 @@ async function start() {
         const focal = camera.projectionMatrix.elements[5];
         return {
           fov: (360 / Math.PI) * Math.atan(1 / focal),
+          projection: camera.projectionMatrix.toArray(),
           height: renderer.getDrawingBufferSize(drawingBuffer).y,
           pointScale: effects.pointScale,
         };
@@ -2025,7 +2043,7 @@ async function start() {
     },
   });
   let minimap =
-    world.roads && !manual
+    world.roads && lanes && !manual
       ? createMinimap({
           roads: world.roads,
           container: hudHeader,
@@ -2312,6 +2330,7 @@ async function start() {
         return place;
       },
     });
+    if (custody !== now) return;
     cues.forEach(playCue);
     // The engine stops and the door opens.
     if (!before && now.place && mode.ground === "car") audio.setMode("walk");
@@ -2836,7 +2855,7 @@ async function start() {
   function drawHud() {
     const atDoor = porch?.side !== undefined;
     const errands = errandPart.run(() => missions?.frame(atDoor), undefined);
-    if (errands) touchControls.setMissions(errandButton(errands), errands.workshop !== undefined);
+    touchControls.setMissions(errands && errandButton(errands), errands?.workshop !== undefined);
     touchControls.setDoor(atDoor);
     const crows = yard?.feeds === true;
     touchControls.setFeed(crows);

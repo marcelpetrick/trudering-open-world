@@ -6,7 +6,7 @@ import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { readWorldArea } from "../../src/game/worldArea";
 import { createRng } from "../../src/npc/rng";
 import type { Manifest } from "../../src/world";
-import { open, player, playFast, SLOW } from "./helpers/guard";
+import { goesOn, open, player, playFast, SLOW } from "./helpers/guard";
 import { HOME_DOOR, phase, place, toDoor } from "./helpers/house";
 import { withoutPicture } from "./helpers/layout";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
@@ -128,15 +128,17 @@ const ROUNDS = Number(process.env.PLAY_ROUNDS ?? 3);
  * round, and the caches fill up. In 20 rounds on 2026-12-25 there were 3 geometries more, all in the
  * first 6 rounds, and 2.4 MB on top of 240. A house that keeps its geometries adds 12 in a round.
  */
-const MOST = { geometries: 5, textures: 2, programs: 2, megabytes: 3 };
+const MOST = { geometries: 5, textures: 1, programs: 2, megabytes: 3 };
 
 test("REQ-080 a round of the game leaves no more memory in use than the one before", async ({
   page,
+  allowed,
 }) => {
+  allowed.push("errands");
   test.setTimeout(300_000 + ROUNDS * 240_000);
   await withoutPicture(page);
   await playFast(page, FAST);
-  await open(page);
+  await open(page, "?teleport&volume=0");
   const devtools = await page.context().newCDPSession(page);
   const inUse = async () => {
     await devtools.send("HeapProfiler.collectGarbage");
@@ -149,6 +151,13 @@ test("REQ-080 a round of the game leaves no more memory in use than the one befo
   await lookAround(page);
   const rounds: Awaited<ReturnType<typeof inUse>>[] = [];
   for (let i = 0; i < ROUNDS; i++) {
+    // The errands break and start again, twice: the old signs stay in no memory. The people do so in
+    // crash_free.spec.ts, because their cars would get in the way here.
+    if (i === 2)
+      for (let start = 0; start < 2; start++) {
+        await page.evaluate(() => window.__guard?.breakNext?.("errands"));
+        await goesOn(page, 5);
+      }
     await round(page);
     rounds.push(await inUse());
   }

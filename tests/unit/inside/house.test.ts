@@ -149,6 +149,20 @@ describe("a house (REQ-065)", () => {
     house.dispose();
   });
 
+  it("REQ-080 leaves the brightness of the world as it was when a picture fails", () => {
+    const house = open(someHouse("shed", 1));
+    const renderer = {
+      toneMappingExposure: 1.1,
+      info: { reset: vi.fn() },
+      render: () => {
+        throw new Error("draw failed");
+      },
+    };
+    expect(() => house.draw(renderer as never, 2)).toThrow("draw failed");
+    expect(renderer.toneMappingExposure).toBe(1.1);
+    house.dispose();
+  });
+
   it("works for a figure that stood nowhere before", () => {
     new Group().add(player.group);
     player.group.removeFromParent();

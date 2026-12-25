@@ -232,7 +232,9 @@ test("REQ-062 the map turns with the car: what lies ahead is up, and it stands s
     expect(map.car?.x).toBeCloseTo(100, 0);
     expect(map.car?.y).toBeCloseTo(124, 0);
   }
-  await ticksPassed(page, await ticks(page), 60);
+  // The map ends its turn on the heading itself; the way there can be a full turn away from it.
+  const settled = () => page.evaluate(() => window.__minimap?.up === window.__game?.car.heading);
+  await expect.poll(settled, { timeout: 60_000 }).toBe(true);
   const rest = (await read(page)).map.up;
   await ticksPassed(page, await ticks(page), 60);
   expect((await read(page)).map.up).toBe(rest);

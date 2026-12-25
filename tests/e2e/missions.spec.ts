@@ -415,10 +415,10 @@ for (const [what, broken] of [
 ] as const) {
   test(`REQ-050 a world ${what} runs without missions and without an error`, async ({
     page,
-    allowed,
+    missing,
   }) => {
     if (broken) {
-      allowed.push("files");
+      missing.push("Missions are off");
       await page.route("**/shops.json", (route) => route.fulfill({ body: "{ not JSON" }));
     } else {
       await page.route("**/turnerschule/manifest.json", async (route) => {

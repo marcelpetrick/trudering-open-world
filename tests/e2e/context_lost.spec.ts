@@ -2,7 +2,7 @@
 // REQ-080: the graphics card takes the picture away. The game stops, says so, and goes on with the
 // same picture when the browser gives it back; without that it offers to load again.
 import { expect, test, type Page } from "./helpers/test";
-import { draws, drawsOnDemand, goesOn, graphics, moves, open, player, SLOW } from "./helpers/guard";
+import { draws, drawsOnDemand, goesOn, graphics, moves, player, SLOW } from "./helpers/guard";
 import { place } from "./helpers/house";
 
 test.describe.configure({ timeout: 900_000 });
@@ -62,6 +62,14 @@ const carToFar = (page: Page) =>
     __teleport("car", x + 9 * Math.sin(heading), z + 9 * Math.cos(heading), heading);
   }, FAR);
 
+async function takeTank(page: Page) {
+  // It needs more room than there is at the start.
+  await carToFar(page);
+  await page.keyboard.press("KeyG");
+  await page.getByRole("radio", { name: "Tank" }).check();
+  await page.keyboard.press("KeyG");
+}
+
 /** The vehicle on the far street, once everything around it is there. */
 async function farAway(page: Page) {
   await carToFar(page);
@@ -79,15 +87,33 @@ async function farAway(page: Page) {
 
 test("REQ-080 the picture is lost again and again and comes back the same", async ({ page }) => {
   await drawsOnDemand(page);
-  await open(page, "?teleport&volume=0&quality=high");
+  // The first loss comes while the world loads. The last step compares with a game without a loss.
+  let go: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route(
+    (url) => url.pathname.includes("collision.bin"),
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.goto("./?teleport&volume=0&quality=high");
+  await page.waitForFunction(() => document.querySelector("canvas") && "__look" in window);
+  await graphics(page, "lose");
+  await expect(notice(page)).toContainText("The graphics card took the picture away", SLOW);
+  await graphics(page, "restore");
+  await expect(notice(page)).toBeHidden(SLOW);
+  go();
+  await page.waitForFunction(() => window.__ready === true, null, SLOW);
   const programs = await page.evaluate(() => window.__game?.shaderPrograms ?? 0);
+  const first = await fields(page);
 
   await test.step("twice in a row, with its light and shadows", async () => {
-    const before = await fields(page);
     for (const round of [1, 2]) {
       await loseAndRestore(page);
-      expect(await page.evaluate(() => window.__guard?.losses)).toBe(round);
-      expect(difference(before, await fields(page)), `round ${round}`).toBeLessThan(SAME);
+      expect(await page.evaluate(() => window.__guard?.losses)).toBe(1 + round);
+      expect(difference(first, await fields(page)), `round ${round}`).toBeLessThan(SAME);
     }
     expect(await page.evaluate(() => window.__game?.shaderPrograms ?? 0)).toBeLessThanOrEqual(
       programs + 2,
@@ -111,15 +137,11 @@ test("REQ-080 the picture is lost again and again and comes back the same", asyn
   // REQ-073: the vehicles, the fine ground, the photo tiles and the roads are made while the game
   // runs. Some of them come after a loss here, and one more loss takes them away again.
   const late = await test.step("what is made after a loss is lost and comes back too", async () => {
-    // The tank needs more room than there is at the start.
-    await carToFar(page);
-    await page.keyboard.press("KeyG");
-    await page.getByRole("radio", { name: "Tank" }).check();
-    await page.keyboard.press("KeyG");
-    const first = await farAway(page);
+    await takeTank(page);
+    const before = await farAway(page);
     await loseAndRestore(page);
-    expect(difference(first, await farAway(page))).toBeLessThan(SAME);
-    return first;
+    expect(difference(before, await farAway(page))).toBeLessThan(SAME);
+    return before;
   });
 
   await test.step("without a restore the player can load the game again", async () => {
@@ -129,6 +151,8 @@ test("REQ-080 the picture is lost again and again and comes back the same", asyn
     await expect(again).toBeHidden();
     await expect(again).toBeVisible(SLOW);
     await expect(notice(page)).toContainText("does not give the picture back");
+    // The next game starts with the red car, as the first one did.
+    await page.evaluate(() => localStorage.removeItem("trudering-open-world.vehicle"));
     await again.click();
     await page.waitForFunction(
       () => window.__ready === true && window.__guard?.losses === 0,
@@ -138,6 +162,8 @@ test("REQ-080 the picture is lost again and again and comes back the same", asyn
   });
 
   await test.step("a game without a loss looks the same", async () => {
+    expect(difference(first, await fields(page))).toBeLessThan(SAME);
+    await takeTank(page);
     expect(difference(late, await farAway(page))).toBeLessThan(SAME);
   });
 });

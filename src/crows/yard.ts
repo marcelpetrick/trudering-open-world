@@ -30,6 +30,8 @@ export interface YardOptions<C extends Crows> {
   readonly pitches: readonly Pitch[];
   readonly load: () => Promise<C>;
   readonly warn: (error: unknown) => void;
+  /** Takes the crows of a closed yard away. */
+  readonly free: (crows: C) => void;
 }
 
 /** Metres from a place to the nearest pitch; 0 on it. */
@@ -43,10 +45,11 @@ export function pitchDistance(pitches: readonly Pitch[], { x, z }: Spot): number
   return Math.min(...gaps);
 }
 
-export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions<C>) {
+export function createYard<C extends Crows>({ pitches, load, warn, free }: YardOptions<C>) {
   let crows: C | undefined;
   let asked = false;
   let loading = false;
+  let closed = false;
   let distance = Infinity;
   let feeds = false;
   /** Seconds since the throw began. */
@@ -60,7 +63,8 @@ export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions
     loading = true;
     load().then(
       (loaded) => {
-        crows = loaded;
+        if (closed) free(loaded);
+        else crows = loaded;
         loading = false;
       },
       (error: unknown) => {
@@ -125,5 +129,11 @@ export function createYard<C extends Crows>({ pitches, load, warn }: YardOptions
       return throwing === undefined ? gait : throwPose(gait, throwing, pose);
     },
     takeCalls: () => here()?.takeCalls() ?? [],
+    /** REQ-080: the end of this yard; crows that are still on their way go when they arrive. */
+    close() {
+      closed = true;
+      if (crows) free(crows);
+      crows = undefined;
+    },
   };
 }

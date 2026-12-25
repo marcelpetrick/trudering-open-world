@@ -3,9 +3,10 @@
 // storage, blocked sound, a long rest in the background and a window without a size. The lost
 // graphics context is in context_lost.spec.ts.
 import { expect, test, type Page } from "./helpers/test";
-import { goesOn, moves, open, player, SLOW } from "./helpers/guard";
+import { goesOn, moves, open, player, playFast, SLOW, watchDraws } from "./helpers/guard";
 import { place, toDoor } from "./helpers/house";
 import { withoutPicture } from "./helpers/layout";
+import { startChase, teleport } from "./helpers/police";
 
 test.describe.configure({ timeout: 600_000 });
 
@@ -16,9 +17,10 @@ const caught = (page: Page, part: string) =>
   );
 
 /** The next piece of work of the part throws; waits until the guard has caught it. */
-async function breaks(page: Page, part: string, times = 1) {
+async function breaks(page: Page, part: string) {
+  const before = await caught(page, part);
   await page.evaluate((part) => window.__guard?.breakNext?.(part), part);
-  await expect.poll(() => caught(page, part), { timeout: 120_000 }).toBe(times);
+  await expect.poll(() => caught(page, part), { timeout: 120_000 }).toBe(before + 1);
 }
 
 const FRAME_PARTS = ["sound", "effects", "people", "police", "errands", "maps", "speedometer"];
@@ -29,7 +31,23 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
 }) => {
   allowed.push(...FRAME_PARTS, "cats", "houses");
   await withoutPicture(page);
-  await open(page, "?teleport&volume=0&npc=1");
+  await watchDraws(page);
+  await playFast(page, 4);
+  await page.addInitScript(() => {
+    const Original = window.AudioContext;
+    window.AudioContext = class extends Original {
+      constructor() {
+        super();
+        Object.assign(window, { __sound: this });
+      }
+    };
+  });
+  await open(page, "?teleport&volume=0&mute=0&npc=1");
+  const start = await player(page);
+  const parked = await page.evaluate(() => {
+    const { x = NaN, z = NaN, heading = NaN } = window.__game?.car ?? {};
+    return { x, z, heading };
+  });
 
   await test.step("a window of 0 x 0 for a moment", async () => {
     const resize = (sides: readonly (readonly [string, number])[]) =>
@@ -45,7 +63,10 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
       ["innerHeight", 0],
     ]);
     await goesOn(page);
-    expect(await page.evaluate(() => window.__game?.camera.fov)).toBeGreaterThan(0);
+    const projection = await page.evaluate(() => window.__game?.camera.projection);
+    expect(projection).toHaveLength(16);
+    // The field of view alone does not see a broken aspect: that is in the first number.
+    expect(projection?.every(Number.isFinite), String(projection)).toBe(true);
     await resize(before);
     await goesOn(page, 1);
   });
@@ -62,15 +83,44 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     const after = await player(page);
     expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(3);
     await moves(page, 0.5);
+
+    // An error in the middle of a picture: the next pictures go to the page again.
+    await toDoor(page);
+    await expect(page.locator("#door-hint")).toHaveText(/^Press E to go in/, SLOW);
+    await page.keyboard.press("KeyE");
+    await expect.poll(phase, SLOW).toBe("inside");
+    const watched = (change: object = {}) =>
+      page.evaluate((change) => {
+        const { __watched } = window as unknown as { __watched: { toPage: number } };
+        return Object.assign(__watched, change).toPage;
+      }, change);
+    await watched({ breakShadow: true });
+    await expect.poll(phase, SLOW).toBe("outside");
+    expect(await caught(page, "houses")).toBe(2);
+    await goesOn(page, 2);
+    const drawn = await watched();
+    await goesOn(page, 2);
+    expect(await watched()).toBeGreaterThan(drawn);
   });
 
   await test.step("each part of the frame once", async () => {
     await expect(page.locator("#minimap")).toHaveCount(1);
     const muted = await page.evaluate(() => window.__game?.audio.muted);
-    for (const part of [...FRAME_PARTS, "cats"]) {
+    /** The geometries on the graphics card, once no new ones come. */
+    const shapes = async () => {
+      const now = () => page.evaluate(() => window.__game?.memory.geometries ?? NaN);
+      for (let before = NaN, count = await now(); ; before = count, count = await now()) {
+        if (count === before) return count;
+        await goesOn(page, 10);
+      }
+    };
+    const before = await shapes();
+    for (const part of [...FRAME_PARTS, "cats", "people"]) {
       await breaks(page, part);
       await goesOn(page, 1);
     }
+    // The people and the errands are new, and the old ones are off the graphics card.
+    expect(await shapes()).toBeLessThanOrEqual(before + 3);
     // These start again; the maps and the speedometer stay away.
     const parts = await page.evaluate(() => ({
       police: window.__game?.police?.phase,
@@ -81,23 +131,65 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     expect(parts).toEqual({ police: "idle", errands: true, people: true, muted });
     await expect(page.locator("#minimap, #speedometer")).toHaveCount(0);
     await moves(page, 1);
-    const { x, z } = await player(page);
-    await page.evaluate(
-      ([x, z]) => {
-        const { __teleport } = window as unknown as {
-          __teleport: (who: "car", x: number, z: number, heading: number) => void;
-        };
-        __teleport("car", x + 3, z, 0);
-      },
-      [x, z] as const,
-    );
+    // Back to the start, on the street, where the police find the car.
+    await teleport(page, parked);
+    await place(page, start.x, start.z, 0);
     await page.keyboard.press("KeyF");
     await expect.poll(async () => (await player(page)).mode, SLOW).toBe("car");
     await moves(page, 3);
   });
 
+  await test.step("the police break in the arrest scene, and the engine sounds again", async () => {
+    const audio = () => page.evaluate(() => window.__game?.audio.probe?.engineLevel ?? NaN);
+    await startChase(page);
+    const before = await caught(page, "police");
+    // The scene is short, so the page itself breaks it, in a picture with the engine off.
+    await page.waitForFunction(
+      () => {
+        const { police, audio } = window.__game ?? {};
+        if (police?.arrest?.act !== "beat" || !(Number(audio?.probe?.engineLevel) < 0.1))
+          return false;
+        window.__guard?.breakNext?.("police");
+        return true;
+      },
+      null,
+      SLOW,
+    );
+    await expect.poll(() => caught(page, "police"), SLOW).toBe(before + 1);
+    expect((await player(page)).mode).toBe("car");
+    await page.keyboard.down("KeyW");
+    await expect.poll(audio, { timeout: 20_000 }).toBeGreaterThan(0.5);
+    await page.keyboard.up("KeyW");
+  });
+
+  await test.step("the sound goes off for good, also when the tab shows again", async () => {
+    const state = () =>
+      page.evaluate(() => (window as unknown as { __sound: AudioContext }).__sound.state);
+    await breaks(page, "sound");
+    expect(await state()).toBe("running");
+    await breaks(page, "sound");
+    await expect.poll(state, SLOW).toBe("suspended");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(500);
+    expect(await state()).toBe("suspended");
+  });
+
   await test.step("a part that breaks in every frame goes off for good", async () => {
-    await breaks(page, "errands", 2);
+    // The touch buttons are there on every page; the first touch only shows their box.
+    const button = page.getByLabel("Accept the errand");
+    await place(page, start.x, start.z, 0);
+    await expect
+      .poll(async () => {
+        await page.keyboard.press("KeyF");
+        return (await player(page)).mode;
+      }, SLOW)
+      .toBe("walk");
+    await place(page, start.x, start.z, 0);
+    await expect
+      .poll(() => page.evaluate(() => window.__game?.missions?.phase), SLOW)
+      .toBe("offered");
+    await expect(button).toHaveJSProperty("hidden", false);
+    await breaks(page, "errands");
     expect(await page.evaluate(() => window.__game?.missions !== undefined)).toBe(true);
     // The errands ask in every frame whether the touch buttons show; so does the hint at the doors.
     await page.evaluate(() => {
@@ -110,6 +202,7 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
       .toBe(true);
     await goesOn(page);
     expect(await caught(page, "errands")).toBe(3);
+    await expect(button).toHaveJSProperty("hidden", true);
   });
 });
 
@@ -131,9 +224,20 @@ async function without(page: Page, files: readonly string[], answer = MISSING) {
 
 test("REQ-080 the game starts without its lanes, its shops, its pictures and its lists", async ({
   page,
-  allowed,
+  missing,
 }) => {
-  allowed.push("files");
+  missing.push(
+    ...[
+      "The lanes of the streets",
+      "Missions are off",
+      "The trees did not load",
+      "The colours of the houses",
+    ],
+    ...["Tree atlas conifer", "Tree atlas broadleaf", "The detail of the ground"],
+    ...["The photo of the ground", "The picture of the asphalt", "The picture of the paving"],
+    ...["The picture of the concrete", "The street life", "Street signs are off"],
+    "The sports ground did not load",
+  );
   await withoutPicture(page);
   const files = [
     ...["roadgraph.json", "shops.json", "textures/roads/", "ground.", "textures/trees/"],
@@ -146,6 +250,8 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
   await open(page, "?teleport&volume=0&quality=high");
   await moves(page, 1);
   expect([...asked].sort()).toEqual([...files].sort());
+  // The maps need the lanes for their way to the goal; an empty box would be no map.
+  await expect(page.locator("#minimap, #minimap-button")).toHaveCount(0);
 
   await test.step("a broken sports ground leaves the photo of the ground", async () => {
     const before = await caught(page, "files");
@@ -160,9 +266,9 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
 
 test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked storage and sound", async ({
   page,
-  allowed,
+  missing,
 }) => {
-  allowed.push("files");
+  missing.push("roads.bin.gz", "trees.bin", "/assets/open-");
   await withoutPicture(page);
   const start = ["roads.bin.gz", "trees.bin"];
   const asked = await without(page, start);

@@ -177,10 +177,10 @@ test("loads both leaf atlases and draws tree shadows in the first shadow map", a
 
 test("REQ-080 a broken atlas is logged and keeps the trees hidden without stopping the game", async ({
   page,
-  allowed,
+  missing,
 }) => {
   test.setTimeout(120_000);
-  allowed.push("files");
+  missing.push("Tree atlas broadleaf");
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "warning") errors.push(message.text());

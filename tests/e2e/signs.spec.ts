@@ -261,9 +261,9 @@ test("while driving, the HUD names the street of the car, not of the walker (ste
 
 test("the game starts without signs when signs.json cannot be loaded", async ({
   page,
-  allowed,
+  missing,
 }) => {
-  allowed.push("files");
+  missing.push("signs.json");
   await page.route("**/signs.json", (route) => route.fulfill({ status: 500, body: "down" }));
   const { errors, warnings } = await start(page, "./", true);
   expect((await streetSigns(page))?.posts).toBe(0);

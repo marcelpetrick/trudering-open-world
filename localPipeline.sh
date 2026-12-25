@@ -42,7 +42,7 @@ if [[ -n "${PW_SHARD:-}" ]]; then
   # Playwright shares by the number of tests, but the first ones take longer. These shares give the
   # three CI jobs the same time (D-026). Measure again when a job takes more than 25 minutes.
   if [[ "${BASH_REMATCH[2]}" == 3 ]]; then
-    export PWTEST_SHARD_WEIGHTS="75:62:80"
+    export PWTEST_SHARD_WEIGHTS="61:66:90"
   fi
 fi
 

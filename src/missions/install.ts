@@ -10,6 +10,7 @@ import { createRng } from "../npc/rng";
 import type { MapErrand } from "../ui/minimap";
 import { createMissionHud } from "../ui/missionHud";
 import { createMissionResult } from "../ui/missionResult";
+import { takeAway } from "../takeAway";
 import { createDirector, type MissionView, type Person } from "./director";
 import { createTargetMarker } from "./marker";
 import type { MissionPlayer } from "./mission";
@@ -35,7 +36,7 @@ export interface MissionGameOptions {
   readonly people: () => readonly Person[];
   /** A getter, because reading window.localStorage itself can throw. */
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
-  readonly scene: Pick<Object3D, "add" | "remove">;
+  readonly scene: Pick<Object3D, "add">;
   /** The HUD box; the line and the result box stand in it. */
   readonly header: HTMLElement;
   /** For the texture of the signs. */
@@ -103,7 +104,8 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
       return true;
     },
     remove() {
-      options.scene.remove(signs, marker.mesh);
+      takeAway(signs);
+      takeAway(marker.mesh);
       for (const id of ["mission", "mission-news", "mission-result"])
         options.header.querySelector(`#${id}`)?.remove();
     },
