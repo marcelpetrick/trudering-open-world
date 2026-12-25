@@ -226,6 +226,27 @@ def test_the_alpha_of_another_picture_replaces_only_that_part():
     )
 
 
+def test_loose_pieces_change_only_the_alpha_of_the_file(tmp_path, monkeypatch):
+    """Without ImageMagick, as in CI: what it is asked for, and what becomes of its answer."""
+    path = tmp_path / "conifer.webp"
+    path.write_bytes(riff((b"VP8X", b"head"), (b"ALPH", b"old"), (b"VP8 ", b"colours")))
+    calls = []
+
+    def fake(*args):
+        calls.append(args)
+        if args[-1].endswith(".webp"):
+            Path(args[-1]).write_bytes(riff((b"ALPH", b"clean"), (b"VP8 ", b"other")))
+
+    monkeypatch.setattr(atlases, "run", fake)
+    atlases.drop_loose_pieces(path, tmp_path)
+    find, clear = calls
+    assert find[0] == clear[0] == str(path)
+    assert f"connected-components:area-threshold={atlases.MIN_PIECE}" in find
+    assert find[-1] in clear
+    after = riff((b"VP8X", b"head"), (b"ALPH", b"clean"), (b"VP8 ", b"colours"))
+    assert path.read_bytes() == after
+
+
 @pytest.mark.skipif(shutil.which("magick") is None, reason="ImageMagick is not installed")
 def test_loose_pieces_go_and_every_other_pixel_stays(tmp_path):
     path = tmp_path / "atlas.webp"
