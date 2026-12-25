@@ -4,8 +4,9 @@
  * workshop beside the car. Pure state in fixed 60 Hz steps; the pages and pictures only read `view`.
  */
 import type { Rng } from "../npc/rng";
-import { errandsFrom, type Checkpoint, type Errand, type ErrandId } from "./errands";
+import { errandsFrom, type Checkpoint, type Choice, type Errand, type ErrandId } from "./errands";
 import { createGuide, type GuideView } from "./guide";
+import { createKeptStreets } from "./keptStreets";
 import {
   abortMission,
   acceptMission,
@@ -20,7 +21,7 @@ import {
 import { paintShopAt } from "./paint";
 import type { Place, Spot } from "./places";
 import type { HighScores } from "./score";
-import type { Streets } from "./streets";
+import type { StreetSearches } from "./streets";
 
 /** A second press of the errand key within 3 s stops the errand. */
 export const CONFIRM_STEPS = 180;
@@ -34,6 +35,11 @@ const ASK_METRES = 3;
 const KEEP_METRES = 10;
 /** A player slower than this (m/s) stands. */
 const STAND_SPEED = 0.5;
+/**
+ * A step follows this many corners of the street network for the next errand of the start place
+ * (REQ-073). The shipped map takes 27 such steps, so the errand is ready within half a second.
+ */
+const SEARCH_CORNERS = 200;
 /** They take turns at the start place. The way to school is the task of a pedestrian. */
 const HOME_ERRANDS: readonly ErrandId[] = ["bread", "groceries", "medicine"];
 
@@ -92,7 +98,7 @@ export interface MissionView {
 
 export interface DirectorOptions {
   readonly places: readonly Place[];
-  readonly streets: Streets;
+  readonly streets: StreetSearches;
   /** The start position of the player. */
   readonly home: Spot;
   readonly rng: Rng;
@@ -113,13 +119,20 @@ export interface MissionDirector {
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createDirector(options: DirectorOptions): MissionDirector {
-  const { places, streets, home, rng, scores } = options;
+  const { places, home, rng, scores } = options;
+  const schools = places.filter(({ kind }) => kind === "school");
+  // While the world loads. Later no step searches the whole network (REQ-073).
+  const streets = createKeptStreets(options.streets, [home, ...schools.map(({ visit }) => visit)]);
   const guide = createGuide(streets);
   const homeErrands = errandsFrom(home, places, streets);
   const homeIds = HOME_ERRANDS.filter((id) => homeErrands.offered.includes(id));
-  const schools = places.filter(({ kind }) => kind === "school");
+  const start: Spot | undefined = homeIds.length > 0 ? { x: home.x, z: home.z } : undefined;
   let turn = 0;
-  let homeOffer = nextHomeOffer();
+  let homeOffer: Mission | undefined;
+  /** The next errand of the start place, while the way to its shop is searched in parts. */
+  let planned: { readonly choice: Choice; readonly goOn: (corners: number) => boolean } | undefined;
+  pickHomeErrand();
+  prepareHomeOffer(Infinity);
   /** The pedestrian who talks to the player; without an offer when no school is in reach. */
   let asking: { readonly id: number; readonly offer: Mission | undefined } | undefined;
   let offered: Mission | undefined;
@@ -138,10 +151,18 @@ export function createDirector(options: DirectorOptions): MissionDirector {
     return errand && offerMission(errand);
   }
 
-  function nextHomeOffer(): Mission | undefined {
+  function pickHomeErrand() {
+    homeOffer = undefined;
     const id = homeIds[turn % homeIds.length];
     turn += 1;
-    return id && offer(homeErrands.choose(id, rng));
+    const choice = id && homeErrands.pick(id, rng);
+    planned = choice && { choice, goOn: streets.prepare(choice.place.visit) };
+  }
+
+  function prepareHomeOffer(corners: number) {
+    if (!planned?.goOn(corners)) return;
+    homeOffer = offerMission(homeErrands.errandTo(planned.choice));
+    planned = undefined;
   }
 
   /** False once the pedestrian is gone, far away or jumps aside, or the start is out of reach. */
@@ -211,7 +232,7 @@ export function createDirector(options: DirectorOptions): MissionDirector {
     const started = acceptMission(mission, player);
     if (started === mission) return;
     running = started;
-    if (mission === homeOffer) homeOffer = nextHomeOffer();
+    if (mission === homeOffer) pickHomeErrand();
     asking = undefined;
     offered = undefined;
     ended = undefined;
@@ -246,7 +267,7 @@ export function createDirector(options: DirectorOptions): MissionDirector {
         errand: (running ?? offered)?.errand ?? result?.errand,
         from: offered && (offered === homeOffer ? "home" : "person"),
         target,
-        goal: target ?? homeOffer?.errand.start,
+        goal: target ?? start,
         reached: running?.phase === "running" ? running.splits.length : 0,
         seconds: running ? missionSeconds(running) : 0,
         metres: way?.metres,
@@ -260,6 +281,7 @@ export function createDirector(options: DirectorOptions): MissionDirector {
     },
     step(player) {
       last = player;
+      prepareHomeOffer(SEARCH_CORNERS);
       const look = steps % LOOK_STEPS === 0;
       steps += 1;
       if (look) lookForWorkshop(player);

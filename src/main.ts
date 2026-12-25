@@ -190,7 +190,14 @@ import {
   type PlaneInput,
   type PlaneWorld,
 } from "./plane/flight";
-import { CALL, CALL_HINTS, callProblem, createCarCaller, type Arrival } from "./car/call";
+import {
+  CALL,
+  CALL_HINTS,
+  callProblem,
+  createCarCaller,
+  type Arrival,
+  type CallAnswer,
+} from "./car/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createCallHint } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
@@ -1474,7 +1481,11 @@ async function start() {
           bodies: () => bodiesNow({ without: ["vehicle"] }),
         })
       : undefined;
-  caller &&= callPart.wrap(caller, { call: () => undefined, step: () => undefined });
+  caller &&= callPart.wrap(caller, {
+    call: () => undefined,
+    search: () => undefined,
+    step: () => undefined,
+  });
   /** Puts the car where its drive has it; the damage comes along. */
   function moveCalled({ pose, speed, arrived }: Arrival) {
     const moved = newCarSession(pose);
@@ -1486,7 +1497,9 @@ async function start() {
   /** The car that was on its way stays where it is. */
   function cancelCall() {
     if (!caller?.coming) return;
+    const { searching } = caller;
     caller.cancel();
+    if (searching) return;
     session = { ...session, car: { ...car, speed: 0 } };
     car = session.car;
   }
@@ -1506,13 +1519,17 @@ async function start() {
       callHint.show(CALL_HINTS[problem]);
       return;
     }
-    const first = caller.call(walker);
-    if (!first) {
+    answerCall(caller.call(walker));
+  }
+  /** What the search for the car found; undefined while it goes on in the next picture. */
+  function answerCall(answer: CallAnswer | undefined) {
+    if (!answer) return;
+    if (answer === "nowhere") {
       callHint.show(CALL_HINTS.nowhere);
       return;
     }
     // It leaves its old place at once.
-    moveCalled(first);
+    moveCalled(answer);
     placeCar(0);
     chase = undefined;
   }
@@ -2476,7 +2493,9 @@ async function start() {
     // REQ-071: the called car drives by itself; anything else that happens to the player ends that.
     const waiting = view === "walk" && !chute && !custody?.busy && !patrol?.held;
     if (!waiting || session.wreck !== undefined) cancelCall();
-    if (caller?.coming) {
+    // Until a place is found, the car stays in its own steps.
+    if (caller?.searching) answerCall(caller.search());
+    if (caller?.coming && !caller.searching) {
       for (let step = 0; step < steps; step++) {
         const next = caller.step(walker);
         if (next) moveCalled(next);

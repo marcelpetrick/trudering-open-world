@@ -39,6 +39,16 @@ export interface Streets {
   toward(target: Spot): StreetField;
 }
 
+/** A search of the whole network that goes on in parts, because all of it stops the game (REQ-073). */
+export interface StreetSearch {
+  /** Follows up to this many corners; returns the field once the search is through. */
+  run(corners: number): StreetField | undefined;
+}
+
+export interface StreetSearches extends Streets {
+  search(target: Spot): StreetSearch;
+}
+
 /** The spot on a lane at distance s along it, that lies aside metres from a place. */
 interface Join {
   readonly lane: number;
@@ -145,7 +155,7 @@ function measured(points: readonly Mark[]): StreetRoute {
   return { metres, seconds, points: kept };
 }
 
-export function createStreets(lanes: readonly Lane[]): Streets {
+export function createStreets(lanes: readonly Lane[]): StreetSearches {
   const cornerOf = corners(lanes);
   /** The lanes that start or end at each corner. */
   const around = new Map<number, { lane: number; end: boolean }[]>();
@@ -182,7 +192,7 @@ export function createStreets(lanes: readonly Lane[]): Streets {
     return found.filter(({ aside }) => aside <= nearest + SIDE);
   }
 
-  function toward(target: Spot): StreetField {
+  function search(target: Spot): StreetSearch {
     const ends = joins(target.x, target.z);
     const steps = new Map<number, Step>();
     const queue = new Queue();
@@ -197,15 +207,21 @@ export function createStreets(lanes: readonly Lane[]): Streets {
       reach(cornerOf(lane, false), { cost: aside + s, lane, forward: true, to });
       reach(cornerOf(lane, true), { cost: aside + AGAINST * rest, lane, forward: false, to });
     }
-    for (let top = queue.pop(); top; top = queue.pop()) {
-      const [cost, corner] = top;
-      if (cost > (steps.get(corner) as Step).cost) continue;
-      for (const { lane, end } of around.get(corner) as { lane: number; end: boolean }[]) {
-        const { length } = lanes[lane] as Lane;
-        // A lane that ends here is followed forwards from its start, any other one backwards.
-        const step = { cost: cost + (end ? length : AGAINST * length), lane, forward: end };
-        reach(cornerOf(lane, !end), step);
+
+    function run(corners: number): StreetField | undefined {
+      for (let left = corners; left > 0; left--) {
+        const top = queue.pop();
+        if (!top) return { from };
+        const [cost, corner] = top;
+        if (cost > (steps.get(corner) as Step).cost) continue;
+        for (const { lane, end } of around.get(corner) as { lane: number; end: boolean }[]) {
+          const { length } = lanes[lane] as Lane;
+          // A lane that ends here is followed forwards from its start, any other one backwards.
+          const step = { cost: cost + (end ? length : AGAINST * length), lane, forward: end };
+          reach(cornerOf(lane, !end), step);
+        }
       }
+      return undefined;
     }
 
     function from(x: number, z: number): StreetRoute | undefined {
@@ -242,8 +258,8 @@ export function createStreets(lanes: readonly Lane[]): Streets {
       points.push({ x: target.x, z: target.z, limit });
       return measured(points);
     }
-    return { from };
+    return { run };
   }
 
-  return { toward };
+  return { search, toward: (target) => search(target).run(Infinity) as StreetField };
 }

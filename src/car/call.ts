@@ -4,6 +4,8 @@
  * the traffic to the player. Without such a way, or when it does not arrive in time, it appears
  * on the nearest free place. It never comes into a house, a fence, a tree, a car or a person.
  * Pure, in fixed 60 Hz steps: it moves the car itself, so nothing breaks and nothing is damaged.
+ * A search through a narrow place takes many tries, so one step makes only some of them and the
+ * next goes on (REQ-073). The usual call has its answer at once.
  */
 import { distanceToCar, type CarPose } from "../game/mode";
 import { STEP } from "../game/walker";
@@ -29,6 +31,8 @@ export const CALL = {
   brake: 5,
   /** Longest drive, in seconds. */
   seconds: 12,
+  /** Most tries of the search for a place in one step; the usual call takes about 50. */
+  tries: 100,
 } as const;
 
 /** Lengths of the way up the street that are tried, in metres. */
@@ -99,6 +103,12 @@ export interface Arrival {
   readonly arrived: boolean;
 }
 
+/** What a call finds: the car, or no room for it. */
+export type CallAnswer = Arrival | "nowhere";
+
+/** A search that stops before each try. */
+type Search<T> = Generator<void, T>;
+
 interface Point {
   readonly x: number;
   readonly z: number;
@@ -106,26 +116,36 @@ interface Point {
 
 /** A way as a lane, so that lanePose reads it. */
 type Way = Pick<Lane, "xs" | "zs" | "along" | "length">;
+
+interface Drive {
+  readonly way: Way;
+  readonly s: number;
+  readonly speed: number;
+  readonly steps: number;
+  /** The search for a free place once the car is too late. */
+  instead?: Search<CarPose | undefined>;
+}
+
 const poseOn = (way: Way, s: number) => lanePose(way as Lane, s);
 
 const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 export function createCarCaller(world: CallWorld) {
-  let roads: ReturnType<typeof createRoads> | undefined;
-  const before: Lane[][] = [];
-  let drive: { way: Way; s: number; speed: number; steps: number } | undefined;
-
-  /** The lane graph is only sorted at the first call, so loading stays as fast. */
-  function sorted() {
-    if (roads) return roads;
-    const { lanes } = world.graph;
-    before.push(...lanes.map(() => []));
-    for (const lane of lanes) for (const next of lane.next) before[next]?.push(lane);
-    return (roads = createRoads(world.graph));
-  }
+  // Made while the world loads: it takes longer than a picture has (REQ-073).
+  const roads = createRoads(world.graph);
+  const { lanes } = world.graph;
+  /** The lanes that lead into each lane, by index. */
+  const before: number[][] = lanes.map(() => []);
+  lanes.forEach(({ next }, k) => {
+    for (const to of next) before[to]?.push(k);
+  });
+  let drive: Drive | undefined;
+  let search: Search<CallAnswer> | undefined;
+  /** The cars and people of this step. */
+  let bodies: ReturnType<CallWorld["bodies"]> = [];
 
   const size = () => ({ long: world.spec().length / 2, wide: world.spec().width / 2 });
-  const clear = (pose: CarPose) => clearOfBoxes(world.bodies(), pose, MARGIN, size());
+  const clear = (pose: CarPose) => clearOfBoxes(bodies, pose, MARGIN, size());
 
   /** True when the vehicle stands in nothing fixed at this pose. */
   function fits(pose: CarPose): boolean {
@@ -146,29 +166,35 @@ export function createCarCaller(world: CallWorld) {
     });
   }
 
+  /** The lane that leads the straightest into lane `k`, the first of equal ones. */
+  function straightest(k: number): number | undefined {
+    const { heading } = poseOn(lanes[k] as Lane, 0);
+    let [best, least]: [number | undefined, number] = [undefined, Infinity];
+    for (const from of before[k] as number[]) {
+      const lane = lanes[from] as Lane;
+      const bend = turn(poseOn(lane, lane.length).heading, heading);
+      if (bend < least) [best, least] = [from, bend];
+    }
+    return best;
+  }
+
   /** The way of up to `metres` that ends at `s` on a lane, along the straightest lanes before it. */
   function wayTo(end: number, s: number, metres: number): Way {
-    let lane = world.graph.lanes[end] as Lane;
-    const points = [poseOn(lane, s) as Point];
+    const points = [poseOn(lanes[end] as Lane, s) as Point];
     let [left, at] = [metres, s];
-    for (;;) {
-      for (let k = lane.xs.length - 1; k >= 0 && left > 0; k--) {
+    for (let k: number | undefined = end; k !== undefined && left > 0; k = straightest(k)) {
+      const lane = lanes[k] as Lane;
+      for (let i = lane.xs.length - 1; i >= 0 && left > 0; i--) {
         const last = points.at(-1) as Point;
-        const dx = (lane.xs[k] as number) - last.x;
-        const dz = (lane.zs[k] as number) - last.z;
+        const dx = (lane.xs[i] as number) - last.x;
+        const dz = (lane.zs[i] as number) - last.z;
         const length = Math.hypot(dx, dz);
-        if ((lane.along[k] as number) >= at || length === 0) continue;
+        if ((lane.along[i] as number) >= at || length === 0) continue;
         const share = Math.min(1, left / length);
         points.push({ x: last.x + dx * share, z: last.z + dz * share });
         left -= length * share;
       }
-      const heading = poseOn(lane, 0).heading;
-      const [previous] = (before[world.graph.lanes.indexOf(lane)] as Lane[]).toSorted(
-        (a, b) =>
-          turn(poseOn(a, a.length).heading, heading) - turn(poseOn(b, b.length).heading, heading),
-      );
-      if (left <= 0 || !previous) break;
-      [lane, at] = [previous, Infinity];
+      at = Infinity;
     }
     points.reverse();
     const along = new Float64Array(points.length);
@@ -185,28 +211,34 @@ export function createCarCaller(world: CallWorld) {
   }
 
   /** True when a way starts far enough, out of view, and the vehicle gets along it. */
-  function usable(way: Way, player: Point): boolean {
+  function* usable(way: Way, player: Point): Search<boolean> {
     const start = poseOn(way, 0);
     const gap = Math.hypot(start.x - player.x, start.z - player.z);
-    if (gap < CALL.from || gap > CALL.to || world.seen(start.x, start.z)) return false;
-    if (!clear(start)) return false;
-    for (let s = 0; s < way.length; s += SAMPLE) if (!fits(poseOn(way, s))) return false;
-    return true;
+    const free = () => !world.seen(start.x, start.z) && clear(start);
+    if (gap < CALL.from || gap > CALL.to || !free()) return false;
+    for (let s = 0; s < way.length; s += SAMPLE) {
+      yield;
+      if (!fits(poseOn(way, s))) return false;
+    }
+    // Steps may have passed since the first look.
+    return free();
   }
 
   /** A way up a street that ends beside the player. */
-  function route(player: Point): Way | undefined {
+  function* route(player: Point): Search<Way | undefined> {
     const reach = CALL.stopWithin + world.spec().length / 2 + 1;
-    for (const { lane, s } of sorted().near(player.x, player.z, reach)) {
-      const { length } = world.graph.lanes[lane] as Lane;
+    for (const { lane, s } of roads.near(player.x, player.z, reach)) {
+      const { length } = lanes[lane] as Lane;
       for (const shift of SHIFTS) {
+        yield;
         const at = Math.min(length, Math.max(0, s + shift));
-        const stop = poseOn(world.graph.lanes[lane] as Lane, at);
+        const stop = poseOn(lanes[lane] as Lane, at);
         const gap = distanceToCar(player, stop, world.spec());
         if (gap < CALL.stopGap || gap > CALL.stopWithin || !fits(stop) || !clear(stop)) continue;
         for (const metres of WAYS) {
+          yield;
           const way = wayTo(lane, at, metres);
-          if (usable(way, player)) return way;
+          if (yield* usable(way, player)) return way;
         }
       }
     }
@@ -214,9 +246,8 @@ export function createCarCaller(world: CallWorld) {
   }
 
   /** The nearest free place to the player, along the street there if there is one. */
-  function freeSpot(player: Point): CarPose | undefined {
-    const street = sorted().near(player.x, player.z, CALL.to)[0]?.heading ?? 0;
-    const bodies = world.bodies();
+  function* freeSpot(player: Point): Search<CarPose | undefined> {
+    const street = roads.near(player.x, player.z, CALL.to)[0]?.heading ?? 0;
     for (let ring = 0; ring <= CALL.to; ring += RING) {
       const places = Math.max(1, Math.ceil((2 * Math.PI * ring) / ALONG_RING));
       for (let i = 0; i < places; i++) {
@@ -226,7 +257,8 @@ export function createCarCaller(world: CallWorld) {
         for (let quarter = 0; quarter < 4; quarter++) {
           const pose = { x, z, heading: street + (quarter * Math.PI) / 2 };
           if (distanceToCar(player, pose, world.spec()) < CALL.stopGap) continue;
-          if (clearOfBoxes(bodies, pose, MARGIN, size()) && fits(pose)) return pose;
+          yield;
+          if (clear(pose) && fits(pose)) return pose;
         }
       }
     }
@@ -235,21 +267,49 @@ export function createCarCaller(world: CallWorld) {
 
   const stand = (pose: CarPose): Arrival => ({ pose, speed: 0, arrived: true });
 
+  /** A way up the street, or else a free place. */
+  function* answerTo(player: Point): Search<CallAnswer> {
+    const way = yield* route(player);
+    if (way) {
+      drive = { way, s: 0, speed: 0, steps: 0 };
+      return { pose: poseOn(way, 0), speed: 0, arrived: false };
+    }
+    const spot = yield* freeSpot(player);
+    return spot ? stand(spot) : "nowhere";
+  }
+
+  /** The tries of one step; the result once the search is over. */
+  function goOn<T>(running: Search<T>): { readonly found: T } | undefined {
+    bodies = world.bodies();
+    for (let tries = 0; tries < CALL.tries; tries++) {
+      const { done, value } = running.next();
+      if (done) return { found: value };
+    }
+    return undefined;
+  }
+
+  function searchOn(): CallAnswer | undefined {
+    const over = search && goOn(search);
+    if (over) search = undefined;
+    return over?.found;
+  }
+
   return {
-    /** True while the car drives up. */
+    /** True from the call until the car has arrived or there is no room for it. */
     get coming(): boolean {
-      return drive !== undefined;
+      return drive !== undefined || search !== undefined;
     },
-    /** Where the car is now; undefined when there is no room for it. */
-    call(player: Point): Arrival | undefined {
-      const way = route(player);
-      if (way) {
-        drive = { way, s: 0, speed: 0, steps: 0 };
-        return { pose: poseOn(way, 0), speed: 0, arrived: false };
-      }
-      const spot = freeSpot(player);
-      return spot && stand(spot);
+    /** True while a place is searched for and the car has not left its old one. */
+    get searching(): boolean {
+      return drive === undefined && search !== undefined;
     },
+    /** Where the car is now; undefined when `search` has to go on in the next steps. */
+    call(player: Point): CallAnswer | undefined {
+      search = answerTo({ x: player.x, z: player.z });
+      return searchOn();
+    },
+    /** The next part of the search after a call. */
+    search: searchOn,
     /** One fixed step of the drive; undefined while no car is on its way. */
     step(player: Point): Arrival | undefined {
       if (!drive) return undefined;
@@ -257,9 +317,14 @@ export function createCarCaller(world: CallWorld) {
       const here = poseOn(way, s);
       const steps = drive.steps + 1;
       if (steps >= CALL.seconds / STEP) {
+        // Too late: it stands still until a free place is found; without one it stays here.
+        drive.instead ??= freeSpot({ x: player.x, z: player.z });
+        const over = goOn(drive.instead);
+        if (!over) return { pose: here, speed: 0, arrived: false };
         drive = undefined;
-        return stand(freeSpot(player) ?? here);
+        return stand(over.found ?? here);
       }
+      bodies = world.bodies();
       const braking = Math.sqrt(2 * CALL.brake * (way.length - s));
       const speed = Math.min(CALL.top, braking, drive.speed + CALL.accel * STEP);
       const next = Math.min(way.length, s + speed * STEP);
@@ -283,6 +348,7 @@ export function createCarCaller(world: CallWorld) {
     /** Sends it away: it stays where it is. */
     cancel() {
       drive = undefined;
+      search = undefined;
     },
   };
 }

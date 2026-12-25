@@ -628,6 +628,41 @@ Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belong here too.
 
 The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list because other work changes it now.
 
+### Single long steps: scratches, errands, the call and wall hits
+
+Measured on 2026-12-25 in Node, on the shipped map, with the same scripts on the old and the new code, one after the other. The counts are exact. The times are from a busy machine (load 45 to 53 on 20 cores): compare them, do not take them as limits. They are not measured in a browser or on a quiet machine.
+
+**Counted work**
+
+| What | Before | Now |
+|---|---:|---:|
+| Scratches cut in one step of a slide, 24 on the car | 24 | 0 or 1 |
+| Scratches cut for one health point of a repair, 24 on the car | 24 | at most 1 |
+| Meshes of 24 scratches | 24 | 24 |
+| Corners of the street network searched when a pedestrian asks | all, twice | none |
+| Corners searched in any other step | all, when an errand starts | at most 200 |
+| Tests of a place in one step of a call, red car / tank | up to 4,165 / 7,224 | up to 484 / 488 |
+| Wall hits reported below 5 km/h by five wrecks in crashes at 90 km/h | 24, 238, 200, 22, 18 | 0 in all five |
+| Lamps and bumpers that break at a house, nose first at 59 km/h | none | both front lamps and the front bumper |
+
+**Times in ms: median / longest**
+
+| Step | Before | Now |
+|---|---:|---:|
+| A slide with 8 scratches | 4.6 / 10.3 | 0.1 / 5.4 |
+| A slide with 24 scratches | 11.5 / 20.3 | 0.1 / 8.6 |
+| One health point of a repair, 24 scratches | 13.4 / 25.1 | 0.1 / 0.1 |
+| A pedestrian asks for help | 22.3 / 103.5 | 2.4 / 9.5 |
+| The first call of the car | 44.8 | 5.6 |
+| Longest step of 250 calls, red car / tank | 24.5 / 25.1 | 21.1 / 13.9 |
+| The same in the calmest run | 5.8 / 6.1 | 1.8 / 1.4 |
+
+- **Three drives of 2 minutes against walls:** showing the damage took more than 8 ms in 287 steps before and in 16 now.
+- **Draw calls:** a scratch was a mesh of its own before too, so there are no more of them. Joining them was not needed.
+- **The called car comes from the same place.** 250 random places, with the red car and the tank, with a free and with a full view: the old and the new code gave the same 1,000 answers. Of these calls, 899 have the answer at once and the longest takes 16 steps (0.27 s).
+- **The school errand** measures its distance on the way to the school. At the limits of the distance, 5 of 900 pairs of a person and a school get another answer than before.
+- **Loading** does this work ahead: the ways to the start and the three schools, and the order of the lanes. In Node that took up to 0.1 s more than before on the busy machine, in three runs. In a browser the time to load was too uneven to compare.
+
 ## Benchmark history
 
 [REQ-001](requirements.md#requirements) · [D-025](decisions.md#decisions)

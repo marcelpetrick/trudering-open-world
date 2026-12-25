@@ -54,8 +54,10 @@ describe("the offered errands", () => {
     [100, true],
     [3000, true],
     [3001, false],
-  ])("take a school at the street distance %d m: %s", (x, taken) => {
-    const errands = errandsFrom(HOME, [at("school", x)], longStreet(4000));
+  ])("take a school when the way there is %d m long: %s", (x, taken) => {
+    // Both on the eastbound lane. The way there counts, not the way back (REQ-073).
+    const start = { x: 0, z: 1.5 };
+    const errands = errandsFrom(start, [place("school", x, 1.5)], longStreet(4000));
     expect(errands.offered.includes("school")).toBe(taken);
   });
 

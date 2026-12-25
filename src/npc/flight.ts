@@ -62,6 +62,10 @@ const WHEELS_UP = 0.7;
 /** Bounce at a wall, and the share of the speed along it and of the turn that is kept. */
 const WALL_BOUNCE = 0.2;
 const WALL_KEEP = 0.7;
+/** A slower touch of a wall (m/s) is not reported: a car that leans on it hits it once (REQ-068). */
+const SOFT = 1.5;
+/** Height (m) of a bumper above the lower edge of the car, where it touches a wall. */
+const BUMPER = 0.55;
 /** Turn damping in the air, 1/s. */
 const AIR_DAMPING = 0.1;
 /** Corners closer to the ground than this (m) touch it. */
@@ -530,6 +534,17 @@ function giveWay(body: Body, { knock }: FlightWorld, stop: Stop, speed: number) 
   return broken ? { keep: POST_KEEP, impact: speed, at: post } : undefined;
 }
 
+/** Where the body touches a wall: the contact, or the edge of its footprint towards the wall. */
+function touchedAt(body: Body, { point, post, normal: [nx, nz] }: Stop) {
+  const contact = point ?? post;
+  if (contact) return contact;
+  const { heading, halfLength, halfWidth } = bodyBox(body);
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const reach =
+    halfLength * Math.abs(sin * nx + cos * nz) + halfWidth * Math.abs(cos * nx - sin * nz);
+  return [body.x - nx * reach, body.z - nz * reach] as const;
+}
+
 /**
  * Stops the footprint at a wall: it bounces back a little and slides on along it. A post it
  * runs into is knocked; a broken post gives way, and the body keeps POST_KEEP of its speed as
@@ -569,7 +584,10 @@ function hitWall(body: Body, world: FlightWorld, from: Pose2, left = MAX_BREAKS)
   body.wx *= WALL_KEEP;
   body.wy *= WALL_KEEP;
   body.wz *= WALL_KEEP;
-  return [{ kind: "wall", x: body.x, y: body.y, z: body.z, speed: -into, normal: freed.normal }];
+  if (-into < SOFT) return [];
+  const [x, z] = touchedAt(body, freed);
+  const y = body.y - body.halfHeight + BUMPER;
+  return [{ kind: "wall", x, y, z, speed: -into, normal: freed.normal }];
 }
 
 /** One fixed step of the flight; returns the landings, wall hits and scrapes in it. */

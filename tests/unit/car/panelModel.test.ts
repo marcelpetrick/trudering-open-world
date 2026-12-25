@@ -95,17 +95,18 @@ test("a later dent reprojects the scratch decal onto the deformed door", () => {
   const bump = stepDamage(FULL_HEALTH, hit, 0, hit.kind, car).state;
   const { scratch } = model.damageRig.panels.frontLeft;
   syncCarDamage(model, bump, 0);
-  const decal = scratch.children[0];
-  expect(decal?.name).toBe("scratch decal");
+  const shown = () => scratch.children[0] as Mesh;
+  const decal = shown().geometry;
+  expect(shown().name).toBe("scratch decal");
   syncCarDamage(model, bump, 0.1);
-  expect(scratch.children[0]).toBe(decal);
+  expect(shown().geometry).toBe(decal);
 
   const impact = { ...hit, impactSpeed: 25 / 3.6 };
   const result = stepDamage(stepDamage(bump, undefined, 1).state, impact, 0, hit.kind, car);
   dentCarModel(model, car, impact);
   syncCarDamage(model, result.state, 0);
-  expect(scratch.children[0]?.name).toBe("scratch decal");
-  expect(scratch.children[0]).not.toBe(decal);
+  expect(shown().name).toBe("scratch decal");
+  expect(shown().geometry).not.toBe(decal);
   syncCarDamage(model, FULL_HEALTH, 0);
   expect(scratch.children).toHaveLength(0);
 });

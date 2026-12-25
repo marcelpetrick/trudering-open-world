@@ -2,7 +2,7 @@
 // The errands and the task of a pedestrian (REQ-050): what to do, and at which real place.
 import type { Rng } from "../npc/rng";
 import type { Place, PlaceKind, Spot } from "./places";
-import type { StreetRoute, Streets } from "./streets";
+import type { StreetField, StreetRoute, Streets } from "./streets";
 
 export const ERRAND_IDS = ["bread", "groceries", "medicine", "school"] as const;
 export type ErrandId = (typeof ERRAND_IDS)[number];
@@ -66,54 +66,83 @@ export interface Errand {
   readonly limitSeconds: number;
 }
 
+/** A place that was picked for an errand, with the way between it and the start. */
+export interface Choice {
+  readonly id: ErrandId;
+  readonly place: Place;
+  /** From the place to the start, or from the start to the place when the errand ends there. */
+  readonly way: StreetRoute;
+}
+
 export interface Errands {
   /** The errands with a place in reach. */
   readonly offered: readonly ErrandId[];
   /** The errands without one; the game leaves them out. */
   readonly missing: readonly ErrandId[];
   /** Picks a place with the seeded random numbers; undefined for a missing errand. */
+  pick(id: ErrandId, rng: Rng): Choice | undefined;
+  /** The errand to the picked place. It asks `streets` for the way to that place. */
+  errandTo(choice: Choice): Errand;
+  /** Both in one go. */
   choose(id: ErrandId, rng: Rng): Errand | undefined;
 }
 
 /**
  * The errands from a start: the home of the player, or the spot where a pedestrian asks for help.
- * The street distance of a place is the length of the way from its visit point to the start.
+ * The street distance of a shop is the length of the way from its visit point to the start. An
+ * errand that ends at the place counts the way there, so that one search per place is enough for
+ * every start (REQ-073).
  */
 export function errandsFrom(start: Spot, places: readonly Place[], streets: Streets): Errands {
-  const toStart = streets.toward(start);
-  const known = places.flatMap((place) => {
-    const route = toStart.from(place.visit.x, place.visit.z);
-    return route ? [{ place, back: Math.round(route.metres), backSeconds: route.seconds }] : [];
-  });
-  const choices = (id: ErrandId) => {
-    const { place: kind, reach } = ERRAND_KINDS[id];
-    return known.filter(
-      ({ place, back }) => place.kind === kind && back >= reach[0] && back <= reach[1],
-    );
-  };
+  let toStart: StreetField | undefined;
+  const wayBack = ({ x, z }: Spot) => (toStart ??= streets.toward(start)).from(x, z);
+  const wayOut = (place: Place) => streets.toward(place.visit).from(start.x, start.z);
+
+  const choices = new Map(
+    ERRAND_IDS.map((id) => {
+      const { place: kind, reach, andBack } = ERRAND_KINDS[id];
+      const found = places.flatMap((place): Choice[] => {
+        if (place.kind !== kind) return [];
+        const way = andBack ? wayBack(place.visit) : wayOut(place);
+        const metres = way ? Math.round(way.metres) : Infinity;
+        return way && metres >= reach[0] && metres <= reach[1] ? [{ id, place, way }] : [];
+      });
+      return [id, found] as const;
+    }),
+  );
+  const inReach = (id: ErrandId) => choices.get(id) as readonly Choice[];
+
+  function pick(id: ErrandId, rng: Rng): Choice | undefined {
+    const found = inReach(id);
+    return found[rng.int(found.length)];
+  }
+
+  function errandTo({ id, place, way }: Choice): Errand {
+    const { text, andBack } = ERRAND_KINDS[id];
+    // Every lane works in both directions, so a way back means that there is a way out.
+    const out = andBack ? (wayOut(place) as StreetRoute) : way;
+    return {
+      id,
+      text: text(place.name),
+      place,
+      start: { x: start.x, z: start.z },
+      checkpoints: [
+        { name: place.name, x: place.visit.x, z: place.visit.z },
+        ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),
+      ],
+      streetMetres: Math.round(out.metres) + (andBack ? Math.round(way.metres) : 0),
+      limitSeconds: out.seconds + (andBack ? way.seconds : 0),
+    };
+  }
+
   return {
-    offered: ERRAND_IDS.filter((id) => choices(id).length > 0),
-    missing: ERRAND_IDS.filter((id) => choices(id).length === 0),
+    offered: ERRAND_IDS.filter((id) => inReach(id).length > 0),
+    missing: ERRAND_IDS.filter((id) => inReach(id).length === 0),
+    pick,
+    errandTo,
     choose(id, rng) {
-      const found = choices(id);
-      const choice = found[rng.int(found.length)];
-      if (!choice) return undefined;
-      const { place, back, backSeconds } = choice;
-      const { text, andBack } = ERRAND_KINDS[id];
-      // Every lane works in both directions, so a way back means that there is a way out.
-      const out = streets.toward(place.visit).from(start.x, start.z) as StreetRoute;
-      return {
-        id,
-        text: text(place.name),
-        place,
-        start: { x: start.x, z: start.z },
-        checkpoints: [
-          { name: place.name, x: place.visit.x, z: place.visit.z },
-          ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),
-        ],
-        streetMetres: Math.round(out.metres) + (andBack ? back : 0),
-        limitSeconds: out.seconds + (andBack ? backSeconds : 0),
-      };
+      const choice = pick(id, rng);
+      return choice && errandTo(choice);
     },
   };
 }

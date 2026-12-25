@@ -8,7 +8,7 @@ import { Mesh, PerspectiveCamera } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { updateChaseCamera, type ChaseCameraState } from "../../../src/car/camera";
-import { createCarCaller, type Arrival } from "../../../src/car/call";
+import { createCarCaller, type CallAnswer } from "../../../src/car/call";
 import {
   collideCar,
   createWorldCarGrid,
@@ -358,7 +358,8 @@ export function createGame(map: GameMap, seed: number) {
     vehicle.repair();
   }
   function stepCar(input: CarInput) {
-    if (caller.coming) {
+    if (caller.searching) moveCalled(caller.search());
+    if (caller.coming && !caller.searching) {
       moveCalled(caller.step(walker));
       return;
     }
@@ -401,8 +402,8 @@ export function createGame(map: GameMap, seed: number) {
     seen: sight.canSee,
     bodies: () => bodiesNow({ without: ["vehicle"] }),
   });
-  function moveCalled(next: Arrival | undefined) {
-    if (!next) return;
+  function moveCalled(next: CallAnswer | undefined) {
+    if (!next || next === "nowhere") return;
     const { damage } = session;
     putCar(next.pose, next.speed);
     session = { ...session, damage };

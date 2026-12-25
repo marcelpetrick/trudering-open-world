@@ -2,17 +2,12 @@
 import {
   DataTexture,
   DoubleSide,
-  Euler,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  Quaternion,
-  Vector3,
   type BufferGeometry,
   type MeshPhysicalMaterial,
 } from "three";
-import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import { buildGlass } from "./cabin";
 import {
   CLEAN_WEAR,
@@ -24,6 +19,7 @@ import {
   type PanelName,
   type WearState,
 } from "./damage";
+import { createScratchDecals, type ScratchDecals } from "./scratchDecals";
 
 const SIZE = 128;
 
@@ -96,6 +92,7 @@ export interface DamageRig {
   readonly steering: Mesh;
   readonly driver: Mesh;
   readonly scratchMaterial: MeshBasicMaterial;
+  readonly scratches: ScratchDecals;
   last: WearState;
 }
 
@@ -139,21 +136,22 @@ export function buildDamageRig(
   const standIn = new Mesh(panes.windshield.geometry, scratchMaterial);
   standIn.visible = false;
   panes.windshield.add(standIn);
+  const panels = {
+    frontBumper: pivot("frontBumper", -0.75, 0.49, 1.86),
+    rearBumper: pivot("rearBumper", 0.75, 0.49, -1.86),
+    bonnet: pivot("bonnet", 0, 0.88, 0.79),
+    boot: pivot("boot", 0, 1.35, -1.18),
+    frontLeft: pivot("frontLeft", 0.82, 0.81, 0.78),
+    frontRight: pivot("frontRight", -0.82, 0.81, 0.78),
+    rearLeft: pivot("rearLeft", 0.82, 0.81, -0.27),
+    rearRight: pivot("rearRight", -0.82, 0.81, -0.27),
+    wingLeft: pivot("wingLeft", 0.78, 0.76, 0.84),
+    wingRight: pivot("wingRight", -0.78, 0.76, 0.84),
+    mirrorLeft: pivot("mirrorLeft", 0.77, 0.96, 0.62),
+    mirrorRight: pivot("mirrorRight", -0.77, 0.96, 0.62),
+  };
   return {
-    panels: {
-      frontBumper: pivot("frontBumper", -0.75, 0.49, 1.86),
-      rearBumper: pivot("rearBumper", 0.75, 0.49, -1.86),
-      bonnet: pivot("bonnet", 0, 0.88, 0.79),
-      boot: pivot("boot", 0, 1.35, -1.18),
-      frontLeft: pivot("frontLeft", 0.82, 0.81, 0.78),
-      frontRight: pivot("frontRight", -0.82, 0.81, 0.78),
-      rearLeft: pivot("rearLeft", 0.82, 0.81, -0.27),
-      rearRight: pivot("rearRight", -0.82, 0.81, -0.27),
-      wingLeft: pivot("wingLeft", 0.78, 0.76, 0.84),
-      wingRight: pivot("wingRight", -0.78, 0.76, 0.84),
-      mirrorLeft: pivot("mirrorLeft", 0.77, 0.96, 0.62),
-      mirrorRight: pivot("mirrorRight", -0.77, 0.96, 0.62),
-    },
+    panels,
     glass: Object.fromEntries(
       GLASS_NAMES.map((name) => {
         const pane = panes[name];
@@ -167,6 +165,7 @@ export function buildDamageRig(
     driver,
     steering,
     scratchMaterial,
+    scratches: createScratchDecals(panels, scratchMaterial),
     last: CLEAN_WEAR,
   };
 }
@@ -198,42 +197,6 @@ function hingeAngle(name: PanelName, speed: number, turn: number, now: number) {
   }
 }
 
-function updateScratches(rig: DamageRig, wear: WearState) {
-  for (const { scratch } of Object.values(rig.panels)) {
-    while (scratch.children.length) {
-      const mesh = scratch.children[0] as Mesh;
-      mesh.geometry.dispose();
-      scratch.remove(mesh);
-    }
-  }
-  for (const { panel, at, length } of wear.scratches) {
-    const piece = rig.panels[panel];
-    if (!piece.surface || length < 0.012) continue;
-    const bumper = panel === "frontBumper" || panel === "rearBumper";
-    const sign = panel.endsWith("Right") || panel === "rearBumper" ? -1 : 1;
-    const point = bumper ? new Vector3(at, 0.44, sign * 2) : new Vector3(sign * 0.84, 0.59, at);
-    const localRotation = new Quaternion().setFromAxisAngle(
-      new Vector3(0, 1, 0),
-      bumper ? (sign > 0 ? 0 : Math.PI) : (sign * Math.PI) / 2,
-    );
-    piece.skin.updateWorldMatrix(true, true);
-    const worldRotation = piece.skin.getWorldQuaternion(new Quaternion()).multiply(localRotation);
-    const size = new Vector3(length, 0.19, 0.88);
-    const decal = new DecalGeometry(
-      piece.surface,
-      piece.skin.localToWorld(point),
-      new Euler().setFromQuaternion(worldRotation),
-      size,
-    );
-    decal.applyMatrix4(new Matrix4().copy(piece.skin.matrixWorld).invert());
-    const mesh = new Mesh(decal, rig.scratchMaterial);
-    mesh.name = "scratch decal";
-    mesh.renderOrder = 3;
-    mesh.layers.mask = piece.surface.layers.mask;
-    piece.scratch.add(mesh);
-  }
-}
-
 export function showDamage(
   rig: DamageRig,
   wear: WearState,
@@ -261,11 +224,6 @@ export function showDamage(
     const [x = 0, y = 0, z = 0] = state === "loose" ? hingeAngle(name, speed, turn, now) : [];
     hinge.rotation.set(x, y, z);
   }
-  if (
-    wear.scratches !== rig.last.scratches ||
-    (wear.scratches.length > 0 && wear.panels !== rig.last.panels)
-  ) {
-    updateScratches(rig, wear);
-  }
+  rig.scratches.show(wear.scratches);
   rig.last = wear;
 }

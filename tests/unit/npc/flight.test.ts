@@ -26,8 +26,11 @@ import {
   type FlightWorld,
   type PostHit,
   type PostOutcome,
+  type Stop,
 } from "../../../src/npc/flight";
-import { POST_KEEP } from "../../../src/car/collision";
+import { createCarCollisionGrid, POST_KEEP } from "../../../src/car/collision";
+import { hurt, newDamage } from "../../../src/npc/crashDamage";
+import { wreckGrid } from "../../../src/npc/wreckGrid";
 
 const SHAPE = { length: 4.5, width: 1.8, height: 1.45, mass: 1500 };
 const flat: FlightWorld = { groundAt: () => 0 };
@@ -309,6 +312,87 @@ describe("walls", () => {
     expect(hits[0]?.speed).toBeGreaterThan(10);
     expect(body.resting).toBe(true);
     expect(body.z).toBeLessThan(6);
+  });
+
+  /** A step into a wall at 4 m/s; the car is turned by `heading` and stopped 0.1 m before 6 m. */
+  function touch(heading: number, change: Partial<Stop>, speed = 4) {
+    const body = standing(heading);
+    Object.assign(body, { y: 3, vz: speed });
+    const stop = { x: 0.25, z: 3.5, normal: [0, -1], ...change } as const;
+    const events = stepBody(body, { ...flat, wall: () => stop });
+    return { body, events };
+  }
+
+  it("reports a hit at the point of contact and at the height of a bumper (REQ-068)", () => {
+    const { body, events } = touch(0, { point: [0.7, 5.75] });
+    expect(events).toEqual([
+      { kind: "wall", x: 0.7, y: body.y - 1.45 / 2 + 0.55, z: 5.75, speed: 4, normal: [0, -1] },
+    ]);
+    // It moves away again, a little slower.
+    expect(body.vz).toBeCloseTo(-0.8, 12);
+    // At a post without `knock` the contact is the post.
+    expect(touch(0, { post: [-0.3, 5.75] }).events).toMatchObject([{ x: -0.3, z: 5.75 }]);
+  });
+
+  it("reports a hit at the edge of the car when the wall names no point", () => {
+    expect(touch(0, {}).events).toMatchObject([{ x: 0.25, z: 3.5 + 2.25 }]);
+    const [side] = touch(Math.PI / 2, {}).events;
+    expect(side?.x).toBeCloseTo(0.25, 12);
+    expect(side?.z).toBeCloseTo(3.5 + 0.9, 12);
+  });
+
+  it("reports no wall hit below 1.5 m/s, but still stops there (REQ-068)", () => {
+    expect(touch(0, {}, 1.5).events).toHaveLength(1);
+    const { body, events } = touch(0, {}, 1.49);
+    expect(events).toEqual([]);
+    expect([body.x, body.z]).toEqual([0.25, 3.5]);
+    expect(body.vz).toBeCloseTo(-0.2 * 1.49, 12);
+  });
+
+  /** The front of a house at z = 6, in the grid that the game uses. */
+  const house = () => {
+    const grid = createCarCollisionGrid([
+      [
+        [-30, 6],
+        [30, 6],
+        [30, 20],
+        [-30, 20],
+      ],
+    ]);
+    return {
+      ...flat,
+      wall: wreckGrid(
+        () => grid,
+        () => undefined,
+      ),
+    };
+  };
+
+  it("breaks both front lamps and tears the bumper off at a house at 60 km/h (REQ-068)", () => {
+    const body = createBody({ x: 0, z: 0, heading: 0, speed: 60 / 3.6 }, SHAPE, 0);
+    const damage = newDamage();
+    for (const { kind, x, y, z, speed } of run(body, house()).events) {
+      if (kind !== "wall") continue;
+      const [across, , along] = toBodyFrame(body, x, y, z);
+      hurt(damage, { x: across, z: along, kmh: speed * 3.6 }, body);
+    }
+    expect(damage.lamps).toEqual([true, true, false, false]);
+    expect(damage.bumpers).toEqual(["lost", "on"]);
+    expect(damage.steam).toBeGreaterThan(0);
+  });
+
+  it("reports at most one hit of a car that is pressed against a house for 4 s (REQ-068)", () => {
+    const body = createBody({ x: 0, z: 3, heading: 0, speed: 5 }, SHAPE, 0);
+    const events: FlightEvent[] = [];
+    let touching = 0;
+    for (let step = 0; step < 240; step++) {
+      Object.assign(body, { vz: Math.max(body.vz, 0.6), pressed: 0.25, resting: false, still: 0 });
+      const { z } = body;
+      events.push(...stepBody(body, house()));
+      if (body.z - z < 0.005) touching++;
+    }
+    expect(touching).toBeGreaterThan(200);
+    expect(events.filter(({ kind }) => kind === "wall")).toHaveLength(1);
   });
 
   it("clears an overlap while moving away without recording a wall hit", () => {

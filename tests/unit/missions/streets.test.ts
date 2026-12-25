@@ -338,6 +338,28 @@ describe("places without a route", () => {
     expect(islands.toward({ x: 50, z: 500 }).from(0, 500)?.metres).toBeCloseTo(50, 9);
   });
 
+  it("searches in parts and then knows the same ways (REQ-073)", () => {
+    const chain = Array.from({ length: 50 }, (_, k): [Point[], number[]] => [
+      [
+        [10 * k, 0],
+        [10 * k + 10, 0],
+      ],
+      k < 49 ? [k + 1] : [],
+    ]);
+    const long = streets(...chain);
+    const target = { x: 495, z: 2 };
+    const search = long.search(target);
+    let parts = 1;
+    let field = search.run(10);
+    for (; !field; field = search.run(10)) parts++;
+    // 51 corners, and one of them is found twice: from both ends of the lane of the target.
+    expect(parts).toBeGreaterThanOrEqual(6);
+    expect(parts).toBeLessThanOrEqual(7);
+    expect(field.from(3, 1)).toEqual(long.toward(target).from(3, 1));
+    // Straight to the start of the second lane, and straight from the end of the last but one.
+    expect(field.from(3, 1)?.metres).toBeCloseTo(Math.hypot(7, 1) + 480 + Math.hypot(5, 2), 9);
+  });
+
   it("has no route without lanes", () => {
     expect(createStreets([]).toward({ x: 0, z: 0 }).from(1, 1)).toBeUndefined();
   });
