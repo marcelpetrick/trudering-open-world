@@ -212,10 +212,10 @@ Order: work on the same files runs one after the other; everything else runs at 
 | Step | Task | Done when | Release and order |
 |---|---|---|---|
 | 8, 14 | Crows, maintenance and the kill guard | as in the plan above | done, in v0.27.0. v0.26.0 was tagged but never published: its release build was very slow and one test ran into its time limit. So v0.27.0 also brings the drifts, jumps, sounds, crashes and the bridge |
-| 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | v0.28.0; the first tasks to be merged |
+| 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | done (0.27.18, on `main`), in v0.28.0; before the release all scenes are measured once more on a quiet machine |
 | 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.28.0; after steps 12 and 13, which change the options and the walls |
 | 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.28.0; after the fixes of the review of v0.26.0 |
-| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | v0.29.0; starts at once |
+| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | started; v0.29.0 |
 | 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.29.0; after the fixes of the review of v0.26.0 |
 | 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.30.0 |
@@ -235,8 +235,8 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 | Step | Task | Done when | Release |
 |---|---|---|---|
-| 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | v0.28.0 |
-| 24 | Speed 1 (REQ-073): culling. Only squares of the world inside the view and inside the shadow box are drawn | step 13, iteration 2: triangles per scene fall; a limit in CI | v0.28.0 |
+| 23 | Crash-free (REQ-080): lost graphics context, errors kept inside one part, missing files, a robot that plays with random keys, memory over a long time | the six points of REQ-080 have tests | built, not on `main` yet: one browser test of the phone errand fails with it; v0.28.0 |
+| 24 | Speed 1 (REQ-073): culling. Only squares of the world inside the view and inside the shadow box are drawn | step 13, iteration 2: triangles per scene fall; a limit in CI | done (0.27.10 to 0.27.13), in v0.28.0 |
 | 25 | Speed 2 (REQ-073): hidden things. For each section of street the pipeline works out beforehand which squares the houses hide; the game leaves them out | no visible thing is missing in 200 views from random places; the gain is measured before it is kept | v0.28.0 |
 | 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.29.0 |
 | 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.29.0 |
