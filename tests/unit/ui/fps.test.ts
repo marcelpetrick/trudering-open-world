@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-029, REQ-072: frames per second over the last second, and the longest frame of each tenth of a
 // second over the last 10 s.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   FPS_WINDOW_MS,
   HISTORY_SLICES,
@@ -93,7 +93,7 @@ describe("the history of the frame times (REQ-072)", () => {
 
   it("does not count the time of a hidden page as a frame", () => {
     const meter = run([0, 20, 40]);
-    meter.pause();
+    meter.pause(0);
     expect(meter.frame(5000)).toBeUndefined();
     expect(Math.max(...meter.history())).toBe(20);
     // The hidden time stays empty, and the next second starts with the next frame.
@@ -102,4 +102,15 @@ describe("the history of the frame times (REQ-072)", () => {
     expect(newest(meter, 2)).toEqual([0, 10]);
     expect(meter.frame(6000)).toEqual({ fps: 2, ms: 500 });
   });
+});
+
+test("REQ-072 a frame with a time from before the end of the pause does not start the count", () => {
+  const meter = createFpsMeter();
+  meter.frame(100);
+  meter.pause(5100);
+  // After a long stop the browser can give the next frame a time from the start of that stop.
+  meter.frame(116);
+  meter.frame(5110);
+  meter.frame(5130);
+  expect(Math.max(...meter.history())).toBe(20);
 });

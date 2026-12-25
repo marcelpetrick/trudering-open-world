@@ -21,8 +21,11 @@ export interface FpsMeter {
   frame(now: number): FpsReading | undefined;
   /** The longest frame (ms) in each slice of the last 10 s, the oldest first; 0: no frame. */
   history(): number[];
-  /** Forgets the last frame, so the time that the page was hidden is no frame. */
-  pause(): void;
+  /**
+   * Forgets the last frame, so a time without pictures that ends at `now` (ms) is no frame. The
+   * browser can give the next frame an older time than that; such a frame does not count.
+   */
+  pause(now: number): void;
 }
 
 export function createFpsMeter(): FpsMeter {
@@ -32,6 +35,8 @@ export function createFpsMeter(): FpsMeter {
   let head = 0;
   let last: number | undefined;
   let start = 0;
+  /** The end of the last pause. */
+  let resumed = 0;
   let frames = 0;
 
   /** Empties the slices up to this one. */
@@ -48,6 +53,7 @@ export function createFpsMeter(): FpsMeter {
       const before = head;
       advance(slice);
       if (last === undefined) {
+        if (now < resumed) return undefined;
         last = start = now;
         frames = 0;
         return undefined;
@@ -77,8 +83,9 @@ export function createFpsMeter(): FpsMeter {
         (_, index) => slices[(head + 1 + index) % HISTORY_SLICES] as number,
       );
     },
-    pause() {
+    pause(now) {
       last = undefined;
+      resumed = now;
     },
   };
 }

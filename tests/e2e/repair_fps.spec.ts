@@ -91,6 +91,41 @@ test("REQ-072 the graph is drawn once per second, not in every frame", async ({ 
   expect(changes).toBeLessThanOrEqual(4);
 });
 
+test("REQ-072 the graph leaves out the time of the first picture, which belongs to loading", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await withoutPicture(page);
+  // The first picture ends with __ready: it takes 2 s longer here, as on a slow computer.
+  await page.addInitScript(() => {
+    let ready = false;
+    Object.defineProperty(window, "__ready", {
+      get: () => ready,
+      set: (value: boolean) => {
+        const end = performance.now() + 2000;
+        while (performance.now() < end);
+        ready = value;
+        const number = document.querySelector("#fps .fps-value b") as HTMLElement;
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          const longest = document.querySelector("#fps .fps-spike")?.textContent;
+          number.dataset.first = JSON.stringify([
+            longest ? Number.parseInt(longest) : 0,
+            performance.now() - end,
+          ]);
+        });
+        observer.observe(number, { childList: true });
+      },
+    });
+  });
+  await page.goto("./");
+  const number = page.locator("#fps .fps-value b");
+  await expect(number).toHaveAttribute("data-first", /,/, { timeout: 120_000 });
+  const first = JSON.parse((await number.getAttribute("data-first")) ?? "") as [number, number];
+  // At any speed, no picture since then can be longer than the time since then.
+  expect(first[0]).toBeLessThanOrEqual(Math.ceil(first[1]));
+});
+
 test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {
   // The crash and the repair wait for health values, not for wall time.
   test.setTimeout(120_000);

@@ -410,7 +410,7 @@ async function start() {
       audio.setHidden(document.hidden);
       if (!running) return;
       // The time without a picture is no slow frame.
-      fpsMeter.pause();
+      fpsMeter.pause(performance.now());
       runAnimation();
     },
   });
@@ -885,7 +885,7 @@ async function start() {
   const fpsBox = manual ? undefined : createFpsBox(hudLayer);
   fpsBox?.setSize(displayOptions.current.fpsBox);
   // The time that the page was hidden is no slow frame.
-  document.addEventListener("visibilitychange", () => fpsMeter.pause());
+  document.addEventListener("visibilitychange", () => fpsMeter.pause(performance.now()));
   const walkerFrame = blendWalker(walker, walker, 0);
   /** Puts the walker on their feet at a place, or at the height `y` in the air. */
   function placeWalker(spot: { x: number; z: number }, heading: number, y?: number) {
@@ -3312,7 +3312,8 @@ async function start() {
       draw();
       profile?.end("draw");
       // REQ-029: count only the frames that are drawn, not the skipped animation callbacks.
-      const reading = fpsMeter.frame(now);
+      // The first picture belongs to loading (REQ-072).
+      const reading = pictures > 1 ? fpsMeter.frame(now) : undefined;
       if (reading) {
         fps = reading;
         fpsBox?.show(reading, fpsMeter.history());
@@ -3327,6 +3328,7 @@ async function start() {
         const { calls, triangles } = renderer.info.render;
         startRender = { calls, triangles };
         ready();
+        fpsMeter.pause(performance.now());
         if (patrol) sirenRecording.load();
         if (!manual) carRecordings.load();
       }
