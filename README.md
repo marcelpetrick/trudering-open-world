@@ -144,7 +144,7 @@ Crash too often and the police chase you, with blue lights and a siren. The blue
 
 Press O and clear Police chases to turn the chases off, or Arrest scene to be held without officers.
 
-![A police chase on Wasserturmstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
+![A police chase on Turnerstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
 
 ![After a catch: two officers swing their batons, the player staggers with stars round the head, and the bubbles say "Zack!" and "I war's ned!"](docs/img/arrest.png)
 
