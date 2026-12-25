@@ -1,4 +1,4 @@
-# M11 performance profile
+# Performance
 
 [REQ-001](requirements.md#requirements) · [Decision D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)
 
@@ -686,7 +686,7 @@ The ramps are one mesh with one draw call. It is drawn also when no ramp is in v
 
 ### Review of the architecture
 
-- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
+- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 3,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
 - **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). So one slow frame makes the next one slow too. Traffic, people and police run in every step.
 - **Work by event, but in one frame.** Crossing a border (a map cell, 12 m for the shadows, 16 m for lamps) starts all its work in that frame. Before iteration 1 nothing spread it over frames.
 - **What is not measured alone.** The time of the graphics card, the memory of the graphics card, and the road worker, which runs beside the page.
@@ -699,13 +699,13 @@ The order follows A-73: first single slow frames, then the mean time. "Look" is 
 
 | # | Bottleneck | Before → now | Repair | Look |
 |---:|---|---|---|---|
-| 1 | A ground tile is decoded and uploaded in the frame it arrives | drive50: longest time in upload calls in one frame 153 → 14 ms; planeLow 210 → 24 ms; forest 141 → 6 ms | Decoded beside the frames, one tile per frame ([look/tileImage.ts:8](../src/look/tileImage.ts), [look/ground.ts:170](../src/look/ground.ts)) | same pixels; when several tiles arrive together, the later ones show some frames later |
-| 2 | A hit on a footprint with many triangles works out the way out in every step towards it | crash, one step of the car: up to 19.4 → 3.9 ms; the longest car part in a frame 66 → 41 ms | Worked out once, only for near edges ([car/collision.ts:340](../src/car/collision.ts)) | none |
-| 3 | All trees are sorted and uploaded after every 2 m | trees per frame: planeLow 3.80 → 0.23 ms, drive120 2.44 → 0.18 ms, crash 1.18 → 0.13 ms | Only trees at a distance limit ([trees/index.ts:131](../src/trees/index.ts)) | none |
-| 4 | The street in view is packed and uploaded in every frame | street per frame: police 0.92 → 0.12 ms, drive50 0.74 → 0.12 ms, tank 0.73 → 0.17 ms | Only changed slots ([street/packing.ts:17](../src/street/packing.ts)) | none |
-| 5 | The car measures the distance to things it cannot reach | car per frame: drive50 0.53 → 0.31 ms, tank 1.17 → 0.73 ms (together with row 2) | Left out first ([car/collision.ts:796](../src/car/collision.ts)) | none |
-| 6 | Cars and people that are not drawn are uploaded too | start and junction: 56 → 34 KiB per frame | Only drawn ones ([npc/index.ts:347](../src/npc/index.ts)) | none |
-| 7 | A road picture is uploaded when a path first comes into view | 2 pictures move from the drive to the load: 29 → 31 at the start of drive50, 35 at its end in both. Their time alone is not measured. | Uploaded while loading ([roads/materials.ts:247](../src/roads/materials.ts)) | none |
+| 1 | A ground tile is decoded and uploaded in the frame it arrives | drive50: longest time in upload calls in one frame 153 → 14 ms; planeLow 210 → 24 ms; forest 141 → 6 ms | Decoded beside the frames, one tile per frame ([look/tileImage.ts](../src/look/tileImage.ts), [look/ground.ts](../src/look/ground.ts)) | same pixels; when several tiles arrive together, the later ones show some frames later |
+| 2 | A hit on a footprint with many triangles works out the way out in every step towards it | crash, one step of the car: up to 19.4 → 3.9 ms; the longest car part in a frame 66 → 41 ms | Worked out once, only for near edges ([car/collision.ts](../src/car/collision.ts)) | none |
+| 3 | All trees are sorted and uploaded after every 2 m | trees per frame: planeLow 3.80 → 0.23 ms, drive120 2.44 → 0.18 ms, crash 1.18 → 0.13 ms | Only trees at a distance limit ([trees/index.ts](../src/trees/index.ts)) | none |
+| 4 | The street in view is packed and uploaded in every frame | street per frame: police 0.92 → 0.12 ms, drive50 0.74 → 0.12 ms, tank 0.73 → 0.17 ms | Only changed slots ([street/packing.ts](../src/street/packing.ts)) | none |
+| 5 | The car measures the distance to things it cannot reach | car per frame: drive50 0.53 → 0.31 ms, tank 1.17 → 0.73 ms (together with row 2) | Left out first ([car/collision.ts](../src/car/collision.ts)) | none |
+| 6 | Cars and people that are not drawn are uploaded too | start and junction: 56 → 34 KiB per frame | Only drawn ones ([npc/index.ts](../src/npc/index.ts)) | none |
+| 7 | A road picture is uploaded when a path first comes into view | 2 pictures move from the drive to the load: 29 → 31 at the start of drive50, 35 at its end in both. Their time alone is not measured. | Uploaded while loading ([roads/materials.ts](../src/roads/materials.ts)) | none |
 
 **Processor and garbage, open**
 
@@ -714,24 +714,24 @@ Rows 8 and 10 and the first half of row 9 are repaired in [iteration 2](#ranked-
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|
 | 9 | A shoved car gets all its normals again ([wrecks.ts](../src/npc/wrecks.ts)). Its shader compiles while loading since [REQ-077](#bodies-of-the-traffic-cars-req-077). | crash: 18 ms per hit, measured before REQ-077 | one slow frame less per crash | low |
-| 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts:159](../src/look/buildingLod.ts), [markings.ts:191](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
-| 11 | Garbage of traffic and people ([traffic.ts:671](../src/npc/traffic.ts), [pedestrians.ts:901](../src/npc/pedestrians.ts), [signs/instances.ts:132](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
+| 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts](../src/look/buildingLod.ts), [markings.ts](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
+| 11 | Garbage of traffic and people ([traffic.ts](../src/npc/traffic.ts), [pedestrians.ts](../src/npc/pedestrians.ts), [signs/instances.ts](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
 | 12 | Three.js walks all objects and builds the matrices of things that never move | about half of the mean frame; 0.4 ms for matrices alone | 0.3 to 0.4 ms per frame; no matrix update for static things | none |
-| 13 | The height of the road is looked up per person and frame ([height.ts:60](../src/roads/height.ts)), then the lane ([graph.ts:206](../src/npc/graph.ts)) and the houses ([collision.ts:240](../src/game/collision.ts)) | among the largest own functions of junction | part of people and traffic; look up only after a move | none |
+| 13 | The height of the road is looked up per person and frame ([height.ts](../src/roads/height.ts)), then the lane ([graph.ts](../src/npc/graph.ts)) and the houses ([collision.ts](../src/game/collision.ts)) | among the largest own functions of junction | part of people and traffic; look up only after a move | none |
 | 14 | Help is laid out when it first opens | menus: 38 to 64 ms once | one slow frame less | none |
 
 **Graphics card and structure, open**
 
-Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belong here too.
+Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belongs here too.
 
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|
-| 15 | The shadow of all static things is drawn again after every 12 m ([shadows.ts:90](../src/shadows.ts)) | one frame with extra passes per 12 m; at 120 km/h about 3 per second | needs the `--gpu` run | medium |
+| 15 | The shadow of all static things is drawn again after every 12 m ([shadows.ts](../src/shadows.ts)) | one frame with extra passes per 12 m; at 120 km/h about 3 per second | needs the `--gpu` run | medium |
 | 16 | Shader checks block the page while loading (`getProgramInfoLog`) | about 2 s of the load in SwiftShader | shorter load; needs the `--gpu` run | none |
-| 17 | Up to 30 catch-up steps in one frame ([main.ts:225](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead, so the owner decides | none |
+| 17 | Up to 30 catch-up steps in one frame ([main.ts](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead, so the owner decides | none |
 | 18 | `start()` cannot be measured in parts | review | makes 8 to 14 easier to test; split into vehicle, overlay and frame modules | none |
 
-The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list because other work changes it now.
+The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list.
 
 ### Single long steps: scratches, errands, the call and wall hits
 

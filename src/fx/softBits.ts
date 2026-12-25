@@ -49,8 +49,8 @@ export const browserTools: SoftGroundTools = {
       typeof OffscreenCanvas === "undefined"
         ? Object.assign(document.createElement("canvas"), { width, height: STRIP_ROWS })
         : new OffscreenCanvas(width, STRIP_ROWS);
-    const context = canvas.getContext("2d", { willReadFrequently: true }) as
-      CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    const context: Pick<CanvasRenderingContext2D, "drawImage" | "getImageData"> | null =
+      canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("The browser has no 2D canvas.");
     const scale = bitmap.height / height;
     return {

@@ -2,7 +2,7 @@
 
 This page describes how to add a new area to the world. The first example was the 1 km circle around the Markgrafenschule ([REQ-049](requirements.md#requirements)). It lists the steps and the effort for agentic work: subagents write and test the code, and the coordinator reviews, runs the full pipeline and merges.
 
-> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits, sizes and times below describe the one-circle world. Steps 1 to 8 are done, and the third circle is in too. For one more area, use [Each further area](#each-further-area). Today the world has three circles, 45.9 MB of data, 17,493 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
+> **State before REQ-049.** This page was written before the Markgrafenschule circle was added. The limits, sizes and times below describe the one-circle world. Steps 1 to 8 are done, and the third circle is in too. For one more area, use [Each further area](#each-further-area). Today the world has three circles, 38.0 MB of data, 17,493 buildings and 31,102 trees; see [B34 in tech.md](tech.md#b34-playable-area-and-raster-bounds-req-049-and-req-069) and [the requirements](requirements.md#requirements).
 
 The estimate that a third circle passes 50 MB was too high: the binary files are now stored as gzip, so the three circles fit without streaming.
 
@@ -52,7 +52,7 @@ DGM1 and DOP40 tiles 697_5334, 698_5334 and 699_5334 and build the world again.
 
 ## Beyond about two areas: streaming
 
-A fourth circle would pass the 50 MB limit and make the first load slower. Then the world must load in tiles around the player (plan step M11, streaming): the pipeline writes the data per tile, and the client loads and unloads tiles as the player moves. This is a larger change to the pipeline output, the loader, collision and traffic.
+A fourth circle could pass the 50 MB limit (the world has 38.0 MB) and make the first load slower. Then the world must load in tiles around the player (plan step M11, streaming): the pipeline writes the data per tile, and the client loads and unloads tiles as the player moves. This is a larger change to the pipeline output, the loader, collision and traffic.
 
 **Estimate for streaming: two to four working days of agentic work**, after which areas can be added at about 2 hours each without a size limit on the total map.
 

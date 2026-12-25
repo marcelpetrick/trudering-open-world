@@ -2,7 +2,7 @@
 
 **Goal of the MVP:** walk and drive a red car through the real 1 km circle around Turnerstraße 46 in a desktop browser, on GitHub Pages.
 
-The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to D-004) and the setup in [tech.md B15](tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice). The motorbike is out (D-003). The cats come after the MVP, in v0.8.0.
+The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to D-004) and the setup in [tech.md B15](tech.md#b15-feasibility-of-the-first-prototype-walking-mode--one-car-on-the-turnerschule-slice). The motorbike is out (D-003). The cats came after the MVP, in v0.10.0.
 
 ## How the work runs
 
@@ -13,7 +13,7 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 - Subagents never commit. The coordinator then does three things:
   1. reviews the diff in a fresh context;
   2. re-runs `./localPipeline.sh`;
-  3. commits on `main` with a Conventional Commit that names the requirement ID.
+  3. commits on the `wip/<task>` branch with a Conventional Commit that names the requirement ID; `main` moves to it when CI is green.
 - After each milestone, a review in a fresh context checks the result against this plan and [requirements.md](requirements.md). Findings go to [reviews/](reviews/2026-12-14.md).
 - **You can see that a milestone is done when** its acceptance check below passes in `./localPipeline.sh` and in GitHub Actions.
 
@@ -27,16 +27,17 @@ The scope follows the owner decisions in [decisions.md](decisions.md) (D-001 to 
 
   | Language | Tools |
   |---|---|
-  | Python | Ruff + Black |
+  | Python | Ruff + Black, types with mypy |
   | TypeScript, JSON, YAML, CSS, HTML | ESLint + Prettier |
   | Markdown | markdownlint-cli2 |
-  | Shell | ShellCheck |
+  | Shell | ShellCheck + shfmt |
   | YAML | yamllint |
-  | Workflows | actionlint |
+  | Workflows | actionlint + zizmor |
+  | Spelling in all text | typos |
 
   All versions are pinned. Node 24 LTS and Python 3.14.
 - **D-007: Coverage scope.**
-  - 99 % line coverage applies to Python pipeline code, to the pipeline `.mjs` scripts (`node --test`, [D-009](decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
+  - 99 % line coverage (since then raised to 100 % of the lines, [testing.md](testing.md#coverage-gates)) applies to Python pipeline code, to the pipeline `.mjs` scripts (`node --test`, [D-009](decisions.md#d-009-meshopt-compression-for-the-turnerschule-slice)) and to TypeScript logic modules (physics, collision, input mapping, loaders, world maths).
   - Thin Three.js scene-glue files are excluded. They are listed by name in `vitest.config.ts` with the reason "needs a GPU". The end-to-end test covers them instead.
 
 ## Iterations and releases
@@ -52,7 +53,7 @@ Each iteration ends with a release. A version tag `v0.N.0` triggers the [release
 | v0.6.0 | M13 car 200 km/h, 6 gears and damage with car crashes and dents (REQ-006, REQ-020) + M16 traffic cars and pedestrians (REQ-026) + M14 audio (REQ-019) + M15 realistic trees and bushes, new walking animation (REQ-024, REQ-025) + M11 performance | fast car with engine sounds, tree crashes (10 %), car crashes (5 %) with dents and explosion, traffic cars and pedestrians that stop at red lights, footsteps, natural walking, smooth frame rate |
 | v0.7.0 | M3b touch controls + M10 scene tests | playable on phones and tablets |
 | v0.8.0 | M9 rich city (REQ-018) | benches, bins, fences, hedges and parked cars (street lamps and bus stops already come with M12) |
-| v0.9.0 | M6 | two cats follow you |
+| v0.9.0 (not published; came with v0.10.0) | M6 | two cats follow you |
 
 Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the version and a UTC timestamp.
 
@@ -72,11 +73,11 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | M7 | Signs | Fancy Munich-style blue-and-white street-name sign posts at corners of named streets (pipeline `signs.json`, instanced posts and plates); name of the nearest named road in the HUD | REQ-016 | Unit: the three placement rules of REQ-016 (merge under 8 m, 1-plate post at an unnamed road, the 2 facing streets where 3+ names meet), no post at an unnamed driveway or a footway, at most 2 plates, no posts closer than 8 m, posts outside the road edge; e2e: the HUD shows "Turnerstraße" at a fixed test point, no name more than 25 m from every named road, and the street name while driving |
 | M8 | Roads | Carriageway, kerbs and sidewalks from OSM widths and class defaults; junction polygons; shared surface heights for walking and driving ([research.md §15](research.md#15-roads-kerbs-and-sidewalks-from-data-req-017)) | REQ-017 | Unit and integration on the six check scenes with the expected results in REQ-017; e2e screenshot of a junction |
 | M9 | Rich city | Extend the OSM download query ([research.md §15.5](research.md#155-street-objects-in-the-download-query)); street lamps, benches, bins, bicycle parking, post boxes, bus stops, fences and hedges where mapped; parked cars on mapped parking lanes and along residential kerbs without a parking ban | REQ-018 | Count above 0 for each of the 8 types that the independent live count finds in the circle; nodes in footprints dropped; nodes on the carriageway moved to the sidewalk edge within 3 m or dropped; parked cars never in junctions or crossings; on a fixture, at least one parked car on a residential side without a parking ban and none on a side with a ban (A-10); draw calls ≤ 150 (assumption A-8) |
-| M12 | Street life and speed trap | Road markings; traffic lights with a working two-phase cycle (32 s: green 12 s, amber 3 s, red-amber 1 s, at least 1 s all-red); street lamps with glowing heads; street furniture and bus stops from the REQ-018 data; speed trap with red flash and HUD message | REQ-021, REQ-022 | Unit: marking rules, light cycle at the listed clock values, trap trigger at 49.9, 50.0 and 50.1 km/h; e2e `tests/e2e/streetlife-world.spec.ts` (planned) |
+| M12 | Street life and speed trap | Road markings; traffic lights with a working two-phase cycle (32 s: green 12 s, amber 3 s, red-amber 1 s, at least 1 s all-red); street lamps with glowing heads; street furniture and bus stops from the REQ-018 data; speed trap with red flash and HUD message | REQ-021, REQ-022 | Unit: marking rules, light cycle at the listed clock values, trap trigger at 49.9, 50.0 and 50.1 km/h; e2e [streetlife-world.spec.ts](../tests/e2e/streetlife-world.spec.ts) |
 | M13 | Car feel and damage | Top speed 200 km/h, 6 gears, rpm and load model, spec table; tree crash damage (10 % each), car crash damage (5 % each) and body dents, health bar, explosion, respawn | REQ-006, REQ-020 | Unit: spec table within ±5 %, 10 tree crashes or 20 car crashes end at 0 %, dent depth by distance and the 0.4 m cap; e2e [car_feel.spec.ts](../tests/e2e/car_feel.spec.ts) and [car_damage.spec.ts](../tests/e2e/car_damage.spec.ts) |
 | M14 | Audio | Procedural Web Audio: engine by rpm and load, gear shifts, brakes and skid, wind, footsteps by surface; key U mutes; muted in tests | REQ-019 | Unit tests in tests/unit/audio/ (parameter functions, mute); e2e: U toggles the muted flag |
-| M15 | Trees and walking | Realistic trees and bushes; new walk and run cycles | REQ-024, REQ-025 | e2e `tests/e2e/trees.spec.ts` (planned) and [walk_anim.spec.ts](../tests/e2e/walk_anim.spec.ts) |
-| M16 | Traffic and pedestrians | Task `npc`. Lane graph from the REQ-016 and REQ-017 road data; traffic cars with IDM car following and stops at the REQ-021 lights; one car at a time through unsignalled junctions; pedestrians on sidewalks and crossings; seeded spawn and removal (at most 20 cars and 30 pedestrians); instanced meshes; contact with the player's car (feeds the car crash of M13). Needs M8 roads and M12 lights, so it merges after them | REQ-026 | Unit: the 10 checks of REQ-026 in tests/unit/traffic/; e2e [traffic.spec.ts](../tests/e2e/traffic.spec.ts); draw calls ≤ 150 |
+| M15 | Trees and walking | Realistic trees and bushes; new walk and run cycles | REQ-024, REQ-025 | e2e [trees.spec.ts](../tests/e2e/trees.spec.ts) and [walk_anim.spec.ts](../tests/e2e/walk_anim.spec.ts) |
+| M16 | Traffic and pedestrians | Task `npc`. Lane graph from the REQ-016 and REQ-017 road data; traffic cars with IDM car following and stops at the REQ-021 lights; one car at a time through unsignalled junctions; pedestrians on sidewalks and crossings; seeded spawn and removal (at most 20 cars and 30 pedestrians; today 10 cars, and 100 or 200 people); instanced meshes; contact with the player's car (feeds the car crash of M13). Needs M8 roads and M12 lights, so it merges after them | REQ-026 | Unit: the 10 checks of REQ-026 in tests/unit/npc/; e2e [traffic.spec.ts](../tests/e2e/traffic.spec.ts); draw calls ≤ 150 |
 | M10 | Scene tests | Short end-to-end scenes (up to 5 s each) that check the picture and the behaviour, such as collisions | REQ-001, REQ-005, REQ-006 | Each scene runs in `./localPipeline.sh`; the picture is compared with a reference image by Playwright `toHaveScreenshot` with `maxDiffPixelRatio: 0.01` under SwiftShader; a missed collision fails the scene |
 | M11 | Performance | Profile the game; cut draw calls, triangles and frame time; keep it pretty | REQ-001 | p95 frame time ≤ 16.7 ms at 1080p on the reference laptop (Iris Xe, manual), before and after in the timeline; CI checks draw calls ≤ 150 and triangles ≤ 1.5 M |
 
@@ -95,7 +96,7 @@ State on 2026-12-25 at about 18:00 UTC. **v0.28.0** is the current release: two 
 | M4 car, new trees with LOD, Sources dialog | done (0.3.4), released as v0.4.0 |
 | M2b pretty pipeline data (format 2, Meshopt D-009) | done (0.4.4) |
 | M7 street signs (REQ-016) | done (0.4.6), released in v0.5.0 |
-| M14 audio (REQ-019) | done: module (0.4.8), wired into the game (0.10.7): engine, gears, brakes, wind, footsteps, NPC horn, M to mute |
+| M14 audio (REQ-019) | done: module (0.4.8), wired into the game (0.10.7): engine, gears, brakes, wind, footsteps, NPC horn, U to mute (M until 2026-12-23) |
 | Facade attributes from OSM (REQ-018) | done (0.4.9) |
 | M10 scene tests, M15 walking animation (REQ-025) | done, released in v0.5.0 |
 | M12 street life and speed trap (REQ-021, REQ-022) | done (0.11.11): markings, two-phase lights (32 s), lamps, furniture, bus stops, speed traps; world rebuilt with the look |
@@ -131,7 +132,7 @@ State on 2026-12-25 at about 18:00 UTC. **v0.28.0** is the current release: two 
 | Police chase (REQ-051) | done (0.16.13): four hits within 30 s start a chase with blue lights and a recorded siren; rules in README and Help; since 0.21.2 they drive round queues and into yards (A-53) |
 | Missions (REQ-050) | done (0.17.8): timed errands to 13 real shops and home, a way to school from pedestrians, points and a high score, shop signs, and a paint shop at seven car repair shops (A-51) |
 | What's new: every release with date, time and bullets (REQ-055) | done (0.18.1): L or the What's new button in Help (A-52) |
-| Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up, with the player and the car; N or the touch Map button shows and hides it |
+| Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up (it turns with the player since 0.23.5), with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); real CC0 images since 0.21.3 (A-55) |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
 | CI in six parallel jobs (REQ-012, D-026) | done (0.22.8): a job of its own for the scenes; five jobs since 0.17.2, four since 0.12.8 |
@@ -191,12 +192,12 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 1 | One or two police cars in a chase, and officers who get out and beat up the player's figure (REQ-061) | the escape stays possible on the real map; the player is free again after 15 s at the latest; pictures of each phase | done (0.23.2), in v0.24.0 |
 | 2 | The minimap turns with the player (REQ-062), and M opens a big map with the route to the goal (REQ-063) | tests turn it through all headings; the route follows the streets to the errand's next stop | done (0.23.5), in v0.24.0 |
 | 3 | A speedometer with dial, needle, gear and odometer (REQ-064) | it shows in all vehicles, covers nothing on desktop, tablet and phone | done (0.23.9), in v0.24.0 |
-| 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | done (0.25.3), in v0.26.0 |
+| 5 | Recorded engine, driving and gear shift sounds with a free licence (REQ-042) | the engine follows the engine speed without audible steps, a shift sounds like a real gear lever; the credits are in the game | done (0.25.3), in v0.27.0 |
 | 6 | Walk into buildings; the rooms are made when the door opens, always the same for the same house (REQ-065) | each kind of building has its own rooms; E to the first picture in under 0.5 s; leaving frees everything | done (0.24.6), in v0.25.0; the owner raised the size limit ([D-029](decisions.md#decisions)) |
-| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | built ([B34a](tech.md#b34a-the-sports-ground-and-the-school-req-069)), in v0.25.0; the level bridge of the Schmuckerweg over the railway came in v0.26.0 |
+| 7 | The Feldbergschule and its sports ground (REQ-069) | a third area, 1 km around the school like the other two (owner, 2026-12-23), joins the world; the pitches and the school can be recognised | built ([B34a](tech.md#b34a-the-sports-ground-and-the-school-req-069)), in v0.25.0; the level bridge of the Schmuckerweg over the railway came in v0.27.0 |
 | 8 | Crows on the sports ground that eat peanuts (REQ-070) | E throws peanuts; the crows come, eat and call | done (0.26.7), in v0.27.0 |
-| 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | done (0.25.4), in v0.26.0; runs with a jam of 60 s or more fell from 39 to 7 of 72 |
-| 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | done (0.25.2), in v0.26.0 |
+| 9 | Real crashes of the traffic cars (REQ-068) | the push fits the hit; the damage shows where the hit was; no new jams | done (0.25.4), in v0.27.0; runs with a jam of 60 s or more fell from 39 to 7 of 72 |
+| 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | done (0.25.2), in v0.27.0 |
 | 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | done (0.24.3), in v0.25.0 |
 | 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | done (0.27.7), in v0.28.0 |
 | 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 done (0.27.10): 60 instead of 30 pictures per second on the graphics card; iteration 3 in v0.30.0 |
@@ -212,10 +213,10 @@ Order: work on the same files runs one after the other; everything else runs at 
 | Step | Task | Done when | Release and order |
 |---|---|---|---|
 | 8, 14 | Crows, maintenance and the kill guard | as in the plan above | done, in v0.27.0. v0.26.0 was tagged but never published: its release build was very slow and one test ran into its time limit. So v0.27.0 also brings the drifts, jumps, sounds, crashes and the bridge |
-| 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | done (0.27.18, on `main`), in v0.28.0; before the release all scenes are measured once more on a quiet machine |
+| 12, 13 | Text size and FPS box, performance iteration 2, and the nine findings of the review of v0.26.0 | as in the plan above | done (0.27.18), in v0.28.0 |
 | 16 | Day and night in the options (REQ-075) | stars, moon, sun and clouds in the right places; lit lamps, headlights and windows; the frame budget holds | v0.31.0; after step 28 |
 | 17 | Trees with wounds in the bark, and more things that break (REQ-076) | the damage adds up and shows; a list of all solid things | v0.30.0; beside step 28 |
-| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | done (0.28.8 to 0.28.10), in v0.29.0 |
+| 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | done (0.28.8 to 0.28.12) with eight types, in v0.29.0 |
 | 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | v0.32.0; after steps 16 and 18 |
 | 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.33.0 |
@@ -227,11 +228,11 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 #### Prettier, faster and crash-free (owner wishes of 2026-12-24)
 
-**How the game looks now** (seen in the pictures of [README](../README.md) and the reference pictures of the tests): the picture is milky and has little contrast; shadows are blue and soft; the sky is almost white; near the houses the ground is a blurry aerial photo with white patches; lawns are flat stripes; trunks are grey stripes; cars and people of the town are plainer than the red car; a large box with technical text covers the view.
+**How the game looks now** (seen in the pictures of [README](../README.md) and the reference pictures of the tests): the picture is milky and has little contrast; shadows are blue and soft; the sky is almost white; near the houses the ground is a blurry aerial photo with white patches; lawns are flat stripes; trunks are grey stripes; the people of the town are plainer than the red car (so were the other cars until step 18); a large box with technical text covers the view.
 
-**How fast it is now:** about 30 pictures per second on the owner's laptop, limited by the graphics card. Each picture draws 1.2 to 1.5 million triangles, wherever the camera looks ([table](perf.md#on-a-graphics-card)).
+**How fast it was then:** about 30 pictures per second on the owner's laptop, limited by the graphics card. Each picture drew 1.2 to 1.5 million triangles, wherever the camera looked ([table](perf.md#on-a-graphics-card-iteration-1)). Since v0.28.0 it is up to 60 ([why](perf.md#why-30-pictures-per-second-and-60-now)).
 
-**What can end the game now:** nothing handles a lost graphics context, and nothing catches an unexpected error in the picture loop.
+**What could end the game then:** nothing handled a lost graphics context, and nothing caught an unexpected error in the picture loop. Both are repaired since v0.28.0 (step 23).
 
 | Step | Task | Done when | Release |
 |---|---|---|---|
@@ -290,14 +291,14 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 #### After v0.24.0
 
-1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needs 175; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
+1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
 2. CI time (D-026): the touch devices run in a job of their own (0.17.2). The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release ran every test in one job until 2026-12-24 (72 minutes for v0.25.0); now it runs the same six jobs.
-3. CC0 car sound recordings (REQ-042): after the owner's yes to the downloads.
+3. Car sound recordings (REQ-042): done (0.25.3), in v0.27.0.
 4. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 51 guard branches remain ([testing.md](testing.md)).
+5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 61 of 6,766 branch outcomes remained on 2026-12-24 ([testing.md](testing.md)).
 6. Drop the CI retry in `playwright.config.ts` once CI stays green.
 7. M11 streaming: load the world in tiles around the player.
-8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the traffic cars and the people get finer models (they look blocky beside the new houses)? Shall the `touch` and `scenes` jobs become required checks (D-026)? Which numbers in A-51 to A-60 need a change?
+8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the people get finer models (they look blocky beside the new houses and cars)? Shall the `touch` and `scenes` jobs become required checks (D-026)? Which numbers in A-51 to A-60 need a change?
 
 ## Owner feedback log
 

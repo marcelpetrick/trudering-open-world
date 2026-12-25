@@ -18,7 +18,7 @@ interface ErrandKind {
 }
 
 const SHOP_REACH = [200, 1500] as const;
-/** The way to school is one way, and the area has only two schools about 2.5 km apart. */
+/** The way to school is one way, and the area has only three schools about 2.5 km apart. */
 const SCHOOL_REACH = [100, 3000] as const;
 
 const ERRAND_KINDS: Readonly<Record<ErrandId, ErrandKind>> = {

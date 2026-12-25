@@ -59,8 +59,8 @@ These are general, well-known techniques. We observed them in the public game an
 
 - Our own code under GPL-3.0-or-later, with tests and a pipeline from day one ([AGENTS.md](../AGENTS.md)).
 - Bavarian open data (LDBV LoD2 buildings with real roofs, single trees with heights) instead of the Polish and Czech sources.
-- Phone support is later work. See the [post-MVP targets in B18](#b18-performance-devices-and-look-research-2026-12-14).
-- Two cat companions are planned. The motorbike is deferred (D-003).
+- Touch controls exist (REQ-015). See the [post-MVP targets in B18](#b18-performance-devices-and-look-research-2026-12-14).
+- Two cats follow the player on foot ([B10](#b10-the-cats-walking-companions)). The motorbike is deferred (D-003).
 
 ## Part B: Trudering, the derived technical plan
 
@@ -80,10 +80,10 @@ These are general, well-known techniques. We observed them in the public game an
 | Rendering | Pin **Three.js r187** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
 | Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). | TypeScript checks types before runtime. Vite serves the client during development and builds static files with hashed names for GitHub Pages. GLSL supplies WebGL shaders. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely (polygons and roof triangulation), rasterio (GeoTIFF and CRS transforms) and Pillow (WebP). CityGML is read with the standard library XML parser, and the GLB writer is our own code. Exact versions are in `requirements-pipeline.txt`. | Declared project language; geodata tooling lives in Python; Kudowa did the same |
-| Hand-made models | **Blender**, run headless with `bpy` scripts for repeatable exports | Landmarks, car and motorbike details |
+| Hand-made models | **Made in code** in the game client. Blender was the plan at first; nothing uses it. | The vehicles, the traffic cars, the people and the cats need no model file |
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
-| Lint / format | Python: **Ruff** (lint) + **Black** (format). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck. Workflows: actionlint. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
+| Lint / format | Python: **Ruff** (lint) + **Black** (format) + mypy (types). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck (lint) + shfmt (format). Workflows: actionlint and zizmor. Spelling: typos. Known weak spots in dependencies: pip-audit and `npm audit`. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
 | Charts | **Matplotlib 3.11.2** draws the history chart in the README (`scripts/history_chart.py`). See [B22](#b22-history-chart-matplotlib-2026-12-15). | Writes a static PNG without a browser. Pinned in `requirements-pipeline.txt`. |
 | Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
 
@@ -163,17 +163,19 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 | Module | What it does |
 |---|---|
-| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts` | start, game loop with fixed 60 Hz steps, loading and building the world |
+| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `takeAway.ts` | start, game loop with fixed 60 Hz steps, loading and building the world, uploading only what changed, freeing what goes |
 | `game/` | keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
-| `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
+| `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and their bodies, which the parked cars and the police car use too ([B54](#b54-bodies-of-the-traffic-cars-req-077)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `sport/` | the sports ground of the Feldbergschule ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
+| `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
+| `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
@@ -188,7 +190,7 @@ Three questions have lists of their own. `roofs` tells on which cars a vehicle c
 
 The list below is the plan of phase 1. It shows ideas for the larger map, such as the streamer.
 
-- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (see [B18](#b18-performance-devices-and-look-research-2026-12-14)), URL deep links (`?at=&as=&car=`), profiler (`?perf=1`).
+- **core/:** boot, loop (fixed 60 Hz physics step, variable render), input (keyboard, gamepad), quality tiers (see [B18](#b18-performance-devices-and-look-research-2026-12-14)), URL deep links (`?at=&as=&car=`, not built; `?view=` sets a fixed camera), profiler (built as `?profile`).
 - **world/:**
   - `streamer.ts`: priority queue, concurrency 2–3, hysteresis, backoff, dispose.
   - `terrain.ts`: grid meshes; `heightAt(x, y)` uses the same triangle split.
@@ -205,7 +207,7 @@ The list below is the plan of phase 1. It shows ideas for the larger map, such a
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
 - **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake the police siren and the crows from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
+- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake, the police siren and the crows from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -304,8 +306,8 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
   - Optional wheelie when the throttle is pressed hard at low speed.
   - Single-track collision: a capsule.
   - Rider and bike are Blender GLBs (or procedural first, Blender later).
-- **More cars later:** AI traffic on the OSM graph (right-hand lanes, junction gap acceptance), parked cars on driveways and along kerbs.
-- **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games. The URL can start directly in a vehicle (`?as=car&car=sedan`).
+- **More cars:** traffic on the street graph ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) and parked cars along kerbs and on parking lanes ([B33](#b33-rich-city-street-objects-req-018)).
+- **Enter and exit:** walk up to the vehicle and press **F**, as in typical open-world games.
 
 #### Red car, buggy and tank (REQ-056 and REQ-058)
 
@@ -506,7 +508,7 @@ Benches, bins, shelters, stands, post boxes and cameras did not stop the car bef
 - **A trunk on a street.** Traffic waits behind it for 3 s and [goes round it](../src/npc/traffic.ts) when the way is free, else it stays; new cars keep 25 m away and people walk round it. It gets the lower 65 % of the tree as short boxes. After 30 s it is taken away when no part of it is in view. The time starts when it first lies on a street. Beside the street it stays.
 - **A shoved car** ([shoved.ts](../src/street/shoved.ts)). The push is the older rule for two equal cars, with a bounce of 0.3 (`pushBody` in [flight.ts](../src/npc/flight.ts)). What the vehicle loses counts along its way and not along its nose, so a car that drifts into it is slowed like one that drives straight; a heavier or lighter vehicle counts as a faster or slower one (`closingFor` in [collision.ts](../src/npc/collision.ts)). Traffic cars follow the real masses instead ([impact.ts](../src/npc/impact.ts), [B31](#b31-thrown-traffic-cars-req-039)). The parked car stays on its wheels. While it slides it is out of the grid: the player's vehicle pushes it on, but not while it flies over it, and it stops at whatever is in the grid. A car that turns beside a wall is moved off it, and without room to turn it stops as it was. Then it is an obstacle again at its new place, for the player, thrown cars, the police, the traffic and the walker. If it would pin the vehicle against a house, it stays out of the grid until the vehicle has left. A moving traffic car that it slides into is thrown; at a standing or slow one it stops. On a street it is towed away by the rule of the trunk. A flat car is no obstacle for traffic.
 - **The way round.** A traffic car moves aside only as far as it must, on the smaller free side: to the left at most 0.5 m over the middle of the opposite lane, but 1.4 m also where the lanes lie closer together, and to the right at most 0.5 m. It first checks for people, other cars and walls beside the thing. Traffic that comes towards it stops for it, so 40 m are enough. The player and the police car may not stop. So they must be farther away than they drive while the car goes round and back: about 120 m at 50 km/h and 220 m at 100 km/h when the thing lies in the middle of the lane, and more where the limit is low. The distance is the straight line, whatever the street, because the route of the car reaches only about 70 m ahead and may turn off before them. Only a vehicle within 8 m of the line of the car that heads less than 15° off the straight way from it counts as driving away. A player who turns round at a dead end, or drives through a loop road at 150 km/h, can still meet the car. [The test](../tests/unit/npc/oncoming.real.test.ts) meets the player at about 50 places of the shipped map. It may start on a junction or cross one, and claims it first. A car that is stuck does not hold up those whose way is clear. It does not wait for an oncoming car that stands where the two would meet as close on their own lanes. So a car that moves aside can overlap a standing one by up to 0.4 m more than its lane already does.
-- **Where traffic still waits.** This is a sample, because the result depends on the other traffic. Each of the 46 parked cars was shoved from behind at 30 and 60 km/h, which gives 92 cases. Traffic ran for 240 s in view of the player, with the random seeds 1, 2, 3, 4, 5, 7, 8 and 11. A car waited for 60 s or more in 4 to 10 of the 92 cases, 54 of 736 in all; before cars went round, it was 17 to 19 in three other runs. In 16 cases a car cut a corner of the shoved car on a turn link (A-57).
+- **Where traffic still waits.** This is a sample, because the result depends on the other traffic. Each of the 46 parked cars of that day was shoved from behind at 30 and 60 km/h, which gives 92 cases. Traffic ran for 240 s in view of the player, with the random seeds 1, 2, 3, 4, 5, 7, 8 and 11. A car waited for 60 s or more in 4 to 10 of the 92 cases, 54 of 736 in all; before cars went round, it was 17 to 19 in three other runs. In 16 cases a car cut a corner of the shoved car on a turn link (A-57).
   - With all eight seeds: cars 11, 17, 21 and 44 at 60 km/h. Cars 21 and 44 lie in the middle of a junction, and the way is too narrow for all arms or shut by the queue across. Cars 11 and 17 lie on a turning place, where the turning car would touch them.
   - With some seeds: car 33 at 30 km/h (6 of 8); cars 0, 15 and 22 at 30 km/h and car 43 at 60 km/h (2 or 3 of 8); car 2 at 60 km/h (2 of 8); cars 14, 20 and 44 at 30 km/h (1 of 8). The longest of these waits was 231 s, at car 33.
 - **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence holds where a cut would need one more. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s.
@@ -579,7 +581,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 - `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same six jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX 1.7 format ([B52](#b52-the-software-bill-of-materials-req-060)) and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly, with one pull request for the small updates of each.
 
-**Workflows planned for the larger map:**
+**The first plan of the workflows** (2026-12-14). It is kept for its reasons; the list above is what runs. `world-data.yml` was not built: the world files are in git ([D-005](plan.md#decisions-made-in-this-plan)).
 
 1. **`ci.yml`** (push and PR):
    - lint;
@@ -597,7 +599,7 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
    - `actions/upload-pages-artifact` and `actions/deploy-pages`.
    - PR builds can upload a preview artifact.
 
-**Branching:** work directly on `main` ([docs/workflow.md](workflow.md)), with **atomic commits and Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`). Every commit must pass `localPipeline.sh` before it is pushed.
+**Branching:** work on a `wip/<task>` branch; `main` moves to it when CI is green ([docs/workflow.md](workflow.md)). Use **atomic commits and Conventional Commit messages** (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `perf:`, `test:`). Every commit must pass `localPipeline.sh` before it is pushed.
 
 ### B11a. Architecture (C4)
 
@@ -657,9 +659,9 @@ Both diagrams are Mermaid flowcharts with the C4 level in the text above and the
 ### B12. Development loop (adapted from Kudowa)
 
 - **Markdown as project memory:** `docs/` holds decisions ([decisions.md](decisions.md)), landmark briefs with reference photo links, and a backlog.
-- **Walk, notice, fix:** every bug or wish is tied to a deep link (`?at=…&as=…`) so it can be reproduced and screenshotted.
+- **Walk, notice, fix:** every bug or wish is tied to a place, so it can be reproduced and screenshotted. `?view=x,y,z,tx,ty,tz` sets a fixed camera; with `?teleport` a test can put the walker or the car anywhere.
 - **Automated playtests:** Playwright scripts teleport through the landmark list, drive a scripted route with the car, and check FPS, console errors, "stuck" detection and screenshots. They run locally and in CI.
-- **Profiling:** `?perf=1` overlay with frame-time percentiles, draw calls, triangles and memory.
+- **Profiling:** `?profile` records the time of each part of a frame ([perf.md](perf.md#run-the-scene-benchmark)); the FPS box shows the frame rate ([B50](#b50-text-size-and-the-frame-rate-box-req-072)).
 
 ### B13. Performance targets
 
@@ -671,7 +673,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| **1. Investigation** (now) | [research.md](research.md), tech.md, OSM inventory | docs reviewed and accepted |
+| **1. Investigation** (done) | [research.md](research.md), tech.md, OSM inventory | docs reviewed and accepted |
 | 2. First prototype | **1 km radius around the Turnerschule** (V-07): terrain, ortho ground, LoD2 buildings, trees, walking mode and one car (V-08), Pages deploy via Actions | playable link on GitHub Pages, `localPipeline.sh` and CI green |
 | 3. Companions + area | both cats, then the whole area incl. Truderinger Wald with streaming/LOD | 60 fps target met, playtest script passes |
 | 4. Polish | landmarks (Blender), facades, audio, minimap, places panel, day time and seasons, sources page | local "recognisability" check against photos |
@@ -793,7 +795,7 @@ The MVP targets desktop browsers. All phone budgets, settings and tests below ar
 **Biggest wins for our scene, in order**
 
 1. **Merge buildings per 250 m cell:** about 50 draws (est.) for 7,343 buildings.
-2. **Trees** (built, [REQ-024](requirements.md#requirements)): one instanced mesh per active variant and level, and one shared impostor mesh. Every 2 m of camera travel, sort plants by distance. Upload the changed span of each instance buffer. The start view uses at most 150 draw calls and 1.5 million triangles in the browser gate.
+2. **Trees** (built, [REQ-024](requirements.md#requirements)): one instanced mesh per active variant and level, and one shared impostor mesh. Every 2 m of camera travel, sort plants by distance. Upload the changed span of each instance buffer. The browser tests allow at most 206 draw calls and 1,689,036 triangles in the start view ([budget.ts](../tests/e2e/helpers/budget.ts)).
 3. **Fog and far plane:** 250–500 m on phones, 1.2–1.5 km on desktop.
 4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
 5. **Shadows** (built, [D-012](decisions.md)): two sun shadow maps of 1024² that cover 200 × 200 m around the player or the car.
@@ -832,8 +834,8 @@ How the controls behave:
 - **Who sees them.** A device with a coarse pointer (touch screen) shows the controls. The last input wins: a mouse click or a game key hides them, a touch shows them again. A tapped button keeps the focus and only the keys that work it: Space and Enter on a button, Space on a box, the arrow keys on a slider. All other game keys reach the game. On a desktop with a mouse nothing changes.
 - **Stick.** A touch on the left 45 % of the screen places a floating stick (radius 56 CSS px). The stick centre is moved into a zone below the HUD text, inside the safe area and left of the buttons. Walking is analog: the walker speed scales with the stick length. Past 90 % of the radius the player runs. In the car the stick steers only (left and right, linear).
 - **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
-- **Buttons.** Walk: Car (gets in within 3 m, as F) and Fly. Car: Fix (hold to repair), Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
-- **Top row.** Settings (look sensitivity, button opacity, sound, vibration) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
+- **Buttons.** Walk: Car (gets in within 3 m, as F), Fly, Picnic and Pogo. Call car, Door and Feed show only when they do something: Door takes the place of Picnic, Feed that of Pogo. Pogo stick: Jump, Walk and Fly. In a house: Door. Car: Fix (hold to repair), Paint at a workshop, Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
+- **Top row.** Help (?), an Errand button while there is one, settings behind ⚙ (look sensitivity, button opacity, sound, vibration, Vehicles and Game options) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
 - **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the HUD label ("Muted (U)" or "Sound on (U)") and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
 - **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. With the map open on an upright phone the HUD box ends at the margin of the screen, and a street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. On a phone held sideways (landscape, at most 480 CSS px high) and on a short upright one (at most 620 CSS px high, for example with the bars of the browser), Fix stands left of Exit, so the car buttons need two rows and stay below the top row; on longer upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
 - **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
@@ -883,7 +885,7 @@ Use `high` for the desktop MVP. When phone tiers are added, select a tier with `
 | fps target | 30 | 30 | 60 |
 | Pixel ratio | 1.0 (adaptive to 0.75) | 1.5 | min(dpr, 2) |
 | Shadows | baked + blob shadows | baked + 1 × 1024² for movers | baked + `SunLight` 2 × 2048² for movers |
-| Simpler trees from | impostors from 40 m | impostors from 80 m | simpler meshes from 120 m and 400 m |
+| Simpler trees from | impostors from 40 m | impostors from 80 m | simpler meshes from 120 m and 400 m (first proposal; today from 30, 80 and 250 m, then an impostor) |
 | Fog / far | 250–300 m | 400–500 m | 1.2–1.5 km |
 | Ortho (KTX2) | 0.5 m | 0.4 m | 0.4 m per tile |
 | Post-processing | none | none | optional bloom, LUT, AO |
@@ -951,8 +953,8 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 | Area | Choice |
 |---|---|
 | Game client | **TypeScript + Three.js r187 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). TypeScript checks types at build time. Vite gives fast reloads and hashed file names. |
-| Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip (est.), no threads needed) only if real collisions or suspension are wanted. |
-| Assets | Meshopt and KTX2 through `gltf-transform` (MIT) in the pipeline. |
+| Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). (Today: with our own collision grid; the package is not used.) **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip (est.), no threads needed) only if real collisions or suspension are wanted. |
+| Assets | Meshopt and KTX2 through `gltf-transform` (MIT) in the pipeline. (Today: KTX2 and `gltf-transform` are not used.) |
 | Pipeline | **Python 3.14** (unchanged). |
 | Performance hot paths | No custom WebAssembly at first. JS over typed arrays is fast enough for culling 12k instances; the wasm we need (Meshopt decoder, KTX2 transcoder, optionally Rapier) comes with the libraries. Workers for loading and decoding. |
 | Tests | Vitest (unit, coverage), `tsc --noEmit` (types), Playwright (e2e, SwiftShader). |
@@ -975,7 +977,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 **How it works** (code in `src/audio/`):
 
-- The pure modules hold all the numbers and are unit-tested to 99 % or more of lines:
+- The pure modules hold all the numbers and are unit-tested, 100 % of their lines:
   - `engine.ts`: rpm to firing frequency (rpm / 60 × cylinders / 2), voice gains under load and off load, idle wobble, rev-limiter bounce, start flare.
   - `car.ts`: shifts, overrun pops, brake squeal, tyre skid, rolling noise for asphalt, paving and grass, wind and reverse whine. It also scales the crash, glass and debris recipes by impact speed.
   - `footsteps.ts`: foot plants from the gait phase, step intensity, one sound recipe per surface.
@@ -1033,7 +1035,7 @@ Update the reference on the CI browser and OS after an intentional visual change
 npx playwright test --project=scenes --update-snapshots=all
 ```
 
-[Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view uses the start-view budget of 150 calls and 1.5 million triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The orthophoto scene checks the road corridor. The [junction scene](../tests/e2e/scenes/roads.spec.ts) checks texture loads and contact heights and saves a screenshot. Add the facade close-up with the M2b facade shader.
+[Movement scenes](../tests/e2e/scenes/movement.spec.ts) save the per-tick state, contacts and render metrics. Their final camera frames the scene from above, and their traces record the gameplay cameras. [Street view](../tests/e2e/scenes/street.spec.ts) saves the screenshot and probes its colours. The street view has a limit of 229 calls and 1,610,042 triangles. The movement scenes use limits of 225 calls and 2.5 million triangles and include the first static-shadow update. The orthophoto scene checks the road corridor. The [junction scene](../tests/e2e/scenes/roads.spec.ts) checks texture loads and contact heights and saves a screenshot. The [houses scene](../tests/e2e/scenes/houses.spec.ts) shows the facades close up.
 
 ### B22. History chart: Matplotlib (2026-12-15)
 
@@ -1114,7 +1116,7 @@ The wave uses the existing instanced figure. The per-instance walk attribute get
   - Cars turn into a dead end shorter than 15 m only when there is no other way, and they start with at least 15 m of lane ahead.
 - **What is not solved.** A stop can still last more than a minute (up to 77 s in 3 of 108 runs), for example where several approaches share one short link. Cars whose bodies block each other would stay: the circle rule moves a car only when its way is clear. This did not happen in the 108 runs. Turning cars still overlap each other at times. Numbers: [perf.md](perf.md#more-pedestrians-req-026).
 
-**Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, so a horn sound can be added later. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
+**Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, and `main.ts` plays the horn with it. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
 
 **Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). [fullLinks.test.ts](../tests/unit/npc/fullLinks.test.ts) has the rules at junctions and three places of the shipped map that locked before. [walkRound.test.ts](../tests/unit/npc/walkRound.test.ts) has the ways round things. The first three test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 1.9 s and 2.1 s, 7.9 m and 8.1 m, 0.9 m/s and 1.1 m/s, 24.9 m and 25.1 m, 1.9 m and 2.1 m. [pedestrianSafety.test.ts](../tests/unit/npc/pedestrianSafety.test.ts) drives the car straight at four people at 10, 50 and 200 km/h. It checks every step that the gap between the car body and each person stays above 0, and that each person was more than 2 m from the car's line while the car was beside them. It also checks a wall on one side and a narrow alley. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. The REQ-031 test rolls the car at a person at 50 km/h from 14 m. In every frame for 1.5 s it measures the gap between the car body and the person. The person must end more than 2 m from the car's line, the gap must stay above 0, a bubble with a line must show, a shout must reach the sound and the car's health must stay 100. Lane geometry and frame timing vary, so each check tries up to six cars or people.
 
@@ -1182,7 +1184,7 @@ show a residential junction.
 [The mesh tests](../tests/pipeline/test_alkis.py) check for overlapping asphalt triangles
 in a 40 m square at each of those two junctions and at Kästlenstraße and Scheibenwiesenweg.
 [The browser budget test](../tests/e2e/smoke.spec.ts) checks high-quality startup and driving
-through a static shadow update. The shipped Turnerschule world is 25,063,973 bytes.
+through a static shadow update. The shipped world is 38,020,238 bytes.
 See [the width and sidewalk measurements](research.md#street-width-and-sidewalk-check).
 
 [The surface query](../src/roads/height.ts) returns `carriageway` on vehicle asphalt and
@@ -1253,7 +1255,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 | Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
 | Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
 
-The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 25,063,973 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,020,238 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 
 **Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
 
@@ -1274,7 +1276,7 @@ joined extract in the raw folder as `osm.json`.
 Build the full format 2 slice by following the [README](../README.md#world-data).
 Use the raw directory that holds the joined extract, then ship the entire output
 directory. The published Turnerschule slice includes the compressed buildings, split
-tree records, 25 orthophoto tiles and the generated manifest. The world stays under
+tree records, 59 orthophoto tiles and the generated manifest. The world stays under
 50 MB. Check that the start view loads and that the [file and frame budget tests](../tests/e2e/streetlife-world.spec.ts)
 pass.
 
@@ -1527,7 +1529,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | Hub cap beside the hit | 25 km/h | Lies on the road |
 | Engine, hit on the front | 30 km/h | Steam; full at 80 km/h |
 
-Undamaged traffic cars share their geometry. A car gets its own when it is hit, and then takes two draw calls: body and glass.
+Undamaged traffic cars share their geometry. A car gets its own when it is hit, and then takes one draw call, with its glass ([B54](#b54-bodies-of-the-traffic-cars-req-077)).
 
 **After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. A door behind a railing does not open, however near the railing is. When a car is pushed against the railing beside the driver, the driver slips past the end of the car and never goes over the railing ([test](../tests/unit/npc/drivers.test.ts)). Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
 
@@ -1604,10 +1606,13 @@ the player's car and stop thrown wrecks.
 
 Check the [placement fixtures](../tests/pipeline/test_streetlife.py) and the
 [shipped counts](../tests/e2e/streetlife-world.spec.ts). Fence and hedge
-counts are rendered fragments after clipping. The supplied extract gives
+counts are rendered fragments after clipping. The world of three circles
+(counted in `streetlife.json`, 2026-12-25) has 3,090 lamps, 234 benches, 103 bins,
+74 bicycle stands, 19 post boxes, 80 bus stops, 105 fence fragments,
+598 hedge fragments and 84 parked cars. The first circle alone had
 1,190 lamps, 63 benches, 31 bins, 10 bicycle stands, 7 post boxes,
 19 bus stops, 58 fence fragments (5,540.66 m) and 427 hedge fragments
-(9,768.38 m). The slice has 20 parked cars. Most residential streets have no `width` tag and take the
+(9,768.38 m) and 20 parked cars. Most residential streets have no `width` tag and take the
 5.4 m default, which is too narrow for a parked row beside two traffic lanes. The independent live count
 remains unverified.
 
@@ -1616,9 +1621,10 @@ Open the screenshot checks for the [bicycle stands](../tests/e2e/golden/richcity
 [parked car](../tests/e2e/golden/richcity-parked-car.png). Run
 `PW_PORT=51601 ./localPipeline.sh` to check the built views.
 
-The default start frame on Chromium with SwiftShader uses 152 draw calls
-and 1,471,165 triangles. The REQ-018 target is 150 calls. The browser check
-uses 168 calls with the D-025 margin. The close-ups use 94 calls and
+The start view took 153 draw calls in the budget test of 2026-12-25,
+on quality low ([perf.md](perf.md#before-and-now-iteration-2)). The REQ-018 target is 150 calls. The
+browser check allows 193 calls and 1,529,308 triangles (D-025).
+When the street objects were new, the close-ups used 94 calls and
 1,546,394 triangles for the stands, 93 calls and 1,484,898 triangles for
 the post box, and 115 calls and 1,566,869 triangles for the parked car.
 
@@ -1955,7 +1961,7 @@ How it works:
 - **Step time.** Old and new driver measured side by side in Node, 60 chases each. With traffic, the mean step took 0.33 ms before and 0.32 ms after, and the 99th percentile 3.1 and 1.4 ms. Steps over 3 ms fell from 1.1 % to 0.15 %. In yards the mean rose from 0.21 to 0.37 ms, and steps over 3 ms fell from 0.37 % to 0.21 %. The first step looks for the place where the car appears and takes up to about 8 ms. A step in which the car touches a wall can take 4 to 15 ms: that is the collision sweep of the player's car. In yards this happens more often than before.
 - **Leaving.** It drives off at 50 km/h and goes once it is out of view and 60 m away. Out of view it also goes after 20 s without 8 m of progress, also when no way leads on or its street ends. In view it goes at 300 m. After 60 s it goes in any case.
 - **Start without a dropped frame.** The first steps of the first chase take several times as long as later ones. `warmUp` of the driver runs a trial chase of 4 s of game time while the game loads (about 0.2 to 0.4 s in Node on a loaded machine). Three cars close the street in it, so the first search for a way of its own is done there too. It changes nothing in the game and takes no random numbers. The hidden model is in the scene when the game compiles its materials, so the first show of the police cars makes no new shader program. The first picture also [draws the police car unseen](#b54-bodies-of-the-traffic-cars-req-077).
-- **Model.** The body is the hatchback of the traffic cars in silver. The letters are flat faces, so there is no picture to load. The car carries no coat of arms. Each blue light is on for 0.35 s in turn.
+- **Model.** The body is a short saloon (4.1 m) in silver, made like those of the traffic cars ([B54](#b54-bodies-of-the-traffic-cars-req-077)). The shader draws the band and the word POLIZEI, so there is no picture to load. The car carries no coat of arms. Each blue light is on for 0.35 s in turn.
 - **Loop.** One two-tone period is 32,275 samples (1.4637 s), found by correlation at 2.30 s, where two periods in a row match by 0.968. The seam lies inside the low tone. There the first 0.1 s fade from the sound that follows the period in the recording, so the step from the end to the start is a step of the recording. To cut it again, follow `python3 tools/cut_siren_loop.py --help`. It is done when it prints the start and the length.
 - **Siren.** It loops [a recording](assets.md#sounds) of a German police car, `web/public/sounds/police-siren.wav` (65 kB). The page fetches it once the game is ready. If it does not load or decode, two generated tones of 440 and 585 Hz take turns every 0.75 s. The choice is made each time the siren starts, so a running siren never changes its voice. The recording gets the level 0.5 and the generated tones 0.2: that is about the same loudness (A-weighted). The siren is full up to 25 m and silent from 400 m. It has no Doppler shift, like the other sounds of the game. It plays into the master volume, so mute and volume count.
 
@@ -2052,28 +2058,29 @@ The missions are timed errands to real shops ([REQ-050](requirements.md#requirem
 2. Read the printed list. It gives the number of places per kind and each place that was left out, with the reason.
 3. Run `git status web`. Only `shops.json` and `manifest.json` may show. The full build writes the same `shops.json`.
 
-**Which places count.** A place needs a name and must lie inside the playable area. The name comes from the map, except for the two schools below. The kinds are bakery, supermarket, pharmacy, car repair shop and school. A car dealer counts as a car repair shop when its `service` tag lists `repair`. Names are plain text. There are no logos and no brand colours.
+**Which places count.** A place needs a name and must lie inside the playable area. The name comes from the map, except for the names of the three schools below. The kinds are bakery, supermarket, pharmacy, car repair shop and school. A car dealer counts as a car repair shop when its `service` tag lists `repair`. Names are plain text. There are no logos and no brand colours.
 
-**Schools.** The map has the two schools as buildings without a name. So `SCHOOLS` in [pipeline/shops.py](../pipeline/shops.py) names them by hand, each with a point in front of its street wall:
+**Schools.** The map has the first two schools as buildings without a name, and the third as "Grundschule an der Feldbergstraße". So `SCHOOLS` in [pipeline/shops.py](../pipeline/shops.py) names them by hand, each with a point in front of its street wall:
 
 - Turnerschule: way 27597492, the main building. The sign faces the gate at Turnerstraße.
 - Markgrafenschule: way 24889597, tagged `school=elementary`, 64 m from the centre of the second circle (A-46). The sign faces Markgrafenstraße.
+- Feldbergschule: node 2661592964, the primary school at Feldbergstraße 85 ([REQ-069](requirements.md#requirements)). The sign is on the gable towards the street.
 
-When a map update loses one of these ways, the build stops with its name, its way ID and the reason. Find the new way on the map and correct `SCHOOLS`.
+When a map update loses one of these ways or the node, the build stops with its name, its ID and the reason. Find the new one on the map and correct `SCHOOLS`.
 
 **Sign and visit point.** The visit point of a shop or a school lies on a sidewalk: a mapped `highway=path` or `highway=footway`, or a path of the walking graph. Crossings, private ways, bridges and tunnels do not count. `roadgraph.json` leaves out `highway=path`, so the pipeline reads the sidewalks of Wasserburger Landstraße from the map data. The search takes the first step of this list that gives a hit:
 
 1. Only for a car repair shop: a lane at most 15 m from the sign. Only a car uses this point, so it lies where the car drives. No errand sends a walker there.
 2. A sidewalk at most 15 m from the sign.
 3. Only for a bakery, supermarket or pharmacy: a sidewalk of a street (`footway=sidewalk` or `path=sidewalk`) at most 40 m from the sign. The game draws these as pavement. Other paths can cross a yard.
-4. A sidewalk at most 40 m from the sign, or 60 m for the two schools.
+4. A sidewalk at most 40 m from the sign, or 60 m for the three schools.
 5. A lane within the same distance. No place needs this today.
 
 Each step looks at the walls within 15 m of the place. The sign hangs on the wall that gives the hit:
 
 - In the steps up to 15 m, the wall nearest to the place wins. So the sign stays at the shop. The shortest way would hang the sign of Edeka Uhlig on the wall of its neighbour, Backstube Wünsche.
 - In the steps beyond 15 m, the wall with the shortest way from sign to visit point wins.
-- For the two schools only the wall at the point set by hand counts. The Turnerschule has another wall with a shorter way (44.3 m), but it does not face the gate.
+- For the three schools only the wall at the point set by hand counts. The Turnerschule has another wall with a shorter way (44.3 m), but it does not face the gate.
 
 The visit point is the nearest point that passes all these checks:
 
@@ -2085,13 +2092,13 @@ The visit point is the nearest point that passes all these checks:
 
 A place without such a point is left out.
 
-These visit points lie more than 15 m from their sign: Turnerschule 50.6 m, Traublinger 38.3 m, Rewe 22.0 m, Markgrafenschule 20.4 m, Bachmeier 20.1 m, AR 17.5 m and Nabholz Reifendienste 15.2 m. Another wall of Rewe has a path at 19.6 m. That path lies in a yard, more than 8 m from the drawn pavement in front of the wall, so step 3 does not take it.
+These visit points lie more than 15 m from their sign: Turnerschule 50.6 m, Alnatura Super Natur Markt 39.6 m, Traublinger 38.3 m, Backstube Wünsche 33.7 m, Mahag 31.7 m, Feldbergschule 31.5 m, Netto 29.3 m, A.T.U 29.1 m, Friedens-Apotheke 23.0 m, Rewe 22.0 m, Markgrafenschule 20.4 m, Bachmeier 20.1 m, AR 17.5 m, Penny 15.4 m and Nabholz Reifendienste 15.2 m. Another wall of Rewe has a path at 19.6 m. That path lies in a yard, more than 8 m from the drawn pavement in front of the wall, so step 3 does not take it.
 
-Four of the seven car repair shops have their point on a lane: Autodienst Vrdoljak, Automobilforum Kuttendreier, Sinan Medinelli and B&G Fahrzeugtechnik. The other three have no free lane within 15 m of their sign, so their point lies on a sidewalk.
+Six of the twelve car repair shops have their point on a lane: Autodienst Vrdoljak, Automobilforum Kuttendreier, Sinan Medinelli, B&G Fahrzeugtechnik, Mandl & Dreyer and Auto- und Motorradservice Trudering. The other six have no free lane within 15 m of their sign, so their point lies on a sidewalk.
 
 **Street distance.** The player may turn round anywhere, so each lane works in both directions. In the search, a metre against a lane counts as 1.5 m. A route therefore stays on the right-hand lane where it can. The distance shown is always the true length. The search runs once per target and takes about 1 ms. A route from the player then takes about 0.1 ms (Node 26 on the development machine, 2026-12-22).
 
-**Errands.** Bread, groceries and medicine go from the start position to a shop and back home. A seeded random number picks a shop that is 200 to 1500 m from the start along the streets. The school task is one way: it starts at the pedestrian and ends at a school 100 to 3000 m away, measured on the way there. An errand without such a place is left out. The gate of the Turnerschule is 26 m from the start position, so a school task from there always goes to the Markgrafenschule (2451 m).
+**Errands.** Bread, groceries and medicine go from the start position to a shop and back home. A seeded random number picks a shop that is 200 to 1500 m from the start along the streets. The school task is one way: it starts at the pedestrian and ends at a school 100 to 3000 m away, measured on the way there. An errand without such a place is left out. The gate of the Turnerschule is 26 m from the start position, so a school task from there goes to the Markgrafenschule (2451 m) or the Feldbergschule (2496 m).
 
 **Start.** An errand starts only within reach of its start: the same distance and speed as at a checkpoint. The target time covers the whole way, so nobody can accept it at the shop.
 
@@ -2118,7 +2125,7 @@ points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 | Slow pogo stick (2.5 m/s) | 432 |
 | Walk (1.4 m/s) | 188 |
 | Clean drive that keeps the limits, the 12 shops from the start position | 910 to 934 |
-| The same, three ways to school | 907 to 917 |
+| The same, five ways to school | 905 to 917 |
 | The same, straight street without bends at 30 or 50 km/h, 100 m to 3000 m | 977 to 925 |
 | Drive at up to 50 km/h everywhere, also in 30 km/h streets | 968 to 1000 |
 
@@ -2130,7 +2137,7 @@ points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 
 **Storage.** `trudering-open-world.mission-scores` holds the ten best results as JSON, each with its time and its target time. A result without a target time (the player only jumped or flew) does not enter the list. `trudering-open-world.car-colour` holds the id of the car colour, such as `red`. Blocked or broken storage gives an empty list and the first red.
 
-**Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has seven of them. The nearest one is 408 m from the start. A car that stops on the lane nearest to the sign, at the spot nearest to the sign, can be painted at six of them. At AR that spot is 10.14 m from the visit point, so the car has to roll up to 1 m further.
+**Paint shop.** Painting works in the car within 10 m of the visit point of a car repair shop, below 10 km/h. The area has twelve of them. The nearest one is 408 m from the start. A car that stops on the lane nearest to the sign, at the spot nearest to the sign, can be painted at nine of them. At AR that spot is 10.14 m from the visit point, so the car has to roll up to 1 m further. The A.T.U and Mahag stand 30 m back in their yards: there the player drives in to the point.
 
 **In the game.** The errand steps with the fixed 60 Hz steps of the game. In the car, on the pogo stick and in the fly view it steps after the player has moved, on foot just before. Offers and workshops are looked up every tenth step. The page and the marker change once per frame.
 
@@ -2700,7 +2707,7 @@ All bodies are made in code, without a model file, a brand or a new library. The
 
 They lie one after the other in one buffer. So the cars of a level are two uploads in a frame: their places, and the rest.
 
-**The police car.** It is the saloon, 4.1 m long, in silver ([carDesigns.ts](../src/npc/carDesigns.ts), `POLICE_VARIANT`). It never drives in the traffic, as it is not in `CAR_MIX`. The shader draws the blue band and the word POLIZEI on it, only for this type. The two blue lights are boxes of their own on the roof ([B39](#b39-police-chase-req-051)).
+**The police car.** It is a short saloon, 4.1 m long (that of the traffic has 4.5 m), in silver ([carDesigns.ts](../src/npc/carDesigns.ts), `POLICE_VARIANT`). It never drives in the traffic, as it is not in `CAR_MIX`. The shader draws the blue band and the word POLIZEI on it, only for this type. The two blue lights are boxes of their own on the roof ([B39](#b39-police-chase-req-051)).
 
 **Heights.** The height of a body in `CAR_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/npc/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a flat one with what is left of it.
 

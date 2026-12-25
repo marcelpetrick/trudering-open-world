@@ -18,6 +18,7 @@ This page says which tests the project has, when to write which, and how the pip
 | Tools | The project's own scripts, such as the version and licence checks | pytest | [tests/tools/](../tests/tools/) | every run |
 | End to end | A player's journey in the built game: walk, drive, crash, repair, picnic, touch controls. [journeys.spec.ts](../tests/e2e/journeys.spec.ts) plays whole journeys with the keyboard and by touch | Playwright | [tests/e2e/](../tests/e2e/) | every run; on GitHub in three shards, and one job for the touch devices |
 | Scenes | A fixed camera and a manual clock: exact behaviour and reference pictures | Playwright | [tests/e2e/scenes/](../tests/e2e/scenes/) | every run; on GitHub in a job of their own, driving and movement with the full-game tests |
+| Performance budget | Draw calls, triangles and bytes of the start view, and the triangles of five typical scenes | Playwright | [budget.spec.ts](../tests/perf/budget.spec.ts) | every run; on GitHub in the first of the three shards |
 | Performance | Frame time on a real graphics card | Playwright | [tests/perf/](../tests/perf/) | by hand, see [perf.md](perf.md) |
 
 ## Which test to write
@@ -43,7 +44,7 @@ This page says which tests the project has, when to write which, and how the pip
 
 ## What the pipeline checks
 
-[localPipeline.sh](../localPipeline.sh) runs all levels except performance. It stops at the first failure. The lints run at the same time, and so do Vitest, `node --test` and pytest. The output of each appears in one piece with its time. When you stop the script, it names the jobs that were still running and shows what they wrote so far.
+[localPipeline.sh](../localPipeline.sh) runs all levels except the last one, the frame time on a graphics card. It stops at the first failure. The lints run at the same time, and so do Vitest, `node --test` and pytest. The output of each appears in one piece with its time. When you stop the script, it names the jobs that were still running and shows what they wrote so far.
 
 On GitHub the same tests run in six jobs, for a push, a pull request and a release ([D-026](decisions.md#decisions)). A browser test run that hangs ends after 40 minutes and still uploads its report. These gates keep the tests complete:
 
@@ -71,7 +72,7 @@ The command before the last prints how many requirements are finished and which 
 
 ## Coverage gates
 
-Every executable line of the project's own production code runs in a test ([REQ-045](requirements.md#requirements)). Tests, dependencies and generated files do not count. A tool outside the gates is `tools/capture_clip.ts`: it only drives a browser to record the teaser clips by hand, and its timeline `tools/clipTimeline.ts` is in the TypeScript gate. `tools/sbom_bundle.ts` is not measured either, because it runs in a Node process of its own: [test_sbom.py](../tests/tools/test_sbom.py) runs all of it on the real game.
+Every executable line of the project's own production code runs in a test ([REQ-045](requirements.md#requirements)). Tests, dependencies and generated files do not count. A tool outside the gates is `tools/capture_clip.ts`: it only drives a browser to record the teaser clips by hand, and its timeline `tools/clipTimeline.ts` is in the TypeScript gate. `tools/bench.ts` and `tools/bench_scenes.ts` only start the benchmarks. `tools/sbom_bundle.ts` is not measured either, because it runs in a Node process of its own: [test_sbom.py](../tests/tools/test_sbom.py) runs all of it on the real game.
 
 | Code | Tool and setting | Lines | Branches |
 |---|---|---|---|
