@@ -256,7 +256,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 41 | Traffic cars that crumple, fold and get squashed under the tank (REQ-082) | the tank gets over a parked car and leaves it flat; no scene is slower | v0.29.0; after step 18 |
 | 42 | Smaller and checked world files (REQ-073, REQ-080): better packing of buildings, terrain and roads, a size and a hash for each file; from the [asset review](reviews/2026-12-25.md#all-assets) | the first load is about 7 MB smaller with the same pictures; a wrong file is found | v0.29.0 |
 | 43 | No stutter (REQ-073, REQ-068), from the review of the code: scratches are rebuilt one by one, no search of the whole street network in one step, wall hits of thrown cars at the right place and only once | tests count the work of a step; the numbers before and after are in [perf.md](perf.md) | v0.29.0 |
-| 44 | Small points of the [review of all code](reviews/2026-12-25.md): sharp picture after a browser zoom or on another monitor, a test that walks through every inner door, double code, map labels that do not depend on rounding; with step 25 also the four savings per picture | each has a test | v0.29.0 |
+| 44 | Small points of the [review of all code](reviews/2026-12-25.md): sharp picture after a browser zoom or on another monitor, a test that walks through every inner door, double code, a silent start of the engine on every path, short origins of copied code in the SBOM, map labels that do not depend on rounding; with step 25 also the four savings per picture | each has a test | v0.29.0 |
 
 **Corrected on 2026-12-25** after a check of the plan in a fresh context, which found four high points:
 
