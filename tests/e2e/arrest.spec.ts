@@ -120,6 +120,9 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   page,
 }) => {
   test.setTimeout(300_000);
+  // Without a graphics card a picture of the usual size can take longer than the officers need.
+  // Then none shows the beating, and nobody can tell whether the dial is in it.
+  await page.setViewportSize({ width: 640, height: 360 });
   await withoutDamage(page);
   const errors = await load(page);
   await drive(page);
