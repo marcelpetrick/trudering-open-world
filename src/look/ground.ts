@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ground for world format 2: terrain patches aligned to the 0.4 m orthophoto tiles, so each
-// patch shows one tile once it has loaded near the camera, and the overview until then.
+// patch shows one tile once it has loaded near the camera, and the overview until then. Each
+// square of a patch picks its own level of detail, and only squares in view are drawn (REQ-073).
 import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
-  LOD,
   Mesh,
+  Vector3,
+  type BufferAttribute,
   type Material,
   type MeshStandardMaterial,
   type Texture,
 } from "three";
 import { vertexHeight, type HeightField } from "../game/terrainHeight";
+import type { CellBox } from "./cells";
 import { groundPatches, tilesNear, type Patch, type TileRect } from "./format2";
+import { cullRanges, outside, type DrawRange } from "./ranges";
+import { standStill } from "./standStill";
 
-/** Grid columns used by a level that keeps every `stride`-th point and both patch edges. */
-function samples(first: number, count: number, stride: number): number[] {
+/** Grid columns used by a level that keeps every `stride`-th one and both edges of a square. */
+function lines(first: number, count: number, stride: number): number[] {
   const points: number[] = [];
   for (let offset = 0; offset < count; offset += stride) points.push(first + offset);
   points.push(first + count);
@@ -23,14 +28,18 @@ function samples(first: number, count: number, stride: number): number[] {
 }
 
 /**
- * Patch geometry in world X and Z. Coarser levels retain the full terrain samples along their
- * perimeter so neighbouring patches at different levels meet at the same heights.
+ * Geometry of one or more squares of the grid in world X and Z, in one level per stride. Its groups
+ * are the parts of the index: all squares of the first stride, then those of the next one. All parts
+ * share their points. Coarser levels retain the full terrain samples along the perimeter of a square,
+ * so neighbours at different levels meet at the same heights.
  */
-export function patchGeometry(field: HeightField, patch: Patch, stride: number): BufferGeometry {
+export function patchGeometry(
+  field: HeightField,
+  squares: readonly Patch[],
+  strides: readonly number[],
+): BufferGeometry {
   const { width, height, step, xMin, zMin } = field.grid;
   const at = (col: number, row: number) => vertexHeight(field, col, row);
-  const cols = samples(patch.col, patch.cols, stride);
-  const rows = samples(patch.row, patch.rows, stride);
   const position: number[] = [];
   const normal: number[] = [];
   const uv: number[] = [];
@@ -42,63 +51,147 @@ export function patchGeometry(field: HeightField, patch: Patch, stride: number):
     uv.push(c / (width - 1), 1 - r / (height - 1));
     return vertex;
   };
-  const addSample = (c: number, r: number) => {
+  const west = Math.min(...squares.map(({ col }) => col));
+  const top = Math.min(...squares.map(({ row }) => row));
+  const across = Math.max(...squares.map(({ col, cols }) => col + cols)) - west + 1;
+  const down = Math.max(...squares.map(({ row, rows }) => row + rows)) - top + 1;
+  /** The vertex of each point of the grid, or -1. */
+  const vertices = new Int32Array(across * down).fill(-1);
+  const sample = (c: number, r: number) => {
+    const place = (r - top) * across + c - west;
+    const known = vertices[place] as number;
+    if (known >= 0) return known;
     const left = Math.max(0, c - 1);
     const right = Math.min(width - 1, c + 1);
     const north = Math.max(0, r - 1);
     const south = Math.min(height - 1, r + 1);
     const dx = (at(left, r) - at(right, r)) / ((right - left) * step);
     const dz = (at(c, north) - at(c, south)) / ((south - north) * step);
-    return addPoint(c, r, at(c, r), dx, 1, dz);
+    return (vertices[place] = addPoint(c, r, at(c, r), dx, 1, dz));
   };
-  for (const r of rows) for (const c of cols) addSample(c, r);
   const index: number[] = [];
-  const across = cols.length;
-  for (let row = 0; row < rows.length - 1; row++) {
-    for (let col = 0; col < across - 1; col++) {
-      const northWest = row * across + col;
-      const southWest = northWest + across;
-      const northEast = northWest + 1;
-      const southEast = southWest + 1;
-      if (stride === 1 || (row > 0 && col > 0 && row < rows.length - 2 && col < across - 2)) {
-        index.push(northWest, southWest, northEast, southWest, southEast, northEast);
-        continue;
-      }
-      const c0 = cols[col] as number;
-      const c1 = cols[col + 1] as number;
-      const r0 = rows[row] as number;
-      const r1 = rows[row + 1] as number;
-      const perimeter = [northWest];
-      if (col === 0) for (let r = r0 + 1; r < r1; r++) perimeter.push(addSample(c0, r));
-      perimeter.push(southWest);
-      if (row === rows.length - 2) {
-        for (let c = c0 + 1; c < c1; c++) perimeter.push(addSample(c, r1));
-      }
-      perimeter.push(southEast);
-      if (col === across - 2) for (let r = r1 - 1; r > r0; r--) perimeter.push(addSample(c1, r));
-      perimeter.push(northEast);
-      if (row === 0) for (let c = c1 - 1; c > c0; c--) perimeter.push(addSample(c, r0));
-      // The midpoint lies on the original SW–NE diagonal. Its triangles share every fine edge.
-      const mid = addPoint(
-        (c0 + c1) / 2,
-        (r0 + r1) / 2,
-        (at(c0, r1) + at(c1, r0)) / 2,
-        (normal[southWest * 3] as number) + (normal[northEast * 3] as number),
-        (normal[southWest * 3 + 1] as number) + (normal[northEast * 3 + 1] as number),
-        (normal[southWest * 3 + 2] as number) + (normal[northEast * 3 + 2] as number),
-      );
-      perimeter.push(northWest);
-      for (let side = 0; side < perimeter.length - 1; side++) {
-        index.push(perimeter[side] as number, perimeter[side + 1] as number, mid);
+  const addSquare = (square: Patch, stride: number) => {
+    const cols = lines(square.col, square.cols, stride);
+    const rows = lines(square.row, square.rows, stride);
+    for (const r of rows) for (const c of cols) sample(c, r);
+    for (let row = 0; row < rows.length - 1; row++) {
+      for (let col = 0; col < cols.length - 1; col++) {
+        const c0 = cols[col] as number;
+        const c1 = cols[col + 1] as number;
+        const r0 = rows[row] as number;
+        const r1 = rows[row + 1] as number;
+        const northWest = sample(c0, r0);
+        const southWest = sample(c0, r1);
+        const northEast = sample(c1, r0);
+        const southEast = sample(c1, r1);
+        if (
+          stride === 1 ||
+          (row > 0 && col > 0 && row < rows.length - 2 && col < cols.length - 2)
+        ) {
+          index.push(northWest, southWest, northEast, southWest, southEast, northEast);
+          continue;
+        }
+        const perimeter = [northWest];
+        if (col === 0) for (let r = r0 + 1; r < r1; r++) perimeter.push(sample(c0, r));
+        perimeter.push(southWest);
+        if (row === rows.length - 2) {
+          for (let c = c0 + 1; c < c1; c++) perimeter.push(sample(c, r1));
+        }
+        perimeter.push(southEast);
+        if (col === cols.length - 2) {
+          for (let r = r1 - 1; r > r0; r--) perimeter.push(sample(c1, r));
+        }
+        perimeter.push(northEast);
+        if (row === 0) for (let c = c1 - 1; c > c0; c--) perimeter.push(sample(c, r0));
+        // The midpoint lies on the original SW–NE diagonal. Its triangles share every fine edge.
+        const mid = addPoint(
+          (c0 + c1) / 2,
+          (r0 + r1) / 2,
+          (at(c0, r1) + at(c1, r0)) / 2,
+          (normal[southWest * 3] as number) + (normal[northEast * 3] as number),
+          (normal[southWest * 3 + 1] as number) + (normal[northEast * 3 + 1] as number),
+          (normal[southWest * 3 + 2] as number) + (normal[northEast * 3 + 2] as number),
+        );
+        perimeter.push(northWest);
+        for (let side = 0; side < perimeter.length - 1; side++) {
+          index.push(perimeter[side] as number, perimeter[side + 1] as number, mid);
+        }
       }
     }
-  }
+  };
   const geometry = new BufferGeometry();
+  for (const stride of strides) {
+    for (const square of squares) {
+      const start = index.length;
+      addSquare(square, stride);
+      geometry.addGroup(start, index.length - start);
+    }
+  }
   geometry.setIndex(index);
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   return geometry;
+}
+
+/** The space that a square of the grid fills. */
+function squareBox(field: HeightField, { col, row, cols, rows }: Patch): CellBox {
+  const { step, xMin, zMin } = field.grid;
+  let low = Infinity;
+  let high = -Infinity;
+  for (let r = row; r <= row + rows; r++) {
+    for (let c = col; c <= col + cols; c++) {
+      const y = vertexHeight(field, c, r);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+  }
+  const [x, z] = [xMin + col * step, zMin + row * step];
+  return [x, low, z, x + cols * step, high, z + rows * step];
+}
+
+type Part = Pick<DrawRange, "start" | "count">;
+
+/** A square of a patch. `start` and `count` are the part of the index of the level it shows. */
+interface Square extends DrawRange {
+  start: number;
+  count: number;
+  /** The part of each level. */
+  levels: readonly Part[];
+  /** The level that is shown now is right from this distance ... */
+  from: number;
+  /** ... up to this one. Both are Infinity until the first picture. */
+  to: number;
+}
+
+const eye = new Vector3();
+
+/** From here on each square of the patch `mesh` shows the level of its own distance. */
+function pickLevels(
+  mesh: Mesh,
+  squares: readonly Square[],
+  distances: readonly number[],
+  drawn: () => void,
+): void {
+  const draw = mesh.onBeforeRender.bind(mesh);
+  mesh.onBeforeRender = (...args) => {
+    eye.setFromMatrixPosition(args[2].matrixWorld);
+    for (const square of squares) {
+      const [west, low, north, east, high, south] = square.box;
+      const x = outside(eye.x, west, east);
+      const y = outside(eye.y, low, high);
+      const z = outside(eye.z, north, south);
+      const away = Math.sqrt(x * x + y * y + z * z);
+      // A square that keeps its level costs one distance.
+      if (away >= square.from && away < square.to) continue;
+      const shown = distances.findLastIndex((distance) => away >= distance);
+      square.from = distances[shown] as number;
+      square.to = distances[shown + 1] ?? Infinity;
+      Object.assign(square, square.levels[shown]);
+    }
+    draw(...args);
+    drawn();
+  };
 }
 
 export interface LookGroundOptions {
@@ -111,9 +204,14 @@ export interface LookGroundOptions {
   overview: Material;
   /** Loads one tile and returns the material that shows it. */
   tileMaterial: (rect: TileRect) => Promise<MeshStandardMaterial>;
-  /** Cells per patch edge; 128 cells of 2 m fit the 512 m tiles four times. */
-  patchCells: number;
-  /** Camera distance in metres from which each coarser level (stride 1, 2, 4, ...) is used. */
+  /** Columns and rows of cells per patch. A patch is one draw call and shows one tile. */
+  patchCells: readonly [number, number];
+  /** Cells per edge of the squares that a patch is drawn in. */
+  squareCells: number;
+  /**
+   * Distance in metres from the camera to the nearest edge of a square, from which each coarser
+   * level (stride 1, 2, 4, ...) is used. The first is 0.
+   */
   lodDistances: readonly number[];
   /** Tiles within this distance of the focus are loaded ... */
   loadRadius: number;
@@ -130,17 +228,25 @@ const REFRESH = 16;
 const LATEST = 30;
 const AHEAD = 120;
 
+/** A patch without its finest level, which has most of the points (REQ-069). */
+interface CoarsePatch {
+  box: CellBox;
+  refine: () => void;
+}
+
 export function createLookGround(field: HeightField, options: LookGroundOptions) {
   const { width, height, step, xMin, zMin } = field.grid;
   const group = new Group();
   const byTile = new Map<string, Mesh[]>();
-  /** The patches whose finest level is not built yet. It has most of the points (REQ-069). */
-  let coarse: { x: number; z: number; mesh: Mesh; build: () => BufferGeometry }[] = [];
-  for (const patch of groundPatches(width, height, options.patchCells)) {
-    const lod = new LOD();
+  /** The patches that are not on the graphics card yet. */
+  const unseen = new Set<Mesh>();
+  let coarse: CoarsePatch[] = [];
+  const strides = options.lodDistances.map((_, level) => 2 ** level);
+  /** Patches with as many columns, rows and levels have the same index, so they share it. */
+  const indexes = new Map<string, BufferAttribute>();
+  for (const patch of groundPatches(width, height, ...options.patchCells)) {
     const centreX = xMin + (patch.col + patch.cols / 2) * step;
     const centreZ = zMin + (patch.row + patch.rows / 2) * step;
-    lod.position.set(centreX, 0, centreZ);
     const tile = options.rects.find(
       (rect) =>
         centreX >= rect.x0 &&
@@ -150,26 +256,82 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     );
     // The world has photo tiles wherever a player can get near (REQ-069); no ground elsewhere.
     if (options.rects.length > 0 && !tile) continue;
-    const build = (level: number) => {
-      const geometry = patchGeometry(field, patch, 2 ** level);
+    // The squares have their own columns and rows; the patch gives them their place in the grid.
+    const places = groundPatches(patch.cols + 1, patch.rows + 1, options.squareCells).map(
+      ({ col, row, cols, rows }) => ({ col: patch.col + col, row: patch.row + row, cols, rows }),
+    );
+    const squares = places.map((place): Square => {
+      const box = squareBox(field, place);
+      return { box, levels: [], start: 0, count: 0, from: Infinity, to: Infinity };
+    });
+    /** The levels lie one after the other in one mesh, so a patch is one draw call. */
+    const build = (used: readonly number[]) => {
+      const geometry = patchGeometry(field, places, used);
+      const { groups } = geometry;
+      squares.forEach((square, at) => {
+        // The finest level of `used` stands in for a finer one.
+        square.levels = strides.map((stride) => {
+          const level = Math.max(0, used.indexOf(stride));
+          return groups[level * places.length + at] as Part;
+        });
+        square.from = square.to = Infinity;
+      });
+      geometry.clearGroups();
+      const size = `${patch.cols}x${patch.rows}x${used.length}`;
+      const index = indexes.get(size) ?? (geometry.index as BufferAttribute);
+      indexes.set(size, geometry.setIndex(index).index as BufferAttribute);
       geometry.translate(-centreX, 0, -centreZ);
       geometry.computeBoundingSphere();
       return geometry;
     };
-    // The second level stands in for the finest one until the player comes near.
-    const [, second] = options.lodDistances;
-    const standIn = second === undefined ? undefined : build(1);
-    options.lodDistances.forEach((distance, level) => {
-      const geometry = level < 2 && standIn ? standIn : build(level);
-      const mesh = new Mesh(geometry, options.overview);
-      if (level === 0 && standIn) {
-        coarse.push({ x: centreX, z: centreZ, mesh, build: () => build(0) });
-      }
-      mesh.receiveShadow = true;
-      lod.addLevel(mesh, distance);
-      if (tile) byTile.set(tile.file, [...(byTile.get(tile.file) ?? []), mesh]);
+    const [, ...later] = strides;
+    const geometry = build(later.length > 0 ? later : strides);
+    const mesh = new Mesh(geometry, options.overview);
+    mesh.position.set(centreX, 0, centreZ);
+    mesh.receiveShadow = true;
+    cullRanges(mesh, squares);
+    unseen.add(mesh);
+    pickLevels(mesh, squares, options.lodDistances, () => unseen.delete(mesh));
+    if (tile) byTile.set(tile.file, [...(byTile.get(tile.file) ?? []), mesh]);
+    group.add(mesh);
+    if (later.length === 0) continue;
+    const west = xMin + patch.col * step;
+    const north = zMin + patch.row * step;
+    coarse.push({
+      box: [west, 0, north, west + patch.cols * step, 0, north + patch.rows * step],
+      refine: () => {
+        mesh.geometry = build(strides);
+        // Other patches still use the index, and three.js would free it too.
+        geometry.setIndex(null).dispose();
+        unseen.add(mesh);
+      },
     });
-    group.add(lod);
+  }
+  standStill(group);
+
+  /** Builds the finest level of the patches near the focus, one per check ahead of time. */
+  function refine(x: number, z: number) {
+    const drawn = options.lodDistances[1] as number;
+    let spare = 1;
+    coarse = coarse.filter(({ box: [west, , north, east, , south], refine: build }) => {
+      const early = Math.hypot(outside(x, west, east), outside(z, north, south)) - drawn;
+      if (early > AHEAD || (early > LATEST && spare-- <= 0)) return true;
+      build();
+      return false;
+    });
+  }
+
+  let ahead: Mesh | undefined;
+  /**
+   * Has the nearest unseen patch drawn although it may be out of view. None of its squares is
+   * drawn then, but three.js uploads it. So a turn or a jump does not upload many at once.
+   */
+  function uploadAhead(x: number, z: number) {
+    if (ahead && unseen.has(ahead)) return;
+    if (ahead) ahead.frustumCulled = true;
+    const away = ({ position }: Mesh) => Math.hypot(position.x - x, position.z - z);
+    ahead = [...unseen].sort((a, b) => away(a) - away(b))[0];
+    if (ahead) ahead.frustumCulled = false;
   }
 
   /** A loaded tile's material, or the token of the request that is loading it. */
@@ -205,22 +367,10 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     return false;
   }
 
-  /** Builds the finest level of the patches near the focus, one per check ahead of time. */
-  function refine(x: number, z: number) {
-    const drawn = options.lodDistances[1] ?? 0;
-    let spare = 1;
-    coarse = coarse.filter((patch) => {
-      const early = Math.hypot(patch.x - x, patch.z - z) - drawn;
-      if (early > AHEAD || (early > LATEST && spare-- <= 0)) return true;
-      patch.mesh.geometry = patch.build();
-      return false;
-    });
-  }
-
   function stream(x: number, z: number) {
     if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
     last = { x, z };
-    refine(x, z);
+    if (coarse.length > 0) refine(x, z);
     const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
     for (const rect of tiles) {
       const current = state.get(rect.file);
@@ -253,11 +403,12 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     /**
      * Streams tiles around the focus (x, z); call it every frame, it is cheap. At most one tile
      * appears per call, because its upload takes most of a frame (REQ-073); `upload` puts its
-     * texture on the graphics card, so a turn of the view does not upload several at once.
+     * texture on the graphics card, so a turn of the view does not upload several at once. The
+     * patches themselves follow one per picture without a new tile.
      */
     update: (x: number, z: number, upload?: (texture: Texture) => void) => {
       stream(x, z);
-      showNext(upload);
+      if (!showNext(upload)) uploadAhead(x, z);
     },
     /** Resolves once every tile request made so far is on screen or failed (tests, captures). */
     settled: async (): Promise<void> => {

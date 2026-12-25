@@ -119,6 +119,13 @@ describe("groundPatches", () => {
     ]);
   });
 
+  it("cuts patches that are wider than they are high", () => {
+    expect(groundPatches(6, 4, 5, 2)).toEqual([
+      { col: 0, row: 0, cols: 5, rows: 2 },
+      { col: 0, row: 2, cols: 5, rows: 1 },
+    ]);
+  });
+
   it("returns one patch for a grid smaller than a patch", () => {
     expect(groundPatches(2, 2, 128)).toEqual([{ col: 0, row: 0, cols: 1, rows: 1 }]);
   });

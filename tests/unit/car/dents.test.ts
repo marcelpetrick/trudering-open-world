@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owner 2026-12-15: dent the car at the impact point; dents add up, to a cap.
 import { describe, expect, test } from "vitest";
-import { DENT_CAP, DENT_DEPTH, DENT_RADIUS, dentPositions } from "../../../src/car/dents";
+import {
+  DENT_CAP,
+  DENT_DEPTH,
+  DENT_RADIUS,
+  dentPositions,
+  dentReaches,
+} from "../../../src/car/dents";
 
 /** One triangle in the x-y plane at z = 0 plus one far triangle, non-indexed. */
 function mesh() {
@@ -67,6 +73,18 @@ describe("dents", () => {
     expect(dentPositions(positions, normals, original, [2, 2, 2], [0, 0, -1], DENT_DEPTH)).toBe(0);
     expect(positions).toEqual(before);
   });
+});
+
+test("tells without a change whether a dent reaches a vertex (REQ-073)", () => {
+  const places = new Float32Array([5, 5, 5, 0, 0, 0]);
+  expect(dentReaches(places, [0, DENT_RADIUS - 0.01, 0])).toBe(true);
+  expect(dentReaches(places, [0, DENT_RADIUS, 0])).toBe(false);
+  // The same limit as the dent itself.
+  const move = (y: number) =>
+    dentPositions(places.slice(), new Float32Array(6), places, [0, y, 0], [0, -1, 0], 0.1);
+  expect([move(DENT_RADIUS - 0.01), move(DENT_RADIUS)]).toEqual([1, 0]);
+  // Missing coordinates count as zero, as in the dent.
+  expect(dentReaches(new Float32Array([1]), [1, 0, 0])).toBe(true);
 });
 
 test("uses zero for missing trailing rest coordinates", () => {

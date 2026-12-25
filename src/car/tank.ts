@@ -5,8 +5,10 @@
  * road wheels on each side. It faces +Z with the origin on the ground.
  */
 import {
+  BackSide,
   BoxGeometry,
   CylinderGeometry,
+  DoubleSide,
   Group,
   InstancedMesh,
   LatheGeometry,
@@ -38,7 +40,7 @@ import {
 import { block, bothSides, merged, pipe, plate, type Spot } from "./parts";
 import { tank } from "./spec";
 import { createTurret } from "./turret";
-import { looksOf, showSoot, type VehicleModel } from "./vehicleModel";
+import { allSteps, looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
 const PIVOT = 1.1;
 const SIDE = tank.track / 2;
@@ -482,7 +484,10 @@ export interface TankModel extends VehicleModel {
 /** The running gear follows the ground at once, only its jumps are smoothed. */
 const GEAR = { ...tank.suspension, frequency: 3.5, damping: 1 };
 
-export function createTankModel(): TankModel {
+export const createTankModel = (): TankModel => allSteps(buildTank());
+
+/** The steps take a few milliseconds each (buildAhead.ts). */
+export function* buildTank(): Generator<undefined, TankModel> {
   const root = new Group();
   root.name = "tank";
   const body = new Group();
@@ -500,6 +505,8 @@ export function createTankModel(): TankModel {
     vertexColors: true,
     roughness: 0.82,
     metalness: 0.08,
+    // The shadow uses the shaders that the red car and the traffic have compiled (REQ-073).
+    shadowSide: DoubleSide,
   });
   const taillight = new MeshStandardMaterial({
     color: 0xa5101f,
@@ -530,13 +537,18 @@ export function createTankModel(): TankModel {
   turning.name = "turret-group";
   shell.add(turning);
   const onTurret = { shadow: true, to: turning };
+  yield;
   add("paint", merged(hull(), weather), paint, { shadow: true });
+  yield;
   add("turret", merged(turret(), weather), paint, onTurret);
   const barrel = add("gun", merged(gun(), weatherGun), paint, onTurret);
+  yield;
   const own = colored(hullDetails(), "details");
   own.castShadow = true;
   shell.add(own);
+  yield;
   add("turret-details", colored(turretDetails(), "").geometry, own.material, onTurret);
+  yield;
   const turretState = createTurret();
   add(
     "taillight",
@@ -557,6 +569,7 @@ export function createTankModel(): TankModel {
     return mesh;
   }
   const one = link();
+  one.material.shadowSide = BackSide;
   const links = instanced("links", one.geometry, one.material, 2 * LINKS);
   links.castShadow = true;
   // The idler in front is one more road wheel.
@@ -564,7 +577,9 @@ export function createTankModel(): TankModel {
     ...ROAD_WHEELS.map((z) => ({ z, y: ROAD_Y, size: 1 })),
     { z: IDLER_Z, y: END_WHEEL.y, size: END_WHEEL.radius / ROAD_RADIUS },
   ];
+  yield;
   const roadWheels = instanced("roadWheels", roadWheel(), paint, 2 * axles.length);
+  yield;
   const sprockets = instanced("sprockets", sprocket(), paint, 2);
 
   // Four places on the ground carry the tank as wheels carry a car; nothing is drawn there.

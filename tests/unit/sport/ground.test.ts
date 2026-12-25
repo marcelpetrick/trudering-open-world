@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-069: the pitches and the track, drawn on the ground when the player comes near.
 import { readFileSync } from "node:fs";
-import { Mesh, MeshStandardMaterial, ShaderLib, type BufferGeometry } from "three";
+import {
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  ShaderLib,
+  type BufferGeometry,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseRoads } from "../../../src/roads/format";
@@ -42,6 +48,24 @@ describe("the sports ground", () => {
       expect(y).toBeGreaterThan(7.02);
       expect(y).toBeLessThan(7.06);
     }
+  });
+
+  it("shows the pitches from far, with the stripes of the mower", async () => {
+    const ground = createSportsGround(() => Promise.resolve(file()), field, { x: 0, z: 0 });
+    ground.update(0, 0);
+    await flush();
+    const camera = new PerspectiveCamera(60, 1, 0.1, 1400);
+    camera.position.set(0, 40, 500);
+    camera.updateMatrixWorld(true);
+    const turf = ground.group.getObjectByName("roads turf");
+    if (!(turf instanceof Mesh)) throw new Error("Not a mesh");
+    turf.onBeforeRender(
+      ...([undefined, undefined, camera] as unknown as Parameters<Mesh["onBeforeRender"]>),
+    );
+    // The streets end at 115 m; the pitches must not.
+    expect((turf as unknown as { _multiDrawCount: number })._multiDrawCount).toBeGreaterThan(0);
+    const along = (turf.geometry as BufferGeometry).getAttribute("across").array;
+    expect(Math.max(...along)).toBeCloseTo(20, 1);
   });
 
   it("stays without the pitches when the file cannot be loaded", async () => {

@@ -62,6 +62,28 @@ test("glass and hinges show their actual working states, then reset", () => {
   expect(model.damageRig.glass.frontLeft.pane.visible).toBe(true);
 });
 
+test("REQ-073 the material of the scratches is in the car from the start, so it compiles while loading", () => {
+  const model = createCarModel();
+  const { panels, scratchMaterial } = model.damageRig;
+  const scratched: Mesh[] = [];
+  const list = () => {
+    scratched.length = 0;
+    model.root.traverse((part) => {
+      if (part instanceof Mesh && part.material === scratchMaterial) scratched.push(part as Mesh);
+    });
+    return scratched.map(({ visible }) => visible);
+  };
+  expect(list()).toEqual([false]);
+  // Three.js makes one program per set of attributes: the stand-in needs those of a real scratch.
+  const attributes = () => scratched.map(({ geometry }) => Object.keys(geometry.attributes).sort());
+  const [standIn] = attributes();
+  const scratches = [{ panel: "frontLeft", at: 0.3, length: 0.4 }] as const;
+  syncCarDamage(model, { ...FULL_HEALTH, wear: { ...CLEAN_WEAR, scratches } }, 0);
+  expect(panels.frontLeft.scratch.children).toHaveLength(1);
+  expect(list().sort()).toEqual([false, true]);
+  expect(attributes()).toEqual([standIn, standIn]);
+});
+
 test("a later dent reprojects the scratch decal onto the deformed door", () => {
   const model = createCarModel();
   const hit = {

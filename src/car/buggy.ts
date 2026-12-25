@@ -23,7 +23,7 @@ import {
   type Material,
 } from "three";
 import { colored, driverFigure, limb, padded, seat, steeringWheel, type Part } from "./cabin";
-import { CLEAN_WEAR, WHEEL_NAMES } from "./damage";
+import { CLEAN_WEAR, WHEEL_NAMES, type WheelName } from "./damage";
 import {
   dentCarModel,
   groundCarModel,
@@ -41,7 +41,7 @@ import {
 import { block, bothSides, merged, mirrored, pipe, plate, type Spot } from "./parts";
 import { createReflectionMap } from "./reflections";
 import { buggy } from "./spec";
-import { looksOf, showSoot, type VehicleModel } from "./vehicleModel";
+import { allSteps, looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
 const R = buggy.wheelRadius;
 const AXLE = buggy.wheelBase / 2;
@@ -521,7 +521,10 @@ export interface BuggyModel extends VehicleModel, Omit<Chassis, "spec" | "root" 
   readonly springs: readonly Group[];
 }
 
-export function createBuggyModel(): BuggyModel {
+export const createBuggyModel = (): BuggyModel => allSteps(buildBuggy());
+
+/** The steps take a few milliseconds each (buildAhead.ts). */
+export function* buildBuggy(): Generator<undefined, BuggyModel> {
   const root = new Group();
   root.name = "buggy";
   const body = new Group();
@@ -579,9 +582,16 @@ export function createBuggyModel(): BuggyModel {
     return mesh;
   }
 
-  const frame = add(shell, "paint", merged([...framePipes(), ...panels()]), paint, true);
-  const machine = colored(machinery(), "machinery");
+  yield;
+  const pipes = framePipes();
+  yield;
+  const frame = add(shell, "paint", merged([...pipes, ...panels()]), paint, true);
+  yield;
+  const machineParts = machinery();
+  yield;
+  const machine = colored(machineParts, "machinery");
   machine.castShadow = true;
+  yield;
   const wheel = steeringWheel();
   wheel.position.set(0.29, 0.93, 0.37);
   wheel.rotation.x = 0.4;
@@ -604,6 +614,7 @@ export function createBuggyModel(): BuggyModel {
     ),
   );
   shell.add(machine, wheel, driver);
+  yield;
   add(
     shell,
     "lenses",
@@ -620,14 +631,18 @@ export function createBuggyModel(): BuggyModel {
     taillight,
   );
 
-  const [frontTyre, rearTyre] = [tyre(0.25), tyre(0.32)];
+  yield;
+  const frontTyre = tyre(0.25);
+  yield;
+  const rearTyre = tyre(0.32);
+  yield;
   const rims = [0.25, 0.32].map((width) => {
     const left = rim(width);
     return { left, right: left.clone().rotateY(Math.PI) };
   }) as [Record<"left" | "right", BufferGeometry>, Record<"left" | "right", BufferGeometry>];
   const springParts = coil();
   const corners: Corner[] = [];
-  const wheels = WHEEL_NAMES.map((name): CarWheel => {
+  const addWheel = (name: WheelName): CarWheel => {
     const front = name.startsWith("front");
     const side = name.endsWith("Left") ? 1 : -1;
     const steering = new Group();
@@ -673,7 +688,12 @@ export function createBuggyModel(): BuggyModel {
       armLength,
     });
     return spec;
-  });
+  };
+  const wheels: CarWheel[] = [];
+  for (const name of WHEEL_NAMES) {
+    yield;
+    wheels.push(addWheel(name));
+  }
 
   const materials = [paint, rubber, alloy, lens, taillight];
   root.traverse((part) => {

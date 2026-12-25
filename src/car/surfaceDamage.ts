@@ -134,6 +134,11 @@ export function buildDamageRig(
     polygonOffsetUnits: -3,
   });
   const panes = buildGlass(glass);
+  // Never drawn: with it the shader of the scratches compiles while the game loads and not in the
+  // first crash (REQ-073).
+  const standIn = new Mesh(panes.windshield.geometry, scratchMaterial);
+  standIn.visible = false;
+  panes.windshield.add(standIn);
   return {
     panels: {
       frontBumper: pivot("frontBumper", -0.75, 0.49, 1.86),

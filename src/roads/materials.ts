@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Texture } from "three";
+import { plainBatching } from "../look/plainBatching";
 import type { RoadMaterial } from "./format";
 
 /** How the shader varies a surface so that it does not look flat and tiled. */
@@ -179,6 +180,7 @@ function inject(source: string, anchor: string, code: string): string {
  * road go to the fragment shader, which removes part of the texture colour and varies it.
  */
 export function patchShader(shader: ShaderSource, spec: RoadMaterialSpec, fade: boolean): void {
+  plainBatching(shader);
   shader.uniforms.roadRepeat = { value: [spec.repeat, spec.repeatZ ?? spec.repeat] };
   shader.uniforms.roadDesaturate = { value: spec.desaturate };
   shader.vertexShader = inject(

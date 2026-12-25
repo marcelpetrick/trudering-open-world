@@ -3,26 +3,29 @@
  * Trees: seeded variants with leaf cards (geometry.ts), three levels of detail and impostors
  * beyond 250 m (impostor.ts). Each (variant, level) is one instanced mesh that holds the trees
  * of that level; updateLod sorts the trees again after the camera has moved 2 m, and moves only
- * those whose level changes (slots.ts, cells.ts). Trees within
+ * those whose level changes (slots.ts, cells.ts). Squares of trees out of the view hold no slot of
+ * the three levels; the impostors are few triangles and stay. Trees within
  * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer.
  */
 import {
+  Frustum,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  Sphere,
   SRGBColorSpace,
   Texture,
   Vector3,
 } from "three";
-import type { BufferAttribute, BufferGeometry, Material } from "three";
+import type { BufferAttribute, BufferGeometry, Camera, Material } from "three";
 import { STATIC_SHADOW_LAYER } from "../shadows";
-import { sharedState, treeCells } from "./cells";
+import { FAR_STATE, sharedState, treeCells } from "./cells";
 import { createTreeGeometry } from "./geometry";
 import { bakeImpostors, createImpostorBake, createImpostorMesh } from "./impostor";
 import type { BakeRenderer } from "./impostor";
 import { createTreeInstances } from "./instances";
 import type { HeightAt, PlantRecord } from "./instances";
-import { REBIN_DISTANCE, SHADOW_DISTANCE, lodLevel } from "./lod";
+import { LOD_DISTANCES, REBIN_DISTANCE, SHADOW_DISTANCE, lodLevel } from "./lod";
 import { createBakeMaterial, createFoliageDepthMaterial, createFoliageMaterial } from "./material";
 import { createSlots, type Slots } from "./slots";
 import type { TreeTextures } from "./textures";
@@ -122,19 +125,20 @@ export function createTreeMeshes(
   const trees = instances.map((instance) => ({
     instance,
     sets: sets[instance.variant] as Sets,
-    /** The mesh level that shows the tree now, and whether it casts a shadow. */
+    /** The mesh level that shows the tree now (none out of view), and whether it casts a shadow. */
     lod: undefined as number | undefined,
     casts: false,
   }));
   const cells = treeCells(trees);
 
-  function sortTree(tree: (typeof trees)[number], camera: Vector3) {
+  function sortTree(tree: (typeof trees)[number], camera: Vector3, seen: boolean) {
     const { instance, sets } = tree;
     const { centre } = instance;
-    const lod = lodLevel(camera.distanceTo(centre));
+    const level = lodLevel(camera.distanceTo(centre));
+    const lod = seen || level === LOD_DISTANCES.length ? level : undefined;
     if (lod !== tree.lod) {
       if (tree.lod !== undefined) (sets.lods[tree.lod] as Slots).remove(instance);
-      (sets.lods[lod] as Slots).add(instance);
+      if (lod !== undefined) (sets.lods[lod] as Slots).add(instance);
       tree.lod = lod;
     }
     const casts = Math.hypot(centre.x - camera.x, centre.z - camera.z) < SHADOW_DISTANCE;
@@ -144,6 +148,9 @@ export function createTreeMeshes(
     tree.casts = casts;
   }
   let sorted: Vector3 | undefined;
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const probe = new Sphere();
   /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
   const stood = new Map<number, Matrix4>();
 
@@ -164,17 +171,29 @@ export function createTreeMeshes(
       instance.matrix.multiplyMatrices(pose, first);
       for (const mesh of meshes) slots(mesh).move(instance);
     },
-    /** Sorts the trees by distance to the camera; only squares that a limit crosses cost time. */
-    updateLod: (camera: Vector3) => {
-      if (sorted && sorted.distanceTo(camera) < REBIN_DISTANCE) return;
+    /**
+     * Sorts the trees by distance to the place of the camera, and leaves out the near ones that
+     * `view` does not see. Only squares that a limit or the edge of the view crosses cost time.
+     */
+    updateLod: (camera: Vector3, view?: Camera) => {
+      const moved = !sorted || sorted.distanceTo(camera) >= REBIN_DISTANCE;
       // The first sort goes in the order of the records, so the slots start in that order.
-      if (!sorted) for (const tree of trees) sortTree(tree, camera);
-      sorted = camera.clone();
+      if (!sorted) for (const tree of trees) sortTree(tree, camera, true);
+      if (moved) sorted = camera.clone();
+      const eye = sorted as Vector3;
+      if (view) {
+        view.updateMatrixWorld();
+        projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(projection);
+      }
       for (const cell of cells) {
-        const state = sharedState(cell, camera);
-        if (state !== undefined && state === cell.state) continue;
-        for (const tree of cell.plants) sortTree(tree, camera);
+        const state = moved ? sharedState(cell, eye) : cell.state;
+        const seen = !view || frustum.intersectsSphere(probe.set(cell.centre, cell.extent));
+        const same = state !== undefined && state === cell.state;
+        const turned = seen !== cell.seen && state !== FAR_STATE;
+        cell.seen = seen;
         cell.state = state;
+        if (turned || (moved && !same)) for (const tree of cell.plants) sortTree(tree, eye, seen);
       }
     },
   };

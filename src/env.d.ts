@@ -366,6 +366,16 @@ interface Window {
           readonly settle: () => Promise<void>;
           /** The frame loop of the game on a clock of the caller (tests/perf/scenes.spec.ts). */
           readonly frames: (previous: number) => (now: number) => void;
+          /** What tests/perf/layerCount.ts needs to count the work of each layer. */
+          readonly view: {
+            readonly renderer: import("three").WebGLRenderer;
+            readonly scene: import("three").Scene;
+            readonly camera: import("three").Camera;
+            /** The camera of the cached shadow map. */
+            readonly sun: import("three").Camera;
+            readonly layerOf: (part: import("three").Object3D) => string;
+            readonly target: (width: number, height: number) => import("three").WebGLRenderTarget;
+          };
           readonly place: (pose: {
             readonly x: number;
             readonly z: number;

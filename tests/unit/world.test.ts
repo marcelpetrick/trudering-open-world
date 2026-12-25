@@ -8,13 +8,13 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  PerspectiveCamera,
   OrthographicCamera,
   PlaneGeometry,
   SRGBColorSpace,
   Texture,
   Vector3,
   type Box3,
-  type LOD,
   type Object3D,
   type WebGLProgramParametersWithUniforms,
 } from "three";
@@ -403,6 +403,18 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
     "chestnut lod0",
   ]);
 }, 30_000);
+/** The corners that one picture of the mesh draws (src/look/ranges.ts). */
+function drawnCorners(mesh: Mesh, camera: PerspectiveCamera): number {
+  mesh.onBeforeRender(
+    ...([undefined, undefined, camera] as unknown as Parameters<Mesh["onBeforeRender"]>),
+  );
+  const { _multiDrawCounts: counts, _multiDrawCount: parts } = mesh as unknown as {
+    _multiDrawCounts: Int32Array;
+    _multiDrawCount: number;
+  };
+  return counts.slice(0, parts).reduce((sum, count) => sum + count, 0);
+}
+
 describe("buildWorld with the format 2 look assets", () => {
   const scene = new Group();
   const walls = new Mesh(new BoxGeometry(1, 4, 1), new MeshStandardMaterial({ name: "Walls" }));
@@ -433,7 +445,7 @@ describe("buildWorld with the format 2 look assets", () => {
 
   it("uses the look ground patches and facade materials, and returns the tile streaming", () => {
     const [ground] = world.group.children;
-    expect(ground?.children.map((child) => child.type)).toEqual(["LOD"]);
+    expect(ground?.children.map((child) => child.type)).toEqual(["Mesh"]);
     expect(walls.geometry.hasAttribute("lookFacadeLayout")).toBe(true);
     expect(walls.material.vertexColors).toBe(true);
     expect(typeof world.look?.update).toBe("function");
@@ -453,13 +465,13 @@ describe("buildWorld with the format 2 look assets", () => {
       buildings: scene,
       look,
     });
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(0, 0, 20);
+    camera.updateMatrixWorld();
     world.look?.update(0, 0);
-    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 36 });
-    world.look?.update(1000, 0);
-    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 30 });
-    // Nobody can see so far (REQ-069).
+    expect(drawnCorners(wall, camera)).toBe(36);
     world.look?.update(5000, 0);
-    expect(wall.geometry.drawRange).toEqual({ start: 0, count: 0 });
+    expect(drawnCorners(wall, camera)).toBe(30);
   });
 
   it("pulls a plinth down to the drawn terrain below it (REQ-059, A-60)", () => {
@@ -486,13 +498,13 @@ describe("buildWorld with the format 2 look assets", () => {
       ...assets,
       look: { ...look, rects: [{ file: "tile.webp", i: 0, j: 0, x0: -4, z0: -4, size: 8 }] },
     });
-    const lod = world.layers.terrain.children[0] as LOD;
-    expect(lod.position.toArray()).toEqual([-2, 0, 1]);
-    const patch = lod.children[0] as Mesh;
+    const patch = world.layers.terrain.children[0] as Mesh;
+    expect(patch.position.toArray()).toEqual([-2, 0, 1]);
     const shaderForPatch = () => {
       const shader = {
         uniforms: {},
-        vertexShader: "#include <common>\n#include <begin_vertex>",
+        vertexShader:
+          "#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>\n#include <begin_vertex>",
         fragmentShader: "#include <common>\n#include <map_fragment>",
       } as WebGLProgramParametersWithUniforms;
       (patch.material as MeshStandardMaterial).onBeforeCompile(shader, {} as never);
@@ -503,7 +515,8 @@ describe("buildWorld with the format 2 look assets", () => {
     expect(overview.uniforms.lookMaskRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
     expect(overview.fragmentShader).toContain("(lookPlace.y - lookOrthoRect.y) / lookOrthoRect.w");
     world.look?.update(-2, 1);
-    expect(patch.geometry.getAttribute("position").count).toBe(42);
+    // 42 points of the full level, then those of the three coarser ones.
+    expect(patch.geometry.getAttribute("position").count).toBeGreaterThan(42);
     await world.look?.settled();
     const streamed = shaderForPatch();
     expect(streamed.uniforms.lookOrthoRect?.value).toEqual({ x: -4, y: -4, z: 8, w: 8 });
@@ -545,7 +558,7 @@ describe("buildWorld with the format 2 look assets", () => {
       streaming.look?.update(0, 0);
       expect(streaming.look?.loaded()).toEqual(["ground/0_0.webp"]);
     });
-    const patch = streaming.group.children[0]?.children[0]?.children[0] as Mesh;
+    const patch = streaming.group.children[0]?.children[0] as Mesh;
     expect((patch.material as MeshStandardMaterial).map).toBe(tile);
   });
 
@@ -558,9 +571,15 @@ describe("buildWorld with the format 2 look assets", () => {
       collision: collisionBytes(),
       look: { ...look, quality: "low", groundDetail: undefined },
     });
-    const patch = low.group.children[0]?.children[0] as LOD;
-    expect(patch.levels.map(({ distance }) => distance)).toEqual([0, 250, 550]);
-    const mesh = patch.levels[0]?.object as Mesh;
-    expect((mesh.material as MeshStandardMaterial).customProgramCacheKey()).toBe("look-ground");
+    const patchOf = ({ layers }: typeof low) => layers.terrain.children[0] as Mesh;
+    const { material } = patchOf(low);
+    expect((material as MeshStandardMaterial).customProgramCacheKey()).toBe("look-ground");
+    // 140 m from this ground of one cell, high draws its two triangles; low draws the next
+    // level, which has four here.
+    const camera = new PerspectiveCamera(60, 1, 0.1, 1000);
+    camera.position.set(0, 10, 144);
+    camera.updateMatrixWorld();
+    const corners = [low, world].map((built) => drawnCorners(patchOf(built), camera));
+    expect(corners).toEqual([12, 6]);
   });
 });

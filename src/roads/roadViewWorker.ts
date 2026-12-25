@@ -10,9 +10,9 @@ self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
     return;
   }
   if (!view) throw new Error("Road view was not initialized.");
-  const batches: RoadViewReply = view.update(data.x, data.z);
+  const reply: RoadViewReply = view.update(data.x, data.z);
   const transfer: Transferable[] = [];
-  for (const batch of batches ?? []) {
+  for (const batch of (reply?.add ?? []).flatMap(({ batches }) => batches)) {
     transfer.push(
       batch.index.buffer,
       batch.positions.buffer,
@@ -21,5 +21,5 @@ self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
     );
     if (batch.across) transfer.push(batch.across.buffer);
   }
-  self.postMessage(batches, { transfer });
+  self.postMessage(reply, { transfer });
 };

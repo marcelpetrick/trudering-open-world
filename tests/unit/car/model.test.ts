@@ -93,7 +93,8 @@ describe("red hatchback model", () => {
   it("keeps the wheels separate and leaves the cabin lights and panes out of the shadow pass", () => {
     const model = createCarModel();
     const meshes = meshesOf(model);
-    expect(meshes).toHaveLength(61);
+    // One of them is never drawn: it holds the shader of the scratches (REQ-073).
+    expect(meshes).toHaveLength(62);
     for (const { rolling } of model.wheels) {
       expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim"]);
     }
@@ -360,6 +361,24 @@ describe("crash wear", () => {
     for (let index = 0; index < positions.length; index++) {
       expect(turnedPositions[index]).toBeCloseTo(positions[index] ?? NaN, 5);
     }
+  });
+
+  it("copies and uploads only the panels near the impact (REQ-073)", () => {
+    const model = createCarModel();
+    const copies = vi.spyOn(Float32Array.prototype, "slice");
+    dentCarModel(model, parked, { point: [0, 2.05], normal: [0, -1] });
+    const dented = model.wear.shell.filter(
+      ({ geometry }) => (geometry.getAttribute("position") as BufferAttribute).version > 0,
+    );
+    // The rear bumper, the boot and the rear doors are out of reach.
+    expect(dented.length).toBeLessThan(model.wear.shell.length / 2);
+    expect([...model.wear.originals.keys()]).toEqual(dented);
+    // One copy of the places and one of the normals for each dented panel.
+    expect(copies.mock.calls.length).toBe(2 * dented.length);
+    copies.mockClear();
+    dentCarModel(model, parked, { point: [0, 2.05], normal: [0, -1] });
+    expect(copies).not.toHaveBeenCalled();
+    copies.mockRestore();
   });
 
   it("dents the painted door at a side impact, within the cap", () => {

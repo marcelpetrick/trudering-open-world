@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Scene benchmark (REQ-073). Usage, from the repository root:
 //   npm run bench:scenes -- [--gpu] [--scenes start,forest] [--runs 3] [--out file.json]
-//                           [--dist folder] [--label text] [--profile]
+//                           [--dist folder] [--label text] [--profile] [--layers]
 //   npm run bench:scenes -- --compare before.json now.json
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -13,6 +13,7 @@ const { values, positionals } = parseArgs({
   options: {
     gpu: { type: "boolean", default: false },
     profile: { type: "boolean", default: false },
+    layers: { type: "boolean", default: false },
     compare: { type: "boolean", default: false },
     scenes: { type: "string" },
     runs: { type: "string" },
@@ -35,6 +36,7 @@ if (values.compare) {
   const settings = {
     BENCH_GPU: values.gpu ? "1" : "0",
     BENCH_PROFILE: values.profile ? "1" : "0",
+    BENCH_LAYERS: values.layers ? "1" : "0",
     BENCH_SCENES: values.scenes,
     BENCH_RUNS: values.runs,
     BENCH_OUT: values.out,

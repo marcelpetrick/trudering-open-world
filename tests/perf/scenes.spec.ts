@@ -7,28 +7,28 @@ import { dirname, resolve } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { parseRoadGraph } from "../../src/npc/graph";
 import { topAllocations, topFunctions } from "./cpuProfile.ts";
+import { installLayers } from "./layerCount.ts";
+import { layerRows, layerTable, type LayerRow } from "./layerTable.ts";
 import { installMeter, playScene } from "./pageDriver.ts";
-import { farRoute, posesAlong } from "./route.ts";
+import { scenePoses } from "./route.ts";
 import { SCENES, type BenchScene } from "./scenes.ts";
-import { quietest, sceneResult, type SceneResult } from "./sceneStats.ts";
+import { frameStats, quietest, sceneResult, type SceneResult } from "./sceneStats.ts";
 
 const gpu = process.env.BENCH_GPU === "1";
 const runs = Number(process.env.BENCH_RUNS ?? "1");
 const out = resolve(process.env.BENCH_OUT ?? "test-results/scenes.json");
 const sampling = process.env.BENCH_PROFILE === "1";
+const layers = process.env.BENCH_LAYERS === "1";
 const wanted = process.env.BENCH_SCENES?.split(",");
 const picked = SCENES.filter(({ name }) => !wanted || wanted.includes(name));
 /** Frames before the measured ones. */
 const WARMUP = 180;
 const QUERY = "npc=1&quality=high&volume=0";
 const READY = { timeout: 180_000 };
-const KMH = 1 / 3.6;
 
 const graph = parseRoadGraph(
   JSON.parse(readFileSync("web/public/world/turnerschule/roadgraph.json", "utf8")),
 );
-/** The red car at the start (manifest.json). */
-const START = { x: -83.16, z: -88.89 };
 
 async function withPage<T>(
   browser: Browser,
@@ -90,9 +90,8 @@ async function play(page: Page, scene: BenchScene) {
   await page.addInitScript(installMeter);
   await page.goto(`./?${QUERY}&teleport&profile`, READY);
   await page.waitForFunction(() => window.__game?.profile !== undefined, null, READY);
-  const speed = (scene.drive?.kmh ?? 0) * KMH;
-  const metres = Math.ceil((speed * scene.frames) / 60) + 5;
-  const poses = scene.drive ? posesAlong(farRoute(graph, START, metres), speed, scene.frames) : [];
+  if (layers) await page.evaluate(installLayers);
+  const poses = scenePoses(graph, scene);
   const cdp = sampling ? await page.context().newCDPSession(page) : undefined;
   await cdp?.send("Profiler.enable");
   await cdp?.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -102,7 +101,9 @@ async function play(page: Page, scene: BenchScene) {
     includeObjectsCollectedByMajorGC: true,
     includeObjectsCollectedByMinorGC: true,
   });
-  const played = await page.evaluate(playScene, { scene, poses, warmup: WARMUP, gpu });
+  const played = await page.evaluate(playScene, {
+    ...{ scene, poses, warmup: WARMUP, gpu, layers },
+  });
   const profile = (await cdp?.send("Profiler.stop"))?.profile;
   const heap = (await cdp?.send("HeapProfiler.stopSampling"))?.profile;
   if (profile) {
@@ -119,6 +120,7 @@ async function play(page: Page, scene: BenchScene) {
 
 const loads: { firstPictureMs: number; allLoadedMs: number }[] = [];
 const scenes: Record<string, SceneResult & Record<string, unknown>> = {};
+const tables: Record<string, readonly LayerRow[]> = {};
 let renderer = "";
 
 test.describe.configure({ mode: "serial" });
@@ -136,7 +138,9 @@ if (!wanted || wanted.includes("load")) {
 for (const scene of picked) {
   test(scene.name, async ({ browser, baseURL }) => {
     const results: SceneResult[] = [];
-    let last: Pick<Awaited<ReturnType<typeof play>>, "end" | "top" | "garbage"> | undefined;
+    const cards: number[][] = [];
+    let last:
+      Pick<Awaited<ReturnType<typeof play>>, "end" | "top" | "garbage" | "skipped"> | undefined;
     for (let run = 0; run < runs; run++) {
       const { rows, longTasks, ...rest } = await withPage(
         browser,
@@ -146,15 +150,24 @@ for (const scene of picked) {
       );
       results.push(sceneResult(rows, longTasks));
       ({ renderer } = rest);
-      last = { end: rest.end, top: rest.top, garbage: rest.garbage };
+      cards.push(rest.cardMs);
+      last = { end: rest.end, top: rest.top, garbage: rest.garbage, skipped: rest.skipped };
+      if (rest.layers) tables[scene.name] = layerRows(rest.layers);
     }
     const result = quietest(results);
     const means = results.map(({ cpu }) => cpu.mean);
-    scenes[scene.name] = { ...result, what: scene.what, means, ...last };
+    // The run in which the card was quickest, as with the other times.
+    const [card] = cards
+      .filter((times) => times.length > 0)
+      .map(frameStats)
+      .sort((a, b) => a.mean - b.mean);
+    scenes[scene.name] = {
+      ...{ ...result, what: scene.what, means, card, ...last, layers: tables[scene.name] },
+    };
     const { cpu, groups, calls, triangles } = result;
     console.log(
       scene.name,
-      JSON.stringify({ cpu, groups, calls, triangles, means, end: last?.end }),
+      JSON.stringify({ cpu, card, groups, calls, triangles, means, end: last?.end }),
     );
   });
 }
@@ -182,5 +195,6 @@ test.afterAll(({ browser }) => {
     scenes,
   };
   writeFileSync(out, `${JSON.stringify(run, null, 2)}\n`);
+  if (layers) console.log(layerTable(tables));
   console.log(`Written: ${out}`);
 });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, PlaneGeometry } from "three";
 import { describe, expect, it } from "vitest";
-import { inventory, measureVariants } from "../../../src/perf/layers";
+import { inventory, layerNames, measureVariants } from "../../../src/perf/layers";
 
 describe("measureVariants", () => {
   it("includes a pass that draws only once when requested", () => {
@@ -53,5 +53,25 @@ describe("inventory", () => {
 
   it("counts nothing for an empty list", () => {
     expect(inventory([])).toEqual({ meshes: 0, triangles: 0 });
+  });
+});
+
+describe("layerNames", () => {
+  it("names a part by the group it hangs in, at any depth", () => {
+    const [trees, street, lamps, lamp] = [new Mesh(), new Group(), new Group(), new Mesh()];
+    street.add(lamps);
+    lamps.add(lamp);
+    const nameOf = layerNames({ trees: [trees], street: [street] }, 2);
+    expect(nameOf(trees)).toBe("trees");
+    expect(nameOf(lamp)).toBe("street");
+    expect(nameOf(new Mesh())).toBe("other");
+  });
+
+  it("counts the shadow meshes of the houses with them, but not those of the trees", () => {
+    const [house, tree] = [new Mesh(), new Mesh()];
+    house.layers.set(2);
+    tree.layers.set(2);
+    const nameOf = layerNames({ trees: [tree] }, 2);
+    expect([nameOf(house), nameOf(tree)]).toEqual(["buildings", "trees"]);
   });
 });

@@ -109,18 +109,23 @@ export function materialRole(name: string): MaterialRole {
 }
 
 /**
- * Cuts a terrain grid of width × height vertices into patches of at most `cells` cells per
- * side, row by row from the north-west corner.
+ * Cuts a terrain grid of width × height vertices into patches of at most `across` × `down`
+ * cells, row by row from the north-west corner.
  */
-export function groundPatches(width: number, height: number, cells: number): Patch[] {
+export function groundPatches(
+  width: number,
+  height: number,
+  across: number,
+  down = across,
+): Patch[] {
   const patches: Patch[] = [];
-  for (let row = 0; row < height - 1; row += cells) {
-    for (let col = 0; col < width - 1; col += cells) {
+  for (let row = 0; row < height - 1; row += down) {
+    for (let col = 0; col < width - 1; col += across) {
       patches.push({
         col,
         row,
-        cols: Math.min(cells, width - 1 - col),
-        rows: Math.min(cells, height - 1 - row),
+        cols: Math.min(across, width - 1 - col),
+        rows: Math.min(down, height - 1 - row),
       });
     }
   }

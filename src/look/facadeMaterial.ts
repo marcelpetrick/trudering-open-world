@@ -3,6 +3,7 @@
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
 import { STOREY_HEIGHT } from "./facade";
 import { DOOR_SILL, GARAGE_SILL } from "./facadeGeometry";
+import { plainBatching } from "./plainBatching";
 import { WALL_SURFACES, type HouseSurfaces } from "./surfaces";
 
 const LAYER = Object.fromEntries(WALL_SURFACES.map((name, layer) => [name, layer])) as Record<
@@ -81,6 +82,7 @@ function useSurfaces(
   material.onBeforeCompile = (shader, renderer) => {
     surfaces.attach(renderer);
     Object.assign(shader.uniforms, surfaces.uniforms);
+    plainBatching(shader);
     compile(shader);
   };
 }

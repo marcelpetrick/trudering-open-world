@@ -34,7 +34,7 @@ import { instanceFurniture } from "./instances";
 import { createPacking, type StreetVisibility } from "./packing";
 import { instanceParkedCars } from "./parkedCars";
 import { lensColor, lensMatrix, lightState } from "./lights";
-import { groundHeight, markingGeometry, markingView } from "./markings";
+import { groundHeight, markingGeometry, markingMesh } from "./markings";
 import type { StreetGround } from "./markings";
 import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
 import type { Painter } from "./signFaces";
@@ -91,16 +91,18 @@ export function parseStreetLife(json: unknown): StreetLifeData {
   return { ...data, busStops };
 }
 
+function named(name: string, part: Mesh): Mesh {
+  part.name = name;
+  return part;
+}
+
 function mesh(
   name: string,
   geometry: BufferGeometry,
   material: Material,
   triangles: number,
 ): Mesh | null {
-  if (triangles === 0) return null;
-  const part = new Mesh(geometry, material);
-  part.name = name;
-  return part;
+  return triangles === 0 ? null : named(name, new Mesh(geometry, material));
 }
 
 /**
@@ -143,7 +145,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
-  const updateMarkings = markingView(lines, VIEW_CELL);
   const paint = new MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,
@@ -154,7 +155,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   });
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [
-    mesh("Road markings", lines, paint, lineTriangles),
+    lineTriangles === 0 ? null : named("Road markings", markingMesh(lines, paint)),
     mesh("Street furniture", solidGeometry, createBarrierMaterial(), solidTriangles),
     mesh(
       "Traffic signs",
@@ -308,7 +309,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       const moved = x !== cellX || z !== cellZ;
       const turned = Boolean(camera) !== hadCamera || !previousProjection.equals(viewProjection);
       if (!moved && !turned) return;
-      if (moved) updateMarkings({ x, z });
       cellX = x;
       cellZ = z;
       hadCamera = Boolean(camera);

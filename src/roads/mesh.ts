@@ -2,12 +2,11 @@
 // The road batches as plain arrays. This runs in the road worker, so nothing here may import
 // Three.js: the worker would carry a second copy of the library (docs/perf.md).
 import type { HeightField } from "../game/terrainHeight";
-import type { RoadBatch } from "./batches";
+import { sortByCell } from "../look/cells";
+import type { RoadBatch, RoadTile, RoadViewReply } from "./batches";
 import { drapeEdges, drapeMesh, type Draped } from "./drape";
-import type { EdgeRun, RoadData, RoadMaterial, RoadMesh } from "./format";
+import type { EdgeRun, RoadData, RoadMaterial } from "./format";
 import { ROAD_FADE, ROAD_MATERIALS } from "./materials";
-
-type Vector = [number, number, number];
 
 /** Unit normals per vertex, each the sum over its triangles weighted by their area. */
 function vertexNormals(positions: Float32Array, index: Uint16Array | Uint32Array): Float32Array {
@@ -43,25 +42,8 @@ function vertexNormals(positions: Float32Array, index: Uint16Array | Uint32Array
   return normals;
 }
 
-/** The centre of the bounding box and the distance of the farthest vertex from it. */
-function boundingSphere(positions: Float32Array): RoadBatch["sphere"] {
-  const low: Vector = [Infinity, Infinity, Infinity];
-  const high: Vector = [-Infinity, -Infinity, -Infinity];
-  positions.forEach((value, i) => {
-    const axis = (i % 3) as 0 | 1 | 2;
-    low[axis] = Math.min(low[axis], value);
-    high[axis] = Math.max(high[axis], value);
-  });
-  const [x, y, z] = low.map((value, axis) => (value + (high[axis] as number)) * 0.5) as Vector;
-  let farthest = 0;
-  for (let i = 0; i < positions.length; i += 3) {
-    const dx = x - (positions[i] as number);
-    const dy = y - (positions[i + 1] as number);
-    const dz = z - (positions[i + 2] as number);
-    farthest = Math.max(farthest, dx * dx + dy * dy + dz * dz);
-  }
-  return [x, y, z, Math.sqrt(farthest)];
-}
+/** Edge of the squares of a tile that are drawn or left out together, in metres. */
+const DRAW_CELL = 32;
 
 /** Largest vertex number that fits a 16-bit index; Three.js keeps 65535 free as well. */
 const SHORT_INDEX = 65_534;
@@ -88,21 +70,22 @@ class Joined {
   batch(material: RoadMaterial): RoadBatch {
     const positions = new Float32Array(this.positions);
     const long = positions.length / 3 - 1 > SHORT_INDEX;
-    const index = long ? new Uint32Array(this.indices) : new Uint16Array(this.indices);
+    const sorted = sortByCell(positions, this.indices, DRAW_CELL);
+    const index = long ? sorted.index : new Uint16Array(sorted.index);
     return {
       material,
       index,
+      cells: sorted.cells,
       positions,
       normals: vertexNormals(positions, index),
       uv: new Float32Array(this.uvs),
       across: this.hasAcross ? new Float32Array(this.across) : undefined,
-      sphere: boundingSphere(positions),
     };
   }
 }
 
 /**
- * Road surfaces draped on the ground, one batch (one draw call) per material: the kerb faces
+ * Road surfaces draped on the ground, one batch per material: the kerb faces
  * and skirts join the concrete. The UVs are world metres divided by the texture repeat, so
  * the textures line up across tiles. Asphalt keeps the offset across the road per vertex in
  * the attribute "across" for the tyre tracks of its material.
@@ -110,14 +93,6 @@ class Joined {
 export function createRoads(
   data: Pick<RoadData, "meshes" | "edges">,
   ground: HeightField,
-): RoadBatch[] {
-  return assembleRoads(data, ground, (mesh) => drapeMesh(mesh, ground));
-}
-
-function assembleRoads(
-  data: Pick<RoadData, "meshes" | "edges">,
-  ground: HeightField,
-  drape: (mesh: RoadMesh) => Draped,
 ): RoadBatch[] {
   const joined = new Map<RoadMaterial, Joined>();
   const part = (material: RoadMaterial) => {
@@ -129,7 +104,7 @@ function assembleRoads(
     return found;
   };
   for (const mesh of data.meshes) {
-    const draped = drape(mesh);
+    const draped = drapeMesh(mesh, ground);
     if (!draped.indices.length) continue;
     const { repeat, repeatZ = repeat } = ROAD_MATERIALS[mesh.material];
     const p = draped.positions;
@@ -152,7 +127,9 @@ function assembleRoads(
     .map(([material, pieces]) => pieces.batch(material));
 }
 
-function edgeBounds(run: EdgeRun): [number, number, number, number] {
+type Bounds = [left: number, top: number, right: number, bottom: number];
+
+function edgeBounds(run: EdgeRun): Bounds {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -170,30 +147,52 @@ function edgeBounds(run: EdgeRun): [number, number, number, number] {
 
 /** Side of each camera cell in metres. */
 export const ROAD_VIEW_CELL = 10;
+/** A tile this close, in metres, is made ahead, before it comes into sight at ROAD_FADE.end. */
+export const ROAD_PREFETCH = ROAD_FADE.end + 60;
+/** A tile stays until it is this far away, so a turn on its edge does not make it again. */
+export const ROAD_KEEP = ROAD_PREFETCH + 40;
+
+/** The surfaces and kerbs of one tile, and the space they fill on the map. */
+interface Source extends Pick<RoadData, "meshes" | "edges"> {
+  bounds: Bounds;
+}
+
+/** Sorts the roads by tile. A kerb belongs to the tile of its middle. */
+function roadTiles({ tileSize, meshes, edges }: RoadData): Map<string, Source> {
+  const tiles = new Map<string, Source>();
+  const tileAt = ([left, top, right, bottom]: Bounds) => {
+    const column = Math.floor((left + right) / 2 / tileSize);
+    const key = `${column},${Math.floor((top + bottom) / 2 / tileSize)}`;
+    let tile = tiles.get(key);
+    if (!tile) {
+      tile = { meshes: [], edges: [], bounds: [left, top, right, bottom] };
+      tiles.set(key, tile);
+    }
+    const [west, north, east, south] = tile.bounds;
+    tile.bounds = [
+      Math.min(west, left),
+      Math.min(north, top),
+      Math.max(east, right),
+      Math.max(south, bottom),
+    ];
+    return tile;
+  };
+  for (const mesh of meshes) {
+    tileAt([mesh.x, mesh.z, mesh.x + tileSize, mesh.z + tileSize]).meshes.push(mesh);
+  }
+  for (const run of edges) tileAt(edgeBounds(run)).edges.push(run);
+  return tiles;
+}
 
 /** Use detailed geometry near the viewer and the world orthophoto in the distance. */
 export function createRoadView(data: RoadData, ground: HeightField) {
-  const { tileSize } = data;
-  const surfaces = data.meshes.map((mesh) => ({
-    mesh,
-    bounds: [mesh.x, mesh.z, mesh.x + tileSize, mesh.z + tileSize] as const,
-  }));
-  const edges = data.edges.map((run) => ({ run, bounds: edgeBounds(run) }));
-  const cache = new Map<RoadMesh, Draped>();
-  const drape = (mesh: RoadMesh) => {
-    let result = cache.get(mesh);
-    if (!result) {
-      result = drapeMesh(mesh, ground);
-      cache.set(mesh, result);
-    }
-    return result;
-  };
-  let previousKeys = "";
+  const tiles = roadTiles(data);
+  const sent = new Set<string>();
   let previousX = Infinity;
   let previousZ = Infinity;
   return {
-    /** The batches around a place, or null while the last ones still cover it. */
-    update(x: number, z: number): RoadBatch[] | null {
+    /** The tiles that come and go around a place, or null while the last ones still cover it. */
+    update(x: number, z: number): RoadViewReply {
       // Reconsider membership only after moving to another 10 m cell. The expanded
       // selection covers every point still visible anywhere in that cell.
       const cellX = Math.floor(x / ROAD_VIEW_CELL) * ROAD_VIEW_CELL;
@@ -201,30 +200,28 @@ export function createRoadView(data: RoadData, ground: HeightField) {
       if (cellX === previousX && cellZ === previousZ) return null;
       previousX = cellX;
       previousZ = cellZ;
-      const includes = ([left, top, right, bottom]: readonly [number, number, number, number]) => {
-        const dx = Math.max(left - (cellX + ROAD_VIEW_CELL), cellX - right, 0);
-        const dz = Math.max(top - (cellZ + ROAD_VIEW_CELL), cellZ - bottom, 0);
-        return dx * dx + dz * dz <= ROAD_FADE.end ** 2;
-      };
-      const meshes: RoadMesh[] = [];
-      const runs: EdgeRun[] = [];
-      const keys: number[] = [];
-      surfaces.forEach(({ mesh, bounds }, index) => {
-        if (includes(bounds)) {
-          meshes.push(mesh);
-          keys.push(index);
-        }
+      const away = ([left, top, right, bottom]: Bounds) =>
+        Math.hypot(
+          Math.max(left - (cellX + ROAD_VIEW_CELL), cellX - right, 0),
+          Math.max(top - (cellZ + ROAD_VIEW_CELL), cellZ - bottom, 0),
+        );
+      const places = [...tiles].map(([key, tile]) => ({ key, tile, away: away(tile.bounds) }));
+      const drop = places.filter((place) => sent.has(place.key) && place.away > ROAD_KEEP);
+      const missing = places.filter((place) => !sent.has(place.key));
+      const inSight = missing.filter((place) => place.away <= ROAD_FADE.end);
+      // One tile ahead per step: its upload must not wait for others in the same picture.
+      const ahead = missing
+        .filter((place) => place.away <= ROAD_PREFETCH)
+        .sort((a, b) => a.away - b.away)
+        .slice(0, 1);
+      const next = inSight.length ? inSight : ahead;
+      if (!next.length && !drop.length) return null;
+      for (const { key } of drop) sent.delete(key);
+      const add = next.map(({ key, tile }): RoadTile => {
+        sent.add(key);
+        return { key, batches: createRoads(tile, ground) };
       });
-      edges.forEach(({ run, bounds }, index) => {
-        if (includes(bounds)) {
-          runs.push(run);
-          keys.push(surfaces.length + index);
-        }
-      });
-      const nextKeys = keys.join(",");
-      if (nextKeys === previousKeys) return null;
-      previousKeys = nextKeys;
-      return assembleRoads({ meshes, edges: runs }, ground, drape);
+      return { add, drop: drop.map(({ key }) => key) };
     },
   };
 }

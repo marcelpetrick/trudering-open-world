@@ -4,7 +4,7 @@
 import { Group, TextureLoader, type Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import { unpack } from "../unpack";
-import { mountRoadBatches, type RoadViewReply, type RoadViewRequest } from "./batches";
+import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { createRoadQueries, surfaceHeight } from "./height";
 import { ROAD_MATERIALS, createRoadMaterials, uploadRoadTextures } from "./materials";
@@ -39,6 +39,7 @@ export async function loadRoads(url: URL, field: HeightField) {
   const group = new Group();
   group.name = "roads";
   const roadMaterials = createRoadMaterials(textures, true);
+  const mount = createRoadMount(group, roadMaterials);
   const worker = new Worker(new URL("./roadViewWorker.ts", import.meta.url), { type: "module" });
   let initial: RoadViewRequest | undefined = { bytes, field };
   let previousCell = "";
@@ -61,7 +62,7 @@ export async function loadRoads(url: URL, field: HeightField) {
       previousCell = cell;
       const task = new Promise<void>((resolve, reject) => {
         worker.onmessage = ({ data }: MessageEvent<RoadViewReply>) => {
-          if (data) mountRoadBatches(group, data, roadMaterials);
+          if (data) mount(data);
           pending = undefined;
           resolve();
         };
@@ -72,7 +73,7 @@ export async function loadRoads(url: URL, field: HeightField) {
           reject(new Error(error.message));
         };
       });
-      // During gameplay the old batch stays visible while the next one is prepared.
+      // During gameplay the old tiles stay visible while the next one is prepared.
       void task.catch((error: unknown) => console.error(error));
       pending = task;
       if (initial) {

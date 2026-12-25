@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-056, REQ-058: the models of the three vehicles made in code.
-import { Box3, InstancedMesh, Matrix4, Mesh, Vector3, type MeshStandardMaterial } from "three";
+import {
+  BackSide,
+  Box3,
+  DoubleSide,
+  FrontSide,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Vector3,
+  type Material,
+  type MeshStandardMaterial,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { TRACK_BELT, createTankModel } from "../../../src/car/tank";
 import { createBuggyModel } from "../../../src/car/buggy";
@@ -58,9 +69,29 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
 
   it("costs no more than the red car: draw calls, triangles and shadows", () => {
     const meshes = meshesOf(createVehicleModel(id));
-    expect(meshes.length).toBeLessThanOrEqual(61);
+    // The red car has 61 and one that is never drawn (REQ-073).
+    expect(meshes.length).toBeLessThanOrEqual(62);
     expect(meshes.reduce((sum, part) => sum + trianglesOf(part), 0)).toBeLessThan(40_000);
     expect(meshes.filter(({ castShadow }) => castShadow).length).toBeLessThanOrEqual(14);
+  });
+
+  it("throws its shadow with the shaders that the start of the game has compiled (REQ-073)", () => {
+    // Three.js draws all shadows with one material. It looks for a shader only when a single mesh
+    // follows an instanced one or the other way round, and then the drawn side counts.
+    const shaders = meshesOf(createVehicleModel(id))
+      .filter(({ castShadow }) => castShadow)
+      .map((part) => {
+        const { side, shadowSide } = part.material as Material;
+        const drawn = shadowSide ?? (side === FrontSide ? BackSide : side);
+        return { many: part instanceof InstancedMesh, drawn };
+      })
+      .filter(({ many }, index, all) => all[index - 1]?.many !== many);
+    // The red car draws both sides, the instanced traffic the back.
+    const ready = [
+      { many: false, drawn: DoubleSide },
+      { many: true, drawn: BackSide },
+    ];
+    expect(shaders).toEqual(id === "tank" ? ready : ready.slice(0, 1));
   });
 
   it("takes the paint, burns black and is as new after the repair", () => {

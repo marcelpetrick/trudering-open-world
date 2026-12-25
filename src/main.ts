@@ -12,6 +12,7 @@ import {
   Scene,
   Vector2,
   Vector3,
+  WebGLRenderTarget,
   WebGLRenderer,
   type Object3D,
 } from "three";
@@ -46,10 +47,11 @@ import {
   type CarSession,
 } from "./car/session";
 import { keepDamage, settle } from "./car/swap";
-import { VEHICLES, redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./car/spec";
+import { createBuildAhead } from "./car/buildAhead";
+import { VEHICLES, redHatchback, vehicleSpec, type VehicleSpec } from "./car/spec";
 import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
-import { createVehicleModel } from "./car/vehicles";
+import { buildVehicle } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { wheelRotation } from "./car/wheelDamage";
 import { createCats } from "./cats";
@@ -133,6 +135,7 @@ import { errandWaits, INSIDE_CONTROLS, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace } from "./inside/porch";
 import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
+import { createFramesInFlight } from "./look/framesInFlight";
 import { installLook } from "./look/install";
 import { parseView } from "./look/view";
 import { installMissions } from "./missions/install";
@@ -212,8 +215,14 @@ import {
   stepPicnic,
   type PicnicState,
 } from "./picnic/state";
-import { inventory, measureVariants, type Variant } from "./perf/layers";
-import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
+import { inventory, layerNames, measureVariants, type Variant } from "./perf/layers";
+import {
+  MOVER_LAYER,
+  STATIC_SHADOW_LAYER,
+  createSun,
+  installShadowPatch,
+  markMovers,
+} from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
 import { createSpeedOverlay, parseStreetLife } from "./street";
@@ -256,6 +265,8 @@ const FLY_MARGIN = 150;
  * frames (software WebGL draws a few per second) still move the player at real speed.
  */
 const MAX_FRAME = 0.5;
+/** Frames between two steps of the vehicles that are built ahead (src/car/buildAhead.ts). */
+const STEP_AHEAD = 15;
 /** The player's input while the police hold them (REQ-061) or a door opens (REQ-065). */
 const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 /** Height of the police car that only the first frame draws (m). */
@@ -625,17 +636,21 @@ async function start() {
       anisotropy: renderer.capabilities.getMaxAnisotropy(),
       touch: () => document.body.classList.contains("touch-active"),
     });
-  // REQ-058: the chosen vehicle. Only its model is in the scene; each is made when first chosen.
+  // REQ-058: the chosen vehicle. Only its model is in the scene. The others are built ahead in
+  // small steps between the frames, and their shaders compile in the background (REQ-073).
   const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
-  const vehicleModels = new Map<VehicleId, VehicleModel>();
+  const vehicleModels = createBuildAhead(
+    VEHICLES.map(({ id }) => id),
+    buildVehicle,
+    ({ root }) => {
+      markMovers(root);
+      // settleStart compiles the first one with the rest of the scene.
+      if (garage.parent) renderer.compile(root, camera, scene);
+    },
+  );
   const garage = new Group();
   function showVehicle({ id }: VehicleSpec) {
-    let model = vehicleModels.get(id);
-    if (!model) {
-      model = createVehicleModel(id);
-      markMovers(model.root);
-      vehicleModels.set(id, model);
-    }
+    const model = vehicleModels.take(id);
     if (carPaint) model.paint(carPaint.current.hex);
     garage.add(model.root);
     audio.vehicle(carAudioOptions(model.spec));
@@ -1088,6 +1103,13 @@ async function start() {
           memory: renderer.info.memory,
           settle: settleStart,
           frames: frameLoop,
+          /** What tests/perf/layerCount.ts needs to count the work of each layer. */
+          view: {
+            ...{ renderer, scene, camera, sun: sun.shadow.camera },
+            layerOf: layerNames(layerGroups(), STATIC_SHADOW_LAYER),
+            target: (width: number, height: number) =>
+              new WebGLRenderTarget(width, height, { stencilBuffer: true }),
+          },
           /** Puts the car on its way without a new car: the drives of tests/perf follow a path. */
           place(pose: CarPose & { speed: number }) {
             car = { ...car, ...pose };
@@ -1983,16 +2005,10 @@ async function start() {
     { passive: false },
   );
 
-  // Queue a new frame only after the GPU has finished the last one. A slow GPU (software
-  // WebGL in CI) then shows fewer frames instead of falling seconds behind the input.
+  // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
+  // input.
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  let fence: WebGLSync | null = null;
-  function gpuBusy() {
-    if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
-    if (fence) gl.deleteSync(fence);
-    fence = null;
-    return false;
-  }
+  const inFlight = createFramesInFlight(gl);
 
   let effectSeconds = 0;
   function playWheelThumps() {
@@ -2675,7 +2691,7 @@ async function start() {
     const shake = view === "fly" && !flight ? undefined : effects.shake();
     if (shake) camera.position.add(shake);
     profile?.begin("trees");
-    world.updateTreeLod(camera.position);
+    world.updateTreeLod(camera.position, camera);
     profile?.end("trees");
     profile?.begin("streetView");
     streetLife?.updateView(camera);
@@ -2723,6 +2739,20 @@ async function start() {
     await world.look?.settled();
   }
 
+  /** The layers of the profiling runs. */
+  const layerGroups = () => ({
+    terrain: [world.layers.terrain],
+    buildings: [world.layers.buildings],
+    trees: world.layers.trees,
+    roads: world.roads ? [world.roads.group] : [],
+    street: streetLife ? [streetLife.group] : [],
+    signs: [streets.object3d],
+    npc: npc ? [npc.object3d] : [],
+    vehicle: [garage],
+    movers: [character.group, cats.group, stick.group],
+    effects: [effects.group],
+  });
+
   /**
    * Profiling run only: the cost of the current view with one layer changed at a time, and
    * the meshes and triangles each layer holds. Blocks the page for a few frames.
@@ -2735,17 +2765,7 @@ async function start() {
         for (const part of shown) part.visible = false;
         return () => shown.forEach((part) => (part.visible = true));
       };
-    const movers = [character.group, cats.group, vehicle.root, stick.group];
-    const groups = {
-      terrain: [world.layers.terrain],
-      buildings: [world.layers.buildings],
-      trees: world.layers.trees,
-      roads: world.roads ? [world.roads.group] : [],
-      signs: [streets.object3d],
-      npc: npc ? [npc.object3d] : [],
-      movers,
-      effects: [effects.group],
-    };
+    const groups = layerGroups();
     const variants: Record<string, Variant> = Object.fromEntries(
       Object.entries(groups).map(([name, parts]) => [`no ${name}`, hide(...parts)]),
     );
@@ -2998,7 +3018,7 @@ async function start() {
       rest = frame.rest;
       advance(seconds, frame.steps);
       profile?.end("update");
-      if (gpuBusy()) {
+      if (inFlight.full(now)) {
         profile?.count("skipped");
         return;
       }
@@ -3015,7 +3035,7 @@ async function start() {
         if (submitted !== undefined) profile.add("interval", now - submitted);
         submitted = now;
       }
-      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      inFlight.sent(now);
       if (drawn === 1) {
         const { calls, triangles } = renderer.info.render;
         startRender = { calls, triangles };
@@ -3023,7 +3043,8 @@ async function start() {
         if (patrol) sirenRecording.load();
         if (!manual) carRecordings.load();
       }
-      drawn = Math.min(drawn + 1, 2);
+      drawn += 1;
+      if (drawn % STEP_AHEAD === 0) vehicleModels.step();
     };
   }
 }

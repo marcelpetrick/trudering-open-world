@@ -7,6 +7,7 @@ import {
   Matrix4,
   MeshDepthMaterial,
   MeshStandardMaterial,
+  PerspectiveCamera,
   Scene,
   ShaderLib,
   Texture,
@@ -153,6 +154,66 @@ describe("tree meshes", () => {
     expect(impostors?.visible).toBe(false);
     // Shadow stand-ins for the two trees within 160 m (103 m and 141 m).
     expect(meshes.reduce((sum, { count }) => sum + count, 0)).toBe(5 + 2);
+  });
+
+  describe("draws the near trees in view only (REQ-073)", () => {
+    const seen = new PerspectiveCamera(60, 1, 0.1, 3000);
+    // In squares of their own: 10 m east, 70 m south, 100 m west, 200 m north and 300 m east.
+    const apart = records.map((record) => (record.z === 50 ? { ...record, z: 70 } : record));
+    /** Trees drawn per level, impostors and shadows, looking from the camera place along an angle. */
+    function setup() {
+      const forest = createTreeMeshes(apart, () => 0, loaded());
+      return (angle: number, place = camera) => {
+        seen.position.copy(place);
+        seen.lookAt(place.x + Math.cos(angle), place.y, place.z + Math.sin(angle));
+        forest.updateLod(seen.position, seen);
+        const count = (part: string) =>
+          forest.meshes
+            .filter(({ name }) => name.includes(part))
+            .reduce((sum, mesh) => sum + mesh.count, 0);
+        return ["lod0", "lod1", "lod2", "impostors", "shadow"].map(count);
+      };
+    }
+    const [east, south, west, north] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+
+    it("leaves out the trees behind the camera, but not their shadows or the far ones", () => {
+      const look = setup();
+      expect(look(east)).toEqual([1, 0, 0, 1, 3]);
+      // The crown of the tree 10 m away may still reach into the picture.
+      expect(look(west)).toEqual([1, 0, 1, 1, 3]);
+      expect(look(north)).toEqual([1, 0, 1, 1, 3]);
+      expect(look(west, new Vector3(-10, 6, 0))).toEqual([0, 0, 1, 1, 3]);
+    });
+
+    it("follows a turn on the spot and back", () => {
+      const look = setup();
+      expect(look(east)).toEqual([1, 0, 0, 1, 3]);
+      expect(look(south)[1]).toBe(1);
+      expect(look(east)).toEqual([1, 0, 0, 1, 3]);
+    });
+
+    it("puts a tree into its new level while it is out of view", () => {
+      const look = setup();
+      look(east);
+      // From 40 m the first tree is in level 1, and from 280 m it is an impostor.
+      const back = new Vector3(-30, 6, 0);
+      look(west, back);
+      expect(look(east, back)).toEqual([0, 1, 0, 1, 3]);
+      expect(look(west, new Vector3(-270, 6, 0))[3]).toBe(4);
+    });
+
+    it("uploads nothing while the camera stands and looks the same way", () => {
+      const forest = createTreeMeshes(records, () => 0, loaded());
+      seen.position.copy(camera);
+      seen.lookAt(1, 6, 0);
+      forest.updateLod(seen.position, seen);
+      const versions = () => forest.meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+      const before = versions();
+      forest.updateLod(seen.position, seen);
+      seen.lookAt(1, 6, 0.01);
+      forest.updateLod(seen.position, seen);
+      expect(versions()).toEqual(before);
+    });
   });
 
   it("casts shadows from trees within 160 m through far-level stand-ins on the shadow layer", () => {

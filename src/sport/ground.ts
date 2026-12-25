@@ -6,7 +6,7 @@
  */
 import { Group } from "three";
 import type { HeightField } from "../game/terrainHeight";
-import { mountRoadBatches } from "../roads/batches";
+import { createRoadMount } from "../roads/batches";
 import { parseRoads } from "../roads/format";
 import { createRoadMaterials } from "../roads/materials";
 import { createRoads } from "../roads/mesh";
@@ -24,7 +24,10 @@ export function createSportsGround(
   group.name = "Sports ground";
   let started = false;
   async function build() {
-    mountRoadBatches(group, createRoads(parseRoads(await load()), field), createRoadMaterials({}));
+    const batches = createRoads(parseRoads(await load()), field);
+    // The pitches do not fade out like the streets: `update` hides all of them at once.
+    const mount = createRoadMount(group, createRoadMaterials({}), Infinity);
+    mount({ add: [{ key: "sports", batches }], drop: [] });
   }
   return {
     group,

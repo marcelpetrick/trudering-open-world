@@ -1236,11 +1236,11 @@ Added on 2026-12-15 after the owner asked to make the world pretty ("textures an
    - Walls use the building ID for a stable plaster colour across mesh parts. The shader adds the CC0 finish ([B30](#b30-house-facades-and-roofs-req-033-and-req-034)), baked eave occlusion, ground occlusion `1 − 0.35·exp(−v/1.5)`, and windows per storey and bay (D-010). The glass reflects the sky light.
    - Roofs: the measured roof colour, CC0 flat tiles laid along the slope of pitched faces, gravel on flat roofs.
    - Plinths: a band of grey CC0 render with its baked ground occlusion.
-3. Builds the ground in 256 m patches that line up with the 512 m orthophoto tiles. Each patch has three levels of detail (every 2 m, 4 m and 8 m). Coarser patches keep 2 m samples at their edges to meet finer neighbours without gaps. The finest level of a patch is built when the camera comes near; until then the second one stands in for it.
+3. Builds the ground in patches of 512 × 256 m, each half an orthophoto tile. A patch is drawn in squares of 128 m. Each square has four levels of detail (every 2 m, 4 m, 8 m and 16 m) and picks its own ([B46](#b46-work-only-for-what-changes-req-073)). Coarser squares keep 2 m samples at their edges to meet finer neighbours without gaps. The finest level of a patch is built when the player comes near; until then the second one stands in for it (REQ-069).
 4. Streams the 0.4 m tiles within 400 m of the camera and frees them beyond 600 m (low: 250 m and 400 m). A patch shows the 4096 px overview until its tile has loaded.
 5. Blends CC0 grass, forest floor and asphalt near the camera using the land-class mask. Two world-space texture scales and slow noise hide tiling. Forest floor covers the photographed tree tops. The mask groups all paved surfaces in class 3. Bright neutral margins in that class get a procedural paving-block pattern, a visual estimate from the orthophoto.
 6. Joins `trees.bin` (6 bytes per tree) and `tree-landclass.bin` into the 8-byte records the tree code reads. The joined records are byte for byte the `trees.bin` of world format 1 (12,062 trees, same order and forest classes) before the REQ-037 road clearance. The clearance left 11,963 trees; since REQ-069 the world ships 31,102 trees in three circles.
-7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 81 ground patches are culled by three.js, one level of detail each.
+7. Keeps the other layers of the game as they are: roads, the bushes, the tree impostors and their textures, street signs, traffic and the shadow cells. Format 1 culls its 200 m terrain tiles by hand ([D-021](decisions.md#d-021-cull-terrain-tiles-and-tighten-road-contact-queries)). The look's 88 ground patches are one draw call each and draw only their squares in view ([B46](#b46-work-only-for-what-changes-req-073)).
 
 Set quality with `?quality=low` or `?quality=high`. The browser stores the choice. See [D-023](decisions.md#d-023-look-quality-setting-sky-light-and-post-processing) for the defaults and capability check.
 
@@ -1788,9 +1788,10 @@ come from the [roof builder](../pipeline/details.py). A face that fits no rule s
 level, so an unknown part is never lost.
 
 **One draw call per material.** Walls, roofs and plinths stay one mesh each. An index lists the
-walls and roof planes first and then the small parts of the near cells. A cell is a 100 m square.
-When a cell changes, the game rewrites and uploads only the end of the index. The vertex buffers
-never change, so the [shadow cells](../src/shadows.ts) keep the full houses in the shadows.
+triangles cell by cell, in each cell the walls and roof planes first and then the small parts. A
+cell is a 100 m square. The index is uploaded once. Each picture draws only the cells in view, and
+of a far cell only the first part ([B46](#b46-work-only-for-what-changes-req-073)). The vertex
+buffers never change, so the [shadow cells](../src/shadows.ts) keep the full houses in the shadows.
 
 **Switch distance: 600 m** to the nearest edge of the cell, measured across the ground. The small
 parts stay until 650 m, so a cell at the limit does not flicker. After a jump of more than 50 m the
@@ -1801,20 +1802,17 @@ The fog alone does not hide a house at 400 m. It covers 25 % (high) or 35 % (low
 pixels on a 720-line screen and the fog lowers their contrast. [The measurements](perf.md#far-building-level-req-001)
 compare five distances.
 
-**Houses out of reach (REQ-069).** Walls and roof planes farther than 2,200 m away are left out. The
-far plane of the camera cuts everything at 1,400 m of depth. That is at most 1,908 m away at the sides
-of a 16:9 view, so the picture does not change. At top speed the view is wider; what is missing at its
-sides lies behind 95 % of fog. The game checks this again after 250 m of way or after a jump. Then it writes the
-whole index once. The order of the triangles stays that of the file. [The measurements](perf.md#third-circle-req-069)
-show the gain.
+**Houses out of reach (REQ-069).** The far plane of the camera cuts everything at 1,400 m of depth.
+Squares behind it, beside the view or behind the camera are not drawn ([B46](#b46-work-only-for-what-changes-req-073)).
+The index never changes. [The measurements](perf.md#third-circle-req-069) are from the version before, which
+left out the houses beyond 2,200 m.
 
 **What the far level does not change.** Windows, doors, shutters and balconies are drawn by the
 [facade shader](../src/look/facadeMaterial.ts) and cost no triangles, so they stay at every
 distance. The far roof of a flat house lies 0.3 m below the top of its wall, as in the near level.
 
 Run `npx vitest run tests/unit/look/buildingLod.test.ts`. It passes when each part is in the right
-level, the hysteresis holds, only the end of the index is uploaded for the small parts, and the houses
-out of reach are left out.
+level, the hysteresis holds, and only the squares in view are drawn.
 
 ### B37. Minimap (REQ-054 and REQ-062)
 
@@ -2315,12 +2313,31 @@ How it works:
 
 The rule: work per frame depends on what changes in that frame, not on what stands in the world. A picture goes to the graphics card at a moment that is planned for it. The [scene benchmark](perf.md#typical-scenes-req-073) measures it, and unit tests count the work.
 
-- **Trees** ([slots.ts](../src/trees/slots.ts), [cells.ts](../src/trees/cells.ts)). After every 2 m the trees are sorted into their levels again. Each tree keeps its slot. A tree that leaves a level gives its slot to the last tree of that level, so one change writes at most two slots. The map is cut into squares of 64 m. A square that lies between two distance limits is skipped.
+- **Squares of a large mesh** ([cells.ts](../src/look/cells.ts), [ranges.ts](../src/look/ranges.ts), [plainBatching.ts](../src/look/plainBatching.ts)). Houses, ground, roads and road markings are large meshes. Their triangles are sorted by map square while loading. Each picture draws only the squares in view, the nearest first, in one draw call. It tests blocks of 16 squares first, because all meshes together have some thousand. The index is uploaded once. See the choice below.
+- **Things that never move** ([standStill.ts](../src/look/standStill.ts)). Three.js works out the place of every object in every picture. The ground and the roads are told once that they stand still.
+- **Ground in the distance** ([ground.ts](../src/look/ground.ts)). Each square of 128 m picks its own level of detail, by the distance to its nearest edge. Before, a patch of 256 m picked it by the distance to its middle. All levels of a patch lie in one index and share their points, so a patch stays one draw call and needs little more memory than its full level. Patches of one size share one index. A patch is 512 × 256 m, twice as wide as before: the squares do the culling, so a larger patch only saves draw calls. A whole tile of 512 × 512 m has more than 65,535 points and would need an index of twice the size. After the start, one unseen patch per picture goes to the graphics card, the nearest first. So a quick turn or a jump does not upload many at once.
+- **Road tiles** ([mesh.ts](../src/roads/mesh.ts), [batches.ts](../src/roads/batches.ts)). The road worker sends only the tiles that are new, and one tile ahead of time per 10 m. The tiles of one material share the buffers of one mesh ([surface.ts](../src/roads/surface.ts)), so the roads stay at one draw call per material. A new tile takes the first free part of the buffers, and only this part is uploaded. The buffers get room for three times the first tiles while the game loads, about 37 MB. That is enough for every place on the map, found by playing long drives over the whole map with the size of each tile. Only the paint outgrows it, and its new buffer has 0.2 MB. If no part is long enough, the buffers are made again. Before, every 10 m the whole street in view was uploaded again.
+- **Vehicles that are not chosen** ([buildAhead.ts](../src/car/buildAhead.ts)). The buggy and the tank are built during the game, one small step in every 15th picture. Their shaders compile in the background. If the player chooses a vehicle before it is ready, the rest is built at once.
+- **Dents** ([dents.ts](../src/car/dents.ts), [model.ts](../src/car/model.ts)). A part of the car that the dent does not reach is left out: it is not copied, bent or uploaded.
+- **Shaders before they are needed** ([surfaceDamage.ts](../src/car/surfaceDamage.ts), [tank.ts](../src/car/tank.ts)). The scratches have an unseen stand-in, so their shader compiles while loading. The shadow of the tank uses shaders that the red car and the traffic already have.
+- **Trees** ([slots.ts](../src/trees/slots.ts), [cells.ts](../src/trees/cells.ts)). A tree outside the view is not drawn. Its shadow stays. After every 2 m the trees are sorted into their levels again. Each tree keeps its slot. A tree that leaves a level gives its slot to the last tree of that level, so one change writes at most two slots. The map is cut into squares of 64 m. A square that lies between two distance limits is skipped.
 - **Street in view** ([packing.ts](../src/street/packing.ts)). Lamps, lights, furniture and parked cars within 400 m are listed when the camera enters another 16 m cell. Each frame tests only this list against the view. A slot is written only when it gets another thing. The order stays the same.
 - **Uploads** ([uploadSlots.ts](../src/uploadSlots.ts)). Only the changed slots of a buffer are uploaded. More than 64 separate ranges are joined into one. A buffer without slots to draw is not uploaded.
 - **Ground tiles** ([tileImage.ts](../src/look/tileImage.ts), [ground.ts](../src/look/ground.ts)). The browser decodes a picture from an `<img>` during the upload, on the main thread. A bitmap from `createImageBitmap` is decoded beside the frames, with the same pixels. Tiles that arrive together wait in a queue. One tile per frame is uploaded and then shown. A capture for a test shows all of them at once.
 - **Road pictures** ([materials.ts](../src/roads/materials.ts)). All of them are uploaded while the game loads, also those of paths that are not in view yet.
 - **Car against obstacles** ([collision.ts](../src/car/collision.ts)). A thing that is farther away than twice the move of the tick is left out before any distance is measured. The slow shape around a triangle is built only when the rectangles of the box and the triangle meet. The way out of a house is worked out only for the pose that is pushed out, not for each of the 18 steps that look for the moment of the hit. Before the change was accepted, 120,000 random moves on the shipped map gave the same result with the old and the new code; 65,126 of them hit something. The new code took 20.7 s instead of 61.7 s.
+
+**How the squares are drawn.** Three ways were compared:
+
+| Way | For | Against | Decision |
+|---|---|---|---|
+| One mesh per square | Simple; Three.js leaves out what is not in view | The start view has 262 squares of houses in view: 262 draw calls instead of 3. All of the start view may have 192. | no |
+| `BatchedMesh` of Three.js | One draw call for many parts | Copies every vertex, needs a matrix per part and reads it from a texture for every vertex | no |
+| Ranges of one index | One draw call, no copy, no extra work per vertex | Uses the fields of `BatchedMesh` that the renderer reads. Three.js can change them, so its version is pinned and the tests of the scenes fail if they change. | **yes** |
+
+The ranges use the WebGL extension `WEBGL_multi_draw`. Where a browser does not have it, Three.js draws the ranges one after the other, with the same picture.
+
+To draw another large mesh in squares: sort it with `sortByCell`, call `cullRanges` on the mesh and `plainBatching` in the `onBeforeCompile` of its material. Then write a test that reads the drawn ranges.
 
 To add something that is drawn in many copies: use `createPacking` or `createSlots`, and write a test that sums up `updateRanges`.
 

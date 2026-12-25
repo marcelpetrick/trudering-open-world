@@ -29,7 +29,7 @@ import {
   type GroundMotion,
 } from "./bodyMotion";
 import type { PointXZ } from "./collision";
-import { DENT_DEPTH, dentPositions } from "./dents";
+import { DENT_DEPTH, dentPositions, dentReaches } from "./dents";
 import {
   CLEAN_WEAR,
   PANEL_NAMES,
@@ -762,13 +762,15 @@ export function dentCarModel(
     const position = mesh.geometry.getAttribute("position");
     const normal = mesh.geometry.getAttribute("normal");
     let original = model.wear.originals.get(mesh);
+    // A panel out of reach costs no copy and no upload (REQ-073).
+    if (!dentReaches(original?.position ?? (position.array as Float32Array), centre)) continue;
     original ??= {
       position: (position.array as Float32Array).slice(),
       normal: (normal.array as Float32Array).slice(),
     };
     const depth = crash.impactSpeed === undefined ? DENT_DEPTH : dentDepth(crash.impactSpeed * 3.6);
     const crumple = mesh.name === "bonnet" || mesh.name.endsWith("Bumper");
-    const count = dentPositions(
+    moved += dentPositions(
       position.array as Float32Array,
       normal.array as Float32Array,
       original.position,
@@ -777,9 +779,7 @@ export function dentCarModel(
       depth,
       crumple,
     );
-    if (count === 0) continue;
     model.wear.originals.set(mesh, original);
-    moved += count;
     position.needsUpdate = true;
     normal.needsUpdate = true;
     mesh.geometry.computeBoundingSphere();

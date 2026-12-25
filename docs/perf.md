@@ -308,7 +308,7 @@ The [high-quality start check](../tests/e2e/look.spec.ts) saw 175 calls and 1,60
 
 [REQ-073](requirements.md#requirements) · [How it works now](tech.md#b46-work-only-for-what-changes-req-073) · [What "fluid" is measured by, A-73](requirements.md#assumptions-to-confirm)
 
-The owner asked for three iterations of review, benchmark and repair (2026-12-23). This section is iteration 1. It covers work on the processor and single slow frames.
+The owner asked for three iterations of review, benchmark and repair (2026-12-23). Iteration 1 covers work on the processor and single slow frames. [Iteration 2](#iteration-2-the-graphics-card) covers what the graphics card draws and the single slow frames that were left.
 
 ### Run the scene benchmark
 
@@ -322,6 +322,7 @@ The owner asked for three iterations of review, benchmark and repair (2026-12-23
 | `--runs 3` | Plays each scene three times and keeps the lowest value of each time. Other work on the machine only adds time. |
 | `--dist folder` | Plays a build made before, for example that of an older commit. |
 | `--label text` | Writes this text into the file instead of the commit. |
+| `--layers` | Also prints a table of the layers: triangles in the picture and in both shadow maps, draw calls, and how often the picture is filled. The times of such a run do not count, because the count itself takes time. |
 | `--profile` | Also writes a `.cpuprofile` per scene for Chrome DevTools and lists the functions with the most time and the most garbage. It slows the frames down. |
 
 Set `PW_PORT` to another port when 4173 is in use.
@@ -342,7 +343,7 @@ Compare only runs from the same machine. To compare two builds on a busy machine
 | menus | Help, the map and the vehicle menu open, and the vehicle changes. |
 | tank | The tank drives through hedges. |
 
-### Before and now
+### Before and now, iteration 1
 
 "Before" is v0.23.0 (commit `c37f242`, whose file `VERSION` says 0.23.1) with the probes of this benchmark added, because the released build has no probes. "Now" is iteration 1. Both are built with `npx vite build --minify false`. Both builds ran at the same time on an Intel i9-12900H with SwiftShader, three runs per scene; each time is the lowest of the three. The machine was busy with other work, so the absolute times are high. Read the change, not the level.
 
@@ -366,7 +367,7 @@ Compare only runs from the same machine. To compare two builds on a busy machine
 - The load time is within the noise: the three runs took 20.9 to 33.3 s before and 22.3 to 33.7 s now.
 - Up to two more pictures are in graphics memory at the end of a scene, because the road pictures are uploaded while loading.
 
-### On a graphics card
+### On a graphics card, iteration 1
 
 Measured on 2026-12-24 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720, high quality), the same two builds in turn, three runs each. The table shows the median of the three runs. The times are from picture to picture, so they are what the player sees. The machine was busy (load 22 to 40).
 
@@ -393,6 +394,152 @@ The files of the table without a graphics card are [scenes-v0.23.0.json](perf/sc
 
 **The picture is the same.** 18 views and their minimaps were captured with both builds at 1280 × 720 on high. ImageMagick counts 0 different pixels in all 36 pairs. The most draw calls in a frame are the same in all scenes, and every scene ends in the same state.
 
+### Iteration 2: the graphics card
+
+The question: every scene drew 1.2 to 1.5 million triangles, wherever the camera looked. Which ones, and can they be left out without a visible change?
+
+#### Where the triangles came from
+
+Counted per layer at high quality. The table [below](#before-and-now-iteration-2) has the numbers before and now; the left ones answer this question.
+
+- **The houses were half of it.** All 527 squares of the map were drawn in every picture, also those behind the camera.
+- **The shadows are small.** The map of what moves takes 260 to 27,000 triangles in each frame. The map of what stands still takes 100,000 to 128,000 triangles, but only when it is drawn again: 68 times in the 3,600 frames of drive50. It leaves out what stands outside its box already.
+- **Few pixels are drawn twice.** The picture is filled 1.4 to 1.8 times in the five scenes that were counted, and 19 to 28 % of the pixels are drawn more than once.
+
+#### Ranked list, by gain and risk
+
+| # | What | Triangles or work per picture, before | Risk for the look | Decision |
+|---:|---|---|---|---|
+| 19 | Houses outside the view | 777,000 of 1,424,000 (start) | none | repaired |
+| 20 | Ground outside the view, and fine ground in the distance | 242,000 (start) | low: the far ground gets coarser | repaired |
+| 21 | Roads outside the view or beyond their fade; the whole street uploaded again every 10 m | 119,000 (start), 307,000 (junction); up to 5.5 MB per 10 m | none | repaired |
+| 22 | Near trees outside the view | 174,000 (start), 428,000 (forest) | none: their shadows stay | repaired |
+| 8 | The buggy and the tank are built when they are chosen | 90 and 60 ms once | none | repaired: built ahead in small steps |
+| 9 | A dent copies and uploads all parts of the car | 38 copies and 10 to 18 ms per hit | none | repaired for the own car: 10 copies, 1 to 3 ms |
+| 23 | Shaders that compile in play | the scratches of the first crash, 3 for the tank, 1 for a wreck | none | repaired, but for the wreck: it is in [wrecks.ts](../src/npc/wrecks.ts), which was not part of this task |
+| 24 | The start of a picture waited for the end of the last one | see [below](#why-30-pictures-per-second-and-60-now) | none | repaired: up to two pictures on their way ([D-031](decisions.md#decisions)) |
+| 15 | The shadow of what stands still is drawn again after 12 m | 125,000 triangles in one frame, up to 3 times per second | medium: spreading it over frames can show an edge | open: measure on the card first |
+| 28 | The first look at a new place uploads all its ground patches at once | 24 MB in one frame after a jump in crash, seen while the patches were made wider | none | repaired: one unseen patch per picture is uploaded ahead, the nearest first |
+| 25 | A ground tile of 1280 × 1280 pixels is uploaded in one frame | 6.4 MB, the largest upload that is left | low | open: measure on the card first |
+| 26 | Order from front to back | start 1.7 and forest 1.8 fills per picture; start now 1.5 | none | houses, ground and roads draw their near squares first; more gains little |
+| 27 | Cheaper materials far away | not measured | medium | not done: triangles first |
+
+#### Before and now, iteration 2
+
+Triangles and draw calls count all passes, also the shadows. "Before" is iteration 1 (commit `577bf61`). Both builds played the same frames. A second run differs by less than 0.1 %.
+
+| Scene | Triangles, mean | Triangles, most | Change of the mean (%) | Draw calls, mean |
+|---|---:|---:|---:|---:|
+| start | 1,424,317 → 586,307 | 1,424,594 → 586,584 | −59 | 179 → 156 |
+| drive50 | 1,414,588 → 553,466 | 1,643,213 → 772,497 | −61 | 156 → 135 |
+| drive120 | 1,367,634 → 538,889 | 1,656,359 → 796,063 | −61 | 156 → 136 |
+| junction | 1,526,970 → 444,855 | 1,527,562 → 445,447 | −71 | 98 → 79 |
+| police | 1,423,677 → 573,041 | 1,650,229 → 785,170 | −60 | 163 → 142 |
+| planeLow | 1,271,123 → 476,055 | 1,579,303 → 750,674 | −63 | 99 → 78 |
+| planeHigh | 1,168,430 → 383,467 | 1,570,137 → 707,976 | −67 | 86 → 57 |
+| forest | 1,289,820 → 475,858 | 1,410,494 → 601,706 | −63 | 64 → 48 |
+| crash | 1,413,888 → 598,804 | 1,573,804 → 815,344 | −58 | 160 → 139 |
+| menus | 1,427,070 → 588,450 | 1,448,374 → 609,220 | −59 | 174 → 151 |
+| tank | 1,478,357 → 610,970 | 1,763,848 → 849,674 | −59 | 122 → 106 |
+
+Triangles in the picture per layer, before → now:
+
+| Scene | Houses | Ground | Roads | Trees | Street | The rest |
+|---|---:|---:|---:|---:|---:|---:|
+| start | 776,938 → 169,327 | 241,824 → 169,928 | 119,182 → 9,675 | 174,216 → 125,808 | 21,146 → 20,558 | 66,215 → 66,215 |
+| drive50 | 772,407 → 196,463 | 260,233 → 154,339 | 150,220 → 18,169 | 157,686 → 111,262 | 20,829 → 20,020 | 45,113 → 45,113 |
+| drive120 | 750,273 → 182,588 | 249,820 → 154,802 | 149,325 → 18,847 | 140,464 → 105,852 | 22,595 → 21,642 | 44,353 → 44,353 |
+| junction | 748,376 → 104,418 | 250,928 → 122,440 | 307,376 → 43,114 | 143,382 → 100,190 | 24,480 → 22,265 | 33,364 → 33,364 |
+| police | 776,805 → 205,939 | 260,850 → 159,150 | 143,235 → 16,992 | 167,067 → 116,072 | 20,937 → 20,106 | 45,678 → 45,678 |
+| planeLow | 724,597 → 173,314 | 252,443 → 154,561 | 112,337 → 8,959 | 145,110 → 103,283 | 21,429 → 20,729 | 8,115 → 8,115 |
+| planeHigh | 724,597 → 165,718 | 207,574 → 120,057 | 111,899 → 564 | 91,645 → 65,205 | 20,568 → 19,775 | 5,838 → 5,838 |
+| forest | 596,004 → 31,963 | 191,444 → 86,771 | 18,031 → 0 | 427,965 → 300,752 | 18,136 → 18,132 | 19,076 → 19,076 |
+| crash | 782,341 → 221,515 | 247,951 → 159,650 | 119,536 → 13,536 | 192,003 → 132,767 | 20,539 → 19,819 | 44,577 → 44,577 |
+| menus | 778,139 → 168,666 | 241,824 → 170,589 | 119,182 → 9,635 | 174,450 → 126,672 | 21,103 → 20,515 | 65,637 → 65,636 |
+| tank | 796,373 → 200,661 | 264,475 → 156,357 | 134,809 → 12,728 | 179,218 → 138,317 | 22,383 → 21,809 | 53,285 → 53,285 |
+
+- The draw calls fall by 16 to 29. The ground is drawn in patches of 512 × 256 m, twice as wide as before, which saves about 20. The roads are one mesh per material. The budget test counts 153 calls in the start view; the limit is 192.
+- **One picture has about 40 calls more.** When the buggy is finished ahead of time, three.js converts the picture that its paint reflects, once. Before, this happened when the buggy was chosen.
+- **The ground needs less memory.** All levels of a patch share their points, and all patches of one size share their index: 84 MB for the whole map instead of 150 MB. A patch is at most 1.7 MB.
+- **The processor does about the same work as before.** Both builds played two scenes at the same time on the busy machine. The median of a frame went from 22.4 to 18.9 ms in start and from 21.8 to 22.1 ms in drive50. That is within the noise.
+
+Uploads of the scenes with a number from before:
+
+| Scene | Upload per frame (KiB) | Upload, most in a frame (MiB) |
+|---|---:|---:|
+| start | 34 → 34 | 0.1 → 0.1 |
+| drive50 | 306 → 51 | 8.7 → 6.3 |
+| drive120 | 613 → 74 | 10.9 → 6.6 |
+| forest | 35 → 34 | 2.4 → 2.4 |
+| crash | 432 → 130 | 11.2 → 8.8 |
+| menus | 45 → 42 | 7.5 → 4.4 |
+| tank | 193 → 77 | 7.2 → 2.3 |
+
+- What is left is a tile of the ground picture with 6.3 MiB (row 25). In crash it comes right after the jump to the place of the crash, together with the first ground patches there.
+- The buffers of the roads get their full size while the game loads ([surface.ts](../src/roads/surface.ts)). A first version let them grow on the way, and one picture of drive50 uploaded 17.6 MiB.
+
+**The picture is the same.** 20 views were captured with both builds at 1280 × 720 on high, and six of them on low. A pixel counts as different when a colour differs by more than 6 %.
+
+- Every ground tile in view was shown before a picture was taken, in both builds.
+- On high, 14 of 20 views have at most 5 different pixels of 921,600. The most are 152, in a view from 120 m above the ground. There the ground in the distance is coarser.
+- On low, the most are 455, in a view over the roofs.
+- The pictures were taken before the roads became one mesh per material. That step moves no corner: a [unit test](../tests/unit/roads/mesh.test.ts) compares every corner that is drawn with its tile.
+
+The place with the most differences, enlarged twice, before on the left and now on the right:
+
+![The view from 120 m over the houses, before and now; no difference can be seen](img/perf-iteration-2-far-ground.webp)
+
+#### The single long frames
+
+| Cause | Where it was seen | Now |
+|---|---|---|
+| The street in view was uploaded again every 10 m, up to 5.5 MB | drive50, drive120 | Only the tiles that are new; one tile ahead of time per 10 m |
+| Index lists of 9 to 11 MB | drive50, police, airplane | Uploaded once while loading |
+| New shaders | crash: the scratches; menus: 3 for the tank | They compile while loading or in the background. One is left: the first shoved car of a game ([wrecks.ts](../src/npc/wrecks.ts)). |
+| Building a vehicle | menus: 90 and 60 ms | 14 steps for the buggy and 8 for the tank, one in every 15th picture: both are ready about 330 pictures after the start. A step takes 0.5 to 8 ms once the code is warm, up to 40 ms the first time on the busy machine. |
+| A dent | crash: up to 18 ms | 1 to 3 ms |
+
+Without a graphics card it cannot be said which of these made the 270 ms of drive50. The run with `--gpu` now also writes the time of the card and the pictures that were skipped.
+
+#### Why 30 pictures per second, and 60 now
+
+Up to iteration 1 the game did not start a picture before the card had finished the last one. The browser asks for a picture 60 times per second. If the card needs 17 ms instead of 16, every second question is skipped, and the game falls from 60 to 30 pictures per second.
+
+Two changes solve it:
+
+1. The card needs about 10 ms per picture instead of 16, because it draws fewer triangles.
+2. A second picture may start while the card still draws the first ([framesInFlight.ts](../src/look/framesInFlight.ts), [D-031](decisions.md#decisions)). It may do so only while pictures arrive within 70 ms. A slower computer draws one after the other, as before.
+
+Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720, high quality), one run per scene. "Before" is iteration 1 (commit `577bf61`). The times are from picture to picture.
+
+| Scene | Pictures per second | Mean (ms) | p99 (ms) | Longest (ms) | Work of the card, mean (ms) |
+|---|---:|---:|---:|---:|---:|
+| start | 30 → 60 | 33.3 → 16.7 | 34 → 17 | 35 → 33 | 16.5 → 10.3 |
+| drive50 | 30 → 60 | 33.6 → 16.7 | 44 → 17 | 184 → 94 | 16.2 → 10.2 |
+| drive120 | 31 → 60 | 32.5 → 16.7 | 34 → 17 | 149 → 100 | 15.3 → 9.8 |
+| junction | 30 → 60 | 33.6 → 16.7 | 34 → 17 | 250 → 17 | 16.3 → 10.2 |
+| police | 30 → 60 | 33.0 → 16.7 | 34 → 17 | 50 → 48 | 16.0 → 10.0 |
+| planeLow | 32 → 60 | 31.4 → 16.7 | 34 → 17 | 38 → 23 | 15.1 → 9.9 |
+| planeHigh | 30 → 60 | 33.1 → 16.7 | 34 → 17 | 43 → 20 | 15.5 → 9.8 |
+| forest | 30 → 60 | 33.3 → 16.7 | 34 → 17 | 35 → 26 | 16.5 → 10.3 |
+| crash | 30 → 60 | 32.8 → 16.7 | 50 → 17 | 67 → 64 | 16.1 → 9.7 |
+| menus | 30 → 60 | 33.1 → 16.7 | 34 → 17 | 83 → 37 | 16.2 → 10.3 |
+| tank | 33 → 60 | 30.4 → 16.7 | 34 → 17 | 50 → 20 | 14.9 → 10.1 |
+
+- Four scenes (start, drive50, junction, forest) were measured twice with each change alone, in both orders. With fewer triangles alone they reached 34 to 58 pictures per second. With both changes they had 60 in every run.
+- The browser asks no more than 60 times per second here, so the table cannot show more. The work of the card shows what is left: about 6 ms per picture.
+- Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
+- Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
+
+#### The limit on triangles
+
+[triangleLimits.ts](../tests/perf/triangleLimits.ts) holds the most triangles per picture for five scenes: the measured mean plus 10 %. [budget.spec.ts](../tests/perf/budget.spec.ts) plays them in the pipeline, without a graphics card.
+
+1. Run `npm run build`.
+2. Run `npx playwright test -c tests/perf/bench.config.ts budget.spec.ts`. The run prints the triangles of each scene and ends with `6 passed`.
+3. If a scene has more triangles than its limit, run `npm run bench:scenes -- --layers --scenes start` with the name of the scene. The table names the layer that has grown.
+4. Raise a limit only on purpose. Write the old value, the new value and the reason here.
+
 ### Review of the architecture
 
 - **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
@@ -416,19 +563,22 @@ The order follows A-73: first single slow frames, then the mean time. "Look" is 
 | 6 | Cars and people that are not drawn are uploaded too | start and junction: 56 → 34 KiB per frame | Only drawn ones ([npc/index.ts:347](../src/npc/index.ts)) | none |
 | 7 | A road picture is uploaded when a path first comes into view | 2 pictures move from the drive to the load: 29 → 31 at the start of drive50, 35 at its end in both. Their time alone is not measured. | Uploaded while loading ([roads/materials.ts:247](../src/roads/materials.ts)) | none |
 
-**Iteration 2: processor and garbage, next**
+**Processor and garbage, open**
+
+Rows 8 and 10 and the first half of row 9 are repaired in [iteration 2](#ranked-list-by-gain-and-risk).
 
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|
-| 8 | The model of the buggy or the tank is built when it is chosen ([buggy.ts:524](../src/car/buggy.ts), [tank.ts:485](../src/car/tank.ts)) | menus: 90 ms for the buggy, 60 ms for the tank, which also adds 3 shader programs and 7.7 MB | the longest frame of menus; build it in slices when the menu opens | none |
-| 9 | A crash dents the whole model of the car at once ([model.ts:744](../src/car/model.ts), [dents.ts:36](../src/car/dents.ts)); a shoved car gets all its normals again ([wrecks.ts:237](../src/npc/wrecks.ts)) | crash: 7 to 18 ms per hit for the own car, 18 ms for the shoved one | most of the 41 ms of the car part; work only on the parts within the dent radius | low |
+| 9 | A shoved car gets all its normals again ([wrecks.ts:237](../src/npc/wrecks.ts)), and its shader compiles in the first crash | crash: 18 ms per hit; 1 new program | one slow frame less per crash | low |
 | 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts:159](../src/look/buildingLod.ts), [markings.ts:191](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
 | 11 | Garbage of traffic and people ([traffic.ts:671](../src/npc/traffic.ts), [pedestrians.ts:901](../src/npc/pedestrians.ts), [signs/instances.ts:132](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
 | 12 | Three.js walks all objects and builds the matrices of things that never move | about half of the mean frame; 0.4 ms for matrices alone | 0.3 to 0.4 ms per frame; no matrix update for static things | none |
 | 13 | The height of the road is looked up per person and frame ([height.ts:60](../src/roads/height.ts)), then the lane ([graph.ts:206](../src/npc/graph.ts)) and the houses ([collision.ts:240](../src/game/collision.ts)) | among the largest own functions of junction | part of people and traffic; look up only after a move | none |
 | 14 | Help is laid out when it first opens | menus: 38 to 64 ms once | one slow frame less | none |
 
-**Iteration 3: graphics card and structure**
+**Graphics card and structure, open**
+
+Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belong here too.
 
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|

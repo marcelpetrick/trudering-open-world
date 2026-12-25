@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRoadGraph } from "../../../src/npc/graph";
-import { farRoute, pathLength, posesAlong } from "../../perf/route.ts";
+import { farRoute, pathLength, posesAlong, scenePoses } from "../../perf/route.ts";
 import { SCENES } from "../../perf/scenes.ts";
+import { TRIANGLE_LIMITS } from "../../perf/triangleLimits.ts";
 
 const graph = parseRoadGraph(
   JSON.parse(readFileSync("web/public/world/turnerschule/roadgraph.json", "utf8")),
@@ -38,6 +39,13 @@ describe("the way of the drives", () => {
     ]);
   });
 
+  it("starts a drive at the red car, one pose per frame, and has none for other scenes", () => {
+    const poses = scenePoses(graph, { drive: { kmh: 36 }, frames: 120 });
+    expect(poses).toHaveLength(120);
+    expect(poses).toEqual(posesAlong(farRoute(graph, FROM, 25), 10, 120));
+    expect(scenePoses(graph, { frames: 120 })).toEqual([]);
+  });
+
   it("fails when no way is long enough", () => {
     expect(() => farRoute(graph, FROM, 1e6)).toThrow("No way of 1000000 m");
   });
@@ -68,5 +76,22 @@ describe("the scenes", () => {
     expect(SCENES.filter(({ drive }) => drive).map(({ drive }) => drive?.kmh)).toEqual([
       50, 120, 60,
     ]);
+  });
+
+  it("have a triangle limit for a look from the ground, a forest, a drive and a flight", () => {
+    expect(Object.keys(TRIANGLE_LIMITS)).toEqual([
+      "start",
+      "junction",
+      "forest",
+      "drive50",
+      "planeHigh",
+    ]);
+    const names = SCENES.map(({ name }) => name);
+    for (const [name, { frames, triangles }] of Object.entries(TRIANGLE_LIMITS)) {
+      expect(names).toContain(name);
+      expect(frames, name).toBeGreaterThanOrEqual(60);
+      // Below every scene as it was before the squares (REQ-073).
+      expect(triangles, name).toBeLessThan(1_170_000);
+    }
   });
 });

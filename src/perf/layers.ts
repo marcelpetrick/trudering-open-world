@@ -35,6 +35,26 @@ function triangles(geometry: BufferGeometry): number {
   return Math.floor((index ? index.count : geometry.getAttribute("position").count) / 3);
 }
 
+/**
+ * Gives the name of the group that a part of the scene belongs to. The meshes that only cast the
+ * shadows of the houses (layer `shadowLayer`) hang beside them.
+ */
+export function layerNames(
+  groups: Readonly<Record<string, readonly Object3D[]>>,
+  shadowLayer: number,
+) {
+  const names = new Map(
+    Object.entries(groups).flatMap(([name, roots]) => roots.map((root) => [root, name] as const)),
+  );
+  return (part: Object3D): string => {
+    for (let at: Object3D | null = part; at; at = at.parent) {
+      const name = names.get(at);
+      if (name !== undefined) return name;
+    }
+    return part.layers.mask === 1 << shadowLayer ? "buildings" : "other";
+  };
+}
+
 /** Visible meshes under the roots and their triangles; an instanced mesh counts each instance. */
 export function inventory(roots: readonly Object3D[]): { meshes: number; triangles: number } {
   let meshes = 0;

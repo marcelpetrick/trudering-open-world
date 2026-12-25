@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { LOD, Mesh, MeshStandardMaterial, Texture, type Object3D } from "three";
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, Texture, type BufferGeometry } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
-import { tileRects, type TileRect } from "../../../src/look/format2";
+import { tileRects, type Patch, type TileRect } from "../../../src/look/format2";
 import { createLookGround, patchGeometry } from "../../../src/look/ground";
 
 function field(width: number, height: number, heightOf: (col: number, row: number) => number) {
@@ -21,7 +21,7 @@ const slope = field(5, 5, (col) => 100 * col + 500);
 
 describe("patchGeometry", () => {
   it("has one vertex per grid point, in world X and Z", () => {
-    const geometry = patchGeometry(slope, { col: 0, row: 0, cols: 4, rows: 4 }, 1);
+    const geometry = patchGeometry(slope, [{ col: 0, row: 0, cols: 4, rows: 4 }], [1]);
     const position = geometry.getAttribute("position");
     expect(position.count).toBe(25);
     expect([position.getX(0), position.getY(0), position.getZ(0)]).toEqual([-4, 5, -4]);
@@ -30,13 +30,13 @@ describe("patchGeometry", () => {
   });
 
   it("faces up and splits each cell along the south-west to north-east diagonal", () => {
-    const geometry = patchGeometry(slope, { col: 0, row: 0, cols: 1, rows: 1 }, 1);
+    const geometry = patchGeometry(slope, [{ col: 0, row: 0, cols: 1, rows: 1 }], [1]);
     // Vertices: 0 north-west, 1 north-east, 2 south-west, 3 south-east.
     expect(Array.from(geometry.index?.array ?? [])).toEqual([0, 2, 1, 2, 3, 1]);
   });
 
   it("tilts the normals away from the uphill side", () => {
-    const geometry = patchGeometry(slope, { col: 0, row: 0, cols: 4, rows: 4 }, 1);
+    const geometry = patchGeometry(slope, [{ col: 0, row: 0, cols: 4, rows: 4 }], [1]);
     const normal = geometry.getAttribute("normal");
     const length = Math.hypot(0.5, 1);
     expect(normal.getX(12)).toBeCloseTo(-0.5 / length, 6);
@@ -45,14 +45,14 @@ describe("patchGeometry", () => {
   });
 
   it("drapes the overview image over the grid, north row at the top", () => {
-    const geometry = patchGeometry(slope, { col: 0, row: 0, cols: 4, rows: 4 }, 1);
+    const geometry = patchGeometry(slope, [{ col: 0, row: 0, cols: 4, rows: 4 }], [1]);
     const uv = geometry.getAttribute("uv");
     expect([uv.getX(0), uv.getY(0)]).toEqual([0, 1]);
     expect([uv.getX(24), uv.getY(24)]).toEqual([1, 0]);
   });
 
   it("skips grid points for a coarser level but keeps the patch edges", () => {
-    const geometry = patchGeometry(slope, { col: 0, row: 0, cols: 3, rows: 4 }, 2);
+    const geometry = patchGeometry(slope, [{ col: 0, row: 0, cols: 3, rows: 4 }], [2]);
     const position = geometry.getAttribute("position");
     // Columns 0, 2, 3 and rows 0, 2, 4.
     expect(position.count).toBe(19);
@@ -64,7 +64,7 @@ describe("patchGeometry", () => {
     const uneven = field(5, 5, (col, row) => 500 + ((col + row) % 2) * 100);
     const patch = { col: 0, row: 0, cols: 4, rows: 4 };
     function perimeter(stride: number) {
-      const geometry = patchGeometry(uneven, patch, stride);
+      const geometry = patchGeometry(uneven, [patch], [stride]);
       const positions = geometry.getAttribute("position");
       const index = geometry.getIndex();
       if (!index) throw new Error("Expected indexed terrain.");
@@ -95,7 +95,7 @@ describe("patchGeometry", () => {
 
   it("keeps two triangles on interior coarse cells", () => {
     const terrain = field(7, 7, () => 500);
-    const geometry = patchGeometry(terrain, { col: 0, row: 0, cols: 6, rows: 6 }, 2);
+    const geometry = patchGeometry(terrain, [{ col: 0, row: 0, cols: 6, rows: 6 }], [2]);
     const index = Array.from(geometry.getIndex()?.array ?? []);
     const inside = new Set([5, 6, 9, 10]);
     const centre = [];
@@ -108,8 +108,52 @@ describe("patchGeometry", () => {
   });
 });
 
-function meshesOf(ground: ReturnType<typeof createLookGround>) {
-  return ground.group.children.map((lod) => lod.children as (Object3D & Pick<Mesh, "material">)[]);
+describe("patchGeometry of several squares and levels (REQ-073)", () => {
+  const terrain = field(9, 5, (col, row) => 500 + 7 * col * row);
+  const squares = [0, 4].map((col) => ({ col, row: 0, cols: 4, rows: 4 }));
+
+  it("shares the points of the grid and lists the index level by level", () => {
+    const { index, groups, attributes } = patchGeometry(terrain, squares, [1, 2]);
+    // 9 × 5 points, and the middle of 4 coarse cells per square.
+    expect(attributes.position?.count).toBe(45 + 2 * 4);
+    expect(groups.map(({ start, count }) => [start, count])).toEqual([
+      [0, 96],
+      [96, 96],
+      [192, 72],
+      [264, 72],
+    ]);
+    expect(index?.count).toBe(336);
+  });
+
+  it("gives every part the triangles that it has alone", () => {
+    const corners = ({ index, attributes }: BufferGeometry, start: number, count: number) =>
+      Array.from(index?.array.slice(start, start + count) ?? [], (vertex) =>
+        ["position", "normal", "uv"].flatMap((name) =>
+          [0, 1].map((side) => attributes[name]?.getComponent(vertex, side)),
+        ),
+      );
+    const all = patchGeometry(terrain, squares, [1, 2]);
+    all.groups.forEach(({ start, count }, at) => {
+      const alone = patchGeometry(terrain, [squares[at % 2] as Patch], [at < 2 ? 1 : 2]);
+      expect(corners(all, start, count)).toEqual(corners(alone, 0, Infinity));
+    });
+  });
+});
+
+function meshesOf(ground: ReturnType<typeof createLookGround>): Mesh[] {
+  return ground.group.children.filter((child): child is Mesh => child instanceof Mesh);
+}
+
+/** Lets a patch take part in one picture. */
+function draw(patch: Mesh, camera = new PerspectiveCamera()) {
+  patch.onBeforeRender(
+    ...([undefined, undefined, camera] as unknown as Parameters<Mesh["onBeforeRender"]>),
+  );
+}
+
+/** The patches that are drawn, and so uploaded, also when the camera does not see them. */
+function ahead(ground: ReturnType<typeof createLookGround>) {
+  return meshesOf(ground).flatMap(({ frustumCulled }, at) => (frustumCulled ? [] : [at]));
 }
 
 describe("createLookGround", () => {
@@ -141,7 +185,8 @@ describe("createLookGround", () => {
       rects,
       overview,
       tileMaterial,
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 2,
       lodDistances: [0, 10],
       loadRadius: 1,
       unloadRadius: 5,
@@ -149,17 +194,148 @@ describe("createLookGround", () => {
     return { overview, made, release, tileMaterial, ground };
   }
 
-  it("builds one LOD per patch with a mesh per level, all on the overview", () => {
+  it("builds one mesh per patch, on the overview", () => {
     const { ground, overview } = setup();
-    expect(ground.group.children).toHaveLength(4);
-    expect(ground.group.children.every((child) => child instanceof LOD)).toBe(true);
-    const lod = ground.group.children[0] as LOD;
-    expect(lod.levels.map(({ distance }) => distance)).toEqual([0, 10]);
-    expect(lod.position.toArray()).toEqual([-4, 0, -4]);
-    for (const meshes of meshesOf(ground)) {
-      expect(meshes).toHaveLength(2);
-      expect(meshes.every((mesh) => mesh.material === overview && mesh.receiveShadow)).toBe(true);
+    const meshes = meshesOf(ground);
+    expect(meshes.map(({ position }) => position.toArray())).toEqual([
+      [-4, 0, -4],
+      [4, 0, -4],
+      [-4, 0, 4],
+      [4, 0, 4],
+    ]);
+    expect(meshes.every((mesh) => mesh.material === overview && mesh.receiveShadow)).toBe(true);
+    // Patches of one size share one index on the graphics card (REQ-073).
+    expect(new Set(meshes.map(({ geometry }) => geometry.index)).size).toBe(1);
+  });
+
+  it("covers a wide strip of the map with one mesh, so with one draw call (REQ-073)", () => {
+    const ground = createLookGround(flat, {
+      rects,
+      overview: new MeshStandardMaterial(),
+      tileMaterial: vi.fn(),
+      patchCells: [8, 4],
+      squareCells: 2,
+      lodDistances: [0],
+      loadRadius: 1,
+      unloadRadius: 5,
+    });
+    expect(meshesOf(ground).map(({ position }) => position.toArray())).toEqual([
+      [0, 0, -4],
+      [0, 0, 4],
+    ]);
+  });
+
+  it("puts one unseen patch per picture on the graphics card, the nearest first (REQ-073)", () => {
+    const { ground } = setup();
+    const meshes = meshesOf(ground);
+    expect(ahead(ground)).toEqual([]);
+    // The player stands on patch 3. The camera sees patch 1.
+    ground.update(4, 3);
+    draw(meshes[1] as Mesh);
+    expect(ahead(ground)).toEqual([3]);
+    // Without a picture in between the patch keeps its turn.
+    ground.update(4, 3);
+    expect(ahead(ground)).toEqual([3]);
+    const order = [0, 1, 2].map(() => {
+      for (const at of ahead(ground)) draw(meshes[at] as Mesh);
+      ground.update(4, 3);
+      return ahead(ground);
+    });
+    expect(order).toEqual([[2], [0], []]);
+  });
+
+  it("uploads no patch ahead in the picture that gets a new tile (REQ-073)", async () => {
+    const { ground, made, release } = setup();
+    ground.update(-6, -7);
+    expect(ahead(ground)).toEqual([0]);
+    draw(meshesOf(ground)[0] as Mesh);
+    release();
+    await vi.waitFor(() => expect(made).toHaveLength(1));
+    ground.update(-6, -7);
+    expect([ground.loaded(), ahead(ground)]).toEqual([["g/0_0.webp"], [0]]);
+    ground.update(-6, -7);
+    expect(ahead(ground)).toEqual([1]);
+  });
+
+  describe("draws each square in the level of its own distance (REQ-073)", () => {
+    // 33 × 33 vertices from 0 to 64 m: one patch of four squares of 32 m.
+    const plain = parseTerrain(
+      { width: 33, height: 33, step: 2, xMin: 0, zMin: 0, heightUnit: 0.01 },
+      new ArrayBuffer(33 * 33 * 2),
+    );
+    const FINE = 16 * 16 * 2;
+    /** Inside 6 × 6 coarse cells; 28 on the edge that keep each fine edge. */
+    const MIDDLE = 6 * 6 * 2 + 28 * 4 + 32;
+
+    function newPatch() {
+      const ground = createLookGround(plain, {
+        rects: [],
+        overview: new MeshStandardMaterial(),
+        tileMaterial: vi.fn(),
+        patchCells: [32, 32],
+        squareCells: 16,
+        lodDistances: [0, 10, 50],
+        loadRadius: 1,
+        unloadRadius: 5,
+      });
+      expect(ground.group.children).toHaveLength(1);
+      // The player is there, so the finest level is built.
+      ground.update(32, 32);
+      return ground.group.children[0] as Mesh;
     }
+
+    /** The triangles that the graphics card gets per level, looking north from (x, y, z). */
+    function drawn(x: number, y: number, z: number, patch = newPatch()) {
+      const camera = new PerspectiveCamera(60, 1, 0.1, 1000);
+      camera.position.set(x, y, z);
+      camera.updateMatrixWorld(true);
+      draw(patch, camera);
+      const batch = patch as unknown as Record<
+        "_multiDrawStarts" | "_multiDrawCounts",
+        Int32Array
+      > & { _multiDrawCount: number };
+      const bytes = patch.geometry.index?.array.BYTES_PER_ELEMENT ?? NaN;
+      // The index holds the four squares of the full level, then those of the coarser ones.
+      const levels = [0, 0, 0];
+      for (let part = 0; part < batch._multiDrawCount; part++) {
+        const first = (batch._multiDrawStarts[part] as number) / bytes / 3;
+        const level = first < 4 * FINE ? 0 : first < 4 * (FINE + MIDDLE) ? 1 : 2;
+        levels[level] = (levels[level] as number) + (batch._multiDrawCounts[part] as number) / 3;
+      }
+      return levels;
+    }
+
+    it("shows the near squares in full and those at a limit coarser", () => {
+      // 9.9 m and 10 m from the southern squares; the northern ones start 32 m farther away.
+      expect(drawn(32, 0, 73.9)).toEqual([2 * FINE, 2 * MIDDLE, 0]);
+      expect(drawn(32, 0, 74)).toEqual([0, 4 * MIDDLE, 0]);
+    });
+
+    it("works out a level only for a square that has crossed a limit", () => {
+      const patch = newPatch();
+      const search = vi.spyOn(Array.prototype, "findLastIndex");
+      expect(drawn(32, 0, 73.9, patch)).toEqual([2 * FINE, 2 * MIDDLE, 0]);
+      expect(search).toHaveBeenCalledTimes(4);
+      expect(drawn(32, 0, 73.5, patch)).toEqual([2 * FINE, 2 * MIDDLE, 0]);
+      expect(search).toHaveBeenCalledTimes(4);
+      // Away from the limit and back: two squares each time.
+      expect(drawn(32, 0, 74, patch)).toEqual([0, 4 * MIDDLE, 0]);
+      expect(search).toHaveBeenCalledTimes(6);
+      expect(drawn(32, 0, 73.9, patch)).toEqual([2 * FINE, 2 * MIDDLE, 0]);
+      expect(search).toHaveBeenCalledTimes(8);
+      search.mockRestore();
+    });
+
+    it("leaves out the squares behind the camera, but not those below it", () => {
+      expect(drawn(32, 1, 31)).toEqual([2 * FINE, 0, 0]);
+      expect(drawn(32, 60, 400)[2]).toBeGreaterThan(0);
+    });
+
+    it("counts the height, so a flight high up needs no fine ground", () => {
+      const [fine, middle, coarse] = drawn(32, 49, 120);
+      expect([fine, middle]).toEqual([0, 0]);
+      expect(coarse).toBeLessThan(4 * MIDDLE);
+    });
   });
 
   it("loads the tiles near the focus and puts them on the patches they cover", async () => {
@@ -173,8 +349,8 @@ describe("createLookGround", () => {
     await vi.waitFor(() => expect(made).toHaveLength(1));
     await ground.settled();
     const [first, second] = meshesOf(ground);
-    expect(first?.every((mesh) => mesh.material === made[0])).toBe(true);
-    expect(second?.every((mesh) => mesh.material !== made[0])).toBe(true);
+    expect(first?.material).toBe(made[0]);
+    expect(second?.material).not.toBe(made[0]);
     expect(ground.loaded()).toEqual(["g/0_0.webp"]);
   });
 
@@ -189,7 +365,7 @@ describe("createLookGround", () => {
     const disposeMap = vi.spyOn(material.map as Texture, "dispose");
     ground.update(6, 6);
     expect(ground.loaded()).toEqual([]);
-    expect(meshesOf(ground)[0]?.every((mesh) => mesh.material === overview)).toBe(true);
+    expect(meshesOf(ground)[0]?.material).toBe(overview);
     expect([disposeMaterial.mock.calls.length, disposeMap.mock.calls.length]).toEqual([1, 1]);
   });
 
@@ -200,7 +376,7 @@ describe("createLookGround", () => {
     release();
     await ground.settled();
     const late = made.find(({ name }) => name === "g/0_0.webp") as MeshStandardMaterial;
-    expect(meshesOf(ground)[0]?.every((mesh) => mesh.material === overview)).toBe(true);
+    expect(meshesOf(ground)[0]?.material).toBe(overview);
     expect(late.map).toBeNull();
   });
 
@@ -216,7 +392,8 @@ describe("createLookGround", () => {
       rects,
       overview,
       tileMaterial,
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 2,
       lodDistances: [0],
       loadRadius: 1,
       unloadRadius: 5,
@@ -243,7 +420,8 @@ describe("createLookGround", () => {
       rects,
       overview,
       tileMaterial,
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 2,
       lodDistances: [0],
       loadRadius: 1,
       unloadRadius: 5,
@@ -270,8 +448,7 @@ describe("createLookGround", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(ground.loaded()).toEqual([]);
     const uploads: Texture[] = [];
-    const onScreen = () =>
-      meshesOf(ground).filter((meshes) => meshes.every(({ material }) => material !== overview));
+    const onScreen = () => meshesOf(ground).filter(({ material }) => material !== overview);
     for (let frame = 1; frame <= 4; frame++) {
       ground.update(0, 0, (texture) => {
         // The texture is on the graphics card before a patch shows it.
@@ -314,7 +491,8 @@ describe("createLookGround", () => {
       rects,
       overview: new MeshStandardMaterial(),
       tileMaterial: () => Promise.reject(new Error("offline")),
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 2,
       lodDistances: [0],
       loadRadius: 1,
       unloadRadius: 5,
@@ -333,31 +511,59 @@ describe("createLookGround", () => {
       rects: [],
       overview: new MeshStandardMaterial(),
       tileMaterial: vi.fn(),
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 4,
       lodDistances: [0, 10, 20],
       loadRadius: 1,
       unloadRadius: 5,
     });
-    const vertices = (patch: number) =>
-      meshesOf(ground)[patch]?.map(
-        (mesh) => (mesh as unknown as Mesh).geometry.getAttribute("position").count,
-      );
-    // Until then the next level stands in for it: 9 grid points, and 12 more for the edges.
-    expect(vertices(0)).toEqual([21, 21, 17]);
+    const meshes = meshesOf(ground);
+    const geometryOf = (patch: number) => (meshes[patch] as Mesh).geometry;
+    const freed: number[] = [];
+    meshes.forEach(({ geometry }, at) => {
+      geometry.addEventListener("dispose", () => {
+        // three.js frees the index with the geometry, and the other patches share it.
+        expect(geometry.index).toBeNull();
+        freed.push(at);
+      });
+    });
+    const coarse = geometryOf(0).index;
+    expect(geometryOf(99).index).toBe(coarse);
     ground.update(0, 0);
-    expect(vertices(0)).toEqual([25, 21, 17]);
-    // Patches 0 to 4 have their middle within 40 m; 5 is the one ahead that each check builds.
-    const built = () =>
-      Array.from({ length: 100 }, (_, n) => n).filter((n) => vertices(n)?.[0] === 25);
-    expect(built()).toEqual([0, 1, 2, 3, 4, 5]);
+    // Patches of 8 m: 0 to 5 begin within 10 + 30 m; 6 is the one ahead that each check builds.
+    expect(freed).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(geometryOf(0).index).toBe(geometryOf(6).index);
+    expect(geometryOf(0).index).not.toBe(coarse);
+    expect(geometryOf(7).index).toBe(coarse);
     ground.update(16, 0);
-    expect(built()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(vertices(99)).toEqual([21, 21, 17]);
-    // Patch 99 has its middle at x = 796. It is ready 30 m before the level is drawn.
-    ground.update(796 - 10 - 121, 4);
-    expect(vertices(99)).toEqual([21, 21, 17]);
-    ground.update(796 - 10 - 30, 4);
-    expect(vertices(99)).toEqual([25, 21, 17]);
+    expect(freed).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    // Patch 99 begins at x = 792. It is ready 30 m before the level is drawn.
+    ground.update(792 - 10 - 121, 4);
+    expect(freed).not.toContain(99);
+    ground.update(792 - 10 - 30, 4);
+    expect(freed).toContain(99);
+  });
+
+  it("draws the next level until the finest one is built, then the finest (REQ-069)", () => {
+    const { ground } = setup();
+    const [patch] = meshesOf(ground) as [Mesh];
+    const corners = () => {
+      const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+      camera.position.set(-4, 9, -4);
+      camera.rotation.x = -Math.PI / 2;
+      camera.updateMatrixWorld(true);
+      draw(patch, camera);
+      const batch = patch as unknown as { _multiDrawCounts: Int32Array; _multiDrawCount: number };
+      return batch._multiDrawCounts.slice(0, batch._multiDrawCount).reduce((a, b) => a + b, 0);
+    };
+    // One cell of 4 m per square has eight triangles, because its edges keep every point.
+    expect(corners()).toBe(4 * 8 * 3);
+    ground.update(-4, -4);
+    // The patch waits for its upload again.
+    expect(ahead(ground)).toEqual([0]);
+    expect(corners()).toBe(4 * 2 * 2 * 2 * 3);
+    ground.update(-4, -4);
+    expect(ahead(ground)).toEqual([1]);
   });
 
   it("draws no ground where the world has no tile (REQ-069)", () => {
@@ -368,7 +574,8 @@ describe("createLookGround", () => {
       ],
       overview: new MeshStandardMaterial(),
       tileMaterial: vi.fn(),
-      patchCells: 4,
+      patchCells: [4, 4],
+      squareCells: 4,
       lodDistances: [0],
       loadRadius: 1,
       unloadRadius: 5,
@@ -386,7 +593,8 @@ describe("createLookGround", () => {
       rects: [],
       overview,
       tileMaterial,
-      patchCells: 8,
+      patchCells: [8, 8],
+      squareCells: 4,
       lodDistances: [0],
       loadRadius: 600,
       unloadRadius: 800,
@@ -407,7 +615,8 @@ describe("createLookGround", () => {
       ],
       overview: new MeshStandardMaterial(),
       tileMaterial,
-      patchCells: 8,
+      patchCells: [8, 8],
+      squareCells: 4,
       lodDistances: [0],
       loadRadius: 2,
       unloadRadius: 3,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The parts of the scene benchmark that run in the page (REQ-073). Playwright sends each function
 // as text, so a function uses only its own names.
+import type { LayerWindow } from "./layerCount.ts";
+import type { LayerSums } from "./layerTable.ts";
 import type { DrivePose } from "./route.ts";
 import type { FrameRow } from "./sceneStats.ts";
 import type { Action, BenchScene } from "./scenes.ts";
@@ -75,6 +77,18 @@ export function installMeter() {
   ]) {
     wrap(name, (run) => (meter.drawing ? run() : undefined));
   }
+  // The calls that draw many ranges at once belong to an extension.
+  wrap("getExtension", (run, [name]) => {
+    const extension = run() as Record<string, (...args: unknown[]) => unknown> | null;
+    if (name !== "WEBGL_multi_draw" || !extension || Object.hasOwn(extension, "metered")) {
+      return extension;
+    }
+    for (const call of ["multiDrawArraysWEBGL", "multiDrawElementsWEBGL"]) {
+      const draw = extension[call] as (...args: unknown[]) => unknown;
+      extension[call] = (...args) => (meter.drawing ? draw.apply(extension, args) : undefined);
+    }
+    return Object.assign(extension, { metered: true });
+  });
   // Without draw calls the last frame is always finished.
   wrap("getSyncParameter", (run) => (meter.drawing ? run() : WebGL2RenderingContext.SIGNALED));
 }
@@ -85,6 +99,8 @@ export interface PlayOptions {
   readonly warmup: number;
   /** True: the real clock and real draw calls. False: one step of 1/60 s per frame, none drawn. */
   readonly gpu: boolean;
+  /** True: also counts the work of each layer (layerCount.ts). The times are then too long. */
+  readonly layers?: boolean;
 }
 
 export interface Played {
@@ -93,12 +109,23 @@ export interface Played {
   readonly renderer: string;
   readonly quality: string | undefined;
   readonly isolated: boolean;
+  readonly layers: LayerSums | undefined;
+  /** Milliseconds of the graphics card for each measured frame; empty when it cannot tell. */
+  readonly cardMs: number[];
+  /** Animation callbacks in which the game drew nothing, as the last frame was not finished. */
+  readonly skipped: number;
   /** The end of the scene, to see that two runs did the same. */
   readonly end: Record<string, unknown>;
 }
 
 /** Plays a scene and records each frame. */
-export async function playScene({ scene, poses, warmup, gpu }: PlayOptions): Promise<Played> {
+export async function playScene({
+  scene,
+  poses,
+  warmup,
+  gpu,
+  layers = false,
+}: PlayOptions): Promise<Played> {
   const game = window.__game;
   const profile = game?.profile;
   const { benchMeter: meter } = window as unknown as MeterWindow;
@@ -137,6 +164,35 @@ export async function playScene({ scene, poses, warmup, gpu }: PlayOptions): Pro
 
   const heapSize = () =>
     (performance as unknown as { memory: { usedJSHeapSize: number } }).memory.usedJSHeapSize;
+  const { benchLayers } = window as unknown as LayerWindow;
+  const counter = layers ? benchLayers : undefined;
+  /** The pixels are counted at the start of the second, fourth and sixth sixth of the scene. */
+  const samples = [1, 3, 5].map((sixth) => Math.round((scene.frames * sixth) / 6));
+
+  // The time that the graphics card works on a frame, without any waiting.
+  const card = document.querySelector("canvas")?.getContext("webgl2") as WebGL2RenderingContext;
+  const timer = gpu
+    ? (card.getExtension("EXT_disjoint_timer_query_webgl2") as {
+        TIME_ELAPSED_EXT: number;
+        GPU_DISJOINT_EXT: number;
+      } | null)
+    : null;
+  const waiting: WebGLQuery[] = [];
+  const cardMs: number[] = [];
+  let skipped = 0;
+  const readTimer = () => {
+    if (!timer) return;
+    const [query] = waiting;
+    if (!query || !card.getQueryParameter(query, card.QUERY_RESULT_AVAILABLE)) return;
+    waiting.shift();
+    // After a change of its clock the card cannot tell the time of the frame.
+    if (!card.getParameter(timer.GPU_DISJOINT_EXT)) {
+      cardMs.push(Number(card.getQueryParameter(query, card.QUERY_RESULT)) / 1e6);
+    }
+    card.deleteQuery(query);
+    readTimer();
+  };
+
   const events = [...scene.events];
   const rows: FrameRow[] = [];
   const first = game.ticks + warmup;
@@ -158,7 +214,15 @@ export async function playScene({ scene, poses, warmup, gpu }: PlayOptions): Pro
         while (events[0] && events[0].at <= at) act(events.shift() as Action);
         if (pose) profile.place(pose);
         clock = gpu ? now : clock + step;
+        counter?.watch();
+        const query = timer && at >= 0 ? card.createQuery() : null;
+        if (timer && query) card.beginQuery(timer.TIME_ELAPSED_EXT, query);
         frame(clock);
+        if (timer && query) {
+          card.endQuery(timer.TIME_ELAPSED_EXT);
+          if (game.drawn.frames === frames) card.deleteQuery(query);
+          else waiting.push(query);
+        }
         const end = performance.now();
         ms += end - start;
         // While the graphics card is busy the game draws nothing; that work counts for the next frame.
@@ -182,7 +246,11 @@ export async function playScene({ scene, poses, warmup, gpu }: PlayOptions): Pro
           if (at >= 0) rows.push(row);
           last = start;
           ms = 0;
-        }
+          const sample = at >= (samples[0] ?? Infinity);
+          if (sample) samples.shift();
+          counter?.done(at >= 0, sample);
+        } else if (at >= 0) skipped += 1;
+        readTimer();
         if (at >= scene.frames - 1) done();
         else requestAnimationFrame(next);
       } catch (error) {
@@ -200,6 +268,7 @@ export async function playScene({ scene, poses, warmup, gpu }: PlayOptions): Pro
     renderer: String(debug && gl?.getParameter(debug.UNMASKED_RENDERER_WEBGL)),
     quality: (window as unknown as { __look?: { quality: string } }).__look?.quality,
     isolated: crossOriginIsolated,
+    ...{ layers: counter?.sums, cardMs, skipped },
     end: {
       ...{ mode: game.mode, player, vehicle: car.vehicle, police: police?.phase },
       car: [car.x, car.z, car.speed * 3.6],

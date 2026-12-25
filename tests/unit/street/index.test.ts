@@ -115,7 +115,8 @@ describe("street life", () => {
     expect(markings.material.alphaHash).toBe(true);
     const shader = {
       uniforms: {},
-      vertexShader: "#include <common>\n#include <begin_vertex>",
+      vertexShader:
+        "#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>\n#include <begin_vertex>",
       fragmentShader:
         "#include <common>\n#include <roughnessmap_fragment>\n#include <alphahash_fragment>",
     };
@@ -127,23 +128,44 @@ describe("street life", () => {
     const life = createStreetLife(
       parseStreetLife({
         manholes: [
-          [0, 0],
-          [100, 0],
-          [220, 0],
-          [600, 0],
+          [20, 5],
+          [120, 5],
+          [240, 5],
+          [620, 5],
         ],
       }),
       flat,
       fakeCanvas(),
     );
-    const geometry = (life.group.getObjectByName("Road markings") as Mesh).geometry;
-    expect(geometry.getIndex()?.count).toBe(72);
-    life.updateView({ x: 0, z: 0 });
-    expect(geometry.drawRange.count).toBe(36);
-    expect(geometry.getIndex()?.getX(0)).toBe(0);
-    life.updateView({ x: 600, z: 0 });
-    expect(geometry.drawRange.count).toBe(18);
-    expect(geometry.getIndex()?.getX(0)).toBe(21);
+    const markings = life.group.getObjectByName("Road markings") as Mesh;
+    const index = markings.geometry.getIndex();
+    expect(index?.count).toBe(72);
+    /** The first corner of each part that the graphics card gets, nearest first. */
+    const drawn = (x: number, turn = 0) => {
+      const camera = new PerspectiveCamera(60, 1, 0.1, 1000);
+      camera.position.set(x, 5, 0);
+      camera.lookAt(x + Math.cos(turn) * 100, 0, Math.sin(turn) * 100);
+      camera.updateMatrixWorld();
+      life.updateView(camera);
+      markings.onBeforeRender(
+        ...([undefined, undefined, camera] as unknown as Parameters<Mesh["onBeforeRender"]>),
+      );
+      const batch = markings as unknown as {
+        _multiDrawStarts: Int32Array;
+        _multiDrawCount: number;
+      };
+      const starts = batch._multiDrawStarts.slice(0, batch._multiDrawCount);
+      return Array.from(starts, (start) => index?.getX(start / 2));
+    };
+    // Covers of 7 corners at 20, 120, 240 and 620 m: only those within 115 m and in view.
+    expect(drawn(0)).toEqual([0]);
+    expect(drawn(0.5)).toEqual([0]);
+    expect(drawn(10)).toEqual([0, 7]);
+    expect(drawn(130)).toEqual([14]);
+    expect(drawn(130, Math.PI)).toEqual([7, 0]);
+    expect(drawn(400)).toEqual([]);
+    // The list goes to the graphics card once, not with every 16 m of the way (REQ-073).
+    expect(index?.version).toBe(0);
     expect(life.drawCalls).toBe(1);
   });
 

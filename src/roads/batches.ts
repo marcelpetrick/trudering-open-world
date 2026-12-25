@@ -1,50 +1,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Mesh,
-  Sphere,
-  Vector3,
-  type Group,
-  type Material,
-  type Object3D,
-} from "three";
+import type { Group, Material } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import type { MeshCell } from "../look/cells";
+import { standStill } from "../look/standStill";
 import type { RoadMaterial } from "./format";
+import { ROAD_FADE } from "./materials";
+import { createSurface } from "./surface";
 
 export interface RoadBatch {
   material: RoadMaterial;
   index: Uint16Array | Uint32Array;
+  /** The squares by which the index is sorted. */
+  cells: MeshCell[];
   positions: Float32Array;
   normals: Float32Array;
   uv: Float32Array;
   across: Float32Array | undefined;
-  sphere: [number, number, number, number];
 }
 
 export type RoadViewRequest = { bytes: ArrayBuffer; field: HeightField } | { x: number; z: number };
-export type RoadViewReply = RoadBatch[] | null;
+/** The batches of one tile of the road file. */
+export interface RoadTile {
+  key: string;
+  batches: RoadBatch[];
+}
 
-/** Wraps transferred arrays in Three.js objects and drops the previous GPU buffers. */
-export function mountRoadBatches(
+/** The tiles that come and go with a step of the camera; null when nothing changes. */
+export type RoadViewReply = { add: RoadTile[]; drop: string[] } | null;
+
+/**
+ * Puts the tiles of the worker into the group: one mesh per material, so at most five draw calls. A
+ * tile that stays keeps its place on the graphics card, so a step of the camera uploads only the
+ * tiles that are new (REQ-073). What lies beyond `reach` metres is not drawn.
+ */
+export function createRoadMount(
   group: Group,
-  batches: readonly RoadBatch[],
   materials: Record<RoadMaterial, Material>,
+  reach: number = ROAD_FADE.end,
 ) {
-  for (const child of group.children)
-    (child as Object3D & Pick<Mesh, "geometry">).geometry.dispose();
-  group.clear();
-  for (const { material, index, positions, normals, uv, across, sphere } of batches) {
-    const geometry = new BufferGeometry();
-    geometry.setIndex(new BufferAttribute(index, 1));
-    geometry.setAttribute("position", new BufferAttribute(positions, 3));
-    geometry.setAttribute("normal", new BufferAttribute(normals, 3));
-    geometry.setAttribute("uv", new BufferAttribute(uv, 2));
-    if (across) geometry.setAttribute("across", new BufferAttribute(across, 2));
-    geometry.boundingSphere = new Sphere(new Vector3(sphere[0], sphere[1], sphere[2]), sphere[3]);
-    const mesh = new Mesh(geometry, materials[material]);
-    mesh.name = `roads ${material}`;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
+  const surfaces = new Map<RoadMaterial, ReturnType<typeof createSurface>>();
+  const surfaceOf = (name: RoadMaterial) => {
+    const known = surfaces.get(name);
+    if (known) return known;
+    const surface = createSurface(name, materials[name], reach);
+    surfaces.set(name, surface);
+    group.add(surface.mesh);
+    standStill(surface.mesh);
+    return surface;
+  };
+  return ({ add, drop }: NonNullable<RoadViewReply>) => {
+    for (const key of drop) for (const surface of surfaces.values()) surface.drop(key);
+    for (const { key, batches } of add) {
+      for (const batch of batches) surfaceOf(batch.material).add(key, batch);
+    }
+    for (const surface of surfaces.values()) surface.show();
+  };
 }

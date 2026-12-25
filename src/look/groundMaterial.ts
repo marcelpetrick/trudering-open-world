@@ -11,6 +11,7 @@ import {
   type Texture,
 } from "three";
 import type { WorldBounds } from "../game/worldArea";
+import { plainBatching } from "./plainBatching";
 
 /** The mask covers the world bounds, north at the top; 1 grass, 2 forest, 3 paved. */
 export interface GroundDetail {
@@ -87,6 +88,7 @@ export function createGroundMaterial(
 
   material.customProgramCacheKey = () => (detail ? "look-ground-detail" : "look-ground");
   material.onBeforeCompile = (shader) => {
+    plainBatching(shader);
     shader.uniforms.lookOrthoRect = { value: orthoRect };
     if (detail) {
       Object.assign(shader.uniforms, {

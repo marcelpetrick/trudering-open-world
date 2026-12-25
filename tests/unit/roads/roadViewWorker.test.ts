@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-045: the road worker's message handler, run with a stand-in for the worker scope.
 import { afterEach, expect, it, vi } from "vitest";
-import type { RoadBatch, RoadViewRequest } from "../../../src/roads/batches";
+import type { RoadViewReply, RoadViewRequest } from "../../../src/roads/batches";
 import { bumpyField, fixtureBuffer } from "./fixture";
 
 interface Scope {
@@ -28,23 +28,22 @@ it("refuses a position before the roads arrive", async () => {
   expect(scope.postMessage).not.toHaveBeenCalled();
 });
 
-it("builds the view from the roads, then replies with batches and hands over their buffers", async () => {
+it("builds the view from the roads, then replies with tiles and hands over their buffers", async () => {
   const scope = await startWorker();
   scope.onmessage({ data: { bytes: fixtureBuffer(), field: bumpyField() } });
   expect(scope.postMessage).not.toHaveBeenCalled();
 
   scope.onmessage({ data: { x: 0, z: 0 } });
   expect(scope.postMessage).toHaveBeenCalledTimes(1);
-  const [batches, options] = scope.postMessage.mock.calls[0] as [
-    RoadBatch[],
+  const [reply, options] = scope.postMessage.mock.calls[0] as [
+    NonNullable<RoadViewReply>,
     { transfer: ArrayBufferLike[] },
   ];
-  expect(batches.map((batch) => batch.material)).toEqual([
-    "asphalt",
-    "concrete",
-    "paint",
-    "paving",
-  ]);
+  expect(reply.drop).toEqual([]);
+  const batches = reply.add.flatMap((tile) => tile.batches);
+  expect(new Set(batches.map((batch) => batch.material))).toEqual(
+    new Set(["asphalt", "concrete", "paint", "paving"]),
+  );
   const buffers = batches.flatMap((batch) => [
     batch.index.buffer,
     batch.positions.buffer,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Makes the model of the chosen vehicle (REQ-058). The red car keeps its own code in model.ts. */
-import { createBuggyModel } from "./buggy";
+import { buildBuggy } from "./buggy";
 import {
   createCarModel,
   dentCarModel,
@@ -13,10 +13,12 @@ import {
   updateCarModel,
 } from "./model";
 import type { VehicleId } from "./spec";
-import { createTankModel } from "./tank";
-import type { VehicleModel } from "./vehicleModel";
+import { buildTank } from "./tank";
+import { allSteps, type VehicleModel } from "./vehicleModel";
 
-function createHatchback(): VehicleModel {
+// The red car is on the screen from the start, so its one step is part of the loading.
+// eslint-disable-next-line require-yield
+function* buildHatchback(): Generator<undefined, VehicleModel> {
   const car = createCarModel();
   return {
     spec: car.spec,
@@ -41,10 +43,13 @@ function createHatchback(): VehicleModel {
   };
 }
 
-const MAKERS: Readonly<Record<VehicleId, () => VehicleModel>> = {
-  hatchback: createHatchback,
-  buggy: createBuggyModel,
-  tank: createTankModel,
+const BUILDERS: Readonly<Record<VehicleId, () => Generator<undefined, VehicleModel>>> = {
+  hatchback: buildHatchback,
+  buggy: buildBuggy,
+  tank: buildTank,
 };
 
-export const createVehicleModel = (id: VehicleId): VehicleModel => MAKERS[id]();
+/** Makes a vehicle in steps of a few milliseconds each. */
+export const buildVehicle = (id: VehicleId) => BUILDERS[id]();
+
+export const createVehicleModel = (id: VehicleId): VehicleModel => allSteps(buildVehicle(id));

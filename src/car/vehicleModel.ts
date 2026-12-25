@@ -58,3 +58,10 @@ export function showSoot(model: { readonly wear: Wear }, health: number): void {
   const amount = health <= 0 ? 1 : (SOOT * (100 - health)) / 100;
   if (amount !== model.wear.burn) setCarBurn(model, amount);
 }
+
+/** Does all steps of a build at once. */
+export function allSteps<T>(steps: Generator<undefined, T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}

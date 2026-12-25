@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The way of the drives in the scene benchmark (REQ-073): pure functions, unit-tested.
 import type { RoadGraph } from "../../src/npc/graph.ts";
+import type { BenchScene } from "./scenes.ts";
 
 export interface Spot {
   readonly x: number;
@@ -13,6 +14,8 @@ export interface DrivePose extends Spot {
 }
 
 const FRAMES_PER_SECOND = 60;
+/** The red car at the start (manifest.json). */
+const START: Spot = { x: -83.16, z: -88.89 };
 const gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function pathLength(path: readonly Spot[]): number {
@@ -98,4 +101,15 @@ export function posesAlong(path: readonly Spot[], speed: number, frames: number)
     poses.push({ x, z, heading: Math.atan2(b.x - a.x, b.z - a.z), speed });
   }
   return poses;
+}
+
+/** The poses of the car in a scene that drives; none in the others. */
+export function scenePoses(
+  graph: RoadGraph,
+  { drive, frames }: Pick<BenchScene, "drive" | "frames">,
+): DrivePose[] {
+  if (!drive) return [];
+  const speed = drive.kmh / 3.6;
+  const metres = Math.ceil((speed * frames) / FRAMES_PER_SECOND) + 5;
+  return posesAlong(farRoute(graph, START, metres), speed, frames);
 }

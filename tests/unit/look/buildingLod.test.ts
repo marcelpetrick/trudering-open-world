@@ -5,16 +5,16 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
   Uint8BufferAttribute,
+  type Camera,
 } from "three";
 import { describe, expect, it } from "vitest";
-import { CHASE_BASE_FOV } from "../../../src/car/camera";
 import {
   DETAIL_CELL,
   DETAIL_DISTANCE,
   DETAIL_HYSTERESIS,
-  HOUSE_DISTANCE,
-  HOUSE_REFRESH,
   createBuildingLod,
 } from "../../../src/look/buildingLod";
 import { shadowCells } from "../../../src/shadows";
@@ -47,17 +47,36 @@ function flat(x: number, z: number): Triangle {
   ];
 }
 
-/** The first vertex of each drawn triangle, divided by three: the drawn triangles in order. */
-function drawn({ geometry, visible }: Mesh) {
-  if (!visible) return [];
-  const { start, count } = geometry.drawRange;
-  const index = geometry.index;
+/** Sees every place of these tests from above. */
+const above = new OrthographicCamera(-9000, 9000, 9000, -9000, 0, 2000);
+above.position.set(0, 1000, 0);
+above.lookAt(0, 0, 0);
+above.updateMatrixWorld(true);
+
+/** The triangles that a camera gets, in the order of the drawing. */
+function drawn(target: Mesh, camera: Camera = above) {
+  if (!target.visible) return [];
+  const { index } = target.geometry;
   if (!index) throw new Error("Missing index");
-  const vertices = Array.from({ length: count }, (_, i) => index.getX(start + i));
+  target.onBeforeRender(
+    ...([undefined, undefined, camera] as unknown as Parameters<Mesh["onBeforeRender"]>),
+  );
+  const batch = target as unknown as {
+    _multiDrawStarts: Int32Array;
+    _multiDrawCounts: Int32Array;
+    _multiDrawCount: number;
+  };
+  const vertices = Array.from({ length: batch._multiDrawCount }, (_, slot) => {
+    const start = (batch._multiDrawStarts[slot] ?? NaN) / 4;
+    const count = batch._multiDrawCounts[slot] ?? NaN;
+    return Array.from({ length: count }, (_unused, i) => index.getX(start + i));
+  }).flat();
   const first = vertices.filter((_, i) => i % 3 === 0);
   expect(vertices).toEqual(first.flatMap((vertex) => [vertex, vertex + 1, vertex + 2]));
   return first.map((vertex) => vertex / 3);
 }
+
+const sorted = (values: number[]) => values.toSorted((a, b) => a - b);
 
 /** The x of a camera that far east of the cell at the origin. */
 const eastOf = (distance: number) => DETAIL_CELL + distance;
@@ -157,13 +176,13 @@ describe("building level of detail (REQ-001)", () => {
     const lod = createBuildingLod([plinths], materials);
     // Cells: [10, 0] holds triangles 0 and 3, [9, 0] holds 1 and [10, -1] holds 2.
     lod.update(11 * DETAIL_CELL + DETAIL_DISTANCE, 0);
-    expect(drawn(plinths)).toEqual([0, 3, 2]);
+    expect(sorted(drawn(plinths))).toEqual([0, 2, 3]);
     lod.update(9 * DETAIL_CELL - DETAIL_DISTANCE, DETAIL_CELL);
     expect(drawn(plinths)).toEqual([1]);
     lod.update(10.5 * DETAIL_CELL, -DETAIL_CELL - DETAIL_DISTANCE);
     expect(drawn(plinths)).toEqual([2]);
     lod.update(10 * DETAIL_CELL, DETAIL_CELL + DETAIL_DISTANCE);
-    expect(drawn(plinths)).toEqual([0, 3, 1]);
+    expect(sorted(drawn(plinths))).toEqual([0, 1, 3]);
   });
 
   it("switches off later than on, so a house at the limit does not flicker", () => {
@@ -191,66 +210,49 @@ describe("building level of detail (REQ-001)", () => {
     expect(plinths.visible).toBe(false);
   });
 
-  it("uploads only the changed tail of the index, and nothing while the cells stay", () => {
+  it("draws only the houses in front of the camera, the nearest first (REQ-073)", () => {
+    const walls = mesh(materials.walls, [
+      flat(50, -650),
+      flat(50, -50),
+      flat(50, 850),
+      flat(950, 50),
+    ]);
+    walls.geometry.setAttribute("_wall", new Float32BufferAttribute(perTriangle([0, 0, 0, -1]), 1));
+    createBuildingLod([walls], materials).update(50, 50);
+    expect(drawn(walls)).toHaveLength(3);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
+    camera.position.set(50, 2, 50); // It looks north, along -z.
+    camera.updateMatrixWorld(true);
+    expect(drawn(walls, camera)).toEqual([1, 0]);
+    camera.rotation.y = Math.PI;
+    camera.updateMatrixWorld(true);
+    expect(drawn(walls, camera)).toEqual([2]);
+  });
+
+  it("uploads its index once and never again (REQ-073)", () => {
     const walls = mesh(materials.walls, [flat(1, 1), flat(1, 1), flat(1, 1)]);
     walls.geometry.setAttribute("_wall", new Float32BufferAttribute(perTriangle([-1, 0, 1]), 1));
     const lod = createBuildingLod([walls], materials);
-    const index = walls.geometry.index;
-    lod.update(eastOf(DETAIL_DISTANCE + 1), 0);
-    const version = index?.version;
-    lod.update(eastOf(DETAIL_DISTANCE + 2), 0);
-    expect(index?.version).toBe(version);
-    lod.update(0, 0);
-    expect(index?.version).toBe((version ?? 0) + 1);
-    expect(index?.updateRanges).toEqual([{ start: 6, count: 3 }]);
-    lod.update(1, 0);
-    expect(index?.version).toBe((version ?? 0) + 1);
+    for (const x of [5000, 0, 5000]) {
+      lod.update(x, 0);
+      expect(drawn(walls)).toEqual(x ? [1, 2] : [1, 2, 0]);
+    }
+    expect(walls.geometry.index?.version).toBe(0);
   });
 
-  // REQ-069: with three circles the town is wider than any view.
-  it("leaves out the houses that no view reaches, and keeps the order of the others", () => {
-    const far = 40 * DETAIL_CELL;
-    const walls = mesh(materials.walls, [flat(far, 1), flat(1, 1), flat(far, 1), flat(1, 1)]);
-    walls.geometry.setAttribute("_wall", new Float32BufferAttribute(perTriangle([0, 0, 1, -1]), 1));
+  it("leaves out the houses beyond the far plane, without a new index (REQ-069)", () => {
+    const walls = mesh(materials.walls, [flat(50, -1350), flat(50, -1550), flat(50, 50)]);
     const lod = createBuildingLod([walls], materials);
-    expect(drawn(walls)).toEqual([0, 1, 2, 3]);
-    lod.update(0, 0);
-    expect(drawn(walls)).toEqual([1, 3]);
-    expect(walls.geometry.index?.updateRanges).toEqual([{ start: 0, count: 6 }]);
-    lod.update(far - HOUSE_DISTANCE - DETAIL_CELL - 1, 0);
-    expect(drawn(walls)).toEqual([1]);
-    lod.update(far - HOUSE_DISTANCE, 0);
-    expect(drawn(walls)).toEqual([0, 1, 2]);
-    lod.update(far, 0);
-    expect(drawn(walls)).toEqual([0, 2]);
-    lod.update(far, 10 * far);
-    expect(walls.visible).toBe(false);
-  });
-
-  it("looks for far houses again only after a stretch of road, or after a jump", () => {
-    const roofs = mesh(materials.roofs, [flat(1, 1)]);
-    const lod = createBuildingLod([roofs], materials);
-    const visibleAt = (distance: number) => {
-      lod.update(eastOf(distance), 0);
-      return roofs.visible;
-    };
-    // A whole rewrite of the index takes some milliseconds: 200 m of driving must do without it.
-    expect(HOUSE_REFRESH).toBeGreaterThan(200);
-    const step = HOUSE_REFRESH / 10;
-    expect(visibleAt(HOUSE_DISTANCE)).toBe(true);
-    for (let n = 1; n < 10; n++) expect(visibleAt(HOUSE_DISTANCE + n * step)).toBe(true);
-    expect(visibleAt(HOUSE_DISTANCE + HOUSE_REFRESH)).toBe(false);
-    for (let n = 9; n > 0; n--) expect(visibleAt(HOUSE_DISTANCE + n * step)).toBe(false);
-    expect(visibleAt(HOUSE_DISTANCE)).toBe(true);
-    expect(visibleAt(HOUSE_DISTANCE + DETAIL_HYSTERESIS + 1)).toBe(false);
-  });
-
-  it("keeps every house that a 16:9 view can show", () => {
-    // The far plane cuts at 1,400 m of depth (main.ts). At top speed the view opens a bit more;
-    // what is missing at its sides then lies behind 95 % of fog.
-    const up = Math.tan((CHASE_BASE_FOV * Math.PI) / 360);
-    const sideways = 1400 * Math.hypot(1, (up * 16) / 9);
-    expect(HOUSE_DISTANCE - HOUSE_REFRESH).toBeGreaterThan(sideways);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 1400);
+    camera.position.set(50, 2, 90);
+    camera.updateMatrixWorld(true);
+    lod.update(50, 90);
+    expect(drawn(walls, camera)).toEqual([2]);
+    camera.position.z = 0;
+    camera.updateMatrixWorld(true);
+    lod.update(50, 0);
+    expect(drawn(walls, camera)).toEqual([0]);
+    expect(walls.geometry.index?.version).toBe(0);
   });
 
   it("keeps every triangle in the vertex buffer, so the near shadows stay as they were", () => {

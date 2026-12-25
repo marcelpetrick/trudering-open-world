@@ -32,8 +32,13 @@ export interface LookAssets {
   loadTile(rect: TileRect): Promise<Texture>;
 }
 
-/** Terrain cells per patch: 128 cells of 2 m fit a 512 m ground tile four times. */
-const PATCH_CELLS = 128;
+/**
+ * Columns and rows of terrain cells per patch: 256 × 128 cells of 2 m are half a ground tile of
+ * 512 m. The points of a whole tile would need an index of twice the size.
+ */
+const PATCH_CELLS = [256, 128] as const;
+/** Terrain cells per square of a patch that picks its own level of detail: 128 m (REQ-073). */
+const SQUARE_CELLS = 64;
 const ANISOTROPY = 8;
 
 /** Builds the format 2 ground and buildings with the look materials (D-023). */
@@ -64,7 +69,9 @@ export function buildLook(
         options,
       ),
     patchCells: PATCH_CELLS,
-    lodDistances: high ? [0, 320, 700] : [0, 250, 550],
+    squareCells: SQUARE_CELLS,
+    // The roads lie on the full ground and fade out at 115 m (ROAD_FADE).
+    lodDistances: high ? [0, 160, 540, 1200] : [0, 120, 400, 900],
     // Each tile is 1280² pixels, about 8.7 MB with mipmaps; low keeps fewer of them.
     loadRadius: high ? 400 : 250,
     unloadRadius: high ? 600 : 400,
