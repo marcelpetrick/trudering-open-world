@@ -15,11 +15,13 @@ const state = ({ x, z, heading }: Pose2): CarState => ({ x, z, heading, speed: 0
 
 /**
  * The wall test of a flight. `grid` gives the current grid, because what breaks leaves it.
+ * With `groundAt` a thing knows how high above the ground it was hit (REQ-076).
  * A pose without a size stands for a usual car. `breaks` breaks an obstacle, shows it and sounds it, or lets it hold.
  */
 export function wreckGrid(
   grid: () => CarCollisionGrid,
   breaks?: Breaks,
+  groundAt?: FlightWorld["groundAt"],
 ): NonNullable<FlightWorld["wall"]> {
   return (from, to) => {
     const { halfLength = CAR_LENGTH / 2, halfWidth = CAR_WIDTH / 2 } = to;
@@ -31,8 +33,12 @@ export function wreckGrid(
     const freed = { x: car.x, z: car.z, normal };
     if (contact.kind === "post") return { ...freed, post: point };
     if (!breaks) return freed;
-    const strike = ({ vx, vz, mass }: Body, impactSpeed: number) => {
-      const moving = { ...car, heading: Math.atan2(vx, vz), speed: Math.hypot(vx, vz) };
+    const strike = (body: Body, impactSpeed: number) => {
+      const { vx, vy, vz, mass, time } = body;
+      const y = body.y - body.halfHeight;
+      const above = groundAt ? Math.max(0, y - groundAt(body.x, body.z)) : 0;
+      const flight = { y, climb: vy, above, top: above, seconds: time, length: 0 };
+      const moving = { ...car, heading: Math.atan2(vx, vz), speed: Math.hypot(vx, vz), flight };
       return breaks(obstacle, { ...contact, impactSpeed }, moving, 1, { mass, width: size.width });
     };
     return { ...freed, point, strike };

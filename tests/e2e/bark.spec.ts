@@ -21,7 +21,7 @@ const state = (page: Page) =>
     };
   });
 
-test("REQ-076 a car that pushes on against a tree tears its bark once, without a new shader", async ({
+test("REQ-076 a car that pushes on against a tree tears no more bark, without a new shader", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -34,6 +34,7 @@ test("REQ-076 a car that pushes on against a tree tears its bark once, without a
   const before = await state(page);
   expect(before).toMatchObject({ trees: [], felled: 0 });
 
+  const loaded = page.waitForResponse(/\/wounds-[^/]+\.js$/, { timeout: 120_000 });
   await page.keyboard.down("KeyW");
   await teleport(page, BEFORE_TREE, 25);
   await expect.poll(async () => (await state(page)).trees.length, { timeout: 60_000 }).toBe(1);
@@ -41,9 +42,7 @@ test("REQ-076 a car that pushes on against a tree tears its bark once, without a
   expect(torn.trees[0]?.damage).toBeGreaterThan(0.2);
   expect(torn.trees[0]?.damage).toBeLessThan(0.6);
   // The code that draws the wounds loads with the first hit.
-  await page.waitForFunction(() =>
-    performance.getEntriesByType("resource").some(({ name }) => name.includes("/wounds-")),
-  );
+  await (await loaded).finished();
   // Three seconds more with the throttle down, and then a picture with the wound in it.
   await ticksPassed(page, await ticks(page), 180);
   await page.keyboard.up("KeyW");

@@ -8,12 +8,11 @@ import { Matrix4 } from "three";
 import type { CrashKind } from "../audio/crash";
 import { crashLevel } from "../audio/crash";
 import type { Breaks } from "../car/breakThrough";
-import { SPLINTERS_FROM } from "../trees/woundMesh";
 import type { Break, Breakables, Fallen, Wounded } from "./breakables";
 import { BREAK_RULES } from "./breakRules";
 import type { HurtTree } from "./breakTrees";
 import type { Stretch } from "./barriers";
-import { BARK, LEAVES, type Pieces, type Shape } from "./pieces";
+import type { Pieces } from "./pieces";
 import { fallMatrix, type Standing } from "./postPose";
 import { LYING, UPRIGHT, type PointXZ } from "./posts";
 import type { Knock } from "./shoved";
@@ -21,7 +20,7 @@ import type { Hull } from "./trunk";
 
 export interface BreakSceneOptions {
   readonly breakables: Breakables;
-  readonly pieces: Pick<Pieces, "burst" | "scatter" | "step">;
+  readonly pieces: Pick<Pieces, "burst" | "tear" | "step">;
   readonly heightAt: (x: number, z: number) => number;
   setBarrier(ref: number, standing: readonly Stretch[]): void;
   setThingPose(name: string, pose: Matrix4): void;
@@ -49,20 +48,6 @@ const SOFT_LANDING = 1.5;
 const PIECE_HEIGHT = 1.2;
 /** The pose of a tree that was cleared away: it has no size. */
 const GONE = new Matrix4().makeScale(0, 0, 0);
-/** REQ-076: small chips of bark, and bright wood once the trunk splinters. */
-const CHIPS = { ...BARK, size: [0.18, 0.025, 0.07] } as const;
-const SPLINTERS = { color: 0xcfa468, size: [0.22, 0.02, 0.03] } as const;
-/** The leaves come from this share of the height, over this width at the trunk (m). */
-const CROWN_SHARE = 0.5;
-const CROWN_WIDTH = 3;
-
-/** What flies off a trunk that a hit with this damage has torn; `sum` is all its damage. */
-function chips(added: number, sum: number): Shape[] {
-  const bark = { ...CHIPS, count: Math.round(4 + 12 * added) };
-  if (sum < SPLINTERS_FROM) return [bark];
-  return [bark, { ...SPLINTERS, count: Math.round(4 + 8 * added) }];
-}
-
 /** Moves a tree about its foot to its lean; `share` is what is left of it. */
 function leanMatrix(
   { x, z }: Pick<Standing, "x" | "z">,
@@ -88,7 +73,8 @@ export function createBreakScene(options: BreakSceneOptions) {
 
   function show({ kind, point, speed, travel, barrier, fallen, knock }: Break) {
     const { from, to } = barrier ?? { from: point, to: point };
-    pieces.burst(kind, { from, to, height: PIECE_HEIGHT, travel, speed });
+    const source = { from, to, height: PIECE_HEIGHT, travel, speed };
+    pieces.burst(kind, source, barrier?.ref ?? fallen?.tree);
     options.dust(ground(...point), Math.min(12, Math.round(3 + speed / 3)));
     options.sound(BREAK_RULES[kind].sound, level(speed));
     if (barrier) options.setBarrier(barrier.ref, barrier.standing);
@@ -96,20 +82,10 @@ export function createBreakScene(options: BreakSceneOptions) {
     if (knock) dent(knock);
   }
 
-  /** REQ-076: torn bark, a few leaves and a crack; the tree stands. */
-  function wound({ kind, point, speed, travel, tree, added, height }: Wounded) {
-    const flying = { travel, speed };
-    const bark = { from: point, to: point, height: height + 0.2, ...flying };
-    pieces.scatter(chips(added, tree.damage), bark);
-    const [x, z] = [(travel[1] * CROWN_WIDTH) / 2, (travel[0] * CROWN_WIDTH) / 2];
-    pieces.scatter([{ ...LEAVES, count: Math.round(3 + 12 * added) }], {
-      from: [tree.x - x, tree.z + z],
-      to: [tree.x + x, tree.z - z],
-      height: CROWN_SHARE * tree.height,
-      ...flying,
-      speed: 0,
-    });
-    options.sound(BREAK_RULES[kind].sound, level(speed));
+  /** REQ-076: torn bark, some leaves and a crack; the tree stands. */
+  function wound(wounded: Wounded) {
+    pieces.tear(wounded);
+    options.sound(BREAK_RULES[wounded.kind].sound, level(wounded.speed));
   }
 
   function dent(knock: Knock) {
@@ -143,7 +119,7 @@ export function createBreakScene(options: BreakSceneOptions) {
     const done = breakables.strike(obstacle, contact, { ...car, mass, width }, earlier);
     for (const wounded of breakables.takeWounds()) {
       options.setTreeWounds(wounded.tree);
-      if (!done) wound(wounded);
+      if (!done && wounded.burst > 0) wound(wounded);
     }
     if (done) show(done);
     return done;

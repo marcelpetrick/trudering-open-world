@@ -335,7 +335,7 @@ Status on 2026-12-25: v0.28.0 is released, and the world has three circles of 1 
 - **A-78** REQ-076, trees that take damage: these numbers are first guesses. The owner can judge on Pages. The [table in tech.md](tech.md#trees-with-wounds-in-the-bark-req-076) shows examples.
   - The damage of a hit is (speed / limit of this vehicle)², with the limits of A-57. At the limit it is 100 %, and the tree falls at once. The red car needs three hits of 30 km/h for a tree of 9 m or more.
   - A hit below 10 km/h, or below half the limit of the vehicle when that is lower, leaves no mark. The tank needs that second rule: it fells a high tree from 7.2 km/h.
-  - Pushing on is one hit. A new hit counts after 1 s without a touch.
+  - Pushing on is one hit. A new hit counts after 1 s without a touch. Each vehicle at the trunk has its own hit. While it pushes harder, bark and leaves fly again only after 15 % more damage.
   - From 60 % the trunk splinters and leans by 1.5° to 4°.
   - Trees do not heal. Every wound stays until the page loads again; the nearest 24 wounds are drawn, up to 250 m away.
   - The wooden ramps count as ground and hold. A broken ramp would take away the jumps of [REQ-067](#requirements).

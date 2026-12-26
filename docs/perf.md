@@ -373,14 +373,16 @@ The [scene](../tests/e2e/scenes/bark.spec.ts) looks at one tree from 2 m, before
 | Picture | Draw calls | Triangles |
 |---|---:|---:|
 | The whole tree | 106 | 582,392 |
-| After the first hit (22 %) | 108 | 583,306 |
-| After the second hit (68 %) | 108 | 583,660 |
-| The felled tree | 105 | 637,925 |
+| The whole tree, shadows kept from the picture before | 86 | 471,185 |
+| After the first hit (22 %), with 35 pieces, shadows kept | 88 | 473,063 |
+| After the second hit (68 %), with 98 pieces | 108 | 586,340 |
+| The felled tree, with 218 pieces | 105 | 643,965 |
 
-- **Draw calls:** one for all wounds of the world and one for the flying chips. Without a hurt tree there is none.
-- **Triangles:** the wound of this tree has 340 after the first hit and 394 after the second. The nearest 24 wounds together have at most 12,000; 24 trees with 90 % damage have 9,644.
-- **Processor:** in Node on a busy machine (load average 26 on 20 threads), a picture with 24 drawn wounds takes no longer than one without. The picture after a new hit writes the mesh again, which takes 1.8 ms (median of 300) and the same with 500 hurt trees. On a graphics card nothing is measured yet.
-- **Download:** the code that draws the wounds is a script of 6.4 kB (3.2 kB with gzip) that loads with the first hit. With it in the start code, that had 1,467,576 bytes, which is over the [limit](#check-a-performance-budget) of 1,462,099. Now the start code has 1,461,810 bytes. Only 289 bytes are left, so the next feature needs a later part too, or a new limit from the owner.
+- **Shadows kept:** the shadows of what stands still are drawn again only when the player moves on or a tree leans or falls. The first hit does neither, so its picture is compared with one that keeps them too.
+- **Draw calls:** one for all wounds of the world and one for all flying chips and leaves. Without a hurt tree there is none.
+- **Triangles:** the wound of this tree has 340 after the first hit and 394 after the second. The nearest 24 wounds together have at most 12,000; 24 trees with 90 % damage have 9,644. Each flying piece costs 32 triangles, because all forms (box, leaf, twig, needles) are in one mesh and the shader shows one of them. So 240 pieces have 7,680, for 30 s. The second hit adds 3,948 triangles in all. The test allows less than 4,000, so more pieces or a finer wound need fewer triangles elsewhere.
+- **Processor:** in Node on a busy machine (load average 26 on 20 threads), a picture with 24 drawn wounds takes no longer than one without. The picture after a new hit writes the mesh again, which takes 1.8 ms (median of 300) and the same with 500 hurt trees. While one tree leans or falls, only its own wounds are written. On a graphics card nothing is measured yet.
+- **Download:** the code that draws the wounds is a script of 6.6 kB (3.3 kB with gzip) that loads with the first hit. The code of the flying pieces is one of 5.4 kB (2.7 kB with gzip) that loads after the first picture. With the wounds in the start code, that had 1,467,576 bytes, which is over the [limit](#check-a-performance-budget) of 1,462,099. Now the start code has 1,460,868 bytes. Only 1,231 bytes are left, so the next feature needs a later part too, or a new limit from the owner.
 
 ## Walk-in houses (REQ-065)
 

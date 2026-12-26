@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-076: which wounds are drawn, where, and that they move with their tree. All in one mesh.
-import { Matrix4, Mesh, MeshStandardMaterial, Texture, Vector3 } from "three";
+import { Matrix4, Mesh, MeshStandardMaterial, Texture, Vector3, type BufferAttribute } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createTreeMeshes } from "../../../src/trees";
 import type { TreeRecord } from "../../../src/trees/instances";
@@ -142,6 +142,57 @@ describe("REQ-076 the drawn wounds", () => {
     setPose(0, new Matrix4().makeScale(0, 0, 0));
     look(0);
     expect(mesh.visible).toBe(false);
+  });
+
+  it("are written again only for the tree that moves", async () => {
+    const { mesh, look, corners, setWounds, setPose } = setup(4);
+    for (const tree of [0, 1, 2]) await setWounds(hurt(tree));
+    look(0);
+    const [position, normal, color, uv] = ["position", "normal", "color", "uv"].map(
+      (name) => mesh.geometry.getAttribute(name) as BufferAttribute,
+    ) as [BufferAttribute, BufferAttribute, BufferAttribute, BufferAttribute];
+    const { index } = mesh.geometry;
+    const versions = [color, uv, index].map((one) => one?.version);
+    const before = corners();
+    // The graphics card has taken what was written.
+    for (const one of [position, normal]) one.clearUpdateRanges();
+    const pose = new Matrix4().makeTranslation(0, 0, 3);
+    setPose(1, pose);
+    look(0);
+    const after = corners();
+    const moved = before.filter((at, i) => at.distanceTo(after[i] as Vector3) > 1e-6);
+    expect(moved.length).toBeGreaterThan(20);
+    for (const { x } of moved) expect(x).toBeCloseTo(10, 0);
+    expect(after.filter(({ z }) => z > 2)).toHaveLength(moved.length);
+    for (const one of [position, normal]) {
+      const written = one.updateRanges.reduce((sum, { count }) => sum + count, 0);
+      expect(written).toBe(3 * moved.length);
+    }
+    expect([color, uv, index].map((one) => one?.version)).toEqual(versions);
+  });
+
+  it("stay as they are when a tree moves that nobody has hurt, or whose wounds are not drawn", async () => {
+    const { mesh, look, corners, setWounds, setPose } = setup(MOST_WOUNDS + 2);
+    for (let tree = 0; tree <= MOST_WOUNDS; tree++) await setWounds(hurt(tree));
+    look(0);
+    const position = mesh.geometry.getAttribute("position") as BufferAttribute;
+    const [version, before] = [position.version, corners()];
+    for (const tree of [MOST_WOUNDS, MOST_WOUNDS + 1])
+      setPose(tree, new Matrix4().makeTranslation(0, 0, 3));
+    look(0);
+    expect(position.version).toBe(version);
+    expect(corners()).toEqual(before);
+  });
+
+  it("make room for others when a trunk was cleared away", async () => {
+    const { look, shown, setWounds, setPose } = setup(MOST_WOUNDS + 1);
+    for (let tree = 0; tree <= MOST_WOUNDS; tree++) await setWounds(hurt(tree));
+    look(0);
+    expect(shown()).not.toContain(MOST_WOUNDS);
+    setPose(3, new Matrix4().makeScale(0, 0, 0));
+    look(0);
+    expect(shown()).not.toContain(3);
+    expect(shown()).toContain(MOST_WOUNDS);
   });
 
   it("are the nearest ones, and the others stay known", async () => {

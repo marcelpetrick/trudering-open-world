@@ -59,6 +59,7 @@ describe("REQ-070 the crows in the shipped world", () => {
       ...{ street, trees, pitches, groundAt },
       solids: createSolids({ houses, plants: trees, groundAt }),
       breaks: () => [],
+      leans: () => false,
       compile: () => Promise.resolve(),
       scene: new Group(),
     });

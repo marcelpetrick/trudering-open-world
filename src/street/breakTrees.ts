@@ -34,6 +34,17 @@ export interface TreeHit {
   readonly travel: PointXZ;
   /** Height of the bumper above the ground (m). */
   readonly height: number;
+  /** The mass of the vehicle (kg). It tells the vehicles at one trunk apart. */
+  readonly mass: number;
+}
+
+/** One vehicle at one trunk. */
+interface Touch {
+  at: number;
+  /** The hardest moment of this hit. */
+  damage: number;
+  /** The damage since bark flew the last time. */
+  quiet: number;
 }
 
 type Open<T> = { -readonly [K in keyof T]: T[K] };
@@ -41,6 +52,8 @@ type Hurt = Omit<Open<HurtTree>, "wounds"> & { wounds: Open<TreeWound>[]; aim: P
 
 /** A vehicle that has touched the trunk within this time (s) is still in the same hit. */
 const HIT_PAUSE = 1;
+/** While a push gets stronger, bark flies again after this much more damage, not in every step. */
+const NEXT_BURST = 0.15;
 /** Hits up to this far apart around the trunk (rad) and in height (m) tear one wound. */
 const SAME_SIDE = Math.cos((40 * Math.PI) / 180);
 const SAME_HEIGHT = 0.4;
@@ -87,8 +100,8 @@ function tearBark(wounds: Open<TreeWound>[], added: number, { side, height }: Tr
 
 export function createHurtTrees(trees: readonly TreeSite[]) {
   const hurt = new Map<number, Hurt>();
-  /** The last touch of each trunk: when, and the hardest moment of that hit. */
-  const touches = new Map<number, { at: number; damage: number }>();
+  /** The last touch of each trunk by each vehicle. */
+  const touches = new Map<string, Touch>();
   /** The trees on the way to their lean. */
   const leaning = new Set<Hurt>();
 
@@ -97,17 +110,29 @@ export function createHurtTrees(trees: readonly TreeSite[]) {
     get all(): readonly HurtTree[] {
       return [...hurt.values()];
     },
+    /** True for a tree that leans, or is about to: its top is not where it was. */
+    leans: (tree: number): boolean => (hurt.get(tree)?.damage ?? 0) >= SPLINTERS_FROM,
     /**
      * A contact of a vehicle with a trunk at the time `clock` (s). A contact that goes on is one
-     * hit, and its hardest moment counts. Returns the tree and what was added; undefined without a
-     * mark.
+     * hit, and its hardest moment counts. Returns the tree, what was added, and the damage for which
+     * bark flies now (0 for none); undefined without a mark.
      */
     hit(tree: number, hit: TreeHit, clock: number) {
-      const last = touches.get(tree);
-      const before = last && clock - last.at <= HIT_PAUSE + TOLERANCE ? last.damage : 0;
-      touches.set(tree, { at: clock, damage: Math.max(before, hit.damage) });
-      const added = hit.damage - before;
+      const key = `${tree}/${hit.mass}`;
+      let touch = touches.get(key);
+      if (!touch || clock - touch.at > HIT_PAUSE + TOLERANCE) {
+        touch = { at: clock, damage: 0, quiet: 0 };
+        touches.set(key, touch);
+      }
+      touch.at = clock;
+      const added = hit.damage - touch.damage;
       if (added <= 0) return undefined;
+      const first = touch.damage === 0;
+      touch.damage = hit.damage;
+      touch.quiet += added;
+      // The first moment of a hit always shows.
+      const burst = first || touch.quiet >= NEXT_BURST - TOLERANCE ? touch.quiet : 0;
+      if (burst > 0) touch.quiet = 0;
       const { x, z, height } = trees[tree] as TreeSite;
       const known = hurt.get(tree);
       const one = known ?? { tree, x, z, height, damage: 0, wounds: [], lean: [0, 0], aim: [0, 0] };
@@ -120,7 +145,7 @@ export function createHurtTrees(trees: readonly TreeSite[]) {
       // A tree that falls keeps its lean, and the fall goes on from there.
       if (one.damage === 1) leaning.delete(one);
       else if (angle > 0) leaning.add(one);
-      return { tree: one as HurtTree, added };
+      return { tree: one as HurtTree, added, burst };
     },
     /** One fixed step. Returns the trees that have moved. */
     step(dt: number): HurtTree[] {

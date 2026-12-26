@@ -73,6 +73,8 @@ export interface Wounded extends Pick<Break, "kind" | "point" | "speed" | "trave
   readonly tree: HurtTree;
   /** The damage of this hit. */
   readonly added: number;
+  /** The damage for which bark and leaves fly now; 0 while a push only gets a little stronger. */
+  readonly burst: number;
   /** The height of the bumper above the ground (m). */
   readonly height: number;
 }
@@ -306,7 +308,11 @@ export function createBreakables(options: {
   ): HurtTree | undefined {
     const damage = hitDamage(hit.kind, kmh, car.mass);
     const height = bumperHeight(car.width, car.flight?.above);
-    const torn = hurt.hit(index, { damage, side, travel: hit.travel, height }, clock);
+    const torn = hurt.hit(
+      index,
+      { damage, side, travel: hit.travel, height, mass: car.mass },
+      clock,
+    );
     if (!torn) return undefined;
     wounds.push({ ...hit, ...torn, height });
     return torn.tree.damage === 1 ? torn.tree : undefined;
@@ -518,6 +524,8 @@ export function createBreakables(options: {
     get hurtTrees(): readonly HurtTree[] {
       return hurt.all;
     },
+    /** True for a tree that leans (REQ-076). */
+    leans: hurt.leans,
     /** The torn bark since the last call, also of a tree that the hit has felled. */
     takeWounds(): readonly Wounded[] {
       const taken = wounds;

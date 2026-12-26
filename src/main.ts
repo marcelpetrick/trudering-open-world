@@ -578,7 +578,17 @@ async function start() {
     groundAt: world.heightAt,
     onStreet: (x, z) => world.roads?.surfaceAt(x, z) === "carriageway",
   });
-  const pieces = effectsPart.wrap(createPieces(world.heightAt), {});
+  const pieces = effectsPart.wrap(
+    createPieces({
+      groundAt: world.heightAt,
+      trees: world.trees,
+      street: streetObjects,
+      warn: (error) => {
+        guard.missing(`The flying pieces do not load: ${messageOf(error)}`);
+      },
+    }),
+    { load: () => Promise.resolve() },
+  );
   effectGroups.push(pieces.mesh);
   scene.add(pieces.mesh);
   const breaking = createBreakScene({
@@ -692,7 +702,7 @@ async function start() {
       canvas: document.createElement("canvas"),
       // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
       // player's car can break gives way to them too (REQ-068).
-      wall: wreckGrid(() => breakables.grid, breaking.breaks),
+      wall: wreckGrid(() => breakables.grid, breaking.breaks, world.heightAt),
       railings: breakables.railings,
       // REQ-041: they knock posts over by the same rules as the player's car.
       knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
@@ -1141,6 +1151,7 @@ async function start() {
           groundAt: world.heightAt,
           solids: planeWorld.solids,
           breaks: () => breakables.breaks,
+          leans: breakables.leans,
           compile: (group) => renderer.compileAsync(group, camera, scene),
           scene,
         });
@@ -3235,6 +3246,7 @@ async function start() {
     let tick = 0;
     async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
       if (ran) throw new Error("Open a fresh scene page for each spec.");
+      await pieces.load();
       // The spec arrives from the browser test at run time, so check the declared values.
       if (
         (spec.hz as number) !== 60 ||
@@ -3395,6 +3407,7 @@ async function start() {
         fpsMeter.pause(performance.now());
         if (patrol) sirenRecording.load();
         if (!manual) carRecordings.load();
+        void pieces.load();
       }
       pictures += 1;
       if (pictures % STEP_AHEAD === 0) vehicleModels.step();

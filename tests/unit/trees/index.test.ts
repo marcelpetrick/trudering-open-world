@@ -257,19 +257,21 @@ describe("tree meshes", () => {
       [ready.broadleaf, empty.conifer],
       [empty.broadleaf, ready.conifer],
     ] as const) {
-      const { meshes, updateLod, bakeAtlas } = createTreeMeshes(records, () => 0, {
+      const { meshes, woundMeshes, updateLod, bakeAtlas } = createTreeMeshes(records, () => 0, {
         broadleaf,
         conifer,
       });
       updateLod(camera);
-      expect(meshes.every(({ material }) => !(material as Material).visible)).toBe(true);
+      // No torn bark hangs in the air without its tree (REQ-076).
+      for (const { material } of [...meshes, ...woundMeshes])
+        expect((material as Material).visible).toBe(false);
       expect(() => bakeAtlas({} as BakeRenderer)).not.toThrow();
     }
   });
 
   it("bakes the atlas used by the impostor mesh before drawing the world", () => {
     const textures = loaded();
-    const { meshes, bakeAtlas } = createTreeMeshes(records, () => 0, textures);
+    const { meshes, woundMeshes, bakeAtlas } = createTreeMeshes(records, () => 0, textures);
     const impostors = byName(meshes).get("impostors");
     if (!impostors) throw new Error("Missing impostors");
     const renders: unknown[] = [];
@@ -288,7 +290,8 @@ describe("tree meshes", () => {
     bakeAtlas(renderer);
     const map = (impostors.material as MeshStandardMaterial).map;
     expect(renders).toEqual([map, expect.any(Scene)]);
-    expect(meshes.every(({ material }) => (material as Material).visible)).toBe(true);
+    for (const { material } of [...meshes, ...woundMeshes])
+      expect((material as Material).visible).toBe(true);
     expect([textures.broadleaf.colorSpace, textures.conifer.colorSpace]).toEqual(["srgb", "srgb"]);
   });
 

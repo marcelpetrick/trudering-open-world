@@ -24,6 +24,7 @@ const options = (over: Partial<OpenCrows> = {}): OpenCrows => ({
   groundAt: () => 100,
   solids: { touch: () => 0, contact: { depth: 0, nx: 0, ny: 0, nz: 0 }, warmUp },
   breaks: () => [],
+  leans: () => false,
   compile: () => Promise.resolve(),
   scene: new Group(),
   ...over,
@@ -67,14 +68,36 @@ describe("the crows of the sports ground (REQ-070)", () => {
     expect(warmUp).toHaveBeenCalledWith(0, 0);
   }, 60_000);
 
+  it("REQ-076: leave a tree that begins to lean, and none lands on it again", async () => {
+    const trees = Array.from({ length: 12 }, (_, i) => ({
+      ...{ x: -30 + 5 * i, z: 30, height: 12, kind: 0 as const },
+    }));
+    let bent = false;
+    const crows = await openCrows(options({ trees, leans: () => bent }));
+    const high = () => crows.flock.crows.filter(({ mode, y }) => mode === "sit" && y > 110);
+    expect(high().length).toBeGreaterThan(0);
+    bent = true;
+    for (let i = 0; i < 60 * 90; i++) {
+      crows.step(1 / 60, nobody);
+      expect(high().filter(({ goal }) => goal.y < 112)).toEqual([]);
+    }
+  }, 60_000);
+
   it("know which goal, mast or tree has fallen", () => {
     const breaks: { fallen: { name?: string; tree?: number } | undefined }[] = [];
-    const stands = standing(() => breaks as unknown as ReturnType<OpenCrows["breaks"]>);
+    const leaning = new Set<number>();
+    const stands = standing(
+      () => breaks as unknown as ReturnType<OpenCrows["breaks"]>,
+      (tree) => leaning.has(tree),
+    );
     const on = (what: string | number) => stands({ on: what } as Perch);
     expect([on("goal:1"), on(5)]).toEqual([true, true]);
     breaks.push({ fallen: { name: "goal:1" } }, { fallen: undefined });
     expect([on("goal:1"), on("goal:0"), on(5)]).toEqual([false, true, true]);
     breaks.push({ fallen: { tree: 5 } });
     expect([on("goal:1"), on(5), on(6)]).toEqual([false, false, true]);
+    // REQ-076: the top of a tree that leans is not where it was.
+    leaning.add(6);
+    expect([on(6), on(7), on("goal:0")]).toEqual([false, true, true]);
   });
 });

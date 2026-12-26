@@ -146,7 +146,7 @@ describe("REQ-076 one hit while the vehicle stays at the trunk", () => {
     expect(damage()).toBeCloseTo(0.72, 9);
   });
 
-  it("a player who holds the throttle at a trunk does one hit of damage", () => {
+  it("a player who holds the throttle at a trunk pushes too slowly to add damage", () => {
     const { field, damage } = world();
     const input = { throttle: 1, steer: 0, brake: false, handbrake: false };
     let session = newCarSession({ x: 0, z: -3.2, heading: 0 });
@@ -201,7 +201,89 @@ describe("REQ-076 one hit while the vehicle stays at the trunk", () => {
   });
 });
 
+describe("REQ-076 two vehicles at one trunk", () => {
+  const wreck = { ...redHatchback, mass: 1500 };
+
+  it("each do a hit of their own, also at the same time", () => {
+    const { wait, hit, damage } = world();
+    hit(25, { vehicle: wreck });
+    wait(0.2);
+    hit(25);
+    expect(damage()).toBeCloseTo(0.25 * (1500 / 1250) + 0.25, 9);
+  });
+
+  it("a wreck that rests at the trunk does not take the hits of the player away", () => {
+    const { wait, hit, damage } = world();
+    hit(40, { vehicle: wreck });
+    const before = damage();
+    for (let i = 0; i < 180; i++) {
+      wait(STEP);
+      hit(1, { vehicle: wreck });
+    }
+    hit(20);
+    expect(damage()).toBeCloseTo(before + 0.16, 9);
+  });
+});
+
+describe("REQ-076 chips and sound of a push that gets stronger", () => {
+  it("come with the hit and then only with each further 15 % of damage", () => {
+    const { field, wait, hit } = world();
+    const bursts: number[] = [];
+    for (let kmh = 20; kmh < 45; kmh += 0.25) {
+      hit(kmh);
+      wait(STEP);
+      bursts.push(...field.takeWounds().map(({ burst }) => burst));
+    }
+    // From 16 % to 80 %: the first hit and four more.
+    expect(bursts.length).toBeGreaterThan(90);
+    const shown = bursts.filter((burst) => burst > 0);
+    expect(shown).toHaveLength(5);
+    expect(shown[0]).toBeCloseTo(0.16, 9);
+    for (const more of shown.slice(1)) expect(more).toBeCloseTo(0.16, 1);
+  });
+
+  it("come again with the next hit", () => {
+    const { field, ram } = world();
+    ram(12);
+    ram(12);
+    expect(field.takeWounds().map(({ burst }) => burst)).toEqual([
+      expect.closeTo(0.0576, 9),
+      expect.closeTo(0.0576, 9),
+    ]);
+  });
+});
+
 describe("REQ-076 the place of the wound", () => {
+  it("is as high as a thrown car flies, and at its bumper when it slides", () => {
+    const heightOf = (lift: number) => {
+      const { field } = world();
+      const wall = wreckGrid(
+        () => field.grid,
+        (obstacle, contact, car, earlier, vehicle) =>
+          field.strike(obstacle, contact, { ...car, ...vehicle }, earlier),
+        () => 7,
+      );
+      const from = { x: 0, z: -4, heading: 0 };
+      const stop = wall(from, { ...from, z: 0 });
+      const body = {
+        x: 0,
+        y: 7 + 0.7 + lift,
+        z: -2,
+        vx: 0,
+        vy: 0,
+        vz: 7,
+        halfHeight: 0.7,
+        time: 1,
+      };
+      stop?.strike?.({ ...body, mass: 1500 } as never, 7);
+      return field.hurtTrees[0]?.wounds[0]?.height ?? NaN;
+    };
+    expect(heightOf(0)).toBeCloseTo(0.5, 1);
+    expect(heightOf(1.5) - heightOf(0)).toBeCloseTo(1.5, 9);
+    // A dented car that has sunk in a little is not below the ground.
+    expect(heightOf(-0.1)).toBe(heightOf(0));
+  });
+
   it("is the side that was hit, at the height of the bumper", () => {
     const { field, ram } = world();
     ram(30, { heading: Math.PI / 2 });
@@ -278,6 +360,15 @@ describe("REQ-076 the lean of a tree that is badly hurt", () => {
     expect(z / DEGREE).toBeLessThan(4);
     // It rests then.
     expect(field.step(STEP).leaning).toEqual([]);
+  });
+
+  it("is known by the row of the tree, for the crows on its top", () => {
+    const { field, ram } = world();
+    expect(field.leans(0)).toBe(false);
+    ram(35);
+    expect(field.leans(0)).toBe(false);
+    ram(20);
+    expect([field.leans(0), field.leans(1)]).toEqual([true, false]);
   });
 
   it("goes on into the fall: the tree starts from where it leans", () => {

@@ -165,6 +165,7 @@ export function createTreeMeshes(
   /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
   const stood = new Map<number, Matrix4>();
   const woundMesh = createWoundMesh();
+  woundMesh.material.visible = ready;
   const woundTrees: WoundTrees = {
     tree: (index) => {
       const { instance } = trees[index] as (typeof trees)[number];

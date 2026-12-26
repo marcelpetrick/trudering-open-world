@@ -31,13 +31,18 @@ export interface OpenCrows {
   readonly solids: Solids & { warmUp(x: number, z: number): void };
   /** Everything that broke so far (src/street/breakables.ts); the list only grows. */
   readonly breaks: () => readonly Pick<Break, "fallen">[];
+  /** True for the row of a tree that hits have bent over (REQ-076). */
+  readonly leans: (tree: number) => boolean;
   /** Compiles the shaders, so that the first picture of the crows does not stop the game. */
   readonly compile: (group: Object3D) => Promise<unknown>;
   readonly scene: Pick<Object3D, "add">;
 }
 
-/** True while the goal, the mast or the tree of a perch stands. */
-export function standing(breaks: OpenCrows["breaks"]): (perch: Perch) => boolean {
+/** True while the goal, the mast or the tree of a perch stands upright. */
+export function standing(
+  breaks: OpenCrows["breaks"],
+  leans: OpenCrows["leans"],
+): (perch: Perch) => boolean {
   const down = new Set<string | number | undefined>();
   let seen = 0;
   return ({ on }) => {
@@ -46,7 +51,7 @@ export function standing(breaks: OpenCrows["breaks"]): (perch: Perch) => boolean
       const fallen = list[seen]?.fallen;
       down.add(fallen?.name ?? fallen?.tree);
     }
-    return !down.has(on);
+    return !down.has(on) && !(typeof on === "number" && leans(on));
   };
 }
 
@@ -62,7 +67,7 @@ export async function openCrows(options: OpenCrows) {
       ],
       groundAt,
       touch: createTouch({ goals, masts, pitches, solids, groundAt }),
-      stands: standing(options.breaks),
+      stands: standing(options.breaks, options.leans),
     },
     SEED,
     CROWS,

@@ -7,7 +7,7 @@ import { redHatchback, tank } from "../../../src/car/spec";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import type { HurtTree } from "../../../src/street/breakTrees";
-import type { PieceSource, Shape } from "../../../src/street/pieces";
+import type { Pieces } from "../../../src/street/pieces";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import type { Knock } from "../../../src/street/shoved";
@@ -59,8 +59,8 @@ function setup() {
     canSee: vi.fn(() => true),
   };
   const pieces = {
-    burst: vi.fn(),
-    scatter: vi.fn<(shapes: readonly Shape[], source: PieceSource) => void>(),
+    burst: vi.fn<Pieces["burst"]>(),
+    tear: vi.fn<Pieces["tear"]>(),
     step: vi.fn(),
   };
   const scene = createBreakScene({ breakables, pieces, heightAt: () => 2, ...calls });
@@ -83,9 +83,10 @@ const poseOf = (calls: ReturnType<typeof setup>["setTreePose"]) =>
 it("tears a hedge: leaves fly along the opening, it rustles, and the drawn hedge opens", () => {
   const { hit, pieces, sound, setBarrier, dust, removeTrunk } = setup();
   expect(hit(25, 50)?.keep).toBeCloseTo(0.93, 12);
-  const [kind, source] = pieces.burst.mock.calls[0] as [string, { from: number[]; to: number[] }];
-  expect(kind).toBe("hedge");
-  expect([source.from[0], source.to[0]].map((x) => +(x ?? 0).toFixed(6))).toEqual([23.7, 26.3]);
+  const [kind, source, of] = pieces.burst.mock.calls[0] ?? [];
+  // The row of the piece tells the green of the leaves.
+  expect([kind, of]).toEqual(["hedge", 0]);
+  expect([source?.from[0], source?.to[0]].map((x) => +(x ?? 0).toFixed(6))).toEqual([23.7, 26.3]);
   expect(sound.mock.calls).toEqual([["leaves", expect.closeTo(0.25 + 0.75 * 0.5, 9)]]);
   expect(setBarrier).toHaveBeenCalledWith(0, [
     [0, expect.closeTo(3.7, 9)],
@@ -96,10 +97,20 @@ it("tears a hedge: leaves fly along the opening, it rustles, and the drawn hedge
 });
 
 it("fells a tree: the walker may pass, it falls and lies, and the shadows follow", () => {
-  const { hit, settle, sound, setTreePose, removeTrunk, refreshShadows, dust, setThingPose } =
-    setup();
+  const {
+    hit,
+    settle,
+    sound,
+    setTreePose,
+    removeTrunk,
+    refreshShadows,
+    dust,
+    setThingPose,
+    pieces,
+  } = setup();
   hit(0, 80);
   expect(removeTrunk).toHaveBeenCalledWith(0, 0);
+  expect(pieces.burst).toHaveBeenCalledWith("bigTree", expect.anything(), 0);
   expect(refreshShadows).not.toHaveBeenCalled();
   settle();
   const pose = setTreePose.mock.calls.at(-1)?.[1] as Matrix4;
@@ -211,16 +222,13 @@ it("does nothing where the obstacle holds", () => {
   // A slow touch leaves no mark at a tree (REQ-076).
   expect(hit(0, 9)).toBeUndefined();
   expect(pieces.burst).not.toHaveBeenCalled();
-  expect(pieces.scatter).not.toHaveBeenCalled();
+  expect(pieces.tear).not.toHaveBeenCalled();
   expect(setTreeWounds).not.toHaveBeenCalled();
   expect(sound).not.toHaveBeenCalled();
 });
 
 describe("REQ-076 a hit that a tree survives", () => {
-  const count = (shapes: readonly Shape[] | undefined) =>
-    (shapes ?? []).reduce((sum, shape) => sum + shape.count, 0);
-
-  it("shows the wound, throws bark from it and leaves from the crown, and cracks", () => {
+  it("shows the wound, throws what comes off the tree, and cracks", () => {
     const { hit, pieces, sound, setTreeWounds, removeTrunk, setTreePose, dust } = setup();
     expect(hit(0, 30)).toBeUndefined();
     expect(setTreeWounds).toHaveBeenCalledTimes(1);
@@ -229,28 +237,25 @@ describe("REQ-076 a hit that a tree survives", () => {
     expect(hurt?.damage).toBeCloseTo(0.36, 9);
     expect(sound.mock.calls).toEqual([["wood", expect.closeTo(0.25 + 0.75 * 0.3, 9)]]);
     expect(pieces.burst).not.toHaveBeenCalled();
-    const [bark, leaves] = pieces.scatter.mock.calls;
-    expect(bark?.[1]).toMatchObject({ from: [0, expect.closeTo(-0.25, 4)], travel: [0, 1] });
-    expect(bark?.[1].height).toBeLessThan(1);
-    expect(leaves?.[1].height).toBeCloseTo(0.5 * 12, 9);
-    // They rain down over the width of the crown and not in one line.
-    const [from = [0, 0], to = [0, 0]] = [leaves?.[1].from, leaves?.[1].to];
-    expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(2);
+    expect(pieces.tear).toHaveBeenCalledTimes(1);
+    const [torn] = pieces.tear.mock.calls[0] ?? [];
+    expect(torn).toMatchObject({ point: [0, expect.closeTo(-0.25, 4)], travel: [0, 1] });
+    expect(torn?.burst).toBeCloseTo(0.36, 9);
+    expect(torn?.height).toBeLessThan(1);
     expect(removeTrunk).not.toHaveBeenCalled();
     expect(setTreePose).not.toHaveBeenCalled();
     expect(dust).not.toHaveBeenCalled();
   });
 
-  it("throws more after a harder hit, and bright splinters from 60 % on", () => {
-    const thrown = (kmh: number) => {
-      const { hit, pieces } = setup();
+  it("does not crack in every step while a push gets stronger; the wound grows all the same", () => {
+    const { hit, scene, pieces, sound, setTreeWounds } = setup();
+    for (let kmh = 20; kmh < 30; kmh += 0.25) {
       hit(0, kmh);
-      return pieces.scatter.mock.calls.map(([shapes]) => shapes);
-    };
-    const [soft, middle, hard] = [thrown(12), thrown(37), thrown(45)];
-    expect(count(soft[0])).toBeLessThan(count(middle[0]));
-    expect(count(middle[1])).toBeLessThan(count(hard[1]));
-    expect([soft, middle, hard].map(([bark]) => bark?.length)).toEqual([1, 1, 2]);
+      scene.step(1 / 60);
+    }
+    expect(setTreeWounds).toHaveBeenCalledTimes(40);
+    expect(sound).toHaveBeenCalledTimes(2);
+    expect(pieces.tear).toHaveBeenCalledTimes(2);
   });
 
   it("leans slowly, and draws the shadows once when it rests", () => {
@@ -300,7 +305,7 @@ describe("REQ-076 a hit that a tree survives", () => {
     hit(0, 80);
     expect(setTreeWounds.mock.calls).toMatchObject([[{ damage: 1 }]]);
     expect(pieces.burst).toHaveBeenCalledTimes(1);
-    expect(pieces.scatter).not.toHaveBeenCalled();
+    expect(pieces.tear).not.toHaveBeenCalled();
   });
 });
 

@@ -174,7 +174,7 @@ export function createGame(map: GameMap, seed: number) {
   const nothing = () => undefined;
   const breaking = createBreakScene({
     breakables,
-    pieces: createPieces(groundAt),
+    pieces: createPieces({ groundAt, trees, street, warn: nothing }),
     heightAt: groundAt,
     setBarrier: nothing,
     setThingPose: nothing,
@@ -225,7 +225,7 @@ export function createGame(map: GameMap, seed: number) {
       countHit("traffic", crash.id);
       apply(reportCarCrash(session, crash, true, spec));
     },
-    wall: wreckGrid(() => breakables.grid, breaking.breaks),
+    wall: wreckGrid(() => breakables.grid, breaking.breaks, groundAt),
     railings: breakables.railings,
     knock: ({ point, normal, speed, travel }) => knock(point, normal, speed, travel),
     onWreck: nothing,

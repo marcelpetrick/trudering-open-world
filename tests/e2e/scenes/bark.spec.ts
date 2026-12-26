@@ -97,6 +97,9 @@ test("REQ-076 three hits tear the bark, splinter the trunk and fell the tree", a
   const touch = await ram(page, 9, 240);
   expect(touch).toMatchObject({ trees: [], things: [], pieces: 0 });
   const whole = await picture("bark-0-whole");
+  // The same again: the shadows of what stands still are kept, as in the last picture after the first
+  // hit. Only a tree that leans or falls draws them again.
+  const kept = await draw(page, ...CLOSE);
 
   const first = await ram(page, 26, 120);
   // The code that draws the wounds loads with the first hit: wait until the bright wood shows.
@@ -133,15 +136,23 @@ test("REQ-076 three hits tear the bark, splinter the trunk and fell the tree", a
     { x: at.x + 0.5, y: 0.4, z: at.z + 0.3 },
   ]);
 
-  console.log("Bark", JSON.stringify({ first, second, third, whole, torn, splintered, lying }));
+  console.log(
+    "Bark",
+    JSON.stringify({ first, second, third, whole, kept, torn, splintered, lying }),
+  );
   // The bright wood shows, and more of it after the second hit.
   expect(whole.wood).toBeLessThan(0.002);
   expect(splintered.wood).toBeGreaterThan(torn.wood * 1.3);
   expect(lying.wood).toBeGreaterThan(whole.wood + 0.02);
   // One draw call for the wound and one for the chips.
-  for (const view of [torn, splintered]) {
-    expect(view.calls - whole.calls).toBeLessThanOrEqual(2);
-    expect(view.triangles - whole.triangles).toBeLessThan(4_000);
+  for (const [view, before] of [
+    [torn, kept],
+    [splintered, whole],
+  ] as const) {
+    expect(view.calls - before.calls).toBeGreaterThan(0);
+    expect(view.calls - before.calls).toBeLessThanOrEqual(2);
+    expect(view.triangles - before.triangles).toBeGreaterThan(0);
+    expect(view.triangles - before.triangles).toBeLessThan(4_000);
   }
   for (const { calls, triangles } of [whole, torn, splintered, lying]) {
     expect(calls).toBeLessThanOrEqual(MAX_CALLS);
