@@ -39,7 +39,7 @@ function game() {
     }
     return { levels: [...levels], pitches: [...pitches], clicks: single() - before };
   };
-  return { audio, hear };
+  return { audio, hear, created };
 }
 type Game = ReturnType<typeof game>;
 
@@ -126,6 +126,23 @@ describe("an engine that ran before the player heard it", () => {
     expect(levels).toEqual([1]);
     expect(pitches).toHaveLength(1);
     expect(clicks).toBe(0);
+  });
+
+  it("starts with its pitch, and only then the pitch glides", () => {
+    const { audio, hear, created } = game();
+    audio.unlock();
+    audio.setMode("car");
+    hear(DRIVES, 2 * DT);
+    const glides = created
+      .map(({ frequency }) => frequency.setTargetAtTime.mock.calls as unknown as number[][])
+      .map((calls) => calls.map(([, , seconds]) => seconds))
+      .filter(([first]) => first === 0);
+    // The growl, the light part and the rumble.
+    expect(glides).toEqual([
+      [0, 0.04],
+      [0, 0.04],
+      [0, 0.04],
+    ]);
   });
 
   it("does not sound twice when they got out and in again without it", () => {

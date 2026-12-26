@@ -23,6 +23,7 @@ import {
   type Material,
   type Vector3,
 } from "three";
+import { UNSEEN } from "../cars/carFleet";
 import { beltAround } from "./belt";
 import { stepGroundMotion, type GroundMotion } from "./bodyMotion";
 import { colored, limb, padded, type Part } from "./cabin";
@@ -487,6 +488,39 @@ const GEAR = { ...tank.suspension, frequency: 3.5, damping: 1 };
 
 export const createTankModel = (): TankModel => allSteps(buildTank());
 
+/** Armour paint with its decals. No other thing has its shader, so the start draws a sample of it. */
+function armour() {
+  const paint = new MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.08,
+    // The shadow uses the shaders that the red car and the traffic have compiled (REQ-073).
+    shadowSide: DoubleSide,
+  });
+  return { paint, decals: addDecals(paint, DECAL_PLACES.tank) };
+}
+
+let sample: Group | undefined;
+/**
+ * REQ-073: puts a small piece of the paint, one alone and one as in the rows of wheels, deep below
+ * the ground, until the returned function runs. The sample is kept, and with it its two shaders.
+ */
+export function rehearseTank(scene: Object3D): () => void {
+  if (!sample) {
+    const { paint } = armour();
+    const piece = unfold(merged([block([0.1, 0.1, 0.1], [0, UNSEEN, 0])], weather));
+    const row = new InstancedMesh(piece, paint, 1);
+    row.setMatrixAt(0, new Matrix4());
+    const parts = [new Mesh(piece, paint), row];
+    for (const part of parts) Object.assign(part, { receiveShadow: true, frustumCulled: false });
+    sample = new Group().add(...parts);
+  }
+  const group = sample;
+  scene.add(group);
+  return () => void scene.remove(group);
+}
+
 /** The steps take a few milliseconds each (buildAhead.ts). */
 export function* buildTank(): Generator<undefined, TankModel> {
   const root = new Group();
@@ -501,14 +535,7 @@ export function* buildTank(): Generator<undefined, TankModel> {
   gear.name = "gear";
   root.add(body, gear);
 
-  const paint = new MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.82,
-    metalness: 0.08,
-    // The shadow uses the shaders that the red car and the traffic have compiled (REQ-073).
-    shadowSide: DoubleSide,
-  });
+  const { paint, decals } = armour();
   const taillight = new MeshStandardMaterial({
     color: 0xa5101f,
     emissive: 0xff1030,
@@ -598,7 +625,7 @@ export function* buildTank(): Generator<undefined, TankModel> {
   const materials = [paint, own.material, one.material, taillight, lens];
   const wear: Wear = {
     ...{ shell: [], originals: new Map(), looks: looksOf(materials), burn: 0 },
-    decals: addDecals(paint, DECAL_PLACES.tank),
+    decals,
   };
   const chassis: Chassis = {
     spec: tank,

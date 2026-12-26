@@ -33,8 +33,9 @@ export function createReleaseCheck(page: Page) {
       try {
         const answer = await page.fetch(page.location.href, { cache: "no-store" });
         const [script] = SCRIPT.exec(await answer.text()) ?? [];
-        const own = page.document.querySelector<HTMLScriptElement>("script[src]");
-        found = script !== undefined && !own?.src.includes(script);
+        // A script that a browser extension adds is not the game.
+        const own = [...page.document.querySelectorAll<HTMLScriptElement>("script[src]")];
+        found = script !== undefined && !own.some(({ src }) => src.includes(script));
       } catch {
         // Without a connection nobody knows.
       }

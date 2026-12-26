@@ -11,23 +11,27 @@ const NEWER = "./assets/index-Zz81bq0x.js";
 function setup(answer: () => Promise<Partial<Response>>, own = OWN) {
   const { page, pass } = fakePage();
   const fetch = vi.fn(answer);
-  const querySelector = vi.fn(() => ({ src: new URL(own, "https://example.org/game/").href }));
+  // The first one is that of a browser extension.
+  const scripts = ["moz-extension://1/helper.js", own];
+  const querySelectorAll = vi.fn(() =>
+    scripts.map((src) => ({ src: new URL(src, "https://example.org/game/").href })),
+  );
   const location = { href: "https://example.org/game/?car=tank" };
   const check = createReleaseCheck({
     ...page,
     fetch,
     location,
-    document: { querySelector },
+    document: { querySelectorAll },
   } as unknown as Window);
   const show = vi.fn();
-  return { ...check, fetch, pass, querySelector, show };
+  return { ...check, fetch, pass, querySelectorAll, show };
 }
 const page = (script: string) => () =>
   Promise.resolve({ text: () => Promise.resolve(html(script)) });
 
 describe("REQ-080 the hint about a newer release", () => {
   it("asks the server for the page, not the browser, and shows the hint once", async () => {
-    const { check, fetch, pass, querySelector, show, tell } = setup(page(NEWER));
+    const { check, fetch, pass, querySelectorAll, show, tell } = setup(page(NEWER));
     tell(show);
     expect(show).not.toHaveBeenCalled();
     await Promise.all([check(), check()]);
@@ -36,7 +40,7 @@ describe("REQ-080 the hint about a newer release", () => {
     expect(fetch.mock.calls).toEqual([
       ["https://example.org/game/?car=tank", { cache: "no-store" }],
     ]);
-    expect(querySelector).toHaveBeenCalledWith("script[src]");
+    expect(querySelectorAll).toHaveBeenCalledWith("script[src]");
     expect(show.mock.calls).toEqual([[NEW_RELEASE]]);
     expect(NEW_RELEASE).toBe("There is a new version of the game. Load the page again.");
   });

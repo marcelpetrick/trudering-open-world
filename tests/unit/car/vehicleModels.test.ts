@@ -5,15 +5,16 @@ import {
   Box3,
   DoubleSide,
   FrontSide,
+  Group,
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshStandardMaterial,
   Vector3,
   type Material,
-  type MeshStandardMaterial,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { TRACK_BELT, createTankModel } from "../../../src/car/tank";
+import { TRACK_BELT, createTankModel, rehearseTank } from "../../../src/car/tank";
 import { createBuggyModel } from "../../../src/car/buggy";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import type { CarState } from "../../../src/car/physics";
@@ -49,6 +50,18 @@ const trianglesOf = (part: Mesh) =>
   (part instanceof InstancedMesh ? part.count : 1);
 const paintOf = (model: VehicleModel) =>
   (mesh(model, "paint").material as MeshStandardMaterial).color.getHex();
+/** What decides about the shader of a material, besides its type. */
+const shaderOf = (material: Material) => [
+  material.side,
+  material.vertexColors,
+  material.customProgramCacheKey(),
+];
+/** The paint that the start draws below the ground. */
+function paintOfSample(): Material {
+  const scene = new Group();
+  rehearseTank(scene);
+  return (scene.children[0]?.children[0] as Mesh).material as Material;
+}
 const worldOf = (part: { getWorldPosition(target: Vector3): Vector3 }) =>
   part.getWorldPosition(new Vector3());
 
@@ -94,12 +107,22 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
     expect(shaders).toEqual(id === "tank" ? ready : ready.slice(0, 1));
   });
 
-  it("draws what stands in rows with the shader of the street and the traffic (REQ-073)", () => {
+  it("draws what stands in rows with the shaders that the start has compiled (REQ-073)", () => {
     const rows = meshesOf(createVehicleModel(id))
       .filter((part) => part instanceof InstancedMesh)
-      .map(({ name, material }) => [name, (material as Material).side]);
-    const front = ["links", "roadWheels", "sprockets"].map((name) => [name, FrontSide]);
-    expect(rows).toEqual(id === "tank" ? front : []);
+      .map(({ name, material }) => [name, ...shaderOf(material as Material)]);
+    // The wheels have the paint with the decals; the start draws a sample of it (rehearseTank).
+    const paint = shaderOf(paintOfSample());
+    const links = [FrontSide, true, shaderOf(new MeshStandardMaterial())[2]];
+    expect(rows).toEqual(
+      id === "tank"
+        ? [
+            ["links", ...links],
+            ["roadWheels", ...paint],
+            ["sprockets", ...paint],
+          ]
+        : [],
+    );
   });
 
   it("takes the paint, burns black and is as new after the repair", () => {
@@ -314,4 +337,23 @@ describe("the tank (REQ-058)", () => {
       expect((part.material as MeshStandardMaterial).map).toBeNull();
     expect(tank.length).toBe(7.7);
   });
+});
+
+it("the start draws the paint of the tank alone and in a row, unseen, and takes it away (REQ-073)", () => {
+  const scene = new Group();
+  const undo = rehearseTank(scene);
+  const [sample] = scene.children;
+  const parts = (sample?.children ?? []) as Mesh[];
+  expect(parts.map((part) => part instanceof InstancedMesh)).toEqual([false, true]);
+  for (const part of parts) {
+    expect(new Box3().setFromObject(part).max.y).toBeLessThan(-400);
+    // Else the camera leaves it out, and nothing is compiled.
+    expect(part.frustumCulled).toBe(false);
+    expect(part.receiveShadow).toBe(true);
+  }
+  undo();
+  expect(scene.children).toEqual([]);
+  // A lost graphics card gets the same sample again.
+  rehearseTank(scene);
+  expect(scene.children).toEqual([sample]);
 });

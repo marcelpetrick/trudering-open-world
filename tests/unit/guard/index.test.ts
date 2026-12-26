@@ -58,9 +58,9 @@ describe("REQ-080 the guard of the game", () => {
     const { guard, page } = setup();
     const text = '<script type="module" src="./assets/index-new.js"></script>';
     const fetch = vi.fn(() => Promise.resolve({ text: () => Promise.resolve(text) }));
-    const querySelector = () => ({ src: "https://example.org/assets/index-old.js" });
+    const querySelectorAll = () => [{ src: "https://example.org/assets/index-old.js" }];
     Object.assign(page, { fetch });
-    Object.assign(page.document, { querySelector });
+    Object.assign(page.document, { querySelectorAll });
     const show = vi.fn();
     guard.tellNewRelease(show);
     guard.missing("The crows did not load");

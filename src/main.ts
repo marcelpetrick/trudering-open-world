@@ -54,6 +54,7 @@ import { VEHICLES, redHatchback, vehicleSpec, type VehicleSpec } from "./car/spe
 import { createDecalChoice } from "./car/decalChoice";
 import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
+import { rehearseTank } from "./car/tank";
 import { buildVehicle } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
 import { wheelRotation } from "./car/wheelDamage";
@@ -2881,6 +2882,7 @@ async function start() {
     }
     const police = policePart.run(() => policeModel?.rehearse(), undefined);
     const undo = [
+      rehearseTank(scene),
       streetLife?.rehearse(),
       npc?.rehearse(),
       () => policePart.run(() => police?.(), undefined),
