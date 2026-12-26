@@ -21,7 +21,10 @@ import {
   carAudioOptions,
   groundSurface,
   honkGain,
+  hornPlaces,
   landings,
+  moveHorns,
+  OWN_CAR,
   soundMode,
   trackSpeed,
 } from "./audio/bridge";
@@ -143,7 +146,7 @@ import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
 import { installLook } from "./look/install";
-import { caughtUp, shadersReady, uploadSteps } from "./look/rehearsal";
+import { caughtUp, shadersReady, unlessLost, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
@@ -151,6 +154,7 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
+import { createLayerPlace } from "./npc/layerPlace";
 import { travelOf } from "./cars/collision";
 import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
@@ -345,6 +349,9 @@ const sounds = browserAudio(
     siren: sirenRecording,
     car: carRecordings,
     crows: crowRecordings,
+    warn: (error) => {
+      guard.missing(`The horns do not load: ${messageOf(error)}`);
+    },
   },
   (muted) => muteViews.set(muted),
 );
@@ -356,7 +363,11 @@ const soundPart = guard.part("sound", {
   },
 });
 const guardSounds = () =>
-  soundPart.wrap(sounds, { toggleMute: () => true, probe: () => undefined });
+  soundPart.wrap(sounds, {
+    toggleMute: () => true,
+    probe: () => undefined,
+    honking: () => false,
+  });
 let audio = guardSounds();
 const muteViews = createMuteViews(audio.muted);
 muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
@@ -668,8 +679,6 @@ async function start() {
   };
   const honk = (from: HonkingCar) =>
     audio.honk(honkGain(earDistance(from.x, from.z)), from, hornEar());
-  /** The own car honks as number 0, which no car of the traffic has. */
-  const OWN_CAR = 0;
   const wreckFx = createWreckFxPlanner();
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
@@ -753,14 +762,16 @@ async function start() {
   const peoplePart = guard.part("people", {
     off() {
       npc = undefined;
-      dropPeople?.();
+      peoplePlace.clear();
     },
     restart: () => addPeople(),
   });
   let npc: ReturnType<typeof makePeople> | undefined;
   let crowds = 0;
-  /** Takes the people and the traffic out of the picture, and frees them on the graphics card. */
-  let dropPeople: (() => void) | undefined;
+  // REQ-073: a new layer waits for its shaders, but not for a graphics card that has gone away.
+  const peoplePlace = createLayerPlace(scene, (group) =>
+    unlessLost(gl, () => renderer.compileAsync(group, camera, scene)),
+  );
   function addPeople() {
     if (!roadGraph) return;
     crowds += 1;
@@ -769,14 +780,15 @@ async function start() {
       collideCar: (car) => car,
       rehearse: () => () => undefined,
     });
-    scene.add(layer.object3d);
-    // The guard is off by then, so this is the layer without it.
-    dropPeople = () => {
-      scene.remove(layer.object3d);
-      layer.dispose();
-    };
+    // The layer without the guard, which is off when the layer goes.
+    peoplePlace.put(layer);
   }
   addPeople();
+  const hornPlace = hornPlaces(
+    peoplePart,
+    (id) => npc?.simulation.carAt(id),
+    () => car,
+  );
   /** What the people and the traffic say about themselves; nothing without them. */
   const ofPeople = <T>(read: (people: NonNullable<typeof npc>) => readonly T[]): readonly T[] =>
     peoplePart.run(() => npc && read(npc), undefined) ?? [];
@@ -2819,9 +2831,7 @@ async function start() {
       },
       camera,
     );
-    audio.horns(hornEar, (id) =>
-      id === OWN_CAR ? { x: car.x, z: car.z, vx: 0, vz: 0 } : npc?.simulation.carAt(id),
-    );
+    moveHorns(audio, hornEar, hornPlace);
   }
 
   function ready() {

@@ -5,7 +5,6 @@ import { createGameAudio, type StartedAudio } from "../../../src/audio/facade";
 /** REQ-078: a car that taps its horn, where the player stands, and where the car is. */
 const TAP = { id: 1, variant: 2, pattern: "tap", seconds: 0.12, x: 9, z: 0 } as const;
 const EAR = { x: 0, z: 0, height: 0, rightX: 1, rightZ: 0, vx: 0, vz: 0 };
-const ear = () => EAR;
 const placeOf = () => undefined;
 
 function fakeApi() {
@@ -19,6 +18,7 @@ function fakeApi() {
     setMode: (...args) => void calls.push(["setMode", ...args]),
     mute: (...args) => void calls.push(["mute", ...args]),
     honk: (...args) => void calls.push(["honk", ...args]),
+    honking: () => true,
     horns: (...args) => void calls.push(["horns", ...args]),
     picnic: (...args) => void calls.push(["picnic", ...args]),
     shout: (...args) => void calls.push(["shout", ...args]),
@@ -253,15 +253,17 @@ describe("createGameAudio", () => {
     const fake = fakeApi();
     const audio = createGameAudio(fake.start, false);
     audio.honk(0.5, TAP, EAR);
-    audio.horns(ear, placeOf);
+    audio.horns(EAR, placeOf);
+    expect(audio.honking()).toBe(false);
     expect(fake.calls).toEqual([]);
     audio.unlock();
     fake.calls.length = 0;
     audio.honk(0.25, TAP, EAR);
-    audio.horns(ear, placeOf);
+    expect(audio.honking()).toBe(true);
+    audio.horns(EAR, placeOf);
     expect(fake.calls).toEqual([
       ["honk", 0.25, TAP, EAR],
-      ["horns", ear, placeOf],
+      ["horns", EAR, placeOf],
     ]);
   });
   it("forwards the bumper scrape and keeps its last level for the test hook (REQ-038)", () => {
@@ -361,7 +363,8 @@ describe("createGameAudio", () => {
     audio.wheelThump(1);
     audio.impact("debris", 5);
     audio.honk(1, TAP, EAR);
-    audio.horns(ear, placeOf);
+    expect(audio.honking()).toBe(false);
+    audio.horns(EAR, placeOf);
     audio.shout(1);
     audio.crash("glass", 1);
     audio.crash("glass", 1, true);

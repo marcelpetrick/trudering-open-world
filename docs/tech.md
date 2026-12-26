@@ -2664,7 +2664,7 @@ flowchart LR
   watch -->|"count"| hook
 ```
 
-**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. The old people, crows and signs of the errands leave the graphics card ([takeAway.ts](../src/takeAway.ts)). A sound that is off for good stays off when the tab shows again. It is made silent before its loops end, so an error in the end of a loop leaves no tone behind. After an error in the effects nobody works out the slide of the car any more, so the squeal ends too. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
+**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. The old people, crows and signs of the errands leave the graphics card ([takeAway.ts](../src/takeAway.ts)). New people join the picture when their shaders are built, after a second at the latest ([layerPlace.ts](../src/npc/layerPlace.ts)). A sound that is off for good stays off when the tab shows again. It is made silent before its loops end, so an error in the end of a loop leaves no tone behind. After an error in the effects nobody works out the slide of the car any more, so the squeal ends too. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
 
 **Files.** The game needs the list of files, the ground, the houses and their walls. Without one of them it says which one is missing and offers to load again. All others have a replacement:
 
@@ -2676,7 +2676,7 @@ flowchart LR
 | Tags of the houses and pictures of their walls | the usual look |
 | Pictures of the trees | hidden trees; their trunks still stop a car |
 | Land map or ground photo, for the [soft ground](#b53-tracks-on-grass-req-081) | tracks on verges and behind slides only |
-| A part that loads later (houses, crows, menus, torn bark) | a shut door, no crows; the next visit tries again. For the menus a message; the next key tries again. No torn bark; the next hit tries again |
+| A part that loads later (houses, crows, menus, torn bark, horns) | a shut door, no crows; the next visit tries again. For the menus a message; the next key tries again. No torn bark; the next hit tries again. Silent horns; the next honk tries again |
 
 A file that is cut short, or whose size is not the one in the manifest ([worldFetch.ts](../src/guard/worldFetch.ts)), counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
 
@@ -2918,7 +2918,7 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 
 **The sound.** It is made in code. Two discs with 24 partials each go through a high-pass (thin for a small car, full for a van) and a peak at 2.6 kHz, the ring of the steel. The pitch rises by 3.5 % in the first 35 ms. Each disc of each car is up to 25 cents off. While a horn sounds, each frame sets its side, level, low-pass (9 kHz next to the car, 3 kHz at 100 m) and its shift of pitch: about 4 % at 50 km/h.
 
-**A later part.** The browser loads `hornSound.ts` with `horn.ts` when the audio starts, so the start code stays small. If that fails, the honks are silent and the game goes on.
+**A later part.** The browser loads `hornSound.ts` with `horn.ts` when the audio starts, so the start code stays small. If that fails, the honks are silent, the game goes on, and the next honk loads the file again ([test](../tests/unit/audio/hornLoad.test.ts)).
 
 **Headlights.** `flash` of a car is 1 while its driver flashes the headlights with a long honk. [carMotion.ts](../src/npc/carMotion.ts) then gives the car 2 instead of 1 as its driver, and the shader lights the lenses by what is above 1. So it needs no attribute of its own.
 

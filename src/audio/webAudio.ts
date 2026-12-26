@@ -34,9 +34,9 @@ import {
   type GameAudio,
   type StartedAudio,
 } from "./facade";
+import { createLater } from "../guard/later";
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
-import type { createHornSounds } from "./hornSound";
 import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
 import { createSiren, type SirenRecording } from "./siren";
@@ -66,6 +66,8 @@ export interface AudioOptions {
   readonly shiftSeconds?: number;
   /** The recorded crows (REQ-070); without them a generated caw plays. */
   readonly crows?: CrowRecordings;
+  /** Hears that the horns of the traffic did not load (REQ-078). */
+  readonly warn?: (error: unknown) => void;
 }
 
 /** Time constant of parameter changes, in seconds. */
@@ -376,14 +378,13 @@ export function createAudio(
   options.crows?.calls.decode(ctx);
   options.crows?.flock.decode(ctx);
   const crows = createCrowSounds(ctx, master, options.crows);
-  // REQ-078: each honk makes its nodes and frees them.
   // REQ-078: the horns are a later part, so that they take nothing from the start of the game. Without
   // it the traffic is silent, and everything else goes on.
-  let horns: ReturnType<typeof createHornSounds> | undefined;
-  import("./hornSound").then(
-    (part) => (horns = part.createHornSounds(ctx, master)),
-    () => undefined,
-  );
+  const horns = createLater({
+    load: async () => (await import("./hornSound")).createHornSounds(ctx, master),
+    failed: (error) => options.warn?.(error),
+  });
+  void horns.ahead();
   let skidLeft = 1;
   // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
   options.car?.decode(ctx);
@@ -501,8 +502,13 @@ export function createAudio(
         thump(at + 0.045, 180, 90, 0.38 * voice.gain, 0.09);
       }
     },
-    honk: (_, car, ear) => horns?.play(car, ear),
-    horns: (ear, placeOf) => horns?.follow(ear, placeOf),
+    honk(_, car, ear) {
+      if (horns.now) horns.now.play(car, ear);
+      // Too late for this honk; the next one sounds (REQ-080).
+      else void horns.ahead();
+    },
+    honking: () => horns.now?.sounding ?? false,
+    horns: (ear, placeOf) => horns.now?.follow(ear, placeOf),
     scrape(voice) {
       const on = mode === "car";
       set(scrapeGain.gain, on ? voice.gain : 0);

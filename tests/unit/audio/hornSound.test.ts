@@ -15,7 +15,6 @@ import { fakeContext } from "./fakeContext";
 const CAR: HonkingCar = { id: 4, variant: 1, pattern: "normal", seconds: 0.5, x: 10, z: 0 };
 const EAR: HornEar = { x: 0, z: 0, height: 0, rightX: 1, rightZ: 0, vx: 9, vz: 0 };
 const TONE = hornOf(1, 4);
-const ear = () => EAR;
 
 /** One horn on a graph without sound; the clock stands at 1 s. */
 function sounding(change: Partial<HonkingCar> = {}) {
@@ -88,7 +87,7 @@ describe("REQ-078 a horn in the audio graph", () => {
     const { horns, side, level, air, discs } = sounding();
     const place: HornPlace = { x: -20, z: 5, vx: 15, vz: 0 };
     const asked: number[] = [];
-    horns.follow(ear, (id) => {
+    horns.follow(EAR, (id) => {
       asked.push(id);
       return place;
     });
@@ -107,24 +106,26 @@ describe("REQ-078 a horn in the audio graph", () => {
 
   it("is cut off with a short fade when its car is off its lane", () => {
     const { horns, level, discs, created } = sounding();
-    horns.follow(ear, () => undefined);
+    horns.follow(EAR, () => undefined);
     expect(level?.gain.setTargetAtTime).toHaveBeenCalledExactlyOnceWith(0, 1, 0.015);
     for (const disc of discs()) {
       expect(disc.stop).toHaveBeenLastCalledWith(expect.closeTo(1.12, 9));
     }
     const nodes = created.length;
-    horns.follow(ear, () => undefined);
+    horns.follow(EAR, () => undefined);
     expect(created).toHaveLength(nodes);
     expect(level?.gain.setTargetAtTime).toHaveBeenCalledTimes(1);
   });
 
   it("frees its nodes at the end, and leaves nothing to follow", () => {
     const { horns, side, level, discs } = sounding();
+    expect(horns.sounding).toBe(true);
     discs()[0]?.onended?.();
     discs()[1]?.onended?.();
     expect(side?.disconnect).toHaveBeenCalled();
+    expect(horns.sounding).toBe(false);
     const unasked = vi.fn();
-    horns.follow(unasked, unasked);
+    horns.follow(EAR, unasked);
     expect(unasked).not.toHaveBeenCalled();
     expect(level?.gain.setTargetAtTime).not.toHaveBeenCalled();
   });
@@ -137,7 +138,7 @@ describe("REQ-078 a horn in the audio graph", () => {
     expect(waves).toHaveLength(1);
     // The end of the old one does not end the new one.
     discs()[0]?.onended?.();
-    horns.follow(ear, () => ({ x: 9, z: 0, vx: 0, vz: 0 }));
+    horns.follow(EAR, () => ({ x: 9, z: 0, vx: 0, vz: 0 }));
     expect(discs()[2]?.detune.setTargetAtTime).toHaveBeenCalledTimes(1);
   });
 

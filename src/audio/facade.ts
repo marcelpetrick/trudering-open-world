@@ -28,8 +28,10 @@ export interface AudioApi {
   impact(sound: ImpactSound, speed: number): void;
   /** REQ-078: a car begins to honk, heard from `ear` at a level 0..1 (honkGain in bridge.ts). */
   honk(gain: number, car: HonkingCar, ear: HornEar): void;
+  /** REQ-078: true while a horn sounds and must move with its car. */
+  honking(): boolean;
   /** REQ-078: once per frame, where the cars that honk are; that of a car without a place ends. */
-  horns(ear: () => HornEar, placeOf: (id: number) => HornPlace | undefined): void;
+  horns(ear: HornEar, placeOf: (id: number) => HornPlace | undefined): void;
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
   shout(gain: number): void;
   picnic(sound: PicnicSound): void;
@@ -264,6 +266,7 @@ export function createGameAudio(
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
       heard()?.honk(gain, car, ear);
     },
+    honking: () => heard()?.honking() ?? false,
     horns(ear, placeOf) {
       heard()?.horns(ear, placeOf);
     },

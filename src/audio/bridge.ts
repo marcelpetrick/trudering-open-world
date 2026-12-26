@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * What the game tells the sound (REQ-019, REQ-028): the ground under the walker, the feet that
- * land in a step, how loud a honk is at its distance, and the engine of the player's car. Pure.
+ * land in a step, how loud a honk is at its distance, when the horns move, and the engine of the
+ * player's car. Pure.
  */
 import type { CarState } from "../car/physics";
 import type { VehicleSpec } from "../car/spec";
 import type { PlayerPlace } from "../game/playerPlace";
 import type { RoadSurface } from "../roads/height";
+import type { Part } from "../guard/parts";
 import type { EngineSpec } from "./engine";
-import type { AudioMode } from "./facade";
+import type { AudioApi, AudioMode } from "./facade";
 import type { Surface } from "./footsteps";
+import type { HornEar, HornPlace } from "./horn";
 
 /** A honk is at full level up to this distance, in metres. */
 export const HONK_NEAR = 5;
@@ -54,6 +57,34 @@ export function landings(before: Feet, after: Feet, body: Body): { x: number; z:
 export function honkGain(distance: number): number {
   if (!(distance < HONK_FAR)) return 0;
   return HONK_NEAR / Math.max(distance, HONK_NEAR);
+}
+
+/**
+ * REQ-078: once per frame, the horns move with their cars. The ear is read here and not in the sound:
+ * an error in it is none of the sound (REQ-080). Nothing is read while no horn sounds.
+ */
+export function moveHorns(
+  audio: Pick<AudioApi, "honking" | "horns">,
+  ear: () => HornEar,
+  placeOf: (id: number) => HornPlace | undefined,
+): void {
+  if (audio.honking()) audio.horns(ear(), placeOf);
+}
+
+/** The own car honks as number 0, which no car of the traffic has. */
+export const OWN_CAR = 0;
+
+/** Where a car that honks is. An error in the traffic belongs to `people` (REQ-080). */
+export function hornPlaces(
+  people: Pick<Part, "run">,
+  carAt: (id: number) => HornPlace | undefined,
+  own: () => { readonly x: number; readonly z: number },
+): (id: number) => HornPlace | undefined {
+  return (id) => {
+    if (id !== OWN_CAR) return people.run(() => carAt(id), undefined);
+    const { x, z } = own();
+    return { x, z, vx: 0, vz: 0 };
+  };
 }
 
 /** The engine runs only while the player drives: a vehicle that waits for the airplane is off. */

@@ -113,17 +113,20 @@ export function createHornSounds(ctx: BaseAudioContext, output: AudioNode) {
       }
       voices.set(id, voice);
     },
+    /** True while a horn sounds. */
+    get sounding() {
+      return voices.size > 0;
+    },
     /** Once per frame: moves the horns with their cars. That of a car without a place ends. */
-    follow(ear: () => HornEar, placeOf: (id: number) => HornPlace | undefined): void {
-      if (voices.size === 0) return;
-      const [now, here] = [ctx.currentTime, ear()];
+    follow(ear: HornEar, placeOf: (id: number) => HornPlace | undefined): void {
+      const now = ctx.currentTime;
       for (const [id, voice] of voices) {
         const place = placeOf(id);
         if (!place) {
           cut(id, voice);
           continue;
         }
-        const horn = hearHorn(place, here);
+        const horn = hearHorn(place, ear);
         voice.level.gain.setTargetAtTime(HORN_LEVEL * horn.gain, now, SMOOTH);
         voice.side.pan.setTargetAtTime(horn.pan, now, SMOOTH);
         voice.air.frequency.setTargetAtTime(horn.cutoff, now, SMOOTH);
