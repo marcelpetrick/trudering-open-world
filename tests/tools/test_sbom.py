@@ -36,6 +36,7 @@ INSIDE_THREE = [
     "gl-matrix",
     "GeometricTools",
     "CubicPoly",
+    "generateUUID",
     "atmospheric-scattering",
 ]
 # The code in three.js that names no version of its source.
@@ -452,6 +453,7 @@ def test_code_of_others_without_an_entry_stops_the_tool(
             "/*\nBased on a c++ solution in\n- http://example.org/q/1/\n*/",
             "http://example.org/q/1/",
         ),
+        ("// http://stackoverflow.com/q/1/a#2", "http://stackoverflow.com/q/1/a#2"),
         ("// based on the paper\n// of last year\n// see https://example.org/x", ""),
         ("// Create a copy of the buffer", ""),
         ("// the port of the server", ""),

@@ -138,6 +138,7 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 | [gl-matrix](https://github.com/toji/gl-matrix/blob/master/LICENSE.md) | inverts a 4 x 4 matrix; rewritten for three.js | MIT |
 | [GeometricTools](https://github.com/pmjoniak/GeometricTools) | finds the distance of a ray and a line; rewritten for three.js | BSL-1.0 |
 | [CubicPoly](https://stackoverflow.com/a/23980479) by cfh | a smooth curve through points; rewritten for three.js | CC BY-SA 3.0 |
+| [generateUUID](https://stackoverflow.com/a/21963136) by Jeff Ward | random names of objects; changed for three.js | CC BY-SA 4.0 |
 | [atmospheric-scattering](https://github.com/SimonWallner/kocmoc-demo) by Simon Wallner | the colour of the sky; rewritten for three.js | MIT |
 | [Vite](https://github.com/vitejs/vite/blob/main/LICENSE) | builds the game; its small helpers that load the parts of the game are in the bundle | MIT |
 

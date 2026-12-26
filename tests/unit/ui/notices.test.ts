@@ -34,6 +34,7 @@ describe("the licence texts beside the game (REQ-009)", () => {
       { ...three, name: "gl-matrix", licence: own("gl-matrix") },
       { ...three, name: "GeometricTools", licence: own("geometrictools") },
       { ...three, name: "CubicPoly", licence: own("cubic-poly") },
+      { ...three, name: "generateUUID", licence: own("uuid") },
       { ...three, name: "atmospheric-scattering", licence: own("atmospheric-scattering") },
     ]);
     expect(text).toMatch(/Copyright .*Mapbox/);
@@ -42,6 +43,7 @@ describe("the licence texts beside the game (REQ-009)", () => {
     expect(text).toMatch(/Copyright .*David Eberly/);
     expect(text).toMatch(/Copyright .*Simon Wallner/);
     expect(text).toMatch(/Copyright .*cfh/);
+    expect(text).toMatch(/Copyright .*Jeff Ward/);
     expect(text).toContain("Boost Software License - Version 1.0");
   });
 

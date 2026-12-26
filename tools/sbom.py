@@ -57,11 +57,13 @@ VERSIONS = {
 FOREIGN = re.compile(r"/(libs|vendor|third[-_]party)/")
 # A comment that says where copied code comes from, such as "copy of mapbox/earcut version 3.0.2",
 # "a port of [quickhull3d](https://...)", "based on https://..." or "from https://...". The address
-# may stand on the line after "based on". A "copy of the buffer" is none.
+# may stand on the line after "based on". A "copy of the buffer" is none. An address of an answer
+# on Stack Overflow always counts: its text has a licence of its own.
 COPIED = re.compile(
     r"\bport(?:ed)? (?:of|from) \[?(?!the\b|an?\b|https?:)([\w./-]*\w)"
     r"|\bcopy of \[?([\w.-]+/[\w./-]*\w)"
-    r"|\b(?:based on\b.*?(?:\n.*?)??|from:? )(https?://[^\s)]*[\w/])",
+    r"|\b(?:based on\b.*?(?:\n.*?)??|from:? )(https?://[^\s)]*[\w/])"
+    r"|(https?://stackoverflow\.com/[^\s)]*[\w/])",
     re.IGNORECASE,
 )
 NOTICES = "THIRD-PARTY-NOTICES.txt"

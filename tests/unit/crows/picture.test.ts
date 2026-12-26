@@ -170,6 +170,13 @@ describe("the shader of the crows", () => {
     );
     // The bird turns this once more, so only its size is left of the turn.
     expect(line?.[3]).toBe("transpose(mat3(instanceMatrix)) * p / size");
+    const column = /size = length\(instanceMatrix\[(\d)\]\.xyz\)/.exec(shader.vertexShader)?.[1];
+    const heads = /ahead = normalize\(instanceMatrix\[(\d)\]\.([xyz])([xyz])\)/.exec(
+      shader.vertexShader,
+    );
+    /** A column of the matrix, as the shader reads it. */
+    const read = (matrix: Matrix4, index = "9") =>
+      new Vector3().setFromMatrixColumn(matrix, Number(index));
     /** Works out a sum such as "ahead.y * p.x + ahead.x * p.z" of the shader. */
     const sum = (text = "", ahead: Vector2, p: Vector3) =>
       [...text.matchAll(/([+-]?) ?ahead\.([xy]) \* p\.([xz])/g)].reduce(
@@ -179,9 +186,15 @@ describe("the shader of the crows", () => {
       );
     const p = new Vector3(0.3, 0, 0.7);
     for (const heading of [0, 1, 2.5, -2]) {
-      const lean = new Matrix4().makeRotationFromEuler(new Euler(-0.6, heading, 0.4, "YXZ"));
-      const along = new Vector3(0, 0, 1).applyMatrix4(lean);
-      const ahead = new Vector2(along.x, along.z).normalize();
+      const lean = new Matrix4()
+        .makeRotationFromEuler(new Euler(-0.6, heading, 0.4, "YXZ"))
+        .scale(new Vector3(1.7, 1.7, 1.7));
+      expect(read(lean, column).length()).toBeCloseTo(1.7, 12);
+      const along = read(lean, heads?.[1]);
+      const ahead = new Vector2(
+        along[heads?.[2] as "x" | "y" | "z"],
+        along[heads?.[3] as "x" | "y" | "z"],
+      ).normalize();
       const level = p.clone().applyAxisAngle(new Vector3(0, 1, 0), heading);
       expect(sum(line?.[1], ahead, p)).toBeCloseTo(level.x, 12);
       expect(sum(line?.[2], ahead, p)).toBeCloseTo(level.z, 12);

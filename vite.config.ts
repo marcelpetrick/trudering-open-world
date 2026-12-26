@@ -68,6 +68,12 @@ const licenceTexts = {
       licence: readText("./src/ui/licences/cubic-poly.txt"),
     },
     {
+      // Changed for three.js: the random names of its objects.
+      name: "generateUUID",
+      url: "https://stackoverflow.com/a/21963136",
+      licence: readText("./src/ui/licences/uuid.txt"),
+    },
+    {
       // Rewritten for three.js: the colour of the sky.
       name: "atmospheric-scattering",
       url: "https://github.com/SimonWallner/kocmoc-demo",
