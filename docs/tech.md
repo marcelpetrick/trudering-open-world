@@ -2913,7 +2913,7 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 
 **A later part.** The browser loads `hornSound.ts` with `horn.ts` when the audio starts, so the start code stays small. If that fails, the honks are silent and the game goes on.
 
-**Headlights.** `flash` of a car is 1 while its driver flashes the headlights with a long honk. Nothing draws it yet.
+**Headlights.** `flash` of a car is 1 while its driver flashes the headlights with a long honk. [carMotion.ts](../src/npc/carMotion.ts) then gives the car 2 instead of 1 as its driver, and the shader lights the lenses by what is above 1. So it needs no attribute of its own.
 
 **Check it.**
 

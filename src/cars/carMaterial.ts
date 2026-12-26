@@ -449,6 +449,7 @@ if (${is(FINISH.paint)}) {
     float strip = carCut(abs(spot.y - 0.2), 0.13, carPixel / size.y) * step(0.05, spot.x) * step(spot.x, 0.8);
     TINT(vec3(0.75, 0.8, 0.85), strip);
     carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55;
+    carGlow += vec3(2.4, 2.3, 2.0) * lens * max(0.0, vCarLamps.w - 1.0);
     float amber = smoothstep(0.82, 0.84, spot.x);
     TINT(vec3(0.5, 0.2, 0.03), amber * 0.75);
     carGlow += vec3(2.0, 0.5, 0.01) * max(amber, 0.6 * strip) * carSide;

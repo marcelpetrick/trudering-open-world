@@ -169,6 +169,15 @@ describe("REQ-077 motion of the cars", () => {
     expect(new Set(other)).toEqual(new Set([0]));
   });
 
+  it("lights the headlights while the driver flashes them (REQ-078)", () => {
+    const motion = createCarMotion(lanes);
+    const seen = [0, 1, 0].map((flash) => {
+      motion.step(0.1, [car({ flash })], [{ heading: 0 }]);
+      return motion.of(1)?.driver;
+    });
+    expect(seen).toEqual([1, 2, 1]);
+  });
+
   it("forgets a car that has gone, and does nothing in a step without time", () => {
     const motion = createCarMotion(lanes);
     motion.step(0, [car()], [{ heading: 0 }]);

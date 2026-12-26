@@ -43,7 +43,7 @@ export interface CarPose {
   brake: number;
   left: number;
   right: number;
-  /** 1 with a driver in it. */
+  /** 1 with a driver in it, 2 while the driver flashes the headlights (REQ-078). */
   driver: number;
 }
 

@@ -85,6 +85,7 @@ export function createCarMotion(lanes: readonly Lane[]) {
     motion.roll += (clamp(LEAN * car.speed * yaw, MOST_LEAN) - motion.roll) * follow;
     const least = motion.brake === 1 ? RELEASED : BRAKES;
     motion.brake = car.speed < STANDS || -motion.gain > least ? 1 : 0;
+    motion.driver = car.flash ? 2 : 1;
     const side = signalOf(car, lanes);
     // Not all in step: each car started its blinker at another time.
     const lit = hazardLit(time + car.id * 0.23) ? 1 : 0;
