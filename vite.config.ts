@@ -62,6 +62,18 @@ const licenceTexts = {
       licence: readText("./src/ui/licences/geometrictools.txt"),
     },
     {
+      // Rewritten for three.js: a smooth curve through points.
+      name: "CubicPoly",
+      url: "https://stackoverflow.com/a/23980479",
+      licence: readText("./src/ui/licences/cubic-poly.txt"),
+    },
+    {
+      // Rewritten for three.js: the colour of the sky.
+      name: "atmospheric-scattering",
+      url: "https://github.com/SimonWallner/kocmoc-demo",
+      licence: readText("./src/ui/licences/atmospheric-scattering.txt"),
+    },
+    {
       // Its small helpers load the parts of the game. The rest of its file is about its own tools.
       name: "Vite",
       url: "https://github.com/vitejs/vite",

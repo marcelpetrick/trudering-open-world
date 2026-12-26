@@ -403,7 +403,7 @@ The mean change of the 20 pairs is −0.7 % with a standard error of 1.0 %. In `
 | tank | 8 | 7.11 ms | 6.71 ms |
 | lawn | 8 | 6.60 ms | 6.54 ms |
 
-Read this as "not slower", not as a gain. The time on a graphics card is not measured. The lane markings still drop pixels between 85 m and 115 m.
+Read this as "not slower", not as a gain. The time on a graphics card is not measured. The table was measured before the lane markings were blended in the same way; they add no draw call and no triangle.
 
 ### Many felled trees
 

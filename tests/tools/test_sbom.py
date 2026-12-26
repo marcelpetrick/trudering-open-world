@@ -29,9 +29,17 @@ SKY = "node_modules/three/examples/jsm/objects/Sky.js"
 DAYLIGHT = (
     "https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"
 )
-INSIDE_THREE = ["meshoptimizer", "earcut", "quickhull3d", "gl-matrix", "GeometricTools"]
+INSIDE_THREE = [
+    "meshoptimizer",
+    "earcut",
+    "quickhull3d",
+    "gl-matrix",
+    "GeometricTools",
+    "CubicPoly",
+    "atmospheric-scattering",
+]
 # The code in three.js that names no version of its source.
-NO_VERSION = {"quickhull3d", "gl-matrix", "GeometricTools"}
+NO_VERSION = set(INSIDE_THREE) - {"meshoptimizer", "earcut"}
 
 
 @pytest.fixture(scope="session")
@@ -80,9 +88,9 @@ def write(path: Path, document: dict[str, Any]) -> Path:
 
 
 def count_of(bundle: dict[str, Any]) -> int:
-    """The game, seven parts with code, and each credit of the game that is not for code."""
+    """The game, three.js, Vite, the code in three.js, and each credit that is not for code."""
     code = {"Trudering Open World", "three.js", "meshoptimizer"}
-    return 8 + sum(credit["what"] not in code for credit in bundle["credits"])
+    return 3 + len(INSIDE_THREE) + sum(credit["what"] not in code for credit in bundle["credits"])
 
 
 def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -440,7 +448,11 @@ def test_code_of_others_without_an_entry_stops_the_tool(
         ),
         ("// Formulas obtained from: https://example.org/b%C3%A9.", "https://example.org/b%C3%A9"),
         ("// loaded from 'https://example.org/model.bin'", ""),
-        ("// based on the paper, see below\n// https://example.org/x", ""),
+        (
+            "/*\nBased on a c++ solution in\n- http://example.org/q/1/\n*/",
+            "http://example.org/q/1/",
+        ),
+        ("// based on the paper\n// of last year\n// see https://example.org/x", ""),
         ("// Create a copy of the buffer", ""),
         ("// the port of the server", ""),
     ],
@@ -470,7 +482,7 @@ def test_copied_code_that_the_game_starts_to_use_stops_the_tool(
 def test_an_origin_without_an_entry_or_a_reason_stops_the_tool(
     bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str]
 ) -> None:
-    del listed["no_copy"][f"{SKY}: {DAYLIGHT}"]
+    del listed["embedded"][f"{SKY}: {DAYLIGHT}"]
     with pytest.raises(sbom.SbomError) as error:
         sbom.components(bundle, listed, shipped)
     assert error.value.args == (
@@ -636,7 +648,7 @@ def test_the_spdx_check_finds_a_wrong_reference_and_a_wrong_time(
     assert any("22:26:01.371Z" in problem for problem in sbom.spdx_problems(write(path, document)))
 
 
-TEXTS = "three.js, Vite, meshoptimizer, earcut, quickhull3d, gl-matrix, GeometricTools"
+TEXTS = ", ".join(["three.js", "Vite", *INSIDE_THREE])
 
 
 def zipped(folder: Path, names: list[str], notices: str = TEXTS) -> Path:

@@ -3,10 +3,12 @@
 import {
   type BufferGeometry,
   DoubleSide,
+  Euler,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
   ShaderLib,
+  Vector2,
   Vector3,
 } from "three";
 import { describe, expect, it } from "vitest";
@@ -158,8 +160,32 @@ describe("the shader of the crows", () => {
     // Two sides in two passes would be a second draw call.
     expect([material.side, material.forceSinglePass]).toEqual([DoubleSide, true]);
     expect(material.depthWrite).toBe(true);
-    // The shade must not lean with a bird that turns: it leaves out the turn of the instance.
-    expect(shader.vertexShader).toContain("transpose(mat3(instanceMatrix))");
+  });
+
+  it("lays the shade level under a bird that leans, in the direction of the bird", () => {
+    const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: "" };
+    patchCrowShader(shader);
+    const line = /p = vec3\((.*), 0\.02 - aStep\.x, (.*)\);\n\s*p = (.*);/.exec(
+      shader.vertexShader,
+    );
+    // The bird turns this once more, so only its size is left of the turn.
+    expect(line?.[3]).toBe("transpose(mat3(instanceMatrix)) * p / size");
+    /** Works out a sum such as "ahead.y * p.x + ahead.x * p.z" of the shader. */
+    const sum = (text = "", ahead: Vector2, p: Vector3) =>
+      [...text.matchAll(/([+-]?) ?ahead\.([xy]) \* p\.([xz])/g)].reduce(
+        (all, [, sign, a, b]) =>
+          all + (sign === "-" ? -1 : 1) * ahead[a as "x" | "y"] * p[b as "x" | "z"],
+        0,
+      );
+    const p = new Vector3(0.3, 0, 0.7);
+    for (const heading of [0, 1, 2.5, -2]) {
+      const lean = new Matrix4().makeRotationFromEuler(new Euler(-0.6, heading, 0.4, "YXZ"));
+      const along = new Vector3(0, 0, 1).applyMatrix4(lean);
+      const ahead = new Vector2(along.x, along.z).normalize();
+      const level = p.clone().applyAxisAngle(new Vector3(0, 1, 0), heading);
+      expect(sum(line?.[1], ahead, p)).toBeCloseTo(level.x, 12);
+      expect(sum(line?.[2], ahead, p)).toBeCloseTo(level.z, 12);
+    }
   });
 });
 

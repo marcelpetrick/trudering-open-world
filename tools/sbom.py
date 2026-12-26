@@ -56,12 +56,12 @@ VERSIONS = {
 # Folders in which a package keeps code of others.
 FOREIGN = re.compile(r"/(libs|vendor|third[-_]party)/")
 # A comment that says where copied code comes from, such as "copy of mapbox/earcut version 3.0.2",
-# "a port of [quickhull3d](https://...)", "based on https://..." or "from https://...". A "copy of
-# the buffer" is none.
+# "a port of [quickhull3d](https://...)", "based on https://..." or "from https://...". The address
+# may stand on the line after "based on". A "copy of the buffer" is none.
 COPIED = re.compile(
     r"\bport(?:ed)? (?:of|from) \[?(?!the\b|an?\b|https?:)([\w./-]*\w)"
     r"|\bcopy of \[?([\w.-]+/[\w./-]*\w)"
-    r"|\b(?:based on\b.*?|from:? )(https?://[^\s)]*[\w/])",
+    r"|\b(?:based on\b.*?(?:\n.*?)??|from:? )(https?://[^\s)]*[\w/])",
     re.IGNORECASE,
 )
 NOTICES = "THIRD-PARTY-NOTICES.txt"

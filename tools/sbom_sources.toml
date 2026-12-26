@@ -84,18 +84,38 @@ purl = "pkg:github/pmjoniak/GeometricTools"
 homepage = "https://github.com/pmjoniak/GeometricTools"
 text = "src/ui/licences/geometrictools.txt"
 
+# CC BY-SA 3.0 allows a later version of itself, and version 4.0 allows the GPL version 3.
+[embedded."node_modules/three/build/three.core.js: http://stackoverflow.com/questions/9489736/catmull-rom-curve-with-no-cusps-and-no-self-intersections/"]
+name = "CubicPoly"
+supplier = "Person: cfh (a user of Stack Overflow)"
+note = "a smooth curve through points; rewritten for three.js, which names no version"
+licence = "CC-BY-SA-3.0"
+purl = "pkg:generic/cubic-poly"
+homepage = "https://stackoverflow.com/a/23980479"
+text = "src/ui/licences/cubic-poly.txt"
+
+# The comment names the paper. The code is that of a page below it, "More references".
+[embedded."node_modules/three/examples/jsm/objects/Sky.js: https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"]
+name = "atmospheric-scattering"
+supplier = "Person: Simon Wallner"
+note = "the colour of the sky by the paper of Preetham and others; the shader of his kocmoc-demo, rewritten for three.js, which names no version"
+licence = "MIT"
+purl = "pkg:github/SimonWallner/kocmoc-demo"
+homepage = "https://github.com/SimonWallner/kocmoc-demo"
+text = "src/ui/licences/atmospheric-scattering.txt"
+
 # Comments with the address of a source from which no code was copied, and the reason. The tool stops
 # when a new address has neither an entry nor a reason, and when a comment with a reason is gone.
 [no_copy]
 "node_modules/three/build/three.core.js: http://www.terathon.com/code/tangent.html" = "an article about tangents; the method uses the vector classes of three.js, and the game never calls it (the article was not compared)"
 "node_modules/three/build/three.core.js: https://en.wikipedia.org/wiki/B%C3%A9zier_curve" = "only the formulas of the curves, one line of arithmetic each"
 "node_modules/three/build/three.module.js: https://www.khronos.org/registry/webgl/extensions/KHR_parallel_shader_compile/" = "only the number of a constant of WebGL"
-"node_modules/three/examples/jsm/objects/Sky.js: https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight" = "the formulas of a scientific paper about the colour of the sky"
 
 # Code of others that the build leaves out, and the only export of the file that needs it. When the
 # game starts to use that export, the tool stops: then the code needs an entry above.
 [left_out]
 "node_modules/three/build/three.core.js: paper.js" = "ShapePath"
+"node_modules/three/build/three.core.js: http://paulbourke.net/stereographics/stereorender/" = "StereoCamera"
 "node_modules/three/build/three.core.js: https://github.com/evanw/lightgl.js/blob/master/tests/shadowmap.html" = "CameraHelper"
 
 # The sources, by the name of their credit in the game.
