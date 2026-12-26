@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Texture } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { parseTerrain } from "./game/terrainHeight";
 import { needed, optional } from "./guard/files";
 import { createWorldFetch } from "./guard/worldFetch";
 import { readCollision, readManifest, readTerrain, readTrees } from "./guard/worldFiles";
+import { readHouses } from "./look/houseFile";
 import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
@@ -37,7 +36,6 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
   type Name = "terrain" | "ground" | "buildings" | "trees" | "collision";
   const url = (name: Name) => new URL(manifest.files[name], manifestUrl);
   const buffer = async (name: Name) => (await fetchFile(url(name))).arrayBuffer();
-  const houses = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const terrainPromise = readTerrain(manifest.terrain, () => buffer("terrain"));
   const roadFile = manifest.files.roads;
   const roadPromise = roadFile
@@ -65,7 +63,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
         new Texture(),
         warn,
       ),
-      needed("The houses", async () => houses.parseAsync(await buffer("buildings"), "")),
+      needed("The houses", async () => readHouses(await buffer("buildings"))),
       readTrees(() => buffer("trees"), loadTreeClasses(manifest, manifestUrl, fetchFile), warn),
       readCollision(() => buffer("collision")),
       roadPromise,
@@ -77,7 +75,7 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
     {
       terrain,
       ground,
-      buildings: buildings.scene,
+      buildings,
       trees,
       collision,
       look,

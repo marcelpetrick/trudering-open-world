@@ -244,26 +244,21 @@ import { takeAway } from "./takeAway";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { createJumpNotice } from "./ui/jumpNotice";
-import { renderHelp } from "./ui/help";
-import { overlayStep, renderAbout, type OpenOverlay } from "./ui/aboutOverlay";
-import { renderChangelog, withBuildTime } from "./ui/changelogOverlay";
+import { overlayStep, type OpenOverlay } from "./ui/aboutOverlay";
+import type { Dialogs } from "./ui/dialogs";
 import { createMaps } from "./ui/maps";
 import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
-import { renderOptions } from "./ui/optionsOverlay";
-import { renderPaint } from "./ui/paintOverlay";
-import { renderVehicles } from "./ui/vehicleOverlay";
 import { trackHudBottom } from "./ui/hudBottom";
 import { createPoliceBanner } from "./ui/policeBanner";
-import { RELEASES } from "./ui/releases";
 import { showMode } from "./ui/modeLabel";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
 import { readGauge } from "./ui/speedoGauge";
 import { createSpeedometer } from "./ui/speedometer";
 import "./ui/speedometer.css";
-import { collectSources, renderSources } from "./ui/sources";
 import { createGuard } from "./guard";
 import { optional } from "./guard/files";
+import { createLater, notLoaded, whenIdle } from "./guard/later";
 import { messageOf } from "./guard/parts";
 import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "./viewport";
 
@@ -1985,106 +1980,68 @@ async function start() {
     applySession(reportCarCrash(session, detail, gameOptions.current.carDamage, vehicle.spec));
   });
 
-  // Sources: the HUD button opens the dialog with every dataset and code credit (REQ-009).
-  const sources = renderSources(sourcesContainer, collectSources(world));
-  function openSources() {
-    keys.clear();
-    touchControls.release();
-    // showModal remembers this focus and restores it when the dialog closes.
-    sourcesButton.focus();
-    sources.showModal();
-  }
-  sourcesButton.addEventListener("click", openSources);
-  sourcesButton.hidden = false;
-
   // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. About (REQ-053):
   // I or the About button in the help opens it, I or Esc closes it. Options (REQ-052): the same
   // with O, the Options button in the help and Game options in the touch settings. What's new
-  // (REQ-055): the same with L and its button in the help. Only one is open at a time: I, O and L
-  // in the help close it first, as its buttons do. The game keeps running behind them; the keys
-  // and touch controls held are let go.
-  const aboutContainer = document.createElement("div");
-  aboutContainer.id = "about";
-  helpContainer.after(aboutContainer);
-  const about = renderAbout(aboutContainer, {
-    version: versionLabel.textContent,
-    libraries: __LIBRARIES__,
-    tools: __TOOLS__,
-  });
-  const optionsContainer = document.createElement("div");
-  optionsContainer.id = "options";
-  aboutContainer.after(optionsContainer);
-  const optionsMenu = renderOptions(optionsContainer, {
-    options: gameOptions.current,
-    onChange(name, on) {
-      gameOptions.set(name, on);
+  // (REQ-055): the same with L and its button in the help. Sources (REQ-009): the HUD button opens
+  // every dataset and code credit. Only one is open at a time: the help closes first for the others.
+  // The game keeps running behind them; the keys and touch controls held are let go. All of them
+  // load after the start (REQ-073).
+  const menus = createLater({
+    load: async () => {
+      const { createDialogs } = await import("./ui/dialogs");
+      return createDialogs({
+        containers: { help: helpContainer, sources: sourcesContainer },
+        version: version.trim(),
+        open: {
+          onSources: openSources,
+          onAbout: openAbout,
+          onOptions: openOptions,
+          onChangelog: openChangelog,
+          onVehicles: openVehicles,
+          onMap: openMap,
+        },
+        options: {
+          options: gameOptions.current,
+          onChange(name, on) {
+            gameOptions.set(name, on);
+          },
+          display: {
+            current: displayOptions.current,
+            onChange(name, value) {
+              displayOptions.set(name, value);
+              fpsBox?.setSize(displayOptions.current.fpsBox);
+              // As for a new window size: the text scale sets the root, and the parts move.
+              window.dispatchEvent(new Event("resize"));
+            },
+            watchNote: (show) => textScale.watch(() => show(textScale.note())),
+          },
+        },
+        vehicles: VEHICLES,
+        chosen: { vehicle: vehicle.spec.id, colour: carPaint?.current.id ?? "" },
+        colours: CAR_COLOURS,
+        onVehicle: changeVehicle,
+        onColour(id) {
+          if (!carPaint) return;
+          carPaint.set(id);
+          vehicle.paint(carPaint.current.hex);
+        },
+        attribution: world.attribution,
+      });
     },
-    display: {
-      current: displayOptions.current,
-      onChange(name, value) {
-        displayOptions.set(name, value);
-        fpsBox?.setSize(displayOptions.current.fpsBox);
-        // As for a new window size: the text scale sets the root, and the parts move.
-        window.dispatchEvent(new Event("resize"));
-      },
-      watchNote: (show) => textScale.watch(() => show(textScale.note())),
-    },
-  });
-  const changelogContainer = document.createElement("div");
-  changelogContainer.id = "changelog";
-  optionsContainer.after(changelogContainer);
-  const changelog = renderChangelog(changelogContainer, {
-    releases: withBuildTime(RELEASES, version.trim(), __RELEASE_TIME__),
-  });
-  const paintContainer = document.createElement("div");
-  paintContainer.id = "paint";
-  changelogContainer.after(paintContainer);
-  const paintShop = renderPaint(paintContainer, {
-    colours: CAR_COLOURS,
-    chosen: carPaint?.current.id ?? "",
-    onChoose: chooseColour,
-  });
-  /** REQ-050, REQ-058: the paint shop and the vehicle menu change the same colour. */
-  function chooseColour(id: string) {
-    if (!carPaint) return;
-    carPaint.set(id);
-    vehicle.paint(carPaint.current.hex);
-    paintShop.showColour(id);
-    vehicleMenu.showColour(id);
-  }
-  const vehiclesContainer = document.createElement("div");
-  vehiclesContainer.id = "vehicles";
-  paintContainer.after(vehiclesContainer);
-  const vehicleMenu = renderVehicles(vehiclesContainer, {
-    vehicles: VEHICLES,
-    chosen: vehicle.spec.id,
-    onVehicle: changeVehicle,
-    colour: {
-      colours: CAR_COLOURS,
-      chosen: carPaint?.current.id ?? "",
-      onChoose: chooseColour,
+    failed(error, asked) {
+      guard.missing(`The menus did not load: ${messageOf(error)}`);
+      if (asked) callHint.show(notLoaded("The menu"));
     },
   });
-  const help = renderHelp(helpContainer, {
-    onSources() {
-      help.close();
-      openSources();
-    },
-    onAbout: openAbout,
-    onOptions: openOptions,
-    onChangelog: openChangelog,
-    onVehicles: openVehicles,
-    onMap: openMap,
-  });
-  const overlays = {
-    ...{ help, about, options: optionsMenu, changelog },
-    ...{ paint: paintShop, vehicles: vehicleMenu },
-  };
+  sourcesButton.addEventListener("click", openSources);
+  sourcesButton.hidden = false;
+  const sourcesOpen = () => menus.now?.sources.open === true;
   const openName = (): OpenOverlay =>
     maps?.dialog.open
       ? "map"
       : (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
-          (name) => overlays[name].open,
+          (name) => menus.now?.[name].open,
         );
   function openOverlay(dialog: HTMLDialogElement) {
     keys.clear();
@@ -2092,36 +2049,43 @@ async function start() {
     touchControls.release();
     dialog.showModal();
   }
+  /** Opens a dialog in place of the help, now or when it has loaded, unless another one is open. */
+  function openMenu(name: keyof Dialogs) {
+    menus.use((dialogs) => {
+      dialogs.help.close();
+      if (openName() || sourcesOpen()) return;
+      // showModal remembers this focus and restores it when the dialog closes.
+      if (name === "sources") sourcesButton.focus();
+      openOverlay(dialogs[name]);
+    });
+  }
+  function openSources() {
+    openMenu("sources");
+  }
   function openHelp() {
-    if (openName() || sources.open) return;
-    openOverlay(help);
+    openMenu("help");
   }
   function openAbout() {
-    help.close();
-    openOverlay(about);
+    openMenu("about");
   }
   function openOptions() {
-    help.close();
-    openOverlay(optionsMenu);
+    openMenu("options");
   }
   function openChangelog() {
-    help.close();
-    openOverlay(changelog);
+    openMenu("changelog");
   }
   function openVehicles() {
-    if (porch?.refuse()) return;
-    help.close();
-    openOverlay(vehicleMenu);
+    if (!porch?.refuse()) openMenu("vehicles");
   }
   /** M, the Map button in the help or a tap on the minimap (REQ-063). */
   function openMap() {
     if (!maps) return;
-    help.close();
+    menus.now?.help.close();
     openOverlay(maps.dialog);
   }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
-    if (missions?.state.workshop && !openName() && !sources.open) openOverlay(paintShop);
+    if (missions?.state.workshop) openMenu("paint");
   }
 
   // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
@@ -2151,7 +2115,7 @@ async function start() {
   // The big map (REQ-063) and the route to the goal, which the minimap shows too.
   const mapContainer = document.createElement("div");
   mapContainer.id = "map";
-  vehiclesContainer.after(mapContainer);
+  helpContainer.after(mapContainer);
   let maps =
     minimap && world.roads && lanes
       ? createMaps({
@@ -2201,15 +2165,15 @@ async function start() {
   const onControl = (event: KeyboardEvent) =>
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
-    if (sources.open) return;
+    if (sourcesOpen()) return;
     const open = openName();
     const step = overlayStep(open, event);
     // Other keys reach the open dialog (Tab, Enter, Space press its buttons), not the game.
     if (step === "dialog") return;
     if (step !== "game") {
       event.preventDefault();
-      if (step === "close") (open === "map" ? maps?.dialog : open && overlays[open])?.close();
-      else if (step === "open-help") openOverlay(help);
+      if (step === "close") (open === "map" ? maps?.dialog : open && menus.now?.[open])?.close();
+      else if (step === "open-help") openHelp();
       else if (step === "open-options") openOptions();
       else if (step === "open-changelog") openChangelog();
       else if (step === "open-vehicles") openVehicles();
@@ -2274,7 +2238,13 @@ async function start() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
-    if (!sources.open && !openName() && !navigating && event.code === "Space" && onControl(event)) {
+    if (
+      !sourcesOpen() &&
+      !openName() &&
+      !navigating &&
+      event.code === "Space" &&
+      onControl(event)
+    ) {
       event.preventDefault();
     }
   });
@@ -3184,6 +3154,11 @@ async function start() {
     };
   }
 
+  let submitted: number | undefined;
+  // The page is ready once the GPU has finished the first frame.
+  let pictures = 0;
+  // The scenes of the tests press a key and read the page in the same step.
+  if (manual || profile) await menus.ahead();
   if (testBuild) {
     const errors: number[] = [];
     async function present() {
@@ -3335,9 +3310,6 @@ async function start() {
     }
   }
 
-  let submitted: number | undefined;
-  // The page is ready once the GPU has finished the first frame.
-  let pictures = 0;
   if (profile) return;
   await settleStart();
   running = true;
@@ -3408,6 +3380,7 @@ async function start() {
         if (patrol) sirenRecording.load();
         if (!manual) carRecordings.load();
         void pieces.load();
+        whenIdle(window, () => void menus.ahead());
       }
       pictures += 1;
       if (pictures % STEP_AHEAD === 0) vehicleModels.step();

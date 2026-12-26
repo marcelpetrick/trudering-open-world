@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-073: the dialogs that load after the start, mounted together.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { VEHICLES } from "../../../src/car/spec";
+import { DEFAULT_DISPLAY, DEFAULT_OPTIONS } from "../../../src/game/options";
+import { CAR_COLOURS } from "../../../src/missions/paint";
+import { createDialogs } from "../../../src/ui/dialogs";
+import { RELEASES } from "../../../src/ui/releases";
+import { TestElement, all, button, textOf } from "./testDom";
+
+/** An element of a page that knows its neighbours. */
+class PageElement extends TestElement {
+  static order: PageElement[] = [];
+  override readonly ownerDocument = { createElement: (tag: string) => new PageElement(tag) };
+  after(next: PageElement) {
+    PageElement.order.splice(PageElement.order.indexOf(this) + 1, 0, next);
+  }
+}
+
+const [newest] = RELEASES as [(typeof RELEASES)[number]];
+beforeEach(() => {
+  vi.stubGlobal("__LIBRARIES__", [{ name: "three", version: "0.187.0", licence: "MIT" }]);
+  vi.stubGlobal("__TOOLS__", [{ name: "vite", version: "8.4.6", licence: "MIT" }]);
+  vi.stubGlobal("__RELEASE_TIME__", null);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function mount() {
+  const [help, map, sources] = ["help", "map", "sources"].map((id) => {
+    const element = new PageElement("div");
+    element.setAttribute("id", id);
+    return element;
+  }) as [PageElement, PageElement, PageElement];
+  PageElement.order = [help, map];
+  const page = (element: PageElement) => element as unknown as HTMLElement;
+  const open = {
+    ...{ onSources: vi.fn(), onAbout: vi.fn(), onOptions: vi.fn() },
+    ...{ onChangelog: vi.fn(), onVehicles: vi.fn(), onMap: vi.fn() },
+  };
+  const [onColour, onVehicle] = [vi.fn(), vi.fn(() => "Not here.")];
+  const dialogs = createDialogs({
+    containers: { help: page(help), sources: page(sources) },
+    version: newest.version,
+    open,
+    options: {
+      options: DEFAULT_OPTIONS,
+      onChange: vi.fn(),
+      display: { current: DEFAULT_DISPLAY, onChange: vi.fn(), watchNote: vi.fn() },
+    },
+    vehicles: VEHICLES,
+    chosen: { vehicle: "tank", colour: "green" },
+    colours: CAR_COLOURS,
+    onVehicle,
+    onColour,
+    attribution: [{ what: "Bäume 🌳", text: "Stadt", licence: "CC0", url: "https://example.org" }],
+  });
+  const at = (name: keyof typeof dialogs) => dialogs[name] as unknown as TestElement;
+  const inputs = (name: keyof typeof dialogs, group: string) =>
+    all(at(name), "input").filter(({ attributes }) => attributes.get("name") === group);
+  const marked = (name: keyof typeof dialogs, group: string) =>
+    inputs(name, group)
+      .filter(({ checked }) => checked)
+      .map(({ attributes }) => attributes.get("value"));
+  return { dialogs, at, sources, open, onColour, onVehicle, inputs, marked };
+}
+
+it("puts the dialogs behind the help and before the big map, each in its container", () => {
+  const { dialogs, sources } = mount();
+  expect(PageElement.order.map(({ attributes }) => attributes.get("id"))).toEqual([
+    "help",
+    "about",
+    "options",
+    "changelog",
+    "paint",
+    "vehicles",
+    "map",
+  ]);
+  expect(PageElement.order.slice(0, 6).map(({ children }) => children)).toEqual([
+    [dialogs.help],
+    [dialogs.about],
+    [dialogs.options],
+    [dialogs.changelog],
+    [dialogs.paint],
+    [dialogs.vehicles],
+  ]);
+  expect(sources.children).toEqual([dialogs.sources]);
+});
+
+it("shows the version, the libraries, the releases and the credits", () => {
+  const { at, open } = mount();
+  expect(textOf(at("about"))).toContain(`v${newest.version}`);
+  expect(textOf(at("about"))).toContain("three 0.187.0 — MIT");
+  expect(textOf(at("about"))).toContain("vite 8.4.6 — MIT");
+  expect(all(at("changelog"), "h3")).toHaveLength(RELEASES.length);
+  expect(textOf(at("sources"))).toContain("Bäume 🌳");
+  button(at("help"), "Vehicles").listeners.get("click")?.();
+  expect(open.onVehicles).toHaveBeenCalledOnce();
+});
+
+it("marks the vehicle and the colour of the player, and a new colour in both dialogs", () => {
+  const { inputs, marked, onColour, onVehicle } = mount();
+  expect(marked("vehicles", "vehicle")).toEqual(["tank"]);
+  expect([marked("paint", "car-colour"), marked("vehicles", "vehicle-colour")]).toEqual([
+    ["green"],
+    ["green"],
+  ]);
+  inputs("paint", "car-colour")
+    .find(({ attributes }) => attributes.get("value") === "blue")
+    ?.listeners.get("change")?.();
+  expect(onColour).toHaveBeenCalledExactlyOnceWith("blue");
+  expect([marked("paint", "car-colour"), marked("vehicles", "vehicle-colour")]).toEqual([
+    ["blue"],
+    ["blue"],
+  ]);
+  inputs("vehicles", "vehicle")[0]?.listeners.get("change")?.();
+  expect(onVehicle).toHaveBeenCalledExactlyOnceWith("hatchback");
+  // It cannot change here, so the choice goes back.
+  expect(marked("vehicles", "vehicle")).toEqual(["tank"]);
+});

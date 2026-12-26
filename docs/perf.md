@@ -1287,6 +1287,33 @@ Node.js, the same engine as Chromium, four runs each, without the warm-up of a s
 coordinates by at most 8 mm. 14 of 142,833 walls get one more window, because their width lies on the limit. 74 door steps stood
 up to 26 cm beside their wall in v0.28.0; now they touch it, because the direction of a wall comes from all its triangles.
 
+### Room in the start code (REQ-073)
+
+The code of the start may have 1,462,099 bytes ([budget](#check-a-performance-budget)). v0.29.0 had 1,457,686. Each candidate
+below was left out of a build of its own, and the bytes that went are its weight. Measured on 2026-12-26 with the counter of the
+budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
+
+| Candidate | Bytes in the start | Decision |
+| --- | ---: | --- |
+| The glTF loader of three.js | 56,039 | replaced by [our own reader](tech.md#b46-work-only-for-what-changes-req-073) of the one file |
+| The tank and the buggy | 34,023 | open: the choice of vehicle has to wait for them |
+| The menus: Help, About, Options, What's new, Vehicles, Paint, Sources | 20,842 | load later ([dialogs.ts](../src/ui/dialogs.ts)) |
+| Minimap, big map and route | 18,828 | open: the minimap shows in the first picture |
+| The arrest scene | 13,586 | open: its figures are in the scene from the start, so that no shader stops the game |
+| The big map alone | 8,259 | open |
+| The texts of What's new alone | 8,240 | load later with the menus |
+| The airplane and the parachute | 7,767 | open |
+| The picnic | 6,439 | open |
+| The pogo stick | 1,339 | too small |
+
+| Build | Start code (bytes) | Won |
+| --- | ---: | ---: |
+| v0.29.0 | 1,457,686 | |
+| Own reader of the houses | 1,402,531 | 55,155 |
+| Menus load later as well | 1,388,986 | 68,700 |
+
+The part with the menus has 14,672 bytes. 73,113 bytes are free now.
+
 ### House repairs while the game loads (REQ-033 and REQ-001)
 
 [REQ-033](requirements.md#requirements) · [A-60](requirements.md#assumptions-to-confirm) ·
