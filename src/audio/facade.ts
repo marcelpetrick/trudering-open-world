@@ -9,6 +9,7 @@ import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { CrowSound } from "./crowCalls";
 import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
+import type { HonkingCar, HornEar, HornPlace } from "./horn";
 import { propellerLevel } from "./propeller";
 import { sirenGain, type SirenVoice } from "./siren";
 import { trackLevel } from "./tracks";
@@ -25,8 +26,10 @@ export interface AudioApi {
   footstep(surface: Surface, intensity: number): void;
   wheelThump(intensity: number): void;
   impact(sound: ImpactSound, speed: number): void;
-  /** A traffic car's horn at a level 0..1 (its distance, see bridge.ts). */
-  honk(gain: number): void;
+  /** REQ-078: a car begins to honk, heard from `ear` at a level 0..1 (honkGain in bridge.ts). */
+  honk(gain: number, car: HonkingCar, ear: HornEar): void;
+  /** REQ-078: once per frame, where the cars that honk are; that of a car without a place ends. */
+  horns(ear: () => HornEar, placeOf: (id: number) => HornPlace | undefined): void;
   /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
   shout(gain: number): void;
   picnic(sound: PicnicSound): void;
@@ -257,9 +260,12 @@ export function createGameAudio(
       if (sound === "crash") hit = louderHit(hit, { source: "impact", speed });
       else heard()?.impact(sound, speed);
     },
-    honk(gain) {
+    honk(gain, car, ear) {
       stats = { ...stats, honks: stats.honks + 1, lastHonkGain: gain };
-      heard()?.honk(gain);
+      heard()?.honk(gain, car, ear);
+    },
+    horns(ear, placeOf) {
+      heard()?.horns(ear, placeOf);
     },
     shout(gain) {
       stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };

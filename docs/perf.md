@@ -363,6 +363,21 @@ A hit car of every type, from behind and from the side, at 20, 50 and 90 km/h, u
 
 A steep edge of 1.5 m or more can still take 6 to 8 s at 20 km/h. The [test](../tests/unit/npc/slopes.test.ts) also covers a kerb, a bridge, a hill top, a jump ramp, an edge of 1 m and a house wall on level ground and on 4 %. No car enters the house. At 150 km/h into the wall a pressed car lifts up to 13 cm on slopes up to 4 %.
 
+## Horns of the traffic (REQ-078)
+
+Measured on 2026-12-26 in Node, one step of the simulation at 60 Hz, with ten cars and more in a jam behind the player on the shipped map, 120 s after a first run of 60 s, on a busy machine (load average 30), two runs each:
+
+| Part | Time in a step |
+|---|---|
+| The whole people layer | 0.15 to 0.30 ms |
+| The rules of the horns with 15 cars near a player who stands | 0.03 to 0.06 ms |
+| The same with a player at 43 km/h | 0.05 to 0.10 ms |
+
+- **Where the time goes:** for each car within 60 m the driver looks along the lanes ahead. Cars farther away cost next to nothing. No frame allocates a mesh, a texture or a draw call for it.
+- **Sound:** a honk has 2 oscillators, 3 filters, 2 gains and a panner, and frees them at its end. At most two cars honk at once within 60 m. Without a honk a frame does nothing.
+- **Download:** the start code has 1,415,233 bytes, less than 5,000 more than without this feature. The [limit](#check-a-performance-budget) is 1,462,099 ([D-029](decisions.md#decisions)). The sound of the horns is a script of its own of 2.6 kB (1.4 kB with gzip) that loads when the audio starts.
+- **Not measured:** the time in a browser on a graphics card.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:

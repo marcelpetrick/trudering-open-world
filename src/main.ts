@@ -30,6 +30,7 @@ import { createCarRecordings } from "./audio/carSounds";
 import { crashMix } from "./audio/crashMix";
 import { createPressing } from "./audio/pressing";
 import { createCrowHearing } from "./audio/crowCalls";
+import type { HonkingCar } from "./audio/horn";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
@@ -653,6 +654,18 @@ async function start() {
     const ear = playerEar(playerNow());
     return Math.hypot(x - ear.x, z - ear.z, ear.height);
   };
+  // REQ-078: the horns of the traffic, and that of the own car when it has come (REQ-071).
+  const hornEar = () => {
+    const player = playerNow();
+    const [rightX, , rightZ] = camera.matrixWorld.elements;
+    const pace = player.state === "car" ? Math.abs(car.speed) : 0;
+    const [x, z] = travelOf(car);
+    return { ...playerEar(player), rightX, rightZ, vx: pace * x, vz: pace * z };
+  };
+  const honk = (from: HonkingCar) =>
+    audio.honk(honkGain(earDistance(from.x, from.z)), from, hornEar());
+  /** The own car honks as number 0, which no car of the traffic has. */
+  const OWN_CAR = 0;
   const wreckFx = createWreckFxPlanner();
   const npcWanted =
     (!manual && !navigator.webdriver) || new URLSearchParams(location.search).get("npc") === "1";
@@ -701,8 +714,8 @@ async function start() {
       profile,
       // Traffic sends the relative impact speed to the damage model.
       onCrash: (crash) => window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
-      // REQ-028 honk and REQ-031 shout: quieter the farther from the player.
-      onHonk: ({ x, z }) => audio.honk(honkGain(earDistance(x, z))),
+      // REQ-078 honk and REQ-031 shout: quieter the farther from the player.
+      onHonk: honk,
       onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
       // REQ-031: the speech bubble atlas.
       canvas: document.createElement("canvas"),
@@ -1523,7 +1536,9 @@ async function start() {
     session = { ...moved, car: { ...moved.car, speed }, damage: session.damage };
     car = session.car;
     vehicle.ride?.(car, world.heightAt);
-    if (arrived) audio.honk(honkGain(earDistance(car.x, car.z)));
+    if (!arrived) return;
+    const { x, z } = car;
+    honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
   }
   /** The car that was on its way stays where it is. */
   function cancelCall() {
@@ -2798,6 +2813,9 @@ async function start() {
         picnic: obstacle,
       },
       camera,
+    );
+    audio.horns(hornEar, (id) =>
+      id === OWN_CAR ? { x: car.x, z: car.z, vx: 0, vz: 0 } : npc?.simulation.carAt(id),
     );
   }
 

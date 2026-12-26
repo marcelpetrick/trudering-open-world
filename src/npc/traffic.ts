@@ -3,7 +3,8 @@
  * Traffic cars on the lane graph: car following with the intelligent driver model, give way
  * at junctions (higher road class first, else right before left), traffic lights, and
  * braking for people and the player. On top of it each car has a small state machine
- * (REQ-028): it passes a standing obstacle on the opposite lane and honks at the player.
+ * (REQ-028): it passes a standing obstacle on the opposite lane. When its driver honks, and at whom,
+ * is in horns.ts (REQ-078).
  */
 import { CAR_SHAPES } from "../cars/carShapes";
 import { boxGap, type Box } from "../cars/collision";
@@ -56,12 +57,10 @@ export interface TrafficCar {
   pass?: Pass | undefined;
   /** Seconds standing behind a standing obstacle (a wreck or the player's parked car). */
   blocked: number;
-  /** Seconds standing behind the player (car or walker). */
-  blockedByPlayer: number;
-  /** True once the car has honked at the player who blocks it now. */
-  honked: boolean;
-  /** Seconds left in the honk state. */
+  /** Seconds left in the honk state (REQ-078). */
   honking: number;
+  /** 1 while the driver flashes the headlights with a long honk, else 0 (REQ-078). */
+  flash?: number;
 }
 
 /** Something to brake for: a person or the player, as a circle. */
@@ -103,8 +102,6 @@ export interface TrafficInput {
   readonly trafficLightState: TrafficLightState;
   /** An integer in [0, count), from the seeded random numbers. */
   pick: (count: number) => number;
-  /** Called once when a car honks at the player (REQ-028). */
-  onHonk?(car: TrafficCar): void;
   /** Returns something when a house, a tree or a parked car is in the way of a move (REQ-059). */
   wall?: (from: Pose, to: Pose) => object | undefined;
 }
@@ -141,16 +138,14 @@ const ANTICIPATION = 1.5;
 // REQ-028 (A-25: first guesses, to be tuned).
 /** A car blocked this long (s) by a standing obstacle passes it when it can. */
 export const BLOCKED_PASS_SECONDS = 3;
-/** A car blocked this long (s) by the player honks. */
-export const HONK_AFTER_SECONDS = 2;
 /** The opposite lane must be free this far (m) ahead of the front bumper to pass. */
 export const PASS_FREE_AHEAD = 40;
 /** Below this speed (m/s) a car or obstacle stands. */
 const STANDING = 0.5;
 /** An obstacle within this bumper gap (m) of a standing car blocks it. */
 const BLOCK_REACH = 8;
-/** A car is in the honk state this long (s). */
-const HONK_SECONDS = 1;
+/** REQ-078: who stands this far (m) or less before a red light waits for it. */
+export const LIGHT_REACH = 12;
 /** Sideways speed (m/s) when moving over to the opposite lane and back. */
 const SHIFT_SPEED = 1.5;
 /** Gap (m) kept to the passed obstacle before turning back. */
@@ -263,8 +258,6 @@ export function createCar(
     shift: 0,
     drift: 0,
     blocked: 0,
-    blockedByPlayer: 0,
-    honked: false,
     honking: 0,
   };
   extendRoute(graph, car, pick);
@@ -288,7 +281,7 @@ export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
 }
 
 /** The rectangle that the car takes at a pose. */
-function boxAt(car: TrafficCar, { x, z, heading }: Pose): Box {
+export function boxAt(car: TrafficCar, { x, z, heading }: Pose): Box {
   const halfWidth = (CAR_SHAPES[car.variant]?.width ?? 0) / 2;
   return { x, z, heading, halfLength: halfLength(car), halfWidth };
 }
@@ -999,6 +992,8 @@ interface Limit {
   readonly gap: number;
   readonly leader?: TrafficCar | undefined;
   readonly obstacle?: Obstacle | undefined;
+  /** The bumper gap to the red light ahead; Infinity without one. */
+  readonly red?: number;
 }
 
 /** Starts a pass of a stalled car when the opposite lane allows it. */
@@ -1060,7 +1055,7 @@ function goRound(
   car.pass = { width: way.width, until: car.s + way.until, onward: true };
 }
 
-/** The REQ-028 reactions after the driving step: honk, pass, and the state shown. */
+/** The REQ-028 reactions after the driving step: pass, and the state shown. */
 function react(
   graph: RoadGraph,
   car: TrafficCar,
@@ -1073,17 +1068,14 @@ function react(
 ) {
   const standing = car.speed < STANDING && limit.gap <= BLOCK_REACH;
   const obstacle = standing ? limit.obstacle : undefined;
-  const byPlayer = obstacle?.player === true;
-  const parked = byPlayer && obstacle.box !== undefined && Math.abs(obstacle.speed ?? 0) < STANDING;
+  // A player at a red light waits as everybody does; nobody goes round them.
+  const parked =
+    obstacle?.player === true &&
+    obstacle.box !== undefined &&
+    Math.abs(obstacle.speed ?? 0) < STANDING &&
+    (limit.red ?? Infinity) - limit.gap - 2 * obstacle.radius > LIGHT_REACH;
   const thrown = obstacle?.wreck === true && Math.abs(obstacle.speed ?? 0) < STANDING;
   const wreck = standing && ((limit.leader?.stalled ?? 0) > 0 || thrown);
-  car.blockedByPlayer = byPlayer ? car.blockedByPlayer + dt : 0;
-  if (!byPlayer) car.honked = false;
-  if (car.blockedByPlayer > HONK_AFTER_SECONDS && !car.honked) {
-    car.honked = true;
-    car.honking = HONK_SECONDS;
-    input.onHonk?.(car);
-  }
   car.blocked = parked || wreck ? car.blocked + dt : 0;
   if (!car.pass && car.blocked > BLOCKED_PASS_SECONDS) {
     if (limit.leader) passCar(graph, car, limit.leader, placed, obstacles);
@@ -1106,6 +1098,55 @@ function steer(car: TrafficCar, dt: number) {
   car.drift = dt > 0 ? (next - car.shift) / dt : 0;
   car.shift = next;
   if (pass && target === 0 && next === 0) car.pass = undefined;
+}
+
+/** REQ-078: what a driver sees on the way ahead; distances (m) count from the front bumper. */
+export interface ViewAhead {
+  /** The thing asked for, when it is in the way: how far right of the lane centre it is, and the lane there. */
+  readonly thing?: { readonly gap: number; readonly offset: number; readonly heading: number };
+  /** Metres from the lane centre at the thing to the middle of the road, or to the edge of the lane. */
+  readonly half: number;
+  readonly leader?: { readonly car: TrafficCar; readonly gap: number };
+  /** The next stop line and its light. */
+  readonly line?: { readonly gap: number; readonly light: LightState };
+}
+
+/** REQ-078: the car ahead, the next light, and where `thing` is on the way of the car. */
+export function viewAhead(
+  graph: RoadGraph,
+  cars: readonly TrafficCar[],
+  car: TrafficCar,
+  lights: TrafficLightState,
+  thing?: Obstacle,
+): ViewAhead {
+  const path = stretches(graph, car);
+  const half = halfLength(car);
+  const { car: next, gap } = leader(cars, car, path);
+  const stop = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
+  const seen: ViewAhead = {
+    half: LANE_HALF_WIDTH,
+    ...(next && { leader: { car: next, gap } }),
+    ...(stop && {
+      line: {
+        gap: stop.start + stop.lane.length - half,
+        light: lightFor(graph, car, stop.index, lights),
+      },
+    }),
+  };
+  if (!thing) return seen;
+  for (const { index, lane, bounds, start } of path) {
+    if (clearOf(bounds, thing, car.shift)) continue;
+    const hit = nearestOnLane(lane, thing.x, thing.z);
+    if (start + hit.s <= 0 || !inTheWay(lane, hit, thing, car.shift)) continue;
+    const { heading } = lanePose(lane, hit.s);
+    const width = oppositeWidth(graph, index, hit.s) ?? Infinity;
+    return {
+      ...seen,
+      half: Math.min(LANE_HALF_WIDTH, width / 2),
+      thing: { gap: start + hit.s - half - thing.radius, offset: hit.offset, heading },
+    };
+  }
+  return seen;
 }
 
 /** Moves every car by dt seconds and returns the cars still on the road. */
@@ -1142,7 +1183,7 @@ export function stepTraffic(
       closing = car.speed;
       waitsFor = hold.by?.id;
     } else if (blocked.gap < limit.gap) {
-      limit = { gap: blocked.gap, obstacle: blocked.obstacle };
+      limit = { gap: blocked.gap, obstacle: blocked.obstacle, red: hold.by ? Infinity : stop };
       closing = car.speed;
       waitsFor = undefined;
     }

@@ -197,7 +197,7 @@ async function npc(page: Page): Promise<Npc> {
   return state;
 }
 
-test("REQ-019 REQ-028 a traffic car's honk reaches the sound, louder when near", async ({
+test("REQ-019 REQ-028 REQ-078 a traffic car's honk reaches the sound, louder when near", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -239,6 +239,18 @@ test("REQ-019 REQ-028 a traffic car's honk reaches the sound, louder when near",
   expect(state.honks).toBeGreaterThan(0);
   const honks = (await npc(page)).events.filter((event) => event.kind === "honk");
   expect(honks.length).toBeGreaterThan(0);
+  // REQ-078: each honk tells its reason, and the horns have been loaded with the sound.
+  for (const { reason, pattern, variant, seconds } of honks) {
+    expect(reason).toMatch(/^(blocked|green|sleeper|touched|nearMiss|oncoming|braking|cutIn)$/);
+    expect(pattern).toMatch(/^(tap|double|normal|long)$/);
+    expect(variant).toBeGreaterThanOrEqual(0);
+    expect(seconds).toBeGreaterThanOrEqual(0.12);
+    expect(seconds).toBeLessThanOrEqual(2.5);
+  }
+  const loaded = await page.evaluate(() =>
+    performance.getEntriesByType("resource").some(({ name }) => name.includes("hornSound")),
+  );
+  expect(loaded).toBe(true);
   // The honking car stands close behind the player: near, so loud (1 up to 5 m, 5 / d beyond).
   expect(state.lastHonkGain).toBeGreaterThan(0.1);
   expect(state.lastHonkGain).toBeLessThanOrEqual(1);

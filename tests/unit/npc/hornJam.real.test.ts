@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-078 on the shipped map: the player blocks a street for good. A jam of at least ten cars gives a
+// few honks a minute and no concert, and the same seed gives the same honks.
+import { beforeAll, describe, expect, it } from "vitest";
+import { redHatchback } from "../../../src/car/spec";
+import { MOST_PER_MINUTE, STREET } from "../../../src/npc/horns";
+import type { NpcEvent } from "../../../src/npc/simulation";
+import { carPose } from "../../../src/npc/traffic";
+import { signalGroups } from "../../../src/street/approaches";
+import { carAspect } from "../../../src/street/signals";
+import { loadRealWorld } from "../police/realWorld";
+import { trafficAt, type RealWorld } from "./crashWorld";
+
+const DT = 1 / 30;
+let world: RealWorld;
+beforeAll(() => {
+  world = loadRealWorld();
+}, 60_000);
+
+/** The player stands across the street ahead of the traffic near (x, z) for `seconds`. */
+function jam(x: number, z: number, seed: number, seconds: number) {
+  const groupOf = signalGroups(world.street.signalApproaches);
+  let now = 0;
+  const honks: NpcEvent[] = [];
+  const { layer, camera } = trafficAt(
+    world,
+    { x, z },
+    {
+      seed,
+      carRing: { min: 10, max: 140, despawn: 250, target: 24 },
+      trafficLightState: (node, heading) => {
+        const group = groupOf(node, heading);
+        const aspect = group === undefined ? "off" : carAspect(now, group);
+        return aspect === "redAmber" ? "red" : aspect;
+      },
+      onHonk: (event) => honks.push(event),
+    },
+  );
+  const step = (car?: { x: number; z: number; heading: number; speed: number }) => {
+    now += DT;
+    layer.update(DT, { x, z, ...(car && { car, vehicle: redHatchback }) }, camera);
+  };
+  for (let t = 0; t < 10; t += DT) step();
+  const { simulation } = layer;
+  const free = honks.length;
+  // Ten cars queue on the longest street near the place, and the player stands across it before them.
+  const queue = simulation.cars.slice(0, 10);
+  const lanes = world.graph.lanes.flatMap((lane, index) => {
+    const far = Math.hypot((lane.xs[0] ?? 0) - x, (lane.zs[0] ?? 0) - z);
+    return !lane.junction && far < 140 ? [{ index, length: lane.length }] : [];
+  });
+  const [street] = lanes.sort((a, b) => b.length - a.length);
+  const [first] = queue;
+  if (!street || !first || queue.length < 10) throw new Error("no jam");
+  queue.forEach((car, i) => {
+    const s = Math.min(100, street.length - 8) - 8 * (i + 1);
+    Object.assign(car, { lane: street.index, s, speed: 0, route: [], pass: undefined, shift: 0 });
+  });
+  const place = carPose(world.graph, { ...first, s: first.s + 6, shift: 1.5, drift: 0 });
+  const player = { x: place.x, z: place.z, heading: place.heading + Math.PI / 2, speed: 0 };
+  let most = 0;
+  for (let t = 0; t < seconds; t += DT) {
+    step(player);
+    most = Math.max(most, simulation.cars.filter(({ speed }) => speed < 0.5).length);
+  }
+  return { honks, free, most };
+}
+
+describe("REQ-078 a jam on the shipped map", () => {
+  it.each([
+    [-83, -89, 1],
+    [164, -311, 2],
+    [300, 300, 3],
+  ] as const)(
+    "at (%d, %d), seed %d",
+    (x, z, seed) => {
+      const { honks, free, most } = jam(x, z, seed, 180);
+      // Nobody honks while the traffic runs by itself, but for one who sleeps at a green light.
+      expect(free).toBeLessThanOrEqual(1);
+      expect(honks.length).toBeGreaterThan(0);
+      expect(most).toBeGreaterThanOrEqual(10);
+      for (const { time, x: atX, z: atZ, id } of honks) {
+        const near = honks.filter(
+          (one) =>
+            one.time >= time &&
+            one.time < time + 60 - DT &&
+            Math.hypot(one.x - atX, one.z - atZ) <= STREET,
+        );
+        expect(near.length).toBeLessThanOrEqual(MOST_PER_MINUTE);
+        const own = honks.filter((one) => one.id === id && one.time > time);
+        for (const one of own) expect(one.time - time).toBeGreaterThanOrEqual(4 - 1e-9);
+      }
+    },
+    60_000,
+  );
+
+  it("sounds the same with the same seed", () => {
+    expect(jam(-83, -89, 1, 60).honks).toEqual(jam(-83, -89, 1, 60).honks);
+  }, 60_000);
+});

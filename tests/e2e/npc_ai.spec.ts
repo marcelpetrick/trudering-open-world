@@ -100,7 +100,8 @@ test("REQ-028 a traffic car honks at the player's parked car, then passes or wai
     }
   }
   expect(honked).toBeDefined();
-  // After the honk it passes on the opposite lane when that is free, otherwise it waits.
+  // After the honk it passes on the opposite lane when that is free, otherwise it waits, and
+  // honks again now and then (REQ-078).
   let outcome = "";
   const pass = expect.poll(
     async () => {
@@ -113,7 +114,7 @@ test("REQ-028 a traffic car honks at the player's parked car, then passes or wai
   );
   await pass.toBe(true).catch(() => undefined);
   console.log(`car ${honked}: ${outcome}`);
-  expect(["pass", "wait"]).toContain(outcome);
+  expect(["pass", "wait", "honk"]).toContain(outcome);
   expect((await page.evaluate(() => window.__game?.car))?.health).toBe(100);
   expect(errors).toEqual([]);
 });

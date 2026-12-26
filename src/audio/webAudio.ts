@@ -36,6 +36,7 @@ import {
 } from "./facade";
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
+import type { createHornSounds } from "./hornSound";
 import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
 import { createSiren, type SirenRecording } from "./siren";
@@ -79,10 +80,6 @@ const LFO_EDGE_HZ = 90;
 const SUSPEND_AFTER_MS = 150;
 /** The door closes this long after the engine stops, in seconds. */
 const DOOR_AFTER_STOP = 0.3;
-/** A car horn: two tones a minor third apart, held this long, in seconds. */
-const HORN_HZ = [420, 505] as const;
-const HORN_SECONDS = 0.45;
-const HORN_LEVEL = 0.25;
 /**
  * A shout (REQ-031): a buzzing voice through two vowel formants ("a"), its pitch rising and
  * falling like "Hey!", held this long, in seconds.
@@ -318,25 +315,6 @@ export function createAudio(
     if (reverse) burst(at + 0.02, "bandpass", 1800, 4, 0.1, 0.002, 0.12);
     else burst(at + 0.03, "highpass", 2500, 0.7, 0.05, 0.001, 0.02);
   };
-  /** A traffic car's horn: two buzzing tones through a band-pass, held and released. */
-  const horn = (at: number, level: number) => {
-    const envelope = gain(0, master);
-    const tone = filter("bandpass", 1000, 0.9, envelope);
-    envelope.gain.setValueAtTime(0, at);
-    envelope.gain.linearRampToValueAtTime(HORN_LEVEL * level, at + 0.012);
-    envelope.gain.setValueAtTime(HORN_LEVEL * level, at + HORN_SECONDS);
-    envelope.gain.linearRampToValueAtTime(0, at + HORN_SECONDS + 0.06);
-    for (const hz of HORN_HZ) {
-      const source = ctx.createOscillator();
-      source.type = "sawtooth";
-      source.frequency.value = hz;
-      source.connect(tone);
-      source.start(at);
-      source.stop(at + HORN_SECONDS + 0.08);
-      // Both tones end together; disconnecting twice is harmless.
-      source.onended = () => envelope.disconnect();
-    }
-  };
   /** A person's shout: a voice-like burst whose pitch varies a little from shout to shout. */
   const shout = (at: number, level: number) => {
     const envelope = gain(0, master);
@@ -398,6 +376,14 @@ export function createAudio(
   options.crows?.calls.decode(ctx);
   options.crows?.flock.decode(ctx);
   const crows = createCrowSounds(ctx, master, options.crows);
+  // REQ-078: each honk makes its nodes and frees them.
+  // REQ-078: the horns are a later part, so that they take nothing from the start of the game. Without
+  // it the traffic is silent, and everything else goes on.
+  let horns: ReturnType<typeof createHornSounds> | undefined;
+  import("./hornSound").then(
+    (part) => (horns = part.createHornSounds(ctx, master)),
+    () => undefined,
+  );
   let skidLeft = 1;
   // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
   options.car?.decode(ctx);
@@ -514,9 +500,8 @@ export function createAudio(
         thump(at + 0.045, 180, 90, 0.38 * voice.gain, 0.09);
       }
     },
-    honk(level: number) {
-      if (level > 0) horn(now(), level);
-    },
+    honk: (_, car, ear) => horns?.play(car, ear),
+    horns: (ear, placeOf) => horns?.follow(ear, placeOf),
     scrape(voice) {
       const on = mode === "car";
       set(scrapeGain.gain, on ? voice.gain : 0);

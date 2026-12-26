@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-028: the small state machine of a traffic car (drive, follow, wait, pass, honk).
+// When it honks is in horns.test.ts (REQ-078).
 import { describe, expect, it } from "vitest";
 import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { boxContact, type Box } from "../../../src/cars/collision";
 import type { Pose, RoadGraph } from "../../../src/npc/graph";
 import {
   BLOCKED_PASS_SECONDS,
-  HONK_AFTER_SECONDS,
   PASS_FREE_AHEAD,
   carPose,
   createCar,
@@ -314,59 +314,57 @@ describe("traffic car states (REQ-028)", () => {
     expect(oncoming.s).toBeGreaterThan(400 - 80);
   });
 
-  it(`honks once when the player blocks it for more than ${HONK_AFTER_SECONDS} s`, () => {
+  it("shows the honk while it waits, until the time of the honk is over", () => {
     const graph = straight(400, 50);
-    const waiting = car(graph, 1, 0, 50);
-    const honks: number[] = [];
-    // The player's parked car centre on the lane, 2 m ahead of the bumper.
-    const parked: Obstacle = { ...playerCar(50 + half + PLAYER_RADIUS + 2), x: 0 };
-    const given = input({ obstacles: [parked], onHonk: (item) => honks.push(item.id) });
-    let cars = run(graph, [waiting], HONK_AFTER_SECONDS - 0.1, given);
-    expect(honks).toEqual([]);
-    expect(waiting.state).toBe("wait");
-    cars = run(graph, cars, 0.2, given);
-    expect(honks).toEqual([1]);
+    const waiting = { ...car(graph, 1, 0, 50), honking: 1 };
+    const parked: Obstacle = { ...playerCar(50 + half + PLAYER_RADIUS + 2), x: 0, speed: 1 };
+    run(graph, [waiting], 0.9, input({ obstacles: [parked] }));
     expect(waiting.state).toBe("honk");
-    run(graph, cars, 8, given);
-    expect(honks).toEqual([1]);
+    run(graph, [waiting], 0.2, input({ obstacles: [parked] }));
     expect(waiting.state).toBe("wait");
   });
 
-  it("does not honk at people who are not the player, nor at a wreck", () => {
-    const graph = straight(400, 50);
-    const honks: number[] = [];
-    const person: Obstacle = { x: 0, z: -(50 + half + 0.3 + 2), radius: 0.3 };
-    const waiting = car(graph, 1, 0, 50);
-    run(graph, [waiting], 5, input({ obstacles: [person], onHonk: () => honks.push(1) }));
-    const blocker = wreck(graph, 2, 0, 100);
-    run(graph, [blocker, car(graph, 3, 0, 100 - 2 * half - 2)], 5, input());
-    expect(honks).toEqual([]);
-    expect(waiting.state).toBe("wait");
-  });
-
-  it("passes the player's parked car on a two-way road after honking", () => {
+  it("passes the player's parked car on a two-way road", () => {
     const graph = twoWay();
     const waiting = car(graph, 1, 0, 50);
-    const honks: number[] = [];
     const parked = playerCar(50 + half + PLAYER_RADIUS + 2);
-    const given = input({ obstacles: [parked], onHonk: (item) => honks.push(item.id) });
+    const given = input({ obstacles: [parked] });
     run(graph, [waiting], BLOCKED_PASS_SECONDS + 0.2, given);
-    expect(honks).toEqual([1]);
     expect(waiting.state).toBe("pass");
     run(graph, [waiting], 15, given);
     expect(waiting.s).toBeGreaterThan(-parked.z + PLAYER_RADIUS + half);
     expect(waiting.state).toBe("drive");
   });
 
-  it("honks at, but never passes, the player's car while it still rolls, or the walker", () => {
+  it("goes round the player's car at a red light only 3 s after green (REQ-078)", () => {
+    // The bumper of the player is 11.9 m or 12.1 m before the line: they wait for the light, or not.
+    for (const [before, waits] of [
+      [11.9, true],
+      [12.1, false],
+    ] as const) {
+      const graph = crossing();
+      const at = 100 - before - PLAYER_RADIUS;
+      const waiting = car(graph, 1, 0, at - PLAYER_RADIUS - half - 2);
+      const obstacles = [playerCar(at)];
+      const red = input({ obstacles, trafficLightState: () => "red" });
+      const green = input({ obstacles, trafficLightState: () => "green" });
+      run(graph, [waiting], 10, red);
+      expect(waiting.pass === undefined).toBe(waits);
+      if (!waits) continue;
+      run(graph, [waiting], BLOCKED_PASS_SECONDS - 0.1, green);
+      expect(waiting.pass).toBeUndefined();
+      run(graph, [waiting], 0.2, green);
+      expect(waiting.pass).toBeDefined();
+    }
+  });
+
+  it("never passes the player's car while it still rolls, or the walker", () => {
     const graph = twoWay();
     const rolling = playerCar(50 + half + PLAYER_RADIUS + 2, 1);
     const walker: Obstacle = { x: 1.5, z: -(50 + half + 0.5 + 2), radius: 0.5, player: true };
     for (const blocker of [rolling, walker]) {
       const waiting = car(graph, 1, 0, 50);
-      const honks: number[] = [];
-      run(graph, [waiting], 8, input({ obstacles: [blocker], onHonk: () => honks.push(1) }));
-      expect(honks).toEqual([1]);
+      run(graph, [waiting], 8, input({ obstacles: [blocker] }));
       expect([waiting.state, waiting.shift]).toEqual(["wait", 0]);
     }
   });

@@ -170,7 +170,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
-| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
+| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
@@ -1068,19 +1068,19 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - `footsteps.ts`: foot plants from the gait phase, step intensity, one sound recipe per surface.
   - `drift.ts` (REQ-066): the squeal of a drift. Two tones, 6 % apart, beat against each other over a hiss. Level and pitch follow the slip of the rear axle and the speed. On soft ground there is only a rustle. While it sounds, the plain skid sound of `car.ts` goes down to 20 %, so both are one sound.
   - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings, the stored mute choice and the start on the first user gesture.
-  - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m. The engine idle (900 rpm) and redline (6,800 rpm) come from the car spec.
+  - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m ([B56](#b56-horns-with-a-reason-req-078)). The engine idle (900 rpm) and redline (6,800 rpm) come from the car spec.
 - Since 2026-12-23 (REQ-042) the car plays recordings (`carSounds.ts`, cut by [tools/cut_car_sounds.py](../tools/cut_car_sounds.py)):
   - Five engine loops of 0.9 to 1.02 s at 933, 1,800, 2,706, 4,040 and 5,228 rpm. Each holds whole engine cycles. Its length is a multiple of 160 samples at 16 kHz, so it is a whole number of samples at 44.1 and 48 kHz too.
   - All five run at once, each at the rate `wanted rpm / loop rpm`. So their firing strokes stay in step, and two neighbours cross-fade without beating. The level and a low-pass follow the load.
   - A shift closes the throttle for the car's `shiftPause`, glides the engine speed to the new gear and plays one of four lever recordings, never the same twice in a row. The handbrake clicks once when it is pulled.
   - The files load after the first drawn frame. The generated engine, shift and handbrake sound until every file is decoded, and for good when one fails.
-- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and plays the horn: two sawtooth tones (420 Hz and 505 Hz) through a band-pass, held for 0.45 s. It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
+- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and loads the horns ([B56](#b56-horns-with-a-reason-req-078)). It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
 - `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
   1. The audio is created when the page starts, before the world loads, so an early key press counts.
   2. Each change of the mode calls `setMode` with `soundMode(playerNow())`: getting into the car closes the door and starts the engine; leaving it stops the engine. **V** counts as both: in the airplane the engine of the waiting vehicle is off (REQ-057), and it stays off after the player leaves the airplane (REQ-071).
   3. Each frame that steps the car sends its telemetry (`carTelemetry`: rpm, gear, throttle, brake, speed, slip). Frames without a physics step send nothing. The tyres report the surface, axle slip and how much the brakes loaded the tyres. Crash, glass and panel sounds use the impact speed.
   4. Each walker step that plants a foot plays one footstep for the ground under that foot.
-  5. The NPC layer's `onHonk` plays the horn at the level for its distance from the player.
+  5. The NPC layer's `onHonk` starts a horn with `audio.honk`. While it sounds, each frame moves it with its car (`audio.horns`).
 - The engine sound covers 1st to 6th gear up to 200 km/h. The default engine has 4 cylinders, idles at 850 rpm and has its redline at 6500 rpm.
 - Brakes squeal only above 30 km/h (REQ-019). The squeal fades in over the next 3 m/s.
 - Autoplay rules: the audio context is created on the first key press, click or tap (a user gesture). Every later gesture resumes a suspended context.
@@ -1150,15 +1150,15 @@ Each traffic car and each person runs a small state machine on top of the lane d
 |---|---|---|
 | drive | follow | A car ahead on the route is within 40 m (bumper to bumper) and limits the speed. |
 | drive, follow | wait | The car stands (below 0.5 m/s) with a stop line, a car or an obstacle within 8 m. |
-| wait | honk | The player (the player's car or the walker) has blocked the car for more than 2 s. The car honks once per blocking. The honk state lasts 1 s, then the car is back in `wait`. |
+| wait | honk | The driver honks ([B56](#b56-horns-with-a-reason-req-078)). The honk state lasts as long as the honk, but 1 s at least, then the car is back in `wait`. A car that drives while it honks keeps its state. |
 | wait, honk | pass | A standing obstacle (a crashed car, a thrown car at rest (REQ-039), or the player's car below 0.5 m/s) has blocked the car for more than 3 s, there is an opposite lane, the turn back (3 m past the obstacle, plus 10 m) fits on the car's own lane, and the opposite lane is free for 40 m ahead of the front bumper. |
 | pass | drive | The car has moved back to its lane after it got 3 m past the obstacle, or after its lane ended. |
 
 - The car moves sideways at 1.5 m/s and turns at most 0.35 rad towards where it moves.
 - The opposite lane is the nearest lane within 8 m to the left that runs the other way. It is found once per lane and cached.
 - While a car passes, oncoming cars brake for it and for a point 12 m beyond where it turns back.
-- A car waiting at a red light or in a queue never passes.
-- The walker is never passed. A car that the walker blocks only honks.
+- A car waiting at a red light or in a queue never passes. Nor does one behind a player who waits at a red light: its 3 s start when the light is green (REQ-078).
+- The walker is never passed. A car honks at a walker who stands on its lane, but not at one who crosses.
 
 **People** (`walk`, `wait`, `cross`, `flee`, `look`, `greet`). The first that applies wins, in this order:
 
@@ -1201,9 +1201,9 @@ The wave uses the existing instanced figure. The per-instance walk attribute get
   - Cars turn into a dead end shorter than 15 m only when there is no other way, and they start with at least 15 m of lane ahead.
 - **What is not solved.** A stop can still last more than a minute (up to 77 s in 3 of 108 runs), for example where several approaches share one short link. Cars whose bodies block each other would stay: the circle rule moves a car only when its way is clear. This did not happen in the 108 runs. Turning cars still overlap each other at times. Numbers: [perf.md](perf.md#more-pedestrians-req-026).
 
-**Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. `createNpcLayer` takes an optional `onHonk` callback, and `main.ts` plays the horn with it. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
+**Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane, `flash` of the headlights) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. A honk also has its `reason`, `pattern`, `variant` (the type of the car) and `seconds`. `createNpcLayer` takes an optional `onHonk` callback, and `main.ts` plays the horn with it. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
 
-**Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). [fullLinks.test.ts](../tests/unit/npc/fullLinks.test.ts) has the rules at junctions and three places of the shipped map that locked before. [walkRound.test.ts](../tests/unit/npc/walkRound.test.ts) has the ways round things. The first three test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 1.9 s and 2.1 s, 7.9 m and 8.1 m, 0.9 m/s and 1.1 m/s, 24.9 m and 25.1 m, 1.9 m and 2.1 m. [pedestrianSafety.test.ts](../tests/unit/npc/pedestrianSafety.test.ts) drives the car straight at four people at 10, 50 and 200 km/h. It checks every step that the gap between the car body and each person stays above 0, and that each person was more than 2 m from the car's line while the car was beside them. It also checks a wall on one side and a narrow alley. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. The REQ-031 test rolls the car at a person at 50 km/h from 14 m. In every frame for 1.5 s it measures the gap between the car body and the person. The person must end more than 2 m from the car's line, the gap must stay above 0, a bubble with a line must show, a shout must reach the sound and the car's health must stay 100. Lane geometry and frame timing vary, so each check tries up to six cars or people.
+**Checks.** Unit tests: [carAi.test.ts](../tests/unit/npc/carAi.test.ts), [pedestrianAi.test.ts](../tests/unit/npc/pedestrianAi.test.ts) and [simulationAi.test.ts](../tests/unit/npc/simulationAi.test.ts). [fullLinks.test.ts](../tests/unit/npc/fullLinks.test.ts) has the rules at junctions and three places of the shipped map that locked before. [walkRound.test.ts](../tests/unit/npc/walkRound.test.ts) has the ways round things. The first three test each threshold on both sides: 2.9 s and 3.1 s, 39 m and 41 m, 7.9 m and 8.1 m, 0.9 m/s and 1.1 m/s, 24.9 m and 25.1 m, 1.9 m and 2.1 m. [pedestrianSafety.test.ts](../tests/unit/npc/pedestrianSafety.test.ts) drives the car straight at four people at 10, 50 and 200 km/h. It checks every step that the gap between the car body and each person stays above 0, and that each person was more than 2 m from the car's line while the car was beside them. It also checks a wall on one side and a narrow alley. The e2e test is [npc_ai.spec.ts](../tests/e2e/npc_ai.spec.ts). It runs the production build in real time. It parks the player's car 30 m ahead of a moving traffic car. The car must honk, then pass or wait. Then the test rolls the car at a person at 40 km/h. The person must jump more than 2 m from the car's line. The REQ-031 test rolls the car at a person at 50 km/h from 14 m. In every frame for 1.5 s it measures the gap between the car body and the person. The person must end more than 2 m from the car's line, the gap must stay above 0, a bubble with a line must show, a shout must reach the sound and the car's health must stay 100. Lane geometry and frame timing vary, so each check tries up to six cars or people.
 
 ### B24. Road surfaces and ground contact (REQ-017, REQ-032)
 
@@ -2878,3 +2878,45 @@ Traffic cars, parked cars and police cars use the same code for their damage. It
 1. Run `npx vitest run tests/unit/npc tests/unit/street tests/unit/police`. All tests pass.
 2. Run `npx playwright test --project=scenes tests/e2e/scenes/squash.spec.ts`. All four tests pass, and each attaches its pictures to the report. To keep them in a folder, set `SQUASH_PICTURES` to it.
 3. Look at the pictures: each type whole, hit in front and pressed flat, the tank on a boot, a lost door, a lost wheel and a bent rear.
+
+### B56. Horns with a reason (REQ-078)
+
+[REQ-078](requirements.md#requirements) · [A-81](requirements.md#assumptions-to-confirm) (all numbers) · [cost](perf.md#horns-of-the-traffic-req-078)
+
+| File | Job |
+|---|---|
+| [hornRules.ts](../src/npc/hornRules.ts) | One rule for each reason, the three tempers, and how long a honk lasts. |
+| [horns.ts](../src/npc/horns.ts) | What each driver remembers, and the limits that prevent a concert. |
+| [traffic.ts](../src/npc/traffic.ts) | `viewAhead`: the car ahead, the next light, and where the player is on the way of the car. |
+| [horn.ts](../src/audio/horn.ts) | The two tones of each type of car, and how the player hears them: side, level, air, pitch. |
+| [hornSound.ts](../src/audio/hornSound.ts) | The audio graph. |
+
+```mermaid
+flowchart LR
+  simulation["simulation.ts"] -- "moves the player and the cars" --> horns["horns.ts"]
+  horns -- "asks for the way ahead" --> traffic["traffic.ts"]
+  horns -- "checks each reason" --> rules["hornRules.ts"]
+  horns -- "honk: reason, pattern, type, length" --> main["main.ts"]
+  main -- "starts it, then moves it each frame" --> sound["hornSound.ts"]
+  sound -- "tones, side, level, air, pitch" --> horn["horn.ts"]
+```
+
+The diagram shows how a honk gets from the traffic to the sound (code view).
+
+**Reasons.** A danger (touched, nearly hit, oncoming, hard braking, cut in) gives a honk at once. The worst one comes first. Waiting (the lane is blocked, or the light is green) gives the honks of the driver's temper, one after the other. The driver starts again from the first one when the way is free. A player who was put somewhere else, for example by a reset, neither cut in nor braked.
+
+**Same seed, same honks.** The temper and the length of a long honk come from the seed and the number of the car. The horns take nothing from the random numbers of the traffic, so the cars drive the same way with and without them. [mixSeed](../src/rng.ts) alone is not enough for this: its upper bits hardly change with the number of the car. So it only starts the generator, as everywhere else.
+
+**Who has a horn.** Only the cars on their lanes have a driver in `horns.ts`. A wreck, a car whose driver is out and a police car are in other lists. When a car leaves its lane while it honks, the horn stops.
+
+**The sound.** It is made in code. Two discs with 24 partials each go through a high-pass (thin for a small car, full for a van) and a peak at 2.6 kHz, the ring of the steel. The pitch rises by 3.5 % in the first 35 ms. Each disc of each car is up to 25 cents off. While a horn sounds, each frame sets its side, level, low-pass (9 kHz next to the car, 3 kHz at 100 m) and its shift of pitch: about 4 % at 50 km/h.
+
+**A later part.** The browser loads `hornSound.ts` with `horn.ts` when the audio starts, so the start code stays small. If that fails, the honks are silent and the game goes on.
+
+**Headlights.** `flash` of a car is 1 while its driver flashes the headlights with a long honk. Nothing draws it yet.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/npc tests/unit/audio`. All tests pass.
+2. Run `npx playwright test --project=chromium tests/e2e/audio.spec.ts`. All tests pass.
+3. Start the game with `npm run dev`, get into the car and stop on a lane. The car behind honks within 3 s.

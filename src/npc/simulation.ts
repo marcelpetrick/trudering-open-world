@@ -45,6 +45,7 @@ import { DRIVER_LINES, DRIVER_RADIUS, type DriverStage } from "./drivers";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
+import { createHorns, movingOf, type Honk } from "./horns";
 import {
   PERSON_RADIUS,
   createPedestrian,
@@ -79,6 +80,7 @@ import {
   createCar,
   lightsOff,
   stepTraffic,
+  viewAhead,
   type CarState,
   type Obstacle,
   type TrafficCar,
@@ -95,11 +97,11 @@ export interface NpcOptions {
   readonly pedestrianRing?: Ring;
   /** Shops, schools and bus stops, where more people walk (A-59). */
   readonly busyPlaces?: readonly BusyPlace[];
-  /** Called when a traffic car honks at the player (REQ-028), for the sound. */
-  readonly onHonk?: (event: NpcEvent) => void;
+  /** Called when a traffic car honks (REQ-078), for the sound. */
+  readonly onHonk?: (event: HonkEvent) => void;
   /**
    * Called when a person jumps aside from the player's car and shouts (REQ-031), and when the driver
-   * of a hit car complains (REQ-068), for the sound.
+   * of a hit car (REQ-068) or one who has honked in vain (REQ-078) complains, for the sound.
    */
   readonly onShout?: (event: NpcEvent) => void;
   /** REQ-039: ground height under thrown cars (0 without it). */
@@ -118,8 +120,8 @@ export interface NpcOptions {
   readonly profile?: Probe | undefined;
 }
 
-/** A reaction of an NPC that has just started (REQ-028). */
-export interface NpcEvent {
+/** A reaction of an NPC that has just started (REQ-028); a honk tells more (REQ-078). */
+export interface NpcEvent extends Partial<Honk> {
   readonly kind: "honk" | "pass" | "complain" | "driveOn" | PedestrianEvent["kind"];
   readonly id: number;
   /** Simulated seconds since the start. */
@@ -127,6 +129,8 @@ export interface NpcEvent {
   readonly x: number;
   readonly z: number;
 }
+
+export type HonkEvent = NpcEvent & Honk;
 
 /** The state of each NPC, for the test hook (REQ-028). */
 export interface NpcStates {
@@ -139,6 +143,8 @@ export interface NpcStates {
     readonly speed: number;
     /** Metres left on the car's lane. */
     readonly room: number;
+    /** 1 while the headlights flash with a long honk, else 0 (REQ-078). */
+    readonly flash: number;
   }[];
   readonly pedestrians: readonly {
     readonly id: number;
@@ -332,8 +338,21 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     options.onShout?.(record("complain", id, x, z)),
   );
 
-  function record(kind: NpcEvent["kind"], id: number, x: number, z: number) {
-    const event = { kind, id, time, x, z };
+  const horns = createHorns({
+    seed,
+    view: (car, thing) => viewAhead(graph, cars, car, lights, thing),
+    onHonk(car, { x, z }, honk) {
+      const event = { ...record("honk", car.id, x, z, honk), ...honk };
+      options.onHonk?.(event);
+    },
+    onGiveUp(car, { x, z }) {
+      const event = record("complain", car.id, x, z);
+      options.onShout?.(event);
+    },
+  });
+
+  function record(kind: NpcEvent["kind"], id: number, x: number, z: number, honk?: Honk) {
+    const event: NpcEvent = { kind, id, time, x, z, ...honk };
     events.push(event);
     if (events.length > MAX_EVENTS) events.shift();
     return event;
@@ -591,11 +610,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       stopAtContact: true,
       box: { heading: picnic.yaw, halfLength: picnic.halfSize, halfWidth: picnic.halfSize },
     };
-    const onHonk = (car: TrafficCar) => {
-      const { x, z } = carPose(graph, car);
-      const event = record("honk", car.id, x, z);
-      options.onHonk?.(event);
-    };
+    const onFoot =
+      blanket ?? (view.walker && { ...view.walker, radius: WALKER_RADIUS, player: true });
+    horns.watch(seconds, { car: playerBox, walker: view.walker, body: playerCar, onFoot });
     const onEvent = (event: PedestrianEvent) => {
       const person = people.find(({ id }) => id === event.id) as Pedestrian;
       const { x, z } = pedestrianPose(graph.walk, person);
@@ -638,8 +655,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         });
       }
       obstacles.push(...solid);
-      if (blanket) obstacles.push(blanket);
-      else if (view.walker) obstacles.push({ ...view.walker, radius: WALKER_RADIUS, player: true });
+      if (onFoot) obstacles.push(onFoot);
       if (playerCar) obstacles.push(playerCar);
       for (const { x, z, heading, speed, halfLength, halfWidth } of police) {
         const box = { heading, halfLength, halfWidth };
@@ -650,11 +666,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         obstacles,
         trafficLightState: lights,
         pick,
-        onHonk,
         ...(options.wall && { wall: options.wall }),
       });
+      const poses = cars.map((car) => carPose(graph, car));
+      horns.step(dt, cars, poses);
       profile?.end("traffic");
-      for (const car of cars) aftermath.follow(car.id, carPose(graph, car), car.speed);
+      cars.forEach((car, i) => {
+        aftermath.follow(car.id, poses[i] as Pose, car.speed);
+      });
       const now = new Set<number>();
       for (const car of cars) {
         if (!car.pass) continue;
@@ -690,7 +709,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       cars: cars.map((car) => {
         const { x, z, heading } = carPose(graph, car);
         const room = (graph.lanes[car.lane]?.length ?? 0) - car.s;
-        return { id: car.id, state: car.state, x, z, heading, speed: car.speed, room };
+        const { id, state, speed, flash = 0 } = car;
+        return { id, state, x, z, heading, speed, room, flash };
       }),
       pedestrians: people.map((person) => {
         const { x, z, heading } = pedestrianPose(graph.walk, person);
@@ -732,6 +752,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     step,
     carBoxes,
     states,
+    /** REQ-078: where a traffic car is and how it moves (m/s); undefined once it is off its lane. */
+    carAt(id: number) {
+      const car = cars.find((one) => one.id === id);
+      return car && movingOf(car, carPose(graph, car));
+    },
     /** REQ-068: the damage, the drivers and the damaged cars that drive again. */
     aftermath,
     /** Where everybody outside is now: the people, and the drivers of hit cars (REQ-068). */
@@ -768,6 +793,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       if (hit) {
         hit.stalled = Math.max(hit.stalled, STALL_SECONDS);
         hit.speed = 0;
+        horns.touch(hit.id);
       }
       const { impact, normal } = result;
       return { car: result.car, impact, hit, point, normal, hitSpeed, wreck };

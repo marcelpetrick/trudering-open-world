@@ -66,7 +66,7 @@ const { lanes } = graphOf([
 const car = (change: Partial<TrafficCar> = {}): TrafficCar => ({
   ...{ id: 1, lane: NORTH, s: 90, speed: 10, route: [LEFT], variant: 0, paint: 0 },
   ...{ waited: 0, stalled: 0, stood: 0, state: "drive", shift: 0, drift: 0 },
-  ...{ blocked: 0, blockedByPlayer: 0, honked: false, honking: 0 },
+  ...{ blocked: 0, honking: 0 },
   ...change,
 });
 

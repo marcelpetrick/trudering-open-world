@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-078: the horn of each type of car, its strokes, and how the player hears it.
+import { describe, expect, it } from "vitest";
+import {
+  hearHorn,
+  hornOf,
+  nightLevel,
+  strokesOf,
+  type HornEar,
+  type HornPlace,
+} from "../../../src/audio/horn";
+import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
+
+const indexOf = (name: string) => CAR_SHAPES.findIndex((shape) => shape.name === name);
+const cents = (a: number, b: number) => 1200 * Math.log2(a / b);
+/** The camera looks north (towards -z): right is +x. */
+const ear: HornEar = { x: 0, z: 0, height: 0, rightX: 1, rightZ: 0, vx: 0, vz: 0 };
+const at = (x: number, z: number, change: Partial<HornPlace> = {}): HornPlace => ({
+  ...{ x, z, vx: 0, vz: 0 },
+  ...change,
+});
+
+describe("REQ-078 the horn of a type", () => {
+  it("is high and thin on a small car, low and full on a van and an SUV", () => {
+    const tone = (name: string) => hornOf(indexOf(name), 1);
+    const [small, saloon] = [tone("small car"), tone("saloon")];
+    for (const low of [tone("van"), tone("SUV"), tone("delivery van")]) {
+      expect(low.hz[0]).toBeLessThan(saloon.hz[0]);
+      expect(low.thin).toBeLessThan(saloon.thin);
+    }
+    expect(small.hz[0]).toBeGreaterThan(saloon.hz[0]);
+    expect(small.thin).toBeGreaterThan(saloon.thin);
+  });
+
+  it("differs between all types of the traffic, with two tones about a third apart", () => {
+    const types = [...new Set(CAR_MIX)].map((variant) => hornOf(variant, 1));
+    expect(new Set(types.map(({ hz }) => hz[0])).size).toBe(types.length);
+    for (const { hz } of types) {
+      expect(cents(hz[1], hz[0])).toBeGreaterThan(300);
+      expect(cents(hz[1], hz[0])).toBeLessThan(450);
+    }
+  });
+
+  it("is at most 25 cents off, another way for each car, and always the same for one", () => {
+    const pitches = Array.from({ length: 200 }, (_, id) => cents(hornOf(1, id).hz[0], 400));
+    expect(Math.max(...pitches)).toBeLessThanOrEqual(25);
+    expect(Math.max(...pitches)).toBeGreaterThan(20);
+    expect(Math.min(...pitches)).toBeGreaterThanOrEqual(-25);
+    expect(Math.min(...pitches)).toBeLessThan(-20);
+    expect(hornOf(1, 7)).toEqual(hornOf(1, 7));
+    // A type without a horn of its own has that of the first one.
+    expect(hornOf(99, 7)).toEqual(hornOf(0, 7));
+  });
+
+  it("sounds once, or twice for a double tap", () => {
+    expect(strokesOf("tap", 0.12)).toEqual([[0, 0.12]]);
+    expect(strokesOf("long", 2)).toEqual([[0, 2]]);
+    const [first, second] = strokesOf("double", 0.36);
+    expect(first).toEqual([0, 0.12]);
+    expect(second?.[0]).toBeCloseTo(0.24, 9);
+    expect(second?.[1]).toBeCloseTo(0.12, 9);
+  });
+});
+
+describe("REQ-078 a horn in the ear of the player", () => {
+  it("comes from the side of the car", () => {
+    expect(hearHorn(at(20, 0), ear).pan).toBeCloseTo(0.85, 9);
+    expect(hearHorn(at(-20, 0), ear).pan).toBeCloseTo(-0.85, 9);
+    expect(hearHorn(at(0, 20), ear).pan).toBeCloseTo(0, 9);
+    // Very near it is heard from both sides.
+    expect(hearHorn(at(1, 0), ear).pan).toBeCloseTo(0.85 / 3, 9);
+    // The camera turned round.
+    expect(hearHorn(at(20, 0), { ...ear, rightX: -1 }).pan).toBeCloseTo(-0.85, 9);
+  });
+
+  it("gets quieter and duller with the distance", () => {
+    const heard = [5, 20, 100, 249].map((x) => hearHorn(at(x, 0), ear));
+    expect(heard.map(({ gain }) => gain)).toEqual([1, 0.25, 0.05, 5 / 249]);
+    const airs = heard.map(({ cutoff }) => Math.round(cutoff));
+    expect(airs).toEqual([8514, 7207, 2963, 700]);
+    expect(hearHorn(at(250, 0), ear).gain).toBe(0);
+    // High above, in the airplane.
+    expect(hearHorn(at(0, 0), { ...ear, height: 50 }).gain).toBe(0.1);
+  });
+
+  it("is a little higher while the car comes nearer, and lower when it goes away", () => {
+    const pitch = (vx: number, change: Partial<HornEar> = {}) =>
+      hearHorn(at(20, 0, { vx }), { ...ear, ...change }).cents;
+    expect(pitch(-14)).toBeCloseTo(-1200 * Math.log2(1 - 14 / 343), 9);
+    expect(pitch(-14)).toBeGreaterThan(70);
+    expect(pitch(14)).toBeLessThan(-65);
+    // Side by side at the same speed nothing changes.
+    expect(pitch(14, { vx: 14 })).toBeCloseTo(0, 9);
+    expect(pitch(500)).toBe(pitch(60));
+    expect(pitch(-500)).toBe(pitch(-60));
+  });
+
+  it("is as loud at night as by day, because the game has no night yet", () => {
+    expect([0, 3, 12, 23].map(nightLevel)).toEqual([1, 1, 1, 1]);
+  });
+});

@@ -18,6 +18,8 @@ export function fakeContext() {
     Q: param(),
     pan: param(),
     playbackRate: param(),
+    detune: param(),
+    setPeriodicWave: vi.fn(),
     onended: undefined as (() => void) | undefined,
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -30,6 +32,7 @@ export function fakeContext() {
     created.push(made);
     return made;
   };
+  const waves: { real: Float32Array; imag: Float32Array }[] = [];
   const ctx = {
     currentTime: 1,
     destination: node(),
@@ -38,6 +41,10 @@ export function fakeContext() {
     createBufferSource: make,
     createBiquadFilter: make,
     createStereoPanner: make,
+    createPeriodicWave(real: Float32Array, imag: Float32Array) {
+      waves.push({ real, imag });
+      return waves.at(-1);
+    },
   };
-  return { ctx: ctx as unknown as BaseAudioContext, created };
+  return { ctx: ctx as unknown as BaseAudioContext, created, waves };
 }

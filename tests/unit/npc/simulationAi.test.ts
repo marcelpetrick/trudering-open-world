@@ -60,6 +60,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       heading: pose.heading,
       speed: car.speed,
       room: (graph.lanes[car.lane]?.length ?? 0) - car.s,
+      flash: 0,
     });
     expect(states.pedestrians[0]?.state).toBe("walk");
     expect(npc.events).toEqual([]);
@@ -199,7 +200,12 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     expect(npc.cars).toContain(car);
     expect(car.s).toBeCloseTo(contact - 2, 1);
     expect([car.speed, car.state]).toEqual([0, "wait"]);
-    expect(npc.events.map(({ kind }) => kind)).toEqual(["honk"]);
+    // A normal driver: a tap, 7 s later a longer honk, and 7 s later a long one (REQ-078).
+    expect(npc.events.map(({ kind, pattern }) => [kind, pattern])).toEqual([
+      ["honk", "tap"],
+      ["honk", "normal"],
+      ["honk", "long"],
+    ]);
   });
 
   it("people stop to look at the blanket once and then walk on during the picnic", () => {

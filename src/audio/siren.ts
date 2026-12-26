@@ -2,7 +2,7 @@
 /**
  * The siren of the police car (REQ-051): a loop cut from a recording (credits.ts). While that is
  * not loaded, or if it cannot load or decode, two tones made in the browser take turns instead.
- * It gets quieter with the distance. Like the horn and the shouts it has no Doppler shift.
+ * It gets quieter with the distance. Like the shouts it has no Doppler shift.
  * createSiren plays into the master volume, so mute and volume count for it too.
  */
 import { finite } from "./finite";
