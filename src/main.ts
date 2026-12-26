@@ -12,7 +12,6 @@ import {
   Scene,
   Vector2,
   Vector3,
-  WebGLRenderTarget,
   WebGLRenderer,
   type Object3D,
   type Texture,
@@ -231,14 +230,14 @@ import {
   stepPicnic,
   type PicnicState,
 } from "./picnic/state";
-import { inventory, layerNames, measureVariants, type Variant } from "./perf/layers";
 import {
-  MOVER_LAYER,
-  STATIC_SHADOW_LAYER,
-  createSun,
-  installShadowPatch,
-  markMovers,
-} from "./shadows";
+  createContacts,
+  createProfileHooks,
+  createSceneHooks,
+  type SceneHooks,
+  type Stage,
+} from "./perf/hooks";
+import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
 import { createSpeedOverlay, parseStreetLife } from "./street";
@@ -466,9 +465,6 @@ async function start() {
   const look = installLook(renderer, scene, camera, sunShadows);
   // The picture can also go while the world loads.
   remakes.push(look.restore);
-  // The clip capture can change the fog density and the far plane; these are the game's.
-  const fog = scene.fog as FogExp2;
-  const fogDensity = fog.density;
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
   const [loaded, letGoOfLight] = await Promise.all([
@@ -485,7 +481,6 @@ async function start() {
   const shops = manual
     ? Promise.resolve([])
     : loadShops(world.files, world.manifestUrl, world.fetchFile, guard.missing);
-  const { far } = camera;
   once(() => world.bakeTreeImpostors(renderer));
   remakes.push(
     () => world.look?.restore(),
@@ -638,15 +633,7 @@ async function start() {
   let respawns = 0;
   let blastQueued = false;
   const healthBar = createHealthBar(hudHeader);
-  let contacts: SceneContact[] = [];
-  const recordPlayer = manual
-    ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
-        contacts.push({ actor: "player", obstacle, incomingSpeedMps })
-    : undefined;
-  const recordCar = manual
-    ? (obstacle: SceneObstacle, incomingSpeedMps: number) =>
-        contacts.push({ actor: "car", obstacle, incomingSpeedMps })
-    : undefined;
+  const contacts = manual ? createContacts() : undefined;
   /** Where the player is now, and whether they walk, drive or fly (REQ-057). */
   const playerNow = () =>
     playerPlace({
@@ -932,7 +919,7 @@ async function start() {
     heightAt: world.heightAt,
     vehicle: ownVehicle,
     bodiesNow,
-    observe: recordPlayer,
+    observe: contacts?.player,
   });
   const [spawnX, , spawnZ, heading] = world.spawn;
   // A stored tank is so long that the player starts beside it.
@@ -1201,8 +1188,7 @@ async function start() {
   let staticShadowUpdates = 0;
   let startRender: NonNullable<Window["__game"]>["startRender"];
   // The scene-test build fills this in; it stays undefined in the production build.
-  let sceneHook:
-    Pick<NonNullable<Window["__game"]>, "runScene" | "graphics" | "capture"> | undefined;
+  let sceneHook: SceneHooks | undefined;
   Object.defineProperty(window, "__game", {
     value: Object.freeze({
       get mode() {
@@ -1389,33 +1375,7 @@ async function start() {
         return npc?.stats;
       },
       get profile() {
-        if (!profile) return undefined;
-        return {
-          sections: profile.summary(),
-          counts: profile.counts(),
-          reset() {
-            profile.reset();
-            submitted = undefined;
-          },
-          prepare: prepareProfile,
-          resume: runAnimation,
-          row: () => profile.row(),
-          memory: renderer.info.memory,
-          settle: settleStart,
-          frames: frame.loop,
-          /** What tests/perf/layerCount.ts needs to count the work of each layer. */
-          view: {
-            ...{ renderer, scene, camera, sun: sun.shadow.camera },
-            layerOf: layerNames(layerGroups(), STATIC_SHADOW_LAYER),
-            target: (width: number, height: number) =>
-              new WebGLRenderTarget(width, height, { stencilBuffer: true }),
-          },
-          /** Puts the car on its way without a new car: the drives of tests/perf follow a path. */
-          place(pose: CarPose & { speed: number }) {
-            car = { ...car, ...pose };
-            session = { ...session, car };
-          },
-        };
+        return profiling?.state();
       },
       get audio() {
         return { muted: audio.muted, started: audio.started, ...audio.stats, probe: audio.probe() };
@@ -2565,7 +2525,7 @@ async function start() {
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
             canRespawn: distanceToCar(walker, carSpawn, vehicle.spec) > RADIUS,
-            observe: recordCar,
+            observe: contacts?.car,
             // Half the drive force off the asphalt carriageway (REQ-027).
             surfaceAt: world.roads?.surfaceAt,
             road: world.roads,
@@ -3203,12 +3163,19 @@ async function start() {
   // A new graphics context has lost all of it (REQ-080).
   remakes.push(() => frame.renew());
 
-  /** Loads the ground tiles around the camera, so a capture shows the same ground each run. */
-  async function groundTiles() {
-    world.look?.update(camera.position.x, camera.position.z);
-    await world.look?.settled();
-  }
-
+  // What the hooks of the profiling run and of the scenes do in the game (src/perf/hooks.ts).
+  const stage: Stage = {
+    ...{ frame, gl, camera, lookAt, keys, carSpawn },
+    walker: () => walker,
+    ...{ setMode, leavePogo, placeWalker, resetCar, placeCamera, ready },
+    turn: (view) => (orbit = { ...orbit, ...view }),
+    /** The ground tiles too, so a capture shows the same ground each run. */
+    async settle() {
+      await world.roads?.update(camera.position.x, camera.position.z);
+      world.look?.update(camera.position.x, camera.position.z);
+      await world.look?.settled();
+    },
+  };
   /** The layers of the profiling runs. */
   const layerGroups = () => ({
     terrain: [world.layers.terrain],
@@ -3222,242 +3189,36 @@ async function start() {
     movers: [character.group, cats.group, stick.group],
     effects: [effects.group],
   });
-
-  /**
-   * Profiling run only: the cost of the current view with one layer changed at a time, and
-   * the meshes and triangles each layer holds. Blocks the page for a few frames.
-   */
-  function measureLayers() {
-    const hide =
-      (...parts: Object3D[]): Variant =>
-      () => {
-        const shown = parts.filter((part) => part.visible);
-        for (const part of shown) part.visible = false;
-        return () => shown.forEach((part) => (part.visible = true));
-      };
-    const groups = layerGroups();
-    const variants: Record<string, Variant> = Object.fromEntries(
-      Object.entries(groups).map(([name, parts]) => [`no ${name}`, hide(...parts)]),
-    );
-    variants["static shadow redraw"] = () => {
-      sun.shadow.needsUpdate = true;
-      return () => (sun.shadow.needsUpdate = false);
-    };
-    variants["no mover shadow"] = () => {
-      sunShadows.movers.castShadow = false;
-      return () => (sunShadows.movers.castShadow = true);
-    };
-    const layers = measureVariants(variants, () => {
-      // The look counts every pass of a frame, so the counters are reset by hand.
-      renderer.info.reset();
-      renderer.render(scene, camera);
-      const { calls, triangles } = renderer.info.render;
-      return { calls, triangles };
+  const profiling =
+    profile &&
+    createProfileHooks({
+      ...{ ...stage, profile, renderer, scene, shadows: sunShadows, eyeHeight: EYE_HEIGHT },
+      ...{ groups: layerGroups, resume: runAnimation, loop: frame.loop, settleStart },
+      place(pose) {
+        car = { ...car, ...pose };
+        session = { ...session, car };
+      },
     });
-    const contents = Object.fromEntries(
-      Object.entries(groups).map(([name, parts]) => [name, inventory(parts)]),
-    );
-    return { layers, contents };
-  }
 
-  /** Render a reproducible view before starting the live profiling window. */
-  async function prepareProfile(pose: "start" | "drive" | "junction" | "fly") {
-    let warmupTicks = 60;
-    if (pose === "drive") {
-      setMode({ ground: "car", flying: false });
-      resetCar(carSpawn, 50 / 3.6);
-      keys.add("KeyW");
-    } else if (pose === "junction") {
-      leavePogo();
-      placeWalker({ x: 6, z: -360 }, -Math.PI * 0.75);
-      orbit = { ...orbit, yaw: walker.heading };
-      warmupTicks = 360;
-    } else if (pose === "fly") {
-      setMode({ ground: "walk", flying: true });
-      const target = { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z };
-      placeCamera({ eye: { x: target.x + 220, y: target.y + 240, z: target.z + 300 }, target });
-    }
-
-    for (let tick = 0; tick < warmupTicks; tick++) frame.step(STEP, 1, 0);
-    keys.clear();
-    updateTrees(frame.now.ticks * STEP);
-    await world.roads?.update(camera.position.x, camera.position.z);
-    await groundTiles();
-    frame.draw();
-    const costs = measureLayers();
-    frame.draw();
-    ready();
-
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    const rendererName: unknown = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-    return {
-      eye: camera.position.toArray(),
-      target: lookAt.toArray(),
-      fov: camera.fov,
-      renderer: String(rendererName),
-      ticks: frame.now.ticks,
-      ...costs,
-    };
-  }
-
-  let submitted: number | undefined;
   // The page is ready once the GPU has finished the first frame.
   let pictures = 0;
   // The scenes of the tests press a key and read the page in the same step.
   if (manual || profile) await menus.ahead();
-  if (testBuild) {
-    const errors: number[] = [];
-    async function present() {
-      await world.roads?.update(camera.position.x, camera.position.z);
-      await groundTiles();
-      frame.draw();
-      gl.finish();
-      for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) {
-        errors.push(error);
-      }
-      await new Promise<void>((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => done())),
-      );
-    }
-
-    function snapshot(tick: number): SceneState {
-      return {
-        tick,
+  if (manual && contacts) {
+    sceneHook = createSceneHooks({
+      ...{ ...stage, contacts, heightAt: world.heightAt, fog: scene.fog as FogExp2 },
+      spawn: { x: spawnX, z: spawnZ, heading },
+      state: () => ({
         mode: currentMode(mode),
-        player: {
-          x: walker.x,
-          y: walker.y,
-          z: walker.z,
-          heading: walker.heading,
-          speed: walker.speed,
-          groundY: world.heightAt(walker.x, walker.z),
-        },
-        car: {
-          x: car.x,
-          y: vehicle.root.position.y,
-          z: car.z,
-          heading: car.heading,
-          speed: car.speed,
-          groundY: world.heightAt(car.x, car.z),
-        },
-        drawnPlayer: {
-          x: character.group.position.x,
-          y: character.group.position.y,
-          z: character.group.position.z,
-        },
-        camera: {
-          eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
-          target: { x: lookAt.x, y: lookAt.y, z: lookAt.z },
-        },
-        contacts,
-      };
-    }
-
-    const pressed = new Set<string>();
-    function press(keyEvents: readonly SceneKey[]) {
-      for (const { type, code } of keyEvents) {
-        const repeat = type === "down" && pressed.has(code);
-        if (type === "down") pressed.add(code);
-        else pressed.delete(code);
-        window.dispatchEvent(new KeyboardEvent(`key${type}`, { code, repeat, cancelable: true }));
-      }
-    }
-
-    let ran = false;
-    let tick = 0;
-    /** How far each picture is behind the last step (s). */
-    let rest = 0;
-    async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
-      if (ran) throw new Error("Open a fresh scene page for each spec.");
-      await pieces.load();
-      // The spec arrives from the browser test at run time, so check the declared values.
-      if (
-        (spec.hz as number) !== 60 ||
-        !Number.isInteger(spec.ticks) ||
-        spec.ticks < 1 ||
-        spec.ticks > 300
-      ) {
-        throw new RangeError("A scene needs 1–300 ticks at 60 Hz.");
-      }
-      if (!Number.isSafeInteger(spec.seed)) throw new RangeError("A scene needs an integer seed.");
-      const frameRest = spec.frameRest ?? 0;
-      if (!(frameRest >= 0 && frameRest < 1)) throw new RangeError("frameRest is 0 to below 1.");
-      const events: SceneInput[][] = Array.from({ length: spec.ticks }, () => []);
-      for (const event of spec.inputs) {
-        const bucket = events[event.atTick];
-        if (!bucket) throw new RangeError("Scene input is outside the tick range.");
-        bucket.push(event);
-      }
-      ran = true;
-      keys.clear();
-      picnic = IDLE_PICNIC;
-      leavePogo();
-      const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
-      placeWalker(player, player.heading);
-      const parked = spec.car ?? carSpawn;
-      resetCar(parked, 0);
-      if (spec.vehicle) changeVehicle(spec.vehicle);
-      resetCar(parked, spec.car?.speedMps ?? 0);
-      placeCar(0);
-      orbit = { yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 };
-      setMode(
-        spec.mode === "fly"
-          ? { ground: spec.returnTo, flying: true }
-          : { ground: spec.mode, flying: false },
-      );
-      if (spec.mode === "fly") placeCamera(spec.camera);
-      rest = frameRest * STEP;
-      frame.step(0, 0, rest);
-      contacts = [];
-      const states = [snapshot(0)];
-      for (const [atTick, tickEvents] of events.entries()) {
-        contacts = [];
-        press(tickEvents);
-        frame.step(STEP, 1, rest);
-        states.push(snapshot(atTick + 1));
-      }
-      if (spec.screenshotCamera) placeCamera(spec.screenshotCamera);
-      await present();
-      ready();
-      tick = spec.ticks;
-      return states;
-    }
-
-    // Frame capture for the teaser clips (tools/capture_clip.ts): after runScene, it plays
-    // the scene on one tick at a time and draws a frame from any camera pose.
-    const capture: SceneCapture = {
-      tick(keyEvents) {
-        if (!ran) throw new Error("Run a scene before stepping it.");
-        contacts = [];
-        press(keyEvents);
-        frame.step(STEP, 1, rest);
-        tick += 1;
-        return snapshot(tick);
-      },
-      async frame(view) {
-        if (view.camera) placeCamera(view.camera);
-        fog.density = view.fogDensity ?? fogDensity;
-        camera.far = view.far ?? far;
-        camera.updateProjectionMatrix();
-        await present();
-      },
-    };
-
-    if (manual) {
-      updateTrees(0);
-      sceneHook = {
-        runScene,
-        capture,
-        get graphics() {
-          const debug = gl.getExtension("WEBGL_debug_renderer_info");
-          const rendererName: unknown = gl.getParameter(
-            debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER,
-          );
-          return { errors: [...errors], renderer: String(rendererName) };
-        },
-      };
-      return;
-    }
+        car,
+        carY: vehicle.root.position.y,
+        figure: character.group.position,
+      }),
+      load: () => pieces.load(),
+      endPicnic: () => (picnic = IDLE_PICNIC),
+      ...{ changeVehicle, placeCar },
+    });
+    return;
   }
 
   if (profile) {
@@ -3512,10 +3273,7 @@ async function start() {
       fps = reading;
       fpsBox?.show(reading, fpsMeter.history());
     }
-    if (profile) {
-      if (submitted !== undefined) profile.add("interval", now - submitted);
-      submitted = now;
-    }
+    profiling?.drawn(now);
     inFlight.sent(now);
     guard.drawn();
     if (pictures === 1) {
