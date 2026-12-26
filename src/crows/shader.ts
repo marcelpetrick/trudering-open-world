@@ -28,7 +28,11 @@ void crowPose(inout vec3 p, inout vec3 n) {
   float id = part.x;
   if (id > ${glsl(PART.shade - 0.5)}) {
     vShade = part.y * clamp(1.0 - aStep.x * 0.5, 0.0, 1.0);
-    p.y = 0.02 - aStep.x;
+    // Level and under the bird, however it leans: only the heading of the instance stays.
+    float size = length(instanceMatrix[2].xyz);
+    vec2 ahead = normalize(instanceMatrix[2].xz);
+    p = vec3(ahead.y * p.x + ahead.x * p.z, 0.02 - aStep.x, ahead.y * p.z - ahead.x * p.x);
+    p = transpose(mat3(instanceMatrix)) * p / size;
     return;
   }
   if (id > ${glsl(PART.leftLeg - 0.5)}) {
@@ -69,9 +73,7 @@ void crowPose(inout vec3 p, inout vec3 n) {
 
 const SHEEN = /* glsl */ `
 if (vShade > -0.5) {
-  // A pattern of holes instead of a see-through surface, so the crows stay one draw call.
-  float grain = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
-  if (grain > vShade * 0.62) discard;
+  diffuseColor.a = vShade * 0.62;
   outgoingLight = vec3(0.0);
 } else {
   float rim = 1.0 - abs(dot(normalize(vViewPosition), normal));
@@ -103,6 +105,9 @@ export function createCrowMaterial(): MeshStandardMaterial {
     roughness: 0.42,
     metalness: 0,
     side: DoubleSide,
+    // Only the shade is see-through. One pass for both sides, so the crows stay one draw call.
+    transparent: true,
+    forceSinglePass: true,
   });
   material.name = "Crows";
   material.onBeforeCompile = patchCrowShader;

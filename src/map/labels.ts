@@ -59,17 +59,23 @@ export function layoutLabels(options: LabelOptions): Label[] {
   const labels: Label[] = [];
   /** Two circles along labels keep this distance (pixels). */
   const gap = 1.2 * height;
-  /** Those circles so far, by squares of that size: a circle too near is in one of nine squares. */
+  /**
+   * Those circles so far, by squares: a circle too near is in the same square or in one beside it.
+   * The squares are a little larger than the distance, so that rounding does not matter.
+   */
   const taken = new Map<string, (readonly [x: number, y: number])[]>();
-  const square = (x: number, y: number) => `${Math.floor(x / gap)} ${Math.floor(y / gap)}`;
-  const isFree = (x: number, y: number) =>
-    [-gap, 0, gap].every((dx) =>
-      [-gap, 0, gap].every((dy) =>
-        (taken.get(square(x + dx, y + dy)) ?? []).every(
+  const square = (x: number, y: number) =>
+    [Math.floor(x / (1.01 * gap)), Math.floor(y / (1.01 * gap))] as const;
+  const isFree = (x: number, y: number) => {
+    const [column, row] = square(x, y);
+    return [-1, 0, 1].every((right) =>
+      [-1, 0, 1].every((below) =>
+        (taken.get(`${column + right} ${row + below}`) ?? []).every(
           ([ox, oy]) => Math.hypot(x - ox, y - oy) >= gap,
         ),
       ),
     );
+  };
 
   function add(label: Label, width: number): void {
     const [cos, sin] = [Math.cos(label.angle), Math.sin(label.angle)];
@@ -81,7 +87,7 @@ export function layoutLabels(options: LabelOptions): Label[] {
     if (!circles.every(([x, y]) => isFree(x, y))) return;
     labels.push(label);
     for (const circle of circles) {
-      const key = square(...circle);
+      const key = square(...circle).join(" ");
       const there = taken.get(key);
       if (there) there.push(circle);
       else taken.set(key, [circle]);

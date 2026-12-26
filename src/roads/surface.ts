@@ -79,6 +79,8 @@ export function createSurface(
   const mesh = new Mesh(new BufferGeometry(), material);
   mesh.name = `roads ${name}`;
   mesh.receiveShadow = true;
+  // The marks of the tyres and all other see-through things lie over the street (order -1 and up).
+  if (material.transparent) mesh.renderOrder = -4 - ROAD_MATERIALS[name].offset;
   // Its squares are tested one by one instead.
   mesh.frustumCulled = false;
   const places = new Map<string, Place>();

@@ -33,8 +33,8 @@ supplier = "Organization: VoidZero Inc. and Vite contributors"
 note = "the build adds its small helpers that load the parts of the game"
 
 # Code of others inside a file of a package. The tool finds it by the folder of the file (libs,
-# vendor), or by a comment such as "copy of mapbox/earcut" or "port of quickhull3d": then the name in
-# the comment stands behind the file. "version" finds the version in that file; without it the code
+# vendor), or by a comment such as "copy of mapbox/earcut", "port of quickhull3d" or "based on
+# https://...": then the name or the address in the comment stands behind the file. "version" finds the version in that file; without it the code
 # names none. "text" is the file with the licence, when the code itself has no copyright line. Add
 # the licence to vite.config.ts too: the tool stops when THIRD-PARTY-NOTICES.txt lacks the name.
 [embedded."node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"]
@@ -66,10 +66,37 @@ purl = "pkg:npm/quickhull3d"
 homepage = "https://github.com/mauriciopoppe/quickhull3d"
 text = "src/ui/licences/quickhull3d.txt"
 
+[embedded."node_modules/three/build/three.core.js: https://github.com/toji/gl-matrix"]
+name = "gl-matrix"
+supplier = "Person: Brandon Jones and Colin MacKenzie IV"
+note = "inverts a 4 x 4 matrix; rewritten for three.js, which names no version"
+licence = "MIT"
+purl = "pkg:npm/gl-matrix"
+homepage = "https://github.com/toji/gl-matrix"
+text = "src/ui/licences/gl-matrix.txt"
+
+[embedded."node_modules/three/build/three.core.js: https://github.com/pmjoniak/GeometricTools/blob/master/GTEngine/Include/Mathematics/GteDistRaySegment.h"]
+name = "GeometricTools"
+supplier = "Person: David Eberly"
+note = "finds the distance of a ray and a line; rewritten for three.js, which names no version"
+licence = "BSL-1.0"
+purl = "pkg:github/pmjoniak/GeometricTools"
+homepage = "https://github.com/pmjoniak/GeometricTools"
+text = "src/ui/licences/geometrictools.txt"
+
+# Comments with the address of a source from which no code was copied, and the reason. The tool stops
+# when a new address has neither an entry nor a reason, and when a comment with a reason is gone.
+[no_copy]
+"node_modules/three/build/three.core.js: http://www.terathon.com/code/tangent.html" = "an article about tangents; the method uses the vector classes of three.js, and the game never calls it (the article was not compared)"
+"node_modules/three/build/three.core.js: https://en.wikipedia.org/wiki/B%C3%A9zier_curve" = "only the formulas of the curves, one line of arithmetic each"
+"node_modules/three/build/three.module.js: https://www.khronos.org/registry/webgl/extensions/KHR_parallel_shader_compile/" = "only the number of a constant of WebGL"
+"node_modules/three/examples/jsm/objects/Sky.js: https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight" = "the formulas of a scientific paper about the colour of the sky"
+
 # Code of others that the build leaves out, and the only export of the file that needs it. When the
 # game starts to use that export, the tool stops: then the code needs an entry above.
 [left_out]
 "node_modules/three/build/three.core.js: paper.js" = "ShapePath"
+"node_modules/three/build/three.core.js: https://github.com/evanw/lightgl.js/blob/master/tests/shadowmap.html" = "CameraHelper"
 
 # The sources, by the name of their credit in the game.
 #   state, download or since: the version. "state" is the day that the source names for its data,

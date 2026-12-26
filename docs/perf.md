@@ -378,6 +378,33 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 - **Shoved cars:** the nearest damaged ones have a mesh of their own, [at most eight with all other cars](#cars-that-crumple-and-get-pressed-flat-req-082): one draw call each. The others are instances again. Since [REQ-077](#bodies-of-the-traffic-cars-req-077) such a mesh is not drawn in the shadow map.
 - **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. On the laptop's Intel Iris Xe the frame time with them in view was the same before and after, about 17 ms at 60 Hz. A phone is not measured.
 
+### Streets that fade without dots (REQ-017)
+
+Between 85 m and 115 m the streets dropped single pixels (`alphaHash`), so a street seen from the air broke up into dots. Since 2026-12-26 they are blended over the photo. Processor time of the browser's graphics process for one picture, SwiftShader, 1280 × 720, high, old and new build in turns on a busy machine, median:
+
+| View | Pairs | Before | Now |
+|---|---:|---:|---:|
+| 55 m above the crossing | 8 | 24.5 s | 24.7 s |
+| 45 m above the crossing | 20 | 36.1 s | 36.0 s |
+| 14 m above the street | 8 | 31.1 s | 31.4 s |
+| on foot at the crossing | 8 | 34.1 s | 34.0 s |
+
+The mean change of the 20 pairs is −0.7 % with a standard error of 1.0 %. In `npm run bench:scenes`, draw calls, triangles, shader programs and uploads per frame are the same in all twelve scenes. The time of the page code follows the other load of the machine. In a first run, one build after the other, nine scenes took 14 to 108 % longer with the new build, the untouched simulation too; start, forest and the high flight took 11 to 26 % less. So those nine ran again with both builds in turns. Mean time per frame, lowest run:
+
+| Scene | Runs of each build | Before | Now |
+|---|---:|---:|---:|
+| drive50 | 4 | 3.35 ms | 2.90 ms |
+| junction | 4 | 2.84 ms | 2.26 ms |
+| planeLow | 4 | 3.02 ms | 2.66 ms |
+| drive120 | 2 | 7.41 ms | 6.61 ms |
+| police | 2 | 8.77 ms | 8.22 ms |
+| crash | 2 | 8.67 ms | 7.42 ms |
+| menus | 2 | 6.95 ms | 6.56 ms |
+| tank | 8 | 7.11 ms | 6.71 ms |
+| lawn | 8 | 6.60 ms | 6.54 ms |
+
+Read this as "not slower", not as a gain. The time on a graphics card is not measured. The lane markings still drop pixels between 85 m and 115 m.
+
 ### Many felled trees
 
 On 2026-12-23 the work for felled trees was cut to those near the vehicle and those on a street. The table shows the mean time per step of 1/60 s for `step`, `clearTrunks` and `lying` of [breakables.ts](../src/street/breakables.ts) together: the fastest of 12 rounds of 2 s in Node on the shipped map. The vehicle moves at 108 km/h and one more tree falls in each round. The machine was busy, so read it as a hint.

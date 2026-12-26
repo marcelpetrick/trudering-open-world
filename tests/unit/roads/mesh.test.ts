@@ -77,7 +77,9 @@ describe("createRoadMaterials", () => {
   it("adds the paving and distance fade to the standard shader", () => {
     const material = createRoadMaterials({}, true).paving;
     const shader = { ...ShaderLib.standard, uniforms: {} };
-    expect(material.alphaHash).toBe(true);
+    // Blended into the photo: dropped pixels broke the street up into dots, seen from the air.
+    expect([material.transparent, material.depthWrite]).toEqual([true, true]);
+    expect(material.alphaHash).toBe(false);
     expect(material.customProgramCacheKey()).toBe("roads-paving-true");
     // Three.js calls this hook with the program source before it compiles the material.
     material.onBeforeCompile(shader as never, undefined as never);
@@ -90,7 +92,7 @@ describe("createRoadMaterials", () => {
     expect(shader.fragmentShader).toContain("smoothstep(85.0, 115.0");
 
     const opaque = createRoadMaterials({}).concrete;
-    expect(opaque.alphaHash).toBe(false);
+    expect(opaque.transparent).toBe(false);
     patchShader({ ...ShaderLib.standard, uniforms: {} }, ROAD_MATERIALS.concrete, false);
     const vertexShader = "#include <batching_pars_vertex>\n#include <batching_vertex>";
     const broken = { vertexShader, fragmentShader: "", uniforms: {} };
@@ -383,6 +385,29 @@ describe("createRoadMount", () => {
         expected([fixture()[at] as RoadBatch, moved(40)[at] as RoadBatch]),
       );
     });
+  });
+
+  it("blends the surfaces before all other see-through things, and the paint last", () => {
+    const orders = (fade: boolean) => {
+      const target = new Group();
+      const batches = fixture();
+      createRoadMount(
+        target,
+        createRoadMaterials({}, fade),
+      )({
+        add: [{ key: "a", batches }],
+        drop: [],
+      });
+      return target.children.map(({ name, renderOrder }) => [name, renderOrder]);
+    };
+    expect(orders(true)).toEqual([
+      ["roads asphalt", -3],
+      ["roads concrete", -3],
+      ["roads paint", -2],
+      ["roads paving", -3],
+    ]);
+    // A surface that never fades, such as a pitch, stays among the solid things.
+    expect(orders(false).map(([, order]) => order)).toEqual([0, 0, 0, 0]);
   });
 
   it("uploads only a new tile, in the place of one that is gone (REQ-073)", () => {

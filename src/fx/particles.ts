@@ -5,6 +5,8 @@ export interface Particle {
   x: number;
   y: number;
   z: number;
+  /** The ground below: the lower edge stays above it, because the ground would cut it off. */
+  floor?: number;
   /** Velocity in m/s. */
   vx: number;
   vy: number;
@@ -74,12 +76,14 @@ export function writeParticles(
   pool.live.forEach((particle, index) => {
     const t = particle.age / particle.life;
     const alpha = particle.alpha0 + (particle.alpha1 - particle.alpha0) * t;
-    position.set([particle.x, particle.y, particle.z], index * 3);
+    const width = particle.size0 + (particle.size1 - particle.size0) * t;
+    const y = Math.max(particle.y, (particle.floor ?? -Infinity) + width / 2);
+    position.set([particle.x, y, particle.z], index * 3);
     tint.set(
       [particle.r * alpha, particle.g * alpha, particle.b * alpha, particle.glow ? 0 : alpha],
       index * 4,
     );
-    size[index] = particle.size0 + (particle.size1 - particle.size0) * t;
+    size[index] = width;
   });
   return pool.live.length;
 }

@@ -55,10 +55,13 @@ VERSIONS = {
 }
 # Folders in which a package keeps code of others.
 FOREIGN = re.compile(r"/(libs|vendor|third[-_]party)/")
-# A comment that says where copied code comes from, such as "copy of mapbox/earcut version 3.0.2" or
-# "a port of [quickhull3d](https://...)". A "copy of the buffer" is none.
+# A comment that says where copied code comes from, such as "copy of mapbox/earcut version 3.0.2",
+# "a port of [quickhull3d](https://...)", "based on https://..." or "from https://...". A "copy of
+# the buffer" is none.
 COPIED = re.compile(
-    r"\b(?:port(?:ed)? (?:of|from) \[?(?!the\b|an?\b)([\w./-]*\w)|copy of \[?([\w.-]+/[\w./-]*\w))",
+    r"\bport(?:ed)? (?:of|from) \[?(?!the\b|an?\b|https?:)([\w./-]*\w)"
+    r"|\bcopy of \[?([\w.-]+/[\w./-]*\w)"
+    r"|\b(?:based on\b.*?|from:? )(https?://[^\s)]*[\w/])",
     re.IGNORECASE,
 )
 NOTICES = "THIRD-PARTY-NOTICES.txt"
@@ -148,7 +151,7 @@ def foreign_code(modules: Iterable[str]) -> set[str]:
             found.add(module)
         path = ROOT / module
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        found |= {f"{module}: {port or copy}" for port, copy in COPIED.findall(text)}
+        found |= {f"{module}: {''.join(names)}" for names in COPIED.findall(text)}
     return found
 
 
@@ -171,7 +174,8 @@ def problems(bundle: dict[str, Any], listed: dict[str, Any], shipped: Iterable[s
         for code, export in listed["left_out"].items()
         if export not in bundle["used"].get(code.partition(": ")[0], ())
     }
-    foreign = foreign_code(modules) - left_out
+    explained = {*listed["embedded"], *listed["no_copy"], *left_out}
+    foreign = foreign_code(modules)
     in_bundle = "in the bundle, but it has no entry"
     not_in_bundle = "has an entry, but is not in the bundle"
     return sorted(
@@ -198,9 +202,7 @@ def problems(bundle: dict[str, Any], listed: dict[str, Any], shipped: Iterable[s
                 if what in sources and licence not in LICENCES
             ),
             *difference(packages, set(listed["package"]), in_bundle, not_in_bundle),
-            *difference(
-                foreign, set(listed["embedded"]), f"code of others {in_bundle}", not_in_bundle
-            ),
+            *difference(foreign, explained, f"code of others {in_bundle}", not_in_bundle),
         ]
     )
 

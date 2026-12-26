@@ -60,6 +60,34 @@ describe("walking in a house (REQ-065)", () => {
       }
   });
 
+  it("leads through every inner door, from both sides", () => {
+    let doors = 0;
+    for (const kind of KINDS)
+      for (let seed = 1; seed <= 12; seed++) {
+        const { plan, walk } = house(kind, seed);
+        for (const { x0, x1, z0, z1, level } of plan.passages) {
+          walk.setLevel(level);
+          const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+          // A door way is as deep as the wall and wider than that; the way leads along its depth.
+          const across = x1 - x0 < z1 - z0;
+          for (const way of [1, -1]) {
+            const [dx, dz] = across ? [way, 0] : [0, way];
+            const from = spawnWalker(x - 0.7 * dx, z - 0.7 * dz, 0, walk.world);
+            const to = ahead(walk, from, Math.atan2(dx, dz), 1);
+            const at = `${kind} ${seed}, door at ${x.toFixed(2)} ${z.toFixed(2)}, way ${way}`;
+            expect((to.x - x) * dx + (to.z - z) * dz, at).toBeGreaterThan(0.5);
+            const [here, there] = [from, to].map((one) => walk.roomAt(one.x, one.z));
+            expect(here, at).toBeDefined();
+            expect(there, at).toBeDefined();
+            expect(there, at).not.toBe(here);
+            expect(walk.level(), at).toBe(level);
+            doors++;
+          }
+        }
+      }
+    expect(doors).toBeGreaterThan(300);
+  });
+
   it("goes up the stairs and down again", () => {
     const { plan, walk } = house("home", 4, HOME);
     const { x0, x1, z0, z1 } = plan.stairs as Stairs;

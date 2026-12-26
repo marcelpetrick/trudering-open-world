@@ -15,6 +15,7 @@ export function tyreSmoke(
   return {
     x: at.x + between(random, -0.15, 0.15),
     y: at.y + 0.1,
+    floor: at.y,
     z: at.z + between(random, -0.15, 0.15),
     vx: velocity[0] * keep,
     vy: between(random, 0.2, 0.6),

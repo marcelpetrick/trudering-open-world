@@ -107,6 +107,15 @@ test("the help lists every key of the shared table and the touch gestures", asyn
       .filter({ has: page.getByRole("cell", { name: row.keys, exact: true }) });
     await expect(line.first()).toContainText(Object.values(row.does)[0] ?? "");
   }
+  // The arrows stand on one line with the letters: such a cell is one line of text high.
+  for (const name of ["W S ↑ ↓", "A D ← →"]) {
+    const lines = await keys.getByRole("cell", { name, exact: true }).evaluate((cell) => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size;
+    });
+    expect(lines, name).toBe(1);
+  }
   await expect(dialog.getByRole("cell", { name: "Stick on the left" })).toBeVisible();
   await expect(dialog.getByRole("cell", { name: "? button" })).toBeVisible();
   await expect(dialog.getByRole("cell", { name: "?quality=high", exact: true })).toBeVisible();

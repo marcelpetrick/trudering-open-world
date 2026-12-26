@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059, REQ-076: the pieces that fly off, land and go. Leaves are small, thin and slow.
-import { Color, Matrix4, Quaternion, ShaderLib, Vector3, type InstancedMesh } from "three";
+import { Color, Euler, Matrix4, Quaternion, ShaderLib, Vector3, type InstancedMesh } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { createParts } from "../../../src/guard/parts";
 import type { Wounded } from "../../../src/street/breakables";
 import type { BreakKind } from "../../../src/street/breakRules";
-import { PIECE_SECONDS, PIECE_SHAPES } from "../../../src/street/flyingPieces";
+import { PIECE_SHAPES } from "../../../src/street/flyingPieces";
 import { emptyStreetLife } from "../../../src/street/furniture";
-import { createPieces, MAX_PIECES } from "../../../src/street/pieces";
+import { createPieces, MAX_PIECES, PIECE_SECONDS } from "../../../src/street/pieces";
 import type { TreeRecord } from "../../../src/trees/instances";
 import { treeVariants } from "../../../src/trees/variants";
 
@@ -233,6 +234,38 @@ describe("REQ-076 the leaves", () => {
     }
   });
 
+  it("lie down without a snap: they keep their heading, and the tilt goes little by little", async () => {
+    const pieces = await ready();
+    pieces.burst("hedge", source, 0);
+    const heading = (turn: Quaternion) => new Euler().setFromQuaternion(turn, "YXZ").y;
+    let before = leaves(pieces.mesh);
+    const landed = new Map<number, number>();
+    let [largest, turned] = [0, 0];
+    for (let step = 0; step < 12 * 60; step++) {
+      pieces.step(STEP);
+      const now = leaves(pieces.mesh);
+      now.forEach(({ at, turn }, i) => {
+        const last = before[i];
+        if (!last) return;
+        largest = Math.max(largest, turn.angleTo(last.turn));
+        // The first step at its last place, and how far it turns about the vertical from then on.
+        if (!landed.has(i) && at.equals(last.at)) landed.set(i, heading(turn));
+        const first = landed.get(i);
+        if (first === undefined) return;
+        const off = heading(turn) - first;
+        turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))));
+      });
+      before = now;
+    }
+    expect(landed.size).toBe(before.length);
+    // In the air they turn by up to 0.12 rad in a step.
+    expect(largest).toBeLessThan(0.15);
+    expect(turned).toBeLessThan(1e-3);
+    const { version } = pieces.mesh.instanceMatrix;
+    pieces.step(STEP);
+    expect(pieces.mesh.instanceMatrix.version).toBe(version);
+  });
+
   it("are more after a harder hit; bright splinters fly from 60 % damage on", async () => {
     const thrown = async (burst: number, damage: number) => {
       const pieces = await ready();
@@ -266,11 +299,67 @@ describe("REQ-073 the code of the pieces, which loads later", () => {
     pieces.tear(torn(0, 0.5));
     expect([pieces.count, pieces.mesh.visible]).toEqual([0, false]);
     await pieces.load();
+    pieces.step(STEP);
     expect(pieces.count).toBeGreaterThan(30);
     expect(pieces.mesh.visible).toBe(true);
     const { count } = pieces;
     await pieces.load();
+    pieces.step(STEP);
     expect(pieces.count).toBe(count);
+  });
+
+  /** Pieces behind the guard of the effects, as in the game, with one break that waits. */
+  function guarded(around = world()) {
+    const guard = createParts(() => undefined);
+    const mesh: { visible: boolean }[] = [];
+    const part = guard.part("effects", {
+      off() {
+        for (const one of mesh) one.visible = false;
+      },
+    });
+    const pieces = part.wrap(createPieces(around), { load: () => Promise.resolve() });
+    mesh.push(pieces.mesh);
+    pieces.burst("bin", source);
+    return { around, guard, part, pieces };
+  }
+
+  it("throws nothing any more when the effects have gone off meanwhile", async () => {
+    const { part, pieces } = guarded();
+    const loading = pieces.load();
+    part.fail(new Error("elsewhere in the effects"));
+    await loading;
+    pieces.step(STEP);
+    expect([pieces.count, pieces.mesh.visible]).toEqual([0, false]);
+  });
+
+  it("gives an error while throwing to the guard, not as code that did not load", async () => {
+    const around = {
+      ...world(),
+      groundAt: () => {
+        throw new Error("no ground");
+      },
+    };
+    const { guard, part, pieces } = guarded(around);
+    await pieces.load();
+    pieces.step(STEP);
+    expect(around.warn).not.toHaveBeenCalled();
+    expect(guard.caught).toEqual([{ part: "effects", message: "no ground", count: 1 }]);
+    expect(part.on).toBe(false);
+  });
+
+  it("forgets what broke too long ago when the code comes late", async () => {
+    const pieces = createPieces(world());
+    vi.doMock(LATE, () => {
+      throw new Error("offline");
+    });
+    pieces.burst("bench", source);
+    await pieces.load();
+    vi.doUnmock(LATE);
+    for (let i = 0; i < PIECE_SECONDS; i++) pieces.step(1);
+    pieces.burst("bin", source);
+    await pieces.load();
+    pieces.step(STEP);
+    expect(pieces.count).toBe(PIECE_SHAPES.bin[0]?.count);
   });
 
   it("tries again with the next break when it could not load, and says so", async () => {
@@ -285,6 +374,7 @@ describe("REQ-073 the code of the pieces, which loads later", () => {
     expect(pieces.count).toBe(0);
     pieces.burst("bin", source);
     await vi.waitFor(() => {
+      pieces.step(STEP);
       expect(pieces.count).toBeGreaterThan(0);
     });
     expect(around.warn).toHaveBeenCalledTimes(1);

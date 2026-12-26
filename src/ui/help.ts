@@ -25,6 +25,10 @@ export const PROJECT_SUMMARY =
 
 const EMPTY = "–";
 
+/** Single keys side by side, such as "A D ← →", stay on one line; longer entries may break. */
+const onOneLine = (keys: string) =>
+  /^\S( \S)+$/u.test(keys) ? keys.replaceAll(" ", "\u00a0") : keys;
+
 /**
  * Mount a closed help dialog in its container (REQ-048). Open it with showModal(): the dialog
  * then traps focus, closes on Esc and gives the focus back. The caller owns the listeners
@@ -104,7 +108,7 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
     make("h3", "Keys"),
     table(
       ["Key", "Walking", "Driving", "Flying"],
-      CONTROL_ROWS.map(({ keys, does }) => [keys, does.walk, does.car, does.fly]),
+      CONTROL_ROWS.map(({ keys, does }) => [onOneLine(keys), does.walk, does.car, does.fly]),
     ),
     make("h3", "Touch"),
     table(

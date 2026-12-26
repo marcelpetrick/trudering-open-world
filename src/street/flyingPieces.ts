@@ -23,9 +23,7 @@ import type { BreakKind } from "./breakRules";
 import { barrierLook } from "./barrierLook";
 import { barrierPieces, type BarrierPiece } from "./barriers";
 import { FORM, pieceForms, type Form } from "./leafForms";
-import { MAX_PIECES, type PieceSource, type PieceWorld } from "./pieces";
-
-export const PIECE_SECONDS = 30;
+import { MAX_PIECES, PIECE_SECONDS, type PieceSource, type PieceWorld } from "./pieces";
 
 interface Shape {
   readonly count: number;
@@ -87,24 +85,36 @@ const AIR = [5, 9] as const;
 /** A leaf sways with up to this speed (m/s) and rocks by up to this angle (rad). */
 const SWAY = 0.5;
 const ROCK = 0.9;
+/** So long a leaf takes to lie down flat once it has touched the ground (s). */
+const LAY_SECONDS = 0.25;
 
-interface Piece {
+interface Common {
   readonly form: Form;
   readonly scale: Vector3;
   readonly color: Color;
   readonly lift: number;
-  /** How it lies on the ground. */
-  readonly flat: Quaternion;
-  /** What a hard piece tumbles about. */
-  readonly axis: Vector3;
-  /** What the air does to a leaf: drag (1/s), rocking (rad/s) and where in the swing it starts. */
-  readonly air?: { readonly drag: number; readonly rate: number; readonly phase: number };
   age: number;
   motion: Debris;
 }
 
+interface Hard extends Common {
+  readonly air?: undefined;
+  /** What it tumbles about, and how it lies on the ground. */
+  readonly axis: Vector3;
+  readonly flat: Quaternion;
+}
+
+interface Leafy extends Common {
+  /** What the air does to it: drag (1/s), rocking (rad/s) and where in the swing it starts. */
+  readonly air: { readonly drag: number; readonly rate: number; readonly phase: number };
+  /** How long it has been on the ground (s). */
+  down: number;
+}
+
+type Piece = Hard | Leafy;
+
 const UP = new Vector3(0, 1, 0);
-const lies = ({ motion }: Piece) => motion.vx === 0 && motion.vy === 0 && motion.vz === 0;
+const landed = ({ motion }: Piece) => motion.vx === 0 && motion.vy === 0 && motion.vz === 0;
 
 export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909) {
   const random = createRandom(seed);
@@ -121,16 +131,19 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
 
   /** How a piece is turned now. */
   function pose(piece: Piece): Quaternion {
-    const { air, age, motion, axis, flat } = piece;
-    if (air && !lies(piece)) {
-      const swing = air.phase + air.rate * age;
+    const { motion } = piece;
+    if (piece.air) {
+      const { air, age, down } = piece;
+      // On the ground it stops to rock and to turn, and the rest of its tilt goes little by little.
+      const swing = air.phase + air.rate * (age - down);
+      const tilt = ROCK * Math.max(0, 1 - down / LAY_SECONDS);
       return turn.setFromEuler(
-        angles.set(ROCK * Math.sin(swing), motion.angle, ROCK * Math.cos(0.7 * swing)),
+        angles.set(tilt * Math.sin(swing), motion.angle, tilt * Math.cos(0.7 * swing)),
       );
     }
     // A hard piece tumbles in the air and lies flat once its spin has died down.
-    turn.setFromAxisAngle(axis, motion.angle);
-    return turn.slerp(flat, 1 - Math.min(1, Math.abs(motion.spin) / 2));
+    turn.setFromAxisAngle(piece.axis, motion.angle);
+    return turn.slerp(piece.flat, 1 - Math.min(1, Math.abs(motion.spin) / 2));
   }
 
   function show() {
@@ -191,11 +204,10 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
     color.r *= between(random, 0.8, 1.35);
     const length = between(random, ...LENGTHS[form]);
     return {
-      ...{ form, color, age: 0, axis: UP },
+      ...{ form, color, age: 0, down: 0 },
       scale: new Vector3(length, length, length),
       // They lie on each other, not in one plane.
       lift: between(random, 0.004, 0.02),
-      flat: new Quaternion().setFromAxisAngle(UP, motion.angle),
       motion: { ...motion, spin: between(random, -2, 2) },
       air: {
         drag: between(random, ...AIR),
@@ -250,8 +262,9 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
     show();
   }
 
-  function sink(piece: Piece, dt: number, { drag, rate, phase }: NonNullable<Piece["air"]>) {
-    const { motion } = piece;
+  function sink(piece: Leafy, dt: number) {
+    const { motion, air } = piece;
+    const { drag, rate, phase } = air;
     const keep = Math.exp(-drag * dt);
     const fall = GRAVITY / drag;
     const vy = (motion.vy + fall) * keep - fall;
@@ -293,8 +306,10 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
       let moved = false;
       for (const piece of pieces) {
         piece.age += dt;
-        if (lies(piece)) continue;
-        if (piece.air) sink(piece, dt, piece.air);
+        if (landed(piece)) {
+          if (!piece.air || piece.down >= LAY_SECONDS) continue;
+          piece.down += dt;
+        } else if (piece.air) sink(piece, dt);
         else {
           const { lift } = piece;
           piece.motion = stepDebris(piece.motion, dt, (x, z) => groundAt(x, z) + lift);

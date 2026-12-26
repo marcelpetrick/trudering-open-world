@@ -1205,7 +1205,7 @@ The client drapes the
 road data over the terrain and batches nearby geometry by material in a Web Worker. The
 render thread keeps the previous batches until the worker sends the replacement buffers.
 Between 85 m and 115 m
-from the camera, the detailed surfaces fade into the orthophoto. The [road textures](../web/public/textures/roads/)
+from the camera, the detailed surfaces fade into the orthophoto. They are blended over it before all other see-through things (`renderOrder` -3, paint -2), so a far street shows no dots from the air. The [road textures](../web/public/textures/roads/)
 are credited in the Sources dialog. The asphalt uses [Clean Asphalt from Poly Haven](https://polyhaven.com/a/clean_asphalt)
 (Dimitrios Savva, CC0 1.0). [The material shader](../src/roads/materials.ts) adds world-space wear
 and patches, with darker tyre tracks that fade across new repairs. It is project code under
@@ -2516,7 +2516,7 @@ flowchart LR
 - **Trust** grows with each feeding. It sets how soon they come, how near, and from when one or two follow the player.
 - **A perch that falls**, such as a goal hit by the car, is empty from that moment.
 
-**The picture.** One mesh holds all crows and their soft shade on the ground, a second one the peanuts. A crow has 664 triangles. The shader folds and beats the wings, turns the head and moves the legs ([shader.ts](../src/crows/shader.ts)), so the processor writes only one matrix and 9 numbers for each crow. The crows cast no shadow into the shadow map.
+**The picture.** One mesh holds all crows and their soft shade on the ground, a second one the peanuts. A crow has 664 triangles. The shader folds and beats the wings, turns the head and moves the legs ([shader.ts](../src/crows/shader.ts)), so the processor writes only one matrix and 9 numbers for each crow. The crows cast no shadow into the shadow map. The soft shade is see-through, not a pattern of dots, and it stays level under a bird that leans. Birds and shade are still one draw call: the material draws both sides in one pass.
 
 **The sound.** [cut_crow_calls.py](../tools/cut_crow_calls.py) cuts seven single calls and a loop of 3.6 s out of the three recordings ([credits](assets.md#sounds)). Both files together have 194,186 bytes. `createCrowHearing` in [crowCalls.ts](../src/audio/crowCalls.ts) picks the slice, the direction and the level; a happy call is quicker and higher. At most 6 calls sound at once. If a file does not load, the engine makes a caw of its own.
 
@@ -2643,10 +2643,10 @@ flowchart LR
 
 - the game, with the SHA-256 of the zip. The SBOM is not in the zip, so there is no circle;
 - three.js, the meshoptimizer decoder that three.js brings along (its version is in the head of that file, and it is not the version in `package.json`), and the small helpers of Vite;
-- the code that three.js copied from others: earcut and a port of quickhull3d. The port names no version, so it has none in the SBOM;
+- the code that three.js copied from others: earcut, a port of quickhull3d, the inverse of a matrix from gl-matrix, and the distance of a ray and a line from GeometricTools. Only earcut names its version; the other three have none in the SBOM;
 - each credit of the Sources dialog with its files. The name in the SBOM is the name in the dialog, or a short one.
 
-**Relations.** The game contains each part and needs it to run; three.js contains the decoder, earcut and quickhull3d. SPDX says this with `CONTAINS` and `DEPENDS_ON`. CycloneDX says it with the place in the file and with `dependencies`: the parts of the game are in the list `components` of the file, and the three parts inside three.js are in its own list `components`.
+**Relations.** The game contains each part and needs it to run; three.js contains the decoder and the four copies. SPDX says this with `CONTAINS` and `DEPENDS_ON`. CycloneDX says it with the place in the file and with `dependencies`: the parts of the game are in the list `components` of the file, and the five parts inside three.js are in its own list `components`.
 
 **Versions of sources.** Most sources have no version. The entry then has a date and says what it means: the state of the data, the day of the download, or the day it came into the game.
 
@@ -2654,7 +2654,7 @@ flowchart LR
 
 **Texts of licences.** `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` need no source of their own: the parts they are about are in the list anyway. A build without them stops the tool, and so does a part with code that `THIRD-PARTY-NOTICES.txt` does not name.
 
-**Code of others inside a package.** The tool finds it by the folder of the file (`libs`, `vendor`) or by a comment such as "copy of mapbox/earcut" or "port of quickhull3d". A copy without such a comment stays unseen, so look for one when you update a package. The build leaves out the code from paper.js in three.js; the list says so, and the tool stops when the game starts to use it.
+**Code of others inside a package.** The tool finds it by the folder of the file (`libs`, `vendor`) or by a comment such as "copy of mapbox/earcut", "port of quickhull3d", "based on https://…" or "from https://…". Each such comment needs an entry in `[embedded]`, or a reason in `[no_copy]` why no code was copied, for example "only the formulas". The tool also stops when a comment with a reason is gone. A copy without such a comment stays unseen, so look for one when you update a package. The method for the closest point of a triangle and the one for two lines name a book instead of an address; the tool does not see them. The build leaves out the code from paper.js and from lightgl.js in three.js; the list says so, and the tool stops when the game starts to use it.
 
 **When the tool stops:** a shipped file, a package or a credit has no entry; an entry has no file, package or credit; an installed package has another version than `package-lock.json`; a licence has no known SPDX identifier; the zip holds another bundle than this checkout; or a validator finds a mistake. For a licence without an SPDX identifier, extend the tool with a `LicenseRef` first. No source needs one today.
 

@@ -38,6 +38,8 @@ export function createCrowMeshes(count: number) {
   const body = attribute("aBody", 4);
   const step = attribute("aStep", 2);
   const birds = new InstancedMesh(geometry, createCrowMaterial(), count);
+  // See-through for their shade, so they come before glass and smoke.
+  birds.renderOrder = -1;
   const shells = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const nuts = new InstancedMesh(createPeanutGeometry(), shells, MOST_PEANUTS);
   for (const mesh of [birds, nuts]) {

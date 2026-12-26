@@ -75,6 +75,36 @@ describe("the street names", () => {
     ]);
   });
 
+  it("sees a name just beside it at every place and text height, whatever the rounding", () => {
+    const covered: string[] = [];
+    for (let height = 8; height <= 24; height++) {
+      const gap = 1.2 * height;
+      for (let row = -60; row < 60; row++)
+        for (const beside of [-0.9, 0.3]) {
+          // Both names are short, and less than the least distance apart.
+          const [z, other] = [row * gap - 1.25 * height, (row + beside) * gap - 1.25 * height];
+          for (const [first, second] of [
+            [z, other],
+            [other, z],
+          ] as const) {
+            const places = [
+              { name: "Ab", x: 0, z: first },
+              { name: "Yz", x: 0, z: second },
+            ];
+            const labels = layoutLabels({
+              streets: [],
+              places,
+              scale: 1,
+              height,
+              measure: () => 5,
+            });
+            if (labels.length > 1) covered.push(`${height} px, row ${row}`);
+          }
+        }
+    }
+    expect(covered).toEqual([]);
+  });
+
   it("lays out the shipped town at the largest scale without a hitch, and nothing overlaps", () => {
     const { streets } = JSON.parse(
       readFileSync(

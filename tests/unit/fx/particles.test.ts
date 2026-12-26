@@ -53,6 +53,19 @@ describe("particle pool", () => {
     expect(pool.live.map(({ x }) => x)).toEqual([2, 3]);
   });
 
+  test("a puff with a floor stands on it with its lower edge and grows upwards", () => {
+    const pool = createParticlePool(4);
+    emitParticle(pool, { ...smoke, y: 0.1, floor: 0 });
+    emitParticle(pool, { ...smoke, y: 0.1, floor: 0, age: 1 });
+    emitParticle(pool, { ...smoke, y: 5, floor: 0, age: 1 });
+    emitParticle(pool, { ...smoke, y: 0.1, age: 1 });
+    const position = new Float32Array(12);
+    writeParticles(pool, position, new Float32Array(16), new Float32Array(4));
+    const heights = [1, 4, 7, 10].map((index) => Number(position[index]?.toFixed(6)));
+    // Diameters 1 and 2 m on the floor, one that has risen, and one without a floor.
+    expect(heights).toEqual([0.5, 1, 5, 0.1]);
+  });
+
   test("writes positions, sizes and premultiplied colours; glowing particles add light", () => {
     const pool = createParticlePool(4);
     emitParticle(pool, { ...smoke, age: 1 });

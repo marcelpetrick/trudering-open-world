@@ -157,10 +157,12 @@ export function createWounds(mesh: WoundMesh, { tree, variants, trunk }: WoundTr
   }
 
   return {
-    /** A tree got a wound or a larger one. */
+    /** A tree got a wound or a larger one. One that is cleared away already needs no place. */
     set(record: Wounds) {
+      const now = tree(record.tree);
+      if (now.instance.matrix.determinant() === 0) return;
       hurt.set(record.tree, {
-        ...{ hurt: record, ...tree(record.tree) },
+        ...{ hurt: record, ...now },
         ...{ shapes: [], level: undefined, corner: 0 },
       });
       unsorted = true;

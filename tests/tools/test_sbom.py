@@ -25,7 +25,13 @@ WORLD = "world/turnerschule/"
 PUBLIC = sbom.ROOT / "web/public"
 DECODER = "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"
 CORE = "node_modules/three/build/three.core.js"
-INSIDE_THREE = ["meshoptimizer", "earcut", "quickhull3d"]
+SKY = "node_modules/three/examples/jsm/objects/Sky.js"
+DAYLIGHT = (
+    "https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"
+)
+INSIDE_THREE = ["meshoptimizer", "earcut", "quickhull3d", "gl-matrix", "GeometricTools"]
+# The code in three.js that names no version of its source.
+NO_VERSION = {"quickhull3d", "gl-matrix", "GeometricTools"}
 
 
 @pytest.fixture(scope="session")
@@ -74,9 +80,9 @@ def write(path: Path, document: dict[str, Any]) -> Path:
 
 
 def count_of(bundle: dict[str, Any]) -> int:
-    """The game, five parts with code, and each credit of the game that is not for code."""
+    """The game, seven parts with code, and each credit of the game that is not for code."""
     code = {"Trudering Open World", "three.js", "meshoptimizer"}
-    return 6 + sum(credit["what"] not in code for credit in bundle["credits"])
+    return 8 + sum(credit["what"] not in code for credit in bundle["credits"])
 
 
 def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -170,6 +176,23 @@ def test_the_libraries_copied_into_three_are_in_both_files(
     assert part["purl"] == "pkg:npm/quickhull3d"
     assert part["licenses"][0]["license"]["id"] == "MIT"
     assert "Mauricio Poppe" in part["copyright"]
+    rows = cyclonedx_rows(documents[1])
+    assert rows["pkg:npm/gl-matrix"] == (
+        "gl-matrix",
+        "",
+        "MIT",
+        "Brandon Jones and Colin MacKenzie IV",
+        "Copyright (c) 2015-2025, Brandon Jones, Colin MacKenzie IV.",
+        "https://github.com/toji/gl-matrix",
+    )
+    assert rows["pkg:github/pmjoniak/GeometricTools"] == (
+        "GeometricTools",
+        "",
+        "BSL-1.0",
+        "David Eberly",
+        "Copyright (c) 1998-2018 David Eberly, Geometric Tools, Redmond WA 98052",
+        "https://github.com/pmjoniak/GeometricTools",
+    )
 
 
 def test_the_minimum_elements_are_in_the_spdx_file(
@@ -185,8 +208,8 @@ def test_the_minimum_elements_are_in_the_spdx_file(
     for package in packages:
         assert re.match(r"(Person|Organization): \S", package["supplier"])
         assert package["name"]
-        # Only the port in three.js names no version.
-        assert re.match(r"\d", package.get("versionInfo", "")) or package["name"] == "quickhull3d"
+        assert ("versionInfo" not in package) == (package["name"] in NO_VERSION)
+        assert re.match(r"\d", package.get("versionInfo", "0"))
         assert package["licenseDeclared"] == package["licenseConcluded"]
     identifiers = {package["SPDXID"] for package in packages}
     assert len(identifiers) == len(packages)
@@ -220,7 +243,7 @@ def test_the_minimum_elements_are_in_the_cyclonedx_file(
     assert metadata["supplier"] == {"name": "Marcel Petrick", "url": [sbom.PROJECT]}
     assert metadata["tools"]["components"][0]["version"] == VERSION
     game, parts = metadata["component"], all_parts(document)
-    # Nested means contained. Three parts are inside three.js, all others directly in the game.
+    # Nested means contained. Five parts are inside three.js, all others directly in the game.
     nested = {part["name"]: part["components"] for part in parts if "components" in part}
     assert [(name, [part["name"] for part in inner]) for name, inner in nested.items()] == [
         ("three", INSIDE_THREE)
@@ -229,7 +252,8 @@ def test_the_minimum_elements_are_in_the_cyclonedx_file(
     for part in [game, *parts]:
         assert part["supplier"]["name"]
         assert part["name"]
-        assert re.match(r"\d", part.get("version", "")) or part["name"] == "quickhull3d"
+        assert ("version" not in part) == (part["name"] in NO_VERSION)
+        assert re.match(r"\d", part.get("version", "0"))
     by_name = {part["name"]: part["bom-ref"] for part in parts}
     assert len({game["bom-ref"], *by_name.values()}) == len(parts) + 1
     needs = {entry["ref"]: entry["dependsOn"] for entry in document["dependencies"]}
@@ -408,7 +432,15 @@ def test_code_of_others_without_an_entry_stops_the_tool(
         ("// copy of some/library version 1.2", "some/library"),
         (" * is a port of [hull](https://example.org/hull)", "hull"),
         ("// Port of shapes.js' function", "shapes.js"),
-        ("// ported from https://example.org/x", "https"),
+        ("// ported from https://example.org/x", "https://example.org/x"),
+        ("// based on https://example.org/x/y.js", "https://example.org/x/y.js"),
+        (
+            " * Based on a view in [some example](https://example.org/x.html).",
+            "https://example.org/x.html",
+        ),
+        ("// Formulas obtained from: https://example.org/b%C3%A9.", "https://example.org/b%C3%A9"),
+        ("// loaded from 'https://example.org/model.bin'", ""),
+        ("// based on the paper, see below\n// https://example.org/x", ""),
         ("// Create a copy of the buffer", ""),
         ("// the port of the server", ""),
     ],
@@ -435,6 +467,31 @@ def test_copied_code_that_the_game_starts_to_use_stops_the_tool(
     )
 
 
+def test_an_origin_without_an_entry_or_a_reason_stops_the_tool(
+    bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str]
+) -> None:
+    del listed["no_copy"][f"{SKY}: {DAYLIGHT}"]
+    with pytest.raises(sbom.SbomError) as error:
+        sbom.components(bundle, listed, shipped)
+    assert error.value.args == (
+        f"{SKY}: {DAYLIGHT}: code of others in the bundle, but it has no entry",
+    )
+
+
+@pytest.mark.parametrize("table", ["no_copy", "left_out"])
+def test_a_reason_for_a_comment_that_is_gone_stops_the_tool(
+    bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str], table: str
+) -> None:
+    listed[table][f"{CORE}: gone"] = "Gone"
+    with pytest.raises(sbom.SbomError) as error:
+        sbom.components(bundle, listed, shipped)
+    assert error.value.args == (f"{CORE}: gone: has an entry, but is not in the bundle",)
+
+
+def test_each_reason_says_why_the_code_is_no_copy(listed: dict[str, Any]) -> None:
+    assert all(len(reason) > 20 for reason in listed["no_copy"].values())
+
+
 def test_a_package_in_another_version_than_locked_stops_the_tool(
     listed: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -456,7 +513,7 @@ def test_code_whose_licence_text_does_not_ship_stops_the_tool(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(sbom, "read_bundle", lambda: bundle)
-    path = zipped(tmp_path, shipped, notices="three.js, Vite, meshoptimizer, quickhull3d")
+    path = zipped(tmp_path, shipped, notices=TEXTS.replace("earcut, ", ""))
     assert sbom.main([str(path)]) == 1
     assert capsys.readouterr().err == "earcut: THIRD-PARTY-NOTICES.txt does not name it\n"
 
@@ -477,9 +534,12 @@ def test_an_entry_for_code_that_is_gone_stops_the_tool(
     with pytest.raises(sbom.SbomError) as error:
         sbom.components(bundle, listed, shipped)
     assert error.value.args == (
+        "node_modules/three/build/three.module.js: https://www.khronos.org/registry/webgl/"
+        "extensions/KHR_parallel_shader_compile/: has an entry, but is not in the bundle",
         f"{DECODER}: has an entry, but is not in the bundle",
         "node_modules/three/examples/jsm/math/ConvexHull.js: quickhull3d:"
         " has an entry, but is not in the bundle",
+        f"{SKY}: {DAYLIGHT}: has an entry, but is not in the bundle",
         "vite: has an entry, but is not in the bundle",
     )
 
@@ -576,7 +636,7 @@ def test_the_spdx_check_finds_a_wrong_reference_and_a_wrong_time(
     assert any("22:26:01.371Z" in problem for problem in sbom.spdx_problems(write(path, document)))
 
 
-TEXTS = "three.js, Vite, meshoptimizer, earcut, quickhull3d"
+TEXTS = "three.js, Vite, meshoptimizer, earcut, quickhull3d, gl-matrix, GeometricTools"
 
 
 def zipped(folder: Path, names: list[str], notices: str = TEXTS) -> Path:

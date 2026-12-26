@@ -248,7 +248,9 @@ test("smoke is white on the street and brown and low on soft ground", () => {
   expect(rubber.r).toBeGreaterThan(0.6);
   expect(earth.r).toBeGreaterThan(earth.b + 0.05);
   expect(earth.size1).toBeLessThan(rubber.size1);
-  for (const { x, y, z, vx, alpha1, glow, life } of [rubber, earth]) {
+  for (const { x, y, z, vx, alpha1, glow, life, floor } of [rubber, earth]) {
+    // The puff stands on the ground, which would cut it off with a hard edge.
+    expect(floor).toBe(2);
     expect(Math.hypot(x - 1, z - 3)).toBeLessThan(0.3);
     expect(y).toBeGreaterThanOrEqual(2);
     expect(vx).toBeGreaterThan(0);

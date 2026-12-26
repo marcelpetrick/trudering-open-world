@@ -31,9 +31,14 @@ describe("the licence texts beside the game (REQ-009)", () => {
     const text = noticesText([
       { ...three, name: "earcut", licence: own("earcut") },
       { ...three, name: "quickhull3d", licence: own("quickhull3d") },
+      { ...three, name: "gl-matrix", licence: own("gl-matrix") },
+      { ...three, name: "GeometricTools", licence: own("geometrictools") },
     ]);
     expect(text).toMatch(/Copyright .*Mapbox/);
     expect(text).toMatch(/Copyright .*Mauricio Poppe/);
+    expect(text).toMatch(/Copyright .*Brandon Jones, Colin MacKenzie IV/);
+    expect(text).toMatch(/Copyright .*David Eberly/);
+    expect(text).toContain("Boost Software License - Version 1.0");
   });
 
   it("name a library also without its version", () => {

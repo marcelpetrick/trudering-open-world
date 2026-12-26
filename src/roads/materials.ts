@@ -239,7 +239,8 @@ export function createRoadMaterials(
     const material = new MeshStandardMaterial({
       color: spec.color,
       map,
-      alphaHash: fade,
+      // Blended, not dropped pixel by pixel: that broke the far streets up into dots.
+      transparent: fade,
       roughness: spec.roughness,
       polygonOffset: true,
       polygonOffsetFactor: spec.offset,

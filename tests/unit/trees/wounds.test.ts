@@ -195,6 +195,19 @@ describe("REQ-076 the drawn wounds", () => {
     expect(shown()).toContain(MOST_WOUNDS);
   });
 
+  it("take no room for trees that were cleared away before the drawing was loaded", async () => {
+    const { look, shown, setWounds, setPose } = setup(MOST_WOUNDS + 1);
+    const loading = Array.from({ length: MOST_WOUNDS }, (_, tree) => {
+      const wounds = setWounds(hurt(tree));
+      setPose(tree, new Matrix4().makeScale(0, 0, 0));
+      return wounds;
+    });
+    await Promise.all(loading);
+    await setWounds(hurt(MOST_WOUNDS));
+    look(0);
+    expect(shown()).toEqual([MOST_WOUNDS]);
+  });
+
   it("are the nearest ones, and the others stay known", async () => {
     const { look, shown, setWounds } = setup(60);
     for (let tree = 0; tree < 60; tree++) await setWounds(hurt(tree));

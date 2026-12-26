@@ -9,6 +9,10 @@ import { TestElement, all, button, section, textOf } from "./testDom";
 const rowsOf = (table: TestElement) =>
   all(table, "tbody")[0]?.children.map((row) => row.children.map((cell) => cell.textContent));
 
+/** The keys of a row as the help shows them: single keys never break into two lines. */
+const inOneLine = (keys: string) =>
+  ["W S ↑ ↓", "A D ← →"].includes(keys) ? keys.replaceAll(" ", "\u00a0") : keys;
+
 function render(calls: string[] = []) {
   const container = new TestElement("div");
   container.append(new TestElement("p"));
@@ -79,7 +83,7 @@ describe("renderHelp", () => {
     const dash = "–";
     expect(rowsOf(keys)).toEqual(
       CONTROL_ROWS.map((row) => [
-        row.keys,
+        inOneLine(row.keys),
         row.does.walk ?? dash,
         row.does.car ?? dash,
         row.does.fly ?? dash,

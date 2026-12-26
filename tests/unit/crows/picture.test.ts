@@ -2,6 +2,7 @@
 // REQ-070: the shape of the crows and the peanuts, and what goes to the graphics card.
 import {
   type BufferGeometry,
+  DoubleSide,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
@@ -135,7 +136,6 @@ describe("the shader of the crows", () => {
     expect(shader.vertexShader).toContain("vec3 transformed = crowPlace;");
     expect(shader.vertexShader).not.toContain("#include <beginnormal_vertex>");
     expect(shader.vertexShader).not.toContain("#include <begin_vertex>");
-    expect(shader.fragmentShader).toContain("discard");
     expect(shader.fragmentShader).toContain("#include <opaque_fragment>");
     expect(shader.vertexShader.split("varying float vShade;")).toHaveLength(2);
   });
@@ -144,6 +144,22 @@ describe("the shader of the crows", () => {
     const material = createCrowMaterial();
     expect(material.customProgramCacheKey()).toBe("crows");
     expect(material.vertexColors).toBe(true);
+  });
+
+  it("draws a soft shade without dots, in one pass and over the ground", () => {
+    const material = createCrowMaterial();
+    const { vertexShader, fragmentShader } = ShaderLib.standard;
+    const shader = { vertexShader, fragmentShader };
+    patchCrowShader(shader);
+    // See-through by the shade, and nothing that depends on the place of the pixel.
+    expect(shader.fragmentShader).toContain("diffuseColor.a = vShade * 0.62;");
+    expect(shader.fragmentShader).not.toContain("gl_FragCoord.xy");
+    expect(material.transparent).toBe(true);
+    // Two sides in two passes would be a second draw call.
+    expect([material.side, material.forceSinglePass]).toEqual([DoubleSide, true]);
+    expect(material.depthWrite).toBe(true);
+    // The shade must not lean with a bird that turns: it leaves out the turn of the instance.
+    expect(shader.vertexShader).toContain("transpose(mat3(instanceMatrix))");
   });
 });
 
@@ -185,6 +201,8 @@ describe("the picture of the flock", () => {
       expect(mesh.material).toBeInstanceOf(MeshStandardMaterial);
       expect([mesh.castShadow, mesh.frustumCulled]).toEqual([false, false]);
     }
+    // Before all other see-through things, so that glass and smoke lie over the birds.
+    expect(birds.renderOrder).toBe(-1);
   });
 
   it("puts each crow where it is, between two steps too, and lifts it in a hop", () => {

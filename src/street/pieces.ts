@@ -23,6 +23,8 @@ import type { StreetLifeData } from "./furniture";
 import type { PointXZ } from "./posts";
 
 export const MAX_PIECES = 240;
+/** A piece lies on the ground until then. */
+export const PIECE_SECONDS = 30;
 
 /** Where pieces come from: between two points on the ground, up to a height. */
 export interface PieceSource {
@@ -72,13 +74,12 @@ export function createPieces(world: PieceWorld) {
   mesh.visible = false;
 
   let flying: Flying | undefined;
-  /** What broke before the code was there. */
-  const waiting: ((flying: Flying) => void)[] = [];
+  /** What broke before the code was there, and how long ago (s). */
+  let waiting: { readonly thrown: (flying: Flying) => void; age: number }[] = [];
   async function load(): Promise<void> {
     try {
       const { createFlying } = await import("./flyingPieces");
-      const ready = (flying ??= createFlying(mesh, world));
-      for (const thrown of waiting.splice(0)) thrown(ready);
+      flying ??= createFlying(mesh, world);
     } catch (error) {
       world.warn(error);
     }
@@ -86,7 +87,7 @@ export function createPieces(world: PieceWorld) {
   function fly(thrown: (flying: Flying) => void) {
     if (flying) thrown(flying);
     else {
-      waiting.push(thrown);
+      waiting.push({ thrown, age: 0 });
       void load();
     }
   }
@@ -110,9 +111,16 @@ export function createPieces(world: PieceWorld) {
         pieces.tear(wounded);
       });
     },
-    /** One fixed step; pieces that lie still cost nothing. */
+    /**
+     * One fixed step; pieces that lie still cost nothing. What waited for the code is thrown here,
+     * under the guard of the effects, and is forgotten when its pieces would be gone by now.
+     */
     step(dt: number) {
-      flying?.step(dt);
+      for (const one of waiting) one.age += dt;
+      waiting = waiting.filter(({ age }) => age < PIECE_SECONDS);
+      if (!flying) return;
+      for (const { thrown } of waiting.splice(0)) thrown(flying);
+      flying.step(dt);
     },
   };
 }
