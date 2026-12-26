@@ -43,13 +43,17 @@ Span = tuple[float, float]
 
 
 class Strip(NamedTuple):
-    """An open part of a roof edge: its inner and outer corners, and which ends need a cap."""
+    """An open part of a roof edge: its inner and outer corners, and which ends need a cap.
+
+    `cuts` counts the ends that stop inside the edge, because a neighbour begins there.
+    """
 
     edge: int
     inner: tuple[Vec, Vec]
     outer: tuple[Vec, Vec]
     outward: Vec
     capped: tuple[bool, bool]
+    cuts: int
 
 
 OVERHANG = 0.4
@@ -64,6 +68,10 @@ SLIVER = 0.02
 UPRIGHT = 1e-3
 # A shorter piece of overhang would hang alone and is left out.
 SHORTEST = 0.5
+# A piece that neighbours cut off at both ends looks like a stub up to this length.
+SHORTEST_CUT = 1.6
+# Two edges whose directions have a smaller product run back beside each other, within 3 degrees.
+BACK = -math.cos(math.radians(3))
 PARAPET_HEIGHT = 0.3
 PARAPET_WIDTH = 0.2
 PLINTH_HEIGHT = 0.4
@@ -286,7 +294,10 @@ def solid_parts(area: BaseGeometry) -> Iterator[Polygon]:
 
 
 def lone_pieces(strips: Sequence[Strip]) -> set[int]:
-    """The ids of the overhangs that touch no others and are together too short to look right."""
+    """The ids of the overhangs that touch no others and are together too short to look right.
+
+    A piece that is cut off at both ends must be longer than the whole overhang of a small roof.
+    """
     ends = np.array([strip.inner for strip in strips]).reshape(-1, 2, 3)
     apart = np.abs(ends[:, None, :, None] - ends[None, :, None, :]).max(axis=4).min(axis=(2, 3))
     # Each overhang takes the lowest number among those it touches, until nothing changes.
@@ -297,7 +308,9 @@ def lone_pieces(strips: Sequence[Strip]) -> set[int]:
             break
         group = lowest
     lengths = np.bincount(group, np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1))
-    return {id(strip) for strip, k in zip(strips, group, strict=True) if lengths[k] < SHORTEST}
+    cuts = np.bincount(group, [strip.cuts for strip in strips])
+    lone = lengths < np.where(cuts >= 2, SHORTEST_CUT, SHORTEST)
+    return {id(strip) for strip, k in zip(strips, group, strict=True) if lone[k]}
 
 
 class RoofPlan:
@@ -332,7 +345,7 @@ class RoofPlan:
             if abs(normal[2]) >= UPRIGHT:
                 self.laid[house] += [
                     (make_valid(Polygon([p[:2] for p in (*inner, *outer[::-1])])), Plane(p, normal))
-                    for _, inner, outer, _, _ in chain.from_iterable(ringed)
+                    for _, inner, outer, *_ in chain.from_iterable(ringed)
                     for p in inner[:1]
                 ]
         return strips
@@ -414,6 +427,7 @@ class RoofPlan:
 
         A tiny edge belongs to its corner: the long edges on both sides of it meet in one tip, and
         a triangle closes the wedge. With an overhang of its own it would throw a long point.
+        Two edges that run back beside each other have no common tip: both overhangs end square.
         """
         points = np.asarray(ring, dtype="float64")
         count = len(points)
@@ -437,7 +451,8 @@ class RoofPlan:
             before = directions[i], outward[i], last[i]
             tip = miter(here, *before, directions[j], outward[j], first[j])
             corner = (here, here + outward[i] * last[i], tip, here + outward[j] * first[j])
-            tips.append(None if self.crowded(corner, normal, house) else tip)
+            back = directions[i] @ directions[j] < BACK
+            tips.append(None if back or self.crowded(corner, normal, house) else tip)
             wedge = (points[k], after[k], tip)
             if not long[k] and (last[i] or first[j]) and not self.crowded(wedge, normal, house):
                 spans[k] = [(0, 1)] if tips[k] is not None else []
@@ -451,7 +466,8 @@ class RoofPlan:
                     a + out * OVERHANG if a2 is None else a2,
                     b + out * OVERHANG if b2 is None else b2,
                 )
-                strips.append(Strip(i, (a, b), outer, out, (a2 is None, b2 is None)))
+                cuts = (start > 0) + (end < 1)
+                strips.append(Strip(i, (a, b), outer, out, (a2 is None, b2 is None), cuts))
         return strips
 
 
@@ -462,7 +478,7 @@ def overhang(vertices: Vec, faces: list[Face], rings: Rings, strips: Iterable[St
     normal = plane_normal(rings[0])
     top = normal if normal[2] >= 0 else -normal
     drop = UP * FASCIA
-    for _, (a, b), (a2, b2), outward, capped in strips:
+    for _, (a, b), (a2, b2), outward, capped, _ in strips:
         mesh.polygon((a, b, b2, a2), want=top)
         mesh.polygon((a2, b2, b2 - drop, a2 - drop), want=outward)
         mesh.polygon((a - drop, b - drop, b2 - drop, a2 - drop), want=-UP)

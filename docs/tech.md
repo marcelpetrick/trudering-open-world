@@ -1254,7 +1254,7 @@ show a residential junction.
 [The mesh tests](../tests/pipeline/test_alkis.py) check for overlapping asphalt triangles
 in a 40 m square at each of those two junctions and at Kästlenstraße and Scheibenwiesenweg.
 [The browser budget test](../tests/e2e/smoke.spec.ts) checks high-quality startup and driving
-through a static shadow update. The shipped world is 38,148,487 bytes.
+through a static shadow update. The shipped world is 38,147,369 bytes.
 See [the width and sidewalk measurements](research.md#street-width-and-sidewalk-check).
 
 [The surface query](../src/roads/height.ts) returns `carriageway` on vehicle asphalt and
@@ -1325,7 +1325,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 | Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
 | Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
 
-The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,148,487 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,147,369 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 
 **Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
 
@@ -1557,8 +1557,8 @@ The [building batch](../src/look/buildings.ts) joins the entrance steps to the p
 1. A pitched roof gets its 0.4 m overhang above a lower neighbour, such as a garage. The board below the edge is 0.12 m high, and another 0.12 m stay free under it for the ridge cap of the lower roof.
 2. A higher or equal neighbour within 0.5 m closes the edge. If it stands beside a part of the edge only, the overhang ends there with a square, closed end.
 3. Two overhangs never meet at one height: the later house in the file ends its own where the earlier one begins.
-4. A corner is mitred only when no higher house stands across it.
-5. An edge below 0.1 m gets no overhang of its own: it closes the wedge between the two long edges beside it. A piece of overhang below 0.5 m that touches no other is left out, so no scrap hangs alone.
+4. A corner is mitred only when no higher house stands across it and no other overhang meets it there. Two edges that run back beside each other, within 3 degrees, share no corner: both overhangs end square.
+5. An edge below 0.1 m gets no overhang of its own: it closes the wedge between the two long edges beside it. A piece of overhang that touches no other is left out below 0.5 m, so no scrap hangs alone. If neighbours cut it off at both ends, it is left out below 1.6 m. The whole overhang of a small roof stays.
 
 Parapets and plinths still ask only for a footprint beside the edge. An edge inside the outline of a house, above a lower part of the same house, gets no overhang.
 [The tests](../tests/pipeline/test_roof_neighbours.py) build each case from small houses.

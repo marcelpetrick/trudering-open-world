@@ -251,9 +251,9 @@
       "unpacked": 1719868
     },
     "buildings.glb.gz": {
-      "bytes": 13854351,
-      "sha256": "ee5ba54defb1ed0867ef3a1ad2e067e09b069402dd7422cf18f14a8448fc5696",
-      "unpacked": 22762616
+      "bytes": 13853233,
+      "sha256": "e171abbf993b70cbd4e5b5c628622ad852c518136bf71ad193305e8e6ddd325c",
+      "unpacked": 22761500
     },
     "collision.bin.gz": {
       "bytes": 884590,

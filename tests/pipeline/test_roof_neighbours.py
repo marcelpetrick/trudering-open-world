@@ -58,6 +58,20 @@ def north(models, identifier=HOUSE):
     return reach(roof_faces(models, identifier), 1, 8)
 
 
+def planned(models):
+    """The overhangs of each house: where they start and end (x, y), and which ends are capped."""
+    plan = RoofPlan(models, [mesh_surfaces(model)[0] for model in models])
+    return [
+        [
+            (*(tuple(np.round(p[:2] - (E, N), 3).tolist()) for p in strip.inner), strip.capped)
+            for rings in faces.values()
+            for ring in rings
+            for strip in ring
+        ]
+        for faces in plan.strips
+    ]
+
+
 def test_a_gable_over_a_lower_garage_gets_its_overhang():
     home = house(identifier=HOUSE)
     faces = roof_faces([home, block(0, 8, 10, 14, 3)])
@@ -86,6 +100,13 @@ def test_a_higher_house_reaches_over_a_lower_one_and_the_lower_one_stops_at_its_
     models = [house(identifier=HOUSE, base=535), house(north=8, identifier="b")]
     assert north(models) == (-0.32, 10.32)
     assert roof_faces(models, "b")[:, :, 1].min() == 8
+    # The overhang of the higher house is far above, so the eaves below it stay whole.
+    eaves = [
+        (start, end, capped)
+        for start, end, capped in planned(models)[1]
+        if start[0] == end[0] and {start[1], end[1]} == {8, 16}
+    ]
+    assert [capped for *_, capped in eaves] == [(False, False)] * 2
 
 
 @pytest.mark.parametrize(("step", "expected"), [(0.23, None), (0.25, (-0.32, 10.32))])
@@ -177,6 +198,27 @@ def test_the_overhang_of_an_upright_roof_face_keeps_its_mitred_corners():
     assert strips
 
 
+@pytest.mark.parametrize(("wing", "open_edges"), [(False, [1, 3]), (True, [3])])
+def test_two_edges_that_run_back_past_a_tiny_edge_do_not_share_a_corner(wing, open_edges):
+    # An upright face on the north side with a thin horn at its end, 4 cm wide. The long edges of
+    # the horn (1 and 3) run in opposite directions, so their overhangs point away from each other.
+    # With a wing beside it, edge 1 lies inside the house and only edge 3 is open.
+    face = [(0, 6), (4, 6), (4, 11), (3.96, 10.95), (3.96, 7.2), (0, 7.2)]
+    home = block(0, 0, 4, 8, 11, HOUSE, [[(x, 8.01, z) for x, z in face]])
+    if wing:
+        home.footprint = home.footprint.union(box(E + 4, N, E + 10, N + 12))
+    strips = RoofPlan([home], [mesh_surfaces(home)[0]]).strips[0][0][0]
+    beside = {strip.edge: strip for strip in strips if strip.edge in (1, 3)}
+    assert list(beside) == open_edges
+    for strip in beside.values():
+        # Each overhang keeps its full width on its own side of the edge.
+        widths = [(o - i) @ strip.outward for i, o in zip(strip.inner, strip.outer, strict=True)]
+        assert widths == pytest.approx([0.4, 0.4])
+    # The end at the tip of the horn is square and closed.
+    assert beside[3].capped[0]
+    assert all(strip.capped[1] for edge, strip in beside.items() if edge == 1)
+
+
 def test_only_the_roof_faces_beside_the_edge_count():
     # The high part of the neighbour stands 3 m away from the edge, the low one beside it.
     low = [(0, 8, 3), (10, 8, 3), (10, 11, 3), (0, 11, 3)]
@@ -216,15 +258,55 @@ def test_a_tiny_edge_beside_two_bare_edges_stays_bare():
     assert (faces[:, :, 0].max(), faces[:, :, 1].min()) == (10, 0)
 
 
-def alone_between(west, east):
-    """The house between high walls that leave only a gap in the north, from west to east."""
-    ring = box(-2, -2, 12, 10).difference(box(0, 0, 10, 8)).difference(box(west, 8, east, 10))
-    return Building("walls", translate(ring, E, N), 530, 12, [], [])
+def between_walls(cuts):
+    """The house between high walls with one gap in the north for each pair (west, east)."""
+    ring = box(-2, -2, 12, 10).difference(box(0, 0, 10, 8))
+    for west, east in cuts:
+        ring = ring.difference(box(west, 8, east, 10))
+    return [house(identifier=HOUSE), Building("walls", translate(ring, E, N), 530, 12, [], [])]
 
 
-@pytest.mark.parametrize(("east", "expected"), [(2.45, None), (2.55, (2, 2.55))])
-def test_a_piece_of_overhang_shorter_than_half_a_metre_never_hangs_alone(east, expected):
-    assert north([house(identifier=HOUSE), alone_between(2, east)]) == expected
+@pytest.mark.parametrize(("east", "count"), [(3.25, 0), (3.3, 1)])
+def test_a_short_piece_that_is_cut_off_at_both_ends_is_left_out(east, count):
+    # The gable rises 0.75 m on each metre: 1.25 m on the map are 1.56 m of edge, 1.3 m are 1.63 m.
+    strips = planned(between_walls([(2, east)]))[0]
+    assert strips == [((east, 8), (2, 8), (True, True))] * count
+
+
+def test_a_short_piece_over_the_ridge_that_is_cut_off_at_both_ends_is_left_out():
+    # Two strips meet at the ridge (x = 5). Together they are 1.5 m long, or 1.75 m.
+    assert planned(between_walls([(4.4, 5.6)]))[0] == []
+    strips = planned(between_walls([(4.3, 5.7)]))[0]
+    assert sorted(capped for *_, capped in strips) == [(False, True), (True, False)]
+
+
+@pytest.mark.parametrize(
+    ("west", "east", "expected"), [(0, 0.45, None), (0, 0.55, (0, 0.55)), (0.1, 0.65, None)]
+)
+def test_a_short_piece_with_one_end_at_its_corner_stays_from_half_a_metre(west, east, expected):
+    # The wall cuts the piece at one end only; the other end is the corner of the roof.
+    assert north(between_walls([(west, east)])) == expected
+
+
+def test_the_whole_overhang_of_a_small_roof_stays_however_short_it_is():
+    # A porch roof of 1 m x 1 m between two walls: one short edge, and nothing cuts it.
+    porch = [(0, 0, 3), (1, 0, 3), (1, 1, 3.7), (0, 1, 3.7)]
+    walls = translate(box(-2, 0, 3, 3).difference(box(0, 0, 1, 1)), E, N)
+    models = [
+        block(0, 0, 1, 1, 3.7, HOUSE, [porch]),
+        Building("walls", walls, 530, 12, [], []),
+    ]
+    assert planned(models)[0] == [((0, 0), (1, 0), (False, False))]
+
+
+def test_a_small_roof_between_four_posts_keeps_its_overhangs():
+    # 0.35 m x 0.35 m: all four edges are open. The posts stand across the corners, so each
+    # overhang ends square at the corner of the roof, but none stops inside its edge.
+    size = 0.35
+    roof = [(0, 0, 3), (size, 0, 3), (size, size, 3.2), (0, size, 3.2)]
+    posts = [block(x, y, x + 1, y + 1, 12, f"post {x} {y}") for x in (-1, size) for y in (-1, size)]
+    strips = planned([block(0, 0, size, size, 3.2, HOUSE, [roof]), *posts])[0]
+    assert [capped for *_, capped in strips] == [(True, True)] * 4
 
 
 def test_short_edges_count_together_when_they_touch():
@@ -316,6 +398,26 @@ def test_a_mitred_corner_stops_before_a_higher_house_that_stands_across_it():
     assert not np.any(beyond[0] & beyond[1])
     assert faces[beyond[0]][:, :, 1].max() == 8
     assert faces[beyond[1]][:, :, 0].max() == 10
+
+
+def test_a_mitred_corner_stops_before_the_overhang_of_another_house():
+    # The second house stands off the north-east corner of the first one. Its edges are free, and
+    # only the outermost 14 cm x 20 cm of the two corners would lie in the same place.
+    west = [(10.5, 8.6, 6), (15.5, 8.6, 9.75), (15.5, 16.6, 9.75), (10.5, 16.6, 6)]
+    east = [(15.5, 8.6, 9.75), (20.5, 8.6, 6), (20.5, 16.6, 6), (15.5, 16.6, 9.75)]
+    models = [house(identifier=HOUSE), block(10.5, 8.6, 20.5, 16.6, 9.75, "b", [west, east])]
+    assert overlaps(models) == 0
+    first, second = planned(models)
+    assert len(first) == len(second) == 6
+    assert all(capped == (False, False) for *_, capped in first)
+    corner = (10.5, 8.6)
+    ends = [
+        (point, cap)
+        for start, end, capped in second
+        for point, cap in zip((start, end), capped, strict=True)
+    ]
+    assert {point for point, cap in ends if cap} == {corner}
+    assert [cap for point, cap in ends if point == corner] == [True, True]
 
 
 def test_a_hip_stops_before_a_higher_house_that_stands_across_its_corner():
