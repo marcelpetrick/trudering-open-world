@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./helpers/test";
 import type { MinimapState } from "../../src/ui/minimap";
-import { coveredControls, overlaps } from "./helpers/layout";
+import { coveredControls, overlaps, withoutPicture } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
@@ -42,12 +42,18 @@ const picture = (page: Page) => page.getByRole("img", { name: /^Map of the stree
 const northUp = (page: Page) =>
   page.addInitScript(() => localStorage.setItem("trudering-open-world.map-turns", "0"));
 
+/** For the tests that read the map and the page. MINIMAP_SCREENSHOTS asks for the game behind it. */
+const mapOnly = async (page: Page) => {
+  if (!process.env.MINIMAP_SCREENSHOTS) await withoutPicture(page);
+};
+
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
 test("REQ-054 a desktop shows the map in a corner; N hides and shows it, not in an overlay", async ({
   page,
 }) => {
+  await mapOnly(page);
   const errors = await load(page);
   const map = picture(page);
   await expect(map).toBeVisible();
@@ -96,6 +102,7 @@ test("REQ-054 a desktop shows the map in a corner; N hides and shows it, not in 
 test("REQ-054 the map draws Turnerstraße where the street data has it, north up", async ({
   page,
 }) => {
+  await mapOnly(page);
   await northUp(page);
   await load(page);
   await drawnNow(page);
@@ -147,6 +154,7 @@ test("REQ-054 the map draws Turnerstraße where the street data has it, north up
 test("REQ-054 the map follows the walk and the drive and marks the red car", async ({ page }) => {
   // Software WebGL on a busy machine draws a frame only every few seconds.
   test.setTimeout(240_000);
+  await mapOnly(page);
   await northUp(page);
   const errors = await load(page, "?teleport");
   await drawnNow(page);
@@ -206,6 +214,7 @@ test("REQ-062 the map turns with the car: what lies ahead is up, and it stands s
   page,
 }) => {
   test.setTimeout(240_000);
+  await mapOnly(page);
   const errors = await load(page, "?teleport");
   await drawnNow(page);
   await expect(picture(page)).toHaveAccessibleName(/the way ahead up$/);
@@ -243,6 +252,7 @@ test("REQ-062 the map turns with the car: what lies ahead is up, and it stands s
 
 test("REQ-062 on foot the view is up, whichever way the walker turns", async ({ page }) => {
   test.setTimeout(240_000);
+  await mapOnly(page);
   await load(page);
   await drawnNow(page);
   const before = (await read(page)).map.up;
@@ -316,6 +326,7 @@ for (const [name, viewport] of [
       page,
     }) => {
       test.setTimeout(240_000);
+      await mapOnly(page);
       const errors = await load(page, "?teleport");
       // The buttons follow a HUD box of a new height one frame later.
       const controlsFollow = async () => {

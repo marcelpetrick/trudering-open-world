@@ -2,7 +2,7 @@
 // REQ-071: out of the airplane always on foot, and S twice (or the Call car button) brings the
 // vehicle to the player.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
-import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A loaded machine needs some seconds for a frame. */
@@ -171,6 +171,7 @@ test.describe("on a phone", () => {
     page,
   }, testInfo) => {
     test.setTimeout(240_000);
+    await withoutPicture(page);
     const errors = await load(page, "./?teleport&volume=0");
     const call = page.getByRole("button", { name: "Call your car" });
     await page.touchscreen.tap(600, 120);

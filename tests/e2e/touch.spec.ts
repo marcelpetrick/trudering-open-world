@@ -5,7 +5,14 @@ import { expect, test, type CDPSession, type Locator, type Page } from "./helper
 import { VEHICLES } from "../../src/car/spec";
 import { hudText } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";
-import { coveredControls, outsideScreen, overlaps, shownParts, type Box } from "./helpers/layout";
+import {
+  coveredControls,
+  outsideScreen,
+  overlaps,
+  shownParts,
+  withoutPicture,
+  type Box,
+} from "./helpers/layout";
 import { doorWay, house, phase, place, toDoor } from "./helpers/house";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
@@ -114,6 +121,11 @@ async function shoot(page: Page, name: string) {
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `${folder}/${name}` });
 }
+
+/** For the tests that read only the page. TOUCH_SCREENSHOTS asks for pictures with the game behind. */
+const pageOnly = async (page: Page) => {
+  if (!process.env.TOUCH_SCREENSHOTS) await withoutPicture(page);
+};
 
 test("walk with the stick, look, pinch, drive with the pedals and fly by touch", async ({
   page,
@@ -306,6 +318,7 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
   page,
 }) => {
   test.setTimeout(240_000);
+  await pageOnly(page);
   const errors = await load(page, "?volume=0");
   await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
   const device = page.viewportSize();
@@ -341,8 +354,8 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
       for (const size of [device, ...SMALL_PHONES]) {
         await page.setViewportSize(size);
         const label = `${mode}, ${size.width} x ${size.height}, map ${open ? "open" : "closed"}`;
-        // The controls follow the new size within one frame.
-        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        // The buttons follow a new size, or a HUD box that the map makes taller, one frame later.
+        for (let frame = 0; frame < 2; frame++) await drawnNow(page);
         // The speedometer (REQ-064) follows with the next drawn frames, seconds on a slow machine.
         await expect
           .poll(async () => (await coveredControls(page)).pairs, {
@@ -367,6 +380,7 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
 }) => {
   test.skip(test.info().project.name !== "iphone-14", "The test sets the sizes itself.");
   test.setTimeout(240_000);
+  await pageOnly(page);
   const errors = await load(page, "?volume=0");
   await page.getByRole("button", { name: "Get in the car" }).tap();
   await expect.poll(async () => (await game(page)).mode).toBe("car");
@@ -427,6 +441,7 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
 test("REQ-048 REQ-053 the ? button opens the help, which fits the screen and closes again", async ({
   page,
 }) => {
+  await pageOnly(page);
   const errors = await load(page);
   await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
   const button = page.getByRole("button", { name: "Help", exact: true });
@@ -485,6 +500,7 @@ test("REQ-048 REQ-053 the ? button opens the help, which fits the screen and clo
 });
 
 test("REQ-015 REQ-019 the Sound box in the touch settings mutes like U", async ({ page }) => {
+  await pageOnly(page);
   // ?volume=0 keeps the started sound silent; an automated browser starts muted.
   const errors = await load(page, "?volume=0");
   await expect.poll(async () => (await game(page)).touch.shown).toBe(true);

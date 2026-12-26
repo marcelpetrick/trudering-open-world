@@ -25,7 +25,8 @@ def repo(tmp_path):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / "tests/unit/a.test.ts").write_text('it("REQ-001 works", ...);', encoding="utf-8")
     (tmp_path / check.WORKFLOW).write_text(
-        "- part: checks\n- part: e2e\n  shard: 1/3\n- part: touch\n", encoding="utf-8"
+        "- part: checks\n- part: e2e\n  shard: 1/3\n- part: drive\n- part: touch\n",
+        encoding="utf-8",
     )
     (tmp_path / check.TESTING).write_text(PAGE, encoding="utf-8")
 
@@ -164,8 +165,8 @@ def test_fails_on_a_test_file_that_runs_in_no_job(repo, capsys, path):
 
 def test_writes_the_table_and_keeps_the_rest_of_the_page(repo, capsys):
     root = repo(row("REQ-001", f"done: {TEST}"), row("REQ-002", f"open: [c]({TEST})"))
-    for path in ("tests/e2e/touch.spec.ts", "tests/e2e/car.spec.ts", "tests/unit/w.real.test.ts"):
-        add(root, path, '("REQ-001 works")')
+    for name in ("e2e/touch.spec.ts", "e2e/car.spec.ts", "e2e/walk.spec.ts", "unit/w.real.test.ts"):
+        add(root, f"tests/{name}", '("REQ-001 works")')
     add(root, "tests/pipeline/test_roads.py", '"""REQ-001."""\n')
     add(root, "tests/unit/car/a.test.ts", '("REQ-001 works")')
     add(root, "tests/perf/bench.spec.ts", '("REQ-001 by hand")')
@@ -179,8 +180,9 @@ def test_writes_the_table_and_keeps_the_rest_of_the_page(repo, capsys):
     assert (
         "| REQ-001 | [a](../tests/unit/a.test.ts), [car/a](../tests/unit/car/a.test.ts) | "
         "[roads](../tests/pipeline/test_roads.py) | "
-        "[car](../tests/e2e/car.spec.ts), [touch](../tests/e2e/touch.spec.ts) | "
-        "[w](../tests/unit/w.real.test.ts) | checks, e2e 1/3 to 3/3, touch |\n"
+        "[car](../tests/e2e/car.spec.ts), [touch](../tests/e2e/touch.spec.ts), "
+        "[walk](../tests/e2e/walk.spec.ts) | "
+        "[w](../tests/unit/w.real.test.ts) | checks, drive, e2e 1/3 to 3/3, touch |\n"
         # Its row links to the test, although the test does not name it.
         "| REQ-002 (not finished) | [a](../tests/unit/a.test.ts) | – | – | – | checks |\n"
     ) in page

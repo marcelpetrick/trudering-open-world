@@ -26,6 +26,10 @@ const FULL_GAME = {
   },
 };
 
+/** The tests of the full game about vehicles and the police: about 40 % of their time. */
+const DRIVE_TESTS =
+  /[\\/]e2e[\\/](arrest|car\w*|leave_call|npc_ai|plane|police|stunts|tracks|traffic|vehicles)\.spec\.ts$/;
+
 /** The scenes that drive and walk; none of them compares a picture. */
 const MOTION_SCENES = /[\\/]scenes[\\/](car_\w+|movement)\.spec\.ts$/;
 
@@ -77,9 +81,10 @@ const config = defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts"],
+      testIgnore: [/tests[\\/]e2e[\\/]scenes[\\/]/, "**/touch.spec.ts", DRIVE_TESTS],
       ...FULL_GAME,
     },
+    { name: "chromium-drive", testMatch: DRIVE_TESTS, ...FULL_GAME },
     // Touch emulation (REQ-015) on phones and a tablet, in Chromium for every device.
     ...TOUCH_DEVICES.map((device) => ({
       name: projectName(device),
@@ -100,8 +105,8 @@ const config = defineConfig({
       testIgnore: ["**/scenes/production.spec.ts", MOTION_SCENES],
       ...SCENE,
     },
-    // About 10 minutes of scenes without a reference picture. In CI they run in the job of
-    // the touch devices, which is the shortest one with a browser (D-026).
+    // About 7 minutes of scenes without a reference picture. In CI they run after the tests of the
+    // touch devices, so that the two jobs of the other scenes stay short (D-026).
     { name: "scenes-motion", testMatch: MOTION_SCENES, ...SCENE },
     {
       name: "production",
@@ -117,9 +122,11 @@ const config = defineConfig({
   },
 });
 
-// CI runs these projects in jobs of their own (D-026), and the e2e shards run all others. A local
-// run has every project. The build for the scenes has no tests; it goes wherever scenes run.
+// CI runs these projects in jobs of their own (D-026), and the e2e shards run all others. The
+// shares of the shards are in localPipeline.sh. A local run has every project. The build for the
+// scenes has no tests; it goes wherever scenes run.
 const PARTS: Record<string, readonly string[]> = {
+  drive: ["chromium-drive"],
   touch: [...TOUCH_DEVICES.map(projectName), "scenes-motion"],
   scenes: ["scenes", "production"],
 };
@@ -128,7 +135,7 @@ const own = PARTS[part];
 if (own || part === "e2e") {
   const elsewhere = Object.values(PARTS).flat();
   config.projects = config.projects?.filter(({ name = "" }) => {
-    if (name === "scene-build") return part !== "e2e";
+    if (name === "scene-build") return own?.some((project) => project.startsWith("scenes"));
     return own ? own.includes(name) : !elsewhere.includes(name);
   });
 }

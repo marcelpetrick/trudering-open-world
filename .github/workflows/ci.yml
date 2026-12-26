@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs the full local pipeline on every push to a branch and every pull request (REQ-012), split into
 # parallel jobs so that each one ends well within its time limit (D-026):
-# one job for every check except the browser tests, three browser-test shards, one job for the
-# browser tests on touch devices and the driving scenes, and one for the scenes with a fixed view.
+# one job for every check except the browser tests, five for the tests of the full game (three e2e,
+# and two drive for vehicles and the police), two for the touch devices and the driving scenes, and
+# two for the scenes with a fixed view.
 # A tag starts only release.yml, which runs the same jobs. Change the jobs in both files.
 name: CI
 
@@ -40,8 +41,18 @@ jobs:
             shard: 2/3
           - part: e2e
             shard: 3/3
+          - part: drive
+            shard: 1/2
+          - part: drive
+            shard: 2/2
           - part: touch
+            shard: 1/2
+          - part: touch
+            shard: 2/2
           - part: scenes
+            shard: 1/2
+          - part: scenes
+            shard: 2/2
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

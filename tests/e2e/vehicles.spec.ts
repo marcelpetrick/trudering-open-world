@@ -7,7 +7,7 @@ import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../src/missions/paint";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
-import { coveredControls } from "./helpers/layout";
+import { coveredControls, withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A tree beside Turnerstraße with free ground before it. */
@@ -335,6 +335,7 @@ for (const [name, viewport] of [
       page,
     }) => {
       test.setTimeout(240_000);
+      await withoutPicture(page);
       const errors = await load(page);
       const gear = page.locator(".touch-settings summary");
       await expect(gear).toBeVisible();
@@ -369,6 +370,7 @@ for (const [name, viewport] of [
       page,
     }) => {
       test.setTimeout(240_000);
+      await withoutPicture(page);
       const errors = await load(page);
       await getIn(page, "Car");
       const { car } = await game(page);

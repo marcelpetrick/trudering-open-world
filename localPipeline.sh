@@ -7,9 +7,10 @@
 #   PIPELINE_PART=all     every step (the default; use it locally)
 #   PIPELINE_PART=checks  every step except the browser tests
 #   PIPELINE_PART=e2e     Node dependencies, build and the browser tests of no other part
-#   PIPELINE_PART=touch   the same with the touch devices, driving and movement only
-#   PIPELINE_PART=scenes  the same with the scenes only, except driving and movement
-#   PW_SHARD=2/3          run only this share of the browser tests
+#   PIPELINE_PART=drive   the same with the full-game tests about vehicles and the police only
+#   PIPELINE_PART=touch   the same with the touch devices and the driving and movement scenes only
+#   PIPELINE_PART=scenes  the same with the other scenes only
+#   PW_SHARD=2/3          run only this share of the browser tests of the part
 # It stops at the first failed step with a nonzero exit code.
 # It is done when the last line reads "localPipeline: PASS".
 set -euo pipefail
@@ -29,8 +30,8 @@ cd "$(dirname "$0")"
 
 part="${PIPELINE_PART:-all}"
 case "$part" in
-  all | checks | e2e | touch | scenes) ;;
-  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks, e2e, touch or scenes)" ;;
+  all | checks | e2e | drive | touch | scenes) ;;
+  *) fail "unknown PIPELINE_PART \"$part\" (use all, checks, e2e, drive, touch or scenes)" ;;
 esac
 shard_args=()
 if [[ -n "${PW_SHARD:-}" ]]; then
@@ -39,10 +40,19 @@ if [[ -n "${PW_SHARD:-}" ]]; then
     fail "PW_SHARD must look like 2/3, not \"$PW_SHARD\""
   fi
   shard_args=("--shard=$PW_SHARD")
-  # Playwright shares by the number of tests, but some tests take longer than others. These shares,
-  # from the times of run 51910279395, give the three CI jobs the same time (D-026). Measure again when a job takes more than 25 minutes.
-  if [[ "${BASH_REMATCH[2]}" == 3 ]]; then
-    export PWTEST_SHARD_WEIGHTS="68:58:74"
+  # Playwright shares by the number of tests, but some tests take longer than others. These are the
+  # numbers of tests that give the CI jobs of a part the same time (D-026). To renew them, see
+  # docs/testing.md#share-the-tests-between-the-ci-jobs.
+  weights=""
+  case "$part/${BASH_REMATCH[2]}" in
+    e2e/3) weights="46:42:46" ;;
+    drive/2) weights="29:37" ;;
+    touch/2) weights="40:36" ;;
+    scenes/2) weights="27:24" ;;
+    *) ;;
+  esac
+  if [[ -n "$weights" ]]; then
+    export PWTEST_SHARD_WEIGHTS="$weights"
   fi
 fi
 
@@ -184,7 +194,8 @@ start_tests() {
     --test-coverage-lines=100 --test-coverage-branches=100 \
     --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov tests/pipeline/*.test.mjs
-  start_job "pytest" python -m pytest -q "${cov_args[@]}" --cov-branch --cov-report=term-missing \
+  # The slowest tests stand in the log, so a job that gets slow shows the reason.
+  start_job "pytest" python -m pytest -q --durations=30 "${cov_args[@]}" --cov-branch --cov-report=term-missing \
     --cov-report=json:coverage/python.json --cov-fail-under=100
 }
 

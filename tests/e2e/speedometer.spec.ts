@@ -104,6 +104,7 @@ test("REQ-064 the dial shows the speed while driving, once for the eye, and not 
   expect((await read(page)).speed).toBeGreaterThan(180);
 
   // The dial changes only with a drawn frame: else each change waits for a GPU that is behind.
+  // This needs the 3D picture: without it the GPU keeps up, and the game skips no frame.
   // From a standstill, so the car hits nothing meanwhile.
   await hold(page, 0);
   await settle(page);
@@ -154,6 +155,7 @@ test("REQ-064 the dial shows the speed while driving, once for the eye, and not 
 
 test("REQ-064 a crash makes the needle fall at once", async ({ page }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   await load(page);
   await page.keyboard.press("KeyF");
   await expect(dial(page)).toBeVisible();
@@ -190,6 +192,7 @@ test("REQ-064 the option takes the dial away, gives the HUD line its speed back 
   page,
 }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   const errors = await load(page);
   await page.keyboard.press("KeyF");
   await expect(dial(page)).toBeVisible();
@@ -213,6 +216,7 @@ test("REQ-064 the odometer counts the driven way, stays after a reload and start
   page,
 }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   await load(page);
   await page.evaluate((key) => localStorage.setItem(key, "🚗 1e9"), ODOMETER_STORAGE_KEY);
   // The page stores nothing when it closes, because nobody has driven.
@@ -248,6 +252,7 @@ test("REQ-064 the odometer counts the driven way, stays after a reload and start
 
 test("REQ-064 the airplane shows its airspeed on a scale of its own", async ({ page }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   const errors = await load(page);
   await page.keyboard.press("KeyV");
   await expect(dial(page)).toBeVisible();
@@ -342,6 +347,7 @@ test("REQ-063 REQ-064 the big map hides the dial, also in a window with room bes
   page,
 }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   const errors = await load(page);
   await page.keyboard.press("KeyF");
@@ -417,6 +423,7 @@ test.describe("on a small phone", () => {
     page,
   }) => {
     test.setTimeout(400_000);
+    await withoutPicture(page);
     await load(page);
     await page.getByRole("button", { name: "Get in the car" }).tap();
     await expect(dial(page)).toBeVisible();
@@ -437,6 +444,7 @@ test.describe("on a small phone", () => {
 
 test("REQ-064 each vehicle has its own scale", async ({ page }) => {
   test.setTimeout(400_000);
+  await withoutPicture(page);
   await load(page);
   await page.keyboard.press("KeyF");
   for (const [{ name }, last] of VEHICLES.map(

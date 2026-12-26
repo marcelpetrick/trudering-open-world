@@ -60,8 +60,12 @@ def test_the_job_names_on_branches_are_those_that_the_branch_protection_requires
         "localPipeline.sh (e2e 1/3)",
         "localPipeline.sh (e2e 2/3)",
         "localPipeline.sh (e2e 3/3)",
-        "localPipeline.sh (touch)",
-        "localPipeline.sh (scenes)",
+        "localPipeline.sh (drive 1/2)",
+        "localPipeline.sh (drive 2/2)",
+        "localPipeline.sh (touch 1/2)",
+        "localPipeline.sh (touch 2/2)",
+        "localPipeline.sh (scenes 1/2)",
+        "localPipeline.sh (scenes 2/2)",
     ]
     assert CI["jobs"]["pipeline"]["strategy"]["fail-fast"] is False
 

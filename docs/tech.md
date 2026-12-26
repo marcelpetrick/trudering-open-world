@@ -611,8 +611,8 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 
 **Workflows today:**
 
-- `ci.yml` runs `./localPipeline.sh` on every push to a branch and every pull request, split into six parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests), `PIPELINE_PART=touch` (the browser tests on touch devices, and the driving and movement scenes) and `PIPELINE_PART=scenes` (the other scenes and the production check). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
-- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same six jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX 1.7 format ([B52](#b52-the-software-bill-of-materials-req-060)) and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
+- `ci.yml` runs `./localPipeline.sh` on every push to a branch and every pull request, split into ten parallel jobs ([D-026](decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3` (the full-game tests), and with `PW_SHARD=1/2` and `2/2` each `PIPELINE_PART=drive` (the full-game tests about vehicles and the police), `PIPELINE_PART=touch` (the browser tests on touch devices, and the driving and movement scenes) and `PIPELINE_PART=scenes` (the other scenes and the production check). The shares follow the time of the tests ([testing.md](testing.md#share-the-tests-between-the-ci-jobs)). Together they run every step of one local run. A newer push to the same branch cancels a run that is still going.
+- `release.yml` runs on a `v*` tag that matches `VERSION`. It runs the same ten jobs as `ci.yml` and beside them one build without a cache. When all are green, it publishes the build zip, `SHA256SUMS`, an SBOM in SPDX 2.3 and in CycloneDX 1.7 format ([B52](#b52-the-software-bill-of-materials-req-060)) and a changelog, and deploys the same `dist/` to GitHub Pages. The release stays a draft until every file is there ([publish_release.sh](../tools/publish_release.sh)). See [Release and deploy](workflow.md#release-and-deploy).
 - `.github/dependabot.yml` checks npm, pip and GitHub Actions weekly, with one pull request for the small updates of each.
 
 **The first plan of the workflows** (2026-12-14). It is kept for its reasons; the list above is what runs. `world-data.yml` was not built: the world files are in git ([D-005](plan.md#decisions-made-in-this-plan)).
@@ -2429,7 +2429,7 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 **Check it.**
 
 1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/car/call.test.ts tests/unit/game/doubleTap.test.ts`. All tests pass.
-2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts --project=chromium`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts`. All tests pass.
 3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** twice. The car drives up.
 
 ### B48. Walk-in houses (REQ-065)

@@ -2,6 +2,7 @@
 // REQ-019: the game makes sound in the real page (production build). Every page here plays at
 // ?volume=0 and Chromium runs with --mute-audio, so no test outputs audio. ?mute=0 lets the
 // audio graph start under automation; without it an automated browser starts muted.
+import { withoutPicture } from "./helpers/layout";
 import { expect, test, type Page } from "./helpers/test";
 
 type Audio = NonNullable<Window["__game"]>["audio"];
@@ -17,6 +18,9 @@ async function open(page: Page, query: string) {
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   return errors;
 }
+
+// These tests read the sound, the HUD and the game, not the 3D picture.
+test.beforeEach(({ page }) => withoutPicture(page));
 
 async function audio(page: Page): Promise<Audio> {
   const state = await page.evaluate(() => window.__game?.audio);

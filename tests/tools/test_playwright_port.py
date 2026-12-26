@@ -40,21 +40,24 @@ def test_invalid_port(value):
 
 
 def test_the_parts_of_ci_together_run_every_browser_project_once():
-    """D-026: the touch and scenes jobs take their projects, the e2e shards take the others."""
-    full, e2e, touch, scenes = (projects(part) for part in ("all", "e2e", "touch", "scenes"))
+    """D-026: the drive, touch and scenes jobs take their projects, the e2e shards the others."""
+    full, e2e, drive, touch, scenes = (
+        projects(part) for part in ("all", "e2e", "drive", "touch", "scenes")
+    )
     devices = ["iphone-14", "iphone-14-landscape", "pixel-7", "ipad-pro-11"]
     assert touch == ["scene-build", *devices, "scenes-motion"]
     assert scenes == ["scene-build", "scenes", "production"]
     assert e2e == ["chromium"]
+    assert drive == ["chromium-drive"]
     # The build for the scenes has no tests of its own, so both parts may have it.
-    assert sorted([*e2e, *touch, *scenes[1:]]) == sorted(full)
+    assert sorted([*e2e, *drive, *touch, *scenes[1:]]) == sorted(full)
 
 
 def test_scenes_with_a_reference_picture_never_run_beside_the_full_game():
     """D-026: a busy second worker can delay a picture, so these scenes have their own job."""
-    others = [*browser_tests("e2e"), *browser_tests("touch")]
+    others = [test for part in PARTS if part != "scenes" for test in browser_tests_of(part)]
     beside = set(re.findall(r"(\S+\.spec\.ts):", "\n".join(others)))
-    assert {"smoke.spec.ts", "touch.spec.ts"} <= beside
+    assert {"smoke.spec.ts", "car.spec.ts", "touch.spec.ts"} <= beside
     pictures = {
         str(path.relative_to(ROOT / "tests/e2e"))
         for path in (ROOT / "tests/e2e/scenes").glob("*.spec.ts")
@@ -70,9 +73,15 @@ JOBS = [
     ("e2e", "1/3"),
     ("e2e", "2/3"),
     ("e2e", "3/3"),
-    ("touch", None),
-    ("scenes", None),
+    ("drive", "1/2"),
+    ("drive", "2/2"),
+    ("touch", "1/2"),
+    ("touch", "2/2"),
+    ("scenes", "1/2"),
+    ("scenes", "2/2"),
 ]
+# The parts with browser tests, each once.
+PARTS = list(dict.fromkeys(part for part, _ in JOBS if part != "checks"))
 
 
 def test_ci_starts_each_job_once():
@@ -95,11 +104,32 @@ def test_the_table_of_tests_names_the_job_of_every_browser_test_file():
     """REQ-074: the jobs in docs/testing.md are those in which Playwright runs the files."""
     listed = {
         (f"tests/e2e/{path}", part)
-        for part in ("e2e", "touch", "scenes")
-        for path in re.findall(r"(\S+\.spec\.ts):", "\n".join(browser_tests(part)))
+        for part in PARTS
+        for path in re.findall(r"(\S+\.spec\.ts):", "\n".join(browser_tests_of(part)))
     }
     files = [path for path in check.test_files(ROOT) if path.startswith("tests/e2e/")]
     assert listed == {(path, check.runner_of(path).job.split()[0]) for path in files}
+
+
+def test_every_sharded_part_has_a_share_for_each_of_its_jobs():
+    """D-026: a wrong number of shares stops Playwright, and an empty one leaves a job idle."""
+    for part in PARTS:
+        shards = [shard for name, shard in JOBS if name == part]
+        weights = shard_weights(part, shards[0]).split(":")
+        assert len(weights) == len(shards)
+        assert all(int(weight) > 0 for weight in weights)
+
+
+def shard_weights(part, shard):
+    """The shares that localPipeline.sh sets for this part, so both use the same numbers."""
+    script = (ROOT / "localPipeline.sh").read_text(encoding="utf-8")
+    total = shard.partition("/")[2]
+    return re.search(rf'^ +{part}/{total}\) weights="([\d:]+)" ;;$', script, re.M)[1]
+
+
+def browser_tests_of(part):
+    """The tests of all jobs of this part."""
+    return [test for name, shard in JOBS if name == part for test in browser_tests(part, shard)]
 
 
 @functools.cache
@@ -108,6 +138,8 @@ def browser_tests(part, shard=None):
     env = os.environ.copy()
     env.pop("PW_PORT", None)
     env["PIPELINE_PART"] = part
+    if shard:
+        env["PWTEST_SHARD_WEIGHTS"] = shard_weights(part, shard)
     shard_args = [f"--shard={shard}"] if shard else []
     result = subprocess.run(
         ["npx", "playwright", "test", "--list", *shard_args],

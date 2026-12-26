@@ -334,7 +334,7 @@ def test_installs_run_on_every_invocation(
         " --test-reporter=spec --test-reporter-destination=stdout"
         " --test-reporter=lcov --test-reporter-destination=coverage/mjs.lcov"
         " tests/pipeline/*.test.mjs",
-        f"later python -m pytest -q --cov=tools{coverage_scope}"
+        f"later python -m pytest -q --durations=30 --cov=tools{coverage_scope}"
         " --cov-branch --cov-report=term-missing"
         " --cov-report=json:coverage/python.json --cov-fail-under=100",
         "later python tools/coverage_total.py --reports coverage --badges coverage/badges"
@@ -604,25 +604,37 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
 
 
 @pytest.mark.parametrize(
-    ("shard", "weights"), [("1/3", "68:58:74"), ("3/3", "68:58:74"), ("1/2", ""), ("", "")]
+    ("part", "shard", "weights"),
+    [
+        ("e2e", "1/3", "46:42:46"),
+        ("e2e", "3/3", "46:42:46"),
+        ("drive", "2/2", "29:37"),
+        ("touch", "1/2", "40:36"),
+        ("scenes", "1/2", "27:24"),
+        # Any other number of shards gets equal numbers of tests.
+        ("e2e", "1/2", ""),
+        ("all", "1/3", ""),
+        ("e2e", "", ""),
+    ],
 )
-def test_the_three_shards_of_ci_share_the_time_and_not_the_number_of_tests(
-    pipeline, tmp_path, shard, weights
+def test_the_shards_of_ci_share_the_time_and_not_the_number_of_tests(
+    pipeline, tmp_path, part, shard, weights
 ):
-    code, output, _ = pipeline(PIPELINE_PART="e2e", PW_SHARD=shard)
+    """D-026: each part has its own shares, so no part gets those of another one."""
+    code, output, _ = pipeline(PIPELINE_PART=part, PW_SHARD=shard)
     assert code == 0, output
     assert (tmp_path / "weights").read_text(encoding="utf-8") == weights
 
 
-@pytest.mark.parametrize("part", ["touch", "scenes"])
+@pytest.mark.parametrize("part", ["drive", "touch", "scenes"])
 def test_other_browser_parts_run_their_tests_without_the_budget(pipeline, part):
     """The Playwright configuration keeps only the projects of this part."""
-    code, output, calls = pipeline(PIPELINE_PART=part)
+    code, output, calls = pipeline(PIPELINE_PART=part, PW_SHARD="1/2")
     assert code == 0, output
     steps = later_steps(calls)
     assert [step for step in steps if not step.startswith("npx playwright install")] == [
         "npm run build",
-        "npx playwright test",
+        "npx playwright test --shard=1/2",
     ]
     assert lint_logs(output) == []
     assert output.rstrip().endswith("localPipeline: PASS")

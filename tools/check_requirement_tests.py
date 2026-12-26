@@ -34,6 +34,11 @@ UNFINISHED = ("open", "planned", "partly")
 TEST_FILES = ("tests/**/*.test.*", "tests/**/*.spec.*", "tests/**/test_*.py", "tests/**/*_test.py")
 CHECKS = "checks"
 SHARDS = "e2e 1/3 to 3/3"
+# The files of the project chromium-drive.
+DRIVE = (
+    *("arrest", "car*", "leave_call", "npc_ai", "plane"),
+    *("police", "stunts", "tracks", "traffic", "vehicles"),
+)
 
 
 class Runner(NamedTuple):
@@ -56,6 +61,7 @@ RUNNERS = (
     Runner("tests/e2e/scenes/car_*.spec.ts", "Browser", "touch"),
     Runner("tests/e2e/scenes/movement.spec.ts", "Browser", "touch"),
     Runner("tests/e2e/scenes/*.spec.ts", "Browser", "scenes"),
+    *(Runner(f"tests/e2e/{name}.spec.ts", "Browser", "drive") for name in DRIVE),
     Runner("tests/e2e/*.spec.ts", "Browser", SHARDS),
     Runner("tests/perf/budget.spec.ts", "Browser", "e2e 1/3"),  # localPipeline.sh
 )

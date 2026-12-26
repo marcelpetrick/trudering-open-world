@@ -6,7 +6,7 @@ import { CAR_WIDTH } from "../../src/car/spec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS } from "./helpers/budget";
-import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
+import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 import {
   carShows,
   drive,
@@ -474,6 +474,7 @@ test("REQ-051 in a desktop window of 600 to 1080 px height the banner covers no 
   page,
 }) => {
   test.setTimeout(240_000);
+  await withoutPicture(page);
   const errors = await load(page);
   // A running errand stays in the car, so its box shows at every size.
   const errand = () => page.evaluate(() => window.__game?.missions?.phase);
@@ -502,6 +503,7 @@ test.describe("a tablet", () => {
     page,
   }) => {
     test.setTimeout(240_000);
+    await withoutPicture(page);
     const errors = await load(page);
     await page.getByRole("button", { name: "Get in the car" }).tap();
     await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
@@ -537,6 +539,7 @@ test.describe("a phone", () => {
 
   test("REQ-051 the banner covers no button, no HUD text and no map", async ({ page }) => {
     test.setTimeout(240_000);
+    await withoutPicture(page);
     const errors = await load(page);
     await page.getByRole("button", { name: "Get in the car" }).tap();
     await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");

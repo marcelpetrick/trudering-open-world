@@ -135,7 +135,7 @@ State on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark
 | Minimap of the streets around the player (REQ-054) | done (0.15.6): 2D map in the lower right corner, north up (it turns with the player since 0.23.5), with the player and the car; N or the touch Map button shows and hides it |
 | House textures, doors, windows, facade details, roofs (REQ-033, REQ-034) | done (0.13.10): brick, clinker, wood, concrete and plaster walls, front and garage doors, shutters, balconies, gutters, chimneys, dormers (A-43); real CC0 images since 0.21.3 (A-55) |
 | More tree types, needle trees in gardens and a mixed forest (REQ-040) | done (0.12.17): 13 types, about 30 % needle trees near the start; frame budget 206 calls (D-025, [perf.md](perf.md)) |
-| CI in six parallel jobs (REQ-012, D-026) | done (0.22.8): a job of its own for the scenes; five jobs since 0.17.2, four since 0.12.8 |
+| CI in ten parallel jobs (REQ-012, D-026) | done: two jobs each for driving, touch and scenes since 2026-12-26; six jobs since 0.22.8, five jobs since 0.17.2, four since 0.12.8 |
 | Test isolation from inherited git variables (REQ-012) | done (0.11.12) ([incident](reviews/2026-12-16.md#incident-tests-wrote-into-the-real-repository)) |
 
 ### Built or started, not yet in the game (inventory, updated 2026-12-17)
@@ -294,13 +294,13 @@ Order: work on the same files runs one after the other; everything else runs at 
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
-2. CI time (D-026): the touch devices run in a job of their own (0.17.2), since 0.29.15 with the driving and movement scenes. The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release ran every test in one job until 2026-12-24 (72 minutes for v0.25.0); now it runs the same six jobs.
+2. CI time (D-026): the touch devices run in a job of their own (0.17.2), since 0.29.15 with the driving and movement scenes. The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release ran every test in one job until 2026-12-24 (72 minutes for v0.25.0); now it runs the same jobs as CI. Since 2026-12-26 there are ten jobs; a next saving is `test_build.py`, whose builds each draw the same 26 ground pictures (about 4 minutes of the `checks` job).
 3. Car sound recordings (REQ-042): done (0.25.3), in v0.27.0.
 4. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
 5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 61 of 6,766 branch outcomes remained on 2026-12-24 ([testing.md](testing.md)).
 6. Drop the CI retry in `playwright.config.ts` once CI stays green.
 7. M11 streaming: load the world in tiles around the player.
-8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the people get finer models (they look blocky beside the new houses and cars)? Shall the `touch` and `scenes` jobs become required checks (D-026)? Today a red touch, driving, movement or picture test does not block a merge. Which numbers in A-51 to A-60 need a change?
+8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the people get finer models (they look blocky beside the new houses and cars)? Shall the `drive`, `touch` and `scenes` jobs become required checks (D-026)? Today a red vehicle, police, touch, movement or picture test does not block a merge on GitHub; the coordinator merges only when every job is green. Which numbers in A-51 to A-60 need a change?
 
 ## Owner feedback log
 
