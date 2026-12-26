@@ -205,7 +205,7 @@ import {
   type CallAnswer,
 } from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
-import { createCallHint } from "./ui/callHint";
+import { createCallHint, LONG_HINT_MS } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
@@ -2826,6 +2826,7 @@ async function start() {
   function ready() {
     progress.done();
     guard.started();
+    guard.tellNewRelease((text) => callHint.show(text, LONG_HINT_MS));
     performance.mark("world-ready");
     window.__ready = true;
   }

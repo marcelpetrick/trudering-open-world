@@ -32,4 +32,13 @@ describe("the hint of the car call (REQ-071)", () => {
     vi.advanceTimersByTime(1);
     expect(element.textContent).toBe("");
   });
+
+  it("shows a longer text for as long as the caller says", () => {
+    const { call, element } = hint();
+    call.show("There is a new version.", 10_000);
+    vi.advanceTimersByTime(9999);
+    expect(element.textContent).toBe("There is a new version.");
+    vi.advanceTimersByTime(1);
+    expect(element.textContent).toBe("");
+  });
 });

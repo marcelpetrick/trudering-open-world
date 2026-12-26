@@ -6,6 +6,7 @@
  */
 import { guardContext, type ContextOptions } from "./context";
 import { startProblem } from "./files";
+import { createReleaseCheck } from "./newRelease";
 import { createNotice } from "./notice";
 import { createParts, type Caught } from "./parts";
 import { createWatch } from "./watch";
@@ -28,7 +29,7 @@ export interface GuardState {
 
 type Page = Pick<
   Window,
-  "addEventListener" | "setTimeout" | "clearTimeout" | "document" | "location"
+  "addEventListener" | "setTimeout" | "clearTimeout" | "document" | "fetch" | "location"
 >;
 
 export function createGuard(page: Page, log: Pick<Console, "error" | "warn">) {
@@ -40,6 +41,7 @@ export function createGuard(page: Page, log: Pick<Console, "error" | "warn">) {
     notice,
     rests: () => page.document.hidden || context?.lost === true,
   });
+  const release = createReleaseCheck(page);
   const missing: string[] = [];
   const state: GuardState = {
     caught: parts.caught,
@@ -66,7 +68,10 @@ export function createGuard(page: Page, log: Pick<Console, "error" | "warn">) {
       parts.count("files", text);
       if (!missing.includes(text)) missing.push(text);
       log.warn(text);
+      void release.check();
     },
+    /** Says how the player reads that a newer release is there; it comes once. */
+    tellNewRelease: release.tell,
     /** The game runs. */
     started: () => watch.started(),
     /** The game cannot start: the player reads why. */

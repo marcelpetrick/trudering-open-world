@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createGuard, type GuardState } from "../../../src/guard";
 import { LOST } from "../../../src/guard/context";
 import { NeededFileError } from "../../../src/guard/files";
+import { NEW_RELEASE } from "../../../src/guard/newRelease";
 import { LONG_START, SLOW_START, STILL, STOPPED } from "../../../src/guard/watch";
 import { button, TestElement } from "../ui/testDom";
 import { fakePage } from "./fakePage";
@@ -17,7 +18,7 @@ function setup(search = "") {
   const log = { error: vi.fn(), warn: vi.fn() };
   const guard = createGuard(page as unknown as Window, log);
   const state = (page as unknown as { __guard: GuardState }).__guard;
-  return { ...fake, body, document, guard, log, reload, state };
+  return { ...fake, body, document, guard, log, page, reload, state };
 }
 
 describe("REQ-080 the guard of the game", () => {
@@ -51,6 +52,21 @@ describe("REQ-080 the guard of the game", () => {
       ["The roads did not load"],
       ["The roads did not load"],
     ]);
+  });
+
+  it("asks for a newer release when a file is missing, and tells the player once", async () => {
+    const { guard, page } = setup();
+    const text = '<script type="module" src="./assets/index-new.js"></script>';
+    const fetch = vi.fn(() => Promise.resolve({ text: () => Promise.resolve(text) }));
+    const querySelector = () => ({ src: "https://example.org/assets/index-old.js" });
+    Object.assign(page, { fetch });
+    Object.assign(page.document, { querySelector });
+    const show = vi.fn();
+    guard.tellNewRelease(show);
+    guard.missing("The crows did not load");
+    guard.missing("The menus did not load");
+    await vi.waitFor(() => expect(show.mock.calls).toEqual([[NEW_RELEASE]]));
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("says why the game cannot start and loads again on request", () => {

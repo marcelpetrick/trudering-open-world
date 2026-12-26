@@ -96,6 +96,9 @@ export async function loadLookAssets(
     loadTile: (rect) =>
       loadTileTexture(new URL(rect.file, manifestUrl), fetchFile, (image, options) =>
         createImageBitmap(image, options),
-      ),
+      ).catch((error: unknown) => {
+        warn(`A photo of the ground did not load: ${messageOf(error)}`);
+        throw error;
+      }),
   };
 }

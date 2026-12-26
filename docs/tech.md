@@ -2658,6 +2658,8 @@ flowchart LR
   watch --> notice
   parts -->|"count per part"| hook["window.__guard<br/>browser tests expect 0"]
   files -->|"count"| hook
+  files -->|"a file did not load"| release["newRelease.ts<br/>is a newer release out?"]
+  release -->|"yes, once"| hint["callHint.ts<br/>short hint: load again"]
   watch -->|"count"| hook
 ```
 
@@ -2676,6 +2678,8 @@ flowchart LR
 | A part that loads later (houses, crows, menus) | a shut door, no crows; the next visit tries again. For the menus a message; the next key tries again |
 
 A file that is cut short, or whose size is not the one in the manifest ([worldFetch.ts](../src/guard/worldFetch.ts)), counts as missing: each one is read and checked before the game builds on it. No guard can catch an endless loop, so nothing may look for its next way for ever. A road graph with a circle of lanes without length counts as broken ([graph.ts](../src/npc/graph.ts)), and a person passes at most 8 paths without length in a step ([pedestrians.ts](../src/npc/pedestrians.ts)).
+
+**A newer release.** A release replaces the files on the server while somebody plays. A photo of the ground, a menu or a house that loads later is then gone or has another size. After each file that did not load, [newRelease.ts](../src/guard/newRelease.ts) asks the server for the page, at most once a minute. If the page names another start script than the one that runs, the player reads for 10 s: "There is a new version of the game. Load the page again." It comes once. The same script, no connection, or a page that is not of the game gives no hint. A failure during the start keeps the hint until the game runs. A new file with the same name and the same size as the old one is not noticed. The [browser test](../tests/e2e/new_release.spec.ts) plays both cases.
 
 **Graphics context.** A driver that restarts takes the picture away. The simulation and the sound wait, and a box says so. three.js makes most things again by itself. [main.ts](../src/main.ts) makes again what was drawn only once: the light of the sky, the pictures of far trees, the shadow of houses and trees, and the walls. The light of the sky comes back also when the picture goes while the world still loads. The fences of the pictures before belong to the old context, so [framesInFlight.ts](../src/look/framesInFlight.ts) counts them as done, and the frame loop waits for none of them. After 8 s without a restore the box offers to load again.
 
