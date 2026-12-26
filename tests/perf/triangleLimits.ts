@@ -12,9 +12,9 @@ export interface TriangleLimit {
 }
 
 export const TRIANGLE_LIMITS: Readonly<Record<string, TriangleLimit>> = {
-  start: { frames: 60, triangles: 669_868 },
-  junction: { frames: 60, triangles: 568_329 },
-  forest: { frames: 60, triangles: 540_321 },
-  drive50: { frames: 300, triangles: 654_988 },
-  planeHigh: { frames: 1200, triangles: 580_028 },
+  start: { frames: 60, triangles: 611_393 },
+  junction: { frames: 60, triangles: 483_109 },
+  forest: { frames: 60, triangles: 449_698 },
+  drive50: { frames: 300, triangles: 597_030 },
+  planeHigh: { frames: 1200, triangles: 509_369 },
 };

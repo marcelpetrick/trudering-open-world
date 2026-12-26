@@ -800,7 +800,97 @@ A count of the layers in junction and planeHigh, two schools → three, shows wh
 | Ground | 122,440 → 124,888 | 119,908 → 123,462 | more ground |
 | Other | 232 → 6,536 | 1,236 → 6,534 | the ten ramps (REQ-067) |
 
+**2026-12-26: lower limits (REQ-073).** [Far trees, fences and hedges](#squares-for-far-trees-and-fences-req-073) are drawn only in view.
+
+| Scene | Old limit | Measured now | New limit |
+|---|---:|---:|---:|
+| start | 669,868 | 555,812 | 611,393 |
+| junction | 568,329 | 439,190 | 483,109 |
+| forest | 540,321 | 408,817 | 449,698 |
+| drive50 | 654,988 | 542,755 | 597,030 |
+| planeHigh | 580,028 | 463,063 | 509,369 |
+
 The ramps are one mesh with one draw call. It is drawn also when no ramp is in view. This stays: it is about 1 % of the triangles, and squares of their own would need a second way for their shadows.
+
+### Squares for far trees and fences (REQ-073)
+
+[Step 25 of the plan](plan.md#prettier-faster-and-crash-free-owner-wishes-of-2026-12-24) · [How it works](tech.md#b46-work-only-for-what-changes-req-073)
+
+Measured on 2026-12-26 with software drawing (SwiftShader), 1280 × 720, high quality, from 200 places on streets, paths and in yards and 20 in the air. The places come from a fixed seed.
+
+#### What a picture draws, and what is seen
+
+Mean of the 200 views on the ground before the change, in thousand triangles, without shadows:
+
+| Part | Today | In the view | Not hidden by houses and ground | Really seen |
+|---|---:|---:|---:|---:|
+| Houses | 166.5 | 166.5 | 21.8 | 15.5 |
+| Ground | 136.9 | 136.9 | 38.5 | 34.1 |
+| Roads and markings | 14.3 | 14.3 | 7.8 | 7.4 |
+| Trees near | 58.0 | 29.1 | 14.8 | 11.6 |
+| Trees far (flat pictures) | 72.3 | 9.6 | 0.9 | 0.1 |
+| Hedges and fences | 20.7 | 5.9 | 0.3 | 0.2 |
+| Street things | 7.5 | 4.5 | 1.1 | 0.8 |
+| Traffic and people | 10.5 | 10.5 | 3.7 | 3.5 |
+| Player and vehicles | 29.4 | 29.4 | 26.6 | 23.1 |
+| Rest | 7.5 | 7.1 | 0.4 | 0.2 |
+| **Sum** | **523.7** | **413.9** | **116.0** | **96.5** |
+
+**Why there is no table of hidden squares.** The first idea was a table that says for each section of street which squares the houses hide. Four reasons speak against it:
+
+- **Size.** Sections of 50 m need 0.5 to 1.2 MB of data, shorter ones up to 4.5 MB.
+- **Holes.** A table for the height of a driver left out something that shows in 24 to 31 of 100 views. With a camera up to 13 m high it was still 12 of 100. A missing square is a hole of 100 m of houses.
+- **Camera.** The player can turn the camera up to about 13 m high. A table that allows for this saves only 26 % on streets, and nothing in yards or from the airplane.
+- **Work.** The pipeline would need 5 hours or more with software drawing. A CI job may take 45 minutes.
+
+So the game leaves out what is beside the picture: far trees, fences and hedges. This needs no data and changes no picture.
+
+#### Before and now
+
+Mean per picture. "Turned" is the first picture after the camera has jumped by 60 to 300 degrees. There the standing shadows are drawn again and count too.
+
+| Views | Triangles | Far trees | Fences and hedges | Draw calls |
+|---|---:|---:|---:|---:|
+| 200 on the ground | 536,476 → 462,999 | 72,344 → 13,710 | 20,746 → 5,904 | 106.5 → 106.5 |
+| the same, turned | 598,182 → 524,142 | 72,344 → 13,343 | 20,746 → 5,707 | 102.5 → 102.5 |
+| 20 in the air | 519,018 → 448,520 | 72,715 → 16,204 | 20,746 → 6,759 | 78.8 → 78.8 |
+| the same, turned | 533,038 → 455,170 | 72,715 → 10,090 | 20,746 → 5,503 | 88.6 → 88.6 |
+
+- **The picture.** 416 of the 440 pictures are the same in every pixel. In the other 24, of which 20 are from the air, 1 to 73 of 921,600 pixels differ. There two trees or two fences are at the same depth, and the one that is drawn first wins. In nine of these views the new build also drew in the order of the old one: then no pixel differed. The old order was no rule either: it followed the way of the player.
+- **The shadows.** The triangles of every shadow pass are the same in all 440 pictures. Trees cast their shadows through meshes of their own, which are not touched. Fences and hedges cast none.
+- **Processor.** Both builds side by side in one browser, in short turns, 20 views, script time of one drawing: standing 2.58 → 2.52 ms, turning 2.69 → 2.64 ms (means of the medians). So it costs nothing that can be measured. Runs of one build after the other had shown up to 0.4 ms more, but there the same build differed by up to 0.8 ms from run to run, because other programs kept the machine busy. In Node.js the choice of the squares takes about 0.02 ms for the trees and 0.01 ms for the fences.
+- **Uploads.** The squares add none, also when the camera turns: in 23 of 24 pictures from 4 places the new build had exactly the four uploads of the empty effects less (below), in the other one seven less. A tree that changes its level writes its own six numbers, and at most those of one more tree.
+- **Graphics card.** Not measured. By the numbers of iteration 1 and 2, 73,000 triangles are worth 0.4 to 0.6 ms.
+- **Start code.** 1,990 bytes more.
+
+**Why squares of 192 m.** Smaller squares leave out hardly more, but each one costs time. Least time per picture in Node.js:
+
+| Squares | Far trees | Fences and hedges |
+|---|---:|---:|
+| 50 m | - | 0.038 to 0.048 ms, 7,900 triangles left |
+| 128 m | 0.05 ms more than before | 0.015 to 0.021 ms, 8,300 triangles left |
+| 192 m (200 m for the fences) | 0.02 ms more than before, 1,000 triangles more than with 128 m | 0.008 to 0.013 ms, 8,500 triangles left |
+
+These numbers come from other views than the table above, so they do not match it. The poles of the signs (about 3,200 triangles) are in the same mesh as the fences and are always drawn.
+
+#### Fewer sizes read from the page, and empty effects
+
+- **Speedometer.** It measured ten sizes in every picture. Now it measures only after a change of the page: 0.2 per picture while the car stands, about 1 to 2.7 while it drives, because the text of the HUD changes. The time falls from about 0.06 to below 0.01 ms per picture while the car stands. While it drives no gain can be measured: five runs per build gave 0.12 to 0.26 ms before and 0.06 to 0.21 ms now, and the slowest 5 % did not get faster. The text of the HUD changes in about every fourth picture, and then the browser lays out the page anyway.
+- **Effects.** Without smoke, sparks or pieces nothing is uploaded. Before, it was 20,096 bytes per picture.
+
+#### The far houses: measured, not changed
+
+Beyond 600 m a picture draws about 80,000 triangles of houses, and on the ground hardly one of them is seen. Two simpler forms were tried in 10 views on the ground and 8 in the air. Pixels are of 921,600; "clearly" is more than 8 of 255.
+
+| Beyond 600 m | Saves, ground / air | Pixels that change, ground: mean / most | Air: mean / most | Air, clearly: mean / most | Costs |
+|---|---:|---:|---:|---:|---|
+| Without triangles under 1 m² | 26,000 / 25,400 | 1 / 13 | 1,050 / 3,160 | 131 / 438 | no data; another order of the index |
+| Without triangles under 2 m² | 40,200 / 39,300 | 1 / 13 | 2,970 / 7,820 | 477 / 1,276 | the same |
+| Without triangles under 4 m² | 51,700 / 50,700 | 1 / 13 | 4,780 / 12,920 | 879 / 2,434 | the same |
+| One box per house | 65,700 / 64,700 | 2 / 13 | 24,800 / 66,500 | 8,080 / 22,030 | no download when the boxes are made while loading, but about 1,600 bytes of graphics memory per house |
+
+- **Would one see it?** On the ground no. From the airplane boxes show: the coloured roofs are gone, and the far town gets paler. Without the triangles under 1 m² at most 0.05 % of the pixels change clearly.
+- **Advice.** Leave out the triangles under 1 m² beyond 600 m. They can stand at the end of the plain part of each square, as the small parts do today ([buildingLod.ts](../src/look/buildingLod.ts)). That saves almost a third of the far triangles and needs no data. Boxes are not worth it. The time on the graphics card is not measured, and the cost in the start code is not known.
 
 ### Review of the architecture
 
@@ -1543,7 +1633,10 @@ owner accepted this on 2026-12-21 (option C: "get it implemented first, then we 
 kept the 175 draw calls, with 1,204,672 JavaScript bytes. For the parachute and the call of the car
 (REQ-071) the JavaScript baseline rose from 1,204,672 to 1,329,181 bytes, so the limit rose from
 1,325,139 to 1,462,099 bytes. The owner accepted this on 2026-12-24
-([D-029](decisions.md#decisions)). The fixed frame limits in the browser
+([D-029](decisions.md#decisions)). On 2026-12-26 the baseline of the
+start view fell from 175 to 154 draw calls and from 1,390,280 to 511,092 triangles: it follows the
+[squares in view](#squares-for-far-trees-and-fences-req-073), most of them from v0.28.0. The two
+sizes stay. The fixed frame limits in the browser
 tests use the measured values plus 10 %. This gate uses the built game's start frame. The
 history's start pose uses traffic and a fixed warmup, so its counts answer a different question.
 
