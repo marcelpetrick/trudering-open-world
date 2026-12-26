@@ -23,7 +23,7 @@ const SCRAPE_PUSH = 0.5;
 const GLASS_LEVEL = 0.7;
 
 export interface WreckFxEvent {
-  readonly kind: "thrown" | "hit" | "ground" | "wall" | "scrape" | "glass" | "panel";
+  readonly kind: "thrown" | "hit" | "ground" | "wall" | "scrape" | "glass";
   /** m/s: the closing, landing, wall or sliding speed. */
   readonly speed: number;
   readonly vx: number;
@@ -84,8 +84,6 @@ export function createWreckFxPlanner() {
             dust: 0,
             ...sound("glass", GLASS_LEVEL * honkGain(distance)),
           };
-        case "panel":
-          return { sparks: 0, push: [0, 0], dust: 0 };
       }
     },
   };

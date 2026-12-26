@@ -9,7 +9,7 @@ import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
 import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
-import type { Wreck } from "../../../src/npc/pileup";
+import { createPileup, type Wreck } from "../../../src/npc/pileup";
 import { FLAT_HEIGHT, newPress } from "../../../src/npc/press";
 import { hitAt, straight, walkGraph } from "./fixtures";
 
@@ -376,4 +376,40 @@ describe("REQ-068 the way of a hit car back to its lane", () => {
     expect(moved(false)).toBeLessThan(0.5);
     expect(moved(true)).toBeGreaterThan(0.5);
   });
+
+  it("with pressed cars around it, it joins its lane or gives up, and does not try for ever (REQ-082)", () => {
+    /** 400 s with a pressed car so far (m) in front, or none of that but one on both sides. */
+    const tries = (places: readonly number[], flat: boolean) => {
+      const world = { groundAt: () => 0 };
+      const aftermath = createAftermath(straight(), world, () => false, vi.fn());
+      const pileup = createPileup(world);
+      const pose = { x: 4, z: -100, heading: Math.PI / 2 };
+      pileup.take({ id: 1, variant: 1, paint: 0, speed: 0 }, pose);
+      places.forEach((way, i) => {
+        const at = { x: 4 - way, z: -100, heading: way > 0 ? 0 : Math.PI };
+        pileup.take({ id: 2 + i, variant: 1, paint: 0, speed: 0 }, at);
+        const other = pileup.wrecks[1 + i] as Wreck;
+        other.press = newPress(1);
+        if (flat) other.press.low.fill(0.3);
+      });
+      let [starts, joined, waited] = [0, 0, true];
+      for (let t = 0; t < 400 && joined === 0; t += FLIGHT_STEP) {
+        pileup.step([]);
+        joined += aftermath.step(FLIGHT_STEP, pileup.wrecks, { boxes: [], people: [] }).length;
+        const waits = aftermath.waits(1);
+        if (waited && !waits) starts += 1;
+        waited = waits;
+      }
+      return { starts, joined };
+    };
+    expect(tries([], true)).toEqual({ starts: 1, joined: 1 });
+    const near = 3.52;
+    for (const places of [[-3.4], [-4.5], [3.4], [4.5], [near, -near]])
+      expect(tries(places, true), `flat, ${places.join(" and ")} m`).toEqual({
+        starts: 1,
+        joined: 1,
+      });
+    for (const places of [[-3.6], [near, -near]])
+      expect(tries(places, false).starts, `${places.join(" and ")} m`).toBe(1);
+  }, 60_000);
 });

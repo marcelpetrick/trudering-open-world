@@ -398,7 +398,7 @@ describe("NPC layer", () => {
     expect(moved).toBeGreaterThan(1);
     expect([wreck.position.x, wreck.position.z]).toEqual([rest.x, rest.z]);
     // A new crash once it rests again: the dent grows, up to the cap. Hits from 40 km/h
-    // knock off at most two panels and break the glass.
+    // knock off the lid at that end, which is there only once, and break the glass.
     const lids = () => {
       const mesh = layer.object3d.getObjectByName("NPC loose parts") as InstancedMesh;
       const long = 0.78 * (CAR_SHAPES[target.variant]?.width ?? 0);
@@ -430,7 +430,7 @@ describe("NPC layer", () => {
     expect(largestDent(wreck, target.variant)).toBeGreaterThan(most - 0.1);
     expect(largestDent(wreck, target.variant)).toBeLessThan(most + 0.1);
     const kinds = onWreck.mock.calls.map(([fx]) => fx.kind);
-    expect(lids()).toBe(2);
+    expect(lids()).toBe(1);
     expect(kinds.filter((kind) => kind === "hit").length).toBeGreaterThanOrEqual(6);
     expect(kinds).toContain("glass");
     expect(

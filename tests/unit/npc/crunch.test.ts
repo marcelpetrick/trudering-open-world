@@ -34,11 +34,15 @@ function after(variant: number, ...hits: CrunchHit[]) {
 }
 
 /** The points of a car after the hits, and how much each one is folded. */
-function shaped(variant: number, hits: CrunchHit[], lost = [false, false, false, false]) {
+function shaped(
+  variant: number,
+  hits: CrunchHit[] | ReturnType<typeof newCrunch>,
+  lost = [false, false, false, false],
+) {
   const form = carForm(variant, 0);
   const points = form.positions.slice();
   const folds = new Float32Array(form.pieces.length);
-  const crunch = after(variant, ...hits);
+  const crunch = Array.isArray(hits) ? after(variant, ...hits) : hits;
   crunchPoints(points, folds, form, shapeOf(variant), designOf(variant), crunch, lost);
   const { positions, pieces } = form;
   /** The largest or smallest value on an axis of the points that pass. */
@@ -145,6 +149,30 @@ describe("the sheet of a crumpled car (REQ-082)", () => {
       }
     });
     expect(Math.max(...folds)).toBeGreaterThan(0.8);
+  });
+
+  it.each([
+    ["bonnet", 0],
+    ["boot", 1],
+  ] as const)("without its lid the %s is a hollow and no fold", (_, end) => {
+    const crunch = after(SALOON, front(15), rear(15));
+    crunch.lids[end] = true;
+    const { form, points } = shaped(SALOON, crunch);
+    /** How far the highest sheet in the middle of the bonnet (0) or the boot (1) has come up. */
+    const lift = (at: number) => {
+      const heights = (from: Float32Array) =>
+        Array.from(form.pieces).flatMap((piece, i) => {
+          const [x, y, z] = form.positions.subarray(3 * i) as unknown as [number, number, number];
+          const inside = at === 0 ? z > 1.4 && z < 1.9 : z < -1.95 && z > -2.15;
+          const lid = piece === PIECE.body && inside && Math.abs(x) < 0.3 && y > 0.7;
+          return lid ? [from[3 * i + 1] as number] : [];
+        });
+      return Math.max(...heights(points)) - Math.max(...heights(form.positions));
+    };
+    expect(lift(end)).toBeLessThan(-0.03);
+    expect(lift(end)).toBeGreaterThan(-0.2);
+    // The other lid is still there and folds up.
+    expect(lift(1 - end)).toBeGreaterThan(0.05);
   });
 
   it("a hit behind springs the lid of a saloon; a hatchback has none", () => {

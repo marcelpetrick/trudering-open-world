@@ -155,6 +155,12 @@ describe("REQ-077 the material of the cars", () => {
     expect(fold.lastIndexOf("#ifdef CAR_OWN")).toBeGreaterThan(fold.lastIndexOf("#endif"));
   });
 
+  it("is dark where a lid was, inside its seams, on a hit car only (REQ-082)", () => {
+    const { fragmentShader } = compile(createCarMaterial(0, true));
+    const lids = [...fragmentShader.matchAll(/#ifdef CAR_OWN\s+if \(vWear > 0\.97.*lid < 0\.0/g)];
+    expect(lids).toHaveLength(2);
+  });
+
   it("shares the points of a level between the traffic and the wrecks", () => {
     const points = [createCarMaterial(0), createCarMaterial(0, true), createCarMaterial(1)].map(
       (material) => compile(material).uniforms.carPoints?.value,

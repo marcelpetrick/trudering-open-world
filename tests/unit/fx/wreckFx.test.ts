@@ -67,7 +67,7 @@ describe("wreck effects", () => {
     expect(total).toBe(Math.floor(perStep * 60 + 1e-9));
     expect(planner.plan(event("scrape", 15), 0, "footway" as never).sparks).toBe(0);
   });
-  it("tinkles for broken glass by the distance alone, and does nothing for a panel", () => {
+  it("tinkles for broken glass by the distance alone", () => {
     const planner = createWreckFxPlanner();
     expect(planner.plan(event("glass", 0), 20, "carriageway")).toEqual({
       sparks: 0,
@@ -76,10 +76,5 @@ describe("wreck effects", () => {
       sound: { kind: "glass", gain: 0.7 * honkGain(20) },
     });
     expect(planner.plan(event("glass", 0), 10000, "carriageway").sound).toBeUndefined();
-    expect(planner.plan(event("panel", 30), 0, "carriageway")).toEqual({
-      sparks: 0,
-      push: [0, 0],
-      dust: 0,
-    });
   });
 });

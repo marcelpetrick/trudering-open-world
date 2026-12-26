@@ -415,7 +415,8 @@ describe("REQ-068 the damage of a hit car", () => {
       );
       return mesh.geometry.getAttribute("wear").getX(far.indexOf(Math.min(...far)));
     };
-    return { meshes, wreck, of, broken, wear, wearAt };
+    const wearOf = (vertex: number) => mesh.geometry.getAttribute("wear").getX(vertex);
+    return { meshes, wreck, of, broken, wear, wearAt, wearOf };
   }
   const span = (points: readonly (readonly number[])[], axis: number) => {
     const values = points.map((point) => point[axis] ?? 0);
@@ -602,6 +603,56 @@ describe("REQ-068 the damage of a hit car", () => {
     expect(beside(-1)).toBeCloseTo(0.9, 2);
   });
 
+  it("a hit from 40 km/h knocks off the lid at that end, once, and the car shows none there (REQ-082)", () => {
+    const { meshes, wreck, wearAt, wearOf } = car();
+    const { x, z } = wreck.body;
+    const front = { x: x + 0.3, y: 0.7, z: z + 2.2, dent: [0, 0, -1], speed: 40 / 3.6 } as const;
+    const lids = () => [wearAt(0, 0.9, 1.6), wearAt(0, 0.95, -2)];
+    meshes.dent(1, front);
+    expect(meshes.unlid(1, { ...front, speed: 39 / 3.6 })).toEqual([]);
+    expect(Math.max(...lids())).toBeLessThan(1);
+    expect(meshes.unlid(1, front)).toEqual([
+      {
+        ...{ kind: "lid", x: x + 0.3, y: 0.7, z: z + 2.2, heading: 0 },
+        length: expect.closeTo(2 * 0.78 * wreck.body.halfWidth, 9) as number,
+      },
+    ]);
+    meshes.refresh();
+    expect(lids()).toEqual([1, 0]);
+    // The wings and the doors stay as they are.
+    for (const side of [1, -1]) {
+      expect(wearAt(side * 0.88, 0.55, 1.3)).toBeLessThan(1);
+      expect(wearAt(side * 0.88, 0.55, 0.35)).toBeLessThan(1);
+    }
+    expect(meshes.unlid(1, front)).toEqual([]);
+    // The boot is another lid, and the number plate on it goes with it.
+    const { finishes, pieces: piecesOf } = carForm(1, 0);
+    const plates = () =>
+      Array.from(finishes, (finish, i) => [finish, piecesOf[i], i] as const)
+        .filter(([finish, piece]) => finish === FINISH.plate && piece === PIECE.body)
+        .map(([, , i]) => wearOf(i));
+    expect(plates().every((value) => value === 0)).toBe(true);
+    expect(meshes.unlid(1, { ...front, z: z - 2.2 })).toHaveLength(1);
+    meshes.refresh();
+    expect(lids()).toEqual([1, 1]);
+    expect(plates().length).toBeGreaterThan(0);
+    expect(plates().every((value) => value === 1)).toBe(true);
+    expect(meshes.unlid(9, front)).toEqual([]);
+  });
+
+  it("a torn door leaves the bonnet beside it as it is (REQ-082)", () => {
+    const { wear, wearOf } = car();
+    wear({ doors: [true, true] });
+    const { pieces, positions, finishes } = carForm(1, 0);
+    const bonnet = Array.from(pieces).flatMap((piece, i) => {
+      const [x, , z] = positions.subarray(3 * i) as unknown as [number, number, number];
+      const inside = z > design.cowl - 0.1 && Math.abs(x) < 0.475 * (CAR_SHAPES[1]?.width ?? 0);
+      return piece === PIECE.body && finishes[i] === FINISH.paint && inside ? [wearOf(i)] : [];
+    });
+    expect(bonnet.length).toBeGreaterThan(50);
+    expect(Math.max(...bonnet)).toBeLessThan(1);
+  });
+
   it("a hard hit shortens the car by its energy, more with the next one (REQ-082)", () => {
     const { of, meshes, wreck } = car();
     const nose = () => span(of(PIECE.bumper), 2)[1];
@@ -663,6 +714,41 @@ describe("REQ-068 the damage of a hit car", () => {
     const [mesh] = drawnCars();
     if (!mesh) throw new Error("no mesh");
     expect(shift(mesh, 1).largest).toBeGreaterThan(0.5);
+  });
+
+  it("a pressed car goes flat in time while another car is hit again and again (REQ-082)", () => {
+    const parent = new Group();
+    const wrecks = [thrown(0).wreck, { ...thrown(0, 9).wreck, id: 2 }];
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(wrecks);
+    const [pressed, hit] = wrecks as [Wreck, Wreck];
+    const press = flatPress(pressed.variant);
+    pressed.press = press;
+    const made = () =>
+      parent.children
+        .filter((child): child is Mesh => child instanceof Mesh)
+        .map(({ geometry }) => (geometry.getAttribute("position") as BufferAttribute).version);
+    const start = made();
+    let most = 0;
+    for (let picture = 0; picture < 200; picture++) {
+      const before = made();
+      press.version += 1;
+      if (picture % 3 === 0)
+        meshes.dent(2, { x: hit.body.x, y: 0.55, z: 2.25, dent: [0, 0, -1], speed: 6 });
+      meshes.sync(wrecks);
+      meshes.refresh();
+      const now = made();
+      most = Math.max(
+        most,
+        now.reduce((sum, version, i) => sum + version - (before[i] ?? 0), 0),
+      );
+    }
+    const [flat = 0, dented = 0] = made().map((version, i) => version - (start[i] ?? 0));
+    // 15 times a second at 60 pictures, as without the other car; each hit shows too.
+    expect(flat).toBeGreaterThanOrEqual(40);
+    expect(flat).toBeLessThanOrEqual(50);
+    expect(dented).toBeGreaterThanOrEqual(60);
+    expect(most).toBe(1);
   });
 
   it("a pile-up makes one mesh for each picture, however many cars are hit in a step (REQ-082)", () => {

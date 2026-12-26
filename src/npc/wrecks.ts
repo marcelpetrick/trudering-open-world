@@ -57,6 +57,14 @@ const crazing = (corner: number) => ((Math.imul(corner + 1, 0x9e3779b1) >>> 16) 
 const FOLDED = 0.9;
 const HOLE = 1;
 const AROUND_DOOR = 0.25;
+/** The mark of a lid goes this far (m) towards the cabin and this far out (share of the width). */
+const AROUND_LID = [0.1, 0.3] as const;
+const LID_SHARE = 0.475;
+
+/** A hit this fast (m/s, 40 km/h as A-33) knocks off the lid at that end of the car. */
+const LID_SPEED = 40 / 3.6;
+/** The length of a lid as a share of the width of the car. */
+const LID = 0.78;
 
 /** Glass and lamps break where the car is pressed down by this share of its height (REQ-082). */
 const BREAKS = 0.15;
@@ -150,7 +158,7 @@ export function createWrecks(
 ) {
   const material = createOwnMaterial();
   const shown = new Map<number, Shown>();
-  /** The steps and pictures since the last new mesh, and how many were made. */
+  /** The steps and pictures since the last new mesh of a pressed car, and how many meshes were made. */
   let waited = FLATTEN_EVERY;
   let turns = 0;
 
@@ -278,8 +286,21 @@ export function createWrecks(
     return (i: number) => {
       const [x, y, z] = rest.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
       if (!doors[x > 0 ? 0 : 1] || form.pieces[i] !== PIECE.body) return false;
-      const beside = Math.abs(x) > shape.width / 4 && y < shoulder(z) + 0.02;
+      // Beside the bonnet the mark stays on the wing.
+      const inside = z > design.cowl - AROUND_LID[0] ? LID_SHARE : 0.25;
+      const beside = Math.abs(x) > inside * shape.width && y < shoulder(z) + 0.02;
       return beside && z < front + AROUND_DOOR && z > back - AROUND_DOOR;
+    };
+  }
+
+  /** Tells whether the sheet at a vertex belongs to a lid that is gone, or is just beside it. */
+  function tornLids({ crunch, design, rest, shape, form }: Shown) {
+    const [bonnet, boot] = crunch.lids;
+    return (i: number) => {
+      const [x, , z] = rest.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
+      if (form.pieces[i] !== PIECE.body || Math.abs(x) > LID_SHARE * shape.width) return false;
+      const [front, back] = [design.cowl - AROUND_LID[0], design.base + AROUND_LID[1]];
+      return (bonnet && z > front) || (boot && z < back);
     };
   }
 
@@ -287,11 +308,15 @@ export function createWrecks(
   function crumple(item: Shown) {
     const { form, offsets, folds } = item;
     const torn = tornDoors(item);
+    const open = tornLids(item);
     item.mark((i) => {
       const flat = flatAt(item, i);
       const piece = form.pieces[i] as number;
       if (piece >= PIECE.lamp && piece < PIECE.lamp + 4) return flat > BREAKS ? 1 : undefined;
-      if (form.finishes[i] !== FINISH.paint) return undefined;
+      const finish = form.finishes[i];
+      // The number plate on a boot lid goes with it.
+      if ((finish === FINISH.paint || finish === FINISH.plate) && open(i)) return HOLE;
+      if (finish !== FINISH.paint) return undefined;
       if (torn(i)) return HOLE;
       const [x, y, z] = [offsets[3 * i], offsets[3 * i + 1], offsets[3 * i + 2]] as [
         number,
@@ -374,12 +399,13 @@ export function createWrecks(
     refresh() {
       waited += 1;
       let next: Shown | undefined;
+      const isPressed = ({ press, pressedAt }: Shown) => press && press.version !== pressedAt;
       for (const item of shown.values()) {
-        const late = waited >= FLATTEN_EVERY && item.press && item.press.version !== item.pressedAt;
+        const late = waited >= FLATTEN_EVERY && isPressed(item);
         if ((item.stale || late) && (!next || item.turn < next.turn)) next = item;
       }
       if (!next) return;
-      waited = 0;
+      if (isPressed(next)) waited = 0;
       next.turn = turns += 1;
       renew(next);
     },
@@ -413,6 +439,18 @@ export function createWrecks(
       });
       item.stale = true;
       breakGlass(item, paneOf([dx, dy, dz], [x, y, z]), hit.speed * 3.6);
+    },
+    /** REQ-082: a hard hit knocks off the lid at that end of the car, the bonnet or the boot. */
+    unlid(id: number, { x, y, z, speed }: Omit<WreckHit, "dent">): Loose[] {
+      const item = shown.get(id);
+      if (!item || speed < LID_SPEED - 1e-9) return [];
+      const { body, crunch } = item;
+      const end = toBodyFrame(body, x, y, z)[2] > 0 ? 0 : 1;
+      if (crunch.lids[end]) return [];
+      crunch.lids[end] = true;
+      item.stale = true;
+      const length = 2 * LID * body.halfWidth;
+      return [{ kind: "lid", x, y, z, heading: bodyHeading(body), length }];
     },
     /**
      * REQ-068: shows the damage of a car: broken lamps, a bumper that hangs or is lost, a wheel or

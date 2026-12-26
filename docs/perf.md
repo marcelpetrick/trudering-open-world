@@ -344,7 +344,24 @@ New objects per picture (KiB), from the [scene benchmark](#typical-scenes-req-07
 
 - **The press grid** takes 0.01 to 0.03 ms for each step and each car under the tank.
 - **Not measured:** the processor time next to v0.29.0 at the same time on the same machine, and a graphics card.
-- **Download:** the scripts of the start are about 16 kB larger without gzip: 1,471,876 bytes. That is 9,777 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
+- **Download:** the scripts of the start are 1,475,871 bytes without gzip, about 15 kB more than without this feature. That is 13,772 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
+
+### Cars that slide on a slope (REQ-082)
+
+A hit car of every type, from behind and from the side, at 20, 50 and 90 km/h, uphill, downhill and across, in the 60 Hz simulation, 2026-12-26. The table shows the worst case. Before, the car crept until the limit of 12 s stopped it. All cars rest on their wheels.
+
+| Car and slope | Until it rests, before | After | Rolls back, before | After | Most lean, after | Off the ground, after |
+|---|---:|---:|---:|---:|---:|---:|
+| parked, 0 % | 3.4 s | 3.5 s | 0.00 m | 0.11 m | 6.3° | 0.02 m |
+| parked, 0.5 % | 12.0 s | 3.5 s | 1.43 m | 0.13 m | 6.7° | 0.03 m |
+| parked, 2 % | 12.0 s | 3.5 s | 3.86 m | 0.15 m | 7.7° | 0.04 m |
+| parked, 4 % | 12.0 s | 3.5 s | 3.61 m | 0.19 m | 8.9° | 0.05 m |
+| pressed, 0 % | 3.7 s | 3.3 s | 0.00 m | 0.02 m | 3.2° | 0.04 m |
+| pressed, 0.5 % | 12.0 s | 3.3 s | 1.29 m | 0.03 m | 3.2° | 0.05 m |
+| pressed, 2 % | 12.0 s | 3.7 s | 3.58 m | 0.06 m | 4.0° | 0.04 m |
+| pressed, 4 % | 12.0 s | 3.5 s | 3.53 m | 0.12 m | 6.6° | 0.07 m |
+
+A steep edge of 1.5 m or more can still take 6 to 8 s at 20 km/h. The [test](../tests/unit/npc/slopes.test.ts) also covers a kerb, a bridge, a hill top, a jump ramp, an edge of 1 m and a house wall on level ground and on 4 %. No car enters the house. At 150 km/h into the wall a pressed car lifts up to 13 cm on slopes up to 4 %.
 
 ## Fences, hedges and shoved cars (REQ-059)
 

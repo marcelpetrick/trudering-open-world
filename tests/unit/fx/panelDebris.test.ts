@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial } from "three";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh } from "three";
 import { assert, expect, test } from "vitest";
 import { createPanelDebris, doorLaunch } from "../../../src/fx/panelDebris";
 
@@ -153,29 +153,4 @@ test("REQ-039 shards burst from a point, as from a pane", () => {
     expect(Math.abs(y - 1.2)).toBeLessThanOrEqual(0.15);
     expect(Math.abs(z + 3)).toBeLessThanOrEqual(0.23);
   }
-});
-
-test("REQ-039 a panel of a thrown car flies on with it in its paint and comes to rest", () => {
-  const world = new Group();
-  const debris = createPanelDebris(world, () => 0);
-  debris.npcPanel({ x: 0, y: 1, z: 0 }, { vx: 12, vy: -1, vz: 0 }, 0x3366cc);
-  expect(debris.count).toBe(1);
-  const piece = world.children[1] as Group;
-  expect(piece.name).toBe("npc panel debris");
-  const plate = piece.children[0] as Mesh;
-  expect((plate.material as MeshStandardMaterial).color.getHex()).toBe(0x3366cc);
-  debris.step(1 / 60);
-  const [first] = debris.pieces;
-  assert(first);
-  // It keeps the car's velocity (12 m/s along x, give or take 1.5 m/s) and pops up.
-  expect(first.x).toBeGreaterThan((10.5 / 60) * 0.99);
-  expect(first.x).toBeLessThan((13.5 / 60) * 1.01);
-  expect(first.y).toBeGreaterThan(1);
-  for (let i = 0; i < 600; i++) debris.step(1 / 60);
-  expect(debris.pieces[0]).toMatchObject({ name: "npc panel", resting: true });
-  expect(debris.pieces[0]?.y).toBeCloseTo(0.065, 6);
-  // The same paint shares one material.
-  debris.npcPanel({ x: 0, y: 1, z: 0 }, { vx: 0, vy: 0, vz: 0 }, 0x3366cc);
-  const second = (world.children[2] as Group).children[0] as Mesh;
-  expect(second.material).toBe(plate.material);
 });

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   Box3,
-  BoxGeometry,
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -10,7 +9,6 @@ import {
   Matrix4,
   Mesh,
   MeshPhysicalMaterial,
-  MeshStandardMaterial,
   Quaternion,
   Vector3,
   type Object3D,
@@ -26,9 +24,6 @@ const MAX_PANELS = 12;
 const SHARDS_PER_PANE = 18;
 const MAX_SHARDS = 108;
 const SHARD_SECONDS = 2;
-/** REQ-039: size (m) of a panel knocked off a thrown car, and its spread of speed (m/s). */
-const NPC_PANEL: readonly [number, number, number] = [0.9, 0.04, 0.6];
-const NPC_PANEL_SPREAD = 3;
 
 interface Piece {
   readonly object: Group;
@@ -107,8 +102,6 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
   const position = new Vector3();
   const scale = new Vector3();
   const bounds = new Box3();
-  /** One material per paint of the panels of thrown cars. */
-  const paints = new Map<number, MeshStandardMaterial>();
 
   function throwFrom(origin: Vector3, car: MovingCar, lift: number, kick: number): Debris {
     const dx = origin.x - car.x;
@@ -226,37 +219,6 @@ export function createPanelDebris(parent: Object3D, groundAt: GroundHeight) {
     },
     /** REQ-039: the shards of a pane of a thrown car, around the centre of the pane. */
     shardsAt,
-    /**
-     * REQ-039: a panel knocked off a thrown car. It flies on with the car's velocity, a little
-     * spread and a hop, in the car's paint (sRGB hex).
-     */
-    npcPanel(
-      at: { x: number; y: number; z: number },
-      velocity: { vx: number; vy: number; vz: number },
-      paint: number,
-    ) {
-      let material = paints.get(paint);
-      if (!material) {
-        material = new MeshStandardMaterial({ color: paint, roughness: 0.4, metalness: 0.3 });
-        paints.set(paint, material);
-      }
-      const mass = new Group();
-      mass.name = "npc panel debris";
-      mass.position.set(at.x, at.y, at.z);
-      mass.add(new Mesh(new BoxGeometry(...NPC_PANEL), material));
-      const original = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * Math.PI);
-      mass.quaternion.copy(original);
-      addPanel(mass, original, original.clone(), {
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        vx: velocity.vx + (random() - 0.5) * NPC_PANEL_SPREAD,
-        vy: Math.max(0, velocity.vy) + 2 + random() * 1.5,
-        vz: velocity.vz + (random() - 0.5) * NPC_PANEL_SPREAD,
-        spin: 6 + random() * 4,
-        angle: 0,
-      });
-    },
     step(seconds: number) {
       for (const piece of panels) {
         piece.age += seconds;

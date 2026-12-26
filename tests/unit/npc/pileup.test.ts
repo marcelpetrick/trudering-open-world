@@ -349,6 +349,29 @@ describe("pile-up of thrown cars", () => {
     }
   });
 
+  it("a flat car slides under a traffic car and other wrecks and moves none of them (REQ-082)", () => {
+    const slide = (flatOne: boolean) => {
+      const events: WreckEvent[] = [];
+      const pileup = createPileup(flat, (event) => events.push(event));
+      pileup.take(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 });
+      pileup.take(laneCar(2, 0, -5).car, { x: 0, z: -5, heading: 0 });
+      const [wreck, behind] = pileup.wrecks;
+      if (!wreck || !behind) throw new Error("no wrecks");
+      if (flatOne) wreck.press = flatPress(1);
+      wreck.body.vz = 8;
+      behind.body.resting = true;
+      const thrown = Array.from({ length: 240 }, () => pileup.step([laneCar(3, 0, 5)])).flat();
+      // The other wreck comes at it from behind.
+      Object.assign(behind.body, { resting: false, vz: 12, time: 0 });
+      const { x, z } = wreck.body;
+      for (let t = 0; t < 120; t++) pileup.step([]);
+      const moved = Math.hypot(wreck.body.x - x, wreck.body.z - z);
+      return { thrown, moved, hits: events.filter(({ kind }) => kind !== "ground").length };
+    };
+    expect(slide(true)).toEqual({ thrown: [], moved: expect.closeTo(0, 1) as number, hits: 0 });
+    expect(slide(false).thrown).toEqual([3]);
+  });
+
   it("gives each wreck's footprint and velocity", () => {
     const pileup = createPileup(flat);
     pileup.throwCar(

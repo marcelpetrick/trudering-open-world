@@ -307,7 +307,7 @@ export function createParkedField<
         const before = boxes[id] as CarBox;
         const hull = vehicle && !isOver(vehicle, before) ? vehicle : undefined;
         const wall = wallFor(before);
-        keepUpright(body);
+        keepUpright(body, groundAt);
         const events = [
           ...stepBody(body, { groundAt, wall }),
           ...(hull ? makeRoom(car, hull) : []),

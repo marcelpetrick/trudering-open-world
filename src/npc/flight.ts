@@ -424,13 +424,57 @@ export function tumble(body: Body, kmh: number, impulse: number, dx: number, dz:
 
 /** So fast (m/s) at most a car that stays on its wheels hops. */
 const HOP = 0.5;
+/** So far (rad) at most it leans more than the ground, and a pressed one, which is only sheet. */
+const LEAN = 0.1;
+export const PRESSED_LEAN = 0.02;
+/** It leans with the ground up to this slope (rad): over an edge it does not turn over. */
+const STEEPEST = 0.35;
+/** Held there and slower than this (m/s), it is so much (s) nearer to the forced rest in each step. */
+const HANGS = 0.5;
+const HANG_SECONDS = 0.2;
 
-/** REQ-059, REQ-082: the car stands on its wheels again: it slides and turns, but does not roll over. */
-export function keepUpright(body: Body): void {
+/**
+ * REQ-059, REQ-082: the car slides and turns, but does not roll over. One that leans too far is held
+ * there. Any other keeps its lean, so on a slope it lies on the ground, grips it and comes to rest.
+ */
+export function keepUpright(body: Body, groundAt: FlightWorld["groundAt"], lean = LEAN): void {
+  Object.assign(body, { vy: Math.min(HOP, body.vy), face: "wheels" });
+  const { x, z, halfLength, halfWidth } = body;
+  const heading = bodyHeading(body);
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  /** The ground at a corner: 1 or -1 ahead, and 1 or -1 to the left. */
+  const at = (ahead: number, left: number) => {
+    const [along, aside] = [ahead * halfLength, left * halfWidth];
+    return groundAt(x + along * sin + aside * cos, z + along * cos - aside * sin);
+  };
+  const [a, b, c, d] = [at(1, 1), at(1, -1), at(-1, 1), at(-1, -1)];
+  const along = Math.max(Math.abs(a - c), Math.abs(b - d)) / (2 * halfLength);
+  const across = Math.max(Math.abs(a - b), Math.abs(c - d)) / (2 * halfWidth);
+  const steep = Math.atan(Math.hypot(along, across));
+  const most = lean + Math.min(STEEPEST, steep);
+  const tilt = Math.acos(Math.min(1, rotate(body, 0, 1, 0)[1]));
+  if (tilt <= most) return;
+  stand(body, most / tilt);
+  // Held and slow, it hangs over an edge: it soon rests there.
+  if (Math.hypot(body.vx, body.vz) < HANGS) body.time += HANG_SECONDS;
+}
+
+/** Puts the car on its wheels, with this share of its lean. */
+export function stand(body: Body, share = 0): void {
   const half = bodyHeading(body) / 2;
+  const [qy, qw] = [Math.sin(half), Math.cos(half)];
+  const same = body.qy * qy + body.qw * qw < 0 ? -share : share;
+  const next = [
+    same * body.qx,
+    same * body.qy + (1 - share) * qy,
+    same * body.qz,
+    same * body.qw + (1 - share) * qw,
+  ] as const;
+  const length = Math.hypot(...next);
+  const [ax, ay, az, aw] = next;
   Object.assign(body, {
-    ...{ qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) },
-    ...{ wx: 0, wz: 0, vy: Math.min(HOP, body.vy), face: "wheels" },
+    ...{ qx: ax / length, qy: ay / length, qz: az / length, qw: aw / length },
+    ...{ wx: 0, wz: 0, face: "wheels" },
   });
 }
 

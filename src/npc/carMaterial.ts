@@ -261,6 +261,8 @@ float carLine(float edge, float width, float pixel) {
   return line * clamp(2.5 * width / pixel, 0.0, 1.0);
 }
 #ifdef CAR_OWN
+${"" /* True where the bonnet or the boot lid is gone (REQ-082). */}
+bool carOpen = false;
 float carHash(vec3 p) {
   p = 17.0 * fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
@@ -348,6 +350,10 @@ float carSeams(int type, vec3 p, vec3 facing, float pixel) {
     float slope = max(0.2, facing.y);
     SEAM(lid, 0.0025, step(lip, 0.0));
     SEAM(lip / slope, 0.0025, step(lid, 0.0));
+    ${"" /* The lid is gone: a look into the dark. */}
+    #ifdef CAR_OWN
+    if (vWear > 0.97 && lid < 0.0 && lip < 0.0) carOpen = true;
+    #endif
   }
   if (p.z < edges.y - 0.02) {
     float lid = across - ends.x * (0.8 - 0.06 * clamp((p.y - 0.6) * 3.0, 0.0, 1.0));
@@ -355,6 +361,9 @@ float carSeams(int type, vec3 p, vec3 facing, float pixel) {
     SEAM(lid, 0.003, step(low, p.y));
     SEAM(p.y - low, 0.003, step(lid, 0.0) * step(0.4, n.z));
     SEAM(p.x, 0.003, belts.w * step(low, p.y) * step(0.4, n.z));
+    #ifdef CAR_OWN
+    if (vWear > 0.97 && lid < 0.0 && p.y > low) carOpen = true;
+    #endif
   }
   return seam;
 }
@@ -537,7 +546,7 @@ if (vWear > 0.97 && ${is(FINISH.paint)} && abs(vCarFacing.x) > 0.45) {
 }
 if (vWear > 0.0) {
   if (${is(FINISH.glass)}) carTint.rgb = vec3(0.03, 0.04, 0.05) + vWear * vec3(1.0, 1.15, 1.25);
-  else if (${is(FINISH.paint)}) {
+  else if (${is(FINISH.paint)} && !carOpen) {
     ${"" /* Scratches run along the car, on its sides and on its bonnet and roof. */}
     vec3 across = abs(vCarFacing.y) > 0.7 ? vec3(55.0, 2.0, 2.5) : vec3(2.5, 55.0, 2.5);
     float streaks = 0.6 * carNoise(carP * across) + 0.4 * carNoise(carP * 5.0 + carP.zxy * 3.1 + 9.0);
@@ -546,7 +555,7 @@ if (vWear > 0.0) {
     carShine *= 1.0 - bare;
     carLight *= 1.0 - 0.35 * vWear;
   } else {
-    carTint.rgb = vec3(0.02, 0.02, 0.022);
+    carTint = vec4(0.02, 0.02, 0.022, carOpen ? 1.0 : carTint.w);
     carGlow = vec3(0.0);
     carShine = vec2(0.0);
   }

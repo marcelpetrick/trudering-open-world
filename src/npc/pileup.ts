@@ -14,8 +14,10 @@ import {
   createBody,
   keepUpright,
   pointSpeed,
+  stand,
   stepBody,
   FLIGHT_STEP,
+  PRESSED_LEAN,
   type Body,
   type FlightEvent,
   type FlightWorld,
@@ -231,7 +233,7 @@ export function createPileup(
      */
     crush(wreck: Wreck, push: Push, [vx, vz]: readonly [number, number]) {
       const { body } = wreck;
-      keepUpright(body);
+      stand(body);
       Object.assign(body, {
         y: world.groundAt(body.x, body.z) + body.halfHeight,
         ...{ vx: vx * CRUSH_PUSH, vy: 0, vz: vz * CRUSH_PUSH, wy: 0 },
@@ -300,14 +302,16 @@ export function createPileup(
       const thrown: number[] = [];
       for (const wreck of [...wrecks]) {
         // Its flat form fits only to a car on its wheels.
-        if (wreck.press && !wreck.body.resting) keepUpright(wreck.body);
+        if (wreck.press && !wreck.body.resting)
+          keepUpright(wreck.body, world.groundAt, PRESSED_LEAN);
         for (const event of stepBody(wreck.body, world)) {
           const { normal, ...rest } = event;
           const dent = normal ? ([normal[0], 0, normal[1]] as const) : ([0, 1, 0] as const);
           onEvent?.({ ...rest, id: wreck.id, dent });
         }
         const { body } = wreck;
-        if (body.resting || Math.hypot(body.vx, body.vz) < MOVING) continue;
+        // A flat car stops nobody, and nobody stops at it.
+        if (body.resting || isFlat(wreck) || Math.hypot(body.vx, body.vz) < MOVING) continue;
         const bottom = bottomOf(body);
         for (const lane of traffic) {
           if (bottom > heightOf(lane.car.variant)) continue;
@@ -315,7 +319,8 @@ export function createPileup(
           if (chain(wreck, lane)) thrown.push(lane.car.id);
         }
       }
-      const spans = wrecks.map((wreck) => {
+      const solid = wrecks.filter((wreck) => !isFlat(wreck));
+      const spans = solid.map((wreck) => {
         const bottom = bottomOf(wreck.body);
         return { wreck, bottom, top: bottom + wreckHeight(wreck) };
       });

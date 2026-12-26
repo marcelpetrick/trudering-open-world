@@ -26,6 +26,8 @@ const SIDE_REACH = 1.3;
 const TENT = 0.6;
 /** Where the ridge of the fold is along the lid, from the window (0) to the end of the car (1). */
 const RIDGE = [0.48, 0.7] as const;
+/** Where a lid is gone, the car is hollow so deep (m). */
+const HOLLOW = 0.14;
 /** The folds of the crumpled sheet move its points this far (m). */
 const FOLD = 0.035;
 /** Sheet that moves this far (m) is folded all over. */
@@ -39,6 +41,8 @@ export interface Crunch {
   /** The left and the right side: how deep, and where along the car. */
   readonly sides: readonly [Side, Side];
   roof: number;
+  /** The bonnet and the boot lid that are gone. */
+  readonly lids: [boolean, boolean];
 }
 interface Side {
   depth: number;
@@ -61,6 +65,7 @@ export const newCrunch = (): Crunch => ({
     { depth: 0, z: 0 },
   ],
   roof: 0,
+  lids: [false, false],
 });
 
 /** The most that the front (0) or the rear (1) goes in: the wheels stay behind the sheet. */
@@ -129,7 +134,7 @@ export function crunchPoints(
   { positions, normals, pieces }: CarForm,
   shape: Size,
   design: CarDesign,
-  { ends, sides, roof }: Crunch,
+  { ends, sides, roof, lids }: Crunch,
   lost: readonly boolean[],
 ): void {
   const half = shape.width / 2;
@@ -144,7 +149,8 @@ export function crunchPoints(
   const inwards = (x: number, z: number) => sideways(1, x, z) - sideways(0, x, z);
   const axles = [design.front, design.front, design.rear, design.rear];
   folds.fill(0);
-  if (roof + mostOf(ends) + sides[0].depth + sides[1].depth === 0 && !lost.includes(true)) return;
+  const whole = roof + mostOf(ends) + sides[0].depth + sides[1].depth === 0;
+  if (whole && !lost.includes(true) && !lids.includes(true)) return;
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i] as number;
     if (piece === PIECE.ground || piece === PIECE.driver) continue;
@@ -170,7 +176,9 @@ export function crunchPoints(
     const long = tip - lid;
     const place = (ahead - lid) / long;
     const tent = clamp(Math.min(place / ridge, (1 - place) / (1 - ridge)));
-    const rise = (TENT / 2) * Math.sqrt(Math.max(0, 2 * long * depth - depth * depth));
+    const rise = lids[end]
+      ? -HOLLOW
+      : (TENT / 2) * Math.sqrt(Math.max(0, 2 * long * depth - depth * depth));
     const upward = smooth(((normals[at + 1] as number) - 0.35) / 0.45);
     let dy = rise * tent * upward * (1 - (x / half) ** 4);
     let dx = inwards(x, z);
