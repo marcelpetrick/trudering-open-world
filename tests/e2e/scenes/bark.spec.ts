@@ -102,7 +102,7 @@ test("REQ-076 three hits tear the bark, splinter the trunk and fell the tree", a
   const kept = await draw(page, ...CLOSE);
 
   const first = await ram(page, 26, 120);
-  // The code that draws the wounds loads with the first hit: wait until the bright wood shows.
+  // A scene has no idle time, so the code that draws the wounds loads with the first hit: wait until the bright wood shows.
   let torn = await picture("bark-1-torn");
   await expect
     .poll(async () => (torn = await picture("bark-1-torn")).wood, { timeout: 60_000 })

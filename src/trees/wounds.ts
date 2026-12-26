@@ -3,7 +3,7 @@
  * REQ-076: draws the wounds of the trees, all of them in one mesh with one draw call. Every wound is
  * kept, and the MOST_WOUNDS nearest ones are drawn. Each lies on the trunk of the level of detail
  * that shows the tree, and moves with the tree when it leans, falls and is cleared away. This code
- * loads with the first hit (index.ts); the empty mesh is there before (woundMesh.ts).
+ * loads in idle time (index.ts); the empty mesh is there before (woundMesh.ts).
  */
 import { Color, Vector3, type BufferAttribute, type Matrix4 } from "three";
 import type { TrunkRings } from "./geometry";

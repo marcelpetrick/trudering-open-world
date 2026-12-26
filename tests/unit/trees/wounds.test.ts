@@ -57,6 +57,7 @@ describe("REQ-076 the drawn wounds", () => {
     const empty = createTreeMeshes([], () => 0);
     expect(empty.woundMeshes).toEqual([]);
     await expect(empty.setWounds(hurt(0))).resolves.toBeUndefined();
+    await expect(empty.loadWounds()).resolves.toBeUndefined();
   });
 
   it("lie on the side that was hit, at the height of the hit, in the next picture", async () => {
@@ -87,6 +88,34 @@ describe("REQ-076 the drawn wounds", () => {
     await Promise.all(loading);
     look(0);
     expect(shown()).toEqual([0, 2]);
+  });
+
+  it("show at once after the drawing was loaded ahead", async () => {
+    const { mesh, look, shown, loadWounds, setWounds } = setup();
+    await loadWounds();
+    look(0);
+    // Loading alone draws nothing.
+    expect(mesh.visible).toBe(false);
+    void setWounds(hurt(1));
+    look(0);
+    expect(shown()).toEqual([1]);
+    // A second load keeps them.
+    await loadWounds();
+    look(0);
+    expect(shown()).toEqual([1]);
+  });
+
+  it("show with a load ahead when the hit before could not load them", async () => {
+    const { look, shown, loadWounds, setWounds } = setup();
+    vi.doMock("../../../src/trees/wounds", () => {
+      throw new Error("offline");
+    });
+    await expect(loadWounds()).rejects.toThrow();
+    await expect(setWounds(hurt(2))).rejects.toThrow();
+    vi.doUnmock("../../../src/trees/wounds");
+    await loadWounds();
+    look(0);
+    expect(shown()).toEqual([2]);
   });
 
   it("show after the next hit when the first one could not load them", async () => {

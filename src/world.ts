@@ -139,6 +139,7 @@ export function* worldSteps(
     setTreePose: forest.setPose,
     /** Draws the torn bark of a tree by its row (REQ-076). */
     setTreeWounds: forest.setWounds,
+    loadTreeWounds: forest.loadWounds,
     collider,
     /** The outlines of the houses in the local frame, for the big map (REQ-063). */
     outlines: rings,

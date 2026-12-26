@@ -2,7 +2,7 @@
 /**
  * REQ-076: the empty mesh of the wounds in the bark, and what the rest of the game knows about a
  * wound. This part is there from the start, so the first wound needs no new shader. What fills the
- * mesh (wounds.ts) loads with the first hit.
+ * mesh (wounds.ts) loads in idle time.
  */
 import {
   BufferAttribute,

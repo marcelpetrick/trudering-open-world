@@ -604,6 +604,9 @@ async function start() {
   );
   effectGroups.push(pieces.mesh);
   scene.add(pieces.mesh);
+  const barkMissing = (error: unknown) => {
+    guard.missing(`The torn bark does not load: ${messageOf(error)}`);
+  };
   const breaking = createBreakScene({
     breakables,
     pieces,
@@ -611,10 +614,7 @@ async function start() {
     setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
     setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
     setTreePose: world.setTreePose,
-    setTreeWounds: (tree) =>
-      void world.setTreeWounds(tree).catch((error: unknown) => {
-        guard.missing(`The torn bark does not load: ${messageOf(error)}`);
-      }),
+    setTreeWounds: (tree) => void world.setTreeWounds(tree).catch(barkMissing),
     removeTrunk: world.collider.removeTrunk,
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
@@ -3212,7 +3212,10 @@ async function start() {
       if (patrol) sirenRecording.load();
       if (!manual) carRecordings.load();
       void pieces.load();
-      whenIdle(window, () => void menus.ahead());
+      whenIdle(window, () => {
+        void menus.ahead();
+        void world.loadTreeWounds().catch(barkMissing);
+      });
     }
     pictures += 1;
     if (pictures % STEP_AHEAD === 0) vehicleModels.step();

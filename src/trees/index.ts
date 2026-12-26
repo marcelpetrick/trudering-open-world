@@ -6,8 +6,8 @@
  * those whose level changes (slots.ts, cells.ts). Squares of trees out of the view hold no slot of
  * the three levels; the impostors are one mesh that draws its squares in view (farTrees.ts). Trees within
  * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer. The wounds of
- * hurt trees (REQ-076) are one more mesh (woundMesh.ts); the code that fills it loads with the first
- * hit (wounds.ts).
+ * hurt trees (REQ-076) are one more mesh (woundMesh.ts); the code that fills it loads in
+ * idle time, or with the first hit (wounds.ts).
  */
 import {
   Frustum,
@@ -64,6 +64,7 @@ export function createTreeMeshes(
       bakeAtlas: () => undefined,
       setPose: () => undefined,
       setWounds: () => Promise.resolve(),
+      loadWounds: () => Promise.resolve(),
     };
   for (const texture of [textures.broadleaf, textures.conifer]) texture.colorSpace = SRGBColorSpace;
   const foliage = {
@@ -178,14 +179,20 @@ export function createTreeMeshes(
   let wounds: ReturnType<typeof createWounds> | undefined;
   /** The hurt trees that wait until the drawing is loaded. */
   const waiting: Wounds[] = [];
+  /** Loads the drawing of the wounds, and draws the trees that wait for it. */
+  async function loadWounds() {
+    const { createWounds } = await import("./wounds");
+    const drawing = (wounds ??= createWounds(woundMesh, woundTrees));
+    for (const one of waiting.splice(0)) drawing.set(one);
+  }
 
   return {
     meshes,
     /** The wounds of the hurt trees (REQ-076). */
     woundMeshes: [woundMesh],
     /**
-     * Draws the wounds of a tree from now on; call it again when they have grown. The first call
-     * loads the drawing. When that fails, the next call tries again and draws all of them.
+     * Draws the wounds of a tree from now on; call it again when they have grown. Without the
+     * drawing it loads it first. When that fails, the next call tries again and draws all of them.
      */
     setWounds: async (hurt: Wounds): Promise<void> => {
       if (wounds) {
@@ -193,10 +200,10 @@ export function createTreeMeshes(
         return;
       }
       waiting.push(hurt);
-      const { createWounds } = await import("./wounds");
-      const drawing = (wounds ??= createWounds(woundMesh, woundTrees));
-      for (const one of waiting.splice(0)) drawing.set(one);
+      await loadWounds();
     },
+    /** Loads the drawing of the wounds ahead of the first hit. */
+    loadWounds,
     /** Bakes far views during world setup, before drawing the scene or its shadows. */
     bakeAtlas: (renderer: BakeRenderer) => {
       if (!ready) return;

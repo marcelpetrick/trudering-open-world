@@ -27,22 +27,22 @@ test("REQ-076 a car that pushes on against a tree tears no more bark, without a 
   test.setTimeout(240_000);
   // Without car damage the hit leaves no scratches on the car, which have a program of their own.
   await page.addInitScript((key) => localStorage.setItem(key, "0"), OPTION_STORAGE_KEYS.carDamage);
+  const wounds = page.waitForResponse(/\/wounds-[^/]+\.js$/, { timeout: 120_000 });
   const errors = await load(page);
+  // The code that draws the wounds loads in idle time, before anybody hits a tree.
+  await (await wounds).finished();
   await drive(page);
   await teleport(page, BEFORE_TREE, 0);
   await drawnSince(page, (await ticks(page)) + 5);
   const before = await state(page);
   expect(before).toMatchObject({ trees: [], felled: 0 });
 
-  const loaded = page.waitForResponse(/\/wounds-[^/]+\.js$/, { timeout: 120_000 });
   await page.keyboard.down("KeyW");
   await teleport(page, BEFORE_TREE, 25);
   await expect.poll(async () => (await state(page)).trees.length, { timeout: 60_000 }).toBe(1);
   const torn = await state(page);
   expect(torn.trees[0]?.damage).toBeGreaterThan(0.2);
   expect(torn.trees[0]?.damage).toBeLessThan(0.6);
-  // The code that draws the wounds loads with the first hit.
-  await (await loaded).finished();
   // Three seconds more with the throttle down, and then a picture with the wound in it.
   await ticksPassed(page, await ticks(page), 180);
   await page.keyboard.up("KeyW");
