@@ -21,6 +21,13 @@ test("REQ-001 REQ-054 production build ignores ?scene=1: animation loop and map 
     mode: window.__game?.mode,
   }));
   expect(hooks).toEqual({ scene: "undefined", graphics: "undefined", mode: "walk" });
+  // The code of the scenes is not in the files either (src/perf/hooks.ts).
+  const scripts = await page.evaluate(async () => {
+    const sources = [...document.querySelectorAll<HTMLScriptElement>("script[src]")];
+    return Promise.all(sources.map(async ({ src }) => (await fetch(src)).text()));
+  });
+  expect(scripts.join("")).toContain("world-ready");
+  expect(scripts.join("")).not.toContain("Open a fresh scene page");
   // The animation loop has drawn the world on its own.
   expect(await page.evaluate(() => window.__game?.render.calls)).toBeGreaterThan(0);
   expect(errors).toEqual([]);

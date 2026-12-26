@@ -2443,7 +2443,7 @@ async function start() {
         const stopped =
           session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
         for (const knock of patrol?.takeKnocks() ?? []) {
-          const loose = policeModel?.dent(knock.index, knock);
+          const loose = policePart.run(() => policeModel?.dent(knock.index, knock), undefined);
           if (loose) npc?.scatter(loose);
         }
         if (stopped) {
@@ -2812,23 +2812,27 @@ async function start() {
     porchView?.show(porch.text(waits, housePart.run(touchShown, false), feeds), porch.dark);
   }
 
+  // REQ-080: what the maps, the dial and the errands show is read outside their guards. An error
+  // there belongs to the player or the car and must be seen.
   function showMaps() {
-    menus.drawMaps({
+    const shown = {
       ...{ player: playerDrawn(), car, police: policeDrawn, mission: errands },
       errand: missions?.map,
       travel: mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
-    });
+    };
+    menus.mapPart.run(() => menus.drawMaps(shown), undefined);
   }
 
   function showDial() {
-    speedometer?.update({
+    const shown = {
       ...undialed,
       // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
       // cover the picture of the scene.
       gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
       on: gameOptions.current.speedometer,
-    });
+    };
+    dialPart.run(() => speedometer?.update(shown), undefined);
     undialed.seconds = undialed.driven = 0;
   }
 
@@ -2841,7 +2845,12 @@ async function start() {
       work();
       return;
     }
-    const undo = [streetLife?.rehearse(), npc?.rehearse(), policeModel?.rehearse()];
+    const police = policePart.run(() => policeModel?.rehearse(), undefined);
+    const undo = [
+      streetLife?.rehearse(),
+      npc?.rehearse(),
+      () => policePart.run(() => police?.(), undefined),
+    ];
     try {
       work();
     } finally {
@@ -3004,14 +3013,15 @@ async function start() {
       roads: { run: () => void world.roads?.update(camera.position.x, camera.position.z) },
       pose: { run: ({ view }) => poseFigure(view) },
       errands: {
-        guard: errandPart,
-        run: () => (errands = missions?.frame(porch?.side !== undefined)),
-        instead: () => (errands = undefined),
+        run() {
+          const atDoor = porch?.side !== undefined;
+          errands = errandPart.run(() => missions?.frame(atDoor), undefined);
+        },
       },
       buttons: { run: showButtons },
       doorHint: { run: showDoorHint },
-      maps: { guard: menus.mapPart, run: showMaps },
-      dial: { guard: dialPart, run: showDial },
+      maps: { run: showMaps },
+      dial: { run: showDial },
       house: { run: () => porch?.house?.draw(renderer, camera.aspect) },
       world: { run: drawWorld },
       counts: {
@@ -3080,7 +3090,7 @@ async function start() {
   let pictures = 0;
   // The scenes of the tests press a key and read the page in the same step.
   if (manual || profile) await menus.ahead();
-  if (manual && contacts) {
+  if (testBuild && contacts) {
     sceneHook = createSceneHooks({
       ...{ ...stage, contacts, heightAt: world.heightAt, fog: scene.fog as FogExp2 },
       spawn: { x: spawnX, z: spawnZ, heading },

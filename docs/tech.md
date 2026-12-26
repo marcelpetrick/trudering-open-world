@@ -717,7 +717,7 @@ flowchart TB
 
 - **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, and whether the scenes of the tests have it.
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
-- **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the posts, the tracks, the police and the errands in each fixed step of 1/60 s.
+- **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
 - **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
 
 The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
