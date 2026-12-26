@@ -70,13 +70,11 @@ describe("street furniture", () => {
       [3, 0],
       [3, 4],
     ];
-    const { solid, barrierStarts } = only({
+    const { solid } = only({
       signs: [[-5, 0, 0, "205"]],
       hedges: [{ p, h: 1.5 }],
       fences: [{ p: p.slice(0, 2), h: 1 }],
     });
-    const pole = solid.vertexCount - 3 * 20;
-    expect(barrierStarts).toEqual([pole, pole + 20, pole + 40]);
     expect(solid.triangles).toBe(only({ signs: [[-5, 0, 0, "205"]] }).solid.triangles + 3 * 10);
   });
 

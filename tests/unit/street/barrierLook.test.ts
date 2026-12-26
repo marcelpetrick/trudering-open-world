@@ -193,12 +193,15 @@ it("draws the pattern in the fragment shader of one opaque material", () => {
   // Smooth gaps by the samples of a pixel: no blending, no sorting, no second draw call.
   expect([material.transparent, material.alphaToCoverage]).toEqual([false, true]);
   const shader = {
-    vertexShader: "#include <common>\n#include <begin_vertex>",
+    vertexShader:
+      "#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>\n#include <begin_vertex>",
     fragmentShader: "#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>",
   };
   material.onBeforeCompile(shader as never, {} as never);
   expect(shader.vertexShader).toContain("attribute vec4 barrier;");
   expect(shader.vertexShader).toContain("vPlace = uv;");
+  // REQ-073: the squares of the mesh never move, so the shader looks up no matrix.
+  expect(shader.vertexShader).toContain("mat4 batchingMatrix = mat4( 1.0 );");
   // Not interpolated: a rounding error of the seed would give each pixel its own leaf and board.
   for (const text of [shader.vertexShader, shader.fragmentShader])
     expect(text).toContain("flat varying vec4 vBarrier;");

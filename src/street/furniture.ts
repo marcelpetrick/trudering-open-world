@@ -156,8 +156,6 @@ class Furniture {
   readonly faces = new MeshBuilder();
   readonly lenses: LensRecord[] = [];
   readonly signRanges: SignRange[] = [];
-  /** The first vertex of the box of each hedge and fence piece (see barrierPieces). */
-  readonly barrierStarts: number[] = [];
 
   constructor(private readonly heightAt: HeightAt) {}
 
@@ -281,14 +279,6 @@ class Furniture {
     if (stop.bin) this.solid.cylinder(at(0, 2.2, 0), 0.22, 0.85, BIN);
   }
 
-  /** An empty box for each piece of a hedge or fence; createBarrierMesh fills it. */
-  barriers(count: number) {
-    for (let i = 0; i < count; i++) {
-      this.barrierStarts.push(this.solid.vertexCount);
-      reserveBoxes(this.solid, 1);
-    }
-  }
-
   post([x, z]: XZ, { radius, height }: { radius: number; height: number }, color: Rgb) {
     this.solid.cylinder([x, this.heightAt(x, z), z], radius, height, color, 6);
   }
@@ -410,7 +400,8 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
   data.lamps.forEach((lamp) => furniture.lamp(lamp));
   data.signs.forEach((sign) => furniture.sign(sign));
   data.busStops.forEach((stop) => furniture.busStop(stop));
-  furniture.barriers(barrierPieces(data).length);
+  // An empty box for each piece of a hedge or fence; createBarrierMesh fills it.
+  reserveBoxes(furniture.solid, barrierPieces(data).length);
   data.bollards.forEach((bollard) => furniture.post(bollard, BOLLARD, BOLLARD_WHITE));
   data.benches.forEach((bench) => furniture.bench(bench));
   data.bins.forEach((bin) => furniture.post(bin, LITTER_BIN, BIN));
@@ -426,6 +417,5 @@ export function buildFurniture(data: StreetLifeData, heightAt: HeightAt) {
     faces: furniture.faces,
     lenses: furniture.lenses,
     signRanges: furniture.signRanges,
-    barrierStarts: furniture.barrierStarts,
   };
 }

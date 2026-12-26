@@ -3,8 +3,13 @@
  * REQ-059: the fences and hedges in the mesh of the street furniture, and the openings in them.
  * Every piece is one box. An opening shortens that box; what stands behind it moves into a spare
  * box at the end of the same mesh. So a break writes a few boxes and adds no draw call.
+ * REQ-073: the boxes of one square of the map stand side by side, so a picture draws only those in
+ * view.
  */
-import { Float32BufferAttribute, type BufferAttribute, type BufferGeometry } from "three";
+import { Box3, Float32BufferAttribute } from "three";
+import type { BufferAttribute, BufferGeometry } from "three";
+import { bySquare, cellBox, EVERYWHERE } from "../cullSquares";
+import type { DrawRange } from "../look/ranges";
 import { barrierLook, BOX_INDICES, BOX_VERTICES, writeBarrier } from "./barrierLook";
 import type { BarrierPiece, Stretch } from "./barriers";
 import type { MeshBuilder } from "./geometry";
@@ -33,12 +38,11 @@ export function uploadVertices(
 export function createBarrierMesh(
   geometry: BufferGeometry,
   pieces: readonly BarrierPiece[],
-  /** The first vertex of the box of each piece. */
-  starts: readonly number[],
   spares: number,
   groundAt: (x: number, z: number) => number,
 ) {
-  const vertices = geometry.getAttribute("position").count;
+  const position = geometry.getAttribute("position");
+  const vertices = position.count;
   // Everything that is no barrier has a 0 here: the shader leaves it as it is.
   geometry.setAttribute("barrier", new Float32BufferAttribute(new Float32Array(vertices * 4), 4));
   const looks = pieces.map(barrierLook);
@@ -46,30 +50,49 @@ export function createBarrierMesh(
     const piece = pieces[ref] as BarrierPiece;
     writeBarrier(geometry, box, piece, looks[ref] as (typeof looks)[number], groundAt, stretch);
   };
-  pieces.forEach(({ length }, ref) => write(ref, starts[ref] as number, [0, length]));
 
-  const spareVertex = vertices - spares * BOX_VERTICES;
-  const spareIndex = (geometry.getIndex()?.count ?? 0) - spares * BOX_INDICES;
-  // The empty boxes are drawn only once they are used.
-  geometry.setDrawRange(0, spareIndex);
-  let used = 0;
+  const boxes = pieces.length + spares;
+  let nextVertex = vertices - boxes * BOX_VERTICES;
+  let start = (geometry.getIndex() as BufferAttribute).count - boxes * BOX_INDICES;
+  /** The first vertices of the boxes that show a piece. */
+  const shown: number[][] = [];
+  const place = (ref: number) => (pieces[ref] as BarrierPiece).a;
+  const ranges: DrawRange[] = [
+    // The poles of the signs are few and can be knocked away, so they are always drawn.
+    { start: 0, count: start, box: EVERYWHERE },
+    // A piece is never divided and never leaves its box, so an opening changes no square.
+    ...bySquare(pieces.keys(), place).map((refs) => {
+      const from = nextVertex;
+      for (const ref of refs) {
+        shown[ref] = [nextVertex];
+        write(ref, nextVertex, [0, (pieces[ref] as BarrierPiece).length]);
+        nextVertex += BOX_VERTICES;
+      }
+      const corners = position.array.subarray(3 * from, 3 * nextVertex);
+      const box = cellBox(new Box3().setFromArray(corners));
+      const square = { start, count: refs.length * BOX_INDICES, box };
+      start += square.count;
+      return square;
+    }),
+  ];
+  // The empty boxes are drawn only once they are used, and then always: each can be anywhere.
+  const spare = { start, count: 0, box: EVERYWHERE };
   const free: number[] = [];
-  /** The first vertices of the boxes that show a piece that was hit. */
-  const open = new Map<number, number[]>();
 
   function takeSpare(): number {
     const again = free.pop();
     if (again !== undefined) return again;
-    used += 1;
-    geometry.setDrawRange(0, spareIndex + used * BOX_INDICES);
-    return spareVertex + (used - 1) * BOX_VERTICES;
+    spare.count += BOX_INDICES;
+    nextVertex += BOX_VERTICES;
+    return nextVertex - BOX_VERTICES;
   }
 
   return {
+    /** The parts of the index, for cullRanges. */
+    ranges: [...ranges, spare],
     /** Shows only these stretches of a piece. */
     set(ref: number, standing: readonly Stretch[]) {
-      const boxes = open.get(ref) ?? [starts[ref] as number];
-      open.set(ref, boxes);
+      const boxes = shown[ref] as number[];
       while (boxes.length < standing.length) boxes.push(takeSpare());
       boxes.forEach((box, i) => {
         write(ref, box, standing[i]);

@@ -6,6 +6,7 @@
  * So nothing is loaded, and a fence costs neither a draw call nor a triangle more than a plain box.
  */
 import { MeshStandardMaterial, type BufferAttribute, type BufferGeometry } from "three";
+import { plainBatching } from "../look/plainBatching";
 import type { BarrierPiece, Stretch } from "./barriers";
 import type { Rgb } from "./geometry";
 
@@ -380,6 +381,7 @@ export function createBarrierMaterial(): MeshStandardMaterial {
   // The gaps are as smooth as an edge, without blending and without sorting.
   material.alphaToCoverage = true;
   material.onBeforeCompile = (shader) => {
+    plainBatching(shader);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>${VERTEX_HEADER}`)
       .replace(

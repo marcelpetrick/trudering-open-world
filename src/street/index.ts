@@ -21,6 +21,7 @@ import {
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
 import type { FetchFile } from "../guard/worldFetch";
 import type { Wreck } from "../cars/pileup";
+import { cullRanges } from "../look/ranges";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { uploadSlots } from "../uploadSlots";
@@ -138,13 +139,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const solidTriangles = furniture.solid.triangles;
   reserveBoxes(furniture.solid, spares);
   const solidGeometry = furniture.solid.geometry();
-  const barriers = createBarrierMesh(
-    solidGeometry,
-    pieces,
-    furniture.barrierStarts,
-    spares,
-    heightAt,
-  );
+  const barriers = createBarrierMesh(solidGeometry, pieces, spares, heightAt);
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
   const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
@@ -158,9 +153,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     transparent: true,
   });
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
+  const solid = mesh("Street furniture", solidGeometry, createBarrierMaterial(), solidTriangles);
+  if (solid) cullRanges(solid, barriers.ranges);
   const parts: (Object3D | null)[] = [
     lineTriangles === 0 ? null : named("Road markings", markingMesh(lines, paint)),
-    mesh("Street furniture", solidGeometry, createBarrierMaterial(), solidTriangles),
+    solid,
     mesh(
       "Traffic signs",
       faceGeometry,
