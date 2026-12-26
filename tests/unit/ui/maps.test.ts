@@ -76,7 +76,7 @@ function setup(shown = true) {
     ],
     places: [],
     lights: [],
-    pixelRatio: 1,
+    pixelRatio: () => 1,
     now: () => 0,
   });
   const dialog = mapPart(container.children[0]);

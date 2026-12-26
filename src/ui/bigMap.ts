@@ -54,8 +54,8 @@ export interface BigMapModel {
   /** REQ-021: the junctions with traffic lights. */
   readonly lights: readonly MapPoint[];
   readonly backdrop: ReturnType<typeof createBackdrop>;
-  /** Device pixels per CSS pixel. */
-  readonly pixelRatio: number;
+  /** Device pixels per CSS pixel now; a zoom of the browser changes them. */
+  readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option; names, marks and reach grow with it. */
   readonly textScale?: () => number;
   /** The player chose a place; a goal within `reach` metres is meant. The answer is a message. */
@@ -133,10 +133,10 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   // The map counts in units of the text size: CSS pixels divided by its factor. So the names, the
   // marks and the reach of a finger grow with the text.
   const textScale = model.textScale ?? (() => 1);
-  const pixels = Math.min(model.pixelRatio, MAX_PIXEL_RATIO);
+  const sharpness = () => Math.min(model.pixelRatio(), MAX_PIXEL_RATIO);
   let zoomed = textScale();
   /** Canvas pixels per unit. */
-  let ratio = pixels * zoomed;
+  let ratio = sharpness() * zoomed;
   const make = (tag: string, text = "", attributes: Readonly<Record<string, string>> = {}) => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -322,12 +322,14 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     message.textContent = "";
   });
 
-  /** Fits the canvas to its place on the page; true when its size is new. */
+  /** Fits the canvas to its place on the page and to the screen; true when one of them is new. */
   function resize(): boolean {
     const factor = textScale();
+    const pixels = sharpness();
     const { clientWidth, clientHeight } = canvas;
     const [width, height] = [clientWidth / factor, clientHeight / factor];
-    if (factor === zoomed && width === size.width && height === size.height) return false;
+    const fits = factor === zoomed && pixels * factor === ratio;
+    if (fits && width === size.width && height === size.height) return false;
     zoomed = factor;
     ratio = pixels * factor;
     pen = createPen(context, ratio);
@@ -446,7 +448,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
         ...now.police,
       ];
       const next = [
-        ...[x, z, scale, size.width, size.height, aiming, errand?.own],
+        ...[x, z, scale, size.width, size.height, ratio, aiming, errand?.own],
         // Half a pixel, and about three degrees.
         ...spots.map(
           (spot) => spot && `${Math.round(spot.x * scale * 2)} ${Math.round(spot.z * scale * 2)}`,

@@ -395,7 +395,6 @@ async function start() {
   progress.say("Loading the world…");
   // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
   const renderer = new WebGLRenderer({ antialias: true, stencil: true });
-  renderer.setPixelRatio(choosePixelRatio(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.touchAction = "none";
@@ -442,7 +441,11 @@ async function start() {
   function resize() {
     // A window can have no size for a moment (REQ-080).
     const { width, height, aspect } = viewportSize(innerWidth, innerHeight);
-    if (renderer.getSize(drawingBuffer).equals(wantedSize.set(width, height))) return;
+    // A zoom of the browser and another monitor change the pixels too (REQ-001).
+    const ratio = choosePixelRatio(devicePixelRatio, MAX_PIXEL_RATIO);
+    const fits = renderer.getSize(drawingBuffer).equals(wantedSize.set(width, height));
+    if (fits && renderer.getPixelRatio() === ratio) return;
+    renderer.setPixelRatio(ratio);
     renderer.setSize(width, height);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -2047,7 +2050,7 @@ async function start() {
         ? {
             roads: world.roads,
             lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
-            pixelRatio: window.devicePixelRatio,
+            pixelRatio: () => devicePixelRatio,
             textScale: () => textScale.factor,
             shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
             bounds: world.area.bounds,

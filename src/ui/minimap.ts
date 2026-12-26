@@ -105,8 +105,8 @@ export interface MinimapOptions {
   readonly anchor: HTMLElement;
   /** REQ-021: the junctions with traffic lights. */
   readonly lights?: readonly MapPoint[];
-  /** Device pixels per CSS pixel. */
-  readonly pixelRatio: number;
+  /** Device pixels per CSS pixel now; a zoom of the browser changes them. */
+  readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option; the map grows with the text. */
   readonly textScale?: () => number;
   readonly shown: boolean;
@@ -237,7 +237,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   const document = container.ownerDocument;
   const textScale = options.textScale ?? (() => 1);
   /** Canvas pixels per unit of the map of MAP_SIZE units, which shows at the text size. */
-  const sharpness = () => Math.min(options.pixelRatio * textScale(), MAX_PIXEL_RATIO);
+  const sharpness = () => Math.min(options.pixelRatio() * textScale(), MAX_PIXEL_RATIO);
   let ratio = 0;
   let size = 0;
   let middle = 0;
@@ -394,7 +394,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
     context.drawImage(sheet.canvas, middle + x - left, middle + y - top);
   }
 
-  /** Makes all pictures again when the text size changes the size of the map. */
+  /** Makes all pictures again when the text size or the pixels of the screen have changed. */
   function fit() {
     const next = sharpness();
     if (next === ratio) return;

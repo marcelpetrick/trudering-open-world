@@ -30,7 +30,7 @@ export interface MapsOptions {
   readonly streets: readonly StreetLine[];
   readonly places: readonly Place[];
   readonly lights: readonly MapPoint[];
-  readonly pixelRatio: number;
+  readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option. */
   readonly textScale?: () => number;
   /** Milliseconds. */

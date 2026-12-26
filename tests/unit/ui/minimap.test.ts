@@ -159,7 +159,7 @@ function setup(
     roads: { tileSize: 200, meshes },
     container: container as unknown as HTMLElement,
     anchor: anchor as unknown as HTMLElement,
-    pixelRatio: 1,
+    pixelRatio: () => 1,
     shown: true,
     ...options,
   });
@@ -566,7 +566,7 @@ describe("the map", () => {
   it("covers about 300 m from the player to each edge", () => {
     expect(MAP_RADIUS).toBe(300);
     for (const pixelRatio of [1, 1.5, 2, 3]) {
-      const { minimap, canvas } = setup({ pixelRatio });
+      const { minimap, canvas } = setup({ pixelRatio: () => pixelRatio });
       expect(canvas.width).toBe(MAP_SIZE * Math.min(pixelRatio, 2));
       expect(canvas.height).toBe(canvas.width);
       const metres = canvas.width / 2 / minimap.state.pixelsPerMetre;
@@ -595,8 +595,17 @@ describe("the map", () => {
     minimap.update(at(0, 0), at(100, 50));
     expect(canvas.width).toBe(400);
     // The cap of two device pixels per unit holds.
-    const sharp = setup({ pixelRatio: 2, textScale: () => 2 });
+    const sharp = setup({ pixelRatio: () => 2, textScale: () => 2 });
     expect(sharp.canvas.width).toBe(400);
+  });
+
+  it("is sharp again after a zoom of the browser or on another monitor", () => {
+    let pixels = 1;
+    const { minimap, canvas } = setup({ pixelRatio: () => pixels });
+    minimap.update(at(0, 0), at(100, 50));
+    pixels = 1.5;
+    minimap.update(at(0, 0), at(100, 50));
+    expect([canvas.width, canvas.height]).toEqual([300, 300]);
   });
 
   it("is a labelled picture beside a labelled button", () => {
@@ -669,7 +678,7 @@ describe("the map", () => {
 
   it("puts neighbouring tiles edge to edge on a grid with a rounded scale", () => {
     const row = Array.from({ length: 4 }, (_, column) => tile(-1100 + 200 * column, -700));
-    const { minimap, draws } = setup({ pixelRatio: 1.3 }, row);
+    const { minimap, draws } = setup({ pixelRatio: () => 1.3 }, row);
     for (let x = -900; x < -600; x += 7.3) {
       const before = draws().length;
       minimap.update(at(x, -600), at(0, 0));
@@ -690,7 +699,7 @@ describe("the map", () => {
   });
 
   it("draws the car, then the player's arrow in the middle, and N for north at the top", () => {
-    const { minimap, canvas } = setup({ pixelRatio: 2 });
+    const { minimap, canvas } = setup({ pixelRatio: () => 2 });
     minimap.update(at(0, 0, Math.PI), at(60, 30, Math.PI / 2));
     const { context } = canvas;
     const [player, reset] = context.named("setTransform").slice(-2);
@@ -825,7 +834,7 @@ describe("the map", () => {
   });
 
   it("shows the way of an errand and a mark at its goal (REQ-050)", () => {
-    const { minimap, canvas } = setup({ pixelRatio: 2 });
+    const { minimap, canvas } = setup({ pixelRatio: () => 2 });
     const { context } = canvas;
     const count = () => context.named("clearRect").length;
     minimap.update(at(0, 0), at(20, 0));

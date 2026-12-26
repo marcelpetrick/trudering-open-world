@@ -46,7 +46,7 @@ function setup(over: Partial<BigMapModel> = {}, sharpAfter = 1) {
     places: [],
     lights: [],
     backdrop: { draw: () => (draws += 1) >= sharpAfter },
-    pixelRatio: 1,
+    pixelRatio: () => 1,
     onChoose: ({ x, z }, reach) => {
       chosen.push({ x, z, reach });
       return "Goal set.";
@@ -144,7 +144,7 @@ describe("what the big map shows", () => {
   });
 
   it("opens with the player and the goal in view, also the second time", () => {
-    const { map, open, view, dialog, canvas } = setup({ pixelRatio: 3 });
+    const { map, open, view, dialog, canvas } = setup({ pixelRatio: () => 3 });
     open();
     expect(view()).toEqual({ x: 0, z: 0, scale: 1 });
     // At most two pixels per CSS pixel.
@@ -184,6 +184,20 @@ describe("what the big map shows", () => {
     map.draw(NOW);
     expect(map.state.size).toEqual({ width: 300, height: 600 });
     expect(canvas.width).toBe(300);
+  });
+
+  it("is sharp again after a zoom of the browser or on another monitor", () => {
+    let pixels = 1;
+    const { map, open, canvas, draws } = setup({ pixelRatio: () => pixels });
+    open();
+    pixels = 1.5;
+    // Nothing moved, and the map is as large as before.
+    map.draw(NOW);
+    expect([canvas.width, canvas.height]).toEqual([1200, 900]);
+    expect(map.state.size).toEqual({ width: 800, height: 600 });
+    expect(draws()).toBe(2);
+    map.draw(NOW);
+    expect(draws()).toBe(2);
   });
 
   it("shows its names, marks and reach at the text size (REQ-072)", () => {
