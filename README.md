@@ -41,7 +41,7 @@
 - 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell any tree at 50 km/h. Slower hits tear its bark until it falls. The gaps stay open until you reload the page.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
 - ⏱️ **A speedometer like in a car.** Watch the needle, the gear, the engine ring and the odometer while you drive; the 50 km/h mark is red. The airplane has a scale of its own. Press **O** to turn it off.
-- 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot and rolls over trees, fences and parked cars. Pick one of ten colours for it.
+- 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot, rolls over trees and fences and presses cars flat. Pick one of ten colours for it.
 - 🛹 **Jump.** Find the ten wooden ramps on the open ground around the town. Take a run, fly 30 m at 100 km/h, and beat your longest jump.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space** in a bend, then hold the drift with gas and steering against the slide. Hear a recorded engine pull through the gears, with a real gear lever at each shift, and the tyres change tone as you leave the asphalt. Drive over a lawn and look back: the red car, the buggy and the tank each leave their own tracks, which fade within a minute.
 - 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
@@ -62,6 +62,8 @@ Eight types of cars drive through the streets, from the small car to the deliver
 ![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
 
 ![After a hit at 50 km/h: the bonnet of the red hatchback is folded up, a white traffic car is pushed to the kerb, and its driver stands beside it and says "Leasingwagen!"](docs/img/readme-crash.png)
+
+![The white tank climbs over a black car: the rear half of the car is pressed flat, the front half still stands](docs/img/readme-squash.png)
 
 ![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels and black tyre marks behind it](docs/img/readme-drift.png)
 

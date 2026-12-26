@@ -4,7 +4,7 @@ This register lists dependency updates and warnings that the maintenance cycle c
 Each entry names the blocking check. Recheck every entry in the next maintenance cycle.
 Close an entry only when the check passes with the update applied.
 
-Last check: 2026-12-24 for all entries. The newest stable versions still have the blockers named below.
+Last check: 2026-12-26 for all entries. The newest stable versions still have the blockers named below.
 
 | ID | Item | Blocker and evidence | Impact | Recommended option | Status | Next review |
 |---|---|---|---|---|---|---|
