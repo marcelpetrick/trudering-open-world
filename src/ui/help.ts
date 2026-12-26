@@ -23,6 +23,11 @@ export const PROJECT_SUMMARY =
   "Its buildings, trees, terrain and streets are built from open map data of the Bavarian " +
   "survey office and OpenStreetMap.";
 
+/** REQ-083: where the decals are; the tables above and below are those of the README. */
+export const DECAL_NOTE =
+  "The vehicle menu (G) and the paint shop (C, at a car repair shop) also put a decal on the " +
+  "vehicle: racing stripes, hearts or a number. Each vehicle keeps its own.";
+
 const EMPTY = "–";
 
 /** Single keys side by side, such as "A D ← →", stay on one line; longer entries may break. */
@@ -110,6 +115,7 @@ export function renderHelp(container: HTMLElement, model: HelpModel): HTMLDialog
       ["Key", "Walking", "Driving", "Flying"],
       CONTROL_ROWS.map(({ keys, does }) => [onOneLine(keys), does.walk, does.car, does.fly]),
     ),
+    make("p", DECAL_NOTE),
     make("h3", "Touch"),
     table(
       ["Touch", "What it does"],

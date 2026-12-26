@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ABOUT } from "../../../src/ui/about";
 import { POLICE_HEADS, POLICE_NOTE, policeRows } from "../../../src/police/table";
 import { CONTROL_ROWS, SETTING_ROWS, TOUCH_ROWS } from "../../../src/ui/controls";
-import { PROJECT_SUMMARY, renderHelp } from "../../../src/ui/help";
+import { DECAL_NOTE, PROJECT_SUMMARY, renderHelp } from "../../../src/ui/help";
 import { TestElement, all, button, section, textOf } from "./testDom";
 
 const rowsOf = (table: TestElement) =>
@@ -117,6 +117,15 @@ describe("renderHelp", () => {
       "Settings",
     ]);
     expect(element.children.at(-1)?.tag).toBe("table");
+  });
+
+  it("says where to put on a decal (REQ-083)", () => {
+    const { element } = render();
+    const keys = section(element, "Keys");
+    const note = element.children[element.children.indexOf(keys) + 1];
+    expect([note?.tag, note?.textContent]).toEqual(["p", DECAL_NOTE]);
+    for (const word of ["stripes", "hearts", "number", "G", "C"])
+      expect(DECAL_NOTE).toContain(word);
   });
 
   it("explains the police chase with the rows of the README and how to turn it off (REQ-051)", () => {

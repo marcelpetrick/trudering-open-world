@@ -3,12 +3,13 @@
 // drive with each vehicle.
 import { expect, test, type Page } from "./helpers/test";
 import { stepCar } from "../../src/car/physics";
+import { DECAL_STORAGE_KEY } from "../../src/car/decalChoice";
 import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../../src/car/spec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../src/missions/paint";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { coveredControls, withoutPicture } from "./helpers/layout";
-import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
+import { drawnSince, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A tree beside Turnerstraße with free ground before it. */
 const TREE = { x: -84.5, z: -97.28 };
@@ -135,6 +136,55 @@ test("REQ-058 G opens the menu; vehicle and colour change by keyboard and stay a
   await page.keyboard.press("KeyG");
   await expect(radio(page, "Tank")).toBeChecked();
   await expect(radio(page, yellow.name)).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test("REQ-083 each vehicle keeps its own decal, chosen by key or mouse, also after a reload", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  const programs = () => page.evaluate(() => window.__game?.shaderPrograms);
+  expect((await game(page)).car.decal).toBe("none");
+  await page.keyboard.press("KeyG");
+  const decals = menuOf(page).getByRole("group", { name: "Decal" });
+  await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
+  const before = await programs();
+
+  // By keyboard: blue paint, then the stripes.
+  await radio(page, blue.name).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(decals.getByRole("radio", { name: "None" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  expect((await game(page)).car).toMatchObject({ colour: blue.hex, decal: "stripes" });
+  await drawnSince(page, (await ticks(page)) + 1);
+  // No shader is compiled for it.
+  expect(await programs()).toBe(before);
+
+  // By mouse: the tank starts without a decal and gets hearts.
+  await radio(page, "Tank").click();
+  await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
+  await decals.getByText("Hearts").click();
+  expect((await game(page)).car).toMatchObject({ vehicle: "tank", decal: "hearts" });
+  await radio(page, "Red car").click();
+  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  expect((await game(page)).car).toMatchObject({ vehicle: "hatchback", decal: "stripes" });
+
+  await page.reload();
+  await ready(page);
+  expect((await game(page)).car).toMatchObject({ colour: blue.hex, decal: "stripes" });
+  await page.keyboard.press("KeyG");
+  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  await radio(page, "Tank").click();
+  expect((await game(page)).car.decal).toBe("hearts");
+
+  // A broken stored value gives none.
+  await page.evaluate((key) => localStorage.setItem(key, "💥"), `${DECAL_STORAGE_KEY}.tank`);
+  await page.reload();
+  await ready(page);
+  expect((await game(page)).car).toMatchObject({ vehicle: "tank", decal: "none" });
   expect(errors).toEqual([]);
 });
 

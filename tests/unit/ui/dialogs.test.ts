@@ -37,7 +37,15 @@ function mount() {
     ...{ onSources: vi.fn(), onAbout: vi.fn(), onOptions: vi.fn() },
     ...{ onChangelog: vi.fn(), onVehicles: vi.fn(), onMap: vi.fn() },
   };
-  const [onColour, onVehicle] = [vi.fn(), vi.fn(() => "Not here.")];
+  const onColour = vi.fn();
+  const own: Record<string, string> = { tank: "hearts", buggy: "none", hatchback: "stripes" };
+  let vehicle = "tank";
+  const onVehicle = vi.fn((id: string) => {
+    if (id === "hatchback") return "Not here.";
+    vehicle = id;
+    return undefined;
+  });
+  const onDecal = vi.fn((id: string) => void (own[vehicle] = id));
   const dialogs = createDialogs({
     containers: { help: page(help), sources: page(sources) },
     version: newest.version,
@@ -50,8 +58,8 @@ function mount() {
     vehicles: VEHICLES,
     chosen: { vehicle: "tank", colour: "green" },
     colours: CAR_COLOURS,
-    onVehicle,
-    onColour,
+    ...{ onVehicle, onColour, onDecal },
+    decal: () => own[vehicle] ?? "",
     attribution: [{ what: "Bäume 🌳", text: "Stadt", licence: "CC0", url: "https://example.org" }],
   });
   const at = (name: keyof typeof dialogs) => dialogs[name] as unknown as TestElement;
@@ -61,7 +69,11 @@ function mount() {
     inputs(name, group)
       .filter(({ checked }) => checked)
       .map(({ attributes }) => attributes.get("value"));
-  return { dialogs, at, sources, open, onColour, onVehicle, inputs, marked };
+  const choose = (name: keyof typeof dialogs, group: string, value: string) =>
+    inputs(name, group)
+      .find(({ attributes }) => attributes.get("value") === value)
+      ?.listeners.get("change")?.();
+  return { dialogs, at, sources, open, onColour, onVehicle, onDecal, inputs, marked, choose };
 }
 
 it("puts the dialogs behind the help and before the big map, each in its container", () => {
@@ -116,4 +128,23 @@ it("marks the vehicle and the colour of the player, and a new colour in both dia
   expect(onVehicle).toHaveBeenCalledExactlyOnceWith("hatchback");
   // It cannot change here, so the choice goes back.
   expect(marked("vehicles", "vehicle")).toEqual(["tank"]);
+});
+
+it("marks the decal of the vehicle that the player has, in both dialogs (REQ-083)", () => {
+  const { marked, choose, onDecal, onColour } = mount();
+  const both = () => [marked("paint", "car-decal"), marked("vehicles", "vehicle-decal")];
+  expect(both()).toEqual([["hearts"], ["hearts"]]);
+  choose("vehicles", "vehicle-decal", "number");
+  expect(onDecal).toHaveBeenCalledExactlyOnceWith("number");
+  expect(both()).toEqual([["number"], ["number"]]);
+  // A new vehicle brings its own decal; one that cannot come leaves it.
+  choose("vehicles", "vehicle", "buggy");
+  expect(both()).toEqual([["none"], ["none"]]);
+  choose("paint", "car-decal", "stripes");
+  expect(both()).toEqual([["stripes"], ["stripes"]]);
+  choose("vehicles", "vehicle", "hatchback");
+  expect(both()).toEqual([["stripes"], ["stripes"]]);
+  choose("vehicles", "vehicle", "tank");
+  expect(both()).toEqual([["number"], ["number"]]);
+  expect(onColour).not.toHaveBeenCalled();
 });

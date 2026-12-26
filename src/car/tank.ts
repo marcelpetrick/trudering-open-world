@@ -27,6 +27,7 @@ import { beltAround } from "./belt";
 import { stepGroundMotion, type GroundMotion } from "./bodyMotion";
 import { colored, limb, padded, type Part } from "./cabin";
 import { WHEEL_NAMES } from "./damage";
+import { addDecals, DECAL_PLACES, unfold } from "./decals";
 import {
   groundCarModel,
   newMotion,
@@ -538,9 +539,9 @@ export function* buildTank(): Generator<undefined, TankModel> {
   shell.add(turning);
   const onTurret = { shadow: true, to: turning };
   yield;
-  add("paint", merged(hull(), weather), paint, { shadow: true });
+  add("paint", unfold(merged(hull(), weather)), paint, { shadow: true });
   yield;
-  add("turret", merged(turret(), weather), paint, onTurret);
+  add("turret", unfold(merged(turret(), weather), { roof: 0 }), paint, onTurret);
   const barrel = add("gun", merged(gun(), weatherGun), paint, onTurret);
   yield;
   const own = colored(hullDetails(), "details");
@@ -594,7 +595,10 @@ export function* buildTank(): Generator<undefined, TankModel> {
     return { name, steering, rolling: new Group(), front };
   });
   const materials = [paint, own.material, one.material, taillight, lens];
-  const wear: Wear = { shell: [], originals: new Map(), looks: looksOf(materials), burn: 0 };
+  const wear: Wear = {
+    ...{ shell: [], originals: new Map(), looks: looksOf(materials), burn: 0 },
+    decals: addDecals(paint, DECAL_PLACES.tank),
+  };
   const chassis: Chassis = {
     spec: tank,
     pivotHeight: PIVOT,

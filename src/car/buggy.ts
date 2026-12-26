@@ -24,6 +24,7 @@ import {
 } from "three";
 import { colored, driverFigure, limb, padded, seat, steeringWheel, type Part } from "./cabin";
 import { CLEAN_WEAR, WHEEL_NAMES, type WheelName } from "./damage";
+import { addDecals, DECAL_PLACES, unfold } from "./decals";
 import {
   dentCarModel,
   groundCarModel,
@@ -585,7 +586,11 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
   yield;
   const pipes = framePipes();
   yield;
-  const frame = add(shell, "paint", merged([...pipes, ...panels()]), paint, true);
+  // The decals lie on the panels, not on the pipes (REQ-083).
+  const plates = panels();
+  const count = plates.reduce((sum, plate) => sum + plate.getAttribute("position").count, 0);
+  const cage = unfold(merged([...plates, ...pipes]), { count });
+  const frame = add(shell, "paint", cage, paint, true);
   yield;
   const machineParts = machinery();
   yield;
@@ -700,7 +705,10 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
     if (part instanceof Mesh && !materials.includes(part.material as MeshStandardMaterial))
       materials.push(part.material as MeshStandardMaterial);
   });
-  const wear: Wear = { shell: [frame], originals: new Map(), looks: looksOf(materials), burn: 0 };
+  const wear: Wear = {
+    ...{ shell: [frame], originals: new Map(), looks: looksOf(materials), burn: 0 },
+    decals: addDecals(paint, DECAL_PLACES.buggy),
+  };
   const chassis: Chassis = {
     spec: buggy,
     pivotHeight: PIVOT,

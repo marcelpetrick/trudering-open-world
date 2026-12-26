@@ -73,6 +73,18 @@ type SceneCapture = Readonly<{
   tick(keys: readonly SceneKey[]): SceneState;
   /** Draws a frame, from the camera pose if given; fog density and far plane for this frame. */
   frame(view: Readonly<{ camera?: SceneCamera; fogDensity?: number; far?: number }>): Promise<void>;
+  /**
+   * REQ-083: paints a vehicle and puts a decal on it. With `at` it stands there, also beside the
+   * vehicle of the player.
+   */
+  show(look: SceneVehicle): void;
+}>;
+type SceneVehicle = Readonly<{
+  vehicle: import("./car/spec").VehicleId;
+  /** sRGB hex. */
+  colour: number;
+  decal: import("./car/decalChoice").DecalId;
+  at?: SceneGroundStart;
 }>;
 interface WindowEventMap {
   /** A contact event from the traffic system, emitted once when the crash starts. */
@@ -243,6 +255,8 @@ interface Window {
       readonly surface: import("./roads/height").RoadSurface | undefined;
       /** REQ-050: the paint now (sRGB hex); burnt black on a wreck. */
       readonly colour: number | undefined;
+      /** REQ-083: the decal that the paint shows. */
+      readonly decal: import("./car/decalChoice").DecalId;
     };
     /**
      * REQ-066, REQ-067: the ramps, the longest jump since the page loaded, the jump that runs (m

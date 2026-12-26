@@ -201,16 +201,19 @@ test("REQ-050 an errand on foot and a car repair shop: points, high score and co
   );
   await page.keyboard.press("KeyC");
   await expect(dialog.getByRole("radio", { name: "Red" })).toBeChecked();
-  await expect(dialog.getByRole("radio")).toHaveCount(10);
+  await expect(dialog.getByRole("group", { name: "Colour" }).getByRole("radio")).toHaveCount(10);
   await dialog.getByText("Turquoise").click();
   await expect.poll(async () => (await game(page)).car.colour).toBe(TURQUOISE);
+  // The decals stand beside the colours (REQ-083).
+  await dialog.getByText("Hearts").click();
+  await expect.poll(async () => (await game(page)).car.decal).toBe("hearts");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
   await page.reload();
   await ready(page);
   expect((await missions(page)).scores).toEqual(scores);
-  expect((await game(page)).car.colour).toBe(TURQUOISE);
+  expect((await game(page)).car).toMatchObject({ colour: TURQUOISE, decal: "hearts" });
   expect(problems).toEqual([]);
 });
 

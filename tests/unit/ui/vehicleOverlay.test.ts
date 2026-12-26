@@ -11,16 +11,18 @@ function render(answer?: string) {
   const container = new TestElement("div");
   const onVehicle = vi.fn(() => answer);
   const onChoose = vi.fn();
+  const onDecal = vi.fn();
   const dialog = renderVehicles(container as unknown as HTMLElement, {
     vehicles: VEHICLES,
     chosen: "hatchback",
     onVehicle,
     colour: { colours: CAR_COLOURS, chosen: "red", onChoose },
+    decal: { chosen: "none", onChoose: onDecal },
   });
   const [element] = container.children as [TestElement];
-  const [form, list, colours] = element.children;
+  const [form, list, colours, decals] = element.children;
   const problem = all(element, "p").find(({ attributes }) => attributes.get("role") === "status");
-  if (!form || !list || !problem || !colours) throw new Error("a part is missing");
+  if (!form || !list || !problem || !colours || !decals) throw new Error("a part is missing");
   const marked = (group: TestElement) =>
     all(group, "input")
       .filter(({ checked }) => checked)
@@ -32,9 +34,8 @@ function render(answer?: string) {
     inputs[index]?.listeners.get("change")?.();
   };
   return {
-    ...{ dialog, element, form, list, problem, colours },
-    onVehicle,
-    onChoose,
+    ...{ dialog, element, form, list, problem, colours, decals },
+    ...{ onVehicle, onChoose, onDecal },
     marked,
     choose,
   };
@@ -109,6 +110,19 @@ describe("the vehicle menu (REQ-058)", () => {
     const { dialog, colours, marked } = render();
     dialog.showColour("green");
     expect(marked(colours)).toEqual(["green"]);
+  });
+
+  it("offers the decals of the vehicle beside its colour (REQ-083)", () => {
+    const { dialog, decals, colours, marked, onDecal } = render();
+    const inputs = all(decals, "input");
+    expect(new Set(inputs.map(({ attributes }) => attributes.get("name")))).toEqual(
+      new Set(["vehicle-decal"]),
+    );
+    expect(marked(decals)).toEqual(["none"]);
+    inputs[2]?.listeners.get("change")?.();
+    expect(onDecal).toHaveBeenCalledExactlyOnceWith("hearts");
+    dialog.showDecal("stripes");
+    expect([marked(decals), marked(colours)]).toEqual([["stripes"], ["red"]]);
   });
 });
 

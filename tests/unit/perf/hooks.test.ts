@@ -149,9 +149,17 @@ describe("the hooks of the scene tests", () => {
       endPicnic: base.note("endPicnic"),
       changeVehicle: base.note("vehicle"),
       placeCar: base.note("placeCar"),
+      show: base.note("show"),
     });
     return { ...base, hooks, contacts, fog };
   }
+
+  it("show a vehicle with its paint and its decal (REQ-083)", () => {
+    const { hooks, take } = scenes();
+    const look = { vehicle: "tank", colour: 0x2f7d46, decal: "hearts" } as const;
+    hooks.capture.show(look);
+    expect(take()).toEqual([`show ${JSON.stringify(look)}`]);
+  });
 
   it("play a scene from its start to its picture", async () => {
     const { hooks, take, contacts, game } = scenes();

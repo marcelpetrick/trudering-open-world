@@ -30,6 +30,9 @@ export interface DialogsModel {
   /** Changes the vehicle; the answer is why it cannot, or undefined when it did. */
   readonly onVehicle: (id: string) => string | undefined;
   readonly onColour: (id: string) => void;
+  /** REQ-083: the ID of the decal that the vehicle has now; each vehicle has its own. */
+  readonly decal: () => string;
+  readonly onDecal: (id: string) => void;
   readonly attribution: readonly SourceEntry[];
 }
 
@@ -55,6 +58,18 @@ export function createDialogs(model: DialogsModel) {
       menu.showColour(id);
     },
   };
+  const decal = {
+    chosen: model.decal(),
+    onChoose(id: string) {
+      model.onDecal(id);
+      showDecal();
+    },
+  };
+  function showDecal() {
+    const id = model.decal();
+    paint.showDecal(id);
+    menu.showDecal(id);
+  }
   const help = renderHelp(containers.help, model.open);
   const about = renderAbout(container("about"), {
     version: `v${version}`,
@@ -65,12 +80,17 @@ export function createDialogs(model: DialogsModel) {
   const changelog = renderChangelog(container("changelog"), {
     releases: withBuildTime(RELEASES, version, __RELEASE_TIME__),
   });
-  const paint = renderPaint(container("paint"), colour);
+  const paint = renderPaint(container("paint"), colour, decal);
   const menu = renderVehicles(container("vehicles"), {
     vehicles,
     chosen: chosen.vehicle,
-    onVehicle: model.onVehicle,
+    onVehicle(id) {
+      const problem = model.onVehicle(id);
+      showDecal();
+      return problem;
+    },
     colour,
+    decal,
   });
   const sources = renderSources(containers.sources, collectSources({ attribution }));
   return { help, about, options: optionsMenu, changelog, paint, vehicles: menu, sources };

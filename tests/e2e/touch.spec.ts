@@ -618,6 +618,9 @@ test("REQ-015 the game keys work while a tapped touch button has the focus", asy
   const vehicles = page.getByRole("button", { name: "Vehicles", exact: true });
   await vehicles.tap();
   const menu = page.getByRole("dialog", { name: "Vehicles" });
+  // A decal goes on by touch too (REQ-083).
+  await menu.getByText("Racing stripes").tap();
+  await expect.poll(async () => (await game(page)).car.decal).toBe("stripes");
   await menu.getByRole("button", { name: "Close" }).tap();
   await expect(menu).toBeHidden();
   await expect(vehicles).toBeFocused();

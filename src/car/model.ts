@@ -29,6 +29,7 @@ import {
   type GroundMotion,
 } from "./bodyMotion";
 import type { PointXZ } from "./collision";
+import { addDecals, DECAL_PLACES, unfold, type Decals } from "./decals";
 import { DENT_DEPTH, dentPositions, dentReaches } from "./dents";
 import {
   CLEAN_WEAR,
@@ -128,6 +129,8 @@ export interface Wear {
   }[];
   /** The latest burn, from 0 (new) to 1 (a wreck). */
   burn: number;
+  /** REQ-083: what the paint draws on itself. */
+  readonly decals: Decals;
 }
 
 /** What moves with the wheels and the springs: shared by the red car and the buggy. */
@@ -460,6 +463,7 @@ export function createCarModel(): CarModel {
     envMap,
     envMapIntensity: 0.6,
   });
+  const decals = addDecals(paint, DECAL_PLACES.hatchback);
   const glass = new MeshPhysicalMaterial({
     color: 0x587383,
     roughness: 0.08,
@@ -521,6 +525,7 @@ export function createCarModel(): CarModel {
           .translate(px, py, pz),
       ),
     );
+    if (material === paint) unfold(geometry, { roof: 1.2 });
     const mesh = new Mesh(geometry, material);
     mesh.name = name;
     mesh.position.x = x;
@@ -704,7 +709,7 @@ export function createCarModel(): CarModel {
     wheels,
     taillight,
     motion: newMotion(),
-    wear: { shell: dentable, originals: new Map(), looks, burn: 0 },
+    wear: { shell: dentable, originals: new Map(), looks, burn: 0, decals },
     damageRig,
     repaintPillars: cabin.repaint,
   };
@@ -790,6 +795,7 @@ export function dentCarModel(
 /** Darkens every material towards burnt black: 0 is new, 1 is a burnt-out wreck. */
 export function setCarBurn(model: Pick<CarModel, "wear">, amount: number): void {
   model.wear.burn = amount;
+  model.wear.decals.burn(amount, CHAR);
   for (const look of model.wear.looks) {
     const { material } = look;
     material.color.lerpColors(look.color, CHAR, amount);
@@ -807,8 +813,10 @@ export function setCarPaint(
   hex: number,
 ): void {
   const [paint] = model.wear.looks;
-  paint?.color.setHex(hex);
-  model.repaintPillars?.(new Color(hex));
+  const colour = new Color(hex);
+  paint?.color.copy(colour);
+  model.repaintPillars?.(colour);
+  model.wear.decals.paint(colour);
   setCarBurn(model, model.wear.burn);
 }
 

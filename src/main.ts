@@ -50,6 +50,7 @@ import {
 import { keepDamage, settle } from "./car/swap";
 import { createBuildAhead } from "./car/buildAhead";
 import { VEHICLES, redHatchback, vehicleSpec, type VehicleSpec } from "./car/spec";
+import { createDecalChoice } from "./car/decalChoice";
 import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
 import { buildVehicle } from "./car/vehicles";
@@ -874,6 +875,8 @@ async function start() {
   // REQ-058: the chosen vehicle. Only its model is in the scene. The others are built ahead in
   // small steps between the frames, and their shaders compile in the background (REQ-073).
   const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
+  // REQ-083: each vehicle has a decal of its own.
+  const decals = manual ? undefined : createDecalChoice(() => window.localStorage);
   const vehicleModels = createBuildAhead(
     VEHICLES.map(({ id }) => id),
     buildVehicle,
@@ -887,6 +890,7 @@ async function start() {
   function showVehicle({ id }: VehicleSpec) {
     const model = vehicleModels.take(id);
     if (carPaint) model.paint(carPaint.current.hex);
+    if (decals) model.wear.decals.show(decals.of(id));
     garage.add(model.root);
     audio.vehicle(carAudioOptions(model.spec));
     return model;
@@ -1314,6 +1318,7 @@ async function start() {
           respawns,
           surface: world.roads?.surfaceAt(car.x, car.z),
           colour: vehicle.wear.looks[0]?.material.color.getHex(),
+          decal: vehicle.wear.decals.shown,
         };
       },
       get jumps() {
@@ -2005,6 +2010,12 @@ async function start() {
         if (!carPaint) return;
         carPaint.set(id);
         vehicle.paint(carPaint.current.hex);
+      },
+      decal: () => vehicle.wear.decals.shown,
+      onDecal(id) {
+        if (!decals) return;
+        decals.set(vehicle.spec.id, id);
+        vehicle.wear.decals.show(decals.of(vehicle.spec.id));
       },
       attribution: world.attribution,
     }),
@@ -3103,6 +3114,14 @@ async function start() {
       load: () => pieces.load(),
       endPicnic: () => (picnic = IDLE_PICNIC),
       ...{ changeVehicle, placeCar },
+      show({ vehicle: id, colour, decal, at }) {
+        const model = vehicleModels.take(id);
+        model.paint(colour);
+        model.wear.decals.show(decal);
+        if (!at) return;
+        garage.add(model.root);
+        model.place({ ...at, speed: 0, steerAngle: 0 }, world.heightAt, 0);
+      },
     });
     return;
   }

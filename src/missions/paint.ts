@@ -20,7 +20,7 @@ export const CAR_COLOURS: readonly CarColour[] = [
   { id: "orange", name: "Orange", hex: 0xe0661a },
   { id: "green", name: "Green", hex: 0x2f7d46 },
   { id: "turquoise", name: "Turquoise", hex: 0x1f9e9a },
-  { id: "blue", name: "Blue", hex: 0x1f4fa3 },
+  { id: "blue", name: "Blue", hex: 0x1746c8 },
   { id: "violet", name: "Violet", hex: 0x6a3d8f },
   { id: "white", name: "White", hex: 0xf0f0ea },
   { id: "silver", name: "Silver", hex: 0xa9afb3 },

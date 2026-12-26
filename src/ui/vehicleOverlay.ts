@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The vehicle menu (REQ-058): the red car, the buggy or the tank, and its colour. G, the Vehicles
-// button in the help or in the touch settings opens it. A choice counts at once.
+// The vehicle menu (REQ-058): the red car, the buggy or the tank, its colour and its decal
+// (REQ-083). G, the Vehicles button in the help or in the touch settings opens it. A choice counts at once.
 import type { VehicleSpec } from "../car/spec";
-import { renderColours, type ColourModel } from "./colourChoice";
+import { renderColours, renderDecals, type ColourModel, type DecalModel } from "./colourChoice";
+import type { PaintDialog } from "./paintOverlay";
 
 export interface VehicleMenuModel {
   readonly vehicles: readonly VehicleSpec[];
@@ -11,10 +12,11 @@ export interface VehicleMenuModel {
   /** Changes the vehicle; the answer is why it cannot, or undefined when it did. */
   onVehicle(id: string): string | undefined;
   readonly colour: ColourModel;
+  readonly decal: DecalModel;
 }
 
-/** The dialog, and how it learns of a colour chosen in the paint shop (REQ-050). */
-export type VehicleDialog = HTMLDialogElement & { showColour(id: string): void };
+/** The dialog, and how it learns of a choice in the paint shop (REQ-050). */
+export type VehicleDialog = PaintDialog;
 
 /** Mounts a closed dialog in its container. Open it with showModal(), as the options. */
 export function renderVehicles(container: HTMLElement, model: VehicleMenuModel): VehicleDialog {
@@ -64,8 +66,9 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
     group.append(line, hint);
     return { id, input };
   });
-  const { group: colours, show } = renderColours(document, "vehicle-colour", model.colour);
-  dialog.append(form, group, colours);
+  const colours = renderColours(document, "vehicle-colour", model.colour);
+  const decals = renderDecals(document, "vehicle-decal", model.decal);
+  dialog.append(form, group, colours.group, decals.group);
   container.replaceChildren(dialog);
-  return Object.assign(dialog, { showColour: show });
+  return Object.assign(dialog, { showColour: colours.show, showDecal: decals.show });
 }

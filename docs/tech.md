@@ -312,7 +312,7 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 
 #### Red car, buggy and tank (REQ-056 and REQ-058)
 
-Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice counts at once: the new vehicle stands where the old one stood ([rules](../src/game/vehicleChoice.ts), [A-58](requirements.md#assumptions-to-confirm)). The browser keeps the vehicle and the colour.
+Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice counts at once: the new vehicle stands where the old one stood ([rules](../src/game/vehicleChoice.ts), [A-58](requirements.md#assumptions-to-confirm)). The browser keeps the vehicle, the colour and the decal of each vehicle.
 
 **Measured driving.** The values come from the 60 Hz simulation on a flat plane, from rest with the pedal held down. The [vehicle tests](../tests/unit/car/vehicles.test.ts) check them within limits.
 
@@ -349,6 +349,21 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 | Tank: hull, turret, gun, 14 road wheels, tracks with single links | 10 | 38,354 | [tank.ts](../src/car/tank.ts) |
 
 Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off (open in REQ-056). A new vehicle from the menu has no damage; [during a police chase](../src/car/swap.ts) it takes over the health of the old one.
+
+**Decals (REQ-083).** The player puts racing stripes, hearts or a number 7 on the vehicle where they choose the colour: in the vehicle menu and at a paint shop. "None" is the default ([A-80](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [decalChoice.ts](../src/car/decalChoice.ts) | The kinds, and the stored choice of each vehicle. |
+| [decals.ts](../src/car/decals.ts) | Where each decal lies on each vehicle, the plan of the body, and the shader code (GLSL) in the paint. |
+| [colourChoice.ts](../src/ui/colourChoice.ts) | The lists of colours and decals in both dialogs. |
+
+- *Plan.* When a body is built, `unfold` gives each corner of the painted sheet its place in a flat plan of the vehicle, in metres. The place comes from the whole shape and stays in the body. So a dent bends the decal, and a door or bonnet that falls off takes its part along. Glass, lamps, tyres, chrome and number plates have other materials and stay free.
+- *Drawing.* The paint finds the distance to the edge of the stripe, heart or disc for each pixel. The edge is one pixel wide, so it is smooth near and far, also at low quality. There is no picture file. Dirt, scratches, soot and reflections lie over the decal as over the paint.
+- *Cost.* No draw call and no triangle more. All paint has this shader from the start, also with "none", so a new choice only sets a few numbers and compiles nothing. [The scene test](../tests/e2e/scenes/decals.spec.ts) compares the counts with and without decals. The start code grows by 5,239 bytes to 1,413,406 (2026-12-26); the names and small pictures are in the menus, which load later.
+- *Colours.* White is dark blue on yellow, white and silver. The red hearts have a white edge; on red paint they are all white.
+- *Storage.* `trudering-open-world.decal.hatchback`, `.buggy` and `.tank` hold the id: `none`, `stripes`, `hearts` or `number`. A missing, unknown or blocked value gives "none".
+- *A new decal.* Add its id to `DECAL_IDS`, its places to `DECAL_PLACES`, its shape to the shader, and its name and small picture to `colourChoice.ts`. A vehicle has room for 24 marks (`MOST_MARKS`). Never change an id.
 
 **Sound.** The pitch of the engine follows its number of cylinders: four in the red car, two in the buggy, twelve in the tank. The [tracks](../src/audio/tracks.ts) rattle with the speed of the links.
 
@@ -2135,7 +2150,7 @@ The missions are timed errands to real shops ([REQ-050](requirements.md#requirem
 | [src/missions/shopSigns.ts](../src/missions/shopSigns.ts), [marker.ts](../src/missions/marker.ts) | The signs at the shops, and the marker at the next checkpoint. |
 | [src/missions/wallTop.ts](../src/missions/wallTop.ts) | The top of the wall behind a sign, read from the triangles of the houses. |
 | [src/ui/missionText.ts](../src/ui/missionText.ts), [missionHud.ts](../src/ui/missionHud.ts), [missionResult.ts](../src/ui/missionResult.ts) | The texts, the line in the HUD and the result box. |
-| [src/ui/paintOverlay.ts](../src/ui/paintOverlay.ts) | The dialog of the paint shop. |
+| [src/ui/paintOverlay.ts](../src/ui/paintOverlay.ts) | The dialog of the paint shop: colour and [decal](#red-car-buggy-and-tank-req-056-and-req-058). |
 
 **Build `shops.json` alone.**
 

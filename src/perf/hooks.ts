@@ -95,6 +95,7 @@ export interface SceneOptions extends Stage {
   readonly endPicnic: () => void;
   readonly changeVehicle: (id: string) => void;
   readonly placeCar: (seconds: number) => void;
+  readonly show: SceneCapture["show"];
 }
 
 /** The hooks of the scene tests: a scene on a clock of its own, then one picture of it. */
@@ -227,6 +228,7 @@ export function createSceneHooks(game: SceneOptions) {
       camera.updateProjectionMatrix();
       await present();
     },
+    show: (look) => game.show(look),
   };
 
   updateTrees(0);

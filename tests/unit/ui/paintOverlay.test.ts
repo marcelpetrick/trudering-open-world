@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-050: the dialog that paints the car, and its key.
 import { describe, expect, it, vi } from "vitest";
+import { DECAL_IDS } from "../../../src/car/decalChoice";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { isPaintToggle } from "../../../src/ui/overlayKeys";
 import { renderPaint } from "../../../src/ui/paintOverlay";
@@ -9,9 +10,15 @@ import { TestElement, all, textOf } from "./testDom";
 function render(chosen = "red") {
   const container = new TestElement("div");
   const onChoose = vi.fn();
-  renderPaint(container as unknown as HTMLElement, { colours: CAR_COLOURS, chosen, onChoose });
+  const onDecal = vi.fn();
+  const paint = renderPaint(
+    container as unknown as HTMLElement,
+    { colours: CAR_COLOURS, chosen, onChoose },
+    { chosen: "hearts", onChoose: onDecal },
+  );
   const [dialog] = container.children as [TestElement];
-  return { container, dialog, onChoose };
+  const [, colours, decals] = dialog.children as [TestElement, TestElement, TestElement];
+  return { container, dialog, colours, decals, paint, onChoose, onDecal };
 }
 
 describe("the paint dialog (REQ-050)", () => {
@@ -33,35 +40,77 @@ describe("the paint dialog (REQ-050)", () => {
   });
 
   it("has one radio button with a swatch and a name per colour, the current one checked", () => {
-    const { dialog } = render("blue");
-    expect(all(dialog, "label").map(textOf)).toEqual(CAR_COLOURS.map(({ name }) => name));
-    const inputs = all(dialog, "input");
+    const { colours } = render("blue");
+    expect(all(colours, "label").map(textOf)).toEqual(CAR_COLOURS.map(({ name }) => name));
+    const inputs = all(colours, "input");
     expect(inputs.map(({ attributes }) => Object.fromEntries(attributes))).toEqual(
       CAR_COLOURS.map(({ id }) => ({ type: "radio", name: "car-colour", value: id })),
     );
     expect(
       inputs.filter(({ checked }) => checked).map((one) => one.attributes.get("value")),
     ).toEqual(["blue"]);
-    const swatches = all(dialog, "span").filter(({ attributes }) => attributes.has("style"));
+    const swatches = all(colours, "span").filter(({ attributes }) => attributes.has("style"));
     expect(swatches.map(({ attributes }) => attributes.get("style"))).toEqual(
       CAR_COLOURS.map(({ hex }) => `background: #${hex.toString(16).padStart(6, "0")}`),
     );
   });
 
   it("marks a colour that was chosen in the vehicle menu (REQ-058)", () => {
-    const container = new TestElement("div");
-    const model = { colours: CAR_COLOURS, chosen: "red", onChoose: vi.fn() };
-    const paint = renderPaint(container as unknown as HTMLElement, model);
+    const { paint, colours, onChoose } = render();
     paint.showColour("blue");
-    const marked = all(container, "input").filter(({ checked }) => checked);
+    const marked = all(colours, "input").filter(({ checked }) => checked);
     expect(marked.map(({ attributes }) => attributes.get("value"))).toEqual(["blue"]);
-    expect(model.onChoose).not.toHaveBeenCalled();
+    expect(onChoose).not.toHaveBeenCalled();
   });
 
   it("reports a colour at once", () => {
     const { dialog, onChoose } = render();
     all(dialog, "input")[3]?.listeners.get("change")?.();
     expect(onChoose).toHaveBeenCalledExactlyOnceWith("green");
+  });
+});
+
+describe("the decals beside the colours (REQ-083)", () => {
+  const marked = (group: TestElement) =>
+    all(group, "input")
+      .filter(({ checked }) => checked)
+      .map(({ attributes }) => attributes.get("value"));
+
+  it("are a named group with none and three decals, each with a name and a picture", () => {
+    const { decals } = render();
+    expect(decals.tag).toBe("fieldset");
+    expect(textOf(all(decals, "legend")[0] as TestElement)).toBe("Decal");
+    expect(all(decals, "label").map(textOf)).toEqual([
+      "None",
+      "Racing stripes",
+      "Hearts",
+      "Number 7",
+    ]);
+    const inputs = all(decals, "input");
+    // One value for each decal that a vehicle can show.
+    expect(inputs.map(({ attributes }) => Object.fromEntries(attributes))).toEqual(
+      DECAL_IDS.map((id) => ({ type: "radio", name: "car-decal", value: id })),
+    );
+    expect(marked(decals)).toEqual(["hearts"]);
+    const pictures = all(decals, "span").filter(({ attributes }) => attributes.has("style"));
+    expect(pictures).toHaveLength(4);
+    expect(new Set(pictures.map(({ attributes }) => attributes.get("style"))).size).toBe(4);
+    // Nothing comes from the net.
+    for (const { attributes } of pictures)
+      expect(attributes.get("style")).toMatch(
+        /^background: (#1746c8$|url\("data:image\/svg\+xml,)/,
+      );
+  });
+
+  it("report a decal at once and show one that was chosen elsewhere", () => {
+    const { paint, decals, colours, onDecal, onChoose } = render();
+    all(decals, "input")[1]?.listeners.get("change")?.();
+    expect(onDecal).toHaveBeenCalledExactlyOnceWith("stripes");
+    expect(onChoose).not.toHaveBeenCalled();
+    paint.showDecal("number");
+    expect(marked(decals)).toEqual(["number"]);
+    expect(marked(colours)).toEqual(["red"]);
+    expect(onDecal).toHaveBeenCalledOnce();
   });
 });
 
