@@ -94,6 +94,14 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
     expect(shaders).toEqual(id === "tank" ? ready : ready.slice(0, 1));
   });
 
+  it("draws what stands in rows with the shader of the street and the traffic (REQ-073)", () => {
+    const rows = meshesOf(createVehicleModel(id))
+      .filter((part) => part instanceof InstancedMesh)
+      .map(({ name, material }) => [name, (material as Material).side]);
+    const front = ["links", "roadWheels", "sprockets"].map((name) => [name, FrontSide]);
+    expect(rows).toEqual(id === "tank" ? front : []);
+  });
+
   it("takes the paint, burns black and is as new after the repair", () => {
     const model = createVehicleModel(id);
     model.place(state(), flat, 0);

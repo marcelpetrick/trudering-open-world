@@ -5,10 +5,10 @@
  * road wheels on each side. It faces +Z with the origin on the ground.
  */
 import {
-  BackSide,
   BoxGeometry,
   CylinderGeometry,
   DoubleSide,
+  FrontSide,
   Group,
   InstancedMesh,
   LatheGeometry,
@@ -570,7 +570,8 @@ export function* buildTank(): Generator<undefined, TankModel> {
     return mesh;
   }
   const one = link();
-  one.material.shadowSide = BackSide;
+  // Solid blocks: so the links need no shader of their own (REQ-073).
+  one.material.side = FrontSide;
   const links = instanced("links", one.geometry, one.material, 2 * LINKS);
   links.castShadow = true;
   // The idler in front is one more road wheel.

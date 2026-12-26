@@ -150,6 +150,8 @@ export function createLooseParts(parent: Object3D, groundAt: GroundHeight) {
   );
   mesh.name = "NPC loose parts";
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  // Three.js makes another shader for a mesh with colours, so they are there before the first crash.
+  mesh.setColorAt(0, new Color());
   mesh.count = 0;
   mesh.receiveShadow = true;
   // The parts lie anywhere, so the bounds of the mesh are never right.

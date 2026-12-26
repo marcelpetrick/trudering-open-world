@@ -56,6 +56,10 @@ describe("REQ-068 loose parts on the road", () => {
     expect([parts.count, parts.mesh.count]).toEqual([0, 0]);
   });
 
+  it("has its colours from the start, so the first part needs no new shader (REQ-073)", () => {
+    expect(road().parts.mesh.instanceColor?.count).toBe(MOST_PARTS);
+  });
+
   it("a bumper in the paint of the car flies on, and then lies flat on the road", () => {
     const { parts, wait, part } = road();
     parts.drop(bumper, { vx: 0, vz: 10 }, PAINT);
