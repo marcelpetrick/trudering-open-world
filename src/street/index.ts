@@ -154,7 +154,8 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    alphaHash: true,
+    // Blended into the photo of the ground far away, as the streets are.
+    transparent: true,
   });
   paint.onBeforeCompile = (shader) => patchShader(shader, ROAD_MATERIALS.paint, true);
   const parts: (Object3D | null)[] = [

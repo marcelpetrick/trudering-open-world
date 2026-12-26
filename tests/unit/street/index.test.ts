@@ -112,7 +112,9 @@ describe("street life", () => {
       BufferGeometry,
       MeshStandardMaterial
     >;
-    expect(markings.material.alphaHash).toBe(true);
+    // Blended like the streets, over them and under the marks of the tyres.
+    expect(markings.material).toMatchObject({ transparent: true, alphaHash: false });
+    expect(markings.renderOrder).toBe(-2);
     const shader = {
       uniforms: {},
       vertexShader:

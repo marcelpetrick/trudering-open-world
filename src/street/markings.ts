@@ -166,6 +166,8 @@ export function markingMesh(geometry: BufferGeometry, material: Material): Mesh 
   const { index, cells } = sortByCell(geometry.getAttribute("position").array, values, TILE_SIZE);
   values.set(index);
   const mesh = new Mesh(geometry, material);
+  // Over the streets (-3) and under the marks of the tyres (-1), which are see-through too.
+  mesh.renderOrder = -2;
   cullRanges(mesh, cells, ROAD_FADE.end);
   return mesh;
 }

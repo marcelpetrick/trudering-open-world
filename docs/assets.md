@@ -131,13 +131,15 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 
 | Library | Used for | Licence |
 |---|---|---|
-| [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, model loading, shapes and scratches | MIT |
+| [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, unpacking, shapes and scratches | MIT |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md) | packs the building file; the unpacking part comes with three.js | MIT |
 | [earcut](https://github.com/mapbox/earcut/blob/v3.0.2/LICENSE) 3.0.2 | cuts flat shapes into triangles; copied into three.js | ISC |
 | [quickhull3d](https://github.com/mauriciopoppe/quickhull3d/blob/master/LICENSE) | finds the hull around points; rewritten for three.js | MIT |
+| [gl-matrix](https://github.com/toji/gl-matrix/blob/master/LICENSE.md) | inverts a 4 x 4 matrix; rewritten for three.js | MIT |
+| [GeometricTools](https://github.com/pmjoniak/GeometricTools) | finds the distance of a ray and a line; rewritten for three.js | BSL-1.0 |
 | [Vite](https://github.com/vitejs/vite/blob/main/LICENSE) | builds the game; its small helpers that load the parts of the game are in the bundle | MIT |
 
-The build writes two files beside the game: `THIRD-PARTY-NOTICES.txt` with the copyright lines and the licence texts of these libraries, as the MIT and the ISC licence ask, and `LICENSE.txt` with the licence of the game. The **Sources** dialog links both.
+The build writes two files beside the game: `THIRD-PARTY-NOTICES.txt` with the copyright lines and the licence texts of these libraries, as the MIT, the ISC and the Boost licence (BSL-1.0) ask, and `LICENSE.txt` with the licence of the game. The **Sources** dialog links both.
 
 The exact versions are in [package-lock.json](../package-lock.json) and in the game under **About**. Each [release](https://github.com/marcelpetrick/trudering-open-world/releases) has a software bill of materials (SBOM) in SPDX and in CycloneDX format. It lists everything on this page that ships, with version or date, licence and credit ([how](tech.md#b52-the-software-bill-of-materials-req-060)). The other build and test tools are not part of the game; [package.json](../package.json), [requirements-pipeline.txt](../requirements-pipeline.txt) and [requirements-dev.txt](../requirements-dev.txt) list them.
 

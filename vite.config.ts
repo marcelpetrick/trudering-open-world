@@ -50,6 +50,18 @@ const licenceTexts = {
       licence: readText("./src/ui/licences/quickhull3d.txt"),
     },
     {
+      // Rewritten for three.js: it inverts a 4 x 4 matrix.
+      name: "gl-matrix",
+      url: "https://github.com/toji/gl-matrix",
+      licence: readText("./src/ui/licences/gl-matrix.txt"),
+    },
+    {
+      // Rewritten for three.js: it finds the distance of a ray and a line.
+      name: "GeometricTools",
+      url: "https://github.com/pmjoniak/GeometricTools",
+      licence: readText("./src/ui/licences/geometrictools.txt"),
+    },
+    {
       // Its small helpers load the parts of the game. The rest of its file is about its own tools.
       name: "Vite",
       url: "https://github.com/vitejs/vite",
