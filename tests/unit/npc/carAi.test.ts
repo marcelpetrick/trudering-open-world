@@ -13,6 +13,7 @@ import {
   lightsOff,
   oppositeWidth,
   stepTraffic,
+  viewAhead,
   type Obstacle,
   type TrafficCar,
   type TrafficInput,
@@ -248,6 +249,42 @@ describe("traffic car states (REQ-028)", () => {
       ),
     ]);
     expect(oppositeWidth(graph, 0, 90)).toBeUndefined();
+  });
+
+  it("a driver who looks at the road does not change where the cars may pass (REQ-078)", () => {
+    // The opposite lane is 2 m away at first and bends 9 m away for the last 100 m.
+    const bent = () =>
+      graphOf([
+        lane(
+          [
+            [1.5, 0],
+            [1.5, -400],
+          ],
+          50,
+          [],
+          { to: 0 },
+        ),
+        lane(
+          [
+            [-7.5, -400],
+            [-7.5, -300],
+            [-0.5, -290],
+            [-0.5, 0],
+          ],
+          50,
+          [],
+          { to: 1 },
+        ),
+      ]);
+    const graph = bent();
+    const thing = { x: 1.5, z: -360, radius: 2, player: true };
+    const seen = viewAhead(graph, [], car(graph, 1, 0, 340, 10), lightsOff, thing);
+    expect(seen.thing?.gap).toBeCloseTo(20 - half - 2, 5);
+    // There is no opposite lane near the player; the edge of the own lane counts.
+    expect(seen.thing?.half()).toBe(1.3);
+    expect(oppositeWidth(graph, 0, 90)).toBeCloseTo(2, 5);
+    const early = viewAhead(bent(), [], car(graph, 1, 0, 40), lightsOff, { ...thing, z: -60 });
+    expect(early.thing?.half()).toBeCloseTo(1, 5);
   });
 
   it("waits when there is too little space beside a stalled car", () => {

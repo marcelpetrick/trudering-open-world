@@ -267,6 +267,15 @@ describe("REQ-078 traffic cars honk at a danger", () => {
     expect(honks()).toEqual([]);
   });
 
+  it("nothing of it when the player is put on the lane from beside it", () => {
+    // The driver has seen them there, 8 m from the lane: a real move would be a cut in.
+    const { run, honks, bumper } = driving(5);
+    run(0.5, () => parked(bumper() - 6, { x: 9.5, speed: 10 }));
+    run(DT, () => parked(bumper() - 6, { speed: 10 }));
+    run(DT, () => parked(bumper() - 6, { speed: 10 }));
+    expect(honks()).toEqual([]);
+  });
+
   it("nothing of it when the car itself comes back to its lane behind the player", () => {
     const { car, run, honks } = driving(5);
     let z = -60 - 1.95 - 5 - 2.05;
@@ -302,11 +311,15 @@ function drivers(count: number, temper: Temper, apart: number, seen: (i: number)
   };
   return { cars, poses, horns, honks, run };
 }
-const BLOCKED: ViewAhead = { half: 1.3, thing: { gap: 2, offset: 0, heading: 0 } };
+/** Nothing ahead. */
+const FREE: ViewAhead = {};
+const BLOCKED: ViewAhead = {
+  thing: { gap: 2, offset: 0, heading: 0, half: () => 1.3 },
+};
 
 describe("REQ-078 no concert", () => {
   it(`a car honks at most once in ${HONK_PERIOD} s, however often it is touched`, () => {
-    const { cars, horns, honks, run } = drivers(1, "normal", 0, () => ({ half: 1.3 }));
+    const { cars, horns, honks, run } = drivers(1, "normal", 0, () => FREE);
     const [car] = cars;
     for (let i = 0; i < 20 / DT; i++) {
       horns.touch(car?.id ?? 0);
@@ -320,7 +333,7 @@ describe("REQ-078 no concert", () => {
 
   it(`at most ${MOST_AT_ONCE} cars honk at once within ${STREET} m, but others farther away do`, () => {
     const all = (apart: number) => {
-      const { cars, horns, honks, run } = drivers(3, "impatient", apart, () => ({ half: 1.3 }));
+      const { cars, horns, honks, run } = drivers(3, "impatient", apart, () => FREE);
       for (const { id } of cars) horns.touch(id);
       run(DT);
       return honks.length;
@@ -355,7 +368,7 @@ describe("REQ-078 no concert", () => {
     expect(one(BLOCKED)).toBe(1);
     expect(one(BLOCKED, { waitsFor: 5 })).toBe(0);
     expect(one(BLOCKED, { stalled: 1 })).toBe(0);
-    expect(one({ half: 1.3 })).toBe(0);
+    expect(one(FREE)).toBe(0);
     // Another car stands 7.9 m or 8.1 m before the player, who queues behind it, or drives there.
     expect(one({ ...BLOCKED, leader: leader(13.9) })).toBe(0);
     expect(one({ ...BLOCKED, leader: leader(14.1) })).toBe(1);
@@ -375,10 +388,10 @@ describe("REQ-078 no concert", () => {
 describe("REQ-078 a traffic car sleeps at a green light", () => {
   const asleep = (
     change: Partial<{ gap: number; speed: number; light: LightState; line: number }>,
-  ) => {
+  ): ViewAhead => {
     const { gap = 2, speed = 0, light = "green", line = 7 } = change;
     const ahead = { speed, variant: 0 } as TrafficCar;
-    return { half: 1.3, leader: { car: ahead, gap }, line: { gap: line, light } };
+    return { leader: { car: ahead, gap }, line: { gap: line, light } };
   };
   const taps = (temper: Temper, seen: ViewAhead, seconds: number, change = {}) => {
     const { cars, honks, run } = drivers(1, temper, 0, () => seen);
@@ -401,7 +414,7 @@ describe("REQ-078 a traffic car sleeps at a green light", () => {
     ["when that car is not the first at the line", asleep({ line: 14 }), {}],
     ["while the car itself rolls", asleep({}), { speed: 1 }],
     ["when it waits for nobody", asleep({}), { waitsFor: undefined }],
-    ["without a car ahead", { half: 1.3 }, {}],
+    ["without a car ahead", FREE, {}],
   ] as const)("nobody honks %s", (_, seen, change) => {
     expect(taps("impatient", seen, 30, change)).toEqual([]);
   });

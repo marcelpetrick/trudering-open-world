@@ -297,12 +297,15 @@ describe("wreck meshes (REQ-039)", () => {
     const { data: lamps } = mesh.geometry.getAttribute(
       "instanceLamps",
     ) as InterleavedBufferAttribute;
-    meshes.update(0.01, undefined, (id) => id === 1);
+    meshes.update(0.01, undefined, (id) => (id === 1 ? 1 : 0));
     expect(lampsOf(mesh)[3]).toBe(1);
     const { version } = lamps;
-    meshes.update(0.01, undefined, (id) => id === 1);
+    meshes.update(0.01, undefined, (id) => (id === 1 ? 1 : 0));
     expect(lamps.version).toBe(version);
-    meshes.update(0.01, undefined, (id) => id === 2);
+    // A flash of the headlights (REQ-078).
+    meshes.update(0.01, undefined, (id) => (id === 1 ? 2 : 0));
+    expect(lampsOf(mesh)[3]).toBe(2);
+    meshes.update(0.01, undefined, (id) => (id === 2 ? 1 : 0));
     expect(lampsOf(mesh)[3]).toBe(0);
     expect(lamps.version).toBeGreaterThan(version);
   });

@@ -129,7 +129,7 @@ describe("REQ-078 reasons", () => {
     ["not by a player who crosses", { along: -0.69 }, 0, 1, false],
     ["also when the car stands", { speed: 0 }, 0, 1, true],
   ] as const)("oncoming: %s", (_, change, aside, half, honks) => {
-    expect(comesTowards(ahead({ pace: 10, along: -1, ...change }), aside, half)).toBe(honks);
+    expect(comesTowards(ahead({ pace: 10, along: -1, ...change }), aside, () => half)).toBe(honks);
   });
 
   const box = (change: Partial<Moving> = {}): Moving => ({

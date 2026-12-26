@@ -194,6 +194,13 @@ describe("REQ-077 the material of the cars", () => {
     expect(new Set(keys).size).toBe(3);
   });
 
+  it("lights the lenses of the headlights by what is above 1 with a driver (REQ-078)", () => {
+    const { fragmentShader } = compile(createCarMaterial(0));
+    expect(fragmentShader).toMatch(
+      /carGlow \+= vec3\([^)]*\) \* lens \* max\(0\.0, vCarLamps\.w - 1\.0\);/,
+    );
+  });
+
   it("says so when an update of three.js has moved a part of the shader", () => {
     const material = createCarMaterial(0);
     expect(() => compile(material, { vertexShader: "void main() {}" })).toThrow(

@@ -723,17 +723,20 @@ function obstacleGap(
 }
 
 /** The distance to the opposite lane centre of each lane (undefined: none), per graph. */
-const opposites = new WeakMap<RoadGraph, Map<number, number | undefined>>();
+type Widths = WeakMap<RoadGraph, Map<number, number | undefined>>;
+const opposites: Widths = new WeakMap();
+/** The same as the horns ask for it (REQ-078). They must not change where a car may pass. */
+const seenWidths: Widths = new WeakMap();
 
 /**
  * The distance to the centre of the opposite lane, to the left of the car, or undefined on
  * a one-way road. Found once per lane at the place where a car first asks.
  */
-export function oppositeWidth(graph: RoadGraph, laneIndex: number, s: number) {
-  let known = opposites.get(graph);
+export function oppositeWidth(graph: RoadGraph, laneIndex: number, s: number, widths = opposites) {
+  let known = widths.get(graph);
   if (!known) {
     known = new Map();
-    opposites.set(graph, known);
+    widths.set(graph, known);
   }
   if (known.has(laneIndex)) return known.get(laneIndex);
   const pose = lanePose(laneAt(graph, laneIndex), s);
@@ -1103,9 +1106,16 @@ function steer(car: TrafficCar, dt: number) {
 /** REQ-078: what a driver sees on the way ahead; distances (m) count from the front bumper. */
 export interface ViewAhead {
   /** The thing asked for, when it is in the way: how far right of the lane centre it is, and the lane there. */
-  readonly thing?: { readonly gap: number; readonly offset: number; readonly heading: number };
-  /** Metres from the lane centre at the thing to the middle of the road, or to the edge of the lane. */
-  readonly half: number;
+  readonly thing?: {
+    readonly gap: number;
+    readonly offset: number;
+    readonly heading: number;
+    /**
+     * Metres from the lane centre there to the middle of the road, or to the edge of the lane.
+     * The first question on a lane looks at all lanes, so ask only when it matters.
+     */
+    readonly half: () => number;
+  };
   readonly leader?: { readonly car: TrafficCar; readonly gap: number };
   /** The next stop line and its light. */
   readonly line?: { readonly gap: number; readonly light: LightState };
@@ -1124,7 +1134,6 @@ export function viewAhead(
   const { car: next, gap } = leader(cars, car, path);
   const stop = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
   const seen: ViewAhead = {
-    half: LANE_HALF_WIDTH,
     ...(next && { leader: { car: next, gap } }),
     ...(stop && {
       line: {
@@ -1139,11 +1148,15 @@ export function viewAhead(
     const hit = nearestOnLane(lane, thing.x, thing.z);
     if (start + hit.s <= 0 || !inTheWay(lane, hit, thing, car.shift)) continue;
     const { heading } = lanePose(lane, hit.s);
-    const width = oppositeWidth(graph, index, hit.s) ?? Infinity;
     return {
       ...seen,
-      half: Math.min(LANE_HALF_WIDTH, width / 2),
-      thing: { gap: start + hit.s - half - thing.radius, offset: hit.offset, heading },
+      thing: {
+        ...{ gap: start + hit.s - half - thing.radius, offset: hit.offset, heading },
+        half: () => {
+          const width = oppositeWidth(graph, index, hit.s, seenWidths) ?? Infinity;
+          return Math.min(LANE_HALF_WIDTH, width / 2);
+        },
+      },
     };
   }
   return seen;

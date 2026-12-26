@@ -106,6 +106,10 @@ describe("REQ-068 a crash in the layer", () => {
       // No hazard lights, and the driver sits in the car again.
       expect(instanceValues(mesh, "instanceLamps")).toEqual([0, 0, 0, 1]);
     }
+    // Its driver flashes the headlights with a long honk (REQ-078).
+    Object.defineProperty(now, "flash", { get: () => 1, set: () => undefined });
+    run(DT);
+    expect(instanceValues(mesh, "instanceLamps")).toEqual([0, 0, 0, 2]);
     expect(layer.ownShapes).toBe(1);
     // Hit again, it is the same mesh with one more dent.
     hit(30);

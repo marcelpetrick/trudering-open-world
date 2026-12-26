@@ -194,7 +194,7 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
     const { vx, vz, pace } = vehicle;
     const along = pace > 0 ? (vx * Math.sin(heading) + vz * Math.cos(heading)) / pace : 0;
     const ahead: Ahead = { speed: car.speed, gap, pace, along };
-    if (comesTowards(ahead, Math.abs(offset), seen.half)) return "oncoming";
+    if (comesTowards(ahead, Math.abs(offset), thing.half)) return "oncoming";
     if (brakesHard(ahead, braking)) return "braking";
     // A car that goes round something finds the player on its way without their doing.
     if (before === false && !car.pass && car.shift === 0 && cutsIn(ahead)) return "cutIn";

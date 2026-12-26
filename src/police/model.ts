@@ -176,7 +176,7 @@ export function createPoliceModel(): PoliceModel {
       wrecks.update(
         Math.max(0, seconds - time),
         () => false,
-        () => true,
+        () => 1,
       );
       wrecks.refresh();
       time = seconds;

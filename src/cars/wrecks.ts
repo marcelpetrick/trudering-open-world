@@ -511,12 +511,12 @@ export function createWrecks(
     },
     /**
      * Blinks the hazard lights of the cars that nobody drives, turns the wheels of those that roll,
-     * and shows the driver of the cars where one sits `inside`.
+     * and shows who sits in them: `driver` of CarPose, 0 for nobody.
      */
     update(
       seconds: number,
       waits: (id: number) => boolean = () => hazards,
-      inside: (id: number) => boolean = () => false,
+      driver: (id: number) => number = () => 0,
     ) {
       for (const item of shown.values()) {
         const { id, body, design } = item;
@@ -529,7 +529,7 @@ export function createWrecks(
         item.settled = stands ? before + seconds : 0;
         const rolls = stands && item.pressedAt === 0;
         const turn = rolls ? item.pose.turn + (ahead * seconds) / design.wheel : item.pose.turn;
-        show(item, { left: lit, right: lit, driver: inside(id) ? 1 : 0, turn });
+        show(item, { left: lit, right: lit, driver: driver(id), turn });
         if (before >= SETTLED !== item.settled >= SETTLED) showGlass(item);
       }
     },

@@ -2905,7 +2905,7 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 
 **Reasons.** A danger (touched, nearly hit, oncoming, hard braking, cut in) gives a honk at once. The worst one comes first. Waiting (the lane is blocked, or the light is green) gives the honks of the driver's temper, one after the other. The driver starts again from the first one when the way is free. A player who was put somewhere else, for example by a reset, neither cut in nor braked.
 
-**Same seed, same honks.** The temper and the length of a long honk come from the seed and the number of the car. The horns take nothing from the random numbers of the traffic, so the cars drive the same way with and without them. [mixSeed](../src/rng.ts) alone is not enough for this: its upper bits hardly change with the number of the car. So it only starts the generator, as everywhere else.
+**Same seed, same honks.** The temper and the length of a long honk come from the seed and the number of the car. The horns take nothing from the random numbers of the traffic. They also keep the middle of the road in a list of their own: the traffic measures it once per lane, at the place of the first question, and uses it to decide where a car may pass. So the cars drive the same way with and without the horns. [mixSeed](../src/rng.ts) alone is not enough for this: its upper bits hardly change with the number of the car. So it only starts the generator, as everywhere else.
 
 **Who has a horn.** Only the cars on their lanes have a driver in `horns.ts`. A wreck, a car whose driver is out and a police car are in other lists. When a car leaves its lane while it honks, the horn stops.
 

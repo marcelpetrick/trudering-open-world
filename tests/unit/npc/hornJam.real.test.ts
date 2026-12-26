@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-078 on the shipped map: the player blocks a street for good. A jam of at least ten cars gives a
-// few honks a minute and no concert, and the same seed gives the same honks.
+// REQ-078 on the shipped map: the player blocks a street for good. In a jam of at least ten cars only
+// the first driver honks, then gives up, and the same seed gives the same honks. The limits for many
+// drivers with a reason of their own are in horns.test.ts.
 import { beforeAll, describe, expect, it } from "vitest";
 import { redHatchback } from "../../../src/car/spec";
-import { MOST_PER_MINUTE, STREET } from "../../../src/npc/horns";
+import { MANNERS } from "../../../src/npc/hornRules";
 import type { NpcEvent } from "../../../src/npc/simulation";
 import { carPose } from "../../../src/npc/traffic";
 import { signalGroups } from "../../../src/street/approaches";
@@ -79,17 +80,11 @@ describe("REQ-078 a jam on the shipped map", () => {
       expect(free).toBeLessThanOrEqual(1);
       expect(honks.length).toBeGreaterThan(0);
       expect(most).toBeGreaterThanOrEqual(10);
-      for (const { time, x: atX, z: atZ, id } of honks) {
-        const near = honks.filter(
-          (one) =>
-            one.time >= time &&
-            one.time < time + 60 - DT &&
-            Math.hypot(one.x - atX, one.z - atZ) <= STREET,
-        );
-        expect(near.length).toBeLessThanOrEqual(MOST_PER_MINUTE);
-        const own = honks.filter((one) => one.id === id && one.time > time);
-        for (const one of own) expect(one.time - time).toBeGreaterThanOrEqual(4 - 1e-9);
-      }
+      // The cars behind the first one queue behind a car, not behind the player.
+      const longest = Math.max(...Object.values(MANNERS).map(({ ladder }) => ladder.length));
+      const waiting = honks.filter(({ reason }) => reason === "blocked" || reason === "green");
+      expect(new Set(waiting.map(({ id }) => id)).size).toBe(1);
+      expect(honks.length).toBeLessThanOrEqual(longest + free);
     },
     60_000,
   );

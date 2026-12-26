@@ -103,12 +103,12 @@ const ONCOMING_PACE = 3;
 export const comesTowards = (
   { speed, gap, pace, along }: Ahead,
   aside: number,
-  half: number,
+  half: () => number,
 ): boolean =>
   pace >= ONCOMING_PACE &&
   along <= TOWARDS &&
-  aside < half &&
-  gap < ONCOMING_SECONDS * (speed + pace);
+  gap < ONCOMING_SECONDS * (speed + pace) &&
+  aside < half();
 
 /** A box and its velocity (m/s). */
 export interface Moving extends Box {

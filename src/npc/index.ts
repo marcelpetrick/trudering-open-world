@@ -454,7 +454,11 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wrecks.sync(own);
       wrecks.refresh();
       const outside = new Set(aftermath.drivers.map(({ id }) => id));
-      wrecks.update(seconds, aftermath.waits, (id) => !outside.has(id));
+      // One who drives on can flash the headlights too (REQ-078).
+      const flashing = new Set(simulation.cars.flatMap(({ id, flash }) => (flash ? [id] : [])));
+      wrecks.update(seconds, aftermath.waits, (id) =>
+        outside.has(id) ? 0 : flashing.has(id) ? 2 : 1,
+      );
       looseParts.step(seconds);
       skidMarks.step(seconds, simulation.wrecks);
       steam.step(

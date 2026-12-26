@@ -373,7 +373,7 @@ Measured on 2026-12-26 in Node, one step of the simulation at 60 Hz, with ten ca
 | The rules of the horns with 15 cars near a player who stands | 0.03 to 0.06 ms |
 | The same with a player at 43 km/h | 0.05 to 0.10 ms |
 
-- **Where the time goes:** for each car within 60 m the driver looks along the lanes ahead. Cars farther away cost next to nothing. No frame allocates a mesh, a texture or a draw call for it.
+- **Where the time goes:** for each car within 60 m the driver looks along the lanes ahead. Cars farther away cost next to nothing. The middle of the road is needed only when the player comes towards a car; the first question on a lane then takes about 0.7 ms once. No frame allocates a mesh, a texture or a draw call for it.
 - **Sound:** a honk has 2 oscillators, 3 filters, 2 gains and a panner, and frees them at its end. At most two cars honk at once within 60 m. Without a honk a frame does nothing.
 - **Download:** the start code has 1,415,233 bytes, less than 5,000 more than without this feature. The [limit](#check-a-performance-budget) is 1,462,099 ([D-029](decisions.md#decisions)). The sound of the horns is a script of its own of 2.6 kB (1.4 kB with gzip) that loads when the audio starts.
 - **Not measured:** the time in a browser on a graphics card.
