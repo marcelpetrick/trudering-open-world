@@ -179,6 +179,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
+| `night/` | where the stars and the moon stand over Trudering, and the file of the stars (REQ-075); the game does not use it yet |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
 | `perf/` | the profile run with `?profile`, and the hooks of the scene tests, which the released game does not have ([hooks.ts](../src/perf/hooks.ts)) |

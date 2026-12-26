@@ -119,6 +119,24 @@ To cut the engine and lever sounds again:
 
 It is done when the script prints one line for each of the ten files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
 
+## Prepared: the stars of the night
+
+The night of [REQ-075](requirements.md#requirements) needs a star catalogue. The script and the [reader](../src/night/stars.ts) are ready. The game does not ship the file yet: the [SBOM check](../tools/sbom.py) refuses a file whose source has no credit in the game.
+
+| File | Source | Author | Licence | What is changed |
+|---|---|---|---|---|
+| `stars/stars.bin` | [d3-celestial](https://github.com/ofrohn/d3-celestial), `data/stars.6.json`, based on the XHIP catalogue | Olaf Frohn | [BSD-3-Clause](https://github.com/ofrohn/d3-celestial/blob/master/LICENSE): keep the copyright notice and the licence text | cut to the stars up to magnitude 5.5, rounded, colours worked out from B-V, packed, by [our script](../tools/cut_stars.py) |
+
+To ship it, do all of this in one change:
+
+1. Put `stars.6.json` into an empty folder outside the repository, with its licence beside it as `LICENSE.d3-celestial.txt`.
+2. Run `python3 tools/cut_stars.py <that folder>/stars.6.json` in the repository root. It prints `2851 stars, 25667 bytes` and writes `stars/stars.bin` and `stars/stars.LICENSE.txt` into [web/public/](../web/public/).
+3. Add `starCredit` from [src/night/credits.ts](../src/night/credits.ts) to the list in [src/ui/sources.ts](../src/ui/sources.ts), and the same entry to [its test](../tests/unit/ui/sources.test.ts), which counts the credits.
+4. Add `"BSD-3-Clause": "BSD-3-Clause"` to `LICENCES` in [tools/sbom.py](../tools/sbom.py), and a `[source."Stars"]` with both files to [tools/sbom_sources.toml](../tools/sbom_sources.toml).
+5. Move the row above to a table of the shipped files, add BSD-3-Clause to the [licences used](#licences-used), and remove this section.
+
+It is done when `npx vitest run tests/unit/ui tests/unit/night` and `.venv/bin/python -m pytest tests/tools/test_sbom.py` pass.
+
 ## Models and characters
 
 The red car, the buggy, the tank, the airplane, the parachute, the traffic cars, the police cars and officers, the player, the pedestrians, the two cats, the crows, the trees, the rooms and their furniture, the pogo stick, the picnic, the wooden ramps, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
