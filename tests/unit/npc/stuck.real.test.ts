@@ -3,7 +3,7 @@
 // at 0 km/h for more than 7 s at full throttle after it hit a car on the start street at 30 km/h.
 import { expect, it } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
-import { bodyHeading } from "../../../src/npc/flight";
+import { bodyHeading } from "../../../src/cars/flight";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { loadRealWorld } from "../police/realWorld";
 import { STEP, drive, meetingPose, trafficAt, type Meeting } from "./crashWorld";

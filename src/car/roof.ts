@@ -4,8 +4,8 @@
  * slides on and off at the end, or creeps off when it is slow. So nothing moves it out sideways in
  * one step. Pure state, one step of 1/60 s at a time.
  */
-import { CAR_SHAPES } from "../npc/carShapes";
-import { boxContact, type Box, type CarBox } from "../npc/collision";
+import { CAR_SHAPES } from "../cars/carShapes";
+import { boxContact, type Box, type CarBox } from "../cars/collision";
 import { GRAVITY, type Flight, type GroundAt } from "./flight";
 import { CAR_STEP_SECONDS, type CarState, type TyreState } from "./physics";
 import type { VehicleSpec } from "./spec";

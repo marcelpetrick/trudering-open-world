@@ -11,7 +11,7 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from "three";
-import { createRng, mixSeed } from "../npc/rng";
+import { createRng, mixSeed } from "../rng";
 
 type Pixel = readonly [number, number, number, number?];
 

@@ -10,7 +10,7 @@
 import type { CarCollisionGrid, CollisionRing, CrashContact, Passing } from "../car/collision";
 import type { Roof } from "../car/roof";
 import { gridWall } from "../car/wreckWall";
-import { CAR_SHAPES, paintOf, type CarShape } from "../npc/carShapes";
+import { CAR_SHAPES, paintOf, type CarShape } from "../cars/carShapes";
 import {
   boxContact,
   closingFor,
@@ -21,7 +21,7 @@ import {
   type Box,
   type CarBox,
   type MovingCar,
-} from "../npc/collision";
+} from "../cars/collision";
 import {
   bodyHeading,
   createBody,
@@ -29,10 +29,10 @@ import {
   pushBody,
   stepBody,
   type FlightEvent,
-} from "../npc/flight";
-import { wreckHeight, type Wreck } from "../npc/pileup";
-import { FLAT_HEIGHT, newPress, pressUnder } from "../npc/press";
-import type { WreckHit } from "../npc/wrecks";
+} from "../cars/flight";
+import { wreckHeight, type Wreck } from "../cars/pileup";
+import { FLAT_HEIGHT, newPress, pressUnder } from "../cars/press";
+import type { WreckHit } from "../cars/wrecks";
 import type { OrientedSite } from "./furniture";
 import type { PointXZ } from "./posts";
 import { parkedBoxes, ringOf, variantAt } from "./parkedCars";

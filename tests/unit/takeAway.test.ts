@@ -24,7 +24,7 @@ import { createReflectionMap } from "../../src/car/reflections";
 import { CROWS } from "../../src/crows/open";
 import { createCrowMeshes } from "../../src/crows/mesh";
 import { createNpcLayer } from "../../src/npc";
-import type { Box } from "../../src/npc/collision";
+import type { Box } from "../../src/cars/collision";
 import type { TrafficCar } from "../../src/npc/traffic";
 import { takeAway } from "../../src/takeAway";
 import { hitAt, town } from "./npc/fixtures";

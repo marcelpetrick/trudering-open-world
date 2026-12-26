@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-068: what a hit breaks on a traffic car, by place and speed (A-68).
 import { describe, expect, it } from "vitest";
-import { drives, hurt, newDamage, type PartHit } from "../../../src/npc/crashDamage";
+import { drives, hurt, newDamage, type PartHit } from "../../../src/cars/crashDamage";
 
 const SIZE = { halfLength: 2.25, halfWidth: 0.9 };
 function after(...hits: PartHit[]) {

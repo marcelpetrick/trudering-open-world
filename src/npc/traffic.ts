@@ -5,8 +5,8 @@
  * braking for people and the player. On top of it each car has a small state machine
  * (REQ-028): it passes a standing obstacle on the opposite lane and honks at the player.
  */
-import { CAR_SHAPES } from "./carShapes";
-import { boxGap, type Box } from "./collision";
+import { CAR_SHAPES } from "../cars/carShapes";
+import { boxGap, type Box } from "../cars/collision";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
 

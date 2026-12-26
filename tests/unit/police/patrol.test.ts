@@ -3,7 +3,7 @@
 import { tank } from "../../../src/car/spec";
 import { describe, expect, it } from "vitest";
 import { outOfBodies } from "../../../src/game/bodies";
-import type { Box } from "../../../src/npc/collision";
+import type { Box } from "../../../src/cars/collision";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose, PoliceView } from "../../../src/police/drive";
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";

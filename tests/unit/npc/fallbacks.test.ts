@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { lanePose, nearestOnLane, type Lane, type WalkGraph } from "../../../src/npc/graph";
 import { createPedestrian, pedestrianPose, stepPedestrians } from "../../../src/npc/pedestrians";
 import { laneSlots, walkSlots } from "../../../src/npc/spawn";
-import { applyDent } from "../../../src/npc/wreck";
+import { applyDent } from "../../../src/cars/wreck";
 import { graphOf, lane } from "./fixtures";
 
 const coordinates = (...values: number[]) => Float64Array.from(values);

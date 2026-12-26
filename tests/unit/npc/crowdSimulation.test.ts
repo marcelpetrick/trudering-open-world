@@ -3,7 +3,7 @@
 // nobody appears in view.
 import { describe, expect, it } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";

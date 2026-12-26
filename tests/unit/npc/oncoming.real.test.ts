@@ -2,10 +2,10 @@
 // REQ-059 on the shipped map: a traffic car that goes round a thing on its lane does not pull out in
 // front of the player, who drives on steadily, also where its own way turns off before them.
 import { beforeAll, describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { boxContact } from "../../../src/npc/collision";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { boxContact } from "../../../src/cars/collision";
 import { lanePose, nearestOnLane, type Lane, type RoadGraph } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import {
   carPose,
   createCar,

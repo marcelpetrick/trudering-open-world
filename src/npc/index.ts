@@ -28,13 +28,20 @@ import { redHatchback } from "../car/spec";
 import type { FetchFile } from "../guard/worldFetch";
 import { uploadSlots } from "../uploadSlots";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
-import { OWN_SHAPES, STILL, createFleet, freeMesh, type CarHost, type Drawn } from "./carFleet";
+import {
+  OWN_SHAPES,
+  STILL,
+  createFleet,
+  freeMesh,
+  type CarHost,
+  type Drawn,
+} from "../cars/carFleet";
 import { createCarMotion } from "./carMotion";
-import { closingFor, wayOf, type Flying, type MovingCar } from "./collision";
-import { FLIGHT_STEP, type Body, type FlightWorld } from "./flight";
+import { closingFor, wayOf, type Flying, type MovingCar } from "../cars/collision";
+import { FLIGHT_STEP, type Body, type FlightWorld } from "../cars/flight";
 import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
-import type { Hit } from "./impact";
-import { packInstances, writeTransform } from "./instances";
+import type { Hit } from "../cars/impact";
+import { packInstances, writeTransform } from "../cars/instances";
 import { HIP_HEIGHT, SHOULDER_HEIGHT, createFigureGeometry } from "./look";
 import { armRaise, pedestrianMoving, writePose } from "./pedestrians";
 import {
@@ -43,22 +50,22 @@ import {
   type NpcView,
   type PlayerVehicle,
 } from "./simulation";
-import type { WreckEvent } from "./pileup";
+import type { WreckEvent } from "../cars/pileup";
 import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
-import { createLooseParts, type Scatter } from "./looseParts";
+import { createLooseParts, type Scatter } from "../cars/looseParts";
 import { SHOUT_LINES } from "./shout";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
 import type { TrafficCar } from "./traffic";
-import { MAX_WRECKS, createWrecks, type NpcCrash } from "./wrecks";
+import { MAX_WRECKS, createWrecks, type NpcCrash } from "../cars/wrecks";
 
 export type { RoadGraph } from "./graph";
 export type { NpcEvent, NpcStates, NpcView } from "./simulation";
 export type { LightState, TrafficLightState } from "./traffic";
 export { lightsOff } from "./traffic";
-export type { NpcCrash } from "./wrecks";
-export type { WreckEvent } from "./pileup";
+export type { NpcCrash } from "../cars/wrecks";
+export type { WreckEvent } from "../cars/pileup";
 
 /**
  * REQ-039: what a thrown car does, for the effects: a throw or hit, a landing, a wall hit or a

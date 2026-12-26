@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-061: two to four police cars in one chase, each from its own place and never through another.
 import { describe, expect, it } from "vitest";
-import { boxContact } from "../../../src/npc/collision";
-import { createRng } from "../../../src/npc/rng";
+import { boxContact } from "../../../src/cars/collision";
+import { createRng } from "../../../src/rng";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";

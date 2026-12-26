@@ -3,7 +3,7 @@
  * REQ-065: the furniture. Each thing is drawn from a few boxes and tubes in its own frame: its back
  * is at z = 0, its front looks along +z, x runs along the wall with 0 in the middle, y is up.
  */
-import type { Rng } from "../npc/rng";
+import type { Rng } from "../rng";
 import type { Brush } from "./brush";
 import type { Rect } from "./plan";
 import { PICTURES } from "./textures";

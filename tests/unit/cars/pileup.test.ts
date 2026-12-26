@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-039: thrown traffic cars as wrecks: the cap, chain hits and the removal out of view.
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import {
   FLIGHT_STEP,
   MAX_FLIGHT_SECONDS,
   bottomHeight,
   type FlightWorld,
-} from "../../../src/npc/flight";
+} from "../../../src/cars/flight";
 import {
   CLEARS_CARS,
   KEEP_HIT_SECONDS,
@@ -18,9 +18,9 @@ import {
   type LaneCar,
   type Wreck,
   type WreckEvent,
-} from "../../../src/npc/pileup";
-import { FLAT_HEIGHT } from "../../../src/npc/press";
-import { flatPress, hitAt } from "./fixtures";
+} from "../../../src/cars/pileup";
+import { FLAT_HEIGHT } from "../../../src/cars/press";
+import { flatPress, hitAt } from "../npc/fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];

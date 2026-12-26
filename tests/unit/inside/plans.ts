@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { FacadeWindow, HouseFacts, HouseKind, Side } from "../../../src/inside/facts";
 import { DOOR, type Plan, type Rect, type Room } from "../../../src/inside/plan";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 
 export const KINDS: readonly HouseKind[] = [
   "home",

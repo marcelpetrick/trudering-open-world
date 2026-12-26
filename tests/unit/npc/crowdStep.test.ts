@@ -3,7 +3,7 @@
 // player's car never touches anyone in a crowd (REQ-031).
 import { describe, expect, it } from "vitest";
 import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import {
   PERSONAL_SPACE,
   PERSON_RADIUS,
@@ -13,7 +13,7 @@ import {
   type Pedestrian,
   type PedestrianWorld,
 } from "../../../src/npc/pedestrians";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { graphOf, walkGraph } from "./fixtures";
 
 const DT = 1 / 30;

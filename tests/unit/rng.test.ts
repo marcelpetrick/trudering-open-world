@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { createRng, mixSeed } from "../../../src/npc/rng";
+import { createRng, mixSeed } from "../../src/rng";
 
 describe("seeded random numbers", () => {
   it("repeats the same sequence for the same seed", () => {

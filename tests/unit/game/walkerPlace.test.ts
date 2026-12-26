@@ -14,7 +14,7 @@ import {
   type WalkerWorld,
 } from "../../../src/game/walker";
 import { createWalkerWorld, standWalker } from "../../../src/game/walkerPlace";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import type { PicnicState } from "../../../src/picnic/state";
 import { NOTHING } from "./nothing";
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Frustum, Matrix4, PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { packInstances, writeTransform } from "../../../src/npc/instances";
+import { packInstances, writeTransform } from "../../../src/cars/instances";
 
 describe("NPC instance packing", () => {
   it("writes a turn about y and a position as a three.js matrix", () => {

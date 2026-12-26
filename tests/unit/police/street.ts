@@ -2,7 +2,7 @@
 /** A straight test street with a driver of the police car, for the tests of REQ-051. */
 import { createCarCollisionGrid, type CollisionRing } from "../../../src/car/collision";
 import type { RoadGraph } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import type { ChasePhase } from "../../../src/police/chase";
 import {
   createPoliceDriver,

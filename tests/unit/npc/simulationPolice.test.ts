@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: traffic and people make way for the police car of a chase.
 import { describe, expect, it } from "vitest";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcView } from "../../../src/npc/simulation";
 import { halfLength } from "../../../src/npc/traffic";

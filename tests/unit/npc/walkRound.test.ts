@@ -2,7 +2,7 @@
 // REQ-026, A-59: people walk round what stands in their way, in small steps and apart from each
 // other: a tank, a shoved car, a trunk, and the slow and standing cars of the traffic.
 import { describe, expect, it } from "vitest";
-import { circleOutOfBox, type Box } from "../../../src/npc/collision";
+import { circleOutOfBox, type Box } from "../../../src/cars/collision";
 import {
   PERSON_RADIUS,
   createPedestrian,

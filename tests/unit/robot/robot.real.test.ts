@@ -9,7 +9,7 @@ import { STEP } from "../../../src/game/walker";
 import type { VehicleId } from "../../../src/car/spec";
 import { lanePose, type Lane } from "../../../src/npc/graph";
 import { laneSlots } from "../../../src/npc/spawn";
-import { createRng, type Rng } from "../../../src/npc/rng";
+import { createRng, type Rng } from "../../../src/rng";
 import {
   createGame,
   FLY_MARGIN,

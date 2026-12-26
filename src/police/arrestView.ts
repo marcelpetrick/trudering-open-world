@@ -3,7 +3,7 @@
  * The camera of the arrest scene (REQ-061). It stands still beside the scene, where the line to the
  * figure is free of walls, trees and vehicles, and shows the figure and the police car. Pure.
  */
-import { circleOutOfBox, type Box } from "../npc/collision";
+import { circleOutOfBox, type Box } from "../cars/collision";
 
 interface Place {
   readonly x: number;

@@ -2,8 +2,8 @@
 // REQ-068: bumpers, hub caps and glass lie on the road for a while, in one mesh of a fixed size.
 import { Color, Group, Matrix4, Quaternion, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { CRUMBS, LIE_SECONDS, MOST_PARTS, createLooseParts } from "../../../src/npc/looseParts";
-import type { Loose } from "../../../src/npc/wrecks";
+import { CRUMBS, LIE_SECONDS, MOST_PARTS, createLooseParts } from "../../../src/cars/looseParts";
+import type { Loose } from "../../../src/cars/wrecks";
 
 const DT = 1 / 60;
 const at = { x: 3, y: 1.4, z: 7, heading: 0 };

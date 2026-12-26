@@ -2,8 +2,8 @@
 // REQ-068: the engine of a car that was hit hard on its front steams, in one points cloud.
 import { Group, PerspectiveCamera, Vector2, type WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { createBody } from "../../../src/npc/flight";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { createBody } from "../../../src/cars/flight";
 import { MOST_PUFFS, createSteam } from "../../../src/npc/steam";
 
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];

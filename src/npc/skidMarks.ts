@@ -12,7 +12,7 @@ import {
   type Object3D,
 } from "three";
 import { uploadSlots } from "../uploadSlots";
-import { bottomHeight, fromBodyFrame, type Body } from "./flight";
+import { bottomHeight, fromBodyFrame, type Body } from "../cars/flight";
 
 /** At most so many pieces of a mark, each about STRIDE m long. */
 export const MOST_MARKS = 480;

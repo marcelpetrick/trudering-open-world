@@ -4,7 +4,7 @@
  * first. A thing stands only where it overlaps nothing, blocks no door and no window, and leaves a
  * way of 0.8 m from each door of the room to all the others and to most of the free floor.
  */
-import { createRng, mixSeed, type Rng } from "../npc/rng";
+import { createRng, mixSeed, type Rng } from "../rng";
 import { THINGS, type Thing } from "./catalogue";
 import type { Side } from "./facts";
 import { DOOR, DOOR_HEIGHT, type Opening, type Plan, type Rect, type Room } from "./plan";

@@ -27,9 +27,9 @@ import {
   type PostHit,
   type PostOutcome,
   type Stop,
-} from "../../../src/npc/flight";
+} from "../../../src/cars/flight";
 import { createCarCollisionGrid, POST_KEEP } from "../../../src/car/collision";
-import { hurt, newDamage } from "../../../src/npc/crashDamage";
+import { hurt, newDamage } from "../../../src/cars/crashDamage";
 import { wreckGrid } from "../../../src/npc/wreckGrid";
 
 const SHAPE = { length: 4.5, width: 1.8, height: 1.45, mass: 1500 };

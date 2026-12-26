@@ -7,7 +7,7 @@ import { furnish } from "../../../src/inside/furnish";
 import { createPlan, type Plan, type Stairs, STOREY } from "../../../src/inside/plan";
 import { createWalk, START } from "../../../src/inside/walk";
 import { spawnWalker, stepWalker, type WalkerState } from "../../../src/game/walker";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { KINDS, someHouse } from "./plans";
 
 // Many houses are made here; a loaded machine needs more than the usual 5 s.

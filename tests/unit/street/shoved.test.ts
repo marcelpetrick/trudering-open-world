@@ -10,10 +10,10 @@ import {
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { CAR_MIX, CAR_SHAPES } from "../../../src/npc/carShapes";
-import { boxContact, closingFor, type Box } from "../../../src/npc/collision";
-import { bodyHeading } from "../../../src/npc/flight";
-import { FLAT_HEIGHT, heightAt, pressHeight, type Press } from "../../../src/npc/press";
+import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
+import { boxContact, closingFor, type Box } from "../../../src/cars/collision";
+import { bodyHeading } from "../../../src/cars/flight";
+import { FLAT_HEIGHT, heightAt, pressHeight, type Press } from "../../../src/cars/press";
 import { parkedCarAt } from "../../../src/police/chase";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";

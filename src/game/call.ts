@@ -7,14 +7,14 @@
  * A search through a narrow place takes many tries, so one step makes only some of them and the
  * next goes on (REQ-073). The usual call has its answer at once.
  */
-import { distanceToCar, type CarPose } from "../game/mode";
-import { STEP } from "../game/walker";
-import type { Box } from "../npc/collision";
+import { distanceToCar, type CarPose } from "./mode";
+import { STEP } from "./walker";
+import type { Box } from "../cars/collision";
 import { lanePose, type Lane, type RoadGraph } from "../npc/graph";
 import { createRoads } from "../police/route";
 import { clearOfBoxes, type Solid } from "../police/space";
-import { hasRoom, type CarCollisionGrid } from "./collision";
-import type { VehicleSpec } from "./spec";
+import { hasRoom, type CarCollisionGrid } from "../car/collision";
+import type { VehicleSpec } from "../car/spec";
 
 export const CALL = {
   /** A vehicle this near to the player needs no call, in metres. */

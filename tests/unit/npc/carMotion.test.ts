@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-077: wheels, springs, brake lamps and indicators of the traffic cars.
 import { describe, expect, it } from "vitest";
-import { CAR_DESIGNS } from "../../../src/npc/carDesigns";
+import { CAR_DESIGNS } from "../../../src/cars/carDesigns";
 import { bendOf, createCarMotion, signalOf } from "../../../src/npc/carMotion";
 import type { Lane } from "../../../src/npc/graph";
 import type { TrafficCar } from "../../../src/npc/traffic";

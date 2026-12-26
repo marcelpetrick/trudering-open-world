@@ -11,7 +11,7 @@ import type { Pieces } from "../../../src/street/pieces";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import type { Knock } from "../../../src/street/shoved";
-import type { Wreck } from "../../../src/npc/pileup";
+import type { Wreck } from "../../../src/cars/pileup";
 
 function setup() {
   const trees = [{ x: 0, z: 0, height: 12 }];

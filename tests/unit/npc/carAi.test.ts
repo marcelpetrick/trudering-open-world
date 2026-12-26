@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-028: the small state machine of a traffic car (drive, follow, wait, pass, honk).
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { boxContact, type Box } from "../../../src/npc/collision";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { boxContact, type Box } from "../../../src/cars/collision";
 import type { Pose, RoadGraph } from "../../../src/npc/graph";
 import {
   BLOCKED_PASS_SECONDS,

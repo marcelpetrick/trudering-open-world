@@ -3,7 +3,7 @@
  * Where the walker can go and how they are put somewhere. The walls, the vehicle and everything
  * else are read in each step, so nobody has to say that a car has moved. Pure.
  */
-import { circleExits } from "../npc/collision";
+import { circleExits } from "../cars/collision";
 import { landingSpot } from "../plane/landing";
 import {
   clearOfBodies,

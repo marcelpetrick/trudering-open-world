@@ -9,7 +9,7 @@ import {
   SECOND_LETTERS,
   inkAt,
   letterTexture,
-} from "../../../src/npc/carPlates";
+} from "../../../src/cars/carPlates";
 
 const from = ({ from, count }: { from: number; count: number }) =>
   LETTERS.slice(from, from + count).join("");

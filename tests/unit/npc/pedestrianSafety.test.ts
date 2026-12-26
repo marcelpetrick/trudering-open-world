@@ -3,7 +3,7 @@
 // touches a person, also at 200 km/h, beside a wall or in a narrow alley.
 import { describe, expect, it } from "vitest";
 import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
-import type { Box } from "../../../src/npc/collision";
+import type { Box } from "../../../src/cars/collision";
 import {
   FLEE_LEAD,
   FLEE_PATH,

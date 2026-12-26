@@ -11,17 +11,17 @@ import {
   type Material,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/npc/flight";
-import { newDamage, type CarDamage } from "../../../src/npc/crashDamage";
-import { UNSEEN } from "../../../src/npc/carFleet";
-import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
-import { carForm } from "../../../src/npc/carForms";
-import { FINISH, PANE, PIECE } from "../../../src/npc/carMold";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { createPileup, type Wreck } from "../../../src/npc/pileup";
-import { DENT_RADIUS, MAX_DENT } from "../../../src/npc/wreck";
-import { MAX_WRECKS, createWrecks, paneOf, type WreckHit } from "../../../src/npc/wrecks";
-import { flatPress, hitAt, instanceValues } from "./fixtures";
+import { fromBodyFrame, stepBody, type FlightWorld } from "../../../src/cars/flight";
+import { newDamage, type CarDamage } from "../../../src/cars/crashDamage";
+import { UNSEEN } from "../../../src/cars/carFleet";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
+import { carForm } from "../../../src/cars/carForms";
+import { FINISH, PANE, PIECE } from "../../../src/cars/carMold";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { createPileup, type Wreck } from "../../../src/cars/pileup";
+import { DENT_RADIUS, MAX_DENT } from "../../../src/cars/wreck";
+import { MAX_WRECKS, createWrecks, paneOf, type WreckHit } from "../../../src/cars/wrecks";
+import { flatPress, hitAt, instanceValues } from "../npc/fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 

@@ -15,14 +15,14 @@ import {
   MeshStandardMaterial,
   type Object3D,
 } from "three";
-import { FAR_FROM, STILL, UNSEEN, createFleet } from "../npc/carFleet";
-import { CAR_DESIGNS, type CarDesign } from "../npc/carDesigns";
-import { CAR_SHAPES, POLICE_VARIANT, paintOf, type CarShape } from "../npc/carShapes";
-import { createDamages } from "../npc/damages";
-import { createBody } from "../npc/flight";
-import type { Scatter } from "../npc/looseParts";
-import type { Wreck } from "../npc/pileup";
-import { createWrecks, type WreckHit } from "../npc/wrecks";
+import { FAR_FROM, STILL, UNSEEN, createFleet } from "../cars/carFleet";
+import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
+import { CAR_SHAPES, POLICE_VARIANT, paintOf, type CarShape } from "../cars/carShapes";
+import { createDamages } from "../cars/damages";
+import { createBody } from "../cars/flight";
+import type { Scatter } from "../cars/looseParts";
+import type { Wreck } from "../cars/pileup";
+import { createWrecks, type WreckHit } from "../cars/wrecks";
 import type { PolicePose } from "./drive";
 import { POLICE } from "./rules";
 

@@ -19,18 +19,18 @@ import {
   type NpcCrash,
   type WreckFx,
 } from "../../../src/npc";
-import { MAX_WRECKS } from "../../../src/npc/wrecks";
+import { MAX_WRECKS } from "../../../src/cars/wrecks";
 import { BUBBLE_LIFT, type BubbleCanvas } from "../../../src/npc/bubbles";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
 import { fakeCanvas } from "../street/fakeCanvas";
-import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
-import { carForm } from "../../../src/npc/carForms";
-import { PIECE } from "../../../src/npc/carMold";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { carPose } from "../../../src/npc/traffic";
-import { mostEnd } from "../../../src/npc/crunch";
-import { MAX_DENT } from "../../../src/npc/wreck";
+import { mostEnd } from "../../../src/cars/crunch";
+import { MAX_DENT } from "../../../src/cars/wreck";
 import type { SlotBuffer } from "../../../src/uploadSlots";
 import { town } from "./fixtures";
 

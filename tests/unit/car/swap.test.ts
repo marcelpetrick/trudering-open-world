@@ -8,7 +8,7 @@ import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/sp
 import { keepDamage, settle } from "../../../src/car/swap";
 import { createBodies, type BodySources } from "../../../src/game/bodies";
 import { swapProblem } from "../../../src/game/vehicleChoice";
-import type { Box } from "../../../src/npc/collision";
+import type { Box } from "../../../src/cars/collision";
 import type { PicnicState } from "../../../src/picnic/state";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife } from "../../../src/street/furniture";

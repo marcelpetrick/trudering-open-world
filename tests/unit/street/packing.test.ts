@@ -9,9 +9,9 @@ import {
   type TypedArray,
 } from "three";
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES, type CarShape } from "../../../src/npc/carShapes";
-import { createBody } from "../../../src/npc/flight";
-import type { Wreck } from "../../../src/npc/pileup";
+import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { createBody } from "../../../src/cars/flight";
+import type { Wreck } from "../../../src/cars/pileup";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
 import { variantAt } from "../../../src/street/parkedCars";
 import type { SlotBuffer } from "../../../src/uploadSlots";

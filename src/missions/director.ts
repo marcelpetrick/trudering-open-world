@@ -3,7 +3,7 @@
  * The missions of one game (REQ-050): which errand is offered, the running one, its result and the
  * workshop beside the car. Pure state in fixed 60 Hz steps; the pages and pictures only read `view`.
  */
-import type { Rng } from "../npc/rng";
+import type { Rng } from "../rng";
 import { errandsFrom, type Checkpoint, type Choice, type Errand, type ErrandId } from "./errands";
 import { createGuide, type GuideView } from "./guide";
 import { createKeptStreets } from "./keptStreets";

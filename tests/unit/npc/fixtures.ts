@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { BufferGeometry } from "three";
-import type { Hit } from "../../../src/npc/impact";
-import { newPress, pressUnder, type Press } from "../../../src/npc/press";
+import type { Hit } from "../../../src/cars/impact";
+import { newPress, pressUnder, type Press } from "../../../src/cars/press";
 import { parseRoadGraph, type LaneRecord, type RoadGraph } from "../../../src/npc/graph";
 
 /** The values of an instance attribute of one car, also when it shares a buffer with others. */

@@ -9,12 +9,12 @@ import {
   type Arrival,
   type CarCaller,
   type CallWorld,
-} from "../../../src/car/call";
+} from "../../../src/game/call";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
-import { boxContact, type Box } from "../../../src/npc/collision";
+import { boxContact, type Box } from "../../../src/cars/collision";
 import { RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
 import { graphOf, lane, straight } from "../npc/fixtures";
 

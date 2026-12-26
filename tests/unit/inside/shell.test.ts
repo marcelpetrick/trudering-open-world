@@ -6,7 +6,7 @@ import { createLights } from "../../../src/inside/light";
 import { createPlan, type Plan, STOREY } from "../../../src/inside/plan";
 import { drawShell } from "../../../src/inside/shell";
 import { createStyle } from "../../../src/inside/style";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { KINDS, someHouse } from "./plans";
 
 type Vec = readonly [number, number, number];

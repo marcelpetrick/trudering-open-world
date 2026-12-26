@@ -3,7 +3,7 @@
  * REQ-082: a car under the tank crunches as long as it gets flatter: the crash sounds of crash.ts,
  * one after the other. A slow tank is as loud as a fast one, because its weight does the work.
  */
-import { pressed, type Press } from "../npc/press";
+import { pressed, type Press } from "../cars/press";
 import type { CrashKind } from "./crash";
 
 /** One crunch for each share of a car that is newly flat, and so long (s) between two of them. */

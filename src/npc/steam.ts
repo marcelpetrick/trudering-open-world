@@ -16,8 +16,8 @@ import {
   type Object3D,
 } from "three";
 import { createParticlePool, emitParticle, stepParticles, writeParticles } from "../fx/particles";
-import { fromBodyFrame, type Body } from "./flight";
-import { createRng } from "./rng";
+import { fromBodyFrame, type Body } from "../cars/flight";
+import { createRng } from "../rng";
 
 /** At most so many puffs, and puffs per second of an engine at full steam. */
 export const MOST_PUFFS = 180;

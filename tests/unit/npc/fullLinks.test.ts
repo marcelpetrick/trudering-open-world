@@ -2,8 +2,8 @@
 // REQ-026: traffic never locks up for good. A car drives into a junction only when the link
 // behind it has room for it, on a drawn junction pair and on the shipped map.
 import { describe, expect, it } from "vitest";
-import { boxGap, type Box } from "../../../src/npc/collision";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { boxGap, type Box } from "../../../src/cars/collision";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { lanePose, type Lane, type RoadGraph } from "../../../src/npc/graph";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";

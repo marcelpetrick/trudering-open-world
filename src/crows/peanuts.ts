@@ -3,7 +3,7 @@
  * REQ-070: the peanuts. A handful leaves the hand in an arc, bounces in the grass and lies there
  * until a crow takes it. Pure numbers in fixed steps; the same seed gives the same throw.
  */
-import type { Rng } from "../npc/rng";
+import type { Rng } from "../rng";
 
 export interface Peanut {
   readonly id: number;

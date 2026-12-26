@@ -4,7 +4,7 @@
  * same rooms. Every plan is a strip from the front door (hall, corridor or staircase) with rooms at
  * its sides, or one big room. All lengths are in metres in the frame of the house (facts.ts).
  */
-import { createRng, mixSeed, type Rng } from "../npc/rng";
+import { createRng, mixSeed, type Rng } from "../rng";
 import type { FacadeWindow, HouseFacts, Side } from "./facts";
 
 /** From floor to floor, from floor to ceiling, and the walls between rooms and to the outside. */

@@ -16,7 +16,7 @@ import { PALETTE } from "../character/cloth";
 import { gaitPose, spawnGait } from "../character/gait";
 import { createFigurePose } from "../character/pose";
 import type { BubbleCanvas, BubblePainter } from "../npc/bubbles";
-import { createRng, mixSeed } from "../npc/rng";
+import { createRng, mixSeed } from "../rng";
 import { worldText } from "../ui/worldText";
 import { linear } from "./brush";
 import type { Stay } from "./furnish";

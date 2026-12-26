@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { createCarCollisionGrid, collideCar } from "../../../src/car/collision";
 import { buggy, redHatchback, tank, VEHICLES, type VehicleSpec } from "../../../src/car/spec";
-import { boxGap } from "../../../src/npc/collision";
+import { boxGap } from "../../../src/cars/collision";
 import { NO_CHASE, stepChase, type ChaseState } from "../../../src/police/chase";
 import { HALF_LENGTH, HALF_WIDTH, type PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";

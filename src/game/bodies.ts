@@ -6,7 +6,13 @@
  */
 import type { CarPose } from "../car/session";
 import type { VehicleSpec } from "../car/spec";
-import { boxContact, circleOutOfBox, type Box, type CarBox, type Velocity } from "../npc/collision";
+import {
+  boxContact,
+  circleOutOfBox,
+  type Box,
+  type CarBox,
+  type Velocity,
+} from "../cars/collision";
 import { PICNIC_HALF_SIZE } from "../picnic/placement";
 import type { PicnicState } from "../picnic/state";
 import { landingSpot } from "../plane/landing";

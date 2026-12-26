@@ -2,9 +2,9 @@
 // REQ-082: cars that crumple, fold and get pressed. The parked cars stand in the open field east of
 // the school, so nothing else is in the way. To keep the pictures, set SQUASH_PICTURES to a folder.
 import { expect, test, type Page, type TestInfo } from "../helpers/test";
-import { CAR_MIX, CAR_SHAPES } from "../../../src/npc/carShapes";
-import { MOST_PARTS } from "../../../src/npc/looseParts";
-import { FLAT_HEIGHT } from "../../../src/npc/press";
+import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
+import { MOST_PARTS } from "../../../src/cars/looseParts";
+import { FLAT_HEIGHT } from "../../../src/cars/press";
 import { MAX_CALLS, MAX_TRIANGLES } from "../helpers/budget";
 import { captureSceneFailure } from "../helpers/scene";
 import { contactAt } from "../helpers/sceneWorld";
@@ -31,7 +31,7 @@ async function open(
     return place ? [...place, 0] : [X0 - 700, Z0 + 6 * index, 0];
   });
   await replaceWorldFiles(page, {
-    // No traffic and no people, but the parts of the cars fall on the road (src/npc/looseParts.ts).
+    // No traffic and no people, but the parts of the cars fall on the road (src/cars/looseParts.ts).
     "roadgraph.json": (route) =>
       route.fulfill({
         json: { format: 1, unit: 1, nodes: { id: [], xz: [] }, lanes: [], walk: { xz: [], e: [] } },

@@ -14,7 +14,7 @@ import {
   type Box,
   type MovingCar,
   type Velocity,
-} from "./collision";
+} from "../cars/collision";
 import type { Pose, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 

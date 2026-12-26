@@ -7,7 +7,7 @@ import type { CarInput, CarState } from "../../../src/car/physics";
 import { stepOnRoof, type Roof } from "../../../src/car/roof";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { boxContact, resolveCarAgainstBoxes, type CarBox } from "../../../src/npc/collision";
+import { boxContact, resolveCarAgainstBoxes, type CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 

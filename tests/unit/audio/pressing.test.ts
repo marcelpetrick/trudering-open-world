@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { crashLevel, type CrashKind } from "../../../src/audio/crash";
 import { createPressing } from "../../../src/audio/pressing";
-import { newPress, pressUnder, type Press } from "../../../src/npc/press";
+import { newPress, pressUnder, type Press } from "../../../src/cars/press";
 
 const DT = 1 / 60;
 const car = { x: 0, z: 0, heading: 0 };

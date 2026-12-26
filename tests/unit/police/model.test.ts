@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Box3, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { UNSEEN } from "../../../src/npc/carFleet";
-import { POLICE_VARIANT } from "../../../src/npc/carShapes";
+import { UNSEEN } from "../../../src/cars/carFleet";
+import { POLICE_VARIANT } from "../../../src/cars/carShapes";
 import { HALF_LENGTH, HALF_WIDTH, HEIGHT } from "../../../src/police/drive";
 import { createPoliceModel, FLASH_SECONDS, POLICE_SHAPE } from "../../../src/police/model";
 import { instanceValues } from "../npc/fixtures";

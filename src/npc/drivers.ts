@@ -5,7 +5,13 @@
  * the car still drives, or wait beside it for the tow truck. They run from anything that comes
  * towards them, and nothing ever touches them (REQ-031). Pure state, without random numbers.
  */
-import { boxContact, circleExits, circleOutOfBox, type Box, type Velocity } from "./collision";
+import {
+  boxContact,
+  circleExits,
+  circleOutOfBox,
+  type Box,
+  type Velocity,
+} from "../cars/collision";
 import type { Pose } from "./graph";
 
 interface XZ {

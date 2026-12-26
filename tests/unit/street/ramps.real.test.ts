@@ -8,8 +8,8 @@ import { createCarCollisionGrid } from "../../../src/car/collision";
 import type { CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/npc/carShapes";
-import type { CarBox } from "../../../src/npc/collision";
+import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
+import type { CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import {

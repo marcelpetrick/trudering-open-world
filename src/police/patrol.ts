@@ -15,7 +15,7 @@ import {
   type Flying,
   type MovingCar,
   type Velocity,
-} from "../npc/collision";
+} from "../cars/collision";
 import { redHatchback, type VehicleSpec } from "../car/spec";
 import {
   hitKey,
@@ -26,8 +26,8 @@ import {
   type HitKind,
   type SceneState,
 } from "./chase";
-import { BUMPER_HEIGHT } from "../npc/pileup";
-import type { WreckHit } from "../npc/wrecks";
+import { BUMPER_HEIGHT } from "../cars/pileup";
+import type { WreckHit } from "../cars/wrecks";
 import type { PolicePose, PoliceView } from "./drive";
 import { peopleBoxes } from "./space";
 import { bodyOf, type Squad } from "./squad";

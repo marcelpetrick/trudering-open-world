@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-077: the curves of the car bodies pass their points and never swing past them.
 import { describe, expect, it } from "vitest";
-import { sample } from "../../../src/npc/carCurve";
+import { sample } from "../../../src/cars/carCurve";
 
 describe("REQ-077 curves", () => {
   const curve = sample([

@@ -831,7 +831,7 @@ Rows 8 and 10 and the first half of row 9 are repaired in [iteration 2](#ranked-
 
 | # | Bottleneck | Evidence | Expected gain | Look |
 |---:|---|---|---|---|
-| 9 | A shoved car gets all its normals again ([wrecks.ts](../src/npc/wrecks.ts)). Its shader compiles while loading since [REQ-077](#bodies-of-the-traffic-cars-req-077). | crash: 18 ms per hit, measured before REQ-077 | one slow frame less per crash | low |
+| 9 | A shoved car gets all its normals again ([wrecks.ts](../src/cars/wrecks.ts)). Its shader compiles while loading since [REQ-077](#bodies-of-the-traffic-cars-req-077). | crash: 18 ms per hit, measured before REQ-077 | one slow frame less per crash | low |
 | 10 | Index lists of house details and road markings are written and uploaded whole on a cell change ([buildingLod.ts](../src/look/buildingLod.ts), [markings.ts](../src/street/markings.ts)) | up to 9 to 11 MB in one frame; driving, police, airplane | the largest upload that is left | low |
 | 11 | Garbage of traffic and people ([traffic.ts](../src/npc/traffic.ts), [pedestrians.ts](../src/npc/pedestrians.ts), [signs/instances.ts](../src/signs/instances.ts)) | drive120: `obstacleGap` alone makes 352 MiB in the scene; one pause of 23 ms | fewer pauses; half the garbage of drive120 | none |
 | 12 | Three.js walks all objects and builds the matrices of things that never move | about half of the mean frame; 0.4 ms for matrices alone | 0.3 to 0.4 ms per frame; no matrix update for static things | none |

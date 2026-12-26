@@ -4,8 +4,8 @@ import { Mesh, PerspectiveCamera } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createNpcLayer, type NpcCrash, type WreckFx } from "../../../src/npc";
-import { POLICE_VARIANT } from "../../../src/npc/carShapes";
-import type { Box } from "../../../src/npc/collision";
+import { POLICE_VARIANT } from "../../../src/cars/carShapes";
+import type { Box } from "../../../src/cars/collision";
 import {
   PERSON_RADIUS,
   createPedestrian,
@@ -14,8 +14,8 @@ import {
   stepPedestrians,
   type Pedestrian,
 } from "../../../src/npc/pedestrians";
-import { MAX_WRECKS } from "../../../src/npc/pileup";
-import { FLAT_HEIGHT, pressed } from "../../../src/npc/press";
+import { MAX_WRECKS } from "../../../src/cars/pileup";
+import { FLAT_HEIGHT, pressed } from "../../../src/cars/press";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { graphOf, town } from "./fixtures";
 

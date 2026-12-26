@@ -3,9 +3,9 @@
 // level: every type, whole and pressed, on hills, over an edge, half on a kerb and on a bridge.
 import { describe, expect, it } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
-import { CAR_MIX, CAR_SHAPES, type CarShape } from "../../../src/npc/carShapes";
-import { FLIGHT_STEP, bottomHeight, toBodyFrame, type Body } from "../../../src/npc/flight";
-import { createPileup } from "../../../src/npc/pileup";
+import { CAR_MIX, CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { FLIGHT_STEP, bottomHeight, toBodyFrame, type Body } from "../../../src/cars/flight";
+import { createPileup } from "../../../src/cars/pileup";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { createParkedField } from "../../../src/street/shoved";
 import { wreckGrid } from "../../../src/npc/wreckGrid";

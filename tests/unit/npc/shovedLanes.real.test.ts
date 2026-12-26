@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { redHatchback } from "../../../src/car/spec";
 import { gridWall } from "../../../src/car/wreckWall";
-import { boxContact } from "../../../src/npc/collision";
+import { boxContact } from "../../../src/cars/collision";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { createBreakables, type Breakables } from "../../../src/street/breakables";
 import { loadRealWorld } from "../police/realWorld";

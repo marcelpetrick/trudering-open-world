@@ -11,7 +11,7 @@ import {
   type BodyKind,
   type BodySources,
 } from "../../../src/game/bodies";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import { IDLE_PICNIC, type PicnicState } from "../../../src/picnic/state";
 import { NOTHING } from "./nothing";
 

@@ -23,11 +23,11 @@ import {
   paintColour,
   plateOf,
   type CarMesh,
-} from "../../../src/npc/carFleet";
-import { carForm } from "../../../src/npc/carForms";
-import { PIECE } from "../../../src/npc/carMold";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { instanceValues } from "./fixtures";
+} from "../../../src/cars/carFleet";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { instanceValues } from "../npc/fixtures";
 
 describe("REQ-077 level of detail", () => {
   it("changes at 20 m, and back 2 m closer", () => {
@@ -140,7 +140,7 @@ describe("REQ-077 the cars in traffic", () => {
     // The points of the types are kept for good, so a fresh copy of the module starts without them.
     vi.useFakeTimers();
     vi.resetModules();
-    const fresh = await import("../../../src/npc/carFleet");
+    const fresh = await import("../../../src/cars/carFleet");
     const meshes = fresh.createCarMeshes("Cars", 1);
     fresh.drawUnseen(meshes);
     vi.useRealTimers();

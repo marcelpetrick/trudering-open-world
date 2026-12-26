@@ -2,8 +2,8 @@
 // REQ-068: the tyres of a pushed car leave marks on the road, in one mesh of a fixed size.
 import { Group, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { createBody, type Body } from "../../../src/npc/flight";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { createBody, type Body } from "../../../src/cars/flight";
 import { MARK_SECONDS, MOST_MARKS, createSkidMarks } from "../../../src/npc/skidMarks";
 
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];

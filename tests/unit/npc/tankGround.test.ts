@@ -4,9 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { tank } from "../../../src/car/spec";
 import { createTankModel } from "../../../src/car/tank";
-import { CAR_SHAPES, type CarShape } from "../../../src/npc/carShapes";
-import { createBody } from "../../../src/npc/flight";
-import { newPress, pressUnder } from "../../../src/npc/press";
+import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { createBody } from "../../../src/cars/flight";
+import { newPress, pressUnder } from "../../../src/cars/press";
 import { tankGround } from "../../../src/npc/tankGround";
 
 const SALOON = CAR_SHAPES[1] as CarShape;

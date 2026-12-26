@@ -4,7 +4,7 @@
 // number and nobody out of the world. The robot in tests/unit/robot/ plays longer, without a page.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { readWorldArea } from "../../src/game/worldArea";
-import { createRng } from "../../src/npc/rng";
+import { createRng } from "../../src/rng";
 import type { Manifest } from "../../src/world";
 import { goesOn, open, player, playFast, SLOW } from "./helpers/guard";
 import { HOME_DOOR, phase, place, toDoor } from "./helpers/house";

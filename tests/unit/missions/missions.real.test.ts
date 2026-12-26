@@ -26,7 +26,7 @@ import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terr
 import { parseTrees } from "../../../src/game/trees";
 import { repackTrees } from "../../../src/look/format2";
 import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { shadowCells } from "../../../src/shadows";
 import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
 import { worldFile as bytes, worldJson as read, worldTerrain } from "../worldFile";

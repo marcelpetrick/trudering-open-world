@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { gridWall } from "../../../src/car/wreckWall";
-import { createPileup } from "../../../src/npc/pileup";
-import { FLIGHT_STEP } from "../../../src/npc/flight";
+import { createPileup } from "../../../src/cars/pileup";
+import { FLIGHT_STEP } from "../../../src/cars/flight";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { createPostField, type Post } from "../../../src/street/posts";

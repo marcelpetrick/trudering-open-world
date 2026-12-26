@@ -14,7 +14,7 @@ import {
   ShaderMaterial,
 } from "three";
 import { worldText } from "../ui/worldText";
-import { writeTransform } from "./instances";
+import { writeTransform } from "../cars/instances";
 import { SHOUT_LINES } from "./shout";
 
 /** The part of a 2D canvas context the atlas needs. */

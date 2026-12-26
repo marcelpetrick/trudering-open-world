@@ -5,7 +5,7 @@ import {
   type CarCollisionGrid,
   type CollisionRing,
 } from "../car/collision";
-import { LEVEL_COUNT, carForm } from "../npc/carForms";
+import { LEVEL_COUNT, carForm } from "../cars/carForms";
 import {
   STILL,
   createCarMeshes,
@@ -13,12 +13,12 @@ import {
   levelFor,
   plateOf,
   type CarHost,
-} from "../npc/carFleet";
-import { CAR_SHAPES, paintOf, variantOf, type CarShape } from "../npc/carShapes";
-import type { Box, CarBox } from "../npc/collision";
-import { bodyHeading } from "../npc/flight";
-import { wreckHeight, type Wreck } from "../npc/pileup";
-import { FLAT_HEIGHT } from "../npc/press";
+} from "../cars/carFleet";
+import { CAR_SHAPES, paintOf, variantOf, type CarShape } from "../cars/carShapes";
+import type { Box, CarBox } from "../cars/collision";
+import { bodyHeading } from "../cars/flight";
+import { wreckHeight, type Wreck } from "../cars/pileup";
+import { FLAT_HEIGHT } from "../cars/press";
 import { CAR_RING } from "../npc/spawn";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";

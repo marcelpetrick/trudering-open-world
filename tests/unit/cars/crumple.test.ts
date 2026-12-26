@@ -2,12 +2,12 @@
 // REQ-082: how the sheet of a car goes where a tank presses it. The drawn car is as high as the
 // grid of press.ts says, for every body type.
 import { describe, expect, it } from "vitest";
-import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
-import { carForm } from "../../../src/npc/carForms";
-import { PIECE } from "../../../src/npc/carMold";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { flatten } from "../../../src/npc/crumple";
-import { heightAt, newPress, pressUnder, type Press } from "../../../src/npc/press";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { flatten } from "../../../src/cars/crumple";
+import { heightAt, newPress, pressUnder, type Press } from "../../../src/cars/press";
 
 const types = CAR_SHAPES.map((shape, variant) => [shape.name, variant] as const);
 const car = { x: 0, z: 0, heading: 0 };

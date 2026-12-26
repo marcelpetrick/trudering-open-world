@@ -7,7 +7,7 @@ import type { CarPose } from "../car/session";
 import type { VehicleSpec } from "../car/spec";
 import { RADIUS } from "../game/walker";
 import { exitPlacement } from "../game/mode";
-import { circleOutOfBox, type Box } from "../npc/collision";
+import { circleOutOfBox, type Box } from "../cars/collision";
 import { OFFICER_RADIUS, type ArrestSetting } from "./arrest";
 
 /** Height of the seat (m) that the figure leaves: a step out of a car, a jump from a tank. */

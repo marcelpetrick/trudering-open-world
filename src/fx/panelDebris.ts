@@ -15,7 +15,7 @@ import {
 } from "three";
 import type { PanelName } from "../car/damage";
 import type { PointXZ } from "../car/collision";
-import { wayOf, type MovingCar } from "../npc/collision";
+import { wayOf, type MovingCar } from "../cars/collision";
 import { stepDebris, type Debris, type GroundHeight } from "./debris";
 import { createRandom } from "./random";
 

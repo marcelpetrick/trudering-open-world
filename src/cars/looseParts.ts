@@ -18,7 +18,7 @@ import {
 } from "three";
 import { stepDebris, type Debris, type GroundHeight } from "../fx/debris";
 import { uploadSlots } from "../uploadSlots";
-import { createRng } from "./rng";
+import { createRng } from "../rng";
 import type { Loose } from "./wrecks";
 
 /** At most so many parts; a new one takes the place of the oldest. */

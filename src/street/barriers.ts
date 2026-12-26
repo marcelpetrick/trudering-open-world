@@ -5,7 +5,7 @@
  * piece can be 240 m long, so it is cut only where it is hit.
  */
 import type { PointXZ } from "../car/collision";
-import type { Box } from "../npc/collision";
+import type { Box } from "../cars/collision";
 import type { StreetLifeData } from "./furniture";
 
 export interface BarrierPiece {

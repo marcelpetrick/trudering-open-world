@@ -4,9 +4,9 @@
  * cars catch them. The player follows the lanes, slows down in bends and speeds up again. A police
  * car in front stops them; then they steer round it at walking pace, but not round two at once.
  */
-import { boxContact } from "../../../src/npc/collision";
+import { boxContact } from "../../../src/cars/collision";
 import type { Lane } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { laneSlots } from "../../../src/npc/spawn";
 import { carPose, createCar, extendRoute } from "../../../src/npc/traffic";
 import { NO_CHASE, recordHit, stepChase, type ChaseState } from "../../../src/police/chase";

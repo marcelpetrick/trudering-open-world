@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-068: the push of a hit follows from the masses, the speeds and the place of the contact.
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { MAX_THROW, createBody, pointSpeed, type Body } from "../../../src/npc/flight";
-import { BODY_GRIP, BOUNCE, NUDGE, SOFT_HIT, strikeBody, type Hit } from "../../../src/npc/impact";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { MAX_THROW, createBody, pointSpeed, type Body } from "../../../src/cars/flight";
+import { BODY_GRIP, BOUNCE, NUDGE, SOFT_HIT, strikeBody, type Hit } from "../../../src/cars/impact";
 
 const saloon = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
 const TANK = 60_000;

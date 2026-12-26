@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The errands and the task of a pedestrian (REQ-050): what to do, and at which real place.
-import type { Rng } from "../npc/rng";
+import type { Rng } from "../rng";
 import type { Place, PlaceKind, Spot } from "./places";
 import type { StreetField, StreetRoute, Streets } from "./streets";
 

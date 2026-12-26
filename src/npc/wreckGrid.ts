@@ -9,7 +9,7 @@ import type { Breaks } from "../car/breakThrough";
 import { collideCar, type CarCollisionGrid } from "../car/collision";
 import type { CarState } from "../car/physics";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
-import type { Body, FlightWorld, Pose2 } from "./flight";
+import type { Body, FlightWorld, Pose2 } from "../cars/flight";
 
 const state = ({ x, z, heading }: Pose2): CarState => ({ x, z, heading, speed: 0, steerAngle: 0 });
 

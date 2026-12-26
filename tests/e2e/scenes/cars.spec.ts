@@ -2,7 +2,7 @@
 // REQ-077: every body type of the traffic cars in a row in the open field east of the school, near
 // and far. The scene checks the shaders, the draw calls and the triangles of each level of detail.
 import { expect, test, type Page } from "../helpers/test";
-import { CAR_MIX } from "../../../src/npc/carShapes";
+import { CAR_MIX } from "../../../src/cars/carShapes";
 import { MAX_CALLS, MAX_TRIANGLES } from "../helpers/budget";
 import { captureSceneFailure, runScene } from "../helpers/scene";
 import { contactAt } from "../helpers/sceneWorld";
@@ -35,7 +35,7 @@ const views = [
 
 for (const { name, x, away, side, up, from, to } of views) {
   test(`REQ-077 draws all types of cars in a row, ${name}`, async ({ page }, info) => {
-    // The whole row is well inside its level of detail (they change at 20 m, src/npc/carFleet.ts).
+    // The whole row is well inside its level of detail (they change at 20 m, src/cars/carFleet.ts).
     for (const index of FIRST) {
       const distance = Math.hypot(away, up, place(index, x)[1] - (Z0 - side));
       expect(distance).toBeGreaterThan(from);

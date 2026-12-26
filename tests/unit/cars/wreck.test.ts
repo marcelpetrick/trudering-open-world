@@ -8,7 +8,7 @@ import {
   hazardLit,
   toCarFrame,
   turnToCarFrame,
-} from "../../../src/npc/wreck";
+} from "../../../src/cars/wreck";
 
 /** Three vertices on the x axis: at the dent, half a radius away and one radius away. */
 function line() {

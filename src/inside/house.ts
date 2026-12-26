@@ -25,7 +25,7 @@ import { raisePose } from "../character/pose";
 import type { Orbit } from "../game/orbitCamera";
 import { blendWalker, type MoveInput, spawnWalker, stepWalker } from "../game/walker";
 import type { BubbleCanvas } from "../npc/bubbles";
-import { createRng, mixSeed } from "../npc/rng";
+import { createRng, mixSeed } from "../rng";
 import { Brush, type Stuff } from "./brush";
 import { createRoomCamera } from "./camera";
 import { type HouseFacts, toHouse } from "./facts";

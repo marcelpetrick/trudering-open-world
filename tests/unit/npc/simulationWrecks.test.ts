@@ -3,10 +3,10 @@
 // lane, knock other cars away, and people keep clear of them.
 import { describe, expect, it, vi } from "vitest";
 import { CAR_LENGTH } from "../../../src/car/spec";
-import { circleOutOfBox } from "../../../src/npc/collision";
-import { FLIGHT_STEP, type Body, type PostHit } from "../../../src/npc/flight";
+import { circleOutOfBox } from "../../../src/cars/collision";
+import { FLIGHT_STEP, type Body, type PostHit } from "../../../src/cars/flight";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
-import type { WreckEvent } from "../../../src/npc/pileup";
+import type { WreckEvent } from "../../../src/cars/pileup";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { graphOf, hitOf, lane, straight } from "./fixtures";

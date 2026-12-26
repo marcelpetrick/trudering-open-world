@@ -3,7 +3,7 @@
 // that part. The picture, the physics and the climbing tank read the same heights.
 import { describe, expect, it } from "vitest";
 import { tank } from "../../../src/car/spec";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import {
   FLAT_HEIGHT,
   TRACK_FLAT,
@@ -15,7 +15,7 @@ import {
   pressed,
   restHeight,
   underTank,
-} from "../../../src/npc/press";
+} from "../../../src/cars/press";
 
 const types = CAR_SHAPES.map((shape, variant) => [shape.name, variant, shape] as const);
 const car = { x: 0, z: 0, heading: 0 };

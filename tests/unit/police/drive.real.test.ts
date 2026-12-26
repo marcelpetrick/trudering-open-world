@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { collideCar } from "../../../src/car/collision";
 import { lanePose, type Lane } from "../../../src/npc/graph";
-import { boxGap } from "../../../src/npc/collision";
-import { createRng } from "../../../src/npc/rng";
+import { boxGap } from "../../../src/cars/collision";
+import { createRng } from "../../../src/rng";
 import { laneSlots } from "../../../src/npc/spawn";
 import { carPose, createCar, extendRoute } from "../../../src/npc/traffic";
 import {

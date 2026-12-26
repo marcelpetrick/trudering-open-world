@@ -20,7 +20,7 @@ import {
 } from "three";
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
 import type { FetchFile } from "../guard/worldFetch";
-import type { Wreck } from "../npc/pileup";
+import type { Wreck } from "../cars/pileup";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { uploadSlots } from "../uploadSlots";

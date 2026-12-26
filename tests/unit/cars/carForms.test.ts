@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-077: the meshes of the body types: closed, right way out, and in their outline.
 import { describe, expect, it } from "vitest";
-import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
-import { LEVEL_COUNT, carForm } from "../../../src/npc/carForms";
-import { FINISH, PIECE, SMOOTH, type CarForm } from "../../../src/npc/carMold";
-import { hubOf } from "../../../src/npc/carParts";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
+import { LEVEL_COUNT, carForm } from "../../../src/cars/carForms";
+import { FINISH, PIECE, SMOOTH, type CarForm } from "../../../src/cars/carMold";
+import { hubOf } from "../../../src/cars/carParts";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
 
 const LEVELS = Array.from({ length: LEVEL_COUNT }, (_, level) => level);
 const every = CAR_SHAPES.flatMap((shape, variant) =>

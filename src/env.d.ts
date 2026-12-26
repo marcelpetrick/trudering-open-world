@@ -446,7 +446,7 @@ interface Window {
         readonly foot?: readonly [number, number];
         readonly toward?: readonly [number, number];
         /** Where a shoved parked car is now. */
-        readonly car?: import("./npc/collision").Box | undefined;
+        readonly car?: import("./cars/collision").Box | undefined;
       }[];
       /** REQ-082: the parked cars that were moved, dented or pressed, and how high each one is. */
       readonly parked: readonly {

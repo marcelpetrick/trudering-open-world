@@ -3,7 +3,7 @@
  * REQ-070: one crow: its state, its steps on the ground, and how it holds itself for the picture.
  * What it wants comes from the flock (flock.ts).
  */
-import type { Rng } from "../npc/rng";
+import type { Rng } from "../rng";
 import { turnTo, type Flyer, type Spot3 } from "./flight";
 import type { Spot } from "./pitches";
 

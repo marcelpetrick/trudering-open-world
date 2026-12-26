@@ -17,7 +17,7 @@ import { createCrowMeshes, CROW_SCALE } from "../../../src/crows/mesh";
 import { createCrowGeometry, createPeanutGeometry, PART } from "../../../src/crows/model";
 import { MOST_PEANUTS, type Peanut } from "../../../src/crows/peanuts";
 import { createCrowMaterial, patchCrowShader } from "../../../src/crows/shader";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 
 const point = (geometry: BufferGeometry, name: string, index: number) =>
   new Vector3().fromBufferAttribute(geometry.getAttribute(name), index);

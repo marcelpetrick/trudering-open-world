@@ -8,7 +8,7 @@ import {
   throwPeanuts,
   type Peanut,
 } from "../../../src/crows/peanuts";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 
 const HAND = { x: 5, y: 1.1, z: -3, heading: Math.PI / 2 };
 const flat = () => 0;

@@ -148,12 +148,12 @@ import { CAR_COLOURS, createCarPaint } from "./missions/paint";
 import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
-import { travelOf } from "./npc/collision";
-import { bodyHeading, bottomHeight } from "./npc/flight";
+import { travelOf } from "./cars/collision";
+import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
-import { wreckHeight } from "./npc/pileup";
-import { createRng } from "./npc/rng";
+import { wreckHeight } from "./cars/pileup";
+import { createRng } from "./rng";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
 import { parkedCarAt, type HitKind } from "./police/chase";
@@ -201,7 +201,7 @@ import {
   createCarCaller,
   type Arrival,
   type CallAnswer,
-} from "./car/call";
+} from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createCallHint } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";

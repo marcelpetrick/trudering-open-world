@@ -14,10 +14,10 @@ import {
   type WebGLRenderer,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { carForm } from "../../../src/npc/carForms";
-import { createCarMaterial, showType } from "../../../src/npc/carMaterial";
-import { LETTERS } from "../../../src/npc/carPlates";
-import { CAR_SHAPES, POLICE_VARIANT } from "../../../src/npc/carShapes";
+import { carForm } from "../../../src/cars/carForms";
+import { createCarMaterial, showType } from "../../../src/cars/carMaterial";
+import { LETTERS } from "../../../src/cars/carPlates";
+import { CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
 
 interface Shader {
   uniforms: Record<string, { value: unknown }>;
@@ -61,8 +61,8 @@ describe("REQ-077 the points of all types in one texture", () => {
     vi.useFakeTimers();
     vi.resetModules();
     try {
-      const forms = await import("../../../src/npc/carForms");
-      const fresh = await import("../../../src/npc/carMaterial");
+      const forms = await import("../../../src/cars/carForms");
+      const fresh = await import("../../../src/cars/carMaterial");
       const texture = imageOf(fresh.createCarMaterial(0));
       const count = forms.carForm(0, 0).pieces.length;
       const { data } = texture.image as { data: Float32Array };
@@ -95,7 +95,7 @@ describe("REQ-077 the points of all types in one texture", () => {
 
 it("frees its textures with the last car, and shows them again to the next one (REQ-080)", async () => {
   vi.resetModules();
-  const fresh = await import("../../../src/npc/carMaterial");
+  const fresh = await import("../../../src/cars/carMaterial");
   const texturesOf = (material: MeshPhysicalMaterial) => {
     const { carPoints, carLetters } = compile(material).uniforms;
     return [carPoints, carLetters].map((uniform) => uniform?.value as DataTexture);

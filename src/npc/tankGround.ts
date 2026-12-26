@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { bodyHeading } from "./flight";
-import type { Wreck } from "./pileup";
-import { climbOver, type PressedCar } from "./press";
+import { bodyHeading } from "../cars/flight";
+import type { Wreck } from "../cars/pileup";
+import { climbOver, type PressedCar } from "../cars/press";
 
 type HeightAt = (x: number, z: number) => number;
 

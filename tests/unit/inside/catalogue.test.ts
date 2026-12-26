@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { Brush } from "../../../src/inside/brush";
 import { type Look, THINGS as T, type Thing } from "../../../src/inside/catalogue";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 
 const LOOK: Look = {
   wood: 0xb98452,

@@ -2,7 +2,7 @@
 // REQ-068: the driver of a hit car gets out, complains, stays clear of everything and gets in again.
 import { describe, expect, it } from "vitest";
 import { graphemes } from "./fixtures";
-import { circleOutOfBox, type Box, type Velocity } from "../../../src/npc/collision";
+import { circleOutOfBox, type Box, type Velocity } from "../../../src/cars/collision";
 import {
   DRIVER_LINES,
   DRIVER_RADIUS,

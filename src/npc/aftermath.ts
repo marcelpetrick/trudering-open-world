@@ -4,13 +4,13 @@
  * (drivers.ts) and its way back into the traffic (driveOn.ts). A car that cannot drive, or finds no
  * way, waits for the tow truck: it goes once nobody looks (REQ-026). Pure state.
  */
-import { boxContact, circleOutOfBox, type Box, type Velocity } from "./collision";
-import { drives, hurt, newDamage, type CarDamage } from "./crashDamage";
+import { boxContact, circleOutOfBox, type Box, type Velocity } from "../cars/collision";
+import { drives, hurt, newDamage, type CarDamage } from "../cars/crashDamage";
 import { startDriveOn, stepDriveOn, type DriveOn } from "./driveOn";
 import { DRIVER_RADIUS, createDrivers, type Driver } from "./drivers";
-import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "./flight";
+import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "../cars/flight";
 import type { Pose, RoadGraph } from "./graph";
-import { isFlat, type Wreck, type WreckEvent } from "./pileup";
+import { isFlat, type Wreck, type WreckEvent } from "../cars/pileup";
 
 /** At most so many damaged cars drive in the traffic: each one is a draw call of its own. */
 export const MAX_BATTERED = 4;

@@ -6,7 +6,7 @@
  */
 import type { BufferGeometry, Object3D } from "three";
 import type { Lane } from "../npc/graph";
-import { createRng } from "../npc/rng";
+import { createRng } from "../rng";
 import type { MapErrand } from "../ui/minimap";
 import { createMissionHud } from "../ui/missionHud";
 import { createMissionResult } from "../ui/missionResult";

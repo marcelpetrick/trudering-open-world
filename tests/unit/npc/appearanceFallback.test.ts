@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, it, vi } from "vitest";
-import * as random from "../../../src/npc/rng";
+import * as random from "../../../src/rng";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { graphOf, lane } from "./fixtures";
 

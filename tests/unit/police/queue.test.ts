@@ -3,7 +3,7 @@
 // may move it more than 0.6 m, so a restart out of view cannot stand in for driving there.
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
-import { boxGap } from "../../../src/npc/collision";
+import { boxGap } from "../../../src/cars/collision";
 import { HALF_LENGTH, HALF_WIDTH, type PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";
 import { peopleBoxes } from "../../../src/police/space";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
-import { boxContact } from "../../../src/npc/collision";
+import { boxContact } from "../../../src/cars/collision";
 import {
   HALF_LENGTH,
   HALF_WIDTH,

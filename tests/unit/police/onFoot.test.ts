@@ -3,7 +3,7 @@
 // drives off after the catch. The rules (patrol.ts) and the real driver run together.
 import { describe, expect, it } from "vitest";
 import { outOfBodies } from "../../../src/game/bodies";
-import { boxGap, type Box } from "../../../src/npc/collision";
+import { boxGap, type Box } from "../../../src/cars/collision";
 import { HALF_LENGTH, HALF_WIDTH, type PolicePose } from "../../../src/police/drive";
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";

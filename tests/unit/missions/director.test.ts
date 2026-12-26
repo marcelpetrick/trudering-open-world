@@ -10,7 +10,7 @@ import {
 import type { MissionPlayer } from "../../../src/missions/mission";
 import type { Place } from "../../../src/missions/places";
 import { createHighScores } from "../../../src/missions/score";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { createStreets, type StreetSearches } from "../../../src/missions/streets";
 import { graphOf, lane } from "../npc/fixtures";
 import { longStreet, memory, place } from "./fixtures";

@@ -8,7 +8,7 @@ import { Mesh, PerspectiveCamera } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { updateChaseCamera, type ChaseCameraState } from "../../../src/car/camera";
-import { createCarCaller, type CallAnswer } from "../../../src/car/call";
+import { createCarCaller, type CallAnswer } from "../../../src/game/call";
 import {
   collideCar,
   createWorldCarGrid,
@@ -68,9 +68,9 @@ import { peopleNow } from "../../../src/missions/people";
 import { createHighScores } from "../../../src/missions/score";
 import { createStreets } from "../../../src/missions/streets";
 import { createNpcLayer } from "../../../src/npc";
-import { travelOf } from "../../../src/npc/collision";
+import { travelOf } from "../../../src/cars/collision";
 import { parseRoadGraph } from "../../../src/npc/graph";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { wreckGrid } from "../../../src/npc/wreckGrid";
 import {
   newPlaneCamera,

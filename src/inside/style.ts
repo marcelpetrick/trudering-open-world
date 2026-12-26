@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** REQ-065: the colours, floors and wallpapers of a house, from its seed. */
-import { createRng, mixSeed, type Rng } from "../npc/rng";
+import { createRng, mixSeed, type Rng } from "../rng";
 import type { Stuff } from "./brush";
 import type { Look } from "./catalogue";
 import type { Plan, Room, RoomKind } from "./plan";

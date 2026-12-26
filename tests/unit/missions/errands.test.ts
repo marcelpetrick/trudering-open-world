@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ERRAND_IDS, errandsFrom } from "../../../src/missions/errands";
 import type { PlaceKind } from "../../../src/missions/places";
-import { createRng } from "../../../src/npc/rng";
+import { createRng } from "../../../src/rng";
 import { longStreet, place } from "./fixtures";
 
 const HOME = { x: 0, z: -1.5 };

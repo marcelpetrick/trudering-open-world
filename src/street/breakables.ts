@@ -41,8 +41,8 @@ import {
   type Aside,
   type Hull,
 } from "./trunk";
-import { isOver, travelOf, type Box } from "../npc/collision";
-import type { Wreck } from "../npc/pileup";
+import { isOver, travelOf, type Box } from "../cars/collision";
+import type { Wreck } from "../cars/pileup";
 import type { Lying } from "../npc/simulation";
 
 type GridItem =

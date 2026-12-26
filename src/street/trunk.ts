@@ -4,7 +4,7 @@
  * leaves the way of the car, and a car that touches the trunk later pushes it away. So the trunk
  * is never in the body of the car. Pure maths; breakables.ts keeps the state.
  */
-import { boxContact, type Box } from "../npc/collision";
+import { boxContact, type Box } from "../cars/collision";
 import { LYING, type PointXZ, type PostState } from "./posts";
 
 /** The outline of the vehicle that must stay free of trunks (m). */

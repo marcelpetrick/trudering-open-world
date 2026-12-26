@@ -2,7 +2,7 @@
 /** The chosen vehicle (REQ-058): the stored choice, and when the player may change it. Pure. */
 import type { CarState } from "../car/physics";
 import { vehicleSpec, type VehicleSpec } from "../car/spec";
-import { boxContact, type Box } from "../npc/collision";
+import { boxContact, type Box } from "../cars/collision";
 import { distanceToCar, exitPlacement, type CarPose } from "./mode";
 import type { Point } from "./collision";
 

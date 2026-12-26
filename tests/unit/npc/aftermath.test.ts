@@ -3,14 +3,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { MAX_BATTERED, createAftermath, type Around } from "../../../src/npc/aftermath";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
-import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
+import { FLIGHT_STEP, createBody } from "../../../src/cars/flight";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
-import { createPileup, type Wreck } from "../../../src/npc/pileup";
-import { FLAT_HEIGHT, newPress } from "../../../src/npc/press";
+import { createPileup, type Wreck } from "../../../src/cars/pileup";
+import { FLAT_HEIGHT, newPress } from "../../../src/cars/press";
 import { hitAt, straight, walkGraph } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };

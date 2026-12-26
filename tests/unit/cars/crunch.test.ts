@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-082: a hard hit crumples the front, the rear, a side or the roof of a car by its energy.
 import { describe, expect, it } from "vitest";
-import { CAR_DESIGNS, type CarDesign } from "../../../src/npc/carDesigns";
-import { carForm } from "../../../src/npc/carForms";
-import { PIECE } from "../../../src/npc/carMold";
-import { CAR_SHAPES, type CarShape } from "../../../src/npc/carShapes";
+import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
+import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
 import {
   MOST_ROOF,
   MOST_SIDE,
@@ -14,7 +14,7 @@ import {
   mostEnd,
   newCrunch,
   type CrunchHit,
-} from "../../../src/npc/crunch";
+} from "../../../src/cars/crunch";
 
 const types = CAR_SHAPES.map((shape, variant) => [shape.name, variant] as const);
 const SALOON = 1;

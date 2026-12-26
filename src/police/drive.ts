@@ -12,7 +12,7 @@ import type { CarState } from "../car/physics";
 import { limitCar } from "../car/session";
 import { CAR_LENGTH } from "../car/spec";
 import type { ContainsPoint } from "../game/worldArea";
-import { resolveCarAgainstBoxes, type Box, type Velocity } from "../npc/collision";
+import { resolveCarAgainstBoxes, type Box, type Velocity } from "../cars/collision";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "../npc/graph";
 import { idmAcceleration, type IdmParameters } from "../npc/idm";
 import type { Slot } from "../npc/spawn";

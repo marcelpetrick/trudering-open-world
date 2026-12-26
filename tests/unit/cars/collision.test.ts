@@ -10,7 +10,7 @@ import {
   nearestOnBox,
   resolveCarAgainstBoxes,
   touchPoint,
-} from "../../../src/npc/collision";
+} from "../../../src/cars/collision";
 
 const box = (x: number, z: number, heading = 0) => ({ x, z, heading, halfLength: 2, halfWidth: 1 });
 

@@ -15,7 +15,7 @@ import {
   type WalkerState,
   type WalkerWorld,
 } from "../game/walker";
-import { createRng } from "../npc/rng";
+import { createRng } from "../rng";
 import {
   DIZZY_LINES,
   EXCUSE_LINES,

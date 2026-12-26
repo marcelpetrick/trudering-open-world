@@ -9,7 +9,7 @@ import {
   heightOf,
   paintOf,
   variantOf,
-} from "../../../src/npc/carShapes";
+} from "../../../src/cars/carShapes";
 
 const share = (paints: readonly number[]) =>
   PAINTS.filter((paint) => paints.includes(paint)).length / PAINTS.length;

@@ -5,7 +5,7 @@
  * steal from each other and fly off with some. The more often they are fed, the sooner and closer they
  * come. Pure state in fixed steps: the same seed and the same events give the same flock.
  */
-import { createRng } from "../npc/rng";
+import { createRng } from "../rng";
 import { apart, begin, billOf, goAlong, moveBody, newCrow, type Crow, type Goal } from "./crow";
 import { approach, ARRIVED, circleSpot, fly, type Spot3, type Touch } from "./flight";
 import { freshPeanuts, stepPeanut, throwPeanuts, type Hand, type Peanut } from "./peanuts";

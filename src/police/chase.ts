@@ -12,7 +12,7 @@
  * leaving -> idle: the police car has gone.
  * any -> idle: chases are turned off (REQ-052).
  */
-import { nearestOnBox, type Box } from "../npc/collision";
+import { nearestOnBox, type Box } from "../cars/collision";
 import { POLICE, steps } from "./rules";
 
 export type ChasePhase = "idle" | "chasing" | "caught" | "leaving";

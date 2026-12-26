@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid, withPosts } from "../../../src/car/collision";
 import { buggy, CAR_LENGTH, redHatchback, tank } from "../../../src/car/spec";
 import { createBreakables, type Hitter } from "../../../src/street/breakables";
-import { circleOutOfBox } from "../../../src/npc/collision";
+import { circleOutOfBox } from "../../../src/cars/collision";
 import { clearOfWalls } from "../../../src/police/space";
 import { emptyStreetLife, type StreetLifeData } from "../../../src/street/furniture";
 import type { BreakKind } from "../../../src/street/breakRules";

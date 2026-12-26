@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059: a felled trunk on the street and a shoved parked car are in the way of the traffic.
 import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
-import { boxContact, circleOutOfBox, type Box } from "../../../src/npc/collision";
-import { bodyBox, createBody, type Body } from "../../../src/npc/flight";
+import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { boxContact, circleOutOfBox, type Box } from "../../../src/cars/collision";
+import { bodyBox, createBody, type Body } from "../../../src/cars/flight";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
-import type { WreckEvent } from "../../../src/npc/pileup";
+import type { WreckEvent } from "../../../src/cars/pileup";
 import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { BLOCKED_PASS_SECONDS, halfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { graphOf, lane, straight, town } from "./fixtures";

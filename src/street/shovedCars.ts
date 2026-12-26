@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-059, REQ-082: draws the parked cars that a vehicle has moved, dented or pressed. The nearest
- * ones have a mesh of their own (src/npc/wrecks.ts), as many as OWN_SHAPES leaves for them. The
+ * ones have a mesh of their own (src/cars/wrecks.ts), as many as OWN_SHAPES leaves for them. The
  * others go back into the instances of the parked cars, whole or simply flat.
  */
 import type { Object3D } from "three";
-import { OWN_SHAPES } from "../npc/carFleet";
-import { createDamages } from "../npc/damages";
-import type { Scatter } from "../npc/looseParts";
-import type { Wreck } from "../npc/pileup";
-import { createWrecks } from "../npc/wrecks";
+import { OWN_SHAPES } from "../cars/carFleet";
+import { createDamages } from "../cars/damages";
+import type { Scatter } from "../cars/looseParts";
+import type { Wreck } from "../cars/pileup";
+import { createWrecks } from "../cars/wrecks";
 import type { ParkedCars } from "./parkedCars";
 import type { Knock } from "./shoved";
 

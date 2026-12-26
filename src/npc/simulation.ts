@@ -5,7 +5,7 @@
  */
 import type { Roof } from "../car/roof";
 import { redHatchback, type VehicleSpec } from "../car/spec";
-import { CAR_MIX, CAR_SHAPES, PAINTS, POLICE_VARIANT, paintOf, variantOf } from "./carShapes";
+import { CAR_MIX, CAR_SHAPES, PAINTS, POLICE_VARIANT, paintOf, variantOf } from "../cars/carShapes";
 import {
   boxContact,
   nearestOnBox,
@@ -17,7 +17,7 @@ import {
   type CarBox,
   type Flying,
   type MovingCar,
-} from "./collision";
+} from "../cars/collision";
 import {
   FLIGHT_STEP,
   bodyBox,
@@ -28,7 +28,7 @@ import {
   type Face,
   type FlightWorld,
   type Push,
-} from "./flight";
+} from "../cars/flight";
 import {
   SLOT_SPACING,
   crowdSize,
@@ -42,7 +42,7 @@ import {
 } from "./crowd";
 import { createAftermath, type Around } from "./aftermath";
 import { DRIVER_LINES, DRIVER_RADIUS, type DriverStage } from "./drivers";
-import type { Hit } from "./impact";
+import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
 import {
@@ -55,8 +55,14 @@ import {
   type Pedestrian,
   type PedestrianEvent,
 } from "./pedestrians";
-import { CLEARS_CARS, wreckHeight, createPileup, type Wreck, type WreckEvent } from "./pileup";
-import { createRng, mixSeed } from "./rng";
+import {
+  CLEARS_CARS,
+  wreckHeight,
+  createPileup,
+  type Wreck,
+  type WreckEvent,
+} from "../cars/pileup";
+import { createRng, mixSeed } from "../rng";
 import { SHOUT_LINES } from "./shout";
 import {
   CAR_RING,

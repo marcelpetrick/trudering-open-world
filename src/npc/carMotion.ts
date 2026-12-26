@@ -3,11 +3,11 @@
  * How the traffic cars look while they drive (REQ-077): turning and steered wheels, a body that dips
  * and leans on its springs, brake lamps and indicators. It only reads what the cars do (traffic.ts).
  */
-import { CAR_DESIGNS, type CarDesign } from "./carDesigns";
-import type { CarPose } from "./carFleet";
+import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
+import type { CarPose } from "../cars/carFleet";
 import type { Lane } from "./graph";
 import type { TrafficCar } from "./traffic";
-import { hazardLit } from "./wreck";
+import { hazardLit } from "../cars/wreck";
 
 /** Nose down (rad) for each m/s² of braking, and the lean for each m/s² to the side; the most. */
 const DIP = 0.009;

@@ -6,8 +6,8 @@
  */
 import type { CarCollisionGrid } from "../car/collision";
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
-import { POLICE_VARIANT, heightOf } from "../npc/carShapes";
-import { boxGap, type Box } from "../npc/collision";
+import { POLICE_VARIANT, heightOf } from "../cars/carShapes";
+import { boxGap, type Box } from "../cars/collision";
 import type { Pose } from "../npc/graph";
 
 /** The box of the police car. */
