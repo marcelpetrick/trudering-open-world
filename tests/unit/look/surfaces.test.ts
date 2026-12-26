@@ -28,9 +28,16 @@ function loader(missing: string[] = [], sizes: Record<string, number> = {}) {
   return { asked, files, freed, load };
 }
 
-function fakeRenderer() {
+/** `busy`: the graphics card still has other work. */
+function fakeRenderer(card = { busy: false }) {
+  const gl = {
+    ...{ SYNC_GPU_COMMANDS_COMPLETE: 37143, SYNC_STATUS: 37140, UNSIGNALED: 37144 },
+    ...{ fenceSync: () => ({}), deleteSync: vi.fn(), flush: vi.fn(), isContextLost: () => false },
+    getSyncParameter: () => (card.busy ? 37144 : 37145),
+  };
   const copies: [Texture, Texture, number][] = [];
   const renderer = {
+    getContext: () => gl,
     copyTextureToTexture(from: Texture, to: Texture, _region: null, at: Vector3) {
       expect([at.x, at.y]).toEqual([0, 0]);
       copies.push([from, to, at.z]);
@@ -89,6 +96,29 @@ describe("house surfaces", () => {
     expect([uniforms.lookRoofReady.value, uniforms.lookRoofRelief.value]).toEqual([1, 1]);
     expect(uniforms.lookRoofTiles.value).toBe(files.get("roof-tiles"));
     expect(uniforms.lookRoofNormal.value).toBe(files.get("roof-tiles-normal"));
+  });
+
+  it("REQ-073 copies one finish at a time, and only when the graphics card has room", async () => {
+    const { load } = loader();
+    const card = { busy: true };
+    const { renderer, copies } = fakeRenderer(card);
+    const surfaces = createHouseSurfaces(load, true);
+    surfaces.attach(renderer);
+    const moment = () => new Promise((done) => setTimeout(done, 20));
+    await moment();
+    expect(copies).toHaveLength(0);
+    const { push } = copies;
+    copies.push = (copy) => {
+      card.busy = true;
+      return push.call(copies, copy);
+    };
+    for (const count of [2, 4, 6]) {
+      card.busy = false;
+      await vi.waitFor(() => expect(copies).toHaveLength(count));
+      await moment();
+      expect(copies).toHaveLength(count);
+      expect(surfaces.uniforms.lookWallReady.value.filter(Boolean)).toHaveLength(count / 2);
+    }
   });
 
   it("copies the images once, also when several materials share them", async () => {

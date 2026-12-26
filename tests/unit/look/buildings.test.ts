@@ -12,7 +12,7 @@ import {
   Uint8BufferAttribute,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { flatNormals, prepareLookBuildings } from "../../../src/look/buildings";
+import { flatNormals, lookBuildingSteps, prepareLookBuildings } from "../../../src/look/buildings";
 import { ROOF_MATERIALS } from "../../../src/look/houseStyle";
 import { box, walls } from "./houseBoxes";
 
@@ -82,6 +82,22 @@ describe("prepareLookBuildings", () => {
     // The second wall keeps its place: it is merged in world space.
     const position = first.geometry.getAttribute("position");
     expect(Math.max(...Array.from({ length: 72 }, (_, vertex) => position.getX(vertex)))).toBe(6);
+  });
+
+  it("cuts one part in each step, so that the page can answer in between (REQ-073)", () => {
+    const scene = new Group();
+    const parts = ["Walls", "Walls", "Roofs", "Plinths"].map((name) =>
+      part(name, { color: 4, _building: 1, _storeys: 1 }),
+    );
+    scene.add(...parts);
+    const uncut = () => parts.filter(({ geometry }) => geometry.index).length;
+    const left: number[] = [];
+    const steps = lookBuildingSteps(scene, materials);
+    while (!steps.next().done) left.push(uncut());
+    // The first step finds the hidden houses. The last ones merge the walls, the roofs and the rest,
+    // and measure them.
+    expect(left).toEqual([4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0]);
+    expect(parts[0]?.geometry.boundingSphere?.radius).toBeCloseTo(Math.hypot(1, 3, 1), 12);
   });
 
   it("keeps parts apart when their attributes differ", () => {

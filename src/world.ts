@@ -13,6 +13,7 @@ import { heightAt, parseTerrain, type TerrainGrid } from "./game/terrainHeight";
 import { parseTrees } from "./game/trees";
 import { fitsBounds, readWorldArea, type WorldShape } from "./game/worldArea";
 import { lookTextureCredits } from "./look/credits";
+import { allAtOnce } from "./guard/steps";
 import type { FileChecks } from "./guard/worldFetch";
 import type { GroundTiles } from "./look/format2";
 import { buildLook, type LookAssets } from "./look/world";
@@ -74,8 +75,8 @@ function prepareBuildings(scene: Group): Mesh[] {
   return meshes;
 }
 
-/** Builds the scene group, the height lookup and the collider from the loaded slice. */
-export function buildWorld(
+/** Builds the scene group, the height lookup and the collider from the loaded slice, in steps. */
+export function* worldSteps(
   manifest: Manifest,
   assets: WorldAssets,
   {
@@ -89,9 +90,11 @@ export function buildWorld(
   const area = readWorldArea(manifest);
   const field = parseTerrain(manifest.terrain, assets.terrain);
   const groundAt = (x: number, z: number) => heightAt(field, x, z);
+  yield;
   const trees = parseTrees(assets.trees);
   const rings = parseCollision(assets.collision);
   const collider = createCollider(rings, trees);
+  yield;
   const bushes = createBushRecords(trees, (x, z, radius) => {
     if (!fitsBounds(area.bounds, x, z, radius)) return false;
     if (collider.insideFootprint(x, z) || collider.clearance(x, z, radius) < radius) return false;
@@ -105,21 +108,26 @@ export function buildWorld(
     ];
     return points.every(([px, pz]) => isVerge(px, pz));
   });
+  yield;
   assets.ground.colorSpace = SRGBColorSpace;
   assets.ground.anisotropy = 4;
   const look = assets.look
-    ? buildLook(field, area.bounds, assets.ground, assets.buildings, assets.look)
+    ? yield* buildLook(field, area.bounds, assets.ground, assets.buildings, assets.look)
     : undefined;
   const buildings = look ? look.buildings : prepareBuildings(assets.buildings);
   const group = new Group();
   const plants = [...trees, ...bushes];
   const forest = createTreeMeshes(plants, groundAt, treeTextures);
+  yield;
   const shadows = shadowCells(buildings);
+  yield;
   // Format 1 culls its terrain tiles by hand (D-021); the look's patches cull per level.
   const terrain: Group & { updateVisibility?: (camera: Camera) => void } = look
     ? look.ground
     : createTerrain(field, assets.ground, area.bounds);
   group.add(terrain, assets.buildings, ...forest.meshes, ...forest.woundMeshes, ...shadows);
+  const carGrid = createWorldCarGrid(rings, trees);
+  yield;
   return {
     group,
     area,
@@ -134,7 +142,7 @@ export function buildWorld(
     collider,
     /** The outlines of the houses in the local frame, for the big map (REQ-063). */
     outlines: rings,
-    carGrid: createWorldCarGrid(rings, trees),
+    carGrid,
     spawn: manifest.spawn.player,
     carSpawn: manifest.spawn.car,
     attribution: look ? [...manifest.attribution, ...lookTextureCredits] : manifest.attribution,
@@ -149,3 +157,6 @@ export function buildWorld(
     },
   };
 }
+
+/** The same in one go. */
+export const buildWorld = (...of: Parameters<typeof worldSteps>) => allAtOnce(worldSteps(...of));

@@ -11,6 +11,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from "three";
+import { caughtUp } from "./rehearsal";
 
 /** The layers of the wall textures, in the order the shader uses (LAYER in facadeMaterial.ts). */
 export const WALL_SURFACES = [
@@ -94,15 +95,18 @@ export function createHouseSurfaces(load: LoadSurface, relief: boolean) {
       graphics.copyTextureToTexture(from, to, null, new Vector3(0, 0, layer));
       from.dispose();
     };
-    WALL_SURFACES.forEach((_, layer) => {
+    // While the card has other work, a copy would stop the page until that is done (REQ-073).
+    const room = () => caughtUp(graphics.getContext() as WebGL2RenderingContext);
+    for (const layer of WALL_SURFACES.keys()) {
       const [colour, normal] = images[layer] as (typeof images)[number];
-      if (!colour) return;
+      if (!colour) continue;
+      await room();
       copy(colour, uniforms.lookWallColours.value, layer);
       uniforms.lookWallReady.value[layer] = 1;
-      if (!normal) return;
+      if (!normal) continue;
       copy(normal, uniforms.lookWallNormals.value, layer);
       uniforms.lookWallRelief.value[layer] = 1;
-    });
+    }
     const [tiles, normal] = images[WALL_SURFACES.length] as (typeof images)[number];
     if (!tiles) return;
     repeating(tiles, true);

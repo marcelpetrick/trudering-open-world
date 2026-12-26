@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { Group, Mesh, Texture } from "three";
+import type { Group, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import { terrainTriangleHeight } from "../roads/drape";
 import type { WorldBounds } from "../game/worldArea";
 import { createBuildingLod } from "./buildingLod";
-import { prepareLookBuildings } from "./buildings";
+import { lookBuildingSteps } from "./buildings";
 import { createFacadeMaterial, createPlinthMaterial, createRoofMaterial } from "./facadeMaterial";
 import type { TileRect } from "./format2";
 import { createLookGround } from "./ground";
@@ -40,8 +40,8 @@ export const PATCH_CELLS = [256, 128] as const;
 const SQUARE_CELLS = 64;
 const ANISOTROPY = 8;
 
-/** Builds the format 2 ground and buildings with the look materials (D-023). */
-export function buildLook(
+/** Builds the format 2 ground and buildings with the look materials (D-023), in steps. */
+export function* buildLook(
   field: HeightField,
   bounds: WorldBounds,
   overview: Texture,
@@ -75,19 +75,23 @@ export function buildLook(
     loadRadius: high ? 400 : 250,
     unloadRadius: high ? 600 : 400,
   });
+  yield;
   const surfaces = createHouseSurfaces(assets.loadSurface, high);
   const materials = {
     walls: createFacadeMaterial(surfaces),
     roofs: createRoofMaterial(surfaces),
     plinths: createPlinthMaterial(surfaces),
   };
-  const meshes: Mesh[] = prepareLookBuildings(buildings, materials, assets.houseStyles, (x, z) =>
+  const meshes = yield* lookBuildingSteps(buildings, materials, assets.houseStyles, (x, z) =>
     terrainTriangleHeight(field, x, z),
   );
   const lod = createBuildingLod(meshes, materials);
+  yield;
   return {
     ground: ground.group,
     buildings: meshes,
+    /** The pictures of the ground, which the first frame needs on the graphics card. */
+    pictures: [overview, ...Object.values(groundDetail ?? {})],
     /**
      * Streams the ground tiles and sets the building detail around the camera (x, z). `upload`
      * puts the texture of a new tile on the graphics card.

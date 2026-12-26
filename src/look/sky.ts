@@ -9,11 +9,13 @@ import {
   SRGBColorSpace,
   Scene,
   WebGLRenderTarget,
+  type Texture,
   type Vector3,
   type WebGLRenderer,
 } from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { horizonFog } from "./atmosphere";
+import { createRehearsal } from "./rehearsal";
 
 /** A clear late-morning sky with a few fair-weather clouds. */
 const SKY_UNIFORMS = {
@@ -41,32 +43,50 @@ function createSky(sunDirection: Vector3) {
   return sky;
 }
 
-/** Average sky radiance (linear) a few degrees above the horizon, all around. */
-function horizonColor(renderer: WebGLRenderer, sky: Sky): Color {
-  const target = new WebGLRenderTarget(4, 4, { type: FloatType, format: RGBAFormat });
+/** The views and the pixels per side of each, for the colour of the horizon. */
+const VIEWS = 8;
+const SIDE = 4;
+/** The measured colour, for a graphics card that goes away before it has answered. */
+const USUAL_HORIZON = [5.428, 7.581, 8.911] as const;
+
+/** Draws the sky a few degrees above the horizon, all around, as one row of small pictures. */
+function drawHorizon(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
+  const target = new WebGLRenderTarget(VIEWS * SIDE, SIDE, { type: FloatType, format: RGBAFormat });
+  // Each picture clears only its own part.
+  target.scissorTest = true;
   const scene = new Scene();
   scene.add(sky);
   const camera = new PerspectiveCamera(20, 1, 0.1, 10);
-  const pixels = new Float32Array(4 * 4 * 4);
-  const sum = new Color(0, 0, 0);
   const previous = renderer.getRenderTarget();
-  for (let view = 0; view < 8; view++) {
-    const angle = (view / 8) * Math.PI * 2;
+  for (let view = 0; view < VIEWS; view++) {
+    const angle = (view / VIEWS) * Math.PI * 2;
     camera.position.set(0, 0, 0);
     camera.lookAt(Math.cos(angle), 0.07, Math.sin(angle));
+    target.viewport.set(view * SIDE, 0, SIDE, SIDE);
+    target.scissor.copy(target.viewport);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
-    renderer.readRenderTargetPixels(target, 0, 0, 4, 4, pixels);
-    for (let pixel = 0; pixel < 16; pixel++) {
-      sum.r += (pixels[pixel * 4] as number) / 128;
-      sum.g += (pixels[pixel * 4 + 1] as number) / 128;
-      sum.b += (pixels[pixel * 4 + 2] as number) / 128;
-    }
   }
   renderer.setRenderTarget(previous);
   scene.remove(sky);
+  return target;
+}
+
+/** Average sky radiance (linear) of the horizon. The page goes on until the card has answered. */
+async function horizonColor(renderer: WebGLRenderer, sky: Sky): Promise<Color> {
+  const target = drawHorizon(renderer, sky);
+  const pixels = new Float32Array(VIEWS * SIDE * SIDE * 4);
+  await renderer
+    .readRenderTargetPixelsAsync(target, 0, 0, VIEWS * SIDE, SIDE, pixels)
+    .catch(() => undefined);
   target.dispose();
-  return sum;
+  const sum = new Color(0, 0, 0);
+  for (let pixel = 0; pixel < pixels.length; pixel += 4) {
+    sum.r += (pixels[pixel] as number) / (pixels.length / 4);
+    sum.g += (pixels[pixel + 1] as number) / (pixels.length / 4);
+    sum.b += (pixels[pixel + 2] as number) / (pixels.length / 4);
+  }
+  return sum.r > 0 ? sum : sum.setRGB(...USUAL_HORIZON);
 }
 
 /** Clouds and the disc of the sun are left out of the baked lighting and the horizon colour. */
@@ -79,30 +99,48 @@ function clearSky(sunDirection: Vector3): Sky {
 }
 
 /** Bakes the light of the sky; it lives only on the graphics card. */
-function bakeLight(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
+function bakeWith(pmrem: PMREMGenerator, sky: Sky): WebGLRenderTarget {
   const lightingScene = new Scene();
   lightingScene.add(sky);
-  const pmrem = new PMREMGenerator(renderer);
   const light = pmrem.fromScene(lightingScene, 0.04);
   lightingScene.remove(sky);
+  return light;
+}
+
+function bakeLight(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
+  const pmrem = new PMREMGenerator(renderer);
+  const light = bakeWith(pmrem, sky);
   pmrem.dispose();
   return light;
 }
 
 /**
+ * Has the shaders built that turn the reflections of the cars into light: three.js does that when it
+ * compiles the first car. Resolves, once they are built, with a function that lets go of them.
+ */
+export async function prepareReflections(renderer: WebGLRenderer, reflections: Texture) {
+  const { stage, ready } = createRehearsal(renderer);
+  const trial = new PMREMGenerator(stage);
+  trial.fromEquirectangular(reflections).dispose();
+  await ready();
+  return () => trial.dispose();
+}
+
+/**
  * Adds the physically based sky (three.js Sky) with its sun in the direction of the shadow
- * light, and bakes it into the scene's environment light (PMREM). Returns the horizon colour
+ * light, and bakes it into the scene's environment light (PMREM). Resolves with the horizon colour
  * for the fog, so distant ground fades into the sky behind it.
  */
-export function installSky(
-  scene: Scene,
-  renderer: WebGLRenderer,
-  sunDirection: Vector3,
-  fogTint: number,
-) {
-  const sky = clearSky(sunDirection);
-  const horizon = horizonFog(horizonColor(renderer, sky), fogTint);
+async function addSky(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: number) {
+  const { stage, ready } = createRehearsal(renderer);
+  // The shaders stay until this generator goes, so the real work finds them built.
+  const trial = new PMREMGenerator(stage);
+  drawHorizon(stage, sky).dispose();
+  bakeWith(trial, sky).dispose();
+  await ready();
+  const horizon = horizonFog(await horizonColor(renderer, sky), fogTint);
   scene.environment = bakeLight(renderer, sky).texture;
+  trial.dispose();
 
   uniform(sky, "cloudCoverage").value = SKY_UNIFORMS.cloudCoverage;
   uniform(sky, "showSunDisc").value = 1;
@@ -125,9 +163,19 @@ export function installSky(
   // Drawn last: the depth test then skips every pixel already covered.
   sky.renderOrder = 1000;
   scene.add(sky);
+  return horizon;
+}
+
+/** The sky with its light. `light` starts the work and resolves with the colour of the horizon. */
+export function createSkyLight(
+  scene: Scene,
+  renderer: WebGLRenderer,
+  sunDirection: Vector3,
+  fogTint: number,
+) {
+  const sky = clearSky(sunDirection);
   return {
-    sky,
-    horizon,
+    light: () => addSky(scene, renderer, sky, fogTint),
     /** Lets the clouds drift (seconds). */
     tick: (seconds: number) => {
       uniform(sky, "time").value = seconds;

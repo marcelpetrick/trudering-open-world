@@ -10,6 +10,7 @@ import {
   type Material,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { allAtOnce, type Steps } from "../guard/steps";
 import { prepareFacadeGeometry } from "./facadeGeometry";
 import { materialRole, type MaterialRole } from "./format2";
 import {
@@ -105,13 +106,15 @@ function meshesOf(scene: Group, wanted: MaterialRole): Mesh[] {
  *
  * Buildings inside another one are left out, and shafts become plain (REQ-033, A-60). With
  * `groundAt`, the plinths, steps and doors follow the drawn ground.
+ *
+ * This is most of the work of the start, so it is done part by part (REQ-073).
  */
-export function prepareLookBuildings(
+export function* lookBuildingSteps(
   scene: Group,
   materials: BuildingMaterials,
   styles: HouseStyles = {},
   groundAt?: GroundAt,
-): Mesh[] {
+): Steps<Mesh[]> {
   scene.updateMatrixWorld(true);
   const footprints = readFootprints(meshesOf(scene, "walls"));
   const nested = nestedBuildings(footprints);
@@ -120,9 +123,12 @@ export function prepareLookBuildings(
   matchShaftRoofs(meshesOf(scene, "roofs"), shafts);
   const steps: number[] = [];
   const byRole = new Map<MaterialRole, Mesh[]>();
+  const all: Mesh[] = [];
   scene.traverse((object) => {
-    if (!(object instanceof Mesh)) return;
-    const part = object as Mesh;
+    if (object instanceof Mesh) all.push(object as Mesh);
+  });
+  for (const part of all) {
+    yield;
     const role = materialRole((part.material as Material).name);
     withoutBuildings(part.geometry, nested);
     if (role === "walls") prepareFacadeGeometry(part, fitted, steps, groundAt);
@@ -146,7 +152,8 @@ export function prepareLookBuildings(
     if (role !== "unknown") part.material = materials[role];
     part.receiveShadow = true;
     byRole.set(role, [...(byRole.get(role) ?? []), part]);
-  });
+  }
+  yield;
   if (steps.length) {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(steps, 3));
@@ -161,7 +168,19 @@ export function prepareLookBuildings(
     stairs.updateMatrixWorld(true);
     byRole.set("plinths", [...(byRole.get("plinths") ?? []), stairs]);
   }
-  return [...byRole].flatMap(([role, parts]) =>
-    role === "unknown" ? parts : mergeParts(scene, parts),
-  );
+  const merged: Mesh[] = [];
+  for (const [role, parts] of byRole) {
+    merged.push(...(role === "unknown" ? parts : mergeParts(scene, parts)));
+    yield;
+  }
+  // three.js would measure them all in the first picture.
+  for (const { geometry } of merged) {
+    geometry.computeBoundingSphere();
+    yield;
+  }
+  return merged;
 }
+
+/** The same in one go. */
+export const prepareLookBuildings = (...of: Parameters<typeof lookBuildingSteps>) =>
+  allAtOnce(lookBuildingSteps(...of));

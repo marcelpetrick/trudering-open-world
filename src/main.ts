@@ -15,6 +15,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
   type Object3D,
+  type Texture,
 } from "three";
 import version from "../VERSION?raw";
 import {
@@ -140,6 +141,7 @@ import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
 import { installLook } from "./look/install";
+import { caughtUp, shadersReady, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
@@ -260,6 +262,8 @@ import { createGuard } from "./guard";
 import { optional } from "./guard/files";
 import { createLater, notLoaded, whenIdle } from "./guard/later";
 import { messageOf } from "./guard/parts";
+import { createProgress } from "./guard/progress";
+import { inTurns, nextTurn } from "./guard/steps";
 import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "./viewport";
 
 /** Height of the camera's look-at point above the player's feet. */
@@ -297,7 +301,10 @@ function requireElement(selector: string): HTMLElement {
 }
 
 const versionLabel = requireElement("#version");
-const status = requireElement("#status");
+const progress = createProgress(
+  requireElement("#status"),
+  matchMedia("(prefers-reduced-motion: reduce)").matches,
+);
 const modeLabel = requireElement("#mode");
 const controlsLabel = requireElement("#controls");
 const showControlsLine = createKeyLine(controlsLabel);
@@ -384,6 +391,7 @@ async function start() {
     : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
+  progress.say("Loading the world…");
   // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
   const renderer = new WebGLRenderer({ antialias: true, stencil: true });
   renderer.setPixelRatio(choosePixelRatio(window.devicePixelRatio, MAX_PIXEL_RATIO));
@@ -461,7 +469,16 @@ async function start() {
   const fogDensity = fog.density;
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
-  const world = rampWorld(await loadWorld(look.quality, guard.missing), ramps);
+  const [loaded, letGoOfLight] = await Promise.all([
+    loadWorld(look.quality, guard.missing, () => {
+      progress.say("Building the houses and the trees…");
+    }),
+    look.lit,
+  ]);
+  progress.say("Placing the streets, the people and the cars…");
+  // REQ-073: the long steps from here on are tasks of their own, so that the page can answer.
+  await nextTurn();
+  const world = rampWorld(loaded, ramps);
   // REQ-050: the shops load beside the rest. Scene mode has no missions.
   const shops = manual
     ? Promise.resolve([])
@@ -559,6 +576,7 @@ async function start() {
     warn: guard.missing,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
+  await nextTurn();
   // REQ-041: the posts that can be knocked over. They are obstacles of the car grid until they
   // break, as is everything else that is no house (REQ-059).
   const streetObjects = streetData ?? emptyStreetLife();
@@ -662,7 +680,9 @@ async function start() {
           guard.missing,
         )
       : undefined;
+  await nextTurn();
   if (!manual) installRamps(ramps, world, breakables, lanes?.walk);
+  await nextTurn();
   const roadGraph = npcWanted ? lanes : undefined;
   // REQ-041: a bent or broken signal switches its junction off for traffic. The map marks the same
   // junctions (REQ-021), also without traffic.
@@ -772,7 +792,9 @@ async function start() {
           pick: (count) => policeRandom.int(count),
         })
       : undefined;
+  await nextTurn();
   squad?.warmUp({ x: carX, z: carZ });
+  await nextTurn();
   const policePart = guard.part("police", {
     off() {
       // The player is free where they are.
@@ -858,6 +880,7 @@ async function start() {
       touch: touchShown,
     });
   let missions = errandPart.run(makeMissions, undefined);
+  await nextTurn();
   // REQ-058: the chosen vehicle. Only its model is in the scene. The others are built ahead in
   // small steps between the frames, and their shaders compile in the background (REQ-073).
   const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
@@ -880,6 +903,7 @@ async function start() {
   }
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
   let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
+  await nextTurn();
   const trafficCars = () => ofPeople((people) => people.simulation.carBoxes());
   /** The people in the streets, the drivers of hit cars among them. */
   const peopleNear = () => ofPeople((people) => people.simulation.everybody());
@@ -2923,7 +2947,7 @@ async function start() {
   }
 
   function ready() {
-    status.hidden = true;
+    progress.done();
     guard.started();
     performance.mark("world-ready");
     window.__ready = true;
@@ -3316,6 +3340,7 @@ async function start() {
   if (!graphics.lost) runAnimation();
 
   async function settleStart() {
+    progress.say("Preparing the first picture…");
     const startEye = cameraPosition(
       orbit,
       { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
@@ -3330,8 +3355,18 @@ async function start() {
     );
     // Compile the shaders and convert the car's reflection map now, not in the first frame. The
     // look counts every pass of a frame by hand, so the setup renders are dropped from the count.
-    withEveryCar(() => renderer.compile(scene, camera));
-    world.roads?.warmUp((texture) => renderer.initTexture(texture));
+    let shaders: Promise<unknown> | undefined;
+    withEveryCar(() => {
+      shaders = renderer.compileAsync(scene, camera);
+    });
+    letGoOfLight();
+    // The graphics card builds the shaders beside the page, and takes the textures in turns.
+    await shaders;
+    await shadersReady(renderer);
+    const pictures = [...(world.look?.pictures ?? [])];
+    world.roads?.warmUp((texture) => pictures.push(texture));
+    const upload = (texture: Texture) => renderer.initTexture(texture);
+    await inTurns(uploadSteps(scene, pictures, upload), () => caughtUp(gl));
     renderer.info.reset();
   }
 
@@ -3389,7 +3424,7 @@ async function start() {
 }
 
 void start().catch((error: unknown) => {
-  status.hidden = true;
+  progress.done();
   guard.failed(error);
   console.error(error);
 });

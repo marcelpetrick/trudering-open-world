@@ -1311,8 +1311,48 @@ budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 | v0.29.0 | 1,457,686 | |
 | Own reader of the houses | 1,402,531 | 55,155 |
 | Menus load later as well | 1,388,986 | 68,700 |
+| With the [shorter standstills](#shorter-standstills-at-the-start-req-073-and-req-001) | 1,392,103 | 65,583 |
 
-The part with the menus has 14,672 bytes. 73,113 bytes are free now.
+The part with the menus has 14,672 bytes. 69,996 bytes are free now.
+
+### Shorter standstills at the start (REQ-073 and REQ-001)
+
+The page did much of the start in a few long tasks. While a task runs, the page does not answer. A profile of v0.29.0 on
+2026-12-26 (SwiftShader, high quality, load average about 40) showed the causes:
+
+| Task of v0.29.0 | Time (ms) | Now |
+| --- | ---: | --- |
+| Build the world, mostly the houses | 7,200 | part by part, in turns of about 30 ms |
+| First picture: wait for the shaders | 3,223 | the page waits without stopping, then uses one shader per step |
+| First picture: turn the reflections of the cars into light | 2,153 | its shaders are ready before |
+| First picture: send textures to the graphics card | 1,131 | in turns, each when the card has room |
+| Read the colour of the horizon, eight times | 339 | read once, when the card has it |
+| Copy the pictures of the walls | 321 | one finish at a time, when the card has room |
+
+Cutting the houses into triangles is still needed. A cut of our own was not faster than that of three.js: 242 to 616 ms
+against 323 to 581 ms in six rounds.
+
+**Pairs.** Both versions loaded at the same time, each from its own build and port. Headless Chromium, 1280 × 720, SwiftShader,
+traffic on, local server, 2026-12-26, load average 30 to 35 on 20 threads. Seconds from the start of the load; "stop" is the longest
+single task, "busy" the sum of all tasks of 50 ms and more.
+
+| Quality, pair | Ready before | Ready after | Stop before | Stop after | Busy before | Busy after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| high 1 | 35.2 | 34.0 | 5.5 | 1.1 | 14.8 | 11.6 |
+| high 2 | 59.1 | 53.3 | 7.7 | 1.8 | 21.9 | 20.2 |
+| high 3 | 51.7 | 49.0 | 8.3 | 1.7 | 23.6 | 19.3 |
+| high 4 | 35.6 | 34.6 | 6.0 | 1.1 | 15.2 | 11.9 |
+| low 1 | 27.5 | 26.9 | 5.3 | 0.9 | 13.4 | 9.6 |
+| low 2 | 29.1 | 28.0 | 6.0 | 1.0 | 14.9 | 10.7 |
+| low 3 | 26.2 | 26.4 | 5.4 | 0.9 | 13.9 | 10.4 |
+
+- The longest stop is a fifth of the one before. The whole start is only 3 % to 10 % shorter on high, and on low between 4 %
+  shorter and 1 % longer. Most of what is left is the drawing of the first two pictures without a graphics card.
+- **Not measured: a real graphics card.** There the start took 32 to 46 s under heavy load, with tasks of up to 14 s.
+- The bar of the loading screen stands for up to 6 s while SwiftShader draws the first pictures. It does not make the
+  start longer: 48.8 and 36.8 s without it, 47.2 and 37.1 s with it.
+- Asking for the shaders of the world before the people are placed was tried and left out: 1.7 and 2.7 s shorter, then 0.3 s longer.
+- The pictures are the same. In all 13 scenes with a reference picture no pixel differs between the two versions.
 
 ### House repairs while the game loads (REQ-033 and REQ-001)
 

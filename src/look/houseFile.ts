@@ -6,6 +6,7 @@
  */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { inTurns } from "../guard/steps";
 
 /** What the game needs of the list at the start of the file; the numbers are places in its lists. */
 interface HouseList {
@@ -76,13 +77,17 @@ export async function readHouses(file: ArrayBuffer): Promise<Group> {
   }
 
   const looks = materials.map(({ name }) => new MeshStandardMaterial({ name }));
-  const houses = new Group();
-  for (const { attributes, indices, material } of meshes[0].primitives) {
-    const geometry = new BufferGeometry();
-    for (const [name, place] of Object.entries(attributes))
-      geometry.setAttribute(NAMES[name] ?? name.toLowerCase(), read(place));
-    geometry.setIndex(read(indices));
-    houses.add(new Mesh(geometry, looks[material]));
+  function* parts() {
+    const houses = new Group();
+    for (const { attributes, indices, material } of meshes[0].primitives) {
+      const geometry = new BufferGeometry();
+      for (const [name, place] of Object.entries(attributes))
+        geometry.setAttribute(NAMES[name] ?? name.toLowerCase(), read(place));
+      geometry.setIndex(read(indices));
+      houses.add(new Mesh(geometry, looks[material]));
+      yield;
+    }
+    return houses;
   }
-  return houses;
+  return inTurns(parts());
 }

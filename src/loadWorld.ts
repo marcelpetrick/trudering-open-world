@@ -2,6 +2,7 @@
 import { Texture } from "three";
 import { parseTerrain } from "./game/terrainHeight";
 import { needed, optional } from "./guard/files";
+import { inTurns } from "./guard/steps";
 import { createWorldFetch } from "./guard/worldFetch";
 import { readCollision, readManifest, readTerrain, readTrees } from "./guard/worldFiles";
 import { readHouses } from "./look/houseFile";
@@ -12,7 +13,7 @@ import { loadRoads } from "./roads/load";
 import { createSportsGround } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
-import { buildWorld } from "./world";
+import { worldSteps } from "./world";
 
 const load = (url: URL, init?: RequestInit) => fetch(url, init);
 
@@ -22,7 +23,12 @@ const load = (url: URL, init?: RequestInit) => fetch(url, init);
  * the detail textures are used. Without the ground, the houses or their walls it fails with a
  * NeededFileError; every other file has a simpler replacement and goes to `warn` (REQ-080).
  */
-export async function loadWorld(quality: QualitySetting, warn: (text: string) => void) {
+export async function loadWorld(
+  quality: QualitySetting,
+  warn: (text: string) => void,
+  /** All files are here, and the world is built from them. */
+  arrived: () => void,
+) {
   const manifestUrl = new URL(
     `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
     document.baseURI,
@@ -70,17 +76,13 @@ export async function loadWorld(quality: QualitySetting, warn: (text: string) =>
       loadTreeTextures(warn),
       loadLookAssets(manifest, manifestUrl, fetchFile, quality, warn),
     ]);
-  const world = buildWorld(
-    manifest,
-    {
-      terrain,
-      ground,
-      buildings,
-      trees,
-      collision,
-      look,
-    },
-    { treeTextures, ...(roads && { isVerge: (x, z) => roads.surfaceAt(x, z) === "other" }) },
+  arrived();
+  const world = await inTurns(
+    worldSteps(
+      manifest,
+      { terrain, ground, buildings, trees, collision, look },
+      { treeTextures, ...(roads && { isVerge: (x, z) => roads.surfaceAt(x, z) === "other" }) },
+    ),
   );
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).
   const files: Readonly<Record<string, unknown>> = manifest.files;

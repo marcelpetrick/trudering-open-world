@@ -15,7 +15,8 @@ import {
 import { ATMOSPHERE_PRESETS } from "./atmosphere";
 import { lookQuality } from "./settings";
 import type { Probe } from "../perf/frameProfile";
-import { installSky } from "./sky";
+import { createReflectionMap } from "../car/reflections";
+import { createSkyLight, prepareReflections } from "./sky";
 
 interface SunShadows {
   sun: DirectionalLight;
@@ -59,20 +60,26 @@ export function installLook(
   const { sun } = sunShadows;
   const sunDirection = new Vector3().subVectors(sun.position, sun.target.position).normalize();
 
-  let tick: (seconds: number) => void = () => undefined;
-  let relight: () => void = () => undefined;
+  const fog = new FogExp2(atmosphere.fogColor, atmosphere.fogDensity);
+  scene.fog = fog;
+  let sky: ReturnType<typeof createSkyLight> | undefined;
   if (quality === "high") {
-    const sky = installSky(scene, renderer, sunDirection, atmosphere.fogTint);
+    sky = createSkyLight(scene, renderer, sunDirection, atmosphere.fogTint);
     scene.background = null;
-    scene.fog = new FogExp2(sky.horizon, atmosphere.fogDensity);
     scene.environmentIntensity = atmosphere.environment;
     sun.intensity = atmosphere.sun;
     sun.color.setHex(0xffefd9);
-    tick = sky.tick;
-    relight = sky.relight;
   } else {
-    scene.fog = new FogExp2(atmosphere.fogColor, atmosphere.fogDensity);
-    scene.background = scene.fog.color;
+    scene.background = fog.color;
+  }
+  /** The light of the sky and of the reflections, made beside the download of the world (REQ-073). */
+  async function light() {
+    const [letGo, horizon] = await Promise.all([
+      prepareReflections(renderer, createReflectionMap()),
+      sky?.light(),
+    ]);
+    if (horizon) fog.color.copy(horizon);
+    return letGo;
   }
   // The scene's hemisphere fill (main.ts) is kept; the sky light replaces most of it on high.
   const fills: HemisphereLight[] = [];
@@ -108,6 +115,8 @@ export function installLook(
 
   return {
     quality,
+    /** Await it before the first picture. Call its answer once all materials are compiled. */
+    lit: light(),
     /** Draws one frame. Renderer statistics then cover every pass of the frame. */
     render(world: LookWorld, seconds: number, profile?: Probe) {
       renderer.info.reset();
@@ -115,12 +124,12 @@ export function installLook(
       profile?.begin("tiles");
       world.look?.update(camera.position.x, camera.position.z, upload);
       profile?.end("tiles");
-      tick(seconds);
+      sky?.tick(seconds);
       renderer.render(scene, camera);
     },
     /** REQ-080: makes the sky light again after a lost context. */
     restore: () => {
-      relight();
+      sky?.relight();
       renderer.info.reset();
     },
   };
