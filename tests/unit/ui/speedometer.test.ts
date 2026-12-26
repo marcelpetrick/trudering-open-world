@@ -18,16 +18,34 @@ class Node {
   private readonly parts = new Map<string, Node>();
   private drawn = "";
 
+  /** `written` hears of every change of an attribute, as a MutationObserver does. */
+  constructor(private readonly written: () => void) {}
+
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
+    this.written();
   }
   querySelector(selector: string) {
     if (this.drawn !== this.innerHTML) this.parts.clear();
     this.drawn = this.innerHTML;
     if (!this.innerHTML.includes(selector.slice(1, -1))) return null;
-    const known = this.parts.get(selector) ?? new Node();
+    const known = this.parts.get(selector) ?? new Node(this.written);
     this.parts.set(selector, known);
     return known;
+  }
+}
+
+/** The boxes of the page. Each change of one is a change of the page. */
+class Rects extends Map<string, Rect> {
+  written: () => void = () => undefined;
+
+  put(name: string, rect: Rect) {
+    this.set(name, rect);
+    this.written();
+  }
+  drop(name: string) {
+    this.delete(name);
+    this.written();
   }
 }
 
@@ -39,14 +57,32 @@ function page(
     textScale?: () => number;
   } = {},
 ) {
-  const rects = new Map(
+  const rects = new Rects(
     Object.entries(start.rects ?? { header: [28, 28, 817, 178], footer: [28, 652, 841, 692] }),
   );
   const classes = new Set(start.touch ? ["touch-active"] : []);
   const listeners = new Map<string, () => void>();
   const added: Node[] = [];
   const [innerWidth, innerHeight] = start.size ?? [1280, 720];
+  /** The changes of the page that its observer has not heard of yet. */
+  let records: object[] = [];
+  const written = () => void records.push({});
+  rects.written = written;
+  let tell: () => void = () => undefined;
   const view = {
+    MutationObserver: class {
+      constructor(callback: () => void) {
+        tell = callback;
+      }
+      observe(target: unknown, options: unknown) {
+        observed.push([target, options]);
+      }
+      takeRecords() {
+        const taken = records;
+        records = [];
+        return taken;
+      }
+    },
     innerWidth,
     innerHeight,
     addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
@@ -57,6 +93,7 @@ function page(
       paddingLeft: "25px",
     }),
   };
+  const observed: unknown[][] = [];
   let measured = 0;
   const document = {
     defaultView: view,
@@ -64,10 +101,13 @@ function page(
       append: (node: Node) => added.push(node),
       classList: {
         contains: (name: string) => classes.has(name),
-        toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)),
+        toggle: (name: string, on: boolean) => {
+          written();
+          return on ? classes.add(name) : classes.delete(name);
+        },
       },
     },
-    createElement: () => new Node(),
+    createElement: () => new Node(written),
     querySelector: (selector: string) => {
       if (selector === ".hud") {
         measured += 1;
@@ -96,6 +136,13 @@ function page(
     ...{ speedometer, element, rects, classes, listeners, view, values },
     document: document as unknown as Document,
     measured: () => measured,
+    observed,
+    /** The browser tells the observer what happened, as it does after each task. */
+    deliver() {
+      if (records.length === 0) return;
+      records = [];
+      tell();
+    },
     /** What stands in each live part. */
     shown: () =>
       Object.fromEntries(
@@ -234,14 +281,14 @@ describe("createSpeedometer (REQ-064)", () => {
 
   it("gives the speed back to the HUD line where the window has no room", () => {
     const { speedometer, rects, element, classes, shown } = page();
-    rects.set("footer", [28, 186, 1252, 692]);
-    rects.set("header", [28, 28, 1252, 178]);
+    rects.put("footer", [28, 186, 1252, 692]);
+    rects.put("header", [28, 28, 1252, 178]);
     speedometer.update(frame(gauge(50)));
     expect(element.hidden).toBe(true);
     expect(classes.has("speedometer-shown")).toBe(false);
     expect(speedometer.state.place).toBeUndefined();
     // Room for the number only.
-    rects.set("footer", [28, 250, 1252, 692]);
+    rects.put("footer", [28, 250, 1252, 692]);
     speedometer.update(frame(gauge(55), { seconds: 0.2 }));
     expect(element.attributes.get("data-kind")).toBe("compact");
     expect(shown()).toMatchObject({ arc: "25 100", speed: "55" });
@@ -251,34 +298,70 @@ describe("createSpeedometer (REQ-064)", () => {
     const { speedometer, rects, element, classes } = page();
     speedometer.update(frame(gauge(50)));
     expect(element.hidden).toBe(false);
-    rects.set("dialog.map[open]", [12, 12, 1268, 708]);
+    rects.put("dialog.map[open]", [12, 12, 1268, 708]);
     speedometer.update(frame(gauge(50)));
     expect(element.hidden).toBe(true);
     expect(classes.has("speedometer-shown")).toBe(false);
     expect(speedometer.state.place).toBeUndefined();
     // Also beside a map that leaves room at its side, as in a very wide window.
-    rects.set("dialog.map[open]", [12, 12, 700, 708]);
+    rects.put("dialog.map[open]", [12, 12, 700, 708]);
     speedometer.update(frame(gauge(50)));
     expect(element.hidden).toBe(true);
-    rects.delete("dialog.map[open]");
+    rects.drop("dialog.map[open]");
     speedometer.update(frame(gauge(50)));
     expect(element.hidden).toBe(false);
     expect(speedometer.state.speed).toBe(50);
   });
 
   it("follows the other parts and the window in the next frame, and measures only while it shows", () => {
-    const { speedometer, rects, view, measured, element } = page();
+    const { speedometer, rects, view, listeners, measured, element } = page();
     speedometer.update(frame(gauge(50)));
-    rects.set("#minimap", [1053, 494, 1253, 694]);
+    rects.put("#minimap", [1053, 494, 1253, 694]);
     speedometer.update(frame(gauge(50), { seconds: 0 }));
     expect(element.style.top).toBe("286px");
     view.innerWidth = 1300;
+    listeners.get("resize")?.();
     speedometer.update(frame(gauge(50), { seconds: 0 }));
     expect(element.style.left).toBe("1073px");
     expect(measured()).toBe(3);
     speedometer.update(frame(undefined));
     speedometer.update(frame(gauge(50), { on: false }));
     expect(measured()).toBe(3);
+  });
+
+  it("measures only after a change of the page, of the window or of the text size (REQ-073)", () => {
+    let scale = 1;
+    const { speedometer, rects, measured, observed, document, ...browser } = page({
+      textScale: () => scale,
+    });
+    expect(observed).toEqual([
+      [document, { attributes: true, characterData: true, childList: true, subtree: true }],
+    ]);
+    const still = (kmh = 50) => speedometer.update(frame(gauge(kmh), { seconds: 0 }));
+    still();
+    // The page has another class now, which makes the HUD line shorter.
+    still();
+    expect(measured()).toBe(2);
+    // What the dial writes on itself moves no part of the page, heard of at once or later.
+    for (const kmh of [60, 70, 80]) {
+      still(kmh);
+      browser.deliver();
+    }
+    expect(measured()).toBe(2);
+    // A change that the browser has told of already, and one in the same task.
+    rects.put("#mission", [28, 200, 300, 260]);
+    browser.deliver();
+    still();
+    rects.put("#mission", [28, 200, 300, 280]);
+    still();
+    still();
+    expect(measured()).toBe(4);
+    // The text size is a style of the page.
+    scale = 1.5;
+    rects.written();
+    still();
+    still();
+    expect(measured()).toBe(5);
   });
 });
 

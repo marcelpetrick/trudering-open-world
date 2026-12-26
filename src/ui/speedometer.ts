@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The speedometer over the picture (REQ-064, A-63). Screen readers do not get it: the HUD line has
- * the speed as text. It writes to the page only when something moved by a visible amount.
+ * the speed as text. It writes to the page only when something moved by a visible amount, and
+ * measures the page only when a part of it can have moved (REQ-073).
  */
 import { createOdometer, kilometres } from "./odometer";
 import { LIVE_PARTS, faceMarkup, livePart, type LivePart } from "./speedoFace";
@@ -126,7 +127,7 @@ export function createSpeedometer(
   textScale: () => number = () => 1,
 ): Speedometer {
   const { body } = document;
-  const view = document.defaultView as Window;
+  const view = document.defaultView as Window & typeof globalThis;
   const odometer = createOdometer(storage);
   view.addEventListener("pagehide", () => odometer.save());
   const element = document.createElement("div");
@@ -134,6 +135,18 @@ export function createSpeedometer(
   element.setAttribute("aria-hidden", "true");
   element.hidden = true;
   body.append(element);
+
+  /** Whether something happened since the last measurement that can move a part of the page. */
+  let moved = true;
+  const change = () => (moved = true);
+  const watch = new view.MutationObserver(change);
+  watch.observe(document, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+  view.addEventListener("resize", change);
 
   let scale: DialScale | undefined;
   let place: Place | undefined;
@@ -146,6 +159,8 @@ export function createSpeedometer(
   function show(shown: boolean) {
     if (element.hidden !== shown) return;
     element.hidden = !shown;
+    // The HUD line leaves out the speed while the dial shows it.
+    moved = true;
     body.classList.toggle("speedometer-shown", shown);
   }
 
@@ -180,6 +195,25 @@ export function createSpeedometer(
     }
   }
 
+  /** Where the dial has room now. */
+  function findPlace() {
+    // The records are the changes of this very task: the observer hears of them only after it.
+    if (!watch.takeRecords().length && !moved) return;
+    moved = false;
+    const zoom = textScale();
+    const space = measureSpace(document, zoom);
+    const found = space && placeDial(space);
+    // Whole pixels keep the thin marks sharp.
+    const whole = (value: number) => Math.floor(value * zoom);
+    place = found && {
+      kind: found.kind,
+      left: whole(found.left),
+      top: whole(found.top),
+      width: whole(found.width),
+      height: whole(found.height),
+    };
+  }
+
   return {
     get state() {
       const { total, trip } = odometer;
@@ -194,18 +228,8 @@ export function createSpeedometer(
       }
       const fresh = gauge.scale !== scale;
       scale = gauge.scale;
-      // In every frame, so the dial never stays on a part that has moved.
-      const zoom = textScale();
-      const space = measureSpace(document, zoom);
-      const found = space && placeDial(space);
-      // Whole pixels keep the thin marks sharp.
-      place = found && {
-        kind: found.kind,
-        left: Math.floor(found.left * zoom),
-        top: Math.floor(found.top * zoom),
-        width: Math.floor(found.width * zoom),
-        height: Math.floor(found.height * zoom),
-      };
+      // Before the picture is drawn, so the dial never stays on a part that has moved.
+      findPlace();
       // The needle starts at the speed of a vehicle that rolls already.
       speed = fresh ? gauge.speed : approach(speed, gauge.speed, seconds);
       const engine = gauge.rpm ?? 0;
@@ -222,6 +246,8 @@ export function createSpeedometer(
       put("engine", share(rpm, scale.engine?.max ?? 1));
       put("total", `${kilometres(odometer.total)} km`);
       put("trip", `trip ${kilometres(odometer.trip)}`);
+      // What the dial wrote on itself moves nothing else.
+      watch.takeRecords();
     },
   };
 }
