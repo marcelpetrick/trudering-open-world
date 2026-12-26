@@ -10,7 +10,7 @@ export interface Work {
 /** What the page adds up over the measured frames of a scene (layerCount.ts). */
 export interface LayerSums {
   frames: number;
-  /** Redraws of the cached shadow map of the houses and trees. */
+  /** Redraws of the cached shadow maps of the houses and trees. High has two of them. */
   sunRedraws: number;
   work: Record<string, Record<Pass, Work>>;
   /** Samples of how often the picture is filled: 1 is once per pixel. */
@@ -26,7 +26,7 @@ export interface LayerRow {
   readonly layer: string;
   /** Triangles per frame in the picture. */
   readonly main: number;
-  /** Triangles per redraw of the cached shadow map. Most frames do not redraw it. */
+  /** Triangles per redraw of a cached shadow map. Most frames redraw none. */
   readonly sun: number;
   /** Triangles per frame in the shadow map of what moves. */
   readonly movers: number;

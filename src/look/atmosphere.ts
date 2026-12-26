@@ -2,17 +2,17 @@
 import type { Color } from "three";
 
 /**
- * Light and air per quality. Low keeps the earlier look and cost: a flat sky colour, the
- * hemisphere fill and the sun of D-012. High adds the sky dome and its environment light, so
- * the hemisphere fill is small; its fog takes the sky's horizon colour times fogTint.
- * Distances in metres, intensities as three.js light intensities.
+ * Light and air per quality. Low keeps the earlier cost: a flat sky colour, the hemisphere fill and
+ * the sun. High adds the sky dome and a little of its blue light, and has a stronger sun: a place in
+ * the sun gets about three times the light of one in the shade (REQ-079). Its fog takes the sky's
+ * horizon colour times fogTint. The exposure belongs to the tone curve (grade.ts). Distances in metres, intensities as three.js light intensities.
  */
 export const ATMOSPHERE_PRESETS = {
   low: {
     fogColor: 0xadc9df,
     fogDensity: 0.00165,
     fogTint: 1,
-    exposure: 1.15,
+    exposure: 0.88,
     far: 1400,
     sun: 2.1,
     hemisphere: 1.65,
@@ -22,11 +22,11 @@ export const ATMOSPHERE_PRESETS = {
     fogColor: 0xadc9df,
     fogDensity: 0.00135,
     fogTint: 0.62,
-    exposure: 0.85,
+    exposure: 0.87,
     far: 1400,
-    sun: 3,
-    hemisphere: 0.95,
-    environment: 0.14,
+    sun: 4,
+    hemisphere: 1.6,
+    environment: 0.05,
   },
 } as const;
 

@@ -24,10 +24,13 @@ const SKY_UNIFORMS = {
   mieCoefficient: 0.004,
   mieDirectionalG: 0.8,
   cloudCoverage: 0.22,
-  cloudDensity: 0.35,
+  cloudDensity: 0.5,
   cloudElevation: 0.6,
   cloudScale: 0.00025,
 };
+
+/** The sky as drawn, in proportion to the light that it gives: a blue one, not a white one. */
+const SKY_LEVEL = 0.1;
 
 /** One uniform of the Sky shader; throws if three.js renamed it. */
 function uniform(sky: Sky, name: string): { value: unknown } {
@@ -149,14 +152,21 @@ async function addSky(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: 
   const outputHorizon = new Color();
   horizon.getRGB(outputHorizon, SRGBColorSpace);
   sky.material.uniforms.lookHorizon = { value: outputHorizon };
-  const colourSpace = "#include <colorspace_fragment>";
-  if (!sky.material.fragmentShader.includes(colourSpace)) {
-    throw new Error("The three.js Sky shader has no colour space step.");
+  const cloudLight = "0.22 * 0.04";
+  const output = /#include <tonemapping_fragment>\s*#include <colorspace_fragment>/;
+  const { fragmentShader } = sky.material;
+  if (!output.test(fragmentShader) || !fragmentShader.includes(cloudLight)) {
+    throw new Error("The three.js Sky shader has changed: update its patch.");
   }
-  sky.material.fragmentShader = `uniform vec3 lookHorizon;\n${sky.material.fragmentShader}`.replace(
-    colourSpace,
-    `${colourSpace}\ngl_FragColor.rgb = mix(lookHorizon, gl_FragColor.rgb, smoothstep(0.0, 0.16, direction.y));`,
-  );
+  // White clouds: the light of three.js is too weak for them, and the air on the way takes green and
+  // blue from it, which made them mauve.
+  sky.material.fragmentShader = `uniform vec3 lookHorizon;\n${fragmentShader}`
+    .replace(cloudLight, "vec3( 0.034, 0.062, 0.062 )")
+    .replace(
+      output,
+      (steps) =>
+        `gl_FragColor.rgb *= ${SKY_LEVEL};\n${steps}\ngl_FragColor.rgb = mix(lookHorizon, gl_FragColor.rgb, smoothstep(0.0, 0.16, direction.y));`,
+    );
   sky.material.needsUpdate = true;
   sky.scale.setScalar(10_000);
   sky.frustumCulled = false;
@@ -166,7 +176,10 @@ async function addSky(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: 
   return horizon;
 }
 
-/** The sky with its light. `light` starts the work and resolves with the colour of the horizon. */
+/**
+ * The sky with its light. The caller may change `sunDirection` and then call `turn`. `light` starts the
+ * work and resolves with the colour of the horizon.
+ */
 export function createSkyLight(
   scene: Scene,
   renderer: WebGLRenderer,
@@ -174,6 +187,12 @@ export function createSkyLight(
   fogTint: number,
 ) {
   const sky = clearSky(sunDirection);
+  const relight = () => {
+    const clear = clearSky(sunDirection);
+    scene.environment = bakeLight(renderer, clear).texture;
+    clear.geometry.dispose();
+    clear.material.dispose();
+  };
   return {
     light: () => addSky(scene, renderer, sky, fogTint),
     /** Lets the clouds drift (seconds). */
@@ -181,11 +200,13 @@ export function createSkyLight(
       uniform(sky, "time").value = seconds;
     },
     /** REQ-080: bakes the light again after a lost graphics context. */
-    relight: () => {
-      const clear = clearSky(sunDirection);
-      scene.environment = bakeLight(renderer, clear).texture;
-      clear.geometry.dispose();
-      clear.material.dispose();
+    relight,
+    /** REQ-079: the sun stands elsewhere now. */
+    turn: () => {
+      (uniform(sky, "sunPosition").value as Vector3).copy(sunDirection).multiplyScalar(450_000);
+      const before = scene.environment?.renderTarget;
+      relight();
+      before?.dispose();
     },
   };
 }

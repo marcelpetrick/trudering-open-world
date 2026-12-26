@@ -12,7 +12,8 @@ function page() {
   const info = { render: { calls: 0, triangles: 0 } };
   const scene = new Scene();
   const camera = new Camera();
-  const sun = new Camera();
+  /** The cameras of the sharp and of the coarse map of what stands still. */
+  const still = [new Camera(), new Camera()];
   const movers = new Camera();
   const houses = new Group();
   const box = () => new Mesh(new BoxGeometry(), new MeshBasicMaterial());
@@ -48,9 +49,9 @@ function page() {
     resetState: vi.fn(),
     render() {
       stencil = 0;
-      const passes = renderer.shadowMap.autoUpdate ? [movers, ...(sunRedraws ? [sun] : [])] : [];
+      const passes = renderer.shadowMap.autoUpdate ? [movers, ...still.slice(0, sunRedraws)] : [];
       for (const light of passes) {
-        const [mesh] = light === sun ? [house] : [car];
+        const [mesh] = light === movers ? [car] : [house];
         // The arguments that the functions use; three.js gives more.
         const hook = [renderer, mesh, camera, light] as unknown as Parameters<
           Mesh["onBeforeShadow"]
@@ -88,7 +89,7 @@ function page() {
     renderer: { ...renderer, getContext: () => gl },
     scene,
     camera,
-    sun,
+    movers,
     layerOf: (part: unknown) => (part === house ? "houses" : "vehicle"),
     target: () => ({}),
   };
@@ -100,8 +101,8 @@ function page() {
   const benchLayers = (window as unknown as LayerWindow).benchLayers;
   return {
     layers: benchLayers,
-    frame: (redraw = false) => {
-      sunRedraws = redraw ? 1 : 0;
+    frame: (redraws = 0) => {
+      sunRedraws = redraws;
       renderer.shadowMap = view.renderer.shadowMap;
       benchLayers.watch();
       renderer.render();
@@ -115,9 +116,9 @@ describe("installLayers", () => {
   it("adds up the triangles and draw calls of each layer in each pass", () => {
     const { layers, frame } = page();
     // The frames of the warm-up do not count.
-    frame(true);
+    frame(1);
     layers.done(false, false);
-    frame(true);
+    frame(1);
     layers.done(true, false);
     frame();
     layers.done(true, false);
@@ -138,6 +139,16 @@ describe("installLayers", () => {
       },
       pixels: [],
     });
+  });
+
+  it("REQ-079 counts the redraws of the sharp and of the coarse map on their own", () => {
+    const { layers, frame } = page();
+    frame(2);
+    layers.done(true, false);
+    frame(1);
+    layers.done(true, false);
+    expect(layers.sums).toMatchObject({ frames: 2, sunRedraws: 3 });
+    expect(layers.sums.work.houses?.sun).toEqual({ calls: 3, triangles: 36 });
   });
 
   it("counts how often each pixel is drawn, in all and by layer", () => {

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Sun shadows in two maps (tech.md B18 item 5):
- * - the sun's own map holds the static casters (buildings, low-detail tree stand-ins). It is
- *   cached and redrawn only when the focus has moved more than 12 m;
- * - a second light without brightness holds the car and the walker. Its small pass is redrawn
- *   every frame. A shader patch darkens the sun's light by both maps.
+ * Shadows of the sun in maps (tech.md B18 item 5):
+ * - what stands still (buildings, low-detail tree stand-ins) is drawn into cached maps, which are
+ *   drawn again only when the focus has moved on. High has a sharp one near the player and a coarse
+ *   one for the rest; low has one;
+ * - what moves (the car and the walker) has a map of its own, drawn for every picture.
+ * three.js has one map for each light, so the maps after the first belong to lights without
+ * brightness. The shader of the sun reads all of them and works out the light only once.
  */
 import {
   BufferGeometry,
@@ -16,80 +18,207 @@ import {
   Vector3,
   type Object3D,
 } from "three";
+import { light } from "./look/light";
 import { cellKey, worldPositions } from "./worldPositions";
 
 /** Layer of the car and the walker: seen by the camera, drawn only into the mover map. */
 export const MOVER_LAYER = 1;
-/** Layer of shadow-only stand-ins (low-detail trees): drawn only into the static map. */
+/** Layer of shadow-only stand-ins (low-detail trees): drawn only into the static maps. */
 export const STATIC_SHADOW_LAYER = 2;
-/** The maps are re-centred when the focus has moved more than this, in metres. */
-const REFRESH_DISTANCE = 12;
-/** Half the edge of the square that both maps cover, in metres. */
-const HALF_SIZE = 100;
-/** Direction to the sun: the light sits this far from the centre of the maps. */
-const SUN_OFFSET = new Vector3(-85, 145, -55);
 
-/** The sun's shadow lookup in three.js' light loop; the patch goes after its #endif. */
-const SUN_SHADOW =
-  "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;\n\t\t#endif\n";
-const MOVER_SHADOW = `\t\t#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
-\t\tdirectLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
-\t\t#endif
-`;
+/** The strength of the sun by day, until the quality sets its own. */
+const STRENGTH = 2.1;
 
-/** Adds the mover map's shadow to the first directional light (the sun) of the light loop. */
-export function patchShadowChunk(chunk: string): string {
-  if (chunk.split(SUN_SHADOW).length !== 2) {
-    throw new Error("lights_fragment_begin has changed: update the mover shadow patch");
-  }
-  return chunk.replace(SUN_SHADOW, () => SUN_SHADOW + MOVER_SHADOW);
+/** What a map covers. */
+interface Cover {
+  /** Half the edge of its square (m). */
+  readonly half: number;
+  /** Pixels along an edge. */
+  readonly pixels: number;
+  /** It is drawn again when the focus has moved more than this (m). */
+  readonly refresh: number;
+  /** A place is looked up so far (m) outside its surface, more for larger pixels. */
+  readonly lift: number;
 }
+const ONLY: Cover = { half: 100, pixels: 1024, refresh: 12, lift: 0.3 };
+const NEAR: Cover = { half: 40, pixels: 2048, refresh: 10, lift: 0.06 };
+/** Trees cast shadows only within 160 m of the camera (src/trees/lod.ts). */
+const FAR: Cover = { half: 160, pixels: 1536, refresh: 24, lift: 0.3 };
+const MOVERS: Cover = { half: 40, pixels: 1024, refresh: 10, lift: 0.1 };
+
+const LOOP = `directionalLight = directionalLights[ i ];
+		getDirectionalLightInfo( directionalLight, directLight );
+		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`;
+const LIT =
+  "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+
+/**
+ * With more than one map the first light is the sun with all of them, and the other lights are left
+ * out: they are dark. A scene with one map, as a room, stays as three.js has it.
+ */
+export function patchLightLoop(chunk: string): string {
+  const [before, after = "", ...more] = chunk.split(LOOP);
+  const end = after.indexOf(LIT);
+  if (before === undefined || end < 0 || more.length > 0) {
+    throw new Error("lights_fragment_begin has changed: update the shadow patch");
+  }
+  return `${before}#if ( NUM_DIR_LIGHT_SHADOWS < 2 ) || ( UNROLLED_LOOP_INDEX == 0 )
+		directionalLight = directionalLights[ i ];
+		getDirectionalLightInfo( directionalLight, directLight );
+		#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
+		directLight.color *= ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? sunlit() : 1.0;
+		#elif defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )${after.slice(0, end)}${LIT}
+		#endif${after.slice(end + LIT.length)}`;
+}
+
+/**
+ * How much of the sun reaches a place. The near map fades into the far one, and that one into the
+ * light. What moves is in the last map. Far away one look at the map is enough: the card takes the
+ * mean of four pixels for it.
+ */
+export const SUN_LIT = `
+#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
+	// 0 at the rim of a map and outside, 1 from a twentieth of its edge on.
+	float sunInside( vec4 coord ) {
+		vec2 rim = min( coord.xy, 1.0 - coord.xy );
+		return clamp( 20.0 * min( rim.x, rim.y ), 0.0, 1.0 );
+	}
+	#define SUN_MAP( n ) getShadow( directionalShadowMap[ n ], directionalLightShadows[ n ].shadowMapSize, 1.0, directionalLightShadows[ n ].shadowBias, directionalLightShadows[ n ].shadowRadius, vDirectionalShadowCoord[ n ] )
+	float sunlit() {
+		float lit = 1.0;
+		#if NUM_DIR_LIGHT_SHADOWS > 2
+		float near = sunInside( vDirectionalShadowCoord[ 0 ] );
+		if ( near < 1.0 ) {
+			vec4 far = vDirectionalShadowCoord[ 1 ];
+			lit = mix( 1.0, texture( directionalShadowMap[ 1 ], vec3( far.xy, far.z + directionalLightShadows[ 1 ].shadowBias ) ), sunInside( far ) );
+		}
+		if ( near > 0.0 ) lit = mix( lit, SUN_MAP( 0 ), near );
+		#else
+		lit = SUN_MAP( 0 );
+		#endif
+		if ( lit > 0.0 ) lit *= SUN_MAP( NUM_DIR_LIGHT_SHADOWS - 1 );
+		return lit;
+	}
+#endif
+`;
 
 /** Patches three.js' shader source once; call it before the first material compiles. */
 export function installShadowPatch(): void {
-  if (ShaderChunk.lights_fragment_begin.includes(MOVER_SHADOW)) return;
-  ShaderChunk.lights_fragment_begin = patchShadowChunk(ShaderChunk.lights_fragment_begin);
+  if (ShaderChunk.shadowmap_pars_fragment.includes(SUN_LIT)) return;
+  ShaderChunk.lights_fragment_begin = patchLightLoop(ShaderChunk.lights_fragment_begin);
+  ShaderChunk.shadowmap_pars_fragment += SUN_LIT;
 }
 
-function sunLight(intensity: number, layer: number) {
-  const light = new DirectionalLight(0xffefd7, intensity);
-  light.castShadow = true;
-  light.shadow.mapSize.set(1024, 1024);
-  Object.assign(light.shadow.camera, {
-    left: -HALF_SIZE,
-    right: HALF_SIZE,
-    top: HALF_SIZE,
-    bottom: -HALF_SIZE,
-    near: 1,
-    far: 350,
-  });
-  light.shadow.camera.layers.set(layer);
-  light.shadow.normalBias = 0.3;
-  light.shadow.bias = -0.00015;
-  return light;
+function setHalf({ shadow: { camera } }: DirectionalLight, half: number): void {
+  if (camera.right === half) return;
+  Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
+  camera.updateProjectionMatrix();
 }
 
-/** The sun and the mover light; add `objects` to the scene in this order. */
+function setCover(lamp: DirectionalLight, { half, pixels, lift }: Cover): void {
+  setHalf(lamp, half);
+  lamp.shadow.mapSize.set(pixels, pixels);
+  lamp.shadow.normalBias = lift;
+}
+
+function sunLight(...layers: number[]): DirectionalLight {
+  const lamp = new DirectionalLight();
+  lamp.castShadow = true;
+  Object.assign(lamp.shadow.camera, { near: 1, far: 350 });
+  lamp.shadow.camera.layers.disableAll();
+  for (const layer of layers) lamp.shadow.camera.layers.enable(layer);
+  lamp.shadow.bias = -0.00015;
+  setCover(lamp, ONLY);
+  return lamp;
+}
+
+/** The sun with its maps; add `objects` to the scene in this order. */
 export function createSun() {
-  const sun = sunLight(2.1, 0);
-  sun.shadow.camera.layers.enable(STATIC_SHADOW_LAYER);
-  sun.shadow.autoUpdate = false;
-  const movers = sunLight(0, MOVER_LAYER);
-  const centre = new Vector3(Infinity, 0, Infinity);
+  const sun = sunLight(0, STATIC_SHADOW_LAYER);
+  const far = sunLight(0, STATIC_SHADOW_LAYER);
+  const movers = sunLight(MOVER_LAYER);
+  const lamps = [sun, far, movers];
+  /** The cached maps that are in use. An old one shows something that has fallen since. */
+  const cached = [{ lamp: sun, cover: ONLY, old: false }];
+  let widest = ONLY.half;
+  for (const { shadow } of [sun, far]) shadow.autoUpdate = false;
+  for (const { target } of lamps) target.position.set(Infinity, 0, Infinity);
+  far.visible = false;
+
+  let strength = STRENGTH;
+  let version = -1;
+  function shine() {
+    ({ version } = light);
+    for (const lamp of lamps) lamp.color.setHex(light.now.sunColour);
+    sun.intensity = strength * light.now.sun;
+    far.intensity = movers.intensity = 0;
+  }
+  shine();
+  function centre(lamp: DirectionalLight, focus: Vector3) {
+    lamp.target.position.copy(focus);
+    lamp.position.copy(focus).add(light.now.toSun);
+  }
+  const focus = new Vector3();
+
   return {
     sun,
+    far,
     movers,
-    objects: [sun, sun.target, movers, movers.target],
-    /** Re-centres both maps on the focus if it moved more than 12 m; true if it did. */
-    follow: (x: number, y: number, z: number): boolean => {
-      if (Math.hypot(x - centre.x, z - centre.z) <= REFRESH_DISTANCE) return false;
-      centre.set(x, y, z);
-      for (const light of [sun, movers]) {
-        light.target.position.copy(centre);
-        light.position.copy(centre).add(SUN_OFFSET);
+    objects: lamps.flatMap((lamp) => [lamp, lamp.target]),
+    /** For high: a sharp map near the player and a coarse one for the rest, in place of one. */
+    split: () => {
+      cached.splice(
+        0,
+        1,
+        { lamp: sun, cover: NEAR, old: false },
+        { lamp: far, cover: FAR, old: false },
+      );
+      for (const { lamp, cover } of cached) setCover(lamp, cover);
+      setCover(movers, MOVERS);
+      widest = MOVERS.half;
+      far.visible = true;
+    },
+    /** Something fell: `follow` has the cached maps drawn again, one in each picture. */
+    renew: () => {
+      for (const map of cached) map.old = true;
+    },
+    /** Draws all cached maps again with the next picture: the card has lost them. */
+    refresh: () => {
+      for (const { lamp } of cached) lamp.shadow.needsUpdate = true;
+    },
+    /** The next picture draws a cached map again. */
+    pending: () => cached.some(({ lamp }) => lamp.shadow.needsUpdate),
+    /** The strength of the sun by day at the quality that is drawn. */
+    setStrength: (day: number) => {
+      strength = day;
+      shine();
+    },
+    /**
+     * Moves the maps along with the focus on the ground, and turns them when the light has changed;
+     * true if a cached one is drawn again. Only a jump and a change of the light draw two of them in
+     * one picture. At the start the far one waits, and the distance is in the light until then.
+     * What moves may be so far (m) `above` the focus: the shadow of the airplane falls beside it.
+     */
+    follow: (x: number, y: number, z: number, above = 0): boolean => {
+      const changed = light.version !== version;
+      if (changed) shine();
+      setHalf(movers, Math.max(widest, 20 * Math.ceil((0.6 * above + 10) / 20)));
+      focus.set(x, y, z);
+      const start = sun.target.position.x === Infinity;
+      let drawn = false;
+      for (const map of cached) {
+        const { lamp, cover } = map;
+        const { x: atX, z: atZ } = lamp.target.position;
+        const way = Math.hypot(x - atX, z - atZ);
+        const atOnce = changed || (!start && way > 2 * cover.refresh);
+        const due = map.old || way > cover.refresh;
+        if (!atOnce && (drawn || !due)) continue;
+        centre(lamp, focus);
+        if (lamp === sun) centre(movers, focus);
+        map.old = false;
+        lamp.shadow.needsUpdate = drawn = true;
       }
-      sun.shadow.needsUpdate = true;
-      return true;
+      return drawn;
     },
   };
 }

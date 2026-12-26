@@ -45,7 +45,7 @@ describe("createRoadMaterials", () => {
     expect(texture.wrapS).toBe(RepeatWrapping);
     expect(texture.wrapT).toBe(RepeatWrapping);
     expect(texture.colorSpace).toBe(SRGBColorSpace);
-    expect(materials.asphalt.color.getHex()).toBe(0x8c8c8c);
+    expect(materials.asphalt.color.getHex()).toBe(0xe0e0e0);
     expect(materials.asphalt.roughness).toBe(0.92);
     expect(texture.anisotropy).toBe(8);
   });

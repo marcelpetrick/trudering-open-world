@@ -378,6 +378,45 @@ Measured on 2026-12-26 in Node, one step of the simulation at 60 Hz, with ten ca
 - **Download:** the start code has 1,415,233 bytes, less than 5,000 more than without this feature. The [limit](#check-a-performance-budget) is 1,462,099 ([D-029](decisions.md#decisions)). The sound of the horns is a script of its own of 2.6 kB (1.4 kB with gzip) that loads when the audio starts.
 - **Not measured:** the time in a browser on a graphics card.
 
+## Light of a summer day (REQ-079)
+
+[REQ-079](requirements.md#requirements) · [How it works](tech.md#b25-look-world-format-2-client-sky-light-and-post-processing-d-023) · [D-035](decisions.md#d-035-the-light-of-a-summer-day)
+
+The new light may not take more time than the old one. What it adds is saved in the light itself. Counted on 2026-12-26 on high, version 0.30.33 without and with it, before → after:
+
+| For each pixel in the light | Before | After |
+|---|---:|---:|
+| Times the sun is worked out | 2 | 1 |
+| Reads of shadow maps, near the player | 15 | 5 or 10 |
+| in the 4 m where the near map fades into the far one | 15 | 6 or 11 |
+| farther away | 15 | 1 or 6 |
+| on a side that the sun does not reach | 15 | 0 |
+
+The lower number of a pair counts where a wall or a tree already takes the sun away: the map of what moves is not read there.
+
+| Redraws of the cached maps in a second | Before | After (near + far) |
+|---|---:|---:|
+| Drive at 50 km/h | 1.1 | 1.3 + 0.5 |
+| Drive at 120 km/h | 2.7 | 3.1 + 1.3 |
+| Triangles for each redraw at 50 / 120 km/h | 131,282 / 123,701 | 116,334 / 108,642 |
+
+The triangles before are from version 0.30.8; the roofs of the houses have a few more since then.
+
+| Scene | Draw calls | Triangles, mean | Triangles, most in one picture |
+|---|---:|---:|---:|
+| start | 157 → 158 | 560,907 → 561,731 | 564,523 → 565,347 |
+| drive50 | 139 → 140 | 552,870 → 554,920 | 780,389 → 806,083 |
+| drive120 | 141 → 143 | 568,298 → 571,666 | 821,503 → 892,369 |
+| planeHigh | 60 → 62 | 383,419 → 387,615 | 720,639 → 746,465 |
+| forest | 49 → 50 | 411,368 → 411,913 | 537,109 → 527,444 |
+
+- **The start:** the first picture draws the near map and the second one the far map. So the most draw calls in a picture stay the same (188 → 187 at 640 × 360 with traffic; the limit is 206). The first picture has all shaders (65 → 66, one for the contact shade), and no later picture builds one.
+- **Processor:** the drive at 50 km/h, both builds in turn on a busy machine (load average 27 to 35). In parts of the time that the rest of the game takes in the same run, a picture takes 7.1 before and 7.1 after. The contact shade needs about 0.05 ms of it, and one upload.
+- **Time of the drawing:** the same picture in both builds in turn, 1280 × 720 in software (SwiftShader), fastest of 12: the street 6,134 → 5,355 ms, the ground close by 2,418 → 2,335 ms, from the plane 3,678 → 3,156 ms. Measured with version 0.30.8 on a busy machine, so read it as a hint. The graphics card is not measured yet.
+- **Graphics memory:** the shadow maps have 7.6 million pixels in place of 2.1 million, about 30 MB in place of 8 MB (calculated with 4 bytes for each).
+- **Download:** the start code grew by 5,874 bytes to 1,427,934 (limit 1,462,099). The contact shade is a part of 4,008 bytes that only high loads.
+- **Low quality:** the same two maps, one light fewer for each pixel and the cheaper tone curve.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Counts in the page what each layer of the scene draws (REQ-073). Playwright sends the function as
 // text, so it uses only its own names.
-import type { Object3D } from "three";
+import type { Camera, Object3D } from "three";
 import type { LayerSums, Pass } from "./layerTable.ts";
 
 export interface LayerWindow {
@@ -17,7 +17,7 @@ export interface LayerWindow {
 export function installLayers() {
   const view = window.__game?.profile?.view;
   if (!view) throw new Error("The page has no profiling hooks.");
-  const { renderer, scene, camera, sun, layerOf, target: makeTarget } = view;
+  const { renderer, scene, camera, movers, layerOf, target: makeTarget } = view;
   const { render } = renderer.info;
   const { benchMeter: meter } = window as unknown as { benchMeter: { drawing: boolean } };
   const KEEP = 7680;
@@ -28,6 +28,8 @@ export function installLayers() {
   const sums: LayerSums = { frames: 0, sunRedraws: 0, work: {}, pixels: [] };
   const watched = new WeakSet<Object3D>();
   let frame: { layer: string; pass: Pass; calls: number; triangles: number }[] = [];
+  /** The cached shadow maps that this frame draws again. */
+  const redrawn = new Set<Camera>();
   let before = { calls: 0, triangles: 0 };
   /** The layers whose pixels are counted now; undefined while a frame of the game is drawn. */
   let counted: ReadonlySet<string> | undefined;
@@ -62,7 +64,9 @@ export function installLayers() {
         start();
       };
       part.onAfterShadow = (...args) => {
-        end(args[3] === sun ? "sun" : "movers");
+        const [, , , seenFrom] = args;
+        if (seenFrom !== movers) redrawn.add(seenFrom);
+        end(seenFrom === movers ? "movers" : "sun");
         afterShadow(...args);
       };
     });
@@ -160,7 +164,7 @@ export function installLayers() {
   function done(measured: boolean, sample: boolean) {
     if (measured) {
       sums.frames += 1;
-      if (frame.some(({ pass }) => pass === "sun")) sums.sunRedraws += 1;
+      sums.sunRedraws += redrawn.size;
       for (const { layer, pass, calls, triangles } of frame) {
         const none = () => ({ calls: 0, triangles: 0 });
         const work = (sums.work[layer] ??= { main: none(), sun: none(), movers: none() })[pass];
@@ -170,6 +174,7 @@ export function installLayers() {
       if (sample) countPixels();
     }
     frame = [];
+    redrawn.clear();
   }
 
   Object.assign(window, { benchLayers: { sums, watch, done } });

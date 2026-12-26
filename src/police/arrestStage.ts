@@ -97,6 +97,8 @@ export function createArrestStage(canvas: BubbleCanvas) {
 
   return {
     group,
+    /** The figures of the officers; those that nobody sees are not visible. */
+    officers: officers.map(({ mesh }) => mesh),
     /** Shows the scene as it is now; without a figure nothing is drawn. */
     update(cast: readonly Player3D[], figure: Player3D | undefined, seconds: number): void {
       group.visible = figure !== undefined;

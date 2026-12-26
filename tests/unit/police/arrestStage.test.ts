@@ -44,6 +44,8 @@ describe("the stage of the arrest scene (REQ-061)", () => {
     const { stage, officers } = setup();
     expect(stage.group.visible).toBe(false);
     expect(officers).toHaveLength(MOST_OFFICERS);
+    // The contact shade on the ground takes them from here (REQ-079).
+    expect(stage.officers).toEqual(officers);
     expect(new Set(officers.map(({ geometry }) => geometry)).size).toBe(1);
     expect(new Set(officers.map(({ material }) => material)).size).toBe(1);
     expect(new Set(officers.map(({ skeleton }) => skeleton)).size).toBe(MOST_OFFICERS);

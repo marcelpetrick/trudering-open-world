@@ -44,7 +44,8 @@ test("REQ-017 Turnerstraße junction shows textured roads and supports the walke
   await info.attach("Turnerstraße and Reiherweg", { body: png, contentType: "image/png" });
   const [asphalt = 0, paving = 0, kerb = 0] = await pixelRatios(page, png, [
     { colour: "asphalt", left: 550, top: 460, width: 50, height: 45 },
-    { colour: "paving", left: 765, top: 460, width: 25, height: 45 },
+    // In the sun: farther down a tree shades it as dark as the carriageway.
+    { colour: "paving", left: 690, top: 395, width: 25, height: 45 },
     { colour: "kerb", left: 709, top: 497, width: 3, height: 6 },
   ]);
   expect(asphalt, "asphalt in the carriageway").toBeGreaterThanOrEqual(0.95);

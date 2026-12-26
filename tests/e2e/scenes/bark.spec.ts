@@ -74,8 +74,9 @@ async function draw(page: Page, eye: Eye, target: Eye) {
 async function photo(page: Page, path: string, eye: Eye, target: Eye) {
   const cost = await draw(page, eye, target);
   const png = await page.screenshot({ path });
-  // The middle of the picture, where the camera looks at the wound.
-  const probe = { left: 380, top: 150, width: 200, height: 240, colour: "wood" } as const;
+  // The trunk in the middle of the picture, where the camera looks at the wound. The shed of boards
+  // behind it and the sunny grass beside it have the colour of wood too, so they stay outside.
+  const probe = { left: 425, top: 190, width: 115, height: 200, colour: "wood" } as const;
   const [wood = NaN] = await pixelRatios(page, png, [probe]);
   return { ...cost, wood };
 }

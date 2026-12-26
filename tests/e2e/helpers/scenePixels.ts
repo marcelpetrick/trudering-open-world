@@ -46,8 +46,8 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
           const neutral = high - low < 18;
           const matches = {
             sky: blue > red + 12 && blue > green + 4,
-            asphalt: neutral && low > 8 && high < 75,
-            paving: neutral && low > 75 && high < 155,
+            asphalt: neutral && low > 8 && high < 80,
+            paving: neutral && low > 80 && high < 155,
             kerb: neutral && low >= 155 && high < 200,
             car: red > green + 25 && red > blue + 25,
             // Window panes: dark grey-blue glass; plaster: light and nearly grey (REQ-023).

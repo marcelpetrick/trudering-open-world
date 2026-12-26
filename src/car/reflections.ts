@@ -8,6 +8,7 @@ import {
   LinearSRGBColorSpace,
   RGBAFormat,
 } from "three";
+import { light } from "../look/light";
 
 const WIDTH = 64;
 const HEIGHT = 32;
@@ -18,8 +19,8 @@ const HORIZON: Rgb = [0.75, 0.8, 0.86];
 const ZENITH: Rgb = [0.1, 0.25, 0.6];
 const GROUND: Rgb = [0.22, 0.21, 0.19];
 const FLOOR: Rgb = [0.05, 0.05, 0.05];
-/** The sun: elevation sin, azimuth in radians and its linear brightness. */
-const SUN = { elevation: Math.sin(0.9), azimuth: 2.2, cosine: 0.985, brightness: 9 };
+/** The disc of the sun: the cosine of its half angle and its linear brightness by day. */
+const SUN = { cosine: 0.985, brightness: 9 };
 
 function mix(from: Rgb, to: Rgb, amount: number): Rgb {
   return [0, 1, 2].map(
@@ -39,26 +40,18 @@ export function skyColor(elevation: number, azimuth: number): Rgb {
           mix(GROUND, FLOOR, -elevation),
           Math.min(1, -elevation * 4),
         );
-  const cosine =
-    Math.sqrt(1 - elevation ** 2) *
-      Math.sqrt(1 - SUN.elevation ** 2) *
-      Math.cos(azimuth - SUN.azimuth) +
-    elevation * SUN.elevation;
-  const glow =
-    cosine > SUN.cosine ? SUN.brightness * ((cosine - SUN.cosine) / (1 - SUN.cosine)) : 0;
-  return [base[0] + glow, base[1] + glow * 0.95, base[2] + glow * 0.85];
+  const { now } = light;
+  const { x, y, z } = now.toSun;
+  // The azimuth counts from the west, so the way east is its minus cosine (three.js, equirectUv).
+  const across = -(x * Math.cos(azimuth) + z * Math.sin(azimuth)) * Math.sqrt(1 - elevation ** 2);
+  const cosine = (across + y * elevation) / Math.hypot(x, y, z);
+  const brightness = SUN.brightness * now.sun;
+  const glow = cosine > SUN.cosine ? brightness * ((cosine - SUN.cosine) / (1 - SUN.cosine)) : 0;
+  const [red, green, blue] = base;
+  return [red * now.sky + glow, green * now.sky + glow * 0.95, blue * now.sky + glow * 0.85];
 }
 
-let map: DataTexture | undefined;
-
-/**
- * A small equirectangular sky for reflections on paint, glass and chrome: the scene has no
- * environment of its own. Three.js turns it into a filtered cube map on the first render
- * (42 draw calls), so that all cars share one (REQ-077).
- */
-export function createReflectionMap(): DataTexture {
-  if (map) return map;
-  const data = new Uint16Array(WIDTH * HEIGHT * 4);
+function paint(data: Uint16Array): void {
   for (let row = 0; row < HEIGHT; row++) {
     const elevation = Math.sin(((row + 0.5) / HEIGHT - 0.5) * Math.PI);
     for (let column = 0; column < WIDTH; column++) {
@@ -70,6 +63,28 @@ export function createReflectionMap(): DataTexture {
       );
     }
   }
+}
+
+let map: DataTexture | undefined;
+
+/** Paints the sky of the reflections again after a change of the light (REQ-079). */
+export function repaintReflections(): void {
+  if (!map) return;
+  paint(map.image.data as Uint16Array);
+  // three.js keeps the map that it filtered from this one until this one goes; then it makes both anew.
+  map.dispose();
+  map.needsUpdate = true;
+}
+
+/**
+ * A small equirectangular sky for reflections on paint, glass and chrome: the scene has no
+ * environment of its own. Three.js turns it into a filtered cube map on the first render
+ * (42 draw calls), so that all cars share one (REQ-077).
+ */
+export function createReflectionMap(): DataTexture {
+  if (map) return map;
+  const data = new Uint16Array(WIDTH * HEIGHT * 4);
+  paint(data);
   const texture = new DataTexture(data, WIDTH, HEIGHT, RGBAFormat, HalfFloatType);
   texture.mapping = EquirectangularReflectionMapping;
   texture.colorSpace = LinearSRGBColorSpace;

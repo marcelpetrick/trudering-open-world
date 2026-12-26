@@ -6,6 +6,7 @@ import {
   FogExp2,
   Group,
   HemisphereLight,
+  InstancedMesh,
   Matrix4,
   PCFShadowMap,
   PerspectiveCamera,
@@ -145,6 +146,7 @@ import type { House } from "./inside/house";
 import { createPorchView } from "./inside/porchView";
 import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
+import { installGrade } from "./look/grade";
 import { installLook } from "./look/install";
 import { caughtUp, shadersReady, unlessLost, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
@@ -178,6 +180,7 @@ import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
 import { withParkedCars } from "./street/parkedCars";
 import { rampAt, type Ramp } from "./street/ramps";
+import { barrierPieces } from "./street/barriers";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
@@ -404,6 +407,7 @@ async function start() {
     : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
+  installGrade();
   progress.say("Loading the world…");
   // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
   const renderer = new WebGLRenderer({ antialias: true, stencil: true });
@@ -443,9 +447,8 @@ async function start() {
   // The look (installLook below) sets the sky, the fog and the strength of this fill.
   scene.add(new HemisphereLight(0xdce9ff, 0xa39a81, 1.65));
 
-  // Buildings and trees shadow into a cached map, the car and the walker into one per frame.
+  // Buildings and trees shadow into cached maps, the car and the walker into one per frame.
   const sunShadows = createSun();
-  const { sun } = sunShadows;
   scene.add(...sunShadows.objects);
 
   const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
@@ -482,11 +485,18 @@ async function start() {
   remakes.push(look.restore);
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
-  const [loaded, letGoOfLight] = await Promise.all([
+  const [loaded, letGoOfLight, shade] = await Promise.all([
     loadWorld(look.quality, guard.missing, () => {
       progress.say("Building the houses and the trees…");
     }),
     look.lit,
+    // REQ-079: the dark contact below what stands and moves. Low quality does without it.
+    optional(
+      "The contact shade",
+      () => (look.quality === "high" ? import("./look/contact") : undefined),
+      undefined,
+      guard.missing,
+    ),
   ]);
   progress.say("Placing the streets, the people and the cars…");
   // REQ-073: the long steps from here on are tasks of their own, so that the page can answer.
@@ -497,10 +507,7 @@ async function start() {
     ? Promise.resolve([])
     : loadShops(world.files, world.manifestUrl, world.fetchFile, guard.missing);
   once(() => world.bakeTreeImpostors(renderer));
-  remakes.push(
-    () => world.look?.restore(),
-    () => (sun.shadow.needsUpdate = true),
-  );
+  remakes.push(() => world.look?.restore(), sunShadows.refresh);
   // Setup renders (sky light, impostors) are not frames; see renderer.compile below.
   renderer.info.reset();
   scene.add(world.group);
@@ -619,18 +626,32 @@ async function start() {
   const barkMissing = (error: unknown) => {
     guard.missing(`The torn bark does not load: ${messageOf(error)}`);
   };
+  const contactPart = guard.part("contact shade", {
+    off: () => contact && (contact.mesh.visible = false),
+  });
+  const contact = shade?.createContactShade({
+    ...{ trees: world.trees, outlines: world.outlines, heightAt: world.heightAt },
+    hedges: barrierPieces({ hedges: streetObjects.hedges, fences: [] }),
+  });
+  if (contact) scene.add(contact.mesh);
   const breaking = createBreakScene({
     breakables,
     pieces,
     heightAt: world.heightAt,
-    setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
+    setBarrier(ref, standing) {
+      streetLife?.setBarrier(ref, standing);
+      contact?.open(ref, standing);
+    },
     setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
     setTreePose: world.setTreePose,
     setTreeWounds: (tree) => void world.setTreeWounds(tree).catch(barkMissing),
-    removeTrunk: world.collider.removeTrunk,
+    removeTrunk(x, z) {
+      world.collider.removeTrunk(x, z);
+      contact?.fell(x, z);
+    },
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
-    refreshShadows: () => (sun.shadow.needsUpdate = true),
+    refreshShadows: sunShadows.renew,
     showShoved: (cars) => streetLife?.showShoved(cars, otherShapes()),
     dentShoved(knock) {
       const loose = streetLife?.dentShoved(knock);
@@ -2934,16 +2955,32 @@ async function start() {
     }
   }
 
+  function shadeContacts() {
+    if (!contact) return;
+    contact.begin(camera.position);
+    contact.vehicle(vehicle.root.position, car.heading, vehicle.spec);
+    if (character.group.visible) contact.person(character.group.position);
+    if (arrestStage?.group.visible)
+      for (const { visible, position } of arrestStage.officers)
+        if (visible) contact.person(position);
+    if (cats.group.visible) for (const { position } of cats.group.children) contact.cat(position);
+    const people = npc?.object3d.getObjectByName("NPC people");
+    if (people instanceof InstancedMesh) {
+      contact.crowd(people.instanceMatrix.array, people.count);
+    }
+    contact.update();
+  }
+
   const render = () => {
     look.render(world, frame.now.ticks * STEP, profile);
   };
   function drawWorld({ first }: Moment) {
-    const updateStatic = sun.shadow.needsUpdate;
+    const updateStatic = sunShadows.pending();
     world.layers.terrain.updateVisibility?.(camera);
     withEveryCar(render);
     // It is long, also after a new graphics context, and says nothing about the speed (REQ-072).
     if (first) fpsMeter.pause(performance.now());
-    if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
+    if (updateStatic && !sunShadows.pending()) staticShadowUpdates += 1;
   }
 
   const frame = createFrame({
@@ -3024,7 +3061,9 @@ async function start() {
       sun: {
         run({ view }) {
           focus = view === "fly" && !flight ? camera.position : playerDrawn();
-          sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
+          const ground = world.heightAt(focus.x, focus.z);
+          const above = flight ? flight.pose.y - ground : 0;
+          sunShadows.follow(focus.x, ground, focus.z, above);
         },
       },
       crows: { guard: crowPart, run: playCrows },
@@ -3058,6 +3097,7 @@ async function start() {
       streetView: { run: () => streetLife?.updateView(camera, otherShapes()) },
       roads: { run: () => void world.roads?.update(camera.position.x, camera.position.z) },
       pose: { run: ({ view }) => poseFigure(view) },
+      contact: { guard: contactPart, run: shadeContacts },
       errands: {
         run() {
           const atDoor = porch?.side !== undefined;

@@ -28,9 +28,9 @@ export interface RoadMaterialSpec {
 }
 
 export const ROAD_MATERIALS: Record<RoadMaterial, RoadMaterialSpec> = {
-  // Dark asphalt: the tint darkens the light "clean asphalt" photo.
+  // Grey asphalt: the tint darkens the light "clean asphalt" photo a little, so shade on it still shows.
   asphalt: {
-    color: 0x8c8c8c,
+    color: 0xe0e0e0,
     roughness: 0.92,
     repeat: 4,
     texture: "asphalt.webp",

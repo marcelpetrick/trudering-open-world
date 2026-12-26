@@ -247,7 +247,7 @@ export interface ProfileOptions extends Stage {
   readonly profile: FrameProfile;
   readonly renderer: WebGLRenderer;
   readonly scene: Scene;
-  readonly shadows: { readonly sun: DirectionalLight; readonly movers: DirectionalLight };
+  readonly shadows: Readonly<Record<"sun" | "far" | "movers", DirectionalLight>>;
   /** The objects of each layer now. */
   readonly groups: () => Readonly<Record<string, Object3D[]>>;
   /** The height of the camera's look-at point above the feet of the player (m). */
@@ -264,7 +264,7 @@ export interface ProfileOptions extends Stage {
 /** The hooks of the profiling run: `window.__game.profile`. */
 export function createProfileHooks(game: ProfileOptions) {
   const { frame, gl, camera, lookAt, keys, profile, renderer, scene, shadows } = game;
-  const { sun, movers } = shadows;
+  const { sun, far, movers } = shadows;
   let submitted: number | undefined;
 
   /**
@@ -284,8 +284,11 @@ export function createProfileHooks(game: ProfileOptions) {
       groups.map(([name, parts]) => [`no ${name}`, hide(parts)]),
     );
     variants["static shadow redraw"] = () => {
-      sun.shadow.needsUpdate = true;
-      return () => (sun.shadow.needsUpdate = false);
+      const redraw = (on: boolean) => {
+        sun.shadow.needsUpdate = far.shadow.needsUpdate = on;
+      };
+      redraw(true);
+      return () => redraw(false);
     };
     variants["no mover shadow"] = () => {
       movers.castShadow = false;
@@ -349,7 +352,7 @@ export function createProfileHooks(game: ProfileOptions) {
       settle: game.settleStart,
       frames: game.loop,
       view: {
-        ...{ renderer, scene, camera, sun: sun.shadow.camera },
+        ...{ renderer, scene, camera, movers: movers.shadow.camera },
         layerOf: layerNames(game.groups(), STATIC_SHADOW_LAYER),
         target: (width, height) => new WebGLRenderTarget(width, height, { stencilBuffer: true }),
       },

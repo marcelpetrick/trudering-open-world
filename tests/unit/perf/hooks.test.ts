@@ -278,7 +278,7 @@ describe("the hooks of the profiling run", () => {
     const base = stage();
     let clock = 0;
     const profile = createFrameProfile(() => clock);
-    const sun = new DirectionalLight();
+    const [sun, far] = [new DirectionalLight(), new DirectionalLight()];
     const movers = new DirectionalLight();
     movers.castShadow = true;
     const tree = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
@@ -291,6 +291,7 @@ describe("the hooks of the profiling run", () => {
       render() {
         render.calls += 1 + Number(trees.visible) + Number(movers.castShadow);
         render.calls += 10 * Number(sun.shadow.needsUpdate);
+        render.calls += 100 * Number(far.shadow.needsUpdate);
         render.triangles += 12 * Number(trees.visible);
       },
     } as unknown as WebGLRenderer;
@@ -300,7 +301,7 @@ describe("the hooks of the profiling run", () => {
     const place = vi.fn();
     const scene = new Scene();
     const hooks = createProfileHooks({
-      ...{ ...base.game, profile, renderer, scene, shadows: { sun, movers }, eyeHeight: 1.5 },
+      ...{ ...base.game, profile, renderer, scene, shadows: { sun, far, movers }, eyeHeight: 1.5 },
       ...{ groups: () => ({ trees: [trees], roads: [road] }), resume, settleStart, loop, place },
     });
     const pass = (ms: number) => (clock += ms);
@@ -314,6 +315,7 @@ describe("the hooks of the profiling run", () => {
       road,
       movers,
       sun,
+      far,
       pass,
       scene,
       place,
@@ -340,10 +342,15 @@ describe("the hooks of the profiling run", () => {
   });
 
   it("give what the benchmark plays with", () => {
-    const { hooks, renderer, scene, sun, tree, place, game } = profiling();
+    const { hooks, renderer, scene, movers, tree, place, game } = profiling();
     const { view, memory, ...state } = hooks.state();
     expect(memory).toBe(renderer.info.memory);
-    expect(view).toMatchObject({ renderer, scene, camera: game.camera, sun: sun.shadow.camera });
+    expect(view).toMatchObject({
+      renderer,
+      scene,
+      camera: game.camera,
+      movers: movers.shadow.camera,
+    });
     expect(view.layerOf(tree)).toBe("trees");
     const target = view.target(8, 4);
     expect([target.width, target.height, target.stencilBuffer]).toEqual([8, 4, true]);
@@ -395,13 +402,13 @@ describe("the hooks of the profiling run", () => {
   });
 
   it("measure the view with one layer changed at a time, and put all of it back", async () => {
-    const { hooks, trees, road, movers, sun } = profiling();
+    const { hooks, trees, road, movers, sun, far } = profiling();
     const { layers, contents } = await hooks.state().prepare("start");
     expect(layers).toEqual([
       { name: "all", calls: 3, triangles: 12 },
       { name: "no trees", calls: 2, triangles: 0 },
       { name: "no roads", calls: 3, triangles: 12 },
-      { name: "static shadow redraw", calls: 13, triangles: 12 },
+      { name: "static shadow redraw", calls: 113, triangles: 12 },
       { name: "no mover shadow", calls: 2, triangles: 12 },
     ]);
     expect(contents).toEqual({
@@ -409,6 +416,6 @@ describe("the hooks of the profiling run", () => {
       roads: { meshes: 0, triangles: 0 },
     });
     expect([trees.visible, road.visible, movers.castShadow]).toEqual([true, false, true]);
-    expect(sun.shadow.needsUpdate).toBe(false);
+    expect([sun, far].map(({ shadow }) => shadow.needsUpdate)).toEqual([false, false]);
   });
 });

@@ -3,12 +3,12 @@ import { expect, it } from "vitest";
 import { Color } from "three";
 import { ATMOSPHERE_PRESETS, horizonFog } from "../../../src/look/atmosphere";
 
-it("keeps the earlier light and fog on low and adds the sky light on high", () => {
+it("REQ-079 has a flat sky on low, and a strong sun with a soft fill and the sky light on high", () => {
   expect(ATMOSPHERE_PRESETS.low).toEqual({
     fogColor: 0xadc9df,
     fogDensity: 0.00165,
     fogTint: 1,
-    exposure: 1.15,
+    exposure: 0.88,
     far: 1400,
     sun: 2.1,
     hemisphere: 1.65,
@@ -18,11 +18,11 @@ it("keeps the earlier light and fog on low and adds the sky light on high", () =
     fogColor: 0xadc9df,
     fogDensity: 0.00135,
     fogTint: 0.62,
-    exposure: 0.85,
+    exposure: 0.87,
     far: 1400,
-    sun: 3,
-    hemisphere: 0.95,
-    environment: 0.14,
+    sun: 4,
+    hemisphere: 1.6,
+    environment: 0.05,
   });
 });
 

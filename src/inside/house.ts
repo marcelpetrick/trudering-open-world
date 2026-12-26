@@ -32,6 +32,7 @@ import { type HouseFacts, toHouse } from "./facts";
 import { furnish } from "./furnish";
 import { createLights } from "./light";
 import { createPerson, whoIsHome } from "./people";
+import { light } from "../look/light";
 import { createPlan, type Rect, type Room, STOREY } from "./plan";
 import { drawShell } from "./shell";
 import { createStyle } from "./style";
@@ -39,9 +40,10 @@ import { createTextures, TILE_METRES } from "./textures";
 import { createWalk, START } from "./walk";
 
 /** The brightness of the picture inside. */
-export const EXPOSURE = 1.75;
-/** The sun stands there from the middle of the world (src/shadows.ts). */
-const SUN = { x: -85, y: 145, z: -55 } as const;
+export const EXPOSURE = 0.9;
+/** The strength of the sun and of the light from everywhere by day. */
+const SUN = 2.4;
+const SKY = 2.95;
 /** The view from the windows: a cylinder of this size (m), with the lawn at height 0. */
 const VIEW = { radius: 34, height: 50, ground: 0.345 } as const;
 
@@ -158,11 +160,10 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   scene.add(ground);
 
   // The corners carry the light of the room; these add a little shape and the spots of the sun.
-  scene.add(new HemisphereLight(0xffffff, 0xf2ebe0, 2.95));
+  const sky = new HemisphereLight(0xffffff, 0xf2ebe0);
   const fill = new DirectionalLight(0xfff4e4, 0.3);
   fill.position.set(3, 6, -4);
-  const sun = new DirectionalLight(0xffe2b8, 2.4);
-  const { x: sx, z: sz } = toHouse({ x: 0, z: 0, heading: facts.heading }, SUN.x, SUN.z);
+  const sun = new DirectionalLight(0xffe2b8);
   const [hall] = plan.rooms as [Room, ...Room[]];
   const [low, high] = [
     Math.min(...plan.rooms.map(({ x0 }) => x0)),
@@ -171,7 +172,19 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   const middle = { x: (low + high) / 2, z: hall.z1 / 2 };
   const size = Math.hypot(high - low, hall.z1) / 2 + 3;
   sun.target.position.set(middle.x, STOREY / 2, middle.z);
-  sun.position.set(middle.x + sx / 4, STOREY / 2 + SUN.y / 4, middle.z + sz / 4);
+  let shone = -1;
+  /** The light of the world outside falls in (REQ-079). */
+  function shine() {
+    const { now, version } = light;
+    if (version === shone) return;
+    shone = version;
+    const { x, y, z } = now.toSun;
+    const { x: sx, z: sz } = toHouse({ x: 0, z: 0, heading: facts.heading }, x, z);
+    sun.position.set(middle.x + sx / 4, STOREY / 2 + y / 4, middle.z + sz / 4);
+    sun.intensity = SUN * now.sun;
+    sky.intensity = SKY * now.sky;
+  }
+  shine();
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, {
@@ -186,7 +199,7 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   sun.shadow.camera.layers.enableAll();
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.01;
-  scene.add(fill, sun, sun.target);
+  scene.add(sky, fill, sun, sun.target);
 
   const person = stay && createPerson(plan, stay, createCanvas);
   if (person) scene.add(person.figure, person.bubble);
@@ -248,6 +261,7 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
       }
+      shine();
       const outside = renderer.toneMappingExposure;
       renderer.toneMappingExposure = EXPOSURE;
       try {

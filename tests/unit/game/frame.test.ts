@@ -121,7 +121,7 @@ describe("the order of the parts", () => {
     const { frame, take } = game();
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose"],
+      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact"],
       ...["errands", "buttons", "doorHint", "maps", "dial", "world", "counts", "steady"],
     ]);
   });
@@ -216,7 +216,7 @@ describe("a part that throws", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose", "errands off"],
+      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact", "errands off"],
       ...["no errands", "buttons", "doorHint", "maps", "dial", "world", "counts", "steady"],
     ]);
     expect(noted).toHaveLength(2);
@@ -275,7 +275,7 @@ describe("the scenes of the tests", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose", "buttons"],
+      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact", "buttons"],
       ...["world", "counts", "steady"],
     ]);
   });

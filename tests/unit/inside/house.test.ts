@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-065: one house is made when its door opens, and all of it goes when the player leaves.
-import { Group, type Material, Mesh, Scene, Texture } from "three";
+import {
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  type Material,
+  Mesh,
+  Scene,
+  Texture,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createCharacter } from "../../../src/character";
 import { createHouse, EXPOSURE } from "../../../src/inside/house";
 import type { HouseFacts } from "../../../src/inside/facts";
 import { START } from "../../../src/inside/walk";
+import { DAY, light } from "../../../src/look/light";
 import { speechCanvas } from "./fixtures";
 import { KINDS, someHouse } from "./plans";
 
@@ -146,6 +155,29 @@ describe("a house (REQ-065)", () => {
     expect(seen).toEqual([EXPOSURE, EXPOSURE]);
     expect(renderer.toneMappingExposure).toBe(1.1);
     expect(house.camera.aspect).toBe(2);
+    house.dispose();
+  });
+
+  it("REQ-079 has the sun of the world, also when it changes meanwhile", () => {
+    const house = open({ ...someHouse("home", 3, HOME), heading: 0 });
+    const lamps = house.scene.children.filter((one) => one instanceof DirectionalLight);
+    const sun = lamps.find(({ castShadow }) => castShadow) as DirectionalLight;
+    const sky = house.scene.children.find((one) => one instanceof HemisphereLight);
+    const way = () => sun.position.clone().sub(sun.target.position).multiplyScalar(4);
+    const flat = (x: number, z: number) => Math.hypot(x, z);
+    expect(way().y).toBeCloseTo(DAY.toSun.y, 6);
+    expect(flat(way().x, way().z)).toBeCloseTo(flat(DAY.toSun.x, DAY.toSun.z), 6);
+    expect([sun.intensity, sky?.intensity]).toEqual([2.4, 2.95]);
+    const renderer = { toneMappingExposure: 1, info: { reset: vi.fn() }, render: vi.fn() };
+    const picture = () => {
+      house.draw(renderer as never, 2);
+    };
+    light.set({ toSun: { x: 0, y: 40, z: 80 }, sun: 0.5, sky: 0.25 });
+    picture();
+    expect(way().y).toBeCloseTo(40, 6);
+    expect(flat(way().x, way().z)).toBeCloseTo(80, 6);
+    expect([sun.intensity, sky?.intensity]).toEqual([1.2, 0.7375]);
+    light.set(DAY);
     house.dispose();
   });
 

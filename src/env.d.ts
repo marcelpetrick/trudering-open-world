@@ -396,8 +396,8 @@ interface Window {
             readonly renderer: import("three").WebGLRenderer;
             readonly scene: import("three").Scene;
             readonly camera: import("three").Camera;
-            /** The camera of the cached shadow map. */
-            readonly sun: import("three").Camera;
+            /** The camera of the shadow map of what moves. The other maps are cached. */
+            readonly movers: import("three").Camera;
             readonly layerOf: (part: import("three").Object3D) => string;
             readonly target: (width: number, height: number) => import("three").WebGLRenderTarget;
           };

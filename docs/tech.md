@@ -883,10 +883,18 @@ The MVP targets desktop browsers. All phone budgets, settings and tests below ar
 2. **Trees** (built, [REQ-024](requirements.md#requirements)): one instanced mesh per active variant and level, and one mesh of flat pictures for all far trees, drawn in squares ([B46](#b46-work-only-for-what-changes-req-073)). Every 2 m of camera travel, sort plants by distance. Upload the changed span of each instance buffer. The browser tests allow at most 206 draw calls and 1,689,036 triangles in the start view ([budget.ts](../tests/e2e/helpers/budget.ts)).
 3. **Fog and far plane:** 250–500 m on phones, 1.2–1.5 km on desktop.
 4. **Cheap materials on phones:** Lambert or vertex colour, plus **baked AO** in vertex colours.
-5. **Shadows** (built, [D-012](decisions.md)): two sun shadow maps of 1024² that cover 200 × 200 m around the player or the car.
-   - **Static map:** buildings and trees. It is kept and redrawn only when the player or the car has moved more than 12 m. It draws shadow-only copies: building triangles per 200 m cell and each tree at its simplest mesh. A redraw adds about 15 draw calls and 50 k triangles (measured at the start view).
-   - **Mover map:** the car and the walker, redrawn in every frame. Only the body, windows and tyres of the car and the legs, arms, torso and head of the walker cast shadows: at most 12 draw calls.
-   - A second light without brightness holds the mover map. A small patch of the three.js light shader darkens the sunlight by both maps. A unit test fails when a three.js update changes the patched shader line.
+5. **Shadows** (built, [D-012](decisions.md) and [D-035](decisions.md#d-035-the-light-of-a-summer-day), code in [shadows.ts](../src/shadows.ts)): maps around the player or the car.
+
+   | Map | What is in it | Low | High | Drawn again |
+   |---|---|---|---|---|
+   | near | buildings and trees | 200 × 200 m, 1024² | 80 × 80 m, 2048² (4 cm for each pixel) | low: after 12 m; high: after 10 m |
+   | far | buildings and trees | none | 320 × 320 m, 1536² | after 24 m, and one picture after the near one at the start and when something has fallen. Both in one picture only after a jump or a change of the light |
+   | movers | the car, the walker and the cats | 200 × 200 m, 1024² | 80 × 80 m, 1024²; wider while the airplane is high | in every picture |
+
+   - The far map ends where the trees stop casting shadows (160 m, [lod.ts](../src/trees/lod.ts)).
+   - The cached maps hold shadow-only copies: building triangles per 200 m cell and each tree at its simplest mesh. A redraw has about 116,000 triangles ([numbers](perf.md#light-of-a-summer-day-req-079)).
+   - Only the body, windows and tyres of the car and the legs, arms, torso and head of the walker cast shadows: at most 12 draw calls.
+   - Lights without brightness hold the maps after the first one. A patch of the three.js light shader works out the sun once and reads its maps in `sunlit()`. It reads none on a side that the sun does not reach. A unit test fails when a three.js update changes the patched lines.
    - Later options for phones: shadows baked into the ground, and blob shadows for movers.
 6. **MSAA, not post-processing, on phones:** tile-based GPUs resolve MSAA cheaply; full-screen passes cost bandwidth. Use `alphaTest` and `alphaToCoverage` for foliage.
 7. **Textures as KTX2** (ETC1S for colour, UASTC for normals). At 0.5 m, a 2 × 2 km orthophoto has 4000² pixels. A single 4096² texture with mipmaps would use about **89 MB** as decoded RGBA8 or **11 MB** with ETC1S transcoded to a 4-bit-per-pixel GPU format (est., decimal MB). Geometry as **Meshopt** glTF via `gltf-transform` (MIT).
@@ -1001,7 +1009,7 @@ Use `high` for the desktop MVP. When phone tiers are added, select a tier with `
 *Light:*
 
 - One sun plus a sky-derived fill: `SkyMesh` baked to PMREM on desktop, hemisphere light on phones.
-- **AgX** (or Neutral) tone mapping, because ACES shifts red-brown roof tiles towards yellow.
+- Our own tone curve ([D-035](decisions.md#d-035-the-light-of-a-summer-day)). ACES on each colour channel shifts red-brown roof tiles towards yellow, so half of the result keeps the hue. Until v0.30 it was AgX.
 - sRGB output; vertex colours converted to linear in the pipeline.
 
 *Vegetation:*
@@ -1336,11 +1344,16 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 
 | | low | high |
 |---|---|---|
-| Sky | flat colour | three.js `Sky`, sun in the direction of the D-012 shadow light |
-| Light | hemisphere 1.65 + sun 2.1 | sun 3.0 + hemisphere 0.95 + sky light from a PMREM environment (0.14) |
-| Fog | exp2, fixed colour | exp2 in the sky's horizon colour (aerial perspective). The sky dome blends to the same colour after tone mapping, as three.js does with fog, so the horizon and the mist meet without a seam. |
+| Sky | flat colour | three.js `Sky` with the sun of [light.ts](../src/look/light.ts), drawn darker than the light that it gives, so it is blue |
+| Light | hemisphere 1.65 + sun 2.1 | sun 4.0 + hemisphere 1.6 + sky light from a PMREM environment (0.05) |
+| Contact with the ground | none | a soft dark patch below people, cats, the player's vehicle, trees, houses and hedges ([contact.ts](../src/look/contact.ts)) |
+| Fog | exp2, fixed colour; less of it from above | the same, in the sky's horizon colour (aerial perspective). The sky dome blends to the same colour after tone mapping, as three.js does with fog, so the horizon and the mist meet without a seam. |
 | Ground | 0.4 m tiles within 250 m, no detail textures | 0.4 m tiles within 400 m, detail textures |
-| Output | native multisampling, AgX and sRGB | native multisampling, AgX and sRGB |
+| Output | native multisampling, our tone curve and sRGB | the same |
+
+**One state of the light** (REQ-079). [light.ts](../src/look/light.ts) holds the direction, the colours and the strength of the sun and of the sky. The shadows, the sky, the rooms and the reflections of the cars read it. To change the light while the game runs, call `light.set({ … })`. With the next picture all maps are drawn again and the sky is baked again, also while the player stands still, and the cars mirror the new sky. Left for the night ([REQ-075](requirements.md#requirements)): the haze and the colour of the drawn sky keep the values of the start. The sun stands in the south-west, 55° high.
+
+**Contact with the ground** (REQ-079). One instanced mesh holds the patches within 60 m of the camera: one draw call, no texture, and one buffer. What stands is chosen again after 8 m; the ground below it is worked out once. What moves writes its slots for each picture (the part `contact` in [frame.ts](../src/game/frame.ts)); people farther away take no slot. The shader is built while the game loads, with those of the rest of the scene. The mesh is drawn after the streets and their paint and before the tyre marks (`renderOrder` -1.5). The patch of a felled tree or of an opening in a hedge goes. The parked cars and the traffic have their own dark ground ([B54](#b54-bodies-of-the-traffic-cars-req-077)). The code is a part of its own that only high loads.
 
 The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,147,369 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 

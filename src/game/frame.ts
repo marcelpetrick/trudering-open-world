@@ -104,6 +104,8 @@ export const PICTURE_ORDER = [
   { name: "streetView", where: "outside", section: "streetView" },
   { name: "roads", where: "outside", section: "roads" },
   { name: "pose", where: "outside", section: "figure" },
+  // After everything that moves and falls, and after the camera is where the picture is taken.
+  { name: "contact", where: "outside", section: "figure" },
   // The page changes only with a drawn picture: while the graphics card is behind, each change of the
   // page would wait for it. The errands come first, as the buttons, the hint and the maps show them.
   { name: "errands", scenes: false, section: "map" },

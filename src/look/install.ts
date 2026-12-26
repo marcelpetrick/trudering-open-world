@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Needs WebGL for renderer capability checks and sky lighting.
 import {
-  AgXToneMapping,
+  CustomToneMapping,
   FogExp2,
   HemisphereLight,
   SRGBColorSpace,
   Vector3,
-  type DirectionalLight,
   type PerspectiveCamera,
   type Scene,
   type Texture,
@@ -15,12 +14,13 @@ import {
 import { ATMOSPHERE_PRESETS } from "./atmosphere";
 import { lookQuality } from "./settings";
 import type { Probe } from "../perf/frameProfile";
-import { createReflectionMap } from "../car/reflections";
+import { createReflectionMap, repaintReflections } from "../car/reflections";
+import { light } from "./light";
 import { createSkyLight, prepareReflections } from "./sky";
 
 interface SunShadows {
-  sun: DirectionalLight;
-  follow(x: number, y: number, z: number): boolean;
+  setStrength(day: number): void;
+  split(): void;
 }
 
 interface LookWorld {
@@ -48,32 +48,29 @@ export function installLook(
   const requested = lookQuality(window, rendererName);
   const quality = gl.getExtension("EXT_color_buffer_float") ? requested : "low";
   const atmosphere = ATMOSPHERE_PRESETS[quality];
-  renderer.toneMapping = AgXToneMapping;
+  renderer.toneMapping = CustomToneMapping;
   renderer.toneMappingExposure = atmosphere.exposure;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.info.autoReset = false;
   camera.far = atmosphere.far;
   camera.updateProjectionMatrix();
 
-  // Place the sun once, so its direction is known (D-012 keeps its offset fixed).
-  sunShadows.follow(0, 0, 0);
-  const { sun } = sunShadows;
-  const sunDirection = new Vector3().subVectors(sun.position, sun.target.position).normalize();
+  sunShadows.setStrength(atmosphere.sun);
+  /** Read anew after each change of the light. */
+  const sunDirection = new Vector3().copy(light.now.toSun).normalize();
 
   const fog = new FogExp2(atmosphere.fogColor, atmosphere.fogDensity);
   scene.fog = fog;
   let sky: ReturnType<typeof createSkyLight> | undefined;
   if (quality === "high") {
+    sunShadows.split();
     sky = createSkyLight(scene, renderer, sunDirection, atmosphere.fogTint);
     scene.background = null;
-    scene.environmentIntensity = atmosphere.environment;
-    sun.intensity = atmosphere.sun;
-    sun.color.setHex(0xffefd9);
   } else {
     scene.background = fog.color;
   }
   /** The light of the sky and of the reflections, made beside the download of the world (REQ-073). */
-  async function light() {
+  async function lit() {
     const [letGo, horizon] = await Promise.all([
       prepareReflections(renderer, createReflectionMap()),
       sky?.light(),
@@ -91,12 +88,26 @@ export function installLook(
     scene.add(fill);
     fills.push(fill);
   }
-  for (const fill of fills) {
-    fill.intensity = atmosphere.hemisphere;
-    if (quality === "high") {
-      fill.color.setHex(0xeef1f4);
-      fill.groundColor.setHex(0x8f7f62);
+  let shone = light.version;
+  function shine() {
+    const { now } = light;
+    scene.environmentIntensity = atmosphere.environment * now.sky;
+    for (const fill of fills) {
+      fill.intensity = atmosphere.hemisphere * now.sky;
+      if (quality === "low") continue;
+      fill.color.setHex(now.skyColour);
+      fill.groundColor.setHex(now.groundColour);
     }
+  }
+  shine();
+  /** REQ-079: the sky and what the cars mirror follow a change of the light. */
+  function followLight() {
+    if (light.version === shone) return;
+    shone = light.version;
+    shine();
+    sunDirection.copy(light.now.toSun).normalize();
+    sky?.turn();
+    repaintReflections();
   }
 
   let shown: LookWorld | undefined;
@@ -116,7 +127,7 @@ export function installLook(
   return {
     quality,
     /** Await it before the first picture. Call its answer once all materials are compiled. */
-    lit: light(),
+    lit: lit(),
     /** Draws one frame. Renderer statistics then cover every pass of the frame. */
     render(world: LookWorld, seconds: number, profile?: Probe) {
       renderer.info.reset();
@@ -124,6 +135,7 @@ export function installLook(
       profile?.begin("tiles");
       world.look?.update(camera.position.x, camera.position.z, upload);
       profile?.end("tiles");
+      followLight();
       sky?.tick(seconds);
       renderer.render(scene, camera);
     },

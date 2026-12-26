@@ -1,9 +1,68 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { DataUtils, EquirectangularReflectionMapping, HalfFloatType } from "three";
-import { describe, expect, it } from "vitest";
-import { createReflectionMap, skyColor } from "../../../src/car/reflections";
+import { describe, expect, it, vi } from "vitest";
+import { createReflectionMap, repaintReflections, skyColor } from "../../../src/car/reflections";
+import { DAY, light } from "../../../src/look/light";
+
+const { x: EAST, y: UP, z: SOUTH } = DAY.toSun;
+/** The sun by day as skyColor takes it: the sine of its height, and its angle in the picture. */
+const SUN = {
+  elevation: UP / Math.hypot(EAST, UP, SOUTH),
+  azimuth: Math.atan2(SOUTH, EAST) + Math.PI,
+};
+
+/** Where three.js looks for the sun in an equirectangular picture: across, and up. */
+function sunInPicture({ x, y, z }: { x: number; y: number; z: number }) {
+  return {
+    column: Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * 64),
+    row: Math.floor((Math.asin(y / Math.hypot(x, y, z)) / Math.PI + 0.5) * 32),
+  };
+}
 
 describe("reflection sky", () => {
+  it("REQ-079 has the sun where the sun of the world stands", () => {
+    const { data } = createReflectionMap().image;
+    const brightest = () => {
+      const red = Array.from({ length: 64 * 32 }, (_, pixel) =>
+        DataUtils.fromHalfFloat((data as Uint16Array)[4 * pixel] as number),
+      );
+      const pixel = red.indexOf(Math.max(...red));
+      return { column: pixel % 64, row: Math.floor(pixel / 64) };
+    };
+    expect(brightest()).toEqual(sunInPicture(DAY.toSun));
+    const toSun = { x: 60, y: 40, z: -90 };
+    light.set({ toSun });
+    repaintReflections();
+    expect(brightest()).toEqual(sunInPicture(toSun));
+    light.set(DAY);
+    repaintReflections();
+  });
+
+  it("REQ-079 is painted again with the light of the world, once there is one", () => {
+    repaintReflections();
+    const texture = createReflectionMap();
+    const { version } = texture;
+    const zenith = () =>
+      DataUtils.fromHalfFloat((texture.image.data as Uint16Array)[31 * 64 * 4 + 2] as number);
+    const day = zenith();
+    // three.js keeps the filtered map until the texture is disposed.
+    const forget = vi.fn();
+    texture.addEventListener("dispose", forget);
+    const [glare] = skyColor(SUN.elevation, SUN.azimuth);
+    light.set({ sun: 0, sky: 0.5 });
+    const [none] = skyColor(SUN.elevation, SUN.azimuth);
+    expect(none).toBeLessThan(glare / 10);
+    expect(zenith()).toBe(day);
+    repaintReflections();
+    expect(zenith()).toBeCloseTo(day / 2, 3);
+    expect(texture.version).toBe(version + 1);
+    expect(forget).toHaveBeenCalledOnce();
+    texture.removeEventListener("dispose", forget);
+    light.set(DAY);
+    repaintReflections();
+    expect(zenith()).toBe(day);
+  });
+
   it("is a small equirectangular half-float texture three.js can filter", () => {
     const texture = createReflectionMap();
     expect(texture.mapping).toBe(EquirectangularReflectionMapping);
@@ -23,7 +82,7 @@ describe("reflection sky", () => {
   });
 
   it("has a bright sun, a pale horizon, a blue zenith and a dark ground", () => {
-    const [sunRed] = skyColor(Math.sin(0.9), 2.2);
+    const [sunRed] = skyColor(SUN.elevation, SUN.azimuth);
     expect(sunRed).toBeGreaterThan(5);
     const [horizonRed, , horizonBlue] = skyColor(0, 0);
     expect(horizonRed).toBeGreaterThan(0.6);
@@ -33,6 +92,6 @@ describe("reflection sky", () => {
     const [groundRed] = skyColor(-0.8, 0);
     expect(groundRed).toBeLessThan(0.1);
     // Away from the sun nothing exceeds plain sky brightness.
-    expect(skyColor(0.3, 2.2 + Math.PI)[0]).toBeLessThan(1);
+    expect(skyColor(0.3, SUN.azimuth + Math.PI)[0]).toBeLessThan(1);
   });
 });

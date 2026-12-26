@@ -34,6 +34,7 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-032 | 2026-12-25 | **One tool writes the SBOM in SPDX 2.3 and CycloneDX 1.7 from one list, and cyclonedx-python-lib with jsonschema checks the CycloneDX file.** `@cyclonedx/cyclonedx-npm` is removed. | The two files came from two npm tools that know only npm packages, so data, textures and sounds were missing, and the CycloneDX file was not checked. The library was already pinned for pip-audit and has the official schema, so the check needs no network. Comparison and licences in [B52](tech.md#b52-the-software-bill-of-materials-req-060). | REQ-060, [tools/sbom.py](../tools/sbom.py) |
 | D-033 | 2026-12-25 | **All traffic and parked cars share one mesh layout; a shader (GLSL) gives each its form.** Every type has the same triangles at one level of detail, and the points of all types are in one texture. Door gaps, plates and lamps are drawn in the shader. | The draw calls stay the same, however many types there are. A shader is the only place where the points can be chosen for each car. Alternatives: one mesh for each type, which takes up to 8 times the draw calls (the start view has room for 2); model files, which cost download time and have licences. No new library. | [tech.md](tech.md#b54-bodies-of-the-traffic-cars-req-077), REQ-077 |
 | D-034 | 2026-12-25 | **The world files are smaller, and the game checks their size.** Positions of the houses are rounded to 2 mm and wall coordinates to 8 mm. Terrain and roads are stored as differences. The manifest lists the size and the SHA-256 of each file, and the address of a file carries the start of its hash. The game does not work out the hash. | 7.9 MB (17 %) less to download with the same pictures. A browser never mixes the files of two releases. Comparison in [D-034](#d-034-smaller-and-checked-world-files). | REQ-073, REQ-080, REQ-001 |
+| D-035 | 2026-12-26 | **The light of a summer day:** the sun in the south-west, two cached shadow maps on high, a tone curve of our own in place of AgX, haze that gets thinner with the height of the camera, and dark contact with the ground. | Owner: "make the game as pretty as possible". The pictures were milky, the shadows blue and soft, and everything floated. See [D-035](#d-035-the-light-of-a-summer-day). | REQ-079, REQ-023, D-012, D-023 |
 
 ## D-003: Motorbike left out for now
 
@@ -135,7 +136,7 @@ refreshes.
 
 Decided on 2026-12-15 after the owner said "the result is quite ugly. make it pretty with textures and shaders, and stuff".
 
-The client uses the pinned Three.js 0.187.0 package (MIT). `Sky` puts its sun in the direction of the D-012 shadow light. `PMREMGenerator` bakes the cloudless sky once for reflections and fill light. The visible horizon and fog share a colour sampled from the sky, with the brightest channel capped to prevent distant surfaces from clipping. Both quality settings draw with WebGL multisampling, AgX tone mapping and sRGB output.
+The client uses the pinned Three.js 0.187.0 package (MIT). `Sky` puts its sun in the direction of the D-012 shadow light. `PMREMGenerator` bakes the cloudless sky once for reflections and fill light. The visible horizon and fog share a colour sampled from the sky, with the brightest channel capped to prevent distant surfaces from clipping. Both quality settings draw with WebGL multisampling and sRGB output. The tone curve was AgX until [D-035](#d-035-the-light-of-a-summer-day).
 
 | Rendering option | Result |
 |---|---|
@@ -210,3 +211,16 @@ all low bytes first, then all high bytes. This loses nothing.
 | **Compare the size** (chosen) | free. gzip has a checksum of its own, so a packed file with a wrong byte fails too. |
 
 A file of the same size with a wrong byte, and without gzip, is not found. HTTPS protects the way.
+
+## D-035: The light of a summer day
+
+Decided on 2026-12-26 for [REQ-079](requirements.md#requirements), step 28 of the [plan](plan.md). The plan asked the owner where the sun shall stand; no answer counts as yes to the south-west. To choose another place, change `toSun` in [light.ts](../src/look/light.ts).
+
+| Point | Selected | Looked at and left out |
+|---|---|---|
+| Shadows on high | Two cached maps in our own patch. The sun is worked out once for each pixel; before, the light without brightness cost as much as the sun. | `SunLight` of three.js has two maps too, but it fits them to the view of the camera. So they cannot be kept, and houses and trees would be drawn in every picture. |
+| Tone curve | An S-curve, half on each colour channel and half on the strongest one. Less work than AgX. | AgX is milky. The curve on each channel alone made orange roofs yellow and pale. |
+| Haze | Less of it from above, and a closed view before the far plane at 1,400 m. Two multiplications more for each pixel. | A post-processing pass costs a full picture of its own. |
+| Contact with the ground | Soft patches in one draw call. | `GTAOPass` cost 16 ms on the Iris Xe ([D-023](#d-023-look-quality-setting-sky-light-and-post-processing)). |
+
+The curve and the haze are patches of the shader source of three.js ([grade.ts](../src/look/grade.ts)). The game stops with a clear error in the unit tests when an update changes the patched lines.
