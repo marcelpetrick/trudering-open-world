@@ -79,6 +79,9 @@ describe("the handbrake breaks the tail loose", () => {
     expect(loose(15, { steer: 1, handbrake: true })).toBeUndefined();
     expect(loose(0, { steer: 1, handbrake: true })).toBeUndefined();
     expect(loose(50, { steer: 1, handbrake: true }, tank)).toBeUndefined();
+    // Nor does the tail of a car without a drift of its own, on the same wheels.
+    const steady = { ...redHatchback, drift: undefined };
+    expect(loose(90, { steer: 0.3, handbrake: true }, steady)).toBeUndefined();
   });
 
   test("the handbrake held with full steering ends in a spin", () => {

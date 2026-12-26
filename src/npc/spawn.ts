@@ -39,7 +39,7 @@ export function laneSlots(graph: RoadGraph, spacing = 15): Slot[] {
       let k = 0;
       while (k < lane.xs.length - 2 && (lane.along[k + 1] ?? 0) < at) k++;
       const span = (lane.along[k + 1] ?? 0) - (lane.along[k] ?? 0);
-      const t = span > 0 ? (at - (lane.along[k] ?? 0)) / span : 0;
+      const t = span > 0 ? (at - (lane.along[k] as number)) / span : 0;
       const ax = lane.xs[k] ?? 0;
       const az = lane.zs[k] ?? 0;
       slots.push({

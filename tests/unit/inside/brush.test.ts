@@ -80,6 +80,16 @@ describe("the brush for insides (REQ-065)", () => {
       expect(dot(flat, normals[1] ?? [])).toBeGreaterThan(0);
   });
 
+  it("draws a bar without length as nothing, and never as broken numbers", () => {
+    const [bar] = [...new Brush().beam([1, 2, 3], [1, 2, 3], 0.1, 0xffffff).build().values()];
+    if (!bar) throw new Error("nothing drawn");
+    expect(triangles(bar)).toEqual([]);
+    const at = bar.getAttribute("position");
+    expect(at.count).toBeGreaterThan(0);
+    for (let i = 0; i < at.count; i++)
+      expect([at.getX(i), at.getY(i), at.getZ(i)]).toEqual([1, 2, 3]);
+  });
+
   it("turns and moves what it draws", () => {
     const brush = new Brush().at(10, 1, 20, Math.PI / 2).shift(0, 2);
     const spot = ({ points }: { points: V[] }) => points;

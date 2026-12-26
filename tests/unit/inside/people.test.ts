@@ -78,6 +78,21 @@ describe("a person at home (REQ-065)", () => {
     expect(person.says).toBeUndefined();
   });
 
+  it("finishes its line when the player steps back in the room, and then stays quiet", () => {
+    const { plan, stay } = atHome("home", false);
+    const person = createPerson(plan, stay, speechCanvas);
+    wait(person, SPEAK.first + 0.1, beside(stay));
+    const line = person.says;
+    expect(line).toBeDefined();
+    const back = beside(stay, SPEAK.near + 0.1);
+    wait(person, SPEAK.shown - 0.3, back);
+    expect(person.says).toBe(line);
+    wait(person, 0.4, back);
+    expect(person.says).toBeUndefined();
+    wait(person, SPEAK.pause + 1, back);
+    expect(person.says).toBeUndefined();
+  });
+
   it("turns to the player when standing, and only the head when sitting", () => {
     for (const sits of [false, true]) {
       const { plan, stay } = atHome("home", sits);

@@ -18,7 +18,10 @@ class Builder {
   readonly colours: number[] = [];
   readonly extra = new Map<string, number[]>();
 
-  /** Adds a flat quad a-b-c-d, turned so that its normal points away from `centre`. */
+  /**
+   * Adds a flat quad a-b-c-d with an area above 0, turned so that its normal points away from
+   * `centre`.
+   */
   quad(corners: readonly Vec3[], centre: Vec3, style: Style) {
     const [a, b, c, d] = corners as [Vec3, Vec3, Vec3, Vec3];
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
@@ -30,7 +33,7 @@ class Builder {
       (a[2] + c[2]) / 2 - centre[2],
     ];
     const outward = n[0] * mx + n[1] * my + n[2] * mz >= 0;
-    const length = Math.hypot(...n) || 1;
+    const length = Math.hypot(...n);
     n = outward
       ? [n[0] / length, n[1] / length, n[2] / length]
       : [-n[0] / length, -n[1] / length, -n[2] / length];
@@ -49,14 +52,14 @@ class Builder {
 
   /**
    * Adds a six-sided block from its bottom and top rectangles, each given as
-   * [x0, x1, z0, z1] at heights y0 and y1. `faces` styles each side (or skips it).
+   * [x0, x1, z0, z1] at heights y0 and y1, with one style on all its sides.
    */
   block(
     bottom: readonly [number, number, number, number],
     y0: number,
     top: readonly [number, number, number, number],
     y1: number,
-    faces: (side: "bottom" | "top" | "low x" | "high x" | "rear" | "front") => Style | undefined,
+    style: Style,
   ) {
     const corner = (r: typeof bottom, y: number, i: number): Vec3 => [
       i === 0 || i === 3 ? r[0] : r[1],
@@ -70,18 +73,15 @@ class Builder {
       (y0 + y1) / 2,
       (bottom[2] + bottom[3] + top[2] + top[3]) / 4,
     ];
-    const sides = {
-      bottom: low,
-      top: high,
-      "low x": [low[0], low[3], high[3], high[0]],
-      "high x": [low[1], low[2], high[2], high[1]],
-      rear: [low[0], low[1], high[1], high[0]],
-      front: [low[3], low[2], high[2], high[3]],
-    } as const;
-    for (const [side, corners] of Object.entries(sides)) {
-      const style = faces(side as keyof typeof sides);
-      if (style) this.quad(corners as Vec3[], centre, style);
-    }
+    const sides = [
+      low,
+      high,
+      [low[0], low[3], high[3], high[0]],
+      [low[1], low[2], high[2], high[1]],
+      [low[0], low[1], high[1], high[0]],
+      [low[3], low[2], high[2], high[3]],
+    ];
+    for (const corners of sides) this.quad(corners as Vec3[], centre, style);
   }
 
   geometry(): BufferGeometry {
@@ -118,7 +118,7 @@ export function createFigureGeometry(): BufferGeometry {
     part: number,
   ) => {
     const rect = [x0, x1, z0, z1] as const;
-    builder.block(rect, y0, rect, y1, () => ({ colour: WHITE, extra: { limb, part } }));
+    builder.block(rect, y0, rect, y1, { colour: WHITE, extra: { limb, part } });
   };
   for (const [side, leg, arm] of [
     [1, LIMB.leftLeg, LIMB.leftArm],

@@ -150,7 +150,7 @@ export function crowdSlots(graph: RoadGraph, places: readonly BusyPlace[]): Crow
   const shareAt = createPlaceShare(graph, places);
   return walkSlots(graph.walk, SLOT_SPACING).map((slot) => {
     // The last slot of a path stands for the rest of it only.
-    const rest = (graph.walk.edges[slot.ref]?.length ?? 0) - slot.at;
+    const rest = (graph.walk.edges[slot.ref] as WalkEdge).length - slot.at;
     return {
       ...slot,
       share: (shareAt(slot.x, slot.z) * Math.min(SLOT_SPACING, rest)) / SLOT_SPACING,

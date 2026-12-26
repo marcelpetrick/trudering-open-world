@@ -156,7 +156,8 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
     mesh.count = pieces.length;
     mesh.visible = pieces.length > 0;
     mesh.instanceMatrix.needsUpdate = forms.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    // The first piece has made the colours.
+    (mesh.instanceColor as InstancedBufferAttribute).needsUpdate = true;
   }
 
   /** The start of a piece at a place, with the speed that the hit gives it. */

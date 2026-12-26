@@ -21,3 +21,9 @@ it("leaves a file that the browser has unpacked already", () => {
   const decoded = new Response(text, { headers: { "content-encoding": "gzip" } });
   expect(unpack(decoded, "terrain.bin.gz")).toBe(decoded);
 });
+
+it("gives an empty file for a packed one without content", async () => {
+  const empty = unpack(new Response(null), "terrain.bin.gz");
+  expect(empty.body).toBeNull();
+  expect(await empty.text()).toBe("");
+});

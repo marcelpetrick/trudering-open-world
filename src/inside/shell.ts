@@ -75,9 +75,9 @@ function frameOf(room: Room, side: Side): Frame {
   }
 }
 
-/** Cuts from a to b, close together near the ends, where the shade is. */
+/** Cuts from a to b, at least 1.4 m apart, close together near the ends, where the shade is. */
 function cuts(a: number, b: number): number[] {
-  const inner = [0.12, 0.35].flatMap((d) => (b - a > 4 * d ? [a + d, b - d] : []));
+  const inner = [0.12, 0.35].flatMap((d) => [a + d, b - d]);
   const points = [a, ...inner, b].sort((p, q) => p - q);
   return points.flatMap((point, i) => {
     const next = points[i + 1];
@@ -583,11 +583,11 @@ export function drawShell(
     b.at(0, 0, 0);
     lamps(b, room, style.look);
   }
-  const [hall] = rooms as [Room, ...Room[]];
   for (const passage of passages) {
     b.lit(
       lights.get(
-        rooms.find((room) => room.level === passage.level && room.kind !== "stairwell") ?? hall,
+        // A door way joins two rooms, and only one of them can be the staircase.
+        rooms.find((room) => room.level === passage.level && room.kind !== "stairwell") as Room,
       ),
     ).at(0, passage.level * STOREY, 0);
     const { x0, x1, z0, z1 }: Rect = passage;
@@ -603,7 +603,7 @@ export function drawShell(
     );
   }
   if (stairs) {
-    b.lit(lights.get(hall));
+    b.lit(lights.get(rooms[0] as Room));
     steps(b, stairs, style.look);
   }
 }

@@ -219,10 +219,8 @@ export function stepCarSession(
   // handbrake and a spin still are.
   const heldSlide = proposal.tyres?.loose === 1 && !input.handbrake;
   const drifting = !heldSlide && hardDrift(previous.speed, angle);
-  const held =
-    drifting && Math.sign(angle) === Math.sign(session.drift?.angle ?? 0)
-      ? (session.drift?.seconds ?? 0)
-      : 0;
+  const last = session.drift;
+  const held = drifting && last && Math.sign(angle) === Math.sign(last.angle) ? last.seconds : 0;
   const drift = { angle, seconds: drifting ? held + CAR_STEP_SECONDS : 0 };
   if (spec.crushes && options.breaks && !flown) breakUnder(grid, previous, spec, options.breaks);
   const { result, broken } = driveThrough(

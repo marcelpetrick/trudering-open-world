@@ -342,3 +342,27 @@ it.each([
   );
   expect(Array.from(face.indices)).toEqual(indices);
 });
+
+it("cuts a triangle that is a hair wider than a square, where no grid line is left to split at", () => {
+  // From one grid point to 5 nm past the next one, over a bump of 1 m at the first point.
+  const [step, hair] = [0.1, 5e-9];
+  const cells = { width: 4, height: 4, step, xMin: -0.2, zMin: -0.2, heightUnit: 0.01 };
+  const bump = parseTerrain(
+    cells,
+    bytes(Array.from({ length: 16 }, (_, i) => (i === 5 ? 100 : 0))),
+  );
+  const sliver = {
+    ...{ x: 0, z: 0, material: "asphalt" as const, lifts: new Float32Array(3) },
+    positions: new Float32Array([-step, -step, -step, hair, hair, hair]),
+    indices: new Uint32Array([0, 1, 2]),
+  };
+  const { positions, indices } = drapeMesh(sliver, bump);
+  let area = 0;
+  for (let t = 0; t < indices.length; t += 3)
+    area += triangleArea(positions, n(indices, t), n(indices, t + 1), n(indices, t + 2));
+  expect(Math.abs(area)).toBeCloseTo(step ** 2 / 2, 7);
+  for (let v = 0; v < positions.length; v += 3) {
+    const ground = terrainTriangleHeight(bump, n(positions, v), n(positions, v + 2));
+    expect(n(positions, v + 1)).toBeCloseTo(ground, 5);
+  }
+});

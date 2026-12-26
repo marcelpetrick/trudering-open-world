@@ -14,6 +14,7 @@ import { createCarCollisionGrid } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
+import type { Lane } from "../../../src/npc/graph";
 import { boxContact, type Box } from "../../../src/cars/collision";
 import { RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
 import { graphOf, lane, straight } from "../npc/fixtures";
@@ -188,6 +189,10 @@ describe("the called car", () => {
     const { first } = ride(worldOf({ graph }), from);
     expect(first.pose.x).toBeLessThan(0);
     expect(first.pose.z).toBeCloseTo(0, 9);
+    // The order of the two streets on the map does not matter.
+    const [south, west, east] = graph.lanes as [Lane, Lane, Lane];
+    const swapped = ride(worldOf({ graph: { ...graph, lanes: [west, south, east] } }), from);
+    expect(swapped.first.pose).toEqual(first.pose);
     const corner = graphOf([
       lane(
         [

@@ -40,6 +40,7 @@ export function createRoomCamera(airAt: (x: number, y: number, z: number) => boo
       let most = free(look, -sin * flat, Math.sin(pitch), -cos * flat, wish);
       // It must see the head as well, not only the point beside it.
       const rise = Math.sin(pitch);
+      /** Only for a way above 0, so the camera is never in the head itself. */
       const sees = (way: number) => {
         const from = {
           x: look.x - sin * flat * way,
@@ -47,7 +48,7 @@ export function createRoomCamera(airAt: (x: number, y: number, z: number) => boo
           z: look.z - cos * flat * way,
         };
         const [dx, dy, dz] = [head.x - from.x, head.y - from.y, head.z - from.z];
-        const far = Math.hypot(dx, dy, dz) || 1;
+        const far = Math.hypot(dx, dy, dz);
         return free(from, dx / far, dy / far, dz / far, far) >= far;
       };
       while (most > STEP && !sees(most)) most -= STEP * 2;

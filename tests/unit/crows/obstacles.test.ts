@@ -42,6 +42,18 @@ describe("what the crows fly around (REQ-070)", () => {
     expect(Math.abs(touch(46, 101, 0, 0.5)?.nx ?? 0)).toBeCloseTo(1, 9);
   });
 
+  it("is a goal for small children: out of its middle the way is to a side", () => {
+    // It is 0.8 m wide and 1 m deep, so a side is nearer than the front.
+    const mini: GoalSite = [10, 0, 0, 0.8];
+    const touch = createTouch({
+      ...{ goals: [mini], masts: [], pitches: readPitches(GOALS), solids: free },
+      groundAt: () => 100,
+    });
+    const hit = touch(9.5, 100.5, 0, 0.3);
+    expect(hit?.depth).toBeCloseTo(0.7, 9);
+    expect(hit).toMatchObject({ nx: 0, ny: 0, nz: -1 });
+  });
+
   it("is a mast up to its top, and nothing beside it, above it or far from the pitches", () => {
     const touch = make();
     expect(touch(0.5, 110, 40, 0.5)?.nx).toBeCloseTo(1, 9);

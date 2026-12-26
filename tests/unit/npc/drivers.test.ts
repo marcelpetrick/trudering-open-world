@@ -141,7 +141,7 @@ describe("REQ-068 the driver of a hit car", () => {
   it("slips past the end of a car that is pushed against the railing, never over it (A-66)", () => {
     const rail = { x: box.x - 2, z: box.z, heading: 0, halfLength: 50, halfWidth: 0 };
     /** The player pushes the car at 0.5 m/s until it stands `last` m from the railing. */
-    const squeeze = (last: number, railings: Box[], inside = nowhere) => {
+    const squeeze = (last: number, railings: Box[], inside: (x: number) => boolean = nowhere) => {
       const drivers = createDrivers();
       const steps: { x: number; z: number; touches: boolean }[] = [];
       for (let t = 0; t < 16; t += DT) {
@@ -172,6 +172,10 @@ describe("REQ-068 the driver of a hit car", () => {
     }));
     const shut = squeeze(0.05, [rail, ...ends]);
     expect(Math.min(...shut.map(({ x }) => x))).toBeGreaterThan(rail.x);
+    // With a wall in the car's place there is no way out at all: they stand still.
+    const stuck = squeeze(0.05, [rail, ...ends], (x) => x > box.x + 0.05);
+    expect(Math.min(...stuck.map(({ x }) => x))).toBeGreaterThan(rail.x);
+    expect(stuck.at(-1)).toEqual({ ...stuck.at(-60), touches: true });
   });
 
   it("goes round the other end when the car that hit it stands in the way", () => {

@@ -45,7 +45,7 @@ function shelves(sizes: { w: number; h: number }[], order: number[], width: numb
   const places: { x: number; y: number }[] = [];
   let [x, y, row] = [0, 0, 0];
   for (const i of order) {
-    const { w, h } = sizes[i] ?? { w: 0, h: 0 };
+    const { w, h } = sizes[i] as { w: number; h: number };
     if (x > 0 && x + w + 2 * GUTTER > width) [x, y, row] = [0, y + row, 0];
     places[i] = { x: x + GUTTER, y: y + GUTTER };
     x += w + 2 * GUTTER;
@@ -63,11 +63,12 @@ export function packAtlas(plates: readonly Size[]): Atlas {
     w: Math.round(width * PIXELS_PER_METRE),
     h: Math.round(height * PIXELS_PER_METRE),
   }));
-  const order = sizes.map((_, i) => i).sort((a, b) => (sizes[b]?.h ?? 0) - (sizes[a]?.h ?? 0));
+  const tall = (i: number) => (sizes[i] as { h: number }).h;
+  const order = sizes.map((_, i) => i).sort((a, b) => tall(b) - tall(a));
   const width = WIDTHS.find((w) => shelves(sizes, order, w).height <= w) ?? 4096;
   const { places, height } = shelves(sizes, order, width);
   const slots = sizes.map(({ w, h }, i) => {
-    const { x, y } = places[i] ?? { x: 0, y: 0 };
+    const { x, y } = places[i] as { x: number; y: number };
     const uv: UvRect = [
       (x + 0.5) / width,
       1 - (y + h - 0.5) / height,

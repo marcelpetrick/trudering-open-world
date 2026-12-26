@@ -188,9 +188,8 @@ function shape(
   }
   if (size) {
     flat.computeBoundingBox();
-    const box = flat.boundingBox;
-    if (box)
-      flat.scale(size.width / (box.max.x - box.min.x), 1, size.length / (box.max.z - box.min.z));
+    const { min, max } = flat.boundingBox as Box3;
+    flat.scale(size.width / (max.x - min.x), 1, size.length / (max.z - min.z));
   }
   return toCreasedNormals(flat, 0.6);
 }
@@ -242,7 +241,7 @@ function indexGroup(geometry: BufferGeometry, start: number, count: number): Ind
     const key = values.slice(0, 3).join();
     if (!indexOf.has(key)) indexOf.set(key, vertices.push(values) - 1);
     if ((vertex - start) % 3 === 0) triangles.push([]);
-    triangles.at(-1)?.push(indexOf.get(key) ?? 0);
+    (triangles.at(-1) as number[]).push(indexOf.get(key) as number);
   }
   return { vertices, triangles };
 }
@@ -253,13 +252,16 @@ function indexGroup(geometry: BufferGeometry, start: number, count: number): Ind
  * neighbours. Each pass cuts a triangle at most once, then counts the edges again.
  */
 function splitInnerEdges({ vertices, triangles }: IndexedPart): void {
-  const size = (a: number, b: number) =>
-    Math.hypot(...[0, 1, 2].map((axis) => (vertices[a]?.[axis] ?? 0) - (vertices[b]?.[axis] ?? 0)));
+  const vertexAt = (index: number) => vertices[index] as [number, number, number, ...number[]];
+  const size = (a: number, b: number) => {
+    const [[ax, ay, az], [bx, by, bz]] = [vertexAt(a), vertexAt(b)];
+    return Math.hypot(ax - bx, ay - by, az - bz);
+  };
   for (;;) {
     const users = new Map<string, number[]>();
     triangles.forEach((triangle, index) => {
       triangle.forEach((a, corner) => {
-        const b = triangle[(corner + 1) % 3] ?? 0;
+        const b = triangle[(corner + 1) % 3] as number;
         const key = `${Math.min(a, b)},${Math.max(a, b)}`;
         users.set(key, [...(users.get(key) ?? []), index]);
       });
@@ -275,14 +277,18 @@ function splitInnerEdges({ vertices, triangles }: IndexedPart): void {
     const cut = new Set<number>();
     for (const { a, b, sharing } of long) {
       if (sharing.some((index) => cut.has(index))) continue;
-      const ends = [vertices[a] ?? [], vertices[b] ?? []] as const;
+      const end = vertexAt(b);
       const middle =
-        vertices.push(ends[0].map((value, at) => (value + (ends[1][at] ?? 0)) / 2)) - 1;
+        vertices.push(vertexAt(a).map((value, at) => (value + (end[at] as number)) / 2)) - 1;
       for (const index of sharing) {
-        const triangle = triangles[index] ?? [];
+        const triangle = triangles[index] as number[];
         // Turn the triangle so the cut edge comes first; that keeps its winding.
         const first = triangle.findIndex((vertex) => vertex !== a && vertex !== b) + 1;
-        const [p = 0, q = 0, r = 0] = [0, 1, 2].map((step) => triangle[(first + step) % 3] ?? 0);
+        const [p, q, r] = [0, 1, 2].map((step) => triangle[(first + step) % 3]) as [
+          number,
+          number,
+          number,
+        ];
         triangles[index] = [p, middle, r];
         cut.add(index).add(triangles.push([middle, q, r]) - 1);
       }
@@ -296,7 +302,7 @@ function partGeometry(like: BufferGeometry, { vertices, triangles }: IndexedPart
   let offset = 0;
   for (const [name, { itemSize }] of Object.entries(like.attributes)) {
     const values = triangles.flat().flatMap((vertex) => {
-      return (vertices[vertex] ?? []).slice(offset, offset + itemSize);
+      return (vertices[vertex] as number[]).slice(offset, offset + itemSize);
     });
     geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), itemSize));
     offset += itemSize;
@@ -309,13 +315,15 @@ function partGeometry(like: BufferGeometry, { vertices, triangles }: IndexedPart
  * PANEL_EDGE apart; its rounded edges (second group) stay as they are.
  */
 function subdivideFlanks(geometry: ExtrudeGeometry): BufferGeometry {
-  const [flanks, edges] = geometry.groups;
-  const part = indexGroup(geometry, flanks?.start ?? 0, flanks?.count ?? 0);
+  // ExtrudeGeometry always makes these two groups.
+  type Group = (typeof geometry.groups)[number];
+  const [flanks, edges] = geometry.groups as [Group, Group];
+  const part = indexGroup(geometry, flanks.start, flanks.count);
   splitInnerEdges(part);
   const rounded = new BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
-    const start = (edges?.start ?? 0) * attribute.itemSize;
-    const values = attribute.array.slice(start, start + (edges?.count ?? 0) * attribute.itemSize);
+    const start = edges.start * attribute.itemSize;
+    const values = attribute.array.slice(start, start + edges.count * attribute.itemSize);
     rounded.setAttribute(name, new BufferAttribute(values, attribute.itemSize));
   }
   return mergeGeometries([partGeometry(geometry, part), rounded]);
@@ -852,8 +860,8 @@ export function restoreCarModel(model: Pick<CarModel, "wear">, share: number): v
     const positions = position.array as Float32Array;
     const normals = normal.array as Float32Array;
     for (let i = 0; i < positions.length; i++) {
-      positions[i] =
-        (positions[i] ?? 0) + ((original.position[i] ?? 0) - (positions[i] ?? 0)) * share;
+      const place = positions[i] as number;
+      positions[i] = place + ((original.position[i] ?? 0) - place) * share;
       normals[i] = (normals[i] ?? 0) + ((original.normal[i] ?? 0) - (normals[i] ?? 0)) * share;
     }
     position.needsUpdate = true;

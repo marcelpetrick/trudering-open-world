@@ -191,6 +191,24 @@ describe("createRoads", () => {
     expect(kerb?.index).toEqual(new Uint16Array([1, 3, 2, 1, 2, 0]));
   });
 
+  it("gives the corners of a lowered kerb no direction, because no face uses them", () => {
+    const run = {
+      points: new Float32Array([0, 0, 0.5, 0, 1, 0, 1.5, 0]),
+      // The kerb goes down to the road at 0.5 m and stays there.
+      tops: new Float32Array([0.25, 0, 0, 0]),
+      bottom: 0,
+    };
+    const flat = parseTerrain(
+      { width: 2, height: 2, xMin: 0, zMin: 0, step: 2, heightUnit: 1 },
+      new ArrayBuffer(8),
+    );
+    const [kerb] = createRoads({ meshes: [], edges: [run] }, flat) as [RoadBatch];
+    expect(kerb.index).toHaveLength(3);
+    const at = (corner: number) => [...kerb.normals.slice(3 * corner, 3 * corner + 3)];
+    for (const corner of kerb.index) expect(at(corner).map(Math.abs)).toEqual([0, 0, 1]);
+    for (const corner of [4, 5, 6, 7]) expect(at(corner)).toEqual([0, 0, 0]);
+  });
+
   it("sorts the triangles of a batch by square and gives each square its box (REQ-073)", () => {
     const flat = parseTerrain(
       { width: 2, height: 2, xMin: 0, zMin: 0, step: 400, heightUnit: 1 },

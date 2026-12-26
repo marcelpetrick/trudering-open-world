@@ -708,7 +708,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return {
       cars: cars.map((car) => {
         const { x, z, heading } = carPose(graph, car);
-        const room = (graph.lanes[car.lane]?.length ?? 0) - car.s;
+        const room = (graph.lanes[car.lane] as Lane).length - car.s;
         const { id, state, speed, flash = 0 } = car;
         return { id, state, x, z, heading, speed, room, flash };
       }),
@@ -737,7 +737,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       }),
       drivers: aftermath.drivers.map(({ id, stage, x, z, shouting, line }) => ({
         ...{ id, stage, x, z },
-        shout: shouting > 0 ? (DRIVER_LINES[line] ?? null) : null,
+        shout: shouting > 0 ? (DRIVER_LINES[line] as string) : null,
       })),
     };
   }

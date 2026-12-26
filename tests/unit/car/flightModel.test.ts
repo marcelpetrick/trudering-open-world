@@ -85,3 +85,21 @@ test("the camera rises less than the car, and looks at it", () => {
   expect(see(2).position.y - see(0).position.y).toBeCloseTo(1, 9);
   expect(see(2).lookAt.y - see(0).lookAt.y).toBeCloseTo(2, 9);
 });
+
+test("the tail of a car that jumps backwards goes up first, as its path does", () => {
+  /** The nose above level after 12 steps of a jump from 1 m with 4 m/s upwards. */
+  function nose(speed: number) {
+    const model = createVehicleModel("hatchback");
+    const at = (z: number, flight?: Partial<Flight>) => ({ ...car(z, flight), speed });
+    model.place(at(0), flat, 0);
+    for (let tick = 1; tick <= 12; tick++) {
+      const time = tick * STEP;
+      const y = 1 + 4 * time - 4.905 * time ** 2;
+      const climb = 4 - 9.81 * time;
+      model.place(at((speed * tick) / 60, { y, above: y, climb }), flat, STEP);
+    }
+    return 0 - (model.root.getObjectByName("body")?.rotation.x ?? NaN);
+  }
+  expect(nose(20)).toBeGreaterThan(0.05);
+  expect(nose(-20)).toBeCloseTo(-nose(20), 9);
+});

@@ -132,7 +132,7 @@ function parseLane(
     length,
     speed: v * KMH,
     next,
-    node: ends[0] ?? 0,
+    node: ends[0] as number,
     junction: j !== undefined,
     yieldTo: y ?? [],
     from: -1,
@@ -170,7 +170,8 @@ function parseWalk(walk: unknown, unit: number): WalkGraph {
     const b = e[k + 1] ?? -1;
     const kind = e[k + 2];
     if (!indices([a, b], count) || (kind !== 0 && kind !== 1)) fail("walk");
-    const length = Math.hypot((xs[b] ?? 0) - (xs[a] ?? 0), (zs[b] ?? 0) - (zs[a] ?? 0));
+    const [ax, az, bx, bz] = [xs[a], zs[a], xs[b], zs[b]] as [number, number, number, number];
+    const length = Math.hypot(bx - ax, bz - az);
     links[a]?.push(edges.length);
     links[b]?.push(edges.length);
     edges.push({ a, b, crossing: kind === 1, length });
@@ -218,7 +219,7 @@ export function lanePose(lane: Lane, s: number): Pose {
   const dx = (xs[k + 1] ?? 0) - ax;
   const dz = (zs[k + 1] ?? 0) - az;
   const span = (along[k + 1] ?? 0) - (along[k] ?? 0);
-  const t = span > 0 ? Math.min(Math.max((s - (along[k] ?? 0)) / span, 0), 1) : 0;
+  const t = span > 0 ? Math.min(Math.max((s - (along[k] as number)) / span, 0), 1) : 0;
   return { x: ax + dx * t, z: az + dz * t, heading: Math.atan2(dx, dz) };
 }
 
@@ -228,9 +229,9 @@ export function nearestOnLane(lane: Lane, x: number, z: number): { s: number; of
   let best = { s: 0, offset: 0 };
   let bestDistance = Infinity;
   for (let k = 0; k < xs.length - 1; k++) {
-    const ax = xs[k] ?? 0;
+    const ax = xs[k] as number;
     const az = zs[k] ?? 0;
-    const dx = (xs[k + 1] ?? 0) - ax;
+    const dx = (xs[k + 1] as number) - ax;
     const dz = (zs[k + 1] ?? 0) - az;
     const span = Math.hypot(dx, dz);
     if (span === 0) continue;

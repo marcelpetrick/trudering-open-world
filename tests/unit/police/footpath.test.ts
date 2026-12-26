@@ -42,6 +42,18 @@ describe("the way of an officer on foot (REQ-061)", () => {
     expect(way.length).toBeLessThan(7);
   });
 
+  it("starts over the middle of the own square when the next one is behind a corner", () => {
+    // The wall begins at x = 0.05: from (0.15, 0.15) every place beyond it is hidden.
+    const open = (x: number, z: number) => x <= 0.05 || z <= 0.2 || z >= 3;
+    const [from, to] = [
+      { x: 0.15, z: 0.15 },
+      { x: 0.15, z: 4 },
+    ];
+    const way = findFootpath(from, to, open);
+    expect(way?.slice(0, 2)).toEqual([from, { x: 0, z: 0 }]);
+    expect(way?.at(-1)).toEqual(to);
+  });
+
   it("finds none into a closed place, nor to one that is taken", () => {
     const ring = (x: number, z: number) => Math.abs(Math.hypot(x, z - 6) - 2) > 0.5;
     expect(findFootpath({ x: 0, z: 0 }, { x: 0, z: 6 }, ring)).toBeUndefined();

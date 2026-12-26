@@ -10,6 +10,7 @@ import {
   walkable,
   WAY,
 } from "../../../src/inside/furnish";
+import { THINGS } from "../../../src/inside/catalogue";
 import type { Side } from "../../../src/inside/facts";
 import { createPlan, type Plan, type RoomKind } from "../../../src/inside/plan";
 import { KINDS, someHouse } from "./plans";
@@ -192,6 +193,64 @@ describe("the furniture (REQ-065)", () => {
       }
     expect(wrong).toEqual([]);
   }, 120_000);
+
+  it("puts a small bed into a corner of a bedroom without room for a bigger one", () => {
+    const plan = createPlan(someHouse("home", 241, { storeys: 2 }));
+    const { placed } = furnish(plan);
+    const beds = placed.filter(
+      ({ room, thing }) => room.kind === "bedroom" && thing.name === "bed",
+    );
+    const [small] = beds.filter(({ thing }) => thing.w < 1);
+    if (!small) throw new Error("no small bed");
+    expect(beds.filter(({ room }) => room === small.room)).toEqual([small]);
+    expect(small.thing.w).toBe(0.9);
+    const { box, room } = small;
+    const [aside, behind] = [
+      Math.min(box.x0 - room.x0, room.x1 - box.x1),
+      Math.min(box.z0 - room.z0, room.z1 - box.z1),
+    ];
+    expect(Math.max(aside, behind)).toBeLessThan(0.11);
+  });
+
+  it("gives a classroom with windows all along its walls no board, and so no rows of desks", () => {
+    const school = someHouse("school", 34);
+    const { low, high, depth } = school;
+    const windows = (["front", "back", "low", "high"] as const).flatMap((side) => {
+      const [from, to] = side === "front" || side === "back" ? [low, high] : [0, depth];
+      return Array.from({ length: 12 }, (_, i) => ({
+        ...{ side, at: from + ((i + 0.5) * (to - from)) / 12 },
+        ...{ half: 1, storey: 0, french: true },
+      }));
+    });
+    const plan = createPlan({ ...school, windows });
+    const { placed } = furnish(plan);
+    const rooms = plan.rooms.filter(({ kind }) => kind === "classroom");
+    const count = (name: string) =>
+      rooms.map(
+        (room) =>
+          placed.filter((one) => one.room === room && one.thing === THINGS[name as "board"]).length,
+      );
+    const [boards, desks] = [count("board"), count("schoolDesk")];
+    expect(boards.toSorted()).toEqual([0, 1]);
+    expect(desks[boards.indexOf(0)]).toBe(0);
+    expect(desks[boards.indexOf(1)]).toBeGreaterThan(5);
+    expect(count("teacherDesk")[boards.indexOf(0)]).toBe(0);
+  });
+
+  it("reaches nothing in a room whose first door is blocked", () => {
+    const room = { x0: 0, x1: 4, z0: 0, z1: 4 } as Plan["rooms"][number];
+    const doors = [
+      { x: 2, z: 0.45 },
+      { x: 2, z: 3.5 },
+    ];
+    const open = walkable(room, [], doors);
+    expect(open).toMatchObject({ reached: open.free, joined: true });
+    expect(open.free).toBeGreaterThan(900);
+    const shut = walkable(room, [{ x0: 1.5, x1: 2.5, z0: 0, z1: 1 }], doors);
+    expect(shut).toMatchObject({ reached: 0, joined: false });
+    expect(shut.free).toBeGreaterThan(700);
+    expect(shut.to(2, 3.5)).toBe(false);
+  });
 
   it("fills a long hall", () => {
     const plan = createPlan(someHouse("home", 3, { low: -4, high: 4, depth: 12, storeys: 1 }));

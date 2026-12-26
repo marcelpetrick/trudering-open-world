@@ -15,7 +15,7 @@ import {
   type MovingCar,
   type Velocity,
 } from "../cars/collision";
-import type { Pose, WalkGraph } from "./graph";
+import type { Pose, WalkEdge, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 
 /** What a person does (REQ-028). */
@@ -369,7 +369,7 @@ function changePath(walk: WalkGraph, person: Pedestrian, change: () => void) {
 function turnRound(walk: WalkGraph, person: Pedestrian) {
   person.held = 0;
   changePath(walk, person, () => {
-    person.t = (walk.edges[person.edge]?.length ?? 0) - person.t;
+    person.t = (walk.edges[person.edge] as WalkEdge).length - person.t;
     person.forward = !person.forward;
   });
 }
@@ -484,7 +484,8 @@ function walkRound(
   const [dx, dz] = [Math.sin(heading), Math.cos(heading)];
   const along = (x - ax) * dx + (z - az) * dz;
   const aside = (z - az) * dx - (x - ax) * dz;
-  const seen = Math.min(along + LOOK_AHEAD, walk.edges[person.edge]?.length ?? 0) + PERSON_RADIUS;
+  const { length } = walk.edges[person.edge] as WalkEdge;
+  const seen = Math.min(along + LOOK_AHEAD, length) + PERSON_RADIUS;
   const spans = near
     .map((box): Span => {
       const [sin, cos] = [Math.sin(box.heading - heading), Math.cos(box.heading - heading)];
@@ -572,8 +573,8 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
   const from = endVertex(walk, person, false);
   const to = endVertex(walk, person, true);
   person.heading = Math.atan2(
-    (walk.xs[to] ?? 0) - (walk.xs[from] ?? 0),
-    (walk.zs[to] ?? 0) - (walk.zs[from] ?? 0),
+    (walk.xs[to] as number) - (walk.xs[from] as number),
+    (walk.zs[to] as number) - (walk.zs[from] as number),
   );
 }
 

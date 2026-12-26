@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { Brush } from "../../../src/inside/brush";
 import { createLights } from "../../../src/inside/light";
-import { createPlan, type Plan, STOREY } from "../../../src/inside/plan";
+import { createPlan, type Opening, type Plan, STOREY } from "../../../src/inside/plan";
 import { drawShell } from "../../../src/inside/shell";
 import { createStyle } from "../../../src/inside/style";
 import { createRng } from "../../../src/rng";
@@ -87,6 +87,21 @@ describe("the shell of a house (REQ-065)", () => {
     }
     expect([...new Set(open)]).toEqual([]);
   }, 60_000);
+
+  it("gives a wide window a bar in its middle, and a narrow one a free view", () => {
+    /** How far one sees from 1 m before a window through its middle. */
+    const view = (half: number) => {
+      const facts = someHouse("shed", 2, { low: -3, high: 3, depth: 6, windows: [] });
+      const window = { side: "back", at: 0, half, storey: 0, french: false } as const;
+      const plan = createPlan({ ...facts, windows: [window] });
+      const [room] = plan.rooms as [Plan["rooms"][number]];
+      const [{ at, low, high }] = room.openings.back as [Opening];
+      return shell(plan)([at, low + 0.7 * (high - low), room.z1 - 1], [0, 0, 1]);
+    };
+    expect(view(0.43)).toBeGreaterThan(1);
+    expect(view(0.43)).toBeLessThan(1.3);
+    expect(view(0.42)).toBe(Infinity);
+  });
 
   it("lets no look through a wall, the floor or the ceiling", () => {
     const rng = createRng(5);

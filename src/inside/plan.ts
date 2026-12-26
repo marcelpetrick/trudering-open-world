@@ -178,7 +178,6 @@ function name(rects: readonly Rect[], level: 0 | 1, table: readonly (readonly Ro
 
 /** Shares of the rooms behind each other on one side of a hall: one of them is the bath. */
 const shares = (count: number, small: boolean, rng: Rng) => {
-  if (count === 1) return [1];
   if (count === 2) return small ? (rng.next() < 0.5 ? [2, 1.1] : [1.1, 2]) : [1.15, 1];
   return small ? [1.7, 1, 1.5] : [1.2, 1, 1.2];
 };
@@ -195,7 +194,7 @@ function home(facts: HouseFacts, rng: Rng): Layout {
   const area = site(facts, [4.8 + facts.door.width, 13], [upstairs ? 6.8 : 5.6, 12]);
   const strip = placeStrip(area, upstairs ? 2.2 : 1.7, 2.1, facts.door.width);
   const depth = area.z1;
-  const most = depth < 5.6 ? 1 : depth < 8.8 ? 2 : 3;
+  const most = depth < 8.8 ? 2 : 3;
   const left = strip.low > area.x0 ? strip.low - WALL - area.x0 : 0;
   const right = strip.high < area.x1 ? area.x1 - strip.high - WALL : 0;
   // The stairs take the side with the narrower rooms; a room behind their middle would have no door.
@@ -205,7 +204,7 @@ function home(facts: HouseFacts, rng: Rng): Layout {
     const beside = upstairs && (i === 0) === (open === "high");
     return beside ? Math.min(2, most) : most;
   });
-  const bath = (counts[1] ?? 0) >= (counts[0] ?? 0) ? 1 : 0;
+  const bath = (counts[1] as number) >= (counts[0] as number) ? 1 : 0;
   const rects = [
     [area.x0, strip.low - WALL],
     [strip.high + WALL, area.x1],
@@ -360,7 +359,8 @@ function doorPlace(from: number, to: number, stairs: Stairs | undefined, rng: Rn
   const reach = DOOR / 2 + 0.12;
   const [low, high] = [from + reach, to - reach];
   if (!stairs) return rng.range(low, high);
-  // In front of the stairs or behind them.
+  // In front of the stairs or behind them: a room beside them begins or ends with the house, so
+  // there is a place at one end of them at least.
   const spans = [
     [low, Math.min(high, stairs.z0 - reach)],
     [Math.max(low, stairs.z1 + reach), high],

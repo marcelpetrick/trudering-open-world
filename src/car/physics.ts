@@ -556,14 +556,13 @@ function loosen(state: CarState, steer: number, gas: number, spec: VehicleSpec):
   tick.loose = tick.aim = tick.hold = tick.calm = 0;
   tick.pull = undefined;
   if (!drift) return;
-  const before = tyres?.loose ?? 0;
   if (tick.rearOnly && steer !== 0) {
     if (speed > DRIFT_SPEED) tick.loose = 1;
     tick.calm = drift.calm * (1 - Math.abs(steer));
     return;
   }
-  if (before === 0) return;
-  const slipAngle = tyres?.slipAngle ?? 0;
+  if (!tyres?.loose) return;
+  const { loose: before, slipAngle } = tyres;
   const against = 0 - steer * Math.sign(slipAngle);
   const sliding = speed > DRIFT_SPEED && Math.abs(slipAngle) > DRIFT_END && !tick.rearLocked;
   if (sliding && tick.brake === 0 && gas >= DRIFT_GAS && against >= DRIFT_STEER) {

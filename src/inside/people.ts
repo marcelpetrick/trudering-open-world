@@ -150,8 +150,13 @@ export function createPerson({ facts }: Plan, stay: Stay, createCanvas: () => Bu
     pose.pelvis.pitch = -0.1;
     pose.spine.pitch = 0.08;
     for (const [i, side] of [1, -1].entries()) {
-      Object.assign(pose.arms[i] ?? {}, { pitch: 0.42, roll: 0.14, elbow: 0.85 });
-      Object.assign(pose.feet[i] ?? {}, { x: side * 0.12, y: 0.085, z: 0.42, yaw: side * 0.12 });
+      Object.assign(pose.arms[i] as object, { pitch: 0.42, roll: 0.14, elbow: 0.85 });
+      Object.assign(pose.feet[i] as object, {
+        x: side * 0.12,
+        y: 0.085,
+        z: 0.42,
+        yaw: side * 0.12,
+      });
     }
   } else gaitPose(spawnGait(), 0, pose);
 

@@ -59,7 +59,7 @@ function split(polygon: Polygon, [axis, edge, sign]: Cut): [Polygon, Polygon] {
   const inside: Polygon = [];
   const outside: Polygon = [];
   for (const [i, current] of polygon.entries()) {
-    const next = polygon[i + 1] ?? polygon[0] ?? current;
+    const next = (polygon[i + 1] ?? polygon[0]) as Vertex;
     const a = (current.point[axis] - edge) * sign;
     const b = (next.point[axis] - edge) * sign;
     (a >= 0 ? inside : outside).push(current);

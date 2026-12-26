@@ -12,7 +12,7 @@ import { createPacking, type Packed, type StreetVisibility } from "./packing";
 import type { Point2 } from "./speedTrap";
 
 /** `post` names what can break, such as "lamp:3" (REQ-041) or "bench:3" (REQ-059). */
-type Site = Point2 & { heading?: number; group?: number; post?: string };
+type Site = Point2 & { heading?: number; group?: number; post: string };
 interface Placed extends Packed {
   site: Site;
   matrix: Matrix4;
@@ -59,7 +59,7 @@ export function instanceFurniture(
           heading: lens.heading + heading,
           // A signal keeps its group; a camera flash uses the index of its speed trap.
           group: site.group ?? i,
-          ...(site.post !== undefined && { post: site.post }),
+          post: site.post,
         });
       }
       const center = bounds.center.clone().applyMatrix4(matrix);
@@ -71,9 +71,7 @@ export function instanceFurniture(
     });
     const batch = { mesh, packing, bounds };
     batches.push(batch);
-    for (const instance of instances) {
-      if (instance.site.post !== undefined) posts.set(instance.site.post, { batch, instance });
-    }
+    for (const instance of instances) posts.set(instance.site.post, { batch, instance });
   }
 
   add(

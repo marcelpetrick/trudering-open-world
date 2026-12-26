@@ -12,7 +12,11 @@ type Vec3 = readonly [number, number, number];
 /** Sets the three normals of a triangle to its face normal. */
 function faceNormal(positions: Float32Array, normals: Float32Array, first: number): void {
   const a = first * 3;
-  const [ax, ay, az] = [positions[a] ?? 0, positions[a + 1] ?? 0, positions[a + 2] ?? 0];
+  const [ax, ay, az] = [
+    positions[a] as number,
+    positions[a + 1] as number,
+    positions[a + 2] as number,
+  ];
   const ux = (positions[a + 3] ?? 0) - ax;
   const uy = (positions[a + 4] ?? 0) - ay;
   const uz = (positions[a + 5] ?? 0) - az;
@@ -33,7 +37,7 @@ function faceNormal(positions: Float32Array, normals: Float32Array, first: numbe
 /** Tells whether a dent at the centre moves any vertex of a mesh with these original places. */
 export function dentReaches(original: Float32Array, [x, y, z]: Vec3): boolean {
   for (let base = 0; base < original.length; base += 3) {
-    const dx = (original[base] ?? 0) - x;
+    const dx = (original[base] as number) - x;
     const dy = (original[base + 1] ?? 0) - y;
     const dz = (original[base + 2] ?? 0) - z;
     if (dx * dx + dy * dy + dz * dz < DENT_RADIUS ** 2) return true;
@@ -61,7 +65,7 @@ export function dentPositions(
   let moved = 0;
   for (let vertex = 0; vertex < original.length / 3; vertex++) {
     const base = vertex * 3;
-    const ox = original[base] ?? 0;
+    const ox = original[base] as number;
     const oy = original[base + 1] ?? 0;
     const oz = original[base + 2] ?? 0;
     const [ax, ay, az] = [ox - centre[0], oy - centre[1], oz - centre[2]];

@@ -2,6 +2,7 @@
 // REQ-057: the houses and trees around the player are ready before the airplane takes off.
 import type { BufferGeometry } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { plantShape } from "../../../src/trees/instances";
 import { house, PLANE_RADIUS, solidsOf } from "./fixtures";
 
 /** A row of houses along x, 20 m apart, each its own cell. */
@@ -39,5 +40,31 @@ describe("REQ-057 the solids are sorted ahead of the take-off", () => {
     }
     // One plant in each patch of the middle row; the fourth plant is out of reach.
     expect(grown).toEqual([0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3]);
+  });
+});
+
+describe("REQ-057 the tip of a tree", () => {
+  it("pushes a plane out along the trunk, wherever it comes down on it", () => {
+    const tree = { x: 0, z: 0, height: 9, kind: 1, variant: 1 } as const;
+    const { yaw, lean } = plantShape(tree);
+    const axis = [
+      Math.sin(yaw) * Math.sin(lean),
+      Math.cos(lean),
+      Math.cos(yaw) * Math.sin(lean),
+    ] as const;
+    const solids = solidsOf({ plants: [tree] });
+    solids.prepare(0, 0);
+    // Some of these places are on the axis to the last bit, so no side is nearer there.
+    for (let i = 1; i < 500; i++) {
+      const above = (i / 500) * PLANE_RADIUS;
+      const [x, y, z] = axis.map((share) => share * (tree.height + above)) as [
+        number,
+        number,
+        number,
+      ];
+      expect(solids.touch(x, y, z, PLANE_RADIUS)).toBeCloseTo(PLANE_RADIUS - above, 9);
+      const { nx, ny, nz } = solids.contact;
+      expect(Math.hypot(nx - axis[0], ny - axis[1], nz - axis[2])).toBeLessThan(1e-9);
+    }
   });
 });

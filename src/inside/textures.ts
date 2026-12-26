@@ -128,8 +128,7 @@ function paper(pattern: number): DataTexture {
     if (pattern === 2) return grey(base * (Math.hypot(x, y) < 0.13 ? 0.86 : 1));
     if (pattern === 3) {
       const [dx, dy] = [Math.abs(x) * 1.4 + y * 0.5, y - Math.abs(x) * 0.6];
-      const leaf = Math.hypot(dx - 0.1, dy * 0.8) < 0.15 || (Math.abs(x) < 0.015 && y < 0.3);
-      return grey(base * (leaf ? 0.88 : 1));
+      return grey(base * (Math.hypot(dx - 0.1, dy * 0.8) < 0.15 ? 0.88 : 1));
     }
     return grey(base);
   });

@@ -6,7 +6,7 @@
  * (REQ-028): it passes a standing obstacle on the opposite lane. When its driver honks, and at whom,
  * is in horns.ts (REQ-078).
  */
-import { CAR_SHAPES } from "../cars/carShapes";
+import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
 import { boxGap, type Box } from "../cars/collision";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
@@ -282,7 +282,7 @@ export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
 
 /** The rectangle that the car takes at a pose. */
 export function boxAt(car: TrafficCar, { x, z, heading }: Pose): Box {
-  const halfWidth = (CAR_SHAPES[car.variant]?.width ?? 0) / 2;
+  const halfWidth = (CAR_SHAPES[car.variant] as CarShape).width / 2;
   return { x, z, heading, halfLength: halfLength(car), halfWidth };
 }
 

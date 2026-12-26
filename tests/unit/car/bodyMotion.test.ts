@@ -112,3 +112,12 @@ it("springs towards a bump and settles back to level after it passes", () => {
   }
   expect(body.stepGroundMotion(rising, bump, 0)).toMatchObject(bump);
 });
+
+it("starts level and on its path when a vehicle is in the air before it was on the ground (REQ-067)", () => {
+  const path = { y: 3, climb: 2, pitch: 0.1 };
+  const { suspension, air } = redHatchback;
+  const first = body.stepAirMotion(undefined, path, 0.1, air.droop, suspension);
+  // Only the climb of this step is still to come: the body follows its path at 10 per second.
+  expect(first.heave).toBeCloseTo(3 + 2 * 0.1 * Math.exp(-1), 12);
+  expect(first).toMatchObject({ heaveRate: 2, pitch: 0.1, pitchRate: 0, roll: 0, rollRate: 0 });
+});

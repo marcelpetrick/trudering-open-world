@@ -153,7 +153,8 @@ export function createCarEffects(seed = 1): CarEffects {
   group.add(points, debrisMesh);
 
   let pieces: Debris[] = [];
-  let ground: GroundHeight = () => 0;
+  /** The ground under the pieces, from the explosion that made them. */
+  let ground: GroundHeight | undefined;
   let blastAge = Infinity;
   let crashAge = Infinity;
   let crashPower = 0;
@@ -227,7 +228,7 @@ export function createCarEffects(seed = 1): CarEffects {
     },
     update(dt, source) {
       stepParticles(pool, dt);
-      pieces = pieces.map((piece) => stepDebris(piece, dt, ground));
+      pieces = pieces.map((piece) => stepDebris(piece, dt, ground as GroundHeight));
       blastAge += dt;
       crashAge += dt;
       if (source) emit(source, dt);

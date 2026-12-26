@@ -142,7 +142,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const barriers = createBarrierMesh(solidGeometry, pieces, spares, heightAt);
   const faceGeometry = furniture.faces.geometry();
   const lines = markingGeometry(data.markings, data.manholes, heightAt);
-  const lineTriangles = (lines.getIndex()?.count ?? 0) / 3;
+  const lineTriangles = (lines.getIndex() as BufferAttribute).count / 3;
   const paint = new MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,

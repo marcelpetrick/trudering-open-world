@@ -222,8 +222,8 @@ export function walkable(
   if (cells[start]) cells[start] = 2;
   for (let cell = open.pop(); cell !== undefined; cell = open.pop()) {
     reached++;
-    const i = cell % nx;
-    for (const next of [i > 0 ? cell - 1 : -1, i < nx - 1 ? cell + 1 : -1, cell - nx, cell + nx]) {
+    // The squares at the walls are never free, so each free one has all its neighbours.
+    for (const next of [cell - 1, cell + 1, cell - nx, cell + nx]) {
       if (cells[next] !== 1) continue;
       cells[next] = 2;
       open.push(next);

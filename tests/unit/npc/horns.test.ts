@@ -375,6 +375,34 @@ describe("REQ-078 no concert", () => {
     expect(one({ ...BLOCKED, leader: leader(13.9, 3) })).toBe(1);
   });
 
+  it("a player whose speed nobody gives stands, and one who drives on holds up nobody", () => {
+    const count = (speed: { speed?: number }) => {
+      const { honks, run } = drivers(1, "normal", 0, () => BLOCKED);
+      run(3, { body: { x: 0, z: 0, radius: 2, player: true, ...speed } });
+      return honks.length;
+    };
+    expect([count({}), count({ speed: 0 }), count({ speed: 3 })]).toEqual([1, 1, 0]);
+  });
+
+  it("a frame of 0 s does not hide that the player brakes hard", () => {
+    const reasons = (deceleration: number, pauses: boolean) => {
+      const near: ViewAhead = { thing: { gap: 4, offset: 0, heading: 0, half: () => 1.3 } };
+      const { cars, horns, honks, run } = drivers(1, "normal", 0, () => near);
+      Object.assign(cars[0] as TrafficCar, { speed: 10 });
+      let [z, speed] = [8, 10];
+      for (let t = 0; t < 0.8; t += DT) {
+        if (t > 0.2) speed -= deceleration * DT;
+        z += speed * DT;
+        const car = { x: 0, z, heading: 0, speed, halfLength: 2, halfWidth: 0.9 };
+        run(DT, { car });
+        if (pauses) horns.watch(0, { car });
+      }
+      return honks.map(({ reason }) => reason);
+    };
+    expect([reasons(9, false), reasons(9, true)]).toEqual([["braking"], ["braking"]]);
+    expect(reasons(3, true)).toEqual([]);
+  });
+
   it("a time without a step changes nothing, and a car that has gone is forgotten", () => {
     const { cars, horns, honks, run } = drivers(2, "normal", 5, () => BLOCKED);
     horns.watch(0, { walker: { x: 0, z: 0 } });
@@ -405,6 +433,18 @@ describe("REQ-078 a traffic car sleeps at a green light", () => {
     expect(taps("impatient", asleep({}), SLEEPER_SECONDS + 0.1)).toEqual(["sleeper tap"]);
     expect(taps("impatient", asleep({}), 60)).toEqual(["sleeper tap"]);
     expect(taps("normal", asleep({}), 60)).toEqual([]);
+  });
+
+  it("the tap waits while two other cars honk, and comes once then", () => {
+    const seen = (i: number) => (i === 2 ? asleep({}) : FREE);
+    const { cars, horns, honks, run } = drivers(3, "impatient", 5, seen);
+    Object.assign(cars[2] as TrafficCar, { waitsFor: 9 });
+    run(SLEEPER_SECONDS - 0.1);
+    for (const { id } of cars.slice(0, 2)) horns.touch(id);
+    run(0.2);
+    expect(honks.map(({ reason }) => reason)).toEqual(["touched", "touched"]);
+    run(20);
+    expect(honks.slice(2)).toMatchObject([{ reason: "sleeper", id: cars[2]?.id }]);
   });
 
   it.each([
