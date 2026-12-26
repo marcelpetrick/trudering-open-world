@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.30.0 – 2026-12-26 13:36 UTC
+
+Cars fold where they are hit: the bonnet folds up, the boot springs open, and doors, bumpers and wheels come off. The tank drives over a car and presses it flat. A tree that is rammed shows torn bark, loses thin leaves and twigs, and falls after enough hits. The game starts without long stops, and the loading screen names each step. Far streets, the shadows of the crows and the smoke of the tyres are smooth. A picture needs no more time than in v0.29.0. Next: white stripes and hearts for the vehicles, better roofs, fewer trees and hedges to draw, softer light, and then the night.
+
+![v0.30.0: the player stands behind the red car on Turnerstraße with the two cats, and the FPS box at the top right shows 59 pictures per second](img/timeline/v0.30.0.png)
+
 ## v0.29.0 – 2026-12-25 23:21 UTC
 
 Traffic, parked cars and police cars look like real cars: eight types with glass, seats, drivers and number plates. The cars and the tank leave tracks on grass and lawns, which fade after a while. There are far fewer short stops after a crash or when you call your car, and the police chase needs about 40 % less processor time per picture. The map files are 17 % smaller, and the game checks each one. The pictures in the README show the game of today. Next: trees with wounds in the bark, cars that fold under the tank, softer light, and then the night.

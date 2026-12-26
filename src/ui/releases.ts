@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.30.0",
+    released: "2026-12-26T13:36:14Z",
     changes: [
       "Cars fold where they are hit. With the tank you can drive over them and press them flat.",
       "Ram a tree and its bark is torn. After enough hits it leans and falls.",

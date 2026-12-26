@@ -219,7 +219,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer ([.nvmrc](.nvmrc) na
    npm run dev
    ```
 
-   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.29.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
+   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.30.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push to a branch and every pull request ([ci.yml](.github/workflows/ci.yml)), split into six parallel jobs of up to 45 minutes. A run takes 20 to 30 minutes. A release runs the same six jobs. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests), `PIPELINE_PART=touch` (the browser tests on phones and a tablet, and the driving and movement scenes), `PIPELINE_PART=scenes` (the scenes, except driving and movement) or `PIPELINE_PART=e2e` (the other browser tests), and optionally `PW_SHARD=1/3` for a share of the browser tests. You can see it worked when the last line reads `localPipeline: PASS`.
