@@ -246,7 +246,7 @@ import { takeAway } from "./takeAway";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { createJumpNotice } from "./ui/jumpNotice";
-import { overlayStep, type OpenOverlay } from "./ui/aboutOverlay";
+import { overlayStep, type OpenOverlay } from "./ui/overlayKeys";
 import type { Dialogs } from "./ui/dialogs";
 import { createMaps } from "./ui/maps";
 import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
@@ -2073,9 +2073,13 @@ async function start() {
     touchControls.release();
     dialog.showModal();
   }
-  /** Opens a dialog in place of the help, now or when it has loaded, unless another one is open. */
-  function openMenu(name: keyof Dialogs) {
+  /**
+   * Opens a dialog in place of the help, now or when it has loaded, unless another one is open. The
+   * player may be elsewhere by then, so `may` is asked at that moment.
+   */
+  function openMenu(name: keyof Dialogs, may = () => true) {
     menus.use((dialogs) => {
+      if (!may()) return;
       dialogs.help.close();
       if (openName() || sourcesOpen()) return;
       // showModal remembers this focus and restores it when the dialog closes.
@@ -2099,7 +2103,7 @@ async function start() {
     openMenu("changelog");
   }
   function openVehicles() {
-    if (!porch?.refuse()) openMenu("vehicles");
+    openMenu("vehicles", () => !porch?.refuse());
   }
   /** M, the Map button in the help or a tap on the minimap (REQ-063). */
   function openMap() {
@@ -2109,7 +2113,8 @@ async function start() {
   }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
-    if (missions?.state.workshop) openMenu("paint");
+    const atWorkshop = () => missions?.state.workshop !== undefined;
+    if (atWorkshop()) openMenu("paint", atWorkshop);
   }
 
   // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
@@ -3334,7 +3339,10 @@ async function start() {
     }
   }
 
-  if (profile) return;
+  if (profile) {
+    letGoOfLight();
+    return;
+  }
   await settleStart();
   running = true;
   if (!graphics.lost) runAnimation();

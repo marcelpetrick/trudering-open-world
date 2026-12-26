@@ -15,7 +15,7 @@ import {
 } from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { horizonFog } from "./atmosphere";
-import { createRehearsal } from "./rehearsal";
+import { createRehearsal, unlessLost } from "./rehearsal";
 
 /** A clear late-morning sky with a few fair-weather clouds. */
 const SKY_UNIFORMS = {
@@ -47,7 +47,7 @@ function createSky(sunDirection: Vector3) {
 const VIEWS = 8;
 const SIDE = 4;
 /** The measured colour, for a graphics card that goes away before it has answered. */
-const USUAL_HORIZON = [5.428, 7.581, 8.911] as const;
+export const USUAL_HORIZON = [5.428, 7.581, 8.911] as const;
 
 /** Draws the sky a few degrees above the horizon, all around, as one row of small pictures. */
 function drawHorizon(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
@@ -73,12 +73,12 @@ function drawHorizon(renderer: WebGLRenderer, sky: Sky): WebGLRenderTarget {
 }
 
 /** Average sky radiance (linear) of the horizon. The page goes on until the card has answered. */
-async function horizonColor(renderer: WebGLRenderer, sky: Sky): Promise<Color> {
+export async function horizonColor(renderer: WebGLRenderer, sky: Sky): Promise<Color> {
   const target = drawHorizon(renderer, sky);
   const pixels = new Float32Array(VIEWS * SIDE * SIDE * 4);
-  await renderer
-    .readRenderTargetPixelsAsync(target, 0, 0, VIEWS * SIDE, SIDE, pixels)
-    .catch(() => undefined);
+  await unlessLost(renderer.getContext(), () =>
+    renderer.readRenderTargetPixelsAsync(target, 0, 0, VIEWS * SIDE, SIDE, pixels),
+  );
   target.dispose();
   const sum = new Color(0, 0, 0);
   for (let pixel = 0; pixel < pixels.length; pixel += 4) {
@@ -90,7 +90,7 @@ async function horizonColor(renderer: WebGLRenderer, sky: Sky): Promise<Color> {
 }
 
 /** Clouds and the disc of the sun are left out of the baked lighting and the horizon colour. */
-function clearSky(sunDirection: Vector3): Sky {
+export function clearSky(sunDirection: Vector3): Sky {
   const sky = createSky(sunDirection);
   uniform(sky, "cloudCoverage").value = 0;
   uniform(sky, "showSunDisc").value = 0;

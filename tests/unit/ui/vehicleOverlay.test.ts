@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
 import { CAR_COLOURS } from "../../../src/missions/paint";
-import { isVehiclesToggle, renderVehicles } from "../../../src/ui/vehicleOverlay";
+import { isVehiclesToggle } from "../../../src/ui/overlayKeys";
+import { renderVehicles } from "../../../src/ui/vehicleOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
 function render(answer?: string) {

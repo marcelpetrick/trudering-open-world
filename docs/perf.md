@@ -1313,7 +1313,9 @@ budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 | Menus load later as well | 1,388,986 | 68,700 |
 | With the [shorter standstills](#shorter-standstills-at-the-start-req-073-and-req-001) | 1,392,103 | 65,583 |
 
-The part with the menus has 14,672 bytes. 69,996 bytes are free now.
+The numbers of this table are without the wounds of the trees, which came to the game at the same time. With them, and with the key
+checks of the dialogs in [a file of their own](../src/ui/overlayKeys.ts), so that no dialog is left in the start, version 0.29.6 has
+1,388,122 bytes. The part with the menus has 21,725 bytes. 73,977 bytes are free now.
 
 ### Shorter standstills at the start (REQ-073 and REQ-001)
 

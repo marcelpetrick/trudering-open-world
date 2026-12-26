@@ -21,6 +21,31 @@ export async function caughtUp(gl: SyncContext & Pick<WebGL2RenderingContext, "f
   while (commands.full(0)) await new Promise((done) => setTimeout(done, ASK_AGAIN));
 }
 
+/** So long it takes at most to notice that the graphics card has gone away (ms). */
+const LOOK_AGAIN = 50;
+
+/**
+ * REQ-080: waits for an answer of the graphics card, but no longer than there is a card: three.js
+ * waits for ever for one that has gone away. Resolves also when the card says no.
+ */
+export async function unlessLost(
+  gl: Pick<WebGL2RenderingContext, "isContextLost">,
+  ask: () => Promise<unknown>,
+) {
+  if (gl.isContextLost()) return;
+  let answered = false;
+  const answer = ask()
+    .catch(() => undefined)
+    .then(() => {
+      answered = true;
+    });
+  const gone = async () => {
+    while (!answered && !gl.isContextLost())
+      await new Promise((done) => setTimeout(done, LOOK_AGAIN));
+  };
+  await Promise.race([answer, gone()]);
+}
+
 type ShaderOwner = Pick<WebGLRenderer, "info">;
 
 /**

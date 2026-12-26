@@ -8,7 +8,8 @@ import {
   type GameOptions,
 } from "../../../src/game/options";
 import { POLICE } from "../../../src/police/rules";
-import { OPTIONS_KEY, isOptionsToggle, renderOptions } from "../../../src/ui/optionsOverlay";
+import { renderOptions } from "../../../src/ui/optionsOverlay";
+import { OPTIONS_KEY, isOptionsToggle } from "../../../src/ui/overlayKeys";
 import { TestElement, all, textOf } from "./testDom";
 
 const checkboxes = (element: TestElement) =>

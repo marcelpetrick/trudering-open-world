@@ -4,9 +4,6 @@
 import type { VehicleSpec } from "../car/spec";
 import { renderColours, type ColourModel } from "./colourChoice";
 
-/** The key that shows or hides the menu (A-58). It is not a game key: the game never reads it. */
-export const VEHICLES_KEY = "KeyG";
-
 export interface VehicleMenuModel {
   readonly vehicles: readonly VehicleSpec[];
   /** The ID of the vehicle when the dialog is mounted. */
@@ -18,17 +15,6 @@ export interface VehicleMenuModel {
 
 /** The dialog, and how it learns of a colour chosen in the paint shop (REQ-050). */
 export type VehicleDialog = HTMLDialogElement & { showColour(id: string): void };
-
-/** True for a plain press of G; Ctrl+G and the other shortcuts stay with the browser. */
-export function isVehiclesToggle(key: {
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-}): boolean {
-  return key.code === VEHICLES_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
-}
 
 /** Mounts a closed dialog in its container. Open it with showModal(), as the options. */
 export function renderVehicles(container: HTMLElement, model: VehicleMenuModel): VehicleDialog {

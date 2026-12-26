@@ -7,7 +7,7 @@
 
 /** What the player reads when they asked for a part that does not load. */
 export const notLoaded = (what: string) =>
-  `${what} did not load. Check the connection, then try again.`;
+  `${what} did not load. Check the connection and try again, or load the page again.`;
 
 export interface LaterOptions<T> {
   readonly load: () => Promise<T>;

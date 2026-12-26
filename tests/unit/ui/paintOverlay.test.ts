@@ -2,7 +2,8 @@
 // REQ-050: the dialog that paints the car, and its key.
 import { describe, expect, it, vi } from "vitest";
 import { CAR_COLOURS } from "../../../src/missions/paint";
-import { isPaintToggle, renderPaint } from "../../../src/ui/paintOverlay";
+import { isPaintToggle } from "../../../src/ui/overlayKeys";
+import { renderPaint } from "../../../src/ui/paintOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
 function render(chosen = "red") {

@@ -2,13 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { HELP_KEY } from "../../../src/game/input";
 import { ABOUT } from "../../../src/ui/about";
+import { renderAbout } from "../../../src/ui/aboutOverlay";
 import {
   ABOUT_KEY,
   isAboutToggle,
   overlayStep,
-  renderAbout,
   type OpenOverlay,
-} from "../../../src/ui/aboutOverlay";
+} from "../../../src/ui/overlayKeys";
 import { TestElement, all, section } from "./testDom";
 
 const libraries = [

@@ -4,9 +4,6 @@
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
 import { POLICE } from "../police/rules";
 
-/** The key that shows or hides the options (A-49). It is not a game key: the game never reads it. */
-export const OPTIONS_KEY = "KeyO";
-
 export interface OptionsModel {
   /** The choices to show when the dialog is mounted. */
   readonly options: GameOptions;
@@ -59,17 +56,6 @@ const WORDS: Readonly<Record<string, string>> = {
 
 const FPS_NOTE =
   "Frames per second at the top right, with a graph of the last 10 s. A narrow or low window shows it small.";
-
-/** True for a plain press of O; Ctrl+O and the other shortcuts stay with the browser. */
-export function isOptionsToggle(key: {
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-}): boolean {
-  return key.code === OPTIONS_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
-}
 
 /**
  * Mount a closed Options dialog in its container. Open it with showModal(): the dialog then

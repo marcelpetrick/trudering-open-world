@@ -76,7 +76,7 @@ describe("a part that loads later", () => {
 
   it("names the part and what the player can do", () => {
     expect(notLoaded("The menu")).toBe(
-      "The menu did not load. Check the connection, then try again.",
+      "The menu did not load. Check the connection and try again, or load the page again.",
     );
   });
 });

@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { GAME_KEY_CODES } from "../../../src/game/input";
-import {
-  CHANGELOG_KEY,
-  isChangelogToggle,
-  releaseTimeText,
-  renderChangelog,
-  withBuildTime,
-} from "../../../src/ui/changelogOverlay";
+import { releaseTimeText, renderChangelog, withBuildTime } from "../../../src/ui/changelogOverlay";
+import { CHANGELOG_KEY, isChangelogToggle } from "../../../src/ui/overlayKeys";
 import { TestElement, all, textOf } from "./testDom";
 
 const RELEASES = [

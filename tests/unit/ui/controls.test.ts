@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isMuteToggle } from "../../../src/audio/settings";
 import { GAME_KEY_CODES } from "../../../src/game/input";
-import { isAboutToggle } from "../../../src/ui/aboutOverlay";
 import {
   CONTROL_ROWS,
   SETTING_ROWS,
@@ -13,12 +12,15 @@ import {
 } from "../../../src/ui/controls";
 import { CROW_RULE, DOOR_RULE } from "../../../src/inside/doorKey";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
-import { isChangelogToggle } from "../../../src/ui/changelogOverlay";
 import { isMinimapToggle } from "../../../src/ui/minimap";
-import { isOptionsToggle } from "../../../src/ui/optionsOverlay";
-import { isVehiclesToggle } from "../../../src/ui/vehicleOverlay";
 import { clock } from "../../../src/ui/missionText";
 import { CONFIRM_STEPS } from "../../../src/missions/director";
+import {
+  isAboutToggle,
+  isChangelogToggle,
+  isOptionsToggle,
+  isVehiclesToggle,
+} from "../../../src/ui/overlayKeys";
 
 const press = (code: string) => ({
   code,

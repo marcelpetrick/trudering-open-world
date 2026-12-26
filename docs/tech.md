@@ -898,7 +898,7 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 | File | Job |
 |---|---|
 | [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, Vehicles, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
-| [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. It also holds the I key and the rule for which overlay a key opens or closes. |
+| [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. |
 | [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), G (vehicles), M (big map), C (paint shop) and the touch "?" button. |
 
 How they behave:
@@ -1910,8 +1910,8 @@ The options turn car damage, police chases, the arrest scene, the turn of the mi
 | File | Job |
 |---|---|
 | [src/game/options.ts](../src/game/options.ts) | The choices: defaults, reading and storing. It has no page code. |
-| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with a checkbox for each choice, and the O key rule. |
-| [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | The rule for which overlay a key opens or closes. |
+| [src/ui/optionsOverlay.ts](../src/ui/optionsOverlay.ts) | The dialog with a checkbox for each choice. |
+| [src/ui/overlayKeys.ts](../src/ui/overlayKeys.ts) | The keys of the dialogs, and the rule for which dialog a key opens or closes. It imports no dialog, so the dialogs can load after the start. |
 | [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
 | [src/main.ts](../src/main.ts) | Mounts the dialog, routes O and passes the choices to the car. |
@@ -2201,7 +2201,7 @@ The dialog lists every published release with its date, time and a few bullets (
 |---|---|
 | [src/ui/releases.ts](../src/ui/releases.ts) | The releases, newest first: version, time in UTC and bullets. |
 | [src/ui/releaseCheck.ts](../src/ui/releaseCheck.ts) | The rules for this list and for `RELEASE_TIME`. The build and the tests use it; it is not in the page. |
-| [src/ui/changelogOverlay.ts](../src/ui/changelogOverlay.ts) | The dialog, the L key rule and the time in the time zone of the player. |
+| [src/ui/changelogOverlay.ts](../src/ui/changelogOverlay.ts) | The dialog and the time in the time zone of the player. |
 | [vite.config.ts](../vite.config.ts) | Checks `RELEASE_TIME` and puts it into the page as `__RELEASE_TIME__`. |
 | [release.yml](../.github/workflows/release.yml) | Sets `RELEASE_TIME` to the UTC time at which the release starts, once for the tests and the build. |
 

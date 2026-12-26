@@ -3,25 +3,11 @@
 // L or the What's new button in the help opens it.
 import type { Release } from "./releases";
 
-/** The key that shows or hides What's new (A-52). It is not a game key: the game never reads it. */
-export const CHANGELOG_KEY = "KeyL";
-
 export interface ChangelogModel {
   /** Newest first; an entry without a time shows "not released yet". */
   readonly releases: readonly Release[];
   /** The time zone of the shown times; the one of the device if missing. */
   readonly timeZone?: string;
-}
-
-/** True for a plain press of L; Ctrl+L and the other shortcuts stay with the browser. */
-export function isChangelogToggle(key: {
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-}): boolean {
-  return key.code === CHANGELOG_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
 }
 
 /** The releases, with the time of the release build at the entry of the built version. */

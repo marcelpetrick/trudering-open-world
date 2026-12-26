@@ -54,7 +54,7 @@ test("REQ-080 menus that do not load say so, and the next key loads them again",
   await expect(hint).toBeEmpty();
   await page.keyboard.press("KeyH");
   await expect(hint).toHaveText(
-    "The menu did not load. Check the connection, then try again.",
+    "The menu did not load. Check the connection and try again, or load the page again.",
     SLOW,
   );
   await expect(page.locator("dialog[open]")).toHaveCount(0);
