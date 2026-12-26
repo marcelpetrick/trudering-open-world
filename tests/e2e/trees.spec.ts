@@ -17,16 +17,31 @@ interface Frame {
 /**
  * Records the statistics of every drawn frame. The game calls fenceSync once right after each
  * render, so each record belongs to one real frame (software WebGL draws only a few per second).
+ * The start calls it too, to wait for its shaders and textures (REQ-073): only a call after a draw
+ * to the screen counts.
  */
 async function recordDrawnFrames(page: Page) {
   await page.addInitScript(() => {
     const frames: Frame[] = [];
     Object.defineProperty(window, "__drawnFrames", { value: frames });
     // eslint-disable-next-line @typescript-eslint/unbound-method -- called below via apply(this, args)
-    const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
+    const { fenceSync, drawElements, drawElementsInstanced } = WebGL2RenderingContext.prototype;
+    let onScreen = false;
+    const look = (gl: WebGL2RenderingContext) => {
+      onScreen ||= gl.getParameter(gl.FRAMEBUFFER_BINDING) === null;
+    };
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      look(this);
+      drawElements.apply(this, args);
+    };
+    WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) {
+      look(this);
+      drawElementsInstanced.apply(this, args);
+    };
     WebGL2RenderingContext.prototype.fenceSync = function (...args) {
       const game = window.__game;
-      if (game) {
+      if (game && onScreen) {
+        onScreen = false;
         frames.push({
           ...game.render,
           mode: game.mode,
