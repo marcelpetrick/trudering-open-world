@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.30.0",
+    changes: [
+      "Cars fold where they are hit. With the tank you can drive over them and press them flat.",
+      "Ram a tree and its bark is torn. After enough hits it leans and falls.",
+      "The game starts without long stops, and the loading screen names each step.",
+      "Far streets, crow shadows and tyre smoke are smooth, without dots or hard edges.",
+      "Hedges and trees lose thin leaves and twigs instead of green blocks.",
+    ],
+  },
+  {
     version: "0.29.0",
     released: "2026-12-25T23:21:47Z",
     changes: [
