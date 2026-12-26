@@ -165,8 +165,15 @@ export function createCarEffects(seed = 1): CarEffects {
   const one = new Vector3(1, 1, 1);
   const place = new Vector3();
 
+  /** Particles and pieces of the last upload. */
+  let drawn = 0;
+
   function upload() {
     const geometry = points.geometry;
+    // Nothing to draw, and nothing was drawn: the graphics card has all it needs (REQ-073).
+    const parts = pool.live.length + pieces.length;
+    if (parts + drawn === 0) return;
+    drawn = parts;
     const count = writeParticles(
       pool,
       geometry.getAttribute("position").array as Float32Array,

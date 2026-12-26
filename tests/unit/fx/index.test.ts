@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owner 2026-12-15: smoke below 60 %, fire below 15 %, and at 0 % an explosion with a flash, a
 // fireball, a smoke column, debris and camera shake, in at most 3 extra draw calls.
-import { InstancedMesh, Mesh, Points, ShaderMaterial, type Object3D } from "three";
+import { InstancedMesh, Mesh, Points, ShaderMaterial } from "three";
+import type { BufferAttribute, Object3D } from "three";
 import { describe, expect, test } from "vitest";
 import { DEBRIS_COUNT } from "../../../src/fx/explosion";
 import { PARTICLE_CAPACITY, createCarEffects } from "../../../src/fx/index";
@@ -173,4 +174,32 @@ test("REQ-066 a single puff joins the same particle draw", () => {
   expect(effects.glowCount).toBe(0);
   effects.update(1 / 60, undefined);
   expect(points(effects).geometry.drawRange.count).toBe(1);
+});
+
+test("REQ-073 without an effect a picture uploads nothing, and the last one uploads once more", () => {
+  const effects = createCarEffects(7);
+  const { attributes, drawRange } = points(effects).geometry;
+  const uploads = () => [
+    (attributes.position as BufferAttribute).version,
+    (attributes.tint as BufferAttribute).version,
+    (attributes.size as BufferAttribute).version,
+    debris(effects).instanceMatrix.version,
+  ];
+  effects.update(1 / 60, { ...engine, health: 100, wreck: false });
+  expect(uploads()).toEqual([0, 0, 0, 0]);
+  // One particle, then none: the picture in which it goes still says so to the renderer.
+  effects.dust(engine, 1);
+  expect([uploads(), drawRange.count]).toEqual([[1, 1, 1, 1], 1]);
+  effects.update(60, undefined);
+  expect([uploads(), drawRange.count]).toEqual([[2, 2, 2, 2], 0]);
+  effects.update(1 / 60, undefined);
+  expect(uploads()).toEqual([2, 2, 2, 2]);
+  // Debris lies on the ground without any particle and is drawn until the car is new.
+  effects.explode(engine);
+  effects.update(60, undefined);
+  expect([effects.particleCount, debris(effects).count]).toEqual([0, DEBRIS_COUNT]);
+  effects.clear();
+  expect([uploads(), debris(effects).count]).toEqual([[5, 5, 5, 5], 0]);
+  effects.update(1 / 60, undefined);
+  expect(uploads()).toEqual([5, 5, 5, 5]);
 });
