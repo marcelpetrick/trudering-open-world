@@ -608,7 +608,7 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
     [
         ("e2e", "1/3", "46:42:46"),
         ("e2e", "3/3", "46:42:46"),
-        ("drive", "2/2", "29:37"),
+        ("drive", "2/2", "27:39"),
         ("touch", "1/2", "40:36"),
         ("scenes", "1/2", "27:24"),
         # Any other number of shards gets equal numbers of tests.

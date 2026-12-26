@@ -46,7 +46,7 @@ if [[ -n "${PW_SHARD:-}" ]]; then
   weights=""
   case "$part/${BASH_REMATCH[2]}" in
     e2e/3) weights="46:42:46" ;;
-    drive/2) weights="29:37" ;;
+    drive/2) weights="27:39" ;;
     touch/2) weights="40:36" ;;
     scenes/2) weights="27:24" ;;
     *) ;;
