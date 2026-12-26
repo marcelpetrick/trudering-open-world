@@ -247,10 +247,8 @@ import { takeAway } from "./takeAway";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
 import { createJumpNotice } from "./ui/jumpNotice";
-import { overlayStep, type OpenOverlay } from "./ui/overlayKeys";
-import type { Dialogs } from "./ui/dialogs";
-import { createMaps } from "./ui/maps";
-import { createMinimap, isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
+import { createMenus } from "./ui/menus";
+import { isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
 import { trackHudBottom } from "./ui/hudBottom";
 import { createPoliceBanner } from "./ui/policeBanner";
@@ -261,7 +259,7 @@ import { createSpeedometer } from "./ui/speedometer";
 import "./ui/speedometer.css";
 import { createGuard } from "./guard";
 import { optional } from "./guard/files";
-import { createLater, notLoaded, whenIdle } from "./guard/later";
+import { whenIdle } from "./guard/later";
 import { messageOf } from "./guard/parts";
 import { createProgress } from "./guard/progress";
 import { inTurns, nextTurn } from "./guard/steps";
@@ -1606,7 +1604,7 @@ async function start() {
           else if (action === "errand") pressErrand();
           else if (action === "door") porch?.press();
           else if (action === "feed") yard?.press(false);
-          else if (action === "paint") openPaint();
+          else if (action === "paint") menus.openPaint();
           else if (action === "callCar") callCar();
           else useCar();
         } else if (pressed) touch.held.add(action);
@@ -1617,9 +1615,9 @@ async function start() {
         if (soundToggles(on, audio.muted)) audio.toggleMute();
         audio.unlock();
       },
-      help: openHelp,
-      options: openOptions,
-      vehicles: openVehicles,
+      help: () => menus.openHelp(),
+      options: () => menus.openOptions(),
+      vehicles: () => menus.openVehicles(),
     },
     {
       // In the top corner of a low screen the FPS box is in the way of the buttons (fpsBox.css).
@@ -1977,167 +1975,66 @@ async function start() {
     applySession(reportCarCrash(session, detail, gameOptions.current.carDamage, vehicle.spec));
   });
 
-  // Help (REQ-048): H or the touch ? button opens it, H or Esc closes it. About (REQ-053):
-  // I or the About button in the help opens it, I or Esc closes it. Options (REQ-052): the same
-  // with O, the Options button in the help and Game options in the touch settings. What's new
-  // (REQ-055): the same with L and its button in the help. Sources (REQ-009): the HUD button opens
-  // every dataset and code credit. Only one is open at a time: the help closes first for the others.
-  // The game keeps running behind them; the keys and touch controls held are let go. All of them
-  // load after the start (REQ-073).
-  const menus = createLater({
-    load: async () => {
-      const { createDialogs } = await import("./ui/dialogs");
-      return createDialogs({
-        containers: { help: helpContainer, sources: sourcesContainer },
-        version: version.trim(),
-        open: {
-          onSources: openSources,
-          onAbout: openAbout,
-          onOptions: openOptions,
-          onChangelog: openChangelog,
-          onVehicles: openVehicles,
-          onMap: openMap,
+  const menus = createMenus({
+    page: window,
+    containers: { help: helpContainer, sources: sourcesContainer },
+    ...{ sourcesButton, header: hudHeader, part: guard.part, missing: guard.missing },
+    dialogs: () => ({
+      version: version.trim(),
+      options: {
+        options: gameOptions.current,
+        onChange(name, on) {
+          gameOptions.set(name, on);
         },
-        options: {
-          options: gameOptions.current,
-          onChange(name, on) {
-            gameOptions.set(name, on);
+        display: {
+          current: displayOptions.current,
+          onChange(name, value) {
+            displayOptions.set(name, value);
+            fpsBox?.setSize(displayOptions.current.fpsBox);
+            // As for a new window size: the text scale sets the root, and the parts move.
+            window.dispatchEvent(new Event("resize"));
           },
-          display: {
-            current: displayOptions.current,
-            onChange(name, value) {
-              displayOptions.set(name, value);
-              fpsBox?.setSize(displayOptions.current.fpsBox);
-              // As for a new window size: the text scale sets the root, and the parts move.
-              window.dispatchEvent(new Event("resize"));
-            },
-            watchNote: (show) => textScale.watch(() => show(textScale.note())),
-          },
+          watchNote: (show) => textScale.watch(() => show(textScale.note())),
         },
-        vehicles: VEHICLES,
-        chosen: { vehicle: vehicle.spec.id, colour: carPaint?.current.id ?? "" },
-        colours: CAR_COLOURS,
-        onVehicle: changeVehicle,
-        onColour(id) {
-          if (!carPaint) return;
-          carPaint.set(id);
-          vehicle.paint(carPaint.current.hex);
-        },
-        attribution: world.attribution,
-      });
+      },
+      vehicles: VEHICLES,
+      chosen: { vehicle: vehicle.spec.id, colour: carPaint?.current.id ?? "" },
+      colours: CAR_COLOURS,
+      onVehicle: changeVehicle,
+      onColour(id) {
+        if (!carPaint) return;
+        carPaint.set(id);
+        vehicle.paint(carPaint.current.hex);
+      },
+      attribution: world.attribution,
+    }),
+    letGo() {
+      keys.clear();
+      callTap.reset();
+      touchControls.release();
     },
-    failed(error, asked) {
-      guard.missing(`The menus did not load: ${messageOf(error)}`);
-      if (asked) callHint.show(notLoaded("The menu"));
-    },
+    mayChangeVehicle: () => !porch?.refuse(),
+    atWorkshop: () => missions?.state.workshop !== undefined,
+    hint: (text) => callHint.show(text),
+    maps:
+      world.roads && lanes && !manual
+        ? {
+            roads: world.roads,
+            lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
+            pixelRatio: window.devicePixelRatio,
+            textScale: () => textScale.factor,
+            shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
+            bounds: world.area.bounds,
+            clamp: (x, z) => world.area.clampFlyTarget(x, z, 0),
+            inHouse: world.collider.insideFootprint,
+            houses: world.outlines,
+            graph: lanes,
+            streets: streets.lines,
+            places,
+            now: () => performance.now(),
+          }
+        : undefined,
   });
-  sourcesButton.addEventListener("click", openSources);
-  sourcesButton.hidden = false;
-  const sourcesOpen = () => menus.now?.sources.open === true;
-  const openName = (): OpenOverlay =>
-    maps?.dialog.open
-      ? "map"
-      : (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
-          (name) => menus.now?.[name].open,
-        );
-  function openOverlay(dialog: HTMLDialogElement) {
-    keys.clear();
-    callTap.reset();
-    touchControls.release();
-    dialog.showModal();
-  }
-  /**
-   * Opens a dialog in place of the help, now or when it has loaded, unless another one is open. The
-   * player may be elsewhere by then, so `may` is asked at that moment.
-   */
-  function openMenu(name: keyof Dialogs, may = () => true) {
-    menus.use((dialogs) => {
-      if (!may()) return;
-      dialogs.help.close();
-      if (openName() || sourcesOpen()) return;
-      // showModal remembers this focus and restores it when the dialog closes.
-      if (name === "sources") sourcesButton.focus();
-      openOverlay(dialogs[name]);
-    });
-  }
-  function openSources() {
-    openMenu("sources");
-  }
-  function openHelp() {
-    openMenu("help");
-  }
-  function openAbout() {
-    openMenu("about");
-  }
-  function openOptions() {
-    openMenu("options");
-  }
-  function openChangelog() {
-    openMenu("changelog");
-  }
-  function openVehicles() {
-    openMenu("vehicles", () => !porch?.refuse());
-  }
-  /** M, the Map button in the help or a tap on the minimap (REQ-063). */
-  function openMap() {
-    if (!maps) return;
-    menus.now?.help.close();
-    openOverlay(maps.dialog);
-  }
-  /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
-  function openPaint() {
-    const atWorkshop = () => missions?.state.workshop !== undefined;
-    if (atWorkshop()) openMenu("paint", atWorkshop);
-  }
-
-  // The minimap (REQ-054): N or the touch Map button shows and hides it. Scene mode of the
-  // test build has none, so the reference pictures show the 3D view alone.
-  const mapPart = guard.part("maps", {
-    off() {
-      maps?.dialog.close();
-      for (const id of ["map", "minimap", "minimap-button"])
-        document.querySelector(`#${id}`)?.remove();
-      minimap = maps = undefined;
-    },
-  });
-  let minimap =
-    world.roads && lanes && !manual
-      ? createMinimap({
-          roads: world.roads,
-          container: hudHeader,
-          anchor: sourcesButton,
-          lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
-          pixelRatio: window.devicePixelRatio,
-          textScale: () => textScale.factor,
-          shown: minimapDefault(location.search, matchMedia("(any-pointer: fine)").matches),
-          onOpen: openMap,
-        })
-      : undefined;
-  Object.defineProperty(window, "__minimap", { get: () => minimap?.state });
-  // The big map (REQ-063) and the route to the goal, which the minimap shows too.
-  const mapContainer = document.createElement("div");
-  mapContainer.id = "map";
-  helpContainer.after(mapContainer);
-  let maps =
-    minimap && world.roads && lanes
-      ? createMaps({
-          minimap,
-          container: mapContainer,
-          bounds: world.area.bounds,
-          clamp: (x, z) => world.area.clampFlyTarget(x, z, 0),
-          inHouse: world.collider.insideFootprint,
-          roads: world.roads,
-          houses: world.outlines,
-          graph: lanes,
-          streets: streets.lines,
-          places,
-          lights: lightJunctions(streetData?.signals ?? [], junctions?.junctionOfSignal ?? []),
-          pixelRatio: window.devicePixelRatio,
-          textScale: () => textScale.factor,
-          now: () => performance.now(),
-        })
-      : undefined;
-  Object.defineProperty(window, "__map", { get: () => maps?.state });
   /** REQ-062: on foot the view is up, as on the screen; the walker turns with every step. */
   const mapUp = () =>
     flight?.pose.heading ?? (playerNow().state === "car" ? car.heading : orbit.yaw);
@@ -2167,26 +2064,11 @@ async function start() {
   const onControl = (event: KeyboardEvent) =>
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
-    if (sourcesOpen()) return;
-    const open = openName();
-    const step = overlayStep(open, event);
-    // Other keys reach the open dialog (Tab, Enter, Space press its buttons), not the game.
-    if (step === "dialog") return;
-    if (step !== "game") {
-      event.preventDefault();
-      if (step === "close") (open === "map" ? maps?.dialog : open && menus.now?.[open])?.close();
-      else if (step === "open-help") openHelp();
-      else if (step === "open-options") openOptions();
-      else if (step === "open-changelog") openChangelog();
-      else if (step === "open-vehicles") openVehicles();
-      else if (step === "open-map") openMap();
-      else openAbout();
-      return;
-    }
+    if (menus.key(event)) return;
     // Esc closes the result of an errand while no dialog is open (REQ-050).
     if (event.code === "Escape" && errandPart.run(() => missions?.closeResult(), false)) return;
     if (isMinimapToggle(event)) {
-      mapPart.run(() => minimap?.toggle(), undefined);
+      menus.toggleMinimap();
       return;
     }
     const route = routeKey(navigating, event.code, onControl(event));
@@ -2211,7 +2093,7 @@ async function start() {
         // At a door E is the door, on the sports ground it feeds the crows, everywhere else it is
         // the errand (REQ-065, REQ-070, src/inside/doorKey.ts).
         if (!porch?.press() && !yard?.press(errandWaits(missions?.state))) pressErrand();
-      } else if (event.code === PAINT_KEY) openPaint();
+      } else if (event.code === PAINT_KEY) menus.openPaint();
       else useCar();
       return;
     }
@@ -2240,13 +2122,7 @@ async function start() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
-    if (
-      !sourcesOpen() &&
-      !openName() &&
-      !navigating &&
-      event.code === "Space" &&
-      onControl(event)
-    ) {
+    if (!menus.open && !navigating && event.code === "Space" && onControl(event)) {
       event.preventDefault();
     }
   });
@@ -2937,7 +2813,7 @@ async function start() {
   }
 
   function showMaps() {
-    maps?.frame({
+    menus.drawMaps({
       ...{ player: playerDrawn(), car, police: policeDrawn, mission: errands },
       errand: missions?.map,
       travel: mode.ground === "car" ? ("car" as const) : ("foot" as const),
@@ -3134,7 +3010,7 @@ async function start() {
       },
       buttons: { run: showButtons },
       doorHint: { run: showDoorHint },
-      maps: { guard: mapPart, run: showMaps },
+      maps: { guard: menus.mapPart, run: showMaps },
       dial: { guard: dialPart, run: showDial },
       house: { run: () => porch?.house?.draw(renderer, camera.aspect) },
       world: { run: drawWorld },
