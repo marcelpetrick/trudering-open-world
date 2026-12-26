@@ -111,7 +111,7 @@ The work is complete when the plan shows every step as done, CI and the release 
 
 ## Pipeline on GitHub (this project)
 
-CI runs the same `./localPipeline.sh` in six parallel jobs, each with a limit of 45 minutes, 40 of them for the browser tests ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, `PIPELINE_PART=touch` (the browser tests on touch devices) and `PIPELINE_PART=scenes` (the scenes with a reference picture and the production check). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all six jobs are green. A tag does not start CI: the release runs the same six jobs. Change the jobs in [ci.yml](.github/workflows/ci.yml) and [release.yml](.github/workflows/release.yml) together.
+CI runs the same `./localPipeline.sh` in six parallel jobs, each with a limit of 45 minutes, 40 of them for the browser tests ([D-026](docs/decisions.md#decisions)): `PIPELINE_PART=checks` (every step except the browser tests), `PIPELINE_PART=e2e` with `PW_SHARD=1/3`, `2/3` and `3/3`, `PIPELINE_PART=touch` (the browser tests on touch devices, and the driving and movement scenes) and `PIPELINE_PART=scenes` (the scenes with a reference picture and the production check). Locally, run `./localPipeline.sh` without these settings; it runs every step. The CI run is complete when all six jobs are green. A tag does not start CI: the release runs the same six jobs. Change the jobs in [ci.yml](.github/workflows/ci.yml) and [release.yml](.github/workflows/release.yml) together.
 
 ## Releases and deploys (this project)
 

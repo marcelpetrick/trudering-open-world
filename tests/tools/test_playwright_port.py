@@ -42,17 +42,19 @@ def test_invalid_port(value):
 def test_the_parts_of_ci_together_run_every_browser_project_once():
     """D-026: the touch and scenes jobs take their projects, the e2e shards take the others."""
     full, e2e, touch, scenes = (projects(part) for part in ("all", "e2e", "touch", "scenes"))
-    assert touch == ["iphone-14", "iphone-14-landscape", "pixel-7", "ipad-pro-11"]
+    devices = ["iphone-14", "iphone-14-landscape", "pixel-7", "ipad-pro-11"]
+    assert touch == ["scene-build", *devices, "scenes-motion"]
     assert scenes == ["scene-build", "scenes", "production"]
-    assert e2e == ["scene-build", "chromium", "scenes-motion"]
+    assert e2e == ["chromium"]
     # The build for the scenes has no tests of its own, so both parts may have it.
     assert sorted([*e2e, *touch, *scenes[1:]]) == sorted(full)
 
 
 def test_scenes_with_a_reference_picture_never_run_beside_the_full_game():
     """D-026: a busy second worker can delay a picture, so these scenes have their own job."""
-    beside = set(re.findall(r"(\S+\.spec\.ts):", "\n".join(browser_tests("e2e"))))
-    assert "smoke.spec.ts" in beside
+    others = [*browser_tests("e2e"), *browser_tests("touch")]
+    beside = set(re.findall(r"(\S+\.spec\.ts):", "\n".join(others)))
+    assert {"smoke.spec.ts", "touch.spec.ts"} <= beside
     pictures = {
         str(path.relative_to(ROOT / "tests/e2e"))
         for path in (ROOT / "tests/e2e/scenes").glob("*.spec.ts")

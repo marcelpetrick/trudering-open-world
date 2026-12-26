@@ -7,7 +7,7 @@
 #   PIPELINE_PART=all     every step (the default; use it locally)
 #   PIPELINE_PART=checks  every step except the browser tests
 #   PIPELINE_PART=e2e     Node dependencies, build and the browser tests of no other part
-#   PIPELINE_PART=touch   the same with the browser tests on the touch devices only
+#   PIPELINE_PART=touch   the same with the touch devices, driving and movement only
 #   PIPELINE_PART=scenes  the same with the scenes only, except driving and movement
 #   PW_SHARD=2/3          run only this share of the browser tests
 # It stops at the first failed step with a nonzero exit code.
@@ -42,7 +42,7 @@ if [[ -n "${PW_SHARD:-}" ]]; then
   # Playwright shares by the number of tests, but the first ones take longer. These shares give the
   # three CI jobs the same time (D-026). Measure again when a job takes more than 25 minutes.
   if [[ "${BASH_REMATCH[2]}" == 3 ]]; then
-    export PWTEST_SHARD_WEIGHTS="61:66:90"
+    export PWTEST_SHARD_WEIGHTS="68:58:74"
   fi
 fi
 

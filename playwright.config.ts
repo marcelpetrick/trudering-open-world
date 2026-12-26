@@ -100,8 +100,8 @@ const config = defineConfig({
       testIgnore: ["**/scenes/production.spec.ts", MOTION_SCENES],
       ...SCENE,
     },
-    // About 10 minutes of scenes without a reference picture. In CI they run beside the last
-    // full-game tests, so that the job with the other scenes stays short (D-026).
+    // About 10 minutes of scenes without a reference picture. In CI they run in the job of
+    // the touch devices, which is the shortest one with a browser (D-026).
     { name: "scenes-motion", testMatch: MOTION_SCENES, ...SCENE },
     {
       name: "production",
@@ -120,7 +120,7 @@ const config = defineConfig({
 // CI runs these projects in jobs of their own (D-026), and the e2e shards run all others. A local
 // run has every project. The build for the scenes has no tests; it goes wherever scenes run.
 const PARTS: Record<string, readonly string[]> = {
-  touch: TOUCH_DEVICES.map(projectName),
+  touch: [...TOUCH_DEVICES.map(projectName), "scenes-motion"],
   scenes: ["scenes", "production"],
 };
 const part = process.env["PIPELINE_PART"] ?? "all";
@@ -128,7 +128,7 @@ const own = PARTS[part];
 if (own || part === "e2e") {
   const elsewhere = Object.values(PARTS).flat();
   config.projects = config.projects?.filter(({ name = "" }) => {
-    if (name === "scene-build") return part !== "touch";
+    if (name === "scene-build") return part !== "e2e";
     return own ? own.includes(name) : !elsewhere.includes(name);
   });
 }

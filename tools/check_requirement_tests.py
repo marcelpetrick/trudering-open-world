@@ -53,8 +53,8 @@ RUNNERS = (
     Runner("tests/pipeline/test_*.py", "Integration", CHECKS),  # pyproject.toml
     Runner("tests/tools/test_*.py", "Unit", CHECKS),  # pyproject.toml
     Runner("tests/e2e/touch.spec.ts", "Browser", "touch"),
-    Runner("tests/e2e/scenes/car_*.spec.ts", "Browser", SHARDS),
-    Runner("tests/e2e/scenes/movement.spec.ts", "Browser", SHARDS),
+    Runner("tests/e2e/scenes/car_*.spec.ts", "Browser", "touch"),
+    Runner("tests/e2e/scenes/movement.spec.ts", "Browser", "touch"),
     Runner("tests/e2e/scenes/*.spec.ts", "Browser", "scenes"),
     Runner("tests/e2e/*.spec.ts", "Browser", SHARDS),
     Runner("tests/perf/budget.spec.ts", "Browser", "e2e 1/3"),  # localPipeline.sh

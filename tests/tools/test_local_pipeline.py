@@ -604,7 +604,7 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
 
 
 @pytest.mark.parametrize(
-    ("shard", "weights"), [("1/3", "61:66:90"), ("3/3", "61:66:90"), ("1/2", ""), ("", "")]
+    ("shard", "weights"), [("1/3", "68:58:74"), ("3/3", "68:58:74"), ("1/2", ""), ("", "")]
 )
 def test_the_three_shards_of_ci_share_the_time_and_not_the_number_of_tests(
     pipeline, tmp_path, shard, weights

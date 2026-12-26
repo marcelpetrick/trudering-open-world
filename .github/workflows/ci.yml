@@ -2,7 +2,7 @@
 # Runs the full local pipeline on every push to a branch and every pull request (REQ-012), split into
 # parallel jobs so that each one ends well within its time limit (D-026):
 # one job for every check except the browser tests, three browser-test shards, one job for the
-# browser tests on touch devices, and one for the scenes with a fixed view.
+# browser tests on touch devices and the driving scenes, and one for the scenes with a fixed view.
 # A tag starts only release.yml, which runs the same jobs. Change the jobs in both files.
 name: CI
 
