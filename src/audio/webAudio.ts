@@ -390,10 +390,10 @@ export function createAudio(
   const loops = createEngineLoops(ctx, limiterMod);
   const levers = createLeverSounds(ctx, master, random);
 
-  const silenceCar = () => {
-    loops.stop();
-    set(engineOut.gain, 0, SPIN_DOWN);
-    for (const voice of [growl, light, rumble]) set(voice.frequency, 0, SPIN_DOWN);
+  const silenceCar = (fade: number) => {
+    loops.stop(fade);
+    set(engineOut.gain, 0, fade);
+    for (const voice of [growl, light, rumble]) set(voice.frequency, 0, fade);
     for (const node of [
       starterGain,
       squealGain,
@@ -421,9 +421,10 @@ export function createAudio(
         set(synth.gain, 0);
       }
       const voice = frame.voice;
-      set(growl.frequency, voice.fundamentalHz, PITCH_SMOOTH);
-      set(light.frequency, voice.fundamentalHz, PITCH_SMOOTH);
-      set(rumble.frequency, voice.rumbleHz, PITCH_SMOOTH);
+      const glide = frame.fresh ? 0 : PITCH_SMOOTH;
+      set(growl.frequency, voice.fundamentalHz, glide);
+      set(light.frequency, voice.fundamentalHz, glide);
+      set(rumble.frequency, voice.rumbleHz, glide);
       set(growlGain.gain, voice.growlGain);
       set(lightGain.gain, voice.lightGain);
       set(rumbleGain.gain, voice.rumbleGain);
@@ -569,11 +570,14 @@ export function createAudio(
         memory = startEngine(memory, quiet);
       } else {
         memory = stopEngine(memory);
-        silenceCar();
+        // Nobody hears it spin down, and the rest of it would sound after the silence.
+        silenceCar(quiet ? SMOOTH : SPIN_DOWN);
         if (!quiet) door(now() + DOOR_AFTER_STOP);
       }
     },
     mute(muted: boolean) {
+      // Nobody heard what the car did meanwhile: the engine runs, and no lever clicks late.
+      if (!muted && mode === "car") memory = startEngine(memory, true);
       set(master.gain, muted ? 0 : volume, 0.02);
     },
   };

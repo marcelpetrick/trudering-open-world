@@ -54,10 +54,14 @@ export interface CarSoundMemory {
   /** Time since the key turned (negative during the door delay). */
   readonly engineTime: number;
   readonly running: boolean;
+  /** Nobody has heard the car just before, so the next frame only takes over what it does now. */
+  readonly fresh: boolean;
 }
 
 export interface CarSoundFrame {
   readonly memory: CarSoundMemory;
+  /** The first frame that is heard: the pitch does not glide to its place. */
+  readonly fresh: boolean;
   readonly event: ShiftEvent | undefined;
   /** The handbrake was pulled in this frame. */
   readonly handbrake: boolean;
@@ -156,6 +160,7 @@ export const QUIET: CarSoundMemory = {
   overrun: CRACKLE_SECONDS,
   engineTime: 0,
   running: false,
+  fresh: true,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -220,7 +225,8 @@ export function scatter(rate: number, dt: number, random: Random): number[] {
 
 /** Turns the key; with `runs` the engine runs at once, for a start that nobody could hear. */
 export function startEngine(memory: CarSoundMemory, runs = false): CarSoundMemory {
-  return { ...memory, running: true, engineTime: runs ? CRANK_SECONDS + 1 : -START_DELAY };
+  const engineTime = runs ? CRANK_SECONDS + 1 : -START_DELAY;
+  return { ...memory, running: true, fresh: true, engineTime };
 }
 
 export function stopEngine(memory: CarSoundMemory): CarSoundMemory {
@@ -252,7 +258,7 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
  * car only takes over the gear.
  */
 export function stepCarSound(
-  memory: CarSoundMemory,
+  last: CarSoundMemory,
   rawState: AudioCarState,
   rawDt: number,
   spec: EngineSpec,
@@ -261,7 +267,11 @@ export function stepCarSound(
   shiftSeconds = DEFAULT_SHIFT_SECONDS,
 ): CarSoundFrame {
   const dt = rawDt > 0 && Number.isFinite(rawDt) ? rawDt : 0;
-  const state = cleanState(rawState, memory.gear);
+  const state = cleanState(rawState, last.gear);
+  const { gear, speed: rolls, handbrake = false } = state;
+  // The levers, a brake and the exhaust sound only where the player heard the car before.
+  const taken = { gear, speed: rolls, handbrake, shiftLeft: 0, overrun: CRACKLE_SECONDS };
+  const memory = last.fresh ? { ...last, ...taken } : last;
   const event = memory.engineTime < 0 ? undefined : shiftEvent(memory.gear, state.gear);
   const shifts = event === "up" || event === "down";
   const left = shifts ? shiftSeconds : memory.shiftLeft - dt;
@@ -293,7 +303,9 @@ export function stepCarSound(
       overrun,
       engineTime,
       running: memory.running,
+      fresh: false,
     },
+    fresh: last.fresh,
     event,
     // Not while the door closes: a brake that is on as the player gets in makes no click.
     handbrake: memory.engineTime >= 0 && state.handbrake === true && !memory.handbrake,

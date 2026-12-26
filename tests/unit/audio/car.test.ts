@@ -27,7 +27,12 @@ const still: AudioCarState = { rpm: 850, throttle: 0, brake: 0, gear: 1, speed: 
 /** A random source that always returns the same value. */
 const fixed = (value: number) => () => value;
 /** A running engine, long after the start flare. */
-const running: CarSoundMemory = { ...startEngine(QUIET), engineTime: 10, gear: 1 };
+const running: CarSoundMemory = {
+  ...startEngine(QUIET),
+  engineTime: 10,
+  gear: 1,
+  fresh: false,
+};
 
 /** Every number in a value, nested, as a list; used to check that no output is NaN or infinite. */
 function numbers(value: unknown): number[] {
@@ -385,6 +390,29 @@ describe("stepCarSound with bad numbers", () => {
     const state = { ...still, brake: 1, speed: 10 };
     const frame = stepCarSound(memory, state, Number.NaN, DEFAULT_ENGINE, fixed(0.99));
     expect(frame).toEqual(stepCarSound(memory, state, 0, DEFAULT_ENGINE, fixed(0.99)));
+  });
+});
+
+describe("the first frame after a silence", () => {
+  const then = { ...running, gear: 2, speed: 40, rpm: 6000, shiftLeft: 0.1, overrun: 0 };
+  const now = { ...still, rpm: 4000, gear: 4, speed: 20, brake: 1, handbrake: true };
+  const hear = (memory: CarSoundMemory) =>
+    stepCarSound(memory, now, 1 / 60, DEFAULT_ENGINE, fixed(0.99));
+
+  it("takes over the gear, the levers, the speed and the engine speed as they are now", () => {
+    const first = hear({ ...then, fresh: true });
+    expect([first.event, first.handbrake, first.rpm]).toEqual([undefined, false, 4000]);
+    expect(first.brake).toEqual({ squealGain: 0, squealHz: 2600, absDepth: 0 });
+    expect(first.crackles).toEqual([]);
+    expect(first.fresh).toBe(true);
+    expect(first.memory).toMatchObject({ gear: 4, speed: 20, handbrake: true, fresh: false });
+  });
+
+  it("is the only one that does", () => {
+    const next = hear(then);
+    expect([next.event, next.handbrake, next.fresh]).toEqual(["up", true, false]);
+    expect(next.brake.absDepth).toBe(1);
+    expect(startEngine(then).fresh).toBe(true);
   });
 });
 

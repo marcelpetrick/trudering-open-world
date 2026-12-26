@@ -70,7 +70,8 @@ describe("createGameAudio", () => {
     audio.unlock();
     expect(fake.starts()).toBe(1);
     expect(audio.started).toBe(true);
-    expect(fake.calls).toEqual([["mute", false], ["setMode", "car"], ["wake"]]);
+    // Nobody has heard the door and the starter, so they do not come late.
+    expect(fake.calls).toEqual([["mute", false], ["setMode", "car", true], ["wake"]]);
   });
   it("forwards every call once started", () => {
     const fake = fakeApi();
@@ -129,7 +130,7 @@ describe("createGameAudio", () => {
     audio.unlock();
     expect(fake.calls).toEqual([
       ["mute", false],
-      ["setMode", "walk"],
+      ["setMode", "walk", true],
     ]);
   });
   it("suspends the audio while muted and wakes it on unmute (no CPU use when silent)", () => {
@@ -670,7 +671,7 @@ describe("the vehicle and its tracks (REQ-058)", () => {
     expect(fake.calls).toEqual([
       ["mute", false],
       ["vehicle", sound],
-      ["setMode", "walk"],
+      ["setMode", "walk", true],
     ]);
     audio.vehicle(sound);
     expect(fake.calls.at(-1)).toEqual(["vehicle", sound]);

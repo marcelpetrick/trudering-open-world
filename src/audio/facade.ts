@@ -339,7 +339,7 @@ export function createGameAudio(
       }
       api.mute(false);
       if (vehicle) api.vehicle(vehicle);
-      api.setMode(mode);
+      api.setMode(mode, true);
     },
     toggleMute() {
       mute(!muted);

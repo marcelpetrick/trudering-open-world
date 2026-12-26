@@ -2,13 +2,20 @@
 // An audio graph without sound: every node it made, with what was called on it.
 import { vi } from "vitest";
 
-export function fakeContext() {
-  const param = () => ({
-    value: 0,
-    setTargetAtTime: vi.fn(),
-    setValueAtTime: vi.fn(),
-    linearRampToValueAtTime: vi.fn(),
-  });
+/** With `follows` a parameter is at once where it is told to go, so a test can read the levels. */
+export function fakeContext({ follows = false } = {}) {
+  const param = () => {
+    const made = {
+      value: 0,
+      setTargetAtTime: vi.fn((value: number) => {
+        if (follows) made.value = value;
+      }),
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    };
+    return made;
+  };
   const node = () => ({
     type: "",
     loop: false,
@@ -18,8 +25,9 @@ export function fakeContext() {
     Q: param(),
     pan: param(),
     playbackRate: param(),
-    detune: param(),
     setPeriodicWave: vi.fn(),
+    ...{ detune: param(), threshold: param(), knee: param(), ratio: param() },
+    ...{ attack: param(), release: param() },
     onended: undefined as (() => void) | undefined,
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -35,6 +43,7 @@ export function fakeContext() {
   const waves: { real: Float32Array; imag: Float32Array }[] = [];
   const ctx = {
     currentTime: 1,
+    sampleRate: 1000,
     destination: node(),
     createGain: make,
     createOscillator: make,
@@ -45,6 +54,9 @@ export function fakeContext() {
       waves.push({ real, imag });
       return waves.at(-1);
     },
+    createWaveShaper: make,
+    createDynamicsCompressor: make,
+    createBuffer: (_: number, length: number) => ({ length, copyToChannel: vi.fn() }),
   };
   return { ctx: ctx as unknown as BaseAudioContext, created, waves };
 }

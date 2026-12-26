@@ -46,8 +46,8 @@ const FADE_LAW = 0.7;
 const SMOOTH = 0.03;
 const PITCH_SMOOTH = 0.04;
 const SPIN_DOWN = 0.35;
-/** The nodes stop this long after the fade begins: eight time constants, so without a click. */
-const FADE = 8 * SPIN_DOWN;
+/** The nodes stop so many time constants after the fade begins, so without a click. */
+const FADES = 8;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -183,14 +183,14 @@ export function createEngineLoops(ctx: BaseAudioContext, output: AudioNode) {
       set(lfo.frequency, mix.roughHz, PITCH_SMOOTH);
       set(out.gain, mix.level);
     },
-    /** The engine spins down and falls silent; then the nodes end. */
-    stop(): void {
+    /** The engine spins down with this time constant (s) and falls silent; then the nodes end. */
+    stop(fade = SPIN_DOWN): void {
       if (!playing) return;
       const { out, lfo, voices, rates } = playing;
-      const end = ctx.currentTime + FADE;
-      set(out.gain, 0, SPIN_DOWN);
+      const end = ctx.currentTime + FADES * fade;
+      set(out.gain, 0, fade);
       voices.forEach(({ source }, i) => {
-        set(source.playbackRate, 0.4 * (rates[i] as number), SPIN_DOWN);
+        set(source.playbackRate, 0.4 * (rates[i] as number), fade);
         source.stop(end);
       });
       lfo.stop(end);
