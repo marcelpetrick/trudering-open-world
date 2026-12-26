@@ -83,7 +83,22 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-State on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
+**Resumed by the owner on 2026-12-26 at about 20:25 UTC,** after a pause since 18:50 UTC. `main` is at 0.30.32. v0.31.0 is not released.
+
+| Part of v0.31.0 | Versions | State |
+|---|---|---|
+| Ten CI jobs (step 47) | 0.30.2, 0.30.11 | on `main` |
+| `main.ts` in parts, first cuts (step 36) | 0.30.3 to 0.30.8 | on `main` |
+| Closed roofs (step 44) | 0.30.9, 0.30.10 | on `main` |
+| Far trees, fences and hedges only in view (step 25) | 0.30.12 to 0.30.17 | on `main` |
+| Decals (step 46) | 0.30.18, 0.30.19 | on `main` |
+| Horns with a reason (step 19) | 0.30.20 to 0.30.22 | on `main`; the owner judges the sound |
+| Small points (step 44) | 0.30.23 to 0.30.32 | on `main` |
+| Light (step 28) | none | built in a worktree; its last tests run again on the current `main` |
+
+**To go on, in this order:** finish the tests of the light and put it on the current `main` (it began at 0.30.8); review it in a fresh context; review the whole release and its architecture (runs beside the light); compare speed and pictures with v0.30.0 at the same time on the graphics card; then release v0.31.0. The calm display (step 34, for v0.33.0) goes on beside it.
+
+State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
 | Step | State |
 |---|---|
@@ -241,7 +256,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 25 | Speed 2 (REQ-073): far trees, fences and hedges are drawn only where the camera looks. The first idea was a table of the squares that the houses hide. It is not built: it needs 0.5 MB or more and leaves holes in the picture ([measured](perf.md#squares-for-far-trees-and-fences-req-073), 2026-12-26) | the picture stays the same in 200 views on the ground and 20 from the air, also after a sudden turn; the gain is measured before it is kept | done (0.30.12 to 0.30.16), for v0.31.0 |
 | 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.33.0 |
 | 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.33.0 |
-| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | v0.31.0; after three cuts of step 36 |
+| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | built, not yet reviewed or merged; for v0.31.0 |
 | 29 | Pretty 2, sky: a visible sun and moving clouds, together with the night (step 16) | as REQ-075 | v0.32.0 |
 | 30 | Pretty 3, ground: grass, gravel, soil and paving with detail near the player; the photo gives only the colour; no white patches at the houses | as step 28 | v0.33.0 |
 | 31 | Pretty 4, plants: blades of grass and flowers near the player, bark with relief, crowns with depth and light that shines through | as step 28; together with the wounds of step 17 | v0.33.0 |
@@ -268,7 +283,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 2. **One after the other:** cuts of `main.ts`, light, night, horns. Light and night both change `src/look` and `src/shadows.ts`. The traffic cars are finished before the night, because both change how a car looks. The wounds of the trees run beside the light, because the two need different files.
 3. **Night without new lights.** Each new light makes the graphics card translate every surface again. So the moon uses the light of the sun, and headlights and street lamps are a part of the surfaces that is always there and only switched on.
 4. **Limits.** The [triangle limit of each scene](../tests/perf/triangleLimits.ts) counts, by day and by night, not the old common limit, which is almost three times what a scene draws today. On the owner's graphics card the mean work per picture stays at or below 13 ms at 1280 × 720.
-5. **The sky of the night** is that of 2026-12-18, 21:30 in Trudering: the moon is 67 % lit and 42° high in the south-west, Orion stands in the south-east. North in the game is north of the map grid, 1.99° east of true north, and the places of the stars count that.
+5. **The sky of the night** is that of 2026-12-18, 21:30 in Trudering: the moon is 67 % lit and 42.3° high in the south-west (compared with two almanacs on 2026-12-26), Orion stands in the south-east. North in the game is north of the map grid, 1.99° east of true north, and the places of the stars count that.
 
 | Cut of `main.ts` (step 36) | To | Checked by |
 |---|---|---|
@@ -484,6 +499,10 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-26 | "Is culling implemented for a faster game?" | yes, for houses, ground, roads and near trees; far trees and hedges follow in step 25 |
 | 2026-12-26 | "Can stuff be pre-rendered?" | far trees are baked pictures already. A table of hidden squares, made beforehand, was measured and is not worth it (step 25); step 26 looks at far houses |
 | 2026-12-26 | "Decals for the car and the tank: white stripes for the first car, like the blue cheat car of Age of Empires, or hearts for the tank." | REQ-083, step 46 |
+| 2026-12-26 | "Stop the work, stop the background worker, I must hibernate." | all work stopped; the state and the next steps are in [Status](#status-updated-with-each-step) |
+| 2026-12-26 | "Store and document what you did." | this status, the [reviews of the day](reviews/2026-12-26.md) and the measurements in [perf.md](perf.md) |
+| 2026-12-26 | "Resume", with subagents as before. | the work goes on in the order of [Status](#status-updated-with-each-step) |
+| 2026-12-26 | "Up to eight subagents. Use thinking before brute forcing." | both are rules in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project) |
 
 ## Risks
 
