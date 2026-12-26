@@ -171,8 +171,8 @@ describe("far trees that a vehicle has moved (REQ-059, REQ-076)", () => {
     });
     const { impostors, setPose, show } = plant(row);
     show(look(east));
-    const lean = new Matrix4().makeRotationX(0.1);
-    row.forEach((_, number) => setPose(number, lean));
+    const push = new Matrix4().makeTranslation(0, 0, 1);
+    row.forEach((_, number) => setPose(number, push));
     expect(show(look(east))).toHaveLength(MOST_MOVED + 2);
     // Looking away, only those with a part of their own are drawn.
     expect(show(look(west))).toHaveLength(MOST_MOVED);
@@ -182,8 +182,25 @@ describe("far trees that a vehicle has moved (REQ-059, REQ-076)", () => {
     );
     const stood = createTreeInstances(row, flat)[MOST_MOVED + 1] as { matrix: Matrix4 };
     expect(last.toArray()).toEqual(
-      new Matrix4().multiplyMatrices(lean, stood.matrix).toArray().map(Math.fround),
+      new Matrix4().multiplyMatrices(push, stood.matrix).toArray().map(Math.fround),
     );
+  });
+
+  it("keeps a tree that only leans, or is cleared away, in its square", () => {
+    const { setPose, show } = plant(records);
+    show(look(east));
+    const { x, z } = records[0] as TreeRecord;
+    const lean = new Matrix4().makeTranslation(x, 0, z);
+    lean
+      .multiply(new Matrix4().makeRotationX(0.8))
+      .multiply(new Matrix4().makeTranslation(-x, 0, -z));
+    const before = show(look(west));
+    setPose(0, lean);
+    expect(show(look(west))).toEqual(before);
+    setPose(0, new Matrix4().makeScale(0, 0, 0));
+    expect(show(look(west))).toEqual(before);
+    setPose(0, pushed);
+    expect(show(look(west))).toHaveLength(before.length + 1);
   });
 
   it("gives a new graphics card all rows at once, not only those of the trees that moved", () => {

@@ -800,6 +800,8 @@ A count of the layers in junction and planeHigh, two schools → three, shows wh
 | Ground | 122,440 → 124,888 | 119,908 → 123,462 | more ground |
 | Other | 232 → 6,536 | 1,236 → 6,534 | the ten ramps (REQ-067) |
 
+The ramps are one mesh with one draw call. It is drawn also when no ramp is in view. This stays: it is about 1 % of the triangles, and squares of their own would need a second way for their shadows.
+
 **2026-12-26: lower limits (REQ-073).** [Far trees, fences and hedges](#squares-for-far-trees-and-fences-req-073) are drawn only in view.
 
 | Scene | Old limit | Measured now | New limit |
@@ -809,8 +811,6 @@ A count of the layers in junction and planeHigh, two schools → three, shows wh
 | forest | 540,321 | 408,817 | 449,698 |
 | drive50 | 654,988 | 542,755 | 597,030 |
 | planeHigh | 580,028 | 463,063 | 509,369 |
-
-The ramps are one mesh with one draw call. It is drawn also when no ramp is in view. This stays: it is about 1 % of the triangles, and squares of their own would need a second way for their shadows.
 
 ### Squares for far trees and fences (REQ-073)
 

@@ -21,10 +21,12 @@ import type { Slots } from "./slots";
 /** The two triangles of a quad: corner 0 is at the lower left, 1 at the right of it, 2 above it. */
 const QUAD = [2, 0, 3, 0, 1, 3] as const;
 /**
- * A trunk can be pushed out of its square. So many felled or leaning trees have a part of their own
- * that is always drawn; any more stay in their squares.
+ * A trunk can be pushed out of its square. So many of them have a part of their own that is always
+ * drawn; any more stay in their squares.
  */
 export const MOST_MOVED = 1000;
+/** So far (m) a trunk may slide and still lie in the box of its square, whose margin is larger. */
+const SLIDE = 0.5;
 /** A part of the index. */
 type Part = DrawRange & { count: number };
 /** Numbers in the row of a tree. */
@@ -100,13 +102,19 @@ export function createFarTrees(plants: readonly TreeInstance[], bake: ImpostorBa
     places[number] = -1;
   }
 
+  /** Whether a vehicle has pushed the foot of the tree away. A tree that only leans stays in its box. */
+  function slid({ centre, matrix }: TreeInstance) {
+    const [x, z] = [matrix.elements[12], matrix.elements[14]];
+    return matrix.determinant() !== 0 && Math.hypot(x - centre.x, z - centre.z) > SLIDE;
+  }
+
   const slots: Slots = {
     add: (plant) => enter(numberOf(plant)),
     remove: (plant) => leave(numberOf(plant)),
     move(plant) {
       const number = numberOf(plant);
       const far = places[number] !== -1;
-      if (home[number] !== moved && room-- > 0) {
+      if (home[number] !== moved && slid(plant) && room-- > 0) {
         if (far) leave(number);
         home[number] = moved;
         if (far) enter(number);

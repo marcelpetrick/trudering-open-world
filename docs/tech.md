@@ -163,7 +163,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 | Module | What it does |
 |---|---|
-| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, freeing what goes, random numbers from a seed |
+| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
 | `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
