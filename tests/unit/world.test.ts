@@ -235,7 +235,9 @@ describe("buildWorld", () => {
   it("adds terrain, buildings, the tree meshes and then the building shadow cells", () => {
     expect(world.group.children[1]).toBe(buildings.scene);
     expect(world.group.children.slice(2, 2 + trees.length)).toEqual(trees);
-    expect(world.group.children).toHaveLength(2 + trees.length + 4);
+    // REQ-076: one mesh for all wounds in the bark comes after the trees.
+    expect(world.group.children[2 + trees.length]?.name).toBe("tree wounds");
+    expect(world.group.children).toHaveLength(2 + trees.length + 1 + 4);
     expect(trees.map((mesh) => mesh.name)).toContain("impostors");
     // Visible levels receive shadows; far-level stand-ins cast them (static shadow map).
     const casters = trees.filter((mesh) => mesh.name.endsWith("shadow"));

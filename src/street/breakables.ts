@@ -25,7 +25,8 @@ import {
   type BarrierPiece,
   type Stretch,
 } from "./barriers";
-import { breaksAt, softened, speedKept, treeKind, type BreakKind } from "./breakRules";
+import { breaksAt, hitDamage, softened, speedKept, treeKind, type BreakKind } from "./breakRules";
+import { bumperHeight, createHurtTrees, type HurtTree, type TreeSite } from "./breakTrees";
 import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
@@ -47,14 +48,10 @@ import type { Lying } from "../npc/simulation";
 type GridItem =
   CarCollisionGrid["cells"] extends ReadonlyMap<string, readonly (infer Item)[]> ? Item : never;
 
-export interface TreeSite {
-  readonly x: number;
-  readonly z: number;
-  readonly height: number;
-}
+export type { TreeSite };
 
 /** A vehicle that breaks things: its motion at the hit, its mass (kg) and width (m). */
-export type Hitter = Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres"> & {
+export type Hitter = Pick<CarState, "x" | "z" | "heading" | "speed" | "tyres" | "flight"> & {
   readonly mass: number;
   readonly width: number;
 };
@@ -67,11 +64,24 @@ export interface Fallen extends Standing {
   readonly height: number;
   state: PostState;
   shift?: PointXZ;
+  /** How a hurt tree leaned when it began to fall (REQ-076). */
+  readonly lean?: PointXZ;
+}
+
+/** REQ-076: a hit that has torn the bark of a tree. */
+export interface Wounded extends Pick<Break, "kind" | "point" | "speed" | "travel"> {
+  readonly tree: HurtTree;
+  /** The damage of this hit. */
+  readonly added: number;
+  /** The height of the bumper above the ground (m). */
+  readonly height: number;
 }
 
 /** What happened in one step. */
 export interface Step {
   readonly moved: readonly Fallen[];
+  /** The hurt trees that went on to lean (REQ-076). */
+  readonly leaning: readonly HurtTree[];
   /** What touched the ground, with its turn rate (rad/s). */
   readonly landed: readonly { readonly fallen: Fallen; readonly rate: number }[];
   /** The shoved cars that moved, and their hits at walls. */
@@ -257,6 +267,9 @@ export function createBreakables(options: {
   }
   const parked = createParkedField(street.parkedCars, solids, groundAt);
   const treeAt = new Map(trees.map(({ x, z }, index) => [placeKey(x, z), index]));
+  const hurt = createHurtTrees(trees);
+  /** The torn bark that nobody has shown yet. */
+  let wounds: Wounded[] = [];
 
   const breaks: Break[] = [];
   /** Where each parked car stands in this list. */
@@ -281,6 +294,22 @@ export function createBreakables(options: {
     if (item.kind !== undefined || !("radius" in item)) return undefined;
     const index = treeAt.get(placeKey(item.x, item.z));
     return index === undefined ? undefined : { index, ...(trees[index] as TreeSite) };
+  }
+
+  /** REQ-076: adds a hit to the damage of a tree. Returns the tree once it has to fall. */
+  function wound(
+    index: number,
+    hit: Pick<Wounded, "kind" | "point" | "speed" | "travel">,
+    side: PointXZ,
+    kmh: number,
+    car: Hitter,
+  ): HurtTree | undefined {
+    const damage = hitDamage(hit.kind, kmh, car.mass);
+    const height = bumperHeight(car.width, car.flight?.above);
+    const torn = hurt.hit(index, { damage, side, travel: hit.travel, height }, clock);
+    if (!torn) return undefined;
+    wounds.push({ ...hit, ...torn, height });
+    return torn.tree.damage === 1 ? torn.tree : undefined;
   }
 
   function fall(
@@ -485,9 +514,20 @@ export function createBreakables(options: {
     dropPost(x: number, z: number) {
       for (const post of solids.circlesAt("post", x, z)) solids.remove(post);
     },
+    /** REQ-076: every tree that was hit, with its damage. */
+    get hurtTrees(): readonly HurtTree[] {
+      return hurt.all;
+    },
+    /** The torn bark since the last call, also of a tree that the hit has felled. */
+    takeWounds(): readonly Wounded[] {
+      const taken = wounds;
+      wounds = [];
+      return taken;
+    },
     /**
      * A contact of a vehicle with an obstacle of the grid. Breaks it and returns what happened, or
-     * undefined when it holds: a house, a post, or a hit below the limit (A-57).
+     * undefined when it holds: a house, a post, or a hit below the limit (A-57). A tree keeps the
+     * damage of such a hit and breaks when the sum is whole (REQ-076).
      * `earlier` is the share of its speed that other obstacles left the vehicle in this step.
      */
     strike(obstacle: object, contact: CrashContact, car: Hitter, earlier = 1): Break | undefined {
@@ -503,9 +543,11 @@ export function createBreakables(options: {
         (line && (pieces[line.ref] as BarrierPiece).kind);
       if (!kind) return undefined;
       const speed = contact.impactSpeed;
-      if (!breaksAt(kind, (speed / earlier) * 3.6, car.mass)) return undefined;
+      const kmh = (speed / earlier) * 3.6;
       const travel = travelOf(car);
       const hit = { kind, point: contact.point, speed, travel, keep: speedKept(kind, car.mass) };
+      const felled = tree && wound(tree.index, hit, contact.normal, kmh, car);
+      if (tree ? !felled : !breaksAt(kind, kmh, car.mass)) return undefined;
       let impact = softened(kind, speed, car.mass);
       let done: Break;
       if (row !== undefined) {
@@ -525,6 +567,7 @@ export function createBreakables(options: {
           z: (tree as TreeSite).z,
           height: (tree as TreeSite).height,
           lift: TRUNK_SHARE * (tree as TreeSite).height,
+          lean: (felled as HurtTree).lean,
         };
         done = { ...hit, impact, fallen: fall(item, car, travel, speed, what) };
       }
@@ -556,7 +599,7 @@ export function createBreakables(options: {
       }
       const { slid, knocks } = parked.step(vehicle);
       for (const { id } of slid) trackCar(id);
-      return { moved: [...moved], landed, slid, knocks };
+      return { moved: [...moved], leaning: hurt.step(dt), landed, slid, knocks };
     },
     /** Everything broken so far, in order; a parked car once, with its last hit. */
     breaks: breaks as readonly Break[],

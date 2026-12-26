@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-059: the picture and the sound of a break.
+// REQ-059: the picture and the sound of a break. REQ-076: those of a tree that is hurt.
 import { Matrix4, Vector3 } from "three";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collideCar, createCarCollisionGrid, type CollisionRing } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
+import type { HurtTree } from "../../../src/street/breakTrees";
+import type { PieceSource, Shape } from "../../../src/street/pieces";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import type { Knock } from "../../../src/street/shoved";
@@ -47,6 +49,7 @@ function setup() {
     setBarrier: vi.fn(),
     setThingPose: vi.fn<(name: string, pose: Matrix4) => void>(),
     setTreePose: vi.fn<(tree: number, pose: Matrix4) => void>(),
+    setTreeWounds: vi.fn<(tree: HurtTree) => void>(),
     removeTrunk: vi.fn(),
     dust: vi.fn(),
     sound: vi.fn(),
@@ -55,7 +58,11 @@ function setup() {
     dentShoved: vi.fn<(knock: Knock) => void>(),
     canSee: vi.fn(() => true),
   };
-  const pieces = { burst: vi.fn(), step: vi.fn() };
+  const pieces = {
+    burst: vi.fn(),
+    scatter: vi.fn<(shapes: readonly Shape[], source: PieceSource) => void>(),
+    step: vi.fn(),
+  };
   const scene = createBreakScene({ breakables, pieces, heightAt: () => 2, ...calls });
   /** Drives square at (x, 0) and returns what the car keeps, or undefined. */
   const hit = (x: number, kmh: number, spec = redHatchback) => {
@@ -198,11 +205,103 @@ it("judges by the mass and the width of the vehicle that hits (REQ-058)", () => 
 });
 
 it("does nothing where the obstacle holds", () => {
-  const { hit, pieces, sound } = setup();
+  const { hit, pieces, sound, setTreeWounds } = setup();
   expect(hit(65, 200)).toBeUndefined();
-  expect(hit(0, 49)).toBeUndefined();
+  expect(hit(25, 14)).toBeUndefined();
+  // A slow touch leaves no mark at a tree (REQ-076).
+  expect(hit(0, 9)).toBeUndefined();
   expect(pieces.burst).not.toHaveBeenCalled();
+  expect(pieces.scatter).not.toHaveBeenCalled();
+  expect(setTreeWounds).not.toHaveBeenCalled();
   expect(sound).not.toHaveBeenCalled();
+});
+
+describe("REQ-076 a hit that a tree survives", () => {
+  const count = (shapes: readonly Shape[] | undefined) =>
+    (shapes ?? []).reduce((sum, shape) => sum + shape.count, 0);
+
+  it("shows the wound, throws bark from it and leaves from the crown, and cracks", () => {
+    const { hit, pieces, sound, setTreeWounds, removeTrunk, setTreePose, dust } = setup();
+    expect(hit(0, 30)).toBeUndefined();
+    expect(setTreeWounds).toHaveBeenCalledTimes(1);
+    const [hurt] = setTreeWounds.mock.calls[0] ?? [];
+    expect(hurt).toMatchObject({ tree: 0, wounds: [{}] });
+    expect(hurt?.damage).toBeCloseTo(0.36, 9);
+    expect(sound.mock.calls).toEqual([["wood", expect.closeTo(0.25 + 0.75 * 0.3, 9)]]);
+    expect(pieces.burst).not.toHaveBeenCalled();
+    const [bark, leaves] = pieces.scatter.mock.calls;
+    expect(bark?.[1]).toMatchObject({ from: [0, expect.closeTo(-0.25, 4)], travel: [0, 1] });
+    expect(bark?.[1].height).toBeLessThan(1);
+    expect(leaves?.[1].height).toBeCloseTo(0.5 * 12, 9);
+    // They rain down over the width of the crown and not in one line.
+    const [from = [0, 0], to = [0, 0]] = [leaves?.[1].from, leaves?.[1].to];
+    expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(2);
+    expect(removeTrunk).not.toHaveBeenCalled();
+    expect(setTreePose).not.toHaveBeenCalled();
+    expect(dust).not.toHaveBeenCalled();
+  });
+
+  it("throws more after a harder hit, and bright splinters from 60 % on", () => {
+    const thrown = (kmh: number) => {
+      const { hit, pieces } = setup();
+      hit(0, kmh);
+      return pieces.scatter.mock.calls.map(([shapes]) => shapes);
+    };
+    const [soft, middle, hard] = [thrown(12), thrown(37), thrown(45)];
+    expect(count(soft[0])).toBeLessThan(count(middle[0]));
+    expect(count(middle[1])).toBeLessThan(count(hard[1]));
+    expect([soft, middle, hard].map(([bark]) => bark?.length)).toEqual([1, 1, 2]);
+  });
+
+  it("leans slowly, and draws the shadows once when it rests", () => {
+    const { hit, settle, scene, setTreePose, refreshShadows } = setup();
+    hit(0, 45);
+    expect(setTreePose).not.toHaveBeenCalled();
+    scene.step(1 / 60);
+    const lean = (matrix: Matrix4) => {
+      const top = new Vector3(0, 14, 0).applyMatrix4(matrix);
+      expect(top.x).toBeCloseTo(0, 9);
+      return (Math.atan2(top.z, top.y - 2) * 180) / Math.PI;
+    };
+    expect(lean(poseOf(setTreePose))).toBeGreaterThan(0);
+    expect(lean(poseOf(setTreePose))).toBeLessThan(0.5);
+    expect(refreshShadows).not.toHaveBeenCalled();
+    settle();
+    expect(lean(poseOf(setTreePose))).toBeCloseTo(1.5 + (2.5 * 0.21) / 0.4, 6);
+    // The foot stays where it is.
+    expect(new Vector3(0, 2, 0).applyMatrix4(poseOf(setTreePose)).toArray()).toEqual([
+      expect.closeTo(0, 9),
+      expect.closeTo(2, 9),
+      expect.closeTo(0, 9),
+    ]);
+    expect(refreshShadows).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls on from its lean without a jump, and lies as every felled tree", () => {
+    const { hit, settle, scene, setTreePose, setTreeWounds } = setup();
+    hit(0, 45);
+    settle();
+    const top = () => new Vector3(0, 14, 0).applyMatrix4(poseOf(setTreePose));
+    const leaning = top();
+    expect(hit(0, 40)).toBeDefined();
+    expect(setTreeWounds.mock.calls.at(-1)).toMatchObject([{ damage: 1 }]);
+    scene.step(1 / 60);
+    expect(top().distanceTo(leaning)).toBeLessThan(0.35);
+    settle();
+    const straight = setup();
+    straight.hit(0, 40.0001 + 10);
+    straight.settle();
+    const other = new Vector3(0, 14, 0).applyMatrix4(poseOf(straight.setTreePose));
+    expect(top().distanceTo(other)).toBeLessThan(1e-6);
+  });
+
+  it("shows the wound of a tree that one hit fells", () => {
+    const { hit, setTreeWounds, pieces } = setup();
+    hit(0, 80);
+    expect(setTreeWounds.mock.calls).toMatchObject([[{ damage: 1 }]]);
+    expect(pieces.burst).toHaveBeenCalledTimes(1);
+    expect(pieces.scatter).not.toHaveBeenCalled();
+  });
 });
 
 it("REQ-067: a landing on a parked car dents its roof, and its shadow follows", () => {

@@ -119,7 +119,7 @@ export function buildWorld(
   const terrain: Group & { updateVisibility?: (camera: Camera) => void } = look
     ? look.ground
     : createTerrain(field, assets.ground, area.bounds);
-  group.add(terrain, assets.buildings, ...forest.meshes, ...shadows);
+  group.add(terrain, assets.buildings, ...forest.meshes, ...forest.woundMeshes, ...shadows);
   return {
     group,
     area,
@@ -129,6 +129,8 @@ export function buildWorld(
     /** The trees with a trunk, and the pose of a felled one by its row (REQ-059). */
     trees,
     setTreePose: forest.setPose,
+    /** Draws the torn bark of a tree by its row (REQ-076). */
+    setTreeWounds: forest.setWounds,
     collider,
     /** The outlines of the houses in the local frame, for the big map (REQ-063). */
     outlines: rings,
@@ -140,6 +142,10 @@ export function buildWorld(
     /** What the airplane cannot fly through (REQ-057): the house triangles, trees and bushes. */
     solids: { houses: shadows.map(({ geometry }) => geometry), plants },
     /** The drawn parts by kind, for the profiling run (tests/perf). */
-    layers: { terrain, buildings: assets.buildings, trees: forest.meshes },
+    layers: {
+      terrain,
+      buildings: assets.buildings,
+      trees: [...forest.meshes, ...forest.woundMeshes],
+    },
   };
 }

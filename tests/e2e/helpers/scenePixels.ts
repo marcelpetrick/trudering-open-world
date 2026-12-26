@@ -18,7 +18,8 @@ type Probe = Readonly<{
     | "paint"
     | "signalRed"
     | "signalGreen"
-    | "lamp";
+    | "lamp"
+    | "wood";
 }>;
 
 export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
@@ -59,6 +60,8 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
             signalRed: red > 220 && green < 140 && blue < 115,
             signalGreen: green > 220 && red < 145 && blue < 210,
             lamp: red > 225 && green > 195 && blue > 155,
+            // Fresh wood under torn bark (REQ-076): a light yellow brown.
+            wood: red > 120 && red > green + 12 && green > blue + 15,
           };
           if (matches[colour]) matching++;
         }

@@ -179,6 +179,7 @@ export function createGame(map: GameMap, seed: number) {
     setBarrier: nothing,
     setThingPose: nothing,
     setTreePose: nothing,
+    setTreeWounds: nothing,
     removeTrunk: collider.removeTrunk,
     dust: nothing,
     sound: nothing,

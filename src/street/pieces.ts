@@ -22,7 +22,7 @@ import type { PointXZ } from "./posts";
 export const MAX_PIECES = 240;
 export const PIECE_SECONDS = 30;
 
-interface Shape {
+export interface Shape {
   readonly count: number;
   readonly color: number;
   /** Length, thickness and width in m; each piece has 60 to 130 % of it. */
@@ -30,8 +30,8 @@ interface Shape {
 }
 
 const WOOD: Shape = { count: 9, color: 0x6b5e4d, size: [0.6, 0.04, 0.1] };
-const LEAVES: Shape = { count: 24, color: 0x2e5724, size: [0.2, 0.05, 0.16] };
-const BARK: Shape = { count: 8, color: 0x5a4632, size: [0.4, 0.07, 0.12] };
+export const LEAVES: Shape = { count: 24, color: 0x2e5724, size: [0.2, 0.05, 0.16] };
+export const BARK: Shape = { count: 8, color: 0x5a4632, size: [0.4, 0.07, 0.12] };
 const METAL: Shape = { count: 5, color: 0x7d8487, size: [0.24, 0.03, 0.12] };
 
 export const PIECE_SHAPES: Readonly<Record<BreakKind, readonly Shape[]>> = {
@@ -137,19 +137,23 @@ export function createPieces(groundAt: GroundHeight, seed = 5909) {
     };
   }
 
+  /** Throws these pieces; the oldest ones go when there are too many. */
+  function scatter(shapes: readonly Shape[], source: PieceSource) {
+    for (const shape of shapes) {
+      for (let i = 0; i < shape.count; i++) pieces.push(throwPiece(shape, source));
+    }
+    pieces = pieces.slice(-MAX_PIECES);
+    show();
+  }
+
   return {
     mesh,
     get count() {
       return pieces.length;
     },
-    /** Throws the pieces of one kind; the oldest ones go when there are too many. */
-    burst(kind: BreakKind, source: PieceSource) {
-      for (const shape of PIECE_SHAPES[kind]) {
-        for (let i = 0; i < shape.count; i++) pieces.push(throwPiece(shape, source));
-      }
-      pieces = pieces.slice(-MAX_PIECES);
-      show();
-    },
+    scatter,
+    /** Throws the pieces of one kind. */
+    burst: (kind: BreakKind, source: PieceSource) => scatter(PIECE_SHAPES[kind], source),
     /** One fixed step; pieces that lie still cost nothing. */
     step(dt: number) {
       if (pieces.length === 0) return;

@@ -59,3 +59,10 @@ it("keeps the newest pieces and drops all of them after 30 s", () => {
   expect(pieces.count).toBe(0);
   expect(pieces.mesh.visible).toBe(false);
 });
+
+it("REQ-076: throws other shapes, such as the bark of a tree that stands", () => {
+  const pieces = createPieces(() => 5);
+  pieces.scatter([{ count: 3, color: 0xffffff, size: [0.1, 0.1, 0.1] }], { ...source, height: 8 });
+  expect(pieces.count).toBe(3);
+  expect(Math.max(...heights(pieces.mesh).map(({ y }) => y))).toBeGreaterThan(6.2);
+});

@@ -427,6 +427,8 @@ interface Window {
      */
     readonly broken: {
       readonly pieces: number;
+      /** REQ-076: every tree that was hit, with its damage from 0 to 1 and its wounds. */
+      readonly trees: readonly import("./street/breakTrees").HurtTree[];
       readonly things: readonly {
         readonly kind: import("./street/breakRules").BreakKind;
         readonly x: number;

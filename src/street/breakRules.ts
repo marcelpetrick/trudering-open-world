@@ -77,6 +77,19 @@ export function breaksAt(kind: BreakKind, kmh: number, mass: number): boolean {
   return kmh >= breakLimit(kind, mass) - TOLERANCE;
 }
 
+/** REQ-076: a slower touch (km/h) leaves no mark, but a heavy vehicle marks a tree from half its limit. */
+const GENTLE_KMH = 10;
+
+/**
+ * REQ-076: the damage of one hit at a tree, from 0 to 1. It follows the energy of the hit. At the
+ * limit it is 1, so the tree falls at once.
+ */
+export function hitDamage(kind: BreakKind, kmh: number, mass: number): number {
+  const limit = breakLimit(kind, mass);
+  if (kmh < Math.min(GENTLE_KMH, limit / 2) - TOLERANCE) return 0;
+  return breaksAt(kind, kmh, mass) ? 1 : (kmh / limit) ** 2;
+}
+
 /** The share of its speed a vehicle keeps: it shares its momentum with what it carries along. */
 export function speedKept(kind: BreakKind, mass: number): number {
   const carried = REFERENCE_MASS * (1 / BREAK_RULES[kind].keep - 1);

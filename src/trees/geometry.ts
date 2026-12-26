@@ -52,6 +52,8 @@ class Builder {
   private readonly colours: number[] = [];
   private readonly leaf: number[] = [];
   private readonly indices: number[] = [];
+  /** The rings of the trunk, the first tube: sides and number. */
+  private trunk = { sides: 0, rings: 0 };
 
   private vertex(
     point: Vector3,
@@ -88,6 +90,7 @@ class Builder {
     const b = new Vector3().crossVectors(direction, a);
     const [u0, v0, u1, v1] = cellRect(BARK_CELL);
     const first = this.leaf.length;
+    if (upright) this.trunk = { sides, rings: segments + 1 };
     for (let ring = 0; ring <= segments; ring++) {
       const t = ring / segments;
       const centre = start.clone().addScaledVector(axis, t);
@@ -172,7 +175,9 @@ class Builder {
     for (let i = 1; i < this.positions.length; i += 3)
       top = Math.max(top, this.positions[i] as number);
     const positions = this.positions.map((value) => value / top);
-    return new BufferGeometry()
+    const geometry = new BufferGeometry();
+    geometry.userData = { trunk: this.trunk };
+    return geometry
       .setIndex(this.indices)
       .setAttribute("position", new Float32BufferAttribute(positions, 3))
       .setAttribute("normal", new Float32BufferAttribute(this.normals, 3))
@@ -439,4 +444,19 @@ export function createTreeGeometry(variantIndex: number, lod: TreeLod): BufferGe
   if (variant.form === "crown") return crownTree(variant, lod);
   if (variant.form === "cone") return coneTree(variant, lod);
   return pineTree(variant, lod);
+}
+
+/** The drawn trunk: rings of corners from the foot to the top, in units of the tree. */
+export type TrunkRings = readonly (readonly Vector3[])[];
+
+/** The trunk of a geometry of createTreeGeometry, for what lies on its bark (REQ-076). */
+export function trunkRings(geometry: BufferGeometry): TrunkRings {
+  const { sides, rings } = (geometry.userData as { trunk: { sides: number; rings: number } }).trunk;
+  const positions = geometry.getAttribute("position");
+  // The trunk is the first tube; each ring repeats its first corner at the end.
+  return Array.from({ length: rings }, (_, ring) =>
+    Array.from({ length: sides }, (_, side) =>
+      new Vector3().fromBufferAttribute(positions, ring * (sides + 1) + side),
+    ),
+  );
 }

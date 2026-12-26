@@ -366,6 +366,22 @@ People keep out of every piece of a felled trunk, also beside the streets. Until
 
 The [test with 500 felled trees](../tests/unit/npc/pieces.real.test.ts) counts the looks: about 34 for each person in a step, before about 4,900.
 
+### Wounds in the bark (REQ-076)
+
+The [scene](../tests/e2e/scenes/bark.spec.ts) looks at one tree from 2 m, before and after each hit, in Chromium with SwiftShader on 2026-12-26.
+
+| Picture | Draw calls | Triangles |
+|---|---:|---:|
+| The whole tree | 106 | 582,392 |
+| After the first hit (22 %) | 108 | 583,306 |
+| After the second hit (68 %) | 108 | 583,660 |
+| The felled tree | 105 | 637,925 |
+
+- **Draw calls:** one for all wounds of the world and one for the flying chips. Without a hurt tree there is none.
+- **Triangles:** the wound of this tree has 340 after the first hit and 394 after the second. The nearest 24 wounds together have at most 12,000; 24 trees with 90 % damage have 9,644.
+- **Processor:** in Node on a busy machine (load average 26 on 20 threads), a picture with 24 drawn wounds takes no longer than one without. The picture after a new hit writes the mesh again, which takes 1.8 ms (median of 300) and the same with 500 hurt trees. On a graphics card nothing is measured yet.
+- **Download:** the code that draws the wounds is a script of 6.4 kB (3.2 kB with gzip) that loads with the first hit. With it in the start code, that had 1,467,576 bytes, which is over the [limit](#check-a-performance-budget) of 1,462,099. Now the start code has 1,461,810 bytes. Only 289 bytes are left, so the next feature needs a later part too, or a new limit from the owner.
+
 ## Walk-in houses (REQ-065)
 
 The inside of a house is a scene of its own ([tech.md B48](tech.md#b48-walk-in-houses-req-065)). Measured on 2026-12-23 at the home 13352427 near the start, in Chromium with SwiftShader:

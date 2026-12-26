@@ -432,7 +432,13 @@ describe("REQ-059 falling", () => {
     expect(seconds).toBeLessThan(3);
     expect(tree?.state).toMatchObject({ tilt: Math.PI / 2, resting: true, slide: 0 });
     expect(tree?.lying).toBeCloseTo((85 * Math.PI) / 180, 9);
-    expect(field.step(1 / 60)).toEqual({ moved: [], landed: [], slid: [], knocks: [] });
+    expect(field.step(1 / 60)).toEqual({
+      moved: [],
+      leaning: [],
+      landed: [],
+      slid: [],
+      knocks: [],
+    });
   });
 
   it("furniture turns up to 25 degrees to the side of the car on which it stands", () => {

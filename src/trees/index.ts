@@ -5,7 +5,9 @@
  * of that level; updateLod sorts the trees again after the camera has moved 2 m, and moves only
  * those whose level changes (slots.ts, cells.ts). Squares of trees out of the view hold no slot of
  * the three levels; the impostors are few triangles and stay. Trees within
- * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer.
+ * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer. The wounds of
+ * hurt trees (REQ-076) are one more mesh (woundMesh.ts); the code that fills it loads with the first
+ * hit (wounds.ts).
  */
 import {
   Frustum,
@@ -20,7 +22,7 @@ import {
 import type { BufferAttribute, BufferGeometry, Camera, Material } from "three";
 import { STATIC_SHADOW_LAYER } from "../shadows";
 import { FAR_STATE, sharedState, treeCells } from "./cells";
-import { createTreeGeometry } from "./geometry";
+import { createTreeGeometry, trunkRings, type TrunkRings } from "./geometry";
 import { bakeImpostors, createImpostorBake, createImpostorMesh } from "./impostor";
 import type { BakeRenderer } from "./impostor";
 import { createTreeInstances } from "./instances";
@@ -30,6 +32,8 @@ import { createBakeMaterial, createFoliageDepthMaterial, createFoliageMaterial }
 import { createSlots, type Slots } from "./slots";
 import type { TreeTextures } from "./textures";
 import { treeVariants } from "./variants";
+import { createWoundMesh, type Wounds } from "./woundMesh";
+import type { createWounds, WoundTrees } from "./wounds";
 
 export type { TreeRecord } from "./instances";
 export { update } from "./wind";
@@ -54,9 +58,11 @@ export function createTreeMeshes(
   if (instances.length === 0)
     return {
       meshes: [],
+      woundMeshes: [],
       updateLod: () => undefined,
       bakeAtlas: () => undefined,
       setPose: () => undefined,
+      setWounds: () => Promise.resolve(),
     };
   for (const texture of [textures.broadleaf, textures.conifer]) texture.colorSpace = SRGBColorSpace;
   const foliage = {
@@ -93,7 +99,12 @@ export function createTreeMeshes(
     shadow.layers.set(STATIC_SHADOW_LAYER);
     shadow.castShadow = true;
     shadow.customDepthMaterial = depth[variant.foliage];
-    return { meshes, shadow, far: geometries[2] as BufferGeometry };
+    return {
+      meshes,
+      shadow,
+      far: geometries[2] as BufferGeometry,
+      trunks: geometries.map(trunkRings),
+    };
   });
 
   // Impostor slot = variant index: every variant is baked, so the slots stay fixed.
@@ -153,9 +164,37 @@ export function createTreeMeshes(
   const probe = new Sphere();
   /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
   const stood = new Map<number, Matrix4>();
+  const woundMesh = createWoundMesh();
+  const woundTrees: WoundTrees = {
+    tree: (index) => {
+      const { instance } = trees[index] as (typeof trees)[number];
+      return { instance, stood: stood.get(index) ?? instance.matrix.clone() };
+    },
+    variants: treeVariants,
+    trunk: (variant, level) => levels[variant]?.trunks[level] as TrunkRings,
+  };
+  let wounds: ReturnType<typeof createWounds> | undefined;
+  /** The hurt trees that wait until the drawing is loaded. */
+  const waiting: Wounds[] = [];
 
   return {
     meshes,
+    /** The wounds of the hurt trees (REQ-076). */
+    woundMeshes: [woundMesh],
+    /**
+     * Draws the wounds of a tree from now on; call it again when they have grown. The first call
+     * loads the drawing. When that fails, the next call tries again and draws all of them.
+     */
+    setWounds: async (hurt: Wounds): Promise<void> => {
+      if (wounds) {
+        wounds.set(hurt);
+        return;
+      }
+      waiting.push(hurt);
+      const { createWounds } = await import("./wounds");
+      const drawing = (wounds ??= createWounds(woundMesh, woundTrees));
+      for (const one of waiting.splice(0)) drawing.set(one);
+    },
     /** Bakes far views during world setup, before drawing the scene or its shadows. */
     bakeAtlas: (renderer: BakeRenderer) => {
       if (ready) bakeImpostors(renderer, bake);
@@ -170,6 +209,7 @@ export function createTreeMeshes(
       stood.set(index, first);
       instance.matrix.multiplyMatrices(pose, first);
       for (const mesh of meshes) slots(mesh).move(instance);
+      wounds?.moved(index);
     },
     /**
      * Sorts the trees by distance to the place of the camera, and leaves out the near ones that
@@ -181,6 +221,7 @@ export function createTreeMeshes(
       if (!sorted) for (const tree of trees) sortTree(tree, camera, true);
       if (moved) sorted = camera.clone();
       const eye = sorted as Vector3;
+      wounds?.update(eye, moved);
       if (view) {
         view.updateMatrixWorld();
         projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);

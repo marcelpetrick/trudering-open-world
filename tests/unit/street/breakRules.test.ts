@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059: what it takes to break each kind of obstacle, on both sides of its limit.
+// REQ-076: the damage of a hit at a tree below that limit.
 import { describe, expect, it } from "vitest";
 import { impactCost } from "../../../src/car/damage";
 import { buggy, redHatchback, tank } from "../../../src/car/spec";
@@ -7,6 +8,7 @@ import {
   BREAK_RULES,
   breakLimit,
   breaksAt,
+  hitDamage,
   softened,
   speedKept,
   treeKind,
@@ -105,5 +107,30 @@ describe("break rules (A-57)", () => {
     expect([15, 50, 100].map((kmh) => cost("hedge", kmh))).toEqual([0, 2, 6]);
     expect([35, 60].map((kmh) => cost("smallTree", kmh))).toEqual([7, 15]);
     expect([50, 60, 100].map((kmh) => cost("bigTree", kmh))).toEqual([15, 19, 41]);
+  });
+});
+
+describe("REQ-076 the damage of one hit at a tree", () => {
+  it("follows the energy of the hit and is whole at the limit", () => {
+    expect(hitDamage("bigTree", 25, RED)).toBe(0.25);
+    expect(hitDamage("bigTree", 40, RED)).toBeCloseTo(0.64, 12);
+    expect(hitDamage("bigTree", 49.9, RED)).toBeCloseTo(0.996, 3);
+    expect(hitDamage("bigTree", 50, RED)).toBe(1);
+    expect(hitDamage("bigTree", 200, RED)).toBe(1);
+    expect(hitDamage("smallTree", 17.5, RED)).toBe(0.25);
+    // Four times the mass has the same energy at half the speed.
+    expect(hitDamage("bigTree", 20, 4 * RED)).toBeCloseTo(0.64, 12);
+  });
+
+  it.each([
+    ["the red car at a big tree", "bigTree", RED, 10],
+    ["the red car at a small tree", "smallTree", RED, 10],
+    ["the buggy at a big tree", "bigTree", buggy.mass, 10],
+    ["the tank at a big tree", "bigTree", tank.mass, breakLimit("bigTree", tank.mass) / 2],
+    ["the tank at a small tree", "smallTree", tank.mass, breakLimit("smallTree", tank.mass) / 2],
+  ] as const)("%s leaves no mark below its least speed", (_, kind, mass, least) => {
+    expect(hitDamage(kind, least - 0.01, mass)).toBe(0);
+    expect(hitDamage(kind, least, mass)).toBeCloseTo((least / breakLimit(kind, mass)) ** 2, 12);
+    expect(hitDamage(kind, least, mass)).toBeGreaterThan(0);
   });
 });

@@ -588,6 +588,10 @@ async function start() {
     setBarrier: (ref, standing) => streetLife?.setBarrier(ref, standing),
     setThingPose: (name, pose) => streetLife?.setThingPose(name, pose),
     setTreePose: world.setTreePose,
+    setTreeWounds: (tree) =>
+      void world.setTreeWounds(tree).catch((error: unknown) => {
+        guard.missing(`The torn bark does not load: ${messageOf(error)}`);
+      }),
     removeTrunk: world.collider.removeTrunk,
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
@@ -1398,6 +1402,7 @@ async function start() {
       get broken() {
         return {
           pieces: pieces.count,
+          trees: breakables.hurtTrees,
           things: breakables.breaks.map(
             ({ kind, point: [x, z], speed, barrier, fallen, parked }) => ({
               kind,

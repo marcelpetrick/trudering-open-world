@@ -440,30 +440,34 @@ The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg na
 
 #### Only houses hold (REQ-059)
 
-Every obstacle of the car that is not a house gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
+Every obstacle of the car that is no house and no ground gives way when it is hit hard enough ([A-57](requirements.md#assumptions-to-confirm)). This list holds everything in the car grid of the shipped world. [A test](../tests/unit/street/breakables.real.test.ts) checks the counts of what breaks and of the outlines.
 
-| Obstacle | Count | In the car grid | Drawn as |
-|---|---:|---|---|
-| Fence | 105 lines, 347 straight pieces, 10.0 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
-| Hedge | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
-| Tree, 9 m or higher | 23,017 | trunk circle | instance |
-| Tree below 9 m | 8,085 | trunk circle | instance |
-| Bench | 290 (56 at bus stops) | box | instance |
-| Bin | 177 (74 at bus stops) | circle | instance |
-| Bus shelter | 42 | box | instance |
-| Bicycle stand | 74 | box | instance |
-| Post box | 19 | box | instance |
-| Speed camera | 2 | circle | instance |
-| Goal | 18 | box | instance |
-| Floodlight mast | 8 | circle | instance |
-| Basketball hoop | 5 | circle | instance |
-| Table tennis table | 3 | box | instance |
-| Posts (lamps, signs, signals, name posts, bollards) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
-| Parked car | 84 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
-| Houses, garages and other buildings | 17,493 outlines | outline | holds |
-| Garden wall | 0 | – | the map data has them, but the pipeline does not export them yet |
+| Obstacle | What breaks it (red car) | Count | In the car grid | Drawn as |
+|---|---|---:|---|---|
+| Fence | a hit from 15 km/h | 105 lines, 347 straight pieces, 10.0 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Hedge | a hit from 15 km/h | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
+| Tree, 9 m or higher | a hit from 50 km/h, or [slower hits that add up](#trees-with-wounds-in-the-bark-req-076) | 23,017 | trunk circle | instance |
+| Tree below 9 m | a hit from 35 km/h, or slower hits that add up | 8,085 | trunk circle | instance |
+| Bench | a hit from 15 km/h | 290 (56 at bus stops) | box | instance |
+| Bin | a hit from 10 km/h | 177 (74 at bus stops) | circle | instance |
+| Bus shelter | a hit from 35 km/h | 42 | box | instance |
+| Bicycle stand | a hit from 25 km/h | 74 | box | instance |
+| Post box | a hit from 25 km/h | 19 | box | instance |
+| Speed camera | a hit from 35 km/h | 2 | circle | instance |
+| Goal | a hit from 25 km/h | 18 | box | instance |
+| Floodlight mast | a hit from 50 km/h | 8 | circle | instance |
+| Basketball hoop | a hit from 35 km/h | 5 | circle | instance |
+| Table tennis table | a hit from 35 km/h | 3 | box | instance |
+| Posts (lamps, signs, signals, name posts, bollards) | two hits from 15 km/h or one from 70 km/h ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
+| Parked car | shoved and dented from 25 km/h; the tank presses it flat | 84 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
+| Railing of a bridge | a hit from 15 km/h: it is a fence | in the fences | thin box per stretch | a fence of wire mesh |
+| Wooden ramp | **nothing: it is ground.** A vehicle drives over it from its low end ([REQ-067](#jumps-and-ramps-req-067)) | 10 | box with an open low end | one mesh |
+| Houses, garages and other buildings | **nothing: it holds** | 17,493 outlines | outline | holds |
+| Garden wall | a hit from 35 km/h | 0 | – | the map data has them, but the pipeline does not export them yet |
 
 Benches, bins, shelters, stands, post boxes and cameras did not stop the car before. Bushes and shop signs on house walls still have no collision.
+
+What moves is solid too, but it is not in this grid. A traffic car is [thrown](#b31-thrown-traffic-cars-req-039). A police car holds, and a hit at it costs no health ([B39](#b39-police-chase-req-051)). People jump aside. A fence holds once all 1,000 spare boxes are used (see **Drawing**).
 
 **The one table.** [breakRules.ts](../src/street/breakRules.ts) holds every number. *Keeps* is the share of the speed that the car keeps. *Harm* is the share of the health that the same speed costs at a house wall ([A-32](requirements.md#assumptions-to-confirm)).
 
@@ -529,6 +533,35 @@ Every piece of a fence or hedge is still one box in the one mesh of the street f
 - **What the shader draws.** Boards, pickets and wires with real gaps, posts and rails; wood with grain; hedges with two layers of leaves, an uneven top and darker gaps between the leaves. It counts in metres along the piece and up from the ground, from the vertex attribute `barrier`. Far away the pattern fades into its mean cover, so that it does not flicker. The gaps use the multisampling of the canvas (`alphaToCoverage`), so the material stays opaque and needs no sorting.
 - **Torn ends.** An end that was torn shows broken boards and pickets with fresh wood, rods of uneven length, or a ragged edge of leaves with the dark inside of the hedge. An end of the mapped line stays clean. [barrierMesh.ts](../src/street/barrierMesh.ts) writes a torn piece with the same function as a whole one.
 - **Limit.** A piece follows the ground only between its two ends, and its foot goes 0.3 m into the ground. That hides the rest at all but 9 of the 1,448 pieces, which float by up to 0.52 m over a dip. Over a rise a piece can sink: two fences near (240, -700) and (248, -698) vanish in the middle. Splitting each piece that leaves the ground line by more than 0.25 m would add at least 2.1 % more boxes, so it is not done.
+
+##### Trees with wounds in the bark (REQ-076)
+
+A hit that a tree survives tears its bark. The damage of all hits adds up, and at 100 % the tree falls ([A-78](requirements.md#assumptions-to-confirm)).
+
+**One record per tree.** [breakTrees.ts](../src/street/breakTrees.ts) keeps the damage, the wounds and the lean of each tree that was hit. The car grid writes the record and decides by it when the tree falls. The drawing reads the same record at every level of detail. Every record stays until the page loads again.
+
+**Damage of one hit.** It is (speed / limit of this vehicle)², because it follows the energy of the hit. The limits are those of [the one table](#only-houses-hold-req-059). `hitDamage` in [breakRules.ts](../src/street/breakRules.ts) holds the rule.
+
+| Hit at a tree of 9 m or more | Red car | Buggy | Tank |
+|---|---:|---:|---:|
+| No mark below | 10 km/h | 10 km/h | 3.6 km/h |
+| 20 km/h | 16 % | 10 % | falls |
+| 30 km/h | 36 % | 22 % | falls |
+| 40 km/h | 64 % | 39 % | falls |
+| Falls at once from | 50 km/h | 64.1 km/h | 7.2 km/h |
+
+- **No mark.** A hit below 10 km/h, or below half the limit of the vehicle when that is lower, does nothing.
+- **One hit.** A vehicle that pushes on stays in the same hit, until it has not touched the trunk for 1 s. The hardest moment of the hit counts.
+- **Who.** The player's vehicle, and thrown traffic cars, which break trees by the same rules. Traffic in its lane and the police car break no trees, so they do not mark them.
+- **The wound.** It sits on the side of the hit, at the height of the bumper: 0.5 m for the red car, 1 m for the tank, higher after a jump. Hits within 40° and 0.4 m of a wound make it larger. Others tear a new one.
+- **From 60 %** the trunk splinters and the tree leans away from the hit: 1.5° at first, 4° just before it falls. The fall goes on from the lean.
+- **The hit itself.** Chips of bark and wood fly, leaves come down from the crown, and the wood sound of the table plays.
+
+**Drawing.** [woundShape.ts](../src/trees/woundShape.ts) builds torn bark, bright wood, cracks and splinters on the drawn trunk of that level of detail. [wounds.ts](../src/trees/wounds.ts) puts the nearest 24 wounds into one mesh: one draw call for all of them, and none while no tree is hurt. The other wounds stay in their records and show when the player comes near. From 250 m a tree is a flat picture and shows no wound. The mesh is written only when a hit, a lean, a fall or the way of the eye changes it. The wood grain is [made by code](../src/trees/woundTexture.ts), so no picture is downloaded. The [empty mesh](../src/trees/woundMesh.ts) is there from the start, so the first wound needs no new shader. The code that fills it is a small script that loads with the first hit. When it cannot load, the tree still takes its damage, and the next hit tries again. The [cost](perf.md#wounds-in-the-bark-req-076) is small. On a thuja and a blue spruce the low branches hide a part of the wound.
+
+**Still open.** Benches, bins and post boxes have no damaged look. They stand whole until they fall.
+
+Read `window.__game.broken.trees` for the records. The [scene](../tests/e2e/scenes/bark.spec.ts) hits one tree three times and takes a picture after each hit. The [game test](../tests/e2e/bark.spec.ts) holds the car against a tree.
 
 ### B10. The cats (walking companions)
 
