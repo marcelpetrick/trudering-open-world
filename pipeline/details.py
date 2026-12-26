@@ -3,13 +3,13 @@
 
 import math
 from collections import Counter
-from collections.abc import Container, Iterable, Iterator, Sequence
-from itertools import pairwise
-from typing import TYPE_CHECKING
+from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
+from itertools import chain, pairwise
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from shapely import STRtree, orient_polygons
+from shapely import STRtree, make_valid, orient_polygons, union_all
 from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
@@ -38,9 +38,32 @@ Key = tuple[float | Rgba, ...]
 Edge = frozenset[tuple[float, ...]]
 # A trimmed ring: points, outward normals, moved points and the open edges.
 Trim = tuple[Vec, Vec, list[Vec], list[tuple[int, int]]]
+# A part of an edge, from 0 at its start to 1 at its end.
+Span = tuple[float, float]
+
+
+class Strip(NamedTuple):
+    """An open part of a roof edge: its inner and outer corners, and which ends need a cap."""
+
+    edge: int
+    inner: tuple[Vec, Vec]
+    outer: tuple[Vec, Vec]
+    outward: Vec
+    capped: tuple[bool, bool]
+
 
 OVERHANG = 0.4
 FASCIA = 0.12
+# Free height below the board, so that the ridge cap of a lower roof fits under it.
+CLEARANCE = 0.12
+# How far out a high neighbour closes an edge: the overhang, its gutter and a little air.
+REACH = 0.5
+# Contacts thinner than twice this are gaps of the survey, not neighbours.
+SLIVER = 0.02
+# The normal of a face that stands upright rises less than this.
+UPRIGHT = 1e-3
+# A shorter piece of overhang would hang alone and is left out.
+SHORTEST = 0.5
 PARAPET_HEIGHT = 0.3
 PARAPET_WIDTH = 0.2
 PLINTH_HEIGHT = 0.4
@@ -176,14 +199,32 @@ def miter(point: Vec, e1: Vec, o1: Vec, s1: float, e2: Vec, o2: Vec, s2: float) 
     return corner
 
 
-def exposed(a: Vec, b: Vec, outward: Vec, boundary: BaseGeometry, footprints: STRtree) -> bool:
-    """True when the edge runs along the outline and no footprint lies just outside it."""
-    across = outward[:2] / max(math.hypot(*outward[:2]), 1e-12)
+def flat_direction(outward: Vec) -> Vec:
+    """The way out of an edge on the map, 1 m long."""
+    return outward[:2] / max(math.hypot(*outward[:2]), 1e-12)
+
+
+def beside(a: Vec, b: Vec, outward: Vec, boundary: BaseGeometry) -> Point | None:
+    """The place just outside the middle of an edge, or None for an edge inside the outline."""
     for point in (a, (a + b) / 2, b):
         if boundary.distance(Point(point[:2])) > TOLERANCE:
-            return False
-    probe = Point((a[:2] + b[:2]) / 2 + PROBE * across)
-    return len(footprints.query(probe, predicate="intersects")) == 0
+            return None
+    return Point((a[:2] + b[:2]) / 2 + PROBE * flat_direction(outward))
+
+
+def exposed(a: Vec, b: Vec, outward: Vec, boundary: BaseGeometry, footprints: STRtree) -> bool:
+    """True when the edge runs along the outline and no footprint lies just outside it."""
+    probe = beside(a, b, outward, boundary)
+    return probe is not None and len(footprints.query(probe, predicate="intersects")) == 0
+
+
+def ring_frame(points: Vec, normal: Vec) -> tuple[Vec, Vec]:
+    """The direction of each edge of a ring, and the way out of the ring beside it."""
+    directions = np.roll(points, -1, axis=0) - points
+    directions /= np.linalg.norm(directions, axis=1)[:, None]
+    outward = np.cross(directions, normal)
+    outward /= np.linalg.norm(outward, axis=1)[:, None]
+    return directions, outward
 
 
 def trim_ring(
@@ -191,10 +232,7 @@ def trim_ring(
 ) -> Trim:
     """Edges of a ring that face open ground, and the ring moved `shift` out at those edges."""
     points = np.asarray(ring, dtype="float64")
-    directions = np.roll(points, -1, axis=0) - points
-    directions /= np.linalg.norm(directions, axis=1)[:, None]
-    outward = np.cross(directions, normal)
-    outward /= np.linalg.norm(outward, axis=1)[:, None]
+    directions, outward = ring_frame(points, normal)
     count = len(points)
     flags = [
         exposed(points[i], points[(i + 1) % count], outward[i], boundary, footprints)
@@ -209,22 +247,228 @@ def trim_ring(
     return points, outward, moved, edges
 
 
-def overhang(
-    vertices: Vec, faces: list[Face], rings: Rings, boundary: BaseGeometry, footprints: STRtree
-) -> Indexed:
+class Plane(NamedTuple):
+    """A roof plane: a point on it and its normal."""
+
+    point: Vec
+    normal: Vec
+
+    def height(self, x: float, y: float) -> float:
+        across = (x - self.point[0]) * self.normal[0] + (y - self.point[1]) * self.normal[1]
+        return float(self.point[2] - across / self.normal[2])
+
+
+def above(part: BaseGeometry, high: Plane, low: Plane, room: float) -> BaseGeometry:
+    """The part of a small area where `high` lies less than `room` below `low`, or above it."""
+    if part.area == 0:
+        return Polygon()
+    west, south, east, north = part.bounds
+    frame = [np.array(p) for p in ((west, south), (east, south), (east, north), (west, north))]
+    # Corners with the excess height as z, so the cut at z = 0 is where the two planes cross.
+    excess = [np.array([*p, high.height(*p) - low.height(*p) + room]) for p in frame]
+    cut = clip(excess, 0, True)
+    return part.intersection(Polygon([p[:2] for p in cut])) if len(cut) > 2 else Polygon()
+
+
+def roof_planes(roofs: Iterable[Rings]) -> list[tuple[BaseGeometry, Plane]]:
+    """The outline and the plane of each roof face that has a height over a place on the map."""
+    planes = [(rings, Plane(np.asarray(rings[0][0]), plane_normal(rings[0]))) for rings in roofs]
+    return [
+        (make_valid(horizontal_polygon(rings)), plane)
+        for rings, plane in planes
+        if abs(plane.normal[2]) >= UPRIGHT
+    ]
+
+
+def solid_parts(area: BaseGeometry) -> Iterator[Polygon]:
+    """The parts of an area that are thicker than a gap of the survey, a little thinner."""
+    yield from polygon_parts(area.buffer(-SLIVER, join_style="mitre"))
+
+
+def lone_pieces(strips: Sequence[Strip]) -> set[int]:
+    """The ids of the overhangs that touch no others and are together too short to look right."""
+    ends = np.array([strip.inner for strip in strips]).reshape(-1, 2, 3)
+    apart = np.abs(ends[:, None, :, None] - ends[None, :, None, :]).max(axis=4).min(axis=(2, 3))
+    # Each overhang takes the lowest number among those it touches, until nothing changes.
+    group = np.arange(len(strips))
+    while True:
+        lowest = np.where(apart < TOLERANCE, group, len(strips)).min(axis=1, initial=len(strips))
+        if np.array_equal(lowest, group):
+            break
+        group = lowest
+    lengths = np.bincount(group, np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1))
+    return {id(strip) for strip, k in zip(strips, group, strict=True) if lengths[k] < SHORTEST}
+
+
+class RoofPlan:
+    """The overhangs of all houses, planned one house after the other.
+
+    A roof edge gets an overhang where the houses beside it are lower. Two overhangs never share
+    a place at one height: the later house ends its own where the earlier one begins.
+    `strips` holds the result: for each house its pitched roof faces, and for each face its rings.
+    """
+
+    def __init__(self, buildings: Sequence[Building], shells: Sequence[Shell]) -> None:
+        self.buildings, self.shells = buildings, shells
+        self.shapes = [building.footprint for building in buildings]
+        self.footprints = STRtree(self.shapes)
+        self.roofs = [roof_planes([rings for _, rings in roofs]) for _, roofs in shells]
+        self.laid: list[list[tuple[BaseGeometry, Plane]]] = [[] for _ in buildings]
+        self.strips = [self.plan(house) for house in range(len(buildings))]
+
+    def plan(self, house: int) -> dict[int, list[list[Strip]]]:
+        strips: dict[int, list[list[Strip]]] = {}
+        for k, (_, rings) in enumerate(self.shells[house][1]):
+            normal = plane_normal(rings[0])
+            if abs(normal[2]) < FLAT:
+                strips[k] = [self.ring_strips(ring, normal, house) for ring in rings]
+        lone = lone_pieces([*chain.from_iterable(chain.from_iterable(strips.values()))])
+        strips = {
+            k: [[strip for strip in ring if id(strip) not in lone] for ring in ringed]
+            for k, ringed in strips.items()
+        }
+        for k, ringed in strips.items():
+            normal = plane_normal(self.shells[house][1][k][1][0])
+            if abs(normal[2]) >= UPRIGHT:
+                self.laid[house] += [
+                    (make_valid(Polygon([p[:2] for p in (*inner, *outer[::-1])])), Plane(p, normal))
+                    for _, inner, outer, _, _ in chain.from_iterable(ringed)
+                    for p in inner[:1]
+                ]
+        return strips
+
+    def blocked(self, house: int, area: Polygon, underside: Plane) -> Iterator[BaseGeometry]:
+        """The parts of an area where a neighbour is not low enough."""
+        for index in self.footprints.query(area, predicate="intersects").tolist():
+            if index == house:
+                continue
+            part = area.intersection(self.shapes[index])
+            known = []
+            for shape, plane in self.roofs[index]:
+                if not (under := part.intersection(shape)).is_empty:
+                    known.append(shape)
+                    yield above(under, plane, underside, CLEARANCE)
+            # A place without a roof face is at most as high as the whole house.
+            house_top = self.buildings[index].base + self.buildings[index].height
+            top = Plane(np.array([*part.centroid.coords[0], house_top]), UP)
+            yield above(part.difference(union_all(known)), top, underside, CLEARANCE)
+
+    def taken(self, house: int, area: Polygon, underside: Plane) -> Iterator[BaseGeometry]:
+        """The parts of an area where the board of another overhang would meet this one."""
+        near = self.footprints.query(area, predicate="dwithin", distance=MITER_LIMIT * OVERHANG)
+        for index in near.tolist():
+            for shape, plane in self.laid[index] if index != house else ():
+                if not (under := area.intersection(shape)).is_empty:
+                    higher = above(under, plane, underside, -2 * FASCIA)
+                    yield above(under, plane, underside, 0).difference(higher)
+
+    def open_spans(self, a: Vec, b: Vec, outward: Vec, normal: Vec, house: int) -> list[Span]:
+        """The parts of a roof edge on the outline where an overhang meets no other house."""
+        shape = self.shapes[house]
+        probe = beside(a, b, outward, shape.boundary)
+        if probe is None or shape.intersects(probe):
+            return []
+        if abs(normal[2]) < UPRIGHT:
+            # An upright face has no height over a place: any footprint beside it closes the edge.
+            return [(0, 1)] if exposed(a, b, outward, shape.boundary, self.footprints) else []
+        a2, b2 = a + outward * OVERHANG, b + outward * OVERHANG
+        roof = Polygon([p[:2] for p in (a, b, b2, a2)])
+        under = Plane(a - UP * FASCIA, normal)
+        # Beside the outer edge is the gutter: there the height of that edge counts.
+        out = np.array([*flat_direction(outward), 0.0])
+        far = [p[:2] + out[:2] * (REACH + 2 * SLIVER) for p in (b, a)]
+        level = Plane(a2 - UP * FASCIA, np.cross(b - a, out))
+        areas = [
+            *self.blocked(house, roof, under),
+            *self.blocked(house, Polygon([a2[:2], b2[:2], *far]), level),
+            *self.taken(house, roof, under),
+        ]
+        length = math.dist(a[:2], b[:2])
+        along = (b[:2] - a[:2]) / length
+        closed: list[Span] = []
+        for part in chain.from_iterable(map(solid_parts, areas)):
+            reach = (np.asarray(part.exterior.coords) - a[:2]) @ along
+            closed.append((float(reach.min() - SLIVER), float(reach.max() + SLIVER)))
+        if not closed:
+            return [(0, 1)]
+        spans, start = [], 0.0
+        for low, high in [*sorted(closed), (length, length)]:
+            if low - start > SHORTEST:
+                spans.append((start / length, min(low / length, 1)))
+            start = max(start, high)
+        return spans
+
+    def crowded(self, corner: Sequence[Vec], normal: Vec, house: int) -> bool:
+        """Whether another house stands in the mitred corner of an overhang."""
+        if abs(normal[2]) < UPRIGHT:
+            return False
+        area = Polygon([p[:2] for p in corner])
+        if not area.is_valid or area.area < SLIVER**2:
+            return False
+        under = Plane(corner[0] - UP * FASCIA, normal)
+        areas = [*self.blocked(house, area, under), *self.taken(house, area, under)]
+        return any(True for part in areas for _ in solid_parts(part))
+
+    def ring_strips(self, ring: Ring, normal: Vec, house: int) -> list[Strip]:
+        """The overhangs of a roof ring: mitred at the corners, square where they are cut.
+
+        A tiny edge belongs to its corner: the long edges on both sides of it meet in one tip, and
+        a triangle closes the wedge. With an overhang of its own it would throw a long point.
+        """
+        points = np.asarray(ring, dtype="float64")
+        count = len(points)
+        directions, outward = ring_frame(points, normal)
+        after = np.roll(points, -1, axis=0)
+        axes = 3 if abs(normal[2]) < UPRIGHT else 2
+        long = np.linalg.norm((after - points)[:, :axes], axis=1) >= TOLERANCE
+        if not long.any():
+            return []
+        spans = [
+            self.open_spans(points[i], after[i], outward[i], normal, house) if long[i] else []
+            for i in range(count)
+        ]
+        first = [OVERHANG if part and part[0][0] == 0 else 0 for part in spans]
+        last = [OVERHANG if part and part[-1][1] == 1 else 0 for part in spans]
+        tips: list[Vec | None] = []
+        for k in range(count):
+            i = next(j % count for j in range(k - 1, k - 1 - count, -1) if long[j % count])
+            j = next(j % count for j in range(k, k + count) if long[j % count])
+            here = after[i] if last[i] else points[j]
+            before = directions[i], outward[i], last[i]
+            tip = miter(here, *before, directions[j], outward[j], first[j])
+            corner = (here, here + outward[i] * last[i], tip, here + outward[j] * first[j])
+            tips.append(None if self.crowded(corner, normal, house) else tip)
+            wedge = (points[k], after[k], tip)
+            if not long[k] and (last[i] or first[j]) and not self.crowded(wedge, normal, house):
+                spans[k] = [(0, 1)] if tips[k] is not None else []
+        strips = []
+        for i, out in enumerate(outward):
+            for start, end in spans[i]:
+                a, b = (points[i] + t * (after[i] - points[i]) for t in (start, end))
+                a2 = tips[i] if start == 0 else None
+                b2 = tips[(i + 1) % count] if end == 1 else None
+                outer = (
+                    a + out * OVERHANG if a2 is None else a2,
+                    b + out * OVERHANG if b2 is None else b2,
+                )
+                strips.append(Strip(i, (a, b), outer, out, (a2 is None, b2 is None)))
+        return strips
+
+
+def overhang(vertices: Vec, faces: list[Face], rings: Rings, strips: Iterable[Strip]) -> Indexed:
     """Roof faces plus eave and verge strips, fascia and soffit at open edges of a pitched roof."""
     mesh = Indexed(vertices)
     mesh.faces.extend(faces)
     normal = plane_normal(rings[0])
     top = normal if normal[2] >= 0 else -normal
     drop = UP * FASCIA
-    for ring in rings:
-        points, outward, moved, edges = trim_ring(ring, normal, OVERHANG, boundary, footprints)
-        for i, j in edges:
-            a, b, a2, b2 = points[i], points[j], moved[i], moved[j]
-            mesh.polygon((a, b, b2, a2), want=top)
-            mesh.polygon((a2, b2, b2 - drop, a2 - drop), want=outward[i])
-            mesh.polygon((a - drop, b - drop, b2 - drop, a2 - drop), want=-UP)
+    for _, (a, b), (a2, b2), outward, capped in strips:
+        mesh.polygon((a, b, b2, a2), want=top)
+        mesh.polygon((a2, b2, b2 - drop, a2 - drop), want=outward)
+        mesh.polygon((a - drop, b - drop, b2 - drop, a2 - drop), want=-UP)
+        for p, p2, cap, away in ((a, a2, capped[0], a - b), (b, b2, capped[1], b - a)):
+            if cap:
+                mesh.polygon((p, p2, p2 - drop, p - drop), want=away)
     return mesh
 
 
@@ -359,17 +603,22 @@ def plinth(footprint: BaseGeometry, base: float, footprints: STRtree) -> Indexed
 
 
 def decorate(
-    building: Building,
-    surfaces: Shell,
+    house: int,
+    plan: RoofPlan,
     photo: Orthophoto,
-    footprints: STRtree,
     identity: int,
     walls: Mesh,
     roofs: Mesh,
     plinths: Mesh,
 ) -> tuple[int, int]:
-    """Add one building's walls, roofs, trim and plinths; return its eave (cm) and storeys."""
-    wall_faces, roof_faces = surfaces
+    """Add one building's walls, roofs, trim and plinths; return its eave (cm) and storeys.
+
+    `house` is the place of the building in `plan`.
+    """
+    building = plan.buildings[house]
+    wall_faces, roof_faces = plan.shells[house]
+    strips = plan.strips[house]
+    footprints = plan.footprints
     boundary = building.footprint.boundary
     eave = eave_height(building, [rings for _, rings in roof_faces])
     floors = storey_count(eave, building.height)
@@ -415,10 +664,10 @@ def decorate(
                 uv = np.column_stack(([key[0] for key in mesh.keys], v))
                 add_wall(points, mesh.faces, uv, np.ones_like(v))
         else:
-            mesh = overhang(vertices, faces, rings, boundary, footprints)
+            mesh = overhang(vertices, faces, rings, chain.from_iterable(strips[k]))
             sheltered |= len(mesh.faces) > len(faces)
             add_roof(mesh.array(), mesh.faces, color)
-    trim = dress_roofs(building, roof_faces, polygons, identity, boundary, footprints)
+    trim = dress_roofs(building, roof_faces, polygons, identity, strips)
     if trim.faces:
         roofs.add(
             trim.array(),
@@ -515,32 +764,32 @@ def dress_roofs(
     roof_faces: Sequence[Triangulated],
     polygons: Sequence[Polygon],
     identity: int,
-    boundary: BaseGeometry,
-    footprints: STRtree,
+    strips: Mapping[int, Sequence[Sequence[Strip]]],
 ) -> Indexed:
-    """Build trim in one indexed batch, using the original LoD2 roof planes as supports."""
+    """Build trim in one indexed batch, using the original LoD2 roof planes as supports.
+
+    `strips` holds the overhangs of each pitched roof face, ring by ring. A gutter hangs on them.
+    """
     mesh = Indexed()
     pitched: list[tuple[float, float, Polygon, Rings, Vec]] = []
     ridge_edges: dict[Edge, Vec] = {}
-    for (_, rings), polygon in zip(roof_faces, polygons, strict=True):
+    for k, ((_, rings), polygon) in enumerate(zip(roof_faces, polygons, strict=True)):
         normal = plane_normal(rings[0])
         normal *= 1 if normal[2] >= 0 else -1
         pitch = math.degrees(math.acos(min(1.0, normal[2])))
         if pitch <= 5:
             continue
-        points, outward, moved, exposed_edges = trim_ring(
-            rings[0], plane_normal(rings[0]), OVERHANG, boundary, footprints
-        )
+        points = np.asarray(rings[0], dtype="float64")
         eaves: list[float] = []
-        for i, j in exposed_edges:
-            a, b = points[i], points[j]
-            if abs(a[2] - b[2]) > 0.06 or outward[i][2] > 0:
+        for strip in strips[k][0]:
+            a, b = points[strip.edge], points[(strip.edge + 1) % len(points)]
+            if abs(a[2] - b[2]) > 0.06 or strip.outward[2] > 0:
                 continue
             eaves.append(float(np.linalg.norm(b - a)))
-            offset = outward[i] * 0.07
-            a, b = moved[i] + offset, moved[j] + offset
+            offset = strip.outward * 0.07
+            a, b = (corner + offset for corner in strip.outer)
             mid = UP * 0.08
-            mesh.polygon((a, b, b - mid, a - mid), [(ZINC,)] * 4, outward[i])
+            mesh.polygon((a, b, b - mid, a - mid), [(ZINC,)] * 4, strip.outward)
             mesh.polygon((a - mid, b - mid, b - offset, a - offset), [(LEAD,)] * 4, UP)
         for i, edge in enumerate(ring_edges(points)):
             a, b = points[i], points[(i + 1) % len(points)]

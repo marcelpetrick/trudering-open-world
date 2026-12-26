@@ -113,7 +113,7 @@ def test_dormer_and_chimney_geometry_fit_a_steep_residential_roof():
     from test_building_details import house
 
     from pipeline.buildings import horizontal_polygon, mesh_surfaces
-    from pipeline.details import DORMER, MASONRY, dress_roofs
+    from pipeline.details import DORMER, MASONRY, RoofPlan, dress_roofs
 
     building = house()
     building.function = "31001_1000"
@@ -122,11 +122,11 @@ def test_dormer_and_chimney_geometry_fit_a_steep_residential_roof():
     for group in (building.walls, building.roofs):
         for rings in group:
             rings[0] = [(x, north + (y - north) * 1.5, z) for x, y, z in rings[0]]
-    roofs = mesh_surfaces(building)[0][1]
+    shell = mesh_surfaces(building)[0]
+    roofs = shell[1]
     polygons = [horizontal_polygon(rings) for _, rings in roofs]
-    trim = dress_roofs(
-        building, roofs, polygons, 3, building.footprint.boundary, STRtree([building.footprint])
-    )
+    strips = RoofPlan([building], [shell]).strips[0]
+    trim = dress_roofs(building, roofs, polygons, 3, strips)
     points = trim.array()
     chimney = points[[key == (MASONRY,) for key in trim.keys]]
     dormer = points[[key == (DORMER,) for key in trim.keys]]
@@ -136,10 +136,7 @@ def test_dormer_and_chimney_geometry_fit_a_steep_residential_roof():
     assert np.ptp(dormer[:, 1]) == pytest.approx(1.55)
     assert building.footprint.covers(Point(*np.mean(chimney[:, :2], axis=0)))
     assert not any(
-        key == (MASONRY,)
-        for key in dress_roofs(
-            building, roofs, polygons, 4, building.footprint.boundary, STRtree([building.footprint])
-        ).keys
+        key == (MASONRY,) for key in dress_roofs(building, roofs, polygons, 4, strips).keys
     )
 
 
@@ -157,7 +154,7 @@ def test_narrow_coplanar_roof_faces_never_get_a_ridge_or_an_unfitted_accessory()
     from test_building_details import house
 
     from pipeline.buildings import horizontal_polygon
-    from pipeline.details import DORMER, GLASS, MASONRY, RIDGE, dress_roofs
+    from pipeline.details import DORMER, GLASS, MASONRY, RIDGE, RoofPlan, dress_roofs
 
     building = house()
     building.function = "31001_1000"
@@ -170,7 +167,6 @@ def test_narrow_coplanar_roof_faces_never_get_a_ridge_or_an_unfitted_accessory()
         for y in [0, 0.25]
     ]
     polygons = [horizontal_polygon(rings) for _, rings in roofs]
-    trim = dress_roofs(
-        building, roofs, polygons, 3, building.footprint.boundary, STRtree([building.footprint])
-    )
+    strips = RoofPlan([building], [([], roofs)]).strips[0]
+    trim = dress_roofs(building, roofs, polygons, 3, strips)
     assert not {key[0] for key in trim.keys} & {DORMER, GLASS, MASONRY, RIDGE}

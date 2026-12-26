@@ -8,12 +8,11 @@ from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
-from shapely import STRtree
 
 from . import E, N
 from .appearance import building_keys
 from .buildings import Building, Rings, mesh_surfaces
-from .details import decorate
+from .details import RoofPlan, decorate
 from .rasters import Orthophoto
 
 VERTEX_BUFFER = 34962
@@ -140,18 +139,19 @@ def glb(
     wall_rings: dict[int, list[Rings]] | None = None,
 ) -> tuple[bytes, int, dict[int, tuple[int, int]]]:
     meshes = Mesh(), Mesh(), Mesh()
-    footprints = STRtree([building.footprint for building in buildings])
     if keys is None:
         keys = building_keys(buildings)
     fallbacks = 0
     shapes: dict[int, tuple[int, int]] = {}
-    for building in buildings:
-        surfaces, fallback = mesh_surfaces(building)
+    # All shells first: an overhang depends on the roofs beside it.
+    shells = [mesh_surfaces(building) for building in buildings]
+    plan = RoofPlan(buildings, [surfaces for surfaces, _ in shells])
+    for house, (building, (surfaces, fallback)) in enumerate(zip(buildings, shells, strict=True)):
         fallbacks += fallback
         key = keys[building.identifier]
         if wall_rings is not None:
             wall_rings[key] = [rings for _, rings in surfaces[0]]
-        shapes[key] = decorate(building, surfaces, photo, footprints, key, *meshes)
+        shapes[key] = decorate(house, plan, photo, key, *meshes)
     buffer = Buffer()
     if not meshes[0].parts[0].indices or not meshes[1].parts[0].indices:
         raise ValueError("No complete building geometry inside the slice")

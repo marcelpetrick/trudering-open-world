@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "pipelineVersion": "0.28.3",
+  "pipelineVersion": "0.29.16",
   "crs": "EPSG:25832",
   "origin": {
     "e": 700606,
@@ -251,9 +251,9 @@
       "unpacked": 1719868
     },
     "buildings.glb.gz": {
-      "bytes": 13726103,
-      "sha256": "7d2cfed07ea658b7e4b709171d91ea0e6d7c7a0bd2b8c82207f73e2b59178b33",
-      "unpacked": 22629160
+      "bytes": 13854351,
+      "sha256": "ee5ba54defb1ed0867ef3a1ad2e067e09b069402dd7422cf18f14a8448fc5696",
+      "unpacked": 22762616
     },
     "collision.bin.gz": {
       "bytes": 884590,
