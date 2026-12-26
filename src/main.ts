@@ -85,6 +85,7 @@ import {
   routeKey,
   type TouchInput,
 } from "./game/input";
+import { createFrame, type Moment } from "./game/frame";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
@@ -128,8 +129,6 @@ import {
   type MoveInput,
   type WalkerState,
   blendWalker,
-  fixedSteps,
-  frameSeconds,
   spawnWalker,
   stepWalker,
 } from "./game/walker";
@@ -940,8 +939,6 @@ async function start() {
   const start = stepAside({ x: spawnX, z: spawnZ }, car, vehicle.spec, RADIUS, canStand);
   let walker = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
   let previousWalker = walker;
-  // Time left over after the last fixed step; the walker is drawn between steps by it.
-  let rest = 0;
   // Held R time not yet turned into a whole health point (REQ-030).
   let repairCarry = 0;
   const fpsMeter = createFpsMeter();
@@ -1200,10 +1197,6 @@ async function start() {
     return crowPart.wrap(made, { press: () => false, pose: (gait) => gait, takeCalls: () => [] });
   };
   let yard = manual ? undefined : makeYard();
-  // Fixed 60 Hz steps since the world loaded (the simulated clock of the e2e tests).
-  let ticks = 0;
-  // Frames drawn, and the step count of the last one (the figure is posed only when drawn).
-  const drawn = { frames: 0, ticks: 0 };
   let shadow: NonNullable<Window["__game"]>["shadow"];
   let staticShadowUpdates = 0;
   let startRender: NonNullable<Window["__game"]>["startRender"];
@@ -1377,10 +1370,10 @@ async function start() {
         };
       },
       get ticks() {
-        return ticks;
+        return frame.now.ticks;
       },
       get drawn() {
-        return { ...drawn };
+        return { ...frame.drawn };
       },
       get orbit() {
         return { ...orbit };
@@ -1409,7 +1402,7 @@ async function start() {
           row: () => profile.row(),
           memory: renderer.info.memory,
           settle: settleStart,
-          frames: frameLoop,
+          frames: frame.loop,
           /** What tests/perf/layerCount.ts needs to count the work of each layer. */
           view: {
             ...{ renderer, scene, camera, sun: sun.shadow.camera },
@@ -2491,8 +2484,7 @@ async function start() {
   }
 
   /** The police cars, their banner and the siren, once per frame. */
-  const showPolice = () => policePart.run(() => patrol && drawPolice(patrol), undefined);
-  function drawPolice(patrol: Patrol) {
+  function drawPolice(patrol: Patrol, ticks: number) {
     policeDrawn = patrol.nearestTo(playerNow());
     policeModel?.update(patrol.places, camera.position, patrol.flashing, ticks * STEP);
     policeBanner?.show(patrol.phase);
@@ -2658,7 +2650,7 @@ async function start() {
    * stick's place, heading and ground speed, so the car, the cats, the traffic and the streets
    * see the player there; it walks on from there after getting off.
    */
-  function bounce(steps: number, input: PogoInput) {
+  function bounce({ steps, rest }: Moment, input: PogoInput) {
     if (!pogo) return;
     for (let step = 0; step < steps; step++) {
       previousPogo = pogo;
@@ -2695,7 +2687,7 @@ async function start() {
   }
 
   /** Fixed steps of the airplane, its model, sound and camera (REQ-057). */
-  function flyPlane(seconds: number, steps: number, now: NonNullable<typeof flight>) {
+  function flyPlane({ seconds, steps, rest }: Moment, now: NonNullable<typeof flight>) {
     const { plane, pose, view } = now;
     const { forward, strafe, run } = moveInput(keys, touch);
     const input: PlaneInput = { forward, turn: strafe, rise: flyRise(keys, touch), fast: run };
@@ -2715,7 +2707,7 @@ async function start() {
    * Places the officers and the player's figure of the arrest scene (REQ-061), and gives the figure
    * back to the walker after it. Returns the bodies for which traffic and people make way.
    */
-  function showArrest() {
+  function showArrest({ rest, ticks }: Moment) {
     const before = arrested;
     const share = rest / STEP;
     arrested = arrest.figure(share);
@@ -2736,35 +2728,24 @@ async function start() {
       });
   }
 
-  /** The player walks in a house (REQ-065): of the world outside only the car and the police go on. */
-  function advanceInside(
+  /** The player walks in a house (REQ-065). */
+  function walkInside(
     house: NonNullable<NonNullable<typeof porch>["house"]>,
-    input: MoveInput,
-    seconds: number,
-    steps: number,
+    { seconds, steps, rest }: Moment,
   ) {
-    moveCar(steps, "walk");
     const yaw = orbit.yaw - house.facts.heading;
     for (let step = 0; step < steps; step++) {
       stepMissions();
-      house.step(input, yaw);
+      house.step(wish, yaw);
     }
     house.update({ ...orbit, yaw }, rest / STEP, seconds);
-    showPolice();
-    audio.crows(undefined);
-    // Nobody feeds the crows in a house, also not in one beside the sports ground (REQ-070).
-    yard?.look(walker, undefined);
-    if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
-    audio.flush();
   }
 
   /** The crows (REQ-070), once per frame, after everybody they look at. */
-  const stepCrows = (...now: Parameters<typeof playCrows>) =>
-    crowPart.run(() => playCrows(...now), undefined);
-  function playCrows(steps: number, from: { x: number; z: number }, strolls: boolean) {
+  function playCrows({ steps, rest }: Moment) {
     const crows = yard;
     if (!crows) return;
-    crows.look(from, strolls ? walker : undefined);
+    crows.look(focus, strolls ? walker : undefined);
     const player = playerNow();
     if (crows.distance !== undefined) {
       const around = {
@@ -2783,112 +2764,108 @@ async function start() {
     );
   }
 
-  function advance(seconds: number, steps: number) {
-    ticks += steps;
-    sight.refresh();
-    for (let step = 0; step < steps; step++) {
-      stepPosts();
-    }
-    streetSeconds += seconds;
-    streetNow = manual ? ticks * STEP * 1000 : performance.now();
-    const view = currentMode(mode);
-    effectSeconds += seconds;
-    if ([custody?.busy, patrol?.held].includes(true)) porch?.stay();
-    porch?.tick(seconds);
-    // Nobody walks while the police hold them or the door opens.
-    const input = [custody?.busy, porch?.busy].includes(true) ? NO_MOVE : moveInput(keys, touch);
-    if (porch?.house) {
-      healthBar.set(session.damage.health, false);
-      advanceInside(porch.house, input, seconds, steps);
-      return;
-    }
-    const strolls = view === "walk" && !pogo && !chute && !custody?.busy && picnic.phase === "idle";
-    porch?.look(strolls ? walker : undefined);
-    if (input.forward !== 0 || input.strafe !== 0) picnic = endPicnic(picnic);
-    let picnicSteps = 0;
+  // What one part of a picture leaves for a later one; the order is in src/game/frame.ts.
+  /** Where the player wants to go; nowhere while the police hold them or a door opens. */
+  let wish: MoveInput = NO_MOVE;
+  /** The player walks about freely, so doors and crows take notice of them. */
+  let strolls = false;
+  let tea = picnicMotion(picnic);
+  /** The steps of this picture that the picnic took from the walker. */
+  let picnicSteps = 0;
+  let driving = false;
+  let repairing = false;
+  /** Whom the traffic and the people see in the arrest scene. */
+  let cast: ReturnType<typeof showArrest> = [];
+  /** The place that the sun, the crows and the people follow. */
+  let focus: { x: number; z: number } = walker;
+  let errands: ReturnType<MissionGame["frame"]> | undefined;
+  let shake: ReturnType<typeof effects.shake> | undefined;
+
+  function stepTea({ steps }: Moment) {
+    if (wish.forward !== 0 || wish.strafe !== 0) picnic = endPicnic(picnic);
+    picnicSteps = 0;
     for (let step = 0; step < steps && picnic.phase !== "idle"; step++) {
       const next = stepPicnic(picnic);
       picnic = next.state;
       if (next.sound) audio.picnic(next.sound);
       picnicSteps++;
     }
-    const tea = picnicMotion(picnic);
+    tea = picnicMotion(picnic);
     picnicModel.group.visible = picnic.phase !== "idle" && tea.deploy > 0;
     if (picnic.phase !== "idle") picnicModel.update(picnic.site, tea.deploy, tea.pour);
-    // The chase view widens with speed; the walk and fly views use the base view.
-    if (view !== "car") setFov(CHASE_BASE_FOV);
-    if (view === "fly") {
-      if (flight) flyPlane(seconds, steps, flight);
-      // A car left rolling still brakes, and a wreck burns out while the player flies.
-      moveCar(steps, view);
+  }
+
+  /** The chase view widens with speed; the walk and fly views use the base view. */
+  function chaseCar(seconds: number) {
+    chase = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
+    setFov(chase.fov);
+    camera.position.set(chase.position.x, chase.position.y, chase.position.z);
+    lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
+    camera.lookAt(lookAt);
+  }
+
+  /** The player on foot, on the pogo stick or under the parachute, with the camera around them. */
+  function walk(now: Moment) {
+    const { steps, rest } = now;
+    setFov(CHASE_BASE_FOV);
+    if (chute) {
+      glide(steps, wish);
+    } else if (pogo) {
+      bounce(now, { ...wish, jump: jumpHeld(keys, touch) });
     } else {
-      // The houses and trees around are ready when V starts the airplane (REQ-057).
-      const player = view === "car" ? car : walker;
-      planeWorld.solids.warmUp(player.x, player.z);
-      if (view === "car") {
-        moveCar(steps, view);
-        chase = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
-        setFov(chase.fov);
-        camera.position.set(chase.position.x, chase.position.y, chase.position.z);
-        lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
-        camera.lookAt(lookAt);
-      } else {
-        moveCar(steps, view);
-        profile?.begin("walker");
-        if (chute) {
-          glide(steps, input);
-        } else if (pogo) {
-          bounce(steps, { ...input, jump: jumpHeld(keys, touch) });
-        } else {
-          for (let step = 0; step < steps; step++) {
-            stepMissions();
-            if (step < picnicSteps) continue;
-            previousWalker = walker;
-            walker = stepWalker(walker, input, orbit.yaw, walkerWorld);
-            for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
-              audio.footstep(
-                groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
-                stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
-              );
-            }
-          }
-          blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
+      for (let step = 0; step < steps; step++) {
+        stepMissions();
+        if (step < picnicSteps) continue;
+        previousWalker = walker;
+        walker = stepWalker(walker, wish, orbit.yaw, walkerWorld);
+        for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
+          audio.footstep(
+            groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
+            stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
+          );
         }
-        // Sample at the drawn position so interpolation does not float across a kerb. Under the
-        // parachute the figure hangs at its own height.
-        walkerFrame.y = chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
-        // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-        figureRaise = pogo || chute ? 0 : walkerFrame.figureY - walkerFrame.y;
-        raisePose(walkerFrame.pose, figureRaise);
-        // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
-        const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
-        lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT + jump, walkerFrame.z);
-        const picnicOrbit = { ...orbit };
-        if (picnic.phase !== "idle") {
-          lookAt.x += (picnic.site.x - walkerFrame.x) * tea.posture;
-          lookAt.z += (picnic.site.z - walkerFrame.z) * tea.posture;
-          lookAt.y -= 1.03 * tea.posture;
-          picnicOrbit.pitch += (0.18 * tea.posture * (1.35 - orbit.pitch)) / 1.35;
-          picnicOrbit.distance *= 1 - 0.3 * tea.posture;
-        }
-        const eye = cameraPosition(picnicOrbit, lookAt, world.heightAt);
-        camera.position.set(eye.x, eye.y, eye.z);
-        camera.lookAt(lookAt);
       }
+      blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
     }
-    if (arrestView) {
-      setFov(CHASE_BASE_FOV);
-      const { eye, target } = arrestView;
-      camera.position.set(eye.x, eye.y, eye.z);
-      lookAt.set(target.x, target.y, target.z);
-      camera.lookAt(lookAt);
-      // The frame in which the scene ends still shows it; the next one has the normal view.
-      if (!custody?.busy) arrestView = undefined;
+    // Sample at the drawn position so interpolation does not float across a kerb. Under the
+    // parachute the figure hangs at its own height.
+    walkerFrame.y = chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
+    // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
+    figureRaise = pogo || chute ? 0 : walkerFrame.figureY - walkerFrame.y;
+    raisePose(walkerFrame.pose, figureRaise);
+    // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
+    const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
+    lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT + jump, walkerFrame.z);
+    const picnicOrbit = { ...orbit };
+    if (picnic.phase !== "idle") {
+      lookAt.x += (picnic.site.x - walkerFrame.x) * tea.posture;
+      lookAt.z += (picnic.site.z - walkerFrame.z) * tea.posture;
+      lookAt.y -= 1.03 * tea.posture;
+      picnicOrbit.pitch += (0.18 * tea.posture * (1.35 - orbit.pitch)) / 1.35;
+      picnicOrbit.distance *= 1 - 0.3 * tea.posture;
     }
-    profile?.end("walker");
-    // The engine, brakes, tyres and wind follow the car only on frames that stepped it, and the
-    // tracks too. In the airplane the vehicle is off (REQ-057).
-    const driving = playerNow().state === "car";
+    const eye = cameraPosition(picnicOrbit, lookAt, world.heightAt);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.lookAt(lookAt);
+  }
+
+  function watchArrest() {
+    if (!arrestView) return;
+    setFov(CHASE_BASE_FOV);
+    const { eye, target } = arrestView;
+    camera.position.set(eye.x, eye.y, eye.z);
+    lookAt.set(target.x, target.y, target.z);
+    camera.lookAt(lookAt);
+    // The frame in which the scene ends still shows it; the next one has the normal view.
+    if (!custody?.busy) arrestView = undefined;
+  }
+
+  /**
+   * The engine, brakes, tyres and wind follow the car only on frames that stepped it, and the
+   * tracks too. In the airplane the vehicle is off (REQ-057).
+   */
+  function soundCar({ steps, view }: Moment) {
+    driving = playerNow().state === "car";
     if (driving && steps > 0) {
       const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(car.x, car.z);
@@ -2903,83 +2880,78 @@ async function start() {
     audio.propeller(flight?.plane.power);
     if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
     if (steps > 0) audio.squeal(driving ? stunts?.slide : undefined);
-    showPolice();
-    // REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second.
-    const repairHeld =
+  }
+
+  /** REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second. */
+  function repair({ seconds, view }: Moment) {
+    repairing =
       repairPressed(keys, touch) &&
       !custody?.busy &&
       !chute &&
       canRepair(view, distanceToCar(walker, car, vehicle.spec), session.wreck !== undefined);
-    const repair = stepRepair(session.damage, repairCarry, seconds, repairHeld);
-    repairCarry = repair.carry;
-    if (repair.fraction > 0) {
-      session = { ...session, damage: repair.damage };
+    const done = stepRepair(session.damage, repairCarry, seconds, repairing);
+    repairCarry = done.carry;
+    if (done.fraction > 0) {
+      session = { ...session, damage: done.damage };
       // The next picture shows the rest of the damage with it.
-      vehicle.restore(repair.fraction);
+      vehicle.restore(done.fraction);
     }
+  }
+
+  /** The line of the page with the mode, the health of the car, and what the speedometer missed. */
+  function showLine({ steps, view }: Moment) {
     const hud =
       hudText(view, car.speed, pogo !== undefined, vehicle.spec.id) +
-      (repairHeld ? " · Repairing" : "");
+      (repairing ? " · Repairing" : "");
     showMode(modeLabel, hud);
     undialed.seconds += steps * STEP;
     if (driving) undialed.driven += Math.abs(car.speed) * steps * STEP;
-    healthBar.set(session.damage.health, view === "car" || repairHeld);
-    character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
-    character.group.rotation.y = walkerFrame.heading;
-    placeStick();
-    const cast = policePart.run(showArrest, []);
-    profile?.begin("cats");
+    healthBar.set(session.damage.health, view === "car" || repairing);
+  }
+
+  function stepCats({ seconds, view }: Moment) {
     const seats =
       picnic.phase === "sitting" || (picnic.phase === "settingUp" && tea.deploy > 0)
         ? picnicSeats(picnic.site)
         : undefined;
     // REQ-047: the cats bound after the pogo stick.
     cats.update(seconds, pogo ? { ...walkerFrame, bounding: true } : walkerFrame, view, seats);
-    profile?.end("cats");
+  }
 
-    profile?.begin("streets");
+  function stepStreets() {
     streets.update(camera.position, mode.ground, walker, car, flight?.plane, performance.now());
     streetLife?.update(streetSeconds, streetNow);
     speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
     jumpNotice.update(streetNow);
-    profile?.end("streets");
+  }
 
-    const focus = view === "fly" && !flight ? camera.position : playerDrawn();
-    sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
-    profile?.begin("crows");
-    stepCrows(steps, focus, strolls);
-    profile?.end("crows");
-    if (npc) {
-      profile?.begin("npc");
-      camera.updateMatrixWorld();
-      const obstacle =
-        picnic.phase === "idle"
-          ? undefined
-          : {
-              x: picnic.site.x,
-              z: picnic.site.z,
-              yaw: picnic.site.yaw,
-              halfSize: PICNIC_HALF_SIZE,
-            };
-      npc.update(
-        seconds,
-        {
-          x: focus.x,
-          z: focus.z,
-          walker: onFoot(playerNow()) ? walker : undefined,
-          car,
-          vehicle: vehicle.spec,
-          police: patrol && [...patrol.boxes, ...cast],
-          dentedPolice: policeModel?.ownShapes,
-          lying: breakables.lying(),
-          picnic: obstacle,
-        },
-        camera,
-      );
-      profile?.end("npc");
-    }
-    // One crash per hit: the louder of the car's impact and the hit car's crash plays.
-    audio.flush();
+  function stepPeople({ seconds }: Moment) {
+    if (!npc) return;
+    camera.updateMatrixWorld();
+    const obstacle =
+      picnic.phase === "idle"
+        ? undefined
+        : {
+            x: picnic.site.x,
+            z: picnic.site.z,
+            yaw: picnic.site.yaw,
+            halfSize: PICNIC_HALF_SIZE,
+          };
+    npc.update(
+      seconds,
+      {
+        x: focus.x,
+        z: focus.z,
+        walker: onFoot(playerNow()) ? walker : undefined,
+        car,
+        vehicle: vehicle.spec,
+        police: patrol && [...patrol.boxes, ...cast],
+        dentedPolice: policeModel?.ownShapes,
+        lying: breakables.lying(),
+        picnic: obstacle,
+      },
+      camera,
+    );
   }
 
   function ready() {
@@ -2989,36 +2961,38 @@ async function start() {
     window.__ready = true;
   }
 
-  /** The errands, the hint at a door, the touch buttons for them, the maps and the speedometer. */
-  function drawHud() {
-    const atDoor = porch?.side !== undefined;
-    const errands = errandPart.run(() => missions?.frame(atDoor), undefined);
+  function showButtons() {
     touchControls.setMissions(errands && errandButton(errands), errands?.workshop !== undefined);
-    touchControls.setDoor(atDoor);
-    const crows = yard?.feeds === true;
-    touchControls.setFeed(crows);
-    if (porch) {
-      const waits = errands?.phase === "offered" || errands?.confirming === true;
-      const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
-      porchView?.show(porch.text(waits, housePart.run(touchShown, false), feeds), porch.dark);
-    }
+    touchControls.setDoor(porch?.side !== undefined);
+    touchControls.setFeed(yard?.feeds === true);
     touchControls.setCallCar(callOffered());
-    const shown = {
+  }
+
+  function showDoorHint() {
+    if (!porch) return;
+    const crows = yard?.feeds === true;
+    const waits = errands?.phase === "offered" || errands?.confirming === true;
+    const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
+    porchView?.show(porch.text(waits, housePart.run(touchShown, false), feeds), porch.dark);
+  }
+
+  function showMaps() {
+    maps?.frame({
       ...{ player: playerDrawn(), car, police: policeDrawn, mission: errands },
       errand: missions?.map,
       travel: mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
-    };
-    mapPart.run(() => maps?.frame(shown), undefined);
-    // Only with a drawn frame: while the GPU is behind, each change of the page would wait for it.
-    const dial = {
+    });
+  }
+
+  function showDial() {
+    speedometer?.update({
       ...undialed,
       // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
       // cover the picture of the scene.
       gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
       on: gameOptions.current.speedometer,
-    };
-    dialPart.run(() => speedometer?.update(dial), undefined);
+    });
     undialed.seconds = undialed.driven = 0;
   }
 
@@ -3027,7 +3001,7 @@ async function start() {
    * ground. So no later picture waits for a shader, a texture or a buffer. Scene mode does not.
    */
   function withEveryCar(work: () => void) {
-    if (manual || rehearsed) {
+    if (manual || !frame.now.first) {
       work();
       return;
     }
@@ -3038,11 +3012,8 @@ async function start() {
       for (const step of undo) step?.();
     }
   }
-  let rehearsed = false;
-  // A new graphics context has lost all of it (REQ-080).
-  remakes.push(() => (rehearsed = false));
 
-  function draw() {
+  function drawEffects() {
     const { engineAt } = vehicle.spec;
     const engineX = car.x + engineAt.ahead * Math.sin(car.heading);
     const engineZ = car.z + engineAt.ahead * Math.cos(car.heading);
@@ -3056,30 +3027,9 @@ async function start() {
     });
     blastQueued = false;
     effectSeconds = 0;
-    if (porch?.house) {
-      const { house } = porch;
-      porch.drawn();
-      drawHud();
-      house.draw(renderer, camera.aspect);
-      drawn.frames += 1;
-      drawn.ticks = ticks;
-      return;
-    }
-    const view = currentMode(mode);
-    // The fly camera without a plane keeps its place; the others are set anew each frame.
-    const shake = view === "fly" && !flight ? undefined : effects.shake();
-    if (shake) camera.position.add(shake);
-    profile?.begin("trees");
-    world.updateTreeLod(camera.position, camera);
-    profile?.end("trees");
-    profile?.begin("streetView");
-    streetLife?.updateView(camera, otherShapes());
-    profile?.end("streetView");
-    profile?.begin("roads");
-    void world.roads?.update(camera.position.x, camera.position.z);
-    profile?.end("roads");
-    const updateStatic = sun.shadow.needsUpdate;
-    profile?.begin("figure");
+  }
+
+  function poseFigure(view: Mode) {
     if (arrested) {
       poseCharacter(character, arrested.pose);
     } else if (view === "walk" && picnic.phase !== "idle") {
@@ -3091,31 +3041,167 @@ async function start() {
     } else {
       poseCharacter(character, yard?.pose(walkerFrame.pose) ?? walkerFrame.pose);
     }
-    profile?.end("figure");
-    profile?.begin("map");
-    drawHud();
-    profile?.end("map");
-    profile?.begin("render");
-    world.layers.terrain.updateVisibility?.(camera);
-    withEveryCar(() => {
-      look.render(world, ticks * STEP, profile);
-    });
-    // It is long, also after a new graphics context, and says nothing about the speed (REQ-072).
-    if (!rehearsed) fpsMeter.pause(performance.now());
-    rehearsed = true;
-    profile?.end("render");
-    if (profile) {
-      // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
-      profile.add("calls", renderer.info.render.calls);
-      profile.add("triangles", renderer.info.render.triangles);
-    }
-    if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
-    // The mover map is redrawn in every frame.
-    shadow = { x: car.x, z: car.z, heading: car.heading, walkerVisible: character.group.visible };
-    drawn.frames += 1;
-    drawn.ticks = ticks;
-    if (shake) camera.position.sub(shake);
   }
+
+  const render = () => {
+    look.render(world, frame.now.ticks * STEP, profile);
+  };
+  function drawWorld({ first }: Moment) {
+    const updateStatic = sun.shadow.needsUpdate;
+    world.layers.terrain.updateVisibility?.(camera);
+    withEveryCar(render);
+    // It is long, also after a new graphics context, and says nothing about the speed (REQ-072).
+    if (first) fpsMeter.pause(performance.now());
+    if (updateStatic && !sun.shadow.needsUpdate) staticShadowUpdates += 1;
+  }
+
+  const frame = createFrame({
+    scenes: manual,
+    profile,
+    view: () => currentMode(mode),
+    indoors: () => porch?.house !== undefined,
+    step: {
+      clock: {
+        run({ seconds, ticks }) {
+          streetSeconds += seconds;
+          streetNow = manual ? ticks * STEP * 1000 : performance.now();
+          effectSeconds += seconds;
+        },
+      },
+      sight: { run: () => sight.refresh() },
+      posts: {
+        run({ steps }) {
+          for (let step = 0; step < steps; step++) stepPosts();
+        },
+      },
+      door: {
+        run({ seconds }) {
+          if ([custody?.busy, patrol?.held].includes(true)) porch?.stay();
+          porch?.tick(seconds);
+        },
+      },
+      input: {
+        run() {
+          wish = [custody?.busy, porch?.busy].includes(true) ? NO_MOVE : moveInput(keys, touch);
+        },
+      },
+      nearDoor: {
+        run({ view }) {
+          const free = !pogo && !chute && !custody?.busy && picnic.phase === "idle";
+          strolls = view === "walk" && free;
+          porch?.look(strolls ? walker : undefined);
+        },
+      },
+      picnic: { run: stepTea },
+      plane: {
+        run(now) {
+          setFov(CHASE_BASE_FOV);
+          if (flight) flyPlane(now, flight);
+        },
+      },
+      solids: {
+        // The houses and trees around are ready when V starts the airplane (REQ-057).
+        run({ view }) {
+          if (view === "fly") return;
+          const player = view === "car" ? car : walker;
+          planeWorld.solids.warmUp(player.x, player.z);
+        },
+      },
+      car: { run: ({ steps, view }) => moveCar(steps, view) },
+      rooms: { run: (now) => porch?.house && walkInside(porch.house, now) },
+      chase: { run: ({ seconds }) => chaseCar(seconds) },
+      walker: { run: walk },
+      arrestView: { run: watchArrest },
+      sounds: { run: soundCar },
+      police: { guard: policePart, run: ({ ticks }) => patrol && drawPolice(patrol, ticks) },
+      repair: { run: repair },
+      line: { run: showLine },
+      figure: {
+        run() {
+          character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
+          character.group.rotation.y = walkerFrame.heading;
+          placeStick();
+        },
+      },
+      arrest: {
+        guard: policePart,
+        run: (now) => (cast = showArrest(now)),
+        instead: () => (cast = []),
+      },
+      cats: { run: stepCats },
+      streets: { run: stepStreets },
+      sun: {
+        run({ view }) {
+          focus = view === "fly" && !flight ? camera.position : playerDrawn();
+          sunShadows.follow(focus.x, world.heightAt(focus.x, focus.z), focus.z);
+        },
+      },
+      crows: { guard: crowPart, run: playCrows },
+      crowsRest: {
+        run() {
+          audio.crows(undefined);
+          // Nobody feeds the crows in a house, also not in one beside the sports ground (REQ-070).
+          yard?.look(walker, undefined);
+        },
+      },
+      people: { run: stepPeople },
+      lineInside: {
+        run() {
+          healthBar.set(session.damage.health, false);
+          if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
+        },
+      },
+      mix: { run: () => audio.flush() },
+    },
+    picture: {
+      effects: { run: drawEffects },
+      arrival: { run: () => porch?.drawn() },
+      shake: {
+        // The fly camera without a plane keeps its place; the others are set anew each frame.
+        run({ view }) {
+          shake = view === "fly" && !flight ? undefined : effects.shake();
+          if (shake) camera.position.add(shake);
+        },
+      },
+      trees: { run: () => world.updateTreeLod(camera.position, camera) },
+      streetView: { run: () => streetLife?.updateView(camera, otherShapes()) },
+      roads: { run: () => void world.roads?.update(camera.position.x, camera.position.z) },
+      pose: { run: ({ view }) => poseFigure(view) },
+      errands: {
+        guard: errandPart,
+        run: () => (errands = missions?.frame(porch?.side !== undefined)),
+        instead: () => (errands = undefined),
+      },
+      buttons: { run: showButtons },
+      doorHint: { run: showDoorHint },
+      maps: { guard: mapPart, run: showMaps },
+      dial: { guard: dialPart, run: showDial },
+      house: { run: () => porch?.house?.draw(renderer, camera.aspect) },
+      world: { run: drawWorld },
+      counts: {
+        run() {
+          const { calls, triangles } = renderer.info.render;
+          // Counts per drawn frame, kept with the times so the summary gives their mean and peak.
+          profile?.add("calls", calls);
+          profile?.add("triangles", triangles);
+          // The mover map is redrawn in every frame.
+          const { x, z, heading } = car;
+          shadow = { x, z, heading, walkerVisible: character.group.visible };
+        },
+      },
+      steady: { run: () => shake && camera.position.sub(shake) },
+    },
+    loop: {
+      most: MAX_FRAME,
+      // A phone can turn or settle its viewport without a resize event (REQ-015).
+      begin: resize,
+      wind: (time) => updateTrees(time / 1000),
+      full: (time) => inFlight.full(time),
+      drawn: pictureDone,
+    },
+  });
+  // A new graphics context has lost all of it (REQ-080).
+  remakes.push(() => frame.renew());
 
   /** Loads the ground tiles around the camera, so a capture shows the same ground each run. */
   async function groundTiles() {
@@ -3192,14 +3278,14 @@ async function start() {
       placeCamera({ eye: { x: target.x + 220, y: target.y + 240, z: target.z + 300 }, target });
     }
 
-    for (let tick = 0; tick < warmupTicks; tick++) advance(STEP, 1);
+    for (let tick = 0; tick < warmupTicks; tick++) frame.step(STEP, 1, 0);
     keys.clear();
-    updateTrees(ticks * STEP);
+    updateTrees(frame.now.ticks * STEP);
     await world.roads?.update(camera.position.x, camera.position.z);
     await groundTiles();
-    draw();
+    frame.draw();
     const costs = measureLayers();
-    draw();
+    frame.draw();
     ready();
 
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
@@ -3209,7 +3295,7 @@ async function start() {
       target: lookAt.toArray(),
       fov: camera.fov,
       renderer: String(rendererName),
-      ticks,
+      ticks: frame.now.ticks,
       ...costs,
     };
   }
@@ -3224,7 +3310,7 @@ async function start() {
     async function present() {
       await world.roads?.update(camera.position.x, camera.position.z);
       await groundTiles();
-      draw();
+      frame.draw();
       gl.finish();
       for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) {
         errors.push(error);
@@ -3279,6 +3365,8 @@ async function start() {
 
     let ran = false;
     let tick = 0;
+    /** How far each picture is behind the last step (s). */
+    let rest = 0;
     async function runScene(spec: SceneSpec): Promise<readonly SceneState[]> {
       if (ran) throw new Error("Open a fresh scene page for each spec.");
       await pieces.load();
@@ -3319,13 +3407,13 @@ async function start() {
       );
       if (spec.mode === "fly") placeCamera(spec.camera);
       rest = frameRest * STEP;
-      advance(0, 0);
+      frame.step(0, 0, rest);
       contacts = [];
       const states = [snapshot(0)];
       for (const [atTick, tickEvents] of events.entries()) {
         contacts = [];
         press(tickEvents);
-        advance(STEP, 1);
+        frame.step(STEP, 1, rest);
         states.push(snapshot(atTick + 1));
       }
       if (spec.screenshotCamera) placeCamera(spec.screenshotCamera);
@@ -3342,7 +3430,7 @@ async function start() {
         if (!ran) throw new Error("Run a scene before stepping it.");
         contacts = [];
         press(keyEvents);
-        advance(STEP, 1);
+        frame.step(STEP, 1, rest);
         tick += 1;
         return snapshot(tick);
       },
@@ -3412,55 +3500,36 @@ async function start() {
   }
 
   function runAnimation() {
-    renderer.setAnimationLoop(frameLoop(performance.now()));
+    renderer.setAnimationLoop(frame.loop(performance.now()));
   }
 
-  /** The work of one frame at the time `now` (ms); `previous` is the time before the first one. */
-  function frameLoop(previous: number) {
-    return (now: number) => {
-      // A phone can turn or settle its viewport without a resize event (REQ-015).
-      resize();
-      const seconds = frameSeconds(now, previous, MAX_FRAME);
-      previous = now;
-      profile?.begin("update");
-      updateTrees(now / 1000);
-      const frame = fixedSteps(rest, seconds, MAX_FRAME / STEP);
-      rest = frame.rest;
-      advance(seconds, frame.steps);
-      profile?.end("update");
-      if (inFlight.full(now)) {
-        profile?.count("skipped");
-        return;
-      }
-      profile?.begin("draw");
-      draw();
-      profile?.end("draw");
-      // REQ-029: count only the frames that are drawn, not the skipped animation callbacks.
-      // The first picture belongs to loading (REQ-072).
-      const reading = pictures > 1 ? fpsMeter.frame(now) : undefined;
-      if (reading) {
-        fps = reading;
-        fpsBox?.show(reading, fpsMeter.history());
-      }
-      if (profile) {
-        if (submitted !== undefined) profile.add("interval", now - submitted);
-        submitted = now;
-      }
-      inFlight.sent(now);
-      guard.drawn();
-      if (pictures === 1) {
-        const { calls, triangles } = renderer.info.render;
-        startRender = { calls, triangles };
-        ready();
-        fpsMeter.pause(performance.now());
-        if (patrol) sirenRecording.load();
-        if (!manual) carRecordings.load();
-        void pieces.load();
-        whenIdle(window, () => void menus.ahead());
-      }
-      pictures += 1;
-      if (pictures % STEP_AHEAD === 0) vehicleModels.step();
-    };
+  /** What follows a picture that began at the time `now` (ms). */
+  function pictureDone(now: number) {
+    // REQ-029: count only the frames that are drawn, not the skipped animation callbacks.
+    // The first picture belongs to loading (REQ-072).
+    const reading = pictures > 1 ? fpsMeter.frame(now) : undefined;
+    if (reading) {
+      fps = reading;
+      fpsBox?.show(reading, fpsMeter.history());
+    }
+    if (profile) {
+      if (submitted !== undefined) profile.add("interval", now - submitted);
+      submitted = now;
+    }
+    inFlight.sent(now);
+    guard.drawn();
+    if (pictures === 1) {
+      const { calls, triangles } = renderer.info.render;
+      startRender = { calls, triangles };
+      ready();
+      fpsMeter.pause(performance.now());
+      if (patrol) sirenRecording.load();
+      if (!manual) carRecordings.load();
+      void pieces.load();
+      whenIdle(window, () => void menus.ahead());
+    }
+    pictures += 1;
+    if (pictures % STEP_AHEAD === 0) vehicleModels.step();
   }
 }
 
