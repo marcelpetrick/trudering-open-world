@@ -180,7 +180,7 @@ describe("createGameAudio", () => {
     audio.siren(10);
     fake.calls.length = 0;
     audio.setOff(true);
-    expect(fake.calls).toEqual([["siren", undefined], ["mute", true], ["suspend"]]);
+    expect(fake.calls).toEqual([["mute", true], ["suspend"], ["siren", undefined]]);
     fake.calls.length = 0;
     audio.setHidden(true);
     audio.setHidden(false);
@@ -192,6 +192,30 @@ describe("createGameAudio", () => {
     fake.calls.length = 0;
     audio.setOff(false);
     expect(fake.calls).toEqual([["mute", false], ["wake"]]);
+  });
+  it("REQ-080 is silent also when the sound that failed does not end", () => {
+    const fake = fakeApi();
+    const api = fake.start();
+    const audio = createGameAudio(
+      () => ({
+        ...api,
+        squeal(slide) {
+          api.squeal(slide);
+          if (!slide) throw new Error("no squeal");
+        },
+      }),
+      false,
+    );
+    audio.unlock();
+    audio.squeal({ slip: 1, speed: 24, soft: false });
+    audio.crows({ calls: [], level: 1 });
+    fake.calls.length = 0;
+    expect(() => audio.setOff(true)).toThrow("no squeal");
+    expect(fake.calls).toEqual([["mute", true], ["suspend"], ["squeal", undefined]]);
+    // The next call ends the others: the failed one does not stand in their way.
+    audio.setOff(true);
+    expect(fake.calls.slice(3)).toEqual([["mute", true], ["suspend"], ["crows", undefined]]);
+    expect(audio.stats).toMatchObject({ squealLevel: 0, crowLevel: 0 });
   });
   it("does not start and does not wake while the page is hidden", () => {
     const fake = fakeApi();
@@ -561,7 +585,7 @@ describe("the crows (REQ-070)", () => {
     fake.calls.length = 0;
     audio.setHidden(true);
     expect(audio.stats.crowLevel).toBe(0);
-    expect(fake.calls).toEqual([["crows", undefined], ["mute", true], ["suspend"]]);
+    expect(fake.calls).toEqual([["mute", true], ["suspend"], ["crows", undefined]]);
     audio.crows({ calls: [caw], level: 1 });
     expect(fake.calls.at(-1)).toEqual(["crows", undefined]);
     expect(audio.stats).toMatchObject({ crowCalls: 1, crowLevel: 0 });
@@ -606,7 +630,7 @@ describe("the siren of the police car (REQ-051)", () => {
     // No frame comes in a hidden tab, so the siren must end here.
     silence(audio, true);
     expect(audio.stats.sirenLevel).toBe(0);
-    expect(fake.calls).toEqual([["siren", undefined], ["mute", true], ["suspend"]]);
+    expect(fake.calls).toEqual([["mute", true], ["suspend"], ["siren", undefined]]);
     audio.siren(10);
     expect(audio.stats.sirenLevel).toBe(0);
     expect(fake.calls.at(-1)).toEqual(["siren", undefined]);
@@ -645,7 +669,7 @@ describe("the propeller of the toy airplane (REQ-057)", () => {
       fake.calls.length = 0;
       audio[silence](true);
       expect(audio.stats.propellerLevel).toBe(0);
-      expect(fake.calls).toEqual([["propeller", undefined], ["mute", true], ["suspend"]]);
+      expect(fake.calls).toEqual([["mute", true], ["suspend"], ["propeller", undefined]]);
       audio.propeller(0.5);
       expect(fake.calls.at(-1)).toEqual(["propeller", undefined]);
       audio[silence](false);
@@ -704,7 +728,7 @@ describe("the vehicle and its tracks (REQ-058)", () => {
       fake.calls.length = 0;
       audio[silence](true);
       expect(audio.stats.trackLevel).toBe(0);
-      expect(fake.calls).toEqual([["tracks", undefined], ["mute", true], ["suspend"]]);
+      expect(fake.calls).toEqual([["mute", true], ["suspend"], ["tracks", undefined]]);
     }
   });
 });
@@ -752,7 +776,7 @@ describe("the squeal of a drift (REQ-066)", () => {
       fake.calls.length = 0;
       audio[silence](true);
       expect(audio.stats.squealLevel).toBe(0);
-      expect(fake.calls).toEqual([["squeal", undefined], ["mute", true], ["suspend"]]);
+      expect(fake.calls).toEqual([["mute", true], ["suspend"], ["squeal", undefined]]);
       audio.squeal(slide);
       expect(audio.stats.squealLevel).toBe(0);
       expect(fake.calls.at(-1)).toEqual(["squeal", undefined]);

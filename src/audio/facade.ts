@@ -225,16 +225,16 @@ export function createGameAudio(
     api?.crows(played);
   };
   const apply = () => {
+    // First the output: then it is silent also when one of the loops fails to end (REQ-080).
+    api?.mute(silent());
+    if (silent()) api?.suspend();
+    else api?.wake();
     // A hidden tab draws no frames, so no later call would end these loops.
     if (silent() && stats.sirenLevel > 0) siren(undefined);
     if (silent() && stats.propellerLevel > 0) propeller(undefined);
     if (silent() && stats.trackLevel > 0) tracks(undefined);
     if (silent() && stats.squealLevel > 0) squeal(undefined);
     if (silent() && stats.crowLevel > 0) crows(undefined);
-    if (!api) return;
-    api.mute(silent());
-    if (silent()) api.suspend();
-    else api.wake();
   };
   const mute = (next: boolean) => {
     muted = next;

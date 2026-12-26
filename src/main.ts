@@ -2744,7 +2744,8 @@ async function start() {
     }
     audio.propeller(flight?.plane.power);
     if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
-    if (steps > 0) audio.squeal(driving ? stunts?.slide : undefined);
+    // After an error in the effects the last slide stays there (REQ-080).
+    if (steps > 0) audio.squeal(driving && effectsPart.on ? stunts?.slide : undefined);
   }
 
   /** REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second. */

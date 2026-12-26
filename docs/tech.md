@@ -2661,7 +2661,7 @@ flowchart LR
   watch -->|"count"| hook
 ```
 
-**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. The old people, crows and signs of the errands leave the graphics card ([takeAway.ts](../src/takeAway.ts)). A sound that is off for good stays off when the tab shows again. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
+**Parts.** Sound, effects, people, police, errands, maps, speedometer, cats, houses, crows and the call of the car each have a guard of their own ([parts.ts](../src/guard/parts.ts)). An error is logged once with the name of the part. Sound, people, police, errands, houses and crows start again at most twice and then go off. The others go off at once. The old people, crows and signs of the errands leave the graphics card ([takeAway.ts](../src/takeAway.ts)). A sound that is off for good stays off when the tab shows again. It is made silent before its loops end, so an error in the end of a loop leaves no tone behind. After an error in the effects nobody works out the slide of the car any more, so the squeal ends too. Walking, driving, the ground and the picture have no guard: an error there must be seen. There is no guard round the whole frame.
 
 **Files.** The game needs the list of files, the ground, the houses and their walls. Without one of them it says which one is missing and offers to load again. All others have a replacement:
 

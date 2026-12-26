@@ -80,6 +80,32 @@ test("REQ-066 steering and the handbrake at speed leave tyre marks and squeal, a
   expect(errors).toEqual([]);
 });
 
+test("REQ-080 an error in the effects in the middle of a slide ends its squeal", async ({
+  page,
+  allowed,
+}) => {
+  allowed.push("effects");
+  const errors = await load(page, "&mute=0&volume=0");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await state(page)).mode).toBe("car");
+  for (const key of ["KeyW", "KeyA", "Space"]) await page.keyboard.down(key);
+  await teleport(page, STREET, 90);
+  // The page itself breaks the part, in a picture with the squeal in it.
+  await page.waitForFunction(
+    () => {
+      if (!((window.__game?.jumps.squeal ?? 0) > 0.1)) return false;
+      window.__guard?.breakNext?.("effects");
+      return true;
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  for (const key of ["KeyW", "KeyA", "Space"]) await page.keyboard.up(key);
+  await expect.poll(async () => (await state(page)).jumps.squeal, { timeout: 30_000 }).toBe(0);
+  // The guard has logged the error once, and nothing else went wrong.
+  expect(errors).toHaveLength(1);
+});
+
 test("REQ-066 muted, the same slide makes no squeal", async ({ page }) => {
   await load(page, "&mute=1");
   await page.keyboard.press("KeyF");
