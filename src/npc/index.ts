@@ -3,7 +3,8 @@
  * NPC traffic and pedestrians as one scene layer: the cars in two levels of detail (REQ-077, one
  * draw call each, in the meshes of the parked cars: carFleet.ts), one instanced mesh for all people,
  * and one for the speech bubbles while someone shouts (REQ-031). Each thrown car (REQ-039, at most
- * MAX_WRECKS = 6) is one more draw call, and so is each hit car that drives on (REQ-068, at most 4).
+ * MAX_WRECKS = 6) is one more draw call, and so is each hit car that drives on (REQ-068, at most 4;
+ * at most OWN_SHAPES = 8 of both together, REQ-082).
  * Parts on the road, skid marks and steam are one draw call each. The simulation is in
  * simulation.ts.
  */
@@ -27,7 +28,7 @@ import { redHatchback } from "../car/spec";
 import type { FetchFile } from "../guard/worldFetch";
 import { uploadSlots } from "../uploadSlots";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
-import { STILL, createFleet, freeMesh, type CarHost, type Drawn } from "./carFleet";
+import { OWN_SHAPES, STILL, createFleet, freeMesh, type CarHost, type Drawn } from "./carFleet";
 import { createCarMotion } from "./carMotion";
 import { closingFor, wayOf, type Flying, type MovingCar } from "./collision";
 import { FLIGHT_STEP, type Body, type FlightWorld } from "./flight";
@@ -45,7 +46,7 @@ import {
 import type { WreckEvent } from "./pileup";
 import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
-import { createLooseParts } from "./looseParts";
+import { createLooseParts, type Scatter } from "./looseParts";
 import { SHOUT_LINES } from "./shout";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
@@ -293,6 +294,10 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint, byPlayer });
   }
 
+  function scatter({ parts, body, paint }: Scatter) {
+    for (const loose of parts) looseParts.drop(loose, body, paint);
+  }
+
   /** Dents the wreck where it is hit or lands, knocks panels off, and passes it on. */
   function onWreck(event: WreckEvent) {
     const wreck = simulation.wrecks.find(({ id }) => id === event.id);
@@ -303,8 +308,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wrecks.sync(ownMeshes());
       wrecks.dent(event.id, event);
       const damage = simulation.aftermath.damageOf(id);
-      for (const loose of damage ? wrecks.wear(id, damage) : [])
-        looseParts.drop(loose, wreck.body, wreck.paint);
+      if (damage) scatter({ ...wreck, parts: wrecks.wear(id, damage) });
     }
     forward(fx, wreck.body);
     const knocked = panels.get(event.id) ?? 0;
@@ -446,9 +450,11 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       };
       simulation.step(seconds, { ...view, canSee });
       stepMs = performance.now() - start;
-      const own = ownMeshes();
       const { aftermath } = simulation;
+      aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
+      const own = ownMeshes();
       wrecks.sync(own);
+      wrecks.flatten();
       for (const id of panels.keys()) if (!wrecks.has(id)) panels.delete(id);
       const outside = new Set(aftermath.drivers.map(({ id }) => id));
       wrecks.update(seconds, aftermath.waits, (id) => !outside.has(id));
@@ -516,6 +522,16 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       simulation.pressDown(id, point, closingFor(speed, mass));
       ramming = false;
       simulation.alarm(...point);
+    },
+    /** REQ-082: the tank rolls over these police cars, which have left their chase. */
+    overrun(police: readonly (Pose & { readonly speed: number })[]) {
+      for (const pose of police) simulation.takePolice(pose);
+    },
+    /** REQ-082: parts of a parked car fall on the road, as those of the traffic. */
+    scatter,
+    /** REQ-082: how many damaged cars have a shape of their own. */
+    get ownShapes(): number {
+      return wrecks.size;
     },
     get stats() {
       return {

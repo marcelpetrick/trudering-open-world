@@ -5,7 +5,7 @@
  */
 import type { Roof } from "../car/roof";
 import { redHatchback, type VehicleSpec } from "../car/spec";
-import { CAR_MIX, CAR_SHAPES, PAINTS, paintOf, variantOf } from "./carShapes";
+import { CAR_MIX, CAR_SHAPES, PAINTS, POLICE_VARIANT, paintOf, variantOf } from "./carShapes";
 import {
   boxContact,
   nearestOnBox,
@@ -159,6 +159,8 @@ export interface NpcStates {
     readonly speed: number;
     readonly resting: boolean;
     readonly face: Face;
+    /** How high the car is as it lies, or what is left of it under a tank (REQ-082). */
+    readonly height: number;
   }[];
   /** REQ-068: each driver who is out of a hit car; `id` is the one of the car. */
   readonly drivers: readonly {
@@ -190,6 +192,8 @@ export interface NpcView {
    * Traffic waits behind them, and people walk round them and jump aside from a moving one.
    */
   readonly police?: readonly (Box & { readonly speed: number })[] | undefined;
+  /** REQ-082: how many police cars have dents, and so a shape of their own. */
+  readonly dentedPolice?: number | undefined;
   /** REQ-059: what lies on the street: pieces of a felled trunk and shoved parked cars. */
   readonly lying?: readonly Lying[] | undefined;
   /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
@@ -285,6 +289,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   const walkGrid = createSlotGrid(walkingSlots);
   const busy = edgeShares(graph, walkingSlots);
   let cars: TrafficCar[] = [];
+  /** The police cars that a tank has rolled over so far. */
+  let policeTaken = 0;
   let people: Pedestrian[] = [];
   let nextId = 1;
   let clock = SPAWN_PERIOD;
@@ -700,19 +706,23 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         const shout = person.shouting > 0 ? (SHOUT_LINES[person.line] ?? null) : null;
         return { id: person.id, state, x, z, heading, shout };
       }),
-      wrecks: pileup.wrecks.map(({ id, body, startX, startZ }) => ({
-        id,
-        x: body.x,
-        y: body.y,
-        z: body.z,
-        heading: bodyHeading(body),
-        lift: bottomHeight(body, groundAt),
-        peak: body.peak,
-        thrown: Math.hypot(body.x - startX, body.z - startZ),
-        speed: Math.hypot(body.vx, body.vy, body.vz),
-        resting: body.resting,
-        face: body.face,
-      })),
+      wrecks: pileup.wrecks.map((wreck) => {
+        const { id, body, startX, startZ } = wreck;
+        return {
+          id,
+          x: body.x,
+          y: body.y,
+          z: body.z,
+          heading: bodyHeading(body),
+          lift: bottomHeight(body, groundAt),
+          peak: body.peak,
+          thrown: Math.hypot(body.x - startX, body.z - startZ),
+          speed: Math.hypot(body.vx, body.vy, body.vz),
+          resting: body.resting,
+          face: body.face,
+          height: wreckHeight(wreck),
+        };
+      }),
       drivers: aftermath.drivers.map(({ id, stage, x, z, shouting, line }) => ({
         ...{ id, stage, x, z },
         shout: shouting > 0 ? (DRIVER_LINES[line] ?? null) : null,
@@ -806,8 +816,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       else if (lane) Object.assign(lane.car, { stalled: STALL_SECONDS, speed: 0 });
     },
     /**
-     * REQ-058: a tank rolls over every car that it touches: a traffic car leaves its lane, and
-     * all of them are pressed flat. Returns the contact with each car that was not flat yet.
+     * REQ-058, REQ-082: a tank rolls over every car that it touches: a traffic car leaves its lane.
+     * Once its driver is out, the car is pressed down where the tank is over it. Returns the contact
+     * with each car that the tank has not touched before.
      */
     crushCars(car: MovingCar & Flying, { length, width, mass }: PlayerVehicle): CrushedCar[] {
       const hull = { ...car, halfLength: length / 2, halfWidth: width / 2 };
@@ -829,12 +840,29 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       }
       for (const wreck of pileup.wrecks) {
         const height = wreckHeight(wreck);
-        const push = wreck.crushed === undefined && contactWith({ ...bodyBox(wreck.body), height });
+        const box = { ...bodyBox(wreck.body), height };
+        if (wreck.press) {
+          const out = aftermath.drivers.some(({ id }) => id === wreck.id);
+          if (out && !isOver(car, box)) pileup.press(wreck, wreck.press, car);
+          continue;
+        }
+        const push = contactWith(box);
         if (!push || bottomHeight(wreck.body, groundAt) > CLEARS_CARS) continue;
         pileup.crush(wreck, push, [vx, vz]);
         crushed.push({ ...push, id: wreck.id });
       }
       return crushed;
+    },
+    /**
+     * REQ-082: a police car that the tank touches: it stands on the road as a wreck, and crushCars
+     * treats it as the others.
+     */
+    takePolice(pose: Pose & { readonly speed: number }) {
+      policeTaken += 1;
+      // Below 0, so that it is the number of no car of the traffic.
+      const id = -policeTaken;
+      const paint = paintOf(POLICE_VARIANT, id);
+      pileup.take({ id, variant: POLICE_VARIANT, paint, speed: pose.speed }, pose);
     },
     /** REQ-039: pushes a thrown car the player's car touches (a crash when `crash` is true). */
     pushWreck(wreck: Wreck, hit: Hit, crash = true) {

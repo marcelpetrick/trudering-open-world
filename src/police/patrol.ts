@@ -6,6 +6,7 @@
  * The car nearest to the player catches, and the player escapes from it.
  */
 import {
+  boxContact,
   boxGap,
   isOver,
   resolveCarAgainstBoxes,
@@ -25,6 +26,8 @@ import {
   type HitKind,
   type SceneState,
 } from "./chase";
+import { BUMPER_HEIGHT } from "../npc/pileup";
+import type { WreckHit } from "../npc/wrecks";
 import type { PolicePose, PoliceView } from "./drive";
 import { peopleBoxes } from "./space";
 import { bodyOf, type Squad } from "./squad";
@@ -48,8 +51,22 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   readonly scene?: SceneState | undefined;
 }
 
+/** A hit on the police car at this place in the list. */
+export interface PoliceKnock extends WreckHit {
+  readonly index: number;
+}
+
+/** From this closing speed (m/s) a hit dents a police car. */
+const DENTS = 4;
+/** A slower tank (m/s) is stopped by a police car as every vehicle is. */
+const ROLLS = 1;
+const NOBODY: readonly PolicePose[] = [];
+
 /** `enabled` reads the choice of REQ-052 each time it counts. */
-export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean) {
+export function createPatrol(
+  squad: Pick<Squad, "step" | "leave" | "beaten">,
+  enabled: () => boolean,
+) {
   let chase = NO_CHASE;
   let places: readonly (PolicePose | undefined)[] = [];
   let poses: readonly PolicePose[] = [];
@@ -58,11 +75,18 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
   const boxes = (): (CarBox & Velocity)[] => poses.map(bodyOf);
   const away = (from: { readonly x: number; readonly z: number }) => (pose: PolicePose) =>
     Math.hypot(pose.x - from.x, pose.z - from.z);
+  const show = (now: typeof places) => {
+    places = now;
+    poses = now.filter((pose) => pose !== undefined);
+  };
   /** The poses, the nearest to a place first. */
   const nearestTo = (from: { readonly x: number; readonly z: number }) => {
     const distance = away(from);
     return [...poses].sort((a, b) => distance(a) - distance(b));
   };
+
+  /** The hits on police cars since the last look. */
+  let knocks: PoliceKnock[] = [];
 
   return {
     get phase(): ChasePhase {
@@ -119,14 +143,15 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
         ...peopleBoxes(afoot ? [...people(), player] : people()),
         ...(blanket ? [{ ...blanket, speed: 0 }] : []),
       ];
-      places = squad.step(phase, {
-        player,
-        longer,
-        boxes: idle ? [] : view.boxes(),
-        people: idle ? [] : soft(),
-        canSee,
-      });
-      poses = places.filter((pose) => pose !== undefined);
+      show(
+        squad.step(phase, {
+          player,
+          longer,
+          boxes: idle ? [] : view.boxes(),
+          people: idle ? [] : soft(),
+          canSee,
+        }),
+      );
       [nearest] = nearestTo(player);
       const flying = !driving && !afoot;
       chase = stepChase(chase, {
@@ -137,6 +162,7 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
         player,
         longer,
         police: nearest,
+        beaten: squad.beaten,
         scene,
       });
       const bodies = boxes();
@@ -161,14 +187,54 @@ export function createPatrol(squad: Pick<Squad, "step">, enabled: () => boolean)
       if (chase.phase !== "chasing" || !pose) return undefined;
       return Math.hypot(away(ear)(pose), ear.height ?? 0);
     },
+    /**
+     * REQ-082: a tank that rolls takes the police cars that it touches out of the chase, but not
+     * while the police hold the player. Returns where they were: they are wrecks from now on.
+     */
+    rollOver(
+      tank: MovingCar & Flying,
+      { length, width }: Pick<VehicleSpec, "length" | "width">,
+    ): readonly PolicePose[] {
+      if (chase.phase === "caught" || Math.abs(tank.speed) < ROLLS) return NOBODY;
+      if (places.every((pose) => pose === undefined)) return NOBODY;
+      const hull = { ...tank, halfLength: length / 2, halfWidth: width / 2 };
+      const taken: PolicePose[] = [];
+      const left = places.map((pose, index) => {
+        if (!pose || isOver(tank, bodyOf(pose)) || !boxContact(hull, bodyOf(pose))) return pose;
+        taken.push(pose);
+        squad.leave(index);
+        return undefined;
+      });
+      if (taken.length === 0) return taken;
+      show(left);
+      [nearest] = nearestTo(tank);
+      return taken;
+    },
     /** The player's car moved out of the police cars, or undefined when they do not touch. */
     stopCar<T extends MovingCar & Flying>(
       car: T,
       { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
     ): T | undefined {
-      const solid = boxes().filter((box) => !isOver(car, box));
-      const { car: freed, hit } = resolveCarAgainstBoxes(car, solid, length / 2, width / 2);
-      return hit < 0 ? undefined : freed;
+      const solid = places.flatMap((pose, index) =>
+        pose && !isOver(car, bodyOf(pose)) ? [{ ...bodyOf(pose), index, y: pose.y }] : [],
+      );
+      const result = resolveCarAgainstBoxes(car, solid, length / 2, width / 2);
+      const { car: freed, hit, impact: speed, normal, point } = result;
+      const target = solid[hit];
+      if (!target) return undefined;
+      if (point && speed >= DENTS) {
+        const [x, z] = point;
+        // The push goes away from the player's car; 0 - n keeps a zero positive.
+        const dent = [0 - normal[0], 0, 0 - normal[1]] as const;
+        knocks.push({ index: target.index, x, y: target.y + BUMPER_HEIGHT, z, dent, speed });
+      }
+      return freed;
+    },
+    /** REQ-082: the hits of the player's car since the last call, for the dents of the police cars. */
+    takeKnocks(): readonly PoliceKnock[] {
+      const taken = knocks;
+      if (taken.length > 0) knocks = [];
+      return taken;
     },
   };
 }

@@ -29,6 +29,7 @@ import {
 import { crowSounds, sirenCredit } from "./audio/credits";
 import { createCarRecordings } from "./audio/carSounds";
 import { crashMix } from "./audio/crashMix";
+import { createPressing } from "./audio/pressing";
 import { createCrowHearing } from "./audio/crowCalls";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
@@ -153,7 +154,9 @@ import { travelOf } from "./npc/collision";
 import { bodyHeading, bottomHeight } from "./npc/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
+import { wreckHeight } from "./npc/pileup";
 import { createRng } from "./npc/rng";
+import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
 import { parkedCarAt, type HitKind } from "./police/chase";
 import { createArrest, SCENE, type ArrestCue, type Player3D } from "./police/arrest";
@@ -619,8 +622,11 @@ async function start() {
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
     refreshShadows: () => (sun.shadow.needsUpdate = true),
-    showShoved: (cars) => streetLife?.showShoved(cars),
-    dentShoved: (knock) => streetLife?.dentShoved(knock),
+    showShoved: (cars) => streetLife?.showShoved(cars, otherShapes()),
+    dentShoved(knock) {
+      const loose = streetLife?.dentShoved(knock);
+      if (loose) npc?.scatter(loose);
+    },
     canSee: (x, z) => sight.canSee(x, z),
   });
   // The red car waits at its spawn; it keeps its pose while the player walks. Crashes cost
@@ -804,7 +810,7 @@ async function start() {
       arrest.stop();
       audio.siren(undefined);
       policeBanner?.show("idle");
-      if (policeModel) policeModel.group.visible = false;
+      policeModel?.clear();
       if (arrestStage) arrestStage.group.visible = false;
       character.group.visible = mode.ground === "walk" && !flight;
       // The arrest scene stops the engine of the car that the player sits in.
@@ -822,6 +828,8 @@ async function start() {
         nearestTo: () => [],
         distance: () => undefined,
         stopCar: () => undefined,
+        rollOver: () => [],
+        takeKnocks: () => [],
       },
     );
     custody = policePart.wrap(
@@ -834,6 +842,8 @@ async function start() {
     markMovers(policeModel.group);
     scene.add(policeModel.group);
   }
+  /** REQ-082: the shapes of their own that damaged cars have besides the parked ones. */
+  const otherShapes = () => (npc?.ownShapes ?? 0) + (policeModel?.ownShapes ?? 0);
   /** The police cars as drawn, the nearest to the player first. */
   let policeDrawn: readonly PolicePose[] = [];
   const policeBanner = squad && createPoliceBanner(document.body);
@@ -1031,8 +1041,14 @@ async function start() {
       audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(car.speed));
     },
   };
+  const pressing = createPressing((kind, gain) => audio.crash(kind, gain));
   const placeCar = (seconds: number) => {
-    vehicle.place(car, world.heightAt, seconds);
+    const { crushes } = vehicle.spec;
+    const hit = crushes
+      ? [...ofPeople((people) => people.simulation.wrecks), ...breakables.shoved()]
+      : [];
+    pressing.step(hit, seconds);
+    vehicle.place(car, crushes ? tankGround(car, hit, world.heightAt) : world.heightAt, seconds);
     vehicle.aim?.(car, breakables.grid, seconds);
   };
   placeCar(0);
@@ -1448,7 +1464,16 @@ async function start() {
               ...(parked !== undefined && { car: breakables.parkedCars()[parked] }),
             }),
           ),
+          parked: breakables.shoved().map((one) => {
+            const { x, z } = one.body;
+            return { id: one.id, x, z, height: wreckHeight(one) };
+          }),
         };
+      },
+      get hull() {
+        const { root } = vehicle;
+        const body = root.getObjectByName("body");
+        return { y: root.position.y + (body?.position.y ?? 0), pitch: 0 - (body?.rotation.x ?? 0) };
       },
       get effects() {
         return { particles: effects.particleCount, glow: effects.glowCount };
@@ -1976,8 +2001,7 @@ async function start() {
     effects.dust({ x, y: world.heightAt(x, z), z }, 14);
     audio.impact("crash", impactSpeed);
     if (index === undefined) return;
-    streetLife?.crushParkedCar(index);
-    streetLife?.showShoved(breakables.shoved());
+    streetLife?.showShoved(breakables.shoved(), otherShapes());
     countHit("parked", index);
   }
 
@@ -2508,9 +2532,10 @@ async function start() {
     const driving = view === "car";
     // On foot the steps of the walker, which come after these, step the missions.
     const stepOthers = () => {
-      const { length, width } = vehicle.spec;
+      const { length, width, crushes } = vehicle.spec;
       profile?.begin("breakables");
-      breaking.step(STEP, { ...car, length, width });
+      const hull = { ...car, length, width, crushes };
+      breaking.step(STEP, hull);
       if (driving) readSoftGround();
       followOthers();
       stunts?.step(STEP, car, vehicle.spec);
@@ -2579,6 +2604,7 @@ async function start() {
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener. In the air
         // the car passes over those that are lower (REQ-067).
         if (npc && session.wreck === undefined) {
+          if (vehicle.spec.crushes) npc.overrun(patrol?.rollOver(car, vehicle.spec) ?? []);
           const freed = limitCar(car, npc.collideCar(car, vehicle.spec), world.area.contains);
           if (freed !== car) {
             session = { ...session, car: freed };
@@ -2588,6 +2614,10 @@ async function start() {
         // The police cars are solid too; the way out of them never leads into a wall.
         const stopped =
           session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
+        for (const knock of patrol?.takeKnocks() ?? []) {
+          const loose = policeModel?.dent(knock.index, knock);
+          if (loose) npc?.scatter(loose);
+        }
         if (stopped) {
           const { car: clear } = collideCar(
             breakables.grid,
@@ -2940,6 +2970,7 @@ async function start() {
           car,
           vehicle: vehicle.spec,
           police: patrol && [...patrol.boxes, ...cast],
+          dentedPolice: policeModel?.ownShapes,
           lying: breakables.lying(),
           picnic: obstacle,
         },
@@ -3042,7 +3073,7 @@ async function start() {
     world.updateTreeLod(camera.position, camera);
     profile?.end("trees");
     profile?.begin("streetView");
-    streetLife?.updateView(camera);
+    streetLife?.updateView(camera, otherShapes());
     profile?.end("streetView");
     profile?.begin("roads");
     void world.roads?.update(camera.position.x, camera.position.z);
@@ -3276,6 +3307,8 @@ async function start() {
       const player = spec.player ?? { x: spawnX, z: spawnZ, heading };
       placeWalker(player, player.heading);
       const parked = spec.car ?? carSpawn;
+      resetCar(parked, 0);
+      if (spec.vehicle) changeVehicle(spec.vehicle);
       resetCar(parked, spec.car?.speedMps ?? 0);
       placeCar(0);
       orbit = { yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 };

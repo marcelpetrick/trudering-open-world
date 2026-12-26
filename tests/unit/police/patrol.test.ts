@@ -19,11 +19,19 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
     pose,
     traffic: [],
   };
+  const left: number[] = [];
   const patrol = createPatrol(
     {
       step(phase, view) {
         seen.push({ phase, view });
-        return phase === "idle" ? [undefined] : [undefined, world.pose, ...more];
+        const poses = [undefined, world.pose, ...more];
+        return phase === "idle"
+          ? [undefined]
+          : poses.map((one, i) => (left.includes(i) ? undefined : one));
+      },
+      leave: (index) => left.push(index),
+      get beaten() {
+        return left.length > more.length;
       },
     },
     () => world.enabled,
@@ -52,6 +60,71 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   };
   return { patrol, seen, world, view, box, person, start, asked: () => asked };
 }
+
+describe("a tank rolls over a police car (REQ-082)", () => {
+  const other: PolicePose = { ...POSE, x: 30 };
+  const at = { x: 0, z: 0.2, heading: 0, speed: 3 };
+
+  it("the car leaves the chase where the tank touches it; the others go on", () => {
+    const { patrol, view, start } = setup(POSE, [other]);
+    start();
+    patrol.step(view);
+    // Too far away, too slow, or in the air above it.
+    expect(patrol.rollOver({ ...at, z: -6 }, tank)).toEqual([]);
+    expect(patrol.rollOver({ ...at, speed: 0.9 }, tank)).toEqual([]);
+    expect(patrol.rollOver({ ...at, flight: { above: 3 } }, tank)).toEqual([]);
+    expect(patrol.poses).toHaveLength(2);
+    expect(patrol.rollOver(at, tank)).toEqual([POSE]);
+    expect([patrol.poses, patrol.places, patrol.pose]).toEqual([
+      [other],
+      [undefined, undefined, other],
+      other,
+    ]);
+    // Nothing stops the tank there any more, and the car is taken once.
+    expect(patrol.stopCar(at, tank)).toBeUndefined();
+    expect(patrol.rollOver(at, tank)).toEqual([]);
+    patrol.step(view);
+    expect(patrol.phase).toBe("chasing");
+    // Backwards over the last one: nobody is left.
+    expect(patrol.rollOver({ ...at, x: 30, speed: -3 }, tank)).toEqual([other]);
+    patrol.step(view);
+    expect(patrol.phase).toBe("leaving");
+    patrol.step(view);
+    expect(patrol.phase).toBe("idle");
+  });
+
+  it("makes no list while no police car is there", () => {
+    const { patrol } = setup();
+    expect(patrol.rollOver(at, tank)).toBe(patrol.rollOver(at, tank));
+  });
+
+  it("not while the police hold the player", () => {
+    const { patrol, view, start } = setup();
+    start();
+    for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
+    expect(patrol.phase).toBe("caught");
+    expect(patrol.rollOver(at, tank)).toEqual([]);
+  });
+});
+
+describe("a hit on a police car (REQ-082)", () => {
+  it("tells where the player's car hits which one, from 4 m/s on, once", () => {
+    const { patrol, view, start } = setup();
+    start();
+    patrol.step(view);
+    // The nose of the red car is in the rear of the police car, whose rear end is at z = 2.95.
+    const red = { x: 0, z: 1.2, heading: 0, speed: 10 };
+    patrol.stopCar({ ...red, speed: 3.9 });
+    expect(patrol.takeKnocks()).toEqual([]);
+    patrol.stopCar(red);
+    const [knock, ...more] = patrol.takeKnocks();
+    expect(more).toEqual([]);
+    expect(knock).toMatchObject({ index: 1, y: 1.55, speed: 10 });
+    expect(knock?.dent).toEqual([expect.closeTo(0, 9), 0, expect.closeTo(1, 9)]);
+    expect(knock?.z).toBeCloseTo(2.95, 1);
+    expect(patrol.takeKnocks()).toEqual([]);
+  });
+});
 
 describe("the patrol (REQ-051)", () => {
   it("is idle at first, without a car, a hold or a look at the traffic", () => {

@@ -80,8 +80,11 @@ export function createOwnCar(
       smoothNormals(points, form.index, form.twins, shades);
       // What has not moved keeps its exact normal.
       for (let at = 0; at < points.length; at += 3) {
-        const moved = [0, 1, 2].some((k) => points[at + k] !== form.positions[at + k]);
-        if (!moved) shades.set(form.normals.subarray(at, at + 3), at);
+        const same =
+          points[at] === form.positions[at] &&
+          points[at + 1] === form.positions[at + 1] &&
+          points[at + 2] === form.positions[at + 2];
+        if (same) shades.set(form.normals.subarray(at, at + 3), at);
       }
       positions.needsUpdate = true;
       normals.needsUpdate = true;

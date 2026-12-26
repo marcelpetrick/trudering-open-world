@@ -260,6 +260,24 @@ float carLine(float edge, float width, float pixel) {
   float line = carCut(abs(edge), width, pixel);
   return line * clamp(2.5 * width / pixel, 0.0, 1.0);
 }
+#ifdef CAR_OWN
+float carHash(vec3 p) {
+  p = 17.0 * fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+${"" /* Smooth noise from 0 to 1, about one hill in each metre: no pattern comes back in it. */}
+float carNoise(vec3 p) {
+  vec3 cell = floor(p);
+  vec3 t = p - cell;
+  t = t * t * (3.0 - 2.0 * t);
+  vec2 k = vec2(0.0, 1.0);
+  vec4 low = vec4(carHash(cell), carHash(cell + k.yxx), carHash(cell + k.xyx), carHash(cell + k.yyx));
+  vec4 high = vec4(carHash(cell + k.xxy), carHash(cell + k.yxy), carHash(cell + k.xyy), carHash(cell + k.yyy));
+  vec4 plane = mix(low, high, t.z);
+  vec2 line = mix(plane.xz, plane.yw, t.x);
+  return mix(line.x, line.y, t.y);
+}
+#endif
 float carInk(int letter, vec2 at) {
   if (abs(at.x) > 0.5 || abs(at.y) > 0.5) return 0.0;
   float ink = texture2D(carLetters, vec2((float(letter) + 0.5 + at.x) / ${LETTERS.length}.0, 0.5 + at.y)).r;
@@ -510,12 +528,20 @@ if (!gl_FrontFacing) {
 }
 #ifdef CAR_OWN
 ${"" /* A broken lamp is dark, cracked glass is bright along its cracks, and a dent has scratches. */}
+if (vWear > 0.97 && ${is(FINISH.paint)} && abs(vCarFacing.x) > 0.45) {
+  ${"" /* The front door is gone: a look into the car. */}
+  vec4 doors = carDoors[carType];
+  vec4 belts = carBelts[carType];
+  float belt = mix(belts.y, belts.x, clamp((carP.z - doors.z) / (doors.x - doors.z), 0.0, 1.0));
+  if (carBox(carP.zy, vec2(doors.y, carEdges[carType].z + 0.09), vec2(doors.x, belt + 0.1), 0.05) < 0.0) discard;
+}
 if (vWear > 0.0) {
   if (${is(FINISH.glass)}) carTint.rgb = vec3(0.03, 0.04, 0.05) + vWear * vec3(1.0, 1.15, 1.25);
   else if (${is(FINISH.paint)}) {
-    float along = 3.0 * (carP.x + carP.z);
-    float streaks = sin(carP.y * 160.0 + 2.0 * sin(along)) + sin(carP.y * 83.0 - 3.0 * sin(0.7 * along)) + sin(2.3 * along);
-    float bare = 0.55 * smoothstep(1.2, 2.2, streaks + vWear) * smoothstep(0.15, 0.5, vWear) * clamp(0.02 / carPixel, 0.0, 1.0);
+    ${"" /* Scratches run along the car, on its sides and on its bonnet and roof. */}
+    vec3 across = abs(vCarFacing.y) > 0.7 ? vec3(55.0, 2.0, 2.5) : vec3(2.5, 55.0, 2.5);
+    float streaks = 0.6 * carNoise(carP * across) + 0.4 * carNoise(carP * 5.0 + carP.zxy * 3.1 + 9.0);
+    float bare = 0.55 * smoothstep(0.62, 0.78, streaks + 0.12 * vWear) * smoothstep(0.15, 0.5, vWear) * clamp(0.02 / carPixel, 0.0, 1.0);
     carTint = mix(carTint, vec4(0.16, 0.16, 0.165, 0.6), bare);
     carShine *= 1.0 - bare;
     carLight *= 1.0 - 0.35 * vWear;
@@ -557,10 +583,12 @@ const CREASE = 0.07;
 const FOLDS = `
 #ifdef CAR_OWN
 if (${is(FINISH.paint)} && vWear > 0.0) {
-  ${"" /* Round enough that a crease is wider than a pixel at a few metres. */}
-  vec2 folds = sin(vec2(dot(carP, vec3(9.0, 7.0, 6.0)) + 1.3 * sin(5.0 * carP.y), dot(carP, vec3(-8.0, 15.0, 11.0))));
-  folds = sqrt(folds * folds + 0.12);
-  float high = ${CREASE} * vWear * (folds.x + 0.6 * folds.y);
+  ${"" /* Creases where the noise turns, round enough to be wider than a pixel at a few metres. */}
+  ${"" /* Turned against the car, so that the cells of the noise do not lie along it. */}
+  vec3 turned = carP * mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+  vec2 folds = 2.0 * vec2(carNoise(turned * 3.7), carNoise(turned.zxy * 7.3 + 5.0)) - 1.0;
+  folds = sqrt(folds * folds + 0.03);
+  float high = ${CREASE} * vWear * (folds.x + 0.3 * folds.y);
   vec3 across = dFdx(-vViewPosition);
   vec3 up = dFdy(-vViewPosition);
   vec3 one = cross(up, normal);

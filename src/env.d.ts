@@ -36,6 +36,8 @@ type SceneSpec = SceneStart &
     player?: SceneGroundStart;
     walkPitch?: number;
     car?: SceneGroundStart & { speedMps?: number };
+    /** The vehicle at `car`; the red car without it. */
+    vehicle?: import("./car/spec").VehicleId;
     seed: number;
     hz: 60;
     ticks: number;
@@ -336,6 +338,8 @@ interface Window {
           readonly drawnPedestrians: number;
           /** REQ-031: speech bubbles drawn this frame (one draw call while above 0). */
           readonly drawnBubbles: number;
+          /** REQ-068, REQ-082: parts of damaged cars that lie on the road. */
+          readonly looseParts: number;
           readonly wrecks: number;
           readonly stepMs: number;
           /** REQ-028: the state of each traffic car and person. */
@@ -444,7 +448,16 @@ interface Window {
         /** Where a shoved parked car is now. */
         readonly car?: import("./npc/collision").Box | undefined;
       }[];
+      /** REQ-082: the parked cars that were moved, dented or pressed, and how high each one is. */
+      readonly parked: readonly {
+        readonly id: number;
+        readonly x: number;
+        readonly z: number;
+        readonly height: number;
+      }[];
     };
+    /** REQ-082: the height (m) of the drawn hull above the sea, and how far its nose is up (rad). */
+    readonly hull: { readonly y: number; readonly pitch: number };
     /** The car aspect of signal groups 0 and 1, as drawn and as obeyed by traffic cars. */
     readonly streetLife?: Pick<import("./street").StreetLife, "aspect"> | undefined;
     /**

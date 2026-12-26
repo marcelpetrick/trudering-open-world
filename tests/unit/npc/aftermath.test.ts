@@ -9,6 +9,7 @@ import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
 import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { FLAT_HEIGHT } from "../../../src/npc/press";
 import { hitAt, straight, walkGraph } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
@@ -162,17 +163,17 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const { x, z } = carPose(graph, car);
     const hull = { x, z: z + 5, heading: Math.PI, speed: 5 };
     npc.crushCars(hull, tank);
-    for (let t = 0; t < 1.5; t += FLIGHT_STEP) {
+    for (let t = 0; t < 3; t += FLIGHT_STEP) {
       hull.z -= 5 * FLIGHT_STEP;
       npc.crushCars(hull, tank);
       npc.step(FLIGHT_STEP, { ...view, car: hull, vehicle: tank });
-      if (npc.wrecks[0]?.crushed === undefined) continue;
+      if (!npc.wrecks[0]?.press) continue;
       const [driver] = npc.states().drivers;
       if (!driver) throw new Error("the driver is still inside");
       const box = { ...hull, halfLength: tank.length / 2, halfWidth: tank.width / 2 };
       expect(circleOutOfBox(driver.x, driver.z, DRIVER_RADIUS - 0.05, box)).toBeUndefined();
     }
-    expect(npc.wrecks[0]?.crushed).toBe(1);
+    expect(npc.states().wrecks[0]?.height).toBeLessThan(FLAT_HEIGHT);
   });
 
   it("a tank that slides pushes the car along its way, not along its nose", () => {
@@ -181,7 +182,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
     // The nose points along z, the tank slides along +x.
     npc.crushCars({ x, z, heading: 0, speed: 5, tyres: { slipAngle: -Math.PI / 2 } }, tank);
     const { vx, vz } = npc.wrecks[0]?.body as { vx: number; vz: number };
-    expect(vx).toBeGreaterThan(1);
+    expect(vx).toBeCloseTo(0.5, 9);
     expect(vz).toBeCloseTo(0, 12);
   });
 
@@ -218,6 +219,18 @@ describe("REQ-068 after a crash of a traffic car", () => {
     expect(Math.max(...sizes)).toBe(4);
     // The fifth has got a driver who waits beside it, while the first ones are still there.
     expect(npc.wrecks).toHaveLength(1);
+    // REQ-082: when others need a shape, the farthest are whole again, and drive on.
+    const { battered } = npc.aftermath;
+    const far = [...battered.values()].sort((a, b) => a.body.z - b.body.z);
+    expect(far.length).toBeGreaterThan(1);
+    const eye = { x: 0, z: far.at(-1)?.body.z ?? 0 };
+    npc.aftermath.heal(far.length, eye);
+    expect(battered.size).toBe(far.length);
+    npc.aftermath.heal(1, eye);
+    expect([...battered.keys()]).toEqual([far.at(-1)?.id]);
+    const [healed] = far as [(typeof far)[number]];
+    expect(npc.aftermath.damageOf(healed.id)).toBeUndefined();
+    expect(npc.cars.some(({ id }) => id === healed.id)).toBe(true);
   }, 20_000);
 
   it("people keep out of the way of the driver, and the car of the player is no wall", () => {

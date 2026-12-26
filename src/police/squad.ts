@@ -35,6 +35,8 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
   let poses: (PolicePose | undefined)[] = cars.map(() => undefined);
   /** Steps of this chase so far. */
   let chasing = 0;
+  /** The cars that a tank has pressed in this chase (REQ-082). */
+  const pressed = new Set<number>();
 
   return {
     /** One fixed step in a phase of the chase. Each car keeps its place in the list. */
@@ -42,11 +44,13 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
       phase: ChasePhase,
       view: Omit<PoliceView, "partners">,
     ): readonly (PolicePose | undefined)[] {
-      if (phase === "idle") chasing = 0;
-      else if (phase === "chasing") chasing += 1;
+      if (phase === "idle") {
+        chasing = 0;
+        pressed.clear();
+      } else if (phase === "chasing") chasing += 1;
       const next = [...poses];
       drivers.forEach((driver, index) => {
-        const waits = chasing <= steps((cars[index] as SquadCar).after);
+        const waits = pressed.has(index) || chasing <= steps((cars[index] as SquadCar).after);
         const partners = next.flatMap((pose, other) =>
           pose && other !== index ? [bodyOf(pose)] : [],
         );
@@ -54,6 +58,15 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
       });
       poses = next;
       return poses;
+    },
+    /** A tank rolls over this car: it is out until the next chase. */
+    leave(index: number): void {
+      pressed.add(index);
+      poses = poses.map((pose, other) => (other === index ? undefined : pose));
+    },
+    /** All the cars are out. */
+    get beaten(): boolean {
+      return pressed.size === cars.length;
     },
     /** A short trial chase while the game loads, see warmUp in drive.ts. */
     warmUp(player: { readonly x: number; readonly z: number }): void {

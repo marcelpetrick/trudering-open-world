@@ -177,6 +177,11 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
   expect(roofs).toMatchObject([{ roof: { kind: "parked", id: row } }]);
   expect(roofs[0]?.speed).toBeGreaterThan(1.4);
   expect(roofs[0]?.speed).toBeLessThan(6);
+  // The roof gives way a little and the car keeps its height: only the tank presses it (REQ-082).
+  const parked = await page.evaluate(() => window.__game?.broken.parked ?? []);
+  const under = parked.find(({ id }) => id === row);
+  if (!under) throw new Error("the parked car took no hit");
+  expect(under.height).toBeGreaterThan(1.3);
   // About a second later it runs into a house, which is a hit of its own.
   const hits = events.flatMap((event) => (event.type === "crash" ? [event.crash] : []));
   expect(hits.filter(({ kind }) => kind === "car")).toHaveLength(1);

@@ -16,6 +16,9 @@ import {
 } from "../npc/carFleet";
 import { CAR_SHAPES, paintOf, variantOf, type CarShape } from "../npc/carShapes";
 import type { Box, CarBox } from "../npc/collision";
+import { bodyHeading } from "../npc/flight";
+import { wreckHeight, type Wreck } from "../npc/pileup";
+import { FLAT_HEIGHT } from "../npc/press";
 import { CAR_RING } from "../npc/spawn";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
@@ -31,7 +34,7 @@ const CORNERS = [
   [-1, 1],
 ] as const;
 
-/** What is left of a car under the tank: a third of its height, pressed out a little. */
+/** A simple flat car: a third of its height, pressed out a little. */
 const FLATTENED = new Matrix4().makeScale(1.06, 0.34, 1.03);
 
 /** The outline of each parked car, to tell which one a crash touched (REQ-051). */
@@ -144,15 +147,20 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
       for (const index of indices) (parked[index] as (typeof parked)[number]).gone = true;
       refresh([]);
     },
-    /** REQ-058: the tank has rolled over this car; it stays flat. */
-    crush(index: number) {
-      const car = parked[index];
-      if (!car) return;
-      car.matrix.multiply(FLATTENED);
+    /** REQ-082: a car that was moved or pressed is drawn as a simple one again, where it is now. */
+    settle(wreck: Wreck) {
+      const { id, body } = wreck;
+      const car = parked[id] as (typeof parked)[number];
+      car.gone = false;
+      car.matrix.makeRotationY(bodyHeading(body));
+      car.matrix.setPosition(body.x, body.y - body.halfHeight, body.z);
+      if (wreckHeight(wreck) <= FLAT_HEIGHT) car.matrix.multiply(FLATTENED);
       car.center.copy(car.middle).applyMatrix4(car.matrix);
-      refresh([index]);
+      refresh([id]);
     },
     /** All cars at the level that most of them have, the far one. */
     triangles: (sites.length * carForm(0, LEVEL_COUNT - 1).index.length) / 3,
   };
 }
+
+export type ParkedCars = NonNullable<ReturnType<typeof instanceParkedCars>>;

@@ -27,20 +27,23 @@ const wall = (z: number, half = 0.1): [number, number][] => [
   [-9, z + half],
 ];
 const post = { x: 0.4, z: 12, radius: 0.07 };
+/** The same car stands in the grid and in the street data, as in the game. */
+const PARKED: [number, number, number] = [0, 12, 0];
 const grids: Record<string, CarCollisionGrid> = {
   post: createCarCollisionGrid([], [post], 12, "post"),
-  parked: withParkedCars(createCarCollisionGrid([]), [[0, 12, 0]]),
+  parked: withParkedCars(createCarCollisionGrid([]), [PARKED]),
   building: createCarCollisionGrid([wall(12, 2)]),
 };
 
 /** Drives straight at the obstacle at 12 m; a crushed thing leaves the grid, as in the game. */
 function run(grid: CarCollisionGrid, spec: VehicleSpec, kmh = 50, damage = true) {
+  const parkedCars = grid === grids.parked ? [PARKED] : [];
   let session = newCarSession(spawn);
   session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
   const events: CarEvent[] = [];
   const field = createBreakables({
     grid,
-    street: emptyStreetLife(),
+    street: { ...emptyStreetLife(), parkedCars },
     trees: [],
     groundAt: () => 0,
   });

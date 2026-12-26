@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { BufferGeometry } from "three";
 import type { Hit } from "../../../src/npc/impact";
+import { newPress, pressUnder, type Press } from "../../../src/npc/press";
 import { parseRoadGraph, type LaneRecord, type RoadGraph } from "../../../src/npc/graph";
 
 /** The values of an instance attribute of one car, also when it shares a buffer with others. */
@@ -11,6 +12,15 @@ export function instanceValues(
 ): number[] {
   const attribute = geometry.getAttribute(name);
   return Array.from({ length: attribute.itemSize }, (_, i) => attribute.getComponent(slot, i));
+}
+
+/** A car of this type after a tank has driven over all of it (REQ-082). */
+export function flatPress(variant: number): Press {
+  const press = newPress(variant);
+  for (const aside of [0, 1.4, -1.4])
+    for (let z = 8; z >= -8; z -= 0.1)
+      pressUnder(press, { x: 0, z: 0, heading: 0 }, { x: aside, z, heading: Math.PI });
+  return press;
 }
 
 type Point = readonly [number, number];

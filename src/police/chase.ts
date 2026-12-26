@@ -6,7 +6,8 @@
  * idle -> chasing: the fourth counted hit within 30 s.
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
  * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
- *   Also: 20 s in a house with a police car near it (REQ-065, A-64).
+ *   Also: 20 s in a house with a police car near it (REQ-065, A-64), and at once when a tank has
+ *   pressed every police car (REQ-082).
  * caught -> leaving: after the hold of 5 s, or with the end of the arrest scene (REQ-061).
  * leaving -> idle: the police car has gone.
  * any -> idle: chases are turned off (REQ-052).
@@ -63,6 +64,8 @@ export interface ChaseView {
   readonly police: { readonly x: number; readonly z: number } | undefined;
   /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
   readonly longer?: number | undefined;
+  /** A tank has pressed every police car that came (REQ-082). */
+  readonly beaten?: boolean | undefined;
   /** Without an arrest scene the hold lasts holdTime. */
   readonly scene?: SceneState | undefined;
 }
@@ -138,6 +141,7 @@ function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseSt
   const { player, police, longer = 0, flying = false } = view;
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
   let { close, far, hidden } = state;
+  if (view.beaten) return enter(state, "leaving");
   if (distance !== undefined) {
     const slow = !flying && Math.abs(player.speed) < POLICE.catchSpeed;
     close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;

@@ -4,6 +4,7 @@ import { Mesh, PerspectiveCamera } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createNpcLayer, type NpcCrash, type WreckFx } from "../../../src/npc";
+import { POLICE_VARIANT } from "../../../src/npc/carShapes";
 import type { Box } from "../../../src/npc/collision";
 import {
   PERSON_RADIUS,
@@ -13,7 +14,8 @@ import {
   stepPedestrians,
   type Pedestrian,
 } from "../../../src/npc/pedestrians";
-import { CRUSH_SECONDS, MAX_WRECKS, crushScale } from "../../../src/npc/pileup";
+import { MAX_WRECKS } from "../../../src/npc/pileup";
+import { FLAT_HEIGHT, pressed } from "../../../src/npc/press";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { graphOf, town } from "./fixtures";
 
@@ -151,7 +153,7 @@ describe("traffic cars and the mass of the vehicle", () => {
     const light = ram(buggy, 50);
     expect(light.after.speed).toBeCloseTo((50 / 3.6) * (1 - lost(buggy.mass)), 6);
     expect(light.after.speed).toBeLessThan(red.after.speed);
-    expect(light.layer.simulation.wrecks[0]?.crushed).toBeUndefined();
+    expect(light.layer.simulation.wrecks[0]?.press).toBeUndefined();
     const speed = (layer: typeof red.layer) => layer.simulation.states().wrecks[0]?.speed ?? 0;
     expect(speed(light.layer)).toBeCloseTo(
       ((1.15 * buggy.mass) / (buggy.mass + hit)) * (50 / 3.6),
@@ -176,20 +178,68 @@ describe("traffic cars and the mass of the vehicle", () => {
     const red = { ...after, x: flat?.x ?? 0, z: flat?.z ?? 0 };
     expect(layer.collideCar(red)).not.toEqual(red);
     layer.update(1 / 60, { x: 0, z: 0 }, above());
-    const mesh = () => layer.object3d.children.find(({ name }) => name === "NPC wreck") as Mesh;
-    expect(mesh().scale.y).toBeLessThan(1);
-    expect(mesh().scale.y).toBeGreaterThan(crushScale(1));
-    layer.update(CRUSH_SECONDS + 0.1, { x: 0, z: 0 }, above());
-    expect(mesh().scale.toArray()).toEqual([1, crushScale(1), 1]);
-    expect(crushScale(1)).toBeLessThan(0.4);
-    expect(mesh().position.y).toBeCloseTo(0, 2);
+    const mesh = layer.object3d.children.find(({ name }) => name === "NPC wreck") as Mesh;
+    const highest = () => {
+      const points = mesh.geometry.getAttribute("position");
+      return Math.max(...Array.from({ length: points.count }, (_, i) => points.getY(i)));
+    };
+    const whole = highest();
+    expect(whole).toBeGreaterThan(1.3);
+    // It lies where it was hit while the tank drives over it, first the end that faces the tank.
+    const height = () => layer.simulation.wreckBoxes()[0]?.height ?? 0;
+    const [heights, reach] = [[height()], 9];
+    let hull = after;
+    for (let way = 0; way < 2 * reach; way += (car.speed * 1) / 60) {
+      hull = {
+        ...hull,
+        x: hull.x + (Math.sin(hull.heading) * car.speed) / 60,
+        z: hull.z + (Math.cos(hull.heading) * car.speed) / 60,
+      };
+      hull = layer.collideCar(hull, tank);
+      layer.update(1 / 60, { x: 0, z: 0 }, above());
+      heights.push(height());
+    }
+    expect(heights.every((now, i) => i === 0 || now <= (heights[i - 1] as number))).toBe(true);
+    expect(height()).toBeLessThan(FLAT_HEIGHT);
+    expect(highest()).toBeLessThan(FLAT_HEIGHT + 0.03);
+    expect(mesh.scale.toArray()).toEqual([1, 1, 1]);
+    expect(mesh.position.y).toBeCloseTo(0, 2);
+    // It was not pushed along in front of the tank.
+    expect(layer.simulation.states().wrecks[0]?.thrown).toBeLessThan(1);
+  });
+
+  it("a car is whole until its driver is out (REQ-082)", () => {
+    const { layer, car } = ram(tank, 20);
+    const [wreck] = layer.simulation.wrecks;
+    if (!wreck?.press) throw new Error("no pressed car");
+    // The tank already stands in the middle of the car, but the driver still sits in it.
+    const on = { ...car, x: wreck.body.x, z: wreck.body.z };
+    layer.collideCar(on, tank);
+    expect(layer.simulation.aftermath.drivers).toEqual([]);
+    expect([wreck.press.version, pressed(wreck.press)]).toEqual([0, 0]);
+    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    expect(layer.simulation.aftermath.drivers).toHaveLength(1);
+    layer.collideCar(on, tank);
+    expect(pressed(wreck.press)).toBeGreaterThan(0.5);
+  });
+
+  it("a tank that flies over a car under it does not press it (REQ-082)", () => {
+    const { layer, car } = ram(tank, 20);
+    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    const [wreck] = layer.simulation.wrecks;
+    if (!wreck?.press) throw new Error("no pressed car");
+    const on = { ...car, x: wreck.body.x, z: wreck.body.z };
+    layer.collideCar({ ...on, flight: { above: 3 } }, tank);
+    expect(wreck.press.version).toBe(0);
+    layer.collideCar({ ...on, flight: { above: 0.5 } }, tank);
+    expect(wreck.press.version).toBe(1);
   });
 
   it("a slow tank rolls over a car too, without a crash", () => {
     const { layer, crashes, after, car } = ram(tank, 3);
     expect(crashes).toEqual([]);
     expect(after.speed).toBeGreaterThan(0.97 * car.speed);
-    expect(layer.simulation.wrecks[0]?.crushed).toBeGreaterThanOrEqual(0);
+    expect(layer.simulation.wrecks[0]?.press).toBeDefined();
     expect(layer.simulation.wrecks).toHaveLength(1);
   });
 
@@ -210,6 +260,32 @@ describe("traffic cars and the mass of the vehicle", () => {
     }
     expect(layer.simulation.wrecks).toHaveLength(MAX_WRECKS);
     expect(layer.simulation.wrecks.some((item) => item.id === id)).toBe(false);
+  });
+
+  it("a police car under the tank becomes a wreck: its driver gets out, then it is pressed (REQ-082)", () => {
+    const layer = createNpcLayer(town(), {
+      ...{ heightAt: () => 0, seed: 4 },
+      carRing: { min: 0, max: 1, despawn: 200, target: 0 },
+    });
+    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    const police = { x: 40, z: 60, heading: 0.4, speed: 5 };
+    layer.overrun([police, { ...police, x: 60 }]);
+    const [first, second] = layer.simulation.wrecks;
+    // They have numbers that no car of the traffic has.
+    expect([first?.id, second?.id]).toEqual([-1, -2]);
+    expect([first?.variant, first?.paint]).toEqual([POLICE_VARIANT, 0xb9bdc1]);
+    const hull = { x: 40, z: 60, heading: 0, speed: 5 };
+    for (let i = 0; i < 10; i++) {
+      layer.collideCar(hull, tank);
+      layer.update(1 / 60, { x: 0, z: 0 }, above());
+    }
+    expect(layer.simulation.aftermath.drivers.map(({ id }) => id)).toContain(-1);
+    expect(first?.press && pressed(first.press)).toBeGreaterThan(0.5);
+    expect(second?.press).toBeUndefined();
+    // With no room the oldest wreck makes place.
+    layer.overrun(Array.from({ length: MAX_WRECKS }, () => police));
+    expect(layer.simulation.wrecks).toHaveLength(MAX_WRECKS);
+    expect(layer.simulation.wrecks.at(-1)?.id).toBe(-2 - MAX_WRECKS);
   });
 
   it("tells people of a crash with a tank as of any other", () => {

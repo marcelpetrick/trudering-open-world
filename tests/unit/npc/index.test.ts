@@ -26,6 +26,7 @@ import { carForm } from "../../../src/npc/carForms";
 import { PIECE } from "../../../src/npc/carMold";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { carPose } from "../../../src/npc/traffic";
+import { mostEnd } from "../../../src/npc/crunch";
 import { MAX_DENT } from "../../../src/npc/wreck";
 import type { SlotBuffer } from "../../../src/uploadSlots";
 import { town } from "./fixtures";
@@ -406,7 +407,12 @@ describe("NPC layer", () => {
     expect(second).toBeGreaterThan(first + 0.1);
     expect(onWreck.mock.calls.map(([fx]) => fx.kind)).not.toContain("panel");
     for (let i = 0; i < 5; i++) crashAgain(12);
-    expect(largestDent(wreck, target.variant)).toBeCloseTo(MAX_DENT, 5);
+    // The dent, and the end that is crumpled as far as it goes (REQ-082).
+    const [shape, design] = [CAR_SHAPES[target.variant], CAR_DESIGNS[target.variant]];
+    if (!shape || !design) throw new Error("no type");
+    const most = MAX_DENT + mostEnd(shape, design, 0);
+    expect(largestDent(wreck, target.variant)).toBeGreaterThan(most - 0.1);
+    expect(largestDent(wreck, target.variant)).toBeLessThan(most + 0.1);
     const kinds = onWreck.mock.calls.map(([fx]) => fx.kind);
     expect(kinds.filter((kind) => kind === "panel")).toHaveLength(2);
     expect(kinds.filter((kind) => kind === "hit").length).toBeGreaterThanOrEqual(6);
@@ -428,6 +434,13 @@ describe("NPC layer", () => {
     layer.update(0.6, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(0);
     expect(layer.object3d.children.map(({ name }) => name)).toEqual(LAYER);
+  });
+
+  it("the parts of a parked car lie on the road with those of the traffic (REQ-082)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
+    const bumper = { kind: "bumper", x: 1, y: 1, z: 1, heading: 0, length: 1.7 } as const;
+    layer.scatter({ parts: [bumper], body: { vx: 0, vz: 0 }, paint: 0x2d5a96 });
+    expect(layer.stats.looseParts).toBe(1);
   });
 
   it("forwards a sliding wreck's scrape without denting its mesh", () => {

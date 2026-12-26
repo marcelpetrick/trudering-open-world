@@ -49,6 +49,28 @@ describe("REQ-068 damage by the place of the hit", () => {
     expect(after({ x: 0.5, z: 1, kmh: 25 }).caps).toEqual([false, false, false, false]);
   });
 
+  it("tears a wheel off from 60 km/h into the side beside it, and then the car stays (REQ-082)", () => {
+    // The front axle of this car is about 1.4 m ahead of its middle.
+    const side = (z: number, kmh: number, x = 0.9) => after({ x, z, kmh });
+    expect(side(1.4, 59.9).wheels).toEqual([false, false, false, false]);
+    expect(side(1.4, 60).wheels).toEqual([true, false, false, false]);
+    expect(side(-1.4, 60, -0.9).wheels).toEqual([false, false, false, true]);
+    expect(side(0.8, 60).wheels).toEqual([false, false, false, false]);
+    expect(side(2.2, 60).wheels).toEqual([false, false, false, false]);
+    expect(side(1.4, 60, 0.5).wheels).toEqual([false, false, false, false]);
+    expect([drives(side(0.8, 60)), drives(side(1.4, 60))]).toEqual([true, false]);
+  });
+
+  it("tears the front door off from 50 km/h into the middle of the side (REQ-082)", () => {
+    const side = (z: number, kmh: number, x = 0.9) => after({ x, z, kmh }).doors;
+    expect(side(0.4, 49.9)).toEqual([false, false]);
+    expect(side(0.4, 50)).toEqual([true, false]);
+    expect(side(0.4, 50, -0.9)).toEqual([false, true]);
+    expect(side(0.4, 50, 0.5)).toEqual([false, false]);
+    expect(side(-0.7, 50)).toEqual([false, false]);
+    expect(side(1.2, 50)).toEqual([false, false]);
+  });
+
   it("steams after a hard hit on the front only, up to 1", () => {
     expect(after(front(30)).steam).toBe(0);
     expect(after(front(55)).steam).toBeCloseTo(0.5, 12);

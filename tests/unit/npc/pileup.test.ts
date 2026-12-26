@@ -19,7 +19,8 @@ import {
   type Wreck,
   type WreckEvent,
 } from "../../../src/npc/pileup";
-import { hitAt } from "./fixtures";
+import { FLAT_HEIGHT } from "../../../src/npc/press";
+import { flatPress, hitAt } from "./fixtures";
 
 const flat: FlightWorld = { groundAt: () => 0 };
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
@@ -279,9 +280,10 @@ describe("pile-up of thrown cars", () => {
     expect(wreckHeight(van)).toBe(1.9);
     van.body.face = "roof";
     expect(wreckHeight(van)).toBe(2.25);
-    van.crushed = 1;
-    expect(wreckHeight(van)).toBeCloseTo(0.765, 9);
-    delete van.crushed;
+    van.press = flatPress(6);
+    expect(wreckHeight(van)).toBeLessThan(FLAT_HEIGHT);
+    expect(pileup.boxes().map(({ flat }) => flat)).toEqual([false, true]);
+    delete van.press;
     van.body.face = "wheels";
     /** The saloon comes over the van, or the other way round; true when they touch. */
     const touch = (above: Wreck, below: Wreck, high: number) => {

@@ -13,6 +13,7 @@ import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/sp
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { boxContact, closingFor, type Box } from "../../../src/npc/collision";
 import { bodyHeading } from "../../../src/npc/flight";
+import { FLAT_HEIGHT, heightAt, pressHeight, type Press } from "../../../src/npc/press";
 import { parkedCarAt } from "../../../src/police/chase";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
@@ -366,7 +367,7 @@ describe("REQ-059 a parked car", () => {
     expect(field.lying()).toEqual([box]);
     expect(field.standingCars()).toEqual([box]);
     expect(field.drop(obstacle as object)).toBe(0);
-    expect(field.shoved()).toMatchObject([{ id: 0, crushed: 1 }]);
+    expect(field.shoved()).toMatchObject([{ id: 0, press: { version: 0 } }]);
     expect(field.standingCars()).toEqual([]);
     // The traffic drives over it.
     expect(field.lying()).toEqual([]);
@@ -484,8 +485,70 @@ describe("REQ-059 a parked car", () => {
     const crush = events.find(({ type }) => type === "crush");
     expect(crush).toMatchObject({ kind: "parked" });
     expect(field.drop((crush as { obstacle: object }).obstacle)).toBe(0);
-    expect(field.shoved()).toEqual([]);
+    // It has a shape of its own from then on, and it stays where it stands (REQ-082).
+    expect(field.shoved()).toMatchObject([{ id: 0, body: { x: 0, z: 8, resting: true } }]);
     expect(field.standingCars()).toEqual([]);
     expect(field.parkedCars()).toHaveLength(1);
+  });
+
+  describe("under the tank (REQ-082)", () => {
+    const { length, width, crushes } = tank;
+    /** A saloon at z = 20 (nose to the north), and a tank that drives north from z = 0. */
+    function under(until: number, vehicle: object = { crushes }) {
+      const sites: OrientedSite[] = [
+        [60, 0, ALONG],
+        [0, 20, ALONG],
+      ];
+      const field = createBreakables({
+        grid: withParkedCars(createCarCollisionGrid([]), sites),
+        street: { ...emptyStreetLife(), parkedCars: sites },
+        trees: [],
+        groundAt: () => 0,
+        onStreet: () => true,
+      });
+      const pose = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+      const at = () => collideCar(field.grid, pose, { ...pose, z: 40 }).obstacle;
+      field.drop(at() as object);
+      let changes = 0;
+      for (let z = 14; z <= until; z += 0.1) {
+        const hull = { ...pose, z, length, width, ...vehicle };
+        changes += field.step(STEP, hull).slid.length;
+      }
+      const [car] = field.shoved();
+      return { field, changes, at, press: car?.press as Press };
+    }
+
+    it("goes flat, tells each change, and is no obstacle behind the tank", () => {
+      const { field, changes, at, press } = under(40);
+      expect(pressHeight(press)).toBeLessThan(FLAT_HEIGHT);
+      expect(changes).toBe(press.version);
+      expect(changes).toBeGreaterThan(5);
+      expect(at()).toBeUndefined();
+      expect(field.roofs().map(({ id }) => id)).toEqual([0]);
+    });
+
+    it("half pressed it is solid again once the tank has gone back, as high as it still is", () => {
+      const { field, at, press } = under(15.6);
+      expect(heightAt(press, 0, -2.1)).toBeLessThan(0.7);
+      expect(pressHeight(press)).toBeCloseTo(1.42, 6);
+      expect(at()).toBeUndefined();
+      // The tank backs away.
+      field.step(STEP, { x: 0, z: 5, heading: 0, length, width, ...{ crushes } });
+      expect(at()).toBeDefined();
+      expect(field.standingCars()).toHaveLength(2);
+      const roof = field.roofs().find(({ id }) => id === 1);
+      expect(roof?.height).toBeCloseTo(1.42, 6);
+      // It drives on: the same car goes down further.
+      const before = press.version;
+      field.drop(at() as object);
+      field.step(STEP, { x: 0, z: 20, heading: 0, length, width, ...{ crushes } });
+      expect(field.shoved()[0]?.press).toBe(press);
+      expect(press.version).toBeGreaterThan(before);
+    });
+
+    it("is not pressed by the red car, nor by a tank in the air", () => {
+      expect(under(40, { crushes: false }).press.version).toBe(0);
+      expect(under(40, { crushes, flight: { above: 3 } }).press.version).toBe(0);
+    });
   });
 });

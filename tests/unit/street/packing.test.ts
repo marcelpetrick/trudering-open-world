@@ -9,8 +9,13 @@ import {
   type TypedArray,
 } from "three";
 import { describe, expect, it } from "vitest";
+import { CAR_SHAPES, type CarShape } from "../../../src/npc/carShapes";
+import { createBody } from "../../../src/npc/flight";
+import type { Wreck } from "../../../src/npc/pileup";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
+import { variantAt } from "../../../src/street/parkedCars";
 import type { SlotBuffer } from "../../../src/uploadSlots";
+import { flatPress } from "../npc/fixtures";
 import { fakeCanvas } from "./fakeCanvas";
 
 /** A street of 1.2 km along x with lamps, lights, bins and parked cars. */
@@ -23,6 +28,16 @@ const data = parseStreetLife({
   parkedCars: Array.from({ length: 80 }, (_, i) => [i * 15 - 600, 9, 0]),
 });
 const street = () => createStreetLife(data, { terrain: () => 0 }, fakeCanvas());
+/** The parked car in row 24, flat, 2 m beside its place; without room for a shape of its own. */
+function shovedCar(): Wreck {
+  const variant = variantAt(24);
+  const pose = { x: 24 * 15 - 600, z: 11, heading: Math.PI / 2, speed: 0 };
+  return {
+    ...{ id: 24, variant, paint: 0, startX: 0, startZ: 0, unseen: 0, hitAt: 0 },
+    body: createBody(pose, CAR_SHAPES[variant] as CarShape, 0),
+    press: flatPress(variant),
+  };
+}
 const NAMES = [
   ...["Street lamps", "Lights", "Bins", "Signals (car)"],
   ...["Parked cars 0", "Parked cars 1"],
@@ -103,12 +118,12 @@ describe("the street in view (REQ-073)", () => {
       life.updateView(eye);
       uploaded(life);
       if (step === 20) life.setPostPose("lamp", 20, new Matrix4().makeTranslation(3, 0, -4), true);
-      if (step === 25) life.crushParkedCar(24);
+      if (step === 25) life.showShoved([shovedCar()], 8);
       uploaded(life);
       if (step < 30) continue;
       const fresh = street();
       fresh.setPostPose("lamp", 20, new Matrix4().makeTranslation(3, 0, -4), true);
-      fresh.crushParkedCar(24);
+      fresh.showShoved([shovedCar()], 8);
       fresh.update(step / 4, step * 250);
       fresh.updateView(eye);
       uploaded(fresh);

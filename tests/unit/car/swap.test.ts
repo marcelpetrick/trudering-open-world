@@ -76,6 +76,7 @@ describe("a vehicle put on things by the menu", () => {
       ]),
       street: {
         ...emptyStreetLife(),
+        parkedCars: [[1.2, -2, 0]],
         hedges: [
           {
             p: [

@@ -335,7 +335,7 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 
 **Jump of the buggy.** Each wheel that climbs a kerb gives the body one kick. A kerb is a rise of more than 2 cm within 1 cm; in the world every kerb is a wall of 12 or 15 cm. So a slope is no kerb at any speed. Kick and springs run in the fixed 60 Hz step ([rideGround](../src/car/model.ts)), so the jump is the same at 15, 30 and 60 frames per second. On the [14 steep banks of the map with free ground](../tests/unit/car/kerbHop.real.test.ts) the wheels stay down on the way up. Over the crest the buggy still flies up to 0.9 m high at 67 km/h, from its springs alone.
 
-**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is pressed flat. Each thing leaves the collision grid, so it breaks once. Slower than its limit a thing holds the tank at first. [After 1.5 s at full throttle](../src/car/crush.ts) it gives way as at the limit of a big tree, so a tree tips over slowly. Houses and the police car stop the tank, also when it pushes. People jump aside as with the car (REQ-031).
+**Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 1.4 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is [pressed down where the tank is over it](#b55-cars-that-crumple-and-get-pressed-flat-req-082). Each thing leaves the collision grid, so it breaks once. Slower than its limit a thing holds the tank at first. [After 1.5 s at full throttle](../src/car/crush.ts) it gives way as at the limit of a big tree, so a tree tips over slowly. Houses stop the tank, also when it pushes, and a police car does while the police hold the player. People jump aside as with the car (REQ-031).
 
 **Gun.** The gun reaches 3.1 m over the bow and has no collision shape. The [turret](../src/car/turret.ts) looks 1.1 s ahead on the way of the tank and turns the gun aside before a house or a tree, at most 86° per second, and back again behind it. Only houses and trees count; the gun passes over everything else. Where that is too slow or a wall is beside the turret, the gun slides back until its muzzle is at the bow. There it is inside the collision box, which never enters a house.
 
@@ -459,7 +459,7 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | Basketball hoop | a hit from 35 km/h | 5 | circle | instance |
 | Table tennis table | a hit from 35 km/h | 3 | box | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | two hits from 15 km/h or one from 70 km/h ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
-| Parked car | shoved and dented from 25 km/h; the tank presses it flat | 84 | box | instance; a mesh of its own once it was shoved; the tank presses it flat |
+| Parked car | shoved and dented from 25 km/h | 84 | box | instance; a mesh of its own while it is one of the [nearest damaged ones](#b55-cars-that-crumple-and-get-pressed-flat-req-082); the tank presses it flat |
 | Railing of a bridge | a hit from 15 km/h: it is a fence | in the fences | thin box per stretch | a fence of wire mesh |
 | Wooden ramp | **nothing: it is ground.** A vehicle drives over it from its low end ([REQ-067](#jumps-and-ramps-req-067)) | 10 | box with an open low end | one mesh |
 | Houses, garages and other buildings | **nothing: it holds** | 17,493 outlines | outline | holds |
@@ -497,7 +497,7 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 | Bin | 10 km/h | 12.8 km/h | 1.4 km/h |
 | Fence, hedge, bench | 15 km/h | 19.2 km/h | 2.2 km/h |
 | Bicycle stand, post box | 25 km/h | 32.1 km/h | 3.6 km/h |
-| Parked car | shoved from 25 km/h | shoved from 32.1 km/h | pressed flat at any speed |
+| Parked car | shoved from 25 km/h | shoved from 32.1 km/h | pressed down at any speed |
 | Tree below 9 m, garden wall, bus shelter, speed camera | 35 km/h | 44.9 km/h | 5.1 km/h |
 | Tree, 9 m or higher | 50 km/h | 64.1 km/h | 7.2 km/h |
 | Post ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | bends at 15, breaks at 70 km/h | bends at 15, breaks at 70 km/h | any speed |
@@ -1530,7 +1530,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | `src/npc/impact.ts` | The hit of a vehicle or of another thrown car: how far the car is pushed, how it turns, and what the hitter loses. |
 | `src/npc/pileup.ts` | The list of thrown cars (at most 6). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
 | `src/npc/simulation.ts` | Takes a hit car off its lane into the pile-up, steps the flights, and gives the wrecks to traffic and people. |
-| `src/npc/wrecks.ts` | One mesh per wreck, the near body of [B54](#b54-bodies-of-the-traffic-cars-req-077). It follows the box, dents where it is hit or lands, cracks and breaks its glass, and blinks its hazard lights. |
+| `src/npc/wrecks.ts` | One mesh per wreck, the near body of [B54](#b54-bodies-of-the-traffic-cars-req-077). It follows the box, dents where it is hit or lands, [crumples and gets pressed](#b55-cars-that-crumple-and-get-pressed-flat-req-082), cracks and breaks its glass, and blinks its hazard lights. |
 | `src/npc/wreckGrid.ts` | What a wreck runs into, through the car collision grid. Houses and thick trees stop it. What a car can break gives way ([REQ-059](#only-houses-hold-req-059)). |
 | `src/npc/crashDamage.ts` | What a hit breaks, by its place and speed, and whether the car still drives. |
 | `src/npc/drivers.ts` | The driver: gets out, walks round the car, complains, runs from danger, gets in again. |
@@ -1561,6 +1561,8 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 | Bumper | 15 km/h | Hangs at the side away from the hit |
 | Bumper | 45 km/h, or a second hit | Falls off and lies on the road |
 | Hub cap beside the hit | 25 km/h | Lies on the road |
+| Front door, hit from the side | 50 km/h | Lies on the road |
+| Wheel, hit from the side beside its axle | 60 km/h | Lies on the road; the corner sags and the car does not drive any more |
 | Engine, hit on the front | 30 km/h | Steam; full at 80 km/h |
 
 Undamaged traffic cars share their geometry. A car gets its own when it is hit, and then takes one draw call, with its glass ([B54](#b54-bodies-of-the-traffic-cars-req-077)).
@@ -2748,7 +2750,7 @@ They lie one after the other in one buffer. So the cars of a level are two uploa
 
 **The police car.** It is a short saloon, 4.1 m long (that of the traffic has 4.5 m), in silver ([carDesigns.ts](../src/npc/carDesigns.ts), `POLICE_VARIANT`). It never drives in the traffic, as it is not in `CAR_MIX`. The shader draws the blue band and the word POLIZEI on it, only for this type. The two blue lights are boxes of their own on the roof ([B39](#b39-police-chase-req-051)).
 
-**Heights.** The height of a body in `CAR_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/npc/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a flat one with what is left of it.
+**Heights.** The height of a body in `CAR_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/npc/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a pressed one with [the highest place that is left](#b55-cars-that-crumple-and-get-pressed-flat-req-082).
 
 **Drawn once while loading.** A shader, a texture or a buffer goes to the graphics card when it is drawn for the first time. So the first picture draws every kind of car 500 m below the ground, where nobody sees it: both levels of the parked cars, the traffic and the police car, and a car with damage. `withEveryCar` in [main.ts](../src/main.ts) asks each layer for this with `rehearse()`, which returns the function that takes the cars away again. After a lost graphics context the next picture does it once more. The same cars are there when the game compiles its materials. A level that already shows a car stays as it is. The picture belongs to loading; the game counts as ready one picture later. The scenes of the tests leave this out. Without it the first near car would send 1.8 MB during play, and the first crash would wait for its shader.
 
@@ -2767,3 +2769,42 @@ They lie one after the other in one buffer. So the cars of a level are two uploa
 1. Run `npx vitest run tests/unit/npc tests/unit/street`. All tests pass.
 2. Run `npx playwright test --project=scenes tests/e2e/scenes/cars.spec.ts`. Both tests pass. Each test attaches its picture to the report.
 3. Open the report with `npx playwright show-report` and look at the pictures `cars-near` and `cars-far`: eight cars stand in a row. The police car is not among them; see [the picture of an arrest](img/arrest.png).
+
+### B55. Cars that crumple and get pressed flat (REQ-082)
+
+[REQ-082](requirements.md#requirements) · [A-79](requirements.md#assumptions-to-confirm) · [cost](perf.md#cars-that-crumple-and-get-pressed-flat-req-082)
+
+Traffic cars, parked cars and police cars use the same code for their damage. It works on the near bodies of [B54](#b54-bodies-of-the-traffic-cars-req-077), without a model file.
+
+| File | Job |
+|---|---|
+| [crunch.ts](../src/npc/crunch.ts) | How deep the ends, the sides and the roof are pushed in by hard hits, and the folds in the bonnet and the boot. |
+| [press.ts](../src/npc/press.ts) | The grid of heights that the tank leaves on a car, and how far the tank climbs on it. |
+| [crumple.ts](../src/npc/crumple.ts) | Brings the points of a body down to that grid. |
+| [wrecks.ts](../src/npc/wrecks.ts) | Puts all of it together for the mesh of one car. |
+| [damages.ts](../src/npc/damages.ts) | The broken parts of parked cars and police cars. Traffic cars have them in [aftermath.ts](../src/npc/aftermath.ts). |
+| [tankGround.ts](../src/npc/tankGround.ts) | The height and the tilt of the tank while it climbs over cars. |
+| [shovedCars.ts](../src/street/shovedCars.ts) | Which parked cars have a mesh of their own. |
+| [pressing.ts](../src/audio/pressing.ts) | The sound: the crash sounds that exist, one after the other. |
+
+**A hard hit.** Up to 8 m/s a hit only makes a dent. Above it the depth is 0.035 · √(v² − 8²) m, so it grows with the energy, and the energies of several hits add up. The far corner of the same end goes in by a quarter at least. The sheet in front of the axle gets shorter, the lid over it folds up to a ridge like a tent, and the cabin stays. A side goes in up to 1.3 m to both sides of the hit, and its wheels move with it. A hit from above lowers the roof from 1.5 m/s on, by 0.045 · √(v² − 1.5²) m.
+
+**The order of the shape.** `wrecks.ts` starts from the whole body each time: dents, then the crumpled ends, a hanging bumper, the press grid, and at last the parts that are gone. So a car has the same shape in whatever order the pictures come. A mesh is made again only when its damage changed; the grid changes in steps of 3 cm. The tank changes it in nearly every step, so `flatten` makes at most one car anew for each picture, about 15 times a second, and the cars take turns. The last change always shows.
+
+**The press grid.** Each car has 7 × 17 places. In each step the tank lowers those that are under it to the room it has there: 22 cm under the tracks, 42 cm under the belly, more towards the bow and the stern. Sheet beside it is pulled down and rises by at most 1.4 m in a metre. The mesh, the height of the car and the climbing tank read the same grid, so they always fit together.
+
+**The tank climbs only in the picture.** Its way on the ground stays that of the 2D physics, so no car can hold it, lift it or throw it. `tankGround` finds the height and the tilt from what is left under the tracks. When the player's tank stands on nothing but the road, the numbers are those of before.
+
+**Who is pressed.** The tank throws a traffic car off its lane when it touches it. The grid changes only when the driver is out. A car under the tank is held on its place, so it does not slip away or through a wall. A car that is nowhere higher than 55 cm is flat: the traffic drives over it, the player too.
+
+**Police cars.** `patrol.rollOver` takes the police cars that the tank touches out of the squad and gives their poses to the pile-up. There they are wrecks as all others, with the police body, and an officer gets out. The place in the squad stays empty until the next chase. Hits by the red car or the buggy only dent a police car; it drives on.
+
+**At most eight shapes.** `OWN_SHAPES` in [carFleet.ts](../src/npc/carFleet.ts) counts for all layers together. The people layer heals the farthest car in the traffic when there are more; the parked cars get what is left, the nearest first. A parked car without a place is drawn by the instances again, whole or as a simple flat one.
+
+**Freed.** The mesh of a damaged car goes when the car is towed away, is whole again or gives its place to a nearer one. When the [guard](#b51-the-game-does-not-crash-req-080) starts the people again, `dispose` frees the hit cars with their layer. When it stops the police, `clear` in [model.ts](../src/police/model.ts) frees the dented police cars; their shared material stays for the next chase, as the model lives as long as the page. So do the streets with the parked cars. The loose parts share one mesh as before.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/npc tests/unit/street tests/unit/police`. All tests pass.
+2. Run `npx playwright test --project=scenes tests/e2e/scenes/squash.spec.ts`. All four tests pass, and each attaches its pictures to the report. To keep them in a folder, set `SQUASH_PICTURES` to it.
+3. Look at the pictures: each type whole, hit in front and pressed flat, the tank on a boot, a lost door, a lost wheel and a bent rear.

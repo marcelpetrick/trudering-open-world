@@ -113,6 +113,18 @@ export function createAftermath(
       const wreck = battered.get(id);
       if (wreck) place(wreck.body, pose, speed);
     },
+    /**
+     * REQ-082: at most so many damaged cars drive with a shape of their own. The farthest from the
+     * eye are whole again; nobody looks at them closely.
+     */
+    heal(most: number, eye: { readonly x: number; readonly z: number }) {
+      const distance = ({ body }: Wreck) => Math.hypot(body.x - eye.x, body.z - eye.z);
+      const nearest = [...battered.values()].sort((a, b) => distance(a) - distance(b));
+      for (const { id } of nearest.slice(most)) {
+        battered.delete(id);
+        records.delete(id);
+      }
+    },
     damageOf: (id: number): CarDamage | undefined => records.get(id)?.damage,
     /** True while nobody drives the car: its hazard lights blink. */
     waits: (id: number): boolean => !battered.has(id) && records.get(id)?.drive === undefined,
@@ -144,7 +156,7 @@ export function createAftermath(
       const cars = wrecks.map((wreck) => {
         const { id, body } = wreck;
         const { damage, hitAt, stranded, drive } = recordOf(id);
-        const crushed = wreck.crushed !== undefined;
+        const crushed = wreck.press !== undefined;
         const able = body.face === "wheels" && !crushed && !stranded && drives(damage);
         const still = body.resting && !drive;
         if (able) places -= 1;

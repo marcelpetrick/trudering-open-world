@@ -9,16 +9,17 @@ import {
 } from "three";
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
-import { STILL, createFleet, plateOf, type CarHost } from "../../../src/npc/carFleet";
-import { CAR_SHAPES, PAINTS } from "../../../src/npc/carShapes";
+import { OWN_SHAPES, STILL, createFleet, plateOf, type CarHost } from "../../../src/npc/carFleet";
+import { CAR_SHAPES, PAINTS, type CarShape } from "../../../src/npc/carShapes";
 import type { Box } from "../../../src/npc/collision";
 import { createBody } from "../../../src/npc/flight";
 import type { Wreck } from "../../../src/npc/pileup";
+import { FLAT_HEIGHT, type Press } from "../../../src/npc/press";
 import { CAR_RING } from "../../../src/npc/spawn";
 import { parkedCarAt } from "../../../src/police/chase";
-import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
+import { parkedBoxes, variantAt, withParkedCars } from "../../../src/street/parkedCars";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
-import { instanceValues } from "../npc/fixtures";
+import { flatPress, instanceValues } from "../npc/fixtures";
 import { fakeCanvas } from "./fakeCanvas";
 
 const data = parseStreetLife({
@@ -197,10 +198,10 @@ it("finds the parked car of a crash by the box that the grid stands for (REQ-051
 describe("parked cars that a hit shoves away (REQ-059)", () => {
   const box = parkedBoxes(data.parkedCars)[0] as Box;
   const [shape] = CAR_SHAPES;
-  const car = (crushed?: number): Wreck => ({
+  const car = (press?: Press): Wreck => ({
     ...{ id: 0, variant: 0, paint: PAINTS[0] as number, startX: 0, startZ: 0, unseen: 0, hitAt: 0 },
     body: createBody({ ...box, z: box.z + 5, speed: 0 }, shape, 3),
-    ...(crushed !== undefined && { crushed }),
+    ...(press && { press }),
   });
 
   it("draws the car at its new place instead of the old one, dented and without hazard lights", () => {
@@ -224,11 +225,40 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
       ...{ dent: [-1, 0, 0], speed: 8 },
     });
     expect(nose()).not.toEqual(smooth);
-    life.showShoved([car(1)]);
-    expect(mesh.scale.y).toBeCloseTo(0.34, 9);
+    const press = flatPress(0);
+    life.showShoved([car(press)]);
+    // The next picture shows it.
+    life.updateView({ x: box.x, z: box.z });
+    const height = Math.max(...nose().filter((_, i) => i % 3 === 1));
+    expect(height).toBeLessThan(FLAT_HEIGHT + 0.03);
+    expect(life.group.getObjectByName("NPC wreck")).toBe(mesh);
     // It stays away from its old place in a new view.
     life.updateView({ x: box.x, z: box.z });
     expect(counts(life)).toEqual([0, 0]);
+  });
+
+  it("a hard hit takes parts off it as off a car of the traffic (REQ-082)", () => {
+    const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+    life.updateView({ x: box.x, z: box.z });
+    const moved = car();
+    const hit = (kmh: number) =>
+      life.dentShoved({
+        ...{ index: 0, x: moved.body.x + shape.length / 2, y: 3.55, z: moved.body.z },
+        ...{ dent: [-1, 0, 0], speed: kmh / 3.6 },
+      });
+    // Nothing falls off a car that is not drawn on its own.
+    expect(hit(60)).toBeUndefined();
+    life.showShoved([moved]);
+    const loose = hit(60);
+    expect(loose?.parts.map(({ kind }) => kind)).toEqual(["glass", "glass", "bumper"]);
+    expect([loose?.body, loose?.paint]).toEqual([moved.body, moved.paint]);
+    // The parts are gone, and slow touches take nothing.
+    expect(hit(60)?.parts).toEqual([]);
+    // A car that was given back to the others is whole again.
+    life.showShoved([moved], 8);
+    moved.body.x += 1;
+    life.showShoved([moved]);
+    expect(hit(60)?.parts).toHaveLength(3);
   });
 
   it("does nothing in a street without parked cars", () => {
@@ -238,28 +268,100 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
   });
 });
 
-describe("things that the tank rolls over (REQ-058)", () => {
-  it("presses that parked car flat where it stands, and it stays flat in a new view", () => {
-    const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
-    const [near, far] = levelsOf(life) as [InstancedMesh, InstancedMesh];
-    const heights = (cars = near) =>
-      Array.from({ length: cars.count }, (_, i) => {
-        const matrix = new Matrix4();
-        cars.getMatrixAt(i, matrix);
-        return [matrix.elements[12], matrix.elements[13], matrix.elements[5]];
-      });
-    life.crushParkedCar(1);
+describe("at most eight cars have a shape of their own (REQ-082)", () => {
+  const sites = Array.from({ length: 12 }, (_, row): [number, number, number] => [20 * row, 0, 0]);
+  const street = () => {
+    const life = createStreetLife(
+      parseStreetLife({ parkedCars: sites }),
+      { terrain: () => 3 },
+      fakeCanvas(),
+    );
+    life.updateView({ x: 0, z: 0 });
+    return life;
+  };
+  const boxes = parkedBoxes(sites);
+  const wreck = (id: number, press?: Press): Wreck => {
+    const box = boxes[id] as Box;
+    const shape = CAR_SHAPES[variantAt(id)] as CarShape;
+    return {
+      ...{ id, variant: variantAt(id), paint: 0, startX: 0, startZ: 0, unseen: 0, hitAt: 0 },
+      body: createBody({ ...box, z: 2, speed: 0 }, shape, 3),
+      ...(press && { press }),
+    };
+  };
+  /** The places along x of the cars with a mesh of their own, and of the instances with height. */
+  const own = (life: ReturnType<typeof street>) =>
+    life.group.children
+      .filter(({ name }) => name === "NPC wreck")
+      .map(({ position }) => position.x)
+      .sort((a, b) => a - b);
+  const instances = (life: ReturnType<typeof street>) =>
+    levelsOf(life)
+      .flatMap((cars) =>
+        Array.from({ length: cars.count }, (_, i) => {
+          const matrix = new Matrix4();
+          cars.getMatrixAt(i, matrix);
+          const { elements } = matrix;
+          return [elements[12], elements[14], elements[5]] as [number, number, number];
+        }),
+      )
+      .sort(([a], [b]) => a - b);
+
+  it("the far ones go back to the others, flat when the tank was on them", () => {
+    expect(OWN_SHAPES).toBe(8);
+    const life = street();
+    const cars = sites.map((_, id) => wreck(id, id % 2 ? flatPress(variantAt(id)) : undefined));
+    life.showShoved(cars);
+    expect(own(life)).toEqual([0, 20, 40, 60, 80, 100, 120, 140]);
     const flat = Math.fround(0.34);
-    expect(heights(far)).toEqual([
-      [7, 3, 1],
-      [600, 3, flat],
-    ]);
-    life.updateView({ x: 600, z: 0 });
-    expect(heights()).toEqual([[600, 3, flat]]);
-    // A car that is not there changes nothing, also in a street without parked cars.
-    life.crushParkedCar(-1);
-    expect(heights()).toEqual([[600, 3, flat]]);
-    const empty = createStreetLife(parseStreetLife({}), { terrain: () => 3 }, fakeCanvas());
-    expect(() => empty.crushParkedCar(0)).not.toThrow();
+    const simple = [
+      [160, 2, 1],
+      [180, 2, flat],
+      [200, 2, 1],
+      [220, 2, flat],
+    ];
+    expect(instances(life)).toEqual(simple);
+    // They stay so in a new view, and nothing is made anew while nothing changes.
+    const before = life.group.children.slice();
+    life.updateView({ x: 220, z: 0 });
+    life.showShoved(cars);
+    expect(instances(life)).toEqual(simple);
+    expect(life.group.children).toEqual(before);
+  });
+
+  it("the traffic counts too, and the farthest car gives up its shape", () => {
+    const life = street();
+    const cars = [0, 1, 2, 3].map((id) => wreck(id));
+    life.showShoved(cars, 5);
+    expect(own(life)).toEqual([0, 20, 40]);
+    // Two more cars of the traffic were hit, and the player is at the other end now.
+    life.updateView({ x: 40, z: 0 }, 7);
+    expect(own(life)).toEqual([40]);
+    life.updateView({ x: 40, z: 0 }, 9);
+    expect(own(life)).toEqual([]);
+    expect(instances(life).filter(([, z]) => z === 2)).toHaveLength(4);
+  });
+
+  it("a simple car that is hit or pressed again gets a shape again, and a towed one goes", () => {
+    const life = street();
+    const cars = [0, 1].map((id) => wreck(id));
+    life.showShoved(cars, 8);
+    expect(own(life)).toEqual([]);
+    const at = () => instances(life).filter(([, z]) => z === 2);
+    expect(at()).toHaveLength(2);
+    const [first, second] = cars as [Wreck, Wreck];
+    first.body.x += 1;
+    life.showShoved(cars);
+    expect(own(life)).toEqual([1]);
+    expect(at()).toEqual([[20, 2, 1]]);
+    second.press = flatPress(second.variant);
+    life.showShoved(cars);
+    expect(own(life)).toEqual([1, 20]);
+    expect(at()).toEqual([]);
+    life.showShoved(cars, 8);
+    expect(at()).toHaveLength(2);
+    life.showShoved([], 8);
+    expect(at()).toEqual([]);
+    expect(own(life)).toEqual([]);
   });
 });

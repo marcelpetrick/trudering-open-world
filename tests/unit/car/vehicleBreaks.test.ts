@@ -229,7 +229,7 @@ describe("what the tank crushes", () => {
     const grid = withPosts(withParkedCars(createCarCollisionGrid([]), [[0, AT, 0]]), [
       { x: 1, z: AT + 6, radius: 0.07 },
     ]);
-    const field = world({ grid });
+    const field = world({ grid, street: { parkedCars: [[0, AT, 0]] } });
     const before = field.grid;
     const [car, post] = [
       { x: 0, z: AT, heading: 0 },

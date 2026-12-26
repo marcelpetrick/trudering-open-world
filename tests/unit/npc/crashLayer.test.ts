@@ -9,6 +9,7 @@ import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
 import type { BubbleCanvas } from "../../../src/npc/bubbles";
+import { OWN_SHAPES } from "../../../src/npc/carFleet";
 import { CAR_SHAPES } from "../../../src/npc/carShapes";
 import { closingFor } from "../../../src/npc/collision";
 import { DRIVER_LINES } from "../../../src/npc/drivers";
@@ -105,11 +106,24 @@ describe("REQ-068 a crash in the layer", () => {
       // No hazard lights, and the driver sits in the car again.
       expect(instanceValues(mesh, "instanceLamps")).toEqual([0, 0, 0, 1]);
     }
+    expect(layer.ownShapes).toBe(1);
     // Hit again, it is the same mesh with one more dent.
     hit(30);
     run(DT);
     expect(layer.stats).toMatchObject({ wrecks: 1, battered: 0 });
     expect(named("NPC wreck")).toBe(mesh);
+  });
+
+  it("dented police cars leave less room for damaged cars in the traffic (REQ-082)", () => {
+    const { layer, run, hit } = street();
+    hit(20);
+    run(45);
+    const left = (dentedPolice: number) => {
+      layer.update(DT, { x: 0, z: 30, dentedPolice }, new PerspectiveCamera());
+      return [layer.stats.battered, layer.ownShapes];
+    };
+    expect(left(OWN_SHAPES - 1)).toEqual([1, 1]);
+    expect(left(OWN_SHAPES)).toEqual([0, 0]);
   });
 
   it("a hard hit leaves parts and marks on the road, and a front hit steams", () => {
@@ -191,8 +205,17 @@ describe("REQ-068 a crash in the layer", () => {
     /** The red car comes down over the wreck as in the game; its steps, and what it hit. */
     const comeDown = (flat: boolean, above: number, climb: number, speed = 8, behind = 0) => {
       const { layer, car, run, hit } = street();
-      if (flat) layer.collideCar({ ...carPose(graph, car), speed: 1 }, tank);
-      else hit(20);
+      if (flat) {
+        const pose = carPose(graph, car);
+        const over = (way: number) => ({
+          ...{ x: pose.x + way * Math.sin(pose.heading), z: pose.z + way * Math.cos(pose.heading) },
+          ...{ heading: pose.heading, speed: 1 },
+        });
+        layer.collideCar(over(0), tank);
+        // Its driver is out in the next step.
+        run(DT);
+        for (let way = -5; way <= 5; way += 0.1) layer.collideCar(over(way), tank);
+      } else hit(20);
       run(2);
       const [box] = layer.simulation.wreckBoxes();
       if (!box) throw new Error("no wreck");

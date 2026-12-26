@@ -3,6 +3,7 @@
 // REQ-052: with police chases off no chase starts, and turning them off ends a running one.
 import { expect, test, type Page } from "./helpers/test";
 import { CAR_WIDTH } from "../../src/car/spec";
+import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS } from "./helpers/budget";
 import { outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
@@ -225,6 +226,50 @@ test("REQ-051 the police car is solid for the player's car and for the walker", 
   await putInside("walker");
   await ticksPassed(page, await ticks(page), 2);
   expect(await walkerAway()).toBeGreaterThan(CAR_WIDTH / 2);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-082 the tank presses a police car flat, and the chase goes on with the others", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, "tank");
+  }, VEHICLE_STORAGE_KEY);
+  const errors = await load(page, "&npc=1", { arrestScene: false });
+  await drive(page);
+  await startChase(page);
+  await carShows(page);
+  /** Puts the tank 9 m behind the nearest police car, at 36 km/h towards it. */
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => {
+          const police = window.__game?.police;
+          if (police?.phase !== "chasing" || !police.car) return;
+          if (window.__game?.npc?.states.wrecks.some(({ id }) => id < 0)) return;
+          const { x, z, heading } = police.car;
+          const { __teleport: put } = window as unknown as {
+            __teleport: (who: "car", ...pose: readonly number[]) => void;
+          };
+          put("car", x - 9 * Math.sin(heading), z - 9 * Math.cos(heading), heading, 15);
+        });
+        const from = await ticks(page);
+        await ticksPassed(page, from, 90);
+        return page.evaluate(() =>
+          (window.__game?.npc?.states.wrecks ?? [])
+            .filter(({ id }) => id < 0)
+            .some(({ height }) => height < 1.2),
+        );
+      },
+      { timeout: 180_000 },
+    )
+    .toBe(true);
+  await page.keyboard.up("KeyW");
+  // The other cars go on: the player is chased or caught.
+  await expect.poll(async () => (await police(page)).cars.length).toBeGreaterThan(0);
+  expect(["chasing", "caught"]).toContain((await police(page)).phase);
   expect(errors).toEqual([]);
 });
 

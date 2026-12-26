@@ -326,6 +326,17 @@ New objects per picture (KiB), from the [scene benchmark](#typical-scenes-req-07
 - **Crash:** both builds end in the same state. The largest rises in the heap profile are in the renderer of three.js and in the part of the code with the hit cars. Which line makes them is not measured.
 - **Shaders in play:** the crash scene adds 1 shader program, before 2.
 
+## Cars that crumple and get pressed flat (REQ-082)
+
+[REQ-082](requirements.md#requirements) · [How it works](tech.md#b55-cars-that-crumple-and-get-pressed-flat-req-082)
+
+- **Draw calls and triangles stay the same** while no car is damaged. On high, 1280 × 720, mean of all frames, 2026-12-26: start 157 calls and 616,126 triangles, junction 82 and 520,891, drive at 50 km/h 139 and 615,340, police chase 144 and 625,949, crash 141 and 625,800, tank 107 and 637,896. All five [triangle limits](#the-limit-on-triangles) hold.
+- **A damaged car** is one draw call with 7,530 triangles, as before. At most eight have a mesh of their own, all kinds together. Before, each shoved parked car had one until it was towed away.
+- **A new mesh for a pressed car** takes 5 to 8 ms on the processor (one car in Node.js, load average 34 to 40 on 20 threads). The tank changes the car in every second step. So the game makes at most one mesh for each picture and about 15 a second. Without this rule it was up to 30 meshes in one slow picture.
+- **The press grid** takes 0.01 to 0.03 ms for each step and each car under the tank.
+- **Not measured:** the processor time next to v0.29.0 at the same time on the same machine, and a graphics card.
+- **Download:** the scripts of the start are about 15 kB larger without gzip: 1,470,766 bytes. That is 8,667 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:
@@ -338,7 +349,7 @@ On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a sha
 
 - **Graphics memory:** one more vertex attribute in the mesh of the street furniture, 16 bytes per vertex. The boxes of the fences and hedges with the spare ones take 0.8 MB of it (calculated).
 - **Download:** the scripts are 5 kB larger with gzip, together with the shoved cars and felled trunks. No image is loaded.
-- **Shoved cars:** each one is a mesh of its own, as a thrown traffic car: one draw call, which ends when it is towed away. Since [REQ-077](#bodies-of-the-traffic-cars-req-077) it is not drawn in the shadow map.
+- **Shoved cars:** the nearest damaged ones have a mesh of their own, [at most eight with all other cars](#cars-that-crumple-and-get-pressed-flat-req-082): one draw call each. The others are instances again. Since [REQ-077](#bodies-of-the-traffic-cars-req-077) such a mesh is not drawn in the shadow map.
 - **Frame time:** a fence or hedge that fills the picture costs more per pixel than a plain box. On the laptop's Intel Iris Xe the frame time with them in view was the same before and after, about 17 ms at 60 Hz. A phone is not measured.
 
 ### Many felled trees

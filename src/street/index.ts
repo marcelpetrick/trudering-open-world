@@ -22,7 +22,6 @@ import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three"
 import type { FetchFile } from "../guard/worldFetch";
 import type { Wreck } from "../npc/pileup";
 import type { LightState as NpcLightState } from "../npc/traffic";
-import { createWrecks } from "../npc/wrecks";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { uploadSlots } from "../uploadSlots";
 import { createBarrierMaterial } from "./barrierLook";
@@ -41,6 +40,7 @@ import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
 import type { Painter } from "./signFaces";
 import type { PostKind } from "./posts";
 import type { Knock } from "./shoved";
+import { createShovedCars } from "./shovedCars";
 import type { CarAspect } from "./signals";
 import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
 import type { Point2, SpeedTrapHit } from "./speedTrap";
@@ -129,7 +129,9 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const group = new Group();
   group.name = "Street life";
   const parked = instanceParkedCars(data.parkedCars, heightAt);
-  const shoved = parked && createWrecks(group, parked.mesh, undefined, false);
+  const shoved = parked && createShovedCars(group, parked);
+  /** Where the last view was from. */
+  const viewer = { x: 0, z: 0 };
   // REQ-059: spare boxes for the rests of torn fences and hedges.
   const pieces = barrierPieces(data);
   const spares = spareBoxes(pieces);
@@ -298,10 +300,15 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       state = next;
       recolor();
     },
-    /** Pack the nearby instances that can be seen, including when the view turns in place. */
-    updateView(view: Point2 | Camera) {
+    /**
+     * Pack the nearby instances that can be seen, including when the view turns in place. So many
+     * `ownShapes` of damaged cars are in use outside the street (REQ-082).
+     */
+    updateView(view: Point2 | Camera, ownShapes = 0) {
       const camera = view instanceof Camera ? view : undefined;
       const eye = view instanceof Camera ? view.position : view;
+      Object.assign(viewer, { x: eye.x, z: eye.z });
+      shoved?.view(viewer, ownShapes);
       const x = Math.round(eye.x / VIEW_CELL) * VIEW_CELL;
       const z = Math.round(eye.z / VIEW_CELL) * VIEW_CELL;
       if (camera) {
@@ -348,21 +355,12 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
         for (const step of undo) step?.();
       };
     },
-    /** REQ-059: draws the parked cars that were shoved away where they are now. */
-    showShoved(cars: readonly Wreck[]) {
-      if (!parked || !shoved) return;
-      const fresh = cars.filter(({ id }) => !shoved.has(id));
-      if (fresh.length > 0) parked.take(fresh.map(({ id }) => id));
-      shoved.sync(cars);
+    /** REQ-059: draws the parked cars that were shoved away or pressed where they are now. */
+    showShoved(cars: readonly Wreck[], ownShapes = 0) {
+      shoved?.show(cars, viewer, ownShapes);
     },
-    /** REQ-059: dents a shoved car where it was hit. */
-    dentShoved(knock: Knock) {
-      shoved?.dent(knock.index, knock);
-    },
-    /** REQ-058: the tank has rolled over the parked car with this index. */
-    crushParkedCar(index: number) {
-      parked?.crush(index);
-    },
+    /** REQ-059: dents a shoved car where it was hit. Returns what falls off it (REQ-082). */
+    dentShoved: (knock: Knock) => shoved?.dent(knock),
     /** Checks one car tick against the cameras that stand; returns the hit to show in the HUD. */
     observeCar(
       previous: Point2,

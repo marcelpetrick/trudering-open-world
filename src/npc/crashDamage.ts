@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-068: what a hit breaks on a traffic car, by its place and its speed (A-68): bumpers hang and
- * fall off, lamps and hub caps go, and a hard hit on the front makes the engine steam. Pure state;
+ * fall off, lamps and hub caps go, a very hard one tears off a wheel or a door (REQ-082), and a hard
+ * hit on the front makes the engine steam. Pure state;
  * wrecks.ts, looseParts.ts and steam.ts show it.
  */
 
@@ -15,6 +16,9 @@ export interface CarDamage {
   /** Broken lamps and lost hub caps: front left, front right, rear left, rear right. */
   readonly lamps: [boolean, boolean, boolean, boolean];
   readonly caps: [boolean, boolean, boolean, boolean];
+  /** Lost wheels, in the same order, and lost front doors: left, right (REQ-082). */
+  readonly wheels: [boolean, boolean, boolean, boolean];
+  readonly doors: [boolean, boolean];
   /** The speeds of all hits in km/h, added up. */
   wear: number;
   /** Steam from the engine, 0 to 1. */
@@ -35,6 +39,12 @@ const HANG_KMH = 15;
 const LOSE_KMH = 45;
 /** From this speed a hit beside a wheel takes its hub cap. */
 const CAP_KMH = 25;
+/** From these speeds a hit into the side tears off the wheel or the front door there. */
+const WHEEL_KMH = 60;
+const DOOR_KMH = 50;
+/** Where the axles and the front doors are, as shares of the half length. */
+const AXLE = [0.42, 0.82] as const;
+const DOOR = [-0.2, 0.42] as const;
 /** A hit on the front steams from here on, and fully this much faster. */
 const STEAM_KMH = 30;
 const STEAM_SPAN = 50;
@@ -52,6 +62,8 @@ export function newDamage(): CarDamage {
     hinges: [1, 1],
     lamps: [false, false, false, false],
     caps: [false, false, false, false],
+    wheels: [false, false, false, false],
+    doors: [false, false],
     wear: 0,
     steam: 0,
   };
@@ -67,7 +79,13 @@ export function hurt(
   const end = z > 0 ? 0 : 1;
   const side = x > 0 ? 0 : 1;
   const corner = 2 * end + side;
-  if (kmh >= CAP_KMH && Math.abs(x) >= halfWidth - SIDE) damage.caps[corner] = true;
+  if (Math.abs(x) >= halfWidth - SIDE) {
+    const along = z / halfLength;
+    const within = ([from, to]: readonly [number, number], at: number) => at >= from && at <= to;
+    if (kmh >= CAP_KMH) damage.caps[corner] = true;
+    if (kmh >= WHEEL_KMH && within(AXLE, Math.abs(along))) damage.wheels[corner] = true;
+    if (kmh >= DOOR_KMH && within(DOOR, along)) damage.doors[side] = true;
+  }
   if (Math.abs(z) < halfLength - END) return;
   if (Math.abs(x) < MIDDLE) {
     if (kmh >= LAMPS_KMH) damage.lamps[2 * end] = damage.lamps[2 * end + 1] = true;
@@ -82,6 +100,6 @@ export function hurt(
 }
 
 /** True while the car can still drive. */
-export function drives({ wear, steam }: CarDamage): boolean {
-  return wear <= DRIVES_WEAR && steam < DRIVES_STEAM;
+export function drives({ wear, steam, wheels }: CarDamage): boolean {
+  return wear <= DRIVES_WEAR && steam < DRIVES_STEAM && !wheels.includes(true);
 }

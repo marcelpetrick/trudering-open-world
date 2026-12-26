@@ -23,7 +23,8 @@ import {
   type MovingCar,
 } from "../npc/collision";
 import { bodyHeading, createBody, pushBody, stepBody, type FlightEvent } from "../npc/flight";
-import type { Wreck } from "../npc/pileup";
+import { wreckHeight, type Wreck } from "../npc/pileup";
+import { FLAT_HEIGHT, newPress, pressUnder } from "../npc/press";
 import type { WreckHit } from "../npc/wrecks";
 import type { OrientedSite } from "./furniture";
 import type { PointXZ } from "./posts";
@@ -48,6 +49,9 @@ interface Solids<Item extends object> {
 export interface Knock extends WreckHit {
   readonly index: number;
 }
+
+/** The vehicle of the player; a tank `crushes`. */
+type PressingHull = Hull & { readonly crushes?: boolean };
 
 /** The height of a bumper (m), where cars touch. */
 const BUMPER = 0.55;
@@ -95,6 +99,8 @@ export function createParkedField<
   }
   const shoved = new Map<number, Wreck>();
   const moving = new Set<Wreck>();
+  /** The cars that a tank stands or drives on (REQ-082). */
+  const under = new Set<Wreck>();
   /** The rows of the cars that are no obstacle any more: flat ones and towed ones. */
   const cleared = new Set<number>();
 
@@ -183,6 +189,41 @@ export function createParkedField<
     return freed !== undefined && wall({ ...at, ...freed }, { ...at, ...freed }) !== undefined;
   }
 
+  /** The car is an obstacle where it is now. False when the vehicle could not get out of it. */
+  function makeSolid({ id }: Wreck, hull: Hull | undefined): boolean {
+    const box = boxes[id] as CarBox;
+    const item = solids.add(ringOf(box), 0, 0, "parked", { top: box.height });
+    if (hull && pinned(box, hull)) {
+      solids.remove(item as Item);
+      return false;
+    }
+    if (item) rowOf.set(item, id);
+    return true;
+  }
+
+  /**
+   * REQ-082: the tank presses down the cars under it. A car that it has left is solid again, as high
+   * as it still is, unless it is flat. Returns the cars that have changed.
+   */
+  function pressCars(hull: PressingHull): Wreck[] {
+    const sides = { halfLength: hull.length / 2, halfWidth: hull.width / 2 };
+    return [...under].filter((car) => {
+      const { id, press } = car;
+      const box = boxes[id] as CarBox;
+      if (!boxContact({ ...hull, ...sides }, box)) {
+        under.delete(car);
+        if (box.height <= FLAT_HEIGHT) return false;
+        makeSolid(car, undefined);
+        cleared.delete(id);
+        return false;
+      }
+      if (!press || !hull.crushes || isOver(hull, box) || !pressUnder(press, box, hull))
+        return false;
+      boxes[id] = { ...box, height: wreckHeight(car) };
+      return true;
+    });
+  }
+
   /** The dent of a hit at a wall, on the side of the car that touched it. */
   function knockOf(
     { id }: Wreck,
@@ -248,10 +289,11 @@ export function createParkedField<
     },
     /**
      * One fixed step: the cars that moved, and their hits at walls. A `vehicle` in the air over one
-     * does not push it.
+     * does not push it. One that `crushes` presses down the cars under it.
      */
-    step(vehicle?: Hull): { slid: readonly Wreck[]; knocks: Knock[] } {
+    step(vehicle?: PressingHull): { slid: readonly Wreck[]; knocks: Knock[] } {
       const slid = [...moving];
+      const flatter = vehicle ? pressCars(vehicle) : [];
       const knocks: Knock[] = [];
       for (const car of slid) {
         const { body, id } = car;
@@ -268,21 +310,21 @@ export function createParkedField<
           if (knock) knocks.push(knock);
         }
         if (!body.resting) continue;
-        const item = solids.add(ringOf(boxes[id]), 0, 0, "parked", { top: before.height });
-        if (hull && pinned(boxes[id], hull)) {
-          solids.remove(item as Item);
-          continue;
-        }
-        moving.delete(car);
-        if (item) rowOf.set(item, id);
+        if (makeSolid(car, hull)) moving.delete(car);
       }
-      return { slid, knocks };
+      return { slid: [...slid, ...flatter], knocks };
     },
-    /** A tank has rolled over the car: it is flat, and no obstacle any more. */
+    /**
+     * REQ-058, REQ-082: a tank touches the car, which is no obstacle any more. It stays where it is,
+     * and each step presses down what is under the tank.
+     */
     flatten(index: number) {
       cleared.add(index);
-      const car = shoved.get(index);
-      if (car) car.crushed = 1;
+      const car = carOf(index);
+      Object.assign(car.body, { ...STILL, resting: true });
+      car.press ??= newPress(car.variant);
+      moving.delete(car);
+      under.add(car);
     },
     /** A shoved car that stands leaves the world. Its row stays, as a box without a size. */
     tow(index: number) {

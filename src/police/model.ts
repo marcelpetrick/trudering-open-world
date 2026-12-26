@@ -4,7 +4,7 @@
  * with a blue band and the word POLIZEI from the shader (carMaterial.ts), and two blue lights on the
  * roof that flash in turn. The car carries no coat of arms. All police cars of a chase (REQ-061) are
  * instances of the same meshes, so four cost no more calls than one: at most two for the bodies,
- * near and far, and two for the lights.
+ * near and far, and two for the lights. A car that the player has hit is one call more (REQ-082).
  */
 import {
   BoxGeometry,
@@ -13,10 +13,16 @@ import {
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
+  type Object3D,
 } from "three";
 import { FAR_FROM, STILL, UNSEEN, createFleet } from "../npc/carFleet";
 import { CAR_DESIGNS, type CarDesign } from "../npc/carDesigns";
 import { CAR_SHAPES, POLICE_VARIANT, paintOf, type CarShape } from "../npc/carShapes";
+import { createDamages } from "../npc/damages";
+import { createBody } from "../npc/flight";
+import type { Scatter } from "../npc/looseParts";
+import type { Wreck } from "../npc/pileup";
+import { createWrecks, type WreckHit } from "../npc/wrecks";
 import type { PolicePose } from "./drive";
 import { POLICE } from "./rules";
 
@@ -31,8 +37,18 @@ interface Place {
   readonly z: number;
 }
 
+/** At most so many cars of a chase have dents of their own: each one is one more draw call. */
+export const MOST_DENTED = 2;
+
 export interface PoliceModel {
   readonly group: Group;
+  /** REQ-082: how many cars have a shape of their own. */
+  readonly ownShapes: number;
+  /**
+   * REQ-082: a hit on the car at this place in the list, as it was drawn last. It keeps its dents until
+   * it has gone. Returns what falls off; undefined for a car that stays whole.
+   */
+  dent(index: number, hit: WreckHit): Scatter | undefined;
   /**
    * Places a car at each pose; without one the group is hidden. Each car keeps its place in the list,
    * so that its wheels roll on. `eye` is the camera, `flashing` runs the blue lights by `seconds`.
@@ -43,6 +59,8 @@ export interface PoliceModel {
     flashing: boolean,
     seconds: number,
   ): void;
+  /** REQ-080: hides all cars and frees the meshes of the dented ones; the next chase starts whole. */
+  clear(): void;
   /**
    * REQ-073: draws both levels and the lights deep below the ground until the returned function
    * runs, so that the first chase needs no loading.
@@ -83,38 +101,82 @@ export function createPoliceModel(): PoliceModel {
   const cars = POLICE.cars.map((_, id) => ({
     ...{ id, variant: POLICE_VARIANT, paint: paintOf(POLICE_VARIANT, id) },
     ...{ x: 0, z: 0, pose: { ...STILL, driver: 1 } },
+    place: undefined as PolicePose | undefined,
   }));
   const lights = [createLight(1), createLight(-1)] as const;
   const group = new Group();
   group.name = "police cars";
   group.visible = false;
   group.add(...bodies.meshes, ...lights.map(({ mesh }) => mesh));
+  // REQ-082: a car that was hit has a mesh of its own, as the hit cars of the traffic.
+  const wrecks = createWrecks(group, bodies.meshes[0] as Object3D, undefined, false);
+  const damages = createDamages(wrecks);
+  const dented = new Map<number, Wreck>();
+  let time = 0;
+  const bodyAt = ({ x, y, z, heading, speed }: PolicePose) =>
+    createBody({ x, z, heading, speed }, POLICE_SHAPE, y);
   const matrix = new Matrix4();
   const model: PoliceModel = {
     group,
+    get ownShapes() {
+      return dented.size;
+    },
+    dent(index, hit) {
+      const car = cars[index];
+      if (!car?.place || (!dented.has(index) && dented.size >= MOST_DENTED)) return undefined;
+      const { id, variant, paint, x, z } = car;
+      const body = bodyAt(car.place);
+      const wreck = dented.get(id) ?? {
+        ...{ id, variant, paint, body },
+        ...{ startX: x, startZ: z, unseen: 0, hitAt: 0 },
+      };
+      dented.set(id, wreck);
+      wrecks.sync([...dented.values()]);
+      return damages.hit(wreck, hit);
+    },
+    clear() {
+      for (const id of dented.keys()) damages.forget(id);
+      dented.clear();
+      wrecks.sync([]);
+      group.visible = false;
+    },
     rehearse() {
       const near = { x: 0, y: UNSEEN, z: 0, heading: 0, speed: 0 };
       model.update([near, { ...near, x: FAR_FROM }], near, false, 0);
+      const undo = wrecks.rehearse();
       return () => {
+        undo();
         model.update([], near, false, 0);
       };
     },
     update(poses, eye, flashing, seconds) {
       let count = 0;
       bodies.begin();
-      poses.forEach((place, id) => {
-        const car = cars[id];
-        if (!place || !car) return;
+      cars.forEach((car, id) => {
+        const place = (car.place = poses[id]);
+        if (!place) {
+          if (dented.delete(id)) damages.forget(id);
+          return;
+        }
         const { x, y, z, heading } = place;
         const way = (x - car.x) * Math.sin(heading) + (z - car.z) * Math.cos(heading);
         car.pose.turn = (car.pose.turn + way / wheel) % (2 * Math.PI);
         [car.x, car.z] = [x, z];
-        bodies.put(car, place, car.pose, Math.hypot(x - eye.x, y - eye.y, z - eye.z));
+        const wreck = dented.get(id);
+        if (wreck) Object.assign(wreck.body, bodyAt(place));
+        else bodies.put(car, place, car.pose, Math.hypot(x - eye.x, y - eye.y, z - eye.z));
         matrix.makeRotationY(heading).setPosition(x, y, z);
         for (const { mesh } of lights) mesh.setMatrixAt(count, matrix);
         count += 1;
       });
       bodies.end();
+      wrecks.sync([...dented.values()]);
+      wrecks.update(
+        Math.max(0, seconds - time),
+        () => false,
+        () => true,
+      );
+      time = seconds;
       group.visible = count > 0;
       const turn = Math.floor(seconds / FLASH_SECONDS) % 2;
       lights.forEach(({ mesh, material }, i) => {

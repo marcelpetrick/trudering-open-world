@@ -6,11 +6,16 @@
  */
 import type { Object3D } from "three";
 import { UNSEEN } from "./carFleet";
+import { sample } from "./carCurve";
 import { FINISH, PANE, PIECE } from "./carMold";
 import { createOwnCar, createOwnMaterial, type OwnCar } from "./carWreck";
 import { newDamage, type CarDamage } from "./crashDamage";
 import { bodyHeading, fromBodyFrame, toBodyFrame, type Body } from "./flight";
-import { crushScale, type Wreck } from "./pileup";
+import { CAR_SHAPES, type CarShape } from "./carShapes";
+import { crunchPoints, hitCrunch, newCrunch, type Crunch } from "./crunch";
+import { flatten } from "./crumple";
+import type { Wreck } from "./pileup";
+import { gridAt, type Press } from "./press";
 import { MAX_DENT, applyDent, dentDepth, hazardLit } from "./wreck";
 
 export { MAX_WRECKS } from "./pileup";
@@ -45,6 +50,17 @@ const SHATTER_KMH = 35;
 const CRAZE = 0.55;
 const crazing = (corner: number) => ((Math.imul(corner + 1, 0x9e3779b1) >>> 16) / 65536) ** 4;
 
+/**
+ * Folded sheet is marked with at most this much; from HOLE on the shader leaves the sheet out where a
+ * door was (carMaterial.ts). The mark goes this far (m) beyond the door.
+ */
+const FOLDED = 0.9;
+const HOLE = 1;
+const AROUND_DOOR = 0.25;
+
+/** Glass and lamps break where the car is pressed down by this share of its height (REQ-082). */
+const BREAKS = 0.15;
+
 /** A hanging bumper turns down this far (rad) about the side that still holds, and swings out. */
 const HANG = 0.17;
 const SWING_OUT = 0.12;
@@ -54,9 +70,9 @@ const BUMPER_MIDDLE = 0.19;
 const STEADY = 0.5;
 const SETTLED = 0.2;
 
-/** Something that comes off a car: its place and heading in the world, and its length (m). */
+/** Something that comes off a car: its place and heading in the world, its length or diameter (m). */
 export interface Loose {
-  readonly kind: "bumper" | "cap" | "glass";
+  readonly kind: "bumper" | "cap" | "glass" | "wheel" | "door";
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -64,9 +80,21 @@ export interface Loose {
   readonly length: number;
 }
 
+/** Steps and pictures from one new mesh of a pressed car to the next: 15 a second at 60 pictures. */
+const FLATTEN_EVERY = 8;
+
 interface Shown extends OwnCar {
   readonly id: number;
   readonly glass: Map<number, number>;
+  readonly shape: CarShape;
+  /** How deep the hits went (REQ-082), and how much that folds the sheet at each vertex. */
+  readonly crunch: Crunch;
+  readonly folds: Float32Array;
+  /** What a tank has pressed down (REQ-082), and which of its changes the mesh shows. */
+  press: Press | undefined;
+  pressedAt: number;
+  /** Its turn to be made anew; the lowest one is the next. */
+  turn: number;
   /** The damage as drawn (REQ-068). */
   damage: CarDamage;
   body: Body;
@@ -89,10 +117,7 @@ function show(item: Shown, next: Partial<OwnCar["pose"]>) {
 }
 
 /** The mesh stands on its bottom centre; the body turns about the centre of its box. */
-function place(wreck: Shown, crushed: number) {
-  const { body, mesh } = wreck;
-  // It stands upright while a tank presses it down (REQ-058).
-  mesh.scale.y = crushScale(crushed);
+function place({ body, mesh }: Shown) {
   const [x, y, z] = fromBodyFrame(body, 0, -body.halfHeight, 0);
   mesh.position.set(x, y, z);
   mesh.quaternion.set(body.qx, body.qy, body.qz, body.qw);
@@ -123,6 +148,9 @@ export function createWrecks(
 ) {
   const material = createOwnMaterial();
   const shown = new Map<number, Shown>();
+  /** The steps and pictures since a pressed car was made anew, and how many were. */
+  let waited = FLATTEN_EVERY;
+  let turns = 0;
 
   function add(mesh: OwnCar["mesh"]) {
     mesh.name = "NPC wreck";
@@ -139,10 +167,13 @@ export function createWrecks(
   }
 
   function create(wreck: Wreck): Shown {
+    const own = createOwnCar(wreck, material);
     const item: Shown = {
-      ...createOwnCar(wreck, material),
+      ...own,
+      ...{ shape: CAR_SHAPES[wreck.variant] as CarShape, crunch: newCrunch() },
+      folds: new Float32Array(own.form.pieces.length),
       ...{ id: wreck.id, body: wreck.body, damage: newDamage() },
-      ...{ glass: new Map(), time: 0, settled: SETTLED },
+      ...{ glass: new Map(), time: 0, settled: SETTLED, press: undefined, pressedAt: 0, turn: 0 },
     };
     add(item.mesh);
     const lit = hazards ? 1 : 0;
@@ -184,43 +215,102 @@ export function createWrecks(
     onShatter?.(paneCentre(item, pane), item.body, item.id);
   }
 
-  /** Puts every vertex at its place: the dents first, then the bumpers that hang or are lost. */
+  /** What is lost shrinks to a point inside the car. */
+  function leaveOut(points: Float32Array, item: Shown) {
+    const { bumpers, wheels } = item.damage;
+    const gone = new Set<number>();
+    bumpers.forEach((bumper, end) => bumper === "lost" && gone.add(PIECE.bumper + end));
+    wheels.forEach((lost, wheel) => lost && gone.add(PIECE.wheel + wheel));
+    if (gone.size === 0) return;
+    item.form.pieces.forEach((piece, i) => {
+      if (gone.has(piece)) points.set([0, 0.2, 0], 3 * i);
+    });
+  }
+
+  /**
+   * Puts every vertex at its place: after the dents the crumpled ends and sides, then the bumpers that
+   * hang, then what a tank has pressed. What is lost goes last.
+   */
   function reshape(item: Shown) {
+    const { form, design, damage, shape, folds, crunch } = item;
     const { halfLength, halfWidth } = item.body;
-    const { bumpers, hinges } = item.damage;
-    const middle = item.design.sill + BUMPER_MIDDLE;
+    const { bumpers, hinges, wheels } = damage;
+    const middle = design.sill + BUMPER_MIDDLE;
     item.reshape((points) => {
+      crunchPoints(points, folds, form, shape, design, crunch, wheels);
       bumpers.forEach((bumper, end) => {
-        if (bumper === "on") return;
+        if (bumper !== "hanging") return;
         const hinge = (hinges[end] as number) * halfWidth;
         const nose = (end === 0 ? 1 : -1) * halfLength;
         const drop = Math.sign(hinge) * HANG;
         const [cos, sin] = [Math.cos(drop), Math.sin(drop)];
-        item.form.pieces.forEach((piece, i) => {
+        form.pieces.forEach((piece, i) => {
           if (piece !== PIECE.bumper + end) return;
           const at = 3 * i;
-          // A lost one shrinks to a point inside the car.
-          if (bumper === "lost") {
-            points.set([0, 0.4, 0], at);
-            return;
-          }
           const [x, y, z] = points.subarray(at, at + 3) as unknown as [number, number, number];
           const [dx, dy] = [x - hinge, y - middle];
           const out = (Math.abs(dx) * SWING_OUT * nose) / halfLength;
           points.set([hinge + dx * cos - dy * sin, middle + dx * sin + dy * cos, z + out], at);
         });
       });
+      if (item.press) flatten(points, form, design, item.press);
+      leaveOut(points, item);
     });
   }
 
-  /** The dented paint folds and is scraped, the more the deeper the dent is. */
+  /** How flat a tank has pressed the car at a point: 0 as it was, 1 on the road. */
+  function flatAt({ press, rest }: Shown, i: number) {
+    if (!press) return 0;
+    const x = rest[3 * i] as number;
+    const z = rest[3 * i + 2] as number;
+    return 1 - gridAt(press, press.low, x, z) / gridAt(press, press.whole, x, z);
+  }
+
+  /** Tells whether the sheet at a vertex belongs to a door that is gone, or is just beside it. */
+  function tornDoors({ damage, design, rest, shape, form }: Shown) {
+    const { doors } = damage;
+    if (!doors.includes(true)) return () => false;
+    const [front, back] = design.doors;
+    const shoulder = sample(design.shoulder);
+    return (i: number) => {
+      const [x, y, z] = rest.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
+      if (!doors[x > 0 ? 0 : 1] || form.pieces[i] !== PIECE.body) return false;
+      const beside = Math.abs(x) > shape.width / 4 && y < shoulder(z) + 0.02;
+      return beside && z < front + AROUND_DOOR && z > back - AROUND_DOOR;
+    };
+  }
+
+  /** The dented paint folds and is scraped, the more the deeper the dent is; pressed lamps break. */
   function crumple(item: Shown) {
-    const { form, offsets } = item;
+    const { form, offsets, folds } = item;
+    const torn = tornDoors(item);
     item.mark((i) => {
+      const flat = flatAt(item, i);
+      const piece = form.pieces[i] as number;
+      if (piece >= PIECE.lamp && piece < PIECE.lamp + 4) return flat > BREAKS ? 1 : undefined;
       if (form.finishes[i] !== FINISH.paint) return undefined;
-      const [x, y, z] = offsets.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
-      return Math.sqrt(x * x + y * y + z * z) / MAX_DENT;
+      if (torn(i)) return HOLE;
+      const [x, y, z] = [offsets[3 * i], offsets[3 * i + 1], offsets[3 * i + 2]] as [
+        number,
+        number,
+        number,
+      ];
+      const dent = Math.sqrt(x * x + y * y + z * z) / MAX_DENT;
+      return Math.min(FOLDED, Math.max(flat, folds[i] as number, dent));
     });
+  }
+
+  /** REQ-082: shows what the tank has pressed down since the last picture. */
+  function flattenMore(item: Shown, press: Press) {
+    item.pressedAt = press.version;
+    // The shader turns the wheels about their axles, but these lie on the road.
+    show(item, { turn: 0, steer: 0 });
+    reshape(item);
+    crumple(item);
+    const broken = new Set(
+      Array.from(item.form.panes, (pane, i) => (pane !== 0 && flatAt(item, i) > BREAKS ? pane : 0)),
+    );
+    for (const pane of broken) breakGlass(item, pane, SHATTER_KMH);
   }
 
   /** A place of the car (its own frame, from the ground up) in the world. */
@@ -256,14 +346,35 @@ export function createWrecks(
     },
     /** One mesh per wreck, at the pose of its body; meshes of wrecks that went are dropped. */
     sync(wrecks: readonly Wreck[]) {
+      waited += 1;
       for (const item of [...shown.values()]) {
         if (!wrecks.some(({ id }) => id === item.id)) remove(item);
       }
       for (const wreck of wrecks) {
-        const item = shown.get(wreck.id) ?? create(wreck);
+        const before = shown.get(wreck.id);
+        const item = before ?? create(wreck);
         item.body = wreck.body;
-        place(item, wreck.crushed ?? 0);
+        item.press = wreck.press;
+        place(item);
+        if (!before && item.press && item.press.version > 0) flattenMore(item, item.press);
       }
+    },
+    /**
+     * REQ-082: call it once for each picture. It shows what the tank has pressed, but at most
+     * one car, and not in every picture, because a new mesh takes some milliseconds. They take turns.
+     */
+    flatten() {
+      waited += 1;
+      if (waited < FLATTEN_EVERY) return;
+      let next: Shown | undefined;
+      for (const item of shown.values()) {
+        const late = item.press && item.press.version !== item.pressedAt;
+        if (late && (!next || item.turn < next.turn)) next = item;
+      }
+      if (!next?.press) return;
+      waited = 0;
+      next.turn = turns += 1;
+      flattenMore(next, next.press);
     },
     /** Dents the wreck at the hit and cracks or shatters the pane there. */
     dent(id: number, hit: WreckHit) {
@@ -278,6 +389,12 @@ export function createWrecks(
         body.z + hit.dent[2],
       );
       const lift = body.halfHeight;
+      hitCrunch(item.crunch, item.shape, item.design, {
+        x,
+        z,
+        dent: [dx, dy, dz],
+        speed: hit.speed,
+      });
       applyDent(item.rest, item.offsets, {
         x,
         y: y + lift,
@@ -292,8 +409,8 @@ export function createWrecks(
       breakGlass(item, paneOf([dx, dy, dz], [x, y, z]), hit.speed * 3.6);
     },
     /**
-     * REQ-068: shows the damage of a car: broken lamps, a bumper that hangs or is lost. Returns
-     * what has come off since the last call.
+     * REQ-068: shows the damage of a car: broken lamps, a bumper that hangs or is lost, a wheel or
+     * a door that is gone (REQ-082). Returns what has come off since the last call.
      */
     wear(id: number, damage: CarDamage): Loose[] {
       const item = shown.get(id);
@@ -303,26 +420,30 @@ export function createWrecks(
         ...damage,
         ...{ bumpers: [...damage.bumpers], hinges: [...damage.hinges] },
         ...{ lamps: [...damage.lamps], caps: [...damage.caps] },
+        ...{ wheels: [...damage.wheels], doors: [...damage.doors] },
       };
       const loose: Loose[] = [];
       const { halfLength, halfWidth } = item.body;
       const heading = bodyHeading(item.body);
       const { design, form } = item;
       const middle = design.sill + BUMPER_MIDDLE;
-      const drop = (kind: Loose["kind"], corner: number, x: number, y: number, z: number) => {
+      const drop = (
+        kind: Loose["kind"],
+        corner: number,
+        x: number,
+        y: number,
+        z: number,
+        length = 0,
+      ) => {
         const [side, end] = [corner % 2 === 0 ? 1 : -1, corner < 2 ? 1 : -1];
-        const length = kind === "bumper" ? 2 * halfWidth : 0;
         loose.push({ kind, ...at(item, side * x, y, end * z), heading, length });
       };
       for (let corner = 0; corner < 4; corner++) {
+        const axle = corner < 2 ? design.front : -design.rear;
         if (damage.caps[corner] && !before.caps[corner])
-          drop(
-            "cap",
-            corner,
-            halfWidth + 0.1,
-            design.wheel,
-            corner < 2 ? design.front : -design.rear,
-          );
+          drop("cap", corner, halfWidth + 0.1, design.wheel, axle);
+        if (damage.wheels[corner] && !before.wheels[corner])
+          drop("wheel", corner, halfWidth + 0.15, design.wheel, axle, 2 * design.wheel);
         if (!damage.lamps[corner] || before.lamps[corner]) continue;
         const lamp = corner < 2 ? design.headlamp : design.taillamp;
         drop("glass", corner, halfWidth - 0.26, lamp.low[0], halfLength + 0.1);
@@ -330,9 +451,19 @@ export function createWrecks(
       }
       damage.bumpers.forEach((bumper, end) => {
         if (bumper === "lost" && before.bumpers[end] !== "lost")
-          drop("bumper", 2 * end, 0, middle, halfLength + 0.1);
+          drop("bumper", 2 * end, 0, middle, halfLength + 0.1, 2 * halfWidth);
       });
-      if (damage.bumpers.some((bumper, end) => bumper !== before.bumpers[end])) reshape(item);
+      const [front, back] = design.doors;
+      damage.doors.forEach((torn, side) => {
+        if (torn && !before.doors[side])
+          drop("door", side, halfWidth + 0.15, 0.6, (front + back) / 2, front - back);
+      });
+      const changed = (["bumpers", "wheels", "doors"] as const).some((part) =>
+        damage[part].some((state, i) => state !== before[part][i]),
+      );
+      if (!changed) return loose;
+      reshape(item);
+      crumple(item);
       return loose;
     },
     /**
@@ -353,10 +484,13 @@ export function createWrecks(
         const before = item.settled;
         const stands = body.face === "wheels" && Math.abs(body.vy) < STEADY;
         item.settled = stands ? before + seconds : 0;
-        const turn = stands ? item.pose.turn + (ahead * seconds) / design.wheel : item.pose.turn;
+        const rolls = stands && item.pressedAt === 0;
+        const turn = rolls ? item.pose.turn + (ahead * seconds) / design.wheel : item.pose.turn;
         show(item, { left: lit, right: lit, driver: inside(id) ? 1 : 0, turn });
         if (before >= SETTLED !== item.settled >= SETTLED) showGlass(item);
       }
     },
   };
 }
+
+export type Wrecks = ReturnType<typeof createWrecks>;

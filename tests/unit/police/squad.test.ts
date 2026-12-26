@@ -93,6 +93,22 @@ describe("the police cars of a chase (REQ-061)", () => {
     expect(first(again, 1)).toBeGreaterThanOrEqual(steps(4));
   });
 
+  it("a pressed car is out for this chase, and the others go on (REQ-082)", () => {
+    const { police } = chase(8);
+    police.leave(0);
+    expect(police.beaten).toBe(false);
+    const { all } = chase(60, "chasing", police);
+    expect(all.every(([one]) => one === undefined)).toBe(true);
+    expect(all.at(-1)?.slice(1).every(Boolean)).toBe(true);
+    for (const car of [1, 2, 3]) police.leave(car);
+    expect(police.beaten).toBe(true);
+    expect(chase(1, "chasing", police).all.flat().filter(Boolean)).toEqual([]);
+    // The next chase has all of them again.
+    chase(0.1, "idle", police);
+    expect(police.beaten).toBe(false);
+    expect(first(chase(1, "chasing", police).all, 0)).toBe(0);
+  });
+
   it("warms up with a trial chase and leaves the squad idle", () => {
     const police = squad();
     police.warmUp({ x: -1.5, z: 0 });

@@ -22,6 +22,7 @@ import {
   type Push,
 } from "./flight";
 import { BOUNCE, NUDGE, strikeBody, type Hit, type Struck } from "./impact";
+import { FLAT_HEIGHT, newPress, pressHeight, pressUnder, type Press } from "./press";
 
 /** At most this many wrecks at once (a pile-up); each is one draw call. */
 export const MAX_WRECKS = 6;
@@ -33,11 +34,8 @@ export const KEEP_HIT_SECONDS = 1;
 export const CLEARS_CARS = 1.4;
 /** Height (m) of a bumper above the ground, where cars touch. */
 export const BUMPER_HEIGHT = 0.55;
-/** A tank presses a car flat in this time (s), down to this share of its height (REQ-058). */
-export const CRUSH_SECONDS = 0.35;
-const FLAT_SHARE = 0.34;
-/** The tank pushes a car along with this share of its speed before it is on top. */
-const CRUSH_PUSH = 0.45;
+/** The tank pushes a car along with this share of its speed before a track holds it (REQ-082). */
+const CRUSH_PUSH = 0.1;
 /** A car that is pressed along rolls and slides easily for this long (s) after each touch. */
 const PRESS_SECONDS = 0.25;
 /** A wreck slower than this (m/s) does not hit traffic cars. */
@@ -73,18 +71,14 @@ export interface Wreck {
   unseen: number;
   /** Simulated seconds of the last hit. */
   hitAt: number;
-  /** How far a tank has pressed it down, from 0 to 1; undefined without a tank. */
-  crushed?: number;
-}
-
-/** Share of its height that a car keeps while a tank rolls over it. */
-export function crushScale(crushed: number): number {
-  return 1 - (1 - FLAT_SHARE) * crushed;
+  /** What a tank has pressed down (REQ-082); undefined without a tank. */
+  press?: Press;
 }
 
 /** How high (m) a wreck is as it lies: on its wheels, on its side or on its roof, maybe flat. */
-export function wreckHeight({ body, crushed = 0 }: Pick<Wreck, "body" | "crushed">): number {
-  return 2 * (body.face === "side" ? body.halfWidth : body.halfHeight) * crushScale(crushed);
+export function wreckHeight({ body, press }: Pick<Wreck, "body" | "press">): number {
+  if (press) return pressHeight(press);
+  return 2 * (body.face === "side" ? body.halfWidth : body.halfHeight);
 }
 
 /** A throw, a new hit, or a landing, wall hit or scrape of a wreck (see FlightEvent). */
@@ -227,8 +221,8 @@ export function createPileup(
       return wrecks;
     },
     /**
-     * REQ-058: a tank rolls over the wreck. It stands on its wheels, slides on with a part of
-     * the tank's speed (vx, vz) and is pressed flat.
+     * REQ-058: a tank rolls over the wreck. It stands on its wheels and slides a little, with a
+     * small part of the tank's speed (vx, vz). Then `press` flattens it.
      */
     crush(wreck: Wreck, push: Push, [vx, vz]: readonly [number, number]) {
       const { body } = wreck;
@@ -239,9 +233,13 @@ export function createPileup(
         ...{ qx: 0, qy: Math.sin(heading / 2), qz: 0, qw: Math.cos(heading / 2) },
         ...{ resting: false, still: 0, face: "wheels" },
       });
-      wreck.crushed = 0;
+      wreck.press = newPress(wreck.variant);
       wreck.hitAt = time;
       report("hit", wreck.id, push, push.closing);
+    },
+    /** REQ-082: the tank over the wreck presses down what is under it now. */
+    press({ body }: Wreck, press: Press, hull: Pose2) {
+      pressUnder(press, { x: body.x, z: body.z, heading: bodyHeading(body) }, hull);
     },
     /**
      * REQ-067: the player's car comes down on a car, a traffic car (`lane`) or the wreck with this
@@ -262,6 +260,11 @@ export function createPileup(
     /** Takes away the oldest wreck when no more may be made, so that the next throw works. */
     forceRoom() {
       if (!makeRoom()) wrecks = wrecks.slice(1);
+    },
+    /** REQ-082: a car that was not in the traffic is a wreck from now on; the oldest makes room. */
+    take(car: ThrownCar, pose: Pose2) {
+      this.forceRoom();
+      derail(car, pose);
     },
     has(id: number) {
       return wrecks.some((wreck) => wreck.id === id);
@@ -292,8 +295,6 @@ export function createPileup(
       time += FLIGHT_STEP;
       const thrown: number[] = [];
       for (const wreck of [...wrecks]) {
-        if (wreck.crushed !== undefined)
-          wreck.crushed = Math.min(1, wreck.crushed + FLIGHT_STEP / CRUSH_SECONDS);
         for (const event of stepBody(wreck.body, world)) {
           const { normal, ...rest } = event;
           const dent = normal ? ([normal[0], 0, normal[1]] as const) : ([0, 1, 0] as const);
@@ -333,15 +334,16 @@ export function createPileup(
     },
     /**
      * The footprint, height, velocity and ID of each wreck; `low` while it can touch people and the
-     * player's car, `flat` once a tank has rolled over it.
+     * player's car, `flat` once a tank has pressed all of it down.
      */
     boxes() {
       return wrecks.map((wreck) => {
-        const { id, body, crushed } = wreck;
+        const { id, body, press } = wreck;
+        const height = wreckHeight(wreck);
         return {
           ...bodyBox(body),
-          height: wreckHeight(wreck),
-          flat: crushed !== undefined,
+          height,
+          flat: press !== undefined && height <= FLAT_HEIGHT,
           id,
           speed: 0,
           vx: body.vx,

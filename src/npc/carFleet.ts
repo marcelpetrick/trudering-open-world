@@ -137,6 +137,12 @@ export function createCarMeshes(name: string, count: number): CarMesh[] {
   });
 }
 
+/**
+ * REQ-082: at most so many damaged cars have a shape of their own at the same time, those of the
+ * traffic, the parked ones and the police together. Each one is a draw call.
+ */
+export const OWN_SHAPES = 8;
+
 /** Below every ground (m): a car there is drawn, and nobody sees it. */
 export const UNSEEN = -500;
 

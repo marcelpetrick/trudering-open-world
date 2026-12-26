@@ -67,6 +67,16 @@ describe("the rules of the chase (REQ-051)", () => {
   });
 });
 
+describe("a tank has pressed every police car (REQ-082)", () => {
+  it("nobody is left to chase: the chase ends", () => {
+    const one = stepChase(chasing(), view(undefined, { beaten: false }));
+    expect(one.phase).toBe("chasing");
+    const over = stepChase(one, view(undefined, { beaten: true }));
+    expect(over.phase).toBe("leaving");
+    expect(stepChase(over, view(undefined)).phase).toBe("idle");
+  });
+});
+
 describe("start of a chase (REQ-051)", () => {
   it("starts with the fourth hit, not with the third", () => {
     expect(hits(NO_CHASE, 3)).toMatchObject({ phase: "idle", hits: { length: 3 } });

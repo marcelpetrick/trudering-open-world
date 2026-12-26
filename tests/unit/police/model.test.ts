@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Box3, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { Box3, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { describe, expect, it, vi } from "vitest";
 import { UNSEEN } from "../../../src/npc/carFleet";
 import { POLICE_VARIANT } from "../../../src/npc/carShapes";
 import { HALF_LENGTH, HALF_WIDTH, HEIGHT } from "../../../src/police/drive";
@@ -55,7 +55,8 @@ describe("the police car model (REQ-051)", () => {
     const { model, meshes, near, far } = parts();
     const undo = model.rehearse();
     expect(model.group.visible).toBe(true);
-    // Both levels show one car, and each light is on both.
+    // Both levels show one car, and each light is on both. The dented car is drawn too.
+    expect(model.group.children).toHaveLength(5);
     expect(meshes.map(({ visible, count }) => [visible, count])).toEqual([
       ...[1, 1, 2, 2].map((count) => [true, count]),
     ]);
@@ -77,6 +78,67 @@ describe("the police car model (REQ-051)", () => {
     }
     model.update([pose, ...others, pose], NEAR, true, 0);
     expect(lamps[0]?.count).toBe(4);
+  });
+
+  it("a hit car has dents of its own and drives on with them; the others stay instances (REQ-082)", () => {
+    const { model, near, lamps } = parts();
+    const other = { ...pose, x: 20 };
+    const own = () =>
+      model.group.children.filter((part) => part instanceof Mesh && part.name === "NPC wreck");
+    model.update([pose, other], NEAR, true, 0);
+    expect([near.count, own().length, model.ownShapes]).toEqual([2, 0, 0]);
+    // The red car runs into its left front door at 60 km/h; the car faces +x.
+    const hit = { x: 10.1, y: 5.55, z: -20.88, dent: [0, 0, 1], speed: 60 / 3.6 } as const;
+    const loose = model.dent(0, hit);
+    expect(loose?.parts.map(({ kind }) => kind)).toEqual(["cap", "door"]);
+    expect(loose?.paint).toBe(0xb9bdc1);
+    model.update([{ ...pose, x: 12 }, other], NEAR, true, 0.1);
+    expect([near.count, model.ownShapes]).toEqual([1, 1]);
+    const [mesh] = own();
+    expect(mesh?.position.toArray()).toEqual([12, 5, -20]);
+    // Its driver sits in it, its lights are on the roof, its hazard lights are off.
+    expect(instanceValues(mesh as InstancedMesh, "instanceLamps")).toEqual([0, 0, 0, 1]);
+    expect(lamps.map(({ count }) => count)).toEqual([2, 2]);
+    // The wheels turn on.
+    const turn = () => instanceValues(mesh as InstancedMesh, "instancePose")[0];
+    const before = turn();
+    model.update([{ ...pose, x: 13, speed: 10 }, other], NEAR, true, 0.2);
+    expect(turn()).not.toBe(before);
+    // It has gone: the next car in its place is whole.
+    model.update([undefined, other], NEAR, true, 0.3);
+    expect([own().length, model.ownShapes]).toEqual([0, 0]);
+    model.update([pose, other], NEAR, true, 0.4);
+    expect(near.count).toBe(2);
+    expect(model.dent(3, hit)).toBeUndefined();
+  });
+
+  it("frees the dented cars when the police part stops, and starts whole again (REQ-080, REQ-082)", () => {
+    const { model, near } = parts();
+    model.update([pose], NEAR, true, 0);
+    model.dent(0, { x: 10.1, y: 5.55, z: -20.88, dent: [0, 0, 1], speed: 10 });
+    const own = () =>
+      model.group.children.filter(
+        (part): part is Mesh => part instanceof Mesh && part.name === "NPC wreck",
+      );
+    const freed = vi.fn();
+    for (const { geometry } of own()) geometry.addEventListener("dispose", freed);
+    model.clear();
+    expect(freed).toHaveBeenCalledTimes(1);
+    expect([own().length, model.ownShapes, model.group.visible]).toEqual([0, 0, false]);
+    model.update([pose], NEAR, true, 1);
+    expect([near.count, model.group.visible]).toEqual([1, true]);
+  });
+
+  it("at most two police cars have a shape of their own (REQ-082)", () => {
+    const { model, near } = parts();
+    const three = [4, 10, 16].map((x) => ({ ...pose, x }));
+    model.update(three, NEAR, true, 0);
+    const hit = (car: number) =>
+      model.dent(car, { x: 6 * car + 6, y: 5.55, z: -20, dent: [-1, 0, 0], speed: 10 });
+    expect([hit(0), hit(1), hit(2)].map(Boolean)).toEqual([true, true, false]);
+    expect(hit(1)).toBeDefined();
+    model.update(three, NEAR, true, 0.1);
+    expect([near.count, model.ownShapes]).toEqual([1, 2]);
   });
 
   it("is a short saloon in silver with a driver, its lights on the roof (REQ-077)", () => {
