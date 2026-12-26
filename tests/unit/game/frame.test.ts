@@ -23,7 +23,10 @@ const works = (slots: readonly { readonly name: string }[], work: (name: string)
 const STEP_PARTS = [...BEGIN, ...STEP_ORDER];
 const quiet = {
   ...{ scenes: false, view: () => "walk", indoors: () => false },
-  loop: { most: 1, begin: vi.fn(), wind: vi.fn(), full: () => false, drawn: vi.fn() },
+  loop: {
+    ...{ most: 1, clock: () => 0, full: () => false },
+    ...{ begin: vi.fn(), wind: vi.fn(), drawn: vi.fn() },
+  },
 } as const satisfies Partial<FrameOptions>;
 
 /** A game whose parts only write their names down; `broken` parts throw. */
@@ -48,12 +51,16 @@ function game({ scenes = false }: { scenes?: boolean } = {}) {
         if (broken.has(name)) throw new Error(`${name} is broken`);
         ran.push(name);
         does[name]?.();
+        if (name === "car") processor.time += moment.steps * processor.step;
       },
       ...(guard && { guard, instead: () => ran.push(`no ${name}`) }),
     };
   };
+  /** The clock of the processor: a step takes `step` ms. */
+  const processor = { time: 0, step: 0 };
   const loop = {
     most: 0.5,
+    clock: () => processor.time,
     begin: vi.fn(),
     wind: vi.fn(),
     full: () => now.full,
@@ -74,8 +81,10 @@ function game({ scenes = false }: { scenes?: boolean } = {}) {
   });
   /** What ran since the last call. */
   const take = () => ran.splice(0);
-  return { frame, now, broken, does, noted, moments, sections, loop, take };
+  return { frame, now, broken, does, noted, moments, processor, sections, loop, take };
 }
+
+type Game = ReturnType<typeof game>;
 
 const BEGINNING = ["clock", "sight", "posts", "door", "input"];
 
@@ -323,6 +332,56 @@ describe("the loop", () => {
     const { frame, moments } = game();
     frame.loop(0)(3_600_000);
     expect(moments.clock).toMatchObject({ seconds: 0.5, steps: 30 });
+  });
+});
+
+describe("REQ-073 a processor that is slowed down by heat", () => {
+  /** Plays pictures of `draw` ms after each other; returns the steps of each one. */
+  function pictures(count: number, draw: number, { frame, moments, processor }: Game) {
+    const next = frame.loop(0);
+    let time = draw;
+    return Array.from({ length: count }, () => {
+      const start = processor.time;
+      next(time);
+      time += processor.time - start + draw;
+      return moments.clock?.steps;
+    });
+  }
+
+  it("does not make the next picture late as well: the steps of one take 150 ms at most", () => {
+    const of = game();
+    of.processor.step = 15;
+    // A picture of 200 ms: its steps take 150 ms, and the game is a little slower than the clock.
+    expect(pictures(8, 50, of)).toEqual([3, 5, 8, 10, 10, 10, 10, 10]);
+    expect(of.moments.clock?.seconds).toBeCloseTo(10 * STEP, 9);
+  });
+
+  it("plays 9 steps in a picture, however long they take", () => {
+    const of = game();
+    // Longer than the 16.7 ms that a step plays: with all steps every picture would have 30.
+    of.processor.step = 40;
+    expect(pictures(6, 20, of)).toEqual([1, 3, 9, 9, 9, 9]);
+  });
+
+  it("is soon on time again after a long stop", () => {
+    const { frame, moments, processor } = game();
+    processor.step = 10;
+    const next = frame.loop(0);
+    next(20);
+    // Pictures without a step say nothing about the cost of one.
+    next(21);
+    next(1021);
+    expect(moments.clock).toMatchObject({ steps: 15, seconds: 15 * STEP });
+    expect(processor.time).toBe(16 * 10);
+  });
+
+  it("plays up to 30 steps in a picture when only the graphics card is slow", () => {
+    const { frame, moments, processor } = game();
+    processor.step = 1;
+    const next = frame.loop(0);
+    next(20);
+    next(1020);
+    expect(moments.clock?.steps).toBe(30);
   });
 });
 

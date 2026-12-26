@@ -129,6 +129,8 @@ type Works<Slots extends readonly Slot[]> = Readonly<Record<Slots[number]["name"
 export interface LoopWork {
   /** The longest time that one picture catches up with (s). */
   readonly most: number;
+  /** The clock of the processor (ms), for the cost of a step. */
+  readonly clock: () => number;
   /** Before anything else, at the time of the browser (ms). */
   readonly begin: (time: number) => void;
   /** What moves with the clock of the browser and not with the steps. */
@@ -150,12 +152,22 @@ export interface FrameOptions {
   readonly profile?: Pick<FrameProfile, "begin" | "end" | "count"> | undefined;
 }
 
+/**
+ * So long at most the steps of one picture take (ms). Without a limit a late picture has more steps to
+ * catch up with, takes longer for them and makes the next one late too.
+ */
+const STEPS_MS = 150;
+/** So many steps a picture may always have. They play 0.15 s, so only a later picture loses time. */
+const LEAST_STEPS = 9;
+
 export function createFrame({ step, picture, scenes, profile, loop, ...ask }: FrameOptions) {
   const now: { -readonly [K in keyof Moment]: Moment[K] } = {
     ...{ seconds: 0, steps: 0, rest: 0, ticks: 0 },
     ...{ view: "walk", indoors: false, first: true },
   };
   const drawn = { frames: 0, ticks: 0 };
+  /** What one step of the last picture has cost (ms). */
+  let cost = 0;
 
   /** Puts the works into the order of the slots. All closures are made here, none per picture. */
   function inOrder<S extends Slot>(slots: readonly S[], works: Readonly<Record<S["name"], Work>>) {
@@ -226,12 +238,16 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
      */
     loop: (previous: number) => (time: number) => {
       loop.begin(time);
-      const seconds = frameSeconds(time, previous, loop.most);
+      const affordable = Math.max(LEAST_STEPS, Math.floor(STEPS_MS / cost));
+      const most = Math.min(loop.most / STEP, affordable);
+      const seconds = frameSeconds(time, previous, most * STEP);
       previous = time;
       profile?.begin("update");
       loop.wind(time);
-      const { steps, rest } = fixedSteps(now.rest, seconds, loop.most / STEP);
+      const { steps, rest } = fixedSteps(now.rest, seconds, most);
+      const start = loop.clock();
       frame.step(seconds, steps, rest);
+      if (steps > 0) cost = (loop.clock() - start) / steps;
       profile?.end("update");
       if (loop.full(time)) {
         profile?.count("skipped");

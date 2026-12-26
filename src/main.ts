@@ -3073,6 +3073,7 @@ async function start() {
     },
     loop: {
       most: MAX_FRAME,
+      clock: () => performance.now(),
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       begin: resize,
       wind: (time) => updateTrees(time / 1000),

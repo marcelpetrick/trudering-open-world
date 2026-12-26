@@ -767,7 +767,7 @@ The drive with 50 km/h ran in both versions **at the same time**, so that heat a
 
 One after the other, median of three runs: the police chase needs 16.9 → 9.9 ms on the processor, and its slowest 1 % of the pictures 111 → 41 ms. The start needs 14.3 → 16.8 ms there, but its runs differ from 9.3 to 17.2 ms, so this says nothing. Draw calls stay the same (157 at the start, 138 on the drive); the new cars add 1 % triangles.
 
-- **Runs one after the other mislead on this laptop.** Two of four such drives of v0.29.0 had pictures of more than 1 s (up to 2.6 s), and none of five of v0.28.0. In round 3 above both versions had them. The processor falls to 400 MHz from heat, a picture then has to catch up 30 steps, and that makes the next one late too ([step 44](plan.md)).
+- **Runs one after the other mislead on this laptop.** Two of four such drives of v0.29.0 had pictures of more than 1 s (up to 2.6 s), and none of five of v0.28.0. In round 3 above both versions had them. The processor falls to 400 MHz from heat, a picture then has to catch up 30 steps, and that makes the next one late too. Since step 44 the [steps of a picture have a limit](#fewer-steps-to-catch-up-req-073).
 - **Pictures:** of the reference pictures without trees only `richcity-parked-car.png` differs. It shows a real car now.
 
 #### Before v0.28.0: compared with v0.27.0
@@ -910,7 +910,7 @@ Beyond 600 m a picture draws about 80,000 triangles of houses, and on the ground
 ### Review of the architecture
 
 - **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,800 lines. The order of the parts is in [frame.ts](../src/game/frame.ts) since step 36 of the [plan](plan.md); `start()` still owns the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
-- **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). So one slow frame makes the next one slow too. Traffic, people and police run in every step.
+- **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). Traffic, people and police run in every step. So one slow frame made the next one slow too, until the steps got a [limit](#fewer-steps-to-catch-up-req-073).
 - **Work by event, but in one frame.** Crossing a border (a map cell, 12 m for the shadows, 16 m for lamps) starts all its work in that frame. Before iteration 1 nothing spread it over frames.
 - **What is not measured alone.** The time of the graphics card, the memory of the graphics card, and the road worker, which runs beside the page.
 
@@ -951,10 +951,28 @@ Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belongs here too.
 |---:|---|---|---|---|
 | 15 | The shadow of all static things is drawn again after every 12 m ([shadows.ts](../src/shadows.ts)) | one frame with extra passes per 12 m; at 120 km/h about 3 per second | needs the `--gpu` run | medium |
 | 16 | Shader checks block the page while loading (`getProgramInfoLog`) | about 2 s of the load in SwiftShader | shorter load; needs the `--gpu` run | none |
-| 17 | Up to 30 catch-up steps in one frame ([main.ts](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead, so the owner decides | none |
+| 17 | Up to 30 catch-up steps in one frame ([main.ts](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead. Done: a [limit of 150 ms](#fewer-steps-to-catch-up-req-073) | none |
 | 18 | `start()` cannot be measured in parts | review | makes 8 to 14 easier to test; split into vehicle, overlay and frame modules. Done: the frame, the overlays and the hooks (step 36 of the [plan](plan.md)) | none |
 
 The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list.
+
+### Fewer steps to catch up (REQ-073)
+
+**The fault.** The game moves in steps of 1/60 s. When a step needs about as long as the time it plays, a late picture never catches up: it has 30 steps, takes half a second for them, and the next one has 30 again.
+
+**The repair.** The steps of one picture take 150 ms at most, by what a step of the picture before has cost ([frame.ts](../src/game/frame.ts)). Up to 9 steps always run. The time that no step plays is left out. `MAX_FRAME` stays 0.5 s.
+
+**What the player notices.** While the pictures come at least every 0.15 s, nothing: the game keeps its speed. When the processor is so slow that they come later, everything moves a little slower for as long as it lasts, and the picture and the keys answer sooner. After a single long stop the game goes on from where it was, instead of a jump and a row of late pictures. A slow graphics card changes nothing: the steps are cheap then, and up to 30 of them run.
+
+**Measured** on 2026-12-26 on the laptop with other programs at work (load average 23 to 27): a drive with traffic in high quality, no drawing, and the processor slowed down by the browser (`Emulation.setCPUThrottlingRate`). Both builds in turns, three rounds, before → after. The rounds differ much, so only the direction counts:
+
+| Processor | Time between pictures, median (ms) | Speed of the game | Longest of the three pictures after a stop of 600 ms (ms) |
+|---|---|---|---|
+| 4 times slower | 33, 33, 33 → 50, 50, 33 | 1.00, 1.00, 1.00 → 0.98, 1.00, 1.00 | 367, 367, 200 → 133, 283, 233 |
+| 8 times slower | 250, 83, 150 → 100, 67, 233 | 1.00, 1.00, 1.00 → 1.00, 1.00, 0.79 | 317, 200, 283 → 283, 167, 250 |
+| 12 times slower | 433, 133, 550 → 283, 100, 200 | 0.95, 1.00, 0.89 → 0.65, 0.95, 0.81 | 717, 650, 400 → 300, 267, 233 |
+
+A limit of 100 ms with at least 6 steps was tried too. It gave no sooner pictures, but a speed of only 0.55 to 0.60 at 8 and 12 times. On the graphics card and at 400 MHz it is not measured. The scenes of the tests and of the benchmark play one step at a time and stay the same. The [test](../tests/unit/game/frame.test.ts) plays a slow processor with a clock of its own.
 
 ### Single long steps: scratches, errands, the call and wall hits
 
