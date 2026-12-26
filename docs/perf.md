@@ -344,7 +344,7 @@ New objects per picture (KiB), from the [scene benchmark](#typical-scenes-req-07
 
 - **The press grid** takes 0.01 to 0.03 ms for each step and each car under the tank.
 - **Not measured:** the processor time next to v0.29.0 at the same time on the same machine, and a graphics card.
-- **Download:** the scripts of the start are 1,475,871 bytes without gzip, about 15 kB more than without this feature. That is 13,772 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
+- **Download:** the scripts of the start are 1,403,495 bytes without gzip, 15,373 bytes more than without this feature. The [limit](#check-a-performance-budget) is 1,462,099 ([D-029](decisions.md#decisions)). No file is loaded.
 
 ### Cars that slide on a slope (REQ-082)
 

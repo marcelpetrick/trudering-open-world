@@ -433,21 +433,45 @@ const STEEPEST = 0.35;
 const HANGS = 0.5;
 const HANG_SECONDS = 0.2;
 
+/** The height of the ground at the corners: front left, front right, rear left, rear right. */
+function groundUnder(body: Body, groundAt: FlightWorld["groundAt"]) {
+  const { x, z, halfLength, halfWidth } = body;
+  const heading = bodyHeading(body);
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  /** 1 or -1 ahead, and 1 or -1 to the left. */
+  const at = (ahead: number, left: number) => {
+    const [along, aside] = [ahead * halfLength, left * halfWidth];
+    return groundAt(x + along * sin + aside * cos, z + along * cos - aside * sin);
+  };
+  return [at(1, 1), at(1, -1), at(-1, 1), at(-1, -1)] as const;
+}
+
+/** Tips a car that stands level so that it lies on the ground, but never more than STEEPEST. */
+function leanOnGround(body: Body, groundAt: FlightWorld["groundAt"]): void {
+  const { qy, qw, halfLength, halfWidth } = body;
+  const [a, b, c, d] = groundUnder(body, groundAt);
+  const along = (a + b - c - d) / (4 * halfLength);
+  const across = (a + c - b - d) / (4 * halfWidth);
+  const slope = Math.hypot(along, across);
+  if (slope === 0) return;
+  // Half the turn from level to the ground, about an axis that lies level in the car.
+  const half = Math.min(STEEPEST, Math.atan(slope)) / 2;
+  const [pitch, roll] = [(-along / slope) * Math.sin(half), (across / slope) * Math.sin(half)];
+  const keep = Math.cos(half);
+  Object.assign(body, {
+    ...{ qx: qw * pitch + qy * roll, qy: qy * keep },
+    ...{ qz: qw * roll - qy * pitch, qw: qw * keep },
+  });
+}
+
 /**
  * REQ-059, REQ-082: the car slides and turns, but does not roll over. One that leans too far is held
  * there. Any other keeps its lean, so on a slope it lies on the ground, grips it and comes to rest.
  */
 export function keepUpright(body: Body, groundAt: FlightWorld["groundAt"], lean = LEAN): void {
   Object.assign(body, { vy: Math.min(HOP, body.vy), face: "wheels" });
-  const { x, z, halfLength, halfWidth } = body;
-  const heading = bodyHeading(body);
-  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  /** The ground at a corner: 1 or -1 ahead, and 1 or -1 to the left. */
-  const at = (ahead: number, left: number) => {
-    const [along, aside] = [ahead * halfLength, left * halfWidth];
-    return groundAt(x + along * sin + aside * cos, z + along * cos - aside * sin);
-  };
-  const [a, b, c, d] = [at(1, 1), at(1, -1), at(-1, 1), at(-1, -1)];
+  const { halfLength, halfWidth } = body;
+  const [a, b, c, d] = groundUnder(body, groundAt);
   const along = Math.max(Math.abs(a - c), Math.abs(b - d)) / (2 * halfLength);
   const across = Math.max(Math.abs(a - b), Math.abs(c - d)) / (2 * halfWidth);
   const steep = Math.atan(Math.hypot(along, across));
@@ -499,6 +523,7 @@ function settle(body: Body, groundAt: (x: number, z: number) => number) {
   body.wx = 0;
   body.wy = 0;
   body.wz = 0;
+  if (face === "wheels") leanOnGround(body, groundAt);
   body.y -= bottomHeight(body, groundAt);
   body.face = face;
   body.resting = true;

@@ -296,6 +296,7 @@ export function createWrecks(
   /** Tells whether the sheet at a vertex belongs to a lid that is gone, or is just beside it. */
   function tornLids({ crunch, design, rest, shape, form }: Shown) {
     const [bonnet, boot] = crunch.lids;
+    if (!bonnet && !boot) return () => false;
     return (i: number) => {
       const [x, , z] = rest.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
       if (form.pieces[i] !== PIECE.body || Math.abs(x) > LID_SHARE * shape.width) return false;

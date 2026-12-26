@@ -26,13 +26,27 @@ interface Slide {
   readonly back: number;
   readonly lean: number;
   readonly lift: number;
+  /** How far (m) the last step moved the middle of the car up or down. */
+  readonly jump: number;
+}
+
+/** A point of the body, seen from its middle, in the axes of the world. */
+function fromBodyFrame(body: Body, [x, y, z]: readonly [number, number, number]) {
+  const at = (dx: number, dy: number, dz: number) =>
+    toBodyFrame(body, body.x + dx, body.y + dy, body.z + dz);
+  const [across, up, along] = [at(1, 0, 0), at(0, 1, 0), at(0, 0, 1)];
+  const turn = (axis: readonly number[]) =>
+    x * (axis[0] as number) + y * (axis[1] as number) + z * (axis[2] as number);
+  return [turn(across), turn(up), turn(along)] as const;
 }
 
 /** Steps until the car rests, and measures its way. */
 function watch(body: Body, groundAt: Ground, step: () => void): Slide {
   let [seconds, far, lean, lift] = [0, 0, 0, 0];
   const start = { x: body.x, z: body.z };
+  let before = body.y;
   while (!body.resting && seconds < 20) {
+    before = body.y;
     step();
     seconds += FLIGHT_STEP;
     far = Math.max(far, Math.hypot(body.x - start.x, body.z - start.z));
@@ -41,7 +55,7 @@ function watch(body: Body, groundAt: Ground, step: () => void): Slide {
     lift = Math.max(lift, bottomHeight(body, groundAt));
   }
   const back = far - Math.hypot(body.x - start.x, body.z - start.z);
-  return { body, seconds, far, back, lean, lift };
+  return { body, seconds, far, back, lean, lift, jump: Math.abs(body.y - before) };
 }
 
 /** Where the hit touches the car at the origin, a little off its middle. */
@@ -111,6 +125,29 @@ describe.each(KINDS)("REQ-059, REQ-082 a $kind car that is hit", (kind) => {
         expect(back, name).toBeLessThan(0.25);
         expect(lift, name).toBeLessThan(kind.lift);
         expect(lean, name).toBeLessThan(kind.leans + 1 + percent);
+      }
+  });
+
+  it.each([0, 2, 4, 8])("lies on the ground without a jump on a slope of %s percent", (percent) => {
+    const g = percent / 100;
+    const slopes: Ground[] = [(x) => g * x, (x) => -g * x, (_x, z) => g * z];
+    for (const ground of slopes)
+      for (const { name, body, jump } of hits(kind, ground)) {
+        expect(jump, name).toBeLessThan(0.02);
+        for (const [ahead, left] of [
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ] as const) {
+          const [dx, dy, dz] = fromBodyFrame(body, [
+            left * body.halfWidth,
+            -body.halfHeight,
+            ahead * body.halfLength,
+          ]);
+          const gap = body.y + dy - ground(body.x + dx, body.z + dz);
+          expect(Math.abs(gap), name).toBeLessThan(0.001);
+        }
       }
   });
 
