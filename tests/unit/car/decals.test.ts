@@ -12,6 +12,8 @@ import {
   type BufferAttribute,
   type BufferGeometry,
   type WebGLRenderer,
+  Raycaster,
+  Vector3,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { DECAL_IDS } from "../../../src/car/decalChoice";
@@ -130,6 +132,23 @@ describe("the plan of the paint (REQ-083)", () => {
     expect([uv.getX(15), uv.getY(15)]).toEqual([0, 0]);
   });
 
+  it("leaves the inner face of a door bare", () => {
+    const door = new BoxGeometry(0.1, 1, 1).toNonIndexed();
+    const [left, right] = [door.clone().translate(0.6, 0, 0), door.translate(-0.6, 0, 0)];
+    const bare = [left, right].map((side) =>
+      [0, 6].map((first) =>
+        plan(side)
+          .slice(first, first + 6)
+          .every(([u, v]) => u === 0 && v === 0),
+      ),
+    );
+    // The first six corners look to the left (+x), the next six to the right.
+    expect(bare).toEqual([
+      [false, true],
+      [true, false],
+    ]);
+  });
+
   it("takes a top for a roof from the given height on", () => {
     const top = (roof: number) => {
       const uv = unfold(new BoxGeometry(2, 1, 4).toNonIndexed(), { roof }).getAttribute("uv");
@@ -182,7 +201,7 @@ describe.each(VEHICLES)("the decals of the $name (REQ-083)", ({ id }) => {
     ...places.number.map((mark) => ({ mark, round: true })),
   ];
 
-  it("lie on paint all over: no edge, window, lamp or wheel cuts one", () => {
+  it("lie on paint all over: no edge, window or wheel cuts one", () => {
     const triangles = planTriangles(...paintedOf(createVehicleModel(id)));
     const places = DECAL_PLACES[id];
     const bare = marksOf(places).flatMap(({ mark, round }) => {
@@ -198,6 +217,37 @@ describe.each(VEHICLES)("the decals of the $name (REQ-083)", ({ id }) => {
     expect(places.number.length).toBeGreaterThan(2);
     // In several sizes.
     expect(new Set(places.hearts.map(([, , , size]) => size)).size).toBeGreaterThan(2);
+  });
+
+  it("are in view from outside: no lamp, handle or launcher hides one", () => {
+    const model = createVehicleModel(id);
+    model.place(flat, () => 0, 0);
+    model.root.updateMatrixWorld(true);
+    const painted = new Set<unknown>(paintedOf(model));
+    // The way in from outside, and the middle of the mark on that side.
+    const rays: Record<Mark[0], (across: number, up: number) => [Vector3, Vector3]> = {
+      left: (z, y) => [new Vector3(9, y, z), new Vector3(-1, 0, 0)],
+      right: (z, y) => [new Vector3(-9, y, z), new Vector3(1, 0, 0)],
+      front: (x, y) => [new Vector3(x, y, 9), new Vector3(0, 0, -1)],
+      rear: (x, y) => [new Vector3(x, y, -9), new Vector3(0, 0, 1)],
+      top: (x, z) => [new Vector3(x, 9, z), new Vector3(0, -1, 0)],
+      roof: (x, z) => [new Vector3(x, 9, z), new Vector3(0, -1, 0)],
+    };
+    const covered = marksOf(DECAL_PLACES[id]).flatMap(({ mark, round }) => {
+      const [face, across, up] = mark;
+      const middle = new Vector2(...planOf(face, across, up));
+      const mirrored = face !== "right" && face !== "front";
+      const spots = net(mark, round);
+      const hidden = spots.filter((p) => {
+        const u = (p.x - middle.x) * (mirrored ? -1 : 1);
+        const [from, way] = rays[face](across + u, up + p.y - middle.y);
+        const hit = new Raycaster(from, way).intersectObject(model.root, true);
+        return !painted.has(hit.find(({ object }) => object.visible)?.object);
+      });
+      // The seam of a lid may cross one.
+      return hidden.length * 2 < spots.length ? [] : [`${mark.join()}: ${hidden.length} places`];
+    });
+    expect(covered).toEqual([]);
   });
 
   it("show at once with a uniform: the same material, shader and meshes", () => {

@@ -76,7 +76,7 @@ const drawn = (shapes: string) =>
 const DECALS: Readonly<Record<DecalId, Omit<Choice, "id">>> = {
   none: { name: "None", picture: "#1746c8" },
   stripes: {
-    name: "Racing stripes",
+    name: "Stripes",
     picture: drawn("<path fill='#fff' d='M6 0h4v24H6zM14 0h4v24h-4z'/>"),
   },
   hearts: {

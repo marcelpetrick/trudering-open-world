@@ -124,8 +124,8 @@ export const DECAL_PLACES: Readonly<Record<VehicleId, DecalPlaces>> = {
 
 /**
  * Gives each corner of a painted part, made of separate triangles, its place in the plan by the
- * side that the triangle looks at. A top is a roof from the height `roof` on. The bottom and all
- * corners from `count` on stay bare.
+ * side that the triangle looks at. A top is a roof from the height `roof` on. The bottom, the inner
+ * faces of the sides and all corners from `count` on stay bare.
  */
 export function unfold(
   geometry: BufferGeometry,
@@ -141,12 +141,14 @@ export function unfold(
     const { x, y, z } = way;
     const [wide, high, long] = [Math.abs(x), Math.abs(y), Math.abs(z)];
     const top = position.getY(first) >= roof ? "roof" : "top";
+    const outside = x * position.getX(first) > 0;
     for (let i = first; i < first + 3; i++) {
       point.fromBufferAttribute(position, i);
       if (high >= wide && high >= long) {
         if (y > 0) plan.set(planOf(top, point.x, point.z), i * 2);
-      } else if (wide >= long) plan.set(planOf(x > 0 ? "left" : "right", point.z, point.y), i * 2);
-      else plan.set(planOf(z > 0 ? "front" : "rear", point.x, point.y), i * 2);
+      } else if (wide >= long) {
+        if (outside) plan.set(planOf(x > 0 ? "left" : "right", point.z, point.y), i * 2);
+      } else plan.set(planOf(z > 0 ? "front" : "rear", point.x, point.y), i * 2);
     }
   }
   return geometry.setAttribute("uv", new Float32BufferAttribute(plan, 2));

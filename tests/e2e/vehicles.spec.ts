@@ -157,7 +157,7 @@ test("REQ-083 each vehicle keeps its own decal, chosen by key or mouse, also aft
   await page.keyboard.press("Tab");
   await expect(decals.getByRole("radio", { name: "None" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  await expect(decals.getByRole("radio", { name: "Stripes" })).toBeChecked();
   expect((await game(page)).car).toMatchObject({ colour: blue.hex, decal: "stripes" });
   await drawnSince(page, (await ticks(page)) + 1);
   // No shader is compiled for it.
@@ -169,14 +169,14 @@ test("REQ-083 each vehicle keeps its own decal, chosen by key or mouse, also aft
   await decals.getByText("Hearts").click();
   expect((await game(page)).car).toMatchObject({ vehicle: "tank", decal: "hearts" });
   await radio(page, "Red car").click();
-  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  await expect(decals.getByRole("radio", { name: "Stripes" })).toBeChecked();
   expect((await game(page)).car).toMatchObject({ vehicle: "hatchback", decal: "stripes" });
 
   await page.reload();
   await ready(page);
   expect((await game(page)).car).toMatchObject({ colour: blue.hex, decal: "stripes" });
   await page.keyboard.press("KeyG");
-  await expect(decals.getByRole("radio", { name: "Racing stripes" })).toBeChecked();
+  await expect(decals.getByRole("radio", { name: "Stripes" })).toBeChecked();
   await radio(page, "Tank").click();
   expect((await game(page)).car.decal).toBe("hearts");
 

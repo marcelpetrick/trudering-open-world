@@ -80,12 +80,7 @@ describe("the decals beside the colours (REQ-083)", () => {
     const { decals } = render();
     expect(decals.tag).toBe("fieldset");
     expect(textOf(all(decals, "legend")[0] as TestElement)).toBe("Decal");
-    expect(all(decals, "label").map(textOf)).toEqual([
-      "None",
-      "Racing stripes",
-      "Hearts",
-      "Number 7",
-    ]);
+    expect(all(decals, "label").map(textOf)).toEqual(["None", "Stripes", "Hearts", "Number 7"]);
     const inputs = all(decals, "input");
     // One value for each decal that a vehicle can show.
     expect(inputs.map(({ attributes }) => Object.fromEntries(attributes))).toEqual(
