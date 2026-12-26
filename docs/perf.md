@@ -804,7 +804,7 @@ The ramps are one mesh with one draw call. It is drawn also when no ramp is in v
 
 ### Review of the architecture
 
-- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 3,000 lines. It owns the frame loop, the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
+- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,800 lines. The order of the parts is in [frame.ts](../src/game/frame.ts) since step 36 of the [plan](plan.md); `start()` still owns the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
 - **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). So one slow frame makes the next one slow too. Traffic, people and police run in every step.
 - **Work by event, but in one frame.** Crossing a border (a map cell, 12 m for the shadows, 16 m for lamps) starts all its work in that frame. Before iteration 1 nothing spread it over frames.
 - **What is not measured alone.** The time of the graphics card, the memory of the graphics card, and the road worker, which runs beside the page.
@@ -847,7 +847,7 @@ Row 25 of [iteration 2](#ranked-list-by-gain-and-risk) belongs here too.
 | 15 | The shadow of all static things is drawn again after every 12 m ([shadows.ts](../src/shadows.ts)) | one frame with extra passes per 12 m; at 120 km/h about 3 per second | needs the `--gpu` run | medium |
 | 16 | Shader checks block the page while loading (`getProgramInfoLog`) | about 2 s of the load in SwiftShader | shorter load; needs the `--gpu` run | none |
 | 17 | Up to 30 catch-up steps in one frame ([main.ts](../src/main.ts)) | by the code; no scene without `--gpu` reaches it | no second slow frame after a slow one; the game slows down instead, so the owner decides | none |
-| 18 | `start()` cannot be measured in parts | review | makes 8 to 14 easier to test; split into vehicle, overlay and frame modules | none |
+| 18 | `start()` cannot be measured in parts | review | makes 8 to 14 easier to test; split into vehicle, overlay and frame modules. Done: the frame, the overlays and the hooks (step 36 of the [plan](plan.md)) | none |
 
 The police take 1.3 ms per frame in a chase and up to 25 ms in one frame (police scene). The police code is not part of this list.
 

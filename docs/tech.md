@@ -159,17 +159,18 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 ### B6. Runtime modules (first cut)
 
-**Modules today.** Each folder of `src/` holds one part of the game. Rules and maths are pure functions with unit tests; files that need WebGL or the page are in the [list of exclusions](testing.md#coverage-exclusions).
+**Modules today.** Each folder of `src/` holds one part of the game. Rules and maths are pure functions with unit tests; files that need WebGL or the page are in the [list of exclusions](testing.md#coverage-exclusions). [A test](../tests/unit/moduleTable.test.ts) checks that the table names every folder and file of `src/`.
 
 | Module | What it does |
 |---|---|
-| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `takeAway.ts` | start, game loop with fixed 60 Hz steps, loading and building the world, uploading only what changed, freeing what goes |
-| `game/` | keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle |
+| `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, freeing what goes, random numbers from a seed |
+| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
-| `npc/` | traffic cars and pedestrians, and cars thrown by a crash ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and their bodies, which the parked cars and the police car use too ([B54](#b54-bodies-of-the-traffic-cars-req-077)) |
+| `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
+| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
@@ -179,8 +180,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `map/` | the shortest way over the streets, and the pictures and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)) |
-| `touch/`, `ui/` | touch controls; HUD, map and overlays |
-| `perf/` | the profile run with `?profile` |
+| `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
+| `perf/` | the profile run with `?profile`, and the hooks of the scene tests, which the released game does not have ([hooks.ts](../src/perf/hooks.ts)) |
 
 **What is solid now.** `bodiesNow` from [bodies.ts](../src/game/bodies.ts) gives the one list of everything solid that is no house, wall or tree: traffic, thrown cars, the own vehicle, parked cars with the railings of bridges, police cars, people, the player's figure and the picnic blanket. A car that the tank has pressed flat is not in it, because it stops nobody ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)). Whoever asks names what does not count: `bodiesNow({ without: ["people"] })`. To add a kind, add it to `BodySources`. It then counts everywhere, until a caller leaves it out ([test](../tests/unit/game/bodies.test.ts)). Do not put such a list together by hand.
 
@@ -685,7 +686,41 @@ flowchart TB
   class pages external
 ```
 
-Both diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
+**Components of the frame.** Level 3; scope: the part of the game client that makes one step and one picture. Purpose: show who decides the order, who does the work and where an error stops.
+
+```mermaid
+flowchart TB
+  browser["<b>Browser</b><br/>[External system]<br/>Asks for each picture"]
+  subgraph client["Game client [Container]"]
+    main["<b>Start</b><br/>[Component: main.ts]<br/>Makes the parts of the game and joins them"]
+    frame["<b>Frame</b><br/>[Component: game/frame.ts]<br/>The order of the parts in a step and in a picture"]
+    guard["<b>Guards</b><br/>[Component: guard/parts.ts]<br/>One for each optional part"]
+    core["<b>Core parts</b><br/>[Components: game/, car/, look/, roads/, trees/]<br/>Walking, driving, ground, picture"]
+    optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, audio/, fx/, ui/]<br/>People, errands, sound, maps"]
+    menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
+    hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
+  end
+  browser -->|"calls the loop once per picture"| frame
+  main -->|"gives the work for each name"| frame
+  main -->|"passes the choices and the answers"| menus
+  main -->|"passes what a scene may read and set"| hooks
+  frame -->|"runs with no guard"| core
+  frame -->|"runs through"| guard
+  guard -->|"runs, logs an error, starts again or leaves out"| optional
+  frame -->|"draws the maps, through their guard"| menus
+  hooks -->|"runs single steps and pictures of"| frame
+  classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef external fill:#686868,stroke:#4d4d4d,color:#fff
+  class main,frame,guard,core,optional,menus,hooks component
+  class browser external
+```
+
+- **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, and whether the scenes of the tests have it.
+- **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
+- **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the posts, the tracks, the police and the errands in each fixed step of 1/60 s.
+- **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
+
+The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
 - **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
 - **The browser** keeps the options, the vehicle, its colour, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
@@ -899,7 +934,8 @@ Run these checks by hand in Safari on a real iPhone or iPad. Emulation cannot sh
 |---|---|
 | [src/ui/help.ts](../src/ui/help.ts) | Help: a two-sentence note on what the project is, the About, Options, Vehicles, What's new and "Sources and licences" buttons, then the keys, touch, police chase and settings tables from [src/ui/controls.ts](../src/ui/controls.ts). |
 | [src/ui/aboutOverlay.ts](../src/ui/aboutOverlay.ts) | About: the maker, mail, project link, version and licence from [src/ui/about.ts](../src/ui/about.ts), the runtime libraries and the build tools. |
-| [src/main.ts](../src/main.ts) | Mounts every dialog and routes H (Help), I (About), O (options), L (What's new), G (vehicles), M (big map), C (paint shop) and the touch "?" button. |
+| [src/ui/menus.ts](../src/ui/menus.ts) | Loads every dialog after the start, opens one at a time, and routes H (Help), I (About), O (options), L (What's new), G (vehicles) and M (big map). |
+| [src/main.ts](../src/main.ts) | Routes C (paint shop) and the touch "?" button to it. |
 
 How they behave:
 
@@ -1880,7 +1916,8 @@ The minimap shows the streets within about 300 m of the player ([REQ-054](requir
 | [src/ui/minimap.ts](../src/ui/minimap.ts) | The map: street tiles, markers, the turn, the N key rule, the Map button and the start rule. |
 | [src/ui/mapInk.ts](../src/ui/mapInk.ts) | The colours and marks that the minimap and the [big map](#b44-big-map-and-route-req-063) share. |
 | [src/roads/load.ts](../src/roads/load.ts) | Hands out the parsed road surfaces, so the file is not fetched and read a second time. |
-| [src/main.ts](../src/main.ts) | Creates the map, routes N, and says which heading is up: that of the vehicle, of the airplane, or the view on foot. |
+| [src/ui/menus.ts](../src/ui/menus.ts) | Creates the map, shows and hides it. |
+| [src/main.ts](../src/main.ts) | Routes N, and says which heading is up: that of the vehicle, of the airplane, or the view on foot. |
 | [index.html](../index.html) | The place of the map: lower right on a desktop, beside the HUD text on touch screens. |
 
 How it works:
@@ -1916,7 +1953,8 @@ The options turn car damage, police chases, the arrest scene, the turn of the mi
 | [src/ui/overlayKeys.ts](../src/ui/overlayKeys.ts) | The keys of the dialogs, and the rule for which dialog a key opens or closes. It imports no dialog, so the dialogs can load after the start. |
 | [src/car/damage.ts](../src/car/damage.ts), [src/car/session.ts](../src/car/session.ts) | `withoutDamage` keeps the car as it was before a hit. The session uses it for driving (`stepCarSession`) and for traffic hits (`reportCarCrash`). |
 | [src/touch/dom.ts](../src/touch/dom.ts) | The Game options button in the touch settings. |
-| [src/main.ts](../src/main.ts) | Mounts the dialog, routes O and passes the choices to the car. |
+| [src/ui/menus.ts](../src/ui/menus.ts) | Mounts the dialog and routes O. |
+| [src/main.ts](../src/main.ts) | Passes the choices to the car. |
 
 How it works:
 
@@ -2314,7 +2352,7 @@ M opens a map of the whole world area with the route to the goal ([REQ-063](requ
 | [src/map/backdrop.ts](../src/map/backdrop.ts) | The pictures of the streets and houses. |
 | [src/map/labels.ts](../src/map/labels.ts), [view.ts](../src/map/view.ts) | The places of the names; zoom, move and the first view. |
 | [src/ui/bigMap.ts](../src/ui/bigMap.ts) | The dialog: canvas, keys, wheel, fingers, marks and legend. |
-| [src/ui/maps.ts](../src/ui/maps.ts) | Joins the goal, the route, the minimap and the big map. [main.ts](../src/main.ts) calls only this, once per drawn frame. |
+| [src/ui/maps.ts](../src/ui/maps.ts) | Joins the goal, the route, the minimap and the big map. [menus.ts](../src/ui/menus.ts) calls only this, once per drawn frame. |
 
 How it works:
 
