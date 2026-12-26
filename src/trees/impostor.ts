@@ -9,13 +9,14 @@
  * its view direction faces the orthographic camera, inside the atlas cell of that view.
  */
 import {
+  BufferGeometry,
   Color,
-  InstancedBufferAttribute,
+  Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
-  PlaneGeometry,
   SRGBColorSpace,
   Scene,
   Sphere,
@@ -23,7 +24,8 @@ import {
   Vector4,
   WebGLRenderTarget,
 } from "three";
-import type { BufferGeometry, Camera, Material } from "three";
+import type { BufferAttribute, Camera, DataTexture, Material, Texture } from "three";
+import { plainBatching } from "../look/plainBatching";
 
 /** Views per axis of a variant's slot. */
 export const FRAMES = 8;
@@ -79,6 +81,7 @@ export interface BakeRenderer {
   setClearColor(colour: Color, alpha: number): void;
   clear(): void;
   render(scene: Scene, camera: Camera): void;
+  initTexture(texture: Texture): void;
 }
 
 /** The bake scene: geometries[slot] drawn with materials[slot], 64 views each. */
@@ -139,16 +142,36 @@ export function bakeImpostors(renderer: BakeRenderer, bake: ImpostorBake): void 
   renderer.info.autoReset = autoReset;
 }
 
+/** Texels of a tree in the texture of the far trees: four for its matrix, one for tint and variant. */
+export const TREE_TEXELS = 5;
+/** Trees in one row of that texture. Every graphics card takes a texture of this width. */
+export const TREES_PER_ROW = 256;
+
 /** A number as a GLSL float literal. */
 const glsl = (value: number) => value.toFixed(1);
+
+/** Reads the tree of a vertex. No buffer holds the four corners of a tree: they are its numbers. */
+const TREE_READER = `
+uniform highp sampler2D treeRows;
+vec4 treeAt( int texel ) {
+  return texelFetch( treeRows, ivec2( gl_VertexID / 4 % ${TREES_PER_ROW} * ${TREE_TEXELS} + texel, gl_VertexID / ${4 * TREES_PER_ROW} ), 0 );
+}
+`;
+/** Each tree has its own matrix in place of the one that plainBatching gives to all parts of a mesh. */
+const TREE_PLACE = `
+  mat4 batchingMatrix = mat4( treeAt( 0 ), treeAt( 1 ), treeAt( 2 ), treeAt( 3 ) );
+  vec4 treeLook = treeAt( 4 );
+  vColor = vec4( treeLook.rgb, 1.0 );
+  vec2 treeCorner = vec2( gl_VertexID & 1, gl_VertexID >> 1 & 1 ) - 0.5;
+`;
 
 /**
  * Turns the quad towards the camera and picks the nearest baked view. The lookup repeats
  * frameOf, frameDirection and frameBasis; the sizes come from the same constants.
  */
 const IMPOSTOR_NORMAL = `
-  vec4 impostor = impostorShape[ int( treeVariant + 0.5 ) ];
-  vec3 impostorEye = ( inverse( modelMatrix * instanceMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz - impostor.xyz;
+  vec4 impostor = impostorShape[ int( treeLook.a ) ];
+  vec3 impostorEye = ( inverse( modelMatrix * batchingMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz - impostor.xyz;
   impostorEye.y = max( impostorEye.y, 0.0 );
   vec3 impostorView = impostorEye / ( abs( impostorEye.x ) + impostorEye.y + abs( impostorEye.z ) + 1e-6 );
   vec2 impostorCell = clamp( floor( ( vec2( impostorView.x + impostorView.z, impostorView.x - impostorView.z ) * 0.5 + 0.5 ) * ${glsl(FRAMES)} ), 0.0, ${glsl(FRAMES - 1)} );
@@ -157,42 +180,47 @@ const IMPOSTOR_NORMAL = `
   vec3 impostorDirection = normalize( vec3( impostorFlat.x, 1.0 - abs( impostorFlat.x ) - abs( impostorFlat.y ), impostorFlat.y ) );
   vec3 impostorRight = normalize( vec3( impostorDirection.z, 0.0, - impostorDirection.x ) );
   vec3 impostorUp = cross( impostorDirection, impostorRight );
-  float impostorIndex = floor( treeVariant + 0.5 );
-  vec2 impostorSlot = vec2( mod( impostorIndex, ${glsl(SLOTS_X)} ), floor( impostorIndex / ${glsl(SLOTS_X)} ) ) * ${glsl(FRAMES)};
-  vMapUv = ( impostorSlot + impostorCell + position.xy + 0.5 ) / vec2( ${glsl(SLOTS_X * FRAMES)}, ${glsl(SLOTS_Y * FRAMES)} );
+  vec2 impostorSlot = vec2( mod( treeLook.a, ${glsl(SLOTS_X)} ), floor( treeLook.a / ${glsl(SLOTS_X)} ) ) * ${glsl(FRAMES)};
+  vMapUv = ( impostorSlot + impostorCell + treeCorner + 0.5 ) / vec2( ${glsl(SLOTS_X * FRAMES)}, ${glsl(SLOTS_Y * FRAMES)} );
+  vec3 treePlace = impostorRight * treeCorner.x + impostorUp * treeCorner.y;
   // A rounded normal over the quad, so the far crown is lit like the near ones.
-  vec3 objectNormal = normalize( impostorDirection + 1.6 * ( impostorRight * position.x + impostorUp * position.y ) );
+  vec3 objectNormal = normalize( impostorDirection + 1.6 * treePlace );
 `;
 const IMPOSTOR_POSITION = `
-  vec3 transformed = impostor.xyz + ( impostorRight * position.x + impostorUp * position.y ) * 2.0 * impostor.w;
+  vec3 transformed = impostor.xyz + treePlace * 2.0 * impostor.w;
 `;
 
-/** One instanced quad per far tree; treeVariant holds the slot of each instance. */
-export function createImpostorMesh(capacity: number, bake: ImpostorBake): InstancedMesh {
-  const geometry = new PlaneGeometry(1, 1);
-  geometry.setAttribute("treeVariant", new InstancedBufferAttribute(new Float32Array(capacity), 1));
+/**
+ * One quad per tree. `index` holds four times the number of a tree plus the corner, and `trees` a
+ * row per number (farTrees.ts). The variant of a tree is its slot in the atlas.
+ */
+export function createImpostorMesh(index: BufferAttribute, trees: DataTexture, bake: ImpostorBake) {
+  const geometry = new BufferGeometry().setIndex(index);
+  // The shader makes its own normals and never reads this one; without it three.js shades flat.
+  geometry.setAttribute("normal", new Float32BufferAttribute([0, 1, 0], 3));
   const material = new MeshStandardMaterial({
     map: bake.target.texture,
     alphaTest: 0.5,
     alphaToCoverage: true,
     roughness: 0.9,
-    metalness: 0,
+    // The tint of each tree.
+    vertexColors: true,
   });
   material.onBeforeCompile = (shader) => {
+    plainBatching(shader);
     shader.uniforms.impostorShape = { value: bake.shapes };
+    shader.uniforms.treeRows = { value: trees };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\nuniform vec4 impostorShape[ ${bake.shapes.length} ];\nattribute float treeVariant;`,
+        `#include <common>\nuniform vec4 impostorShape[ ${bake.shapes.length} ];${TREE_READER}`,
       )
+      .replace("mat4 batchingMatrix = mat4( 1.0 );", TREE_PLACE)
       .replace("#include <beginnormal_vertex>", IMPOSTOR_NORMAL)
       .replace("#include <begin_vertex>", IMPOSTOR_POSITION);
   };
-  const mesh = new InstancedMesh(geometry, material, capacity);
+  const mesh = new Mesh(geometry, material);
   mesh.name = "impostors";
-  mesh.count = 0;
-  mesh.visible = false;
   mesh.frustumCulled = false;
-  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
   return mesh;
 }

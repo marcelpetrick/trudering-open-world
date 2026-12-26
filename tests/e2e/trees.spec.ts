@@ -3,8 +3,9 @@
 // the fly view over the trees stays within the frame budget of the plan.
 import { expect, test, type Page } from "./helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
-import { MeshStandardMaterial, ShaderLib, Vector4, WebGLRenderTarget } from "three";
-import { OrthographicCamera, Scene } from "three";
+import { BufferAttribute, Color, Matrix4, OrthographicCamera, Scene, ShaderLib } from "three";
+import { Vector3, Vector4, WebGLRenderTarget } from "three";
+import { treeTexture } from "../../src/trees/farTrees";
 import { createImpostorMesh } from "../../src/trees/impostor";
 
 interface Frame {
@@ -65,7 +66,9 @@ function peak(frames: Frame[]) {
 test("an impostor 300 m away reads the matching atlas tile and spans its baked height", async ({
   page,
 }) => {
-  const mesh = createImpostorMesh(1, {
+  const tree = { variant: 5, matrix: new Matrix4(), colour: new Color(), centre: new Vector3() };
+  const trees = treeTexture([tree]);
+  const mesh = createImpostorMesh(new BufferAttribute(new Uint32Array(6), 1), trees, {
     scene: new Scene(),
     camera: new OrthographicCamera(),
     target: new WebGLRenderTarget(),
@@ -76,13 +79,16 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
       #version 300 es
       precision highp float;
       #define attribute in
+      #define USE_BATCHING
       #include <common>
       uniform vec3 cameraPosition;
-      uniform mat4 modelMatrix, instanceMatrix;
-      uniform vec3 position;
+      uniform mat4 modelMatrix;
+      out vec4 vColor;
       out vec2 vMapUv;
       out vec3 bakedPosition;
+      #include <batching_pars_vertex>
       void main() {
+        #include <batching_vertex>
         #include <beginnormal_vertex>
         #include <begin_vertex>
         bakedPosition = transformed;
@@ -91,9 +97,9 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
     fragmentShader: ShaderLib.standard.fragmentShader,
     uniforms: {},
   };
-  (mesh.material as MeshStandardMaterial).onBeforeCompile(shader as never, {} as never);
+  mesh.material.onBeforeCompile(shader as never, {} as never);
   const corners = await page.evaluate(
-    (vertexSource) => {
+    ({ vertexSource, rows, width }) => {
       const context = document.createElement("canvas").getContext("webgl2");
       if (!context) throw new Error("WebGL2 is required");
       const gl = context;
@@ -116,11 +122,14 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
         throw new Error(gl.getProgramInfoLog(program) ?? "Shader linking failed");
       }
       gl.useProgram(program);
-      gl.vertexAttrib1f(gl.getAttribLocation(program, "treeVariant"), 5);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      const [size, data] = [[width, 1, 0] as const, new Float32Array(rows)];
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ...size, gl.RGBA, gl.FLOAT, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.uniform4f(gl.getUniformLocation(program, "impostorShape[5]"), 0, 6, 0, 6);
       const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
       gl.uniformMatrix4fv(gl.getUniformLocation(program, "modelMatrix"), false, identity);
-      gl.uniformMatrix4fv(gl.getUniformLocation(program, "instanceMatrix"), false, identity);
       const axis = 300 / Math.sqrt(50);
       gl.uniform3f(gl.getUniformLocation(program, "cameraPosition"), 0, 6 + axis, 7 * axis);
       const buffer = gl.createBuffer();
@@ -132,17 +141,21 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
       );
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
       gl.enable(gl.RASTERIZER_DISCARD);
-      return [-0.5, 0.5].map((side) => {
-        gl.uniform3f(gl.getUniformLocation(program, "position"), side, side, 0);
+      // The lower left and the upper right corner of the first tree.
+      return [0, 3].map((corner) => {
         gl.beginTransformFeedback(gl.POINTS);
-        gl.drawArrays(gl.POINTS, 0, 1);
+        gl.drawArrays(gl.POINTS, corner, 1);
         gl.endTransformFeedback();
         const result = new Float32Array(5);
         gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, result);
         return [...result];
       });
     },
-    shader.vertexShader.replace("#include <common>", ""),
+    {
+      vertexSource: shader.vertexShader.replace("#include <common>", ""),
+      rows: [...(trees.image.data as Float32Array)],
+      width: trees.image.width,
+    },
   );
   expect(corners.map((corner) => corner.slice(0, 2))).toEqual([
     [15 / 32, 8 / 32],

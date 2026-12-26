@@ -4,7 +4,7 @@
  * beyond 250 m (impostor.ts). Each (variant, level) is one instanced mesh that holds the trees
  * of that level; updateLod sorts the trees again after the camera has moved 2 m, and moves only
  * those whose level changes (slots.ts, cells.ts). Squares of trees out of the view hold no slot of
- * the three levels; the impostors are few triangles and stay. Trees within
+ * the three levels; the impostors are one mesh that draws its squares in view (farTrees.ts). Trees within
  * 160 m cast dappled shadows through far-level stand-ins on the static shadow layer. The wounds of
  * hurt trees (REQ-076) are one more mesh (woundMesh.ts); the code that fills it loads with the first
  * hit (wounds.ts).
@@ -19,11 +19,12 @@ import {
   Texture,
   Vector3,
 } from "three";
-import type { BufferAttribute, BufferGeometry, Camera, Material } from "three";
+import type { BufferGeometry, Camera, Material, Mesh } from "three";
 import { STATIC_SHADOW_LAYER } from "../shadows";
 import { FAR_STATE, sharedState, treeCells } from "./cells";
 import { createTreeGeometry, trunkRings, type TrunkRings } from "./geometry";
-import { bakeImpostors, createImpostorBake, createImpostorMesh } from "./impostor";
+import { createFarTrees } from "./farTrees";
+import { bakeImpostors, createImpostorBake } from "./impostor";
 import type { BakeRenderer } from "./impostor";
 import { createTreeInstances } from "./instances";
 import type { HeightAt, PlantRecord } from "./instances";
@@ -112,20 +113,20 @@ export function createTreeMeshes(
     levels.map(({ far }) => far),
     treeVariants.map((variant) => bakeMaterials[variant.foliage]),
   );
-  const impostors = createImpostorMesh(instances.length, bake);
-  const variants = impostors.geometry.getAttribute("treeVariant") as BufferAttribute;
+  const { mesh: impostors, slots: far, texture: rows } = createFarTrees(instances, bake);
 
   const used = levels.filter((_, index) => (counts[index] as number) > 0);
-  const drawn = [...used.flatMap((level) => level.meshes), impostors];
-  const meshes = [...drawn, ...used.map(({ shadow }) => shadow)];
-  const slotsOf = new Map(
-    meshes.map((mesh) => [mesh, createSlots(mesh, mesh === impostors ? variants : undefined)]),
+  const near = used.flatMap((level) => level.meshes);
+  const shadows = used.map(({ shadow }) => shadow);
+  const meshes: Mesh[] = [...near, impostors, ...shadows];
+  const slotsOf = new Map<Mesh, Slots>(
+    [...near, ...shadows].map((mesh) => [mesh, createSlots(mesh)]),
   );
+  const holders = [...slotsOf.values(), far];
   const materials = [foliage.broadleaf, foliage.conifer, impostors.material as Material];
   const ready = textures.broadleaf.image !== null && textures.conifer.image !== null;
   for (const material of materials) material.visible = ready;
-  const slots = (mesh: InstancedMesh | undefined) => slotsOf.get(mesh as InstancedMesh) as Slots;
-  const far = slots(impostors);
+  const slots = (mesh: Mesh) => slotsOf.get(mesh) as Slots;
   // Every instance has a known variant (pickVariant), so its level set exists.
   const sets = levels.map((level, index) =>
     counts[index]
@@ -198,7 +199,11 @@ export function createTreeMeshes(
     },
     /** Bakes far views during world setup, before drawing the scene or its shadows. */
     bakeAtlas: (renderer: BakeRenderer) => {
-      if (ready) bakeImpostors(renderer, bake);
+      if (!ready) return;
+      bakeImpostors(renderer, bake);
+      // All rows go to the graphics card now, so that later only single ones have to follow.
+      rows.clearUpdateRanges();
+      renderer.initTexture(rows);
     },
     /**
      * Moves a felled tree (REQ-059) by `pose` from where it stood, in the slots that show it now
@@ -209,7 +214,7 @@ export function createTreeMeshes(
       const first = stood.get(index) ?? instance.matrix.clone();
       stood.set(index, first);
       instance.matrix.multiplyMatrices(pose, first);
-      for (const mesh of meshes) slots(mesh).move(instance);
+      for (const holder of holders) holder.move(instance);
       wounds?.moved(index);
     },
     /**

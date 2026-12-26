@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   BoxGeometry,
-  Color,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
@@ -30,6 +29,7 @@ import { createRoadQueries } from "../../src/roads/height";
 import type { LookAssets } from "../../src/look/world";
 import { buildWorld, type Manifest } from "../../src/world";
 import slice from "../../web/public/world/turnerschule/manifest.json";
+import { farTrees } from "./trees/farPicture";
 import { worldFile, worldTerrain } from "./worldFile";
 
 const manifest: Manifest = {
@@ -230,7 +230,9 @@ describe("buildWorld", () => {
     collision: collisionBytes(),
   });
 
-  const trees = world.group.children.filter((child) => child instanceof InstancedMesh);
+  const trees = world.group.children.filter(
+    (child) => child instanceof InstancedMesh || child.name === "impostors",
+  );
 
   it("adds terrain, buildings, the tree meshes and then the building shadow cells", () => {
     expect(world.group.children[1]).toBe(buildings.scene);
@@ -250,10 +252,9 @@ describe("buildWorld", () => {
   it("stands each tree on the terrain, scaled to its height", () => {
     // From 2 km away, all three trees are impostors, in the order of the tree file.
     world.updateTreeLod(new Vector3(0, 0, 2000));
-    const impostors = trees.find((mesh) => mesh.name === "impostors") as InstancedMesh;
-    expect(impostors.count).toBe(3);
-    const matrix = new Matrix4();
-    impostors.getMatrixAt(2, matrix);
+    const impostors = farTrees(trees.find((mesh) => mesh.name === "impostors") as Mesh);
+    expect(impostors).toHaveLength(3);
+    const matrix = new Matrix4().fromArray(impostors[2]?.matrix as number[]);
     const position = new Vector3().setFromMatrixPosition(matrix);
     expect(position.x).toBeCloseTo(2, 6);
     expect(position.y).toBeCloseTo(world.heightAt(2, 0), 6);
@@ -340,8 +341,7 @@ it("keeps procedural bushes away from buildings, pavement and the end of the ter
       isVerge ? { isVerge } : {},
     );
     world.updateTreeLod(new Vector3(0, 0, 2000));
-    const impostors = world.group.getObjectByName("impostors") as InstancedMesh;
-    return impostors.count;
+    return farTrees(world.group.getObjectByName("impostors") as Mesh).length;
   };
   const clear = vi.fn((x: number) => x < 10);
   expect(count(collisionBytes(), 20)).toBe(2);
@@ -378,17 +378,17 @@ it("places every surveyed tree and draws distinct trees and bushes around the st
   // The three circles: the Turnerschule, the Markgrafenschule and the Feldbergschule (REQ-069).
   expect(records).toHaveLength(31_102);
   updateTreeLod(new Vector3(0, 2000, 0));
-  const impostors = group.getObjectByName("impostors") as InstancedMesh;
-  expect(impostors.count).toBeGreaterThan(records.length);
-  const matrix = new Matrix4();
-  const tint = new Color();
+  const impostors = farTrees(group.getObjectByName("impostors") as Mesh);
+  expect(impostors.length).toBeGreaterThan(records.length);
+  const places = new Map(impostors.map((tree) => [tree.number, tree]));
+  expect(places.size).toBe(impostors.length);
   const colours = new Set<string>();
   for (const [i, { x, z, height }] of records.entries()) {
-    impostors.getMatrixAt(i, matrix);
+    const tree = places.get(i);
+    const matrix = new Matrix4().fromArray(tree?.matrix as number[]);
     expect(matrix.elements.slice(12, 15)).toEqual([x, heightAt(x, z), z].map(Math.fround));
     expect(new Vector3().setFromMatrixScale(matrix).y).toBeCloseTo(height, 4);
-    impostors.getColorAt(i, tint);
-    colours.add(tint.toArray().join(","));
+    colours.add(tree?.tint.join(",") as string);
   }
   expect(colours.size).toBe(records.length);
   const [x, y, z] = realSlice.spawn.player;

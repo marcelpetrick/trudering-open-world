@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: a sort of the trees costs what changes, not what stands.
-import { InstancedMesh, Matrix4, Texture, Vector3 } from "three";
-import type { InstancedBufferAttribute } from "three";
+import { InstancedMesh, Texture, Vector3, type BufferAttribute, type Mesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createTreeMeshes } from "../../../src/trees";
 import { createTreeInstances } from "../../../src/trees/instances";
 import type { TreeRecord } from "../../../src/trees/instances";
 import { lodLevel, SHADOW_DISTANCE } from "../../../src/trees/lod";
 import { treeVariants } from "../../../src/trees/variants";
+import { farTrees, uploadMarks } from "./farPicture";
 
 const image = { width: 1024, height: 1024 };
 const textures = () => ({ broadleaf: new Texture(image), conifer: new Texture(image) });
@@ -27,19 +27,20 @@ const place = (x: number, z: number) => (x + 1000) * 10_000 + z + 1000;
 const byValue = (a: number, b: number) => a - b;
 
 /** The places of the trees each mesh draws, sorted: the order of the slots does not count. */
-function drawn(meshes: readonly InstancedMesh[]) {
-  return Object.fromEntries(
-    meshes.map(({ name, count, instanceMatrix: { array } }) => [
-      name,
-      Array.from({ length: count }, (_, i) =>
-        place(array[i * 16 + 12] as number, array[i * 16 + 14] as number),
-      ).sort(byValue),
-    ]),
-  );
+function drawn(meshes: readonly Mesh[]) {
+  const places = (mesh: Mesh) => {
+    if (!(mesh instanceof InstancedMesh))
+      return farTrees(mesh).map(({ matrix }) => place(matrix[12] as number, matrix[14] as number));
+    const { array } = mesh.instanceMatrix;
+    return Array.from({ length: mesh.count }, (_, i) =>
+      place(array[i * 16 + 12] as number, array[i * 16 + 14] as number),
+    );
+  };
+  return Object.fromEntries(meshes.map((mesh) => [mesh.name, places(mesh).sort(byValue)]));
 }
 
 /** What each mesh has to draw from `eye`, by measuring every tree. */
-function wanted(meshes: readonly InstancedMesh[], eye: Vector3) {
+function wanted(meshes: readonly Mesh[], eye: Vector3) {
   const lists: Record<string, number[]> = Object.fromEntries(meshes.map(({ name }) => [name, []]));
   for (const { centre, variant } of standing) {
     const at = place(centre.x, centre.z);
@@ -53,14 +54,16 @@ function wanted(meshes: readonly InstancedMesh[], eye: Vector3) {
   return lists;
 }
 
-/** Slots marked for upload in the matrices of all meshes; marks are cleared as three.js does. */
-function uploadedSlots(meshes: readonly InstancedMesh[]) {
-  let floats = 0;
-  for (const { instanceMatrix } of meshes) {
-    for (const { count } of instanceMatrix.updateRanges) floats += count;
-    instanceMatrix.clearUpdateRanges();
+/** Slots marked for upload in all meshes; marks are cleared as three.js does. */
+function uploadedSlots(meshes: readonly Mesh[]) {
+  let slots = 0;
+  for (const mesh of meshes) {
+    const near = mesh instanceof InstancedMesh;
+    const buffer = near ? mesh.instanceMatrix : (mesh.geometry.index as BufferAttribute);
+    for (const { count } of buffer.updateRanges) slots += count / (near ? 16 : 6);
+    buffer.clearUpdateRanges();
   }
-  return floats / 16;
+  return slots;
 }
 
 describe("sorting the trees by distance (REQ-073)", () => {
@@ -82,17 +85,16 @@ describe("sorting the trees by distance (REQ-073)", () => {
   it("keeps the colour and the variant with each tree when slots move", () => {
     const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
     for (let i = 0; i < 30; i++) updateLod(new Vector3(i * 11, 2, 0));
-    const impostors = meshes.find(({ name }) => name === "impostors") as InstancedMesh;
+    const impostors = meshes.find(({ name }) => name === "impostors") as Mesh;
     const byMatrix = new Map(
       standing.map((tree) => [tree.matrix.toArray().map(Math.fround).join(" "), tree]),
     );
-    const matrix = new Matrix4();
-    for (let slot = 0; slot < impostors.count; slot++) {
-      impostors.getMatrixAt(slot, matrix);
-      const tree = byMatrix.get(matrix.toArray().join(" "));
-      expect(impostors.geometry.getAttribute("treeVariant").getX(slot)).toBe(tree?.variant);
-      const colours = impostors.instanceColor as InstancedBufferAttribute;
-      expect(colours.getX(slot)).toBe(Math.fround(tree?.colour.r ?? -1));
+    const far = farTrees(impostors);
+    expect(far.length).toBeGreaterThan(1000);
+    for (const { matrix, tint, variant } of far) {
+      const tree = byMatrix.get(matrix.join(" "));
+      expect(variant).toBe(tree?.variant);
+      expect(tint).toEqual(tree?.colour.toArray().map(Math.fround));
     }
   });
 
@@ -123,7 +125,7 @@ describe("sorting the trees by distance (REQ-073)", () => {
 
   it("does nothing on a second sort from the same place", () => {
     const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
-    const versions = () => meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+    const versions = () => meshes.map(uploadMarks);
     updateLod(new Vector3(0, 2, 0));
     const first = versions();
     updateLod(new Vector3(0, 4.5, 0));

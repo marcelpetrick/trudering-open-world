@@ -5,8 +5,7 @@ import type { BufferAttribute, InstancedMesh } from "three";
 import { uploadSlots } from "../uploadSlots";
 import type { TreeInstance } from "./instances";
 
-/** `variants` is the attribute with the variant of each slot, for the shared impostor mesh. */
-export function createSlots(mesh: InstancedMesh, variants?: BufferAttribute) {
+export function createSlots(mesh: InstancedMesh) {
   const plants: TreeInstance[] = [];
   const slotOf = new Map<TreeInstance, number>();
   const colours = mesh.instanceColor as BufferAttribute;
@@ -16,10 +15,8 @@ export function createSlots(mesh: InstancedMesh, variants?: BufferAttribute) {
     slotOf.set(plant, slot);
     mesh.setMatrixAt(slot, plant.matrix);
     mesh.setColorAt(slot, plant.colour);
-    variants?.setX(slot, plant.variant);
-    for (const attribute of [mesh.instanceMatrix, colours, variants]) {
-      if (attribute) uploadSlots(attribute, slot);
-    }
+    uploadSlots(mesh.instanceMatrix, slot);
+    uploadSlots(colours, slot);
   }
   function resize() {
     mesh.count = plants.length;

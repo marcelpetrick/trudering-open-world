@@ -9,7 +9,7 @@ const CELL = 64;
 /** Room in metres for rounding, so that a tree on the edge of a square is not missed. */
 const SLACK = 0.01;
 /** A plant, also a felled one, stays within this many of its heights from its centre. */
-const CROWN = 1.25;
+export const CROWN = 1.25;
 
 interface Standing {
   readonly instance: { readonly centre: Vector3; readonly matrix: Matrix4 };

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
+  BufferAttribute,
   Color,
+  DataTexture,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
@@ -10,7 +12,7 @@ import {
   Vector4,
   WebGLRenderTarget,
 } from "three";
-import type { Material, Object3D, OrthographicCamera, Scene } from "three";
+import type { Object3D, OrthographicCamera, Scene } from "three";
 import { describe, expect, it } from "vitest";
 import {
   FRAMES,
@@ -138,6 +140,7 @@ describe("impostor bake", () => {
       clear: () => void calls.push(["clear"]),
       render: (scene: Scene, camera: OrthographicCamera) =>
         void calls.push(["render", scene, camera, renderer.info.autoReset]),
+      initTexture: () => undefined,
     };
     bakeImpostors(renderer, bake);
     expect(calls).toEqual([
@@ -151,19 +154,20 @@ describe("impostor bake", () => {
     expect(renderer.info.autoReset).toBe(true);
   });
 
-  it("builds an instanced quad with a variant per instance and a camera-facing shader", () => {
-    const mesh = createImpostorMesh(5, bake);
-    expect(mesh.count).toBe(0);
-    expect(mesh.visible).toBe(false);
-    expect(mesh.instanceMatrix.count).toBe(5);
+  it("builds quads that read their tree from the texture, with a camera-facing shader", () => {
+    const [index, trees] = [new BufferAttribute(new Uint32Array(30), 1), new DataTexture()];
+    const mesh = createImpostorMesh(index, trees, bake);
+    expect(mesh.geometry.index).toBe(index);
+    // Without normals three.js would shade the quads flat.
+    expect(Object.keys(mesh.geometry.attributes)).toEqual(["normal"]);
     expect(mesh.frustumCulled).toBe(false);
     expect(mesh.castShadow).toBe(false);
     expect(mesh.receiveShadow).toBe(false);
-    expect(mesh.geometry.getAttribute("treeVariant").count).toBe(5);
-    expect(mesh.geometry.getAttribute("position").count).toBe(4);
-    const material = mesh.material as Material & { map: unknown; alphaTest: number };
+    const { material } = mesh;
     expect(material.map).toBe(bake.target.texture);
     expect(material.alphaTest).toBe(0.5);
+    // The renderer makes the varying of the tint for it.
+    expect(material.vertexColors).toBe(true);
     const shader = {
       vertexShader: ShaderLib.standard.vertexShader,
       fragmentShader: ShaderLib.standard.fragmentShader,
@@ -172,12 +176,21 @@ describe("impostor bake", () => {
     material.onBeforeCompile(shader as never, {} as never);
     expect(shader.uniforms.impostorShape?.value).toBe(bake.shapes);
     expect(shader.vertexShader).toContain("uniform vec4 impostorShape[ 3 ];");
-    expect(shader.vertexShader).toContain("attribute float treeVariant;");
-    expect(shader.vertexShader).toContain("inverse( modelMatrix * instanceMatrix )");
+    expect(shader.uniforms.treeRows?.value).toBe(trees);
+    // 256 trees of five texels in a row, and four corners for each tree.
     expect(shader.vertexShader).toContain(
-      "vMapUv = ( impostorSlot + impostorCell + position.xy + 0.5 ) / vec2( 32.0, 32.0 );",
+      "ivec2( gl_VertexID / 4 % 256 * 5 + texel, gl_VertexID / 1024 )",
     );
-    expect(shader.vertexShader).not.toContain("#include <begin_vertex>");
-    expect(shader.vertexShader).not.toContain("#include <beginnormal_vertex>");
+    expect(shader.vertexShader).toContain("inverse( modelMatrix * batchingMatrix )");
+    expect(shader.vertexShader).toContain(
+      "vMapUv = ( impostorSlot + impostorCell + treeCorner + 0.5 ) / vec2( 32.0, 32.0 );",
+    );
+    for (const step of [
+      "begin_vertex",
+      "beginnormal_vertex",
+      "batching_pars_vertex",
+      "batching_vertex",
+    ])
+      expect(shader.vertexShader).not.toContain(`#include <${step}>`);
   });
 });
