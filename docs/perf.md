@@ -446,7 +446,7 @@ The [scene](../tests/e2e/scenes/bark.spec.ts) looks at one tree from 2 m, before
 - **Draw calls:** one for all wounds of the world and one for all flying chips and leaves. Without a hurt tree there is none.
 - **Triangles:** the wound of this tree has 340 after the first hit and 394 after the second. The nearest 24 wounds together have at most 12,000; 24 trees with 90 % damage have 9,644. Each flying piece costs 32 triangles, because all forms (box, leaf, twig, needles) are in one mesh and the shader shows one of them. So 240 pieces have 7,680, for 30 s. The second hit adds 3,948 triangles in all. The test allows less than 4,000, so more pieces or a finer wound need fewer triangles elsewhere.
 - **Processor:** in Node on a busy machine (load average 26 on 20 threads), a picture with 24 drawn wounds takes no longer than one without. The picture after a new hit writes the mesh again, which takes 1.8 ms (median of 300) and the same with 500 hurt trees. While one tree leans or falls, only its own wounds are written. On a graphics card nothing is measured yet.
-- **Download:** the code that draws the wounds is a script of 6.6 kB (3.3 kB with gzip) that loads with the first hit. The code of the flying pieces is one of 5.4 kB (2.7 kB with gzip) that loads after the first picture. With the wounds in the start code, that had 1,467,576 bytes, which is over the [limit](#check-a-performance-budget) of 1,462,099. Now the start code has 1,460,868 bytes. Only 1,231 bytes are left, so the next feature needs a later part too, or a new limit from the owner.
+- **Download:** the code that draws the wounds is a script of 6.6 kB (3.3 kB with gzip) that loads with the first hit on a tree. The code of the flying pieces is one of 5.4 kB (2.7 kB with gzip) that loads after the first picture. With the wounds in the start code, that had 1,467,576 bytes, which is over the [limit](#check-a-performance-budget) of 1,462,099. As a part of its own it left 1,231 bytes free in version 0.29.3. The [menus](#room-in-the-start-code-req-073) have been a later part since then.
 
 ## Walk-in houses (REQ-065)
 
@@ -718,6 +718,25 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 - The browser asks no more than 60 times per second here, so the table cannot show more. The work of the card shows what is left: about 6 ms per picture.
 - Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
 - Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
+
+#### Before v0.30.0: compared with v0.29.0
+
+Measured on 2026-12-26 on the laptop of the tables above. Both versions ran **at the same time**, processor alone, load average 21 to 72 on 20 threads. Times are ms per picture, v0.29.0 → v0.30.0.
+
+| Scene | Mean | 95 % | 99 % | Longest | Triangles |
+|---|---|---|---|---|---:|
+| start | 9.3 → 9.0 | 16.7 → 16.4 | 22.2 → 21.5 | 46 → 41 | 0 % |
+| junction | 5.4 → 5.1 | 8.1 → 7.8 | 10.0 → 8.9 | 21 → 23 | 0 % |
+| drive50, first run | 7.1 → 7.3 | 14.9 → 16.1 | 22.2 → 23.6 | 70 → 75 | 0 % |
+| drive50, second run | 6.1 → 5.9 | 9.6 → 9.1 | 15.1 → 14.2 | 58 → 63 | 0 % |
+| police | 7.2 → 7.1 | 11.8 → 12.1 | 17.5 → 18.7 | 51 → 41 | 0 % |
+| crash | 7.6 → 7.5 | 12.7 → 12.4 | 23.3 → 23.3 | 66 → 85 | +1 % |
+| tank | 9.0 → 8.8 | 18.1 → 17.5 | 24.5 → 25.1 | 42 → 61 | +1 % |
+
+- **No slower on average.** The single longest picture in the crash and tank scenes is about 20 ms longer. These scenes hold the new wounds, folded cars and leaves. One run each, so the difference can also be chance.
+- **On the graphics card** the drive with 50 km/h holds 60 pictures per second in both versions, in two rounds (16.7 ms from picture to picture). The processor time of the two rounds contradicts itself (−2 % and +47 %), because these runs came one after the other. The work of the card itself was not measured.
+- **Start code:** 1,403,768 bytes, 58,331 below the limit.
+- **Pictures:** no reference picture had to be renewed since v0.29.0.
 
 #### Before v0.29.0: compared with v0.28.0
 
@@ -1379,7 +1398,7 @@ budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 
 The numbers of this table are without the wounds of the trees, which came to the game at the same time. With them, and with the key
 checks of the dialogs in [a file of their own](../src/ui/overlayKeys.ts), so that no dialog is left in the start, version 0.29.6 has
-1,388,122 bytes. The part with the menus has 21,725 bytes. 73,977 bytes are free now.
+1,388,122 bytes. The part with the menus has 21,725 bytes. 73,977 bytes were free then. The pressed cars came later; the size of each release is in its [comparison](#before-v0300-compared-with-v0290).
 
 ### Shorter standstills at the start (REQ-073 and REQ-001)
 

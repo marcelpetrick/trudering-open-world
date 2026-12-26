@@ -387,7 +387,7 @@ describe("createRoadMount", () => {
     });
   });
 
-  it("blends the surfaces before all other see-through things, and the paint last", () => {
+  it("blends the surfaces before all other see-through things, and the paint last (REQ-079)", () => {
     const orders = (fade: boolean) => {
       const target = new Group();
       const batches = fixture();

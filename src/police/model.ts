@@ -141,6 +141,8 @@ export function createPoliceModel(): PoliceModel {
       group.visible = false;
     },
     rehearse() {
+      // After a lost graphics context the cars of a running chase draw themselves (REQ-080).
+      if (group.visible) return () => undefined;
       const near = { x: 0, y: UNSEEN, z: 0, heading: 0, speed: 0 };
       model.update([near, { ...near, x: FAR_FROM }], near, false, 0);
       const undo = wrecks.rehearse();

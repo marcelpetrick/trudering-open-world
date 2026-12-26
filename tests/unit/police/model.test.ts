@@ -65,6 +65,16 @@ describe("the police car model (REQ-051)", () => {
     expect([model.group.visible, near.count, far.count]).toEqual([false, 0, 0]);
   });
 
+  it("keeps the cars of a running chase and their dents when it rehearses again (REQ-080)", () => {
+    const { model } = parts();
+    model.update([pose], NEAR, true, 0);
+    model.dent(0, { x: 10.1, y: 5.55, z: -20.88, dent: [0, 0, 1], speed: 10 });
+    model.rehearse()();
+    expect([model.group.visible, model.ownShapes]).toEqual([true, 1]);
+    model.update([pose], NEAR, true, 0.1);
+    expect(model.ownShapes).toBe(1);
+  });
+
   it("draws four cars with the calls of one, and no fifth (REQ-061)", () => {
     const { model, near, lamps } = parts();
     const others = [20, 30, 40].map((x) => ({ ...pose, x, z: -15 }));

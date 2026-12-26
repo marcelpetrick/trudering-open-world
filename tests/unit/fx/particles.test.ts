@@ -53,7 +53,7 @@ describe("particle pool", () => {
     expect(pool.live.map(({ x }) => x)).toEqual([2, 3]);
   });
 
-  test("a puff with a floor stands on it with its lower edge and grows upwards", () => {
+  test("a puff with a floor stands on it with its lower edge and grows upwards (REQ-079)", () => {
     const pool = createParticlePool(4);
     emitParticle(pool, { ...smoke, y: 0.1, floor: 0 });
     emitParticle(pool, { ...smoke, y: 0.1, floor: 0, age: 1 });
