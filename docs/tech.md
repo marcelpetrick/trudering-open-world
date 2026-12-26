@@ -450,6 +450,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - A thrown traffic car knocks posts over by the same rules ([B31](#b31-thrown-traffic-cars-req-039)).
 - Reload the page to stand every post up again. Nothing is saved.
 - One matrix per post moves all of its parts. Lamps, signals, bollards and name posts stay instanced: only the matrix of that instance and its lenses change. Traffic signs are batched in two meshes, so the vertices of that sign move. Bending and falling add no draw call; the sparks and dust use the existing spark and particle draws while they live.
+- A street-name post has two plates for each street, one on each side of the pole, 10 cm apart. The name is on the outer side only, and the inner side is bare aluminium ([shader.ts](../src/signs/shader.ts)). So it reads from both sides of the street, and nobody sees two names of one street stand inside each other.
 - Read the state in the test hook: `window.__game.posts` gives `total`, `bent`, `broken` and each knocked post with its stage, tilt and whether it still blocks the car.
 
 The [post scenes](../tests/e2e/scenes/posts.spec.ts) knock over the Reiherweg name post with two hits (29 km/h costs 7 points, 20 km/h costs 4) and fell a traffic light with one hit from a 75 km/h start (26 points). The start view used 153 calls and 1,306,161 triangles; the peak over the start frames was 174 calls and 1,409,542 triangles. The high-quality bent-post close-up used 148 calls and 1,285,620 triangles; the fallen-light view used 145 calls and 1,314,995 triangles.

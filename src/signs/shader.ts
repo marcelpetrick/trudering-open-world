@@ -3,8 +3,9 @@
 // runs without a GPU. src/signs/index.ts applies it in the plate material's onBeforeCompile.
 
 // The plate slab: each vertex is its corner (plateAnchor) times the plate size plus its offset,
-// so the 25 mm corners keep their shape on every plate. The back face shows the text mirrored
-// back, so it reads correctly from behind. The edge (platePart 2) is bare aluminium.
+// so the 25 mm corners keep their shape on every plate. The back (platePart 1) and the edge (2) are
+// bare aluminium: a street has a plate on each side of the pole, 10 cm apart, and with a name on the
+// back too, both read at once from the side, as if they stood inside each other.
 const PLATE_VERTEX_HEAD = `attribute vec2 plateAnchor;
 attribute float platePart;
 attribute vec2 plateSize;
@@ -13,9 +14,8 @@ varying float vPlateEdge;
 `;
 const PLATE_UV = `vec2 platePoint = plateAnchor * plateSize + position.xy;
 vec2 plateFace = platePoint / plateSize + 0.5;
-if (platePart > 0.5 && platePart < 1.5) plateFace.x = 1.0 - plateFace.x;
 vMapUv = plateUv.xy + plateFace * plateUv.zw;
-vPlateEdge = step(1.5, platePart);`;
+vPlateEdge = step(0.5, platePart);`;
 const PLATE_EDGE = `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.57, 0.6), vPlateEdge);`;
 const PLATE_FINISH = `roughnessFactor = mix(roughnessFactor, 0.3, vPlateEdge);
 metalnessFactor = mix(metalnessFactor, 0.6, vPlateEdge);`;

@@ -2,6 +2,7 @@
 // REQ-045: the street-sign plate shader edit, checked against the shaders of the pinned three.js.
 import { ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
+import { BACK, EDGE, FRONT } from "../../../src/signs/geometry";
 import { injectChunk, patchPlateShader } from "../../../src/signs/shader";
 
 describe("injectChunk", () => {
@@ -37,7 +38,16 @@ describe("patchPlateShader", () => {
     expect(patched.vertexShader).toContain("#include <begin_vertex>\ntransformed.xy = platePoint;");
   });
 
-  it("paints the edge as metal and keeps the face bright", () => {
+  it("shows the name on the front only, as each street has a plate on both sides of the pole", () => {
+    const patched = shader();
+    patchPlateShader(patched);
+    const limit = /vPlateEdge = step\(([\d.]+), platePart\);/.exec(patched.vertexShader)?.[1];
+    // As in GLSL: 0 below the limit, 1 from it on. 1 is bare metal.
+    const metal = (part: number) => (part < Number(limit) ? 0 : 1);
+    expect([FRONT, BACK, EDGE].map(metal)).toEqual([0, 1, 1]);
+  });
+
+  it("paints the back and the edge as metal and keeps the face bright", () => {
     const patched = shader();
     patchPlateShader(patched);
     const fragment = patched.fragmentShader;
