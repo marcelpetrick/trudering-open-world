@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
+  Color,
   InstancedBufferAttribute,
   InstancedMesh,
   InterleavedBufferAttribute,
+  Matrix4,
   Mesh,
   PerspectiveCamera,
   ShaderLib,
+  Vector3,
 } from "three";
 import type { BufferGeometry, Material, Object3D, WebGLProgramParametersWithUniforms } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -396,16 +399,29 @@ describe("NPC layer", () => {
     expect([wreck.position.x, wreck.position.z]).toEqual([rest.x, rest.z]);
     // A new crash once it rests again: the dent grows, up to the cap. Hits from 40 km/h
     // knock off at most two panels and break the glass.
+    const lids = () => {
+      const mesh = layer.object3d.getObjectByName("NPC loose parts") as InstancedMesh;
+      const long = 0.78 * (CAR_SHAPES[target.variant]?.width ?? 0);
+      const [matrix, size, colour] = [new Matrix4(), new Vector3(), new Color()];
+      return Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, matrix);
+        mesh.getColorAt(i, colour);
+        size.setFromMatrixScale(matrix);
+        return Math.abs(size.y - long) < 1e-3 && colour.getHex() === target.paint;
+      }).filter(Boolean).length;
+    };
     const crashAgain = (speed: number) => {
       for (let i = 0; i < 25; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
       const box = layer.simulation.wreckBoxes()[0];
       if (!box) throw new Error("no wreck");
       layer.collideCar(facing(box, 3.5, speed));
+      // The next picture shows the dent.
+      layer.update(0.01, { x: 0, z: 0 }, camera);
     };
     crashAgain(6);
     const second = largestDent(wreck, target.variant);
     expect(second).toBeGreaterThan(first + 0.1);
-    expect(onWreck.mock.calls.map(([fx]) => fx.kind)).not.toContain("panel");
+    expect(lids()).toBe(0);
     for (let i = 0; i < 5; i++) crashAgain(12);
     // The dent, and the end that is crumpled as far as it goes (REQ-082).
     const [shape, design] = [CAR_SHAPES[target.variant], CAR_DESIGNS[target.variant]];
@@ -414,7 +430,7 @@ describe("NPC layer", () => {
     expect(largestDent(wreck, target.variant)).toBeGreaterThan(most - 0.1);
     expect(largestDent(wreck, target.variant)).toBeLessThan(most + 0.1);
     const kinds = onWreck.mock.calls.map(([fx]) => fx.kind);
-    expect(kinds.filter((kind) => kind === "panel")).toHaveLength(2);
+    expect(lids()).toBe(2);
     expect(kinds.filter((kind) => kind === "hit").length).toBeGreaterThanOrEqual(6);
     expect(kinds).toContain("glass");
     expect(
@@ -440,7 +456,8 @@ describe("NPC layer", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
     const bumper = { kind: "bumper", x: 1, y: 1, z: 1, heading: 0, length: 1.7 } as const;
     layer.scatter({ parts: [bumper], body: { vx: 0, vz: 0 }, paint: 0x2d5a96 });
-    expect(layer.stats.looseParts).toBe(1);
+    // Its middle and its two ends.
+    expect(layer.stats.looseParts).toBe(3);
   });
 
   it("forwards a sliding wreck's scrape without denting its mesh", () => {

@@ -22,7 +22,14 @@ import {
   type CarBox,
   type MovingCar,
 } from "../npc/collision";
-import { bodyHeading, createBody, pushBody, stepBody, type FlightEvent } from "../npc/flight";
+import {
+  bodyHeading,
+  createBody,
+  keepUpright,
+  pushBody,
+  stepBody,
+  type FlightEvent,
+} from "../npc/flight";
 import { wreckHeight, type Wreck } from "../npc/pileup";
 import { FLAT_HEIGHT, newPress, pressUnder } from "../npc/press";
 import type { WreckHit } from "../npc/wrecks";
@@ -300,6 +307,7 @@ export function createParkedField<
         const before = boxes[id] as CarBox;
         const hull = vehicle && !isOver(vehicle, before) ? vehicle : undefined;
         const wall = wallFor(before);
+        keepUpright(body);
         const events = [
           ...stepBody(body, { groundAt, wall }),
           ...(hull ? makeRoom(car, hull) : []),
@@ -329,6 +337,7 @@ export function createParkedField<
     /** A shoved car that stands leaves the world. Its row stays, as a box without a size. */
     tow(index: number) {
       cleared.add(index);
+      under.delete(carOf(index));
       shoved.delete(index);
       boxes[index] = { ...(boxes[index] as CarBox), halfLength: 0, halfWidth: 0 };
       for (const [item, row] of rowOf) if (row === index) solids.remove(item as Item);

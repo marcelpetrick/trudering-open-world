@@ -10,6 +10,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
 import { OWN_SHAPES, STILL, createFleet, plateOf, type CarHost } from "../../../src/npc/carFleet";
+import { carForm } from "../../../src/npc/carForms";
+import { PIECE } from "../../../src/npc/carMold";
 import { CAR_SHAPES, PAINTS, type CarShape } from "../../../src/npc/carShapes";
 import type { Box } from "../../../src/npc/collision";
 import { createBody } from "../../../src/npc/flight";
@@ -224,17 +226,45 @@ describe("parked cars that a hit shoves away (REQ-059)", () => {
       ...{ index: 0, x: box.x + shape.length / 2, y: 3.55, z: box.z + 5 },
       ...{ dent: [-1, 0, 0], speed: 8 },
     });
+    // The next picture shows it.
+    life.updateView({ x: box.x, z: box.z });
     expect(nose()).not.toEqual(smooth);
     const press = flatPress(0);
     life.showShoved([car(press)]);
-    // The next picture shows it.
-    life.updateView({ x: box.x, z: box.z });
+    // What a tank presses shows within eight pictures.
+    for (let picture = 0; picture < 8; picture++) life.updateView({ x: box.x, z: box.z });
     const height = Math.max(...nose().filter((_, i) => i % 3 === 1));
     expect(height).toBeLessThan(FLAT_HEIGHT + 0.03);
     expect(life.group.getObjectByName("NPC wreck")).toBe(mesh);
     // It stays away from its old place in a new view.
     life.updateView({ x: box.x, z: box.z });
     expect(counts(life)).toEqual([0, 0]);
+  });
+
+  it("has no dark ground under it once it lies on its side, and its wheels turn while it rolls (REQ-082)", () => {
+    const life = createStreetLife(data, { terrain: () => 3 }, fakeCanvas());
+    const moved = car();
+    life.showShoved([moved]);
+    const mesh = life.group.getObjectByName("NPC wreck") as Mesh;
+    const ground = () => {
+      const { pieces } = carForm(0, 0);
+      const { index, drawRange } = mesh.geometry;
+      return Array.from(index?.array.slice(0, drawRange.count) ?? []).some(
+        (corner) => pieces[corner] === PIECE.ground,
+      );
+    };
+    const view = () => {
+      life.updateView({ x: box.x, z: box.z });
+    };
+    view();
+    expect([ground(), instanceValues(mesh, "instancePose")[0]]).toEqual([true, 0]);
+    // It faces +x.
+    moved.body.vx = 3;
+    view();
+    expect(instanceValues(mesh, "instancePose")[0]).toBeGreaterThan(0.1);
+    Object.assign(moved.body, { vx: 0, face: "side", resting: true });
+    view();
+    expect(ground()).toBe(false);
   });
 
   it("a hard hit takes parts off it as off a car of the traffic (REQ-082)", () => {

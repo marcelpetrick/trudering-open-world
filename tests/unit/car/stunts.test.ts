@@ -191,6 +191,21 @@ test("REQ-081 another car leaves the same light tracks", () => {
   expect(stunts.tracks).toBe(38);
 });
 
+test("REQ-082 cars with negative numbers break no track of the others", () => {
+  const pieces = (ids: readonly number[]) => {
+    const { stunts } = setup({ soft: 1 });
+    for (let i = 0; i < 60; i++) {
+      for (const id of ids) stunts.follow(id, { x: 4 * id, z: i / 6, heading: 0 });
+      stunts.step(1 / 60, { x: 2, z: i / 6, heading: 0, speed: 10, steerAngle: 0 }, redHatchback);
+    }
+    return stunts.tracks;
+  };
+  expect(pieces([])).toBe(38);
+  // Two police cars, and the first twelve that the tank has pressed.
+  const pressed = Array.from({ length: 12 }, (_, i) => -1 - i);
+  expect(pieces([0, 9, ...pressed])).toBe(38 * 15);
+});
+
 test("REQ-081 a car farther from the eye than its tracks show leaves none", () => {
   const { stunts, softAt, eye } = setup({ soft: 1 });
   const pass = (x: number) => {

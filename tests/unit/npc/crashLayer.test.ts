@@ -263,11 +263,21 @@ describe("REQ-068 a crash in the layer", () => {
     expect([flat.roofs, flat.above[29]]).toEqual([0, 0]);
     expect(flat.jump).toBeLessThan(0.1);
     expect(flat.speed).toBeGreaterThan(5);
-    // It has left the wreck, which stops it again now.
-    const again = { ...flat.box, speed: 0 };
-    expect(flat.layer.collideCar(again)).not.toEqual(again);
-    // Lower than the flat wreck, the car runs into it from behind.
-    expect(comeDown(true, 0.3, 0, 8, 4.4).speed).toBeLessThan(5);
+    // On the ground it stops nobody either (REQ-082): the car drives over it at full speed.
+    const again = { ...flat.box, speed: 10 };
+    expect(flat.layer.collideCar(again)).toBe(again);
+    const behind = [flat, whole].map(({ layer, box }) => {
+      const { x, z, heading } = box;
+      const from = {
+        x: x - 4 * Math.sin(heading),
+        z: z - 4 * Math.cos(heading),
+        heading,
+        speed: 10,
+      };
+      return layer.collideCar(from).speed;
+    });
+    expect(behind[0]).toBe(10);
+    expect(behind[1]).toBeLessThan(7);
   });
 
   it("a car that the player lands on stands still when no more wrecks may be made", () => {

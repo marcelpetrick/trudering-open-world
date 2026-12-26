@@ -172,7 +172,7 @@ describe("traffic cars and the mass of the vehicle", () => {
     // Its windows break (the hit of the effects).
     expect(fx.map(({ kind }) => kind)).toContain("hit");
     expect(layer.simulation.cars.some((other) => other.id === id)).toBe(false);
-    // Once under the hull it is no obstacle for the tank, but still one for the others.
+    // Once under the hull it is no obstacle for the tank, but one for the others until it is flat.
     expect(layer.collideCar(after, tank)).toBe(after);
     const [flat] = layer.simulation.wreckBoxes();
     const red = { ...after, x: flat?.x ?? 0, z: flat?.z ?? 0 };
@@ -201,6 +201,9 @@ describe("traffic cars and the mass of the vehicle", () => {
     }
     expect(heights.every((now, i) => i === 0 || now <= (heights[i - 1] as number))).toBe(true);
     expect(height()).toBeLessThan(FLAT_HEIGHT);
+    const [under] = layer.simulation.wreckBoxes();
+    const over = { ...red, x: under?.x ?? 0, z: under?.z ?? 0 };
+    expect(layer.collideCar(over)).toBe(over);
     expect(highest()).toBeLessThan(FLAT_HEIGHT + 0.03);
     expect(mesh.scale.toArray()).toEqual([1, 1, 1]);
     expect(mesh.position.y).toBeCloseTo(0, 2);

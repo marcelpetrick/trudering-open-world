@@ -90,6 +90,18 @@ describe("REQ-068 the driver of a hit car", () => {
     expect(waits?.z).toBeLessThan(box.z);
   });
 
+  it("stays outside when the car is pressed or pushed while they walk back (REQ-082)", () => {
+    for (const change of [{ drives: false, crushed: true }, { still: false }]) {
+      const { run, set, drivers } = scene();
+      for (let t = 0; t < 40 && run(DT)?.stage !== "back"; t += DT);
+      expect(drivers.out[0]?.stage).toBe("back");
+      set(change);
+      const waits = run(LOOK_SECONDS + 20);
+      expect(waits?.stage).toMatch(/^(out|look)$/);
+      expect(drivers.ready(7)).toBe(false);
+    }
+  });
+
   it("uses the right door beside a wall, and stays in when both are blocked", () => {
     expect(scene(car, (x) => x > 11).run(2)).toMatchObject({ door: -1 });
     expect(scene(car, (x) => x > 11 || x < 9).run(5)).toBeUndefined();

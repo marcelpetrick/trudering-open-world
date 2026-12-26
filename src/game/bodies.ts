@@ -30,8 +30,8 @@ export interface OwnVehicle {
 export interface BodySources {
   /** The traffic cars on their lanes. */
   readonly traffic: () => readonly Body[];
-  /** The thrown and the flat cars; `low` is false while one flies over the others. */
-  readonly wrecks: () => readonly (Body & { readonly low: boolean })[];
+  /** The thrown cars; `low` is false while one flies over the others. A `flat` one stops nobody. */
+  readonly wrecks: () => readonly (Body & { readonly low: boolean; readonly flat?: boolean })[];
   readonly vehicle: () => OwnVehicle;
   /** The parked cars that stand, and the railings of bridges. The car grid has them too. */
   readonly parked: () => readonly Box[];
@@ -58,7 +58,7 @@ const standing = (box: Box): Body => ({ ...box, speed: 0 });
 export function createBodies(sources: BodySources): BodiesNow {
   const kinds: Record<BodyKind, () => readonly Body[]> = {
     traffic: sources.traffic,
-    wrecks: () => sources.wrecks().filter(({ low }) => low),
+    wrecks: () => sources.wrecks().filter(({ low, flat }) => low && !flat),
     vehicle() {
       const { car, spec } = sources.vehicle();
       const { x, z, heading, speed } = car;

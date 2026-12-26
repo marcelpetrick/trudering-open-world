@@ -176,6 +176,7 @@ export function createPoliceModel(): PoliceModel {
         () => false,
         () => true,
       );
+      wrecks.refresh();
       time = seconds;
       group.visible = count > 0;
       const turn = Math.floor(seconds / FLASH_SECONDS) % 2;

@@ -330,6 +330,25 @@ describe("pile-up of thrown cars", () => {
     expect(pileup.wrecks).toEqual([]);
   });
 
+  it("a car that a tank has pressed slides on its wheels, however hard it is hit (REQ-082)", () => {
+    for (const kmh of [70, 100, 140]) {
+      const pileup = createPileup(flat);
+      pileup.throwCar(laneCar(1, 0, 0).car, { x: 0, z: 0, heading: 0 }, sideHit(0, 0, 0));
+      const [wreck] = pileup.wrecks;
+      if (!wreck) throw new Error("no wreck");
+      wreck.press = flatPress(1);
+      pileup.push(wreck, sideHit(0, 0.3, kmh));
+      let highest = 0;
+      for (let t = 0; t < MAX_FLIGHT_SECONDS / FLIGHT_STEP && !wreck.body.resting; t++) {
+        pileup.step([]);
+        highest = Math.max(highest, bottomHeight(wreck.body, flat.groundAt));
+      }
+      expect(wreck.body).toMatchObject({ resting: true, face: "wheels" });
+      expect(wreck.body.x).toBeGreaterThan(5);
+      expect(highest).toBeLessThan(0.1);
+    }
+  });
+
   it("gives each wreck's footprint and velocity", () => {
     const pileup = createPileup(flat);
     pileup.throwCar(

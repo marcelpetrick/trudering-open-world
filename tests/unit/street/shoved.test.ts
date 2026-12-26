@@ -10,7 +10,7 @@ import {
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { CAR_SHAPES } from "../../../src/npc/carShapes";
+import { CAR_MIX, CAR_SHAPES } from "../../../src/npc/carShapes";
 import { boxContact, closingFor, type Box } from "../../../src/npc/collision";
 import { bodyHeading } from "../../../src/npc/flight";
 import { FLAT_HEIGHT, heightAt, pressHeight, type Press } from "../../../src/npc/press";
@@ -182,6 +182,16 @@ describe("REQ-059 a parked car", () => {
     expect(car?.body.peak).toBeLessThan(0.05);
     expect(car?.body).toMatchObject({ resting: true, face: "wheels" });
     expect(longest).toBeLessThanOrEqual(3);
+  });
+
+  it.each(
+    [...new Set(CAR_MIX)].map((variant) => ({ name: CAR_SHAPES[variant]?.name ?? "", variant })),
+  )("the $name stays on its wheels in a hit on its side at 90 km/h (REQ-082)", ({ variant }) => {
+    const row = CAR_MIX.indexOf(variant);
+    const far = (i: number): OrientedSite => [90, 9 * i, ACROSS];
+    const sites = CAR_MIX.map((_, i): OrientedSite => (i === row ? [0.8, 8, ACROSS] : far(i)));
+    const { field } = run({ kmh: 90, sites, seconds: 12 });
+    expect(field.shoved()).toMatchObject([{ id: row, body: { resting: true, face: "wheels" } }]);
   });
 
   it.each([0, 3])("never enters a house, nor the car that pushes it (variant %d)", (variant) => {
@@ -544,6 +554,16 @@ describe("REQ-059 a parked car", () => {
       field.step(STEP, { x: 0, z: 20, heading: 0, length, width, ...{ crushes } });
       expect(field.shoved()[0]?.press).toBe(press);
       expect(press.version).toBeGreaterThan(before);
+    });
+
+    it("leaves nothing when it is towed while the tank still stands on it", () => {
+      const { field } = under(15.6);
+      const tankAt = (z: number) => ({ x: 0, z, heading: 0, length, width, crushes });
+      for (let t = 0; t < 31; t += STEP) field.step(STEP, tankAt(15.6));
+      expect(field.towCars(() => false)).toEqual([1]);
+      field.step(STEP, tankAt(-20));
+      expect(field.standingCars()).toEqual([field.parkedCars()[0]]);
+      expect(field.roofs().map(({ id }) => id)).toEqual([0]);
     });
 
     it("is not pressed by the red car, nor by a tank in the air", () => {

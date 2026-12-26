@@ -10,7 +10,7 @@ import { startDriveOn, stepDriveOn, type DriveOn } from "./driveOn";
 import { DRIVER_RADIUS, createDrivers, type Driver } from "./drivers";
 import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "./flight";
 import type { Pose, RoadGraph } from "./graph";
-import type { Wreck, WreckEvent } from "./pileup";
+import { isFlat, type Wreck, type WreckEvent } from "./pileup";
 
 /** At most so many damaged cars drive in the traffic: each one is a draw call of its own. */
 export const MAX_BATTERED = 4;
@@ -177,7 +177,7 @@ export function createAftermath(
         }
         const { drive } = record;
         if (!drive) continue;
-        const others = wrecks.filter((other) => other !== wreck).map(boxOf);
+        const others = wrecks.filter((other) => other !== wreck && !isFlat(other)).map(boxOf);
         const people = [
           ...around.people,
           ...drivers.out.map(({ x, z }) => ({ x, z, radius: DRIVER_RADIUS })),

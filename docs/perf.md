@@ -332,10 +332,19 @@ New objects per picture (KiB), from the [scene benchmark](#typical-scenes-req-07
 
 - **Draw calls and triangles stay the same** while no car is damaged. On high, 1280 × 720, mean of all frames, 2026-12-26: start 157 calls and 616,126 triangles, junction 82 and 520,891, drive at 50 km/h 139 and 615,340, police chase 144 and 625,949, crash 141 and 625,800, tank 107 and 637,896. All five [triangle limits](#the-limit-on-triangles) hold.
 - **A damaged car** is one draw call with 7,530 triangles, as before. At most eight have a mesh of their own, all kinds together. Before, each shoved parked car had one until it was towed away.
-- **A new mesh for a pressed car** takes 5 to 8 ms on the processor (one car in Node.js, load average 34 to 40 on 20 threads). The tank changes the car in every second step. So the game makes at most one mesh for each picture and about 15 a second. Without this rule it was up to 30 meshes in one slow picture.
+- **A new mesh** takes 5 to 8 ms on the processor (one car in Node.js, load average 34 to 40 on 20 threads). So the traffic makes at most one for each picture, and so do the parked cars and the police cars. The tank changes a car in every second step; that shows about 15 times a second. Without this rule it was up to 30 meshes in one slow picture.
+- **A pile-up:** a row of five cars, hit from behind at 100 km/h, in Node.js, old and new code in turns in the same run, 9 runs, load average about 35, 2026-12-26:
+
+  | | Each hit makes a mesh | One mesh for each picture |
+  |---|---:|---:|
+  | Most new meshes in a step | 4 | 1 |
+  | New meshes in 3 s | 12 | 7 |
+  | Longest step, median | 24.7 ms | 9.2 ms |
+  | Longest step, worst run | 44.3 ms | 11.8 ms |
+
 - **The press grid** takes 0.01 to 0.03 ms for each step and each car under the tank.
 - **Not measured:** the processor time next to v0.29.0 at the same time on the same machine, and a graphics card.
-- **Download:** the scripts of the start are about 15 kB larger without gzip: 1,470,766 bytes. That is 8,667 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
+- **Download:** the scripts of the start are about 16 kB larger without gzip: 1,471,876 bytes. That is 9,777 bytes above the [limit](#check-a-performance-budget) of 1,462,099 ([D-029](decisions.md#decisions)), so the budget check fails until the limit or the start code changes. No file is loaded.
 
 ## Fences, hedges and shoved cars (REQ-059)
 

@@ -729,10 +729,6 @@ async function start() {
       knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
       onWreck: (fx) => {
         const { x, y, z } = fx;
-        if (fx.kind === "panel") {
-          panelDebris.npcPanel(fx, fx, fx.paint);
-          return;
-        }
         if (fx.kind === "glass") {
           const motion = {
             x,
@@ -2522,7 +2518,11 @@ async function start() {
     for (const { id, body } of ofPeople((people) => people.simulation.wrecks)) {
       const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
       if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
-      stunts.follow(MOST_POLICE + id, { x: body.x, z: body.z, heading: bodyHeading(body) });
+      stunts.follow(id < 0 ? id : MOST_POLICE + id, {
+        x: body.x,
+        z: body.z,
+        heading: bodyHeading(body),
+      });
     }
   }
 

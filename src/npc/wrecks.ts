@@ -72,7 +72,7 @@ const SETTLED = 0.2;
 
 /** Something that comes off a car: its place and heading in the world, its length or diameter (m). */
 export interface Loose {
-  readonly kind: "bumper" | "cap" | "glass" | "wheel" | "door";
+  readonly kind: "bumper" | "cap" | "glass" | "wheel" | "door" | "lid";
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -80,7 +80,7 @@ export interface Loose {
   readonly length: number;
 }
 
-/** Steps and pictures from one new mesh of a pressed car to the next: 15 a second at 60 pictures. */
+/** Steps and pictures from one new mesh to the next one of a pressed car: 15 a second at 60 pictures. */
 const FLATTEN_EVERY = 8;
 
 interface Shown extends OwnCar {
@@ -93,6 +93,8 @@ interface Shown extends OwnCar {
   /** What a tank has pressed down (REQ-082), and which of its changes the mesh shows. */
   press: Press | undefined;
   pressedAt: number;
+  /** A hit has changed its form, and the mesh does not show it yet. */
+  stale: boolean;
   /** Its turn to be made anew; the lowest one is the next. */
   turn: number;
   /** The damage as drawn (REQ-068). */
@@ -148,7 +150,7 @@ export function createWrecks(
 ) {
   const material = createOwnMaterial();
   const shown = new Map<number, Shown>();
-  /** The steps and pictures since a pressed car was made anew, and how many were. */
+  /** The steps and pictures since the last new mesh, and how many were made. */
   let waited = FLATTEN_EVERY;
   let turns = 0;
 
@@ -174,6 +176,7 @@ export function createWrecks(
       folds: new Float32Array(own.form.pieces.length),
       ...{ id: wreck.id, body: wreck.body, damage: newDamage() },
       ...{ glass: new Map(), time: 0, settled: SETTLED, press: undefined, pressedAt: 0, turn: 0 },
+      stale: false,
     };
     add(item.mesh);
     const lit = hazards ? 1 : 0;
@@ -300,13 +303,17 @@ export function createWrecks(
     });
   }
 
-  /** REQ-082: shows what the tank has pressed down since the last picture. */
-  function flattenMore(item: Shown, press: Press) {
-    item.pressedAt = press.version;
+  /** REQ-082: makes the mesh anew: the hits, and what the tank has pressed down. */
+  function renew(item: Shown) {
+    const { press } = item;
+    const pressed = press !== undefined && press.version !== item.pressedAt;
+    item.stale = false;
     // The shader turns the wheels about their axles, but these lie on the road.
-    show(item, { turn: 0, steer: 0 });
+    if (pressed) show(item, { turn: 0, steer: 0 });
     reshape(item);
     crumple(item);
+    if (!pressed) return;
+    item.pressedAt = press.version;
     const broken = new Set(
       Array.from(item.form.panes, (pane, i) => (pane !== 0 && flatAt(item, i) > BREAKS ? pane : 0)),
     );
@@ -356,27 +363,27 @@ export function createWrecks(
         item.body = wreck.body;
         item.press = wreck.press;
         place(item);
-        if (!before && item.press && item.press.version > 0) flattenMore(item, item.press);
+        if (!before && item.press && item.press.version > 0) renew(item);
       }
     },
     /**
-     * REQ-082: call it once for each picture. It shows what the tank has pressed, but at most
-     * one car, and not in every picture, because a new mesh takes some milliseconds. They take turns.
+     * REQ-082: call it once for each picture. It shows the hits and what the tank has pressed, but
+     * for one car at most, because a new mesh takes some milliseconds. They take turns. The tank
+     * changes a car in nearly every step, so what it presses does not show in every picture.
      */
-    flatten() {
+    refresh() {
       waited += 1;
-      if (waited < FLATTEN_EVERY) return;
       let next: Shown | undefined;
       for (const item of shown.values()) {
-        const late = item.press && item.press.version !== item.pressedAt;
-        if (late && (!next || item.turn < next.turn)) next = item;
+        const late = waited >= FLATTEN_EVERY && item.press && item.press.version !== item.pressedAt;
+        if ((item.stale || late) && (!next || item.turn < next.turn)) next = item;
       }
-      if (!next?.press) return;
+      if (!next) return;
       waited = 0;
       next.turn = turns += 1;
-      flattenMore(next, next.press);
+      renew(next);
     },
-    /** Dents the wreck at the hit and cracks or shatters the pane there. */
+    /** Dents the wreck at the hit (refresh shows it) and cracks or shatters the pane there. */
     dent(id: number, hit: WreckHit) {
       const item = shown.get(id);
       if (!item) return;
@@ -404,8 +411,7 @@ export function createWrecks(
         dz,
         depth: dentDepth(hit.speed),
       });
-      reshape(item);
-      crumple(item);
+      item.stale = true;
       breakGlass(item, paneOf([dx, dy, dz], [x, y, z]), hit.speed * 3.6);
     },
     /**
@@ -461,9 +467,7 @@ export function createWrecks(
       const changed = (["bumpers", "wheels", "doors"] as const).some((part) =>
         damage[part].some((state, i) => state !== before[part][i]),
       );
-      if (!changed) return loose;
-      reshape(item);
-      crumple(item);
+      if (changed) item.stale = true;
       return loose;
     },
     /**

@@ -109,11 +109,12 @@ export function createStunts(options: {
     },
     /**
      * Another car on its wheels: a number of its own, and its place in this step. Before `step`.
+     * The cars that no traffic has numbered have numbers below 0, and so do their wheels.
      * Too far from the eye it leaves nothing, so the store stays free for what the player sees.
      */
     follow(id: number, car: Pose): void {
       if (Math.hypot(car.x - eye.x, car.z - eye.z) > MARKS_SHOW) return;
-      markRear(OTHERS + 2 * id, car, redHatchback, ROLLING);
+      markRear((id < 0 ? 0 : OTHERS) + 2 * id, car, redHatchback, ROLLING);
     },
     /** One fixed step of the vehicle. */
     step(dt: number, car: CarState, spec: VehicleSpec): void {

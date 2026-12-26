@@ -12,6 +12,7 @@ import {
   bodyHeading,
   bottomHeight,
   createBody,
+  keepUpright,
   pointSpeed,
   stepBody,
   FLIGHT_STEP,
@@ -80,6 +81,10 @@ export function wreckHeight({ body, press }: Pick<Wreck, "body" | "press">): num
   if (press) return pressHeight(press);
   return 2 * (body.face === "side" ? body.halfWidth : body.halfHeight);
 }
+
+/** REQ-082: a tank has pressed all of the car down: it stops nobody and is no roof. */
+export const isFlat = (wreck: Pick<Wreck, "body" | "press">): boolean =>
+  wreck.press !== undefined && wreckHeight(wreck) <= FLAT_HEIGHT;
 
 /** A throw, a new hit, or a landing, wall hit or scrape of a wreck (see FlightEvent). */
 export interface WreckEvent {
@@ -226,12 +231,11 @@ export function createPileup(
      */
     crush(wreck: Wreck, push: Push, [vx, vz]: readonly [number, number]) {
       const { body } = wreck;
-      const heading = bodyHeading(body);
+      keepUpright(body);
       Object.assign(body, {
         y: world.groundAt(body.x, body.z) + body.halfHeight,
-        ...{ vx: vx * CRUSH_PUSH, vy: 0, vz: vz * CRUSH_PUSH, wx: 0, wy: 0, wz: 0 },
-        ...{ qx: 0, qy: Math.sin(heading / 2), qz: 0, qw: Math.cos(heading / 2) },
-        ...{ resting: false, still: 0, face: "wheels" },
+        ...{ vx: vx * CRUSH_PUSH, vy: 0, vz: vz * CRUSH_PUSH, wy: 0 },
+        ...{ resting: false, still: 0 },
       });
       wreck.press = newPress(wreck.variant);
       wreck.hitAt = time;
@@ -295,6 +299,8 @@ export function createPileup(
       time += FLIGHT_STEP;
       const thrown: number[] = [];
       for (const wreck of [...wrecks]) {
+        // Its flat form fits only to a car on its wheels.
+        if (wreck.press && !wreck.body.resting) keepUpright(wreck.body);
         for (const event of stepBody(wreck.body, world)) {
           const { normal, ...rest } = event;
           const dent = normal ? ([normal[0], 0, normal[1]] as const) : ([0, 1, 0] as const);
@@ -338,12 +344,11 @@ export function createPileup(
      */
     boxes() {
       return wrecks.map((wreck) => {
-        const { id, body, press } = wreck;
-        const height = wreckHeight(wreck);
+        const { id, body } = wreck;
         return {
           ...bodyBox(body),
-          height,
-          flat: press !== undefined && height <= FLAT_HEIGHT,
+          height: wreckHeight(wreck),
+          flat: isFlat(wreck),
           id,
           speed: 0,
           vx: body.vx,

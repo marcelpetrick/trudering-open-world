@@ -36,6 +36,23 @@ function thrown(kmh: number, x = 0, z = 0) {
   return { pileup, wreck: pileup.wrecks[0] as Wreck };
 }
 
+/** Wrecks with a picture after each hit: the mesh shows a hit in the next one. */
+function drawnWrecks(...all: Parameters<typeof createWrecks>) {
+  const meshes = createWrecks(...all);
+  const [dent, wear] = [meshes.dent.bind(meshes), meshes.wear.bind(meshes)];
+  return Object.assign(meshes, {
+    dent(id: number, hit: WreckHit) {
+      dent(id, hit);
+      meshes.refresh();
+    },
+    wear(id: number, damage: CarDamage) {
+      const loose = wear(id, damage);
+      meshes.refresh();
+      return loose;
+    },
+  });
+}
+
 /** The numbers of the triangles that a wreck draws, without those at the end of its index. */
 function drawn({ geometry }: { readonly geometry: BufferGeometry }) {
   return Array.from(geometry.index?.array.slice(0, geometry.drawRange.count) ?? []);
@@ -78,7 +95,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("follows each thrown car at the pose of its body and drops it when it goes", () => {
     const { pileup, wreck } = thrown(100);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     expect(meshes.size).toBe(1);
     expect(meshes.has(1)).toBe(true);
@@ -113,7 +130,7 @@ describe("wreck meshes (REQ-039)", () => {
     const parent = new Group();
     const template = new Mesh();
     template.layers.set(3);
-    const meshes = createWrecks(parent, template);
+    const meshes = drawnWrecks(parent, template);
     const undo = meshes.rehearse();
     const hidden = parent.children[0] as Mesh;
     // It is drawn although it is out of the view, and it is no wreck.
@@ -137,7 +154,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("leaves nothing behind when the layer goes (REQ-080)", () => {
     const { pileup } = thrown(30);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     const dispose = vi.spyOn(mesh.geometry, "dispose");
@@ -155,7 +172,7 @@ describe("wreck meshes (REQ-039)", () => {
     template.castShadow = true;
     template.layers.enable(3);
     const parent = new Group();
-    createWrecks(parent, template).sync(pileup.wrecks);
+    drawnWrecks(parent, template).sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     expect([mesh.castShadow, mesh.receiveShadow, mesh.layers.isEnabled(3)]).toEqual([
       true,
@@ -167,7 +184,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("dents the body inwards at a hit on its front", () => {
     const { pileup, wreck } = thrown(0);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     // The player's car hits the front at 8 m/s: 8 x 0.025 m = 0.2 m inwards (towards -z).
     meshes.dent(1, { x: wreck.body.x, y: 0.55, z: 2.25, dent: [0, 0, -1], speed: 8 });
@@ -193,7 +210,7 @@ describe("wreck meshes (REQ-039)", () => {
     const { pileup, wreck } = thrown(0);
     Object.assign(wreck.body, { qx: 0, qy: 0, qz: 1, qw: 0 });
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     // The ground pushes up; the roof is at the bottom now.
     meshes.dent(1, { x: 0, y: 0, z: 0, dent: [0, 1, 0], speed: 6 });
@@ -207,7 +224,7 @@ describe("wreck meshes (REQ-039)", () => {
     const { pileup, wreck } = thrown(0);
     const parent = new Group();
     const onShatter = vi.fn<NonNullable<Parameters<typeof createWrecks>[2]>>();
-    const meshes = createWrecks(parent, new Mesh(), onShatter);
+    const meshes = drawnWrecks(parent, new Mesh(), onShatter);
     meshes.sync(pileup.wrecks);
     const side: WreckHit = { x: -0.89, y: 0.9, z: 0, dent: [1, 0, 0], speed: 15 / 3.6 };
     meshes.dent(1, { ...side, speed: 14.9 / 3.6 });
@@ -255,7 +272,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("blinks the hazard lamps", () => {
     const { pileup } = thrown(0);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     expect(lampsOf(mesh)).toEqual([0, 1, 1, 0]);
@@ -265,7 +282,7 @@ describe("wreck meshes (REQ-039)", () => {
     expect(lampsOf(mesh)).toEqual([0, 1, 1, 0]);
     // Parked cars have nobody who switches them on.
     const dark = new Group();
-    const parked = createWrecks(dark, new Mesh(), undefined, false);
+    const parked = drawnWrecks(dark, new Mesh(), undefined, false);
     parked.sync(pileup.wrecks);
     parked.update(0.01);
     expect(lampsOf(dark.children[0] as Mesh)).toEqual([0, 0, 0, 0]);
@@ -274,7 +291,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("shows the driver only while one sits inside, and uploads only what has changed", () => {
     const { pileup } = thrown(0);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     const { data: lamps } = mesh.geometry.getAttribute(
@@ -293,7 +310,7 @@ describe("wreck meshes (REQ-039)", () => {
   it("turns the wheels of a car that rolls, not of one that flies, and drops its ground", () => {
     const { pileup, wreck } = thrown(0);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     const turn = () => mesh.geometry.getAttribute("instancePose").getX(0);
@@ -320,7 +337,7 @@ describe("wreck meshes (REQ-039)", () => {
       const car = { id: 1, variant, paint: 0x2d5a96, speed: 0 };
       pileup.throwCar(car, { x: 0, z: 0, heading: 0 }, hitAt([-shape.width / 2, 0], [-1, 0], 0));
       const parent = new Group();
-      const meshes = createWrecks(parent, new Mesh());
+      const meshes = drawnWrecks(parent, new Mesh());
       meshes.sync(pileup.wrecks);
       const mesh = parent.children[0] as Mesh;
       const [side, end, top] = [shape.width / 2, shape.length / 2, shape.height];
@@ -369,7 +386,7 @@ describe("REQ-068 the damage of a hit car", () => {
   function car() {
     const { pileup, wreck } = thrown(0);
     const parent = new Group();
-    const meshes = createWrecks(parent, new Mesh());
+    const meshes = drawnWrecks(parent, new Mesh());
     meshes.sync(pileup.wrecks);
     const mesh = parent.children[0] as Mesh;
     const { pieces } = carForm(1, 0);
@@ -482,7 +499,7 @@ describe("REQ-068 the damage of a hit car", () => {
       const wreck = pileup.wrecks[0] as Wreck;
       const { height } = CAR_SHAPES[variant] as (typeof CAR_SHAPES)[number];
       const parent = new Group();
-      const meshes = createWrecks(parent, new Mesh());
+      const meshes = drawnWrecks(parent, new Mesh());
       meshes.sync(pileup.wrecks);
       const mesh = parent.children[0] as Mesh;
       const loose = meshes.wear(1, {
@@ -538,7 +555,8 @@ describe("REQ-068 the damage of a hit car", () => {
       const [, standing] = reach();
       wreck.press = flatPress(wreck.variant);
       meshes.sync(pileup.wrecks);
-      meshes.flatten();
+      // What a tank presses shows within eight pictures.
+      for (let picture = 0; picture < 8; picture++) meshes.refresh();
       expect(reach()[1]).toBeLessThan(0.5 * standing);
     },
   );
@@ -621,7 +639,7 @@ describe("REQ-068 the damage of a hit car", () => {
       const seen = [];
       for (let picture = 0; picture < pictures; picture++) {
         for (let step = 0; step < steps; step++) meshes.sync(wrecks);
-        meshes.flatten();
+        meshes.refresh();
         seen.push(made().join(" "));
       }
       return seen;
@@ -647,10 +665,41 @@ describe("REQ-068 the damage of a hit car", () => {
     expect(shift(mesh, 1).largest).toBeGreaterThan(0.5);
   });
 
+  it("a pile-up makes one mesh for each picture, however many cars are hit in a step (REQ-082)", () => {
+    const parent = new Group();
+    const wrecks = [0, 1, 2, 3, 4].map((i) => ({ ...thrown(0, 9 * i).wreck, id: i }));
+    const meshes = createWrecks(parent, new Mesh());
+    meshes.sync(wrecks);
+    const cars = parent.children.filter((child): child is Mesh => child instanceof Mesh);
+    const made = () =>
+      cars.map(({ geometry }) => (geometry.getAttribute("position") as BufferAttribute).version);
+    const start = made();
+    const since = () => made().map((version, i) => version - (start[i] as number));
+    // Each car gets two hits and loses a bumper in the same step.
+    for (const { id, body } of wrecks) {
+      const hit = { x: body.x, y: 0.55, z: 2.25, dent: [0, 0, -1], speed: 14 } as const;
+      meshes.dent(id, hit);
+      meshes.dent(id, hit);
+      meshes.wear(id, { ...newDamage(), bumpers: ["lost", "on"] });
+    }
+    expect(since()).toEqual([0, 0, 0, 0, 0]);
+    const seen = [];
+    for (let picture = 0; picture < 6; picture++) {
+      meshes.refresh();
+      seen.push(since().join(" "));
+    }
+    // They take turns, all are shown within five pictures, and then nothing is made any more.
+    expect(seen).toEqual([
+      ...["1 0 0 0 0", "1 1 0 0 0", "1 1 1 0 0", "1 1 1 1 0"],
+      ...["1 1 1 1 1", "1 1 1 1 1"],
+    ]);
+    for (const car of cars) expect(shift(car, 1).largest).toBeGreaterThan(0.3);
+  });
+
   it("the hazard lights stay off while somebody drives the car", () => {
     const parent = new Group();
     const { pileup } = thrown(0);
-    const own = createWrecks(parent, new Mesh());
+    const own = drawnWrecks(parent, new Mesh());
     own.sync(pileup.wrecks);
     own.update(0.01, () => false);
     const mesh = parent.children[0] as Mesh;

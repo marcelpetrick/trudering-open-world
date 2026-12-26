@@ -422,6 +422,18 @@ export function tumble(body: Body, kmh: number, impulse: number, dx: number, dz:
   }
 }
 
+/** So fast (m/s) at most a car that stays on its wheels hops. */
+const HOP = 0.5;
+
+/** REQ-059, REQ-082: the car stands on its wheels again: it slides and turns, but does not roll over. */
+export function keepUpright(body: Body): void {
+  const half = bodyHeading(body) / 2;
+  Object.assign(body, {
+    ...{ qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) },
+    ...{ wx: 0, wz: 0, vy: Math.min(HOP, body.vy), face: "wheels" },
+  });
+}
+
 /** Lays the body flat on its nearest face, at rest. */
 function settle(body: Body, groundAt: (x: number, z: number) => number) {
   const heading = bodyHeading(body);

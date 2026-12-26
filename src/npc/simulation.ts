@@ -536,22 +536,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return pileup.boxes().filter(({ low }) => low);
   }
 
-  /** The flat wrecks on which the player's car has come down, until it has left them. */
-  const cameDownOn = new Set<number>();
-
-  /**
-   * REQ-067: the wrecks that stop the player's car, which passes over them in the air. It comes down
-   * over a flat one and drives off it, so nothing moves it out sideways in one step.
-   */
-  function wrecksInWay(hull: Box & Flying) {
-    return lowWrecks().filter((box) => {
-      const over = isOver(hull, box);
-      if (!box.flat) return !over;
-      if (!boxContact(hull, box)) cameDownOn.delete(box.id);
-      else if (over) cameDownOn.add(box.id);
-      return !cameDownOn.has(box.id);
-    });
-  }
+  /** The wrecks that stop somebody: everybody drives over the flat ones (REQ-082). */
+  const wrecksInWay = () => lowWrecks().filter(({ flat }) => !flat);
 
   function step(seconds: number, view: NpcView) {
     clock += seconds;
@@ -635,7 +621,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         ...walkers,
         ...drivers.map((driver): Obstacle => ({ ...driver, speed: 0, wreck: true })),
       ];
-      for (const box of wrecks) {
+      for (const box of wrecksInWay()) {
         obstacles.push({
           x: box.x,
           z: box.z,
@@ -765,7 +751,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       { length, width }: PlayerVehicle = redHatchback,
     ): NpcContact<T> {
       const lanes = laneCars().filter(({ box }) => !isOver(car, box));
-      const wrecks = wrecksInWay({ ...car, halfLength: length / 2, halfWidth: width / 2 });
+      const wrecks = wrecksInWay().filter((box) => !isOver(car, box));
       const all = [...lanes.map(({ box }) => box), ...wrecks];
       const result = resolveCarAgainstBoxes(car, all, length / 2, width / 2);
       const hit = lanes[result.hit]?.car;
@@ -798,7 +784,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     roofs(): Roof[] {
       const all = [
         ...carBoxes().map((box, i) => ({ ...box, id: (cars[i] as TrafficCar).id })),
-        ...lowWrecks().filter(({ flat }) => !flat),
+        ...wrecksInWay(),
       ];
       return all.map(({ x, z, heading, halfLength, halfWidth, height, id }) => ({
         ...{ x, z, heading, halfLength, halfWidth, height },

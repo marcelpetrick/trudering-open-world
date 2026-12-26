@@ -49,10 +49,12 @@ export function createShovedCars(group: Object3D, parked: ParkedCars) {
 
   return {
     rehearse: () => wrecks.rehearse(),
-    /** For each picture: gives the shapes that are too many back, and shows what a tank has pressed. */
+    /** For each picture: gives the shapes that are too many back, and shows new damage. */
     view(eye: { readonly x: number; readonly z: number }, others: number) {
       trim(eye, others);
-      wrecks.flatten();
+      wrecks.refresh();
+      // The wheels roll, and a car that has fallen over has no dark ground under it.
+      wrecks.update(1 / 60);
     },
     /** Dents the car and breaks what a hit breaks on a car of the traffic. Returns what falls off. */
     dent(knock: Knock): Scatter | undefined {

@@ -307,7 +307,7 @@ export function createDrivers() {
       } else if (there && driver.stage === "out") {
         enter(driver, "look");
         if (driver.shouting === 0) say(driver);
-      } else if (there) enter(driver, "ready");
+      } else if (there) enter(driver, car.drives && car.still ? "ready" : "look");
     }
     // Nothing touches them, however close it comes, and a railing stops them.
     const { railings = [] } = world;

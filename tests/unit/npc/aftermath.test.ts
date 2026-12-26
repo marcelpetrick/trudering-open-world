@@ -8,8 +8,9 @@ import { circleOutOfBox } from "../../../src/npc/collision";
 import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
 import { FLIGHT_STEP, createBody } from "../../../src/npc/flight";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
-import { carPose, halfLength } from "../../../src/npc/traffic";
-import { FLAT_HEIGHT } from "../../../src/npc/press";
+import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
+import type { Wreck } from "../../../src/npc/pileup";
+import { FLAT_HEIGHT, newPress } from "../../../src/npc/press";
 import { hitAt, straight, walkGraph } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
@@ -176,6 +177,39 @@ describe("REQ-068 after a crash of a traffic car", () => {
     expect(npc.states().wrecks[0]?.height).toBeLessThan(FLAT_HEIGHT);
   });
 
+  /** The first of two cars on one lane stands; the tank drives over it as far as `until` (m). */
+  function pressedAhead(until: number) {
+    const { npc, graph, run } = oneCar({}, 2);
+    const [first, second] = [...npc.cars].sort((a, b) => b.s - a.s) as [TrafficCar, TrafficCar];
+    const at = carPose(graph, first);
+    first.speed = 0;
+    npc.crushCars({ x: at.x, z: at.z + 4, heading: Math.PI, speed: 5 }, tank);
+    // The driver gets out in the next step, and the car slides on a little.
+    run(1);
+    const [wreck] = npc.wrecks;
+    if (npc.wrecks.length !== 1 || !wreck?.press) throw new Error("not one pressed car");
+    const { x, z } = wreck.body;
+    for (let way = 6; way >= until; way -= 0.1)
+      npc.crushCars({ x, z: z + way, heading: Math.PI, speed: 5 }, tank);
+    /** How far (m) the second car has got past the pressed one, which lies in the north. */
+    const past = () => wreck.body.z - carPose(graph, second).z;
+    return { npc, run, past, id: wreck.id };
+  }
+
+  it("a car that a tank has pressed flat does not stop the traffic on a single lane (REQ-082)", () => {
+    const flat = pressedAhead(-6);
+    expect(flat.npc.states().wrecks[0]?.height).toBeLessThan(FLAT_HEIGHT);
+    expect(flat.past()).toBeLessThan(-10);
+    flat.run(25);
+    expect(flat.npc.wrecks.map(({ id }) => id)).toEqual([flat.id]);
+    expect(flat.past()).toBeGreaterThan(10);
+    // Half pressed it still stands in the way.
+    const half = pressedAhead(4);
+    expect(half.npc.states().wrecks[0]?.height).toBeGreaterThan(1);
+    half.run(25);
+    expect(half.past()).toBeLessThan(0);
+  });
+
   it("a tank that slides pushes the car along its way, not along its nose", () => {
     const { npc, graph, car } = oneCar();
     const { x, z } = carPose(graph, car);
@@ -293,7 +327,7 @@ describe("REQ-068 the driver among the others", () => {
 
 describe("REQ-068 the way of a hit car back to its lane", () => {
   /** A car that stands across the lane beside it, and its aftermath, up to the step it drives. */
-  function leaving() {
+  function leaving(others: readonly Wreck[] = []) {
     const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
     const body = createBody({ x: 4, z: -100, heading: Math.PI / 2, speed: 0 }, shape, 0);
     body.resting = true;
@@ -306,7 +340,7 @@ describe("REQ-068 the way of a hit car back to its lane", () => {
       const { x, z } = body;
       let joined = 0;
       for (let t = 0; t < seconds; t += FLIGHT_STEP)
-        joined += aftermath.step(FLIGHT_STEP, [wreck], { boxes: [], people }).length;
+        joined += aftermath.step(FLIGHT_STEP, [wreck, ...others], { boxes: [], people }).length;
       return { moved: Math.hypot(body.x - x, body.z - z), joined };
     };
     for (let i = 0; i < 6000 && aftermath.waits(1); i++) steps(FLIGHT_STEP / 2);
@@ -319,5 +353,27 @@ describe("REQ-068 the way of a hit car back to its lane", () => {
     const people = [near, -near].map((d) => ({ x: body.x + d, z: body.z, radius: 0.3 }));
     expect(steps(3, people)).toEqual({ moved: 0, joined: 0 });
     expect(steps(2).moved).toBeGreaterThan(0.5);
+  });
+
+  it("a pressed car right in front of it holds it back until that is flat (REQ-082)", () => {
+    /** How far it gets in 2 s with a pressed car across its way, in front and behind. */
+    const moved = (flat: boolean) => {
+      const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
+      const near = (shape.length + shape.width) / 2 + 0.35;
+      const others = [4 - near, 4 + near].map((x, i): Wreck => {
+        // Their drivers look at them from the other side.
+        const body = createBody({ x, z: -100, heading: i * Math.PI, speed: 0 }, shape, 0);
+        body.resting = true;
+        const press = newPress(1);
+        if (flat) press.low.fill(0.3);
+        return {
+          ...{ id: 2 + i, variant: 1, paint: 0, body, press },
+          ...{ startX: x, startZ: -100, unseen: 0, hitAt: 0 },
+        };
+      });
+      return leaving(others).steps(2).moved;
+    };
+    expect(moved(false)).toBeLessThan(0.5);
+    expect(moved(true)).toBeGreaterThan(0.5);
   });
 });

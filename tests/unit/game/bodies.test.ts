@@ -25,6 +25,7 @@ const sources: BodySources = {
   wrecks: () => [
     { ...box(20), speed: 0, vx: 3, vz: -2, low: true },
     { ...box(25), speed: 0, vx: 0, vz: 0, low: false },
+    { ...box(27), speed: 0, vx: 0, vz: 0, low: true, flat: true },
   ],
   vehicle: () => ({ car: { x: 30, z: 1, heading: 0.2, speed: -4 }, spec: redHatchback }),
   parked: () => [box(40)],
@@ -51,7 +52,7 @@ const EXPECTED: Record<BodyKind, object> = {
 const KINDS = Object.keys(EXPECTED) as BodyKind[];
 
 describe("everything solid now", () => {
-  it("has every kind once, and no car that flies over the others", () => {
+  it("has every kind once, and no car that flies over the others or is flat (REQ-082)", () => {
     expect(createBodies(sources)()).toEqual(Object.values(EXPECTED));
   });
 

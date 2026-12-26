@@ -31,7 +31,7 @@ import { createBubbles, type BubbleCanvas } from "./bubbles";
 import { OWN_SHAPES, STILL, createFleet, freeMesh, type CarHost, type Drawn } from "./carFleet";
 import { createCarMotion } from "./carMotion";
 import { closingFor, wayOf, type Flying, type MovingCar } from "./collision";
-import { FLIGHT_STEP, type Body, type FlightWorld } from "./flight";
+import { bodyHeading, FLIGHT_STEP, type Body, type FlightWorld } from "./flight";
 import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
 import type { Hit } from "./impact";
 import { packInstances, writeTransform } from "./instances";
@@ -62,11 +62,11 @@ export type { WreckEvent } from "./pileup";
 
 /**
  * REQ-039: what a thrown car does, for the effects: a throw or hit, a landing, a wall hit or a
- * scrape of its body (FlightEvent), a pane that shatters ("glass") or a panel that comes off.
+ * scrape of its body (FlightEvent), or a pane that shatters ("glass").
  * `v` is the velocity of the wreck in m/s.
  */
 export interface WreckFx {
-  readonly kind: WreckEvent["kind"] | "glass" | "panel";
+  readonly kind: WreckEvent["kind"] | "glass";
   readonly id: number;
   readonly x: number;
   readonly y: number;
@@ -93,7 +93,7 @@ export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"
   readonly canvas?: BubbleCanvas;
   /** REQ-039: stops thrown cars at houses, walls and trunks (the car collision grid). */
   readonly wall?: FlightWorld["wall"];
-  /** REQ-039: the effects of thrown cars (sparks, sounds, glass and panels). */
+  /** REQ-039: the effects of thrown cars (sparks, sounds and glass). */
   readonly onWreck?: (fx: WreckFx) => void;
 }
 
@@ -111,9 +111,11 @@ export const CRASH_SPEED = 5 / 3.6;
 const REARM_SECONDS = 1;
 /** A vehicle that presses against a traffic car this long (s) pushes it off its lane (REQ-068). */
 const PRESS_SECONDS = 0.3;
-/** A hit this fast (m/s, 40 km/h as A-33) knocks a panel off a wreck, at most PANELS per car. */
-const PANEL_SPEED = 40 / 3.6;
-const PANELS = 2;
+/** A hit this fast (m/s, 40 km/h as A-33) knocks a lid off a wreck, at most LIDS per car. */
+const LID_SPEED = 40 / 3.6;
+const LIDS = 2;
+/** The length of a lid as a share of the width of the car. */
+const LID = 0.78;
 
 /** Colours in the working colour space, converted once. */
 const palette = (...hexes: number[]) => hexes.map((hex) => new Color(hex));
@@ -283,8 +285,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   });
   /** The cars with a mesh of their own; a car that is hit again is a wreck again. */
   const ownMeshes = () => [...simulation.aftermath.battered.values(), ...simulation.wrecks];
-  /** Panels knocked off each wreck so far. */
-  const panels = new Map<number, number>();
+  /** Lids knocked off each wreck so far. */
+  const lids = new Map<number, number>();
   /** True while the player's car throws or hits a car (its events are the player's hit). */
   let ramming = false;
 
@@ -298,7 +300,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     for (const loose of parts) looseParts.drop(loose, body, paint);
   }
 
-  /** Dents the wreck where it is hit or lands, knocks panels off, and passes it on. */
+  /** Dents the wreck where it is hit or lands, knocks lids off, and passes it on. */
   function onWreck(event: WreckEvent) {
     const wreck = simulation.wrecks.find(({ id }) => id === event.id);
     if (!wreck) return;
@@ -311,10 +313,13 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       if (damage) scatter({ ...wreck, parts: wrecks.wear(id, damage) });
     }
     forward(fx, wreck.body);
-    const knocked = panels.get(event.id) ?? 0;
-    if (event.kind !== "scrape" && event.speed >= PANEL_SPEED - 1e-9 && knocked < PANELS) {
-      panels.set(event.id, knocked + 1);
-      forward({ ...fx, kind: "panel" }, wreck.body);
+    const knocked = lids.get(id) ?? 0;
+    if (kind !== "scrape" && speed >= LID_SPEED - 1e-9 && knocked < LIDS) {
+      lids.set(id, knocked + 1);
+      const { body, paint } = wreck;
+      const length = 2 * LID * body.halfWidth;
+      const lid = { kind: "lid", x, y, z, heading: bodyHeading(body), length } as const;
+      scatter({ parts: [lid], body, paint });
     }
   }
   const frustum = new Frustum();
@@ -454,8 +459,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
       const own = ownMeshes();
       wrecks.sync(own);
-      wrecks.flatten();
-      for (const id of panels.keys()) if (!wrecks.has(id)) panels.delete(id);
+      wrecks.refresh();
+      for (const id of lids.keys()) if (!wrecks.has(id)) lids.delete(id);
       const outside = new Set(aftermath.drivers.map(({ id }) => id));
       wrecks.update(seconds, aftermath.waits, (id) => !outside.has(id));
       looseParts.step(seconds);
