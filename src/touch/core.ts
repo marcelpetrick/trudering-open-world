@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { isGameKey } from "../game/input";
 
-/** The button set shown: "pogo" is walking on the pogo stick (REQ-047), "inside" in a house (REQ-065). */
-export type TouchMode = "walk" | "pogo" | "inside" | "car" | "fly";
+/**
+ * The button set shown: "pogo" is walking on the pogo stick (REQ-047), "chute" under the parachute
+ * (REQ-071), where the stick steers, and "inside" in a house (REQ-065).
+ */
+export type TouchMode = "walk" | "pogo" | "chute" | "inside" | "car" | "fly";
 
 /** True where the stick walks: a short push is gentle, a far push runs. */
 export function afoot(mode: TouchMode): boolean {

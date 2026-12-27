@@ -5,8 +5,7 @@
  * test view (`game.view.add`) and puts what loads late into the queue (`game.late.add`). main.ts
  * calls `installFeatures` once, when the frame is there and before the first picture.
  *
- * Still to come, each with the part that brings it: the actions of the keys and the touch buttons,
- * and `splash`, the drops of a burst balloon (REQ-096).
+ * Still to come with the part that brings it: `splash`, the drops of a burst balloon (REQ-096).
  */
 import type { Camera, Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
@@ -32,6 +31,7 @@ import type { Notes } from "../ui/notes";
 import { wildlife } from "../wildlife/near";
 import type { Speaker } from "../ui/speech";
 import { subtitles } from "../ui/subtitlesFeature";
+import type { Actions } from "./actions";
 import type { BodiesNow } from "./bodies";
 import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
@@ -52,6 +52,8 @@ export interface Game {
   seat(): Seat;
   /** The police hold the player: no key does anything but look around. */
   held(): boolean;
+  /** The keys and the touch buttons: `actions.give("boost", { press, release, allowed })`. */
+  readonly actions: Actions;
 
   readonly frame: Pick<Frame, "give" | "now" | "load">;
   readonly view: TestView;

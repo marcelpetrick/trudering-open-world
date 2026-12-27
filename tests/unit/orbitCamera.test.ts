@@ -4,26 +4,12 @@ import {
   MAX_DISTANCE,
   MIN_DISTANCE,
   cameraPosition,
-  orbitDrag,
   orbitTurn,
   orbitZoom,
   type Orbit,
 } from "../../src/game/orbitCamera";
 
 const orbit: Orbit = { yaw: 0, pitch: 0.3, distance: 6 };
-
-describe("orbitDrag", () => {
-  it("turns the yaw with horizontal and the pitch with vertical movement", () => {
-    const next = orbitDrag(orbit, 100, 40);
-    expect(next.yaw).toBeCloseTo(-0.5, 10);
-    expect(next.pitch).toBeCloseTo(0.5, 10);
-    expect(next.distance).toBe(6);
-  });
-  it("keeps the pitch between the limits", () => {
-    expect(orbitDrag(orbit, 0, 10_000).pitch).toBe(1.35);
-    expect(orbitDrag(orbit, 0, -10_000).pitch).toBe(-0.35);
-  });
-});
 
 describe("orbitZoom", () => {
   it("zooms in and out smoothly", () => {
@@ -75,7 +61,6 @@ describe("orbitTurn (REQ-015 touch look)", () => {
     expect(next.yaw).toBeCloseTo(-0.5, 10);
     expect(next.pitch).toBeCloseTo(0.5, 10);
     expect(next.distance).toBe(6);
-    expect(orbitTurn(orbit, -0.5, 0.2)).toEqual(orbitDrag(orbit, 100, 40));
   });
   it("keeps the pitch between the limits", () => {
     expect(orbitTurn(orbit, 0, 2).pitch).toBe(1.35);

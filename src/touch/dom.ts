@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Touch controls (REQ-015): the floating stick, the look drag with pinch zoom and the buttons,
-// as an overlay over the game. The maths and layout rules live in core.ts (unit-tested).
+// as an overlay over the game. The maths and layout rules live in core.ts (unit-tested), and which
+// button does what in the table of the actions (src/game/actionTable.ts).
+import {
+  TOUCH_GROUPS,
+  spotsOf,
+  type TouchButton,
+  type TouchGroup,
+  type TouchSpot,
+} from "../game/actionTable";
+import type { ShownButton } from "../game/actions";
 import { onLanguage } from "../text/language";
 import { applyTexts } from "../text/page";
 import {
@@ -31,26 +40,6 @@ import {
 } from "./core";
 import "./touch.css";
 
-export type TouchButton =
-  | "run"
-  | "picnic"
-  | "pogo"
-  | "jump"
-  | "fly"
-  | "ascend"
-  | "descend"
-  | "enterCar"
-  | "exitCar"
-  | "accelerate"
-  | "brake"
-  | "handbrake"
-  | "repair"
-  | "errand"
-  | "door"
-  | "feed"
-  | "paint"
-  | "callCar";
-
 export interface TouchSink {
   /** Full stick state. Positive x is right and negative y is forward. */
   move(vector: StickVector): void;
@@ -58,7 +47,6 @@ export interface TouchSink {
   /** Pinch zoom in wheel units: negative zooms in. */
   zoom(delta: number): void;
   button(action: TouchButton, pressed: boolean): void;
-  hasCar?(): boolean;
   /** The ? button asks for the help overlay (REQ-048). */
   help?(): void;
   /** The Game options button in the settings asks for the options overlay (REQ-052). */
@@ -79,19 +67,12 @@ export interface TouchOptions {
 }
 
 export interface TouchControls {
-  setMode(mode: TouchMode): void;
+  /** Once per picture: the buttons of this mode that `shown` tells, with their texts. */
+  update(mode: TouchMode, shown: (group: TouchGroup) => readonly ShownButton[]): void;
   /** Apply the control preference from the game's settings. */
   setDisplayMode(mode: TouchDisplayMode): void;
   /** Shows the mute state (U or the Sound box) in the Sound box. */
   setMuted(muted: boolean): void;
-  /** What the errand button does, if it shows, and whether the paint button shows (REQ-050). */
-  setMissions(errand: "accept" | "stop" | undefined, paint: boolean): void;
-  /** Whether the Call car button shows: on foot, with the car far away (REQ-071). */
-  setCallCar(shown: boolean): void;
-  /** Shows the Door button while the player can open a house door (REQ-065). */
-  setDoor(shown: boolean): void;
-  /** Shows the Feed button while the crows of the sports ground wait for peanuts (REQ-070). */
-  setFeed(shown: boolean): void;
   /** Lets go of the stick and every held button; a finger still down does nothing until it lifts. */
   release(): void;
   dispose(): void;
@@ -107,11 +88,15 @@ interface Pointer {
 /** How long the landscape hint stays after the first touch, in ms. */
 const HINT_MS = 8000;
 
-/** A button; its name and its label are the texts `touch.<named>` (src/text/en.ts). */
-function button(action: TouchButton, extra = "", named: string = action): string {
-  return `<button type="button" class="touch-button ${extra}" data-touch-button="${action}"
-    data-text="touch.${named}.name" data-label="touch.${named}.label"></button>`;
-}
+/** A hidden button; its texts are keys of src/text/en.ts. */
+const button = ({ button: name, cell, text, primary }: TouchSpot) =>
+  `<button type="button" class="touch-button${primary ? " touch-primary" : ""}" data-touch-button="${name}"
+    style="grid-area: ${cell}" data-text="${text.name}" data-label="${text.label}" hidden></button>`;
+const buttons = (group: TouchGroup) => spotsOf(group).map(button).join("");
+/** The modes with buttons: under the parachute there is only the stick. */
+const ARCS = (Object.keys(TOUCH_GROUPS) as TouchGroup[]).filter(
+  (group) => group !== "top" && spotsOf(group).length > 0,
+);
 
 /** Exported for the unit test that looks up every text in it. */
 export const MARKUP = `
@@ -135,26 +120,12 @@ export const MARKUP = `
         <p data-install data-text="touch.install"></p>
       </div>
     </details>
-    ${button("errand", "touch-errand", "accept")}
+    ${buttons("top")}
   </div>
-  <div class="touch-arc" data-touch-mode="walk" role="group" data-label="touch.groups.walk">
-    ${button("callCar")}${button("door")}${button("picnic")}${button("feed")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
-  </div>
-  <div class="touch-arc" data-touch-mode="pogo" role="group" data-label="touch.groups.pogo">
-    ${button("pogo", "", "getOff")}${button("fly")}${button("jump", "touch-primary")}
-  </div>
-  <div class="touch-arc" data-touch-mode="inside" role="group" data-label="touch.groups.inside">
-    ${button("door", "touch-primary")}
-  </div>
-  <div class="touch-arc" data-touch-mode="fly" role="group" data-label="touch.groups.fly">
-    ${button("fly", "", "land")}${button("ascend")}${button("descend")}
-  </div>
-  <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" data-label="touch.groups.car">
-    ${button("repair", "touch-wide")}${button("paint")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(
-      "accelerate",
-      "touch-primary",
-    )}
-  </div>
+  ${ARCS.map(
+    (mode) => `<div class="touch-arc" data-touch-mode="${mode}" role="group"
+    data-label="touch.groups.${mode}">${buttons(mode)}</div>`,
+  ).join("")}
   <p class="touch-rotate" role="status" data-text="touch.rotate"></p>
   <div class="touch-safe" aria-hidden="true"></div>`;
 
@@ -199,22 +170,8 @@ export function mountTouchControls(
   root.classList.add("touch-game");
   root.append(panel);
 
-  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-touch-button]");
+  const allButtons = panel.querySelectorAll<HTMLButtonElement>("[data-touch-button]");
   const groups = panel.querySelectorAll<HTMLElement>("[data-touch-mode]");
-  const enterCar = required(panel, '[data-touch-button="enterCar"]') as HTMLButtonElement;
-  const errandButton = required(panel, '[data-touch-button="errand"]') as HTMLButtonElement;
-  const paintButton = required(panel, '[data-touch-button="paint"]') as HTMLButtonElement;
-  const callButton = required(panel, '[data-touch-button="callCar"]') as HTMLButtonElement;
-  const doorButtons = panel.querySelectorAll<HTMLElement>('[data-touch-button="door"]');
-  const picnicButton = required(panel, '[data-touch-button="picnic"]') as HTMLButtonElement;
-  const feedButton = required(panel, '[data-touch-button="feed"]') as HTMLButtonElement;
-  // The first Pogo button is that of the walker; the other one gets off the stick.
-  const pogoButton = required(panel, '[data-touch-button="pogo"]') as HTMLButtonElement;
-  for (const door of doorButtons) door.hidden = true;
-  feedButton.hidden = true;
-  errandButton.hidden = true;
-  paintButton.hidden = true;
-  callButton.hidden = true;
   const stick = required(panel, ".touch-stick") as HTMLElement;
   const knob = required(stick, "span") as HTMLElement;
   const top = required(panel, ".touch-top") as HTMLElement;
@@ -235,7 +192,6 @@ export function mountTouchControls(
   let lastInput: InputMode | undefined;
   let displayMode: TouchDisplayMode = "Auto";
   let enabled = false;
-  let errandNow: "accept" | "stop" | undefined;
   let mode: TouchMode = "walk";
   let rotateDismissed = false;
   let running = false;
@@ -279,7 +235,6 @@ export function mountTouchControls(
     panel.hidden = !enabled;
     root.classList.toggle("touch-active", enabled);
     for (const group of groups) group.hidden = group.dataset.touchMode !== mode;
-    enterCar.hidden = !sink.hasCar?.();
     if (enabled) layout();
     if (disabling) reset();
   }
@@ -397,7 +352,7 @@ export function mountTouchControls(
     release(event.pointerId);
   }
 
-  for (const target of buttons) {
+  for (const target of allButtons) {
     const action = target.dataset.touchButton as TouchButton;
     const tap = () => {
       vibrate();
@@ -578,6 +533,21 @@ export function mountTouchControls(
     { signal },
   );
 
+  /** Shows these buttons of a group and hides its others. True when that changes something. */
+  function showButtons(root: Element, shown: readonly ShownButton[]): boolean {
+    let changed = false;
+    for (const element of root.querySelectorAll<HTMLButtonElement>("[data-touch-button]")) {
+      const now = shown.find(({ button }) => button === element.dataset.touchButton);
+      if (element.hidden === !now && (!now || element.dataset.text === now.text.name)) continue;
+      changed = true;
+      element.hidden = !now;
+      if (!now) continue;
+      element.dataset.text = now.text.name;
+      element.dataset.label = now.text.label;
+    }
+    return changed;
+  }
+
   updateDisplay();
   // Other words need another room.
   const stopListening = onLanguage(() => {
@@ -587,13 +557,19 @@ export function mountTouchControls(
   signal.addEventListener("abort", stopListening);
 
   return {
-    setMode(next) {
-      if (next !== mode) {
+    update(next, shown) {
+      const newMode = next !== mode;
+      if (newMode) {
         mode = next;
         reset();
         if (mode === "car") vibrate();
       }
-      updateDisplay();
+      const arc = [...groups].find((group) => group.dataset.touchMode === mode);
+      const newArc = arc !== undefined && showButtons(arc, shown(mode));
+      const newTop = showButtons(top, shown("top"));
+      if (newArc || newTop) applyTexts(panel);
+      // The row at the top and the buttons at the foot have a new size.
+      if (newMode || newArc || newTop) updateDisplay();
     },
     setDisplayMode(next) {
       displayMode = next;
@@ -601,37 +577,6 @@ export function mountTouchControls(
     },
     setMuted(muted) {
       sound.checked = !muted;
-    },
-    setMissions(errand, paint) {
-      if (errand === errandNow && paintButton.hidden === !paint) return;
-      errandNow = errand;
-      errandButton.hidden = !errand;
-      if (errand) {
-        errandButton.setAttribute("data-text", `touch.${errand}.name`);
-        errandButton.setAttribute("data-label", `touch.${errand}.label`);
-        applyTexts(top);
-      }
-      paintButton.hidden = !paint;
-      // The row at the top and the pedals have a new size.
-      updateDisplay();
-    },
-    setCallCar(shown) {
-      if (callButton.hidden === !shown) return;
-      callButton.hidden = !shown;
-      updateDisplay();
-    },
-    setDoor(shown) {
-      if (picnicButton.hidden === shown) return;
-      // The door takes the place of the picnic, so the row keeps its width.
-      picnicButton.hidden = shown;
-      for (const door of doorButtons) door.hidden = !shown;
-      updateDisplay();
-    },
-    setFeed(shown) {
-      if (feedButton.hidden === !shown) return;
-      feedButton.hidden = !shown;
-      pogoButton.hidden = shown;
-      updateDisplay();
     },
     release: reset,
     dispose() {

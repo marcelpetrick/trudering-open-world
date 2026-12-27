@@ -1,52 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The keys of the game (REQ-048, REQ-050, REQ-052 to REQ-055), one row for each use. The line of
-// keys in the HUD reads them here; what they do is in src/text/enMenus.ts, and helpTables.ts puts
-// both together for the help and the README. Unit tests keep the table complete against the key
-// handlers (game/input.ts, audio/settings.ts) and the README.
+// The keys of the game (REQ-048, REQ-050, REQ-052 to REQ-055), one row for each key of the help, made
+// from the table of the actions (src/game/actionTable.ts). The line of keys in the HUD reads them
+// here; what they do is in src/text/enMenus.ts, and helpTables.ts puts both together for the help and
+// the README. Unit tests keep them complete against the key handlers and the README.
+import { ACTION_IDS, SEATS, rowOf, type ActionRow } from "../game/actionTable";
 import type { Mode } from "../game/mode";
+import type { Seat } from "../game/play";
 import type { en } from "../text/en";
-import type { enMenus } from "../text/enMenus";
 
 /** An entry of the line of keys; src/text has its key cap and its words. */
 export type LineEntry = keyof (typeof en)["line"];
 
 export interface KeyRow {
   /** The row with its words in the help. */
-  readonly id: keyof (typeof enMenus)["help"]["rows"];
+  readonly id: ActionRow["help"];
   /** KeyboardEvent.code values this row covers; empty for the mouse. */
   readonly codes: readonly string[];
+  /** The columns of the help where the key does something. */
+  readonly modes: readonly Mode[];
   /** Its entry in the line of keys, per mode. */
-  readonly hud?: Readonly<Partial<Record<Mode, LineEntry>>>;
+  readonly hud?: ActionRow["line"];
 }
 
-/** Rows in HUD order. A new key code in game/input.ts needs a row here: a unit test checks it. */
-export const KEY_ROWS: readonly KeyRow[] = [
-  {
-    id: "move",
-    codes: ["KeyW", "KeyS", "ArrowUp", "ArrowDown"],
-    hud: { walk: "walk", car: "drive", fly: "flight" },
-  },
-  { id: "call", codes: [] },
-  { id: "turn", codes: ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"], hud: { car: "steer" } },
-  { id: "run", codes: ["ShiftLeft", "ShiftRight"], hud: { walk: "run", fly: "faster" } },
-  { id: "look", codes: [], hud: { walk: "look", fly: "look" } },
-  { id: "jump", codes: ["Space"], hud: { car: "handbrake", fly: "climb" } },
-  { id: "repair", codes: ["KeyR"], hud: { car: "repair" } },
-  { id: "enter", codes: ["KeyF", "Enter", "NumpadEnter"], hud: { walk: "enter", car: "leave" } },
-  { id: "vehicles", codes: ["KeyG"], hud: { walk: "vehicles", car: "vehicles" } },
-  { id: "pogo", codes: ["KeyJ"], hud: { walk: "pogo" } },
-  { id: "picnic", codes: ["KeyP"], hud: { walk: "picnic" } },
-  { id: "errand", codes: ["KeyE"] },
-  { id: "paint", codes: ["KeyC"], hud: { fly: "sink" } },
-  { id: "plane", codes: ["KeyV"], hud: { walk: "fly", car: "fly", fly: "land" } },
-  { id: "sound", codes: ["KeyU"] },
-  { id: "map", codes: ["KeyM"], hud: { walk: "map", car: "map" } },
-  { id: "help", codes: ["KeyH"], hud: { walk: "help", car: "help", fly: "help" } },
-  { id: "about", codes: ["KeyI"] },
-  { id: "options", codes: ["KeyO"] },
-  { id: "news", codes: ["KeyL"] },
-  { id: "minimap", codes: ["KeyN"] },
-];
+const FEET: readonly Seat[] = ["walk", "pogo", "chute", "inside"];
+const modeOf = (seat: Seat): Mode => (seat === "fly" ? seat : FEET.includes(seat) ? "walk" : "car");
+
+/** Rows in HUD order: that of the first action with the key. */
+export const KEY_ROWS: readonly KeyRow[] = (() => {
+  const actions = ACTION_IDS.map(rowOf).filter(({ coming }) => !coming);
+  return [...new Set(actions.map(({ help }) => help))].map((id) => {
+    const same = actions.filter(({ help }) => help === id);
+    const seats = same.flatMap((row) => row.seats);
+    const hud = Object.assign({}, ...same.map(({ line }) => line)) as NonNullable<KeyRow["hud"]>;
+    return {
+      ...{ id, codes: [...new Set(same.flatMap(({ codes }) => codes))] },
+      modes: [...new Set(SEATS.filter((seat) => seats.includes(seat)).map(modeOf))],
+      ...(Object.keys(hud).length > 0 && { hud }),
+    };
+  });
+})();
 
 const inOrder = (mode: Mode) => KEY_ROWS.flatMap((row) => row.hud?.[mode] ?? []);
 /** The line of keys in each state; `page` shows while the world loads. */

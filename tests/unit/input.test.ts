@@ -4,14 +4,11 @@ import {
   GAME_KEY_CODES,
   HELP_KEY,
   NO_TOUCH,
-  PICNIC_KEY,
-  POGO_KEY,
   carInput,
   flyRise,
   isGameKey,
   isHelpToggle,
   isMoveKey,
-  isUseKey,
   jumpHeld,
   moveInput,
   repairPressed,
@@ -106,16 +103,10 @@ describe("carInput", () => {
   });
 });
 
-describe("isUseKey", () => {
-  it("accepts F and both Enter keys only", () => {
-    expect(["KeyF", "Enter", "NumpadEnter"].map(isUseKey)).toEqual([true, true, true]);
-    expect(isUseKey("KeyE")).toBe(false);
-  });
-  it("makes the car keys game keys", () => {
-    for (const code of ["KeyF", "Enter", "NumpadEnter", "Space"]) {
-      expect(isGameKey(code)).toBe(true);
-    }
-  });
+it("makes the car keys game keys", () => {
+  for (const code of ["KeyF", "Enter", "NumpadEnter", "Space"]) {
+    expect(isGameKey(code)).toBe(true);
+  }
 });
 
 describe("routeKey", () => {
@@ -238,8 +229,7 @@ describe("repairPressed (REQ-030)", () => {
 });
 
 it("routes P and recognizes movement keys even if they cancel each other", () => {
-  expect(PICNIC_KEY).toBe("KeyP");
-  expect(isGameKey(PICNIC_KEY)).toBe(true);
+  expect(isGameKey("KeyP")).toBe(true);
   for (const key of [
     "KeyA",
     "KeyW",
@@ -252,7 +242,7 @@ it("routes P and recognizes movement keys even if they cancel each other", () =>
   ])
     expect(isMoveKey(key)).toBe(true);
   expect(isMoveKey("ShiftLeft")).toBe(false);
-  expect(isMoveKey(PICNIC_KEY)).toBe(false);
+  expect(isMoveKey("KeyP")).toBe(false);
 });
 
 describe("the help key", () => {
@@ -281,6 +271,11 @@ describe("the help key", () => {
     expect(isHelpToggle(press({ altKey: true }))).toBe(false);
   });
 
+  it("is no key of a menu, and none that no feature uses yet", () => {
+    for (const code of ["KeyU", "KeyM", "KeyG", "KeyB", "KeyT", "KeyX"])
+      expect(isGameKey(code), code).toBe(false);
+  });
+
   it("lists each game key once", () => {
     expect(new Set(GAME_KEY_CODES).size).toBe(GAME_KEY_CODES.length);
   });
@@ -288,9 +283,8 @@ describe("the help key", () => {
 
 describe("pogo keys (REQ-047)", () => {
   it("routes J as a game key that is not a move key", () => {
-    expect(POGO_KEY).toBe("KeyJ");
-    expect(isGameKey(POGO_KEY)).toBe(true);
-    expect(isMoveKey(POGO_KEY)).toBe(false);
+    expect(isGameKey("KeyJ")).toBe(true);
+    expect(isMoveKey("KeyJ")).toBe(false);
   });
 
   it("holds the jump with Space or the touch Jump button", () => {

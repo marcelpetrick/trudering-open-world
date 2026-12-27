@@ -59,22 +59,17 @@ import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import { createBodies, stepOut } from "./game/bodies";
+import { STOP_ERRAND } from "./game/actionTable";
+import { createActions } from "./game/actions";
 import {
-  ERRAND_KEY,
-  FLY_KEY,
-  PAINT_KEY,
-  PICNIC_KEY,
-  POGO_KEY,
   jumpHeld,
   repairPressed,
   carInput,
   flyRise,
   isGameKey,
   isMoveKey,
-  isUseKey,
   moveInput,
   routeKey,
-  type TouchInput,
 } from "./game/input";
 import { createTestView, installTeleport, type GameView } from "./game/debug";
 import { dangersOf } from "./game/dangers";
@@ -84,6 +79,7 @@ import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPostScene } from "./game/postScene";
 import { createPlay, figureOut, seatOf } from "./game/play";
+import { createPointer } from "./game/pointer";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { stepAside } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
@@ -112,7 +108,7 @@ import {
   pressUse,
   type Mode,
 } from "./game/mode";
-import { DRAG_RATE, cameraPosition, orbitDrag, orbitTurn, orbitZoom } from "./game/orbitCamera";
+import { cameraPosition } from "./game/orbitCamera";
 import {
   RADIUS,
   RUN_SPEED,
@@ -168,7 +164,6 @@ import { createPieces } from "./street/pieces";
 import { collectPosts, createPostField } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
-import { turnPlaneCamera, zoomPlaneCamera } from "./plane/camera";
 import { CALL, callProblem, createCarCaller, type Arrival, type CallAnswer } from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createChuteModel } from "./plane/chuteModel";
@@ -912,9 +907,6 @@ async function start() {
     ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
   });
   const home = { x: spawnX, z: spawnZ };
-  const showKeys = () => {
-    showControls(currentMode(play.mode));
-  };
   const air = createPlaneScene(host, {
     ...{ model: planeModel, chute: chuteModel, canStand, home, leavePogo, mountPogo: ontoPogo },
     refuses: () => police.busy || porch?.refuse(),
@@ -946,7 +938,7 @@ async function start() {
   const carEvents = createCarEvents(host, {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
     ...{ panelDebris, stunts, jumpNotice, phases, canStand, placeCar },
-    ...{ home, showKeys },
+    ...{ home, showKeys: showControls },
   });
   /** Sets the field of view of the projection, and the particle size that depends on it. */
   function setFov(fov: number) {
@@ -1011,7 +1003,7 @@ async function start() {
         sound: () => audio.houseDoor(),
         entered(_, { heading }) {
           play.orbit = { ...play.orbit, yaw: heading, pitch: 0.18 };
-          showControls("walk");
+          showControls();
         },
         left: leaveHouse,
         now: () => performance.now(),
@@ -1022,7 +1014,7 @@ async function start() {
   function leaveHouse({ heading }: { readonly heading: number }) {
     placeWalker(stepOut(play.walker, bodiesNow, canStand), heading + Math.PI);
     play.orbit = { ...play.orbit, yaw: heading + Math.PI, pitch: 0.35 };
-    showControls("walk");
+    showControls();
   }
   // REQ-070: the crows of the sports ground. Their code and sounds load within 250 m of it. Scene
   // mode has none, so its reference pictures stay the same.
@@ -1083,13 +1075,14 @@ async function start() {
     camera.lookAt(lookAt);
   }
 
-  const keys = new Set<string>();
-  // Touch controls (REQ-015): the stick walks and steers, a drag on the right looks, a pinch
-  // zooms. `touch` keeps the latest stick vector and the held buttons.
-  const touch: { stick: TouchInput["stick"]; held: Set<string> } = {
-    stick: { x: 0, y: 0 },
-    held: new Set(),
-  };
+  /** What the errands show in this picture. */
+  let errands: ReturnType<MissionGame["frame"]> | undefined;
+  /** Where the player sits or stands: it decides what a key does. */
+  const seat = () => seatOf(playerNow().state, play.vehicle.spec.id);
+  const actions = createActions({ seat, held: () => police.holds });
+  // Touch controls (REQ-015): the stick walks and steers, a drag on the right looks, a pinch zooms.
+  const { pressed: keys, touched: touch } = actions;
+  const pointer = createPointer(renderer.domElement, play);
   // REQ-071: S twice on foot, or the touch button, calls the car. Scene mode has no call.
   const callTap = createDoubleTap("KeyS");
   /** The walker before the first tap, so that the double tap makes no step back. */
@@ -1179,43 +1172,9 @@ async function start() {
         touch.stick = vector;
         if (vector.x !== 0 || vector.y !== 0) play.picnic = endPicnic(play.picnic);
       },
-      look({ yaw, pitch }) {
-        const view = currentMode(play.mode);
-        if (view === "walk") play.orbit = orbitTurn(play.orbit, yaw, pitch);
-        else if (play.flight) turnPlaneCamera(play.flight.view, yaw, pitch);
-      },
-      zoom(delta) {
-        const view = currentMode(play.mode);
-        if (view === "walk") play.orbit = orbitZoom(play.orbit, delta);
-        else if (play.flight) zoomPlaneCamera(play.flight.view, delta);
-      },
-      button(action, pressed) {
-        if (
-          action === "fly" ||
-          action === "enterCar" ||
-          action === "exitCar" ||
-          action === "picnic" ||
-          action === "pogo" ||
-          action === "errand" ||
-          action === "door" ||
-          action === "feed" ||
-          action === "paint" ||
-          action === "callCar"
-        ) {
-          if (!pressed) return;
-          if (action === "fly") air.toggle();
-          else if (action === "picnic") togglePicnic();
-          else if (action === "pogo") togglePogo();
-          else if (action === "errand") pressErrand();
-          else if (action === "door") porch?.press();
-          else if (action === "feed") yard?.press(false);
-          else if (action === "paint") menus.openPaint();
-          else if (action === "callCar") callCar();
-          else useCar();
-        } else if (pressed) touch.held.add(action);
-        else touch.held.delete(action);
-      },
-      hasCar: () => play.session.wreck === undefined,
+      look: pointer.look,
+      zoom: pointer.zoom,
+      button: (button, down) => actions.touch(button, down),
       sound(on) {
         if (soundToggles(on, audio.muted)) audio.toggleMute();
         audio.unlock();
@@ -1242,20 +1201,22 @@ async function start() {
     ? undefined
     : createKeyHint(hudFooter, { storage: () => window.localStorage, touch: touchShown });
   /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
-  function showControls(view: Mode) {
+  function showControls() {
+    const view = currentMode(play.mode);
     const indoors = porch?.phase === "inside";
-    touchControls.setMode(indoors ? "inside" : touchView(view, play.pogo !== undefined));
+    showButtons();
     showControlsLine(indoors ? KEY_LINES.inside : keysOf(view, play.pogo !== undefined));
     keyHint?.mode(indoors || play.pogo ? undefined : view);
   }
   onLanguage(() => {
     applyTexts(document);
-    showControls(currentMode(play.mode));
+    showControls();
   });
   function setMode(next: typeof play.mode) {
-    showControls(currentMode(next));
-    if (next === play.mode) return;
+    const same = next === play.mode;
     play.mode = next;
+    showControls();
+    if (same) return;
     const view = currentMode(play.mode);
     if (view !== "walk") play.picnic = endPicnic(play.picnic);
     air.show(view);
@@ -1274,7 +1235,7 @@ async function start() {
     if (!play.pogo) return;
     placeWalker(play.pogo, play.pogo.heading);
     leavePogo();
-    showKeys();
+    showControls();
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
@@ -1296,7 +1257,7 @@ async function start() {
   function ontoPogo() {
     play.pogo = mountPogo(play.walker, walkerWorld);
     play.previousPogo = play.pogo;
-    showKeys();
+    showControls();
   }
   function togglePicnic() {
     if (police.busy || play.chute) return;
@@ -1320,7 +1281,37 @@ async function start() {
     }
   }
 
-  showControls(currentMode(play.mode));
+  // The work of each key and of its touch button (src/game/actionTable.ts).
+  actions.give("fly", { press: () => air.toggle() });
+  actions.give("picnic", { press: togglePicnic });
+  actions.give("pogo", { press: togglePogo });
+  actions.give("call", { press: callCar, button: callOffered });
+  actions.give("enter", {
+    press: useCar,
+    button: (button) => button !== "enterCar" || play.session.wreck === undefined,
+  });
+  actions.give("paint", {
+    press: () => menus.openPaint(),
+    button: () => errands?.workshop !== undefined,
+  });
+  // A key has the one rule of src/inside/doorKey.ts; a finger has a button for each (REQ-065, REQ-070).
+  actions.give("use", {
+    press(button) {
+      if (button === "door") porch?.press();
+      else if (button === "feed") yard?.press(false);
+      else if (button || !(porch?.press() || yard?.press(errandWaits(missions?.state))))
+        pressErrand();
+    },
+    button(button) {
+      if (button === "door") return porch?.side !== undefined;
+      if (button === "feed") return yard?.feeds === true;
+      return errands !== undefined && errandButton(errands) !== undefined;
+    },
+    text: (button) =>
+      button === "errand" && errands && errandButton(errands) === "stop" ? STOP_ERRAND : undefined,
+  });
+
+  showControls();
   // ?view=x,y,z,tx,ty,tz starts in fly mode at a fixed camera (screenshots, src/look/view.ts).
   const fixedView = parseView(location.search);
   if (fixedView) {
@@ -1410,7 +1401,7 @@ async function start() {
       attribution: world.attribution,
     }),
     letGo() {
-      keys.clear();
+      actions.clear();
       callTap.reset();
       touchControls.release();
     },
@@ -1481,27 +1472,6 @@ async function start() {
     if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (
-      event.code === FLY_KEY ||
-      event.code === PICNIC_KEY ||
-      event.code === POGO_KEY ||
-      event.code === ERRAND_KEY ||
-      // C sinks while flying (REQ-057).
-      (event.code === PAINT_KEY && !play.mode.flying) ||
-      isUseKey(event.code)
-    ) {
-      if (event.repeat) return;
-      if (event.code === FLY_KEY) air.toggle();
-      else if (event.code === PICNIC_KEY) togglePicnic();
-      else if (event.code === POGO_KEY) togglePogo();
-      else if (event.code === ERRAND_KEY) {
-        // At a door E is the door, on the sports ground it feeds the crows, everywhere else it is
-        // the errand (REQ-065, REQ-070, src/inside/doorKey.ts).
-        if (!porch?.press() && !yard?.press(errandWaits(missions?.state))) pressErrand();
-      } else if (event.code === PAINT_KEY) menus.openPaint();
-      else useCar();
-      return;
-    }
     if (isMoveKey(event.code) && play.picnic.phase !== "idle") {
       if (event.repeat) return;
       play.picnic = endPicnic(play.picnic);
@@ -1528,51 +1498,19 @@ async function start() {
       }
       if (tap === "second" || tap === "held") return;
     }
-    keys.add(event.code);
+    actions.down(event.code, event.repeat);
   });
   window.addEventListener("keyup", (event) => {
-    keys.delete(event.code);
+    actions.up(event.code);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
     if (!menus.open && !navigating && event.code === "Space" && onControl(event)) {
       event.preventDefault();
     }
   });
   window.addEventListener("blur", () => {
-    keys.clear();
+    actions.clear();
     callTap.reset();
   });
-
-  // On foot and in the airplane: drag to look around, wheel to zoom.
-  let drag: { id: number; x: number; y: number } | undefined;
-  const canvas = renderer.domElement;
-  canvas.addEventListener("pointerdown", (event) => {
-    if ((currentMode(play.mode) !== "walk" && !play.flight) || event.button !== 0) return;
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    canvas.setPointerCapture(event.pointerId);
-  });
-  canvas.addEventListener("pointermove", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (play.flight) turnPlaneCamera(play.flight.view, -dx * DRAG_RATE, dy * DRAG_RATE);
-    else play.orbit = orbitDrag(play.orbit, dx, dy);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  });
-  const endDrag = () => {
-    drag = undefined;
-  };
-  canvas.addEventListener("pointerup", endDrag);
-  canvas.addEventListener("pointercancel", endDrag);
-  canvas.addEventListener(
-    "wheel",
-    (event) => {
-      if (currentMode(play.mode) !== "walk" && !play.flight) return;
-      event.preventDefault();
-      if (play.flight) zoomPlaneCamera(play.flight.view, event.deltaY);
-      else play.orbit = orbitZoom(play.orbit, event.deltaY);
-    },
-    { passive: false },
-  );
 
   // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
   // input.
@@ -1867,7 +1805,6 @@ async function start() {
   let cast: ReturnType<typeof police.show> = [];
   /** The place that the sun, the crows and the people follow. */
   let focus: { x: number; z: number } = play.walker;
-  let errands: ReturnType<MissionGame["frame"]> | undefined;
   let shake: ReturnType<typeof effects.shake> | undefined;
 
   function stepTea({ steps }: Moment) {
@@ -2062,10 +1999,9 @@ async function start() {
   }
 
   function showButtons() {
-    touchControls.setMissions(errands && errandButton(errands), errands?.workshop !== undefined);
-    touchControls.setDoor(porch?.side !== undefined);
-    touchControls.setFeed(yard?.feeds === true);
-    touchControls.setCallCar(callOffered());
+    const mode = touchView(currentMode(play.mode), play.pogo !== undefined);
+    const alone = porch?.phase === "inside" ? "inside" : play.chute && "chute";
+    touchControls.update(alone ?? mode, (group) => actions.shown(group));
   }
 
   function showDoorHint() {
@@ -2218,6 +2154,7 @@ async function start() {
       },
       input: {
         run() {
+          actions.step();
           wish = police.busy || porch?.busy ? NO_MOVE : moveInput(keys, touch);
         },
       },
@@ -2425,8 +2362,7 @@ async function start() {
       return audio;
     },
     player: playerNow,
-    seat: () => seatOf(playerNow().state, play.vehicle.spec.id),
-    held: () => police.holds,
+    ...{ seat, actions, held: () => police.holds },
     speakers: () => speakersOf(police, porch?.house),
     ear: () => earPoint(playerNow(), world.heightAt),
     grid: () => breakables.grid,

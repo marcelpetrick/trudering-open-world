@@ -2,7 +2,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isMuteToggle } from "../../../src/audio/settings";
+import { ACTION_IDS, ALL_VEHICLES, rowOf } from "../../../src/game/actionTable";
 import { GAME_KEY_CODES } from "../../../src/game/input";
+import type { Seat } from "../../../src/game/play";
+import { enMenus } from "../../../src/text/enMenus";
 import { KEY_LINES } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
@@ -132,6 +135,30 @@ describe("the shared controls table", () => {
       does: { car: "paint the car at a car repair shop", fly: "sink (hold)" },
       hud: { fly: "sink" },
     });
+  });
+
+  it("shows no key of a feature that is still to come, but its words are ready", () => {
+    const shift = CONTROL_ROWS.find((row) => row.codes.includes("ShiftLeft"));
+    expect(shift).toEqual({
+      ...{ keys: "Shift", codes: ["ShiftLeft", "ShiftRight"] },
+      does: { walk: "run; on the pogo stick: bounce faster", fly: "fly faster" },
+      hud: { walk: "run", fly: "faster" },
+    });
+    for (const code of ["KeyB", "KeyT", "KeyX"]) expect(listed).not.toContain(code);
+    const { run, honk, fire, load } = enMenus.help.rows;
+    expect([run.car, honk.keys, fire.keys, load.keys]).toEqual([
+      ...["boost (hold): five times the acceleration for up to 5 s", "B", "T", "X"],
+    ]);
+  });
+
+  it("has a use in the table for each text of the help (src/game/actionTable.ts)", () => {
+    const mode = (seat: Seat) =>
+      seat === "fly" ? "fly" : ALL_VEHICLES.some((id) => id === seat) ? "car" : "walk";
+    for (const [id, words] of Object.entries(enMenus.help.rows)) {
+      const seats = ACTION_IDS.map(rowOf).filter(({ help }) => help === id);
+      const modes = new Set(seats.flatMap((row) => row.seats).map(mode));
+      expect(["keys", ...modes], id).toEqual(expect.arrayContaining(Object.keys(words)));
+    }
   });
 
   it("gives each key to one row only", () => {

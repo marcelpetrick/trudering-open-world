@@ -7,7 +7,7 @@ import type { MenuTexts } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
 import { KEY_ROWS, type KeyRow } from "./controls";
 
-export interface ControlRow extends Omit<KeyRow, "id"> {
+export interface ControlRow extends Omit<KeyRow, "id" | "modes"> {
   /** The key label shown to the player. */
   readonly keys: string;
   /** What it does, per mode; a missing mode means nothing happens there. */
@@ -15,9 +15,11 @@ export interface ControlRow extends Omit<KeyRow, "id"> {
 }
 
 export function controlRows(texts = sayMenu()): ControlRow[] {
-  return KEY_ROWS.map(({ id, ...row }) => {
-    const { keys, ...does } = texts.help.rows[id];
-    return { ...row, keys, does };
+  return KEY_ROWS.map(({ id, modes, ...row }) => {
+    const words: Readonly<Partial<Record<Mode | "keys", string>>> & { readonly keys: string } =
+      texts.help.rows[id];
+    const does = modes.flatMap((mode) => (words[mode] ? [[mode, words[mode]]] : []));
+    return { ...row, keys: words.keys, does: Object.fromEntries(does) as ControlRow["does"] };
   });
 }
 

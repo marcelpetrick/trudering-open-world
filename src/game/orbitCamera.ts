@@ -25,12 +25,7 @@ const GROUND_CLEARANCE = 0.4;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
-/** Dragging right turns the view right; dragging down raises the camera. */
-export function orbitDrag(orbit: Orbit, dx: number, dy: number): Orbit {
-  return orbitTurn(orbit, -dx * DRAG_RATE, dy * DRAG_RATE);
-}
-
-/** Turns the orbit by yaw and pitch in radians (touch look, REQ-015), within the pitch limits. */
+/** Turns the orbit by yaw and pitch in radians (a drag, pointer.ts), within the pitch limits. */
 export function orbitTurn(orbit: Orbit, yaw: number, pitch: number): Orbit {
   return {
     ...orbit,

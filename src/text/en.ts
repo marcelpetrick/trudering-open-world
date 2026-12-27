@@ -92,6 +92,11 @@ export const en = {
     jump: { key: "", words: "hold Space big jump" },
     getOff: { key: "J", words: "get off" },
     goOut: { key: "E", words: "at the door go out" },
+    boost: { key: "Shift", words: "boost" },
+    honk: { key: "B", words: "horn" },
+    fire: { key: "T", words: "fire" },
+    drop: { key: "T", words: "drop" },
+    load: { key: "X", words: "load" },
   },
   health: {
     name: "Car health",

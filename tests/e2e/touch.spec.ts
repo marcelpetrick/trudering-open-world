@@ -7,6 +7,7 @@ import { modeWords } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";
 import {
   coveredControls,
+  inTheMiddle,
   outsideScreen,
   overlaps,
   shownParts,
@@ -90,10 +91,17 @@ async function centre(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Every visible control is at least 48 CSS px, inside the viewport and clear of the HUD. */
+/** The least size of a touch button; most have 48 px and more, those of the full grid 44 px. */
+const LEAST = 44;
+
+/** Every visible control is large enough, inside the viewport and clear of the HUD. */
 async function expectCleanLayout(page: Page) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("no viewport");
+  // A button is a little smaller while a finger is on it, and 80 ms after that.
+  await page.waitForFunction(
+    () => document.querySelector(".touch-controls")?.getAnimations({ subtree: true }).length === 0,
+  );
   const hud = [await boxOf(page.locator("header")), await boxOf(page.locator("footer"))];
   const controls = page.locator(
     ".touch-controls :is(button, summary):visible, .touch-stick:visible",
@@ -102,7 +110,7 @@ async function expectCleanLayout(page: Page) {
   expect(count).toBeGreaterThan(2);
   for (let index = 0; index < count; index++) {
     const box = await boxOf(controls.nth(index));
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(LEAST);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
@@ -367,6 +375,92 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
       await page.setViewportSize(device);
     }
     await map.tap();
+  }
+  expect(errors).toEqual([]);
+});
+
+/** The longest words of the buttons that a player can see at once: the German ones. */
+const GERMAN: Readonly<Record<string, string>> = {
+  ...{ callCar: "Auto rufen", picnic: "Picknick", feed: "Füttern", enterCar: "Auto" },
+  ...{
+    repair: "Repa\u00adrieren",
+    honk: "Klingel",
+    handbrake: "Hand\u00adbremse",
+    exitCar: "Raus",
+  },
+  ...{ fire: "Schuss", boost: "Turbo", brake: "Bremse", accelerate: "Gas", errand: "Auftrag" },
+  ...{ load: "Wasser", descend: "▼", ascend: "▲", drop: "Abwurf", jump: "Sprung" },
+  ...{ pogo: "Gehen", fly: "Fliegen" },
+};
+/** Each shares its place with a longer word. */
+const SHARED = [
+  '[data-touch-mode="walk"] [data-touch-button="door"]',
+  '[data-touch-mode="walk"] [data-touch-button="pogo"]',
+  '[data-touch-mode="car"] [data-touch-button="paint"]',
+];
+
+test("REQ-015 every button of a mode fits at once with German words, sideways and upright", async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== "iphone-14", "The test sets the sizes itself.");
+  test.setTimeout(240_000);
+  await pageOnly(page);
+  const errors = await load(page, "?volume=0");
+  await expect.poll(async () => (await game(page)).touch.shown).toBe(true);
+  const device = page.viewportSize();
+  if (!device) throw new Error("no viewport");
+  /** Also the buttons that wait for their place, such as the paint shop, or for their feature. */
+  const everyButton = (group: string) =>
+    [
+      `${group} button { display: grid !important; }`,
+      `${SHARED.join(", ")} { display: none !important; }`,
+    ].join("\n");
+  /** Writes the German words; the result is the buttons that cut theirs. */
+  const cutWords = (group: string) =>
+    page.locator(`${group} button, [data-touch-button="errand"]`).evaluateAll((buttons, words) => {
+      const cut = buttons.filter((button) => {
+        const word = words[button.getAttribute("data-touch-button") ?? ""];
+        if (word) button.textContent = word;
+        return button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight;
+      });
+      window.dispatchEvent(new Event("resize"));
+      return cut.map(
+        (button) => `${button.textContent} ${button.scrollWidth}/${button.clientWidth}`,
+      );
+    }, GERMAN);
+  const modes = [
+    { mode: "walk", taps: [], count: 5 },
+    { mode: "pogo", taps: ["Pogo stick"], count: 4 },
+    { mode: "car", taps: ["Get off the pogo stick", "Get in the car"], count: 8 },
+    { mode: "fly", taps: ["Get out of the car", "Start the toy airplane"], count: 6 },
+  ] as const;
+  for (const { mode, taps, count } of modes) {
+    for (const name of taps) await page.getByRole("button", { name, exact: true }).tap();
+    const group = `[data-touch-mode="${mode}"]`;
+    await expect(page.locator(group)).toBeVisible();
+    const style = await page.addStyleTag({ content: everyButton(group) });
+    for (const [width, height] of [
+      [640, 360],
+      [360, 640],
+    ] as const) {
+      const message = `${mode}, ${width} x ${height}`;
+      await page.setViewportSize({ width, height });
+      for (let frame = 0; frame < 2; frame++) await drawnNow(page);
+      await expect.poll(() => cutWords(group), { message }).toEqual([]);
+      await expect
+        .poll(async () => (await coveredControls(page)).pairs, { message, timeout: 30_000 })
+        .toEqual([]);
+      const own = await shownParts(page, `${group} button`);
+      expect(own.length, message).toBe(count);
+      expect([outsideScreen(page, own), inTheMiddle(page, own)], message).toEqual([[], []]);
+      // The stick of 112 px stands at the left edge, 12 px from it.
+      if (mode === "car" || mode === "fly")
+        expect(Math.min(...own.map(({ box }) => box.x)), message).toBeGreaterThanOrEqual(12 + 112);
+      await test.step(message, () => expectCleanLayout(page));
+      await shoot(page, `touch-all-${mode}-${width}.png`);
+    }
+    await page.setViewportSize(device);
+    await style.evaluate((node) => (node as Element).remove());
   }
   expect(errors).toEqual([]);
 });

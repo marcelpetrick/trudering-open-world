@@ -1,48 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CarInput } from "../car/physics";
+import { ACTIONS, ACTION_IDS, WAYS, rowOf } from "./actionTable";
 import type { MoveInput } from "./walker";
 
-const FORWARD = ["KeyW", "ArrowUp"];
-const BACK = ["KeyS", "ArrowDown"];
-const LEFT = ["KeyA", "ArrowLeft"];
-const RIGHT = ["KeyD", "ArrowRight"];
-const RUN = ["ShiftLeft", "ShiftRight"];
-const HANDBRAKE = ["Space"];
-/** Get in and out of the car. */
-const USE = ["KeyF", "Enter", "NumpadEnter"];
-/** Starts and lands the toy airplane (REQ-057). */
-export const FLY_KEY = "KeyV";
-/** Sets up or packs away a picnic on foot (REQ-035). */
-export const PICNIC_KEY = "KeyP";
-/** Gets on and off the pogo stick on foot (REQ-047). */
-export const POGO_KEY = "KeyJ";
-/** Held to repair the car (REQ-030). */
-export const REPAIR_KEY = "KeyR";
 /** Shows or hides the help overlay (REQ-048). Esc closes it too, by the dialog itself. */
-export const HELP_KEY = "KeyH";
-/** Accepts the offered errand; twice within 3 s it stops the running one (REQ-050). */
-export const ERRAND_KEY = "KeyE";
-/** Opens the paint shop while the car stands at a car repair shop (REQ-050); sinks in fly. */
-export const PAINT_KEY = "KeyC";
+export const [HELP_KEY] = ACTIONS.help.codes;
+/** Opens the paint shop while the car stands at a car repair shop (REQ-050). */
+export const [PAINT_KEY] = ACTIONS.paint.codes;
 /** Keys that press a focused button or link. */
 const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
 const STANDSTILL = 0.1;
 
-const MOVE_KEYS = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT]);
+const MOVE_KEYS: ReadonlySet<string> = new Set(Object.values(WAYS).flat());
 
+/** The menus and the sound read their own keys; the help opens from the game too. */
 const GAME_KEYS = new Set([
-  ...MOVE_KEYS,
-  ...RUN,
-  ...HANDBRAKE,
-  ...USE,
-  FLY_KEY,
-  PICNIC_KEY,
-  POGO_KEY,
-  REPAIR_KEY,
+  ...ACTION_IDS.map(rowOf).flatMap(({ codes, press, coming }) =>
+    press === "menu" || coming ? [] : codes,
+  ),
   HELP_KEY,
-  ERRAND_KEY,
-  PAINT_KEY,
 ]);
 
 /** Every key code the game handles; the help table must list each one (src/ui/controls.ts). */
@@ -61,7 +38,7 @@ export const NO_TOUCH: TouchInput = Object.freeze({
 
 const clampUnit = (value: number) => Math.min(1, Math.max(-1, value));
 
-const any = (pressed: ReadonlySet<string>, codes: string[]) =>
+const any = (pressed: ReadonlySet<string>, codes: readonly string[]) =>
   codes.some((code) => pressed.has(code));
 
 /** True for keys the game handles, so the page does not scroll on them. */
@@ -90,27 +67,27 @@ export function isHelpToggle(key: {
  */
 export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): MoveInput {
   return {
-    forward: Number(any(pressed, FORWARD)) - Number(any(pressed, BACK)) - touch.stick.y,
-    strafe: Number(any(pressed, RIGHT)) - Number(any(pressed, LEFT)) + touch.stick.x,
-    run: any(pressed, RUN) || touch.held.has("run"),
+    forward: Number(any(pressed, WAYS.forward)) - Number(any(pressed, WAYS.back)) - touch.stick.y,
+    strafe: Number(any(pressed, WAYS.right)) - Number(any(pressed, WAYS.left)) + touch.stick.x,
+    run: any(pressed, ACTIONS.run.codes) || touch.held.has("run"),
   };
 }
 
 /** True while R or the touch repair button is held (REQ-030). */
 export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
-  return pressed.has(REPAIR_KEY) || touch.held.has("repair");
+  return any(pressed, ACTIONS.repair.codes) || touch.held.has("repair");
 }
 
 /** True while Space or the touch Jump button is held: charges the pogo jump (REQ-047). */
 export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
-  return pressed.has("Space") || touch.held.has("jump");
+  return any(pressed, ACTIONS.jump.codes) || touch.held.has("jump");
 }
 
 /** The airplane (REQ-057): 1 rises, -1 sinks (Space and C, or the touch up and down buttons). */
 export function flyRise(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): number {
   return (
-    Number(pressed.has("Space") || touch.held.has("ascend")) -
-    Number(pressed.has(PAINT_KEY) || touch.held.has("descend"))
+    Number(any(pressed, ACTIONS.climb.codes) || touch.held.has("ascend")) -
+    Number(any(pressed, ACTIONS.sink.codes) || touch.held.has("descend"))
   );
 }
 
@@ -129,11 +106,6 @@ export function routeKey(
   return { navigating: toPage || (navigating && !isGameKey(code)), toPage };
 }
 
-/** True for the keys that get in or out of the car. */
-export function isUseKey(code: string): boolean {
-  return USE.includes(code);
-}
-
 /**
  * Turns the pressed keys and the touch controls into car input. A or the stick to the left
  * steers left (positive steer turns towards +x). A key or pedal against the direction of
@@ -146,13 +118,15 @@ export function carInput(
   touch: TouchInput = NO_TOUCH,
 ): CarInput {
   const pedal =
-    Number(any(pressed, FORWARD) || touch.held.has("accelerate")) -
-    Number(any(pressed, BACK) || touch.held.has("brake"));
+    Number(any(pressed, WAYS.forward) || touch.held.has("accelerate")) -
+    Number(any(pressed, WAYS.back) || touch.held.has("brake"));
   const brake = pedal * speed < 0 && Math.abs(speed) > STANDSTILL;
   return {
     throttle: brake ? 0 : pedal,
-    steer: clampUnit(Number(any(pressed, LEFT)) - Number(any(pressed, RIGHT)) - touch.stick.x),
+    steer: clampUnit(
+      Number(any(pressed, WAYS.left)) - Number(any(pressed, WAYS.right)) - touch.stick.x,
+    ),
     brake,
-    handbrake: any(pressed, HANDBRAKE) || touch.held.has("handbrake"),
+    handbrake: any(pressed, ACTIONS.handbrake.codes) || touch.held.has("handbrake"),
   };
 }

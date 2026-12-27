@@ -111,11 +111,9 @@ describe("touch stick", () => {
 });
 
 describe("the touch modes on foot (REQ-047, REQ-065)", () => {
-  it("runs with a far push when walking, on the pogo stick and in a house", () => {
-    expect((["walk", "pogo", "inside", "car", "fly"] as const).filter(afoot)).toEqual([
-      "walk",
-      "pogo",
-      "inside",
+  it("runs with a far push when walking, on the pogo stick, under the parachute and in a house", () => {
+    expect((["walk", "pogo", "chute", "inside", "car", "fly"] as const).filter(afoot)).toEqual([
+      ...["walk", "pogo", "chute", "inside"],
     ]);
   });
 });

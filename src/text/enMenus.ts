@@ -43,7 +43,10 @@ export const enMenus = {
     decals:
       "The vehicle menu (G) and the paint shop (C, at a car repair shop) also put a decal on the " +
       "vehicle: racing stripes, hearts or a number. Each vehicle keeps its own.",
-    /** What each key does; a row without a mode has no use there (src/ui/controls.ts). */
+    /**
+     * What each key does; a row without a mode has no use there. The help leaves out what no feature
+     * does yet (src/game/actionTable.ts).
+     */
     rows: {
       move: {
         keys: "W S ↑ ↓",
@@ -58,7 +61,12 @@ export const enMenus = {
         car: "steer",
         fly: "turn left and right",
       },
-      run: { keys: "Shift", walk: "run; on the pogo stick: bounce faster", fly: "fly faster" },
+      run: {
+        keys: "Shift",
+        walk: "run; on the pogo stick: bounce faster",
+        car: "boost (hold): five times the acceleration for up to 5 s",
+        fly: "fly faster",
+      },
       look: { keys: "Mouse drag, wheel", walk: "look around, zoom", fly: "look around, zoom" },
       jump: {
         keys: "Space",
@@ -71,6 +79,14 @@ export const enMenus = {
         walk: "repair the car within 4 m",
         car: "repair the car: from 0 to 100 % in 3 s",
       },
+      honk: {
+        keys: "B",
+        walk: "on the pogo stick: honk",
+        car: "honk; on the bicycle: ring the bell",
+        fly: "honk",
+      },
+      fire: { keys: "T", car: "in the tank: fire a paint shot", fly: "drop a balloon" },
+      load: { keys: "X", fly: "water or paint in the balloons" },
       enter: {
         keys: "F or Enter",
         walk: "get in (within 3 m of the car, also from the pogo stick)",
@@ -174,12 +190,6 @@ export const enMenus = {
       callKey: "S (tap)",
       call: "call your car: it drives up to you; hold S to walk backwards",
       repair: "repair the car: from 0 to 100 % in 3 s",
-      boost: "boost (hold): five times the acceleration for up to 5 s",
-      honk: "honk",
-      bell: "ring the bell",
-      fire: "fire a paint shot",
-      drop: "drop a balloon",
-      load: "water or paint in the balloons",
       chute: "steer the parachute",
     },
   },
