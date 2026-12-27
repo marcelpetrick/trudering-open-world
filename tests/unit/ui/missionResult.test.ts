@@ -45,6 +45,7 @@ describe("the result box (REQ-050)", () => {
     });
     // REQ-084: also while it is hidden.
     setLanguage(MARKED);
+    box.show(undefined, []);
     expect(element.attributes.get("aria-label")).toBe("⟦Errand result⟧");
     setLanguage();
   });
@@ -81,6 +82,17 @@ describe("the result box (REQ-050)", () => {
     expect(all(element, "dd").map(textOf)).toEqual(["0", "2:28", "–"]);
     expect(all(element, "ol")).toEqual([]);
     expect(all(element, "h3")).toEqual([]);
+  });
+
+  it("asks for the language only when it shows, so nothing keeps it after the errands (REQ-080)", () => {
+    const { box, element } = setup();
+    box.show(undefined, []);
+    const english = element.attributes.get("aria-label");
+    setLanguage(MARKED);
+    expect(element.attributes.get("aria-label")).toBe(english);
+    box.show(undefined, []);
+    expect(element.attributes.get("aria-label")).toBe(MARKED.start.mission.result.name);
+    setLanguage();
   });
 
   it("is built once per result and closes with its button", () => {
