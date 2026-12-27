@@ -39,7 +39,7 @@ export interface Wish {
 }
 
 export interface Stage {
-  /** A line starts and takes so many seconds. A witness who was cut off starts the same line again. */
+  /** A line starts and takes so many seconds. A witness who was cut off starts the same line once more. */
   say(line: Line, polish: boolean, seconds: number, wish: Wish): void;
   /** The line that runs ends now. */
   hush(): void;
@@ -90,7 +90,7 @@ export function createBag(count: number, rng: Rng): () => number {
 interface Waiting {
   readonly wish: Wish;
   waited: number;
-  /** The line that a yell has cut off. */
+  /** The line that a yell has cut off: it comes once more, and then never again. */
   readonly line?: Line;
 }
 
@@ -109,7 +109,7 @@ export function createVoices(seed: number, pools: Pools, stage: Stage) {
   );
   let waiting: Waiting[] = [];
   /** Who has the floor, and the seconds left with the silence after the line. */
-  let floor: { readonly wish: Wish; readonly line: Line; left: number } | undefined;
+  let floor: { readonly wish: Wish; readonly line: Line; again: boolean; left: number } | undefined;
 
   /** Ends the line that runs and the silence after it. Returns the line if it was not over. */
   function clearFloor() {
@@ -126,7 +126,7 @@ export function createVoices(seed: number, pools: Pools, stage: Stage) {
     // The line of the cigarette stays in its German dialect, whoever says it (CR-08).
     const polish = pool !== "S" && isPolish(speaker);
     const seconds = lineSeconds(polish ? line.pl : line.de);
-    floor = { wish, line, left: seconds + SILENCE };
+    floor = { wish, line, again: again !== undefined, left: seconds + SILENCE };
     if (about) about.spoken = true;
     stage.say(line, polish, seconds, wish);
   }
@@ -152,12 +152,13 @@ export function createVoices(seed: number, pools: Pools, stage: Stage) {
       const [next] = [...waiting].sort((a, b) => rank(b) - rank(a));
       if (!next) return;
       // A yell never waits for a lower voice; two yells follow each other. A witness who is cut off
-      // is the next one of their rank, and has the full time to wait.
+      // is the next one of their rank, and has the full time to wait. The second time they give up,
+      // so a row of yells does not hold them in the street.
       const cuts = floor && next.wish.manner === "yell" && rank(next) > rank(floor);
       if (floor && !cuts) return;
       waiting = waiting.filter((one) => one !== next);
       const cut = clearFloor();
-      if (cut?.wish.manner === "witness") {
+      if (cut?.wish.manner === "witness" && !cut.again) {
         waiting.unshift({ wish: cut.wish, waited: 0, line: cut.line });
       }
       start(next);

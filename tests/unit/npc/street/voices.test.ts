@@ -158,6 +158,23 @@ describe("REQ-088 a witness and a driver who yells, one after the other", () => 
     expect(voices.holds(3)).toBe(false);
   });
 
+  it("a witness who is cut off twice gives up, however many yells follow", () => {
+    const { ask, run, heard, hushed, voices } = street();
+    ask("witness", "W", 3);
+    const held: boolean[] = [];
+    // Each yell takes 2.5 s with its silence, so the witness has 1.5 s of their 2 s.
+    for (let i = 0; i < 10; i++) {
+      run(i === 0 ? 1.5 : 4);
+      ask("yell", "R", 4);
+      run(DT);
+      held.push(voices.holds(3));
+    }
+    const said = heard.filter(({ wish }) => wish.manner === "witness").map(({ line }) => line);
+    expect(said).toEqual([said[0], said[0]]);
+    expect(hushed).toHaveLength(2);
+    expect(held).toEqual([true, ...Array<boolean>(9).fill(false)]);
+  });
+
   it("a witness who was cut off speaks before one who asked later", () => {
     const { ask, run, heard } = street();
     ask("witness", "W", 3);
