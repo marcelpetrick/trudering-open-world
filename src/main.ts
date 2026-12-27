@@ -6,7 +6,6 @@ import {
   FogExp2,
   HemisphereLight,
   InstancedMesh,
-  Matrix4,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
@@ -38,22 +37,13 @@ import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV, updateChaseCamera } from "./car/camera";
-import { crushPush } from "./car/crush";
 import { stepDamage, WHEEL_NAMES } from "./car/damage";
-import { carTelemetry, type CarState } from "./car/physics";
-import {
-  ejectSpot,
-  limitCar,
-  newCarSession,
-  reportCarCrash,
-  stepCarSession,
-  type CarEvent,
-  type CarPose,
-} from "./car/session";
+import { carTelemetry } from "./car/physics";
+import { limitCar, newCarSession, stepCarSession, type CarPose } from "./car/session";
 import { createGarage, createVehicleChange } from "./car/change";
+import { createCarEvents } from "./car/events";
 import { redHatchback, VEHICLES } from "./car/spec";
 import { createStunts } from "./car/stunts";
-import type { VehicleModel } from "./car/vehicleModel";
 import { rehearseTank } from "./car/tank";
 import { buildVehicle } from "./car/vehicles";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "./car/scrape";
@@ -64,9 +54,8 @@ import { createFigurePose, raisePose } from "./character/pose";
 import { readPitches } from "./crows/pitches";
 import { createYard } from "./crows/yard";
 import { createCarEffects } from "./fx/index";
-import { createPanelDebris, type PanelHit } from "./fx/panelDebris";
+import { createPanelDebris } from "./fx/panelDebris";
 import { loadSoftGround, type SoftGround } from "./fx/softGround";
-import { crashStrength } from "./fx/shake";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import { createBodies, figureFits, stepOut } from "./game/bodies";
@@ -93,6 +82,7 @@ import { installFeatures } from "./game/features";
 import { createFrame, type Moment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
+import { createPostScene } from "./game/postScene";
 import { createPlay, figureOut, seatOf, type Flight } from "./game/play";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { stepAside } from "./game/vehicleChoice";
@@ -158,11 +148,10 @@ import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
 import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
-import { collideCar, withPosts, type CrashContact } from "./car/collision";
+import { collideCar, withPosts } from "./car/collision";
 import { createRng } from "./rng";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
-import { parkedCarAt } from "./police/chase";
 import { createArrestStage } from "./police/arrestStage";
 import { createPoliceModel } from "./police/model";
 import { createPoliceScene } from "./police/scene";
@@ -176,8 +165,7 @@ import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
 import { emptyStreetLife } from "./street/furniture";
 import { createPieces } from "./street/pieces";
-import { postMatrix, postTip } from "./street/postPose";
-import { collectPosts, createPostField, type Post, type PointXZ } from "./street/posts";
+import { collectPosts, createPostField } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
 import {
@@ -503,9 +491,6 @@ async function start() {
   // marks (one draw call once there are any).
   const scrape = effectsPart.wrap(createScrapeEffects(scene, world.heightAt), {});
   let scraping: ScrapeSource[] = [];
-  // The car just before the latest crash, and that crash: a torn-off door flies with both.
-  let beforeCrash: CarState | undefined;
-  let tearHit: PanelHit | undefined;
   const speedFlash =
     streetLife &&
     createSpeedFlash(
@@ -639,9 +624,6 @@ async function start() {
   // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
   const [carX, , carZ, carHeading] = world.carSpawn;
   const carSpawn: CarPose = { x: carX, z: carZ, heading: carHeading };
-  let explosions = 0;
-  let respawns = 0;
-  let blastQueued = false;
   const healthBar = createHealthBar(hudHeader);
   const contacts = manual ? createContacts() : undefined;
   /** Where the player is now, and whether they walk, drive or fly (REQ-057). */
@@ -707,6 +689,10 @@ async function start() {
       streetData?.signals ?? [],
       (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
     );
+  const postScene = createPostScene({
+    ...{ posts, heightAt: world.heightAt, streets, streetLife, junctions, breakables },
+    ...{ scrape, effects },
+  });
   const crowded = busyPlaces(await shops, streetData?.busStops ?? []);
   /** The people and the traffic; another seed gives them other places. */
   const makePeople = (graph: RoadGraph, seed: number) =>
@@ -733,7 +719,7 @@ async function start() {
       wall: wreckGrid(() => breakables.grid, breaking.breaks, world.heightAt),
       railings: breakables.railings,
       // REQ-041: they knock posts over by the same rules as the player's car.
-      knock: ({ point, normal, speed, travel }) => knockPost(point, normal, speed, travel),
+      knock: ({ point, normal, speed, travel }) => postScene.knock(point, normal, speed, travel),
       onWreck: (fx) => {
         const { x, y, z } = fx;
         if (fx.kind === "glass") {
@@ -938,7 +924,7 @@ async function start() {
     get audio() {
       return audio;
     },
-    ...{ player: playerNow, figure: character.group, knock: knockPost },
+    ...{ player: playerNow, figure: character.group, knock: postScene.knock },
     ...{ dismount, placeWalker, setMode },
     level: (x: number, z: number) => honkGain(earDistance(x, z)),
     watch(view: SceneCamera) {
@@ -960,16 +946,6 @@ async function start() {
     play.previousPogo = undefined;
   }
   const phases = WHEEL_NAMES.map(() => 0);
-  const separation: NonNullable<Parameters<VehicleModel["showDamage"]>[2]> = {
-    detach: (name, hinge) => {
-      panelDebris.detach(name, hinge, play.car, tearHit);
-      audio.impact("debris", tearHit?.impactSpeed ?? Math.abs(play.car.speed));
-    },
-    shatter: (_name, pane) => {
-      panelDebris.shatter(pane, play.car);
-      audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(play.car.speed));
-    },
-  };
   const pressing = createPressing((kind, gain) => audio.crash(kind, gain));
   const placeCar = (seconds: number) => {
     const { crushes } = play.vehicle.spec;
@@ -985,6 +961,14 @@ async function start() {
     play.vehicle.aim?.(play.car, breakables.grid, seconds);
   };
   placeCar(0);
+  const carEvents = createCarEvents(host, {
+    ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
+    ...{ panelDebris, stunts, jumpNotice, phases, canStand, placeCar },
+    home: { x: spawnX, z: spawnZ },
+    showKeys() {
+      showControls(currentMode(play.mode));
+    },
+  });
   /** Sets the field of view of the projection, and the particle size that depends on it. */
   function setFov(fov: number) {
     if (camera.fov === fov) return;
@@ -1000,8 +984,8 @@ async function start() {
     play.vehicle.repair();
   }
   const changeVehicle = createVehicleChange(host, {
-    ...{ garage, police, breakables, breaking, canStand, cancelCall, resetCar, applySession },
-    placeCar,
+    ...{ garage, police, breakables, breaking, canStand, cancelCall, resetCar, placeCar },
+    applySession: carEvents.apply,
   });
 
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
@@ -1468,172 +1452,8 @@ async function start() {
     setMode(next);
   }
 
-  // Crash, explosion and respawn: dents, the wreck, the ejected player and the new car. Each
-  // event is also sent as a "car-event" on window, for the engine sound.
-  function onCarEvents(events: readonly CarEvent[]) {
-    for (const event of events) {
-      if (event.type === "crash") {
-        tearHit = { ...event.crash, car: beforeCrash ?? play.car };
-        audio.impact("crash", event.crash.impactSpeed);
-        placeCar(0);
-        // With car damage off a crash costs nothing and leaves no dent (REQ-052).
-        if (event.crash.cost > 0) play.vehicle.dent(play.car, event.crash);
-        play.vehicle.showDamage(play.session.damage, 0, separation);
-        if (event.crash.kind === "post") knockPostByCar(event.crash);
-        // Parked cars are walls of the car grid, so the crash point tells which one it was.
-        const parked =
-          event.crash.kind === "building"
-            ? parkedCarAt(breakables.parkedCars(), event.crash.point)
-            : undefined;
-        if (parked !== undefined) police.hit("parked", parked);
-      } else if (event.type === "crush") {
-        crushThing(event);
-      } else if (event.type === "roof") {
-        landOnCar(event);
-      } else if (event.type === "land") {
-        audio.wheelThump(stunts?.land(play.car, play.vehicle.spec, event.speed) ?? 0);
-        jumpNotice.land(event);
-      } else if (event.type === "explode") {
-        explosions += 1;
-        play.vehicle.burn();
-        effects.explode(
-          { x: play.car.x, y: world.heightAt(play.car.x, play.car.z), z: play.car.z },
-          world.heightAt,
-        );
-        blastQueued = true;
-        if (play.mode.ground === "car") {
-          // The blast ends the arrest scene; the player is thrown out as in any explosion.
-          if (police.busy) police.custody?.breakOff();
-          const free = (x: number, z: number) =>
-            canStand(x, z) && distanceToCar({ x, z }, play.car, play.vehicle.spec) > RADIUS;
-          const spot =
-            ejectSpot(play.car, free, play.vehicle.spec) ??
-            (free(play.walker.x, play.walker.z) ? play.walker : { x: spawnX, z: spawnZ });
-          placeWalker(spot, play.car.heading);
-          play.orbit = {
-            ...play.orbit,
-            yaw: Math.atan2(play.car.x - play.walker.x, play.car.z - play.walker.z) + Math.PI / 6,
-          };
-          setMode(START_MODE);
-        }
-      } else {
-        respawns += 1;
-        play.vehicle.repair();
-        phases.fill(0);
-        effects.clear();
-        blastQueued = false;
-      }
-      // The car button shows only while a car can be driven.
-      showControls(currentMode(play.mode));
-      window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
-    }
-  }
-
-  // REQ-041: a crash into a post bends or breaks it; a broken post leaves the car grid.
-  const postPose = new Matrix4();
-  function showPost(index: number) {
-    const post = posts.posts[index] as Post;
-    const state = posts.state(index);
-    postMatrix(post, state, world.heightAt, postPose);
-    if (post.kind === "streetName") streets.setPostPose(post.ref, postPose);
-    else streetLife?.setPostPose(post.kind, post.ref, postPose, state.stage !== "upright");
-  }
-  /**
-   * A hit of `push` m/s at `point` by the player's car or a thrown traffic car (A-38). `normal`
-   * points towards the hitter and `travel` is its direction. Returns what became of the post.
-   */
-  function knockPost(point: PointXZ, normal: PointXZ, push: number, travel: PointXZ) {
-    const struck = posts.strike(point, normal, push, travel);
-    if (!struck || struck.outcome === "none") return "none";
-    const { index, outcome } = struck;
-    // A sign or lamp on the same pole bends and falls with it.
-    for (const member of posts.pole(index)) {
-      const { kind, ref, x, z } = posts.posts[member] as Post;
-      if (outcome === "broken") breakables.dropPost(x, z);
-      if (kind === "signal") junctions?.darken(ref);
-      showPost(member);
-    }
-    const [x, z] = point;
-    // Metal on metal: sparks fly from the bumper along the hit.
-    scrape.burst({ x, y: world.heightAt(x, z) + 0.45, z }, Math.round(12 + push * 3), [
-      travel[0] * push,
-      travel[1] * push,
-    ]);
-    return outcome;
-  }
-  function knockPostByCar(crash: CrashContact) {
-    const index = posts.find(crash.point);
-    const travel = travelOf(beforeCrash ?? play.car);
-    const outcome = knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
-    if (index === undefined || outcome === "none") return;
-    // Every post of a pole counts as the same object.
-    police.hit((posts.posts[index] as Post).kind, posts.pole(index)[0] as number);
-  }
-  /** One fixed step of the bending and falling posts: their poses, sparks and dust. */
-  function stepPosts() {
-    const { moved, bounces } = posts.step(STEP);
-    for (const index of moved) showPost(index);
-    for (const { index, rate } of bounces) {
-      const post = posts.posts[index] as Post;
-      const state = posts.state(index);
-      const [x, z] = postTip(post, state);
-      const tip = rate * post.height;
-      const ground = world.heightAt(x, z);
-      scrape.burst({ x, y: ground + 0.05, z }, Math.min(90, Math.round(tip * 6)), [
-        state.toward[0] * tip * 0.3,
-        state.toward[1] * tip * 0.3,
-      ]);
-      const dust = Math.min(24, Math.round(3 + tip * 2));
-      effects.dust({ x, y: ground, z }, dust);
-      const mx = (x + post.x) / 2;
-      const mz = (z + post.z) / 2;
-      effects.dust({ x: mx, y: world.heightAt(mx, mz), z: mz }, Math.round(dust / 2));
-    }
-  }
-
-  // REQ-058: a post or a parked car under the tank leaves the car grid, so it is crushed once.
-  function crushThing(event: Extract<CarEvent, { type: "crush" }>) {
-    const { kind, x, z, speed, obstacle } = event;
-    const travel = travelOf(play.car);
-    const impactSpeed = crushPush(kind, speed);
-    const index = breakables.drop(obstacle);
-    effects.bump(crashStrength(speed) / 2);
-    if (kind === "post") {
-      const post = posts.posts.find((one) => Math.hypot(one.x - x, one.z - z) < 0.01);
-      if (!post) return;
-      const point = [x - travel[0] * post.radius, z - travel[1] * post.radius] as const;
-      knockPostByCar({ kind, point, normal: [-travel[0], -travel[1]], impactSpeed });
-      return;
-    }
-    effects.dust({ x, y: world.heightAt(x, z), z }, 14);
-    audio.impact("crash", impactSpeed);
-    if (index === undefined) return;
-    streetLife?.showShoved(breakables.shoved(), otherShapes());
-    police.hit("parked", index);
-  }
-
-  /** REQ-067: the car came down on another one; its own share of the hit is a crash event. */
-  function landOnCar({ roof: { kind, id }, point, speed }: Extract<CarEvent, { type: "roof" }>) {
-    effects.bump(crashStrength(speed));
-    if (kind === "police") return;
-    if (kind === "parked") breaking.press(id, point, speed, play.vehicle.spec.mass);
-    else npcs.now?.landOn(id, point, speed, play.vehicle.spec);
-    police.hit(kind, id);
-  }
-
-  function applySession(step: ReturnType<typeof stepCarSession>) {
-    play.session = step.session;
-    onCarEvents(step.events);
-  }
-
   window.addEventListener("traffic-crash", ({ detail }) => {
-    // REQ-039: a strong hit shakes the camera, briefly and a little.
-    effects.bump(crashStrength(detail.impactSpeed));
-    if (detail.id !== undefined) police.hit("traffic", detail.id);
-    beforeCrash = play.car;
-    applySession(
-      reportCarCrash(play.session, detail, gameOptions.current.carDamage, play.vehicle.spec),
-    );
+    carEvents.hitTraffic(detail);
   });
 
   const menus = createMenus({
@@ -1946,8 +1766,8 @@ async function start() {
         // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
         const atWheel = driving && play.mode.ground === "car" && !police.patrol?.held;
         const input = atWheel ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
-        beforeCrash = play.car;
-        applySession(
+        carEvents.mark();
+        carEvents.apply(
           stepCarSession(play.session, input, breakables.grid, {
             breaks: breaking.breaks,
             spawn: carSpawn,
@@ -2040,7 +1860,7 @@ async function start() {
       }
     }
     if (steps > 0) placeCar(steps * STEP);
-    play.vehicle.showDamage(play.session.damage, steps * STEP, separation);
+    play.vehicle.showDamage(play.session.damage, steps * STEP, carEvents.separation);
     play.vehicle.seat(
       playerNow().state === "car" && play.session.wreck === undefined && !police.out,
     );
@@ -2421,14 +2241,13 @@ async function start() {
     const engineX = play.car.x + engineAt.ahead * Math.sin(play.car.heading);
     const engineZ = play.car.z + engineAt.ahead * Math.cos(play.car.heading);
     // Keep the flash alive for the first drawn frame, even when the GPU skips frames.
-    effects.update(blastQueued ? 0 : effectSeconds, {
+    effects.update(carEvents.takeBlast() ? 0 : effectSeconds, {
       x: engineX,
       y: world.heightAt(engineX, engineZ) + engineAt.height,
       z: engineZ,
       health: play.session.damage.health,
       wreck: play.session.wreck !== undefined,
     });
-    blastQueued = false;
     effectSeconds = 0;
   }
 
@@ -2493,7 +2312,7 @@ async function start() {
       sight: { run: () => sight.refresh() },
       posts: {
         run({ steps }) {
-          for (let step = 0; step < steps; step++) stepPosts();
+          for (let step = 0; step < steps; step++) postScene.step();
         },
       },
       door: {
@@ -2676,7 +2495,8 @@ async function start() {
     now: () => ({
       ...{ audio, yard, npc: npcs.now, missions, fps, shadow },
       ...{ patrol: police.patrol, policeDrawn: police.drawn, arrested: police.arrested },
-      ...{ staticShadowUpdates, startRender, figureRaise, explosions, respawns, sceneHook },
+      ...{ staticShadowUpdates, startRender, figureRaise, sceneHook },
+      ...{ explosions: carEvents.explosions, respawns: carEvents.respawns },
       ...{ softAt: softGround && softAt, speedometer: speedometer?.state },
     }),
   });
