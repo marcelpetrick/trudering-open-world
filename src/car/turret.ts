@@ -192,7 +192,7 @@ export interface Turret {
   readonly back: number;
   /** Moves it on by `dt` seconds for the tank at this pose. */
   aim(car: CarState, grid: CarCollisionGrid, dt: number): void;
-  /** The gun jumps back, but never farther than to the bow. Unused until the paint shots (REQ-097). */
+  /** The gun jumps back, but never farther than to the bow. (REQ-097). */
   kick(): void;
 }
 

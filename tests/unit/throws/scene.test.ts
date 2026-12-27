@@ -2,11 +2,12 @@
 // REQ-096: when the player may drop a balloon, which one, and what happens without the late part.
 import type { InstancedMesh } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { redHatchback, tank } from "../../../src/car/spec";
 import { say } from "../../../src/text/language";
 import { WATER } from "../../../src/throws/burst";
 import { openThrows as openPart } from "../../../src/throws/open";
 import { installThrows } from "../../../src/throws/scene";
-import { FLYING, flightAt, throwGame, type Setup } from "./game";
+import { DRIVING, FLYING, flightAt, throwGame, vehicleOf, type Setup } from "./game";
 
 vi.mock("../../../src/throws/open", async (original) => {
   const real = await original<typeof import("../../../src/throws/open")>();
@@ -24,7 +25,7 @@ function setup(options: Setup = {}) {
     if (!made.values.throws) throw new Error("no balloons in the test view");
     return made.values.throws;
   };
-  const press = (id: "drop" | "load") => view().actions[id].press();
+  const press = (id: "drop" | "load" | "fire") => view().actions[id].press();
   const loaded = () => vi.waitFor(() => expect(view().ready).toBe(true));
   /** In the air, with the late part. */
   const flying = async () => {
@@ -162,6 +163,141 @@ describe("the choice", () => {
     play.flight = undefined;
     picture();
     expect(balls.visible).toBe(false);
+  });
+});
+
+describe("the tank", () => {
+  /** What the gun was asked for, in order. */
+  function gun() {
+    const asked: string[] = [];
+    const muzzle = vi.fn(() => {
+      asked.push("muzzle");
+      return { x: 0, y: 2.12, z: 7, heading: 0 };
+    });
+    const kick = vi.fn(() => void asked.push("kick"));
+    return { asked, vehicle: vehicleOf(tank, { muzzle, kick }) };
+  }
+  const inTank = (options: Setup = {}) => {
+    const { asked, vehicle } = gun();
+    const made = setup({ start: { vehicle, mode: DRIVING }, ...options });
+    const gauge = () => made.calls.gauge.mock.calls[0]?.[1]();
+    return { ...made, asked, gauge };
+  };
+
+  it("loads the paint as soon as the player sits in it", async () => {
+    const { flying, picture, play } = inTank();
+    play.mode = { ground: "walk", flying: false };
+    picture();
+    expect(openThrows).not.toHaveBeenCalled();
+    play.mode = DRIVING;
+    await flying();
+    expect(openThrows).toHaveBeenCalledOnce();
+  });
+
+  it("fires one ball from where the gun is, and only then the gun jumps back", async () => {
+    const { flying, press, view, asked, calls, play } = inTank();
+    await flying();
+    play.session = { ...play.session, car: { ...play.car, heading: Math.PI / 2, speed: -5 } };
+    press("fire");
+    expect(asked).toEqual(["muzzle", "kick"]);
+    expect(view()).toMatchObject({ balls: 1, reload: 0 });
+    expect(calls.burst.mock.calls).toEqual([["shot", 1]]);
+    expect(calls.note).not.toHaveBeenCalled();
+  });
+
+  it("gives the ball the speed of the tank along its way", async () => {
+    const landing = async (speed: number) => {
+      const { flying, press, view, run, play } = inTank();
+      await flying();
+      play.session = { ...play.session, car: { ...play.car, heading: Math.PI / 2, speed } };
+      press("fire");
+      run(120);
+      return view().last?.x ?? Number.NaN;
+    };
+    expect(await landing(0)).toBeCloseTo(0, 5);
+    const ahead = await landing(5);
+    expect(ahead).toBeGreaterThan(5);
+    expect(await landing(-5)).toBeCloseTo(-ahead, 5);
+  });
+
+  it("keeps no shot while it loads for two seconds, then says that it is ready", async () => {
+    const { flying, press, view, run, calls, gauge, asked } = inTank();
+    await flying();
+    expect(gauge()).toEqual({ share: 1, state: "ready" });
+    press("fire");
+    expect(gauge()).toEqual({ share: 0, state: "busy" });
+    for (let step = 0; step < 119; step++) {
+      press("fire");
+      run(1);
+    }
+    expect(gauge()?.state).toBe("busy");
+    expect(gauge()?.share).toBeCloseTo(119 / 120, 5);
+    press("fire");
+    expect(calls.burst).not.toHaveBeenCalledWith("loaded", 1);
+    run(1);
+    expect(calls.burst).toHaveBeenLastCalledWith("loaded", 1);
+    expect(gauge()).toEqual({ share: 1, state: "ready" });
+    expect(asked).toEqual(["muzzle", "kick"]);
+    run(60);
+    expect(view().bursts + view().balls).toBe(1);
+    press("fire");
+    expect(view().bursts + view().balls).toBe(2);
+  });
+
+  it("goes on loading while the player is outside, without the bar and the sound", async () => {
+    const { flying, press, play, run, calls, gauge, view } = inTank();
+    await flying();
+    press("fire");
+    play.mode = { ground: "walk", flying: false };
+    expect(gauge()).toBeUndefined();
+    expect(view().actions.fire.allowed()).toBe(false);
+    run(120);
+    expect(calls.burst).not.toHaveBeenCalledWith("loaded", 1);
+    play.mode = DRIVING;
+    expect(gauge()).toEqual({ share: 1, state: "ready" });
+  });
+
+  it("fires nothing as a wreck, for the police, or from another vehicle", async () => {
+    const { flying, press, play, now, gauge, view, asked } = inTank();
+    await flying();
+    const { fire, drop, load } = view().actions;
+    expect([fire.allowed(), drop.allowed(), load.allowed()]).toEqual([true, false, false]);
+    const { session, vehicle } = play;
+    play.session = { ...session, wreck: 0 };
+    expect([fire.allowed(), gauge()]).toEqual([false, undefined]);
+    press("fire");
+    play.session = session;
+    now.held = true;
+    expect(fire.allowed()).toBe(false);
+    press("fire");
+    now.held = false;
+    play.vehicle = vehicleOf(redHatchback);
+    expect([fire.allowed(), gauge()]).toEqual([false, undefined]);
+    press("fire");
+    play.vehicle = vehicle;
+    expect([asked, view().balls, view().reload]).toEqual([[], 0, 1]);
+  });
+
+  it("fires no shot that the player asked for before they left it", async () => {
+    const { press, loaded, play, view, asked } = inTank();
+    press("fire");
+    play.mode = { ground: "walk", flying: false };
+    await loaded();
+    expect([asked, view().balls, view().reload]).toEqual([[], 0, 1]);
+  });
+
+  it("has one bar, also with new balloons, and none without them", async () => {
+    const { flying, parts, picture, calls, gauge, slots } = inTank();
+    await flying();
+    for (let life = 1; life <= 3; life++) {
+      expect(gauge()).toBeDefined();
+      parts.breakNext("balloons");
+      picture();
+    }
+    expect(slots.size).toBe(0);
+    expect(gauge()).toBeUndefined();
+    expect(calls.gauge).toHaveBeenCalledOnce();
+    expect(calls.gauge.mock.calls[0]?.[0]).toBe("reload");
   });
 });
 

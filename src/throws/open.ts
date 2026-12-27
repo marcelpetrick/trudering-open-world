@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-096: the balloons in the game: they fly, burst, leave their marks, and are seen and heard. The
+ * REQ-096, REQ-097: the balloons in the game: they fly, burst, leave their marks, and are seen and heard. The
  * rules are in the files beside this one. All of it loads when the player first needs it (scene.ts).
  */
 import { Group } from "three";
+import type { Muzzle } from "../car/vehicleModel";
 import { createRandom } from "../fx/random";
 import type { Body } from "../game/bodies";
 import type { Game } from "../game/features";
@@ -13,8 +14,16 @@ import type { Plane } from "../plane/flight";
 import { takeAway } from "../takeAway";
 import { createBalloons, type Hanging } from "./balloons";
 import { createBreakWatch } from "./broken";
-import { loudness, markOf, paintOf, REACH, shakenDrops, spray, WATER } from "./burst";
-import { dropFrom, stepBalls, type Ball, type Burst, type Load, type ThrowWorld } from "./flight";
+import { loudness, markOf, muzzleSmoke, paintOf, REACH, shakenDrops, spray, WATER } from "./burst";
+import {
+  dropFrom,
+  shotFrom,
+  stepBalls,
+  type Ball,
+  type Burst,
+  type Load,
+  type ThrowWorld,
+} from "./flight";
 import { createMarks } from "./marks";
 import { createThrowSolids } from "./solids";
 
@@ -113,6 +122,11 @@ export async function openThrows(game: Game) {
     /** One balloon falls from the airplane. */
     drop: (plane: Plane, load: Load) => {
       add(dropFrom(plane, load, colourOf(load)));
+    },
+    /** One ball with paint leaves the gun of the tank, which moves at vx, vz (m/s). */
+    fire(muzzle: Muzzle, vx: number, vz: number) {
+      add(shotFrom(muzzle, vx, vz, colourOf("paint")));
+      for (const puff of muzzleSmoke(muzzle, random)) game.effects.puff(puff);
     },
     /** The fixed steps of one picture. */
     step(steps: number) {

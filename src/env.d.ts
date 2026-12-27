@@ -203,8 +203,9 @@ interface Window {
         })
       | undefined;
     /**
-     * REQ-096: the balloons in the air, the marks that show, the bursts and the people hit so far, and
-     * the last burst. `ready`: the late part is there. `actions` is what the keys do.
+     * REQ-096, REQ-097: the balloons in the air, the marks that show, the bursts and the people hit so far, and
+     * the last burst. `ready`: the late part is there. `reload` is 1 when the
+     * tank may fire. `actions` is what the keys do.
      */
     readonly throws?:
       | {
@@ -215,8 +216,9 @@ interface Window {
           readonly last: import("./throws/flight").Burst | undefined;
           readonly ready: boolean;
           readonly load: import("./throws/flight").Load;
+          readonly reload: number;
           readonly actions: Readonly<
-            Record<"drop" | "load", { allowed(): boolean; press(): void }>
+            Record<"drop" | "load" | "fire", { allowed(): boolean; press(): void }>
           >;
         }
       | undefined;

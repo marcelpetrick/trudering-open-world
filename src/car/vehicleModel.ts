@@ -33,7 +33,7 @@ export interface VehicleModel {
   place(car: CarState, groundAt: (x: number, z: number) => number, dt: number): void;
   /** Turns the gun of the tank away from the houses in the grid, after place (REQ-058). */
   aim?(car: CarState, grid: CarCollisionGrid, dt: number): void;
-  /** The muzzle of the tank as drawn now. Unused by the game until the paint shots (REQ-097). */
+  /** The muzzle of the tank as drawn now, where its paint shots begin (REQ-097). */
   muzzle?(): Muzzle;
   /** The gun of the tank jumps back after a shot, and aim brings it out again (REQ-097). */
   kick?(): void;

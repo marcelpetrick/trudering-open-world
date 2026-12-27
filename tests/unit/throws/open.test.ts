@@ -127,6 +127,40 @@ describe("a drop", () => {
   });
 });
 
+describe("a shot of the tank", () => {
+  const MUZZLE = { x: 1, y: 2.12, z: 2, heading: Math.PI / 2 };
+
+  it("flies out of the muzzle with the speed of the tank, in a puff of smoke", async () => {
+    const { throws, puffs, run, calls } = await setup();
+    throws.fire(MUZZLE, 3, 0);
+    expect(puffs).toHaveLength(8);
+    for (const { x, y, z, vx } of puffs) {
+      expect([x, y, z]).toEqual([MUZZLE.x, MUZZLE.y, MUZZLE.z]);
+      expect(vx).toBeGreaterThan(1);
+    }
+    run(200);
+    const { last } = throws.state;
+    expect(last).toMatchObject({ on: "ground", load: "paint", colour: paintOf(0) });
+    // 35 m from a tank that stands, and 1.4 s with 3 m/s more.
+    expect(last?.x).toBeGreaterThan(36);
+    expect(last?.x).toBeLessThan(42);
+    expect(last?.z).toBeCloseTo(2, 1);
+    expect(calls.burst.mock.calls).toEqual([["splat", expect.any(Number)]]);
+    throws.fire(MUZZLE, 0, 0);
+    run(200);
+    expect(throws.state.last?.colour).toBe(paintOf(1));
+    expect(throws.state.last?.x).toBeLessThan(last?.x ?? 0);
+  });
+
+  it("paints the wall of a house in front of it", async () => {
+    const wall = { x0: 16, x1: 26, z0: -5, z1: 9, top: 12 };
+    const { throws, run } = await setup({ yard: { houses: [wall] } });
+    throws.fire(MUZZLE, 0, 0);
+    run(60);
+    expect(throws.state).toMatchObject({ marks: 1, last: { on: "house", nx: -1 } });
+  });
+});
+
 describe("the people", () => {
   it("near a burst get wet or painted, each kind with its reach, once", async () => {
     const people = [{ x: 0, z: 9.5 }];

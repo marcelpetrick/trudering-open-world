@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-096: what the game knows of the balloons from its start: which one is chosen, when one may leave
- * the airplane, and the late part (open.ts), which loads at the first take-off. An error stays here
+ * REQ-096, REQ-097: what the game knows of the balloons from its start: which one is chosen, when one
+ * may leave the airplane or the tank, and the late part (open.ts), which loads at the first take-off or
+ * when the player first sits in the tank. An error stays here
  * (REQ-080): the game then goes on with new balloons, or without them.
  */
+import { travelOf } from "../cars/collision";
 import type { Game } from "../game/features";
 import type { Moment } from "../game/frame";
 import { createLater } from "../guard/later";
@@ -28,6 +30,9 @@ export function installThrows(game: Game) {
   if (game.scenes) return;
   const { play } = game;
   const dropping = createReload(DROP_STEPS);
+  /** The gun of the tank. It goes on loading while the player is outside. */
+  const shots = createReload();
+  const inTank = () => game.seat() === "tank" && play.session.wreck === undefined;
   let load: Load = "water";
 
   const part = game.guard.part("balloons", {
@@ -57,9 +62,13 @@ export function installThrows(game: Game) {
     let needed = false;
     function step({ steps }: Moment) {
       const before = needed;
-      needed = play.flight !== undefined;
+      const armed = inTank();
+      needed = armed || play.flight !== undefined;
       if (needed && !before) void later.ahead();
-      for (let i = 0; i < steps; i++) dropping.step();
+      for (let i = 0; i < steps; i++) {
+        dropping.step();
+        if (shots.step() && armed) game.audio.burst("loaded", 1);
+      }
       later.now?.step(steps);
     }
     function draw({ seconds, rest }: Moment) {
@@ -83,6 +92,7 @@ export function installThrows(game: Game) {
   let life = open();
 
   const flies = () => part.on && !game.held() && play.flight !== undefined;
+  const aims = () => part.on && !game.held() && inTank();
   const actions = {
     drop: {
       allowed: flies,
@@ -107,13 +117,39 @@ export function installThrows(game: Game) {
         game.notes.show("load", load === "water" ? nowWater : nowPaint, NOTE_MS);
       },
     },
+    fire: {
+      allowed: aims,
+      press() {
+        // A press while the gun loads is lost, also when the late part still loads.
+        if (!aims() || shots.share < 1) return;
+        life.later.use((throws) => {
+          part.run(() => {
+            const { vehicle, car } = play;
+            if (!aims() || !vehicle.muzzle || !shots.press()) return;
+            const [x, z] = travelOf(car);
+            const speed = Math.abs(car.speed);
+            // The ball leaves the gun where it is drawn, so before the gun jumps back.
+            throws.fire(vehicle.muzzle(), x * speed, z * speed);
+            vehicle.kick?.();
+            game.audio.burst("shot", 1);
+          }, undefined);
+        });
+      },
+    },
   } satisfies Record<string, ThrowAction>;
+
+  game.gauges.add("reload", () => {
+    if (!part.on || !inTank()) return undefined;
+    const { share } = shots;
+    return { share, state: share < 1 ? "busy" : "ready" };
+  });
 
   const NONE = { balls: 0, marks: 0, bursts: 0, hit: 0, last: undefined };
   game.view.add({
     get throws() {
       const throws = part.on ? life.later.now : undefined;
-      return { ...(throws?.state ?? NONE), ready: throws !== undefined, load, actions };
+      const ready = throws !== undefined;
+      return { ...(throws?.state ?? NONE), ready, load, reload: shots.share, actions };
     },
   });
 }
