@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-068: the layer shows a crash: the damage, the parts on the road, the driver and their bubble,
 // and the hit car that drives on in the traffic.
-import { InstancedMesh, Mesh, PerspectiveCamera } from "three";
+import { InstancedMesh, Mesh, PerspectiveCamera, ShaderLib } from "three";
+import type { Material, WebGLProgramParametersWithUniforms } from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { CarState } from "../../../src/car/physics";
 import { createCarCollisionGrid } from "../../../src/car/collision";
@@ -13,6 +14,7 @@ import { OWN_SHAPES } from "../../../src/cars/carFleet";
 import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { closingFor } from "../../../src/cars/collision";
 import { DRIVER_LINES } from "../../../src/npc/drivers";
+import { ELBOW_HEIGHT } from "../../../src/npc/look";
 import { SHOUT_LINES } from "../../../src/npc/shout";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { hitAt, instanceValues, straight } from "./fixtures";
@@ -84,6 +86,41 @@ describe("REQ-068 a crash in the layer", () => {
     expect(walk.getZ(0)).toBe(0);
     for (let i = 0; i < 1200 && walk.getY(0) === 0; i++) run(DT);
     expect(walk.getY(0)).toBeGreaterThan(0.4);
+  });
+
+  it("raises the arm of a driver who waves without a bubble, and folds that of a smoker (REQ-088)", () => {
+    const { layer, run, hit, named, step } = street();
+    // Somebody else speaks the lines.
+    layer.simulation.listen(() => true);
+    hit(20);
+    run(8);
+    const people = named("NPC people") as InstancedMesh;
+    const walk = people.geometry.getAttribute("instanceWalk");
+    expect([layer.stats.drawnPedestrians, layer.stats.drawnBubbles]).toEqual([1, 0]);
+    expect([walk.getZ(0) > 0.35, walk.getW(0)]).toEqual([true, 0]);
+    run(3);
+    expect([walk.getZ(0), walk.getW(0)]).toEqual([0, 0]);
+    const [driver] = layer.simulation.aftermath.drivers;
+    if (!driver) throw new Error("no driver");
+    Object.assign(driver, { raise: 0.75, fold: 2.25 });
+    step();
+    expect([walk.getZ(0), walk.getW(0)]).toEqual([0.75, 2.25]);
+  });
+
+  it("folds the forearm about the elbow before the arm turns about the shoulder, also in the shadow (REQ-088)", () => {
+    const people = street().named("NPC people") as InstancedMesh;
+    for (const [material, base] of [
+      [people.material, ShaderLib.standard],
+      [people.customDepthMaterial, ShaderLib.depth],
+    ] as const) {
+      const shader = { ...base, uniforms: {} } as unknown as WebGLProgramParametersWithUniforms;
+      (material as Material).onBeforeCompile(shader, {} as never);
+      expect(shader.vertexShader).toContain(`const float ELBOW = ${ELBOW_HEIGHT.toFixed(2)};`);
+      expect(shader.vertexShader).toContain(
+        "float npcFold() { return limb > 4.5 ? instanceWalk.w : 0.0; }",
+      );
+      expect(shader.vertexShader).toContain("vec3 p = npcElbow(rest);");
+    }
   });
 
   it("the hit car keeps its dented body when it drives on, outside the batch, lights off", () => {

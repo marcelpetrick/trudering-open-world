@@ -4,7 +4,7 @@
  * draw call each, in the meshes of the parked cars: carFleet.ts), one instanced mesh for all people,
  * and one for the speech bubbles while someone shouts (REQ-031). Each thrown car (REQ-039, at most
  * MAX_WRECKS = 8) is one more draw call, and so is each hit car that drives on (REQ-068, at most 4;
- * at most OWN_SHAPES = 8 of both together, REQ-082).
+ * these are healed once both together are more than OWN_SHAPES = 8, REQ-082).
  * Parts on the road, skid marks and steam are one draw call each. The simulation is in
  * simulation.ts.
  */
@@ -42,7 +42,13 @@ import { FLIGHT_STEP, type Body, type FlightWorld } from "../cars/flight";
 import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
 import type { Hit } from "../cars/impact";
 import { packInstances, writeTransform } from "../cars/instances";
-import { HIP_HEIGHT, SHOULDER_HEIGHT, createFigureGeometry } from "./look";
+import {
+  ELBOW_HEIGHT,
+  FOLD_INWARDS,
+  HIP_HEIGHT,
+  SHOULDER_HEIGHT,
+  createFigureGeometry,
+} from "./look";
 import { armRaise, pedestrianMoving, writePose } from "./pedestrians";
 import {
   createNpcSimulation,
@@ -147,14 +153,29 @@ float npcAngle() {
   if (limb > 3.5) return 0.8 * swing - instanceWalk.z;
   return 0.0;
 }
-vec3 npcSwing(vec3 p) {
+// REQ-088: the right forearm folds up about the elbow, and a little inwards (handAt in look.ts).
+const float ELBOW = ${ELBOW_HEIGHT.toFixed(2)};
+float npcFold() { return limb > 4.5 ? instanceWalk.w : 0.0; }
+vec3 npcFoldNormal(vec3 n) {
+  float c = cos(npcFold());
+  float s = sin(npcFold());
+  return vec3(n.x, n.y * c + n.z * s, n.z * c - n.y * s);
+}
+vec3 npcElbow(vec3 p) {
+  float y = p.y - ELBOW;
+  vec3 turned = npcFoldNormal(vec3(p.x, y, p.z));
+  return vec3(p.x - ${FOLD_INWARDS.toFixed(3)} * npcFold() * y, ELBOW + turned.y, turned.z);
+}
+vec3 npcSwing(vec3 rest) {
+  vec3 p = npcElbow(rest);
   float pivot = limb > 2.5 ? ${SHOULDER_HEIGHT.toFixed(2)} : ${HIP_HEIGHT.toFixed(2)};
   float c = cos(npcAngle());
   float s = sin(npcAngle());
   float y = p.y - pivot;
   return vec3(p.x, pivot + y * c - p.z * s, y * s + p.z * c);
 }
-vec3 npcSwingNormal(vec3 n) {
+vec3 npcSwingNormal(vec3 rest) {
+  vec3 n = npcFoldNormal(rest);
   float c = cos(npcAngle());
   float s = sin(npcAngle());
   return vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
@@ -239,6 +260,7 @@ interface PersonItem extends Pose {
   phase: number;
   moving: boolean;
   arm: number;
+  fold: number;
   look: number;
   /** The row of their line in the bubble atlas; -1 while they say nothing. */
   row: number;
@@ -264,7 +286,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const figure = createFigureGeometry();
   const perPerson = (name: string, size: number) => instanced(figure, name, size, PERSON_PLACES);
   // Walk phase, leg swing, the raise of the right arm (a wave, REQ-028) and the fold of its elbow
-  // (rad). The fold is always 0 and not drawn yet: the arm has no elbow (REQ-068).
+  // (rad), which only a driver with a cigarette has (REQ-088).
   const walks = perPerson("instanceWalk", 4);
   // Paint or water on the top (REQ-096): its colour (for water a darker shade of the top) and how
   // much of the top it covers, 0 to 1. Nobody has one yet, so it is neither drawn nor uploaded.
@@ -338,7 +360,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const drawn: PersonItem[] = [];
   const itemAt = (i: number): PersonItem =>
     (drawn[i] ??= {
-      ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, moving: false, arm: 0, look: 0, row: -1 },
+      ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, moving: false },
+      ...{ arm: 0, fold: 0, look: 0, row: -1 },
     });
 
   function draw(camera: Camera, seconds: number) {
@@ -363,11 +386,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     // The drivers who yell, and the guests once there are any (MOST_GUESTS), come before the crowd:
     // when more people are in view than there are places, the end of the list has none.
     const personItems = aftermath.drivers.map((driver, i) => {
-      const { id, x, z, heading, phase, pace, shouting, line } = driver;
+      const { id, x, z, heading, phase, pace, shouting, waving, line } = driver;
       const [up, swing, rate] = WAVE;
       const item = itemAt(i);
       Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z), moving: pace > 0 });
-      item.arm = shouting > 0 ? up + swing * Math.sin(rate * shouting) : 0;
+      item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
+      item.fold = driver.fold;
       item.look = driverLook(id);
       item.row = shouting > 0 ? SHOUT_LINES.length + line : -1;
       return item;
@@ -379,6 +403,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.phase = person.phase;
       item.moving = pedestrianMoving(person);
       item.arm = armRaise(person);
+      item.fold = 0;
       item.look = person.look;
       item.row = person.shouting > 0 ? person.line : -1;
       personItems.push(item);
@@ -386,7 +411,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
-      walks.setXYZW(slot, item.phase, near && item.moving ? SWING : 0, item.arm, 0);
+      walks.setXYZW(slot, item.phase, near && item.moving ? SWING : 0, item.arm, item.fold);
       setColour(tops, slot, TOPS, item.look);
       setColour(legs, slot, LEGS, item.look >>> 4);
       setColour(skins, slot, SKINS, item.look >>> 8);

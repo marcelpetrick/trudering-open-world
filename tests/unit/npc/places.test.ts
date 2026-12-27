@@ -144,7 +144,10 @@ describe("more people than places", () => {
       ...Array.from({ length: elsewhere }, () => away),
       ...Array.from({ length: here }, () => near),
     ];
-    const driver = { id: 5, x: x + 2, z, heading: 0, phase: 0, pace: 0, shouting: 1, line: 0 };
+    const driver = {
+      ...{ id: 5, x: x + 2, z, heading: 0, phase: 0, pace: 0, shouting: 1, line: 0 },
+      ...{ waving: 0, raise: 0, fold: 0 },
+    };
     vi.spyOn(simulation, "pedestrians", "get").mockReturnValue(people);
     vi.spyOn(simulation.aftermath, "drivers", "get").mockReturnValue([driver as never]);
     // 60 m above the driver: it sees 35 m to each side.

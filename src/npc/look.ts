@@ -98,12 +98,42 @@ class Builder {
 
 const WHITE: Vec3 = [1, 1, 1];
 
-/** Which part of a figure swings: legs about the hips, arms about the shoulders. */
-export const LIMB = { body: 0, leftLeg: 1, rightLeg: 2, leftArm: 3, rightArm: 4 } as const;
+/**
+ * Which part of a figure swings: legs about the hips, arms about the shoulders. The right arm has an
+ * elbow (REQ-088): its forearm swings with it and folds. The left one holds the leash of a dog.
+ */
+export const LIMB = {
+  ...{ body: 0, leftLeg: 1, rightLeg: 2, leftArm: 3, rightArm: 4 },
+  rightForearm: 5,
+} as const;
 /** Which colour a figure vertex takes. */
 export const PART = { skin: 0, top: 1, legs: 2, shoes: 3, hair: 4 } as const;
 export const HIP_HEIGHT = 0.9;
 export const SHOULDER_HEIGHT = 1.4;
+export const ELBOW_HEIGHT = 1.1;
+/** A folded forearm turns inwards by so many metres for each rad and each metre of its length. */
+export const FOLD_INWARDS = 0.215;
+/** The arms are so far (m) from the middle, and their hands so high when they hang. */
+const ARM_SIDE = 0.245;
+const HAND_HEIGHT = 0.78;
+/** The forearm goes on above the elbow, so that a folded arm has no gap there. */
+const OVERLAP = 0.05;
+/** The mouth of a figure. */
+export const MOUTH: Vec3 = [0, 1.53, 0.1];
+
+/**
+ * REQ-088: the right hand in the frame of its person (x to their left, z ahead), for an arm that is
+ * raised and an elbow that is folded by these angles (rad). The shader of the people calculates the
+ * same (npc/index.ts).
+ */
+export function handAt(raise: number, fold: number): [number, number, number] {
+  const [upper, fore] = [SHOULDER_HEIGHT - ELBOW_HEIGHT, ELBOW_HEIGHT - HAND_HEIGHT];
+  return [
+    FOLD_INWARDS * fold * fore - ARM_SIDE,
+    SHOULDER_HEIGHT - upper * Math.cos(raise) - fore * Math.cos(raise + fold),
+    upper * Math.sin(raise) + fore * Math.sin(raise + fold),
+  ];
+}
 
 export function createFigureGeometry(): BufferGeometry {
   const builder = new Builder();
@@ -128,8 +158,11 @@ export function createFigureGeometry(): BufferGeometry {
     box(l0, l1, 0.08, HIP_HEIGHT, -0.08, 0.08, leg, PART.legs);
     box(l0, l1, 0, 0.08, -0.08, 0.12, leg, PART.shoes);
     const [a0, a1] = [side * 0.2, side * 0.29].sort((a, b) => a - b) as [number, number];
-    box(a0, a1, 0.78, 1.42, -0.06, 0.06, arm, PART.top);
+    const bottom = arm === LIMB.rightArm ? ELBOW_HEIGHT : HAND_HEIGHT;
+    box(a0, a1, bottom, 1.42, -0.06, 0.06, arm, PART.top);
   }
+  const elbow = ELBOW_HEIGHT + OVERLAP;
+  box(-0.29, -0.2, HAND_HEIGHT, elbow, -0.06, 0.06, LIMB.rightForearm, PART.top);
   box(-0.2, 0.2, 0.88, 1.45, -0.11, 0.11, LIMB.body, PART.top);
   box(-0.1, 0.1, 1.45, 1.7, -0.11, 0.1, LIMB.body, PART.skin);
   box(-0.11, 0.11, 1.66, 1.75, -0.12, 0.11, LIMB.body, PART.hair);
