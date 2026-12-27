@@ -19,7 +19,7 @@
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)**. No install, no account.
 
-![The red hatchback at 51 km/h on Turnerstraße, a dark van on the other lane, with the speedometer and the small map with the route in the corner](docs/img/readme-car.png)
+![The red hatchback at 51 km/h on Turnerstraße, a blue estate car on the other lane, with the speedometer and the small map with the route in the corner](docs/img/readme-car.png)
 
 ## Highlights
 
@@ -47,31 +47,31 @@
 - 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
-![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat after you, a black car on the other lane](docs/img/readme-walk.png)
+![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat after you](docs/img/readme-walk.png)
 
 Eight types of cars drive through the streets, from the small car to the delivery van. Come close, and you see the driver and the number plate.
 
-![Traffic on Turnerstraße: a white, a grey and another white car wait in a row behind the red hatchback, and a black car waits in the side street](docs/img/readme-traffic.png)
+![Traffic on Wasserburger Landstraße: a small red car, a grey delivery van and a white car wait in a row behind the red hatchback at the traffic lights](docs/img/readme-traffic.png)
 
-![On the pogo stick at the top of a charged jump, both cats bounding after it](docs/img/readme-pogo.png)
+![On the pogo stick above Turnerstraße, both cats bounding after it](docs/img/readme-pogo.png)
 
 ![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
 
 ![Under a red and white parachute after leaving the airplane high above the houses of Trudering](docs/img/readme-parachute.png)
 
-![The three vehicles on Turnerstraße with the player beside them: the red car, a yellow buggy with roof lights and a roll cage, and a green tank](docs/img/readme-vehicles.png)
+![The three vehicles on Turnerstraße with their decals: the red car with white stripes, a yellow buggy with a racing number, and a green tank with hearts](docs/img/readme-vehicles.png)
 
-![After a hit at 50 km/h: the bonnet of the red hatchback is folded up, a white traffic car is pushed to the kerb, and its driver stands beside it and says "Leasingwagen!"](docs/img/readme-crash.png)
+![After a hit from behind: the bonnet of the red hatchback is folded up, glass and parts lie between the black tyre marks, and people walk by](docs/img/readme-crash.png)
 
-![The white tank climbs over a black car: the rear half of the car is pressed flat, the front half still stands](docs/img/readme-squash.png)
+![The green tank with hearts climbs over a cream taxi: the rear half of the taxi is pressed flat, and its driver walks away and says "Mir geht's gut!"](docs/img/readme-squash.png)
 
-![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels and black tyre marks behind it](docs/img/readme-drift.png)
+![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels, black tyre marks on the asphalt and brown tracks on the grass](docs/img/readme-drift.png)
 
-![The red hatchback in the air at 100 km/h after a wooden ramp on Rotkehlchenweg, its shadow on the grass below](docs/img/readme-jump.png)
+![The red hatchback in the air at 94 km/h after a wooden ramp beside the forest, its shadow on the grass below](docs/img/readme-jump.png)
 
 ![A plaster house with shutters, a front door and a step, beside a brick house](docs/img/readme-houses.png)
 
-![In the living room of a house: a sofa, a plant, a table with a book, three pictures on the wall and a shelf full of books](docs/img/readme-rooms.png)
+![In the living room of a house: a green armchair and a sofa, a plant, a table with a book, pictures on the yellow wall and a shelf full of books](docs/img/readme-rooms.png)
 
 ![On the red running track of the sports ground beside the Feldbergschule, with a goal and white lines on the turf](docs/img/readme-sports-ground.png)
 
@@ -152,11 +152,11 @@ Press O and clear Police chases to turn the chases off, or Arrest scene to be he
 
 ![A police chase on Turnerstraße: the red hatchback in front, a silver police car with a blue light on close behind it, and the banner "Polizei: Bitte anhalten!"](docs/img/police-chase.png)
 
-![After a catch: two officers swing their batons, the player staggers with stars round the head, and the bubbles say "Zack!" and "I war's ned!"](docs/img/arrest.png)
+![After a catch: two officers with batons, the player staggers with stars round the head, and the bubbles say "Halt, Bürscherl!" and "Bio-Watschn?"](docs/img/arrest.png)
 
 Errands wait at your start place: bread from the bakery, groceries or medicine, and home again. Press **E** there, or tap **Errand**, and the clock runs. The violet way on the map and the violet beam in the street lead you to the next stop, on foot, on the pogo stick or in the car. In the car, stop there. Stand still next to a pedestrian and you may get a task for a school. At the end you see your points and your five best results, stored only in your browser. Press **E** twice to give up. Drive to a car repair shop, stop and press **C**, or tap **Paint**, to give your car a new colour. The shops are real ones, with their names from the map.
 
-![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of a bakery, the clock and the distance below the HUD box, and the walker with the two cats](docs/img/errand.png)
+![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of the bakery, the clock and the distance below the street name, and the walker with the two cats](docs/img/errand.png)
 
 On a phone, hold it either way; landscape shows more of the street. Press **H** or tap **?** to show this help in the game. It starts with a short note on what the project is. Press **I**, or the **About** button in the help, to see who made the game, the project address and the libraries. Press **L**, or the **What's new** button in the help, to see what each release brought and when.
 
