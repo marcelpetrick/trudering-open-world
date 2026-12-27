@@ -54,7 +54,7 @@ export interface AudioApi {
   ride(sound: RideSound): void;
   /** REQ-096, REQ-097: a sound of a balloon at a level 0..1 (throwLevel in throwSound.ts). */
   burst(sound: ThrowSound, gain: number): void;
-  /** REQ-091: an animal runs off at a level 0..1 (rustleLevel in throwSound.ts). */
+  /** REQ-092: an animal runs off at a level 0..1 (rustleLevel in throwSound.ts). */
   rustle(gain: number): void;
   picnic(sound: PicnicSound): void;
   /** REQ-038: the bumper scrape now; a gain of 0 silences it (scrapeVoice in car/scrape.ts). */
@@ -120,7 +120,7 @@ export interface AudioStats {
   /** REQ-096, REQ-097: sounds of balloons, and the last one. */
   readonly bursts: number;
   readonly lastBurst: ThrowSound | undefined;
-  /** REQ-091: animals that ran off. */
+  /** REQ-092: animals that ran off. */
   readonly rustles: number;
   readonly picnicClinks: number;
   readonly picnicPours: number;

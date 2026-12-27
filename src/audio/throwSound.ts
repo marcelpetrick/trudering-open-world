@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-096, REQ-097: the sounds of the balloons that the player drops and shoots, and REQ-091: the
+ * REQ-096, REQ-097: the sounds of the balloons that the player drops and shoots, and REQ-092: the
  * leaves when an animal runs off. All made in code; they load after the start.
- * The game does not call them yet: that comes with the balloons (REQ-096) and the animals (REQ-091).
+ * The game does not call them yet: that comes with the balloons (REQ-096) and the animals (REQ-092).
  */
 import type { OneShots } from "./oneShots";
 import type { Random } from "./random";

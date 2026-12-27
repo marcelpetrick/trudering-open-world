@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-091, REQ-096, REQ-097: what is heard of a balloon, from the drop to the splash, and an animal
+// REQ-092, REQ-096, REQ-097: what is heard of a balloon, from the drop to the splash, and an animal
 // that runs off through the leaves.
 import { describe, expect, it } from "vitest";
 import { whiteNoise } from "../../../src/audio/buffers";
@@ -36,7 +36,7 @@ describe("the level at a distance", () => {
     ]);
   });
 
-  it("REQ-091 of the leaves falls to a half at 8 m, and nothing is heard beyond 40 m", () => {
+  it("REQ-092 of the leaves falls to a half at 8 m, and nothing is heard beyond 40 m", () => {
     expect([0, 8, 40, 40.1, NaN].map(rustleLevel)).toEqual([1, 0.5, 1 / 6, 0, 0]);
   });
 });
@@ -136,7 +136,7 @@ describe("REQ-096, REQ-097 the sounds of a balloon", () => {
   });
 });
 
-describe("REQ-091 leaves", () => {
+describe("REQ-092 leaves", () => {
   it("rustle softly, and at most two animals at once", () => {
     const { sounds, run, wait, playing, joined } = thrown();
     sounds.rustle(1);
