@@ -40,8 +40,14 @@ strict = true
 explicit_package_bases = true
 
 [tool.typos.files]
-# What the people in the houses say, in German and Bavarian (REQ-065).
-extend-exclude = ["src/inside/lines.ts"]
+# What the people in the houses say, in German and Bavarian (REQ-065), what they say in the
+# street (REQ-088), and the tables of the other languages (REQ-084): the checker knows only English.
+extend-exclude = [
+  "src/inside/lines.ts",
+  "src/npc/street/lines.ts",
+  "src/text/spoken/*.ts",
+  "src/text/{de,hr,zh}*.ts",
+]
 
 [tool.typos.default]
 # Short git commit ids such as 41ede9a in the review notes are not words.
