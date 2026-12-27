@@ -3,10 +3,11 @@
 // REQ-067: the ramps of the shipped map. Every one has free ground around it, and a car that jumps
 // from it at 60, 100 or 140 km/h meets nothing before it has rolled out.
 import { writeFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { canBoost, FULL_BOOST, stepBoost } from "../../../src/car/boost";
 import type { CarState } from "../../../src/car/physics";
+import { createRampCheers, jumpLength } from "../../../src/car/rampCheers";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
@@ -14,6 +15,7 @@ import type { CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import {
+  leftRamp,
   nearWalk,
   placeRamps,
   rampAt,
@@ -195,6 +197,58 @@ describe("the ramps of the shipped map", () => {
       if (table) writeFileSync(`${table}${index}.txt`, rows.join("\n"));
     },
   );
+
+  test("the crowd cheers each jump over each ramp once, louder with a longer jump", () => {
+    const cheer = vi.fn<(level: number) => void>();
+    const cheers = createRampCheers({ ramps, cheer, calm: () => false, drives: () => true });
+    /** Drives over a ramp and rolls out; returns the length of the jump that the rule expected. */
+    const drive = (ramp: Ramp, kmh: number, from = -25, across = 0, turn = 0) => {
+      const [x, z] = around(ramp, from, across);
+      const start: CarState = {
+        ...{ x, z, heading: ramp.heading + turn, speed: kmh / 3.6, steerAngle: 0 },
+      };
+      let session = { ...newCarSession(start), car: start };
+      const grid = gridWith(ramp);
+      let expected = 0;
+      let longest = 0;
+      for (let step = 0; step < 300; step++) {
+        const { car } = session;
+        const next = stepCarSession(session, { ...idle, throttle: 0.4 }, grid, {
+          ...{ spawn: start, surfaceAt: world.surfaceAt },
+          road: { groundAt, surfaceAt: world.surfaceAt },
+        });
+        session = next.session;
+        for (const event of next.events)
+          if (event.type === "land") longest = Math.max(longest, event.length);
+        if (car.flight || !session.car.flight) continue;
+        if (leftRamp(ramps, car, session.car)) expected = jumpLength(session.car);
+        cheers.takeOff({ from: car, car: session.car });
+      }
+      return { expected, longest };
+    };
+    const levels = () => cheer.mock.calls.splice(0).map(([level]) => level);
+    // Beside a ramp, across it and from behind: no crowd.
+    for (const ramp of ramps) {
+      drive(ramp, 60, -25, RAMP_WIDTH);
+      drive(ramp, 60, ramp.length / 2, -25, Math.PI / 2);
+      drive(ramp, 60, ramp.length + 25, 0, Math.PI);
+    }
+    expect(levels()).toEqual([]);
+    // One for each ramp, also with the bounces after the landing.
+    const slow = ramps.map((ramp, index) => drive(ramp, index % 2 ? 100 : 50));
+    const first = levels();
+    expect(first).toHaveLength(ramps.length);
+    const of = (odd: number) => first.filter((_, index) => index % 2 === odd);
+    expect(Math.min(...of(1))).toBeGreaterThan(Math.max(...of(0)) + 0.2);
+    // The rule knows the length already at the edge, well enough for the level.
+    for (const { expected, longest } of slow) {
+      expect(expected / longest).toBeGreaterThan(0.7);
+      expect(expected / longest).toBeLessThan(1.3);
+    }
+    // The same ramps again, also with shorter jumps than before.
+    for (const ramp of ramps) drive(ramp, 50);
+    expect(levels()).toHaveLength(ramps.length);
+  });
 
   /**
    * REQ-085: for each ramp the fastest way that the whole search found (runUps.ts), where the first of

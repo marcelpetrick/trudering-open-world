@@ -165,6 +165,19 @@ describe("REQ-067 the crowd in the audio graph", () => {
     expect([joined(), playing()]).toEqual([0, 0]);
   });
 
+  it("is quieter at a lower level, and the engine goes back less", () => {
+    const at = (level: number) => {
+      const { ctx, run, wait } = renderContext();
+      const { applause, ducked } = crowd(ctx);
+      applause.play(level);
+      wait(0.5);
+      return { loud: levelOf(run(0.4)), engine: ducked.value };
+    };
+    const [full, half] = [at(1), at(0.5)];
+    expect(half.loud / full.loud).toBeCloseTo(0.5, 2);
+    expect([full.engine, half.engine]).toEqual([expect.closeTo(0.6, 2), expect.closeTo(0.8, 2)]);
+  });
+
   it("cheers with voices between the claps", () => {
     const { ctx, created } = fakeContext();
     crowd(ctx).applause.play();

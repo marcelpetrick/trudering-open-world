@@ -179,7 +179,12 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
 
   /** A new session with what happened on the way to it. */
   function apply(step: ReturnType<typeof stepCarSession>) {
+    const from = play.car;
     play.session = step.session;
+    const { car } = play;
+    // REQ-067: this is no event of the vehicle, but the crowd at the ramps waits for it.
+    if (!from.flight && car.flight)
+      options.page.dispatchEvent(new CustomEvent("take-off", { detail: { from, car } }));
     step.events.forEach(handle);
   }
 

@@ -10,6 +10,7 @@
  */
 import type { Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
+import { installRampCheers } from "../car/cheers";
 import type { CarCollisionGrid } from "../car/collision";
 import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
@@ -19,6 +20,7 @@ import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import type { Solids } from "../plane/solids";
 import type { StreetLifeData } from "../street/furniture";
+import type { Ramp } from "../street/ramps";
 import type { Gauges } from "../ui/gauges";
 import type { Notes } from "../ui/notes";
 import type { BodiesNow } from "./bodies";
@@ -58,6 +60,8 @@ export interface Game {
   /** Adds a late group to the scene once its shaders are built; the result takes it out. */
   join(group: Object3D): () => void;
   readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
+  /** The player asks for calm: less motion, and quieter surprises. */
+  calm(): boolean;
 
   /** The sound of now: after an error the guard makes a new one, so do not keep it. */
   readonly audio: GameAudio;
@@ -87,6 +91,8 @@ export interface Game {
 
   /** The lanes and the ways of the streets; undefined when they did not load. */
   readonly lanes: RoadGraph | undefined;
+  /** REQ-067: the wooden ramps. */
+  readonly ramps: readonly Ramp[];
   /** Bus stops, parked cars and all other things of the streets. */
   readonly street: StreetLifeData;
   /** The files of the world, for what a late part reads, and the area that belongs to the game. */
@@ -99,7 +105,7 @@ export interface Game {
 export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
-export const FEATURES: readonly Feature[] = [];
+export const FEATURES: readonly Feature[] = [installRampCheers];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
   for (const install of features) install(game);

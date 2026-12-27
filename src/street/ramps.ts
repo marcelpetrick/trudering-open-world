@@ -116,6 +116,18 @@ export function rampAt(ramps: readonly Ramp[], x: number, z: number): Ramp | und
   });
 }
 
+/** The ramp whose upper edge a vehicle passes in the step from its deck to a place behind it. */
+export function leftRamp(
+  ramps: readonly Ramp[],
+  from: Readonly<{ x: number; z: number }>,
+  to: Readonly<{ x: number; z: number }>,
+): Ramp | undefined {
+  const ramp = rampAt(ramps, from.x, from.z);
+  if (!ramp) return undefined;
+  const [along, across] = onRamp(ramp, to.x, to.z);
+  return along > ramp.length && Math.abs(across) <= RAMP_WIDTH / 2 ? ramp : undefined;
+}
+
 /** The ground with the ramps on it; a ramp that joins the list later counts from then on. */
 export function withRamps(groundAt: HeightAt, ramps: readonly Ramp[]): HeightAt {
   return (x, z) => {

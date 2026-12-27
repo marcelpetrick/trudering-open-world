@@ -114,6 +114,33 @@ describe("the names of the events", () => {
   });
 });
 
+describe("a take-off (REQ-067)", () => {
+  const FLIGHT = { y: 1, climb: 4, above: 0.8, top: 0.8, seconds: 0.02, length: 0.3 };
+  const session = (z: number, flight?: typeof FLIGHT) => {
+    const made = newCarSession({ x: 0, z, heading: 0 });
+    return flight ? { ...made, car: { ...made.car, flight } } : made;
+  };
+
+  it("goes to the page once, with the place on the ground before it", () => {
+    const { events, page, play, showKeys } = setup();
+    const told = () =>
+      page.dispatchEvent.mock.calls.map(([event]) => event as WindowEventMap["take-off"]);
+    play.session = session(3);
+    events.apply({ session: session(3.3, FLIGHT), events: [] });
+    expect(told().map(({ type }) => type)).toEqual(["take-off"]);
+    expect(told()[0]?.detail).toEqual({ from: session(3).car, car: play.car });
+    // In the air, at the landing and on the ground there is no other one.
+    events.apply({ session: session(3.6, FLIGHT), events: [] });
+    events.apply({ session: session(3.9), events: [] });
+    events.apply({ session: session(4.2), events: [] });
+    expect(told()).toHaveLength(1);
+    events.apply({ session: session(4.5, FLIGHT), events: [] });
+    expect(told()).toHaveLength(2);
+    // It is no event of the vehicle itself.
+    expect(showKeys).not.toHaveBeenCalled();
+  });
+});
+
 describe("a crash", () => {
   it("is heard, dents the vehicle where it stands and shows its damage", () => {
     const { send, audio, vehicle, play, events, police, placeCar } = setup();

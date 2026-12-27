@@ -121,10 +121,23 @@ test("REQ-066 muted, the same slide makes no squeal", async ({ page }) => {
   expect(sliding.jumps.squeal).toBe(0);
 });
 
-test("REQ-067 the car flies over a ramp, lands unhurt, and the HUD names the longest jump", async ({
+test("REQ-067 the car flies over a ramp, lands unhurt, the HUD names the longest jump, and a crowd cheers", async ({
   page,
 }) => {
   const errors = await load(page);
+  // The rule of the crowd loads after the first picture.
+  await page.waitForFunction(
+    () => performance.getEntriesByType("resource").some(({ name }) => name.includes("rampCheers")),
+    null,
+    { timeout: 60_000 },
+  );
+  await page.evaluate(() => {
+    const lands = { count: 0 };
+    window.addEventListener("car-event", ({ detail }) => {
+      if (detail.type === "land" && detail.length > 8) lands.count += 1;
+    });
+    Object.assign(window, { lands });
+  });
   await page.keyboard.press("KeyF");
   const { ramps } = (await state(page)).jumps;
   // The same places as in the unit tests of the shipped map, which check the room around them.
@@ -157,7 +170,16 @@ test("REQ-067 the car flies over a ramp, lands unhurt, and the HUD names the lon
   expect(jumps.longest?.length).toBeGreaterThan(15);
   expect(jumps.longest?.length).toBeLessThan(35);
   expect(car.health).toBe(100);
+  expect((await state(page)).audio.cheers).toBe(1);
   await expect(notice).toBeHidden({ timeout: 60_000 });
+  // The same ramp again, with a shorter jump: a crowd again.
+  await teleport(page, before, 80);
+  await page.waitForFunction(
+    () => (window as unknown as { lands: { count: number } }).lands.count === 2,
+    null,
+    { timeout: 60_000 },
+  );
+  expect((await state(page)).audio.cheers).toBe(2);
   expect(errors).toEqual([]);
 });
 

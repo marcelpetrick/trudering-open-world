@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-067: a crowd that claps and cheers, all made in code. It loads after the start.
- * The game does not call it yet: that comes with the take-off from a ramp (REQ-067).
+ * Each jump over a ramp starts it (src/car/rampCheers.ts).
  */
 import { createRandom, type Random } from "./random";
 
@@ -9,7 +9,7 @@ import { createRandom, type Random } from "./random";
 export const CROWD_SECONDS = 2.8;
 const SWELL = 0.08;
 const FULL = 1.5;
-/** Level of the crowd in the master volume. */
+/** The highest level of the crowd in the master volume. */
 const LEVEL = 0.28;
 const PEOPLE = 24;
 /** Samples a second of the claps: they are dull, and fewer samples are ready sooner. */
@@ -45,7 +45,7 @@ const CHEER_LEVEL = 1.3;
 const MURMUR = { hz: 900, q: 0.5, level: 0.12 } as const;
 /** Seconds in which a crowd ends that makes room for the next one. */
 const CUT = 0.06;
-/** The engine and the wind go back to this level, in so many seconds, and return after a while. */
+/** The engine and the wind go back to this level at the loudest crowd, in so many seconds, and return after a while. */
 const DUCK = { level: 0.6, down: 0.1, until: 2.2, up: 0.5 } as const;
 
 /** One clap: when (s), the pitch of the hands (Hz), and how fast it dies away (s). */
@@ -181,15 +181,15 @@ export function createApplause(
   }
 
   return {
-    /** A new take-off: the crowd cheers from the beginning. */
-    play(): void {
+    /** A new jump: the crowd cheers from the beginning, at a share (0 to 1) of its level. */
+    play(share = 1): void {
       const now = ctx.currentTime;
       cut(now);
       const fade = gain(1, output);
       const level = gain(0, fade);
       level.gain.setValueAtTime(0, now);
-      level.gain.linearRampToValueAtTime(LEVEL, now + SWELL);
-      level.gain.setValueAtTime(LEVEL, now + FULL);
+      level.gain.linearRampToValueAtTime(share * LEVEL, now + SWELL);
+      level.gain.setValueAtTime(share * LEVEL, now + FULL);
       level.gain.linearRampToValueAtTime(0, now + CROWD_SECONDS);
       const murmur = band(MURMUR.hz, MURMUR.q, gain(MURMUR.level, level));
       const throat = gain(1 / VOICES.count, level);
@@ -213,7 +213,7 @@ export function createApplause(
       }
       playing = crowd;
       ducked.cancelScheduledValues(now);
-      ducked.setTargetAtTime(DUCK.level, now, DUCK.down / 3);
+      ducked.setTargetAtTime(1 - share * (1 - DUCK.level), now, DUCK.down / 3);
       ducked.setTargetAtTime(1, now + DUCK.until, DUCK.up / 3);
     },
     /** Ends the crowd at once (mute, hidden page); it does not begin again by itself. */

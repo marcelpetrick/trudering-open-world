@@ -48,8 +48,8 @@ export interface AudioApi {
    * `least` seconds at least, where its own shortest time is not longer.
    */
   ownHorn(horn: HornId | undefined, least?: number): void;
-  /** REQ-067: a crowd cheers a take-off from a ramp; a new one takes the place of the last. */
-  cheer(): void;
+  /** REQ-067: a crowd cheers a jump at a level 0..1; a new one takes the place of the last. */
+  cheer(level?: number): void;
   /** REQ-090, REQ-093: a sound of the bus or the bicycle that the player rides. */
   ride(sound: RideSound): void;
   /** REQ-096, REQ-097: a sound of a balloon at a level 0..1 (throwLevel in throwSound.ts). */
@@ -345,9 +345,9 @@ export function createGameAudio(
       }
       heard()?.ownHorn(horn, least);
     },
-    cheer() {
+    cheer(level = 1) {
       stats = { ...stats, cheers: stats.cheers + 1 };
-      heard()?.cheer();
+      heard()?.cheer(level);
     },
     ride(sound) {
       stats = { ...stats, rides: stats.rides + 1, lastRide: sound };

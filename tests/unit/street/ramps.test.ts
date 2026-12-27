@@ -8,6 +8,7 @@ import { redHatchback } from "../../../src/car/spec";
 import {
   APRON,
   apronOf,
+  leftRamp,
   nearWalk,
   placeRamps,
   rampAt,
@@ -79,6 +80,27 @@ describe("the earth over a hole before a ramp", () => {
     expect(rampGround(filled, -APRON.length, 2, 0.5)).toBe(0.5);
     expect(rampGround(filled, -APRON.length + APRON.fade / 2, 2, 0.5)).toBeCloseTo(0.75, 9);
     expect(rampGround(filled, -APRON.length + APRON.fade, 2, 0.5)).toBeCloseTo(1, 9);
+  });
+});
+
+describe("a take-off over the edge of a ramp", () => {
+  // The ramp rises to the east: its edge is at x = 16, and it is 4.6 m wide around z = 20.
+  const step = (x: number, z: number, dx: number, dz = 0) =>
+    leftRamp([{ ...ramp, x: 500 }, ramp], { x, z }, { x: x + dx, z: z + dz });
+
+  test("is a step from the deck to the place behind its edge", () => {
+    expect(step(15.9, 20, 0.5)).toBe(ramp);
+    expect(step(15.9, 22.2, 0.5)).toBe(ramp);
+  });
+
+  test("is none on the deck, beside it, at the low end or from behind", () => {
+    expect(step(15, 20, 0.5), "on the deck").toBeUndefined();
+    expect(step(15.9, 22.2, 0.01, 0.2), "off its side").toBeUndefined();
+    expect(step(15.9, 22.2, 0.2, 0.2), "over its corner to the side").toBeUndefined();
+    expect(step(10.1, 20, -0.5), "back down").toBeUndefined();
+    expect(step(16.2, 20, -0.5), "from behind onto it").toBeUndefined();
+    expect(step(15.9, 23, 0.5), "alongside").toBeUndefined();
+    expect(step(40, 20, 0.5), "on the ground").toBeUndefined();
   });
 });
 

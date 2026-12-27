@@ -346,18 +346,18 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, not in the game yet | P1, AU0 | – | P2, P3, P6, P7, P8, P9 | v0.34.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not in the game yet | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
-| CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
+| CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | after v0.32.0; not decided |
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | part built, not in the game yet | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |
 | CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | part built, not in the game yet | A4, A5, AU1 | – | P2, SP, A7, A9 | v0.34.0 |
 | CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | part built, not in the game yet | A4, A5, A6, AU1 | – | A8, A9 | v0.34.0 |
-| CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game on the big map; the minimap is open | S5 | – | S6 | v0.32.0; the minimap in v0.33.0 |
+| CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | part built | N0 | – | G1 to G6, LC | v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | part built, not in the game yet | W4, AU1 | – | W1, W2, W3, W5 | v0.33.0 |
-| CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | the ramps are in the game; the crowd is not | T5, T6 | – | T7 | v0.32.0; the crowd in v0.33.0 |
+| CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | part built, not in the game yet | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
 v0.32.0 does not have all of wave 1. Since then the ground got B1, B3 and B5 (texts, notes and gauges) and the cuts C5, C6, C9, C11 and C12; B4 is open. A2 and A3 (parachute and landing) are in the game. These parts are built, not in the game yet: the rules P1, P4 and P5 (dogs), PO2, PO3, R1, T2, A4, A5, the models W4, R3 (bus) and R4 (bicycle), and the sounds T6 (crowd), S1 (horns), AU0 (talk), AU1 (balloons, leaves) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. S5 with the bus stops, the school yards (SC2 to SC8) and the 200 km/h of the airplane (A1) are in the game. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.

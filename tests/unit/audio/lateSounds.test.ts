@@ -76,6 +76,11 @@ describe("the later part of the sound", () => {
     const behind = created.filter(({ connect }) =>
       (connect.mock.calls as unknown[][]).some(([to]) => to === ducked[0]),
     );
+    // A quiet crowd needs less room.
+    audio.cheer(0.5);
+    expect(calls(ducked[0] as (typeof created)[number]).map(([to]) => to)).toEqual([
+      0.6, 1, 0.8, 1,
+    ]);
     // The presence filter at the end of the engine, and the gain of the wind.
     expect(behind.map(({ type }) => type)).toEqual(["peaking", ""]);
   });

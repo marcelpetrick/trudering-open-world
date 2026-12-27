@@ -97,6 +97,8 @@ interface WindowEventMap {
   >;
   /** Crash damage, explosion or respawn of the player's vehicle. */
   "car-event": CustomEvent<import("./car/session").CarEvent>;
+  /** REQ-067: the player's vehicle has just left the ground, from a ramp or anywhere else. */
+  "take-off": CustomEvent<import("./car/rampCheers").TakeOff>;
 }
 
 interface Window {

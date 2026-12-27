@@ -847,7 +847,8 @@ describe("the sounds that load after the start", () => {
       ["ownHorn", "tank", 0.5],
       { ownHorns: 1, honks: 1, lastHorn: "tank" },
     ],
-    ["REQ-067 the crowd", (audio) => audio.cheer(), ["cheer"], { cheers: 1 }],
+    ["REQ-067 the crowd", (audio) => audio.cheer(), ["cheer", 1], { cheers: 1 }],
+    ["REQ-067 a quiet crowd", (audio) => audio.cheer(0.4), ["cheer", 0.4], { cheers: 1 }],
     [
       "REQ-090 the doors of the bus",
       (audio) => audio.ride("doors"),

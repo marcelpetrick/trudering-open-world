@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-045: the one list of the features, which main.ts goes through once.
 import { expect, it, vi } from "vitest";
+import { installRampCheers } from "../../../src/car/cheers";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";
 
 it("gives the same game to each feature, once and in the order of the list", () => {
@@ -15,7 +16,7 @@ it("gives the same game to each feature, once and in the order of the list", () 
 });
 
 it("takes the list of the game when it gets no other", () => {
-  // No feature is there yet. The first one that comes changes this line.
-  expect(FEATURES).toEqual([]);
-  expect(() => installFeatures({} as Game)).not.toThrow();
+  expect(FEATURES).toEqual([installRampCheers]);
+  // In the scenes of the tests none of them does anything.
+  expect(() => installFeatures({ scenes: true } as Game)).not.toThrow();
 });

@@ -2405,6 +2405,7 @@ async function start() {
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile) },
+    ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     get audio() {
       return audio;
     },

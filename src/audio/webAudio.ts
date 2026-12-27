@@ -518,7 +518,7 @@ export function createAudio(
         else part.horn.release();
       });
     },
-    cheer: () => play(({ crowd }) => crowd.play()),
+    cheer: (level) => play(({ crowd }) => crowd.play(level)),
     ride: (sound) => play(({ ride }) => ride.play(sound)),
     burst: (sound, level) => play(({ throws }) => throws.burst(sound, level)),
     rustle: (level) => play(({ throws }) => throws.rustle(level)),
