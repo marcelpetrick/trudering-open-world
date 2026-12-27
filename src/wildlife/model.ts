@@ -25,7 +25,9 @@ export interface AnimalView {
   readonly y: number;
   readonly z: number;
   readonly heading: number;
-  /** From `gaitOf`; a mix of two gaits goes over softly from one pose to the other. */
+  /** Its place in its step (rad): keep one per animal, and take it on with `nextPhase`. */
+  readonly phase: number;
+  /** From `gaitOf`, or from `mixGaits` while it goes over from one pose to another. */
   readonly gait: Gait;
 }
 
@@ -76,8 +78,8 @@ export function createAnimalMesh(most: number) {
     mesh.count = packInstances(
       animals.slice(0, most),
       ...([eye, frustum, DRAW_DISTANCE, RADIUS] as const),
-      ({ kind, x, y, z, heading, gait }, slot) => {
-        const limbs = limbsOf(kind, gait);
+      ({ kind, x, y, z, heading, phase, gait }, slot) => {
+        const limbs = limbsOf(kind, phase, gait);
         matrix.makeRotationFromEuler(turn.set(limbs.lean, heading, 0));
         mesh.setMatrixAt(slot, matrix.setPosition(x, y + limbs.height, z));
         kinds.setX(slot, KIND[kind]);

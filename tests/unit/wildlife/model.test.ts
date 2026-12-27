@@ -15,6 +15,8 @@ import {
   LEAP,
   gaitOf,
   limbsOf,
+  mixGaits,
+  nextPhase,
   type AnimalKind,
   type Gait,
   type Pose,
@@ -57,23 +59,34 @@ const range = (all: readonly Vector3[], axis: "x" | "y" | "z") => {
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
 
+/** A pose, and where the animal is in its step after so many metres. */
+interface Moving {
+  readonly phase: number;
+  readonly gait: Gait;
+}
+function after(kind: AnimalKind, pose: Pose, metres = 0, leap?: number): Moving {
+  const gait = gaitOf(kind, pose, leap);
+  return { gait, phase: nextPhase(0, gait, metres) };
+}
+const limbs = (kind: AnimalKind, { phase, gait }: Moving) => limbsOf(kind, phase, gait);
+
 /** Where the corners of an animal are in a pose: the steps of the shader, one after the other. */
-function posed(kind: AnimalKind, gait: Gait, joints?: number[]) {
-  const limbs = limbsOf(kind, gait);
+function posed(kind: AnimalKind, moving: Moving, joints?: number[]) {
+  const turned = limbs(kind, moving);
   const about = (p: Vector3, axis: Vector3, angle: number, pivot: Vector3) =>
     p.sub(pivot).applyAxisAngle(axis, angle).add(pivot);
   return corners(kind)
     .filter(({ joint }) => !joints || joints.includes(joint))
     .map(({ at, joint, pivot }) => {
       const p = at.clone();
-      if (LEGS.includes(joint)) about(p, X, limbs.legs[joint - 1] ?? NaN, pivot);
-      if (joint === JOINT.tail) about(p, X, limbs.tail, pivot);
-      if (joint === JOINT.ear) about(p, Z, limbs.ear * Math.sign(pivot.x), pivot);
+      if (LEGS.includes(joint)) about(p, X, turned.legs[joint - 1] ?? NaN, pivot);
+      if (joint === JOINT.tail) about(p, X, turned.tail, pivot);
+      if (joint === JOINT.ear) about(p, Z, turned.ear * Math.sign(pivot.x), pivot);
       const [neck, head] = [PIVOTS[kind].neck, PIVOTS[kind].head];
-      if (HEAD.includes(joint)) about(p, X, limbs.head, new Vector3(0, ...head));
-      if (joint >= JOINT.neck) about(p, X, limbs.neck, new Vector3(0, ...neck));
-      p.applyAxisAngle(X, limbs.lean);
-      p.y += limbs.height;
+      if (HEAD.includes(joint)) about(p, X, turned.head, new Vector3(0, ...head));
+      if (joint >= JOINT.neck) about(p, X, turned.neck, new Vector3(0, ...neck));
+      p.applyAxisAngle(X, turned.lean);
+      p.y += turned.height;
       return p;
     });
 }
@@ -168,20 +181,16 @@ describe("the shape of the animals (REQ-092)", () => {
 });
 
 describe("the poses", () => {
-  const gait = (kind: AnimalKind, pose: Pose, travelled = 0, leap?: number) =>
-    gaitOf(kind, pose, travelled, leap);
-
   it("stands still with every part as it was built", () => {
     for (const kind of KINDS) {
-      const limbs = limbsOf(kind, gait(kind, "stand", 0.3));
-      expect(limbs.legs.map(Math.abs)).toEqual([0, 0, 0, 0]);
-      const { neck, head, ear, tail, lean, height } = limbs;
+      const { legs, neck, head, ear, tail, lean, height } = limbs(kind, after(kind, "stand", 0.3));
+      expect(legs.map(Math.abs)).toEqual([0, 0, 0, 0]);
       expect([neck, head, ear, tail, lean, height].map(Math.abs)).toEqual([0, 0, 0, 0, 0, 0]);
     }
   });
 
   it("brings the mouth of the fawn to the grass and the nose of the wolf near the ground", () => {
-    const low = (kind: AnimalKind) => range(posed(kind, gait(kind, "graze"), HEAD), "y")[0];
+    const low = (kind: AnimalKind) => range(posed(kind, after(kind, "graze"), HEAD), "y")[0];
     expect(low("fawn")).toBeGreaterThan(0.02);
     expect(low("fawn")).toBeLessThan(0.12);
     expect(low("wolf")).toBeGreaterThan(0.1);
@@ -191,12 +200,12 @@ describe("the poses", () => {
   it("looks up with the head and the ears higher than while it stands", () => {
     for (const kind of KINDS) {
       const top = (pose: Pose, joint: number) =>
-        range(posed(kind, gait(kind, pose), [joint]), "y")[1];
+        range(posed(kind, after(kind, pose), [joint]), "y")[1];
       expect(top("look", JOINT.head)).toBeGreaterThan(top("stand", JOINT.head) + 0.02);
       expect(top("look", JOINT.ear)).toBeGreaterThan(top("stand", JOINT.ear) + 0.02);
       // The tips of the ears come together.
       const tip = (pose: Pose) => {
-        const ear = posed(kind, gait(kind, pose), [JOINT.ear]);
+        const ear = posed(kind, after(kind, pose), [JOINT.ear]);
         const highest = range(ear, "y")[1];
         return Math.abs(ear.find(({ y }) => y === highest)?.x ?? NaN);
       };
@@ -206,14 +215,14 @@ describe("the poses", () => {
 
   it("walks with the legs in crosswise pairs, and the feet stay on the ground", () => {
     for (const kind of KINDS) {
-      const stride = 4 * PIVOTS[kind].hip * Math.sin(gait(kind, "walk").swing);
-      expect(gait(kind, "walk", stride / 4).phase).toBeCloseTo(Math.PI / 2, 9);
-      expect(gait(kind, "walk", stride * 7.25).phase).toBeCloseTo(Math.PI / 2, 9);
-      const { legs } = limbsOf(kind, gait(kind, "walk", stride / 4));
-      const { swing } = gait(kind, "walk");
+      const stride = 4 * PIVOTS[kind].hip * Math.sin(gaitOf(kind, "walk").swing);
+      expect(after(kind, "walk", stride / 4).phase).toBeCloseTo(Math.PI / 2, 9);
+      expect(after(kind, "walk", stride * 7.25).phase).toBeCloseTo(Math.PI / 2, 9);
+      const { legs } = limbs(kind, after(kind, "walk", stride / 4));
+      const { swing } = gaitOf(kind, "walk");
       [swing, -swing, -swing, swing].forEach((angle, i) => expect(legs[i]).toBeCloseTo(angle, 9));
       for (let way = 0; way < stride; way += stride / 16) {
-        const feet = range(posed(kind, gait(kind, "walk", way), LEGS), "y")[0];
+        const feet = range(posed(kind, after(kind, "walk", way), LEGS), "y")[0];
         expect(feet).toBeGreaterThan(-0.03);
         expect(feet).toBeLessThan(0.01);
       }
@@ -221,8 +230,8 @@ describe("the poses", () => {
   });
 
   it("the fawn flees in bounds of 2.2 m, 0.35 m high, front and hind legs in pairs", () => {
-    const at = (way: number) => limbsOf("fawn", gait("fawn", "run", way));
-    const { swing } = gait("fawn", "run");
+    const at = (way: number) => limbs("fawn", after("fawn", "run", way));
+    const { swing } = gaitOf("fawn", "run");
     expect(LEAP).toBe(0.35);
     expect(at(1.1).height).toBeCloseTo(0.35, 9);
     // In the air it is stretched: the front legs ahead (a negative angle), the hind legs back.
@@ -233,7 +242,7 @@ describe("the poses", () => {
       expect(at(2.2).legs[i]).toBeCloseTo(angle, 9),
     );
     // The feet touch the ground between two bounds.
-    expect(range(posed("fawn", gait("fawn", "run", 2.2), LEGS), "y")[0]).toBeCloseTo(0, 1);
+    expect(range(posed("fawn", after("fawn", "run", 2.2), LEGS), "y")[0]).toBeCloseTo(0, 1);
     // The nose goes up first and down before the landing.
     expect(at(0.55).lean).toBeCloseTo(-0.12, 9);
     expect(at(1.65).lean).toBeCloseTo(0.12, 9);
@@ -241,26 +250,55 @@ describe("the poses", () => {
   });
 
   it("bounds only 0.1 m high with reduced motion, still in pairs", () => {
-    const { height, legs } = limbsOf("fawn", gait("fawn", "run", 1.1, 0.1));
+    const { height, legs } = limbs("fawn", after("fawn", "run", 1.1, 0.1));
     expect(height).toBeCloseTo(0.1, 9);
     expect(legs[0]).toBeCloseTo(legs[1], 9);
   });
 
   it("goes over from steps to bounds without a jump", () => {
-    const half = limbsOf("fawn", { phase: 1, swing: 0.5, head: 0, lift: 0.05 }).legs;
-    const [steps, bounds] = [0, 0.1].map(
-      (lift) => limbsOf("fawn", { phase: 1, swing: 0.5, head: 0, lift }).legs,
-    );
+    const at = (lift: number) => limbsOf("fawn", 1, { swing: 0.5, head: 0, lift, stride: 1 }).legs;
+    const half = at(0.05);
+    const [steps, bounds] = [0, 0.1].map(at);
     half.forEach((angle, i) =>
       expect(angle).toBeCloseTo(((steps?.[i] ?? NaN) + (bounds?.[i] ?? NaN)) / 2, 9),
     );
   });
 
+  it("goes over from any pose to any other without a jump of a leg, however far it has come", () => {
+    for (const kind of KINDS)
+      for (const from of POSES)
+        for (const to of POSES) {
+          let phase = 0;
+          let last: readonly number[] | undefined;
+          let most = 0;
+          // 12 m in steps of 1 cm: each gait begins anew several times. A walk turns 0.038 rad in one.
+          for (let step = 0; step <= 1200; step++) {
+            const gait = mixGaits(gaitOf(kind, from), gaitOf(kind, to), step / 1200);
+            phase = nextPhase(phase, gait, 0.01);
+            const { legs } = limbsOf(kind, phase, gait);
+            const before = last ?? legs;
+            most = Math.max(most, ...legs.map((leg, i) => Math.abs(leg - (before[i] ?? NaN))));
+            last = legs;
+          }
+          expect(most, `${kind} ${from} ${to}`).toBeLessThan(0.05);
+        }
+  });
+
+  it("mixes every number of two gaits by the share", () => {
+    const [walk, run] = [gaitOf("fawn", "walk"), gaitOf("fawn", "run")];
+    expect(mixGaits(walk, run, 0)).toEqual(walk);
+    const { swing, head, lift, stride } = mixGaits(gaitOf("fawn", "graze"), run, 0.25);
+    expect(swing).toBeCloseTo(0.25 * 0.75, 9);
+    expect(head).toBeCloseTo(-0.75, 9);
+    expect(lift).toBeCloseTo(0.25 * 0.35, 9);
+    expect(stride).toBeCloseTo(0.75 * walk.stride + 0.25 * 2.2, 9);
+  });
+
   it("the wolf trots off without a bound, whatever the height of a leap", () => {
-    const { swing, lift, phase } = gait("wolf", "run", 1.9 / 4, 0.35);
-    expect([lift, swing]).toEqual([0, 0.6]);
+    const { gait, phase } = after("wolf", "run", 1.9 / 4, 0.35);
+    expect([gait.lift, gait.swing]).toEqual([0, 0.6]);
     expect(phase).toBeCloseTo(Math.PI / 2, 9);
-    const { legs, height, lean, tail } = limbsOf("wolf", gait("wolf", "run", 1.9 / 4));
+    const { legs, height, lean, tail } = limbs("wolf", after("wolf", "run", 1.9 / 4));
     [0.6, -0.6, -0.6, 0.6].forEach((angle, i) => expect(legs[i]).toBeCloseTo(angle, 9));
     expect(height).toBeLessThan(0);
     expect(Math.abs(lean)).toBe(0);
@@ -323,7 +361,7 @@ describe("the shader", () => {
 
 describe("the mesh of all animals", () => {
   const animal = (part: Partial<AnimalView>): AnimalView => ({
-    ...{ kind: "fawn", x: 0, y: 500, z: 0, heading: 0, gait: gaitOf("fawn", "stand", 0) },
+    ...{ kind: "fawn", x: 0, y: 500, z: 0, heading: 0, ...after("fawn", "stand") },
     ...part,
   });
   const EYE = { x: 0, z: 0 };
@@ -354,12 +392,12 @@ describe("the mesh of all animals", () => {
 
   it("puts each animal in its place, turned to its heading, with its own numbers", () => {
     const { mesh, update } = createAnimalMesh(3);
-    const run = gaitOf("fawn", "run", 1.1);
-    const look = gaitOf("wolf", "look", 0);
+    const run = after("fawn", "run", 1.1);
+    const look = after("wolf", "look");
     update(
       [
-        animal({ x: 3, z: 4, heading: Math.PI / 2, gait: run }),
-        animal({ kind: "wolf", x: -5, gait: look }),
+        animal({ x: 3, z: 4, heading: Math.PI / 2, ...run }),
+        animal({ kind: "wolf", x: -5, ...look }),
       ],
       EYE,
     );
@@ -372,7 +410,7 @@ describe("the mesh of all animals", () => {
     // Heading 90° looks along +x.
     const ahead = new Vector3(0, 0, 1).transformDirection(matrixOf(mesh, 0));
     expect(ahead.x).toBeCloseTo(1, 5);
-    const [flying, looking] = [limbsOf("fawn", run), limbsOf("wolf", look)];
+    const [flying, looking] = [limbs("fawn", run), limbs("wolf", look)];
     values(mesh, "beastLegs", 0).forEach((one, i) =>
       expect(one).toBeCloseTo(flying.legs[i] ?? NaN, 6),
     );
@@ -383,7 +421,7 @@ describe("the mesh of all animals", () => {
 
   it("tips the whole fawn up at the start of a bound", () => {
     const { mesh, update } = createAnimalMesh(1);
-    update([animal({ heading: 1, gait: gaitOf("fawn", "run", 0.55) })], EYE);
+    update([animal({ heading: 1, ...after("fawn", "run", 0.55) })], EYE);
     const nose = new Vector3(0, 0, 1).transformDirection(matrixOf(mesh, 0));
     expect(nose.y).toBeCloseTo(Math.sin(0.12), 5);
     expect(Math.atan2(nose.x, nose.z)).toBeCloseTo(1, 5);
@@ -417,6 +455,6 @@ describe("the mesh of all animals", () => {
   it("has every pose for both animals", () => {
     for (const kind of KINDS)
       for (const pose of POSES)
-        for (const p of posed(kind, gaitOf(kind, pose, 0.4))) expect(p.y).toBeGreaterThan(-0.05);
+        for (const p of posed(kind, after(kind, pose, 0.4))) expect(p.y).toBeGreaterThan(-0.05);
   });
 });
