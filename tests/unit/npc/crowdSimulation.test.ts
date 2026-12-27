@@ -24,13 +24,14 @@ const crowd = (target: number, change: NpcOptions = {}) =>
 
 describe("the crowd around the player (REQ-026, A-59)", () => {
   it("reaches the limit in a busy ring and stays below it on a lone side street", () => {
-    // The streets of the town hold 176 people in the ring.
-    const sizes = [100, 300].map((target) => {
+    // The streets of the town hold 176 people in the ring, and half as many more in a crowd that
+    // may be half as large again (REQ-091).
+    const sizes = [100, 200, 300].map((target) => {
       const npc = crowd(target);
       npc.step(CHECK, view());
       return npc.pedestrians.length;
     });
-    expect(sizes).toEqual([100, 176]);
+    expect(sizes).toEqual([100, 176, 263]);
     // One path of 120 m in the ring: 15 slots of a side street, 0.4 people each.
     const lone = createNpcSimulation(graphOf([], { xz: [600, 0, 1800, 0], e: [0, 1, 0] }), {
       pedestrianRing: { ...PEDESTRIAN_RING, target: 150 },

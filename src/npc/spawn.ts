@@ -14,6 +14,8 @@ export interface Ring {
 
 // REQ-026: new ones appear 60 to 180 m away and out of view; beyond 200 m they go.
 export const CAR_RING: Ring = { min: 60, max: 180, despawn: 200, target: 10 };
+/** The most traffic cars that were measured (REQ-091): the picture has room for them. */
+export const MOST_CARS = 30;
 export const PEDESTRIAN_RING: Ring = { min: 60, max: 180, despawn: 200, target: 100 };
 
 export interface Slot {

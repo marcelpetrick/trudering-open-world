@@ -19,7 +19,7 @@ import type { Box, CarBox } from "../cars/collision";
 import { bodyHeading } from "../cars/flight";
 import { wreckHeight, type Wreck } from "../cars/pileup";
 import { FLAT_HEIGHT } from "../cars/press";
-import { CAR_RING } from "../npc/spawn";
+import { MOST_CARS } from "../npc/spawn";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
 import { createPacking, type StreetVisibility } from "./packing";
@@ -95,25 +95,23 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
     };
   });
 
-  const levels = createCarMeshes("Parked cars", sites.length + CAR_RING.target).map(
-    (cars, level) => {
-      mesh.add(cars.mesh);
-      /** Each level packs all cars, but sees only its own ones. */
-      const items = parked.map((car) => ({
-        ...{ car, center: car.center, radius: car.radius },
-        get gone() {
-          return car.gone || car.level !== level;
-        },
-      }));
-      const packing = createPacking(cars.mesh, items, cars.slots, ({ car }, slot) => {
-        cars.mesh.setMatrixAt(slot, car.matrix);
-        cars.look(slot, car.variant, car.paint, car.plate);
-        cars.pose(slot, STILL);
-      });
-      packing.update(() => true);
-      return { cars, items, packing };
-    },
-  );
+  const levels = createCarMeshes("Parked cars", sites.length + MOST_CARS).map((cars, level) => {
+    mesh.add(cars.mesh);
+    /** Each level packs all cars, but sees only its own ones. */
+    const items = parked.map((car) => ({
+      ...{ car, center: car.center, radius: car.radius },
+      get gone() {
+        return car.gone || car.level !== level;
+      },
+    }));
+    const packing = createPacking(cars.mesh, items, cars.slots, ({ car }, slot) => {
+      cars.mesh.setMatrixAt(slot, car.matrix);
+      cars.look(slot, car.variant, car.paint, car.plate);
+      cars.pose(slot, STILL);
+    });
+    packing.update(() => true);
+    return { cars, items, packing };
+  });
   const refresh = (changed: readonly number[]) => {
     for (const { items, packing } of levels)
       packing.refresh(changed.map((index) => items[index] as (typeof items)[number]));

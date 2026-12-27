@@ -15,8 +15,9 @@ import {
   type BusyPlace,
   busyPlaces,
   crowdRing,
+  trafficRing,
 } from "../../../src/npc/crowd";
-import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
+import { CAR_RING, MOST_CARS, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { graphOf, lane } from "./fixtures";
 
 /** A main street (50 km/h) along z = 0 and a side street (30 km/h) along z = 200. */
@@ -123,6 +124,10 @@ describe("crowd slots", () => {
     expect(crowdSize(slots(1), 100)).toBe(1);
     expect(crowdSize(slots(100), 100)).toBe(Math.ceil(200 * PEOPLE_PER_SHARE));
     expect(crowdSize(slots(100), 7)).toBe(7);
+    // A larger crowd is denser in every street, not only in the busy ones (REQ-091).
+    expect(crowdSize(slots(100), 200)).toBe(80);
+    expect(crowdSize(slots(100), 400)).toBe(160);
+    expect(crowdSize(slots(100), 600)).toBe(240);
   });
 
   it("are picked by share, and the nearer of two picks wins", () => {
@@ -205,10 +210,19 @@ describe("the crowd of the real map (REQ-026, A-59)", () => {
     expect(limit("high", "")).toBe(PEDESTRIAN_TARGET.high);
     expect(limit("high", "?people=30")).toBe(PEDESTRIAN_TARGET.high);
     expect(limit("high", "?profile&people=30")).toBe(30);
-    expect(limit("low", "?profile&people=200")).toBe(200);
+    expect(limit("low", "?profile&people=600")).toBe(600);
     // Nonsense and more than the measured range keep the limit of the quality.
-    for (const people of ["", "0", "-5", "2.5", "many", "201"]) {
+    for (const people of ["", "0", "-5", "2.5", "many", "601"]) {
       expect(limit("low", `?profile&people=${people}`)).toBe(PEDESTRIAN_TARGET.low);
     }
+  });
+
+  it("REQ-091 has more cars on high quality, and another number only in a profiling run", () => {
+    const cars = (quality: "low" | "high", search: string) => trafficRing(quality, search).target;
+    expect(trafficRing("low", "")).toEqual(CAR_RING);
+    expect(cars("high", "")).toBe(20);
+    expect(cars("high", "?cars=5")).toBe(20);
+    expect(cars("low", "?profile&cars=30")).toBe(MOST_CARS);
+    expect(cars("low", "?profile&cars=31")).toBe(CAR_RING.target);
   });
 });

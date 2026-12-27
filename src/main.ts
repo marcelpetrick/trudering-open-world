@@ -140,7 +140,7 @@ import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS } from "./missions/paint";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
-import { busyPlaces, crowdRing } from "./npc/crowd";
+import { busyPlaces, crowdRing, trafficRing } from "./npc/crowd";
 import { createLayerPlace } from "./npc/layerPlace";
 import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
@@ -681,6 +681,7 @@ async function start() {
       insideFootprint: world.collider.insideFootprint,
       // REQ-026, A-59: how many people walk around the player, and where most of them are.
       pedestrianRing: crowdRing(look.quality, location.search),
+      carRing: trafficRing(look.quality, location.search),
       busyPlaces: crowded,
       // REQ-077: the parked cars draw the traffic in their meshes.
       carHost: streetLife?.carHost,

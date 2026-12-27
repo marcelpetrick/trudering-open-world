@@ -1437,6 +1437,37 @@ turns, so both had the same load (22 to 46 before, 20 to 41 after):
   browser seems to stop at about 100 frames per second, so the crowd costs less than what is left at that
   rate. A phone is not measured.
 
+### Twice the people and the cars on high quality (REQ-091)
+
+Measured on 2026-12-27 with version 0.32.30 and the scene benchmark on the graphics card (`--gpu`):
+Intel Core i9-12900H with Iris Xe, 1,280 × 720 pixels, high quality, nothing else running. Four builds
+differ only in the two limits. "Most people" and "most cars" are limits; a quiet street holds fewer. Each
+value is the time of the processor per picture in ms, mean and 95th percentile (95 of 100 pictures
+take no longer). Each build ran twice, the third one once. The table holds the mean of the runs.
+
+| Most people, most cars | Start, on foot | Drive at 50 km/h | Busy junction | Card, junction |
+| --- | --- | --- | --- | --- |
+| 200, 10 (before) | 4.9, 7.2 | 4.6, 6.7 | 4.7, 6.9 | 10.4 |
+| 400, 20 | 5.2, 8.1 | 5.0, 7.2 | 5.0, 7.4 | 10.5 |
+| 600, 20 | 5.6, 8.8 | 4.9, 6.8 | 5.4, 8.1 | 10.4 |
+| 600, 30 | 5.4, 8.4 | 5.0, 7.3 | 5.4, 8.3 | 10.5 |
+
+A picture at 60 pictures per second may take 16.7 ms. No picture of these runs came late because of
+the processor. The larger crowds cost 0.2 to 0.7 ms more than before, and the card sees no difference.
+
+How the traffic flows, in the simulation of 4 minutes at three places around the start:
+
+| Most people, most cars | People in the ring | Cars that stand | Longest stop |
+| --- | --- | --- | --- |
+| 200, 10 | 132 to 146 | 1 to 3 % | 9 s |
+| 400, 20 | 263 to 291 | 7 to 18 % | 27 s |
+| 600, 30 | 395 to 436 | 16 to 24 % | 33 s |
+
+So high quality has 400 people and 20 cars since 0.32.31. Low quality keeps 100 and 10: no phone was
+measured. The larger numbers wait for the part that watches the time of a picture (CR-20.3). The
+triangles stay within their limits (start 558,219 of 611,393). To measure other numbers, add
+`?profile&people=600&cars=30` to the address.
+
 ### Cold load with the Markgrafenschule area (REQ-049)
 
 [REQ-001](requirements.md#requirements) asks for the 3D scene within 15 s.

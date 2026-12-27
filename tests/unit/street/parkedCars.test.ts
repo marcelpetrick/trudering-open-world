@@ -17,7 +17,7 @@ import type { Box } from "../../../src/cars/collision";
 import { createBody } from "../../../src/cars/flight";
 import type { Wreck } from "../../../src/cars/pileup";
 import { FLAT_HEIGHT, type Press } from "../../../src/cars/press";
-import { CAR_RING } from "../../../src/npc/spawn";
+import { MOST_CARS } from "../../../src/npc/spawn";
 import { parkedCarAt } from "../../../src/police/chase";
 import { parkedBoxes, variantAt, withParkedCars } from "../../../src/street/parkedCars";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
@@ -80,7 +80,7 @@ it("draws the moving cars in the same meshes, before the parked ones (REQ-077)",
   const [near, far] = levelsOf(life) as [InstancedMesh, InstancedMesh];
   expect(host.meshes.map(({ mesh }) => mesh)).toEqual(levelsOf(life));
   life.updateView({ x: 600, z: 0 });
-  const fleet = createFleet("Cars", CAR_RING.target, host);
+  const fleet = createFleet("Cars", MOST_CARS, host);
   const show = (cars: number, distance: number) => {
     fleet.begin();
     for (let id = 0; id < cars; id++) {
@@ -103,15 +103,15 @@ it("draws the moving cars in the same meshes, before the parked ones (REQ-077)",
   show(2, 5);
   expect(written.version).toBe(version + 1);
   // All of them fit in front of the parked ones, in every level.
-  show(CAR_RING.target, 30);
+  show(MOST_CARS, 30);
   expect(variants(near)).toEqual([1]);
-  expect(variants(far)).toEqual(Array.from({ length: CAR_RING.target }, () => 5));
+  expect(variants(far)).toEqual(Array.from({ length: MOST_CARS }, () => 5));
   expect([near.visible, far.visible]).toEqual([true, true]);
   show(0, 0);
   expect(counts(life)).toEqual([1, 0]);
   expect(far.visible).toBe(false);
   // Every site and every moving car has a slot.
-  expect(near.instanceMatrix.count).toBe(2 + CAR_RING.target);
+  expect(near.instanceMatrix.count).toBe(2 + MOST_CARS);
 });
 
 it("draws both levels and a hit car once unseen while the game loads (REQ-073)", () => {

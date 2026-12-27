@@ -70,12 +70,12 @@ test("REQ-026 more people walk around the player on high quality", async ({ page
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   await expect
     .poll(() => page.evaluate(() => window.__game?.npc?.pedestrians ?? 0), { timeout: 20_000 })
-    .toBeGreaterThanOrEqual(150);
+    .toBeGreaterThanOrEqual(250);
   const { npc, render } = await page.evaluate(() => ({
     npc: window.__game?.npc,
     render: window.__game?.render,
   }));
-  expect(npc?.pedestrians ?? Infinity).toBeLessThanOrEqual(200);
+  expect(npc?.pedestrians ?? Infinity).toBeLessThanOrEqual(400);
   await expectCheapStep(page);
   expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
   expect(render?.triangles ?? Infinity).toBeLessThanOrEqual(MAX_TRIANGLES);

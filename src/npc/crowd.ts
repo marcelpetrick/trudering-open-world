@@ -6,7 +6,8 @@
  */
 import type { QualitySetting } from "../look/quality";
 import type { RoadGraph, WalkEdge } from "./graph";
-import { PEDESTRIAN_RING, walkSlots, type Ring, type Slot } from "./spawn";
+import { MOST_PEOPLE } from "./places";
+import { CAR_RING, MOST_CARS, PEDESTRIAN_RING, walkSlots, type Ring, type Slot } from "./spawn";
 
 /** A place that draws people. */
 export interface BusyPlace {
@@ -23,14 +24,16 @@ export interface CrowdSlot extends Slot {
 /** The most people around the player on each quality setting (measured in docs/perf.md). */
 export const PEDESTRIAN_TARGET: Readonly<Record<QualitySetting, number>> = {
   low: PEDESTRIAN_RING.target,
-  high: 200,
+  high: 400,
 };
-/** The most people that a profiling run may ask for: the measured range. */
-const PROFILE_MOST = 200;
+/** The most cars around the player on each quality setting (REQ-091). */
+const CAR_TARGET: Readonly<Record<QualitySetting, number>> = { low: CAR_RING.target, high: 20 };
 /** Metres of path that a full slot stands for. */
 export const SLOT_SPACING = 8;
 /** People per share: about one person for every 20 m of path in a side street. */
 export const PEOPLE_PER_SHARE = 0.4;
+/** Up to this limit the streets are as busy as that; a larger crowd is denser everywhere. */
+const PLAIN_CROWD = 200;
 /** Streets from this limit (m/s) are main streets, up to MAIN_REACH m from their lanes. */
 const MAIN_SPEED = 50 / 3.6;
 const MAIN_REACH = 25;
@@ -72,13 +75,24 @@ export function busyPlaces(
   ];
 }
 
-/** The ring for a quality setting. `?profile&people=N` measures another limit (docs/perf.md). */
-export function crowdRing(quality: QualitySetting, search: string): Ring {
+/** What a profiling run asks for, up to the measured range; else the number of the setting. */
+function targetOf(search: string, name: string, most: number, usual: number) {
   const query = new URLSearchParams(search);
-  const asked = query.has("profile") ? Number(query.get("people")) : 0;
-  const valid = Number.isInteger(asked) && asked > 0 && asked <= PROFILE_MOST;
-  return { ...PEDESTRIAN_RING, target: valid ? asked : PEDESTRIAN_TARGET[quality] };
+  const asked = query.has("profile") ? Number(query.get(name)) : 0;
+  return Number.isInteger(asked) && asked > 0 && asked <= most ? asked : usual;
 }
+
+/** The ring for a quality setting. `?profile&people=N` measures another limit (docs/perf.md). */
+export const crowdRing = (quality: QualitySetting, search: string): Ring => ({
+  ...PEDESTRIAN_RING,
+  target: targetOf(search, "people", MOST_PEOPLE, PEDESTRIAN_TARGET[quality]),
+});
+
+/** The same for the traffic, with `?profile&cars=N` (REQ-091). */
+export const trafficRing = (quality: QualitySetting, search: string): Ring => ({
+  ...CAR_RING,
+  target: targetOf(search, "cars", MOST_CARS, CAR_TARGET[quality]),
+});
 
 interface Draw {
   readonly x: number;
@@ -174,7 +188,7 @@ export function edgeShares(graph: RoadGraph, slots: readonly CrowdSlot[]): Float
 export function crowdSize(slots: readonly CrowdSlot[], most: number): number {
   let shares = 0;
   for (const { share } of slots) shares += share;
-  return Math.min(most, Math.ceil(shares * PEOPLE_PER_SHARE));
+  return Math.min(most, Math.ceil(shares * PEOPLE_PER_SHARE * Math.max(1, most / PLAIN_CROWD)));
 }
 
 /** A random slot, busy ones more often; the nearer of two picks, so more are near (x, z). */
