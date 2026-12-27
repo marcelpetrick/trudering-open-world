@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The police in the game (REQ-051, REQ-061): the chase, the arrest scene, and what the player sees and
+ * hears of both. The rules are in patrol.ts, custody.ts and arrest.ts. An error stays here (REQ-080):
+ * the player is free where they are, and the police start again. So `patrol` and `custody` do not live
+ * as long as the game: read them each time.
+ */
+import type { Camera, Object3D } from "three";
+import { soundMode } from "../audio/bridge";
+import type { GameAudio } from "../audio/facade";
+import { travelOf } from "../cars/collision";
+import type { CarEffects } from "../fx";
+import type { createGuard } from "../guard";
+import { blanketOf, type BodiesNow } from "../game/bodies";
+import type { Collider } from "../game/collision";
+import type { Moment } from "../game/frame";
+import { isStandable, START_MODE, type ModeState } from "../game/mode";
+import type { GameOptions } from "../game/options";
+import { figureOut, type Play } from "../game/play";
+import { onFoot, playerEar, type PlayerPlace } from "../game/playerPlace";
+import { STEP } from "../game/walker";
+import type { PeopleScene } from "../npc/scene";
+import { endPicnic } from "../picnic/state";
+import type { Solids } from "../plane/solids";
+import type { PointXZ } from "../street/posts";
+import type { createPoliceBanner } from "../ui/policeBanner";
+import { createArrest, SCENE, type ArrestCue, type Player3D } from "./arrest";
+import { arrestRoom, arrestSetting } from "./arrestPlace";
+import type { createArrestStage } from "./arrestStage";
+import { pickView } from "./arrestView";
+import type { HitKind } from "./chase";
+import { createCustody, type Custody } from "./custody";
+import type { PolicePose } from "./drive";
+import type { createPoliceModel } from "./model";
+import { createPatrol, type Patrol } from "./patrol";
+import { longerBy } from "./space";
+import type { Squad } from "./squad";
+
+/** Half the width of somebody on foot, for the traffic that waits for them. */
+const HALF_BODY = 0.35;
+/** The people around look at the scene again after so many steps (REQ-028). */
+const ALARM_STEPS = 120;
+/** Slower than this (m/s) everybody stands, and the scene may begin. */
+const STANDS = 0.2;
+
+type Spot = Pick<PlayerPlace, "x" | "z">;
+type View = ReturnType<typeof pickView>;
+
+/** What the police need of the game. */
+export interface PoliceGame {
+  readonly guard: Pick<ReturnType<typeof createGuard>, "part">;
+  readonly play: Play;
+  readonly player: () => PlayerPlace;
+  readonly npcs: Pick<PeopleScene, "part" | "now" | "cars" | "everybody">;
+  readonly world: {
+    readonly heightAt: (x: number, z: number) => number;
+    readonly area: { readonly contains: (x: number, z: number) => boolean };
+    readonly collider: Collider;
+  };
+  readonly solids: Pick<Solids, "prepare" | "touch">;
+  readonly bodiesNow: BodiesNow;
+  readonly gameOptions: { readonly current: Pick<GameOptions, "policeChases" | "arrestScene"> };
+  /** The sound of now: after an error there is a new one. */
+  readonly audio: Pick<GameAudio, "siren" | "setMode" | "crash" | "shout">;
+  /** How loud a sound from a place is for the player, 0 to 1. */
+  readonly level: (x: number, z: number) => number;
+  readonly effects: Pick<CarEffects, "dust">;
+  readonly camera: Pick<Camera, "position">;
+  /** The player's figure in the scene. */
+  readonly figure: Pick<Object3D, "visible" | "position" | "rotation">;
+  readonly sight: { readonly canSee: (x: number, z: number) => boolean };
+  /** A car runs into a post (REQ-041). */
+  readonly knock: (point: PointXZ, normal: PointXZ, push: number, travel: PointXZ) => unknown;
+  readonly dismount: () => void;
+  readonly placeWalker: (spot: Spot, heading: number) => void;
+  readonly setMode: (mode: ModeState) => void;
+  /** Puts the camera at a view. */
+  readonly watch: (view: View) => void;
+}
+
+/** What is made while the game loads; without lanes there is no chase and nothing of it. */
+export interface PoliceParts {
+  readonly squad: Squad | undefined;
+  readonly model: ReturnType<typeof createPoliceModel> | undefined;
+  readonly stage: ReturnType<typeof createArrestStage> | undefined;
+  readonly banner: ReturnType<typeof createPoliceBanner> | undefined;
+}
+
+export function createPoliceScene(game: PoliceGame, { squad, model, stage, banner }: PoliceParts) {
+  const { play, player, npcs, world, bodiesNow, figure } = game;
+  let patrol: Patrol | undefined;
+  let custody: Custody | undefined;
+  /** The police cars as drawn, the nearest to the player first. */
+  let drawn: readonly PolicePose[] = [];
+  /** The view of the running scene, and the player's figure in it as drawn. */
+  let view: View | undefined;
+  let arrested: Player3D | undefined;
+  const arrest = createArrest({ heightAt: world.heightAt, seed: 3 });
+  const part = game.guard.part("police", {
+    off() {
+      // The player is free where they are.
+      patrol = custody = undefined;
+      drawn = [];
+      arrested = view = undefined;
+      arrest.stop();
+      game.audio.siren(undefined);
+      banner?.show("idle");
+      model?.clear();
+      if (stage) stage.group.visible = false;
+      figure.visible = figureOut(play);
+      // The arrest scene stops the engine of the car that the player sits in.
+      game.audio.setMode(soundMode(player()));
+    },
+    restart: add,
+  });
+  function add() {
+    if (!squad) return;
+    patrol = part.wrap(
+      createPatrol(squad, () => game.gameOptions.current.policeChases),
+      {
+        nearestTo: () => [],
+        distance: () => undefined,
+        stopCar: () => undefined,
+        rollOver: () => [],
+        takeKnocks: () => [],
+      },
+    );
+    custody = part.wrap(
+      createCustody(arrest, () => game.gameOptions.current.arrestScene),
+      { step: () => [] },
+    );
+  }
+  add();
+
+  const room = arrestRoom(
+    (x, z, radius) => world.area.contains(x, z) && isStandable(world.collider, x, z, radius),
+    () => bodiesNow({ without: ["people", "walker", "picnic"] }),
+  );
+  /** Everybody stands: the scene may begin (REQ-061). */
+  const allStand = (police: Patrol) =>
+    Math.abs(player().speed) < STANDS && Math.abs(police.pose?.speed ?? 0) < STANDS;
+
+  /** The best view of a figure at a place, clear of walls, trees and vehicles. */
+  function viewOf({ x, z }: Spot, police: Patrol) {
+    game.solids.prepare(x, z);
+    const { car, vehicle } = play;
+    const { length, width, height } = vehicle.spec;
+    return pickView({
+      figure: { x, y: world.heightAt(x, z), z },
+      police: police.nearestTo({ x, z })[0] ?? { x, z },
+      camera: game.camera.position,
+      vehicles: [
+        // Cars have a height of their own; a railing and a tree on the ground count as this high.
+        ...bodiesNow({ without: ["vehicle", "people", "walker", "picnic"] }).map((box) => ({
+          ...box,
+          height: box.height ?? 1.6,
+        })),
+        {
+          ...{ x: car.x, z: car.z, heading: car.heading, height },
+          ...{ halfLength: length / 2, halfWidth: width / 2 },
+        },
+      ],
+      solid: (px, py, pz) => game.solids.touch(px, py, pz, 0.3) > 0,
+    });
+  }
+
+  /** The place of the scene; on foot the player leaves the pogo stick and the picnic. */
+  function placeOf(police: Patrol) {
+    const driving = play.mode.ground === "car";
+    if (!driving) {
+      game.dismount();
+      play.picnic = endPicnic(play.picnic);
+    }
+    room.refresh();
+    const setting = arrestSetting({
+      walker: play.walker,
+      vehicle: driving ? { car: play.car, spec: play.vehicle.spec } : undefined,
+      cars: police.nearestTo(driving ? play.car : play.walker),
+      free: room.free,
+    });
+    if (!setting) return undefined;
+    const at = viewOf(setting.figure, police);
+    // From high above, nobody can walk through the picture.
+    const low = at.eye.y < at.target.y + 3;
+    return { ...setting, view: at, viewer: low ? at.eye : undefined };
+  }
+
+  function playCue({ kind, x, z }: ArrestCue) {
+    const level = game.level(x, z);
+    if (kind === "dust") game.effects.dust({ x, y: world.heightAt(x, z), z }, 8);
+    else if (kind === "thump") game.audio.crash("baton", level);
+    else if (kind === "whistle") game.audio.crash("whistle", level);
+    else game.audio.shout(0.6 * level);
+  }
+
+  /** The player is free beside the vehicle, with the camera on the side where it was. */
+  function free({ x, z, heading }: NonNullable<Custody["released"]>) {
+    game.placeWalker({ x, z }, heading);
+    if (view) play.orbit = { ...play.orbit, yaw: Math.atan2(x - view.eye.x, z - view.eye.z) };
+    if (play.mode.ground === "car") game.setMode(START_MODE);
+  }
+
+  /** One fixed step of the arrest scene (REQ-061), after the step of the chase. */
+  function stepArrest(police: Patrol) {
+    // The part can end in the middle of this step (REQ-080).
+    const now = custody;
+    if (!now) return;
+    const before = arrest.running;
+    if (before) room.refresh();
+    const cues = now.step({
+      phase: police.phase,
+      standing: () => allStand(police),
+      setting: () => {
+        const place = placeOf(police);
+        view = place?.view;
+        return place;
+      },
+    });
+    if (custody !== now) {
+      // The scene can have begun after the part went off.
+      arrest.stop();
+      view = undefined;
+      return;
+    }
+    cues.forEach(playCue);
+    const { place, busy, released } = now;
+    // The engine stops and the door opens.
+    if (!before && place && play.mode.ground === "car") game.audio.setMode("walk");
+    if (!arrest.running && !busy && !released) view = undefined;
+    // People nearby stop and watch (REQ-028).
+    if (place && Math.round(arrest.seconds / STEP) % ALARM_STEPS === 1) {
+      npcs.part.run(() => npcs.now?.simulation.alarm(place.x, place.z), undefined);
+    }
+    if (released) free(released);
+  }
+
+  function runPatrol(police: Patrol) {
+    const now = player();
+    const driving = now.state === "car";
+    police.step({
+      driving,
+      player: now,
+      longer: driving ? longerBy(play.vehicle.spec) : 0,
+      afoot: onFoot(now),
+      hidden: now.state === "inside",
+      blanket: blanketOf(play.picnic),
+      // The car grid has the parked cars; the people and the blanket come on their own.
+      boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
+      people: npcs.everybody,
+      traffic: npcs.cars,
+      canSee: game.sight.canSee,
+      scene: custody?.scene,
+    });
+    // The police cars knock posts over by the rules of the player's car (REQ-041).
+    for (const pose of police.poses) {
+      if (!pose.post) continue;
+      game.knock(pose.post.point, pose.post.normal, pose.post.impactSpeed, travelOf(pose));
+    }
+    stepArrest(police);
+  }
+
+  return {
+    part,
+    arrest,
+    /** The chase of now, and what follows the catch; undefined without police. */
+    get patrol() {
+      return patrol;
+    },
+    get custody() {
+      return custody;
+    },
+    get drawn() {
+      return drawn;
+    },
+    get arrested() {
+      return arrested;
+    },
+    /** The arrest scene runs: the player can do nothing. */
+    get busy(): boolean {
+      return custody?.busy === true;
+    },
+    /** The police hold the vehicle, or the arrest scene runs. */
+    get holds(): boolean {
+      return custody?.busy === true || patrol?.held === true;
+    },
+    /** The player's figure is out of the vehicle in the running scene. */
+    get out(): boolean {
+      return arrest.running && arrest.seconds > SCENE.figureOut;
+    },
+    /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
+    hit(kind: HitKind, id: number) {
+      patrol?.hit(kind, id, player().state === "car");
+    },
+    /** One fixed step of the chase (REQ-051), after the step of the player's car. */
+    step: () => {
+      part.run(() => {
+        if (patrol) runPatrol(patrol);
+      }, undefined);
+    },
+    /** The police cars, their banner and the siren, once per frame. */
+    draw: ({ ticks }: Pick<Moment, "ticks">) => {
+      if (!patrol) return;
+      drawn = patrol.nearestTo(player());
+      model?.update(patrol.places, game.camera.position, patrol.flashing, ticks * STEP);
+      banner?.show(patrol.phase);
+      game.audio.siren(patrol.distance(playerEar(player())));
+    },
+    /**
+     * Places the officers and the player's figure of the arrest scene (REQ-061), and gives the figure
+     * back to the walker after it. Returns the bodies for which traffic and people make way.
+     */
+    show({ rest, ticks }: Pick<Moment, "rest" | "ticks">) {
+      const before = arrested;
+      const share = rest / STEP;
+      arrested = arrest.figure(share);
+      const officers = arrested ? arrest.drawOfficers(share) : [];
+      if (arrested) {
+        figure.visible = arrested.shown;
+        figure.position.set(arrested.x, arrested.y, arrested.z);
+        figure.rotation.y = arrested.heading;
+      } else if (before) {
+        figure.visible = figureOut(play);
+      }
+      if (arrested ?? before) stage?.update(officers, arrested, ticks * STEP);
+      const people = arrested ? [...officers, arrested] : [];
+      return people
+        .filter(({ shown }) => shown)
+        .map(({ x, z, heading }) => {
+          return { x, z, heading, speed: 0, halfLength: HALF_BODY, halfWidth: HALF_BODY };
+        });
+    },
+    /** The camera of the running scene. */
+    watch: () => {
+      if (!view) return;
+      game.watch(view);
+      // The frame in which the scene ends still shows it; the next one has the normal view.
+      if (!custody?.busy) view = undefined;
+    },
+  };
+}
+
+export type PoliceScene = ReturnType<typeof createPoliceScene>;

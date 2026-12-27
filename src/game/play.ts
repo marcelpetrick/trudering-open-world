@@ -61,6 +61,10 @@ export function createPlay(start: Omit<Play, "car">): Play {
   };
 }
 
+/** The figure is out in the open: neither in a vehicle nor in the airplane. */
+export const figureOut = ({ mode, flight }: Pick<Play, "mode" | "flight">): boolean =>
+  mode.ground === "walk" && !flight;
+
 /** Where the player sits or stands, in one word: it decides what a key does. */
 export type Seat = "walk" | "pogo" | "chute" | "inside" | "fly" | VehicleId;
 

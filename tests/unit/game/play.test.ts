@@ -3,7 +3,7 @@
 import { expect, it } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
 import { newCarSession } from "../../../src/car/session";
-import { createPlay, seatOf, type Play } from "../../../src/game/play";
+import { createPlay, figureOut, seatOf, type Play } from "../../../src/game/play";
 
 const START = { x: 1, z: 2, heading: 0.5 };
 const start = (more: Partial<Play> = {}) =>
@@ -29,6 +29,14 @@ it("is one object that all parts change, and not the one that it was made from",
   play.pogo = undefined;
   play.orbit = { yaw: 1, pitch: 0, distance: 6 };
   expect(given.orbit).toBeUndefined();
+});
+
+it("shows the figure on foot only, not in a vehicle and not in the airplane", () => {
+  const flight = {} as Play["flight"];
+  const mode = (ground: "walk" | "car") => ({ ground, flying: false });
+  expect(figureOut({ mode: mode("walk"), flight: undefined })).toBe(true);
+  expect(figureOut({ mode: mode("car"), flight: undefined })).toBe(false);
+  expect(figureOut({ mode: mode("walk"), flight })).toBe(false);
 });
 
 it("names the seat of the player by one word", () => {

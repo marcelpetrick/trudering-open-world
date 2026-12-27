@@ -72,7 +72,7 @@ import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { crashStrength } from "./fx/shake";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
-import { blanketOf, createBodies, figureFits, stepOut } from "./game/bodies";
+import { createBodies, figureFits, stepOut } from "./game/bodies";
 import {
   ERRAND_KEY,
   FLY_KEY,
@@ -96,7 +96,7 @@ import { installFeatures } from "./game/features";
 import { createFrame, type Moment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
-import { createPlay, seatOf, type Flight } from "./game/play";
+import { createPlay, figureOut, seatOf, type Flight } from "./game/play";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import {
   createVehicleChoice,
@@ -170,17 +170,11 @@ import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/colli
 import { createRng } from "./rng";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
-import { parkedCarAt, type HitKind } from "./police/chase";
-import { createArrest, SCENE, type ArrestCue, type Player3D } from "./police/arrest";
-import { arrestRoom, arrestSetting } from "./police/arrestPlace";
+import { parkedCarAt } from "./police/chase";
 import { createArrestStage } from "./police/arrestStage";
-import { pickView } from "./police/arrestView";
-import { createCustody, type Custody } from "./police/custody";
-import type { PolicePose } from "./police/drive";
 import { createPoliceModel } from "./police/model";
-import { createPatrol, type Patrol } from "./police/patrol";
+import { createPoliceScene } from "./police/scene";
 import { createSight } from "./police/sight";
-import { longerBy } from "./police/space";
 import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
 import { withParkedCars } from "./street/parkedCars";
@@ -281,8 +275,6 @@ const ROLLING = 0.3;
 const ON_WHEELS = 0.12;
 /** The numbers of the tracks of hit cars follow those of the police cars (squad.ts has up to 4). */
 const MOST_POLICE = 10;
-/** Half the width of somebody on foot, for the traffic that waits for them. */
-const HALF_BODY = 0.35;
 
 function requireElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
@@ -797,42 +789,6 @@ async function start() {
   await nextTurn();
   squad?.warmUp({ x: carX, z: carZ });
   await nextTurn();
-  const policePart = guard.part("police", {
-    off() {
-      // The player is free where they are.
-      patrol = custody = undefined;
-      policeDrawn = [];
-      arrested = arrestView = undefined;
-      arrest.stop();
-      audio.siren(undefined);
-      policeBanner?.show("idle");
-      policeModel?.clear();
-      if (arrestStage) arrestStage.group.visible = false;
-      character.group.visible = play.mode.ground === "walk" && !play.flight;
-      // The arrest scene stops the engine of the car that the player sits in.
-      audio.setMode(soundMode(playerNow()));
-    },
-    restart: () => addPolice(),
-  });
-  let patrol: Patrol | undefined;
-  let custody: Custody | undefined;
-  function addPolice() {
-    if (!squad) return;
-    patrol = policePart.wrap(
-      createPatrol(squad, () => gameOptions.current.policeChases),
-      {
-        nearestTo: () => [],
-        distance: () => undefined,
-        stopCar: () => undefined,
-        rollOver: () => [],
-        takeKnocks: () => [],
-      },
-    );
-    custody = policePart.wrap(
-      createCustody(arrest, () => gameOptions.current.arrestScene),
-      { step: () => [] },
-    );
-  }
   const policeModel = squad && createPoliceModel();
   if (policeModel) {
     markMovers(policeModel.group);
@@ -840,20 +796,13 @@ async function start() {
   }
   /** REQ-082: the shapes of their own that damaged cars have besides the parked ones. */
   const otherShapes = () => (npcs.now?.ownShapes ?? 0) + (policeModel?.ownShapes ?? 0);
-  /** The police cars as drawn, the nearest to the player first. */
-  let policeDrawn: readonly PolicePose[] = [];
   const policeBanner = squad && createPoliceBanner(notices);
-  // REQ-061: the arrest scene after a catch. Its figures are in the scene, hidden, from the start.
-  const arrest = createArrest({ heightAt: world.heightAt, seed: 3 });
-  addPolice();
+  // REQ-061: the figures of the arrest scene are in the scene, hidden, from the start.
   const arrestStage = squad && createArrestStage(document.createElement("canvas"));
   if (arrestStage) {
     markMovers(arrestStage.group);
     scene.add(arrestStage.group);
   }
-  /** The view of the running scene, and the player's figure in it as drawn. */
-  let arrestView: ReturnType<typeof pickView> | undefined;
-  let arrested: Player3D | undefined;
   const touchShown = () => document.body.classList.contains("touch-active");
   // REQ-050: timed errands, signs at the shops and the paint shop. The signs and the hidden marker
   // are in the scene before the shaders are compiled.
@@ -919,7 +868,7 @@ async function start() {
     wrecks: () => npcs.of((people) => people.simulation.wreckBoxes()),
     vehicle: ownVehicle,
     parked: breakables.standingCars,
-    police: () => patrol?.boxes ?? [],
+    police: () => police.patrol?.boxes ?? [],
     people: npcs.everybody,
     walker: () => play.walker,
     picnic: () => play.picnic,
@@ -1008,6 +957,23 @@ async function start() {
       Object.assign(spot, world.area.clampFlyTarget(spot.x, spot.z, FLY_MARGIN));
     },
   };
+  // What the parts of the game with files of their own share.
+  const host = {
+    ...{ guard, play, npcs, world, solids, bodiesNow, gameOptions, camera, effects, sight },
+    get audio() {
+      return audio;
+    },
+    ...{ player: playerNow, figure: character.group, knock: knockPost },
+    ...{ dismount, placeWalker, setMode },
+    level: (x: number, z: number) => honkGain(earDistance(x, z)),
+    watch(view: SceneCamera) {
+      setFov(CHASE_BASE_FOV);
+      placeCamera(view);
+    },
+  };
+  const police = createPoliceScene(host, {
+    ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
+  });
   function takeOff(from: { x: number; z: number }, heading: number): Flight {
     const plane = launchPlane(from, heading, planeWorld);
     const pose = { ...plane.last };
@@ -1063,7 +1029,7 @@ async function start() {
     const next = vehicleSpec(id);
     if (next === play.vehicle.spec) return undefined;
     cancelCall();
-    if (custody?.busy) return "police";
+    if (police.busy) return "police";
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       play.picnic.phase === IDLE_PICNIC.phase && !play.pogo && canStand(x, z);
@@ -1083,7 +1049,7 @@ async function start() {
     play.vehicle = showVehicle(next);
     const { damage } = play.session;
     resetCar(play.car);
-    if (patrol?.flashing) play.session = keepDamage(play.session, damage);
+    if (police.patrol?.flashing) play.session = keepDamage(play.session, damage);
     applySession(settle(play.session, breakables.grid, next, breaking.breaks));
     placeCar(0);
     if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
@@ -1261,7 +1227,7 @@ async function start() {
   function callCar() {
     if (!caller) return;
     const problem = callProblem({
-      police: [custody?.busy, patrol?.held].includes(true),
+      police: police.holds,
       indoors: porch?.house !== undefined,
       // No vehicle tows yet.
       towing: false,
@@ -1386,16 +1352,16 @@ async function start() {
     audio.setMode(soundMode(playerNow()));
     planeModel.group.visible = play.flight !== undefined;
     // The player sits in the plane.
-    character.group.visible = play.mode.ground === "walk" && !play.flight;
+    character.group.visible = figureOut(play);
     play.chase = undefined;
   }
   /** E or the touch Errand button (REQ-050). In the arrest scene no such button does anything. */
   function pressErrand() {
-    if (!custody?.busy) errandPart.run(() => missions?.press(), undefined);
+    if (!police.busy) errandPart.run(() => missions?.press(), undefined);
   }
   /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
   function toggleFlight() {
-    if (custody?.busy || play.chute) return;
+    if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
     const next = pressFly(play.mode);
     if (next.flying) {
@@ -1480,7 +1446,7 @@ async function start() {
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
-    if (custody?.busy || play.chute) return;
+    if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
     const on = pressPogo(
       play.pogo !== undefined,
@@ -1497,7 +1463,7 @@ async function start() {
     showControls(currentMode(play.mode));
   }
   function togglePicnic() {
-    if (custody?.busy || play.chute) return;
+    if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
     if (play.picnic.phase !== "idle") {
       play.picnic = endPicnic(play.picnic);
@@ -1531,7 +1497,7 @@ async function start() {
   // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
-    if (custody?.busy || play.chute) return;
+    if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
     if (play.mode.ground === "walk") {
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
@@ -1572,7 +1538,7 @@ async function start() {
           event.crash.kind === "building"
             ? parkedCarAt(breakables.parkedCars(), event.crash.point)
             : undefined;
-        if (parked !== undefined) countHit("parked", parked);
+        if (parked !== undefined) police.hit("parked", parked);
       } else if (event.type === "crush") {
         crushThing(event);
       } else if (event.type === "roof") {
@@ -1590,7 +1556,7 @@ async function start() {
         blastQueued = true;
         if (play.mode.ground === "car") {
           // The blast ends the arrest scene; the player is thrown out as in any explosion.
-          if (custody?.busy) custody.breakOff();
+          if (police.busy) police.custody?.breakOff();
           const free = (x: number, z: number) =>
             canStand(x, z) && distanceToCar({ x, z }, play.car, play.vehicle.spec) > RADIUS;
           const spot =
@@ -1614,11 +1580,6 @@ async function start() {
       showControls(currentMode(play.mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
     }
-  }
-
-  /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
-  function countHit(kind: HitKind, id: number) {
-    patrol?.hit(kind, id, playerNow().state === "car");
   }
 
   // REQ-041: a crash into a post bends or breaks it; a broken post leaves the car grid.
@@ -1659,7 +1620,7 @@ async function start() {
     const outcome = knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
     if (index === undefined || outcome === "none") return;
     // Every post of a pole counts as the same object.
-    countHit((posts.posts[index] as Post).kind, posts.pole(index)[0] as number);
+    police.hit((posts.posts[index] as Post).kind, posts.pole(index)[0] as number);
   }
   /** One fixed step of the bending and falling posts: their poses, sparks and dust. */
   function stepPosts() {
@@ -1701,7 +1662,7 @@ async function start() {
     audio.impact("crash", impactSpeed);
     if (index === undefined) return;
     streetLife?.showShoved(breakables.shoved(), otherShapes());
-    countHit("parked", index);
+    police.hit("parked", index);
   }
 
   /** REQ-067: the car came down on another one; its own share of the hit is a crash event. */
@@ -1710,7 +1671,7 @@ async function start() {
     if (kind === "police") return;
     if (kind === "parked") breaking.press(id, point, speed, play.vehicle.spec.mass);
     else npcs.now?.landOn(id, point, speed, play.vehicle.spec);
-    countHit(kind, id);
+    police.hit(kind, id);
   }
 
   function applySession(step: ReturnType<typeof stepCarSession>) {
@@ -1721,7 +1682,7 @@ async function start() {
   window.addEventListener("traffic-crash", ({ detail }) => {
     // REQ-039: a strong hit shakes the camera, briefly and a little.
     effects.bump(crashStrength(detail.impactSpeed));
-    if (detail.id !== undefined) countHit("traffic", detail.id);
+    if (detail.id !== undefined) police.hit("traffic", detail.id);
     beforeCrash = play.car;
     applySession(
       reportCarCrash(play.session, detail, gameOptions.current.carDamage, play.vehicle.spec),
@@ -1967,150 +1928,6 @@ async function start() {
     scrape.step(STEP, scraping);
   }
 
-  /** One fixed step of the police chase (REQ-051), after the step of the player's car. */
-  const stepPolice = () => policePart.run(() => patrol && runPatrol(patrol), undefined);
-  function runPatrol(patrol: Patrol) {
-    const player = playerNow();
-    const driving = player.state === "car";
-    const { canSee } = sight;
-    patrol.step({
-      driving,
-      player,
-      longer: driving ? longerBy(play.vehicle.spec) : 0,
-      afoot: onFoot(player),
-      hidden: player.state === "inside",
-      blanket: blanketOf(play.picnic),
-      // The car grid has the parked cars; the people and the blanket come on their own.
-      boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
-      people: npcs.everybody,
-      traffic: npcs.cars,
-      canSee,
-      scene: custody?.scene,
-    });
-    // The police cars knock posts over by the rules of the player's car (REQ-041).
-    for (const pose of patrol.poses) {
-      if (!pose.post) continue;
-      knockPost(pose.post.point, pose.post.normal, pose.post.impactSpeed, travelOf(pose));
-    }
-    stepArrest(patrol);
-  }
-
-  const room = arrestRoom(
-    (x, z, radius) => world.area.contains(x, z) && isStandable(world.collider, x, z, radius),
-    () => bodiesNow({ without: ["people", "walker", "picnic"] }),
-  );
-  /** Everybody stands: the scene may begin (REQ-061). */
-  const allStand = (police: Patrol) =>
-    Math.abs(playerNow().speed) < 0.2 && Math.abs(police.pose?.speed ?? 0) < 0.2;
-
-  /** The place of the scene; on foot the player leaves the pogo stick and the picnic. */
-  function arrestPlace(police: Patrol) {
-    const driving = play.mode.ground === "car";
-    if (!driving) {
-      dismount();
-      play.picnic = endPicnic(play.picnic);
-    }
-    room.refresh();
-    const setting = arrestSetting({
-      walker: play.walker,
-      vehicle: driving ? { car: play.car, spec: play.vehicle.spec } : undefined,
-      cars: police.nearestTo(driving ? play.car : play.walker),
-      free: room.free,
-    });
-    if (!setting) return undefined;
-    const view = viewOf(setting.figure, police);
-    // From high above, nobody can walk through the picture.
-    const low = view.eye.y < view.target.y + 3;
-    return { ...setting, view, viewer: low ? view.eye : undefined };
-  }
-
-  function playCue(cue: ArrestCue) {
-    const { x, z } = cue;
-    const level = honkGain(earDistance(x, z));
-    if (cue.kind === "dust") effects.dust({ x, y: world.heightAt(x, z), z }, 8);
-    else if (cue.kind === "thump") audio.crash("baton", level);
-    else if (cue.kind === "whistle") audio.crash("whistle", level);
-    else audio.shout(0.6 * level);
-  }
-
-  /** One fixed step of the arrest scene (REQ-061), after the step of the chase. */
-  function stepArrest(police: Patrol) {
-    // The part can end in the middle of this step (REQ-080).
-    const now = custody;
-    if (!now) return;
-    const before = arrest.running;
-    if (before) room.refresh();
-    const cues = now.step({
-      phase: police.phase,
-      standing: () => allStand(police),
-      setting: () => {
-        const place = arrestPlace(police);
-        arrestView = place?.view;
-        return place;
-      },
-    });
-    if (custody !== now) {
-      // The scene can have begun after the part went off.
-      arrest.stop();
-      arrestView = undefined;
-      return;
-    }
-    cues.forEach(playCue);
-    // The engine stops and the door opens.
-    if (!before && now.place && play.mode.ground === "car") audio.setMode("walk");
-    if (!arrest.running && !now.busy && !now.released) arrestView = undefined;
-    // People nearby stop and watch (REQ-028).
-    const { place } = now;
-    if (place && Math.round(arrest.seconds / STEP) % 120 === 1) {
-      npcs.part.run(() => npcs.now?.simulation.alarm(place.x, place.z), undefined);
-    }
-    if (now.released) endArrest(now.released);
-  }
-
-  /** The best view of a figure at a place, clear of walls, trees and vehicles. */
-  function viewOf({ x, z }: { x: number; z: number }, police: Patrol) {
-    planeWorld.solids.prepare(x, z);
-    return pickView({
-      figure: { x, y: world.heightAt(x, z), z },
-      police: police.nearestTo({ x, z })[0] ?? { x, z },
-      camera: camera.position,
-      vehicles: [
-        // Cars have a height of their own; a railing and a tree on the ground count as this high.
-        ...bodiesNow({ without: ["vehicle", "people", "walker", "picnic"] }).map((box) => ({
-          ...box,
-          height: box.height ?? 1.6,
-        })),
-        {
-          ...{
-            x: play.car.x,
-            z: play.car.z,
-            heading: play.car.heading,
-            height: play.vehicle.spec.height,
-          },
-          ...{ halfLength: play.vehicle.spec.length / 2, halfWidth: play.vehicle.spec.width / 2 },
-        },
-      ],
-      solid: (px, py, pz) => planeWorld.solids.touch(px, py, pz, 0.3) > 0,
-    });
-  }
-
-  /** The player is free beside the vehicle, with the camera on the side where it was. */
-  function endArrest({ x, z, heading }: NonNullable<Custody["released"]>) {
-    placeWalker({ x, z }, heading);
-    if (arrestView) {
-      play.orbit = { ...play.orbit, yaw: Math.atan2(x - arrestView.eye.x, z - arrestView.eye.z) };
-    }
-    if (play.mode.ground === "car") setMode(START_MODE);
-  }
-
-  /** The police cars, their banner and the siren, once per frame. */
-  function drawPolice(patrol: Patrol, ticks: number) {
-    policeDrawn = patrol.nearestTo(playerNow());
-    policeModel?.update(patrol.places, camera.position, patrol.flashing, ticks * STEP);
-    policeBanner?.show(patrol.phase);
-    audio.siren(patrol.distance(playerEar(playerNow())));
-  }
-
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
   const stepMissions = () => errandPart.run(() => missions && playMissions(missions), undefined);
   function playMissions(missions: MissionGame) {
@@ -2126,7 +1943,7 @@ async function start() {
   /** REQ-081: the police cars, and hit cars on their wheels, leave tracks on soft ground too. */
   function followOthers() {
     if (!stunts) return;
-    patrol?.places.forEach((pose, i) => pose && stunts.follow(i, pose));
+    police.patrol?.places.forEach((pose, i) => pose && stunts.follow(i, pose));
     for (const { id, body } of npcs.of((people) => people.simulation.wrecks)) {
       const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
       if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
@@ -2153,13 +1970,13 @@ async function start() {
       stunts?.step(STEP, play.car, play.vehicle.spec);
       profile?.end("breakables");
       profile?.begin("police");
-      stepPolice();
+      police.step();
       profile?.end("police");
       if (view !== "walk") stepMissions();
     };
     profile?.begin("car");
     // REQ-071: the called car drives by itself; anything else that happens to the player ends that.
-    const waiting = view === "walk" && !play.chute && !custody?.busy && !patrol?.held;
+    const waiting = view === "walk" && !play.chute && !police.holds;
     if (!waiting || play.session.wreck !== undefined) cancelCall();
     // Until a place is found, the car stays in its own steps. One part of the search per picture.
     if (caller?.searching) answerCall(caller.search());
@@ -2181,7 +1998,7 @@ async function start() {
         const start = play.car;
         const previousCar = driving && play.session.wreck === undefined ? play.car : undefined;
         // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
-        const atWheel = driving && play.mode.ground === "car" && !patrol?.held;
+        const atWheel = driving && play.mode.ground === "car" && !police.patrol?.held;
         const input = atWheel ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
         beforeCrash = play.car;
         applySession(
@@ -2200,7 +2017,11 @@ async function start() {
             roofs: () => [
               ...breakables.roofs(),
               ...npcs.of((people) => people.simulation.roofs()),
-              ...(patrol?.boxes ?? []).map((box, id) => ({ ...box, kind: "police" as const, id })),
+              ...(police.patrol?.boxes ?? []).map((box, id) => ({
+                ...box,
+                kind: "police" as const,
+                id,
+              })),
             ],
           }),
         );
@@ -2228,7 +2049,7 @@ async function start() {
         const npc = npcs.now;
         if (npc && play.session.wreck === undefined) {
           if (play.vehicle.spec.crushes)
-            npc.overrun(patrol?.rollOver(play.car, play.vehicle.spec) ?? []);
+            npc.overrun(police.patrol?.rollOver(play.car, play.vehicle.spec) ?? []);
           const freed = limitCar(
             play.car,
             npc.collideCar(play.car, play.vehicle.spec),
@@ -2239,10 +2060,10 @@ async function start() {
         // The police cars are solid too; the way out of them never leads into a wall.
         const stopped =
           play.session.wreck === undefined
-            ? patrol?.stopCar(play.car, play.vehicle.spec)
+            ? police.patrol?.stopCar(play.car, play.vehicle.spec)
             : undefined;
-        for (const knock of patrol?.takeKnocks() ?? []) {
-          const loose = policePart.run(() => policeModel?.dent(knock.index, knock), undefined);
+        for (const knock of police.patrol?.takeKnocks() ?? []) {
+          const loose = police.part.run(() => policeModel?.dent(knock.index, knock), undefined);
           if (loose) npcs.now?.scatter(loose);
         }
         if (stopped) {
@@ -2274,8 +2095,9 @@ async function start() {
     }
     if (steps > 0) placeCar(steps * STEP);
     play.vehicle.showDamage(play.session.damage, steps * STEP, separation);
-    const out = arrest.running && arrest.seconds > SCENE.figureOut;
-    play.vehicle.seat(playerNow().state === "car" && play.session.wreck === undefined && !out);
+    play.vehicle.seat(
+      playerNow().state === "car" && play.session.wreck === undefined && !police.out,
+    );
     profile?.end("car");
   }
 
@@ -2312,7 +2134,7 @@ async function start() {
 
   /** Puts the stick under the figure and the figure on its pegs; hidden off the stick. */
   function placeStick() {
-    stick.group.visible = play.pogo !== undefined && play.mode.ground === "walk" && !play.flight;
+    stick.group.visible = play.pogo !== undefined && figureOut(play);
     if (!play.pogo) return;
     character.group.position.y = pogoFrame.y + soleHeight(pogoFrame.spring);
     stick.group.position.set(pogoFrame.x, pogoFrame.y, pogoFrame.z);
@@ -2335,31 +2157,6 @@ async function start() {
     updatePlaneCamera(view, pose, seconds, steering, planeWorld.solids);
     planeModel.group.visible = showsPlane(view);
     placeCamera(view);
-  }
-
-  /**
-   * Places the officers and the player's figure of the arrest scene (REQ-061), and gives the figure
-   * back to the walker after it. Returns the bodies for which traffic and people make way.
-   */
-  function showArrest({ rest, ticks }: Moment) {
-    const before = arrested;
-    const share = rest / STEP;
-    arrested = arrest.figure(share);
-    const officers = arrested ? arrest.drawOfficers(share) : [];
-    if (arrested) {
-      character.group.visible = arrested.shown;
-      character.group.position.set(arrested.x, arrested.y, arrested.z);
-      character.group.rotation.y = arrested.heading;
-    } else if (before) {
-      character.group.visible = play.mode.ground === "walk" && !play.flight;
-    }
-    if (arrested ?? before) arrestStage?.update(officers, arrested, ticks * STEP);
-    const people = arrested ? [...officers, arrested] : [];
-    return people
-      .filter(({ shown }) => shown)
-      .map(({ x, z, heading }) => {
-        return { x, z, heading, speed: 0, halfLength: HALF_BODY, halfWidth: HALF_BODY };
-      });
   }
 
   /** The player walks in a house (REQ-065). */
@@ -2409,7 +2206,7 @@ async function start() {
   let driving = false;
   let repairing = false;
   /** Whom the traffic and the people see in the arrest scene. */
-  let cast: ReturnType<typeof showArrest> = [];
+  let cast: ReturnType<typeof police.show> = [];
   /** The place that the sun, the crows and the people follow. */
   let focus: { x: number; z: number } = play.walker;
   let errands: ReturnType<MissionGame["frame"]> | undefined;
@@ -2489,17 +2286,6 @@ async function start() {
     camera.lookAt(lookAt);
   }
 
-  function watchArrest() {
-    if (!arrestView) return;
-    setFov(CHASE_BASE_FOV);
-    const { eye, target } = arrestView;
-    camera.position.set(eye.x, eye.y, eye.z);
-    lookAt.set(target.x, target.y, target.z);
-    camera.lookAt(lookAt);
-    // The frame in which the scene ends still shows it; the next one has the normal view.
-    if (!custody?.busy) arrestView = undefined;
-  }
-
   /**
    * The engine, brakes, tyres and wind follow the car only on frames that stepped it, and the
    * tracks too. In the airplane the vehicle is off (REQ-057).
@@ -2508,7 +2294,7 @@ async function start() {
     driving = playerNow().state === "car";
     if (driving && steps > 0) {
       const input =
-        view === "car" && !patrol?.held ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
+        view === "car" && !police.patrol?.held ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
       const surface = world.roads?.surfaceAt(play.car.x, play.car.z);
       const telemetry = carTelemetry(play.car, input, play.vehicle.spec, surface);
       audio.update({ ...telemetry, handbrake: input.handbrake }, steps * STEP);
@@ -2528,7 +2314,7 @@ async function start() {
   function repair({ seconds, view }: Moment) {
     repairing =
       repairPressed(keys, touch) &&
-      !custody?.busy &&
+      !police.busy &&
       !play.chute &&
       canRepair(
         view,
@@ -2598,7 +2384,7 @@ async function start() {
         walker: onFoot(playerNow()) ? play.walker : undefined,
         car: play.car,
         vehicle: play.vehicle.spec,
-        police: patrol && [...patrol.boxes, ...cast],
+        police: police.patrol && [...police.patrol.boxes, ...cast],
         dentedPolice: policeModel?.ownShapes,
         lying: breakables.lying(),
         picnic: obstacle,
@@ -2636,7 +2422,7 @@ async function start() {
   // there belongs to the player or the car and must be seen.
   function showMaps() {
     const shown = {
-      ...{ player: playerDrawn(), car: play.car, police: policeDrawn, mission: errands },
+      ...{ player: playerDrawn(), car: play.car, police: police.drawn, mission: errands },
       errand: missions?.map,
       travel: play.mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
@@ -2650,7 +2436,7 @@ async function start() {
       // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
       // cover the picture of the scene.
       gauge: readGauge(
-        arrested ? "foot" : playerNow().state,
+        police.arrested ? "foot" : playerNow().state,
         play.car,
         play.vehicle.spec,
         play.flight?.plane,
@@ -2670,12 +2456,12 @@ async function start() {
       work();
       return;
     }
-    const police = policePart.run(() => policeModel?.rehearse(), undefined);
+    const cars = police.part.run(() => policeModel?.rehearse(), undefined);
     const undo = [
       rehearseTank(scene),
       streetLife?.rehearse(),
       npcs.now?.rehearse(),
-      () => policePart.run(() => police?.(), undefined),
+      () => police.part.run(() => cars?.(), undefined),
     ];
     try {
       work();
@@ -2701,8 +2487,8 @@ async function start() {
   }
 
   function poseFigure(view: Mode) {
-    if (arrested) {
-      poseCharacter(character, arrested.pose);
+    if (police.arrested) {
+      poseCharacter(character, police.arrested.pose);
     } else if (view === "walk" && play.picnic.phase !== "idle") {
       const { posture, pour } = picnicMotion(play.picnic);
       const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
@@ -2766,18 +2552,18 @@ async function start() {
       },
       door: {
         run({ seconds }) {
-          if ([custody?.busy, patrol?.held].includes(true)) porch?.stay();
+          if (police.holds) porch?.stay();
           porch?.tick(seconds);
         },
       },
       input: {
         run() {
-          wish = [custody?.busy, porch?.busy].includes(true) ? NO_MOVE : moveInput(keys, touch);
+          wish = police.busy || porch?.busy ? NO_MOVE : moveInput(keys, touch);
         },
       },
       nearDoor: {
         run({ view }) {
-          const free = !play.pogo && !play.chute && !custody?.busy && play.picnic.phase === "idle";
+          const free = !play.pogo && !play.chute && !police.busy && play.picnic.phase === "idle";
           strolls = view === "walk" && free;
           porch?.look(strolls ? play.walker : undefined);
         },
@@ -2801,9 +2587,9 @@ async function start() {
       rooms: { run: (now) => porch?.house && walkInside(porch.house, now) },
       chase: { run: ({ seconds }) => chaseCar(seconds) },
       walker: { run: walk },
-      arrestView: { run: watchArrest },
+      arrestView: { run: police.watch },
       sounds: { run: soundCar },
-      police: { guard: policePart, run: ({ ticks }) => patrol && drawPolice(patrol, ticks) },
+      police: { guard: police.part, run: police.draw },
       repair: { run: repair },
       line: { run: showLine },
       figure: {
@@ -2814,8 +2600,8 @@ async function start() {
         },
       },
       arrest: {
-        guard: policePart,
-        run: (now) => (cast = showArrest(now)),
+        guard: police.part,
+        run: (now) => (cast = police.show(now)),
         instead: () => (cast = []),
       },
       cats: { run: stepCats },
@@ -2940,15 +2726,16 @@ async function start() {
   const view = createTestView(window, {
     ...{ manual, play, frame, world, camera, renderer, effects, gameOptions, touch, porch, cats },
     ...{ picnicModel, planeModel, character, panelDebris, scrape, ramps, jumpNotice, stunts },
-    ...{ arrest, profiling, streetLife, posts, pieces, breakables },
+    ...{ arrest: police.arrest, profiling, streetLife, posts, pieces, breakables },
     now: () => ({
-      ...{ audio, yard, npc: npcs.now, missions, patrol, policeDrawn, arrested, fps, shadow },
+      ...{ audio, yard, npc: npcs.now, missions, fps, shadow },
+      ...{ patrol: police.patrol, policeDrawn: police.drawn, arrested: police.arrested },
       ...{ staticShadowUpdates, startRender, figureRaise, explosions, respawns, sceneHook },
       ...{ softAt: softGround && softAt, speedometer: speedometer?.state },
     }),
   });
   installTeleport(window, window.location.search, {
-    ...{ play, porch, custody: () => custody, resetCar, placeWalker, leavePogo },
+    ...{ play, porch, custody: () => police.custody, resetCar, placeWalker, leavePogo },
   });
   // REQ-080: what loads after the first picture. The menus come first: the player may ask for them.
   const late = createLateQueue(window, (name, error) => {
@@ -2971,7 +2758,7 @@ async function start() {
     },
     player: playerNow,
     seat: () => seatOf(playerNow().state, play.vehicle.spec.id),
-    held: () => [custody?.busy, patrol?.held].includes(true),
+    held: () => police.holds,
     ear: () => earPoint(playerNow(), world.heightAt),
     grid: () => breakables.grid,
     people: () => npcs.now?.simulation,
@@ -3069,7 +2856,7 @@ async function start() {
       startRender = { calls, triangles };
       ready();
       fpsMeter.pause(performance.now());
-      if (patrol) sirenRecording.load();
+      if (police.patrol) sirenRecording.load();
       if (!manual) carRecordings.load();
       void pieces.load();
       late.start();

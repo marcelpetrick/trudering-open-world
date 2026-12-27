@@ -73,3 +73,5 @@ export function createPeopleScene({ guard, place, graph, make }: PeopleSceneOpti
     },
   };
 }
+
+export type PeopleScene = ReturnType<typeof createPeopleScene>;
