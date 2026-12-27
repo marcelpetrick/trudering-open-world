@@ -73,7 +73,10 @@ test("REQ-066 steering and the handbrake at speed leave tyre marks and squeal, a
   expect(sliding.jumps.squeal).toBeGreaterThan(0.3);
   expect(sliding.calls).toBeLessThanOrEqual(MAX_CALLS);
   // The squeal ends with the slide, and the marks are still there.
-  await expect.poll(async () => (await state(page)).car.speed, { timeout: 60_000 }).toBeLessThan(1);
+  // After a spin the car slides on backwards: its speed is then below zero, but it does not rest.
+  await expect
+    .poll(async () => Math.abs((await state(page)).car.speed), { timeout: 60_000 })
+    .toBeLessThan(1);
   const rested = await state(page);
   expect(rested.jumps.squeal).toBe(0);
   expect(rested.jumps.tyreMarks).toBeGreaterThan(10);
