@@ -8,6 +8,7 @@ import { apart, type Spot } from "../../../../src/police/footpath";
 import {
   CHECKS,
   chooseSites,
+  parkedPose,
   siteIsFree,
   type CheckSite,
   type SiteWorld,
@@ -88,7 +89,34 @@ describe("the search on the map (REQ-073, REQ-094)", () => {
       } while (!step.done);
       expect(step.value).toEqual(sessions[0]);
       expect(most).toBeGreaterThan(0);
-      expect(most).toBeLessThan(1200);
+      expect(most).toBeLessThan(700);
+    },
+    SLOW,
+  );
+
+  it(
+    "looks closely at the few footpaths near a place, not at all 12,000",
+    () => {
+      // A footpath that is too far east or west is never asked for its z.
+      let asked = 0;
+      const zs = new Proxy(graph.walk.zs, {
+        get(target, key) {
+          asked += 1;
+          return target[Number(key)];
+        },
+      });
+      const watched = { ...world, graph: { ...graph, walk: { ...graph.walk, zs } } };
+      const search = chooseSites(watched, createRng(1), start);
+      let most = 0;
+      let step;
+      do {
+        asked = 0;
+        step = search.next();
+        most = Math.max(most, asked);
+      } while (!step.done);
+      expect(step.value).toEqual(sessions[0]);
+      expect(most).toBeGreaterThan(0);
+      expect(most).toBeLessThan(2000);
     },
     SLOW,
   );
@@ -125,6 +153,27 @@ describe("each speed check on the map (REQ-094)", () => {
         }
         expect(seenFrom(site, site.car).ahead).toBeLessThan(-13);
         expect(siteIsFree(world, site)).toBe(true);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "has nobody and nothing on any lane",
+    () => {
+      /** From a place to the middle of the nearest lane. */
+      const toLane = (spot: Spot) =>
+        Math.min(
+          ...graph.lanes.map((lane) => {
+            const { s } = nearestOnLane(lane, spot.x, spot.z);
+            return apart(lanePose(lane, s), spot);
+          }),
+        );
+      for (const site of every) {
+        // A car of the traffic needs 0.9 m to each side of the middle, and the police car too.
+        expect(toLane(site.camera)).toBeGreaterThan(1.5);
+        expect(toLane(site.officer)).toBeGreaterThan(1.5);
+        expect(toLane(parkedPose(graph, site))).toBeGreaterThan(1.8);
       }
     },
     SLOW,

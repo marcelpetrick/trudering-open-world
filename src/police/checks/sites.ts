@@ -46,8 +46,8 @@ const PERSON = { long: 0.35, wide: 0.35 };
 const MARGIN = { person: 0.1, car: 0.2, wayOut: 0.05 };
 /** The bend is measured in steps of this length. */
 const BEND_STEP = 4;
-/** The search rests after so many questions about a place on a lane: that takes about 1 ms. */
-const PER_STEP = 1000;
+/** The search rests after so many questions about a place on a lane: that takes about 0.5 ms. */
+const PER_STEP = 500;
 /** Two lanes cross when the sine of their angle is above this; else they run side by side. */
 const CROSSES = 0.3;
 
@@ -81,6 +81,10 @@ function beside(lane: Lane, s: number, right: number): Pose {
   const { x, z, heading } = lanePose(lane, s);
   return { x: x - Math.cos(heading) * right, z: z + Math.sin(heading) * right, heading };
 }
+
+/** Where the patrol car of a check stands. */
+export const parkedPose = ({ lanes }: RoadGraph, { car }: CheckSite): Pose =>
+  beside(lanes[car.ref] as Lane, car.at, CHECKS.car.right);
 
 type Body = Parameters<typeof clearOfBoxes>[0][number];
 
@@ -182,9 +186,18 @@ function awayFromLanes(
 /** True when the camera and the officer leave the footpaths free, and no crossing is near. */
 function awayFromPaths({ walk }: RoadGraph, gate: Spot, camera: Spot, officer: Spot): boolean {
   const { xs, zs, edges } = walk;
+  // The camera and the officer are nearer to the gate than this too. The map has 12,000 edges, so
+  // those that are too far to one side go first.
+  const isFar = (from: number, to: number, middle: number) =>
+    Math.max(from, to) < middle - CHECKS.crossing || Math.min(from, to) > middle + CHECKS.crossing;
   return edges.every(({ a, b, crossing }) => {
-    const [ax, az] = [xs[a] as number, zs[a] as number];
-    const [dx, dz] = [(xs[b] as number) - ax, (zs[b] as number) - az];
+    const ax = xs[a] as number;
+    const bx = xs[b] as number;
+    if (isFar(ax, bx, gate.x)) return true;
+    const az = zs[a] as number;
+    const bz = zs[b] as number;
+    if (isFar(az, bz, gate.z)) return true;
+    const [dx, dz] = [bx - ax, bz - az];
     const square = dx * dx + dz * dz || 1;
     const isAway = ({ x, z }: Spot, least: number) => {
       const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / square));
