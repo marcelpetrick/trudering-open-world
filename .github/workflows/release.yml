@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tests a version tag, publishes the GitHub release and deploys the same build to Pages (D-026).
 #
-#   tag ──┬── tests (the same ten jobs as in ci.yml) ──┬── publish ── deploy
+#   tag ──┬── tests (the same jobs as in ci.yml) ──────┬── publish ── deploy
 #         └── build ───────────────────────────────────┘
 #
 # No job uses a cache, so a poisoned cache cannot reach the published files (zizmor
@@ -75,9 +75,13 @@ jobs:
           - part: e2e
             shard: 3/3
           - part: drive
-            shard: 1/2
+            shard: 1/4
           - part: drive
-            shard: 2/2
+            shard: 2/4
+          - part: drive
+            shard: 3/4
+          - part: drive
+            shard: 4/4
           - part: touch
             shard: 1/2
           - part: touch

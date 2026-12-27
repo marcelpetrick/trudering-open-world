@@ -42,9 +42,13 @@ jobs:
           - part: e2e
             shard: 3/3
           - part: drive
-            shard: 1/2
+            shard: 1/4
           - part: drive
-            shard: 2/2
+            shard: 2/4
+          - part: drive
+            shard: 3/4
+          - part: drive
+            shard: 4/4
           - part: touch
             shard: 1/2
           - part: touch

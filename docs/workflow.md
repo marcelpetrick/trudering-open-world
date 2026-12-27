@@ -140,7 +140,7 @@ There is a review for each task before its merge, one for the whole branch befor
 1. Run every unit test, the lint and the document checks.
 2. Commit one coherent change at a time, with the ID of its requirement and a higher patch version.
 3. Push the branch. Ten CI jobs run the same [localPipeline.sh](../localPipeline.sh).
-4. When all ten are green on this commit, move `main` to it. There is no merge commit.
+4. When all twelve are green on this commit, move `main` to it. There is no merge commit.
 5. Remove the worktree and the temporary files.
 
 ```mermaid
@@ -186,7 +186,7 @@ flowchart TD
    git tag -a "$tag" -m "Release $tag" && git push origin "refs/tags/$tag"
    ```
 
-4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Expect 15 to 25 minutes: the check of the tag, then the ten test jobs of CI and the build at the same time, then `Publish the GitHub release` and `Deploy to GitHub Pages`. Wait until all jobs are green. If one is red, see [When a release job fails](#when-a-release-job-fails). The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. The SBOM lists all that is in the zip: the game, the packages and each source of data, textures and sounds. The build job makes and checks both files with [tools/sbom.py](../tools/sbom.py), and the publish job stops when one is missing. To make and check them yourself, run `npm run build`, then `.venv/bin/python -m zipfile -c coverage/game.zip dist/.` and `.venv/bin/python tools/sbom.py coverage/game.zip`. It is done when it prints one line with "valid" for each file.
+4. Open the [Release workflow run](https://github.com/marcelpetrick/trudering-open-world/actions/workflows/release.yml) for the tag. Expect 15 to 25 minutes: the check of the tag, then the twelve test jobs of CI and the build at the same time, then `Publish the GitHub release` and `Deploy to GitHub Pages`. Wait until all jobs are green. If one is red, see [When a release job fails](#when-a-release-job-fails). The [release page](https://github.com/marcelpetrick/trudering-open-world/releases) lists the build zip, `SHA256SUMS`, an SBOM in SPDX and in CycloneDX format and a changelog. The SBOM lists all that is in the zip: the game, the packages and each source of data, textures and sounds. The build job makes and checks both files with [tools/sbom.py](../tools/sbom.py), and the publish job stops when one is missing. To make and check them yourself, run `npm run build`, then `.venv/bin/python -m zipfile -c coverage/game.zip dist/.` and `.venv/bin/python tools/sbom.py coverage/game.zip`. It is done when it prints one line with "valid" for each file.
 5. Open the [game on GitHub Pages](https://marcelpetrick.github.io/trudering-open-world/) using the deploy job's environment URL. Check that the scene loads and its version matches the tag: it stands small at the foot of a desktop window, beside the credit. Record the screenshot in the [deployment timeline](timeline.md).
 6. Write the time of the release into its entry in [src/ui/releases.ts](../src/ui/releases.ts), for example `released: "2026-12-22T14:49:32Z"`. This command prints it:
 
