@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.32.0",
+    changes: [
+      "The three school yards have open gates, courts, goals and climbing frames.",
+      "The airplane is faster: 200 km/h, on a dial of its own up to 220.",
+      "The big map has a shape for each kind of place, and it shows the bus stops.",
+      "At 10 km/h every car breaks through a hedge.",
+      "Higher ramps for longer jumps, with earth in front of the one behind a hole.",
+    ],
+  },
+  {
     version: "0.31.0",
     released: "2026-12-27T15:29:15Z",
     changes: [
