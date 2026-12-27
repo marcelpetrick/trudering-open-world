@@ -62,7 +62,7 @@ export const MOST_STEER = 0.45;
 const GUARD = R + 0.022;
 /** The top of the saddle. */
 const SADDLE: Spot = [0, 0.74, -0.2];
-/** Height of the rack, where the cat sits, the middle of its paws and its size. */
+/** Height of the rack, where the cat sits, the place of the cat along it and its size. */
 const RACK = 0.58;
 const CAT_Z = -0.55;
 const CAT_SCALE = 0.6;
@@ -357,10 +357,17 @@ export const BICYCLE_DECALS: DecalPlaces = {
 
 /** What the rider does with it. */
 export interface Pedalling {
-  /** The angle of the crank in radians: at 0 the right pedal is ahead, and it grows ahead. */
+  /** The angle of the crank in radians (pedal.ts): the right pedal is up at 0 and ahead at π / 2. */
   readonly crank: number;
   /** The lean in radians, positive to the left. */
   readonly lean: number;
+  /** The height (m) of a hop at a bump (bumpHop in pedal.ts); 0 without one. */
+  readonly hop?: number;
+  /**
+   * The turn of the bar and the front wheel in radians, to the left (barTurn in pedal.ts). It has the
+   * steering in it. Without one, the bar follows the steering of the car state.
+   */
+  readonly bar?: number;
 }
 
 export interface BicycleModel extends Omit<VehicleModel, "spec"> {
@@ -374,11 +381,14 @@ export interface BicycleModel extends Omit<VehicleModel, "spec"> {
   readonly grips: readonly [Object3D, Object3D];
   readonly pedals: readonly [Object3D, Object3D];
   /**
-   * The seat of the cat on the rack. A cat model that is added here has the right size, stands with
-   * its paws on the rack, looks back and leans with the bicycle.
+   * The seat of the cat on the rack. The cat of src/cats/rider.ts that is added here has the right
+   * size, sits on the rack, looks ahead and leans with the bicycle.
    */
   readonly cat: Object3D;
-  /** Turns the crank with its pedals, and leans the bicycle about the line where its tyres stand. */
+  /**
+   * Turns the crank with its pedals, leans the bicycle about the line where its tyres stand, lifts
+   * it in a hop and turns the bar. place keeps all of it.
+   */
   pose(pedalling: Pedalling): void;
   /** Pushes the lever of the bell; place moves it back. */
   ring(): void;
@@ -470,13 +480,18 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
   const gripAt = (side: number, name: string) =>
     spot(bars, name, new Vector3(side * GRIP[0], GRIP[1], GRIP[2]).applyMatrix4(toBars).toArray());
   const cat = spot(body, "cat seat", [0, RACK, CAT_Z]);
-  cat.rotation.y = Math.PI;
   cat.scale.setScalar(CAT_SCALE);
 
   // The one motion of the frame: its height, its pitch on a slope and its way through the air.
   let ground: GroundMotion | undefined;
   const motion: { body: BodyMotion } = { body: restingBody };
   let rung = 0;
+  // The steering of the last place, and the turn of the last pose, which wins.
+  let steering = 0;
+  let turned: number | undefined;
+  const turnBars = () => {
+    bars.rotation.y = MathUtils.clamp(turned ?? steering, -MOST_STEER, MOST_STEER);
+  };
   const model: BicycleModel = {
     spec: bicycle,
     root,
@@ -517,22 +532,24 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
       root.rotation.y = heading;
       // Nose up is a negative turn about x.
       body.rotation.x = 0 - ground.pitch;
-      bars.rotation.y = MathUtils.clamp(
-        car.tyres?.roadSteer ?? car.steerAngle,
-        -MOST_STEER,
-        MOST_STEER,
-      );
+      steering = car.tyres?.roadSteer ?? car.steerAngle;
+      turnBars();
       for (const hub of [front, rear])
         hub.rotation.x = (hub.rotation.x + (speed * dt) / R) % (2 * Math.PI);
       rung = Math.max(0, rung - dt);
       lever.rotation.y = LEVER_TURN * Math.sin((Math.PI * rung) / LEVER_SECONDS);
     },
-    pose({ crank: angle, lean }) {
-      crank.rotation.x = angle;
+    pose({ crank: angle, lean, hop = 0, bar }) {
+      // The part points ahead when it is not turned, so the angle of the rules is a quarter more.
+      const turn = angle - Math.PI / 2;
+      crank.rotation.x = turn;
       // The pedals stay level under the feet.
-      for (const pedal of pedals) pedal.rotation.x = -angle;
+      for (const pedal of pedals) pedal.rotation.x = -turn;
       // A turn about z takes the top to the right.
       body.rotation.z = 0 - lean;
+      body.position.y = hop;
+      turned = bar;
+      turnBars();
     },
     ring() {
       rung = LEVER_SECONDS;

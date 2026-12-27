@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The grey cat on the rear rack of the bicycle (REQ-093): it sits, looks back at the street, bobs
+ * The grey cat on the rear rack of the bicycle (REQ-093): it sits, looks ahead past the rider, bobs
  * its tail over bumps and perks up its ears at a ring of the bell. It never leaves the rack.
  * Not used by the game yet: the model of the bicycle (REQ-093) adds it.
  */
-import { Bone, Matrix4, Skeleton, Vector3 } from "three";
+import {
+  Bone,
+  Box3,
+  CatmullRomCurve3,
+  Euler,
+  Matrix4,
+  Quaternion,
+  Skeleton,
+  Vector3,
+  type BufferAttribute,
+} from "three";
 import { type Coat, createCatModel } from "./model";
 
 const GREY: Coat = [0x8d949c, 0x656c75, 0xd9a3a6, 0xd5d8db, 0.28, 0.135, 0.27, 0.042, 0.04, 0.043];
@@ -50,10 +60,10 @@ const TAIL_SWING = TAIL_RATE * Math.sqrt(1 - 0.25 ** 2);
 /** From its root to its middle the tail is 0.15 m long, so the rack pulls it by this much (1/m). */
 const TAIL_PULL = 1 / 0.15;
 const TAIL_MOST = 0.5;
-/** A duck takes 0.1 s, getting up 0.4 s; it lowers the back by this much (m, before scaling). */
+/** A duck takes 0.1 s, getting up 0.4 s; it lowers the back by this share of its height. */
 const DUCK_RATE = 10;
 const RISE_RATE = 2.5;
-const DUCK_DEPTH = 0.05;
+const DUCK_DEPTH = 0.18;
 
 export const restingRiderCat: RiderCat = {
   ears: EARS_REST,
@@ -142,41 +152,183 @@ export function createGreyCat() {
   return { mesh, pose, perk };
 }
 
+type Place = readonly [x: number, y: number, z: number];
+
 /**
- * The grey cat, sitting. Put its mesh on the rack, turned by π around y, at the size of a cat for
- * a child's bicycle (0.6). show draws a state for a lean of the bicycle (rad, to the left).
+ * The sitting shape, in m before scaling: the rack is at y = 0, the cat looks along +z and its left
+ * is +x. First the corner where each part begins, in the order of model.ts.
+ */
+const HEAD = OVAL;
+const EARS = 4 * OVAL;
+const TAIL = EARS + 2 * (2 * CONE + OVAL);
+const LEGS = TAIL + 2 * OVAL;
+/** The head goes up and back by this much from its place on the standing cat. */
+const HEAD_MOVE = new Vector3(0, 0.07, -0.13);
+/** The head turns to its left by this angle (rad), to look past the rider. */
+const LOOK_ASIDE = 0.45;
+/** The back leans with the bicycle about this place in the rump, so the rump stays on the rack. */
+const RUMP: Place = [0, 0.082, -0.1];
+/** The back: its half size, how far it is tipped up (rad) and its middle. */
+const BACK: Place = [0.135, 0.145, 0.28];
+const BACK_UP = 0.96;
+const BACK_AT: Place = [0, 0.256, -0.07];
+/** The back is this much narrower at the shoulders, and wider at the rump. */
+const TAPER = 0.2;
+/** The top of a front leg in the chest and the middle of its paw, on the left side. */
+const SHOULDER: Place = [0.05, 0.35, 0.045];
+const FRONT_PAW: Place = [0.058, 0.031, 0.125];
+/** The tail bobs about this place at the corner of the rack. */
+const TAIL_ROOT: Place = [0.17, 0.07, -0.21];
+/** The way of the tail: out of the rump, around the left side and down beside the rack. */
+const TAIL_WAY: readonly Place[] = [
+  [0.02, 0.1, -0.18],
+  [0.13, 0.075, -0.24],
+  [0.21, 0.06, -0.15],
+  [0.225, 0.03, 0.01],
+  [0.22, -0.02, 0.16],
+  [0.215, -0.02, 0.27],
+];
+/** The rings of the stem and of the darker tip: how far along the tail, and how thick. */
+const STEM = [
+  [0, 0],
+  [0.04, 0.8],
+  [0.25, 1],
+  [0.45, 1],
+  [0.66, 1],
+  [0.7, 0],
+] as const;
+const TIP = [
+  [0.62, 0],
+  [0.66, 1.02],
+  [0.78, 1.02],
+  [0.88, 0.95],
+  [0.96, 0.65],
+  [1, 0],
+] as const;
+
+/** Gives the oval that begins at a corner a new half size, tilt about x (rad) and middle. */
+function mould(at: BufferAttribute, first: number, half: Place, tilt: number, middle: Place) {
+  const corner = new Vector3();
+  const corners = Array.from({ length: OVAL }, (_, i) => first + i);
+  const box = new Box3();
+  for (const i of corners) box.expandByPoint(corner.fromBufferAttribute(at, i));
+  const from = box.getCenter(new Vector3());
+  const size = new Vector3(...half).divide(box.getSize(new Vector3()).divideScalar(2));
+  const turn = new Quaternion().setFromEuler(new Euler(tilt, 0, 0));
+  const to = new Matrix4().compose(new Vector3(...middle), turn, size);
+  for (const i of corners)
+    at.setXYZ(i, ...corner.fromBufferAttribute(at, i).sub(from).applyMatrix4(to).toArray());
+}
+
+/** Bends the oval that begins at a corner into a piece of the tail: its rows become the rings. */
+function bend(at: BufferAttribute, first: number, rings: typeof STEM | typeof TIP) {
+  const way = new CatmullRomCurve3(TAIL_WAY.map((place) => new Vector3(...place)));
+  const around = OVAL / rings.length;
+  rings.forEach(([along, thick], row) => {
+    const middle = way.getPoint(along);
+    const ahead = way.getTangent(along);
+    const up = new Vector3(0, 1, 0).projectOnPlane(ahead).normalize();
+    const side = new Vector3().crossVectors(ahead, up);
+    for (let i = 0; i < around; i++) {
+      const angle = (i * 2 * Math.PI) / (around - 1);
+      const corner = middle
+        .clone()
+        .addScaledVector(up, -Math.cos(angle) * thick * GREY[7])
+        .addScaledVector(side, Math.sin(angle) * thick * GREY[7]);
+      at.setXYZ(first + row * around + i, ...corner.toArray());
+    }
+  });
+}
+
+/** Folds the standing cat into the sitting one. */
+function fold(at: BufferAttribute) {
+  mould(at, 0, BACK, -BACK_UP, BACK_AT);
+  const axis = new Vector3(0, Math.sin(BACK_UP), Math.cos(BACK_UP));
+  const middle = new Vector3(...BACK_AT);
+  const corner = new Vector3();
+  for (let i = 0; i < OVAL; i++) {
+    corner.fromBufferAttribute(at, i);
+    // From -1 at the rump to 1 at the shoulders.
+    const along = corner.clone().sub(middle).dot(axis) / BACK[2];
+    at.setX(i, corner.x * (1 - TAPER * along));
+  }
+  for (let i = HEAD; i < TAIL; i++)
+    at.setXYZ(i, ...corner.fromBufferAttribute(at, i).add(HEAD_MOVE).toArray());
+  bend(at, TAIL, STEM);
+  bend(at, TAIL + OVAL, TIP);
+  [-1, 1].forEach((side, index) => {
+    const front = LEGS + 2 * index * OVAL;
+    const rear = front + 4 * OVAL;
+    const [top, paw] = [SHOULDER, FRONT_PAW];
+    const length = Math.hypot(top[1] - paw[1], top[2] - paw[2]);
+    const middle: Place = [side * 0.056, (top[1] + paw[1]) / 2, (top[2] + paw[2]) / 2];
+    const tilt = Math.atan2(top[2] - paw[2], top[1] - paw[1]);
+    mould(at, front, [0.042, length / 2 + 0.01, 0.045], tilt, middle);
+    mould(at, front + OVAL, [0.041, 0.031, 0.06], 0, [side * paw[0], paw[1], paw[2] + 0.02]);
+    // The thigh and the shin lie folded at the side of the rump, on a long flat foot.
+    mould(at, rear, [0.055, 0.105, 0.15], 0.25, [side * 0.108, 0.125, -0.06]);
+    mould(at, rear + OVAL, [0.04, 0.028, 0.1], 0, [side * 0.132, 0.028, 0.035]);
+  });
+}
+
+/**
+ * The grey cat, sitting. Put its mesh on the rack, looking ahead, at the size of a cat for a
+ * child's bicycle (0.6). show draws a state for a lean of the bicycle (rad, to the left).
  */
 export function createRiderCat() {
-  const { mesh, pose, perk } = createGreyCat();
-  // In the order of the model: the body, the tail, then the four legs.
-  const [body, , ...others] = mesh.skeleton.bones as [Bone, Bone, ...Bone[]];
-  const inverse = new Matrix4();
-  const way = new Vector3();
+  const { mesh, perk } = createGreyCat();
+  // In the order of the model: the body, the tail, the front and the rear legs, then the head.
+  const { bones } = mesh.skeleton;
+  const [body, tail, right, left, still, , head] = bones as [
+    Bone,
+    Bone,
+    Bone,
+    Bone,
+    Bone,
+    Bone,
+    Bone,
+  ];
+  const { geometry } = mesh;
+  fold(geometry.getAttribute("position") as BufferAttribute);
+  geometry.computeVertexNormals();
 
-  pose(0, true);
+  // Only the back with the head leans and ducks. All paws and the folded legs stay on the rack.
+  const skin = geometry.getAttribute("skinIndex");
+  for (const part of [1, 3, 4, 5, 6, 7])
+    for (let i = 0; i < OVAL; i++) skin.setX(LEGS + part * OVAL + i, bones.indexOf(still));
+  for (const bone of [tail, right, left, still]) mesh.add(bone);
+  still.position.set(0, 0, 0);
+  tail.position.set(...TAIL_ROOT);
+  body.position.set(...RUMP);
+  head.position.add(HEAD_MOVE).sub(body.position);
+  head.rotation.order = "YXZ";
   body.updateMatrix();
-  // The back leans around the length of the cat after it tipped back, so z comes last.
-  body.rotation.order = "ZYX";
-  const legs = others.slice(0, 4).map((bone) => {
-    // The middle of the paw, seen from the hip, and its place on the rack.
-    const paw = new Vector3(0, 0.031 - bone.position.y, 0.024);
-    bone.updateMatrix();
-    const place = paw.clone().applyMatrix4(bone.matrix).applyMatrix4(body.matrix);
-    return { bone, place, length: paw.length(), straight: paw.normalize() };
+  const legs = [right, left].map((bone, index) => {
+    const side = 2 * index - 1;
+    bone.position.set(side * FRONT_PAW[0], FRONT_PAW[1], FRONT_PAW[2]);
+    const shoulder = new Vector3(side * SHOULDER[0], SHOULDER[1], SHOULDER[2]);
+    const straight = shoulder.clone().sub(bone.position);
+    const length = straight.length();
+    return { bone, shoulder: shoulder.sub(body.position), length, straight: straight.normalize() };
   });
+  mesh.bind(new Skeleton(bones));
+  const way = new Vector3();
 
   function show(cat: RiderCat, lean: number) {
     const listening = (cat.ears - EARS_REST) / (EARS_UP - EARS_REST);
-    pose(0, true);
-    perk(cat.ears, cat.tail, NOSE_UP * listening - NOSE_DOWN * cat.duck);
-    body.position.y -= DUCK_DEPTH * cat.duck;
-    // The cat looks back, so half the lean of the bicycle goes away with a turn to the same side.
-    body.rotation.z = -lean / 2;
+    // The tail points ahead here, so it goes up with a turn to the other side.
+    perk(cat.ears, -cat.tail, NOSE_UP * listening - NOSE_DOWN * cat.duck);
+    head.rotation.y = LOOK_ASIDE;
+    const height = 1 - DUCK_DEPTH * cat.duck;
+    body.scale.y = height;
+    head.scale.y = 1 / height;
+    body.position.y = RUMP[1] * height;
+    // The bicycle turns the cat by -lean about z, and the cat takes half of it back.
+    body.rotation.z = lean / 2;
     body.updateMatrix();
-    inverse.copy(body.matrix).invert();
-    // Each leg turns and stretches a little, so its paw stays where it is on the rack.
-    for (const { bone, place, length, straight } of legs) {
-      way.copy(place).applyMatrix4(inverse).sub(bone.position);
+    // Each front leg turns and stretches a little from its paw to the shoulder.
+    for (const { bone, shoulder, length, straight } of legs) {
+      way.copy(shoulder).applyMatrix4(body.matrix).sub(bone.position);
       const reach = way.length();
       bone.quaternion.setFromUnitVectors(straight, way.divideScalar(reach));
       bone.scale.setScalar(reach / length);

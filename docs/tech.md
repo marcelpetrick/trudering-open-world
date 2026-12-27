@@ -613,8 +613,9 @@ Read `window.__game.broken.trees` for the records. The [scene](../tests/e2e/scen
   as the cat moves and fold into a sit pose when it arrives. `perk` turns the ears, the
   tail and the nose on top of the pose; the two cats that follow do not use it.
 - [The grey cat](../src/cats/rider.ts) is for the rear rack of the bicycle (REQ-093); the game does
-  not use it yet. `createRiderCat()` gives its mesh: scale it by 0.6 and turn it by π around y, so
-  that it looks back. It sits, and its paws stay in their places when the bicycle leans. The tail
+  not use it yet. `createRiderCat()` gives its mesh: add it to the `cat` seat of the bicycle,
+  which has the size 0.6. It sits and looks ahead past the rider, with its tail around the left side.
+  When the bicycle leans, its paws stay in their places and its back leans half as far. The tail
   bobs over bumps as a spring of 3 Hz. At a ring of the bell the ears go up in 0.08 s, stay up for
   0.9 s and sink in 0.35 s. In a bump the cat ducks in 0.1 s and gets up in 0.4 s. Give `ring` only
   in the step in which the bell rings, and `lift: 0` with reduced motion.

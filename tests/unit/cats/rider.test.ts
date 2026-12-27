@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, ConeGeometry, Group, SkinnedMesh, Vector3 } from "three";
+import { Box3, Color, ConeGeometry, Group, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import {
   createGreyCat,
@@ -119,26 +119,26 @@ it("ducks while the bicycle bumps and sits up afterwards (REQ-093)", () => {
 describe("the cat on the rack (REQ-093)", () => {
   const rack = new Group();
   const cat = createRiderCat();
-  // As on the bicycle: 0.6 of its size, looking back.
+  // As on the bicycle: 0.6 of its size, looking ahead.
   cat.mesh.scale.setScalar(0.6);
-  cat.mesh.rotation.y = Math.PI;
   rack.add(cat.mesh);
   const [body] = cat.mesh.skeleton.bones;
-  const bones = cat.mesh.geometry.getAttribute("skinIndex");
 
-  /** The vertices of some bones at the size on the bicycle, in the frame of the cat. */
-  function points(of: (bone: number) => boolean, mesh = cat.mesh): Vector3[] {
-    mesh.updateMatrixWorld(true);
-    return Array.from({ length: bones.count }, (_, i) => i)
-      .filter((i) => of(bones.getX(i)))
-      .map((i) => mesh.getVertexPosition(i, new Vector3()).multiplyScalar(0.6));
+  /** The corners of a part, from this one on, at the size on the bicycle in the frame of the cat. */
+  function points(first: number, count = 54): Vector3[] {
+    cat.mesh.updateMatrixWorld(true);
+    return Array.from({ length: count }, (_, i) =>
+      cat.mesh.getVertexPosition(first + i, new Vector3()).multiplyScalar(0.6),
+    );
   }
-  /** The middle of each paw: its 54 vertices come after the 54 of the shin. */
-  const paws = () =>
-    [2, 3, 4, 5].map((leg) => {
-      const all = points((bone) => bone === leg).slice(54);
-      return all.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(all.length);
-    });
+  const all = () => points(0, cat.mesh.geometry.getAttribute("position").count);
+  const boxOf = (at: Vector3[]) => new Box3().setFromPoints(at);
+  // The first corner of each part, in the order of the model: right legs first, front before rear.
+  const [BODY, HEAD, NOSE, TAIL] = [0, 54, 162, 384];
+  const [SHINS, PAWS] = [
+    [492, 600, 708, 816],
+    [546, 654, 762, 870],
+  ];
 
   it("is one grey cat in one draw", () => {
     const meshes: unknown[] = [];
@@ -151,16 +151,52 @@ describe("the cat on the rack (REQ-093)", () => {
     );
   });
 
-  it("sits as the other cats do while nothing happens, with its ears laid back", () => {
-    const sitting = createGreyCat();
-    sitting.pose(0, true);
-    sitting.perk(-0.25, 0, 0);
-    cat.show({ ...restingRiderCat, ears: 0.15, duck: 1, tail: 0.4 }, 0.3);
+  it("sits: all paws and the rump on the rack, the hind legs folded, the back up", () => {
     cat.show(restingRiderCat, 0);
-    const expected = points(() => true, sitting.mesh);
-    points(() => true).forEach((point, i) =>
-      expect(point.distanceTo(expected[i] ?? new Vector3(NaN))).toBeLessThan(1e-9),
-    );
+    for (const first of PAWS) {
+      const { min, max } = boxOf(points(first));
+      expect(min.y).toBeCloseTo(0, 2);
+      expect(min.y).toBeGreaterThan(-1e-6);
+      expect(max.y).toBeLessThan(0.05);
+      // The rack is 0.194 m wide and reaches 0.2 m ahead of the seat and 0.15 m behind it.
+      const middle = min.clone().add(max).divideScalar(2);
+      expect(Math.abs(middle.x)).toBeLessThan(0.09);
+      expect(min.z).toBeGreaterThan(-0.15);
+      expect(max.z).toBeLessThan(0.2);
+    }
+    const [back, head] = [boxOf(points(BODY)), boxOf(points(HEAD))];
+    expect(back.min.y).toBeGreaterThan(-1e-6);
+    expect(back.min.y).toBeLessThan(0.01);
+    // Higher than long, with the head on top.
+    expect(back.max.y - back.min.y).toBeGreaterThan(1.1 * (back.max.z - back.min.z));
+    expect(head.max.y).toBeGreaterThan(back.max.y + 0.03);
+    // The front legs stand below the chest; the hind ones lie at the sides of the rump.
+    const legs = SHINS.map((first) => boxOf(points(first)));
+    for (const leg of legs.slice(0, 2)) expect(leg.max.y).toBeGreaterThan(0.17);
+    for (const leg of legs.slice(2)) {
+      expect(leg.max.y).toBeLessThan(0.16);
+      expect(leg.max.z - leg.min.z).toBeGreaterThan(leg.max.y - leg.min.y);
+    }
+  });
+
+  it("lays its tail around the left side, outside the rack", () => {
+    cat.show(restingRiderCat, 0);
+    const tail = points(TAIL, 108);
+    const tip = tail.at(-1) ?? new Vector3(NaN);
+    expect(tail[0]?.z).toBeLessThan(-0.1);
+    expect(tip.z).toBeGreaterThan(0.08);
+    expect(tip.x).toBeGreaterThan(0.1);
+    // In front of the rear corner no part of it is above the rack.
+    for (const { x, z } of tail) if (z > -0.08) expect(x).toBeGreaterThan(0.097);
+  });
+
+  it("looks ahead, past the rider on their left side", () => {
+    cat.show(restingRiderCat, 0);
+    const middle = (first: number) => boxOf(points(first)).getCenter(new Vector3());
+    const way = middle(NOSE).sub(middle(HEAD));
+    const turn = Math.atan2(way.x, way.z);
+    expect(turn).toBeGreaterThan(15 * DEG);
+    expect(turn).toBeLessThan(40 * DEG);
   });
 
   it("leans half as much as the bicycle", () => {
@@ -171,30 +207,48 @@ describe("the cat on the rack (REQ-093)", () => {
       rack.updateMatrixWorld(true);
       const turn = body?.matrixWorld ?? rack.matrix;
       const up = new Vector3(0, 1, 0).applyMatrix4(turn).sub(new Vector3().applyMatrix4(turn));
-      // The sitting back also tips along the bicycle; that does not change this angle.
       expect(Math.atan2(up.x, up.y)).toBeCloseTo(lean / 2, 12);
     }
     rack.rotation.z = 0;
   });
 
-  it("keeps each paw within 0.01 m of its place over all leans and in a duck", () => {
+  it("keeps its paws and hind legs still over all leans and in a duck, and the chest on its legs", () => {
     cat.show(restingRiderCat, 0);
-    const places = paws();
+    const still = () => [...PAWS, ...SHINS.slice(2)].flatMap((first) => points(first));
+    /** From the top of a front leg to the middle of the head. */
+    const gap = (leg: number) => {
+      const shin = points(leg);
+      const top = shin.reduce((high, at) => (at.y > high.y ? at : high));
+      return top.distanceTo(boxOf(points(BODY)).getCenter(new Vector3()));
+    };
+    const [places, gaps] = [still(), SHINS.slice(0, 2).map(gap)];
     for (const duck of [0, 0.5, 1]) {
       for (let lean = -25; lean <= 25; lean += 5) {
         cat.show({ ...restingRiderCat, duck }, lean * DEG);
-        paws().forEach((paw, i) =>
-          expect(paw.distanceTo(places[i] ?? new Vector3(NaN))).toBeLessThan(0.001),
+        still().forEach((at, i) =>
+          expect(at.distanceTo(places[i] ?? new Vector3(NaN))).toBeLessThan(1e-9),
         );
-        const lowest = Math.min(...points((bone) => bone !== 1).map((p) => p.y));
-        expect(lowest).toBeGreaterThan(-0.01);
+        SHINS.slice(0, 2).forEach((leg, i) =>
+          expect(Math.abs(gap(leg) - (gaps[i] ?? NaN))).toBeLessThan(0.025),
+        );
+        expect(boxOf(points(BODY)).min.y).toBeGreaterThan(-0.004);
       }
     }
   });
 
+  it("bobs the tip of its tail up for a positive angle, and nothing else", () => {
+    cat.show(restingRiderCat, 0);
+    const [before, others] = [points(TAIL, 108), points(0, TAIL)];
+    cat.show({ ...restingRiderCat, tail: 0.3 }, 0);
+    expect((points(TAIL, 108).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeGreaterThan(0.05);
+    expect(points(0, TAIL)).toEqual(others);
+    cat.show({ ...restingRiderCat, tail: -0.3 }, 0);
+    expect((points(TAIL, 108).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeLessThan(-0.05);
+  });
+
   it("lifts its nose by 6° with the ears, and lowers head and back in a duck", () => {
     const nose = () => cat.mesh.skeleton.bones[6]?.rotation.x;
-    const top = () => Math.max(...points((bone) => bone !== 1).map((p) => p.y));
+    const top = () => boxOf(all()).max.y;
     cat.show(restingRiderCat, 0);
     expect(nose()).toBeCloseTo(0, 12);
     const high = top();
@@ -206,6 +260,9 @@ describe("the cat on the rack (REQ-093)", () => {
     cat.show({ ...restingRiderCat, duck: 1 }, 0);
     expect(nose()).toBeCloseTo(0.35, 12);
     expect(top()).toBeLessThan(high - 0.03);
+    // A new picture starts from the rest again.
+    cat.show(restingRiderCat, 0);
+    expect(top()).toBeCloseTo(high, 12);
   });
 });
 

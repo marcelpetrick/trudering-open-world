@@ -15,7 +15,11 @@ import { BICYCLE_DECALS, MOST_STEER, createBicycleModel } from "../../../src/car
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import type { CarState } from "../../../src/car/physics";
-import { WHITE, createCatModel } from "../../../src/cats/model";
+import { barTurn, bumpHop, restingPedal, ridePose, type Pedal } from "../../../src/car/pedal";
+import { createRiderCat, restingRiderCat } from "../../../src/cats/rider";
+import { ANKLE_HEIGHT } from "../../../src/character/dimensions";
+import { applyPose } from "../../../src/character/ik";
+import { createRig } from "../../../src/character/rig";
 
 // REQ-093. A loaded machine needs more than the usual 5 s for a model.
 vi.setConfig({ testTimeout: 30_000 });
@@ -132,7 +136,7 @@ describe("how the bicycle moves", () => {
     for (let i = 0; i < 10; i++) model.place(state({ speed: 3 }), flat, DT);
     for (const wheel of [model.wheels.front, model.wheels.rear])
       expect(wheel.rotation.x).toBeCloseTo((3 * 10 * DT) / 0.25, 9);
-    expect(model.root.getObjectByName("crank")?.rotation.x).toBe(1);
+    expect(model.root.getObjectByName("crank")?.rotation.x).toBeCloseTo(1 - Math.PI / 2, 9);
   });
 
   it("steers with the handlebar, basket and front wheel, at most as far as the arms reach", () => {
@@ -163,6 +167,47 @@ describe("how the bicycle moves", () => {
     // The place of a new picture does not set it upright.
     model.place(state(), flat, DT);
     expect(at(model.saddle)[0]).toBeCloseTo(0.74 * Math.sin(0.4), 9);
+  });
+
+  it("hops with everything on it, and stays up when it comes to its next place", () => {
+    const model = placed();
+    const parts = [model.wheels.front, model.wheels.rear, model.saddle, model.cat, model.grips[0]];
+    const before = parts.map(at);
+    const hop = bumpHop({ ...restingPedal, bump: 0.85 });
+    expect(hop).toBeCloseTo(0.06, 12);
+    model.pose({ crank: 0, lean: 0, hop });
+    const up = before.map(([x, y, z]) => near(x, y + 0.06, z));
+    expect(parts.map(at)).toEqual(up);
+    model.place(state(), flat, DT);
+    expect(parts.map(at)).toEqual(up);
+    // A pose without a hop puts it down again.
+    model.pose({ crank: 0, lean: 0 });
+    expect(parts.map(at)).toEqual(before.map((place) => near(...place)));
+  });
+
+  it("turns bar and front wheel by 20° in a bump, whether the pose or the place comes first", () => {
+    const model = placed();
+    const DEG = Math.PI / 180;
+    const bump = { ...restingPedal, bump: 0.5 };
+    const shown = (steerAngle: number, first: "pose" | "place", bar?: number) => {
+      const steps = {
+        pose: () => model.pose({ crank: 0, lean: 0, ...(bar !== undefined && { bar }) }),
+        place: () => model.place(state({ steerAngle }), flat, DT),
+      };
+      steps[first]();
+      steps[first === "pose" ? "place" : "pose"]();
+      return model.bars.rotation.y;
+    };
+    for (const first of ["pose", "place"] as const) {
+      expect(shown(0, first, barTurn(bump, 0))).toBeCloseTo(20 * DEG, 12);
+      // The turn of the pose has the steering in it, so that does not count twice.
+      expect(shown(0.05, first, barTurn(bump, 0.05))).toBeCloseTo(20 * DEG + 0.05, 12);
+      expect(shown(0.3, first, 1)).toBe(MOST_STEER);
+      expect(shown(0.3, first, -1)).toBe(-MOST_STEER);
+      expect(shown(0.3, first, 0)).toBe(0);
+      // Without one, the bar follows the steering as before.
+      expect(shown(0.3, first)).toBe(0.3);
+    }
   });
 
   it("stands upright across a slope and lies on it along the way, both wheels on the ground", () => {
@@ -236,8 +281,9 @@ describe("the places of the rider", () => {
       const [left, right] = model.pedals.map(at) as [ReturnType<typeof at>, ReturnType<typeof at>];
       expect(left[1] + right[1]).toBeCloseTo(0.54, 9);
       expect(left[2] + right[2]).toBeCloseTo(0.04, 9);
-      // The right pedal goes from the front down to the ground side.
-      expect(right[1]).toBeCloseTo(0.27 - 0.13 * Math.sin(crank), 9);
+      // The right pedal goes from the top to the front.
+      expect(right[1]).toBeCloseTo(0.27 + 0.13 * Math.cos(crank), 9);
+      expect(right[2]).toBeCloseTo(0.02 + 0.13 * Math.sin(crank), 9);
       for (const pedal of model.pedals) {
         expect(new Vector3(0, 1, 0).transformDirection(pedal.matrixWorld).y).toBeCloseTo(1, 9);
         expect(boxOf(pedal).min.y - GROUND).toBeGreaterThan(0.1);
@@ -246,31 +292,90 @@ describe("the places of the rider", () => {
   });
 });
 
+describe("the rider on the bicycle", () => {
+  const riding: Pedal = { ...restingPedal, state: "pedal", left: 0, right: 0 };
+
+  it("keeps both feet on the pedals through a whole turn", () => {
+    const model = placed();
+    for (let step = 0; step < 12; step++) {
+      const crank = (step * Math.PI) / 6;
+      model.pose({ crank, lean: 0 });
+      const { feet } = ridePose({ ...riding, crank }, 0, 0);
+      model.pedals.map(at).forEach(([x, y, z], side) => {
+        const foot = feet[side as 0 | 1];
+        expect(Math.sign(foot.x)).toBe(Math.sign(x));
+        // The ankle is above the pedal, and the ball of the foot is on it.
+        expect(foot.y - y).toBeCloseTo(ANKLE_HEIGHT + 0.02, 9);
+        expect(foot.z - z).toBeCloseTo(-0.09, 9);
+      });
+    }
+  });
+});
+
 describe("the seat of the cat", () => {
+  const DEG = Math.PI / 180;
   const withCat = () => {
     const model = placed();
-    const { mesh: cat, pose } = createCatModel(WHITE);
-    pose(0, false);
-    model.cat.add(cat);
+    const cat = createRiderCat();
+    model.cat.add(cat.mesh);
     model.root.updateMatrixWorld(true);
     return { model, cat };
   };
+  /** Every corner of a mesh in the leaning frame of the bicycle: x to the left, y up, z ahead. */
+  const cornersIn = (model: Model, part: Mesh) => {
+    model.root.updateMatrixWorld(true);
+    const body = model.root.getObjectByName("body") as Object3D;
+    const toBody = body.matrixWorld.clone().invert().multiply(part.matrixWorld);
+    return Array.from({ length: part.geometry.getAttribute("position").count }, (_, i) =>
+      part.getVertexPosition(i, new Vector3()).applyMatrix4(toBody),
+    );
+  };
 
-  it("puts the paws of a cat on the rack, and the cat looks back", () => {
+  it("puts the cat on the rack, and the cat looks ahead", () => {
     const { model, cat } = withCat();
-    const box = boxOf(cat);
-    expect(box.min.y - GROUND).toBeCloseTo(0.58, 2);
-    // Not higher than the numbers say: the airplane starts above it.
-    expect(box.max.y - GROUND).toBeLessThan(bicycle.height);
-    expect(new Vector3(0, 0, 1).transformDirection(model.cat.matrixWorld).z).toBeCloseTo(-1, 9);
-    // The paws (0.114 m before and behind the seat) are above the rack, which has its top there.
-    for (const z of [-0.114, 0.114]) {
+    expect(new Vector3(0, 0, 1).transformDirection(model.cat.matrixWorld).z).toBeCloseTo(1, 9);
+    // The paws stand on the rack, which has its top there.
+    for (const z of [-0.12, 0.09]) {
       const hit = new Raycaster(
         new Vector3(0, GROUND + 0.7, at(model.cat)[2] + z),
         new Vector3(0, -1, 0),
       ).intersectObject(mesh(model, "fittings"))[0];
       expect(hit?.point.y).toBeCloseTo(GROUND + 0.577, 2);
     }
+    // Not higher than the numbers say, also with its ears up: the airplane starts above it.
+    for (const ears of [-0.25, 0.15]) {
+      cat.show({ ...restingRiderCat, ears }, 0);
+      expect(boxOf(model.root).max.y - GROUND).toBeLessThan(bicycle.height);
+    }
+  });
+
+  it("keeps the cat clear of rack, wheel, saddle and rider in all that it does", () => {
+    const { model, cat } = withCat();
+    // Where the saddle and the back of the rider end, at the height of the cat.
+    const { mesh: figure, ...rig } = createRig();
+    model.root.getObjectByName("body")?.add(figure);
+    const riding: Pedal = { ...restingPedal, state: "pedal", left: 0, right: 0 };
+    let back = Infinity;
+    for (const pedal of [riding, { ...riding, crank: 0 }, { ...restingPedal, right: 1 }]) {
+      applyPose({ mesh: figure, ...rig }, ridePose(pedal, 0, 0));
+      for (const { y, z } of cornersIn(model, figure)) if (y > 0.6) back = Math.min(back, z);
+    }
+    expect(back).toBeCloseTo(-0.34, 2);
+    for (const { y, z } of cornersIn(model, mesh(model, "fittings")))
+      if (y > 0.65) back = Math.min(back, z);
+    expect(back).toBeGreaterThan(-0.345);
+
+    for (const lean of [-25, -12, 0, 12, 25])
+      for (const duck of [0, 0.5, 1])
+        for (const tail of [-0.5, 0, 0.5])
+          for (const ears of [-0.25, 0.15]) {
+            cat.show({ ...restingRiderCat, duck, tail, ears }, lean * DEG);
+            for (const { x, y, z } of cornersIn(model, cat.mesh)) {
+              // The rack ends 0.097 m from the middle; the wheel and its guard are below it.
+              if (Math.abs(x) < 0.097) expect(y).toBeGreaterThan(0.576);
+              expect(z).toBeLessThan(back - 0.015);
+            }
+          }
   });
 
   it("leans with the bicycle, so the paws stay on the rack, and does not steer", () => {
