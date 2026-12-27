@@ -39,7 +39,7 @@ export interface Wish {
 }
 
 export interface Stage {
-  /** A line starts and takes so many seconds. */
+  /** A line starts and takes so many seconds. A witness who was cut off starts the same line again. */
   say(line: Line, polish: boolean, seconds: number, wish: Wish): void;
   /** The line that runs ends now. */
   hush(): void;
@@ -47,8 +47,10 @@ export interface Stage {
 
 /** The higher rank speaks first; after `wait` seconds without the floor the line is dropped. */
 export const MANNERS: Readonly<Record<Manner, { readonly rank: number; readonly wait: number }>> = {
-  yell: { rank: 4, wait: Infinity },
-  witness: { rank: 3, wait: 2 },
+  // Later than this nobody knows any more which crash the yell is about.
+  yell: { rank: 4, wait: 6 },
+  // Longer than the longest line of a driver and its silence: a witness speaks after the yell.
+  witness: { rank: 3, wait: 6 },
   dent: { rank: 2, wait: 3 },
   // The line belongs to the scene with the cigarette, so it is never dropped.
   smoke: { rank: 2, wait: Infinity },
@@ -88,6 +90,8 @@ export function createBag(count: number, rng: Rng): () => number {
 interface Waiting {
   readonly wish: Wish;
   waited: number;
+  /** The line that a yell has cut off. */
+  readonly line?: Line;
 }
 
 export function createVoices(seed: number, pools: Pools, stage: Stage) {
@@ -105,23 +109,24 @@ export function createVoices(seed: number, pools: Pools, stage: Stage) {
   );
   let waiting: Waiting[] = [];
   /** Who has the floor, and the seconds left with the silence after the line. */
-  let floor: { readonly wish: Wish; left: number } | undefined;
+  let floor: { readonly wish: Wish; readonly line: Line; left: number } | undefined;
 
-  /** Ends the line that runs, if there is one, and the silence after it. */
+  /** Ends the line that runs and the silence after it. Returns the line if it was not over. */
   function clearFloor() {
-    if (floor && floor.left > SILENCE + ROUNDING) stage.hush();
+    const cut = floor && floor.left > SILENCE + ROUNDING ? floor : undefined;
+    if (cut) stage.hush();
     floor = undefined;
+    return cut;
   }
 
-  function start(wish: Wish) {
-    clearFloor();
+  function start({ wish, line: again }: Waiting) {
     const { pool, about, speaker } = wish;
     const draw = bags.get(pool === "W" ? (about?.what ?? "other") : pool) as () => Line;
-    const line = draw();
+    const line = again ?? draw();
     // The line of the cigarette stays in its German dialect, whoever says it (CR-08).
     const polish = pool !== "S" && isPolish(speaker);
     const seconds = lineSeconds(polish ? line.pl : line.de);
-    floor = { wish, left: seconds + SILENCE };
+    floor = { wish, line, left: seconds + SILENCE };
     if (about) about.spoken = true;
     stage.say(line, polish, seconds, wish);
   }
@@ -146,11 +151,16 @@ export function createVoices(seed: number, pools: Pools, stage: Stage) {
       // The first of the highest rank: the sort keeps the order of those who are equal.
       const [next] = [...waiting].sort((a, b) => rank(b) - rank(a));
       if (!next) return;
-      // A yell never waits for a lower voice; two yells follow each other.
+      // A yell never waits for a lower voice; two yells follow each other. A witness who is cut off
+      // is the next one of their rank, and has the full time to wait.
       const cuts = floor && next.wish.manner === "yell" && rank(next) > rank(floor);
       if (floor && !cuts) return;
       waiting = waiting.filter((one) => one !== next);
-      start(next.wish);
+      const cut = clearFloor();
+      if (cut?.wish.manner === "witness") {
+        waiting.unshift({ wish: cut.wish, waited: 0, line: cut.line });
+      }
+      start(next);
     },
     /** True while nobody speaks and the silence is over. */
     get free(): boolean {

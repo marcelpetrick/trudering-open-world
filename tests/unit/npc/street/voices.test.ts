@@ -84,33 +84,113 @@ describe("REQ-088 the floor", () => {
   });
 
   it.each([
-    ["witness", 2],
+    ["yell", 6],
+    ["witness", 6],
     ["dent", 3],
     ["thought", 4],
     ["grumble", 2],
   ] as const)("is not given to a %s after more than %f s", (manner, wait) => {
     const late = (seconds: number) => {
       const { ask, run, told } = street();
-      ask("yell", "R");
-      run(DT);
-      ask("yell", "R");
-      // The first yell and its silence take 2.5 s, so do the second ones.
-      run(5 - seconds);
+      for (let i = 0; i < 3; i++) ask("yell", "R");
+      // Each yell takes 2.5 s with its silence.
+      run(DT + 7.5 - seconds);
       ask(manner, "M");
       run(10);
       return told();
     };
-    expect(late(wait)).toEqual(["R", "R", "M"]);
-    expect(late(wait + 0.05)).toEqual(["R", "R"]);
+    expect(late(wait)).toEqual(["R", "R", "R", "M"]);
+    expect(late(wait + 0.05)).toEqual(["R", "R", "R"]);
   });
 
   it("waits for the line of the cigarette however long it takes", () => {
     const { ask, run, told } = street();
-    for (let i = 0; i < 4; i++) ask("yell", "R");
+    ask("yell", "R");
     ask("smoke", "S");
+    for (let i = 0; i < 7; i++) {
+      run(2);
+      ask("yell", "R");
+    }
     run(20);
-    expect(told()).toEqual(["R", "R", "R", "R", "S"]);
+    expect(told()).toEqual(["R", "R", "R", "R", "R", "R", "R", "R", "S"]);
   });
+});
+
+describe("REQ-088 a witness and a driver who yells, one after the other", () => {
+  it.each([
+    ["yell", "witness"],
+    ["witness", "yell"],
+  ] as const)("are both heard when they ask in one step, the %s first", (...order) => {
+    const { ask, run, heard, hushed } = street();
+    for (const manner of order) ask(manner, manner === "yell" ? "R" : "W");
+    run(10);
+    expect(heard.map(({ at, wish }) => [at, wish.manner])).toEqual([
+      [1, "yell"],
+      [1 + steps(2.5), "witness"],
+    ]);
+    expect(hushed).toEqual([]);
+  });
+
+  it("the witness waits for the longest yell, too", () => {
+    const heard: string[] = [];
+    const R: Lines = [{ de: "x".repeat(80), pl: "x".repeat(80) }];
+    const say = (_: Line, __: boolean, ___: number, { manner }: Wish) => heard.push(manner);
+    const voices = createVoices(1, { ...POOLS, R }, { say, hush: () => undefined });
+    const who = { speaker: 1, at: () => ({ x: 0, z: 0 }) };
+    voices.ask({ manner: "witness", pool: "W", ...who });
+    voices.ask({ manner: "yell", pool: "R", ...who });
+    for (let i = steps(5.6); i > 0; i--) voices.step(DT, false);
+    expect(heard).toEqual(["yell", "witness"]);
+  });
+
+  it("a witness who was cut off says the same line again, in full", () => {
+    const { ask, run, heard, hushed, voices } = street();
+    ask("witness", "W", 3);
+    run(1.5);
+    ask("yell", "R", 4);
+    run(DT);
+    expect(hushed).toEqual([steps(1.5) + 1]);
+    expect(voices.holds(3)).toBe(true);
+    run(10);
+    const [cut, yell, again, ...more] = heard;
+    expect([yell?.wish.manner, more]).toEqual(["yell", []]);
+    expect(again).toEqual({ ...cut, at: steps(1.5) + 1 + steps(2.5) });
+    expect(voices.holds(3)).toBe(false);
+  });
+
+  it("a witness who was cut off speaks before one who asked later", () => {
+    const { ask, run, heard } = street();
+    ask("witness", "W", 3);
+    run(1);
+    ask("witness", "W", 5);
+    ask("yell", "R", 4);
+    run(5);
+    expect(heard.map(({ wish }) => wish.speaker)).toEqual([3, 4, 3]);
+  });
+
+  it("a witness whose line is over does not say it again", () => {
+    const { ask, run, heard } = street();
+    ask("witness", "W");
+    // The silence after the line runs.
+    run(2.2);
+    ask("yell", "R");
+    run(10);
+    expect(heard.map(({ wish }) => wish.manner)).toEqual(["witness", "yell"]);
+  });
+});
+
+it("REQ-088 yells in a long row of crashes come in time, and nobody is held for long", () => {
+  const { ask, run, heard, voices } = street();
+  for (let crash = 0; crash < 40; crash++) {
+    ask("yell", "R", 100 + crash);
+    run(1.5);
+  }
+  // Crash n was at 1.5 n s.
+  const late = heard.map(({ at, wish }) => at * DT - 1.5 * (wish.speaker - 100));
+  expect(heard.length).toBeGreaterThan(20);
+  expect(Math.max(...late)).toBeLessThan(6 + 2 * DT);
+  const held = Array.from({ length: 40 }, (_, crash) => voices.holds(100 + crash));
+  expect(held.filter(Boolean).length).toBeLessThanOrEqual(5);
 });
 
 describe("REQ-088 a driver who yells", () => {

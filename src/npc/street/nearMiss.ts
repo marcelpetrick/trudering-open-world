@@ -35,6 +35,8 @@ export const MISS_SECONDS = 3.5;
 export const MISS_GAP = 2.2;
 /** The afterthought comes this long (s) after the jump: the short shout is over then. */
 export const MUTTER_AFTER = 2.2;
+/** A push out of a wall or another car moves the vehicle by less than this in a step (m). */
+const PUSH = 1;
 
 interface Jump {
   readonly at: number;
@@ -54,6 +56,15 @@ function gapTo(box: Box, { x, z }: XZ): number {
 
 export function createNearMisses() {
   const jumps = new Map<number, Jump>();
+  let last: (XZ & { readonly speed: number; readonly time: number }) | undefined;
+
+  /** True when the vehicle did not drive here, but was put here, as by a reset. */
+  function wasPut({ x, z, speed }: Passer, time: number): boolean {
+    if (!last) return false;
+    const fastest = Math.max(Math.abs(speed), Math.abs(last.speed));
+    return Math.hypot(x - last.x, z - last.z) > fastest * (time - last.time) + PUSH;
+  }
+
   return {
     /** Somebody jumped aside. Only the vehicle of the player counts, from MISS_SPEED on. */
     jumped(person: number, by: "player" | "other" | undefined, { speed }: Passer, time: number) {
@@ -70,8 +81,9 @@ export function createNearMisses() {
       placeOf: (person: number) => XZ | undefined,
     ): Miss[] {
       const misses: Miss[] = [];
-      if (!vehicle) jumps.clear();
-      else {
+      if (!vehicle || wasPut(vehicle, time)) jumps.clear();
+      last = vehicle && { x: vehicle.x, z: vehicle.z, speed: vehicle.speed, time };
+      if (vehicle) {
         const [wayX, wayZ] = wayOf(vehicle);
         for (const [person, jump] of jumps) {
           const place = placeOf(person);

@@ -177,6 +177,30 @@ describe("REQ-088 near miss: who counts", () => {
     expect(misses.step(1.4, car, behind)).toEqual([]);
   });
 
+  it("nobody when the vehicle is put somewhere else, as by a reset", () => {
+    const person = () => ({ x: 1.6, z: 0 });
+    const at = (z: number, speed: number) => ({ ...car, z, speed });
+    /** The misses when the car comes to this place in one step after a close pass has begun. */
+    const lands = (z: number, speed: number) => {
+      const misses = createNearMisses();
+      misses.jumped(1, "player", at(-1, 10), 0);
+      expect(misses.step(0.1, at(-1, 10), person)).toEqual([]);
+      return misses.step(0.2, at(z, speed), person).length;
+    };
+    expect(lands(400, 0)).toBe(0);
+    // 10 m/s take it 1 m in this step, and a push out of a wall up to 1 m more.
+    const passed = RED.halfLength + PERSON_RADIUS;
+    const push = (way: number) => {
+      const misses = createNearMisses();
+      const start = passed - 1.5;
+      misses.jumped(1, "player", at(start, 10), 0);
+      misses.step(0.1, at(start, 10), person);
+      return misses.step(0.2, at(start + way, 0), person).length;
+    };
+    expect(push(1.99)).toBe(1);
+    expect(push(2.01)).toBe(0);
+  });
+
   it("a second jump starts the time anew", () => {
     const misses = createNearMisses();
     misses.jumped(1, "player", car, 0);
