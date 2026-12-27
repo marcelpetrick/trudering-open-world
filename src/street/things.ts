@@ -21,8 +21,10 @@ export interface Thing {
   readonly lift: number;
   /** Heading of its front (radians from +x toward +z), so it falls on its front or back. */
   readonly face?: number;
-  /** 0 for what does not fall over: it only slides away. */
+  /** 0 for what does not fall over: it slides away. */
   readonly lying?: 0;
+  /** The share of its height that is left of it when a vehicle has broken it; all without it. */
+  readonly pressed?: number;
   /** Its outline on the ground: a circle or a ring. */
   readonly footprint: number | readonly PointXZ[];
 }
@@ -66,7 +68,13 @@ function roundThing(
   return { kind, name, x, z, height, footprint: radius, ...rest };
 }
 
-/** REQ-018: play equipment falls on its side, never on its end; a mat stays flat. */
+/**
+ * A broken mat is so high (m): the vehicle has pressed it down and drives over it. The ground below
+ * the mats is up to 0.07 m uneven, and none of it may come through.
+ */
+const FLAT_MAT = 0.08;
+
+/** REQ-018: play equipment falls on its side, never on its end; a mat is pressed flat. */
 function playThing([x, z, heading, kind]: PlaySite, index: number): Thing {
   const name = `play:${index}`;
   const { length, width, height, breaks } = PLAY[kind];
@@ -79,7 +87,8 @@ function playThing([x, z, heading, kind]: PlaySite, index: number): Thing {
   if (breaks === "play") return box;
   // Without a face it does not turn while it slides.
   const { footprint } = box;
-  return { kind: breaks, name, x, z, height, lift: 0, lying: 0, footprint };
+  const pressed = FLAT_MAT / height;
+  return { kind: breaks, name, x, z, height, lift: 0, lying: 0, pressed, footprint };
 }
 
 /** Every breakable piece of street furniture, by the names of its instances. */

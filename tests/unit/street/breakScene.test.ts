@@ -39,6 +39,7 @@ function setup() {
         },
       ],
       bins: [[40, 0]],
+      play: [[120, 0, 0, "matBlue"]],
       parkedCars,
     },
     onStreet: () => true,
@@ -203,6 +204,45 @@ it("knocks a bin over by the name of its instance; a gentle bounce makes no soun
   expect(setTreePose).not.toHaveBeenCalled();
   expect(refreshShadows).not.toHaveBeenCalled();
   expect(sound.mock.calls.map(([kind]) => kind as string)).toEqual(["metal", "ground"]);
+});
+
+describe("a mat of the high jump that breaks (REQ-059)", () => {
+  /** The blue mat is 9 m long and lies across the way; the car hits its side. */
+  function drive(kmh: number, spec = redHatchback) {
+    const { hit, scene, setThingPose } = setup();
+    const kept = hit(120, kmh, spec)?.keep ?? NaN;
+    const corner = new Vector3();
+    /** The height of its top, and how far the front of the car is behind its side. */
+    const steps: { height: number; depth: number }[] = [];
+    let front = 0;
+    for (let step = 0; step < 120; step++) {
+      scene.step(1 / 60);
+      front += ((kept * kmh) / 3.6) * (1 / 60);
+      const pose = setThingPose.mock.calls.at(-1)?.[1] as Matrix4;
+      corner.set(120, 2.6, -3.5).applyMatrix4(pose);
+      steps.push({ height: corner.y - 2, depth: front - (corner.z + 3.5) });
+    }
+    return { steps, setThingPose };
+  }
+
+  it.each([11, 30, 60, 100])("is flat before the car stands in it, at %d km/h", (kmh) => {
+    const { steps } = drive(kmh);
+    // The nose of a car goes over what is lower than its bumper.
+    const inside = steps.filter(({ depth }) => depth > 0.5);
+    expect(inside.length).toBeGreaterThan(20);
+    expect(Math.max(...inside.map(({ height }) => height))).toBeLessThan(0.2);
+    // It lies there as a thin cover; the ground below the two mats is up to 7 cm uneven.
+    expect(steps.at(-1)?.height).toBeCloseTo(0.08, 9);
+  });
+
+  it("goes down and never up again, and keeps its length and its width", () => {
+    const { steps, setThingPose } = drive(30, tank);
+    const heights = steps.map(({ height }) => height);
+    expect(heights).toEqual([...heights].sort((a, b) => b - a));
+    const pose = setThingPose.mock.calls.at(-1)?.[1] as Matrix4;
+    const size = new Vector3().setFromMatrixScale(pose);
+    expect([size.x, size.z]).toEqual([expect.closeTo(1, 9), expect.closeTo(1, 9)]);
+  });
 });
 
 it("judges by the mass and the width of the vehicle that hits (REQ-058)", () => {

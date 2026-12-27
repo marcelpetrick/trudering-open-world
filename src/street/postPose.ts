@@ -16,6 +16,9 @@ const LIFT: Record<PostKind, number> = {
   streetName: 0.04,
 };
 
+/** So many times faster than a fall it is pressed flat: a vehicle that comes over it needs that. */
+const PRESSING = 3;
+
 function wrap(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
@@ -50,6 +53,8 @@ export interface Standing extends Pick<Post, "x" | "z" | "arm" | "face"> {
   readonly lift: number;
   /** Angle from the vertical at which it lies (rad); a quarter turn when missing. */
   readonly lying?: number;
+  /** The share of its height that is left when it is broken: it is pressed flat (REQ-059). */
+  readonly pressed?: number;
   /** How far its foot has moved from where it stood (m), beside the slide of its state. */
   readonly shift?: PointXZ;
 }
@@ -82,6 +87,10 @@ export function fallMatrix(
     turn.makeRotationAxis(axis.set(tz, 0, -tx), (state.tilt * (post.lying ?? LYING)) / LYING),
   );
   target.multiply(turn.makeRotationY(postSpin(post, state.toward) * fallen));
+  if (post.pressed !== undefined) {
+    const share = state.landed ? 1 : Math.min(1, PRESSING * fallen);
+    target.multiply(turn.makeScale(1, 1 - (1 - post.pressed) * share, 1));
+  }
   return target.multiply(turn.makeTranslation(-post.x, -footY, -post.z));
 }
 

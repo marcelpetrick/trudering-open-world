@@ -233,11 +233,11 @@ describe("play equipment in the world", () => {
     }
   });
 
-  it("pushes a mat away flat: it never stands on its edge", () => {
+  it("presses a mat flat and pushes it away: it never stands on its edge", () => {
     for (const way of WAYS) {
       const { low, high, slide } = after("play:4", way);
       expect(low).toBeCloseTo(0, 6);
-      expect(high).toBeCloseTo(0.6, 6);
+      expect(high).toBeCloseTo(0.08, 6);
       expect(slide).toBeGreaterThan(1);
     }
   });
