@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.32.0",
+    released: "2026-12-27T20:56:35Z",
     changes: [
       "The three school yards have open gates, courts, goals and climbing frames.",
       "The airplane is faster: 200 km/h, on a dial of its own up to 220.",

@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.32.0 – 2026-12-27 20:57 UTC
+
+The three schools have their real yards: open gates, courts, goals and climbing frames. The airplane flies 200 km/h and has a dial of its own. On the big map each kind of place has its own shape, and the 80 bus stops show. A slow car breaks through a hedge, and the ramps are higher. Next: the game in four languages, a parachute that you steer, drivers who get out and talk, more police cars, animals in the woods, a school bus and a bicycle.
+
+![v0.32.0: the player stands behind the red car on Turnerstraße with the two cats, in sunlight with the shadows of the trees; a small map is at the bottom right](img/timeline/v0.32.0.png)
+
 ## v0.31.0 – 2026-12-27 15:29 UTC
 
 A clear summer day: sharper shadows, richer colours, and shade below cars, trees and people. The display is calm: the name of the street stands on a small sign, and the keys are in the help. Drivers honk for a reason, each type of car has its own horn, and some flash their lights. The car, the buggy and the tank can have stripes, hearts or a racing number. Roofs have eaves and gutters, and the picture stays sharp after a zoom. The pictures in the README show the game of today. Next: the first of the 23 change requests, with higher ramps, a boost, the school yards and new sounds.
