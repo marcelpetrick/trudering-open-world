@@ -19,6 +19,7 @@ const standing: ServiceView = {
   speed: 0,
   driven: true,
   stop: 1,
+  wayOut: true,
   left: false,
   waiting: [],
   arrived: new Set(),
@@ -159,6 +160,21 @@ describe("riding along (REQ-090)", () => {
   });
 });
 
+describe("a stop without a way back to the paths (REQ-090)", () => {
+  it("opens no door: nobody gets off, and nobody gets on", () => {
+    const shut = { ...crowd(7, 8), stop: 2, wayOut: false };
+    const { service, events, stages, waiting } = play(30, shut, riding(1, 1, 2, 3));
+    expect(events).toEqual([]);
+    expect(stages).toEqual(["driving"]);
+    expect(aboard(service)).toEqual([1, 2, 3]);
+    expect(waiting.map(({ id }) => id)).toEqual([7, 8]);
+    // They ride on to the next stop that has a way, and it is no visit in between.
+    const next = play(30, { ...standing, stop: 3 }, play(1, road, service).service);
+    expect(names(next.events)).toEqual(["open", "off 1", "off 2", "off 3", "close"]);
+    expect(next.service.visit).toBe(service.visit + 1);
+  });
+});
+
 describe("one visit (REQ-090)", () => {
   it("opens the doors once, however long the bus stays and whoever comes", () => {
     const { service } = play(20, crowd(1, 2));
@@ -184,6 +200,7 @@ describe("one visit (REQ-090)", () => {
     let fullest = 0;
     let twice = 0;
     let wrongStop = 0;
+    let noWay = 0;
     let lost = 0;
     for (let seed = 0; seed < 1000; seed++) {
       const rng = createRng(seed);
@@ -193,10 +210,13 @@ describe("one visit (REQ-090)", () => {
       const doors = new Map<string, number>();
       for (let leg = 0; leg < 6; leg++) {
         const stands = rng.next() < 0.7;
+        const stop = rng.next() < 0.8 ? rng.int(4) : undefined;
         const view: ServiceView = {
           speed: stands ? 0 : rng.range(-1, 9),
           driven: rng.next() < 0.9,
-          stop: rng.next() < 0.8 ? rng.int(3) : undefined,
+          stop,
+          // No way leads from stop 3 to the paths.
+          wayOut: stop !== 3,
           left: rng.next() < 0.3,
           waiting,
           arrived: new Set(waiting.filter(() => rng.next() < 0.8).map(({ id }) => id)),
@@ -212,6 +232,7 @@ describe("one visit (REQ-090)", () => {
             waiting =
               type === "off" ? [...waiting, rider] : waiting.filter(({ id }) => id !== rider.id);
             if (type === "off" && rider.from === next.service.stop) wrongStop += 1;
+            if (next.service.stop === 3) noWay += 1;
           }
           ({ service } = next);
           fullest = Math.max(fullest, service.aboard.length);
@@ -220,8 +241,8 @@ describe("one visit (REQ-090)", () => {
       }
       twice += [...doors.values()].filter((count) => count > 1).length;
     }
-    expect({ fullest, twice, wrongStop, lost }).toEqual({
-      ...{ fullest: SERVICE.seats, twice: 0, wrongStop: 0, lost: 0 },
+    expect({ fullest, twice, wrongStop, noWay, lost }).toEqual({
+      ...{ fullest: SERVICE.seats, twice: 0, wrongStop: 0, noWay: 0, lost: 0 },
     });
   }, 60_000);
 });

@@ -2,6 +2,7 @@
 // REQ-090: where people wait at a stop, their way to a door, and the way back to the paths.
 import { describe, expect, it } from "vitest";
 import { allAtOnce } from "../../../src/guard/steps";
+import type { Lane } from "../../../src/npc/graph";
 import type { Spot } from "../../../src/police/footpath";
 import {
   findPlaces,
@@ -12,13 +13,13 @@ import {
 } from "../../../src/riders/places";
 import { doorSpot, type StopSite } from "../../../src/riders/stops";
 import { WAIT } from "../../../src/riders/waves";
-import { graphOf } from "../npc/fixtures";
+import { graphOf, lane } from "../npc/fixtures";
 import { busAt, site, stopsOf, street } from "./street";
 
-/** A path 6 m to the right of the lane, from z = 60 to 140. */
 /** Other work may keep the machine busy. */
 const SLOW = 60_000;
 
+/** A path 6 m to the right of the lane, from z = 60 to 140. */
 const PATH = { xz: [-60, 600, -60, 1400], e: [0, 1, 0] };
 type Block = (x: number, z: number) => boolean;
 /** The carriageway is 3 m wide to each side of the lane; `solid` stands in the way. */
@@ -81,6 +82,27 @@ describe("the waiting places (REQ-090)", () => {
       // With an end near the front door they walk round it.
       const short: Block = (x, z) => Math.abs(x + 3.2) < 0.1 && z > 90 && z < 103;
       expect(find(worldOf(short))[0]?.waiting.length).toBeGreaterThan(0);
+      // The first place has a round fence of its own: there is room, but no way out of it.
+      const first = { x: -4.1, z: 98 };
+      const inside = (spot: Spot) => between(spot, first) < 0.6;
+      expect(find(worldOf())[0]?.waiting.some(inside)).toBe(true);
+      const pen: Block = (x, z) => Math.abs(between({ x, z }, first) - 0.7) < 0.1;
+      const [penned] = find(worldOf(pen));
+      expect(penned?.out).toBeDefined();
+      expect(penned?.waiting).toHaveLength(WAIT.most);
+      expect(penned?.waiting.some(inside)).toBe(false);
+    },
+    SLOW,
+  );
+
+  it(
+    "do not exist where no way leads back to the paths: such a stop has no guests",
+    () => {
+      // Two stops with the same room to wait; only the first one has a path.
+      const [open, shut] = find(worldOf(), [site(100), site(190)]);
+      expect(open?.out).toBeDefined();
+      expect(open?.waiting).toHaveLength(WAIT.most);
+      expect(shut).toEqual({ waiting: [], out: undefined });
     },
     SLOW,
   );
@@ -160,6 +182,87 @@ describe("the way back to the paths (REQ-090)", () => {
 });
 
 describe("the search (REQ-090)", () => {
+  /**
+   * The most questions about the ground in one step of the search at one stop. The limits in the tests
+   * are the 1,000 of the search, the last line to a path and the search for the next door.
+   */
+  const mostIn = (world: PlaceWorld) => {
+    let asked = 0;
+    const watched: PlaceWorld = {
+      ...world,
+      free: (...place) => {
+        asked += 1;
+        return world.free(...place);
+      },
+    };
+    const search = findPlaces(watched, stopsOf([site(100)], world.graph), { x: 0, z: 0 });
+    let most = 0;
+    let step;
+    do {
+      asked = 0;
+      step = search.next();
+      most = Math.max(most, asked);
+    } while (!step.done);
+    expect(step.value[0]?.out).toBeUndefined();
+    return most;
+  };
+
+  it(
+    "takes a rest while it tries the ways to many paths (REQ-073)",
+    () => {
+      // Ten paths beside each other behind a fence.
+      const e = Array.from({ length: 10 }, () => PATH.e).flat();
+      const fenced = worldOf((x) => Math.abs(x + 5.2) < 0.1, street({ ...PATH, e }));
+      expect(mostIn(fenced)).toBeLessThan(2000);
+    },
+    SLOW,
+  );
+
+  it(
+    "takes a rest after each place from where no door can be reached (REQ-073)",
+    () => {
+      const wall: Block = (x, z) => Math.abs(x + 3.2) < 0.1 && Math.abs(z - 100) < 30;
+      expect(mostIn(worldOf(wall))).toBeLessThan(2000);
+    },
+    SLOW,
+  );
+
+  it(
+    "takes a rest while it looks for the lanes around a stop (REQ-073)",
+    () => {
+      let asked = 0;
+      const away = [
+        [1000, 0],
+        [1000, 200],
+      ] as const;
+      const [other] = graphOf([lane(away, 50, [], { to: 0 })]).lanes as [Lane];
+      const far: Lane = {
+        ...other,
+        get xs() {
+          asked += 1;
+          return other.xs;
+        },
+      };
+      const near = worldOf();
+      const many = [...near.graph.lanes, ...Array.from({ length: 5000 }, () => far)];
+      const stops = stopsOf([site(100)], near.graph);
+      const world = { ...near, graph: { ...near.graph, lanes: many } };
+      const search = findPlaces(world, stops, { x: 0, z: 0 });
+      let most = 0;
+      let step;
+      do {
+        asked = 0;
+        step = search.next();
+        most = Math.max(most, asked);
+      } while (!step.done);
+      expect(step.value).toEqual(find(near));
+      expect(most).toBeGreaterThan(0);
+      // Two questions for each of 1,000 lanes.
+      expect(most).toBeLessThanOrEqual(2000);
+    },
+    SLOW,
+  );
+
   it(
     "does the stops nearest to the player first and keeps their order in the answer",
     () => {

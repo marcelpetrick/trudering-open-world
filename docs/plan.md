@@ -325,7 +325,7 @@ State on 2026-12-27. *Built* means: committed with its tests on a work branch; o
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
 | CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | open | – | – | T1 | v0.33.0 |
-| CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | open | – | – | PO2, PO4 | v0.33.0 |
+| CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | part built, not yet in the game | PO2 | – | PO4 | v0.33.0 |
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | part built, part in work | AU2 | PO1 | P3, PO5 | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built, not yet in the game | PO3 | – | PO6 | v0.34.0 |
 | CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not yet in the game | T2 | – | B5, T3 | v0.33.0 |
@@ -336,13 +336,13 @@ State on 2026-12-27. *Built* means: committed with its tests on a work branch; o
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not yet in the game | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | v0.32.0 |
-| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | part built, not yet in the game | AU3, R3 | – | R1, R5, R6, R8 | v0.34.0 |
+| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | part built, not yet in the game | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | part built | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
-| CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | open | – | – | A2, A3 | v0.33.0 |
+| CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | part built, not yet in the game | A2 and A3: the rules and the models | – | A2 and A3: the line in the game | v0.33.0 |
 | CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | part built, not yet in the game | A4, A5, AU1 | – | P2, SP, A7, A9 | v0.34.0 |
 | CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | part built, not yet in the game | A4, A5, A6, AU1 | – | A8, A9 | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | part built | S5 | – | S6 | v0.33.0 |
-| CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | open | – | – | A1 | v0.33.0 |
+| CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.33.0 |
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | part built | N0 | – | G1 to G6, LC | v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | part built, not yet in the game | W4, AU1 | – | W1, W2, W3, W5 | v0.33.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | part built | T5, T6 | – | T7 | v0.32.0; the crowd in v0.33.0 |

@@ -33,6 +33,8 @@ const ALONG = [-2, -2.8, -3.6, 2.9, 3.7, -4.4, 4.5, -1.1, 0, 1.1, -5.2, 5.3, -6,
 const AROUND = 12;
 /** One place on a path in each metre. */
 const PATH_STEP = 1;
+/** The search rests after about so many questions about lanes or about the ground (REQ-073). */
+const PER_STEP = 1000;
 
 export interface PlaceWorld {
   readonly graph: RoadGraph;
@@ -49,9 +51,12 @@ export interface WayOut {
 }
 
 export interface StopPlaces {
-  /** At most WAIT.most; none at a stop without a lane. */
+  /** At most WAIT.most; none at a stop without a lane or without a way out. */
   readonly waiting: readonly Spot[];
-  /** Undefined when no way leads to the paths without crossing a carriageway. */
+  /**
+   * Undefined when no way leads to the paths without crossing a carriageway. Such a stop has no
+   * guests at all: nobody waits, gets on or gets off there (A-90).
+   */
   readonly out: WayOut | undefined;
 }
 
@@ -94,9 +99,13 @@ const gapTo = (lane: Lane, { x, z }: Spot) =>
 
 /** Where people wait: beside each other, clear of the lanes, and with a way to a door. */
 function* waitingAt(world: PlaceWorld, stop: Stop, bus: Pose): Steps<Spot[]> {
-  const lanes = world.graph.lanes.filter((lane) => gapTo(lane, stop) < AROUND);
-  const waiting: Spot[] = [];
+  const lanes: Lane[] = [];
+  for (const [index, lane] of world.graph.lanes.entries()) {
+    if (gapTo(lane, stop) < AROUND) lanes.push(lane);
+    if (index % PER_STEP === PER_STEP - 1) yield;
+  }
   yield;
+  const waiting: Spot[] = [];
   for (const spot of rowsAt(stop)) {
     const { x, z } = spot;
     if (waiting.length === WAIT.most) break;
@@ -132,25 +141,35 @@ function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Stop): PathSpot
 
 /** The shortest way to a path from a place that somebody can reach from the bus. */
 function* wayOut(world: PlaceWorld, stop: Stop, bus: Pose | undefined): Steps<WayOut | undefined> {
-  const isFree = (x: number, z: number) =>
-    world.surfaceAt(x, z) !== "carriageway" && world.free(x, z, PLACES.walk);
+  let asked = 0;
+  const isFree = (x: number, z: number) => {
+    asked += 1;
+    return world.surfaceAt(x, z) !== "carriageway" && world.free(x, z, PLACES.walk);
+  };
   const paths = pathsAround(world.graph.walk, stop);
   let least: number = PLACES.out;
   let best: WayOut | undefined;
   for (const from of rowsAt(stop)) {
     const before = apart(stop, from);
     if (before >= least || !isFree(from.x, from.z)) continue;
-    if (bus && !wayToDoor(world, bus, from)) continue;
+    const isReached = !bus || wayToDoor(world, bus, from);
     yield;
+    if (!isReached) continue;
     const ways = paths
       .map((to) => ({ to, long: before + apart(from, to) }))
       .filter(({ long }) => long < least)
       .sort((a, b) => a.long - b.long);
-    const found = ways.find(({ to }) => lineIsOpen(from, to, isFree));
-    if (!found) continue;
-    const { x, z, edge, t } = found.to;
-    least = found.long;
-    best = { way: [from, { x, z }], edge, t };
+    for (const { to, long } of ways) {
+      if (asked >= PER_STEP) {
+        asked = 0;
+        yield;
+      }
+      if (!lineIsOpen(from, to, isFree)) continue;
+      const { x, z, edge, t } = to;
+      least = long;
+      best = { way: [from, { x, z }], edge, t };
+      break;
+    }
   }
   return best;
 }
@@ -167,8 +186,9 @@ export function* findPlaces(
     .sort((a, b) => a.away - b.away);
   for (const { stop, index } of order) {
     const bus = stop.berth && berthAt(stop.berth);
-    const waiting = bus ? yield* waitingAt(world, stop, bus) : [];
-    found[index] = { waiting, out: yield* wayOut(world, stop, bus) };
+    const out = yield* wayOut(world, stop, bus);
+    const waiting = bus && out ? yield* waitingAt(world, stop, bus) : [];
+    found[index] = { waiting, out };
     yield;
   }
   return found;

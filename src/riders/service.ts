@@ -5,7 +5,8 @@
  * and the doors are, the caller knows. The game does not use it yet: that comes with the guests of the
  * bus (REQ-090). Pure.
  *
- * driving -> opening: a full stop in a zone with somebody to serve. This begins a visit.
+ * driving -> opening: a full stop in a zone with somebody to serve. This begins a visit. At a stop
+ *   without a way back to the paths nobody gets on or off: the doors stay shut (A-90).
  * opening -> out -> pause -> boarding -> closing -> served.
  * opening, out, pause, boarding -> closing: the bus drives off, or nobody is at the wheel.
  * served -> driving: the bus has left the zone. Until then the doors stay shut.
@@ -75,6 +76,8 @@ export interface ServiceView {
   readonly driven: boolean;
   /** The stop in whose zone the bus is (zoneAt). */
   readonly stop: number | undefined;
+  /** A way leads from there back to the paths (StopPlaces.out). Else the doors stay shut (A-90). */
+  readonly wayOut: boolean;
   /** The front door is more than ZONE.left outside the zone of the stop of this visit. */
   readonly left: boolean;
   /** Who waits at the stop, in the order in which they get on. */
@@ -136,7 +139,8 @@ export function stepService(
       if (!stands || view.stop === undefined) return to({ count: 0 });
       const here = view.stop;
       const wanted =
-        aboard.some(({ from }) => from !== here) || (view.waiting.length > 0 && free > 0);
+        view.wayOut &&
+        (aboard.some(({ from }) => from !== here) || (view.waiting.length > 0 && free > 0));
       if (count < steps(SERVICE.still) || !wanted || !view.usable.includes(true)) return to({});
       events.push({ type: "open" });
       const visit = service.visit + 1;

@@ -47,7 +47,7 @@ export interface Berth extends Pose {
 export interface Stop extends Spot {
   /** Along the road, with the stop on the right: 0 faces +z, as for cars. */
   readonly road: number;
-  /** Undefined when no lane leads past it: riders get off there, but nobody waits. */
+  /** Undefined when no lane leads past it: nobody waits there, but riders with a way out get off. */
   readonly berth: Berth | undefined;
   /** The side of the bus is at most this far from the stop. */
   readonly reach: number;

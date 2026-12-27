@@ -7,7 +7,7 @@ import { lanePose, nearestOnLane, type Pose } from "../../../src/npc/graph";
 import { apart, lengthOf, lineIsOpen, LONGEST_WAY, type Spot } from "../../../src/police/footpath";
 import { findPlaces, PLACES, touchesBus, wayToDoor } from "../../../src/riders/places";
 import { berthAt, DOORS, zoneAt, type Stop } from "../../../src/riders/stops";
-import { WAIT } from "../../../src/riders/waves";
+import { createWaves, WAIT } from "../../../src/riders/waves";
 import { loadRealStops } from "./realStops";
 
 /** Other work may keep the machine busy. */
@@ -21,6 +21,8 @@ const served = stops.flatMap((stop, index) =>
   stop.berth ? [{ stop, index, bus: berthAt(stop.berth) }] : [],
 );
 const waitingAt = (index: number) => places[index]?.waiting ?? [];
+/** The stops without a way back to the paths: they have no guests (A-90). */
+const shut = places.flatMap(({ out }, index) => (out ? [] : [index]));
 /** The same place of the front door, but the bus looks the other way. */
 const turned = ({ berth }: Stop): Pose => {
   const { x, z, heading } = berth as Pose;
@@ -44,6 +46,27 @@ describe("the stops of the map (REQ-090)", () => {
 });
 
 describe("the waiting places of the map (REQ-090)", () => {
+  it(
+    "hold nobody at a stop without a way back to the paths, and no group comes there",
+    () => {
+      expect(shut.length).toBeGreaterThan(0);
+      let id = 0;
+      const sites = stops.map(({ x, z }, index) => ({ x, z, waiting: waitingAt(index) }));
+      const waves = createWaves({ seed: 1, stops: sites, newId: () => id++ });
+      for (const index of shut) {
+        expect(waitingAt(index), `stop ${index}`).toEqual([]);
+        const { x, z } = stops[index] as Stop;
+        // Five times the pause between two groups, out of view.
+        for (let now = 0; now <= WAIT.again * 5; now += WAIT.again) {
+          waves.step({ player: { x, z }, now, others: 0, canSee: () => false });
+          expect(waves.at(index), `stop ${index}`).toEqual([]);
+        }
+      }
+      expect(id).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
+
   it(
     "hold the largest group at nine of ten stops with a lane, and nobody at the others",
     () => {
@@ -95,6 +118,34 @@ describe("the waiting places of the map (REQ-090)", () => {
             .forEach((spot2, i) => expect(lineIsOpen(way[i] as Spot, spot2, isFree)).toBe(true));
         }
       }
+    },
+    SLOW,
+  );
+});
+
+describe("the search on the map (REQ-073, REQ-090)", () => {
+  it(
+    "asks at most 3,000 questions about the ground in one step",
+    () => {
+      let asked = 0;
+      const count = <Place extends unknown[], Answer>(answer: (...place: Place) => Answer) => {
+        return (...place: Place) => {
+          asked += 1;
+          return answer(...place);
+        };
+      };
+      const watched = { graph, free: count(free), surfaceAt: count(surfaceAt) };
+      const search = findPlaces(watched, stops, start);
+      let most = 0;
+      let step;
+      do {
+        asked = 0;
+        step = search.next();
+        most = Math.max(most, asked);
+      } while (!step.done);
+      expect(step.value).toEqual(places);
+      expect(most).toBeGreaterThan(0);
+      expect(most).toBeLessThan(3000);
     },
     SLOW,
   );

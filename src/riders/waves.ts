@@ -38,7 +38,7 @@ export interface WaitingPerson {
 }
 
 export interface WaitingStop extends Spot {
-  /** The places where somebody can stand; none where nobody waits. */
+  /** The places where somebody can stand (StopPlaces.waiting); none where nobody ever waits. */
   readonly waiting: readonly Spot[];
 }
 
