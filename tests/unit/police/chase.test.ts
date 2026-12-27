@@ -6,6 +6,7 @@ import {
   NO_CHASE,
   parkedCarAt,
   recordHit,
+  recordIncident,
   stepChase,
   type ChaseState,
   type ChaseView,
@@ -66,13 +67,34 @@ describe("the rules of the chase (REQ-051)", () => {
   });
 });
 
-describe("a tank has pressed every police car (REQ-082)", () => {
-  it("nobody is left to chase: the chase ends", () => {
-    const one = stepChase(chasing(), view(undefined, { beaten: false }));
-    expect(one.phase).toBe("chasing");
-    const over = stepChase(one, view(undefined, { beaten: true }));
-    expect(over.phase).toBe("leaving");
-    expect(stepChase(over, view(undefined)).phase).toBe("idle");
+describe("the player rams a police car (REQ-061)", () => {
+  it("the chase ends 120 s after the last one, not after its start", () => {
+    const late = run(chasing(), steps(120) - 1, view(50));
+    const rammed = recordIncident(late);
+    expect(rammed).toMatchObject({ phase: "chasing", inPhase: 0, step: late.step });
+    const almost = run(rammed, steps(120) - 1, view(50));
+    expect(almost.phase).toBe("chasing");
+    expect(stepChase(almost, view(50)).phase).toBe("leaving");
+  });
+
+  it("the time close to a police car and the time far away go on", () => {
+    const close = run(chasing(), 60, view(5, slow));
+    expect(recordIncident(close)).toMatchObject({ close: 60, inPhase: 0 });
+    const far = run(chasing(), 60, view(300));
+    expect(recordIncident(far)).toMatchObject({ far: 60 });
+  });
+
+  it("starts a chase, also in the quiet time and while the police drive off", () => {
+    const parked = recordIncident({ ...hits(NO_CHASE, 2), quietUntil: 900 });
+    expect(parked).toMatchObject({ phase: "chasing", hits: [], inPhase: 0, driving: true });
+    const leaving = run(chasing(), steps(120), view(50));
+    expect(leaving.phase).toBe("leaving");
+    expect(recordIncident(leaving)).toMatchObject({ phase: "chasing", inPhase: 0 });
+  });
+
+  it("changes nothing while the police hold the player", () => {
+    const caught = run(chasing(), steps(1.5), view(5, slow));
+    expect(recordIncident(caught)).toBe(caught);
   });
 });
 

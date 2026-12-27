@@ -80,13 +80,13 @@ function setup(from: Setup = {}) {
   };
   const patrol = {
     ...{ held: false, places: [] as unknown[], boxes: [] as unknown[] },
-    ...{ rollOver: vi.fn(() => ["rolled"]), stopCar: vi.fn((): unknown => undefined) },
+    ...{ rollOver: vi.fn(), stopCar: vi.fn((): unknown => undefined) },
     takeKnocks: vi.fn((): unknown[] => []),
   };
   const police = {
     ...{ hit: vi.fn(), busy: false, holds: false, out: false, custody: undefined },
     ...{ patrol: patrol as typeof patrol | undefined, step: note("police") },
-    part: base.guard.part("police", { off: vi.fn() }),
+    ...{ part: base.guard.part("police", { off: vi.fn() }), land: vi.fn() },
   };
   const call = { cancel: vi.fn(), drives: vi.fn(() => false), step: note("called") };
   const keys = new Set(from.keys);
@@ -388,19 +388,19 @@ describe("what the vehicle runs into", () => {
 
 describe("the tank (REQ-058)", () => {
   it("tells the parts that it crushes, so that it presses cars flat (REQ-082)", () => {
-    const { move, breaking, now, patrol, play } = setup({ spec: tank, speed: 4 });
+    const { move, breaking, patrol, play } = setup({ spec: tank, speed: 4 });
     move(1);
     expect(breaking.step.mock.calls[0]?.[1]).toMatchObject({ crushes: true });
     expect(patrol.rollOver).toHaveBeenCalledOnce();
-    expect(now?.overrun).toHaveBeenCalledExactlyOnceWith(["rolled"]);
     expect(play.car.speed).toBeGreaterThan(0);
   });
 
-  it("passes on that no police car is there", () => {
+  it("rolls on where no police car is there", () => {
     const all = setup({ spec: tank, speed: 4 });
     all.police.patrol = undefined;
     all.move(1);
-    expect(all.now?.overrun).toHaveBeenCalledExactlyOnceWith([]);
+    expect(all.patrol.rollOver).not.toHaveBeenCalled();
+    expect(all.play.car.speed).toBeGreaterThan(0);
   });
 
   it("stands on the cars under it, turns its gun, and they crunch", () => {

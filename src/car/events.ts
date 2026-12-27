@@ -46,7 +46,7 @@ export interface EventGame {
 
 export interface EventOptions {
   readonly page: Pick<Window, "dispatchEvent">;
-  readonly police: Pick<PoliceScene, "hit" | "busy" | "custody">;
+  readonly police: Pick<PoliceScene, "hit" | "land" | "busy" | "custody">;
   readonly posts: Pick<PostScene, "at" | "knockByCar">;
   readonly breakables: Pick<Breakables, "drop" | "parkedCars" | "shoved">;
   readonly breaking: Pick<ReturnType<typeof createBreakScene>, "press" | "breaks">;
@@ -150,7 +150,10 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     /** REQ-067: it came down on another car; its own share of the hit is a crash event. */
     roof({ roof: { kind, id }, point, speed }) {
       effects.bump(crashStrength(speed));
-      if (kind === "police") return;
+      if (kind === "police") {
+        police.land(id, speed);
+        return;
+      }
       const { spec } = play.vehicle;
       if (kind === "parked") {
         options.breaking.press(id, point, speed, spec.mass);

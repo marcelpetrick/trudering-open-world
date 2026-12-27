@@ -288,14 +288,6 @@ describe("the chase after a ticket (REQ-094)", () => {
     expect(drive(90, { from: 3, to: -3 })).toEqual([]);
   });
 
-  it("starts too when somebody rams the parked car, at 4 m/s or more", () => {
-    const { checks } = opened();
-    expect([checks.ram(3.9), checks.ram(4)]).toEqual([false, true]);
-    checks.takeCar();
-    expect(checks.ram(20)).toBe(false);
-    expect(game().checks.ram(20)).toBe(false);
-  });
-
   it("goes when the chase is over and nobody has looked for 2 s", () => {
     const { checks, run, eye, near } = opened();
     const unseen = { eye: eye(100), canSee: () => false };

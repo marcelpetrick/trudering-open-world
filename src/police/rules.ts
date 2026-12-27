@@ -69,6 +69,19 @@ export const POLICE = {
    */
   perIncident: 2,
   most: 10,
+  /**
+   * The player rams a police car at this closing speed, with this speed of their own towards it. The
+   * same car counts again after so many seconds without a contact.
+   */
+  ramClosing: 4,
+  ramOwn: 3,
+  ramApart: 2,
+  /** One hit at 50 km/h ends a police car, or four at 25 km/h: the squares of the speeds add up. */
+  wreckSpeed: 13.8,
+  /** Without room for one more wreck such a car stands until nobody has looked for so long. */
+  deadTime: 2,
+  /** The banner says this long that more police cars come. */
+  noticeTime: 3,
   /** Seconds between two of these cars, and from the loss of a car to the next one. */
   dispatchGap: 1.5,
   replaceAfter: 3,

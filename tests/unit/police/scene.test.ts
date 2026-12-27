@@ -42,7 +42,9 @@ function setup({
 }: Setup = {}) {
   const game = flatGame(more, start);
   const alarm = vi.fn();
-  const now = { simulation: { alarm } };
+  const wreckRoom = vi.fn(() => true);
+  const overrun = vi.fn();
+  const now = { simulation: { alarm, wreckRoom }, overrun };
   const options = { policeChases: true, arrestScene: true };
   const cars = { step: vi.fn(), poses };
   cars.step.mockImplementation((phase: string) => (phase === "idle" ? [undefined] : cars.poses));
@@ -61,7 +63,7 @@ function setup({
     ...{ now, cars: () => [], everybody },
   };
   const parts = squad && {
-    squad: { step: cars.step, begin, leave: vi.fn(), beaten: false, warmUp: vi.fn() },
+    squad: { step: cars.step, begin, leave: vi.fn(), stall: vi.fn(), wanted: 2, warmUp: vi.fn() },
     ...{ model, stage, banner },
   };
   const police = createPoliceScene(
@@ -87,7 +89,7 @@ function setup({
   };
   return {
     ...{ ...game, police, alarm, options, cars, stage, model, banner, watched, level, knock },
-    ...{ dismount, canSee, everybody, alert, until, begin },
+    ...{ dismount, canSee, everybody, alert, until, begin, npcs, wreckRoom, overrun },
   };
 }
 
@@ -124,15 +126,16 @@ describe("REQ-051 the chase in the game", () => {
     police.step();
     police.draw({ ticks: 2 });
     expect(police.drawn).toEqual([]);
-    expect(banner.show).toHaveBeenLastCalledWith("idle");
-    expect(audio.siren).toHaveBeenLastCalledWith(undefined);
+    expect(banner.show).toHaveBeenLastCalledWith("idle", undefined);
+    expect(audio.siren.mock.lastCall).toEqual([]);
     alert();
     police.step();
     police.draw({ ticks: 2 });
     expect(police.drawn).toEqual([AHEAD, FAR]);
     expect(model.update).toHaveBeenLastCalledWith([FAR, AHEAD], camera.position, true, 2 * STEP);
-    expect(banner.show).toHaveBeenLastCalledWith("chasing");
-    expect(audio.siren).toHaveBeenLastCalledWith(6.5);
+    expect(banner.show).toHaveBeenLastCalledWith("chasing", undefined);
+    // The two nearest cars.
+    expect(audio.siren).toHaveBeenLastCalledWith(6.5, 30);
   });
 
   it("knocks over the posts that a police car runs into (REQ-041)", () => {
@@ -160,6 +163,56 @@ describe("REQ-051 the chase in the game", () => {
   });
 });
 
+describe("REQ-061 the player rams a police car", () => {
+  /** The red car runs into the police car ahead at 50 km/h. */
+  const RED = { x: 0, z: 2.5, heading: 0, speed: 14 };
+  const rammed = (of: Setup = {}) => {
+    const all = setup(of);
+    all.alert();
+    all.police.step();
+    return all;
+  };
+
+  it("it is one of the wrecks when there is room, and the player reads that more come", () => {
+    const { police, overrun, banner } = rammed();
+    expect(police.patrol?.stopCar(RED)).toBeUndefined();
+    expect(overrun.mock.calls).toEqual([[[AHEAD]]]);
+    police.draw({ ticks: 2 });
+    expect(banner.show).toHaveBeenLastCalledWith("chasing", "more");
+  });
+
+  it("asks for the room before each one, and leaves the wrecks alone without it", () => {
+    const { police, wreckRoom, overrun } = rammed({ poses: [AHEAD, { ...AHEAD, x: 1.9 }] });
+    wreckRoom.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    police.patrol?.rollOver({ ...RED, z: 3 }, tank);
+    expect(wreckRoom).toHaveBeenCalledTimes(2);
+    expect(overrun.mock.calls).toEqual([[[AHEAD]]]);
+    expect(police.patrol?.incidents).toBe(2);
+  });
+
+  it("stops at it when there are no wrecks at all, or when their part breaks", () => {
+    const none = rammed();
+    Object.assign(none.npcs, { now: undefined });
+    expect(none.police.patrol?.stopCar(RED)).toBeDefined();
+    const broken = rammed();
+    broken.overrun.mockImplementation(() => {
+      throw new Error("broken");
+    });
+    expect(broken.police.patrol?.stopCar(RED)).toBeDefined();
+    expect(broken.police.patrol?.phase).toBe("chasing");
+  });
+
+  it("counts a landing on it", () => {
+    const { police } = rammed();
+    police.land(1, 5);
+    expect(police.patrol?.incidents).toBe(1);
+    const none = setup({ squad: false });
+    expect(() => {
+      none.police.land(1, 5);
+    }).not.toThrow();
+  });
+});
+
 describe("REQ-094 the speed checks in the chase", () => {
   const PARKED: PolicePose = { x: 40, z: 0, heading: 0, speed: 0, y: GROUND };
   const TICKET = { kmh: 61, limit: 50, site: 0 };
@@ -174,7 +227,6 @@ describe("REQ-094 the speed checks in the chase", () => {
         told.push(view);
         return checks.news;
       },
-      ram: () => true,
       takeCar: vi.fn(() => {
         checks.car = undefined;
         return { pose: PARKED, at: { x: 40, z: 0, ref: 0, at: 0 }, shift: -2.8 };
@@ -494,14 +546,15 @@ describe("REQ-080 an error in the police", () => {
     police.step();
     const { patrol } = police;
     if (!patrol) throw new Error("no police");
-    expect(patrol.distance({ x: 0, z: 0 })).toBe(6.5);
+    expect(patrol.sirens({ x: 0, z: 0 })).toEqual([6.5, 30]);
     expect(patrol.stopCar({ ...play.car, z: 5, speed: 9 })).toBeDefined();
     parts.breakNext("police");
     police.step();
-    expect(patrol.distance({ x: 0, z: 0 })).toBeUndefined();
+    expect(patrol.sirens({ x: 0, z: 0 })).toEqual([]);
     expect(patrol.stopCar({ ...play.car, z: 5, speed: 9 })).toBeUndefined();
     expect(patrol.nearestTo({ x: 0, z: 0 })).toEqual([]);
-    expect(patrol.rollOver({ ...play.car, z: 5, speed: 9 }, tank)).toEqual([]);
+    patrol.rollOver({ ...play.car, z: 5, speed: 9 }, tank);
+    expect(patrol.incidents).toBe(0);
     expect(patrol.takeKnocks()).toEqual([]);
   });
 

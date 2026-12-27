@@ -5,11 +5,12 @@
  *
  * idle -> chasing: the fourth counted hit within 30 s, or at once when a speed check calls (REQ-094).
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
- * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
- *   Also: 20 s in a house with a police car near it (REQ-065, A-64), and at once when a tank has
- *   pressed every police car (REQ-082).
+ * chasing -> leaving: far away for 15 s, or after 120 s. In the airplane only this counts.
+ *   The 120 s start again when the player rams a police car (REQ-061).
+ *   Also: 20 s in a house with a police car near it (REQ-065, A-64).
  * caught -> leaving: after the hold of 5 s, or with the end of the arrest scene (REQ-061).
  * leaving -> idle: the police car has gone.
+ * idle, leaving -> chasing: the player rams a police car (REQ-061), also the parked one of a speed check.
  * any -> idle: chases are turned off (REQ-052).
  */
 import { nearestOnBox, type Box } from "../cars/collision";
@@ -29,7 +30,7 @@ export interface ChaseState {
   readonly step: number;
   /** Counted hits of the last 30 s, oldest first. */
   readonly hits: readonly CountedHit[];
-  /** Steps in this phase. */
+  /** Steps in this phase; in a chase also since the player last rammed a police car. */
   readonly inPhase: number;
   /** Steps in a row in which the player was slow and close to the police car. */
   readonly close: number;
@@ -61,8 +62,6 @@ export interface ChaseView {
   readonly police: { readonly x: number; readonly z: number } | undefined;
   /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
   readonly longer?: number | undefined;
-  /** A tank has pressed every police car that came (REQ-082). */
-  readonly beaten?: boolean | undefined;
   /** Without an arrest scene the hold lasts holdTime. */
   readonly scene?: SceneState | undefined;
 }
@@ -135,13 +134,25 @@ export function recordHit(
   return starts ? { ...enter(state, "chasing"), hits: [], driving: true } : { ...state, hits };
 }
 
-/**
- * A chase that starts at once, also in the quiet time after a catch: for a ticket, and when somebody
- * hits the patrol car of a speed check (REQ-094).
- */
+/** A chase that starts at once, also in the quiet time after a catch. */
+const startNow = (state: ChaseState): ChaseState => ({
+  ...enter(state, "chasing"),
+  hits: [],
+  driving: true,
+});
+
+/** REQ-094: the police start for a ticket. */
 export function callPolice(state: ChaseState, enabled: ChaseView["enabled"]): ChaseState {
-  if (state.phase !== "idle" || !enabled()) return state;
-  return { ...enter(state, "chasing"), hits: [], driving: true };
+  return state.phase === "idle" && enabled() ? startNow(state) : state;
+}
+
+/**
+ * REQ-061: the player has rammed a police car. The chase lasts 120 s from here on, and the police come
+ * back when they drive off. Ask first whether chases are on.
+ */
+export function recordIncident(state: ChaseState): ChaseState {
+  if (state.phase === "caught") return state;
+  return state.phase === "chasing" ? { ...state, inPhase: 0 } : startNow(state);
 }
 
 /** One step of a running chase: caught, escaped, or on it goes. */
@@ -149,7 +160,6 @@ function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseSt
   const { player, police, longer = 0, flying = false } = view;
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
   let { close, far, hidden } = state;
-  if (view.beaten) return enter(state, "leaving");
   if (distance !== undefined) {
     const slow = !flying && Math.abs(player.speed) < POLICE.catchSpeed;
     close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;

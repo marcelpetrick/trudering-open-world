@@ -2,6 +2,7 @@
 // REQ-051: the banner of a police chase and what it says to a screen reader.
 import { describe, expect, it } from "vitest";
 import { bannerText, createPoliceBanner } from "../../../src/ui/policeBanner";
+import { en } from "../../../src/text/en";
 import { TestElement } from "./testDom";
 
 const CHASE_TEXT = "Police: Please stop!";
@@ -13,6 +14,20 @@ describe("the police banner (REQ-051)", () => {
     expect(bannerText("chasing")).toBe(CHASE_TEXT);
     expect(bannerText("caught")).toBe(CAUGHT_TEXT);
     expect(bannerText("leaving")).toBe("");
+  });
+
+  it("shows a notice in place of it, in the language of the page (REQ-061)", () => {
+    expect(bannerText("chasing", "more")).toBe(en.police.more);
+    const body = new TestElement("body");
+    const banner = createPoliceBanner(body as unknown as HTMLElement);
+    const [element] = body.children;
+    const seen = () => element?.textContent;
+    banner.show("chasing");
+    expect(seen()).toEqual(CHASE_TEXT);
+    banner.show("chasing", "more");
+    expect(seen()).toEqual("More police are on their way.");
+    banner.show("chasing");
+    expect(seen()).toEqual(CHASE_TEXT);
   });
 
   it("is a status region that is in the page before its first text", () => {

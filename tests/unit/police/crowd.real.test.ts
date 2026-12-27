@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-061 on the shipped map: the hardest chase, with ten police cars. The game does not count rammed
-// police cars yet, so these tests feed the number.
+// REQ-061 on the shipped map: the hardest chase, with ten police cars. These tests feed the number of
+// rammed ones; incidents.test.ts counts them.
 import { describe, expect, it } from "vitest";
 import { boxContact } from "../../../src/cars/collision";
 import type { PolicePose } from "../../../src/police/drive";

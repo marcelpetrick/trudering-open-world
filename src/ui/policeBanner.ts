@@ -7,8 +7,12 @@
 import type { ChasePhase } from "../police/chase";
 import { say } from "../text/language";
 
-export function bannerText(phase: ChasePhase): string {
-  const { stop, caught } = say().police;
+/** What the player reads for a moment in place of the text of the phase. */
+export type PoliceNotice = "more";
+
+export function bannerText(phase: ChasePhase, notice?: PoliceNotice): string {
+  const { stop, caught, ...notices } = say().police;
+  if (notice) return notices[notice];
   if (phase === "chasing") return stop;
   return phase === "caught" ? caught : "";
 }
@@ -23,8 +27,8 @@ export function createPoliceBanner(parent: HTMLElement) {
   let shown = "";
   return {
     /** Call it once per frame. */
-    show(phase: ChasePhase): void {
-      const text = bannerText(phase);
+    show(phase: ChasePhase, notice?: PoliceNotice): void {
+      const text = bannerText(phase, notice);
       if (text === shown) return;
       shown = text;
       banner.textContent = text;

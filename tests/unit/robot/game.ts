@@ -737,7 +737,7 @@ export function createGame(map: GameMap, seed: number) {
         camera: camera.position,
         vehicle: matrix.elements,
         police: patrol.poses,
-        siren: patrol.distance(playerNow()),
+        siren: patrol.sirens(playerNow())[0],
         errand: { ...director.view, route: undefined },
       };
     },

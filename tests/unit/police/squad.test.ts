@@ -98,20 +98,123 @@ describe("the police cars of a chase (REQ-061)", () => {
     expect(first(again, 1)).toBeGreaterThanOrEqual(steps(4));
   });
 
-  it("a pressed car is out for this chase, and the others go on (REQ-082)", () => {
+  it("another car comes 3 s after one has gone, however many have (REQ-061)", () => {
     const { police } = chase(8);
+    for (let lost = 0; lost < 6; lost++) {
+      for (const car of [0, 1]) police.leave(car);
+      const { all } = chase(6, "chasing", police);
+      expect([first(all, 0), first(all, 1)]).toEqual([steps(3) - 1, steps(3) - 1]);
+    }
     police.leave(0);
-    expect(police.beaten).toBe(false);
-    const { all } = chase(60, "chasing", police);
-    expect(all.every(([one]) => one === undefined)).toBe(true);
-    expect(all.at(-1)?.map(Boolean).indexOf(false, 1)).toBe(4);
-    for (const car of [1, 2, 3]) police.leave(car);
-    expect(police.beaten).toBe(true);
-    expect(chase(1, "chasing", police).all.flat().filter(Boolean)).toEqual([]);
-    // The next chase has all of them again.
+    // The next chase does not wait for it.
     chase(0.1, "idle", police);
-    expect(police.beaten).toBe(false);
     expect(first(chase(1, "chasing", police).all, 0)).toBe(0);
+  });
+
+  it("wants as many as come by time, and two more for each rammed one, at most ten", () => {
+    const police = squad();
+    police.step("idle", view());
+    expect(police.wanted).toBe(0);
+    const { all } = chase(5, "chasing", police);
+    expect([all.at(-1)?.filter(Boolean).length, police.wanted]).toEqual([2, 2]);
+    const wanted = [1, 2, 4, 40].map((incidents) => {
+      police.step("chasing", view({ player: PLAYER }), incidents);
+      return police.wanted;
+    });
+    expect(wanted).toEqual([4, 6, 10, 10]);
+    police.step("idle", view(), 40);
+    expect(police.wanted).toBe(0);
+  });
+
+  describe("with a car that cannot go on, and no room for one more wreck", () => {
+    const seen = { player: PLAYER, boxes: [] };
+    /** Two cars after 5 s; the first one stands dead from then on. */
+    const stalled = () => {
+      const { all, police } = chase(5);
+      const pose = all.at(-1)?.[0] as PolicePose;
+      police.stall(0);
+      return { police, stands: { ...pose, speed: 0, dead: true } };
+    };
+
+    it("it stands where it was while anybody sees it, and fills its place", () => {
+      const { police, stands } = stalled();
+      expect(stands.speed).toBe(0);
+      const poses = Array.from({ length: steps(20) }, () =>
+        police.step("chasing", view({ ...seen, canSee: () => true }), 1),
+      );
+      for (const [one] of poses) expect(one).toEqual(stands);
+      // Nobody else can come in view. Unseen it goes after 2 s, and another car takes its place.
+      const later = Array.from({ length: steps(6) }, () => police.step("chasing", view(seen), 1));
+      expect(later.findIndex(([one]) => !one?.dead)).toBe(steps(2) - 1);
+      expect(later.at(-1)?.[0]).toMatchObject({ y: 0 });
+      expect(later.at(-1)?.[0]?.dead).toBeUndefined();
+    });
+
+    it("others come for it, but never more than ten stand and drive", () => {
+      const police = squad();
+      const canSee = (x: number, z: number) => Math.hypot(x, z) < 60;
+      const step = () => police.step("chasing", view({ player: PLAYER, canSee }), 9);
+      for (let i = 0; i < steps(40); i++) step();
+      const before = step();
+      expect(before.filter(Boolean)).toHaveLength(10);
+      const near = before.findIndex((pose) => pose && canSee(pose.x, pose.z));
+      police.stall(near);
+      police.stall(near);
+      let most = 0;
+      for (let i = 0; i < steps(10); i++) {
+        const now = step();
+        expect(now[near]).toMatchObject({ dead: true, speed: 0, x: before[near]?.x });
+        most = Math.max(most, now.filter(Boolean).length);
+      }
+      expect(most).toBe(10);
+    });
+
+    it("the others drive round it as round any car", () => {
+      const police = squad();
+      const player = { ...PLAYER, z: 250 };
+      const pose = { x: -1.5, z: 150, heading: 0, speed: 0, y: 0 };
+      police.step("idle", view());
+      police.begin({ pose, at: { x: -1.5, z: 150, ref: 0, at: 750 }, shift: 0 });
+      police.stall(PARKED_SLOT);
+      // The dead car is in view, so the others can come only from behind it.
+      const seen = view({ player, boxes: [], canSee: (_, z) => z > 140 });
+      let closest = Infinity;
+      for (let i = 0; i < steps(30); i++) {
+        const now = police.step("chasing", seen, 1);
+        const dead = now[PARKED_SLOT] as PolicePose;
+        expect(dead).toEqual({ ...pose, dead: true });
+        for (const one of now.slice(0, PARKED_SLOT)) {
+          if (!one) continue;
+          expect(boxContact(bodyOf(one), bodyOf(dead))?.depth ?? 0).toBeLessThan(0.01);
+          closest = Math.min(closest, distance(one, player));
+        }
+      }
+      expect(closest).toBeLessThan(POLICE.catchRange);
+    });
+
+    it("goes when nobody looks while the police drive off, and at once without a chase", () => {
+      const { police, stands } = stalled();
+      const { all } = chase(3, "leaving", police);
+      expect(
+        first(
+          all.map((poses) => [poses[0]]),
+          0,
+        ),
+      ).toBe(0);
+      expect(all.findIndex(([one]) => !one)).toBe(steps(2) - 1);
+      expect(all[0]?.[0]).toEqual(stands);
+      const other = stalled().police;
+      expect(other.step("idle", view())).toEqual(NOBODY);
+      expect(first(chase(1, "chasing", other).all, 0)).toBe(0);
+    });
+
+    it("a car that is not there cannot stall, and a wreck takes a dead one away", () => {
+      const { police } = stalled();
+      police.stall(7);
+      police.leave(0);
+      const now = police.step("chasing", view({ ...seen, canSee: () => true }), 1);
+      expect([now[0], now[7]]).toEqual([undefined, undefined]);
+    });
   });
 
   describe("with the patrol car of a speed check (REQ-094)", () => {
@@ -146,15 +249,11 @@ describe("the police cars of a chase (REQ-061)", () => {
         expect(boxContact(bodyOf(some[PARKED_SLOT] as PolicePose), camera)).toBeUndefined();
     });
 
-    it("a tank that presses it takes the first car of the chase away", () => {
+    it("the next chase begins as every other", () => {
       const { police } = chase(6, "chasing", start());
-      for (const car of [1, 2, 3]) police.leave(car);
-      expect(police.beaten).toBe(false);
-      police.leave(PARKED_SLOT);
-      expect(police.beaten).toBe(true);
-      // The next chase begins as every other.
       chase(0.1, "idle", police);
-      expect(first(chase(1, "chasing", police).all, 0)).toBe(0);
+      const { all } = chase(1, "chasing", police);
+      expect([first(all, 0), first(all, PARKED_SLOT)]).toEqual([0, -1]);
     });
   });
 

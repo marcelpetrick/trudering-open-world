@@ -130,6 +130,14 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     },
     restart: add,
   });
+  /** A police car that is done for is one of the wrecks (REQ-039), if there is room for it. */
+  const toWreck = (pose: PolicePose): boolean =>
+    npcs.part.run(() => {
+      const { now } = npcs;
+      if (!now?.simulation.wreckRoom()) return false;
+      now.overrun([pose]);
+      return true;
+    }, false);
   function add() {
     if (!squad) return;
     patrol = part.wrap(
@@ -137,12 +145,12 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
         squad,
         () => game.gameOptions.current.policeChases,
         () => checks,
+        toWreck,
       ),
       {
         nearestTo: () => [],
-        distance: () => undefined,
+        sirens: () => [],
         stopCar: () => undefined,
-        rollOver: () => [],
         takeKnocks: () => [],
       },
     );
@@ -367,6 +375,10 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     hit(kind: HitKind, id: number) {
       patrol?.hit(kind, id, player().state === "car");
     },
+    /** REQ-067: the player's vehicle comes down on the police car with this place in `patrol.boxes`. */
+    land(id: number, speed: number) {
+      patrol?.land(id, speed);
+    },
     /** One fixed step of the chase (REQ-051), after the step of the player's car. */
     step: () => {
       part.run(() => {
@@ -378,8 +390,8 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       if (!patrol) return;
       drawn = patrol.nearestTo(player());
       model?.update(patrol.places, game.camera.position, patrol.flashing, ticks * STEP);
-      banner?.show(patrol.phase);
-      game.audio.siren(patrol.distance(playerEar(player())));
+      banner?.show(patrol.phase, patrol.more ? "more" : undefined);
+      game.audio.siren(...patrol.sirens(playerEar(player())));
     },
     /**
      * Places the officers and the player's figure of the arrest scene (REQ-061), and gives the figure

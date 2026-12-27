@@ -230,6 +230,83 @@ test("REQ-051 the police car is solid for the player's car and for the walker", 
   expect(errors).toEqual([]);
 });
 
+test("REQ-061 rammed police cars call others, until ten of them chase the player", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const errors = await load(page, "&npc=1&checks=1", { arrestScene: false });
+  await expect.poll(async () => (await police(page)).checks?.ready, { timeout: 60_000 }).toBe(true);
+  const site = (await police(page)).checks?.sites[0];
+  if (!site) throw new Error("no speed check");
+  await drive(page);
+  // The patrol car of a speed check opens behind the back of the player.
+  const [sin, cos] = [Math.sin(site.heading), Math.cos(site.heading)];
+  const back = { x: site.x - 80 * sin, z: site.z - 80 * cos, heading: site.heading + Math.PI };
+  await teleport(page, back);
+  await expect
+    .poll(async () => (await police(page)).checks?.car, { timeout: 60_000 })
+    .toBeDefined();
+  const parked = (await police(page)).checks?.car;
+  if (!parked) throw new Error("no patrol car");
+  expect((await police(page)).incidents).toBeUndefined();
+
+  // Every text of the banner, however short it shows on a slow machine.
+  await page.evaluate(() => {
+    const element = document.querySelector("#police-banner");
+    if (!element) throw new Error("no banner");
+    const texts: (string | null)[] = [];
+    Object.assign(window, { texts });
+    new MutationObserver(() => texts.push(element.textContent)).observe(element, {
+      childList: true,
+    });
+  });
+  // The real car runs into it at 30 km/h: the first incident, which starts the chase.
+  const at = (gap: number) => ({
+    x: parked.x - gap * Math.sin(parked.heading),
+    z: parked.z - gap * Math.cos(parked.heading),
+    heading: parked.heading,
+  });
+  await teleport(page, at(6), 30);
+  await ticksPassed(page, await ticks(page), 60);
+  expect(await police(page)).toMatchObject({ phase: "chasing", incidents: 1 });
+  // Nobody gets to the player in this yard, so all of them come. The hook rams four more.
+  await teleport(page, YARD);
+  await carShows(page);
+  await page.evaluate(() => {
+    const seen = { most: 0, calls: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      const game = window.__game;
+      const slots = game?.police?.slots?.filter((slot) => slot !== "empty").length ?? 0;
+      seen.most = Math.max(seen.most, slots);
+      if (slots === 10) seen.calls = Math.max(seen.calls, game?.render.calls ?? 0);
+      if (game?.police?.phase === "chasing" && (game.police.wanted ?? 0) < 10) {
+        game.police.slots
+          ?.filter((slot) => slot === "car")
+          .forEach((_, id) => game.police?.ram?.(id));
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await expect.poll(async () => (await police(page)).cars.length, { timeout: 180_000 }).toBe(10);
+  expect(await police(page)).toMatchObject({ phase: "chasing", wanted: 10 });
+  await ticksPassed(page, await ticks(page), 300);
+  await page.screenshot({ path: test.info().outputPath("ten.png") });
+  const { seen, texts } = await page.evaluate(() => {
+    const noted = window as unknown as {
+      seen: { most: number; calls: number };
+      texts: readonly string[];
+    };
+    return { seen: noted.seen, texts: noted.texts };
+  });
+  expect(seen.most).toBe(10);
+  expect(seen.calls).toBeGreaterThan(0);
+  expect(seen.calls).toBeLessThanOrEqual(MAX_CALLS);
+  expect(texts.slice(0, 2)).toEqual([CHASE_TEXT, "More police are on their way."]);
+  expect(errors).toEqual([]);
+});
+
 test("REQ-082 the tank presses a police car flat, and the chase goes on with the others", async ({
   page,
 }) => {

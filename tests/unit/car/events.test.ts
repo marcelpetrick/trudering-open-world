@@ -37,7 +37,7 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
     knockByCar: vi.fn((): unknown => ({ kind: "lamp", id: 3 })),
   };
   const parts = {
-    police: { hit: vi.fn(), busy: false, custody },
+    police: { hit: vi.fn(), land: vi.fn(), busy: false, custody },
     breakables: {
       drop: vi.fn((): number | undefined => 5),
       parkedCars: () => [PARKED],
@@ -275,6 +275,7 @@ describe("a jump (REQ-067)", () => {
     ]);
     all.send(roof("police"));
     expect(all.police.hit).toHaveBeenCalledTimes(2);
+    expect(all.police.land.mock.calls).toEqual([[9, 7]]);
     expect(all.effects.bump.mock.calls).toEqual(Array(3).fill([crashStrength(7)]));
   });
 
@@ -369,7 +370,9 @@ describe("an explosion (REQ-020)", () => {
 
   it("ends an arrest scene (REQ-061)", () => {
     const custody = { breakOff: vi.fn() };
-    const { send } = setup({ options: { police: { hit: vi.fn(), busy: true, custody } } });
+    const { send } = setup({
+      options: { police: { hit: vi.fn(), land: vi.fn(), busy: true, custody } },
+    });
     send(EXPLODE);
     expect(custody.breakOff).toHaveBeenCalledOnce();
   });

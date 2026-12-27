@@ -352,6 +352,15 @@ interface Window {
           readonly siren: number;
           readonly gap: number | undefined;
           /**
+           * REQ-061: how often the player has rammed a police car in this chase, how many cars it
+           * wants, and what is in each of the ten places; undefined while there is none of it.
+           */
+          readonly incidents?: number | undefined;
+          readonly wanted?: number | undefined;
+          readonly slots?: readonly ("empty" | "car" | "dead")[] | undefined;
+          /** Only with ?teleport: as if the player had rammed the car with this place among them. */
+          readonly ram?: (id: number) => void;
+          /**
            * REQ-094: the speed checks, once they are there: the number that chose the places
            * (`?checks=n`), the places, the one near the player and its patrol car until it drives.
            */

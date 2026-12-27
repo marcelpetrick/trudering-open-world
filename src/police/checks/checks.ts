@@ -54,8 +54,6 @@ export const CHECK = {
   /** A vehicle this close to the middle of the speed camera knocks it over, which takes so long. */
   touch: 0.35,
   fall: 0.4,
-  /** A hit on the parked patrol car at this closing speed starts a chase. */
-  ram: 4,
 } as const;
 
 /** The watch of the fixed cameras compares before it rounds. From here on the dial shows one more. */
@@ -246,10 +244,6 @@ export function createChecks(world: ChecksWorld, random: Rng, start: Spot) {
       if (live) return run(live, view);
       open(view);
       return undefined;
-    },
-    /** The player's vehicle has hit the parked patrol car. True when that starts a chase. */
-    ram(closing: number): boolean {
-      return live?.car !== undefined && closing >= CHECK.ram;
     },
     /** A chase starts: the patrol car drives off from here and is the check's no more. */
     takeCar(): ParkedCar | undefined {

@@ -51,7 +51,7 @@ export interface PoliceModel {
   dent(index: number, hit: WreckHit): Scatter | undefined;
   /**
    * Places a car at each pose; without one the group is hidden. Each car keeps its place in the list,
-   * so that its wheels roll on. `eye` is the camera, `flashing` runs the blue lights by `seconds`.
+   * so that its wheels roll on. A dead car has no light. `eye` is the camera, `flashing` runs the blue lights by `seconds`.
    */
   update(
     poses: readonly (PolicePose | undefined)[],
@@ -152,7 +152,7 @@ export function createPoliceModel(): PoliceModel {
       };
     },
     update(poses, eye, flashing, seconds) {
-      let count = 0;
+      let lit = 0;
       bodies.begin();
       cars.forEach((car, id) => {
         const place = (car.place = poses[id]);
@@ -167,9 +167,10 @@ export function createPoliceModel(): PoliceModel {
         const wreck = dented.get(id);
         if (wreck) Object.assign(wreck.body, bodyAt(place));
         else bodies.put(car, place, car.pose, Math.hypot(x - eye.x, y - eye.y, z - eye.z));
+        if (place.dead) return;
         matrix.makeRotationY(heading).setPosition(x, y, z);
-        for (const { mesh } of lights) mesh.setMatrixAt(count, matrix);
-        count += 1;
+        for (const { mesh } of lights) mesh.setMatrixAt(lit, matrix);
+        lit += 1;
       });
       bodies.end();
       wrecks.sync([...dented.values()]);
@@ -180,10 +181,10 @@ export function createPoliceModel(): PoliceModel {
       );
       wrecks.refresh();
       time = seconds;
-      group.visible = count > 0;
+      group.visible = poses.some((pose) => pose !== undefined);
       const turn = Math.floor(seconds / FLASH_SECONDS) % 2;
       lights.forEach(({ mesh, material }, i) => {
-        mesh.count = count;
+        mesh.count = lit;
         mesh.instanceMatrix.needsUpdate = true;
         material.emissiveIntensity = flashing && i === turn ? LIGHT_ON : 0;
       });

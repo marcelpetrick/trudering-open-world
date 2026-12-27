@@ -43,7 +43,6 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
     );
     const now = part.wrap(rules, {
       step: () => undefined,
-      ram: () => false,
       takeCar: () => undefined,
       flash: () => 0,
       draw: () => undefined,
@@ -58,7 +57,6 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
         get car() {
           return now.car;
         },
-        ram: (closing) => now.ram(closing),
         takeCar: () => now.takeCar(),
         clear: () => {
           now.clear();

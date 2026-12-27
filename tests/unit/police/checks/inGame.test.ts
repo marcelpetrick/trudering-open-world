@@ -126,11 +126,10 @@ describe("a speed check in the game (REQ-094)", () => {
     expect(show).not.toHaveBeenCalled();
   });
 
-  it("has a patrol car that a hard hit sends off, and is closed again after an error elsewhere", () => {
+  it("has a patrol car that a chase takes, and is closed again after an error elsewhere", () => {
     const { checks, open, seen } = setup();
     const { site } = open();
     expect(checks().car).toMatchObject({ y: GROUND, speed: 0 });
-    expect([checks().ram(3.9), checks().ram(4)]).toEqual([false, true]);
     expect(checks().takeCar()).toMatchObject({ shift: -2.8 });
     expect(checks().car).toBeUndefined();
     expect(seen()).toMatchObject({ seed: 1, live: { index: 0, state: "open" } });
@@ -177,7 +176,7 @@ describe("an error in the speed checks (REQ-080)", () => {
       ...[false, false, false],
     ]);
     // The old ones say nothing any more.
-    expect([before.ram(9), before.takeCar(), before.flash()]).toEqual([false, undefined, 0]);
+    expect([before.takeCar(), before.flash()]).toEqual([undefined, 0]);
     // The same places again.
     expect(open().site).toBeDefined();
   });

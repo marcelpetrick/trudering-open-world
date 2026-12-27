@@ -77,6 +77,8 @@ export interface PolicePose extends Motion {
   readonly y: number;
   /** A post the car ran into in this step, for the rules of REQ-041. */
   readonly post?: CrashContact;
+  /** The player has rammed it too hard: it stands, chases nobody and has no light (REQ-061). */
+  readonly dead?: true;
 }
 
 /** The patrol car of a speed check (REQ-094), for the driver that takes it over. */

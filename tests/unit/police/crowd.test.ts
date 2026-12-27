@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-061: rammed police cars call more, up to ten. On a straight street; crowd.real.test.ts has the
-// shipped map. The game does not count rammed police cars yet, so these tests feed the number.
+// shipped map, and incidents.test.ts counts them; these tests feed the number.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid, type CarCollisionGrid } from "../../../src/car/collision";
 import { boxContact } from "../../../src/cars/collision";
@@ -146,17 +146,14 @@ describe("how many police cars come (REQ-061)", () => {
     expect(arrivals(all)).toEqual([0, 240, 480, 570, 660, 750, 840, 930, 1020, 1110]);
   });
 
-  it("another one comes 3 s after a loss, in the empty slot, and the police is never beaten", () => {
+  it("another one comes 3 s after a loss, in the empty slot", () => {
     const police = squad();
     const before = chase(police, 15).at(-1) ?? [];
     police.leave(3);
-    expect(police.beaten).toBe(false);
     const all = [before.map((pose, slot) => (slot === 3 ? undefined : pose)), ...chase(police, 5)];
     expect(all.findIndex((poses) => poses[3] !== undefined)).toBe(180);
     expect(distance(all[180]?.[3] as PolicePose, STANDS)).toBeGreaterThan(POLICE.spawnMin - 1);
-    // Four out, as many as come by time, and then all ten.
-    for (const slot of [0, 1, 2]) police.leave(slot);
-    expect(police.beaten).toBe(false);
+    // All ten out: the police have no end of cars.
     for (let slot = 0; slot < 10; slot++) police.leave(slot);
     expect(arrivals(chase(police, 5))).toEqual([179, 269]);
   });

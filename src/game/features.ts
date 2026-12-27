@@ -19,7 +19,7 @@ import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
-import { speedChecks } from "../police/checks/feature";
+import { policeFeature } from "../police/feature";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
@@ -131,7 +131,7 @@ export const FEATURES: readonly Feature[] = [
   wildlife,
   subtitles,
   streetLife,
-  speedChecks,
+  policeFeature,
   installThrows,
 ];
 

@@ -182,6 +182,18 @@ describe("the police car model (REQ-051)", () => {
     expect([bar.min.x, bar.max.x]).toEqual([expect.closeTo(-0.4, 6), expect.closeTo(0.4, 6)]);
   });
 
+  it("a dead car stands without a light, the others keep theirs (REQ-061)", () => {
+    const { model, near, lamps } = parts();
+    const other = { ...pose, x: 20 };
+    model.update([{ ...pose, dead: true }, other], NEAR, true, 0);
+    expect([near.count, ...lamps.map(({ count }) => count)]).toEqual([2, 1, 1]);
+    const placed = new Matrix4();
+    lamps[0]?.getMatrixAt(0, placed);
+    expect(new Vector3().setFromMatrixPosition(placed).x).toBe(20);
+    model.update([{ ...pose, dead: true }], NEAR, true, 0);
+    expect([model.group.visible, near.count, lamps[0]?.count]).toEqual([true, 1, 0]);
+  });
+
   it("rolls its wheels by the way that it drives, also backwards (REQ-077)", () => {
     const { model, near } = parts();
     const turnAt = (x: number) => {
