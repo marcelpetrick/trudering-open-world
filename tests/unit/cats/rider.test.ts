@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Group, SkinnedMesh, Vector3 } from "three";
+import { Color, ConeGeometry, Group, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { createCatModel } from "../../../src/cats/model";
 import {
+  createGreyCat,
   createRiderCat,
   restingRiderCat,
   stepRiderCat,
@@ -147,12 +147,12 @@ describe("the cat on the rack (REQ-093)", () => {
     });
     expect(meshes).toEqual([cat.mesh]);
     expect(cat.mesh.geometry.getAttribute("color").array).toEqual(
-      createCatModel("grey").mesh.geometry.getAttribute("color").array,
+      createGreyCat().mesh.geometry.getAttribute("color").array,
     );
   });
 
   it("sits as the other cats do while nothing happens, with its ears laid back", () => {
-    const sitting = createCatModel("grey");
+    const sitting = createGreyCat();
     sitting.pose(0, true);
     sitting.perk(-0.25, 0, 0);
     cat.show({ ...restingRiderCat, ears: 0.15, duck: 1, tail: 0.4 }, 0.3);
@@ -207,4 +207,94 @@ describe("the cat on the rack (REQ-093)", () => {
     expect(nose()).toBeCloseTo(0.35, 12);
     expect(top()).toBeLessThan(high - 0.03);
   });
+});
+
+/** Every vertex of the posed cat, as x, y, z. */
+function posed({ mesh }: ReturnType<typeof createGreyCat>): number[] {
+  const vertex = new Vector3();
+  mesh.updateMatrixWorld(true);
+  return Array.from({ length: mesh.geometry.getAttribute("position").count }, (_, i) =>
+    mesh.getVertexPosition(i, vertex).toArray(),
+  ).flat();
+}
+
+it("gives the third cat a grey coat, a size of its own and every vertex a bone (REQ-093)", () => {
+  const { mesh } = createGreyCat();
+  const colour = mesh.geometry.getAttribute("color");
+  expect(new Color().fromBufferAttribute(colour, 0).getHex()).toBe(0x8d949c);
+  // The first oval, of 54 vertices, is the body: 0.28 m wide, with its widest ring 18° off the middle.
+  const across = Array.from({ length: 54 }, (_, i) =>
+    mesh.geometry.getAttribute("position").getX(i),
+  );
+  expect(Math.max(...across)).toBeCloseTo(0.14 * Math.cos(Math.PI / 10), 6);
+  expect(mesh.skeleton.bones).toHaveLength(9);
+  const bone = mesh.geometry.getAttribute("skinIndex");
+  const counts = Array.from({ length: 9 }, () => 0);
+  for (let i = 0; i < bone.count; i++) counts[bone.getX(i)] = (counts[bone.getX(i)] ?? NaN) + 1;
+  // Body, tail, four legs, the head with its five ovals, and each ear with its pink inside.
+  const cone = new ConeGeometry(1, 1, 3).getAttribute("position").count;
+  expect(counts).toEqual([54, 108, 108, 108, 108, 108, 270, 2 * cone, 2 * cone]);
+});
+
+it("turns the ears, lifts the tail and the nose, and nothing else (REQ-093)", () => {
+  const cat = createGreyCat();
+  cat.pose(0, true);
+  const rest = posed(cat);
+  const bone = cat.mesh.geometry.getAttribute("skinIndex");
+  /** Mean way of the vertices of these bones since the rest, along z and y. */
+  const way = (bones: number[]) => {
+    const now = posed(cat);
+    let [y, z, count] = [0, 0, 0];
+    for (let i = 0; i < bone.count; i++) {
+      if (!bones.includes(bone.getX(i))) continue;
+      y += (now[i * 3 + 1] ?? NaN) - (rest[i * 3 + 1] ?? NaN);
+      z += (now[i * 3 + 2] ?? NaN) - (rest[i * 3 + 2] ?? NaN);
+      count++;
+    }
+    return { y: y / count, z: z / count };
+  };
+  const [still, tail, ears, head] = [[0, 2, 3, 4, 5], [1], [7, 8], [6]];
+
+  cat.perk(0.15, 0, 0);
+  expect(way(ears).z).toBeGreaterThan(0.003);
+  for (const others of [still, tail, head]) expect(way(others)).toEqual({ y: 0, z: 0 });
+  cat.perk(-0.25, 0, 0);
+  expect(way(ears).z).toBeLessThan(-0.005);
+
+  // The values are places, not steps: a second call leaves the tail where it is.
+  cat.perk(0, 0.5, 0);
+  cat.perk(0, 0.5, 0);
+  expect(cat.mesh.skeleton.bones[1]?.rotation.x).toBe(0.5);
+  expect(way(tail).y).toBeGreaterThan(0.02);
+  for (const others of [still, ears, head]) expect(way(others)).toEqual({ y: 0, z: 0 });
+
+  cat.perk(0, 0, 0.1);
+  expect(way(head).y).toBeGreaterThan(0.005);
+  // The ears go with the head.
+  expect(Math.hypot(way(ears).y, way(ears).z)).toBeGreaterThan(0.005);
+  for (const others of [still, tail]) expect(way(others)).toEqual({ y: 0, z: 0 });
+
+  cat.perk(0, 0, 0);
+  expect(posed(cat)).toEqual(rest);
+});
+
+it("gives the ears and the head only the corners that are theirs (REQ-093)", () => {
+  const { mesh } = createGreyCat();
+  const [place, bone] = ["position", "skinIndex"].map((name) => mesh.geometry.getAttribute(name));
+  const range = (of: number, axis: "getX" | "getY" | "getZ") => {
+    const all = Array.from({ length: bone?.count ?? 0 }, (_, i) => i)
+      .filter((i) => bone?.getX(i) === of)
+      .map((i) => place?.[axis](i) ?? NaN);
+    return [Math.min(...all), Math.max(...all)] as [number, number];
+  };
+  // An ear stands on the head, on its own side; the root is 0.21 m above the hips.
+  for (const [ear, side] of [
+    [7, -1],
+    [8, 1],
+  ] as const) {
+    expect(range(ear, "getY")[0]).toBeGreaterThan(0.27 + 0.18);
+    for (const x of range(ear, "getX")) expect(x * side).toBeGreaterThan(0);
+  }
+  expect(range(6, "getY")[1]).toBeLessThan(0.27 + 0.28);
+  expect(range(6, "getZ")[0]).toBeGreaterThan(0.13);
 });

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { createCatModel } from "../../../src/cats/model";
+import { RED, WHITE, createCatModel } from "../../../src/cats/model";
 import { CAT_STEP, spawnCat, stepCat, type CatState } from "../../../src/cats/steering";
 import { createCollider, type Point } from "../../../src/game/collision";
 import { RUN_SPEED, WALK_SPEED } from "../../../src/game/walker";
@@ -153,9 +153,9 @@ describe("cat steering", () => {
   );
 
   it.each([
-    ["red", -1, -Math.PI / 2],
-    ["white", 1, -Math.PI / 2],
-  ] as const)("keeps the posed %s cat outside a footprint", (coat, side, heading) => {
+    ["red", RED, -1, -Math.PI / 2],
+    ["white", WHITE, 1, -Math.PI / 2],
+  ] as const)("keeps the posed %s cat outside a footprint", (_, coat, side, heading) => {
     // At this heading the primary slot is 0.20 m from the wall, with the tail facing it.
     const player = { x: -1.9, z: 0, heading };
     const cat = spawnCat(player, side, wall);

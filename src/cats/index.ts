@@ -2,7 +2,7 @@
 import { Group, type Scene } from "three";
 import type { Collider, Point } from "../game/collision";
 import type { Mode } from "../game/mode";
-import { BOUND_HEIGHT, boundLift, createCatModel } from "./model";
+import { BOUND_HEIGHT, RED, WHITE, boundLift, createCatModel } from "./model";
 import { CAT_STEP, spawnCat, stepCat, type CatState, type CatTarget } from "./steering";
 
 export interface CatPlayer extends CatTarget {
@@ -20,8 +20,8 @@ export function createCats(
   maxCatchUpSeconds = 0.5,
 ) {
   const group = new Group();
-  const red = createCatModel("red");
-  const white = createCatModel("white");
+  const red = createCatModel(RED);
+  const white = createCatModel(WHITE);
   group.add(red.mesh, white.mesh);
   group.visible = false;
   scene.add(group);

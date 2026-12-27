@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Color, ConeGeometry, Mesh, SkinnedMesh, Vector3 } from "three";
+import { Color, Mesh, SkinnedMesh, Vector3 } from "three";
 import { expect, it } from "vitest";
 import {
   BOUND_HEIGHT,
   BOUND_LENGTH,
   BOUND_PACE,
   CAT_RADIUS,
+  RED,
+  WHITE,
   boundLift,
   createCatModel,
 } from "../../../src/cats/model";
+import { createGreyCat } from "../../../src/cats/rider";
+
+const CATS = {
+  red: () => createCatModel(RED),
+  white: () => createCatModel(WHITE),
+  grey: createGreyCat,
+};
 
 it("builds each cat as one vertex-coloured draw and gives the red cat a 50% wider body", () => {
-  const red = createCatModel("red");
-  const white = createCatModel("white");
+  const red = createCatModel(RED);
+  const white = createCatModel(WHITE);
 
   for (const cat of [red, white]) {
     expect(cat.mesh).toBeInstanceOf(SkinnedMesh);
@@ -48,7 +57,7 @@ it("builds each cat as one vertex-coloured draw and gives the red cat a 50% wide
 });
 
 it("swings diagonal leg pairs and the tail, then lowers the hips and folds the rear legs", () => {
-  const { mesh, pose } = createCatModel("red");
+  const { mesh, pose } = createCatModel(RED);
   const [body, tail, frontLeft, frontRight, rearLeft, rearRight] = mesh.skeleton.bones;
   pose(Math.PI / 2, false);
   expect(body?.position.y).toBe(0);
@@ -70,7 +79,7 @@ it("swings diagonal leg pairs and the tail, then lowers the hips and folds the r
 it.each(["red", "white", "grey"] as const)(
   "keeps the %s cat above the ground in the sit pose",
   (coat) => {
-    const { mesh, pose } = createCatModel(coat);
+    const { mesh, pose } = CATS[coat]();
     const vertex = new Vector3();
     pose(0, true);
     mesh.updateMatrixWorld(true);
@@ -86,7 +95,7 @@ it.each(["red", "white", "grey"] as const)(
 it.each(["red", "white", "grey"] as const)(
   "bounds the %s cat throughout its gait and sitting",
   (coat) => {
-    const { mesh, pose } = createCatModel(coat);
+    const { mesh, pose } = CATS[coat]();
     const vertex = new Vector3();
     const vertexCount = mesh.geometry.getAttribute("position").count;
 
@@ -109,7 +118,7 @@ it.each(["red", "white", "grey"] as const)(
 );
 
 it("stretches the legs forward and back in a bounding leap (REQ-047)", () => {
-  const { mesh, pose } = createCatModel("white");
+  const { mesh, pose } = createCatModel(WHITE);
   const [body, tail, frontLeft, frontRight, rearLeft, rearRight] = mesh.skeleton.bones;
   pose(Math.PI / 2, false, 1);
   expect([frontLeft, frontRight, rearLeft, rearRight].map((leg) => leg?.rotation.x)).toEqual([
@@ -126,7 +135,7 @@ it("stretches the legs forward and back in a bounding leap (REQ-047)", () => {
 });
 
 it.each(["red", "white", "grey"] as const)("bounds the %s cat in the stretched leap", (coat) => {
-  const { mesh, pose } = createCatModel(coat);
+  const { mesh, pose } = CATS[coat]();
   const vertex = new Vector3();
   pose(0, false, 1);
   mesh.updateMatrixWorld(true);
@@ -173,8 +182,10 @@ it.each([
 ] as const)(
   "keeps the shape, colours and poses of the %s cat (REQ-093)",
   (coat, shape, colour, trot, sit, leap) => {
-    const cat = createCatModel(coat);
+    const cat = CATS[coat]();
     const { geometry } = cat.mesh;
+    // The head and the ears of these two never move, so they have no joints for them.
+    expect(cat.mesh.skeleton.bones).toHaveLength(6);
     expect(geometry.getAttribute("position").count).toBe(924);
     expect(print(geometry.getAttribute("position").array)).toBeCloseTo(shape, 3);
     expect(print(geometry.getAttribute("color").array)).toBeCloseTo(colour, 3);
@@ -186,63 +197,3 @@ it.each([
     expect(print(posed(cat))).toBeCloseTo(leap, 3);
   },
 );
-
-it("gives the third cat a grey coat, a size of its own and every vertex a bone (REQ-093)", () => {
-  const { mesh } = createCatModel("grey");
-  const colour = mesh.geometry.getAttribute("color");
-  expect(new Color().fromBufferAttribute(colour, 0).getHex()).toBe(0x8d949c);
-  // The first oval, of 54 vertices, is the body: 0.28 m wide, with its widest ring 18° off the middle.
-  const across = Array.from({ length: 54 }, (_, i) =>
-    mesh.geometry.getAttribute("position").getX(i),
-  );
-  expect(Math.max(...across)).toBeCloseTo(0.14 * Math.cos(Math.PI / 10), 6);
-  expect(mesh.skeleton.bones).toHaveLength(9);
-  const bone = mesh.geometry.getAttribute("skinIndex");
-  const counts = Array.from({ length: 9 }, () => 0);
-  for (let i = 0; i < bone.count; i++) counts[bone.getX(i)] = (counts[bone.getX(i)] ?? NaN) + 1;
-  // Body, tail, four legs, the head with its five ovals, and each ear with its pink inside.
-  const cone = new ConeGeometry(1, 1, 3).getAttribute("position").count;
-  expect(counts).toEqual([54, 108, 108, 108, 108, 108, 270, 2 * cone, 2 * cone]);
-});
-
-it("turns the ears, lifts the tail and the nose, and nothing else (REQ-093)", () => {
-  const cat = createCatModel("grey");
-  cat.pose(0, true);
-  const rest = posed(cat);
-  const bone = cat.mesh.geometry.getAttribute("skinIndex");
-  /** Mean way of the vertices of these bones since the rest, along z and y. */
-  const way = (bones: number[]) => {
-    const now = posed(cat);
-    let [y, z, count] = [0, 0, 0];
-    for (let i = 0; i < bone.count; i++) {
-      if (!bones.includes(bone.getX(i))) continue;
-      y += (now[i * 3 + 1] ?? NaN) - (rest[i * 3 + 1] ?? NaN);
-      z += (now[i * 3 + 2] ?? NaN) - (rest[i * 3 + 2] ?? NaN);
-      count++;
-    }
-    return { y: y / count, z: z / count };
-  };
-  const [still, tail, ears, head] = [[0, 2, 3, 4, 5], [1], [7, 8], [6]];
-
-  cat.perk(0.15, 0, 0);
-  expect(way(ears).z).toBeGreaterThan(0.003);
-  for (const others of [still, tail, head]) expect(way(others)).toEqual({ y: 0, z: 0 });
-  cat.perk(-0.25, 0, 0);
-  expect(way(ears).z).toBeLessThan(-0.005);
-
-  // The values are places, not steps: a second call leaves the tail where it is.
-  cat.perk(0, 0.5, 0);
-  cat.perk(0, 0.5, 0);
-  expect(cat.mesh.skeleton.bones[1]?.rotation.x).toBe(0.5);
-  expect(way(tail).y).toBeGreaterThan(0.02);
-  for (const others of [still, ears, head]) expect(way(others)).toEqual({ y: 0, z: 0 });
-
-  cat.perk(0, 0, 0.1);
-  expect(way(head).y).toBeGreaterThan(0.005);
-  // The ears go with the head.
-  expect(Math.hypot(way(ears).y, way(ears).z)).toBeGreaterThan(0.005);
-  for (const others of [still, tail]) expect(way(others)).toEqual({ y: 0, z: 0 });
-
-  cat.perk(0, 0, 0);
-  expect(posed(cat)).toEqual(rest);
-});

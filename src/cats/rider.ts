@@ -4,8 +4,13 @@
  * its tail over bumps and perks up its ears at a ring of the bell. It never leaves the rack.
  * Not used by the game yet: the model of the bicycle (REQ-093) adds it.
  */
-import { type Bone, Matrix4, Vector3 } from "three";
-import { createCatModel } from "./model";
+import { Bone, Matrix4, Skeleton, Vector3 } from "three";
+import { type Coat, createCatModel } from "./model";
+
+const GREY: Coat = [0x8d949c, 0x656c75, 0xd9a3a6, 0xd5d8db, 0.28, 0.135, 0.27, 0.042, 0.04, 0.043];
+/** The corners of the round parts and of the cones of a cat (model.ts). */
+const OVAL = 54;
+const CONE = 15;
 
 export interface RiderCat {
   /** Turn of the ears forward (rad). */
@@ -94,11 +99,55 @@ export function stepRiderCat(cat: RiderCat, at: RackMotion, dt: number): RiderCa
 }
 
 /**
+ * The grey cat with three joints more than the others: the head turns at the neck and each ear at its
+ * root. They stand here, because the start code needs neither them nor the coat.
+ */
+export function createGreyCat() {
+  const { mesh, pose } = createCatModel(GREY);
+  const { bones } = mesh.skeleton;
+  const [body, tail] = bones as [Bone, Bone];
+  const legHeight = GREY[6];
+  /** A joint at this place of the standing cat. */
+  function joint(x: number, y: number, z: number, parent: Bone) {
+    const bone = new Bone();
+    bone.position.set(x, y, z).sub(parent.position);
+    parent.add(bone);
+    return bone;
+  }
+  const head = joint(0, legHeight + 0.12, 0.17, body);
+  const ears = [-1, 1].map((side) => joint(side * 0.075, legHeight + 0.21, 0.24, head));
+  const all = [...bones, head, ...ears];
+
+  const skin = mesh.geometry.getAttribute("skinIndex");
+  // The body comes first, then the head, the muzzle and the nose.
+  let corner = OVAL;
+  const give = (count: number, bone: Bone) => {
+    for (const end = corner + count; corner < end; corner++) skin.setX(corner, all.indexOf(bone));
+  };
+  give(3 * OVAL, head);
+  for (const ear of ears) {
+    // The ear and its pink inside, then the eye.
+    give(2 * CONE, ear);
+    give(OVAL, head);
+  }
+  mesh.bind(new Skeleton(all));
+
+  /** Angles (rad) on top of the pose: the ears forward, the tail up and the nose up. */
+  function perk(ear: number, tailUp: number, nose: number) {
+    for (const bone of ears) bone.rotation.x = ear;
+    tail.rotation.x = tailUp;
+    head.rotation.x = -nose;
+  }
+
+  return { mesh, pose, perk };
+}
+
+/**
  * The grey cat, sitting. Put its mesh on the rack, turned by π around y, at the size of a cat for
  * a child's bicycle (0.6). show draws a state for a lean of the bicycle (rad, to the left).
  */
 export function createRiderCat() {
-  const { mesh, pose, perk } = createCatModel("grey");
+  const { mesh, pose, perk } = createGreyCat();
   // In the order of the model: the body, the tail, then the four legs.
   const [body, , ...others] = mesh.skeleton.bones as [Bone, Bone, ...Bone[]];
   const inverse = new Matrix4();
