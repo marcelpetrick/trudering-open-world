@@ -404,24 +404,24 @@ Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the len
 - [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it. The ramps are 5, 6 and 7 m long and 0.80, 0.90 and 1.05 m high, one size after the other, and 4.6 m wide.
 - A ramp is solid from its back and sides. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)); vehicles up to 12 m long get on and off. Where a hole before a ramp or under it is deeper than 0.1 m, earth fills it: from 12 m before the low end to the edge, thinning out over 1.5 m at its sides and its beginning. Today only ramp 4 of the table has earth. All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
 
-**Measured jumps, on the lower ramps until v0.30.0.** The places are the same today, but the ramps are higher, so the numbers of the jumps are old. [The test](../tests/unit/street/ramps.real.test.ts) drives each vehicle over each ramp of the shipped map as it is now and as it was. At 60, 100 and 140 km/h with the red car, at 100 km/h with the buggy and at 55 km/h with the tank, each jump is now higher and longer in time. One jump is lower: the red car at 120 km/h over ramp 4, after a run-up of 40 m, comes 3.69 m high and not 3.83 m, because earth fills the hole before it. At 140 km/h the red car flies less than 80 m.
+**Measured jumps, on the ramps as they are now (2026-12-27).** [The test](../tests/unit/street/ramps.real.test.ts) drives each vehicle over each ramp of the shipped map as it is now and as it was. At 60, 100 and 140 km/h with the red car, at 100 km/h with the buggy and at 55 km/h with the tank, each jump is now higher and longer in time. One jump is lower: the red car at 120 km/h over ramp 4, after a run-up of 40 m, comes 3.69 m high and not 3.83 m, because earth fills the hole before it. At 140 km/h the red car flies less than 80 m.
 
 To measure the table again, run `RAMP_TABLE=/tmp/ramp npx vitest run tests/unit/street/ramps.real.test.ts`. It is done when `/tmp/ramp0.txt` to `/tmp/ramp9.txt` exist. These files, the test and [A-66](requirements.md#assumptions-to-confirm) count the ramps from 0, the table counts from 1.
 
-| Ramp | Height until v0.30.0 | Height now | Place x, z | Red car, 60 km/h | Red car, 100 km/h | Red car, 140 km/h |
-|---|---|---|---|---|---|---|
-| 1 | 0.6 m | 0.80 m | 240, -344 | 1.11 m, 14.3 m, 4.8 m/s | 1.81 m, 30.1 m, 6.3 m/s | 2.64 m, 52.5 m, 6.9 m/s |
-| 2 | 0.75 m | 0.90 m | -168, 568 | 1.29 m, 15.1 m, 5.1 m/s | 2.13 m, 33.7 m, 6.3 m/s | 3.84 m, 65.8 m, 9.1 m/s, −2 % |
-| 3 | 0.9 m | 1.05 m | 408, -680 | 1.64 m, 17.0 m, 5.7 m/s | 2.56 m, 36.4 m, 7.1 m/s | 4.14 m, 67.0 m, 9.0 m/s, −1 % |
-| 4 | 0.6 m | 0.80 m | -240, -848 | 1.10 m, 16.2 m, 4.4 m/s | 2.34 m, 37.0 m, 7.5 m/s | 3.09 m, 56.5 m, 7.4 m/s, −1 % |
-| 5 | 0.75 m | 0.90 m | 0, -920 | 1.33 m, 15.4 m, 5.2 m/s | 2.23 m, 33.7 m, 6.9 m/s | 3.88 m, 64.5 m, 8.9 m/s, −1 % |
-| 6 | 0.9 m | 1.05 m | -360, 712 | 1.65 m, 17.1 m, 5.8 m/s | 2.54 m, 36.0 m, 7.1 m/s | 3.99 m, 65.8 m, 8.9 m/s, −1 % |
-| 7 | 0.6 m | 0.80 m | -720, 472 | 1.15 m, 14.5 m, 4.9 m/s | 1.90 m, 31.9 m, 6.3 m/s | 2.89 m, 56.3 m, 7.5 m/s |
-| 8 | 0.75 m | 0.90 m | 624, -632 | 1.33 m, 15.4 m, 5.2 m/s | 2.24 m, 33.7 m, 6.6 m/s | 3.91 m, 65.2 m, 8.8 m/s, −1 % |
-| 9 | 0.9 m | 1.05 m | -912, 328 | 1.60 m, 16.8 m, 5.6 m/s | 2.46 m, 35.1 m, 7.0 m/s | 3.87 m, 64.5 m, 8.6 m/s |
-| 10 | 0.6 m | 0.80 m | -960, 544 | 1.10 m, 14.0 m, 4.7 m/s | 1.81 m, 30.5 m, 6.0 m/s | 2.65 m, 54.4 m, 7.0 m/s |
+| Ramp | Height | Place x, z | Red car, 60 km/h | Red car, 100 km/h | Red car, 140 km/h |
+|---|---|---|---|---|---|
+| 1 | 0.80 m | 240, -344 | 1.72 m, 18.0 m, 5.9 m/s | 3.01 m, 39.2 m, 7.7 m/s | 4.43 m, 70.3 m, 9.0 m/s, −1 % |
+| 2 | 0.90 m | -168, 568 | 1.68 m, 17.3 m, 5.7 m/s | 2.93 m, 40.0 m, 7.5 m/s | 5.44 m, 77.9 m, 10.6 m/s, −6 % |
+| 3 | 1.05 m | 408, -680 | 2.05 m, 19.3 m, 6.3 m/s | 3.31 m, 41.8 m, 8.1 m/s | 5.43 m, 77.2 m, 10.3 m/s, −5 % |
+| 4 | 0.80 m | -240, -848 | 1.65 m, 18.8 m, 5.9 m/s | 3.28 m, 41.4 m, 8.3 m/s | 4.98 m, 72.8 m, 8.6 m/s |
+| 5 | 0.90 m | 0, -920 | 1.74 m, 18.0 m, 6.0 m/s | 3.03 m, 39.6 m, 7.7 m/s | 5.39 m, 76.6 m, 10.3 m/s, −5 % |
+| 6 | 1.05 m | -360, 712 | 2.05 m, 19.4 m, 6.5 m/s | 3.28 m, 41.4 m, 8.2 m/s | 5.25 m, 75.9 m, 10.4 m/s, −6 % |
+| 7 | 0.80 m | -720, 472 | 1.76 m, 18.3 m, 5.8 m/s | 3.13 m, 41.4 m, 8.0 m/s | 4.86 m, 74.1 m, 10.0 m/s, −4 % |
+| 8 | 0.90 m | 624, -632 | 1.74 m, 17.9 m, 6.0 m/s | 3.04 m, 40.1 m, 7.9 m/s | 5.43 m, 77.3 m, 10.3 m/s, −5 % |
+| 9 | 1.05 m | -912, 328 | 2.00 m, 18.8 m, 6.2 m/s | 3.19 m, 40.5 m, 7.8 m/s | 5.11 m, 74.7 m, 10.0 m/s, −4 % |
+| 10 | 0.80 m | -960, 544 | 1.71 m, 18.0 m, 5.9 m/s | 2.98 m, 40.1 m, 7.6 m/s | 4.58 m, 72.2 m, 9.4 m/s, −2 % |
 
-Each cell: greatest height, length, landing speed straight down. On the lower ramps the buggy flew 29 to 39 m at 100 km/h and the tank 7 to 9 m at 55 km/h.
+Each cell: greatest height, length, landing speed straight down. The buggy flies 38 to 41 m at 100 km/h and the tank 8 to 10 m at 55 km/h.
 
 #### Riding the bicycle (REQ-093)
 
