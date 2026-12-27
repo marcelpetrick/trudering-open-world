@@ -9,8 +9,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { heightAt, parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
 import { parseTrees } from "../../../src/game/trees";
+import { isStandable } from "../../../src/game/mode";
+import { RADIUS } from "../../../src/game/walker";
 import { fitsBounds, readWorldArea, type WorldShape } from "../../../src/game/worldArea";
 import { repackTrees } from "../../../src/look/format2";
+import {
+  LONGEST_STEPS,
+  steerChute,
+  type Chute,
+  type ChuteInput,
+  type GlideWorld,
+} from "../../../src/plane/chute";
 import {
   launchPlane,
   PLANE_RADIUS,
@@ -225,4 +234,56 @@ describe("REQ-057 the plane in the shipped world", () => {
     },
     120_000,
   );
+
+  it("REQ-071 CR-15: 900 parachutes over the houses never rise, touch nothing and all land", () => {
+    let seed = 71;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const world: GlideWorld = {
+      groundAt,
+      touches: (x, y, z, radius) => solids.touch(x, y, z, radius) > 0,
+      canStand: (x, z) => area.contains(x, z) && isStandable(collider, x, z, RADIUS),
+      topAt: (x, z) => Math.max(solids.roofTop(x, z, RADIUS), solids.treeTop(x, z)),
+      inside: area.contains,
+    };
+    const stuck: string[] = [];
+    let drifted = 0;
+    for (let drop = 0; drop < 900;) {
+      const x = (random() - 0.5) * 1600;
+      const z = (random() - 0.5) * 1600;
+      // Two of three start over a house, from just above its roof up to 12 m, so that most drift.
+      if (!area.contains(x, z) || (drop % 3 > 0 && !collider.insideFootprint(x, z))) continue;
+      solids.prepare(x, z);
+      const y = Math.max(world.topAt(x, z), groundAt(x, z) + 3) + 0.5 + random() * 12;
+      const input: ChuteInput = {
+        strafe: Math.floor(random() * 3) - 1,
+        forward: Math.floor(random() * 3) - 1,
+        yaw: random() * 2 * Math.PI,
+      };
+      const label = `drop ${drop++} from ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`;
+      let chute: Chute = { x, y, z, heading: input.yaw, lean: 0, steps: 0, target: undefined };
+      let [rose, crossed, landed, drifts] = [0, 0, false, false];
+      while (!landed) {
+        solids.prepare(chute.x, chute.z);
+        const next = steerChute(chute, input, world);
+        landed = next.landed;
+        if (next.chute.steps === LONGEST_STEPS) {
+          stuck.push(label);
+          break;
+        }
+        rose = Math.max(rose, next.chute.y - chute.y);
+        crossed += crossings(
+          from.set(chute.x, chute.y + 1, chute.z),
+          to.set(next.chute.x, next.chute.y + 1, next.chute.z),
+        );
+        if (next.chute.target) drifts = true;
+        chute = next.chute;
+      }
+      if (drifts) drifted++;
+      expect(rose, label).toBeLessThanOrEqual(0);
+      expect(crossed, label).toBe(0);
+      if (landed) expect(world.canStand(chute.x, chute.z), label).toBe(true);
+    }
+    expect(drifted).toBeGreaterThan(300);
+    expect(stuck).toEqual([]);
+  }, 180_000);
 });
