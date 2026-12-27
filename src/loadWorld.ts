@@ -122,6 +122,7 @@ export async function loadWorld(
         grounds.update(x, z);
         return roads.update(x, z);
       },
+      settled: () => grounds.settled(),
     },
     streetLife,
     /** The middle of the sports ground (REQ-069), for the crows (src/crows/pitches.ts). */

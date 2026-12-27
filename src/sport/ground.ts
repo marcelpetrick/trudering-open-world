@@ -46,7 +46,7 @@ export function createSportsGround(
 ) {
   const group = new Group();
   group.name = name;
-  let started = false;
+  let loading: Promise<void> | undefined;
   async function build() {
     const batches = createRoads(parseRoads(await load()), field);
     // The pitches do not fade out like the streets: `update` hides all of them at once. No tile
@@ -59,15 +59,15 @@ export function createSportsGround(
     update(x: number, z: number) {
       const distance = Math.hypot(x - middle.x, z - middle.z);
       group.visible = distance < SPORTS_VIEW;
-      if (started || distance > SPORTS_LOAD) return;
-      started = true;
+      if (loading || distance > SPORTS_LOAD) return;
       // The photo of the ground stays (REQ-080).
-      build().catch((error: unknown) =>
+      loading = build().catch((error: unknown) =>
         warn(
           `The ${name.charAt(0).toLowerCase()}${name.slice(1)} did not load: ${messageOf(error)}`,
         ),
       );
     },
+    settled: () => loading,
   };
 }
 
@@ -93,6 +93,10 @@ export function createGrounds(
     groups: grounds.map(({ group }) => group),
     update(x: number, z: number) {
       for (const ground of grounds) ground.update(x, z);
+    },
+    /** Ends when all that loads now is there or has failed, so a picture is the same each time. */
+    async settled() {
+      for (const ground of grounds) await ground.settled();
     },
   };
 }

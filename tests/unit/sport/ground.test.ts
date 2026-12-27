@@ -182,6 +182,17 @@ describe("the sports ground and the school yards (REQ-018, REQ-069)", () => {
     expect(all.warn).not.toHaveBeenCalled();
   });
 
+  it("says when all that loads is there, so a picture can wait for it", async () => {
+    const all = setup(world, "yard-markgraf.bin");
+    await all.grounds.settled();
+    all.grounds.update(0, 0);
+    all.grounds.update(5000, 0);
+    expect(all.grounds.groups[1]?.children).toHaveLength(0);
+    await all.grounds.settled();
+    expect(all.grounds.groups.map(({ children }) => children.length)).toEqual([0, 2, 0, 0]);
+    expect(all.warn).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the others when one file is broken, and says which one", async () => {
     const here = { x: 0, z: 0 };
     const yards = { yardTurner: here, yardMarkgraf: here, yardFeldberg: here };

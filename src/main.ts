@@ -2919,6 +2919,7 @@ async function start() {
     /** The ground tiles too, so a capture shows the same ground each run. */
     async settle() {
       await world.roads?.update(camera.position.x, camera.position.z);
+      await world.roads?.settled();
       world.look?.update(camera.position.x, camera.position.z);
       await world.look?.settled();
     },
