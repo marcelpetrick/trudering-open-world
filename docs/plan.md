@@ -510,6 +510,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-26 | "Go back to four subagents max." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project) |
 | 2026-12-27 | "Use up to eight subagents, and plan ahead. Get all done." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); the change requests of 2026-12-26 are built side by side |
 | 2026-12-27 | "Put that clip into the repo." | the clip of the police chase, with its credits, is in [docs/media](media/README.md) |
+| 2026-12-27 | "Make a workflow.md that describes the work, research, implement, review and release workflow, with Mermaid diagrams." | [How the work runs](workflow.md#how-the-work-runs) |
 
 ## Risks
 

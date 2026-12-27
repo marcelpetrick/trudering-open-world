@@ -1,6 +1,6 @@
 # General workflow
 
-This is the project owner's general workflow, recorded on 2026-12-14. It applies together with [AGENTS.md](../AGENTS.md).
+This is the project owner's general workflow, recorded on 2026-12-14. It applies together with [AGENTS.md](../AGENTS.md). [How the work runs](#how-the-work-runs) shows it in diagrams, from the first research to the release.
 
 **Project exceptions:**
 
@@ -32,6 +32,148 @@ This is the project owner's general workflow, recorded on 2026-12-14. It applies
    - check every item in [docs/visions.md](visions.md);
    - run the full local pipeline;
    - make sure GitHub Actions are green, everything is pushed, and the working tree is clean.
+
+## How the work runs
+
+This part shows the way of a wish from the owner to the live game. The exact rules are in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); when the two differ, AGENTS.md wins.
+
+Three roles work together:
+
+| Role | What it does |
+|---|---|
+| **Owner** | Gives the wishes, decides what the game does, and says stop or go. |
+| **Coordinator** | Plans, writes the briefs, checks the results, commits, merges and releases. |
+| **Subagents** | Research, build or review one task each, in a folder of their own. Up to eight run at the same time. They never commit. |
+
+### Overview
+
+The diagram shows the phases of one wish and the ways back.
+
+```mermaid
+flowchart TD
+    wish["Wish of the owner"] -->|"is written down"| research["1. Research"]
+    research -->|"facts and a design"| plan["2. Plan"]
+    plan -->|"briefs"| build["3. Implement"]
+    build -->|"result and report"| review["4. Review"]
+    review -->|"findings"| build
+    review -->|"nothing serious left"| merge["5. Check and merge"]
+    merge -->|"a check is red"| build
+    merge -->|"a group is ready"| release["6. Release"]
+    release -->|"the owner plays it"| wish
+```
+
+### 1. Research
+
+Understand first, then plan. Measure; do not assume.
+
+1. Write the wish with its date into the feedback log of the [plan](plan.md#owner-feedback-log).
+2. Read the requirements, the code and the last CI runs. Look for work that exists already.
+3. Find the cause or the best way: measure, count, look at pictures, read the source of a library.
+4. Write the design: what changes, which files, which numbers, how to test it, and what can go wrong.
+5. Have the design attacked in a fresh context. Correct it until no finding of high or medium severity is left.
+
+It is done when each claim of the design has a source or a measurement.
+
+```mermaid
+flowchart TD
+    wish["Wish"] -->|"date and words"| log["Feedback log in plan.md"]
+    log --> read["Read requirements, code and CI runs"]
+    read --> measure["Measure and compare"]
+    measure --> design["Write the design"]
+    design --> attack{"Attack in a fresh context"}
+    attack -->|"high or medium finding"| design
+    attack -->|"a decision for the owner"| ask["Ask, and name the choice that applies without an answer"]
+    ask --> design
+    attack -->|"nothing serious"| ready["Design is ready"]
+```
+
+### 2. Plan
+
+1. Give each wish a [requirement](requirements.md) with an ID and a check that can fail.
+2. Cut the design into small tasks. Two tasks that run at the same time never share a file.
+3. Write the order, the decisions and the risks into the [plan](plan.md).
+4. Write one brief for each task: outcome, files, checks and form of the report.
+
+### 3. Implement
+
+Each task has its own git worktree on a branch `wip/<task>`.
+
+```mermaid
+sequenceDiagram
+    participant C as Coordinator
+    participant S as Subagent
+    participant W as Worktree of the task
+    C->>W: makes it from main
+    C->>S: gives the brief
+    loop for each behavior
+        S->>W: writes a test and sees it fail
+        S->>W: makes the smallest change that passes
+        S->>W: cleans up and runs the tests again
+    end
+    S->>C: report with result, files, evidence and open points
+    C->>W: reads the change and runs the checks
+    Note over C,S: A report is input, not proof
+```
+
+If a subagent cannot finish a task, the coordinator finishes it.
+
+### 4. Review
+
+Another subagent, who did not write the change, reads it in a fresh context. It looks for wrong behavior in rare states, work that grows without a limit, tests that cannot fail, and rules that are broken.
+
+```mermaid
+flowchart TD
+    change["Finished change"] --> review["Review in a fresh context"]
+    review --> finding{"Findings?"}
+    finding -->|"high or medium"| fix["Test that shows the fault, then the repair"]
+    fix --> review
+    finding -->|"low and cheap"| fix
+    finding -->|"low, for later"| note["Write it into plan.md with the reason"]
+    finding -->|"none"| ok["Ready to merge"]
+    note --> ok
+```
+
+There is a review for each task before its merge, one for the whole branch before each release, and one for the architecture once per release. The results are in [reviews](reviews).
+
+### 5. Check and merge
+
+1. Run every unit test, the lint and the document checks.
+2. Commit one coherent change at a time, with the ID of its requirement and a higher patch version.
+3. Push the branch. Ten CI jobs run the same [localPipeline.sh](../localPipeline.sh).
+4. When all ten are green on this commit, move `main` to it. There is no merge commit.
+5. Remove the worktree and the temporary files.
+
+```mermaid
+flowchart LR
+    local["All unit tests and lint"] -->|"green"| commit["Commit on wip/task"]
+    commit -->|"push"| ci{"Ten CI jobs"}
+    ci -->|"red"| cause["Find the cause and fix it"]
+    cause --> local
+    ci -->|"all green"| main["main moves to this commit"]
+    main --> clean["Remove the worktree"]
+```
+
+A red pipeline comes first. Do not repeat a failed run without knowing why it failed.
+
+### 6. Release
+
+When a group of features is on `main` and CI is green, the next minor version follows. The commands are in [Release and deploy](#release-and-deploy).
+
+```mermaid
+flowchart TD
+    group["Features on main, CI green"] --> compare["Measure the speed and compare the pictures"]
+    compare -->|"slower or worse"| repair["Repair, or ask the owner"]
+    repair --> compare
+    compare -->|"as good or better"| docs["Compare the documents with the game, review the branch"]
+    docs --> version["Raise VERSION, write What's new"]
+    version -->|"push the tag"| check["Check the tag"]
+    check --> tests["Ten test jobs"]
+    check --> bundle["Build the release files once"]
+    tests -->|"green"| publish["Publish the GitHub release"]
+    bundle --> publish
+    publish -->|"same build"| pages["Deploy to GitHub Pages"]
+    pages --> live["Play the live game, add the timeline entry and the release time"]
+```
 
 ## Release and deploy
 
