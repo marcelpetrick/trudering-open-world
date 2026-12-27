@@ -159,10 +159,10 @@ import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS, createCarPaint } from "./missions/paint";
-import { peopleNow } from "./missions/people";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
 import { createLayerPlace } from "./npc/layerPlace";
+import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
 import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
@@ -647,7 +647,7 @@ async function start() {
     showShoved: (cars) => streetLife?.showShoved(cars, otherShapes()),
     dentShoved(knock) {
       const loose = streetLife?.dentShoved(knock);
-      if (loose) npc?.scatter(loose);
+      if (loose) npcs.now?.scatter(loose);
     },
     canSee: (x, z) => sight.canSee(x, z),
   });
@@ -771,38 +771,15 @@ async function start() {
         });
       },
     });
-  const peoplePart = guard.part("people", {
-    off() {
-      npc = undefined;
-      peoplePlace.clear();
-    },
-    restart: () => addPeople(),
+  const npcs = createPeopleScene({
+    ...{ guard, place: createLayerPlace<People>(scene, compile), graph: roadGraph },
+    make: makePeople,
   });
-  let npc: ReturnType<typeof makePeople> | undefined;
-  let crowds = 0;
-  const peoplePlace = createLayerPlace(scene, compile);
-  function addPeople() {
-    if (!roadGraph) return;
-    crowds += 1;
-    const layer = makePeople(roadGraph, crowds);
-    npc = peoplePart.wrap(layer, {
-      collideCar: (car) => car,
-      rehearse: () => () => undefined,
-    });
-    // The layer without the guard, which is off when the layer goes.
-    peoplePlace.put(layer);
-  }
-  addPeople();
   const hornPlace = hornPlaces(
-    peoplePart,
-    (id) => npc?.simulation.carAt(id),
+    npcs.part,
+    (id) => npcs.now?.simulation.carAt(id),
     () => play.car,
   );
-  /** What the people and the traffic say about themselves; nothing without them. */
-  const ofPeople = <T>(read: (people: NonNullable<typeof npc>) => readonly T[]): readonly T[] =>
-    peoplePart.run(() => npc && read(npc), undefined) ?? [];
-  const walkers = () =>
-    ofPeople((people) => (lanes ? peopleNow(lanes.walk, people.simulation.pedestrians) : []));
   // REQ-051: the police chase. Scene mode has none, so its reference pictures stay the same. The
   // trial chase of warmUp and the hidden model take the slow first steps into the loading time.
   const sight = createSight(camera, world.heightAt);
@@ -862,7 +839,7 @@ async function start() {
     scene.add(policeModel.group);
   }
   /** REQ-082: the shapes of their own that damaged cars have besides the parked ones. */
-  const otherShapes = () => (npc?.ownShapes ?? 0) + (policeModel?.ownShapes ?? 0);
+  const otherShapes = () => (npcs.now?.ownShapes ?? 0) + (policeModel?.ownShapes ?? 0);
   /** The police cars as drawn, the nearest to the player first. */
   let policeDrawn: readonly PolicePose[] = [];
   const policeBanner = squad && createPoliceBanner(notices);
@@ -899,7 +876,7 @@ async function start() {
       heightAt: world.heightAt,
       inHouse: world.collider.insideFootprint,
       houses: world.solids.houses,
-      people: walkers,
+      people: npcs.walkers,
       storage: () => window.localStorage,
       scene,
       header: hudHeader,
@@ -935,18 +912,15 @@ async function start() {
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
   const firstVehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
   await nextTurn();
-  const trafficCars = () => ofPeople((people) => people.simulation.carBoxes());
-  /** The people in the streets, the drivers of hit cars among them. */
-  const peopleNear = () => ofPeople((people) => people.simulation.everybody());
   const ownVehicle = () => ({ car: play.car, spec: play.vehicle.spec });
   /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
   const bodiesNow = createBodies({
-    traffic: trafficCars,
-    wrecks: () => ofPeople((people) => people.simulation.wreckBoxes()),
+    traffic: npcs.cars,
+    wrecks: () => npcs.of((people) => people.simulation.wreckBoxes()),
     vehicle: ownVehicle,
     parked: breakables.standingCars,
     police: () => patrol?.boxes ?? [],
-    people: peopleNear,
+    people: npcs.everybody,
     walker: () => play.walker,
     picnic: () => play.picnic,
   });
@@ -1059,7 +1033,7 @@ async function start() {
   const placeCar = (seconds: number) => {
     const { crushes } = play.vehicle.spec;
     const hit = crushes
-      ? [...ofPeople((people) => people.simulation.wrecks), ...breakables.shoved()]
+      ? [...npcs.of((people) => people.simulation.wrecks), ...breakables.shoved()]
       : [];
     pressing.step(hit, seconds);
     play.vehicle.place(
@@ -1735,7 +1709,7 @@ async function start() {
     effects.bump(crashStrength(speed));
     if (kind === "police") return;
     if (kind === "parked") breaking.press(id, point, speed, play.vehicle.spec.mass);
-    else npc?.landOn(id, point, speed, play.vehicle.spec);
+    else npcs.now?.landOn(id, point, speed, play.vehicle.spec);
     countHit(kind, id);
   }
 
@@ -2008,8 +1982,8 @@ async function start() {
       blanket: blanketOf(play.picnic),
       // The car grid has the parked cars; the people and the blanket come on their own.
       boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
-      people: peopleNear,
-      traffic: trafficCars,
+      people: npcs.everybody,
+      traffic: npcs.cars,
       canSee,
       scene: custody?.scene,
     });
@@ -2088,7 +2062,7 @@ async function start() {
     // People nearby stop and watch (REQ-028).
     const { place } = now;
     if (place && Math.round(arrest.seconds / STEP) % 120 === 1) {
-      peoplePart.run(() => npc?.simulation.alarm(place.x, place.z), undefined);
+      npcs.part.run(() => npcs.now?.simulation.alarm(place.x, place.z), undefined);
     }
     if (now.released) endArrest(now.released);
   }
@@ -2153,7 +2127,7 @@ async function start() {
   function followOthers() {
     if (!stunts) return;
     patrol?.places.forEach((pose, i) => pose && stunts.follow(i, pose));
-    for (const { id, body } of ofPeople((people) => people.simulation.wrecks)) {
+    for (const { id, body } of npcs.of((people) => people.simulation.wrecks)) {
       const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
       if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
       stunts.follow(id < 0 ? id : MOST_POLICE + id, {
@@ -2225,7 +2199,7 @@ async function start() {
             spec: play.vehicle.spec,
             roofs: () => [
               ...breakables.roofs(),
-              ...ofPeople((people) => people.simulation.roofs()),
+              ...npcs.of((people) => people.simulation.roofs()),
               ...(patrol?.boxes ?? []).map((box, id) => ({ ...box, kind: "police" as const, id })),
             ],
           }),
@@ -2251,6 +2225,7 @@ async function start() {
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener. In the air
         // the car passes over those that are lower (REQ-067).
+        const npc = npcs.now;
         if (npc && play.session.wreck === undefined) {
           if (play.vehicle.spec.crushes)
             npc.overrun(patrol?.rollOver(play.car, play.vehicle.spec) ?? []);
@@ -2268,7 +2243,7 @@ async function start() {
             : undefined;
         for (const knock of patrol?.takeKnocks() ?? []) {
           const loose = policePart.run(() => policeModel?.dent(knock.index, knock), undefined);
-          if (loose) npc?.scatter(loose);
+          if (loose) npcs.now?.scatter(loose);
         }
         if (stopped) {
           const { car: clear } = collideCar(
@@ -2411,7 +2386,7 @@ async function start() {
         player,
         cars: bodiesNow({ without: ["parked", "people", "walker", "picnic"] }),
         plane: play.flight?.plane,
-        people: walkers(),
+        people: npcs.walkers(),
         cats: cats.state(),
       };
       for (let step = 0; step < steps; step++) crows.step(STEP, walkerFrame, around);
@@ -2603,6 +2578,7 @@ async function start() {
   }
 
   function stepPeople({ seconds }: Moment) {
+    const npc = npcs.now;
     if (!npc) return;
     camera.updateMatrixWorld();
     const obstacle =
@@ -2698,7 +2674,7 @@ async function start() {
     const undo = [
       rehearseTank(scene),
       streetLife?.rehearse(),
-      npc?.rehearse(),
+      npcs.now?.rehearse(),
       () => policePart.run(() => police?.(), undefined),
     ];
     try {
@@ -2748,7 +2724,8 @@ async function start() {
         if (visible) contact.person(position);
     if (cats.group.visible) for (const { position } of cats.group.children) contact.cat(position);
     // New people join the scene when their shaders are ready; until then they have no shade (REQ-080).
-    const people = npc?.object3d.parent && npc.object3d.getObjectByName("NPC people");
+    const crowd = npcs.now?.object3d;
+    const people = crowd?.parent && crowd.getObjectByName("NPC people");
     if (people instanceof InstancedMesh) {
       contact.crowd(people.instanceMatrix.array, people.count);
     }
@@ -2945,7 +2922,7 @@ async function start() {
     roads: world.roads ? [world.roads.group] : [],
     street: streetLife ? [streetLife.group] : [],
     signs: [streets.object3d],
-    npc: npc ? [npc.object3d] : [],
+    npc: npcs.now ? [npcs.now.object3d] : [],
     vehicle: [garage],
     movers: [character.group, cats.group, stick.group],
     effects: [effects.group],
@@ -2965,7 +2942,7 @@ async function start() {
     ...{ picnicModel, planeModel, character, panelDebris, scrape, ramps, jumpNotice, stunts },
     ...{ arrest, profiling, streetLife, posts, pieces, breakables },
     now: () => ({
-      ...{ audio, yard, npc, missions, patrol, policeDrawn, arrested, fps, shadow },
+      ...{ audio, yard, npc: npcs.now, missions, patrol, policeDrawn, arrested, fps, shadow },
       ...{ staticShadowUpdates, startRender, figureRaise, explosions, respawns, sceneHook },
       ...{ softAt: softGround && softAt, speedometer: speedometer?.state },
     }),
@@ -2997,7 +2974,8 @@ async function start() {
     held: () => [custody?.busy, patrol?.held].includes(true),
     ear: () => earPoint(playerNow(), world.heightAt),
     grid: () => breakables.grid,
-    people: () => npc?.simulation,
+    people: () => npcs.now?.simulation,
+    onPeople: npcs.onPeople,
     dangers: () =>
       dangersOf(playerNow(), bodiesNow({ without: ["parked", "people", "walker", "picnic"] })),
   });

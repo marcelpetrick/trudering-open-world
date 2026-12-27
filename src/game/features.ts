@@ -6,7 +6,7 @@
  * calls `installFeatures` once, when the frame is there and before the first picture.
  *
  * Still to come, each with the part that brings it: the actions of the keys and the touch buttons,
- * and the subtitles.
+ * the subtitles, and `splash`, the drops of a burst balloon (REQ-096).
  */
 import type { Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
@@ -15,6 +15,7 @@ import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
 import type { loadWorld } from "../loadWorld";
 import type { RoadGraph } from "../npc";
+import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import type { Solids } from "../plane/solids";
 import type { StreetLifeData } from "../street/furniture";
@@ -76,6 +77,11 @@ export interface Game {
   grid(): CarCollisionGrid;
   /** The people and the traffic; undefined without them. A restart makes new ones: do not keep it. */
   people(): NpcSimulation | undefined;
+  /**
+   * The people and the traffic for a part that attaches to them: `listener` gets the layer of now at
+   * once, and each new one after a restart. Run it in the guard of the part (`part.run`).
+   */
+  onPeople(listener: (people: People) => void): void;
   /** What an animal runs away from. */
   dangers(): Danger[];
 
