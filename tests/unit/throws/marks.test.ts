@@ -2,6 +2,7 @@
 // REQ-096, REQ-097: wet patches and splats of paint: one mesh, cut at each edge, that lie on what was hit.
 import { FrontSide, ShaderLib, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { createCarCollisionGrid } from "../../../src/car/collision";
 import type { Body } from "../../../src/game/bodies";
 import { markOf } from "../../../src/throws/burst";
 import { stepBalls, type Ball, type Burst } from "../../../src/throws/flight";
@@ -18,7 +19,8 @@ const burst = (over: Partial<Burst> = {}): Burst => ({
 });
 
 function setup(yard: Yard = {}) {
-  const marks = createMarks(yardOf(yard).solids);
+  const place = yardOf(yard);
+  const marks = createMarks(place.solids);
   const { geometry } = marks.mesh;
   const read = (name: string, vertex: number) => {
     const attribute = geometry.getAttribute(name);
@@ -45,7 +47,9 @@ function setup(yard: Yard = {}) {
       Array.from(index.slice(slot * INDICES + triangle * 3, slot * INDICES + triangle * 3 + 3)),
     ).filter(([a, b]) => a !== b);
   };
-  return { marks, geometry, read, points, triangles };
+  /** The numbers of the points of this slot that show. */
+  const shown = (slot = 0) => points(slot).flatMap(({ on }, index) => (on === 1 ? [index] : []));
+  return { ...place, marks, geometry, read, points, triangles, shown };
 }
 
 describe("a mark on the ground", () => {
@@ -243,6 +247,125 @@ describe("a mark on a tree or a post", () => {
     expect(Math.max(...(sizes as number[]))).toBeLessThan(0.15);
     // Nothing is there any more: no blob hangs in the air.
     expect(wide({ y: 9 }).count).toBe(0);
+  });
+});
+
+describe("a mark on something that breaks", () => {
+  const fences = [line([-10, 5], [10, 5], 1.2)];
+  const onFence = (x: number) => burst({ on: "barrier", x, y: 0.6, z: 4.975, ny: 0, nz: -1 });
+  /** A car drives through the fence at x = 0. */
+  function crash({ breakables }: ReturnType<typeof setup>) {
+    const item = [...breakables.grid.cells.values()].flat()[0] as object;
+    const contact = { kind: "fence", point: [0, 4.975], normal: [0, -1], impactSpeed: 15 } as const;
+    const car = { x: 0, z: 3, heading: 0, speed: 15, mass: 1300, width: 1.8 };
+    expect(breakables.strike(item, contact, car)?.kind).toBe("fence");
+  }
+
+  it("goes where the fence is gone, and stays where it stands", () => {
+    const yard = setup({ street: { fences } });
+    const { marks, points, shown, solids } = yard;
+    // The second one crosses the end of the opening, the third one is far from it.
+    for (const x of [0, 1.8, 6]) marks.add(onFence(x), 2.4, 1);
+    const before = [0, 1, 2].map(shown);
+    expect(before.map(({ length }) => length)).toEqual([21, 21, 21]);
+    crash(yard);
+    marks.recheck(0, 5, 4);
+    const stands = (slot: number) =>
+      before[slot]?.filter((index) => {
+        const { x, y } = points(slot)[index]?.at as Vector3;
+        return solids.touch(x, Math.min(y, 1), 4.9, 0.1) > 0;
+      });
+    expect(shown(0)).toEqual([]);
+    expect(shown(1)).toEqual(stands(1));
+    expect(shown(1).length).toBeGreaterThan(0);
+    expect(shown(1).length).toBeLessThan(21);
+    expect(shown(2)).toEqual(before[2]);
+  });
+
+  it("keeps what is farther away than the radius", () => {
+    const yard = setup({ street: { fences } });
+    const { marks, points, shown } = yard;
+    marks.add(onFence(0), 2.4, 1);
+    const before = shown();
+    crash(yard);
+    marks.recheck(1.2, 4.965, 0.5);
+    const far = before.filter((index) => (points()[index]?.at.x ?? NaN) < 0.7);
+    expect(shown()).toEqual(far);
+    expect(far.length).toBeGreaterThan(0);
+    expect(far.length).toBeLessThan(before.length);
+  });
+
+  it("sends only the slots that changed", () => {
+    const yard = setup({ street: { fences } });
+    const { marks, geometry } = yard;
+    for (const x of [6, 0]) marks.add(onFence(x), 2.4, 1);
+    const attributes = Object.values(geometry.attributes) as unknown as {
+      itemSize: number;
+      updateRanges: unknown[];
+      clearUpdateRanges(): void;
+    }[];
+    const sent = () => {
+      const ranges = attributes.flatMap(({ updateRanges }) => [...updateRanges]);
+      for (const attribute of attributes) attribute.clearUpdateRanges();
+      return ranges;
+    };
+    sent();
+    marks.recheck(0, 5, 100);
+    expect(sent()).toEqual([]);
+    crash(yard);
+    marks.recheck(0, 5, 100);
+    expect(sent()).toEqual([{ start: POINTS * 4, count: POINTS * 4 }]);
+  });
+
+  it("stays on the ground, a house, a trunk and a lamp while nothing there breaks", () => {
+    const { marks, shown } = setup({
+      houses: [{ x0: 20, x1: 30, z0: 0, z1: 9, top: 6 }],
+      trees: [{ x: 0, z: 0, height: 12, kind: 0, variant: 0 }],
+      street: { lamps: [[10, 0, 0]] } as never,
+      groundAt: (x) => x / 50,
+    });
+    marks.add(burst({ x: 5, y: 0.1 }), 2.4, 1);
+    marks.add(burst({ on: "house", x: 20, y: 3, z: 4, nx: -1, ny: 0 }), 2.4, 1);
+    // Low on the trunk and on the pole, too, where the ground is near.
+    for (const y of [0.3, 1.5]) {
+      marks.add(burst({ on: "plant", x: 0.41, y, nx: 1, ny: 0 }), 2.4, 1);
+      marks.add(burst({ on: "thing", x: 9.93, y: y + 0.2, nx: -1, ny: 0 }), 2.4, 1);
+    }
+    const before = [0, 1, 2, 3, 4, 5].map(shown);
+    for (const points of before) expect(points.length).toBeGreaterThan(8);
+    marks.recheck(10, 0, 100);
+    expect([0, 1, 2, 3, 4, 5].map(shown)).toEqual(before);
+  });
+
+  it("goes from a felled tree and a broken lamp, and stays on their neighbours", () => {
+    const tree = (z: number) => ({ x: 0, z, height: 12, kind: 0, variant: 0 }) as const;
+    const { marks, shown, now, posts } = setup({
+      trees: [tree(0), tree(20)],
+      street: {
+        lamps: [
+          [10, 0, 0],
+          [10, 20, 0],
+        ],
+      } as never,
+    });
+    for (const z of [0, 20]) {
+      marks.add(burst({ on: "plant", x: 0.41, y: 1.5, z, nx: 1, ny: 0 }), 2.4, 1);
+      marks.add(burst({ on: "thing", x: 9.93, y: 1.5, z, nx: -1, ny: 0 }), 2.4, 1);
+    }
+    const before = [2, 3].map(shown);
+    now.grid = createCarCollisionGrid([], [{ x: 0, z: 20, radius: 0.3 }]);
+    posts.hit(0, 90, [0, 1], [0, 1]);
+    marks.recheck(5, 0, 50);
+    expect([0, 1].map(shown)).toEqual([[], []]);
+    expect([2, 3].map(shown)).toEqual(before);
+  });
+
+  it("is looked at in every slot in use, also after the oldest place was taken", () => {
+    const yard = setup({ street: { fences } });
+    for (let i = 0; i <= MAX_MARKS; i++) yard.marks.add(onFence(0), 2.4, i);
+    crash(yard);
+    yard.marks.recheck(0, 5, 4);
+    for (let slot = 0; slot < MAX_MARKS; slot++) expect(yard.shown(slot)).toEqual([]);
   });
 });
 

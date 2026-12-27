@@ -60,6 +60,72 @@ describe("the ground, the houses and the plants", () => {
   });
 });
 
+describe("a forest", () => {
+  /** Rows of trees in a square, and which of them a touch has built. */
+  function forest(side: number, apart: number) {
+    const asked: string[] = [];
+    let count = false;
+    const groundAt = (x: number, z: number) => {
+      // A ball never stands at a foot here, so only a tree that is built asks there.
+      if (count && x % 5 === 0 && z % 5 === 0) asked.push(`${x},${z}`);
+      return 0;
+    };
+    const trees = Array.from({ length: side * side }, (_, i) =>
+      tree((i % side) * apart, Math.floor(i / side) * apart),
+    );
+    const { solids } = yardOf({ trees, groundAt });
+    // High above the crowns: the solids of the airplane build their trees now.
+    for (let x = 0; x < side * apart; x += 50)
+      for (let z = 0; z < side * apart; z += 50) solids.touch(x, 90, z, R);
+    count = true;
+    const built = (x: number, z: number) => {
+      asked.length = 0;
+      expect(touched(solids, x + 0.4, 1.5, z)?.on).toBe("plant");
+      return new Set(asked);
+    };
+    return { built, trees };
+  }
+
+  it("builds only the trees whose crown can reach the ball, once", () => {
+    const { built } = forest(50, 5);
+    const first = built(125, 125);
+    expect(first).toContain("125,125");
+    // At most 0.8 of their 12 m, the trunk and the ball away.
+    expect(first.size).toBeLessThan(20);
+    expect(built(125, 125)).toEqual(new Set());
+  });
+
+  it("keeps 256 trees, and lets the oldest go for a new one", () => {
+    // So far apart that a ball is near one tree only.
+    const { built, trees } = forest(17, 50);
+    for (const { x, z } of trees.slice(0, 256)) expect(built(x, z).size).toBe(1);
+    expect(built(0, 0).size).toBe(0);
+    const { x = NaN, z = NaN } = trees[256] ?? {};
+    expect(built(x, z).size).toBe(1);
+    expect(built(50, 0).size).toBe(0);
+    expect(built(0, 0).size).toBe(1);
+  });
+
+  it("knows each plant up to the end of its widest branch", () => {
+    for (const height of [0.4, 1.4, 12]) {
+      for (const kind of height > 2 ? [0, 1, 2] : (["bush"] as const)) {
+        const plant = { ...tree(0.3, 0.7, height), kind } as TreeRecord;
+        const { solids } = yardOf(kind === "bush" ? { bushes: [plant] } : { trees: [plant] });
+        const seen = new Set<string | undefined>();
+        for (let angle = 0; angle < 6; angle += 0.5)
+          for (let way = 0.05; way < height + 0.6; way += height / 40)
+            for (let up = 0.3; up < height + 0.2; up += height / 12) {
+              const [x, z] = [0.3 + way * Math.cos(angle), 0.7 + way * Math.sin(angle)];
+              seen.add(touched(solids, x, up, z)?.on);
+            }
+        // There is no house: a plant that was left out would look like one.
+        expect(seen).not.toContain("house");
+        expect(seen).toContain("plant");
+      }
+    }
+  });
+});
+
 describe("what stands in the street", () => {
   const fence = line([-10, 5], [10, 5], 1.2);
   const hedge = line([-10, 9], [10, 9], 1.6);

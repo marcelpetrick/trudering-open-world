@@ -33,6 +33,8 @@ const LIFT = 0.01;
 /** The ball that looks for the surface below a point: its distance from it and its radius (m). */
 const PROBE = { off: 0.1, radius: 0.15 };
 const BLOB_PROBE = 0.3;
+/** Finds only the surface that a blob lies on, not the ground beside a post. */
+const CLOSE_PROBE = { off: 0.03, radius: 0.05 };
 /**
  * Ground that is higher or lower than the mark by more (m) is another level, as beside a bridge. The
  * slope that SAME allows comes on top, for each metre from the middle.
@@ -54,6 +56,9 @@ const cross = ([ax, ay, az]: Vec3, [bx, by, bz]: Vec3): Vec3 => [
   az * bx - ax * bz,
   ax * by - ay * bx,
 ];
+
+/** True when two directions belong to one surface. */
+const alike = ([ax, ay, az]: Vec3, [bx, by, bz]: Vec3) => ax * bx + ay * by + az * bz > SAME;
 
 /** Two directions along a surface, to the right and up; on level ground up is only a name. */
 function frameOf(n: Vec3): readonly [u: Vec3, v: Vec3] {
@@ -247,9 +252,8 @@ export function createMarks(solids: ThrowSolids) {
       const y = burst.on === "ground" ? solids.groundAt(x, z) : flat;
       const over = (way: number): Vec3 => [x + n[0] * way, y + n[1] * way, z + n[2] * way];
       const below = surfaceAt(over(PROBE.off), PROBE.radius);
-      const same = below.n[0] * n[0] + below.n[1] * n[1] + below.n[2] * n[2] > SAME;
       const level = Math.abs(y - flat) < STAIR.high + STAIR.slope * Math.hypot(across, up);
-      const on = Number(below.depth > 0 && same && level);
+      const on = Number(below.depth > 0 && alike(below.n, n) && level);
       putPoint(start + point, over(LIFT), n, [a, b, on], seed);
       if (column === SIDE - 1 || row === SIDE - 1) continue;
       const at = start + point;
@@ -301,10 +305,25 @@ export function createMarks(solids: ThrowSolids) {
     return triangles;
   }
 
+  /** A point of a grid, or a blob with its four corners: is its surface still there? */
+  function lies(vertex: number, blob: boolean): boolean {
+    // The middle of a blob is between two corners that face each other.
+    const other = vertex + (blob ? 2 : 0);
+    const { off, radius } = blob ? CLOSE_PROBE : PROBE;
+    const n: Vec3 = [normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex)];
+    const above = n.map(
+      (share, i) =>
+        (position.getComponent(vertex, i) + position.getComponent(other, i)) / 2 +
+        share * (off - LIFT),
+    ) as [number, number, number];
+    const below = surfaceAt(above, radius);
+    return below.depth > 0 && (blob || alike(below.n, n));
+  }
+
   return {
     /** In no scene yet: whoever adds it compiles its shader first (REQ-073). */
     mesh,
-    /** The marks that still show. */
+    /** The marks whose time is not over. */
     get count() {
       let count = 0;
       for (let mark = first; mark < next; mark++)
@@ -339,6 +358,25 @@ export function createMarks(solids: ThrowSolids) {
       next += 1;
       first = Math.max(first, next - MAX_MARKS);
       range();
+    },
+    /**
+     * Something within `radius` metres of a place has broken, fallen or bent: takes away what has no
+     * surface below it any more. It never adds paint where there was none.
+     */
+    recheck(x: number, z: number, radius: number) {
+      for (let mark = first; mark < next; mark++) {
+        const start = (mark % MAX_MARKS) * POINTS;
+        const blob = look.getW(start) < 0;
+        const step = blob ? 4 : 1;
+        let changed = false;
+        for (let at = start; at <= start + POINTS - step; at += step) {
+          const away = Math.hypot(position.getX(at) - x, position.getZ(at) - z);
+          if (place.getZ(at) === 0 || away > radius || lies(at, blob)) continue;
+          for (let corner = at; corner < at + step; corner++) place.setZ(corner, 0);
+          changed = true;
+        }
+        if (changed) uploadSlots(place, start, POINTS);
+      }
     },
     /** The time that has passed since the last picture (s). */
     update(seconds: number) {

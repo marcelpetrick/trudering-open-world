@@ -7,6 +7,7 @@
  * The game loads it with the balloons (REQ-096); until then only the tests use it.
  */
 import type { CarCollisionGrid, PointXZ } from "../car/collision";
+import { TRUNK_RADIUS } from "../game/collision";
 import { createSolids, type Solids, type SolidSource } from "../plane/solids";
 import type { StreetLifeData } from "../street/furniture";
 import type { Post, PostField } from "../street/posts";
@@ -57,6 +58,10 @@ export interface ThrowSolidsOptions {
 /** The cells of the plants and the posts (m). No plant reaches farther to the side than one of them. */
 const PLANT_CELL = 40;
 const POST_CELL = 5;
+/** No plant is wider than this share of its height from its foot, as in src/plane/solids.ts. */
+const CROWN = 0.8;
+/** So many plants keep their solids: more than ever reach one ball, also in a dense wood. */
+const MOST_ALONE = 256;
 
 /** The wide part of a post, in m: its way ahead of the pole, its middle above the ground, half sizes. */
 interface Head {
@@ -127,15 +132,18 @@ export function createThrowSolids(options: ThrowSolidsOptions): ThrowSolids {
 
   const bare = createSolids({ houses: [], plants: [], groundAt });
   const plantsNear = sorted(source.plants, PLANT_CELL);
-  /** Each plant alone on the ground, made when a ball first comes near it. */
+  /** Each plant alone on the ground, made when its crown can first reach a ball; the oldest go. */
   const alone = new Map<PlantRecord, Solids>();
   /** The houses without the plants, for the places where a felled tree hides a wall. */
   let walls: Solids | undefined;
 
   function solidOf(plant: PlantRecord): Solids {
-    const known = alone.get(plant) ?? createSolids({ houses: [], plants: [plant], groundAt });
-    alone.set(plant, known);
-    return known;
+    const known = alone.get(plant);
+    if (known) return known;
+    if (alone.size === MOST_ALONE) alone.delete(alone.keys().next().value as PlantRecord);
+    const made = createSolids({ houses: [], plants: [plant], groundAt });
+    alone.set(plant, made);
+    return made;
   }
 
   /** The trunk of a felled tree is no longer in the grid; a bush never was. */
@@ -161,6 +169,8 @@ export function createThrowSolids(options: ThrowSolidsOptions): ThrowSolids {
     let gone = false;
     let green = false;
     for (const plant of plantsNear(x, z)) {
+      const reach = TRUNK_RADIUS + CROWN * plant.height + radius;
+      if (Math.hypot(plant.x - x, plant.z - z) > reach) continue;
       const one = solidOf(plant);
       const deep = one.touch(x, y, z, radius);
       if (deep <= ground) continue;
