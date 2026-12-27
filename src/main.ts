@@ -38,10 +38,10 @@ import type { HonkingCar } from "./audio/horn";
 import { stepIntensity } from "./audio/footsteps";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
-import { CHASE_BASE_FOV, updateChaseCamera, type ChaseCameraState } from "./car/camera";
+import { CHASE_BASE_FOV, updateChaseCamera } from "./car/camera";
 import { crushPush } from "./car/crush";
-import { conditionOf, stepDamage, WHEEL_NAMES } from "./car/damage";
-import { carTelemetry, gearLabel, type CarState } from "./car/physics";
+import { stepDamage, WHEEL_NAMES } from "./car/damage";
+import { carTelemetry, type CarState } from "./car/physics";
 import {
   ejectSpot,
   limitCar,
@@ -50,7 +50,6 @@ import {
   stepCarSession,
   type CarEvent,
   type CarPose,
-  type CarSession,
 } from "./car/session";
 import { keepDamage, settle } from "./car/swap";
 import { createBuildAhead } from "./car/buildAhead";
@@ -91,9 +90,14 @@ import {
   routeKey,
   type TouchInput,
 } from "./game/input";
+import { createTestView, installTeleport, type GameView } from "./game/debug";
+import { dangersOf } from "./game/dangers";
+import { installFeatures } from "./game/features";
 import { createFrame, type Moment } from "./game/frame";
+import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
-import { onFoot, playerEar, playerPlace } from "./game/playerPlace";
+import { createPlay, seatOf, type Flight } from "./game/play";
+import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
 import { createAfterPress } from "./ui/afterPress";
@@ -119,14 +123,7 @@ import {
   pressUse,
   type Mode,
 } from "./game/mode";
-import {
-  DRAG_RATE,
-  cameraPosition,
-  orbitDrag,
-  orbitTurn,
-  orbitZoom,
-  type Orbit,
-} from "./game/orbitCamera";
+import { DRAG_RATE, cameraPosition, orbitDrag, orbitTurn, orbitZoom } from "./game/orbitCamera";
 import {
   RADIUS,
   RUN_SPEED,
@@ -162,7 +159,6 @@ import { travelOf } from "./cars/collision";
 import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
-import { wreckHeight } from "./cars/pileup";
 import { createRng } from "./rng";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
@@ -220,27 +216,12 @@ import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createSolids } from "./plane/solids";
 import { createPogoModel, soleHeight } from "./pogo/model";
-import {
-  blendPogo,
-  mountPogo,
-  springCompression,
-  stepPogo,
-  type PogoFrame,
-  type PogoInput,
-  type PogoState,
-} from "./pogo/physics";
+import { blendPogo, mountPogo, stepPogo, type PogoFrame, type PogoInput } from "./pogo/physics";
 import { pogoPose } from "./pogo/pose";
 import { pressPogo, touchView } from "./pogo/rules";
 import { PICNIC_HALF_SIZE, picnicSeats, picnicSite } from "./picnic/placement";
 import { picnicPose } from "./picnic/pose";
-import {
-  IDLE_PICNIC,
-  beginPicnic,
-  endPicnic,
-  picnicMotion,
-  stepPicnic,
-  type PicnicState,
-} from "./picnic/state";
+import { IDLE_PICNIC, beginPicnic, endPicnic, picnicMotion, stepPicnic } from "./picnic/state";
 import {
   createContacts,
   createProfileHooks,
@@ -269,7 +250,6 @@ import { createSpeedometer } from "./ui/speedometer";
 import "./ui/speedometer.css";
 import { createGuard } from "./guard";
 import { optional } from "./guard/files";
-import { whenIdle } from "./guard/later";
 import { messageOf } from "./guard/parts";
 import { createProgress } from "./guard/progress";
 import { inTurns, nextTurn } from "./guard/steps";
@@ -665,8 +645,6 @@ async function start() {
   // health; at 0 % it explodes, and after the wreck has burnt out a new car stands here.
   const [carX, , carZ, carHeading] = world.carSpawn;
   const carSpawn: CarPose = { x: carX, z: carZ, heading: carHeading };
-  let session: CarSession = newCarSession(carSpawn);
-  let car: CarState = session.car;
   let explosions = 0;
   let respawns = 0;
   let blastQueued = false;
@@ -675,18 +653,19 @@ async function start() {
   /** Where the player is now, and whether they walk, drive or fly (REQ-057). */
   const playerNow = () =>
     playerPlace({
-      ground: mode.ground,
-      walker,
-      car,
-      pogo,
-      seated: picnic.phase === "sitting",
+      ground: play.mode.ground,
+      walker: play.walker,
+      car: play.car,
+      pogo: play.pogo,
+      seated: play.picnic.phase === "sitting",
       inside: porch?.house !== undefined,
-      plane: flight?.plane,
-      chute,
+      plane: play.flight?.plane,
+      chute: play.chute,
       groundAt: world.heightAt,
     });
   /** The same as drawn between two steps, for the sun, the traffic area and the map. */
-  const playerDrawn = () => flight?.pose ?? (playerNow().state === "car" ? car : walkerFrame);
+  const playerDrawn = () =>
+    play.flight?.pose ?? (playerNow().state === "car" ? play.car : walkerFrame);
   // Traffic cars and pedestrians (REQ-026). Browser tests switch them on with ?npc=1.
   const earDistance = (x: number, z: number) => {
     const ear = playerEar(playerNow());
@@ -696,8 +675,8 @@ async function start() {
   const hornEar = () => {
     const player = playerNow();
     const [rightX, , rightZ] = camera.matrixWorld.elements;
-    const pace = player.state === "car" ? Math.abs(car.speed) : 0;
-    const [x, z] = travelOf(car);
+    const pace = player.state === "car" ? Math.abs(play.car.speed) : 0;
+    const [x, z] = travelOf(play.car);
     return { ...playerEar(player), rightX, rightZ, vx: pace * x, vz: pace * z };
   };
   const honk = (from: HonkingCar) =>
@@ -792,9 +771,9 @@ async function start() {
   let npc: ReturnType<typeof makePeople> | undefined;
   let crowds = 0;
   // REQ-073: a new layer waits for its shaders, but not for a graphics card that has gone away.
-  const peoplePlace = createLayerPlace(scene, (group) =>
-    unlessLost(gl, () => renderer.compileAsync(group, camera, scene)),
-  );
+  const compile = (group: Object3D) =>
+    unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
+  const peoplePlace = createLayerPlace(scene, compile);
   function addPeople() {
     if (!roadGraph) return;
     crowds += 1;
@@ -810,7 +789,7 @@ async function start() {
   const hornPlace = hornPlaces(
     peoplePart,
     (id) => npc?.simulation.carAt(id),
-    () => car,
+    () => play.car,
   );
   /** What the people and the traffic say about themselves; nothing without them. */
   const ofPeople = <T>(read: (people: NonNullable<typeof npc>) => readonly T[]): readonly T[] =>
@@ -845,7 +824,7 @@ async function start() {
       policeBanner?.show("idle");
       policeModel?.clear();
       if (arrestStage) arrestStage.group.visible = false;
-      character.group.visible = mode.ground === "walk" && !flight;
+      character.group.visible = play.mode.ground === "walk" && !play.flight;
       // The arrest scene stops the engine of the car that the player sits in.
       audio.setMode(soundMode(playerNow()));
     },
@@ -947,12 +926,12 @@ async function start() {
     return model;
   }
   const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
-  let vehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
+  const firstVehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
   await nextTurn();
   const trafficCars = () => ofPeople((people) => people.simulation.carBoxes());
   /** The people in the streets, the drivers of hit cars among them. */
   const peopleNear = () => ofPeople((people) => people.simulation.everybody());
-  const ownVehicle = () => ({ car, spec: vehicle.spec });
+  const ownVehicle = () => ({ car: play.car, spec: play.vehicle.spec });
   /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
   const bodiesNow = createBodies({
     traffic: trafficCars,
@@ -961,8 +940,8 @@ async function start() {
     parked: breakables.standingCars,
     police: () => patrol?.boxes ?? [],
     people: peopleNear,
-    walker: () => walker,
-    picnic: () => picnic,
+    walker: () => play.walker,
+    picnic: () => play.picnic,
   });
   const canStand = (x: number, z: number) =>
     world.area.contains(x, z) && isStandable(world.collider, x, z, RADIUS);
@@ -976,9 +955,16 @@ async function start() {
   });
   const [spawnX, , spawnZ, heading] = world.spawn;
   // A stored tank is so long that the player starts beside it.
-  const start = stepAside({ x: spawnX, z: spawnZ }, car, vehicle.spec, RADIUS, canStand);
-  let walker = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
-  let previousWalker = walker;
+  const start = stepAside({ x: spawnX, z: spawnZ }, carSpawn, firstVehicle.spec, RADIUS, canStand);
+  const newcomer = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
+  // The parts above read it from their first step on, which comes later.
+  const play = createPlay({
+    ...{ session: newCarSession(carSpawn), vehicle: firstVehicle, mode: START_MODE },
+    ...{ walker: newcomer, previousWalker: newcomer, picnic: IDLE_PICNIC },
+    orbit: { yaw: heading, pitch: 0.35, distance: 6 },
+    ...{ pogo: undefined, previousPogo: undefined, chute: undefined, flight: undefined },
+    chase: undefined,
+  });
   // Held R time not yet turned into a whole health point (REQ-030).
   let repairCarry = 0;
   const fpsMeter = createFpsMeter();
@@ -988,14 +974,13 @@ async function start() {
   fpsBox?.setSize(displayOptions.current.fpsBox);
   // The time that the page was hidden is no slow frame.
   document.addEventListener("visibilitychange", () => fpsMeter.pause(performance.now()));
-  const walkerFrame = blendWalker(walker, walker, 0);
+  const walkerFrame = blendWalker(play.walker, play.walker, 0);
   /** Puts the walker on their feet at a place, or at the height `y` in the air. */
   function placeWalker(spot: { x: number; z: number }, heading: number, y?: number) {
-    walker = previousWalker = standWalker(spot, heading, walkerWorld, walkerFrame, y);
+    play.walker = play.previousWalker = standWalker(spot, heading, walkerWorld, walkerFrame, y);
   }
   /** How far the smoothed ground of the gait lies above the drawn one (m). */
   let figureRaise = 0;
-  let orbit: Orbit = { yaw: heading, pitch: 0.35, distance: 6 };
   const character = createCharacter();
   markMovers(character.group);
   scene.add(character.group);
@@ -1010,15 +995,12 @@ async function start() {
   markMovers(picnicModel.group);
   picnicModel.group.visible = false;
   scene.add(picnicModel.group);
-  let picnic: PicnicState = IDLE_PICNIC;
   const seatedPose = createFigurePose();
   // The pogo stick (REQ-047): on it while pogo is set. The walker keeps its place in step.
   const stick = createPogoModel();
   markMovers(stick.group);
   stick.group.visible = false;
   scene.add(stick.group);
-  let pogo: PogoState | undefined;
-  let previousPogo: PogoState | undefined;
   const pogoFrame: PogoFrame = { x: 0, y: 0, z: 0, heading: 0, spring: 0 };
   const riderPose = createFigurePose();
   // The toy airplane (REQ-057): in the air while flight is set. Fly mode without it is a camera
@@ -1032,60 +1014,55 @@ async function start() {
   markMovers(chuteModel.group);
   chuteModel.group.visible = false;
   scene.add(chuteModel.group);
-  let chute: Chute | undefined;
   /** The pogo stick went up in the airplane and comes back on the ground (REQ-047). */
   let pogoInBag = false;
   // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
   // vehicle before the police car would compile one more when the police car first shows.
   scene.add(garage);
+  const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
   const planeWorld: PlaneWorld = {
-    solids: createSolids({ ...world.solids, groundAt: world.heightAt }),
+    solids,
     limit(spot) {
       if (world.area.contains(spot.x, spot.z)) return;
       Object.assign(spot, world.area.clampFlyTarget(spot.x, spot.z, FLY_MARGIN));
     },
   };
-  let flight: ReturnType<typeof takeOff> | undefined;
-  function takeOff(from: { x: number; z: number }, heading: number) {
+  function takeOff(from: { x: number; z: number }, heading: number): Flight {
     const plane = launchPlane(from, heading, planeWorld);
     const pose = { ...plane.last };
     return { plane, pose, view: newPlaneCamera(heading) };
   }
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
-    pogo = undefined;
-    previousPogo = undefined;
+    play.pogo = undefined;
+    play.previousPogo = undefined;
   }
-  const propWorld = new Vector3();
-  function propPosition(prop: Object3D) {
-    if (!picnicModel.group.visible || !prop.visible) return undefined;
-    const { x, y, z } = prop.getWorldPosition(propWorld);
-    return { x, y, z };
-  }
-
   const phases = WHEEL_NAMES.map(() => 0);
   const separation: NonNullable<Parameters<VehicleModel["showDamage"]>[2]> = {
     detach: (name, hinge) => {
-      panelDebris.detach(name, hinge, car, tearHit);
-      audio.impact("debris", tearHit?.impactSpeed ?? Math.abs(car.speed));
+      panelDebris.detach(name, hinge, play.car, tearHit);
+      audio.impact("debris", tearHit?.impactSpeed ?? Math.abs(play.car.speed));
     },
     shatter: (_name, pane) => {
-      panelDebris.shatter(pane, car);
-      audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(car.speed));
+      panelDebris.shatter(pane, play.car);
+      audio.impact("glass", tearHit?.impactSpeed ?? Math.abs(play.car.speed));
     },
   };
   const pressing = createPressing((kind, gain) => audio.crash(kind, gain));
   const placeCar = (seconds: number) => {
-    const { crushes } = vehicle.spec;
+    const { crushes } = play.vehicle.spec;
     const hit = crushes
       ? [...ofPeople((people) => people.simulation.wrecks), ...breakables.shoved()]
       : [];
     pressing.step(hit, seconds);
-    vehicle.place(car, crushes ? tankGround(car, hit, world.heightAt) : world.heightAt, seconds);
-    vehicle.aim?.(car, breakables.grid, seconds);
+    play.vehicle.place(
+      play.car,
+      crushes ? tankGround(play.car, hit, world.heightAt) : world.heightAt,
+      seconds,
+    );
+    play.vehicle.aim?.(play.car, breakables.grid, seconds);
   };
   placeCar(0);
-  let chase: ChaseCameraState | undefined;
   /** Sets the field of view of the projection, and the particle size that depends on it. */
   function setFov(fov: number) {
     if (camera.fov === fov) return;
@@ -1095,46 +1072,44 @@ async function start() {
   }
   /** Puts a fresh car at a pose, with full health (test hooks). */
   function resetCar(pose: CarPose, speed = 0) {
-    session = newCarSession(pose);
-    session = { ...session, car: { ...session.car, speed } };
-    car = session.car;
+    const fresh = newCarSession(pose);
+    play.session = { ...fresh, car: { ...fresh.car, speed } };
     phases.fill(0);
-    vehicle.repair();
+    play.vehicle.repair();
   }
   /** REQ-058: a new vehicle in place of the old one. Returns why it cannot be changed here. */
   function changeVehicle(id: string): string | undefined {
     const next = vehicleSpec(id);
-    if (next === vehicle.spec) return undefined;
+    if (next === play.vehicle.spec) return undefined;
     cancelCall();
     if (custody?.busy) return "Not now: the police hold you. Choose again when they have gone.";
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
-      picnic.phase === IDLE_PICNIC.phase && !pogo && canStand(x, z);
-    const walking = currentMode(mode) === "walk" && !chute;
-    const aside = walking ? stepAside(walker, car, next, RADIUS, free) : walker;
-    const problem = swapProblem(car, next, {
-      wrecked: session.wreck !== undefined,
+      play.picnic.phase === IDLE_PICNIC.phase && !play.pogo && canStand(x, z);
+    const walking = currentMode(play.mode) === "walk" && !play.chute;
+    const aside = walking ? stepAside(play.walker, play.car, next, RADIUS, free) : play.walker;
+    const problem = swapProblem(play.car, next, {
+      wrecked: play.session.wreck !== undefined,
       // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
       blocked: (spec) =>
-        isBlocked(breakables.grid, car, spec, spec.crushes ? breakables.gives : undefined),
+        isBlocked(breakables.grid, play.car, spec, spec.crushes ? breakables.gives : undefined),
       others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
       walkerFits: () => aside !== undefined,
     });
     if (problem) return problem;
     vehicleChoice?.set(id);
-    garage.remove(vehicle.root);
-    vehicle = showVehicle(next);
-    const { damage } = session;
-    resetCar(car);
-    if (patrol?.flashing) session = keepDamage(session, damage);
-    applySession(settle(session, breakables.grid, next, breaking.breaks));
+    garage.remove(play.vehicle.root);
+    play.vehicle = showVehicle(next);
+    const { damage } = play.session;
+    resetCar(play.car);
+    if (patrol?.flashing) play.session = keepDamage(play.session, damage);
+    applySession(settle(play.session, breakables.grid, next, breaking.breaks));
     placeCar(0);
-    if (aside && aside !== walker) placeWalker(aside, walker.heading);
-    chase = undefined;
+    if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
+    play.chase = undefined;
     return undefined;
   }
 
-  let mode = START_MODE;
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
   // has none, so its reference pictures stay the same.
   const houseWalls = world.look?.buildings ?? [];
@@ -1178,7 +1153,7 @@ async function start() {
         },
         sound: () => audio.houseDoor(),
         entered(_, { heading }) {
-          orbit = { ...orbit, yaw: heading, pitch: 0.18 };
+          play.orbit = { ...play.orbit, yaw: heading, pitch: 0.18 };
           showControls("walk");
         },
         left: leaveHouse,
@@ -1188,8 +1163,8 @@ async function start() {
   const porchView = porch && createPorchView(document.body, notices);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
   function leaveHouse({ heading }: { readonly heading: number }) {
-    placeWalker(stepOut(walker, bodiesNow, canStand), heading + Math.PI);
-    orbit = { ...orbit, yaw: heading + Math.PI, pitch: 0.35 };
+    placeWalker(stepOut(play.walker, bodiesNow, canStand), heading + Math.PI);
+    play.orbit = { ...play.orbit, yaw: heading + Math.PI, pitch: 0.35 };
     showControls("walk");
   }
   // REQ-070: the crows of the sports ground. Their code and sounds load within 250 m of it. Scene
@@ -1237,293 +1212,11 @@ async function start() {
     return crowPart.wrap(made, { press: () => false, pose: (gait) => gait, takeCalls: () => [] });
   };
   let yard = manual ? undefined : makeYard();
-  let shadow: NonNullable<Window["__game"]>["shadow"];
+  let shadow: GameView["shadow"];
   let staticShadowUpdates = 0;
-  let startRender: NonNullable<Window["__game"]>["startRender"];
+  let startRender: GameView["startRender"];
   // The scene-test build fills this in; it stays undefined in the production build.
   let sceneHook: SceneHooks | undefined;
-  Object.defineProperty(window, "__game", {
-    value: Object.freeze({
-      get mode() {
-        return currentMode(mode);
-      },
-      get player() {
-        return { x: walker.x, z: walker.z };
-      },
-      get inside() {
-        if (!porch) return undefined;
-        const { phase, side, stats, house } = porch;
-        return { phase, side, stats, ...(house && { house: house.state() }) };
-      },
-      get cats() {
-        return cats.state();
-      },
-      get crows() {
-        if (!yard?.crows) return undefined;
-        const { flock, group } = yard.crows;
-        return {
-          ...{ shown: group.visible, feeds: yard.feeds, throws: yard.throws, ...flock.stats },
-          ...{ trust: flock.trust, followers: flock.followers, peanuts: flock.peanuts.length },
-          birds: flock.crows.map(({ x, y, z, mode, act }) => ({ x, y, z, mode, act })),
-          calls: audio.stats.crowCalls,
-          level: audio.stats.crowLevel,
-        };
-      },
-      get picnic() {
-        return {
-          state: picnic.phase,
-          walkerSeated: picnic.phase === "sitting",
-          blanket: propPosition(picnicModel.blanket),
-          basket: propPosition(picnicModel.basket),
-          teapot: propPosition(picnicModel.teapot),
-          cups: picnicModel.cups.flatMap((cup) => {
-            const position = propPosition(cup);
-            return position ? [position] : [];
-          }),
-          cats: cats.picnicState(),
-        };
-      },
-      get pogo() {
-        return (
-          pogo && {
-            airborne: pogo.airborne,
-            height: pogo.y - world.heightAt(pogo.x, pogo.z),
-            charge: pogo.charge,
-            bounces: pogo.bounces,
-            lastJump: pogo.lastJump,
-            spring: springCompression(pogo),
-          }
-        );
-      },
-      get chute() {
-        if (!chute) return undefined;
-        const { x, y, z } = chute;
-        return { x, y, z, groundY: world.heightAt(x, z) };
-      },
-      get plane() {
-        if (!flight) return undefined;
-        const { x, y, z, heading, pitch, bank, vx, vy, vz } = flight.plane;
-        return {
-          ...{ x, y, z, heading, pitch, bank },
-          speed: Math.hypot(vx, vy, vz),
-          groundY: world.heightAt(x, z),
-          visible: planeModel.group.visible,
-          level: audio.stats.propellerLevel,
-        };
-      },
-      get fps() {
-        return fps;
-      },
-      get figure() {
-        return {
-          // Above the smoothed ground of the gait (REQ-043), so a kerb does not count.
-          pelvis: character.rig.pelvis.position.y - figureRaise,
-          elbow: -character.rig.arms[0].fore.rotation.x,
-          planted: [walker.stride.feet[0].planted, walker.stride.feet[1].planted] as const,
-        };
-      },
-      get render() {
-        const { calls, triangles } = renderer.info.render;
-        return { calls, triangles };
-      },
-      get memory() {
-        const { geometries, textures } = renderer.info.memory;
-        return { geometries, textures, programs: renderer.info.programs?.length ?? 0 };
-      },
-      get shaderPrograms() {
-        return renderer.info.programs?.length ?? 0;
-      },
-      get startRender() {
-        return startRender;
-      },
-      get shadow() {
-        return shadow;
-      },
-      get staticShadowUpdates() {
-        return staticShadowUpdates;
-      },
-      get car() {
-        return {
-          x: car.x,
-          z: car.z,
-          heading: car.heading,
-          speed: car.speed,
-          ...(manual && {
-            slipAngle: car.tyres?.slipAngle ?? 0,
-            bodyPitch: vehicle.motion.body.pitch,
-          }),
-          vehicle: vehicle.spec.id,
-          driver: vehicle.root.getObjectByName("driver")?.visible,
-          gear: gearLabel(car),
-          rpm: car.drive?.rpm ?? 0,
-          health: session.damage.health,
-          ...conditionOf(session.damage),
-          panelDebris: panelDebris.count,
-          glassShards: panelDebris.shards,
-          dentedParts: vehicle.wear.originals.size,
-          debris: panelDebris.pieces,
-          sparks: scrape.sparks,
-          scrapeMarks: scrape.marks,
-          wreck: session.wreck !== undefined,
-          explosions,
-          respawns,
-          surface: world.roads?.surfaceAt(car.x, car.z),
-          colour: vehicle.wear.looks[0]?.material.color.getHex(),
-          decal: vehicle.wear.decals.shown,
-        };
-      },
-      get jumps() {
-        return {
-          ramps,
-          longest: jumpNotice.longest,
-          flight: car.flight,
-          tyreMarks: stunts?.marks ?? 0,
-          tracks: stunts?.tracks ?? 0,
-          softGround: softGround && car.flight === undefined ? softAt(car.x, car.z) : undefined,
-          squeal: audio.stats.squealLevel,
-        };
-      },
-      get missions() {
-        return missions?.state;
-      },
-      get options() {
-        return gameOptions.current;
-      },
-      get police() {
-        if (!patrol) return undefined;
-        const cars = policeDrawn.map(({ x, z, heading }) => ({ x, z, heading }));
-        const { act, seconds } = arrest;
-        return {
-          phase: patrol.phase,
-          hits: patrol.hits,
-          car: cars[0],
-          cars,
-          arrest: act &&
-            arrested && {
-              act,
-              seconds,
-              figure: { x: arrested.x, y: arrested.y, z: arrested.z, shown: arrested.shown },
-              officers: arrest.officers.map(({ x, z, shown }) => ({ x, z, shown })),
-            },
-          siren: audio.stats.sirenLevel,
-          gap: patrol.gap,
-        };
-      },
-      get ticks() {
-        return frame.now.ticks;
-      },
-      get drawn() {
-        return { ...frame.drawn };
-      },
-      get orbit() {
-        return { ...orbit };
-      },
-      get touch() {
-        return {
-          shown: document.body.classList.contains("touch-active"),
-          stick: { ...touch.stick },
-          held: [...touch.held].sort(),
-        };
-      },
-      get npc() {
-        return npc?.stats;
-      },
-      get profile() {
-        return profiling?.state();
-      },
-      get audio() {
-        return { muted: audio.muted, started: audio.started, ...audio.stats, probe: audio.probe() };
-      },
-      get streetLife() {
-        return streetLife && { aspect: streetLife.aspect };
-      },
-      get posts() {
-        return {
-          ...posts.counts(),
-          knocked: posts.knocked().map((index) => {
-            const { kind, ref, x, z } = posts.posts[index] as Post;
-            const { stage, tilt, landed } = posts.state(index);
-            const obstacle = breakables.hasPost(x, z);
-            return { kind, ref, x, z, stage, tilt, landed, obstacle };
-          }),
-        };
-      },
-      get broken() {
-        return {
-          pieces: pieces.count,
-          trees: breakables.hurtTrees,
-          things: breakables.breaks.map(
-            ({ kind, point: [x, z], speed, barrier, fallen, parked }) => ({
-              kind,
-              x,
-              z,
-              kmh: speed * 3.6,
-              ...(barrier && { from: barrier.from, to: barrier.to }),
-              ...(fallen && { tilt: fallen.state.tilt, landed: fallen.state.landed }),
-              ...(fallen?.shift && {
-                foot: [fallen.x + fallen.shift[0], fallen.z + fallen.shift[1]] as const,
-                toward: fallen.state.toward,
-              }),
-              ...(parked !== undefined && { car: breakables.parkedCars()[parked] }),
-            }),
-          ),
-          parked: breakables.shoved().map((one) => {
-            const { x, z } = one.body;
-            return { id: one.id, x, z, height: wreckHeight(one) };
-          }),
-        };
-      },
-      get hull() {
-        const { root } = vehicle;
-        const body = root.getObjectByName("body");
-        return { y: root.position.y + (body?.position.y ?? 0), pitch: 0 - (body?.rotation.x ?? 0) };
-      },
-      get effects() {
-        return { particles: effects.particleCount, glow: effects.glowCount };
-      },
-      get camera() {
-        // The field of view of the projection drawn, not only the camera's setting.
-        const focal = camera.projectionMatrix.elements[5];
-        return {
-          fov: (360 / Math.PI) * Math.atan(1 / focal),
-          projection: camera.projectionMatrix.toArray(),
-          height: renderer.getDrawingBufferSize(drawingBuffer).y,
-          pointScale: effects.pointScale,
-        };
-      },
-      get runScene() {
-        return sceneHook?.runScene;
-      },
-      get graphics() {
-        return sceneHook?.graphics;
-      },
-      get capture() {
-        return sceneHook?.capture;
-      },
-    }),
-  });
-
-  // Test hook (REQ-016 e2e), only with ?teleport in the URL: puts the walker (facing heading,
-  // the camera behind it) or the car at x, z, as if it had walked or driven there. The car
-  // may start rolling at `speed` m/s (REQ-028 e2e).
-  if (new URLSearchParams(window.location.search).has("teleport")) {
-    Object.defineProperty(window, "__teleport", {
-      value(who: "walker" | "car", x: number, z: number, heading: number, speed = 0) {
-        if (custody?.busy) custody.breakOff();
-        if (who === "car") resetCar({ x, z, heading }, speed);
-        else if (porch?.house) {
-          // In a house: its own frame (src/inside/facts.ts), and the storey in place of the speed.
-          porch.house.place(x, z, heading, speed === 1 ? 1 : 0);
-          orbit = { ...orbit, yaw: heading + porch.house.facts.heading };
-        } else {
-          picnic = IDLE_PICNIC;
-          leavePogo();
-          placeWalker({ x, z }, heading);
-          orbit = { ...orbit, yaw: heading };
-        }
-      },
-    });
-  }
 
   const lookAt = new Vector3();
   /** Points the camera of the fly mode without a plane; it stays there. */
@@ -1555,7 +1248,7 @@ async function start() {
     lanes && !manual
       ? createCarCaller({
           graph: lanes,
-          spec: () => vehicle.spec,
+          spec: () => play.vehicle.spec,
           grid: () => breakables.grid,
           contains: world.area.contains,
           inHouse: world.collider.insideFootprint,
@@ -1571,11 +1264,10 @@ async function start() {
   /** Puts the car where its drive has it; the damage comes along. */
   function moveCalled({ pose, speed, arrived }: Arrival) {
     const moved = newCarSession(pose);
-    session = { ...moved, car: { ...moved.car, speed }, damage: session.damage };
-    car = session.car;
-    vehicle.ride?.(car, world.heightAt);
+    play.session = { ...moved, car: { ...moved.car, speed }, damage: play.session.damage };
+    play.vehicle.ride?.(play.car, world.heightAt);
     if (!arrived) return;
-    const { x, z } = car;
+    const { x, z } = play.car;
     honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
   }
   /** The car that was on its way stays where it is. */
@@ -1584,8 +1276,7 @@ async function start() {
     const { searching } = caller;
     caller.cancel();
     if (searching) return;
-    session = { ...session, car: { ...car, speed: 0 } };
-    car = session.car;
+    play.session = { ...play.session, car: { ...play.car, speed: 0 } };
   }
   function callCar() {
     if (!caller) return;
@@ -1594,16 +1285,16 @@ async function start() {
       indoors: porch?.house !== undefined,
       // No vehicle tows yet.
       towing: false,
-      airborne: flight !== undefined || chute !== undefined,
-      wreck: session.wreck !== undefined,
+      airborne: play.flight !== undefined || play.chute !== undefined,
+      wreck: play.session.wreck !== undefined,
       coming: caller.coming,
-      distance: distanceToCar(walker, car, vehicle.spec),
+      distance: distanceToCar(play.walker, play.car, play.vehicle.spec),
     });
     if (problem) {
       callHint.show(CALL_HINTS[problem]);
       return;
     }
-    answerCall(caller.call(walker));
+    answerCall(caller.call(play.walker));
   }
   /** What the search for the car found; undefined while it goes on in the next picture. */
   function answerCall(answer: CallAnswer | undefined) {
@@ -1615,32 +1306,32 @@ async function start() {
     // It leaves its old place at once.
     moveCalled(answer);
     placeCar(0);
-    chase = undefined;
+    play.chase = undefined;
   }
   /** Whether the touch button to call the car shows. */
   const callOffered = () =>
     caller !== undefined &&
-    currentMode(mode) === "walk" &&
-    !chute &&
+    currentMode(play.mode) === "walk" &&
+    !play.chute &&
     porch?.house === undefined &&
-    session.wreck === undefined &&
-    distanceToCar(walker, car, vehicle.spec) > CALL.near;
+    play.session.wreck === undefined &&
+    distanceToCar(play.walker, play.car, play.vehicle.spec) > CALL.near;
   const touchControls: TouchControls = mountTouchControls(
     document.body,
     {
       move(vector) {
         touch.stick = vector;
-        if (vector.x !== 0 || vector.y !== 0) picnic = endPicnic(picnic);
+        if (vector.x !== 0 || vector.y !== 0) play.picnic = endPicnic(play.picnic);
       },
       look({ yaw, pitch }) {
-        const view = currentMode(mode);
-        if (view === "walk") orbit = orbitTurn(orbit, yaw, pitch);
-        else if (flight) turnPlaneCamera(flight.view, yaw, pitch);
+        const view = currentMode(play.mode);
+        if (view === "walk") play.orbit = orbitTurn(play.orbit, yaw, pitch);
+        else if (play.flight) turnPlaneCamera(play.flight.view, yaw, pitch);
       },
       zoom(delta) {
-        const view = currentMode(mode);
-        if (view === "walk") orbit = orbitZoom(orbit, delta);
-        else if (flight) zoomPlaneCamera(flight.view, delta);
+        const view = currentMode(play.mode);
+        if (view === "walk") play.orbit = orbitZoom(play.orbit, delta);
+        else if (play.flight) zoomPlaneCamera(play.flight.view, delta);
       },
       button(action, pressed) {
         if (
@@ -1668,7 +1359,7 @@ async function start() {
         } else if (pressed) touch.held.add(action);
         else touch.held.delete(action);
       },
-      hasCar: () => session.wreck === undefined,
+      hasCar: () => play.session.wreck === undefined,
       sound(on) {
         if (soundToggles(on, audio.muted)) audio.toggleMute();
         audio.unlock();
@@ -1697,22 +1388,22 @@ async function start() {
   /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
   function showControls(view: Mode) {
     const indoors = porch?.phase === "inside";
-    touchControls.setMode(indoors ? "inside" : touchView(view, pogo !== undefined));
-    showControlsLine(indoors ? INSIDE_CONTROLS : controlsText(view, pogo !== undefined));
-    keyHint?.mode(indoors || pogo ? undefined : view);
+    touchControls.setMode(indoors ? "inside" : touchView(view, play.pogo !== undefined));
+    showControlsLine(indoors ? INSIDE_CONTROLS : controlsText(view, play.pogo !== undefined));
+    keyHint?.mode(indoors || play.pogo ? undefined : view);
   }
-  function setMode(next: typeof mode) {
+  function setMode(next: typeof play.mode) {
     showControls(currentMode(next));
-    if (next === mode) return;
-    mode = next;
-    const view = currentMode(mode);
-    if (view !== "walk") picnic = endPicnic(picnic);
-    if (view !== "fly") flight = undefined;
+    if (next === play.mode) return;
+    play.mode = next;
+    const view = currentMode(play.mode);
+    if (view !== "walk") play.picnic = endPicnic(play.picnic);
+    if (view !== "fly") play.flight = undefined;
     audio.setMode(soundMode(playerNow()));
-    planeModel.group.visible = flight !== undefined;
+    planeModel.group.visible = play.flight !== undefined;
     // The player sits in the plane.
-    character.group.visible = mode.ground === "walk" && !flight;
-    chase = undefined;
+    character.group.visible = play.mode.ground === "walk" && !play.flight;
+    play.chase = undefined;
   }
   /** E or the touch Errand button (REQ-050). In the arrest scene no such button does anything. */
   function pressErrand() {
@@ -1720,15 +1411,15 @@ async function start() {
   }
   /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
   function toggleFlight() {
-    if (custody?.busy || chute) return;
+    if (custody?.busy || play.chute) return;
     if (porch?.refuse()) return;
-    const next = pressFly(mode);
+    const next = pressFly(play.mode);
     if (next.flying) {
-      const driving = mode.ground === "car";
-      const from = driving ? planeStart(car, vehicle.spec) : (pogo ?? walker);
-      flight = takeOff(from, driving ? car.heading : orbit.yaw);
-    } else if (flight) {
-      leaveFlight(flight);
+      const driving = play.mode.ground === "car";
+      const from = driving ? planeStart(play.car, play.vehicle.spec) : (play.pogo ?? play.walker);
+      play.flight = takeOff(from, driving ? play.car.heading : play.orbit.yaw);
+    } else if (play.flight) {
+      leaveFlight(play.flight);
     }
     setMode(next);
   }
@@ -1742,8 +1433,8 @@ async function start() {
     };
   }
   /** REQ-071: out of the airplane, on foot; the vehicle stays where it was left. */
-  function leaveFlight({ plane }: NonNullable<typeof flight>) {
-    pogoInBag = pogo !== undefined;
+  function leaveFlight({ plane }: NonNullable<typeof play.flight>) {
+    pogoInBag = play.pogo !== undefined;
     leavePogo();
     planeWorld.solids.prepare(plane.x, plane.z);
     const { x, z } = world.area.clampFlyTarget(plane.x, plane.z, 0);
@@ -1752,19 +1443,19 @@ async function start() {
       standAt(exit.spot ?? { x: spawnX, z: spawnZ }, plane.heading);
       return;
     }
-    chute = exit.chute;
-    hang(chute);
-    orbit = { ...orbit, yaw: plane.heading };
+    play.chute = exit.chute;
+    hang(play.chute);
+    play.orbit = { ...play.orbit, yaw: plane.heading };
   }
   /** The figure on its own feet at a place, looking ahead. */
   function standAt(spot: { x: number; z: number }, heading: number) {
     placeWalker(spot, heading);
-    orbit = { ...orbit, yaw: heading };
+    play.orbit = { ...play.orbit, yaw: heading };
     if (!pogoInBag) return;
     pogoInBag = false;
-    pogo = mountPogo(walker, walkerWorld);
-    previousPogo = pogo;
-    showControls(currentMode(mode));
+    play.pogo = mountPogo(play.walker, walkerWorld);
+    play.previousPogo = play.pogo;
+    showControls(currentMode(play.mode));
   }
   /** The walker keeps its place under the parachute, so that everything sees the player there. */
   function hang({ x, y, z, heading }: Chute) {
@@ -1776,70 +1467,78 @@ async function start() {
   /** Fixed steps under the parachute: it sinks and drifts, steered a little (REQ-071). */
   function glide(steps: number, input: MoveInput) {
     const bodies = exitWorld();
-    for (let step = 0; step < steps && chute; step++) {
-      planeWorld.solids.prepare(chute.x, chute.z);
-      const wish = desiredVelocity({ ...input, run: false }, orbit.yaw);
-      const next = stepChute(chute, { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED }, bodies);
-      chute = next.chute;
-      hang(chute);
+    for (let step = 0; step < steps && play.chute; step++) {
+      planeWorld.solids.prepare(play.chute.x, play.chute.z);
+      const wish = desiredVelocity({ ...input, run: false }, play.orbit.yaw);
+      const next = stepChute(
+        play.chute,
+        { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED },
+        bodies,
+      );
+      play.chute = next.chute;
+      hang(play.chute);
       stepMissions();
       if (!next.landed) continue;
-      const { x, z, heading } = chute;
-      const yaw = orbit.yaw;
-      chute = undefined;
+      const { x, z, heading } = play.chute;
+      const yaw = play.orbit.yaw;
+      play.chute = undefined;
       chuteModel.group.visible = false;
       standAt({ x, z }, heading);
-      orbit = { ...orbit, yaw };
+      play.orbit = { ...play.orbit, yaw };
     }
   }
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
-    if (!pogo) return;
-    placeWalker(pogo, pogo.heading);
+    if (!play.pogo) return;
+    placeWalker(play.pogo, play.pogo.heading);
     leavePogo();
-    showControls(currentMode(mode));
+    showControls(currentMode(play.mode));
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
-    if (custody?.busy || chute) return;
+    if (custody?.busy || play.chute) return;
     if (porch?.refuse()) return;
-    const on = pressPogo(pogo !== undefined, currentMode(mode), picnic.phase === "idle");
+    const on = pressPogo(
+      play.pogo !== undefined,
+      currentMode(play.mode),
+      play.picnic.phase === "idle",
+    );
     if (!on) {
       dismount();
       return;
     }
-    if (pogo) return;
-    pogo = mountPogo(walker, walkerWorld);
-    previousPogo = pogo;
-    showControls(currentMode(mode));
+    if (play.pogo) return;
+    play.pogo = mountPogo(play.walker, walkerWorld);
+    play.previousPogo = play.pogo;
+    showControls(currentMode(play.mode));
   }
   function togglePicnic() {
-    if (custody?.busy || chute) return;
+    if (custody?.busy || play.chute) return;
     if (porch?.refuse()) return;
-    if (picnic.phase !== "idle") {
-      picnic = endPicnic(picnic);
+    if (play.picnic.phase !== "idle") {
+      play.picnic = endPicnic(play.picnic);
       return;
     }
     // P on the pogo stick gets off and lays out the picnic (REQ-047).
-    if (currentMode(mode) === "walk") dismount();
-    picnic = beginPicnic(picnic, currentMode(mode), () =>
-      picnicSite(walker, world.heightAt, world.collider),
+    if (currentMode(play.mode) === "walk") dismount();
+    play.picnic = beginPicnic(play.picnic, currentMode(play.mode), () =>
+      picnicSite(play.walker, world.heightAt, world.collider),
     );
-    if (picnic.phase !== "idle") {
+    if (play.picnic.phase !== "idle") {
       // The gesture that started the picnic also releases the current movement request.
       for (const key of keys) {
         if (isMoveKey(key)) keys.delete(key);
       }
       touch.stick = { x: 0, y: 0 };
-      placeWalker(walker, picnic.site.yaw);
+      placeWalker(play.walker, play.picnic.site.yaw);
     }
   }
 
-  showControls(currentMode(mode));
+  showControls(currentMode(play.mode));
   // ?view=x,y,z,tx,ty,tz starts in fly mode at a fixed camera (screenshots, src/look/view.ts).
   const fixedView = parseView(location.search);
   if (fixedView) {
-    setMode(pressFly(mode));
+    setMode(pressFly(play.mode));
     const [x, y, z] = fixedView.position;
     const [tx, ty, tz] = fixedView.target;
     placeCamera({ eye: { x, y, z }, target: { x: tx, y: ty, z: tz } });
@@ -1848,24 +1547,26 @@ async function start() {
   // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
-    if (custody?.busy || chute) return;
+    if (custody?.busy || play.chute) return;
     if (porch?.refuse()) return;
-    if (mode.ground === "walk") {
+    if (play.mode.ground === "walk") {
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
       const next = pressUse(
-        mode,
-        canEnterCar(walker, car, vehicle.spec) && session.wreck === undefined,
+        play.mode,
+        canEnterCar(play.walker, play.car, play.vehicle.spec) && play.session.wreck === undefined,
         false,
       );
-      if (next !== mode) leavePogo();
+      if (next !== play.mode) leavePogo();
       setMode(next);
       return;
     }
-    const spot = car.flight ? undefined : exitPlacement(car, RADIUS, canStand, vehicle.spec);
-    const next = pressUse(mode, false, spot !== undefined);
-    if (spot && next !== mode) {
-      placeWalker(spot, car.heading);
-      orbit = { ...orbit, yaw: car.heading };
+    const spot = play.car.flight
+      ? undefined
+      : exitPlacement(play.car, RADIUS, canStand, play.vehicle.spec);
+    const next = pressUse(play.mode, false, spot !== undefined);
+    if (spot && next !== play.mode) {
+      placeWalker(spot, play.car.heading);
+      play.orbit = { ...play.orbit, yaw: play.car.heading };
     }
     setMode(next);
   }
@@ -1875,12 +1576,12 @@ async function start() {
   function onCarEvents(events: readonly CarEvent[]) {
     for (const event of events) {
       if (event.type === "crash") {
-        tearHit = { ...event.crash, car: beforeCrash ?? car };
+        tearHit = { ...event.crash, car: beforeCrash ?? play.car };
         audio.impact("crash", event.crash.impactSpeed);
         placeCar(0);
         // With car damage off a crash costs nothing and leaves no dent (REQ-052).
-        if (event.crash.cost > 0) vehicle.dent(car, event.crash);
-        vehicle.showDamage(session.damage, 0, separation);
+        if (event.crash.cost > 0) play.vehicle.dent(play.car, event.crash);
+        play.vehicle.showDamage(play.session.damage, 0, separation);
         if (event.crash.kind === "post") knockPostByCar(event.crash);
         // Parked cars are walls of the car grid, so the crash point tells which one it was.
         const parked =
@@ -1893,37 +1594,40 @@ async function start() {
       } else if (event.type === "roof") {
         landOnCar(event);
       } else if (event.type === "land") {
-        audio.wheelThump(stunts?.land(car, vehicle.spec, event.speed) ?? 0);
+        audio.wheelThump(stunts?.land(play.car, play.vehicle.spec, event.speed) ?? 0);
         jumpNotice.land(event, streetNow);
       } else if (event.type === "explode") {
         explosions += 1;
-        vehicle.burn();
-        effects.explode({ x: car.x, y: world.heightAt(car.x, car.z), z: car.z }, world.heightAt);
+        play.vehicle.burn();
+        effects.explode(
+          { x: play.car.x, y: world.heightAt(play.car.x, play.car.z), z: play.car.z },
+          world.heightAt,
+        );
         blastQueued = true;
-        if (mode.ground === "car") {
+        if (play.mode.ground === "car") {
           // The blast ends the arrest scene; the player is thrown out as in any explosion.
           if (custody?.busy) custody.breakOff();
           const free = (x: number, z: number) =>
-            canStand(x, z) && distanceToCar({ x, z }, car, vehicle.spec) > RADIUS;
+            canStand(x, z) && distanceToCar({ x, z }, play.car, play.vehicle.spec) > RADIUS;
           const spot =
-            ejectSpot(car, free, vehicle.spec) ??
-            (free(walker.x, walker.z) ? walker : { x: spawnX, z: spawnZ });
-          placeWalker(spot, car.heading);
-          orbit = {
-            ...orbit,
-            yaw: Math.atan2(car.x - walker.x, car.z - walker.z) + Math.PI / 6,
+            ejectSpot(play.car, free, play.vehicle.spec) ??
+            (free(play.walker.x, play.walker.z) ? play.walker : { x: spawnX, z: spawnZ });
+          placeWalker(spot, play.car.heading);
+          play.orbit = {
+            ...play.orbit,
+            yaw: Math.atan2(play.car.x - play.walker.x, play.car.z - play.walker.z) + Math.PI / 6,
           };
           setMode(START_MODE);
         }
       } else {
         respawns += 1;
-        vehicle.repair();
+        play.vehicle.repair();
         phases.fill(0);
         effects.clear();
         blastQueued = false;
       }
       // The car button shows only while a car can be driven.
-      showControls(currentMode(mode));
+      showControls(currentMode(play.mode));
       window.dispatchEvent(new CustomEvent("car-event", { detail: event }));
     }
   }
@@ -1967,7 +1671,7 @@ async function start() {
   }
   function knockPostByCar(crash: CrashContact) {
     const index = posts.find(crash.point);
-    const travel = travelOf(beforeCrash ?? car);
+    const travel = travelOf(beforeCrash ?? play.car);
     const outcome = knockPost(crash.point, crash.normal, crash.impactSpeed, travel);
     if (index === undefined || outcome === "none") return;
     // Every post of a pole counts as the same object.
@@ -1998,7 +1702,7 @@ async function start() {
   // REQ-058: a post or a parked car under the tank leaves the car grid, so it is crushed once.
   function crushThing(event: Extract<CarEvent, { type: "crush" }>) {
     const { kind, x, z, speed, obstacle } = event;
-    const travel = travelOf(car);
+    const travel = travelOf(play.car);
     const impactSpeed = crushPush(kind, speed);
     const index = breakables.drop(obstacle);
     effects.bump(crashStrength(speed) / 2);
@@ -2020,14 +1724,13 @@ async function start() {
   function landOnCar({ roof: { kind, id }, point, speed }: Extract<CarEvent, { type: "roof" }>) {
     effects.bump(crashStrength(speed));
     if (kind === "police") return;
-    if (kind === "parked") breaking.press(id, point, speed, vehicle.spec.mass);
-    else npc?.landOn(id, point, speed, vehicle.spec);
+    if (kind === "parked") breaking.press(id, point, speed, play.vehicle.spec.mass);
+    else npc?.landOn(id, point, speed, play.vehicle.spec);
     countHit(kind, id);
   }
 
   function applySession(step: ReturnType<typeof stepCarSession>) {
-    session = step.session;
-    car = session.car;
+    play.session = step.session;
     onCarEvents(step.events);
   }
 
@@ -2035,8 +1738,10 @@ async function start() {
     // REQ-039: a strong hit shakes the camera, briefly and a little.
     effects.bump(crashStrength(detail.impactSpeed));
     if (detail.id !== undefined) countHit("traffic", detail.id);
-    beforeCrash = car;
-    applySession(reportCarCrash(session, detail, gameOptions.current.carDamage, vehicle.spec));
+    beforeCrash = play.car;
+    applySession(
+      reportCarCrash(play.session, detail, gameOptions.current.carDamage, play.vehicle.spec),
+    );
   });
 
   const menus = createMenus({
@@ -2068,19 +1773,19 @@ async function start() {
         },
       },
       vehicles: VEHICLES,
-      chosen: { vehicle: vehicle.spec.id, colour: carPaint?.current.id ?? "" },
+      chosen: { vehicle: play.vehicle.spec.id, colour: carPaint?.current.id ?? "" },
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
       onColour(id) {
         if (!carPaint) return;
         carPaint.set(id);
-        vehicle.paint(carPaint.current.hex);
+        play.vehicle.paint(carPaint.current.hex);
       },
-      decal: () => vehicle.wear.decals.shown,
+      decal: () => play.vehicle.wear.decals.shown,
       onDecal(id) {
         if (!decals) return;
-        decals.set(vehicle.spec.id, id);
-        vehicle.wear.decals.show(decals.of(vehicle.spec.id));
+        decals.set(play.vehicle.spec.id, id);
+        play.vehicle.wear.decals.show(decals.of(play.vehicle.spec.id));
       },
       attribution: world.attribution,
     }),
@@ -2113,7 +1818,7 @@ async function start() {
   });
   /** REQ-062: on foot the view is up, as on the screen; the walker turns with every step. */
   const mapUp = () =>
-    flight?.pose.heading ?? (playerNow().state === "car" ? car.heading : orbit.yaw);
+    play.flight?.pose.heading ?? (playerNow().state === "car" ? play.car.heading : play.orbit.yaw);
   // The speedometer (REQ-064). As the minimap, it is not in the reference pictures of the scenes
   // and not in the profiling run.
   const dialPart = guard.part("speedometer", {
@@ -2131,7 +1836,6 @@ async function start() {
           () => window.localStorage,
           () => textScale.factor,
         );
-  Object.defineProperty(window, "__speedometer", { get: () => speedometer?.state });
   /** What the speedometer has not seen yet: simulated seconds and driven metres. */
   const undialed = { seconds: 0, driven: 0 };
 
@@ -2158,7 +1862,7 @@ async function start() {
       event.code === POGO_KEY ||
       event.code === ERRAND_KEY ||
       // C sinks while flying (REQ-057).
-      (event.code === PAINT_KEY && !mode.flying) ||
+      (event.code === PAINT_KEY && !play.mode.flying) ||
       isUseKey(event.code)
     ) {
       if (event.repeat) return;
@@ -2173,21 +1877,27 @@ async function start() {
       else useCar();
       return;
     }
-    if (isMoveKey(event.code) && picnic.phase !== "idle") {
+    if (isMoveKey(event.code) && play.picnic.phase !== "idle") {
       if (event.repeat) return;
-      picnic = endPicnic(picnic);
+      play.picnic = endPicnic(play.picnic);
     }
     // REQ-071: S tapped twice on foot calls the car.
-    if (!caller || currentMode(mode) !== "walk" || pogo || chute || typing(event.target)) {
+    if (
+      !caller ||
+      currentMode(play.mode) !== "walk" ||
+      play.pogo ||
+      play.chute ||
+      typing(event.target)
+    ) {
       callTap.reset();
     } else {
       const tap = callTap.down(event.code, event.repeat, event.timeStamp);
-      if (tap === "first") beforeTap = walker.speed === 0 ? walker : undefined;
+      if (tap === "first") beforeTap = play.walker.speed === 0 ? play.walker : undefined;
       if (tap === "second") {
         // The first tap may have begun a step back: the figure is where it was.
         if (beforeTap) {
-          walker = beforeTap;
-          previousWalker = beforeTap;
+          play.walker = beforeTap;
+          play.previousWalker = beforeTap;
         }
         callCar();
       }
@@ -2211,7 +1921,7 @@ async function start() {
   let drag: { id: number; x: number; y: number } | undefined;
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (event) => {
-    if ((currentMode(mode) !== "walk" && !flight) || event.button !== 0) return;
+    if ((currentMode(play.mode) !== "walk" && !play.flight) || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -2219,8 +1929,8 @@ async function start() {
     if (drag?.id !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    if (flight) turnPlaneCamera(flight.view, -dx * DRAG_RATE, dy * DRAG_RATE);
-    else orbit = orbitDrag(orbit, dx, dy);
+    if (play.flight) turnPlaneCamera(play.flight.view, -dx * DRAG_RATE, dy * DRAG_RATE);
+    else play.orbit = orbitDrag(play.orbit, dx, dy);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
   const endDrag = () => {
@@ -2231,10 +1941,10 @@ async function start() {
   canvas.addEventListener(
     "wheel",
     (event) => {
-      if (currentMode(mode) !== "walk" && !flight) return;
+      if (currentMode(play.mode) !== "walk" && !play.flight) return;
       event.preventDefault();
-      if (flight) zoomPlaneCamera(flight.view, event.deltaY);
-      else orbit = orbitZoom(orbit, event.deltaY);
+      if (play.flight) zoomPlaneCamera(play.flight.view, event.deltaY);
+      else play.orbit = orbitZoom(play.orbit, event.deltaY);
     },
     { passive: false },
   );
@@ -2245,10 +1955,10 @@ async function start() {
 
   let effectSeconds = 0;
   function playWheelThumps() {
-    const travel = (car.speed * STEP) / (2 * Math.PI * vehicle.spec.wheelRadius);
+    const travel = (play.car.speed * STEP) / (2 * Math.PI * play.vehicle.spec.wheelRadius);
     WHEEL_NAMES.forEach((name, index) => {
-      const bent = session.damage.wear?.wheels[name] ?? 0;
-      const locked = name.startsWith("rear") && car.tyres?.rearLocked;
+      const bent = play.session.damage.wear?.wheels[name] ?? 0;
+      const locked = name.startsWith("rear") && play.car.tyres?.rearLocked;
       const { phase, turns } = wheelRotation(phases[index] ?? 0, locked ? 0 : travel);
       phases[index] = phase;
       for (let turn = 0; turn < turns && bent > 0; turn++) audio.wheelThump(bent);
@@ -2258,8 +1968,12 @@ async function start() {
   /** One fixed step of the sparks and road marks of the loose bumpers (REQ-038). */
   function stepScrape() {
     scraping =
-      session.wreck === undefined && vehicle.panelsComeOff && !car.flight
-        ? scrapeSources(session.damage, car, world.roads?.surfaceAt ?? (() => "carriageway"))
+      play.session.wreck === undefined && play.vehicle.panelsComeOff && !play.car.flight
+        ? scrapeSources(
+            play.session.damage,
+            play.car,
+            world.roads?.surfaceAt ?? (() => "carriageway"),
+          )
         : [];
     scrape.step(STEP, scraping);
   }
@@ -2273,10 +1987,10 @@ async function start() {
     patrol.step({
       driving,
       player,
-      longer: driving ? longerBy(vehicle.spec) : 0,
+      longer: driving ? longerBy(play.vehicle.spec) : 0,
       afoot: onFoot(player),
       hidden: player.state === "inside",
-      blanket: blanketOf(picnic),
+      blanket: blanketOf(play.picnic),
       // The car grid has the parked cars; the people and the blanket come on their own.
       boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
       people: peopleNear,
@@ -2302,16 +2016,16 @@ async function start() {
 
   /** The place of the scene; on foot the player leaves the pogo stick and the picnic. */
   function arrestPlace(police: Patrol) {
-    const driving = mode.ground === "car";
+    const driving = play.mode.ground === "car";
     if (!driving) {
       dismount();
-      picnic = endPicnic(picnic);
+      play.picnic = endPicnic(play.picnic);
     }
     room.refresh();
     const setting = arrestSetting({
-      walker,
-      vehicle: driving ? { car, spec: vehicle.spec } : undefined,
-      cars: police.nearestTo(driving ? car : walker),
+      walker: play.walker,
+      vehicle: driving ? { car: play.car, spec: play.vehicle.spec } : undefined,
+      cars: police.nearestTo(driving ? play.car : play.walker),
       free: room.free,
     });
     if (!setting) return undefined;
@@ -2354,7 +2068,7 @@ async function start() {
     }
     cues.forEach(playCue);
     // The engine stops and the door opens.
-    if (!before && now.place && mode.ground === "car") audio.setMode("walk");
+    if (!before && now.place && play.mode.ground === "car") audio.setMode("walk");
     if (!arrest.running && !now.busy && !now.released) arrestView = undefined;
     // People nearby stop and watch (REQ-028).
     const { place } = now;
@@ -2378,8 +2092,13 @@ async function start() {
           height: box.height ?? 1.6,
         })),
         {
-          ...{ x: car.x, z: car.z, heading: car.heading, height: vehicle.spec.height },
-          ...{ halfLength: vehicle.spec.length / 2, halfWidth: vehicle.spec.width / 2 },
+          ...{
+            x: play.car.x,
+            z: play.car.z,
+            heading: play.car.heading,
+            height: play.vehicle.spec.height,
+          },
+          ...{ halfLength: play.vehicle.spec.length / 2, halfWidth: play.vehicle.spec.width / 2 },
         },
       ],
       solid: (px, py, pz) => planeWorld.solids.touch(px, py, pz, 0.3) > 0,
@@ -2390,9 +2109,9 @@ async function start() {
   function endArrest({ x, z, heading }: NonNullable<Custody["released"]>) {
     placeWalker({ x, z }, heading);
     if (arrestView) {
-      orbit = { ...orbit, yaw: Math.atan2(x - arrestView.eye.x, z - arrestView.eye.z) };
+      play.orbit = { ...play.orbit, yaw: Math.atan2(x - arrestView.eye.x, z - arrestView.eye.z) };
     }
-    if (mode.ground === "car") setMode(START_MODE);
+    if (play.mode.ground === "car") setMode(START_MODE);
   }
 
   /** The police cars, their banner and the siren, once per frame. */
@@ -2408,7 +2127,7 @@ async function start() {
   function playMissions(missions: MissionGame) {
     const { state, x, z, speed } = playerNow();
     // Under the parachute nobody reaches a checkpoint.
-    const at = state === "chute" ? "fly" : currentMode(mode);
+    const at = state === "chute" ? "fly" : currentMode(play.mode);
     const place = porch?.house
       ? errandPlace(porch.house.facts.place, missions.state.target, { x, z })
       : { mode: at, x, z };
@@ -2436,13 +2155,13 @@ async function start() {
     const driving = view === "car";
     // On foot the steps of the walker, which come after these, step the missions.
     const stepOthers = () => {
-      const { length, width, crushes } = vehicle.spec;
+      const { length, width, crushes } = play.vehicle.spec;
       profile?.begin("breakables");
-      const hull = { ...car, length, width, crushes };
+      const hull = { ...play.car, length, width, crushes };
       breaking.step(STEP, hull);
       if (driving) readSoftGround();
       followOthers();
-      stunts?.step(STEP, car, vehicle.spec);
+      stunts?.step(STEP, play.car, play.vehicle.spec);
       profile?.end("breakables");
       profile?.begin("police");
       stepPolice();
@@ -2451,39 +2170,44 @@ async function start() {
     };
     profile?.begin("car");
     // REQ-071: the called car drives by itself; anything else that happens to the player ends that.
-    const waiting = view === "walk" && !chute && !custody?.busy && !patrol?.held;
-    if (!waiting || session.wreck !== undefined) cancelCall();
+    const waiting = view === "walk" && !play.chute && !custody?.busy && !patrol?.held;
+    if (!waiting || play.session.wreck !== undefined) cancelCall();
     // Until a place is found, the car stays in its own steps. One part of the search per picture.
     if (caller?.searching) answerCall(caller.search());
     if (caller?.coming && !caller.searching) {
       for (let step = 0; step < steps; step++) {
-        const next = caller.step(walker);
+        const next = caller.step(play.walker);
         if (next) moveCalled(next);
         panelDebris.step(STEP);
         stepScrape();
         stepOthers();
       }
-    } else if (driving || car.speed !== 0 || car.flight || session.wreck !== undefined) {
+    } else if (
+      driving ||
+      play.car.speed !== 0 ||
+      play.car.flight ||
+      play.session.wreck !== undefined
+    ) {
       for (let step = 0; step < steps; step++) {
-        const start = car;
-        const previousCar = driving && session.wreck === undefined ? car : undefined;
+        const start = play.car;
+        const previousCar = driving && play.session.wreck === undefined ? play.car : undefined;
         // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
-        const atWheel = driving && mode.ground === "car" && !patrol?.held;
-        const input = atWheel ? carInput(keys, car.speed, touch) : DRIVERLESS;
-        beforeCrash = car;
+        const atWheel = driving && play.mode.ground === "car" && !patrol?.held;
+        const input = atWheel ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
+        beforeCrash = play.car;
         applySession(
-          stepCarSession(session, input, breakables.grid, {
+          stepCarSession(play.session, input, breakables.grid, {
             breaks: breaking.breaks,
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
-            canRespawn: distanceToCar(walker, carSpawn, vehicle.spec) > RADIUS,
+            canRespawn: distanceToCar(play.walker, carSpawn, play.vehicle.spec) > RADIUS,
             observe: contacts?.car,
             // Half the drive force off the asphalt carriageway (REQ-027).
             surfaceAt: world.roads?.surfaceAt,
             road: world.roads,
             contains: world.area.contains,
             damage: gameOptions.current.carDamage,
-            spec: vehicle.spec,
+            spec: play.vehicle.spec,
             roofs: () => [
               ...breakables.roofs(),
               ...ofPeople((people) => people.simulation.roofs()),
@@ -2491,33 +2215,42 @@ async function start() {
             ],
           }),
         );
-        if (session.wreck === undefined && car.speed !== 0 && !vehicle.spec.tracks && !car.flight)
+        if (
+          play.session.wreck === undefined &&
+          play.car.speed !== 0 &&
+          !play.vehicle.spec.tracks &&
+          !play.car.flight
+        )
           playWheelThumps();
         panelDebris.step(STEP);
         stepScrape();
-        if (previousCar && session.wreck === undefined) {
+        if (previousCar && play.session.wreck === undefined) {
           const hit = streetLife?.observeCar(
             previousCar,
-            car,
+            play.car,
             previousCar.speed,
             streetNow,
-            car.speed,
+            play.car.speed,
           );
           if (hit) speedOverlay?.show(hit.message, streetNow);
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener. In the air
         // the car passes over those that are lower (REQ-067).
-        if (npc && session.wreck === undefined) {
-          if (vehicle.spec.crushes) npc.overrun(patrol?.rollOver(car, vehicle.spec) ?? []);
-          const freed = limitCar(car, npc.collideCar(car, vehicle.spec), world.area.contains);
-          if (freed !== car) {
-            session = { ...session, car: freed };
-            car = freed;
-          }
+        if (npc && play.session.wreck === undefined) {
+          if (play.vehicle.spec.crushes)
+            npc.overrun(patrol?.rollOver(play.car, play.vehicle.spec) ?? []);
+          const freed = limitCar(
+            play.car,
+            npc.collideCar(play.car, play.vehicle.spec),
+            world.area.contains,
+          );
+          if (freed !== play.car) play.session = { ...play.session, car: freed };
         }
         // The police cars are solid too; the way out of them never leads into a wall.
         const stopped =
-          session.wreck === undefined ? patrol?.stopCar(car, vehicle.spec) : undefined;
+          play.session.wreck === undefined
+            ? patrol?.stopCar(play.car, play.vehicle.spec)
+            : undefined;
         for (const knock of patrol?.takeKnocks() ?? []) {
           const loose = policePart.run(() => policeModel?.dent(knock.index, knock), undefined);
           if (loose) npc?.scatter(loose);
@@ -2529,12 +2262,11 @@ async function start() {
             stopped,
             undefined,
             0,
-            vehicle.spec,
+            play.vehicle.spec,
           );
-          car = limitCar(start, clear, world.area.contains);
-          session = { ...session, car };
+          play.session = { ...play.session, car: limitCar(start, clear, world.area.contains) };
         }
-        vehicle.ride?.(car, world.heightAt);
+        play.vehicle.ride?.(play.car, world.heightAt);
         stepOthers();
       }
     } else {
@@ -2543,17 +2275,17 @@ async function start() {
         stepScrape();
         stepOthers();
       }
-      if (session.damage.contacts.size > 0) {
-        session = {
-          ...session,
-          damage: stepDamage(session.damage, undefined, steps * STEP).state,
+      if (play.session.damage.contacts.size > 0) {
+        play.session = {
+          ...play.session,
+          damage: stepDamage(play.session.damage, undefined, steps * STEP).state,
         };
       }
     }
     if (steps > 0) placeCar(steps * STEP);
-    vehicle.showDamage(session.damage, steps * STEP, separation);
+    play.vehicle.showDamage(play.session.damage, steps * STEP, separation);
     const out = arrest.running && arrest.seconds > SCENE.figureOut;
-    vehicle.seat(playerNow().state === "car" && session.wreck === undefined && !out);
+    play.vehicle.seat(playerNow().state === "car" && play.session.wreck === undefined && !out);
     profile?.end("car");
   }
 
@@ -2563,16 +2295,16 @@ async function start() {
    * see the player there; it walks on from there after getting off.
    */
   function bounce({ steps, rest }: Moment, input: PogoInput) {
-    if (!pogo) return;
+    if (!play.pogo) return;
     for (let step = 0; step < steps; step++) {
-      previousPogo = pogo;
-      pogo = stepPogo(pogo, input, orbit.yaw, walkerWorld);
-      if (pogo.bounces > previousPogo.bounces) audio.boing(pogo.lastJump);
+      play.previousPogo = play.pogo;
+      play.pogo = stepPogo(play.pogo, input, play.orbit.yaw, walkerWorld);
+      if (play.pogo.bounces > play.previousPogo.bounces) audio.boing(play.pogo.lastJump);
       stepMissions();
     }
-    const { x, z, vx, vz, heading } = pogo;
-    walker = {
-      ...walker,
+    const { x, z, vx, vz, heading } = play.pogo;
+    play.walker = {
+      ...play.walker,
       x,
       y: world.heightAt(x, z),
       z,
@@ -2581,8 +2313,8 @@ async function start() {
       vz,
       speed: Math.hypot(vx, vz),
     };
-    previousWalker = walker;
-    blendPogo(previousPogo ?? pogo, pogo, rest / STEP, pogoFrame);
+    play.previousWalker = play.walker;
+    blendPogo(play.previousPogo ?? play.pogo, play.pogo, rest / STEP, pogoFrame);
     walkerFrame.x = pogoFrame.x;
     walkerFrame.z = pogoFrame.z;
     walkerFrame.heading = pogoFrame.heading;
@@ -2590,8 +2322,8 @@ async function start() {
 
   /** Puts the stick under the figure and the figure on its pegs; hidden off the stick. */
   function placeStick() {
-    stick.group.visible = pogo !== undefined && mode.ground === "walk" && !flight;
-    if (!pogo) return;
+    stick.group.visible = play.pogo !== undefined && play.mode.ground === "walk" && !play.flight;
+    if (!play.pogo) return;
     character.group.position.y = pogoFrame.y + soleHeight(pogoFrame.spring);
     stick.group.position.set(pogoFrame.x, pogoFrame.y, pogoFrame.z);
     stick.group.rotation.y = pogoFrame.heading;
@@ -2599,7 +2331,7 @@ async function start() {
   }
 
   /** Fixed steps of the airplane, its model, sound and camera (REQ-057). */
-  function flyPlane({ seconds, steps, rest }: Moment, now: NonNullable<typeof flight>) {
+  function flyPlane({ seconds, steps, rest }: Moment, now: NonNullable<typeof play.flight>) {
     const { plane, pose, view } = now;
     const { forward, strafe, run } = moveInput(keys, touch);
     const input: PlaneInput = { forward, turn: strafe, rise: flyRise(keys, touch), fast: run };
@@ -2629,7 +2361,7 @@ async function start() {
       character.group.position.set(arrested.x, arrested.y, arrested.z);
       character.group.rotation.y = arrested.heading;
     } else if (before) {
-      character.group.visible = mode.ground === "walk" && !flight;
+      character.group.visible = play.mode.ground === "walk" && !play.flight;
     }
     if (arrested ?? before) arrestStage?.update(officers, arrested, ticks * STEP);
     const people = arrested ? [...officers, arrested] : [];
@@ -2645,25 +2377,25 @@ async function start() {
     house: NonNullable<NonNullable<typeof porch>["house"]>,
     { seconds, steps, rest }: Moment,
   ) {
-    const yaw = orbit.yaw - house.facts.heading;
+    const yaw = play.orbit.yaw - house.facts.heading;
     for (let step = 0; step < steps; step++) {
       stepMissions();
       house.step(wish, yaw);
     }
-    house.update({ ...orbit, yaw }, rest / STEP, seconds);
+    house.update({ ...play.orbit, yaw }, rest / STEP, seconds);
   }
 
   /** The crows (REQ-070), once per frame, after everybody they look at. */
   function playCrows({ steps, rest }: Moment) {
     const crows = yard;
     if (!crows) return;
-    crows.look(focus, strolls ? walker : undefined);
+    crows.look(focus, strolls ? play.walker : undefined);
     const player = playerNow();
     if (crows.distance !== undefined) {
       const around = {
         player,
         cars: bodiesNow({ without: ["parked", "people", "walker", "picnic"] }),
-        plane: flight?.plane,
+        plane: play.flight?.plane,
         people: walkers(),
         cats: cats.state(),
       };
@@ -2681,7 +2413,7 @@ async function start() {
   let wish: MoveInput = NO_MOVE;
   /** The player walks about freely, so doors and crows take notice of them. */
   let strolls = false;
-  let tea = picnicMotion(picnic);
+  let tea = picnicMotion(play.picnic);
   /** The steps of this picture that the picnic took from the walker. */
   let picnicSteps = 0;
   let driving = false;
@@ -2689,30 +2421,36 @@ async function start() {
   /** Whom the traffic and the people see in the arrest scene. */
   let cast: ReturnType<typeof showArrest> = [];
   /** The place that the sun, the crows and the people follow. */
-  let focus: { x: number; z: number } = walker;
+  let focus: { x: number; z: number } = play.walker;
   let errands: ReturnType<MissionGame["frame"]> | undefined;
   let shake: ReturnType<typeof effects.shake> | undefined;
 
   function stepTea({ steps }: Moment) {
-    if (wish.forward !== 0 || wish.strafe !== 0) picnic = endPicnic(picnic);
+    if (wish.forward !== 0 || wish.strafe !== 0) play.picnic = endPicnic(play.picnic);
     picnicSteps = 0;
-    for (let step = 0; step < steps && picnic.phase !== "idle"; step++) {
-      const next = stepPicnic(picnic);
-      picnic = next.state;
+    for (let step = 0; step < steps && play.picnic.phase !== "idle"; step++) {
+      const next = stepPicnic(play.picnic);
+      play.picnic = next.state;
       if (next.sound) audio.picnic(next.sound);
       picnicSteps++;
     }
-    tea = picnicMotion(picnic);
-    picnicModel.group.visible = picnic.phase !== "idle" && tea.deploy > 0;
-    if (picnic.phase !== "idle") picnicModel.update(picnic.site, tea.deploy, tea.pour);
+    tea = picnicMotion(play.picnic);
+    picnicModel.group.visible = play.picnic.phase !== "idle" && tea.deploy > 0;
+    if (play.picnic.phase !== "idle") picnicModel.update(play.picnic.site, tea.deploy, tea.pour);
   }
 
   /** The chase view widens with speed; the walk and fly views use the base view. */
   function chaseCar(seconds: number) {
-    chase = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
-    setFov(chase.fov);
-    camera.position.set(chase.position.x, chase.position.y, chase.position.z);
-    lookAt.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z);
+    play.chase = updateChaseCamera(
+      play.car,
+      play.vehicle.root.position.y,
+      seconds,
+      play.chase,
+      play.vehicle.spec,
+    );
+    setFov(play.chase.fov);
+    camera.position.set(play.chase.position.x, play.chase.position.y, play.chase.position.z);
+    lookAt.set(play.chase.lookAt.x, play.chase.lookAt.y, play.chase.lookAt.z);
     camera.lookAt(lookAt);
   }
 
@@ -2720,40 +2458,40 @@ async function start() {
   function walk(now: Moment) {
     const { steps, rest } = now;
     setFov(CHASE_BASE_FOV);
-    if (chute) {
+    if (play.chute) {
       glide(steps, wish);
-    } else if (pogo) {
+    } else if (play.pogo) {
       bounce(now, { ...wish, jump: jumpHeld(keys, touch) });
     } else {
       for (let step = 0; step < steps; step++) {
         stepMissions();
         if (step < picnicSteps) continue;
-        previousWalker = walker;
-        walker = stepWalker(walker, wish, orbit.yaw, walkerWorld);
-        for (const foot of landings(previousWalker.stride, walker.stride, walker)) {
+        play.previousWalker = play.walker;
+        play.walker = stepWalker(play.walker, wish, play.orbit.yaw, walkerWorld);
+        for (const foot of landings(play.previousWalker.stride, play.walker.stride, play.walker)) {
           audio.footstep(
             groundSurface(world.roads?.surfaceAt(foot.x, foot.z)),
-            stepIntensity(walker.speed, WALK_SPEED, RUN_SPEED),
+            stepIntensity(play.walker.speed, WALK_SPEED, RUN_SPEED),
           );
         }
       }
-      blendWalker(previousWalker, walker, rest / STEP, walkerFrame);
+      blendWalker(play.previousWalker, play.walker, rest / STEP, walkerFrame);
     }
     // Sample at the drawn position so interpolation does not float across a kerb. Under the
     // parachute the figure hangs at its own height.
-    walkerFrame.y = chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
+    walkerFrame.y = play.chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
     // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-    figureRaise = pogo || chute ? 0 : walkerFrame.figureY - walkerFrame.y;
+    figureRaise = play.pogo || play.chute ? 0 : walkerFrame.figureY - walkerFrame.y;
     raisePose(walkerFrame.pose, figureRaise);
     // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
-    const jump = pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
+    const jump = play.pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
     lookAt.set(walkerFrame.x, walkerFrame.y + EYE_HEIGHT + jump, walkerFrame.z);
-    const picnicOrbit = { ...orbit };
-    if (picnic.phase !== "idle") {
-      lookAt.x += (picnic.site.x - walkerFrame.x) * tea.posture;
-      lookAt.z += (picnic.site.z - walkerFrame.z) * tea.posture;
+    const picnicOrbit = { ...play.orbit };
+    if (play.picnic.phase !== "idle") {
+      lookAt.x += (play.picnic.site.x - walkerFrame.x) * tea.posture;
+      lookAt.z += (play.picnic.site.z - walkerFrame.z) * tea.posture;
       lookAt.y -= 1.03 * tea.posture;
-      picnicOrbit.pitch += (0.18 * tea.posture * (1.35 - orbit.pitch)) / 1.35;
+      picnicOrbit.pitch += (0.18 * tea.posture * (1.35 - play.orbit.pitch)) / 1.35;
       picnicOrbit.distance *= 1 - 0.3 * tea.posture;
     }
     const eye = cameraPosition(picnicOrbit, lookAt, world.heightAt);
@@ -2779,18 +2517,19 @@ async function start() {
   function soundCar({ steps, view }: Moment) {
     driving = playerNow().state === "car";
     if (driving && steps > 0) {
-      const input = view === "car" && !patrol?.held ? carInput(keys, car.speed, touch) : DRIVERLESS;
-      const surface = world.roads?.surfaceAt(car.x, car.z);
-      const telemetry = carTelemetry(car, input, vehicle.spec, surface);
+      const input =
+        view === "car" && !patrol?.held ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
+      const surface = world.roads?.surfaceAt(play.car.x, play.car.z);
+      const telemetry = carTelemetry(play.car, input, play.vehicle.spec, surface);
       audio.update({ ...telemetry, handbrake: input.handbrake }, steps * STEP);
     }
     // REQ-038: the scrape sounds while a loose bumper drags; repair or tear-off ends it.
     if (steps > 0) {
       const [dragging] = scraping;
-      audio.scrape(scrapeVoice(dragging ? car.speed : 0, dragging?.surface ?? "other"));
+      audio.scrape(scrapeVoice(dragging ? play.car.speed : 0, dragging?.surface ?? "other"));
     }
-    audio.propeller(flight?.plane.power);
-    if (steps > 0) audio.tracks(driving ? trackSpeed(vehicle.spec, car) : undefined);
+    audio.propeller(play.flight?.plane.power);
+    if (steps > 0) audio.tracks(driving ? trackSpeed(play.vehicle.spec, play.car) : undefined);
     // After an error in the effects the last slide stays there (REQ-080).
     if (steps > 0) audio.squeal(driving && effectsPart.on ? stunts?.slide : undefined);
   }
@@ -2800,39 +2539,50 @@ async function start() {
     repairing =
       repairPressed(keys, touch) &&
       !custody?.busy &&
-      !chute &&
-      canRepair(view, distanceToCar(walker, car, vehicle.spec), session.wreck !== undefined);
-    const done = stepRepair(session.damage, repairCarry, seconds, repairing);
+      !play.chute &&
+      canRepair(
+        view,
+        distanceToCar(play.walker, play.car, play.vehicle.spec),
+        play.session.wreck !== undefined,
+      );
+    const done = stepRepair(play.session.damage, repairCarry, seconds, repairing);
     repairCarry = done.carry;
     if (done.fraction > 0) {
-      session = { ...session, damage: done.damage };
+      play.session = { ...play.session, damage: done.damage };
       // The next picture shows the rest of the damage with it.
-      vehicle.restore(done.fraction);
+      play.vehicle.restore(done.fraction);
     }
   }
 
   /** The line of the page with the mode, the health of the car, and what the speedometer missed. */
   function showLine({ steps, view }: Moment) {
     const hud =
-      hudText(view, car.speed, pogo !== undefined, vehicle.spec.id) +
+      hudText(view, play.car.speed, play.pogo !== undefined, play.vehicle.spec.id) +
       (repairing ? " · Repairing" : "");
     showMode(modeLabel, hud);
     undialed.seconds += steps * STEP;
-    if (driving) undialed.driven += Math.abs(car.speed) * steps * STEP;
-    healthBar.set(session.damage.health, view === "car" || repairing);
+    if (driving) undialed.driven += Math.abs(play.car.speed) * steps * STEP;
+    healthBar.set(play.session.damage.health, view === "car" || repairing);
   }
 
   function stepCats({ seconds, view }: Moment) {
     const seats =
-      picnic.phase === "sitting" || (picnic.phase === "settingUp" && tea.deploy > 0)
-        ? picnicSeats(picnic.site)
+      play.picnic.phase === "sitting" || (play.picnic.phase === "settingUp" && tea.deploy > 0)
+        ? picnicSeats(play.picnic.site)
         : undefined;
     // REQ-047: the cats bound after the pogo stick.
-    cats.update(seconds, pogo ? { ...walkerFrame, bounding: true } : walkerFrame, view, seats);
+    cats.update(seconds, play.pogo ? { ...walkerFrame, bounding: true } : walkerFrame, view, seats);
   }
 
   function stepStreets() {
-    streets.update(camera.position, mode.ground, walker, car, flight?.plane, performance.now());
+    streets.update(
+      camera.position,
+      play.mode.ground,
+      play.walker,
+      play.car,
+      play.flight?.plane,
+      performance.now(),
+    );
     streetLife?.update(streetSeconds, streetNow);
     speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
     jumpNotice.update(streetNow);
@@ -2842,12 +2592,12 @@ async function start() {
     if (!npc) return;
     camera.updateMatrixWorld();
     const obstacle =
-      picnic.phase === "idle"
+      play.picnic.phase === "idle"
         ? undefined
         : {
-            x: picnic.site.x,
-            z: picnic.site.z,
-            yaw: picnic.site.yaw,
+            x: play.picnic.site.x,
+            z: play.picnic.site.z,
+            yaw: play.picnic.site.yaw,
             halfSize: PICNIC_HALF_SIZE,
           };
     npc.update(
@@ -2855,9 +2605,9 @@ async function start() {
       {
         x: focus.x,
         z: focus.z,
-        walker: onFoot(playerNow()) ? walker : undefined,
-        car,
-        vehicle: vehicle.spec,
+        walker: onFoot(playerNow()) ? play.walker : undefined,
+        car: play.car,
+        vehicle: play.vehicle.spec,
         police: patrol && [...patrol.boxes, ...cast],
         dentedPolice: policeModel?.ownShapes,
         lying: breakables.lying(),
@@ -2896,9 +2646,9 @@ async function start() {
   // there belongs to the player or the car and must be seen.
   function showMaps() {
     const shown = {
-      ...{ player: playerDrawn(), car, police: policeDrawn, mission: errands },
+      ...{ player: playerDrawn(), car: play.car, police: policeDrawn, mission: errands },
       errand: missions?.map,
-      travel: mode.ground === "car" ? ("car" as const) : ("foot" as const),
+      travel: play.mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
     };
     menus.mapPart.run(() => menus.drawMaps(shown), undefined);
@@ -2909,7 +2659,12 @@ async function start() {
       ...undialed,
       // In the arrest scene (REQ-061) the player's figure is out of the vehicle, and nothing may
       // cover the picture of the scene.
-      gauge: readGauge(arrested ? "foot" : playerNow().state, car, vehicle.spec, flight?.plane),
+      gauge: readGauge(
+        arrested ? "foot" : playerNow().state,
+        play.car,
+        play.vehicle.spec,
+        play.flight?.plane,
+      ),
       on: gameOptions.current.speedometer,
     };
     dialPart.run(() => speedometer?.update(shown), undefined);
@@ -2940,16 +2695,16 @@ async function start() {
   }
 
   function drawEffects() {
-    const { engineAt } = vehicle.spec;
-    const engineX = car.x + engineAt.ahead * Math.sin(car.heading);
-    const engineZ = car.z + engineAt.ahead * Math.cos(car.heading);
+    const { engineAt } = play.vehicle.spec;
+    const engineX = play.car.x + engineAt.ahead * Math.sin(play.car.heading);
+    const engineZ = play.car.z + engineAt.ahead * Math.cos(play.car.heading);
     // Keep the flash alive for the first drawn frame, even when the GPU skips frames.
     effects.update(blastQueued ? 0 : effectSeconds, {
       x: engineX,
       y: world.heightAt(engineX, engineZ) + engineAt.height,
       z: engineZ,
-      health: session.damage.health,
-      wreck: session.wreck !== undefined,
+      health: play.session.damage.health,
+      wreck: play.session.wreck !== undefined,
     });
     blastQueued = false;
     effectSeconds = 0;
@@ -2958,11 +2713,11 @@ async function start() {
   function poseFigure(view: Mode) {
     if (arrested) {
       poseCharacter(character, arrested.pose);
-    } else if (view === "walk" && picnic.phase !== "idle") {
-      const { posture, pour } = picnicMotion(picnic);
+    } else if (view === "walk" && play.picnic.phase !== "idle") {
+      const { posture, pour } = picnicMotion(play.picnic);
       const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
       poseCharacter(character, seatedPose, knees);
-    } else if (pogo) {
+    } else if (play.pogo) {
       poseCharacter(character, pogoPose(pogoFrame.spring, riderPose));
     } else {
       poseCharacter(character, yard?.pose(walkerFrame.pose) ?? walkerFrame.pose);
@@ -2972,7 +2727,7 @@ async function start() {
   function shadeContacts() {
     if (!contact) return;
     contact.begin(camera.position);
-    contact.vehicle(vehicle.root.position, car.heading, vehicle.spec);
+    contact.vehicle(play.vehicle.root.position, play.car.heading, play.vehicle.spec);
     if (character.group.visible) contact.person(character.group.position);
     if (arrestStage?.group.visible)
       for (const { visible, position } of arrestStage.officers)
@@ -3001,7 +2756,7 @@ async function start() {
   const frame = createFrame({
     scenes: manual,
     profile,
-    view: () => currentMode(mode),
+    view: () => currentMode(play.mode),
     indoors: () => porch?.house !== undefined,
     step: {
       clock: {
@@ -3030,23 +2785,23 @@ async function start() {
       },
       nearDoor: {
         run({ view }) {
-          const free = !pogo && !chute && !custody?.busy && picnic.phase === "idle";
+          const free = !play.pogo && !play.chute && !custody?.busy && play.picnic.phase === "idle";
           strolls = view === "walk" && free;
-          porch?.look(strolls ? walker : undefined);
+          porch?.look(strolls ? play.walker : undefined);
         },
       },
       picnic: { run: stepTea },
       plane: {
         run(now) {
           setFov(CHASE_BASE_FOV);
-          if (flight) flyPlane(now, flight);
+          if (play.flight) flyPlane(now, play.flight);
         },
       },
       solids: {
         // The houses and trees around are ready when V starts the airplane (REQ-057).
         run({ view }) {
           if (view === "fly") return;
-          const player = view === "car" ? car : walker;
+          const player = view === "car" ? play.car : play.walker;
           planeWorld.solids.warmUp(player.x, player.z);
         },
       },
@@ -3075,9 +2830,9 @@ async function start() {
       streets: { run: stepStreets },
       sun: {
         run({ view }) {
-          focus = view === "fly" && !flight ? camera.position : playerDrawn();
+          focus = view === "fly" && !play.flight ? camera.position : playerDrawn();
           const ground = world.heightAt(focus.x, focus.z);
-          const above = flight ? flight.pose.y - ground : 0;
+          const above = play.flight ? play.flight.pose.y - ground : 0;
           sunShadows.follow(focus.x, ground, focus.z, above);
         },
       },
@@ -3086,7 +2841,7 @@ async function start() {
         run() {
           audio.crows(undefined);
           // Nobody feeds the crows in a house, also not in one beside the sports ground (REQ-070).
-          yard?.look(walker, undefined);
+          yard?.look(play.walker, undefined);
         },
       },
       people: { run: stepPeople },
@@ -3094,7 +2849,7 @@ async function start() {
         run() {
           // Nobody moves the horns in a house, so they stop at the door (REQ-078).
           moveHorns(audio, hornEar, () => undefined);
-          healthBar.set(session.damage.health, false);
+          healthBar.set(play.session.damage.health, false);
           if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
         },
       },
@@ -3106,7 +2861,7 @@ async function start() {
       shake: {
         // The fly camera without a plane keeps its place; the others are set anew each frame.
         run({ view }) {
-          shake = view === "fly" && !flight ? undefined : effects.shake();
+          shake = view === "fly" && !play.flight ? undefined : effects.shake();
           if (shake) camera.position.add(shake);
         },
       },
@@ -3134,7 +2889,7 @@ async function start() {
           profile?.add("calls", calls);
           profile?.add("triangles", triangles);
           // The mover map is redrawn in every frame.
-          const { x, z, heading } = car;
+          const { x, z, heading } = play.car;
           shadow = { x, z, heading, walkerVisible: character.group.visible };
         },
       },
@@ -3156,9 +2911,9 @@ async function start() {
   // What the hooks of the profiling run and of the scenes do in the game (src/perf/hooks.ts).
   const stage: Stage = {
     ...{ frame, gl, camera, lookAt, keys, carSpawn },
-    walker: () => walker,
+    walker: () => play.walker,
     ...{ setMode, leavePogo, placeWalker, resetCar, placeCamera, ready },
-    turn: (view) => (orbit = { ...orbit, ...view }),
+    turn: (view) => (play.orbit = { ...play.orbit, ...view }),
     /** The ground tiles too, so a capture shows the same ground each run. */
     async settle() {
       await world.roads?.update(camera.position.x, camera.position.z);
@@ -3185,10 +2940,45 @@ async function start() {
       ...{ ...stage, profile, renderer, scene, shadows: sunShadows, eyeHeight: EYE_HEIGHT },
       ...{ groups: layerGroups, resume: runAnimation, loop: frame.loop, settleStart },
       place(pose) {
-        car = { ...car, ...pose };
-        session = { ...session, car };
+        play.session = { ...play.session, car: { ...play.car, ...pose } };
       },
     });
+
+  const view = createTestView(window, {
+    ...{ manual, play, frame, world, camera, renderer, effects, gameOptions, touch, porch, cats },
+    ...{ picnicModel, planeModel, character, panelDebris, scrape, ramps, jumpNotice, stunts },
+    ...{ arrest, profiling, streetLife, posts, pieces, breakables },
+    now: () => ({
+      ...{ audio, yard, npc, missions, patrol, policeDrawn, arrested, fps, shadow },
+      ...{ staticShadowUpdates, startRender, figureRaise, explosions, respawns, sceneHook },
+      ...{ softAt: softGround && softAt, speedometer: speedometer?.state },
+    }),
+  });
+  installTeleport(window, window.location.search, {
+    ...{ play, porch, custody: () => custody, resetCar, placeWalker, leavePogo },
+  });
+  // REQ-080: what loads after the first picture. The menus come first: the player may ask for them.
+  const late = createLateQueue(window, (name, error) => {
+    guard.missing(`A late part (${name}) does not load: ${messageOf(error)}`);
+  });
+  late.add("menus", () => menus.ahead());
+  late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
+  installFeatures({
+    ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
+    ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
+    ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile) },
+    get audio() {
+      return audio;
+    },
+    player: playerNow,
+    seat: () => seatOf(playerNow().state, play.vehicle.spec.id),
+    held: () => [custody?.busy, patrol?.held].includes(true),
+    ear: () => earPoint(playerNow(), world.heightAt),
+    grid: () => breakables.grid,
+    people: () => npc?.simulation,
+    dangers: () =>
+      dangersOf(playerNow(), bodiesNow({ without: ["parked", "people", "walker", "picnic"] })),
+  });
 
   // The page is ready once the GPU has finished the first frame.
   let pictures = 0;
@@ -3199,13 +2989,13 @@ async function start() {
       ...{ ...stage, contacts, heightAt: world.heightAt, fog: scene.fog as FogExp2 },
       spawn: { x: spawnX, z: spawnZ, heading },
       state: () => ({
-        mode: currentMode(mode),
-        car,
-        carY: vehicle.root.position.y,
+        mode: currentMode(play.mode),
+        car: play.car,
+        carY: play.vehicle.root.position.y,
         figure: character.group.position,
       }),
       load: () => pieces.load(),
-      endPicnic: () => (picnic = IDLE_PICNIC),
+      endPicnic: () => (play.picnic = IDLE_PICNIC),
       ...{ changeVehicle, placeCar },
       show({ vehicle: id, colour, decal, at }) {
         const model = vehicleModels.take(id);
@@ -3230,8 +3020,8 @@ async function start() {
   async function settleStart() {
     progress.say("Preparing the first picture…");
     const startEye = cameraPosition(
-      orbit,
-      { x: walker.x, y: walker.y + EYE_HEIGHT, z: walker.z },
+      play.orbit,
+      { x: play.walker.x, y: play.walker.y + EYE_HEIGHT, z: play.walker.z },
       world.heightAt,
     );
     // Without the view of the roads the photo of the ground shows them (REQ-080).
@@ -3282,10 +3072,7 @@ async function start() {
       if (patrol) sirenRecording.load();
       if (!manual) carRecordings.load();
       void pieces.load();
-      whenIdle(window, () => {
-        void menus.ahead();
-        void world.loadTreeWounds().catch(barkMissing);
-      });
+      late.start();
     }
     pictures += 1;
     if (pictures % STEP_AHEAD === 0) vehicleModels.step();

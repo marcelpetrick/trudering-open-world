@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-045: the one list of the features. A feature lives in files of its own and gets the whole game
+ * as one object, `Game`. It fills its slots of the frame (`game.frame.give`), adds its values to the
+ * test view (`game.view.add`) and puts what loads late into the queue (`game.late.add`). main.ts
+ * calls `installFeatures` once, when the frame is there and before the first picture.
+ *
+ * Still to come, each with the part that brings it: the actions of the keys and the touch buttons,
+ * the gauges and the notes of the display, and the subtitles.
+ */
+import type { Object3D, Scene } from "three";
+import type { GameAudio } from "../audio/facade";
+import type { CarCollisionGrid } from "../car/collision";
+import type { CarEffects } from "../fx";
+import type { createGuard } from "../guard";
+import type { loadWorld } from "../loadWorld";
+import type { RoadGraph } from "../npc";
+import type { NpcSimulation } from "../npc/simulation";
+import type { Solids } from "../plane/solids";
+import type { StreetLifeData } from "../street/furniture";
+import type { BodiesNow } from "./bodies";
+import type { Collider } from "./collision";
+import type { Danger } from "./dangers";
+import type { TestView } from "./debug";
+import type { Frame } from "./frame";
+import type { LateQueue } from "./late";
+import type { Play, Seat } from "./play";
+import type { PlayerPlace } from "./playerPlace";
+
+export interface Game {
+  /** The scenes of the tests run by hand. A feature that would change their pictures stays away. */
+  readonly scenes: boolean;
+  /** The state that all parts share and change. */
+  readonly play: Play;
+  /** Where the player is, how they move and how high above the ground. */
+  player(): PlayerPlace;
+  /** The same in one word: it decides what a key does. */
+  seat(): Seat;
+  /** The police hold the player: no key does anything but look around. */
+  held(): boolean;
+
+  readonly frame: Pick<Frame, "give" | "now" | "load">;
+  readonly view: TestView;
+  readonly guard: Pick<ReturnType<typeof createGuard>, "part" | "missing">;
+  /** Loads parts after the first picture, one per idle turn. */
+  readonly late: LateQueue;
+
+  readonly scene: Scene;
+  /** Builds the shaders of a group beside the game. It ends also when the graphics card is gone. */
+  compile(group: Object3D): Promise<void>;
+  /** Adds a late group to the scene once its shaders are built; the result takes it out. */
+  join(group: Object3D): () => void;
+  readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
+
+  /** The sound of now: after an error the guard makes a new one, so do not keep it. */
+  readonly audio: GameAudio;
+  /** Where the player hears from; in a house the walls count as height. */
+  ear(): { readonly x: number; readonly y: number; readonly z: number };
+
+  /** The ground with the roads and the ramps (m). */
+  groundAt(x: number, z: number): number;
+  /** The camera sees a car that stands there; houses in between do not count. */
+  canSee(x: number, z: number): boolean;
+  /** Houses and trunks on the ground, and as solids in the air. */
+  readonly collider: Collider;
+  readonly solids: Solids;
+  /** Everything solid that moves or can be moved. */
+  readonly bodiesNow: BodiesNow;
+  /** What a vehicle can run into. */
+  grid(): CarCollisionGrid;
+  /** The people and the traffic; undefined without them. A restart makes new ones: do not keep it. */
+  people(): NpcSimulation | undefined;
+  /** What an animal runs away from. */
+  dangers(): Danger[];
+
+  /** The lanes and the ways of the streets; undefined when they did not load. */
+  readonly lanes: RoadGraph | undefined;
+  /** Bus stops, parked cars and all other things of the streets. */
+  readonly street: StreetLifeData;
+  /** The files of the world, for what a late part reads, and the area that belongs to the game. */
+  readonly world: Pick<
+    Awaited<ReturnType<typeof loadWorld>>,
+    "area" | "files" | "manifestUrl" | "fetchFile" | "trees"
+  >;
+}
+
+export type Feature = (game: Game) => void;
+
+/** One line for each feature. */
+export const FEATURES: readonly Feature[] = [];
+
+export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
+  for (const install of features) install(game);
+}

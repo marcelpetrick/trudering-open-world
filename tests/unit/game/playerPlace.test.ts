@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: one answer to where the player is, and whether they walk, drive or fly.
 import { describe, expect, it } from "vitest";
-import { onFoot, playerEar, playerPlace, type PlayerSources } from "../../../src/game/playerPlace";
+import {
+  onFoot,
+  earPoint,
+  playerEar,
+  playerPlace,
+  type PlayerSources,
+} from "../../../src/game/playerPlace";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { graphOf, lane } from "../npc/fixtures";
 
@@ -142,5 +148,11 @@ describe("the ear of the player", () => {
     expect(playerEar(at({ pogo }))).toEqual({ x: 4, z: 5, height: 0 });
     expect(playerEar(at({ ground: "car" }))).toEqual({ x: 30, z: -40, height: 0 });
     expect(playerEar(at({ plane }))).toEqual({ x: -7, z: 9, height: 51.75 });
+  });
+
+  it("is a place above the ground of the world (REQ-045)", () => {
+    const groundAt = (x: number) => 10 + x / 4;
+    expect(earPoint(at(), groundAt)).toEqual({ x: 1, y: 10.25, z: 2 });
+    expect(earPoint(at({ plane }), groundAt)).toEqual({ x: -7, y: 60, z: 9 });
   });
 });

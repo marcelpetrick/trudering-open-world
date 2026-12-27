@@ -335,7 +335,7 @@ interface Window {
       readonly stick: { readonly x: number; readonly y: number };
       readonly held: readonly string[];
     };
-    readonly runScene?: (spec: SceneSpec) => Promise<readonly SceneState[]>;
+    readonly runScene?: ((spec: SceneSpec) => Promise<readonly SceneState[]>) | undefined;
     readonly capture?: SceneCapture | undefined;
     readonly graphics?:
       | {

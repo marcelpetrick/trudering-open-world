@@ -10,6 +10,9 @@
  * The game has no pause of its own: it goes on behind its menus. It rests only while nobody asks for
  * a picture: in a hidden tab, and while the graphics context is lost. Then no part runs at all, and a
  * new `loop` goes on without the time that passed.
+ *
+ * REQ-045: an `open` slot has its place here and its work from the file of a feature, also from one
+ * that loads late: `frame.give`. While it is empty, nothing runs there.
  */
 import type { Part as Guard } from "../guard/parts";
 import type { FrameProfile } from "../perf/frameProfile";
@@ -44,6 +47,8 @@ interface Slot {
   readonly scenes?: false;
   /** The section of the profile; it ends with the next part, so the last part of a list has none. */
   readonly section?: string;
+  /** Empty until a feature gives its work (src/game/features.ts). */
+  readonly open?: true;
 }
 
 /** How each step begins. The door comes last but one: it decides whether the player is in a house. */
@@ -56,6 +61,8 @@ export const BEGIN = [
   { name: "door", scenes: false },
   // Nobody walks while the police hold them or a door opens, so it comes after the door.
   { name: "input" },
+  // The horn ends with its key and with a change of the seat, so it is asked everywhere (REQ-086).
+  { name: "honk", open: true },
 ] as const satisfies readonly Slot[];
 
 /** The rest of the step. */
@@ -66,8 +73,13 @@ export const STEP_ORDER = [
   // Before the car, whose steps play the police and the errands: they see the plane where it is now.
   { name: "plane", where: "outside", view: "fly" },
   { name: "solids", where: "outside" },
+  // The charge of the boost goes into the input of the car (REQ-085).
+  { name: "boost", open: true },
   // Before the walker, who makes way for it. A car left rolling goes on in every view.
   { name: "car" },
+  // The guests of the bus and the balloons meet the vehicle where it is now (REQ-090, REQ-096).
+  { name: "riders", where: "outside", scenes: false, open: true },
+  { name: "throws", where: "outside", scenes: false, open: true },
   { name: "rooms", where: "house" },
   // The cameras come after what they follow, and that of the arrest after all others.
   { name: "chase", where: "outside", view: "car" },
@@ -75,6 +87,8 @@ export const STEP_ORDER = [
   { name: "arrestView", where: "outside", scenes: false },
   { name: "sounds", where: "outside" },
   { name: "police", scenes: false },
+  // The speed checks (REQ-094) go on when nobody drives, as the police do.
+  { name: "checks", scenes: false, open: true },
   // Before the line that says so.
   { name: "repair", where: "outside" },
   { name: "line", where: "outside" },
@@ -89,14 +103,20 @@ export const STEP_ORDER = [
   { name: "crowsRest", where: "house" },
   // Last of all that moves: they make way for everybody above.
   { name: "people", where: "outside", section: "npc" },
+  // The animals flee from everybody above (REQ-092).
+  { name: "wildlife", where: "outside", scenes: false, section: "wildlife", open: true },
   { name: "lineInside", where: "house" },
   // One crash per hit: the louder of the car's impact and the hit car's crash plays.
   { name: "mix" },
+  // Its reading of the step is complete here (REQ-091).
+  { name: "governor", scenes: false, open: true },
 ] as const satisfies readonly Slot[];
 
 /** One picture. */
 export const PICTURE_ORDER = [
   { name: "effects" },
+  // The balloons and their marks, beside the other particles (REQ-096, REQ-097).
+  { name: "throws", where: "outside", scenes: false, section: "throws", open: true },
   { name: "arrival", where: "house" },
   // Before everything that looks through the camera; "steady" takes it back.
   { name: "shake", where: "outside" },
@@ -113,6 +133,9 @@ export const PICTURE_ORDER = [
   { name: "doorHint", scenes: false, section: "map" },
   { name: "maps", scenes: false, section: "map" },
   { name: "dial", scenes: false, section: "map" },
+  // The bars stand beside the dial; the subtitle is the lowest line (REQ-084, REQ-085).
+  { name: "gauges", scenes: false, section: "map", open: true },
+  { name: "subtitles", scenes: false, section: "map", open: true },
   { name: "house", where: "house" },
   { name: "world", where: "outside", section: "render" },
   { name: "counts", where: "outside" },
@@ -126,7 +149,27 @@ export interface Work {
   /** What holds after an error of the part and while it is off. */
   readonly instead?: () => void;
 }
-type Works<Slots extends readonly Slot[]> = Readonly<Record<Slots[number]["name"], Work>>;
+type OpenName<Slots extends readonly Slot[]> = Extract<Slots[number], { open: true }>["name"];
+/** The work that main.ts has to give: that of every slot that is not open. */
+type Works<Slots extends readonly Slot[]> = Readonly<
+  Record<Exclude<Slots[number], { open: true }>["name"], Work>
+>;
+/** The open slots of each list. */
+export interface OpenSlots {
+  readonly step: OpenName<typeof BEGIN> | OpenName<typeof STEP_ORDER>;
+  readonly picture: OpenName<typeof PICTURE_ORDER>;
+}
+
+/** REQ-091: how busy the computer is. The sums only grow; who reads them keeps the last ones. */
+export interface Load {
+  /** The time that the processor has worked in the loop, up to the last draw command (ms). */
+  readonly busy: number;
+  /** Pictures that came, and calls without one because the graphics card was behind. */
+  readonly drawn: number;
+  readonly refused: number;
+  /** The last INTERVALS times between two calls of the browser (ms), in no order. */
+  readonly intervals: readonly number[];
+}
 
 export interface LoopWork {
   /** The longest time that one picture catches up with (s). */
@@ -161,6 +204,14 @@ export interface FrameOptions {
 const STEPS_MS = 150;
 /** So many steps a picture may always have. They play 0.15 s, so only a later picture loses time. */
 const LEAST_STEPS = 9;
+/** Two seconds on a display of 60 Hz. */
+const INTERVALS = 120;
+
+/** A slot in play. */
+interface Place extends Slot {
+  /** Undefined while the slot is empty. */
+  play: (() => void) | undefined;
+}
 
 export function createFrame({ step, picture, scenes, profile, loop, ...ask }: FrameOptions) {
   const now: { -readonly [K in keyof Moment]: Moment[K] } = {
@@ -171,31 +222,45 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   /** What one step of the last picture has cost (ms). */
   let cost = 0;
 
-  /** Puts the works into the order of the slots. All closures are made here, none per picture. */
-  function inOrder<S extends Slot>(slots: readonly S[], works: Readonly<Record<S["name"], Work>>) {
-    return slots
-      .filter((slot) => !scenes || slot.scenes !== false)
-      .map((slot) => {
-        const { guard, run, instead } = works[slot.name as S["name"]];
-        const bare = () => {
-          run(now);
-          return true;
-        };
-        const guarded = () => {
-          if (!guard?.run(bare, false)) instead?.();
-        };
-        const { where, view, section } = slot as Slot;
-        return { where, view, section, play: guard ? guarded : bare };
-      });
+  /** What a slot does in each picture. All closures are made here, none per picture. */
+  function player({ guard, run, instead }: Work) {
+    const bare = () => {
+      run(now);
+      return true;
+    };
+    return guard
+      ? () => {
+          if (!guard.run(bare, false)) instead?.();
+        }
+      : bare;
   }
+  /** Puts the works into the order of the slots; the open ones are empty. */
+  const inOrder = (slots: readonly Slot[], works: Readonly<Partial<Record<string, Work>>>) =>
+    slots
+      .filter((slot) => !scenes || slot.scenes !== false)
+      .map((slot): Place => {
+        const work = slot.open ? undefined : works[slot.name];
+        return { ...slot, play: work && player(work) };
+      });
   const begin = inOrder(BEGIN, step);
   const rest = inOrder(STEP_ORDER, step);
   const parts = inOrder(PICTURE_ORDER, picture);
+  const lists = { step: [...begin, ...rest], picture: parts };
 
-  function play(list: typeof parts) {
+  const intervals: number[] = [];
+  const load = { busy: 0, drawn: 0, refused: 0, intervals };
+  /** Where the next interval goes. */
+  let oldest = 0;
+  function keepInterval(time: number) {
+    intervals[oldest] = time;
+    oldest = (oldest + 1) % INTERVALS;
+  }
+
+  function play(list: readonly Place[]) {
     const place = now.indoors ? "house" : "outside";
     let open: string | undefined;
     for (const { where, view, section, play } of list) {
+      if (!play) continue;
       if ((where ?? place) !== place || (view ?? now.view) !== now.view) continue;
       if (profile && section !== open) {
         if (open) profile.end(open);
@@ -210,6 +275,21 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
     now: now as Moment,
     /** Pictures so far, and the steps at the last one. */
     drawn: drawn as Readonly<typeof drawn>,
+    load: load as Load,
+    /**
+     * Fills an open slot, also in the middle of the game, and returns what empties it again: the
+     * `off` of a part calls that. In the scenes of the tests most of the slots are not there.
+     */
+    give<L extends keyof OpenSlots>(list: L, name: OpenSlots[L], work: Work): () => void {
+      const slot = lists[list].find((one) => one.name === name);
+      if (!slot) return () => undefined;
+      if (slot.play) throw new Error(`The slot "${name}" has work already.`);
+      const given = player(work);
+      slot.play = given;
+      return () => {
+        if (slot.play === given) slot.play = undefined;
+      };
+    },
     /** The game goes on by some fixed steps; `rest` is the time left over after them (s). */
     step(seconds: number, steps: number, rested: number) {
       now.seconds = seconds;
@@ -238,27 +318,38 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
      * The work for each call of the browser. The first one counts its time from `previous` (ms), so
      * a new loop after a rest does not catch up with it.
      */
-    loop: (previous: number) => (time: number) => {
-      loop.begin(time);
-      const affordable = Math.max(LEAST_STEPS, Math.floor(STEPS_MS / cost));
-      const most = Math.min(loop.most / STEP, affordable);
-      const seconds = frameSeconds(time, previous, most * STEP);
-      previous = time;
-      profile?.begin("update");
-      loop.wind(time);
-      const { steps, rest } = fixedSteps(now.rest, seconds, most);
-      const start = loop.clock();
-      frame.step(seconds, steps, rest);
-      if (steps > 0) cost = (loop.clock() - start) / steps;
-      profile?.end("update");
-      if (loop.full(time)) {
-        profile?.count("skipped");
-        return;
-      }
-      profile?.begin("draw");
-      frame.draw();
-      profile?.end("draw");
-      loop.drawn(time);
+    loop: (previous: number) => {
+      let began = false;
+      return (time: number) => {
+        loop.begin(time);
+        // The first call is as late as the way into the loop was long.
+        if (began) keepInterval(time - previous);
+        began = true;
+        const affordable = Math.max(LEAST_STEPS, Math.floor(STEPS_MS / cost));
+        const most = Math.min(loop.most / STEP, affordable);
+        const seconds = frameSeconds(time, previous, most * STEP);
+        previous = time;
+        profile?.begin("update");
+        loop.wind(time);
+        const { steps, rest } = fixedSteps(now.rest, seconds, most);
+        const start = loop.clock();
+        frame.step(seconds, steps, rest);
+        const stepped = loop.clock();
+        load.busy += stepped - start;
+        if (steps > 0) cost = (stepped - start) / steps;
+        profile?.end("update");
+        if (loop.full(time)) {
+          load.refused += 1;
+          profile?.count("skipped");
+          return;
+        }
+        profile?.begin("draw");
+        frame.draw();
+        profile?.end("draw");
+        load.busy += loop.clock() - stepped;
+        load.drawn += 1;
+        loop.drawn(time);
+      };
     },
   };
   return frame;

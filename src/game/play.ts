@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-045: what the parts of the game share about the player and their vehicle, in one object. Each
+ * part reads and writes it here, so a part can have a file of its own and needs no way back into
+ * main.ts. What only one part knows stays in that part.
+ */
+import type { ChaseCameraState } from "../car/camera";
+import type { CarState } from "../car/physics";
+import type { CarSession } from "../car/session";
+import type { VehicleId } from "../car/spec";
+import type { VehicleModel } from "../car/vehicleModel";
+import type { PicnicState } from "../picnic/state";
+import type { PlaneCamera } from "../plane/camera";
+import type { Chute } from "../plane/chute";
+import type { Plane, PlanePose } from "../plane/flight";
+import type { PogoState } from "../pogo/physics";
+import type { ModeState } from "./mode";
+import type { Orbit } from "./orbitCamera";
+import type { PlayerState } from "./playerPlace";
+import type { WalkerState } from "./walker";
+
+/** The toy airplane in the air, as drawn between two steps, and the view behind it. */
+export interface Flight {
+  readonly plane: Plane;
+  readonly pose: PlanePose;
+  readonly view: PlaneCamera;
+}
+
+export interface Play {
+  /** The vehicle with its damage; a new session is a new vehicle or a repaired one. */
+  session: CarSession;
+  /** The car of the session. To move it, write a new session. */
+  readonly car: CarState;
+  /** The model of the vehicle, with its spec. */
+  vehicle: VehicleModel;
+  /** The player on foot. In a vehicle, a house or the airplane the walker waits. */
+  walker: WalkerState;
+  /** The walker one step before: figures are drawn between two steps. */
+  previousWalker: WalkerState;
+  /** The camera round the player on foot. */
+  orbit: Orbit;
+  /** Set while the player is on the pogo stick. */
+  pogo: PogoState | undefined;
+  previousPogo: PogoState | undefined;
+  picnic: PicnicState;
+  /** Set while the figure hangs under the parachute. */
+  chute: Chute | undefined;
+  /** Set while the toy airplane is in the air. */
+  flight: Flight | undefined;
+  /** The camera behind the vehicle; without it the next picture begins a new one. */
+  chase: ChaseCameraState | undefined;
+  mode: ModeState;
+}
+
+export function createPlay(start: Omit<Play, "car">): Play {
+  return {
+    ...start,
+    get car() {
+      return this.session.car;
+    },
+  };
+}
+
+/** Where the player sits or stands, in one word: it decides what a key does. */
+export type Seat = "walk" | "pogo" | "chute" | "inside" | "fly" | VehicleId;
+
+const SEATS = {
+  ...{ foot: "walk", picnic: "walk", pogo: "pogo", chute: "chute", inside: "inside", plane: "fly" },
+} as const satisfies Record<Exclude<PlayerState, "car">, Seat>;
+
+export const seatOf = (state: PlayerState, vehicle: VehicleId): Seat =>
+  state === "car" ? vehicle : SEATS[state];

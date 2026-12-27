@@ -81,7 +81,7 @@ function game({ scenes = false }: { scenes?: boolean } = {}) {
   });
   /** What ran since the last call. */
   const take = () => ran.splice(0);
-  return { frame, now, broken, does, noted, moments, processor, sections, loop, take };
+  return { frame, now, ran, broken, does, noted, moments, processor, sections, loop, take };
 }
 
 type Game = ReturnType<typeof game>;
@@ -431,5 +431,156 @@ describe("the profile", () => {
       expect(slots.at(-1)?.section).toBeUndefined();
     }
     expect(PICTURE_ORDER.findLast(({ name }) => name === "house")).not.toHaveProperty("section");
+  });
+});
+
+describe("REQ-045 the open slots, which a feature fills from its own file", () => {
+  const STEP_SLOTS = [
+    "honk",
+    "boost",
+    "riders",
+    "throws",
+    "checks",
+    "wildlife",
+    "governor",
+  ] as const;
+  const PICTURE_SLOTS = ["throws", "gauges", "subtitles"] as const;
+
+  /** A game in which every open slot has work. */
+  function full(options?: { scenes?: boolean }) {
+    const of = game(options);
+    const note = (name: string) => ({ run: () => of.ran.push(`(${name})`) });
+    for (const name of STEP_SLOTS) of.frame.give("step", name, note(name));
+    for (const name of PICTURE_SLOTS) of.frame.give("picture", name, note(name));
+    return of;
+  }
+  /** Each open slot that ran, with the part before it. */
+  const places = (ran: readonly string[]) =>
+    ran.flatMap((name, at) => (name.startsWith("(") ? [`${ran[at - 1] ?? ""} ${name}`] : []));
+
+  it("lie at their places in the step and in the picture", () => {
+    const { frame, take } = full();
+    frame.step(STEP, 1, 0);
+    expect(places(take())).toEqual([
+      ...["input (honk)", "solids (boost)", "car (riders)", "(riders) (throws)", "police (checks)"],
+      ...["people (wildlife)", "mix (governor)"],
+    ]);
+    frame.draw();
+    const picture = take();
+    expect(places(picture)).toEqual(["effects (throws)", "dial (gauges)", "(gauges) (subtitles)"]);
+    // The contact shade needs the figure where it is drawn.
+    expect(picture.slice(picture.indexOf("pose")).slice(0, 2)).toEqual(["pose", "contact"]);
+  });
+
+  it("run in a house only when they have to do with the player or the police", () => {
+    const { frame, now, take } = full();
+    now.indoors = true;
+    frame.step(STEP, 1, 0);
+    expect(places(take())).toEqual([
+      ...["input (honk)", "(honk) (boost)", "police (checks)", "mix (governor)"],
+    ]);
+    frame.draw();
+    expect(places(take())).toEqual(["dial (gauges)", "(gauges) (subtitles)"]);
+  });
+
+  it("leave the scenes of the tests as they are, but for the keys of the player", () => {
+    const { frame, take } = full({ scenes: true });
+    frame.step(STEP, 1, 0);
+    expect(places(take())).toEqual(["input (honk)", "solids (boost)"]);
+    frame.draw();
+    expect(places(take())).toEqual([]);
+  });
+
+  it("take their work late, and give it back", () => {
+    const { frame, moments, take } = game();
+    frame.step(STEP, 1, 0);
+    expect(take()).not.toContain("late");
+    const seen: Moment[] = [];
+    const away = frame.give("step", "boost", { run: (now) => seen.push({ ...now }) });
+    frame.step(STEP, 2, 0.001);
+    expect(seen).toEqual([moments.car]);
+    away();
+    frame.step(STEP, 1, 0);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("refuse a second work, and keep that of the next owner", () => {
+    const { frame } = game();
+    const [first, second] = [vi.fn(), vi.fn()];
+    const away = frame.give("step", "boost", { run: first });
+    expect(() => frame.give("step", "boost", { run: second })).toThrow(
+      'The slot "boost" has work already.',
+    );
+    away();
+    frame.give("step", "boost", { run: second });
+    // The first owner is told to go twice, by its own end and by the guard.
+    away();
+    frame.step(STEP, 1, 0);
+    expect([first, second].map(({ mock }) => mock.calls.length)).toEqual([0, 1]);
+  });
+
+  it("have a guard as every other part", () => {
+    const { frame, take } = game();
+    const guard = createParts(vi.fn()).part("balloons", { off: vi.fn() });
+    const instead = vi.fn();
+    const run = () => {
+      throw new Error("a hole");
+    };
+    frame.give("picture", "throws", { guard, run, instead });
+    frame.draw();
+    expect(instead).toHaveBeenCalledOnce();
+    expect(take()).toContain("world");
+  });
+
+  it("have a section of the profile only while they have work", () => {
+    const { frame, sections } = game();
+    frame.draw();
+    const before = sections.splice(0);
+    const away = frame.give("picture", "throws", { run: vi.fn() });
+    frame.draw();
+    expect(sections.splice(0)).toEqual(["+throws", "-throws", ...before]);
+    away();
+    frame.draw();
+    expect(sections).toEqual(before);
+  });
+});
+
+describe("REQ-045 the load of the computer", () => {
+  it("adds up the work of each call, the pictures and the refused calls", () => {
+    const { frame, now, processor } = game();
+    processor.step = 2;
+    const next = frame.loop(0);
+    expect(frame.load).toEqual({ busy: 0, drawn: 0, refused: 0, intervals: [] });
+    next(20);
+    expect(frame.load).toMatchObject({ busy: 2, drawn: 1, refused: 0 });
+    now.full = true;
+    next(60);
+    // Two more steps of 2 ms, and no picture.
+    expect(frame.load).toMatchObject({ busy: 6, drawn: 1, refused: 1 });
+  });
+
+  it("counts the picture as work", () => {
+    const { frame, does, processor } = game();
+    does.world = () => (processor.time += 5);
+    frame.loop(0)(1);
+    expect(frame.load.busy).toBe(5);
+  });
+
+  it("keeps the last 120 times between two calls, without the way into the loop", () => {
+    const { frame } = game();
+    const next = frame.loop(0);
+    next(1000);
+    expect(frame.load.intervals).toEqual([]);
+    next(1016);
+    next(1050);
+    expect(frame.load.intervals).toEqual([16, 34]);
+    for (let call = 1; call <= 119; call++) next(1050 + call * 10);
+    // The oldest one makes room.
+    expect(frame.load.intervals).toHaveLength(120);
+    expect(frame.load.intervals.filter((time) => time !== 10)).toEqual([34]);
+    // A rest is no slow picture.
+    frame.loop(9000)(9016);
+    expect(frame.load.intervals).not.toContain(9016 - 1050 - 1190);
+    expect(frame.load.intervals).toHaveLength(120);
   });
 });
