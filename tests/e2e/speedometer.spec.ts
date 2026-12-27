@@ -262,8 +262,8 @@ test("REQ-064 the airplane shows its airspeed on a scale of its own", async ({ p
   await expect.poll(async () => (await read(page)).speed, { timeout: 60_000 }).toBeGreaterThan(60);
   await page.keyboard.up("KeyW");
   const now = await read(page);
-  // 270 degrees for 180 km/h.
-  expect(parseFloat(now.needle ?? "")).toBeCloseTo(-135 + (270 * now.speed) / 180, 0);
+  // 270 degrees for 220 km/h.
+  expect(parseFloat(now.needle ?? "")).toBeCloseTo(-135 + (270 * now.speed) / 220, 0);
   await page.keyboard.press("KeyV");
   await expect(dial(page)).toBeHidden();
   expect(errors).toEqual([]);
