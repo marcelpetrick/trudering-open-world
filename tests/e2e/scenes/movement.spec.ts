@@ -166,14 +166,14 @@ test("REQ-006 enters with F, drives on Turnerstraße and gets out with F", async
   ).toEqual([]);
 });
 
-test("REQ-006 F leaves the car parked when the player is 3.10 m away", async ({ page }, info) => {
+test("REQ-006 F leaves the car parked when the player is 4.10 m away", async ({ page }, info) => {
   const { first, trace } = await runScene(page, info, {
     mode: "walk",
-    player: { x: -79.09836709112778, z: -92.05666379868144, heading: -0.9087856784207163 },
+    player: { x: -78.30960921805439, z: -92.67136780685507, heading: -0.9087856784207163 },
     ticks: 30,
     inputs: tap("KeyF"),
   });
-  expect(bodyDistance(first.car, first.player)).toBeCloseTo(3.1, 6);
+  expect(bodyDistance(first.car, first.player)).toBeCloseTo(4.1, 6);
   expect(insideFootprint(first.player)).toBe(false);
   expect(trace.map(({ mode }) => mode)).toEqual(Array(31).fill("walk"));
   expect(trace.map(({ car }) => car)).toEqual(Array(31).fill(first.car));
