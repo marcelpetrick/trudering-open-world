@@ -190,6 +190,7 @@ The **Sources** button lists every dataset, sound and code credit. The box at th
 | [docs/decisions.md](docs/decisions.md) | Owner decisions with their reasons |
 | [docs/plan.md](docs/plan.md) | The plan: steps, releases, owner wishes and risks |
 | [docs/improvement_ideas.md](docs/improvement_ideas.md) | Open data we could add for a more real Trudering |
+| [docs/schools.md](docs/schools.md) | The grounds of the three schools: photo, map and game compared, with pictures |
 | [docs/tasks_add_more_map.md](docs/tasks_add_more_map.md) | How to add a new map area: steps and effort |
 | [docs/timeline.md](docs/timeline.md) | Screenshots of each deployed version |
 | [docs/glossary.md](docs/glossary.md) | Terms and data sources in plain words: ALKIS, LoD2, DOP, OSM and more |

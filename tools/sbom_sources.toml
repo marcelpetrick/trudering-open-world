@@ -173,6 +173,9 @@ files = [
   "world/turnerschule/ground/*.webp",
   "world/turnerschule/buildings.glb.gz",
   "world/turnerschule/sports.bin",
+  "world/turnerschule/yard-turner.bin",
+  "world/turnerschule/yard-markgraf.bin",
+  "world/turnerschule/yard-feldberg.bin",
 ]
 
 [source."Einzelbäume"]
@@ -205,6 +208,9 @@ files = [
   "world/turnerschule/tree-landclass.bin",
   "world/turnerschule/roads.bin.gz",
   "world/turnerschule/sports.bin",
+  "world/turnerschule/yard-turner.bin",
+  "world/turnerschule/yard-markgraf.bin",
+  "world/turnerschule/yard-feldberg.bin",
   "world/turnerschule/roadgraph.json",
   "world/turnerschule/signs.json",
   "world/turnerschule/streetlife.json",

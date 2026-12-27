@@ -1925,13 +1925,15 @@ with the rules of [A-69](requirements.md#assumptions-to-confirm).
   the start of the game it costs no download and no draw call.
 - **The school yards (REQ-018).** `createGrounds` in the same file makes one ground for `sports.bin` and one for
   each yard that the manifest names in `files` and `yards`: `yardTurner`, `yardMarkgraf` and `yardFeldberg`. They
-  hold courts and sand. Each ground loads and fails alone. The shipped world has no yard files yet, so the photo stays there.
+  hold courts and sand. Each ground loads and fails alone. The files have 948, 43,720 and 524 bytes. [schools.md](schools.md) compares
+  each yard with the photo and the map.
 - **Goals, masts, hoops, tables, benches and fences** are records in `streetlife.json`. The
   street furniture draws them, stops the car at them and breaks them ([table](#only-houses-hold-req-059)).
 - **The mast at the east gate.** On the photo one mast stands in the way through the open east gate of the
   artificial turf. The builder puts it 1.5 m further north, beside the bench, so the way is free.
 - **Only the sports records.** `python -m pipeline sports --raw <raw folder> --out web/public/world/turnerschule`
-  builds only the records of the sports ground in `streetlife.json` again. All other records stay as they are.
+  builds again: the records of the sports ground and the yards in `streetlife.json`, the gates of the
+  mapped fences and hedges, the looks of the fences, and the three yard files. All other records and `sports.bin` stay as they are.
 - **The school.** Its name sign, its place on the errand list and its spot for visitors come from the
   [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
 

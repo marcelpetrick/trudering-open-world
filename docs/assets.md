@@ -51,6 +51,9 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 | `tree-landclass.bin` | tree data, OpenStreetMap, ALKIS |
 | `roads.bin.gz` | OpenStreetMap, ALKIS |
 | `sports.bin` | OpenStreetMap (pitches, track, sand), DOP40 (which surfaces and lines a pitch has) |
+| `yard-turner.bin` | OpenStreetMap (courts, lanes, sand), DOP40 (goals, nets, and sand without an outline in the map) |
+| `yard-markgraf.bin` | OpenStreetMap (courts, lanes, sand), DOP40 (goals, nets, and sand without an outline in the map) |
+| `yard-feldberg.bin` | OpenStreetMap (courts, lanes, sand), DOP40 (goals, nets, and sand without an outline in the map) |
 | `roadgraph.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `signs.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `streetlife.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |

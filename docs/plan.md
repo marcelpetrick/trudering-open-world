@@ -332,7 +332,7 @@ State on 2026-12-27. *Built* means: committed with its tests on a work branch; o
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | open | – | – | B1, B3, B6, B7 | v0.32.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | open | – | – | P4, P5, P8, P9 | v0.34.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, not yet in the game | P1, AU0 | – | P2, P3, P6, P7, P8, P9 | v0.34.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, the documents follow | SC2 to SC8 | – | SC1, SC9 | v0.32.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not yet in the game | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | v0.32.0 |
@@ -348,7 +348,7 @@ State on 2026-12-27. *Built* means: committed with its tests on a work branch; o
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | part built | T5, T6 | – | T7 | v0.32.0; the crowd in v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | part built, not yet in the game | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
-Of the ground, B2 is in work, and all other parts are open. These parts are built, not yet in the game: the rules P1, PO3, T2, A4 and A5, the models W4, R3 (bus) and R4 (bicycle), and the sounds T6 (crowd), S1 (horns), AU0 (talk), AU1 (balloons, leaves) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. S5 is on the big map; the bus stops and the choice of less motion each wait there for a line in `main.ts`. The game can read play equipment (SC4) and school yards (SC5), but the shipped world files have none before SC8. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.
+Of the ground, B2 is built; B1, B3 and B5 (texts) and the cuts C5, C6, C9, C11 and C12 are in work. These parts are built, not yet in the game: the rules P1, P4 and P5 (dogs), PO2, PO3, R1, T2, A2 to A5, the models W4, R3 (bus) and R4 (bicycle), and the sounds T6 (crowd), S1 (horns), AU0 (talk), AU1 (balloons, leaves) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. S5 with the bus stops, the school yards (SC2 to SC8) and the 200 km/h of the airplane (A1) are in the game. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.
 
 The letters: B and C the ground, T driving, P people, PO police, R bus and bicycle, SC schools, S horns and maps, A airplane and balloons, AU sounds, W animals, G numbers of people and cars, LC more places for the contact shade, SP people hit by water and paint.
 
