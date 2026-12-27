@@ -6,7 +6,7 @@
  */
 import type { PointXZ } from "../car/collision";
 import type { Box } from "../cars/collision";
-import type { StreetLifeData } from "./furniture";
+import type { BarrierRecord, GateRecord, StreetLifeData } from "./furniture";
 
 export interface BarrierPiece {
   readonly kind: "fence" | "hedge";
@@ -21,8 +21,8 @@ export interface BarrierPiece {
   readonly line: number;
   /** Half of the width that stops a car, in m; undefined when the piece is too low for that. */
   readonly halfWidth: number | undefined;
-  /** A mesh fence by the data; otherwise the seed chooses the look. */
-  readonly look?: "mesh" | undefined;
+  /** What the map tells about a fence; otherwise the seed chooses the look. */
+  readonly look?: BarrierRecord["look"] | undefined;
   /** The railing of a bridge, which also stops a walker. */
   readonly rail?: boolean | undefined;
 }
@@ -39,6 +39,8 @@ const MAX_OPENING = 3.5;
 const ROOM = 0.8;
 /** A rest shorter than this (m) goes with the opening. */
 const MIN_REST = 0.5;
+/** A gate up to this width (m) has one leaf; a wider one has two of half the width. */
+const ONE_LEAF = 2.5;
 /** Barriers lower than this (m) do not stop a car. */
 const MIN_HEIGHT = 0.2;
 const MIN_LENGTH = 0.01;
@@ -54,19 +56,94 @@ function seedOf([x, z]: PointXZ = [0, 0]): number {
   return ((hash ^ (hash >>> 15)) >>> 0) / 2 ** 32;
 }
 
+type Segment = readonly [a: PointXZ, b: PointXZ];
+
+const distance = (a: PointXZ, b: PointXZ) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** The point at a share of the way from a to b. */
+const between = (a: PointXZ, b: PointXZ, share: number): PointXZ => [
+  a[0] + (b[0] - a[0]) * share,
+  a[1] + (b[1] - a[1]) * share,
+];
+
+/** The first and the last metre of an open gate along its line. */
+const gateEnds = ([along, width]: GateRecord): Stretch => [along - width / 2, along + width / 2];
+
+/** What stands of a line beside its open gates, in m along it. Its own ends count as endless. */
+function besideGates(total: number, gates: readonly GateRecord[]): Stretch[] {
+  if (gates.length === 0) return [[-Infinity, Infinity]];
+  const parts: Stretch[] = [];
+  let from = -Infinity;
+  for (const [start, end] of gates.map(gateEnds).sort((a, b) => a[0] - b[0])) {
+    parts.push([from, start]);
+    from = Math.max(from, end);
+  }
+  parts.push([from, Infinity]);
+  return parts.filter(([a, b]) => Math.min(b, total) - Math.max(a, 0) >= MIN_REST);
+}
+
+/** The part of a line between two places along it, straight piece by straight piece. */
+function partOf(p: readonly PointXZ[], [from, to]: Stretch): Segment[] {
+  const found: Segment[] = [];
+  let start = 0;
+  p.slice(1).forEach((b, i) => {
+    const a = p[i] as PointXZ;
+    const length = distance(a, b);
+    const [first, last] = [from - start, to - start];
+    if (length > 0 && first < length && last > 0)
+      found.push([
+        first > 0 ? between(a, b, first / length) : a,
+        last < length ? between(a, b, last / length) : b,
+      ]);
+    start += length;
+  });
+  return found;
+}
+
+/**
+ * The leaves of an open gate, at 90 degrees to the way from post to post. A leaf hangs only on a
+ * part that stands: at the end of a line, one post belongs to the next line. A single leaf is as
+ * long as the gate is wide.
+ */
+function leavesOf(p: readonly PointXZ[], parts: readonly Stretch[], gate: GateRecord): Segment[] {
+  const [, width, side] = gate;
+  const [start, end] = gateEnds(gate);
+  const gap = partOf(p, [start, end]);
+  const [first, last] = [gap[0], gap.at(-1)];
+  if (side === 0 || !first || !last) return [];
+  const [a, b] = [first[0], last[1]];
+  const posts = [
+    ...(parts.some(([, to]) => to === start) ? [a] : []),
+    ...(parts.some(([from]) => from === end) ? [b] : []),
+  ];
+  const leaves = width > ONE_LEAF ? posts : posts.slice(0, 1);
+  const size = ((width / leaves.length) * side) / distance(a, b);
+  const [dx, dz] = [(b[1] - a[1]) * size, (a[0] - b[0]) * size];
+  return leaves.map((post) => [post, [post[0] + dx, post[1] + dz]]);
+}
+
+/** The straight pieces of a mapped line: what stands beside its gates, then their open leaves. */
+function segmentsOf({ p, gates = [] }: BarrierRecord): Segment[] {
+  const total = p.slice(1).reduce((sum, b, i) => sum + distance(p[i] as PointXZ, b), 0);
+  const parts = besideGates(total, gates);
+  return [
+    ...parts.flatMap((part) => partOf(p, part)),
+    ...gates.flatMap((gate) => leavesOf(p, parts, gate)),
+  ];
+}
+
 /** Every drawn piece: the hedges, then the fences, in the order of the drawn boxes. */
 export function barrierPieces(data: Pick<StreetLifeData, "hedges" | "fences">): BarrierPiece[] {
   return (["hedge", "fence"] as const).flatMap((kind) =>
-    data[`${kind}s`].flatMap(({ p, h, look, rail }, index) => {
+    data[`${kind}s`].flatMap((record, index) => {
+      const { p, h, look, rail } = record;
       const seed = seedOf(p[0]);
       const line = kind === "hedge" ? index : data.hedges.length + index;
-      return p.slice(1).flatMap((b, i): BarrierPiece[] => {
-        const a = p[i] as PointXZ;
-        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (length === 0) return [];
+      return segmentsOf(record).map(([a, b]): BarrierPiece => {
+        const length = distance(a, b);
         const solid = h >= MIN_HEIGHT && length >= MIN_LENGTH;
         const halfWidth = solid ? (kind === "fence" ? 0.025 : 0.4) : undefined;
-        return [{ kind, a, b, length, height: h, seed, line, halfWidth, look, rail }];
+        return { kind, a, b, length, height: h, seed, line, halfWidth, look, rail };
       });
     }),
   );
@@ -83,8 +160,7 @@ export function spareBoxes(pieces: readonly BarrierPiece[]): number {
 
 /** The point `along` metres from the start of a piece. */
 export function pointOn({ a, b, length }: BarrierPiece, along: number): PointXZ {
-  const share = along / length;
-  return [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
+  return between(a, b, along / length);
 }
 
 /** The outline of a stretch on the ground. */

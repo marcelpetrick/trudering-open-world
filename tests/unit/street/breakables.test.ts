@@ -131,6 +131,28 @@ describe("REQ-059 every kind on both sides of its limit", () => {
   });
 });
 
+describe("CR-09 an open gate", () => {
+  it("lets a car through, and beside it the fence and its open leaves stop the car", () => {
+    const [fence] = street.fence?.fences ?? [];
+    if (!fence) throw new Error("The street needs a fence");
+    const field = createBreakables({
+      grid: createCarCollisionGrid([]),
+      street: { ...emptyStreetLife(), fences: [{ ...fence, gates: [[20, 3, 1]] }] },
+      trees: [],
+      groundAt: flat,
+    });
+    expect(free(field)).toBe(true);
+    // The leaves stand at x = -1.5 and 1.5, from the line to z = -1.5.
+    expect(free(field, 0.65)).toBe(false);
+    expect(hit(field, 10, 8)).toMatchObject({ result: { contact: {} }, done: undefined });
+    const leaf = hit(field, 40, 1.5);
+    expect(leaf.done?.barrier?.from[1]).toBeCloseTo(0, 9);
+    expect(leaf.done?.barrier?.to[1]).toBeCloseTo(-1.5, 9);
+    // The fence beside the gate still stands.
+    expect(free(field, 8)).toBe(false);
+  });
+});
+
 describe("REQ-067 the railing of a bridge", () => {
   it("stops a walker until a car has torn it open; other fences let walkers pass (A-7)", () => {
     const p = [

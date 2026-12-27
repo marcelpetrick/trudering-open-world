@@ -70,14 +70,25 @@ export interface StreetLifeData {
   tables: OrientedSite[];
 }
 
+/**
+ * An open gate: its middle in metres along the line, its width, and the side on which its open
+ * leaves stand (left 1, right -1, no leaf 0). At an end of the line only a part of it opens.
+ */
+export type GateRecord = readonly [along: number, width: number, side: number];
+
 /** A mapped hedge or fence: its line and height in metres. */
 export interface BarrierRecord {
   readonly p: readonly XZ[];
   readonly h: number;
-  /** A mesh fence; without it the place of the line chooses the look. */
-  readonly look?: "mesh";
+  /**
+   * What the map tells about a fence; without it the place of the line chooses. `bars` are of
+   * metal: the pickets in a colour of the wire.
+   */
+  readonly look?: "mesh" | "pickets" | "boards" | "bars";
   /** The railing of a bridge: it also stops a walker, so nobody falls down (REQ-067). */
   readonly rail?: boolean;
+  /** The openings, which a vehicle passes (pipeline/gates.py). */
+  readonly gates?: readonly GateRecord[];
 }
 
 export function emptyStreetLife(): StreetLifeData {

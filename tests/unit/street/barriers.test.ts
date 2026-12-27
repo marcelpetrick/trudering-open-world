@@ -151,6 +151,140 @@ describe("barrierPieces", () => {
   });
 });
 
+describe("a line with open gates (CR-09)", () => {
+  type Line = Parameters<typeof barrierPieces>[0]["fences"][number];
+  const open = (gates: Line["gates"], more: Partial<Line> = {}) =>
+    barrierPieces({
+      hedges: [],
+      fences: [
+        {
+          p: [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+          ],
+          h: 1.4,
+          look: "bars",
+          ...more,
+          ...(gates && { gates }),
+        },
+      ],
+    });
+  const clean = (value: number) => +value.toFixed(6) + 0;
+  const ends = (pieces: readonly BarrierPiece[]) =>
+    pieces.map(({ a, b }) => [...a, ...b].map(clean));
+
+  it("is the same line without a gate and with an empty list", () => {
+    expect(open([])).toEqual(open(undefined));
+    expect(ends(open([]))).toEqual([
+      [0, 0, 10, 0],
+      [10, 0, 10, 10],
+    ]);
+  });
+
+  it("leaves a gap, and what stands keeps the seed, the line and the look", () => {
+    const pieces = open([[5, 3, 0]]);
+    expect(ends(pieces)).toEqual([
+      [0, 0, 3.5, 0],
+      [6.5, 0, 10, 0],
+      [10, 0, 10, 10],
+    ]);
+    const [whole] = open([]) as [BarrierPiece];
+    for (const piece of pieces) {
+      const { seed, line, look, height, halfWidth, kind } = whole;
+      expect(piece).toMatchObject({ seed, line, look, height, halfWidth, kind });
+      expect(piece.length).toBeCloseTo(
+        Math.hypot(piece.b[0] - piece.a[0], piece.b[1] - piece.a[1]),
+      );
+    }
+  });
+
+  it("hangs one leaf up to 2.5 m, at 90 degrees, on the side of the record", () => {
+    // Walking along the line to the east, the north (-z) is on the left.
+    expect(ends(open([[5, 2, 1]]))[3]).toEqual([4, 0, 4, -2]);
+    expect(ends(open([[5, 2.5, -1]]))[3]).toEqual([3.75, 0, 3.75, 2.5]);
+    const leaf = open([[5, 2, 1]])[3] as BarrierPiece;
+    const [post] = open([[5, 2, 1]]) as [BarrierPiece];
+    expect({ ...leaf, a: 0, b: 0, length: 0 }).toEqual({ ...post, a: 0, b: 0, length: 0 });
+    expect(leaf.length).toBe(2);
+  });
+
+  it("hangs two leaves of half the width in a wider gate", () => {
+    expect(ends(open([[5, 4, 1]])).slice(3)).toEqual([
+      [3, 0, 3, -2],
+      [7, 0, 7, -2],
+    ]);
+  });
+
+  it("opens around a corner, with leaves that do not cross", () => {
+    const pieces = ends(open([[10, 4, 1]]));
+    expect(pieces.slice(0, 2)).toEqual([
+      [0, 0, 8, 0],
+      [10, 2, 10, 10],
+    ]);
+    // Both stand square to the straight way from post to post.
+    const half = clean(Math.SQRT2);
+    expect(pieces.slice(2)).toEqual([
+      [8, 0, clean(8 + Math.SQRT2), -half],
+      [10, 2, clean(10 + Math.SQRT2), clean(2 - Math.SQRT2)],
+    ]);
+  });
+
+  it("lets a rest under 0.5 m go, and hangs the leaf on the part that stands", () => {
+    // 0.4 m would stand before the gate.
+    expect(ends(open([[1.4, 2, 1]]))).toEqual([
+      [2.4, 0, 10, 0],
+      [10, 0, 10, 10],
+      [2.4, 0, 2.4, -2],
+    ]);
+    // Between two gates 0.3 m would stand; the order in the record does not matter.
+    const two = [
+      [5.3, 2, 0],
+      [3, 2, 0],
+    ] as const;
+    expect(ends(open(two))).toEqual([
+      [0, 0, 2, 0],
+      [6.3, 0, 10, 0],
+      [10, 0, 10, 10],
+    ]);
+  });
+
+  it("opens only up to the end of the line, also from a gate beyond it", () => {
+    expect(ends(open([[20, 3, -1]]))).toEqual([
+      [0, 0, 10, 0],
+      [10, 0, 10, 8.5],
+      // It runs south there, so the right side is the west. The other post is no part of this line:
+      // one leaf closes the whole gate.
+      [10, 8.5, 7, 8.5],
+    ]);
+    expect(ends(open([[-0.5, 3, 0]]))[0]).toEqual([1, 0, 10, 0]);
+    // A gate as long as the line leaves nothing, not even a leaf.
+    expect(open([[10, 30, 1]])).toEqual([]);
+    // Far behind the end nothing opens and no leaf hangs.
+    expect(ends(open([[40, 3, 1]]))).toEqual(ends(open([])));
+  });
+
+  it("keeps a mapped line that is shorter than a rest, and a hedge opens too", () => {
+    const p = [
+      [0, 0],
+      [0.3, 0],
+    ] as const;
+    expect(barrierPieces({ hedges: [{ p, h: 1 }], fences: [] })).toHaveLength(1);
+    const hedge = {
+      p: [
+        [0, 0],
+        [9, 0],
+      ] as const,
+      h: 1,
+      gates: [[4, 2, 0]] as const,
+    };
+    expect(ends(barrierPieces({ hedges: [hedge], fences: [] }))).toEqual([
+      [0, 0, 3, 0],
+      [5, 0, 9, 0],
+    ]);
+  });
+});
+
 describe("stretches", () => {
   it("gives points and the outline along the piece", () => {
     const piece = { ...line(5), b: [3, 4] as const };

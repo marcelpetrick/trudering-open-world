@@ -58,10 +58,14 @@ const WIRE: readonly Rgb[] = [
 const LIGHT_GREEN: Rgb = [0.09, 0.16, 0.026];
 const DARK_GREEN: Rgb = [0.03, 0.078, 0.02];
 
+/** The colours of each fence; bars are pickets of metal. */
+const FENCE_COLOURS = { boards: WOOD, pickets: PICKET, mesh: WIRE, bars: WIRE } as const;
+
 const pick = <T>(list: readonly T[], share: number) =>
   list[Math.min(list.length - 1, Math.floor(share * list.length))] as T;
 
-/** The look of a piece; the pieces of one mapped line look alike. The map does not tell the kind. */
+/** The look of a piece; the pieces of one mapped line look alike. Where the map does not tell the
+ * kind of a fence, the seed chooses it. */
 export function barrierLook({ kind, seed, look }: BarrierPiece): BarrierLook {
   // The later digits of the seed choose the colour, so that every kind has all of its colours.
   const second = (seed * 97) % 1;
@@ -71,10 +75,9 @@ export function barrierLook({ kind, seed, look }: BarrierPiece): BarrierLook {
     ) as [number, number, number];
     return { kind, color: [r, g, b], seed };
   }
-  if (look) return { kind: look, color: pick(WIRE, second), seed };
-  if (seed < 0.4) return { kind: "boards", color: pick(WOOD, second), seed };
-  if (seed < 0.75) return { kind: "pickets", color: pick(PICKET, second), seed };
-  return { kind: "mesh", color: pick(WIRE, second), seed };
+  const fence = look ?? (seed < 0.4 ? "boards" : seed < 0.75 ? "pickets" : "mesh");
+  const color = pick(FENCE_COLOURS[fence], second);
+  return { kind: fence === "bars" ? "pickets" : fence, color, seed };
 }
 
 /** One corner of the box: its end (0 or 1), its side (-1 or 1) and whether it is at the top. */

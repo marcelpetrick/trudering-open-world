@@ -69,6 +69,33 @@ describe("the look of a mapped line", () => {
     const pieces = barrierPieces({ hedges: [], fences });
     expect(new Set(pieces.map((piece) => barrierLook(piece).kind))).toEqual(new Set(["mesh"]));
   });
+  it("is what the map tells, in the colours of that kind (CR-09)", () => {
+    const looks = (look?: "mesh" | "pickets" | "boards" | "bars") =>
+      barrierPieces({
+        hedges: [],
+        fences: Array.from({ length: 60 }, (_, i) => ({
+          p: [
+            [i, 7],
+            [i, 9],
+          ] as const,
+          h: 1,
+          ...(look && { look }),
+        })),
+      }).map((piece) => barrierLook(piece));
+    const colours = (list: readonly BarrierLook[]) =>
+      new Set(list.map(({ color }) => color.join()));
+    const byChance = looks();
+    for (const kind of ["mesh", "pickets", "boards"] as const) {
+      const mapped = looks(kind);
+      expect(new Set(mapped.map((look) => look.kind))).toEqual(new Set([kind]));
+      expect(colours(mapped)).toEqual(colours(byChance.filter((look) => look.kind === kind)));
+    }
+    // Metal bars: the pattern of the pickets in the colours of the wire.
+    const bars = looks("bars");
+    expect(new Set(bars.map(({ kind }) => kind))).toEqual(new Set(["pickets"]));
+    expect(colours(bars)).toEqual(colours(looks("mesh")));
+  });
+
   it("is one of three fences, the same for the whole line, and every kind occurs", () => {
     const pieces = line("fences", 0, 1, 60);
     const kinds = pieces.map((piece) => barrierLook(piece).kind);
