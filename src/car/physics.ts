@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { RoadSurface } from "../roads/height";
+import { BOOST, boostedAcceleration } from "./boost";
 import type { Flight } from "./flight";
 import { redHatchback } from "./spec";
 import type { Tracks, VehicleSpec } from "./spec";
@@ -52,6 +53,8 @@ export interface CarInput {
   readonly steer: number;
   readonly brake: boolean;
   readonly handbrake: boolean;
+  /** REQ-085: five times the acceleration on the gas in a forward gear (see boost.ts). */
+  readonly boost?: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -163,7 +166,10 @@ export function surfaceGrip(surface: RoadSurface, spec: VehicleSpec = redHatchba
   return spec.ground[surface].grip;
 }
 
-/** Speed after one tick of engine, resistances and engine braking. */
+/**
+ * Speed after one tick of engine, resistances and engine braking. `boostLimit` is the largest
+ * acceleration of a boost; undefined without one.
+ */
 function driveSpeed(
   speed: number,
   gear: number,
@@ -173,6 +179,7 @@ function driveSpeed(
   spec: VehicleSpec,
   traction: number,
   slope: number,
+  boostLimit: number | undefined,
 ): number {
   const perTorque = (totalRatio(gear, spec) * spec.efficiency) / spec.wheelRadius;
   const direction = gear < 0 ? -1 : 1;
@@ -191,12 +198,14 @@ function driveSpeed(
     heading *
     (0.5 * AIR_DENSITY * spec.dragArea * speed ** 2 + spec.rollingCoeff * spec.mass * GRAVITY);
   const grade = gradeForce(slope) * spec.mass;
-  // At rest the automatic gearbox and the brakes hold the car on a slope that it cannot climb.
-  if (heading === 0 && force * direction <= Math.max(0, grade * direction)) return 0;
   // The spinning parts weigh most in first gear.
   const spin = totalRatio(gear, spec) / totalRatio(1, spec);
   const moved = spec.mass * (1 + (spec.inertia - 1) * spin ** 2);
-  const next = speed + ((force - resistance - grade) / moved) * CAR_STEP_SECONDS;
+  let push = force - resistance;
+  if (boostLimit !== undefined) push = boostedAcceleration(push / moved, boostLimit) * moved;
+  // At rest the automatic gearbox and the brakes hold the car on a slope that it cannot climb.
+  if (heading === 0 && push * direction <= Math.max(0, grade * direction)) return 0;
+  const next = speed + ((push - grade) / moved) * CAR_STEP_SECONDS;
   // Resistances, engine braking and a slope stop the car; they never reverse it.
   const pushing = grade === 0 && force !== 0 && Math.sign(force) !== -heading;
   const crossed = heading !== 0 && Math.sign(next) !== heading && !pushing;
@@ -283,6 +292,8 @@ const DRIFT_CATCH = 8;
 const DRIFT_PULL = 0.12;
 /** Share of the drive force that a held slide leaves; the rest spins the wheels. */
 const DRIFT_DRIVE = 0.6;
+/** A boost in a held slide gets this share of the grip; more would load the tail until it grips. */
+const DRIFT_BOOST = 0.4;
 /** Beyond the first slip angle (rad) this gets weaker, and from the second one on the car spins. */
 const SPIN_BEGINS = 1.2;
 const SPINS = 1.5;
@@ -352,6 +363,8 @@ const tick = {
   /** The rear wheels are locked, and they alone slow the car. */
   rearOnly: false,
   rearLocked: false,
+  /** The boost drives both axles by the load on them (REQ-085). */
+  boosting: false,
   grip: 1,
   loadShift: 0,
   /**
@@ -369,11 +382,13 @@ const tick = {
 /** Integrate the tyre forces at the front and rear axle in the car's frame. */
 function corner(state: CarState, spec: VehicleSpec): Moved {
   const { roadSteer, along, brake, service, rearOnly, rearLocked, grip, loadShift } = tick;
-  const { loose, aim, hold, calm } = tick;
+  const { boosting, loose, aim, hold, calm } = tick;
   const rear = spec.rearAxleOffset;
   const front = spec.wheelBase - rear;
   const frontShare = rear / spec.wheelBase + loadShift;
   const rearShare = 1 - frontShare;
+  // A tail that the driver holds loose keeps its own share, as without boost.
+  const frontDriveShare = boosting && loose < 1 ? frontShare : spec.frontDriveShare;
   const frontBraked = sideShare(brake, spec.tractionLimit);
   const rearBraked = sideShare(brake * spec.rearBrakeUse, spec.tractionLimit);
   const slideGrip = spec.gripLimit * grip * rearShare * spec.slidingGrip;
@@ -382,7 +397,7 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
   // Traction control gives the driven tyres only what is left beside their side grip.
   const driveLimit =
     Math.sqrt(1 - spec.steerReserve ** 2) /
-    Math.max(spec.frontDriveShare / frontLimit, (1 - spec.frontDriveShare) / rearLimit);
+    Math.max(frontDriveShare / frontLimit, (1 - frontDriveShare) / rearLimit);
   const pedal = brake > 0 ? 0 : along * (aim === 0 ? 1 : DRIFT_DRIVE);
   const spared = Math.min(pedal, driveLimit) - pedal;
   const step = CAR_STEP_SECONDS / TYRE_STEPS;
@@ -401,7 +416,7 @@ function corner(state: CarState, spec: VehicleSpec): Moved {
       Math.abs(rearSlip) / spec.rearPeakSlip,
     );
     const drive = pedal + spared * Math.min(1, used) ** 2;
-    const frontDrive = drive * spec.frontDriveShare;
+    const frontDrive = drive * frontDriveShare;
     const rearDrive = drive - frontDrive;
     const frontSide = frontBraked * Math.max(spec.steerReserve, sideShare(frontDrive, frontLimit));
     const rearSide = rearBraked * Math.max(spec.steerReserve, sideShare(rearDrive, rearLimit));
@@ -681,6 +696,7 @@ export function stepCar(
   const steerAngle = approach(state.steerAngle, target, rate * CAR_STEP_SECONDS);
 
   tick.rearLocked = input.handbrake && Math.abs(state.speed) >= LOCK_SPEED;
+  tick.boosting = input.boost === true && gear > 0 && gas >= BOOST.gas && !braking;
   tick.grip = Math.max(MIN_GRIP, grip);
   tick.rearOnly = rearOnly;
   tick.brake = braking && !rearOnly ? brake : 0;
@@ -688,6 +704,7 @@ export function stepCar(
   loosen(state, steer, gas, spec);
   tick.roadSteer = steerOnRoad(state, steerAngle, pull, spec);
 
+  const boostGrip = tick.pull === undefined ? 1 : DRIFT_BOOST;
   // Speed along the car after the pedals and the resistances, before the tyres turn it.
   const rolling = rolls(state, spec);
   const along = rolling ? state.speed : state.speed * Math.cos(slipAngle);
@@ -695,7 +712,17 @@ export function stepCar(
     ? along
     : braking
       ? approach(along, 0, brake * CAR_STEP_SECONDS)
-      : driveSpeed(along, gear, gas, rpm, shiftTime > 0, spec, traction, slope);
+      : driveSpeed(
+          along,
+          gear,
+          gas,
+          rpm,
+          shiftTime > 0,
+          spec,
+          traction,
+          slope,
+          tick.boosting ? spec.tractionLimit * tick.grip * boostGrip : undefined,
+        );
   tick.along = (pushed - along) / CAR_STEP_SECONDS;
   const shift = (0 - tick.along * spec.massHeight) / (spec.wheelBase * GRAVITY);
   const loadShift = state.tyres?.loadShift ?? 0;
@@ -726,11 +753,13 @@ export function stepCar(
       ? Math.abs(moved.speed - state.speed) / (CAR_STEP_SECONDS * spec.tractionLimit * tick.grip)
       : 0;
   moved.tyres.brakeSlip = 1 - Math.sqrt(1 - Math.min(1, slowed));
+  // The gears follow a boost as much faster; else their pauses would hold the car at the red line.
+  const gearStep = CAR_STEP_SECONDS * (tick.boosting ? BOOST.factor : 1);
   moved.drive = {
     gear,
     // Capped: only "held long enough" matters, so a parked car keeps one state.
-    gearTime: Math.min(gearTime + CAR_STEP_SECONDS, spec.minGearTime),
-    shiftTime: Math.max(0, shiftTime - CAR_STEP_SECONDS),
+    gearTime: Math.min(gearTime + gearStep, spec.minGearTime),
+    shiftTime: Math.max(0, shiftTime - gearStep),
     rpm,
     // Lit only while the service brake slows the car; a stopped car is dark.
     braking: input.brake && moved.speed !== 0,
