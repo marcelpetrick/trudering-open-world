@@ -93,11 +93,13 @@ export interface Outcome {
   readonly came: number;
 }
 
+/** One chase to its end. `incidents`: how often the player has rammed a police car. */
 export function pursuit(
   world: World,
   seed: number,
   top: number,
   cars: readonly SquadCar[],
+  incidents = 0,
 ): Outcome {
   const random = createRng(1000 + seed);
   const squad = createSquad(
@@ -123,12 +125,11 @@ export function pursuit(
     const player = drive(poses);
     const canSee = (x: number, z: number) =>
       Math.cos(Math.atan2(x - player.x, z - player.z) - player.heading) > Math.SQRT1_2;
-    const all = squad.step(state.phase, {
-      player,
-      boxes: [{ ...player, ...SIZE }],
-      people: [],
-      canSee,
-    });
+    const all = squad.step(
+      state.phase,
+      { player, boxes: [{ ...player, ...SIZE }], people: [], canSee },
+      incidents,
+    );
     all.forEach((pose, index) => pose && came.add(index));
     poses = all.filter((pose) => pose !== undefined);
     const bodies = poses.map(bodyOf);

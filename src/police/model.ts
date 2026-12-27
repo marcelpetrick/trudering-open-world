@@ -3,7 +3,7 @@
  * The police car of the chase (REQ-051): a short saloon of the traffic system (REQ-077) in silver,
  * with a blue band and the word POLIZEI from the shader (carMaterial.ts), and two blue lights on the
  * roof that flash in turn. The car carries no coat of arms. All police cars of a chase (REQ-061) are
- * instances of the same meshes, so four cost no more calls than one: at most two for the bodies,
+ * instances of the same meshes, so ten cost no more calls than one: at most two for the bodies,
  * near and far, and two for the lights. A car that the player has hit is one call more (REQ-082).
  */
 import {
@@ -88,7 +88,7 @@ function createLight(side: number) {
     POLICE_SHAPE.height + LIGHT[1] / 2 - SUNK,
     BAR_Z,
   );
-  const mesh = new InstancedMesh(geometry, material, POLICE.cars.length);
+  const mesh = new InstancedMesh(geometry, material, POLICE.most);
   // The cars move in every frame, so cached bounds would be stale.
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -97,8 +97,8 @@ function createLight(side: number) {
 
 /** Builds the cars once; they stay hidden and cost no draw call until `update` places one. */
 export function createPoliceModel(): PoliceModel {
-  const bodies = createFleet("Police cars", POLICE.cars.length);
-  const cars = POLICE.cars.map((_, id) => ({
+  const bodies = createFleet("Police cars", POLICE.most);
+  const cars = Array.from({ length: POLICE.most }, (_, id) => ({
     ...{ id, variant: POLICE_VARIANT, paint: paintOf(POLICE_VARIANT, id) },
     ...{ x: 0, z: 0, pose: { ...STILL, driver: 1 } },
     place: undefined as PolicePose | undefined,

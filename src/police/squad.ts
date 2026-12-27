@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The police cars of one chase (REQ-061): two at first, a third and a fourth while the player gets
- * away. Each has a driver of its own (drive.ts). They share the lanes, the way to the player and
- * the search for a way off the lane, so four cars cost little more than one. No car drives through
- * another one. Pure.
+ * away, and up to ten when the player rams police cars. Each has a driver of its own (drive.ts). They
+ * share the lanes, the way to the player and the search for a way off the lane, so more cars cost
+ * little more than one. No car drives through another one. Pure.
+ *
+ * There are ten slots. A car comes only into an empty one, so there are never more than ten.
+ * The game does not count `incidents` yet (REQ-061), so its chases have the four cars by time.
  */
 import type { ChasePhase } from "./chase";
 import {
@@ -16,7 +19,7 @@ import {
   type PoliceView,
   type PoliceWorld,
 } from "./drive";
-import { POLICE, steps } from "./rules";
+import { POLICE, steps, wantedCars } from "./rules";
 
 /** The body of a police car, for whoever must not drive or walk through it. */
 export const bodyOf = ({ x, z, heading, speed }: PolicePose) => ({
@@ -29,44 +32,70 @@ export const bodyOf = ({ x, z, heading, speed }: PolicePose) => ({
   height: HEIGHT,
 });
 
+/** A slot that has no time of its own: only rammed police cars fill it. */
+const CALLED: SquadCar = { after: Infinity, maxSpeed: POLICE.maxSpeed };
+
 export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLICE.cars) {
   const office = createPoliceOffice(world.graph);
-  const drivers = cars.map(({ maxSpeed }) => createPoliceDriver(world, office, maxSpeed));
-  let poses: (PolicePose | undefined)[] = cars.map(() => undefined);
+  const slots = Array.from({ length: POLICE.most }, (_, index) => cars[index] ?? CALLED);
+  const drivers = slots.map(({ maxSpeed }) => createPoliceDriver(world, office, maxSpeed));
+  let poses: (PolicePose | undefined)[] = slots.map(() => undefined);
   /** Steps of this chase so far. */
   let chasing = 0;
+  /** No further car is called before this step of the chase. */
+  let nextAt = 0;
   /** The cars that a tank has pressed in this chase (REQ-082). */
   const pressed = new Set<number>();
+  const isDue = ({ after }: SquadCar) => chasing > steps(after);
+
+  /** The empty slot that gets a car now, once the player has rammed police cars; -1 for none. */
+  function calledSlot(incidents: number): number {
+    const wanted = wantedCars(slots.filter(isDue).length, incidents);
+    const filled = poses.filter((pose) => pose !== undefined).length;
+    return filled < wanted && chasing >= nextAt ? poses.indexOf(undefined) : -1;
+  }
 
   return {
-    /** One fixed step in a phase of the chase. Each car keeps its place in the list. */
+    /**
+     * One fixed step in a phase of the chase. Each car keeps its slot in the list. `incidents` is how
+     * often the player has rammed a police car in this chase.
+     */
     step(
       phase: ChasePhase,
       view: Omit<PoliceView, "partners">,
+      incidents = 0,
     ): readonly (PolicePose | undefined)[] {
       if (phase === "idle") {
-        chasing = 0;
+        chasing = nextAt = 0;
         pressed.clear();
       } else if (phase === "chasing") chasing += 1;
+      const crowded = incidents > 0;
+      office.crowd(crowded);
+      const called = crowded ? calledSlot(incidents) : -1;
       const next = [...poses];
       drivers.forEach((driver, index) => {
-        const waits = pressed.has(index) || chasing <= steps((cars[index] as SquadCar).after);
+        const comes = crowded
+          ? index === called
+          : !pressed.has(index) && isDue(slots[index] as SquadCar);
+        const drives = poses[index] !== undefined || comes;
         const partners = next.flatMap((pose, other) =>
           pose && other !== index ? [bodyOf(pose)] : [],
         );
-        next[index] = driver.step(waits ? "idle" : phase, { ...view, partners });
+        next[index] = driver.step(drives ? phase : "idle", { ...view, partners });
       });
+      if (next[called]) nextAt = chasing + steps(POLICE.dispatchGap);
       poses = next;
       return poses;
     },
-    /** A tank rolls over this car: it is out until the next chase. */
+    /** A tank rolls over this car: it is out until the next chase, or until another one is called. */
     leave(index: number): void {
       pressed.add(index);
+      nextAt = chasing + steps(POLICE.replaceAfter);
       poses = poses.map((pose, other) => (other === index ? undefined : pose));
     },
-    /** All the cars are out. */
+    /** All the cars are out, and no other one is called. */
     get beaten(): boolean {
-      return pressed.size === cars.length;
+      return !office.crowded && pressed.size === cars.length;
     },
     /** A short trial chase while the game loads, see warmUp in drive.ts. */
     warmUp(player: { readonly x: number; readonly z: number }): void {

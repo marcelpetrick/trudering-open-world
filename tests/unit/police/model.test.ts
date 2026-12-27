@@ -75,8 +75,8 @@ describe("the police car model (REQ-051)", () => {
     expect(model.ownShapes).toBe(1);
   });
 
-  it("draws four cars with the calls of one, and no fifth (REQ-061)", () => {
-    const { model, near, lamps } = parts();
+  it("draws ten cars with the calls of one, and no eleventh (REQ-061)", () => {
+    const { model, near, far, lamps } = parts();
     const others = [20, 30, 40].map((x) => ({ ...pose, x, z: -15 }));
     model.update([pose, undefined, ...others.slice(1)], { ...NEAR, x: 25 }, true, 0);
     const placed = new Matrix4();
@@ -84,10 +84,21 @@ describe("the police car model (REQ-051)", () => {
       expect(mesh.count).toBe(3);
       mesh.getMatrixAt(2, placed);
       expect(new Vector3().setFromMatrixPosition(placed).x).toBe(40);
-      expect(mesh.instanceMatrix.count).toBe(4);
+      expect(mesh.instanceMatrix.count).toBe(10);
     }
-    model.update([pose, ...others, pose], NEAR, true, 0);
-    expect(lamps[0]?.count).toBe(4);
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ ...pose, x: 5 + i, z: -15 }));
+    model.update(eleven, NEAR, true, 0);
+    expect([near, far, ...lamps].map(({ visible, count }) => visible && count)).toEqual([
+      ...[10, false, 10, 10],
+    ]);
+    // Bodies near and far, and two lights: ten cars add no mesh. All are silver police cars.
+    expect(model.group.children).toHaveLength(4);
+    const cars = Array.from({ length: 10 }, (_, slot) => slot);
+    const paints = cars.map((slot) => instanceValues(near, "instancePaint", slot));
+    expect(new Set(paints.map(String)).size).toBe(1);
+    expect(cars.flatMap((slot) => instanceValues(near, "instanceVariant", slot))).toEqual(
+      cars.map(() => POLICE_VARIANT),
+    );
   });
 
   it("a hit car has dents of its own and drives on with them; the others stay instances (REQ-082)", () => {

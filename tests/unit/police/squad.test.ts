@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-061: two to four police cars in one chase, each from its own place and never through another.
+// crowd.test.ts has the chases with up to ten.
 import { describe, expect, it } from "vitest";
 import { boxContact } from "../../../src/cars/collision";
 import { createRng } from "../../../src/rng";
@@ -20,6 +21,8 @@ function squad() {
   });
 }
 const PLAYER = { x: -1.5, z: 0, heading: 0, speed: 0 };
+/** No police car in any of the ten slots. */
+const NOBODY = Array.from({ length: 10 }, () => undefined);
 /** The player drives away at 90 km/h, so nobody arrives; back at the start after each 400 m. */
 const fleeing = (step: number) => ({ ...PLAYER, z: ((step * 25) / 60) % 400, speed: 25 });
 
@@ -42,7 +45,9 @@ describe("the police cars of a chase (REQ-061)", () => {
       expect(came).toBeGreaterThanOrEqual(after);
       expect(came).toBeLessThan(after + 5);
     });
-    expect(all[0]).toHaveLength(4);
+    expect(all[0]).toHaveLength(10);
+    // Without a rammed police car nobody else comes.
+    expect(all.every((poses) => poses.slice(4).every((pose) => pose === undefined))).toBe(true);
   });
 
   it("come from 80 to 150 m away, the second one from the other side", () => {
@@ -87,7 +92,7 @@ describe("the police cars of a chase (REQ-061)", () => {
     expect(all.at(-1)?.filter(Boolean)).toHaveLength(2);
     const leaving = chase(20, "leaving", police).all;
     expect(leaving.every((poses) => poses[2] === undefined && poses[3] === undefined)).toBe(true);
-    expect(police.step("idle", view())).toEqual([undefined, undefined, undefined, undefined]);
+    expect(police.step("idle", view())).toEqual(NOBODY);
     const again = chase(5, "chasing", police).all;
     expect(first(again, 0)).toBe(0);
     expect(first(again, 1)).toBeGreaterThanOrEqual(steps(4));
@@ -99,7 +104,7 @@ describe("the police cars of a chase (REQ-061)", () => {
     expect(police.beaten).toBe(false);
     const { all } = chase(60, "chasing", police);
     expect(all.every(([one]) => one === undefined)).toBe(true);
-    expect(all.at(-1)?.slice(1).every(Boolean)).toBe(true);
+    expect(all.at(-1)?.map(Boolean).indexOf(false, 1)).toBe(4);
     for (const car of [1, 2, 3]) police.leave(car);
     expect(police.beaten).toBe(true);
     expect(chase(1, "chasing", police).all.flat().filter(Boolean)).toEqual([]);
@@ -112,6 +117,6 @@ describe("the police cars of a chase (REQ-061)", () => {
   it("warms up with a trial chase and leaves the squad idle", () => {
     const police = squad();
     police.warmUp({ x: -1.5, z: 0 });
-    expect(police.step("idle", view())).toEqual([undefined, undefined, undefined, undefined]);
+    expect(police.step("idle", view())).toEqual(NOBODY);
   });
 });

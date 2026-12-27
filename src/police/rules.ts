@@ -63,6 +63,23 @@ export const POLICE = {
     { after: 25, maxSpeed: 90 / 3.6 },
     { after: 50, maxSpeed: 90 / 3.6 },
   ],
+  /**
+   * The hardest chase: each police car that the player rams calls so many more (wantedCars), and
+   * there are never more cars than `most`.
+   */
+  perIncident: 2,
+  most: 10,
+  /** Seconds between two of these cars, and from the loss of a car to the next one. */
+  dispatchGap: 1.5,
+  replaceAfter: 3,
+  /** Out of view and farther away than this (m) a car drops out: another one can be closer. */
+  lostRange: 160,
+  /** Out of view it also drops out after it has held up the others for so many seconds. */
+  holdUpTime: 1.5,
+  /** The gap (m) between two of them that stand or drive in a queue. */
+  crowdGap: 0.8,
+  /** They share one way to the player, which is found again after so many seconds. */
+  wayAge: 1,
   /** A later car comes from another side: the cosine of the angle to each other one is below this. */
   otherSide: 0.5,
   /** Among the unseen places, those with a way at most this much longer than the best. */
@@ -206,6 +223,14 @@ export const POLICE = {
   /** Turning by this much (rad) on the spot is progress too, up to half a turn in all. */
   turnProgress: 0.5,
 } as const;
+
+/**
+ * How many police cars a chase wants (REQ-061) when `due` of them have come by time alone and the
+ * player has rammed police cars `incidents` times.
+ */
+export function wantedCars(due: number, incidents: number): number {
+  return Math.min(POLICE.most, due + POLICE.perIncident * incidents);
+}
 
 /** Seconds of game time as a whole number of fixed steps. */
 export function steps(seconds: number): number {
