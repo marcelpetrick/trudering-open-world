@@ -308,6 +308,56 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 **Assumptions:** the look stays that of the real Trudering on a bright day, not a cartoon. New textures are CC0 or made by code. **Risks:** steps 28 to 31 change every reference picture, so the pictures are renewed only after a person or a reviewer has compared them. The start may not take longer than today (REQ-001), so step 25 adds no data to load.
 
+#### Change requests of 2026-12-26
+
+The owner gave 23 change requests ([the text](change-requests-2026-12-26.md)). Each checkbox is a criterion in the [requirements](requirements.md#requirements). The designs were compared with each other and with the text before the work started. The work runs in five waves; after each wave come the speed scenes, the new limits ([D-040](decisions.md#decisions)), a review in a fresh context and a release.
+
+| Wave | What it brings | Release |
+|---|---|---|
+| 0 | The light (L0) and the calm display (H0), both built. These rows (D0), the baseline of the speed (G1), the limit of the start code (Q0) | – |
+| 1 | The ground for all: `main.ts` in parts (B2, C5, C6, C9 to C12), texts in four languages, one table of actions (B4), places for notes and gauges (B5), the schools, and rules, sounds and models that the game does not use yet | v0.32.0 |
+| 2 | Driving, flying, the maps, the horns, the speed checks, the animals and the bus as a vehicle. Before it, two more CI jobs ([D-039](decisions.md#decisions)) | v0.33.0 |
+| 3 | Life in the streets, ten police cars, the riders of the bus, balloons, shots of paint and the bicycle | v0.34.0 |
+| 4 | More people and cars by the measured time, and the review of the whole | v0.34.0 |
+
+State on 2026-12-27. *Built* means: committed with its tests on a work branch; of all these only the light is on `main`. *Own branch* means: not yet joined with the others. *In work* means: a work branch for it exists, without a commit for it. All else is *open*.
+
+| Request | Requirements | Waves | State | Built | In work | Open | Release |
+|---|---|---|---|---|---|---|---|
+| CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | open | – | – | T1 | v0.33.0 |
+| CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | open | – | – | PO2, PO4 | v0.33.0 |
+| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in work | – | AU2 | PO1, P3, PO5 | v0.34.0 |
+| CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built | PO3 (own branch) | – | PO6 | v0.34.0 |
+| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built | T2 | – | B5, T3 | v0.33.0 |
+| CR-06 · Language selection and complete localization | REQ-084 | 1 | open | – | – | B1, B3, B6, B7 | v0.32.0 |
+| CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | open | – | – | P4, P5, P8, P9 | v0.34.0 |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in work | – | AU0, P1 | P2, P3, P6, P7, P8, P9 | v0.34.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | part built | SC2, SC3, SC6, SC7 | – | SC1, SC4, SC5, SC8, SC9 | v0.32.0 |
+| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in work | – | S1 | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
+| CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
+| CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | v0.32.0 |
+| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | in work | – | AU3 | R1, R3, R5, R6, R8 | v0.34.0 |
+| CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | part built | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
+| CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | open | – | – | A2, A3 | v0.33.0 |
+| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in work | – | A4, A5, AU1 | P2, SP, A7, A9 | v0.34.0 |
+| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in work | – | A4, A5, A6, AU1 | A8, A9 | v0.34.0 |
+| CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | open | – | – | S5, S6 | v0.33.0 |
+| CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | open | – | – | A1 | v0.33.0 |
+| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | in work | – | N0 | G1 to G6, LC | v0.34.0 |
+| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | part built, part in work | W4 (own branch) | AU1 | W1, W2, W3, W5 | v0.33.0 |
+| CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | part built, part in work | T5 | T6 | T7 | v0.32.0; the crowd in v0.33.0 |
+| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in work | – | R2, AU3 | R4, R7, R8 | v0.34.0 |
+
+Of the ground, B2 is in work, and all other parts are open. SC4, SC5, R3, R4, S5 and PO1 come next.
+
+The letters: B and C the ground, T driving, P people, PO police, R bus and bicycle, SC schools, S horns and maps, A airplane and balloons, AU sounds, W animals, G numbers of people and cars, LC more places for the contact shade, SP people hit by water and paint.
+
+**Order that must hold:** B2 before all other cuts of `main.ts`. The new world files of the schools (SC8) before every test with fixed numbers from the map. The filter for the crows (SC2) before SC8. The baseline (G1) before any higher number of people or cars. If time is short, S7 goes first, then the open benchmark page (G5).
+
+**Risks:** the start code, the draw calls and the triangles grow with each wave, so each wave is measured. Ten police cars and more traffic both cost processor time; the numbers of people and cars wait for that measurement. No native reader has checked Croatian, Chinese and Polish ([A-84](requirements.md#assumptions-to-confirm)). A phone is only simulated until the owner runs the benchmark on a real one.
+
+**Open:** v0.32.0 to v0.34.0 were also planned for older steps (16, 21, 22, 26, 27 and 29 to 36). Which of them goes with which wave is not decided.
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -511,6 +561,29 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-27 | "Use up to eight subagents, and plan ahead. Get all done." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); the change requests of 2026-12-26 are built side by side |
 | 2026-12-27 | "Put that clip into the repo." | the clip of the police chase, with its credits, is in [docs/media](media/README.md) |
 | 2026-12-27 | "Make a workflow.md that describes the work, research, implement, review and release workflow, with Mermaid diagrams." | [How the work runs](workflow.md#how-the-work-runs) |
+| 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Officers can pull the player from a stopped tank" (CR-04) | REQ-095, REQ-051; tasks PO3, PO6 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Shift boost and tachometer gauge" (CR-05) | REQ-085; tasks T2, B5, T3 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Language selection and complete localization" (CR-06) | REQ-084; tasks B1, B3, B6, B7 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Pedestrians walking dogs" (CR-07) | REQ-087, REQ-026; tasks P4, P5, P8, P9 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Near-miss heckles, angry motorists and witnesses to damage" (CR-08) | REQ-088, REQ-028, REQ-031; tasks AU0, P1, P2, P3, P6, P7, P8, P9 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Recheck aerial and map features around all three schools" (CR-09) | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070; tasks SC2, SC3, SC6, SC7, SC1, SC4, SC5, SC8, SC9 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "A horn for every vehicle type" (CR-10) | REQ-086; tasks S1, S3, S7 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Blue regular car with twin white stripes" (CR-11) | REQ-083; tasks S4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Tap S on foot to summon the car" (CR-12) | REQ-071, REQ-006, REQ-030; tasks B8 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Drive a school bus and carry passengers between bus stops" (CR-13) | REQ-090, REQ-058; tasks AU3, R1, R3, R5, R6, R8 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "All cars can crush hedges at 10 km/h" (CR-14) | REQ-059; tasks T4, R5 (the bus) in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Steer the parachute and animate the landing" (CR-15) | REQ-071; tasks A2, A3 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Drop water or paint balloons from the airplane" (CR-16) | REQ-096; tasks A4, A5, AU1, P2, SP, A7, A9 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Fire paint balloons from the tank" (CR-17) | REQ-097, REQ-058; tasks A4, A5, A6, AU1, A8, A9 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Make map markers larger and easier to spot" (CR-18) | REQ-063, REQ-054; tasks S5, S6 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Raise the airplane’s top speed to 200 km/h" (CR-19) | REQ-057, REQ-064; tasks A1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Add pedestrians and civilian traffic when performance allows" (CR-20) | REQ-091, REQ-026; tasks N0, G1 to G6, LC in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Frequent fawns and occasional wolves in wooded areas" (CR-21) | REQ-092; tasks W4, AU1, W1, W2, W3, W5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Higher ramps and applause for each new ramp jump" (CR-22) | REQ-067; tasks T5, T6, T7 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-26 | "Kids’ bicycle with a cat on the rear rack" (CR-23) | REQ-093, REQ-058, REQ-068; tasks R2, AU3, R4, R7, R8 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 
 ## Risks
 
