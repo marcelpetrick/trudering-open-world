@@ -19,7 +19,6 @@ import {
   type NpcCrash,
   type WreckFx,
 } from "../../../src/npc";
-import { MAX_WRECKS } from "../../../src/cars/wrecks";
 import { BUBBLE_LIFT, type BubbleCanvas } from "../../../src/npc/bubbles";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
@@ -514,18 +513,23 @@ describe("NPC layer", () => {
     expect(after.speed).toBeCloseTo(1250 / (1250 + mass), 6);
   });
 
-  it("keeps at most MAX_WRECKS thrown cars and makes room once one rests (REQ-039)", () => {
-    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
+  it("throws a car too many only once a wreck rests out of view (REQ-039, REQ-088)", () => {
+    const maxWrecks = 6;
+    const layer = createNpcLayer(town(), {
+      ...{ heightAt: () => 0, seed: 4, maxWrecks },
+      // No driver gets out: a wreck with a driver beside it stays.
+      insideFootprint: () => true,
+    });
     const camera = above();
     layer.update(1 / 60, { x: 0, z: 0 }, camera);
-    const hits = layer.simulation.cars.slice(0, MAX_WRECKS + 1);
+    const hits = layer.simulation.cars.slice(0, maxWrecks + 1);
     for (const car of hits) {
       car.speed = 0;
       layer.collideCar(facing(carPose(town(), car), 3.5, 8));
     }
     // No room for the seventh thrown car while all others fly: it stops in its lane for 3 s.
-    expect(layer.stats.wrecks).toBe(MAX_WRECKS);
-    const last = hits[MAX_WRECKS];
+    expect(layer.stats.wrecks).toBe(maxWrecks);
+    const last = hits[maxWrecks];
     if (!last) throw new Error("no car");
     expect(layer.simulation.cars).toEqual(expect.arrayContaining([last]));
     expect([last.stalled, last.speed]).toEqual([3, 0]);
@@ -534,10 +538,16 @@ describe("NPC layer", () => {
     expect(layer.object3d.children.slice(4).every((mesh) => !mesh.castShadow)).toBe(true);
     batch?.layers.enable(3);
     if (batch) batch.castShadow = true;
-    // Once the others rest, a new crash throws it and drops a resting wreck.
+    // The others rest, but in view none of them disappears: it only stalls again.
     for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
     layer.collideCar(facing(carPose(town(), last), 3.5, 8));
-    expect(layer.stats.wrecks).toBe(MAX_WRECKS);
+    expect(layer.simulation.cars).toContain(last);
+    // Nobody looks for a moment: a new crash throws it and drops one of them.
+    for (let i = 0; i < 12; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    layer.update(0.1, { x: 0, z: 0 }, away());
+    expect(layer.stats.wrecks).toBe(maxWrecks);
+    layer.collideCar(facing(carPose(town(), last), 3.5, 8));
+    expect(layer.stats.wrecks).toBe(maxWrecks);
     expect(layer.simulation.cars).not.toContain(last);
     layer.update(0.01, { x: 0, z: 0 }, camera);
     const thrown = layer.object3d.children.find(

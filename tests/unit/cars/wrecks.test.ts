@@ -88,8 +88,8 @@ function shift(mesh: Mesh, variant: number) {
 }
 
 describe("wreck meshes (REQ-039)", () => {
-  it("allows a pile-up of six wrecks", () => {
-    expect(MAX_WRECKS).toBe(6);
+  it("allows a pile-up of eight wrecks, the most shapes of their own (REQ-082, REQ-088)", () => {
+    expect(MAX_WRECKS).toBe(8);
   });
 
   it("follows each thrown car at the pose of its body and drops it when it goes", () => {

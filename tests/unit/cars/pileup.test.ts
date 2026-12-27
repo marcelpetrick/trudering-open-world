@@ -115,11 +115,72 @@ describe("pile-up of thrown cars", () => {
     expect(pileup.wrecks[0]?.body.resting).toBe(true);
     const third = () =>
       pileup.throwCar(laneCar(3, 0, 50).car, { x: 0, z: 50, heading: 0 }, sideHit(0, 50, 10));
+    pileup.sweep(0.1, () => false);
     expect(third()).toBeUndefined();
     for (let t = 0; t < (KEEP_HIT_SECONDS - 50 * FLIGHT_STEP) / FLIGHT_STEP + 1; t++)
       pileup.step([]);
     expect(third()).toBeDefined();
     expect(pileup.wrecks.map(({ id }) => id)).toEqual([3]);
+  });
+
+  /** A full pile-up: cars at x = 20, 40 ... that have come to rest long ago. */
+  function full(most: number, holds?: (id: number) => boolean) {
+    const pileup = createPileup(flat, undefined, most, holds);
+    const add = (id: number) =>
+      pileup.throwCar(
+        laneCar(id, id * 20, 0).car,
+        { x: id * 20, z: 0, heading: 0 },
+        sideHit(id * 20, 0, 10),
+      );
+    for (let id = 1; id <= most; id++) add(id);
+    for (let t = 0; t < 120; t++) pileup.step([]);
+    return { pileup, add, ids: () => pileup.wrecks.map(({ id }) => id) };
+  }
+
+  it("never gives up a wreck in view, nor one whose driver is outside (REQ-088)", () => {
+    let outside = 0;
+    const { pileup, add, ids } = full(3, (id) => id === outside);
+    // Nobody has looked yet, so each of them may be in view.
+    expect(pileup.wreckRoom()).toBe(false);
+    pileup.sweep(0.1, () => true);
+    expect(pileup.wreckRoom()).toBe(false);
+    expect(add(9)).toBeUndefined();
+    // Wreck 2 gets out of view, but its driver stands beside it.
+    pileup.sweep(0.1, (x) => Math.abs(x - 40) > 5);
+    outside = 2;
+    expect(pileup.wreckRoom()).toBe(false);
+    expect(add(9)).toBeUndefined();
+    outside = 0;
+    expect(pileup.wreckRoom()).toBe(true);
+    // To ask takes nothing away.
+    expect(ids()).toEqual([1, 2, 3]);
+    expect(add(9)).toBeDefined();
+    expect(ids()).toEqual([1, 3, 9]);
+    expect(createPileup(flat, undefined, 1).wreckRoom()).toBe(true);
+  });
+
+  it("takes a police car in any case, and asks for room again after it (REQ-082, REQ-088)", () => {
+    const { pileup, add, ids } = full(2);
+    pileup.sweep(0.1, () => true);
+    pileup.take(laneCar(-1, 0, 50).car, { x: 0, z: 50, heading: 0 });
+    expect(ids()).toEqual([1, 2, -1]);
+    // One place too many is taken: one wreck out of view is not enough for the next car.
+    pileup.sweep(0.1, (x) => x !== pileup.wrecks[0]?.body.x);
+    expect(pileup.wreckRoom()).toBe(false);
+    expect(add(9)).toBeUndefined();
+    pileup.sweep(0.1, (x) => x < 1);
+    expect(pileup.wreckRoom()).toBe(true);
+    pileup.take(laneCar(-2, 0, 90).car, { x: 0, z: 90, heading: 0 });
+    expect(ids()).toEqual([-1, -2]);
+  });
+
+  it("tows no wreck that somebody still needs (REQ-088)", () => {
+    const { pileup } = full(2);
+    const hidden = () => false;
+    expect(pileup.sweep(UNSEEN_SECONDS + 0.5, hidden, (id) => id === 2)).toEqual([1]);
+    // Its time out of view begins only now.
+    expect(pileup.sweep(UNSEEN_SECONDS - 0.1, hidden)).toEqual([]);
+    expect(pileup.sweep(0.2, hidden)).toEqual([2]);
   });
 
   it("pushes a wreck again when it is hit again", () => {

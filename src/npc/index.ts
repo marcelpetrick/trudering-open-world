@@ -3,7 +3,7 @@
  * NPC traffic and pedestrians as one scene layer: the cars in two levels of detail (REQ-077, one
  * draw call each, in the meshes of the parked cars: carFleet.ts), one instanced mesh for all people,
  * and one for the speech bubbles while someone shouts (REQ-031). Each thrown car (REQ-039, at most
- * MAX_WRECKS = 6) is one more draw call, and so is each hit car that drives on (REQ-068, at most 4;
+ * MAX_WRECKS = 8) is one more draw call, and so is each hit car that drives on (REQ-068, at most 4;
  * at most OWN_SHAPES = 8 of both together, REQ-082).
  * Parts on the road, skid marks and steam are one draw call each. The simulation is in
  * simulation.ts.

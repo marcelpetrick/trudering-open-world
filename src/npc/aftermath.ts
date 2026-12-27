@@ -2,20 +2,50 @@
 /**
  * REQ-068: what happens after a crash of a traffic car: its damage (crashDamage.ts), its driver
  * (drivers.ts) and its way back into the traffic (driveOn.ts). A car that cannot drive, or finds no
- * way, waits for the tow truck: it goes once nobody looks (REQ-026). Pure state.
+ * way, waits for the tow truck: it goes once nobody looks (REQ-026). REQ-088: it also remembers each
+ * crash with the player, for what the driver says. Pure state.
  */
 import { boxContact, circleOutOfBox, type Box, type Velocity } from "../cars/collision";
 import { drives, hurt, newDamage, type CarDamage } from "../cars/crashDamage";
 import { startDriveOn, stepDriveOn, type DriveOn } from "./driveOn";
-import { DRIVER_RADIUS, createDrivers, type Driver } from "./drivers";
+import {
+  DRIVER_RADIUS,
+  createDrivers,
+  type CrashMemory,
+  type Driver,
+  type DriverCar,
+  type DriverCue,
+} from "./drivers";
 import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "../cars/flight";
 import type { Pose, RoadGraph } from "./graph";
 import { isFlat, type Wreck, type WreckEvent } from "../cars/pileup";
+import { sameCrash } from "./street/startRules";
 
 /** At most so many damaged cars drive in the traffic: each one is a draw call of its own. */
 export const MAX_BATTERED = 4;
 /** A car that drives on keeps this far (m) from everything. */
 const GAP = 0.3;
+
+/** REQ-088: from this closing speed (m/s) a contact with the player's vehicle is a crash. */
+export const INCIDENT_SPEED = 5 / 3.6;
+/** The rear of a car: from its end (-1) to here. */
+const REAR = -0.6;
+
+/**
+ * REQ-088: true when the player, who moves at (vx, vz), drove into the rear of a car: at most 45
+ * degrees from its way.
+ */
+export function fromBehind(heading: number, { vx, vz }: Motion, hitAt: number): boolean {
+  const along = vx * Math.sin(heading) + vz * Math.cos(heading);
+  return hitAt <= REAR && along > 0 && along >= Math.hypot(vx, vz) * Math.SQRT1_2;
+}
+interface Motion {
+  readonly vx: number;
+  readonly vz: number;
+}
+
+/** REQ-088: a car that stands on its lane while its driver is out. `hitAt`: see DriverCar. */
+export type Standing = Pick<DriverCar, "id" | "box" | "hitAt">;
 
 /** A car that is back on its lane. */
 export interface Joined {
@@ -32,6 +62,13 @@ export interface Around {
   readonly people: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   /** The railings of bridges, for the drivers on foot: a car knows them from `wall`. */
   readonly railings?: readonly Box[] | undefined;
+  /** The player, at whom the drivers yell (REQ-088). */
+  readonly player?: { readonly x: number; readonly z: number } | undefined;
+}
+
+/** A crash with the player, and when (s) the last contact was. */
+interface Crash extends CrashMemory {
+  last: number;
 }
 
 interface CrashRecord {
@@ -47,10 +84,13 @@ export function createAftermath(
   graph: RoadGraph,
   world: FlightWorld,
   inside: (x: number, z: number) => boolean,
-  onComplain: (driver: Driver) => void,
+  onCue: (cue: DriverCue) => void,
 ) {
   const records = new Map<number, CrashRecord>();
+  /** Apart from the damage: a car that is whole again for the picture still knows the player. */
+  const crashes = new Map<number, Crash>();
   const drivers = createDrivers();
+  let time = 0;
   /** The damaged cars that drive in the traffic again. */
   const battered = new Map<number, Wreck>();
 
@@ -58,6 +98,12 @@ export function createAftermath(
     const record = records.get(id) ?? { damage: newDamage(), hitAt: 0, stranded: false };
     records.set(id, record);
     return record;
+  }
+
+  /** The crash that a contact now belongs to. */
+  function lasting(id: number): Crash | undefined {
+    const crash = crashes.get(id);
+    return crash && sameCrash(time - crash.last, drivers.isOut(id)) ? crash : undefined;
   }
 
   function place(body: Body, { x, z, heading }: Pose, speed: number) {
@@ -107,6 +153,40 @@ export function createAftermath(
     get drivers(): readonly Driver[] {
       return drivers.out;
     },
+    driverOf: drivers.of,
+    /** True while the driver of this car is outside. */
+    isOut: (id: number): boolean => drivers.isOut(id),
+    /** True once they are back in the car and it may drive on. */
+    ready: drivers.ready,
+    /** REQ-088: true while the driver has something to do with a player at this place. */
+    busy: (id: number, player: { readonly x: number; readonly z: number }): boolean =>
+      drivers.busy(id, player, crashes.get(id)),
+    /** REQ-088: the last crash of this car with the player. */
+    crashOf: (id: number): CrashMemory | undefined => crashes.get(id),
+    /** REQ-088: the player crashed into this car, maybe from behind. */
+    crash(id: number, rear: boolean) {
+      const same = lasting(id);
+      if (same) same.last = time;
+      else {
+        const done = { yelled: false, looked: false, smoked: false };
+        crashes.set(id, { rear, again: crashes.has(id), ...done, last: time });
+      }
+    },
+    /** REQ-088: the player touches the car: the crash goes on, but this is none of its own. */
+    touch(id: number) {
+      const same = lasting(id);
+      if (same) same.last = time;
+    },
+    /**
+     * REQ-088: the driver who looks at the damage begins to smoke, once in a crash with the player.
+     * Returns them for the scene; undefined when they do not.
+     */
+    smoke(id: number): Driver | undefined {
+      const crash = crashes.get(id);
+      const driver = crash && !crash.smoked ? drivers.smoke(id) : undefined;
+      if (crash && driver) crash.smoked = true;
+      return driver;
+    },
     battered: battered as ReadonlyMap<number, Wreck>,
     /** The body of a damaged car goes with its car on the lane. */
     follow(id: number, pose: Pose, speed: number) {
@@ -120,7 +200,7 @@ export function createAftermath(
     heal(most: number, eye: { readonly x: number; readonly z: number }) {
       const distance = ({ body }: Wreck) => Math.hypot(body.x - eye.x, body.z - eye.z);
       const nearest = [...battered.values()].sort((a, b) => distance(a) - distance(b));
-      for (const { id } of nearest.slice(most)) {
+      for (const { id } of nearest.slice(Math.max(0, most))) {
         battered.delete(id);
         records.delete(id);
       }
@@ -137,9 +217,15 @@ export function createAftermath(
     },
     /**
      * One step of the drivers and of the cars that drive on. Returns the cars that have reached
-     * their lane: they are no wrecks any more.
+     * their lane: they are no wrecks any more. `standing`: the hit cars that never left theirs.
      */
-    step(dt: number, wrecks: readonly Wreck[], around: Around): Joined[] {
+    step(
+      dt: number,
+      wrecks: readonly Wreck[],
+      around: Around,
+      standing: readonly Standing[] = [],
+    ): Joined[] {
+      time += dt;
       const joined: Joined[] = [];
       for (const { id, body } of wrecks) {
         battered.delete(id);
@@ -153,19 +239,26 @@ export function createAftermath(
       const boxOf = ({ body }: Wreck) => ({ ...bodyBox(body), speed: 0, vx: body.vx, vz: body.vz });
       // The first cars in the list that can drive get the free places in the traffic.
       let places = MAX_BATTERED - battered.size;
-      const cars = wrecks.map((wreck) => {
+      const cars = wrecks.map((wreck): DriverCar => {
         const { id, body } = wreck;
         const { damage, hitAt, stranded, drive } = recordOf(id);
         const crushed = wreck.press !== undefined;
         const able = body.face === "wheels" && !crushed && !stranded && drives(damage);
         const still = body.resting && !drive;
         if (able) places -= 1;
-        return { id, box: bodyBox(body), still, hitAt, crushed, drives: able && places >= 0 };
+        const box = bodyBox(body);
+        const crash = crashes.get(id);
+        return { id, box, still, hitAt, crushed, drives: able && places >= 0, crash };
       });
+      for (const car of standing)
+        cars.push({
+          ...{ ...car, still: true, crushed: false, drives: true },
+          crash: crashes.get(car.id),
+        });
       const all = [...around.boxes, ...wrecks.map(boxOf)];
-      const { railings } = around;
-      for (const driver of drivers.step(dt, cars, { boxes: all, inside, railings }))
-        onComplain(driver);
+      const { railings, player } = around;
+      for (const cue of drivers.step(dt, cars, { boxes: all, inside, railings, player }))
+        onCue(cue);
       for (const wreck of wrecks) {
         const { id, body } = wreck;
         const record = recordOf(id);
@@ -193,8 +286,8 @@ export function createAftermath(
     },
     /** Forgets the cars that are neither wrecks nor in the traffic. */
     keep(here: (id: number) => boolean) {
-      for (const id of records.keys()) if (!here(id)) records.delete(id);
-      for (const id of battered.keys()) if (!here(id)) battered.delete(id);
+      for (const ids of [records, crashes, battered])
+        for (const id of ids.keys()) if (!here(id)) ids.delete(id);
     },
   };
 }

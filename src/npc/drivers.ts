@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-068: the driver of a car that was hit (A-68). Once the car stands they get out unhurt, walk
- * round it to the side of the kerb, look at the damage and complain. Later they get in again when
- * the car still drives, or wait beside it for the tow truck. They run from anything that comes
- * towards them, and nothing ever touches them (REQ-031). Pure state, without random numbers.
+ * REQ-068, REQ-088: the driver of a car that was hit (A-68, A-88). Once the car stands they get out
+ * unhurt. If it was the player, they yell at them first. Then they walk round the car to the side of
+ * the kerb and look at the damage. Later they get in again when the car still drives, or wait beside
+ * it for the tow truck. They run from anything that comes towards them, and nothing ever touches them
+ * (REQ-031). Pure state, without random numbers.
  */
 import {
   boxContact,
@@ -30,16 +31,37 @@ export interface DriverCar {
   readonly crushed?: boolean;
   /** Where it was hit along the car, from -1 (rear) to 1 (front). */
   readonly hitAt: number;
+  /** The crash with the player's vehicle; undefined when only other cars hit this one. */
+  readonly crash?: CrashMemory | undefined;
 }
 
-/** Inside, on the way to the kerb side, looking at the damage, on the way back, ready to drive. */
-export type DriverStage = "in" | "out" | "look" | "back" | "ready";
+/**
+ * REQ-088: a crash with the player's vehicle, and what its driver has done already. Each happens at
+ * most once in a crash. The driver sets `yelled` and `looked`, aftermath.ts the rest.
+ */
+export interface CrashMemory {
+  /** The player drove into the rear end. */
+  readonly rear: boolean;
+  /** The driver knows the player from an earlier crash. */
+  readonly again: boolean;
+  yelled: boolean;
+  looked: boolean;
+  smoked: boolean;
+}
+
+/**
+ * Inside, yelling at the player, on the way to the kerb side, looking at the damage, smoking there, on
+ * the way back, ready to drive.
+ */
+export type DriverStage = "in" | "yell" | "out" | "look" | "smoke" | "back" | "ready";
+
+/** Where they get out: at a door or, when both are blocked, at an end of the car. */
+export type Exit = "left" | "right" | "rear" | "front";
 
 export interface Driver extends Pose {
   readonly id: number;
   stage: DriverStage;
-  /** The side of the door they use: 1 left, -1 right. */
-  door: number;
+  exit: Exit;
   /** Seconds in this stage. */
   seconds: number;
   /** m/s; 0 while they stand. */
@@ -52,10 +74,27 @@ export interface Driver extends Pose {
   end: number | undefined;
   /** No way leads on: they stay where they are. */
   settled: boolean;
-  /** How often they have complained, the seconds left of the bubble, and its line. */
+  /**
+   * How often they have complained, the seconds since then, the seconds left of the bubble and of the
+   * wave of the arm, and the line (its place in DRIVER_LINES).
+   */
   said: number;
+  silent: number;
   shouting: number;
+  waving: number;
   line: number;
+  /** How far the right arm is raised and its elbow is folded (rad) while they smoke. */
+  raise: number;
+  fold: number;
+}
+
+/** REQ-088: a driver begins to say something. */
+export interface DriverCue {
+  /** They yell at the player, look at the damage, or complain in any other case. */
+  readonly kind: "yell" | "look" | "aside";
+  readonly driver: Driver;
+  readonly rear: boolean;
+  readonly again: boolean;
 }
 
 export interface DriverWorld {
@@ -65,31 +104,48 @@ export interface DriverWorld {
   readonly inside: (x: number, z: number) => boolean;
   /** The railings of bridges, which stop a walker (A-66). */
   readonly railings?: readonly Box[] | undefined;
+  /** The walker or the vehicle of the player. Without it nobody yells at them. */
+  readonly player?: XZ | undefined;
 }
 
-/** What they say: short German lines as in REQ-031, at most 16 graphemes each. */
-export const DRIVER_LINES = [
-  "Mein Auto!",
-  "So ein Mist!",
-  "Na super!",
-  "Mein Lack!",
-  "Zefix!",
-  "Des zahlst du!",
-  "Frisch poliert!",
-  "Augen auf, ey!",
-  "Mir geht's gut!",
-  "Wo schaust hin?",
-  "Leasingwagen!",
-  "Bro, mein Auto!",
-] as const;
+/**
+ * What they say: short German lines as in REQ-031, at most 16 graphemes each. The code asks for a line
+ * by its ID, so the words can come from the texts of the game later.
+ */
+const WORDS = {
+  "driver.car": "Mein Auto!",
+  "driver.mess": "So ein Mist!",
+  "driver.great": "Na super!",
+  "driver.paint": "Mein Lack!",
+  "driver.darn": "Zefix!",
+  "driver.pay": "Des zahlst du!",
+  "driver.polished": "Frisch poliert!",
+  "driver.eyes": "Augen auf, ey!",
+  "driver.fine": "Mir geht's gut!",
+  "driver.where": "Wo schaust hin?",
+  "driver.lease": "Leasingwagen!",
+  "driver.bro": "Bro, mein Auto!",
+} as const;
+export type DriverLineId = keyof typeof WORDS;
+export const driverWords = (id: DriverLineId): string => WORDS[id];
+/** All IDs and their words, in the order of the rows of the speech bubbles. */
+export const DRIVER_LINE_IDS = Object.keys(WORDS) as DriverLineId[];
+export const DRIVER_LINES: readonly string[] = DRIVER_LINE_IDS.map(driverWords);
 
 /** Radius (m) that stays free around a driver. */
 export const DRIVER_RADIUS = 0.35;
 /** The car stands so long (s) before they get out; they look so long before they get in again. */
 export const GET_OUT_SECONDS = 1.2;
 export const LOOK_SECONDS = 9;
-/** They complain when they arrive and again after this time (s); a bubble stays for SAY_SECONDS. */
-const SAY_AGAIN = 5;
+/** REQ-088: they yell for so long (s) at a player who is at most this far (m) away. */
+export const YELL_SECONDS = 4;
+export const YELL_RANGE = 40;
+/** They smoke for so long (s), and at a car that cannot drive until the cigarette is gone. */
+export const SMOKE_SECONDS = 14;
+export const SMOKE_END = 40;
+/** Who runs from a car or cannot get out complains at most every so many seconds. */
+export const ASIDE_EVERY = 6;
+/** The bubble of a line stays for so long (s), that of a yell for YELL_SECONDS. */
 const SAY_SECONDS = 2.5;
 /** Walking and running pace (m/s) and how fast they turn (rad/s). */
 const WALK = 1.5;
@@ -114,6 +170,18 @@ const PATIENCE = 1;
 interface Local {
   readonly side: number;
   readonly along: number;
+}
+
+/** The places to get out, the best one first, and how far they turn from the way of the car (rad). */
+const EXITS: readonly Exit[] = ["left", "right", "rear", "front"];
+const TURNS: Readonly<Record<Exit, number>> = {
+  ...{ left: Math.PI / 2, right: -Math.PI / 2, rear: Math.PI, front: 0 },
+};
+function exitPlace({ halfWidth, halfLength }: Box, exit: Exit): Local {
+  const [wide, long] = [halfWidth + ROOM, halfLength + ROOM];
+  if (exit === "rear" || exit === "front")
+    return { side: 0, along: exit === "rear" ? -long : long };
+  return { side: exit === "left" ? wide : -wide, along: 0.1 };
 }
 
 function toLocal(box: Box, { x, z }: XZ): Local {
@@ -156,7 +224,7 @@ function slipOut(at: XZ, car: Box, step: number, free: (to: XZ) => boolean): XZ 
   return { x: at.x + (way.x - at.x) * share, z: at.z + (way.z - at.z) * share };
 }
 
-/** The next place on the way round the car to `target`, which is beside it. */
+/** The next place on the way round the car to `target`, which is beside it or at one of its ends. */
 export function wayRound(
   box: Box,
   at: Local,
@@ -166,6 +234,12 @@ export function wayRound(
   const [wide, long] = [box.halfWidth + ROOM, box.halfLength + ROOM];
   const own = at.side < 0 ? -1 : 1;
   const beside = Math.abs(at.side) >= box.halfWidth + DRIVER_RADIUS;
+  if (target.side === 0) {
+    const goal = Math.sign(target.along);
+    if (at.along * goal >= box.halfLength + DRIVER_RADIUS) return target;
+    // Along the side to that end; from the other end to the corner first.
+    return { side: own * wide, along: (beside ? goal : -goal) * long };
+  }
   if (own * target.side > 0 && beside) return target;
   // Along the own side to the corner first, then across the end of the car.
   if (at.along * end < long - THERE) return { side: own * wide, along: end * long };
@@ -212,12 +286,18 @@ function escape(driver: XZ, own: Box, boxes: DriverWorld["boxes"]): XZ | undefin
   return undefined;
 }
 
+const isNear = (a: XZ, b: XZ | undefined) =>
+  b !== undefined && Math.hypot(a.x - b.x, a.z - b.z) <= YELL_RANGE;
+const outOfCar = ({ stage }: Driver) => stage !== "in" && stage !== "ready";
+
 export function createDrivers() {
   const drivers = new Map<number, Driver>();
+  /** Who has begun to say something in this step. */
+  let cues: DriverCue[] = [];
 
+  /** Begins a stage. The arm of a smoker goes down with the end of the scene, whoever ends it. */
   function enter(driver: Driver, stage: DriverStage) {
-    driver.stage = stage;
-    driver.seconds = 0;
+    Object.assign(driver, { stage, seconds: 0, raise: 0, fold: 0 });
   }
 
   /** They start to look for a way again. */
@@ -253,50 +333,85 @@ export function createDrivers() {
     driver.heading += Math.sign(turn) * Math.min(Math.abs(turn), TURN * dt);
   }
 
-  const doorOf = (box: Box, side: number) =>
-    toWorld(box, { side: side * (box.halfWidth + ROOM), along: 0.1 });
+  const placeAt = (box: Box, exit: Exit) => toWorld(box, exitPlace(box, exit));
 
   /**
-   * The door that opens: the left one, else the right one, else none. A tank presses the driver out
-   * in any case. Nobody gets out over the railing of a bridge, however near the car stands to it.
+   * Where they get out: the first of EXITS with room, else nowhere. A tank presses the driver out in
+   * any case. Nobody gets out over the railing of a bridge, however near the car stands to it.
    */
-  function openDoor(
+  function openExit(
     { box, crushed }: DriverCar,
     { boxes, inside, railings = [] }: DriverWorld,
-  ): number | undefined {
+  ): Exit | undefined {
     const solid = [...boxes, ...railings];
-    const sides = [1, -1].filter((side) => !railBetween(box, doorOf(box, side), railings));
-    const open = sides.find((side) => {
-      const { x, z } = doorOf(box, side);
+    const exits = EXITS.filter((exit) => !railBetween(box, placeAt(box, exit), railings));
+    const open = exits.find((exit) => {
+      const { x, z } = placeAt(box, exit);
       return !inside(x, z) && !solid.some((other) => circleOutOfBox(x, z, DRIVER_RADIUS, other));
     });
-    return open ?? (crushed ? (sides[0] ?? 1) : undefined);
+    return open ?? (crushed ? (exits[0] ?? "left") : undefined);
   }
 
-  function say(driver: Driver) {
-    driver.said += 1;
-    driver.line = driverLine(driver.id, driver.said);
-    driver.shouting = SAY_SECONDS;
+  function say(driver: Driver, kind: DriverCue["kind"], { crash }: DriverCar) {
+    const said = driver.said + 1;
+    const seconds = kind === "yell" ? YELL_SECONDS : SAY_SECONDS;
+    const line = driverLine(driver.id, said);
+    Object.assign(driver, { said, line, silent: 0, shouting: seconds, waving: seconds });
+    cues.push({ kind, driver, rear: crash?.rear ?? false, again: crash?.again ?? false });
   }
 
-  /** One step of somebody outside; true when they complain in it. */
-  function outside(driver: Driver, car: DriverCar, dt: number, world: DriverWorld): boolean {
+  /** REQ-088: they yell once in a crash. If the player is too far away then, they leave it out. */
+  function yell(driver: Driver, car: DriverCar, { player }: DriverWorld) {
+    const { crash } = car;
+    if (!crash || crash.yelled) return;
+    crash.yelled = true;
+    if (!isNear(driver, player)) return;
+    seek(driver, "yell");
+    driver.pace = 0;
+    say(driver, "yell", car);
+  }
+
+  /** They are at the damage. They speak of it once in a crash. */
+  function arrive(driver: Driver, car: DriverCar) {
+    const { crash } = car;
+    enter(driver, "look");
+    if (crash ? crash.looked : driver.said > 0) return;
+    if (crash) crash.looked = true;
+    say(driver, crash ? "look" : "aside", car);
+  }
+
+  /** One step of somebody who stands: they yell at the player, or smoke. */
+  function stand(driver: Driver, { box, still, drives }: DriverCar, dt: number, player?: XZ) {
+    const { stage, seconds } = driver;
+    const at = stage === "yell" ? (player ?? box) : box;
+    face(driver, Math.atan2(at.x - driver.x, at.z - driver.z), dt);
+    if (stage === "yell") {
+      if (seconds >= YELL_SECONDS) seek(driver, "out");
+    } else if (!still) seek(driver, "out");
+    else if (drives && seconds >= SMOKE_SECONDS) seek(driver, "back");
+    else if (seconds >= SMOKE_END) enter(driver, "look");
+  }
+
+  /** One step of somebody outside. */
+  function outside(driver: Driver, car: DriverCar, dt: number, world: DriverWorld) {
     const { box } = car;
-    const said = driver.said;
-    driver.shouting = Math.max(0, driver.shouting - dt);
     const run = escape(driver, box, world.boxes);
+    if (!run) yell(driver, car, world);
     const from = { x: driver.x, z: driver.z };
     let near: number | undefined;
     driver.fleeing = run !== undefined;
     if (run) {
       const to = { x: driver.x + run.x, z: driver.z + run.z };
-      if (driver.shouting === 0) say(driver);
+      if (driver.silent >= ASIDE_EVERY) say(driver, "aside", car);
       walk(driver, to, RUN, dt, world.inside);
+      // What they did is over: they yell and smoke only once.
       seek(driver, "out");
+    } else if (driver.stage === "yell" || driver.stage === "smoke") {
+      stand(driver, car, dt, world.player);
     } else {
       const place =
         driver.stage === "back"
-          ? { side: driver.door * (box.halfWidth + ROOM), along: 0.1 }
+          ? exitPlace(box, driver.exit)
           : { side: -(box.halfWidth + ROOM), along: car.hitAt * (box.halfLength - 0.4) };
       if (!car.still) driver.settled = false;
       const at = toLocal(box, driver);
@@ -307,13 +422,10 @@ export function createDrivers() {
       if (!there) near = nearEnd(box, at, place);
       if (driver.stage === "look") {
         face(driver, Math.atan2(box.x - driver.x, box.z - driver.z), dt);
-        if (driver.said === 1 && driver.seconds >= SAY_AGAIN) say(driver);
         if (!there) seek(driver, "out");
         else if (car.drives && car.still && driver.seconds >= LOOK_SECONDS) seek(driver, "back");
-      } else if (there && driver.stage === "out") {
-        enter(driver, "look");
-        if (driver.shouting === 0) say(driver);
-      } else if (there) enter(driver, car.drives && car.still ? "ready" : "look");
+      } else if (there && driver.stage === "out") arrive(driver, car);
+      else if (there) enter(driver, car.drives && car.still ? "ready" : "look");
     }
     // Nothing touches them, however close it comes, and a railing stops them.
     const { railings = [] } = world;
@@ -331,53 +443,91 @@ export function createDrivers() {
     const creeps = Math.hypot(driver.x - from.x, driver.z - from.z) < CREEP * dt;
     driver.held = near !== undefined && creeps ? driver.held + dt : 0;
     if (near !== undefined && driver.held >= PATIENCE) hold(driver, near);
-    return driver.said > said;
   }
 
-  const outOfCar = ({ stage }: Driver) => stage !== "in" && stage !== "ready";
+  function sitDown({ id, box: { x, z, heading } }: DriverCar): Driver {
+    const driver: Driver = {
+      ...{ id, x, z, heading, stage: "in", exit: "left", seconds: 0, pace: 0, phase: 0 },
+      ...{ fleeing: false, said: 0, silent: Infinity, shouting: 0, waving: 0, line: 0 },
+      ...{ held: 0, end: undefined, settled: false, raise: 0, fold: 0 },
+    };
+    drivers.set(id, driver);
+    return driver;
+  }
+
+  /** One step of somebody in the car: they get out once it stands and there is room. */
+  function insideCar(driver: Driver, car: DriverCar, world: DriverWorld) {
+    const { box, crash, crushed, drives } = car;
+    Object.assign(driver, { x: box.x, z: box.z });
+    if (driver.stage === "ready") return;
+    if (!car.still) driver.seconds = 0;
+    if (driver.seconds < GET_OUT_SECONDS && !crushed) return;
+    const exit = openExit(car, world);
+    if (exit === undefined) {
+      // Nobody can get out: they call from inside, and drive on when they can.
+      if (drives && driver.seconds >= LOOK_SECONDS) enter(driver, "ready");
+      else if (crash && isNear(driver, world.player) && driver.silent >= ASIDE_EVERY)
+        say(driver, "aside", car);
+      return;
+    }
+    const place = placeAt(box, exit);
+    if (!crushed && escape(place, box, world.boxes)) return;
+    Object.assign(driver, { exit, ...place, heading: box.heading + TURNS[exit] });
+    seek(driver, "out");
+    yell(driver, car, world);
+  }
 
   return {
     /** The drivers who are out of their cars, to draw. */
     get out(): readonly Driver[] {
       return [...drivers.values()].filter(outOfCar);
     },
+    /** The driver of this car, wherever they are. */
+    of: (id: number): Driver | undefined => drivers.get(id),
+    /** True when the driver stands or walks outside. */
+    isOut(id: number): boolean {
+      const driver = drivers.get(id);
+      return driver !== undefined && outOfCar(driver);
+    },
     /** True when the driver is back in the car and it may drive on. */
     ready: (id: number): boolean => drivers.get(id)?.stage === "ready",
-    /** Steps the drivers of these cars, and forgets those of the others. Returns who complains. */
-    step(dt: number, cars: readonly DriverCar[], world: DriverWorld): Driver[] {
-      const loud: Driver[] = [];
+    /**
+     * REQ-088: true while a driver has something to do with a player near them: until they have looked
+     * at the damage, and for the time of the cigarette. So long nobody tows the car away.
+     */
+    busy(id: number, player: XZ, crash: CrashMemory | undefined): boolean {
+      const driver = drivers.get(id);
+      if (!driver || !crash || !isNear(driver, player)) return false;
+      const { stage, seconds } = driver;
+      if (stage === "in" || stage === "look") return seconds < LOOK_SECONDS;
+      if (stage === "smoke") return seconds < SMOKE_SECONDS;
+      return stage === "yell" || (stage === "out" && !crash.looked);
+    },
+    /**
+     * REQ-088: somebody who looks at the damage begins to smoke there. Returns them, so that the scene
+     * can move their arm (`raise`, `fold`); undefined when they do something else.
+     */
+    smoke(id: number): Driver | undefined {
+      const driver = drivers.get(id);
+      if (driver?.stage !== "look") return undefined;
+      enter(driver, "smoke");
+      // The line of the scene comes in place of the one at the damage.
+      return Object.assign(driver, { pace: 0, shouting: 0, waving: 0 });
+    },
+    /** Steps the drivers of these cars, and forgets those of the others. Returns who speaks. */
+    step(dt: number, cars: readonly DriverCar[], world: DriverWorld): readonly DriverCue[] {
+      cues = [];
       for (const id of drivers.keys()) if (!cars.some((car) => car.id === id)) drivers.delete(id);
       for (const car of cars) {
-        let driver = drivers.get(car.id);
-        if (!driver) {
-          const { x, z, heading } = car.box;
-          driver = {
-            ...{ id: car.id, x, z, heading, stage: "in", door: 1, seconds: 0, pace: 0, phase: 0 },
-            ...{ fleeing: false, said: 0, shouting: 0, line: 0 },
-            ...{ held: 0, end: undefined, settled: false },
-          };
-          drivers.set(car.id, driver);
-        }
+        const driver = drivers.get(car.id) ?? sitDown(car);
         driver.seconds += dt;
-        if (outOfCar(driver)) {
-          if (outside(driver, car, dt, world)) loud.push(driver);
-          continue;
-        }
-        if (driver.stage === "ready") continue;
-        if (!car.still) driver.seconds = 0;
-        if (driver.seconds < GET_OUT_SECONDS && !car.crushed) continue;
-        const door = openDoor(car, world);
-        if (door === undefined) {
-          // Nobody can get out: they drive on when they can.
-          if (car.drives && driver.seconds >= LOOK_SECONDS) enter(driver, "ready");
-          continue;
-        }
-        const place = doorOf(car.box, door);
-        if (!car.crushed && escape(place, car.box, world.boxes)) continue;
-        Object.assign(driver, { door, ...place, heading: car.box.heading + (door * Math.PI) / 2 });
-        seek(driver, "out");
+        driver.silent += dt;
+        driver.shouting = Math.max(0, driver.shouting - dt);
+        driver.waving = Math.max(0, driver.waving - dt);
+        if (outOfCar(driver)) outside(driver, car, dt, world);
+        else insideCar(driver, car, world);
       }
-      return loud;
+      return cues;
     },
     /** The car was hit again or stays where it is: its driver gets out again. */
     getOut(id: number) {

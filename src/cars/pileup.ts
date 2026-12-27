@@ -27,8 +27,8 @@ import {
 import { BOUNCE, NUDGE, strikeBody, type Hit, type Struck } from "./impact";
 import { FLAT_HEIGHT, newPress, pressHeight, pressUnder, type Press } from "./press";
 
-/** At most this many wrecks at once (a pile-up); each is one draw call. */
-export const MAX_WRECKS = 6;
+/** At most this many wrecks at once (a pile-up, REQ-088); each is one draw call. */
+export const MAX_WRECKS = 8;
 /** A resting wreck out of view this long (s) is taken off the road. */
 export const UNSEEN_SECONDS = 1;
 /** A wreck hit this recently (s) is kept even when all MAX_WRECKS are taken. */
@@ -103,10 +103,12 @@ export interface WreckEvent {
 
 export type Pileup = ReturnType<typeof createPileup>;
 
+/** `holds` is true for a wreck that may not make room: its driver stands beside it (REQ-088). */
 export function createPileup(
   world: FlightWorld,
   onEvent?: (event: WreckEvent) => void,
   max = MAX_WRECKS,
+  holds: (id: number) => boolean = () => false,
 ) {
   let wrecks: Wreck[] = [];
   let time = 0;
@@ -124,21 +126,29 @@ export function createPileup(
     onEvent?.({ kind, id, x, y, z, speed, dent });
   }
 
-  /** Makes room by giving up the resting wreck out of view longest; false when none may go. */
-  function makeRoom(): boolean {
-    if (wrecks.length < max) return true;
+  /**
+   * The wrecks that make room for one more: resting ones, those out of view longest first. Undefined
+   * when there are too few of them. REQ-088: nothing disappears in view or beside its driver.
+   */
+  function givenUp(): Wreck[] | undefined {
+    const needed = Math.max(0, wrecks.length + 1 - max);
     const spare = wrecks.filter(
-      ({ body, hitAt }) => body.resting && time - hitAt >= KEEP_HIT_SECONDS - 1e-9,
+      ({ id, body, hitAt, unseen }) =>
+        unseen > 0 && body.resting && time - hitAt >= KEEP_HIT_SECONDS - 1e-9 && !holds(id),
     );
-    if (spare.length === 0) return false;
-    const oldest = spare.reduce((a, b) => (b.unseen > a.unseen ? b : a));
-    wrecks = wrecks.filter((wreck) => wreck !== oldest);
-    return true;
+    if (spare.length < needed) return undefined;
+    return spare.sort((a, b) => b.unseen - a.unseen).slice(0, needed);
   }
 
-  /** Takes a traffic car off its lane; it moves on as it did. Undefined without room for it. */
-  function derail(car: ThrownCar, pose: Pose2): Wreck | undefined {
-    if (!makeRoom()) return undefined;
+  /** Makes room for one more wreck; false when there is none. */
+  function makeRoom(): boolean {
+    const gone = givenUp();
+    if (gone) wrecks = wrecks.filter((wreck) => !gone.includes(wreck));
+    return gone !== undefined;
+  }
+
+  /** Makes a wreck of a car, which moves on as it did. */
+  function add(car: ThrownCar, pose: Pose2): Wreck {
     const shape = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
     const body = createBody({ ...pose, speed: car.speed }, shape, world.groundAt(pose.x, pose.z));
     const wreck: Wreck = {
@@ -154,6 +164,9 @@ export function createPileup(
     wrecks.push(wreck);
     return wreck;
   }
+
+  /** Takes a traffic car off its lane. Undefined without room for it. */
+  const derail = (car: ThrownCar, pose: Pose2) => (makeRoom() ? add(car, pose) : undefined);
 
   function throwCar(car: ThrownCar, pose: Pose2, hit: Hit, crash = true) {
     const wreck = derail(car, pose);
@@ -263,14 +276,15 @@ export function createPileup(
       onEvent?.({ kind, id, x, y, z, speed: closing, dent: [0, -1, 0] });
       return true;
     },
-    /** Takes away the oldest wreck when no more may be made, so that the next throw works. */
-    forceRoom() {
-      if (!makeRoom()) wrecks = wrecks.slice(1);
-    },
-    /** REQ-082: a car that was not in the traffic is a wreck from now on; the oldest makes room. */
+    /** REQ-088: true when one more car can be thrown now. Without room a hit car only stalls. */
+    wreckRoom: (): boolean => givenUp() !== undefined,
+    /**
+     * REQ-082: a car that was not in the traffic is a wreck from now on, also without room for it: ask
+     * `wreckRoom` first.
+     */
     take(car: ThrownCar, pose: Pose2) {
-      this.forceRoom();
-      derail(car, pose);
+      makeRoom();
+      add(car, pose);
     },
     has(id: number) {
       return wrecks.some((wreck) => wreck.id === id);
@@ -332,13 +346,18 @@ export function createPileup(
     },
     /**
      * Counts the time each wreck is out of view and takes away resting wrecks unseen for
-     * UNSEEN_SECONDS. Returns their IDs.
+     * UNSEEN_SECONDS. Returns their IDs. One that `stays` counts as in view.
      */
-    sweep(seconds: number, canSee: (x: number, z: number) => boolean): number[] {
+    sweep(
+      seconds: number,
+      canSee: (x: number, z: number) => boolean,
+      stays: (id: number) => boolean = () => false,
+    ): number[] {
       const gone: number[] = [];
       for (const wreck of wrecks) {
-        wreck.unseen = canSee(wreck.body.x, wreck.body.z) ? 0 : wreck.unseen + seconds;
-        if (wreck.body.resting && wreck.unseen > UNSEEN_SECONDS) gone.push(wreck.id);
+        const { id, body } = wreck;
+        wreck.unseen = canSee(body.x, body.z) || stays(id) ? 0 : wreck.unseen + seconds;
+        if (body.resting && wreck.unseen > UNSEEN_SECONDS) gone.push(id);
       }
       wrecks = wrecks.filter(({ id }) => !gone.includes(id));
       return gone;

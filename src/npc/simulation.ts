@@ -40,7 +40,13 @@ import {
   type BusyPlace,
   type CrowdSlot,
 } from "./crowd";
-import { createAftermath, type Around } from "./aftermath";
+import {
+  INCIDENT_SPEED,
+  createAftermath,
+  fromBehind,
+  type Around,
+  type Standing,
+} from "./aftermath";
 import {
   DOG_NAMES,
   DOG_RADIUS,
@@ -50,7 +56,7 @@ import {
   dogPlaces,
   type Dog,
 } from "./dogWalkers";
-import { DRIVER_LINES, DRIVER_RADIUS, type DriverStage } from "./drivers";
+import { DRIVER_LINES, DRIVER_RADIUS, type DriverCue, type DriverStage } from "./drivers";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
@@ -278,6 +284,8 @@ const WALKER_BOX = { heading: 0, halfLength: 0.3, halfWidth: 0.3, speed: 0 };
 const SOFT_TOUCH = 0.5;
 /** Seconds an NPC car stands still after the player's car hit it. */
 const STALL_SECONDS = 3;
+/** ... and at least so long after its driver is in the car again (REQ-088). */
+const START_SECONDS = 1;
 /** The event list keeps this many of the latest events. */
 const MAX_EVENTS = 64;
 
@@ -348,12 +356,24 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       options.onWreck?.(event);
     },
     options.maxWrecks,
+    // REQ-088: no car disappears beside its driver.
+    (id) => aftermath.isOut(id),
   );
   let flightClock = 0;
   // REQ-068: the damage, the drivers and the way back into the traffic.
-  const aftermath = createAftermath(graph, flightWorld, inside, ({ id, x, z }) =>
-    options.onShout?.(record("complain", id, x, z)),
-  );
+  const aftermath = createAftermath(graph, flightWorld, inside, (cue) => {
+    const { driver } = cue;
+    const event = record("complain", driver.id, driver.x, driver.z);
+    if (hear?.(cue)) driver.shouting = 0;
+    else options.onShout?.(event);
+  });
+  /** REQ-088: whoever speaks the lines of the drivers in place of the short ones. */
+  let hear: ((cue: DriverCue) => boolean) | undefined;
+  /**
+   * REQ-088: the hit cars that stay on their lane until their driver is in again, and where they
+   * were hit: from -1 (rear) to 1 (front).
+   */
+  const standing = new Map<number, number>();
 
   const horns = createHorns({
     seed,
@@ -527,26 +547,60 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return walkers;
   }
 
-  function carBoxes(): (CarBox & { speed: number })[] {
-    return cars.map((car) => {
-      const { x, z, heading } = carPose(graph, car);
-      const shape = CAR_SHAPES[car.variant];
-      return {
-        x,
-        z,
-        heading,
-        halfLength: (shape?.length ?? 0) / 2,
-        halfWidth: (shape?.width ?? 0) / 2,
-        height: shape?.height ?? 0,
-        speed: car.speed,
-      };
-    });
+  function laneBox(car: TrafficCar, { x, z, heading }: Pose): CarBox & { speed: number } {
+    const shape = CAR_SHAPES[car.variant];
+    return {
+      x,
+      z,
+      heading,
+      halfLength: (shape?.length ?? 0) / 2,
+      halfWidth: (shape?.width ?? 0) / 2,
+      height: shape?.height ?? 0,
+      speed: car.speed,
+    };
   }
+
+  const carBoxes = () => cars.map((car) => laneBox(car, carPose(graph, car)));
 
   /** The traffic cars on their lanes, for chain hits. */
   function laneCars() {
     const boxes = carBoxes();
     return cars.map((car, i) => ({ car, box: boxes[i] as (typeof boxes)[number] }));
+  }
+
+  /**
+   * REQ-088: the player's vehicle hit this car or, without `crash`, only touches it. The police has
+   * numbers below 0: its drivers do not yell. Returns where the car was hit, from -1 to 1.
+   */
+  function struck(id: number, box: Box, hit: Pick<Hit, "point" | "vx" | "vz">, crash: boolean) {
+    const [x, z] = hit.point;
+    const { heading } = box;
+    const along = (x - box.x) * Math.sin(heading) + (z - box.z) * Math.cos(heading);
+    const hitAt = Math.max(-1, Math.min(1, along / box.halfLength));
+    if (crash && id >= 0) aftermath.crash(id, fromBehind(heading, hit, hitAt));
+    else aftermath.touch(id);
+    return hitAt;
+  }
+
+  /** REQ-088: a hit car stays on its lane. After a crash its driver gets out. */
+  function stopOnLane(car: TrafficCar, hitAt: number, crash: boolean) {
+    Object.assign(car, { stalled: Math.max(car.stalled, STALL_SECONDS), speed: 0 });
+    if (crash && !standing.has(car.id)) standing.set(car.id, hitAt);
+  }
+
+  /** The cars that stand on their lane for their driver; those whose driver is in again drive on. */
+  function standingCars(): Standing[] {
+    if (standing.size === 0) return [];
+    const lanes = laneCars();
+    return [...standing].flatMap(([id, hitAt]) => {
+      const lane = lanes.find(({ car }) => car.id === id);
+      if (!lane || aftermath.ready(id)) {
+        standing.delete(id);
+        return [];
+      }
+      Object.assign(lane.car, { stalled: Math.max(lane.car.stalled, START_SECONDS), speed: 0 });
+      return [{ id, box: lane.box, hitAt }];
+    });
   }
 
   /** One fixed step of the thrown cars; the cars they knock away leave the traffic. */
@@ -557,7 +611,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
 
   /** REQ-068: the drivers of the hit cars, and the hit cars that join the traffic again. */
   function stepAftermath(dt: number, around: Around) {
-    for (const { wreck, ...start } of aftermath.step(dt, pileup.wrecks, around)) {
+    const joined = aftermath.step(dt, pileup.wrecks, around, standingCars());
+    for (const { wreck, ...start } of joined) {
       const { id, variant, paint, body } = wreck;
       // Its own numbers, so that a crash does not change the other cars.
       const choose = createRng(id);
@@ -679,7 +734,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
           ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
         ],
         people: walkers,
-        railings: pileup.wrecks.length > 0 ? options.railings?.() : undefined,
+        railings: pileup.wrecks.length + standing.size > 0 ? options.railings?.() : undefined,
+        player: view,
       });
       const wrecks = lowWrecks();
       const drivers = aftermath.drivers.map(({ x, z }) => ({ x, z, radius: DRIVER_RADIUS }));
@@ -746,7 +802,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       profile?.end("people");
       crashes = [];
     }
-    pileup.sweep(seconds, view.canSee ?? (() => false));
+    const canSee = view.canSee ?? (() => false);
+    // REQ-088: a driver who is in view or busy with the player needs the car.
+    pileup.sweep(seconds, canSee, (id) => {
+      const driver = aftermath.driverOf(id);
+      return aftermath.busy(id, view) || (driver !== undefined && canSee(driver.x, driver.z));
+    });
   }
 
   function states(): NpcStates {
@@ -805,6 +866,19 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     /** REQ-068: the damage, the drivers and the damaged cars that drive again. */
     aftermath,
+    /** REQ-088: true when one more car can be thrown now. Without room a hit car only stalls. */
+    wreckRoom: pileup.wreckRoom,
+    /**
+     * REQ-088: calls `next` when a driver begins to say something. When it returns true, it speaks
+     * the line itself, and the driver has no bubble and no shout of their own; they still wave. One
+     * listener at a time; returns how to stop.
+     */
+    listen(next: (cue: DriverCue) => boolean): () => void {
+      hear = next;
+      return () => {
+        if (hear === next) hear = undefined;
+      };
+    },
     /** Where everybody outside is now: the people, and the drivers of hit cars (REQ-068). */
     everybody(): { x: number; z: number }[] {
       const walking = people.map((one) => pedestrianPose(graph.walk, one));
@@ -847,13 +921,24 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     /**
      * REQ-039: a crash throws the hit traffic car off its lane; it moves on at `speed` (its lane
      * speed before the crash) plus the push. Returns what the player's car gets, or undefined when
-     * no wreck may be made (the car then only stalls). Without `crash` it is only pressed away.
+     * no wreck may be made (the car then only stalls, and its driver gets out: REQ-088). Without
+     * `crash` it is only pressed away.
      */
     throwCar(car: TrafficCar, speed: number, hit: Hit, crash = true) {
       const pose = carPose(graph, car);
+      const hitAt = struck(car.id, laneBox(car, pose), hit, crash);
       const thrown = pileup.throwCar({ ...car, speed }, pose, hit, crash);
       if (thrown) cars = cars.filter((other) => other !== car);
+      else stopOnLane(car, hitAt, crash);
       return thrown;
+    },
+    /**
+     * REQ-088: something light (the bicycle) runs into a traffic car at `closing` m/s and does not
+     * move it. From INCIDENT_SPEED its driver gets out, else the car only stops for a moment.
+     */
+    bump(car: TrafficCar, hit: Pick<Hit, "point" | "vx" | "vz">, closing: number) {
+      const crash = closing >= INCIDENT_SPEED;
+      stopOnLane(car, struck(car.id, laneBox(car, carPose(graph, car)), hit, crash), crash);
     },
     /**
      * REQ-067: the cars that the player's car may come down on: the traffic and the wrecks, but not
@@ -871,17 +956,22 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     /**
      * REQ-067: the player's car comes down on one of them at `closing` m/s. A traffic car leaves its
-     * lane; without room for one more wreck it only stands still for a while.
+     * lane; without room for one more wreck it only stands still, and its driver gets out.
      */
     pressDown(id: number, point: Push["point"], closing: number) {
       const lane = laneCars().find(({ car }) => car.id === id);
+      const box = lane?.box ?? pileup.boxes().find((one) => one.id === id);
+      if (!box) return;
+      const crash = closing >= INCIDENT_SPEED;
+      const hitAt = struck(id, box, { point, vx: 0, vz: 0 }, crash);
       const pressed = pileup.pressDown(id, lane, point, closing);
       if (pressed) cars = cars.filter((car) => car.id !== id);
-      else if (lane) Object.assign(lane.car, { stalled: STALL_SECONDS, speed: 0 });
+      else if (lane) stopOnLane(lane.car, hitAt, crash);
     },
     /**
      * REQ-058, REQ-082: a tank rolls over every car that it touches: a traffic car leaves its lane.
-     * Once its driver is out, the car is pressed down where the tank is over it. Returns the contact
+     * Without room for one more wreck it stays there, and its driver gets out (REQ-088). Once the
+     * driver of a wreck is out, the car is pressed down where the tank is over it. Returns the contact
      * with each car that the tank has not touched before.
      */
     crushCars(car: MovingCar & Flying, { length, width, mass }: PlayerVehicle): CrushedCar[] {
@@ -895,12 +985,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         return { point: [x, z], normal: [contact.nx, contact.nz], closing: Math.abs(car.speed) };
       };
       const crushed: CrushedCar[] = [];
+      const crash = Math.abs(car.speed) >= INCIDENT_SPEED;
       for (const { car: hit, box } of laneCars()) {
         const push = contactWith(box);
         if (!push) continue;
-        pileup.forceRoom();
-        pileup.throwCar(hit, box, { ...push, mass, vx, vz });
-        cars = cars.filter(({ id }) => id !== hit.id);
+        const hitAt = struck(hit.id, box, { ...push, vx, vz }, crash);
+        if (pileup.throwCar(hit, box, { ...push, mass, vx, vz }))
+          cars = cars.filter(({ id }) => id !== hit.id);
+        else stopOnLane(hit, hitAt, crash);
       }
       for (const wreck of pileup.wrecks) {
         const height = wreckHeight(wreck);
@@ -912,6 +1004,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         }
         const push = contactWith(box);
         if (!push || bottomHeight(wreck.body, groundAt) > CLEARS_CARS) continue;
+        struck(wreck.id, box, { ...push, vx, vz }, crash);
         pileup.crush(wreck, push, [vx, vz]);
         crushed.push({ ...push, id: wreck.id });
       }
@@ -930,6 +1023,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     /** REQ-039: pushes a thrown car the player's car touches (a crash when `crash` is true). */
     pushWreck(wreck: Wreck, hit: Hit, crash = true) {
+      struck(wreck.id, bodyBox(wreck.body), hit, crash);
       return pileup.push(wreck, hit, crash);
     },
     /** REQ-039: the footprint and velocity of each thrown car. */

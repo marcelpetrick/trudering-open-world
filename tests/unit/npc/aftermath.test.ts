@@ -65,7 +65,8 @@ describe("REQ-068 after a crash of a traffic car", () => {
     run(3);
     expect(npc.states().drivers[0]?.shout).toBeNull();
     run(35);
-    expect(heard).toEqual([id, id]);
+    // Once at the damage, and no second time: the player is far away (REQ-088).
+    expect(heard).toEqual([id]);
     expect(kinds(npc)).toContain("driveOn");
     expect(npc.states().drivers).toEqual([]);
     expect(npc.wrecks).toEqual([]);
@@ -265,6 +266,11 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const [healed] = far as [(typeof far)[number]];
     expect(npc.aftermath.damageOf(healed.id)).toBeUndefined();
     expect(npc.cars.some(({ id }) => id === healed.id)).toBe(true);
+    // More wrecks than shapes leave less than none for them: all are whole again (REQ-088).
+    const [wreck] = far as [Wreck];
+    for (const id of [900, 901, 902]) (battered as Map<number, Wreck>).set(id, { ...wreck, id });
+    npc.aftermath.heal(-2, eye);
+    expect(battered.size).toBe(0);
   }, 20_000);
 
   it("people keep out of the way of the driver, and the car of the player is no wall", () => {

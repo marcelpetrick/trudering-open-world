@@ -117,12 +117,12 @@ function above() {
 }
 
 /** A layer with traffic, and a vehicle that drives head-on into car `index` at `kmh`. */
-function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0) {
+function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0, maxWrecks = MAX_WRECKS) {
   const crashes: NpcCrash[] = [];
   const fx: WreckFx[] = [];
   const layer = createNpcLayer(town(), {
     heightAt: () => 0,
-    seed: 4,
+    ...{ seed: 4, maxWrecks },
     onCrash: (crash) => crashes.push(crash),
     onWreck: (event) => fx.push(event),
   });
@@ -247,22 +247,26 @@ describe("traffic cars and the mass of the vehicle", () => {
   });
 
   it("rolls over thrown cars, also when the pile-up is full", () => {
-    const { layer, car, id } = ram(undefined, 20);
+    const { layer, car, id } = ram(undefined, 20, 0, 3);
     for (let i = 0; i < 90; i++) layer.update(1 / 60, { x: 0, z: 0 }, above());
     const [wreck] = layer.simulation.wreckBoxes();
     if (!wreck) throw new Error("no wreck");
     const onIt = { ...car, x: wreck.x, z: wreck.z };
     expect(layer.collideCar(onIt, tank).speed).toBeGreaterThan(0.97 * car.speed);
     expect(layer.simulation.wrecks.map((item) => item.id)).toEqual([id]);
-    // More cars than the pile-up holds: the oldest wreck goes, the tank never stops.
-    for (let i = 0; i <= MAX_WRECKS; i++) {
-      const [box] = layer.simulation.carBoxes();
+    // More cars than the pile-up holds: no wreck in view goes (REQ-088), the tank never stops, and
+    // the car too many stands still on its lane.
+    const ids = [id, ...layer.simulation.cars.slice(0, 3).map((item) => item.id)];
+    for (const next of ids.slice(1)) {
+      const index = layer.simulation.cars.findIndex((item) => item.id === next);
+      const box = layer.simulation.carBoxes()[index];
       if (!box) throw new Error("no car");
       const over = { x: box.x, z: box.z, heading: 0, speed: 10 };
       expect(layer.collideCar(over, tank).speed).toBeGreaterThan(9.5);
     }
-    expect(layer.simulation.wrecks).toHaveLength(MAX_WRECKS);
-    expect(layer.simulation.wrecks.some((item) => item.id === id)).toBe(false);
+    expect(layer.simulation.wrecks.map((item) => item.id)).toEqual(ids.slice(0, 3));
+    const last = layer.simulation.cars.find((item) => item.id === ids[3]);
+    expect(last).toMatchObject({ speed: 0, stalled: 3 });
   });
 
   it("a police car under the tank becomes a wreck: its driver gets out, then it is pressed (REQ-082)", () => {
@@ -285,10 +289,16 @@ describe("traffic cars and the mass of the vehicle", () => {
     expect(layer.simulation.aftermath.drivers.map(({ id }) => id)).toContain(-1);
     expect(first?.press && pressed(first.press)).toBeGreaterThan(0.5);
     expect(second?.press).toBeUndefined();
-    // With no room the oldest wreck makes place.
-    layer.overrun(Array.from({ length: MAX_WRECKS }, () => police));
-    expect(layer.simulation.wrecks).toHaveLength(MAX_WRECKS);
-    expect(layer.simulation.wrecks.at(-1)?.id).toBe(-2 - MAX_WRECKS);
+    // Nothing disappears in view, so the last ones are over the limit: ask for room before (REQ-088).
+    for (let i = 2; i < MAX_WRECKS; i++) {
+      expect(layer.simulation.wreckRoom()).toBe(true);
+      layer.overrun([police]);
+    }
+    expect(layer.simulation.wreckRoom()).toBe(false);
+    layer.overrun([police]);
+    expect(layer.simulation.wrecks.map(({ id }) => id)).toEqual(
+      Array.from({ length: MAX_WRECKS + 1 }, (_, i) => -1 - i),
+    );
   });
 
   it("tells people of a crash with a tank as of any other", () => {
