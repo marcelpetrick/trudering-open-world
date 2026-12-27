@@ -49,7 +49,7 @@ const street: Partial<Record<BreakKind, Partial<StreetLifeData>>> = {
 };
 const LIMITS: readonly (readonly [BreakKind, number])[] = [
   ["fence", 15],
-  ["hedge", 15],
+  ["hedge", 6],
   ["bench", 15],
   ["bin", 10],
   ["busShelter", 35],
@@ -304,15 +304,53 @@ describe("REQ-059 a stretch of a fence", () => {
     });
   });
 
-  it("costs health once along one hedge, and again after a second clear of it", () => {
-    const field = world("hedge");
+  it.each([
+    ["fence", 1],
+    ["hedge", 3],
+  ] as const)("costs health once along one %s, and again after %d s clear of it", (kind, clear) => {
+    const field = world(kind);
     const impact = (x: number) => hit(field, 50, x).done?.impact;
     expect(impact(-10)).toBeGreaterThan(0);
     expect(impact(-5)).toBe(0);
-    field.step(0.99);
+    field.step(clear - 0.01);
     expect(impact(0)).toBe(0);
-    field.step(1);
+    field.step(clear);
     expect(impact(5)).toBeGreaterThan(0);
+  });
+
+  it("a hedge that was just torn gives way to a car at any speed and costs no speed; a fence does not", () => {
+    const again = (kind: "hedge" | "fence", seconds: number, heavy = mass) => {
+      const field = world(kind);
+      expect(hit(field, 50, -10).done?.keep).toBeLessThan(1);
+      field.step(seconds);
+      return hit(field, 1, 5, heavy).done;
+    };
+    expect(again("hedge", 2.99)).toMatchObject({ kind: "hedge", keep: 1, impact: 0 });
+    expect(again("hedge", 3)).toBeUndefined();
+    expect(again("fence", 0)).toBeUndefined();
+    // The rider of a bicycle still bounces off.
+    expect(again("hedge", 0, 90)).toBeUndefined();
+  });
+
+  it("the hedge next to a torn one still holds a slow car", () => {
+    const line = (z: number) => ({
+      p: [
+        [-20, z],
+        [20, z],
+      ] as const,
+      h: 1.2,
+    });
+    const field = createBreakables({
+      grid: createCarCollisionGrid([]),
+      street: { ...emptyStreetLife(), hedges: [line(0), line(6)] },
+      trees: [],
+      groundAt: flat,
+    });
+    expect(hit(field, 10).done).toMatchObject({ kind: "hedge" });
+    const from = { x: 0, z: 2, heading: 0, speed: 1, steerAngle: 0 };
+    const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z: 8 });
+    if (!contact) throw new Error("The car must meet the second hedge");
+    expect(field.strike(obstacle, contact, { ...car, speed: 1, mass, width })).toBeUndefined();
   });
 
   it("costs health at each mapped line, but once at the corner of one line", () => {
@@ -374,9 +412,9 @@ describe("REQ-059 a stretch of a fence", () => {
     expect(left(4.52)).toHaveLength(2);
   });
 
-  it("holds when no spare box is left to draw the second rest", () => {
-    // 1,001 hedges of 10 m; a cut in the middle of each takes one of the 1,000 spare boxes.
-    const hedges = Array.from({ length: 1001 }, (_, i) => ({
+  /** 1,001 lines of 10 m; a cut in the middle of each takes one of the 1,000 spare boxes. */
+  const manyLines = (kind: "fences" | "hedges") => {
+    const lines = Array.from({ length: 1001 }, (_, i) => ({
       p: [
         [i * 12, 0],
         [i * 12 + 10, 0],
@@ -385,7 +423,7 @@ describe("REQ-059 a stretch of a fence", () => {
     }));
     const field = createBreakables({
       grid: createCarCollisionGrid([]),
-      street: { ...emptyStreetLife(), hedges },
+      street: { ...emptyStreetLife(), [kind]: lines },
       trees: [],
       groundAt: flat,
     });
@@ -393,20 +431,37 @@ describe("REQ-059 a stretch of a fence", () => {
     const cut = (x: number) => {
       const near = field.grid.cells.get(`${Math.floor(x / field.grid.cellSize)},0`) ?? [];
       const item = near.find(({ bounds }) => bounds.minX < x && x < bounds.maxX);
-      if (!item) throw new Error("No hedge stands there");
+      if (!item) throw new Error("Nothing stands there");
       const contact = { kind: "fence", point: [x, -0.4], normal: [0, -1] } as const;
       const car = { x, z: -2.5, heading: 0, speed: 14, mass, width };
       return field.strike(item, { ...contact, impactSpeed: 14 }, car);
     };
-    const cuts = hedges.map((_, i) => cut(i * 12 + 5) !== undefined);
-    expect(cuts.lastIndexOf(true)).toBe(999);
-    expect(cuts.indexOf(false)).toBe(1000);
+    return { cut, cuts: lines.map((_, i) => cut(i * 12 + 5)) };
+  };
+
+  it("a fence holds when no spare box is left to draw the second rest", () => {
+    const { cut, cuts } = manyLines("fences");
+    expect(cuts.findIndex((done) => done === undefined)).toBe(1000);
+    expect(cuts.filter((done) => done !== undefined)).toHaveLength(1000);
     // A cut at the end needs no box, and a piece that is gone for good gives one back.
     expect(cut(1000 * 12 + 1)?.barrier?.standing).toHaveLength(1);
     expect(cut(1)?.barrier?.standing).toHaveLength(2);
     expect(cut(1000 * 12 + 6)).toBeUndefined();
     expect(cut(3)?.barrier?.standing).toHaveLength(1);
     expect(cut(1000 * 12 + 6)?.barrier?.standing).toHaveLength(2);
+  });
+
+  it("a hedge gives way also without a spare box: then its shorter rest falls too", () => {
+    const { cut, cuts } = manyLines("hedges");
+    expect(cuts).not.toContain(undefined);
+    expect(cuts[999]?.barrier?.standing).toHaveLength(2);
+    const { from, to, standing } = cuts[1000]?.barrier ?? {};
+    // Of the two halves of 3.7 m one stands, and the opening goes on to the end of the hedge.
+    expect(standing?.map(([start, end]) => +(end - start).toFixed(6))).toEqual([3.7]);
+    expect((to?.[0] ?? 0) - (from?.[0] ?? 0)).toBeCloseTo(6.3, 6);
+    // Of two uneven rests, 0.5 and 0.6 m, the longer one stands.
+    const [[start, end] = [0, 0], ...more] = cut(1000 * 12 + 1.8)?.barrier?.standing ?? [];
+    expect([+start.toFixed(6), +end.toFixed(6), more]).toEqual([3.1, 3.7, []]);
   });
 });
 

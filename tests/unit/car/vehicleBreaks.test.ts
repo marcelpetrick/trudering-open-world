@@ -10,7 +10,7 @@ import {
 } from "../../../src/car/collision";
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
-import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { buggy, redHatchback, tank, VEHICLES, type VehicleSpec } from "../../../src/car/spec";
 import { clearOfWalls } from "../../../src/police/space";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife, type StreetLifeData } from "../../../src/street/furniture";
@@ -221,6 +221,63 @@ describe("the buggy and the red car", () => {
     expect(light.health).toBeLessThan(red.health);
     expect(red.health).toBeLessThan(100);
     expect(light.slowest).toBeLessThan(red.slowest);
+  });
+});
+
+describe("REQ-059 a hedge at 10 km/h", () => {
+  /** Drives at a steady speed into a hedge that begins 30 cm before it, straight or at an angle. */
+  const roll = (spec: VehicleSpec, kmh: number, degrees = 0) => {
+    const angle = (degrees * Math.PI) / 180;
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+    const reach = (spec.length / 2) * cos + (spec.width / 2) * sin;
+    const near = reach + 0.4 + 0.3;
+    /** A point of the hedge; the vehicle drives along +z. */
+    const at = (along: number) => [along * cos - near * sin, along * sin + near * cos] as const;
+    const field = world({ street: { hedges: [{ p: [at(-20), at(20)], h: 1.2 }] } });
+    let session = newCarSession(spawn);
+    session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
+    let slowest = Infinity;
+    for (let tick = 0; tick < 600; tick++) {
+      const throttle = session.car.speed * 3.6 < kmh ? 0.3 : 0;
+      ({ session } = stepCarSession(session, { ...gas, throttle }, field.grid, {
+        spawn,
+        spec,
+        breaks: (obstacle, contact, car, earlier, { mass, width }) =>
+          field.strike(obstacle, contact, { ...car, mass, width }, earlier),
+      }));
+      field.step(1 / 60);
+      slowest = Math.min(slowest, session.car.speed * 3.6);
+    }
+    // How far its middle came across the line of the hedge.
+    const behind = session.car.z * cos - session.car.x * sin - near;
+    return {
+      kinds: field.breaks.map(({ kind }) => kind),
+      speed: (field.breaks[0]?.speed ?? 0) * 3.6,
+      passed: behind > reach,
+      health: session.damage.health,
+      slowest,
+    };
+  };
+
+  it.each(
+    VEHICLES.flatMap((spec) => [0, 30, 45].map((degrees) => [spec.id, degrees, spec] as const)),
+  )("the %s passes at %d degrees off the square way, and loses no health", (_, degrees, spec) => {
+    const { kinds, speed, passed, health, slowest } = roll(spec, 10, degrees);
+    expect(new Set(kinds)).toEqual(new Set(["hedge"]));
+    // The first contact tears it: nothing has slowed the vehicle before.
+    expect(speed).toBeGreaterThan(9.7 * Math.cos((degrees * Math.PI) / 180));
+    expect(passed).toBe(true);
+    expect(health).toBe(100);
+    expect(slowest).toBeGreaterThan(7.5);
+  });
+
+  it.each([12, 20, 40, 60])("every vehicle passes at %d km/h too", (kmh) => {
+    for (const spec of VEHICLES) expect(roll(spec, kmh)).toMatchObject({ passed: true });
+  });
+
+  it("the red car and the buggy do not pass at 5 km/h", () => {
+    for (const spec of [redHatchback, buggy])
+      expect(roll(spec, 5)).toMatchObject({ kinds: [], passed: false });
   });
 });
 

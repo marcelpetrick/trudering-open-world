@@ -25,7 +25,15 @@ import {
   type BarrierPiece,
   type Stretch,
 } from "./barriers";
-import { breaksAt, hitDamage, softened, speedKept, treeKind, type BreakKind } from "./breakRules";
+import {
+  breaksAt,
+  hitDamage,
+  LEAST_CAR_MASS,
+  softened,
+  speedKept,
+  treeKind,
+  type BreakKind,
+} from "./breakRules";
 import { bumperHeight, createHurtTrees, type HurtTree, type TreeSite } from "./breakTrees";
 import type { StreetLifeData } from "./furniture";
 import type { Standing } from "./postPose";
@@ -142,6 +150,11 @@ const PROPPED = (5 * Math.PI) / 180;
 const TRUNK_SHARE = 0.025;
 /** Along one mapped line only the first stretch costs health, until the car was clear of it so long (s). */
 const CLEAR_SECONDS = 1;
+/**
+ * A hedge that was torn gives way to a car at any speed for so long (s) and costs it nothing more.
+ * Else the end of the opening would stop a slow car that drives through it at an angle.
+ */
+const HEDGE_SECONDS = 3;
 /** A trunk or a shoved car stays on a street at least so long (s) and goes when nobody looks. */
 const STREET_SECONDS = 30;
 /** The trunks near the vehicle are looked up again after it has moved so far (m). */
@@ -360,15 +373,18 @@ export function createBreakables(options: {
     const { ref, stretch } = stretches.get(item) as { ref: number; stretch: Stretch };
     const piece = pieces[ref] as BarrierPiece;
     const opening = openingAt(piece, stretch, contact.point, car, car.width);
-    const rests = cutStretch(stretch, opening);
+    let rests = cutStretch(stretch, opening);
     const before = standing.get(ref) ?? [stretch];
     const others = before.filter(([from]) => from !== stretch[0]);
-    const left = [...others, ...rests].sort((a, b) => a[0] - b[0]);
     // The first stretch keeps the box of the piece; each other one needs a spare box. Without one
-    // left it could not be drawn, so the piece holds.
-    const more = Math.max(1, left.length) - before.length;
-    if (more > spare) return undefined;
-    spare -= more;
+    // left it could not be drawn: a fence holds then, and of a hedge the shorter rest falls too.
+    const boxes = () => Math.max(1, others.length + rests.length) - before.length;
+    if (boxes() > spare) {
+      if (piece.kind !== "hedge") return undefined;
+      rests = rests.sort((a, b) => b[1] - b[0] - (a[1] - a[0])).slice(0, 1);
+    }
+    spare -= boxes();
+    const left = [...others, ...rests].sort((a, b) => a[0] - b[0]);
     solids.remove(item);
     stretches.delete(item);
     for (const rest of rests) stand(ref, piece, rest);
@@ -553,9 +569,13 @@ export function createBreakables(options: {
       const speed = contact.impactSpeed;
       const kmh = (speed / earlier) * 3.6;
       const travel = travelOf(car);
-      const hit = { kind, point: contact.point, speed, travel, keep: speedKept(kind, car.mass) };
+      const mapped = line && (pieces[line.ref] as BarrierPiece).line;
+      const since = mapped === undefined ? Infinity : clock - (torn.get(mapped) ?? -Infinity);
+      const open = kind === "hedge" && car.mass >= LEAST_CAR_MASS && since < HEDGE_SECONDS;
+      const keep = open ? 1 : speedKept(kind, car.mass);
+      const hit = { kind, point: contact.point, speed, travel, keep };
       const felled = tree && wound(tree.index, hit, contact.normal, kmh, car);
-      if (tree ? !felled : !breaksAt(kind, kmh, car.mass)) return undefined;
+      if (tree ? !felled : !open && !breaksAt(kind, kmh, car.mass)) return undefined;
       let impact = softened(kind, speed, car.mass);
       let done: Break;
       if (row !== undefined) {
@@ -563,9 +583,8 @@ export function createBreakables(options: {
       } else if (line) {
         const barrier = tear(item, contact, car);
         if (!barrier) return undefined;
-        const mapped = (pieces[line.ref] as BarrierPiece).line;
-        if (clock - (torn.get(mapped) ?? -Infinity) < CLEAR_SECONDS) impact = 0;
-        torn.set(mapped, clock);
+        if (open || since < CLEAR_SECONDS) impact = 0;
+        torn.set(mapped as number, clock);
         done = { ...hit, impact, barrier };
       } else {
         const what = thing ?? {

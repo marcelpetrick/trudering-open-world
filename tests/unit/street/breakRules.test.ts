@@ -9,6 +9,7 @@ import {
   breakLimit,
   breaksAt,
   hitDamage,
+  LEAST_CAR_MASS,
   softened,
   speedKept,
   treeKind,
@@ -18,7 +19,7 @@ import {
 const RED = redHatchback.mass;
 const LIMITS: Record<BreakKind, number> = {
   fence: 15,
-  hedge: 15,
+  hedge: 6,
   wall: 35,
   smallTree: 35,
   bigTree: 50,
@@ -58,7 +59,7 @@ describe("break rules (A-57)", () => {
   // The table in docs/tech.md ("Things that break"): the limits in km/h of the three vehicles.
   const TABLE: Record<BreakKind, readonly [red: number, buggy: number, tank: number]> = {
     fence: [15, 19.2, 2.2],
-    hedge: [15, 19.2, 2.2],
+    hedge: [6, 6, 0.9],
     wall: [35, 44.9, 5.1],
     smallTree: [35, 44.9, 5.1],
     bigTree: [50, 64.1, 7.2],
@@ -81,6 +82,19 @@ describe("break rules (A-57)", () => {
       expect(of).toEqual(limits);
     },
   );
+
+  it("lets no car need more speed at a hedge than the red one, but a rider on a bicycle does", () => {
+    for (const mass of [LEAST_CAR_MASS, buggy.mass, RED]) {
+      expect(breaksAt("hedge", 6, mass)).toBe(true);
+      expect(breaksAt("hedge", 5.9, mass)).toBe(false);
+    }
+    // A bus of 9 t, and a bicycle with its rider.
+    expect(breakLimit("hedge", 9000)).toBeCloseTo(2.24, 2);
+    expect(breakLimit("hedge", LEAST_CAR_MASS - 1)).toBeGreaterThan(9);
+    expect(breakLimit("hedge", 90)).toBeCloseTo(22.4, 1);
+    // Everything else keeps the law of the mass.
+    expect(breakLimit("fence", buggy.mass)).toBeGreaterThan(19);
+  });
 
   it("harms a vehicle by the speed that it loses: the buggy more, the tank not at all", () => {
     const cost = (mass: number, kind: BreakKind, kmh: number) =>

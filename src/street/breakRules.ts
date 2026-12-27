@@ -33,17 +33,23 @@ export interface BreakRule {
   /** Share of the health that a hit of this speed costs at a house wall (A-32). */
   readonly harm: number;
   readonly sound: CrashKind;
+  /** No car needs more speed than `kmh`, however light it is (from LEAST_CAR_MASS on). */
+  readonly capped?: true;
 }
 
 /** The numbers hold for this mass, in kg. */
 export const REFERENCE_MASS = redHatchback.mass;
+
+/** A vehicle of this mass (kg) or more is a car; a lighter one is a bicycle. */
+export const LEAST_CAR_MASS = 500;
 
 /** A tree of this height (m) or more is a big one. */
 export const BIG_TREE = 9;
 
 export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
   fence: { kmh: 15, keep: 0.95, harm: 0.2, sound: "wood" },
-  hedge: { kmh: 15, keep: 0.93, harm: 0.15, sound: "leaves" },
+  // Every car passes at 10 km/h, also at 45 degrees, where 7 km/h of it go into the hedge.
+  hedge: { kmh: 6, keep: 0.93, harm: 0.15, sound: "leaves", capped: true },
   wall: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
   smallTree: { kmh: 35, keep: 0.6, harm: 0.8, sound: "wood" },
   bigTree: { kmh: 50, keep: 0.35, harm: 1, sound: "wood" },
@@ -69,7 +75,9 @@ export function treeKind(height: number): "smallTree" | "bigTree" {
 
 /** Breaking takes the same energy from every vehicle, so the limit falls with the root of its mass. */
 export function breakLimit(kind: BreakKind, mass: number): number {
-  return BREAK_RULES[kind].kmh * Math.sqrt(REFERENCE_MASS / mass);
+  const { kmh, capped } = BREAK_RULES[kind];
+  const limit = kmh * Math.sqrt(REFERENCE_MASS / mass);
+  return capped && mass >= LEAST_CAR_MASS ? Math.min(kmh, limit) : limit;
 }
 
 /** True when a vehicle of `mass` kg that drives into the obstacle at `kmh` breaks it. */

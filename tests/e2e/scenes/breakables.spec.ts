@@ -93,16 +93,16 @@ test("the car breaks a fence, a hedge and a tree on the real map; a house holds"
   });
   const log: { tree?: unknown; house?: unknown } & Record<string, unknown> = {};
 
-  for (const [name, spot] of [
-    ["fence", FENCE],
-    ["hedge", HEDGE],
+  // Every car passes a hedge at 10 km/h; a fence still pushes back like a wall then.
+  for (const { name, spot, below, opens, ticks, runUp, cost } of [
+    { name: "fence", spot: FENCE, below: 10, opens: 40, ticks: 60, runUp: RUN_UP, cost: 2 },
+    { name: "hedge", spot: HEDGE, below: 5, opens: 10, ticks: 240, runUp: 3.5, cost: 0 },
   ] as const) {
-    // At 10 km/h it pushes back like a wall.
-    const slow = await drive(page, spot, 10, 180, 3.5);
+    const slow = await drive(page, spot, below, 180, 3.5);
     expect(slow.things, name).toEqual([]);
     expect(slow.way, name).toBeLessThan(3.5 - 1.5);
     const standing = await photo(page, spot);
-    const fast = await drive(page, spot, 40, 60);
+    const fast = await drive(page, spot, opens, ticks, runUp);
     log[name] = { slow, fast };
     expect(
       fast.things.map(({ kind }) => kind),
@@ -116,8 +116,8 @@ test("the car breaks a fence, a hedge and a tree on the real map; a house holds"
     expect(width, name).toBeLessThanOrEqual(4);
     // It costs little speed and little health.
     expect((fast.after ?? 0) / fast.before, name).toBeGreaterThan(0.9);
-    expect(fast.cost, name).toBe(name === "fence" ? 2 : 1);
-    expect(fast.way, name).toBeGreaterThan(RUN_UP + 2);
+    expect(fast.cost, name).toBe(cost);
+    expect(fast.way, name).toBeGreaterThan(runUp + 2);
     const open = await photo(
       page,
       spot,
