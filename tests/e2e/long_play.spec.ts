@@ -85,31 +85,38 @@ async function fly(page: Page) {
 }
 
 /**
- * three.js counts a geometry from its first picture on. A look all round from above draws every
- * square of the town once, so what the flight of a round happens to see adds nothing.
- * It looks at the start and again where a flight of a round ends, more than 500 m away.
+ * three.js counts a geometry from its first picture on. A look all round from above, at the start and
+ * at places on all sides of it, draws every square of the town that a round can see, so what the
+ * flight of a round happens to see adds nothing.
  */
+const LOOKS = [
+  [undefined, undefined],
+  [500, -100],
+  [-100, 500],
+  [-700, -100],
+  [-100, -700],
+  [-700, -700],
+] as const;
+
 async function lookAround(page: Page) {
-  await page.keyboard.press("KeyV");
-  await expect.poll(() => mode(page)).toBe("fly");
-  for (const [keys, seconds] of [
-    [["Space"], 5],
-    [FLIGHT, 10],
-  ] as const) {
-    for (const key of keys) await page.keyboard.down(key);
-    await wait(page, seconds);
-    for (const key of keys) await page.keyboard.up(key);
+  for (const [x, z] of LOOKS) {
+    if (x !== undefined) await place(page, x, z, 0);
+    await page.keyboard.press("KeyV");
+    await expect.poll(() => mode(page)).toBe("fly");
+    await page.keyboard.down("Space");
+    await wait(page, 5);
+    await page.keyboard.up("Space");
     for (let turn = 0; turn < 8; turn++) {
       await page.mouse.move(900, 360);
       await page.mouse.down();
       await page.mouse.move(650, 360, { steps: 5 });
       await page.mouse.up();
       await drawnNow(page);
-      await wait(page, 1);
+      await wait(page, 0.5);
     }
+    await page.keyboard.press("KeyV");
+    await expect.poll(() => page.evaluate(() => window.__game?.chute)).toBeUndefined();
   }
-  await page.keyboard.press("KeyV");
-  await expect.poll(() => page.evaluate(() => window.__game?.chute)).toBeUndefined();
 }
 
 async function round(page: Page) {
