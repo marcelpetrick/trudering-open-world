@@ -44,6 +44,24 @@ describe("REQ-045 the queue of the late parts", () => {
     expect(work).toHaveBeenCalledOnce();
   });
 
+  it("tells how much is still to come, also a mesh whose shaders are not built yet", async () => {
+    const { late, rest } = queue();
+    const [menus, shaders] = [load(), load()];
+    late.add("menus", menus.work);
+    expect(late.left).toBe(1);
+    late.start();
+    await rest();
+    const built = late.during(shaders.work());
+    const failed = late.during(Promise.reject(new Error("no card")));
+    expect(late.left).toBe(3);
+    await expect(failed).rejects.toThrow("no card");
+    await menus.end();
+    expect(late.left).toBe(1);
+    await shaders.end();
+    await built;
+    expect(late.left).toBe(0);
+  });
+
   it("loads one part per idle turn, in order, each after the one before", async () => {
     const { late, idle, rest } = queue();
     const [first, second] = [load(), load()];

@@ -4,6 +4,7 @@
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { draws, drawsOnDemand, goesOn, open, playFast, SLOW } from "./helpers/guard";
 import { place } from "./helpers/house";
+import { allLoaded } from "./helpers/simTime";
 
 const expect = baseExpect.configure(SLOW);
 test.describe.configure({ timeout: 600_000 });
@@ -58,7 +59,7 @@ test("REQ-092 a player finds fawns in the wood, walks near them and sees them fl
   await drawsOnDemand(page);
   await playFast(page, 2);
   await open(page);
-  await page.waitForFunction(() => window.__game?.wildlife !== undefined, null, SLOW);
+  await allLoaded(page);
 
   await test.step("there are none in the streets", async () => {
     await goesOn(page, 5);

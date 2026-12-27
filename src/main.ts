@@ -2408,11 +2408,17 @@ async function start() {
     guard: dialPart,
     run: () => speedometer?.beside(gauges.draw),
   });
+  view.add({
+    get loading() {
+      return late.left;
+    },
+  });
   installFeatures({
+    join: createJoin(scene, (group) => late.during(compile(group))),
     ...{ gauges, notes },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
-    ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile), camera },
+    ...{ lanes, street: streetObjects, world, camera },
     ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     get audio() {
       return audio;

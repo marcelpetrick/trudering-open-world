@@ -13,7 +13,14 @@ import {
   withoutPicture,
   type Box,
 } from "./helpers/layout";
-import { TICKS_PER_SECOND, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
+import {
+  TICKS_PER_SECOND,
+  drawnNow,
+  holdFor,
+  ticks,
+  ticksPassed,
+  allLoaded,
+} from "./helpers/simTime";
 import { replaceWorldFiles } from "./helpers/worldRoute";
 
 /** The page changes once per frame, and a loaded machine needs some seconds for a frame. */
@@ -156,6 +163,7 @@ test("REQ-050 an errand on foot and a car repair shop: points, high score and co
   await expect(page.locator("#mission-news")).toHaveText(
     `New errand: ${taskText(offer.errand)} Press E to accept.`,
   );
+  await allLoaded(page);
   const { shaderPrograms } = await game(page);
 
   await accept(page);

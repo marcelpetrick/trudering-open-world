@@ -53,3 +53,7 @@ export async function drawnNow(page: Page) {
     timeout: 60_000,
   });
 }
+
+/** Waits until the parts that load after the first picture are there, with their shaders. */
+export const allLoaded = (page: Page) =>
+  page.waitForFunction(() => window.__game?.loading === 0, null, { timeout: 120_000 });

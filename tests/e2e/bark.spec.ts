@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "./helpers/test";
 import { OPTION_STORAGE_KEYS } from "../../src/game/options";
 import { drive, load, teleport } from "./helpers/police";
-import { drawnSince, ticks, ticksPassed } from "./helpers/simTime";
+import { drawnSince, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
 /** 4.5 m before a tree of 14 m beside Turnerstraße, with free ground on the way. */
 const BEFORE_TREE = { x: -84.5, z: -97.28 - 4.5, heading: 0 };
@@ -34,6 +34,7 @@ test("REQ-076 a car that pushes on against a tree tears no more bark, without a 
   await drive(page);
   await teleport(page, BEFORE_TREE, 0);
   await drawnSince(page, (await ticks(page)) + 5);
+  await allLoaded(page);
   const before = await state(page);
   expect(before).toMatchObject({ trees: [], felled: 0 });
 

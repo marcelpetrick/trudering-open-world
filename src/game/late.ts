@@ -22,6 +22,8 @@ export function createLateQueue(
   const waiting: { readonly name: string; readonly load: () => unknown }[] = [];
   let started = false;
   let busy = false;
+  /** Shaders in the making. */
+  let builds = 0;
 
   async function attempt({ name, load }: (typeof waiting)[number]) {
     try {
@@ -43,6 +45,19 @@ export function createLateQueue(
     });
   }
   return {
+    /** How much of the game is still to come; 0 when all of it is there. */
+    get left() {
+      return waiting.length + Number(busy) + builds;
+    },
+    /** Counts this work until it ends. */
+    async during<Result>(work: Promise<Result>): Promise<Result> {
+      builds++;
+      try {
+        return await work;
+      } finally {
+        builds--;
+      }
+    },
     add(name, load) {
       waiting.push({ name, load });
       next();

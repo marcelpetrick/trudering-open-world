@@ -219,6 +219,8 @@ interface Window {
     readonly memory: Readonly<Record<"geometries" | "textures" | "programs", number>>;
     /** Compiled shader programs; a new one in play means a dropped frame. */
     readonly shaderPrograms: number;
+    /** REQ-045: how much is still to come after the first picture; 0 when all parts are there. */
+    readonly loading?: number;
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;
     /** Car pose and walker visibility in the last drawn mover shadow map. */

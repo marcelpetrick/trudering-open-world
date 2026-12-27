@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "./helpers/test";
 import { drawsOnDemand } from "./helpers/guard";
 import { drive, load, teleport, type Pose } from "./helpers/police";
-import { drawnSince, ticks, ticksPassed } from "./helpers/simTime";
+import { drawnSince, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
 /** 6 m before a tree of 14 m beside Turnerstraße, with free ground on the way. */
 const BEFORE_TREE = { x: -84.5, z: -97.28 - 6, heading: 0 };
@@ -64,6 +64,7 @@ test("REQ-073 the first crash and the first near car need no new shader", async 
   const { parkedCars } = (await (await streets).json()) as { parkedCars: number[][] };
   const [x = 0, z = 0, heading = 0] = parkedCars[0] ?? [];
   const parked = { x, z, heading };
+  await allLoaded(page);
   const start = await state(page);
   expect(start).toMatchObject({ things: [], trees: 0, wrecks: 0, loose: 0 });
   const programs: Record<string, number> = {};

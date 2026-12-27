@@ -5,7 +5,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { drive, load, phase, police, startChase } from "./helpers/police";
-import { TICKS_PER_SECOND, ticks, ticksPassed } from "./helpers/simTime";
+import { TICKS_PER_SECOND, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
 interface Frame {
   readonly tick: number;
@@ -128,6 +128,7 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   await drive(page);
   // The dial comes with the next drawn picture.
   await page.waitForFunction(() => window.__speedometer?.shown === true, null, { timeout: 60_000 });
+  await allLoaded(page);
   const programs = await programsOf(page);
   await watch(page);
   await startChase(page);
@@ -214,6 +215,7 @@ for (const name of ["Buggy", "Tank"]) {
     // The new vehicle brings shader programs of its own.
     const { frames: drawn } = await page.evaluate(() => window.__game?.drawn ?? { frames: 0 });
     await page.waitForFunction((n) => (window.__game?.drawn.frames ?? 0) > n + 2, drawn);
+    await allLoaded(page);
     const programs = await programsOf(page);
     await watch(page);
     await startChase(page);

@@ -9,7 +9,7 @@ import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../src/missions/paint";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { coveredControls, withoutPicture } from "./helpers/layout";
-import { drawnSince, holdFor, ticks, ticksPassed } from "./helpers/simTime";
+import { drawnSince, holdFor, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
 /** A tree beside Turnerstraße with free ground before it. */
 const TREE = { x: -84.5, z: -97.28 };
@@ -149,6 +149,7 @@ test("REQ-083 each vehicle keeps its own decal, chosen by key or mouse, also aft
   await page.keyboard.press("KeyG");
   const decals = menuOf(page).getByRole("group", { name: "Decal" });
   await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
+  await allLoaded(page);
   const before = await programs();
 
   // CR-11: blue paint brings the red car its white stripes, and another colour takes them away.

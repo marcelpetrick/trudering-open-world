@@ -18,7 +18,7 @@ import {
   teleport,
   type Pose,
 } from "./helpers/police";
-import { TICKS_PER_SECOND, ticks, ticksPassed } from "./helpers/simTime";
+import { TICKS_PER_SECOND, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
 const CHASE_TEXT = "Polizei: Bitte anhalten!";
 const CAUGHT_TEXT = "Polizei: Angehalten!";
@@ -113,6 +113,7 @@ test("REQ-051 without the arrest scene a catch holds the car for 5 s with a bann
   await page.getByRole("checkbox", { name: "Car damage", exact: true }).click();
   await page.keyboard.press("KeyO");
   await startChase(page);
+  await allLoaded(page);
   const programs = await page.evaluate(() => window.__game?.shaderPrograms);
   expect(programs).toBeGreaterThan(5);
   // Every frame of the chase, seen from the page.
