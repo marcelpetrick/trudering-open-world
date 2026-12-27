@@ -2874,7 +2874,7 @@ async function start() {
       },
       trees: { run: () => world.updateTreeLod(camera.position, camera) },
       streetView: { run: () => streetLife?.updateView(camera, otherShapes()) },
-      roads: { run: () => void world.roads?.update(camera.position.x, camera.position.z) },
+      roads: { run: () => void world.streets.update(camera.position.x, camera.position.z) },
       pose: { run: ({ view }) => poseFigure(view) },
       contact: { guard: contactPart, run: shadeContacts },
       errands: {
@@ -2923,8 +2923,8 @@ async function start() {
     turn: (view) => (play.orbit = { ...play.orbit, ...view }),
     /** The ground tiles too, so a capture shows the same ground each run. */
     async settle() {
-      await world.roads?.update(camera.position.x, camera.position.z);
-      await world.roads?.settled();
+      await world.streets.update(camera.position.x, camera.position.z);
+      await world.streets.settled();
       world.look?.update(camera.position.x, camera.position.z);
       await world.look?.settled();
     },
@@ -3035,7 +3035,7 @@ async function start() {
     // Without the view of the roads the photo of the ground shows them (REQ-080).
     await optional(
       "The view of the roads",
-      () => world.roads?.update(startEye.x, startEye.z),
+      () => world.streets.update(startEye.x, startEye.z),
       undefined,
       guard.missing,
     );

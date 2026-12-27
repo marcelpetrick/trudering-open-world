@@ -6,35 +6,12 @@ import type { HeightField } from "../game/terrainHeight";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
 import type { FetchFile } from "../guard/worldFetch";
-import {
-  createRoadMount,
-  type RoadBatch,
-  type RoadViewReply,
-  type RoadViewRequest,
-} from "./batches";
+import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
+import { startRoadWorker } from "./layGround";
 import { createRoadQueries, surfaceHeight } from "./height";
 import { ROAD_MATERIALS, createRoadMaterials, uploadRoadTextures } from "./materials";
 import { ROAD_VIEW_CELL } from "./mesh";
-
-const startWorker = () =>
-  new Worker(new URL("./roadViewWorker.ts", import.meta.url), { type: "module" });
-
-/** Lays a whole file with the format of roads.bin on the ground, beside the page (REQ-073). */
-export function loadGround(bytes: ArrayBuffer, field: HeightField): Promise<RoadBatch[]> {
-  const worker = startWorker();
-  return new Promise<RoadBatch[]>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<RoadViewReply>) => {
-      resolve(data?.add.flatMap(({ batches }) => batches) ?? []);
-    };
-    worker.onerror = (error) => {
-      reject(new Error(error.message));
-    };
-    worker.postMessage({ bytes, field, whole: true } satisfies RoadViewRequest, [bytes]);
-  }).finally(() => {
-    worker.terminate();
-  });
-}
 
 /**
  * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
@@ -76,7 +53,7 @@ export async function loadRoads(
   group.name = "roads";
   const roadMaterials = createRoadMaterials(textures, true);
   const mount = createRoadMount(group, roadMaterials);
-  const worker = startWorker();
+  const worker = startRoadWorker();
   let initial: RoadViewRequest | undefined = { bytes, field };
   let previousCell = "";
   let pending: Promise<void> | undefined;

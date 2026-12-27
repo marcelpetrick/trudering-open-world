@@ -2,7 +2,7 @@
 /**
  * REQ-069: the pitches, the running track and their lines at the Feldbergschule, and REQ-018: the
  * courts and the sand of the three school yards. Each ground is a file with the format of roads.bin,
- * so the road worker lays it on the ground (loadGround in src/roads/load.ts): that takes up to 0.6 s,
+ * so the road worker lays it on the ground (src/roads/layGround.ts): that takes up to 0.6 s,
  * and the page would stand still for so long. It loads when the player comes near; farther away the
  * aerial photo shows it.
  */
@@ -50,6 +50,7 @@ export function createSportsGround(
   const group = new Group();
   group.name = name;
   let loading: Promise<void> | undefined;
+  let failed = false;
   async function build() {
     const batches = await load();
     // The pitches do not fade out like the streets: `update` hides all of them at once. No tile
@@ -66,13 +67,19 @@ export function createSportsGround(
     update(x: number, z: number) {
       const distance = Math.hypot(x - middle.x, z - middle.z);
       group.visible = distance < SPORTS_VIEW;
-      if (loading || distance > SPORTS_LOAD) return;
+      if (distance > SPORTS_LOAD) {
+        // The next visit tries again.
+        if (failed) loading = undefined;
+        failed = false;
+        return;
+      }
       // The photo of the ground stays (REQ-080).
-      loading = build().catch((error: unknown) =>
+      loading ??= build().catch((error: unknown) => {
+        failed = true;
         warn(
           `The ${name.charAt(0).toLowerCase()}${name.slice(1)} did not load: ${messageOf(error)}`,
-        ),
-      );
+        );
+      });
     },
     settled: () => loading,
   };

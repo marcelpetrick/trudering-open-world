@@ -33,6 +33,10 @@ KNOWN = {
         # A worker of the page, not a process.
         "worker?.terminate();",
     ],
+    "src/roads/layGround.ts": [
+        # A worker of the page, not a process.
+        "worker.terminate();",
+    ],
     "src/roads/load.ts": [
         # A worker of the page, not a process.
         "worker.terminate();",
@@ -58,6 +62,13 @@ KNOWN = {
         "terminate = vi.fn();",
         "expect(worker.terminate).toHaveBeenCalledOnce();",
         "expect(made[0]?.terminate).toHaveBeenCalledOnce();",
+    ],
+    "tests/unit/roads/layGround.test.ts": [
+        # The stand-in for that worker of the page.
+        "terminate = vi.fn();",
+        "expect(worker.terminate).not.toHaveBeenCalled();",
+        "expect(worker.terminate).toHaveBeenCalledTimes(1);",
+        "expect(worker.terminate).toHaveBeenCalledTimes(1);",
     ],
 }
 

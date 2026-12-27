@@ -9,7 +9,8 @@ import { readHouses } from "./look/houseFile";
 import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
-import { loadGround, loadRoads } from "./roads/load";
+import { layGround } from "./roads/layGround";
+import { loadRoads } from "./roads/load";
 import { createGrounds, type Compile } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
@@ -94,7 +95,7 @@ export async function loadWorld(
   const grounds = createGrounds(
     manifest,
     async (name) =>
-      loadGround(await (await fetchFile(new URL(name, manifestUrl))).arrayBuffer(), field),
+      layGround(await (await fetchFile(new URL(name, manifestUrl))).arrayBuffer(), field),
     warn,
     compile,
   );
@@ -120,11 +121,12 @@ export async function loadWorld(
     ...world,
     heightAt,
     attribution: roads ? [...world.attribution, ...TEXTURE_CREDITS] : world.attribution,
-    roads: roads && {
-      ...roads,
+    roads,
+    /** What the streets, the sports ground and the school yards show around a place. */
+    streets: {
       update(x: number, z: number) {
         grounds.update(x, z);
-        return roads.update(x, z);
+        return roads?.update(x, z);
       },
       settled: () => grounds.settled(),
     },

@@ -114,6 +114,26 @@ describe("the sports ground", () => {
     expect(ground.group.children).toEqual([]);
   });
 
+  it("tries a ground that failed again at the next visit, not in each frame (REQ-080)", async () => {
+    const load = vi
+      .fn(() => Promise.resolve(laid()))
+      .mockRejectedValueOnce(new Error("The network is gone"));
+    const ground = createSportsGround(load, { x: 0, z: 0 }, vi.fn());
+    for (const x of [0, 1, 2]) {
+      ground.update(x, 0);
+      await flush();
+    }
+    expect(load).toHaveBeenCalledTimes(1);
+    ground.update(SPORTS_LOAD + 1, 0);
+    ground.update(0, 0);
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(ground.group.children).toHaveLength(2);
+    ground.update(SPORTS_LOAD + 1, 0);
+    ground.update(0, 0);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("has its own name in the scene and in the warning", async () => {
     const warn = vi.fn();
     const load = () => Promise.reject(new Error("HTTP 404"));
