@@ -18,10 +18,10 @@ import {
   Object3D,
   SphereGeometry,
   Vector2,
+  Vector3,
   type BufferGeometry,
   type Color,
   type Material,
-  type Vector3,
 } from "three";
 import { UNSEEN } from "../cars/carFleet";
 import { beltAround } from "./belt";
@@ -41,7 +41,7 @@ import {
 } from "./model";
 import { block, bothSides, merged, pipe, plate, type Spot } from "./parts";
 import { tank } from "./spec";
-import { createTurret } from "./turret";
+import { GUN_REACH, createTurret } from "./turret";
 import { allSteps, looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
 const PIVOT = 1.1;
@@ -51,6 +51,8 @@ const DARK = 0x1c1f20;
 const RUBBER = 0x202122;
 const GLASS = 0x26343d;
 
+/** The gun lies so high (m) above the ground. */
+const GUN_Y = 2.12;
 /** The black hole in the muzzle of the gun: how far ahead it is. */
 const HOLE = 6.62;
 
@@ -230,8 +232,8 @@ function gun(): BufferGeometry[] {
     [0.062, 6.98],
     [0.062, 6.6],
     [0, 6.6],
-  ]).translate(0, 2.12, 0);
-  return [barrel, cylinder(0.06, 0.01, [0, 2.12, HOLE], "z", 14)];
+  ]).translate(0, GUN_Y, 0);
+  return [barrel, cylinder(0.06, 0.01, [0, GUN_Y, HOLE], "z", 14)];
 }
 
 /** What keeps its own colour on the hull: steel, rubber, ropes and tools. */
@@ -641,6 +643,10 @@ export function* buildTank(): Generator<undefined, TankModel> {
   let heading: number | undefined;
   let lie: GroundMotion | undefined;
 
+  function slideGun() {
+    barrel.position.z = 0 - turretState.back;
+  }
+
   const matrix = new Matrix4();
   const turn = new Matrix4();
   function runTracks() {
@@ -704,7 +710,17 @@ export function* buildTank(): Generator<undefined, TankModel> {
     aim(car, grid, dt) {
       turretState.aim(car, grid, dt);
       turning.rotation.y = turretState.angle;
-      barrel.position.z = 0 - turretState.back;
+      slideGun();
+    },
+    muzzle() {
+      barrel.updateWorldMatrix(true, false);
+      const { x, y, z } = new Vector3(0, GUN_Y, GUN_REACH).applyMatrix4(barrel.matrixWorld);
+      const way = new Vector3(0, 0, 1).transformDirection(barrel.matrixWorld);
+      return { x, y, z, heading: Math.atan2(way.x, way.z) };
+    },
+    kick() {
+      turretState.kick();
+      slideGun();
     },
     showDamage: (damage) => showSoot(model, damage.health),
     // Its armour does not dent.

@@ -252,6 +252,12 @@ describe("the buggy (REQ-056)", () => {
   });
 });
 
+it.each(VEHICLES.map(({ id }) => id))("only the tank has a gun to fire: the %s (REQ-097)", (id) => {
+  const model = createVehicleModel(id);
+  const fires = id === "tank" ? "function" : "undefined";
+  expect([typeof model.muzzle, typeof model.kick]).toEqual([fires, fires]);
+});
+
 describe("the tank (REQ-058)", () => {
   const linkAt = (model: ReturnType<typeof createTankModel>, index: number) => {
     const matrix = new Matrix4();

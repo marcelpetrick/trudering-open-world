@@ -3,7 +3,8 @@
  * The turret of the tank (REQ-058). The gun reaches 3.1 m over the bow, but it stops nothing and has
  * no collision shape. So the turret turns it aside before a house or a tree and back again behind
  * it. Where that is too slow or there is no room, the gun slides back into the turret: pointing
- * ahead and all the way back it is inside the box of the hull, which never enters a house. Pure.
+ * ahead and all the way back it is inside the box of the hull, which never enters a house. A shot
+ * throws the gun back the same way (REQ-097). Pure.
  */
 import { tallThings, type CarCollisionGrid, type TallThings } from "./collision";
 import type { CarState } from "./physics";
@@ -39,6 +40,8 @@ const TURN_RATE = 1.5;
 const TURN_EASE = 6;
 /** The gun slides out again at this speed (m/s). */
 const SLIDE_RATE = 2.5;
+/** A shot throws the gun back by this much (m): it is out again after 0.14 s. */
+const KICK = 0.35;
 const DEGREE = Math.PI / 180;
 /** The directions that it tries, relative to the hull: straight ahead first, all the way back last. */
 const DIRECTIONS = Array.from({ length: 72 }, (_, index) => {
@@ -189,6 +192,8 @@ export interface Turret {
   readonly back: number;
   /** Moves it on by `dt` seconds for the tank at this pose. */
   aim(car: CarState, grid: CarCollisionGrid, dt: number): void;
+  /** The gun jumps back, but never farther than to the bow. Unused until the paint shots (REQ-097). */
+  kick(): void;
 }
 
 export function createTurret(): Turret {
@@ -238,6 +243,10 @@ export function createTurret(): Turret {
         angle -= Math.sign(angle) * Math.min(Math.abs(angle), DEGREE);
       const room = roomFor(walls, car, car.heading + angle);
       reach = Math.min(room, placed ? GUN_REACH : reach + SLIDE_RATE * dt);
+    },
+    kick() {
+      // Beside a house the gun may be back a little farther already: it does not jump out.
+      reach = Math.min(reach, Math.max(BOW, reach - KICK));
     },
   };
 }

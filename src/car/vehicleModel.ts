@@ -12,6 +12,14 @@ import type { Separation } from "./surfaceDamage";
 
 type Pose = Pick<CarState, "x" | "z" | "heading">;
 
+/** Where the drawn gun ends, and the direction of its shot over the ground (radians, like a car). */
+export interface Muzzle {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly heading: number;
+}
+
 export interface VehicleModel {
   readonly spec: VehicleSpec;
   readonly root: Group;
@@ -25,6 +33,10 @@ export interface VehicleModel {
   place(car: CarState, groundAt: (x: number, z: number) => number, dt: number): void;
   /** Turns the gun of the tank away from the houses in the grid, after place (REQ-058). */
   aim?(car: CarState, grid: CarCollisionGrid, dt: number): void;
+  /** The muzzle of the tank as drawn now. Unused by the game until the paint shots (REQ-097). */
+  muzzle?(): Muzzle;
+  /** The gun of the tank jumps back after a shot, and aim brings it out again (REQ-097). */
+  kick?(): void;
   showDamage(damage: DamageState, dt: number, separation?: Separation): void;
   dent(car: Pose, crash: Pick<CrashEvent, "point" | "normal" | "impactSpeed">): void;
   /** Moves the dents back by a share, as the repair does. */

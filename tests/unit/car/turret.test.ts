@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-058: the turret turns the gun of the tank aside, so the gun never enters a house.
-import { Vector3, type Mesh } from "three";
+// REQ-097: where a shot of paint leaves the gun, and how the gun jumps back.
+import { Vector3, type Box3, type Mesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import {
   createCarCollisionGrid,
@@ -12,6 +13,7 @@ import type { CarInput, CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { tank } from "../../../src/car/spec";
 import { createTankModel } from "../../../src/car/tank";
+import { GUN_REACH } from "../../../src/car/turret";
 import { TRUNK_RADIUS } from "../../../src/game/collision";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -223,6 +225,103 @@ describe("the gun of the tank in the open", () => {
     const { model: near } = drive(gridOf([], [trunk]), () => none);
     expect(Math.abs(gunOf(near).angle)).toBeGreaterThan(0.08);
     expect(Math.abs(gunOf(near).angle)).toBeLessThan(0.4);
+  });
+});
+
+describe("a shot of the tank (REQ-097)", () => {
+  type Tank = ReturnType<typeof createTankModel>;
+  const open = gridOf([]);
+  const ready = (
+    over: Partial<CarState> = {},
+    groundAt: (x: number, z: number) => number = () => 0,
+  ) => {
+    const model = createTankModel();
+    model.place(pose(over), groundAt, 0);
+    model.aim?.(pose(over), open, 0);
+    return model;
+  };
+  /** The middle of the front end of the gun, from the points that are drawn. */
+  const tipOf = (model: Tank) => {
+    const gun = model.root.getObjectByName("gun") as Mesh;
+    gun.geometry.computeBoundingBox();
+    const { min, max } = gun.geometry.boundingBox as Box3;
+    model.root.updateMatrixWorld(true);
+    return new Vector3((min.x + max.x) / 2, (min.y + max.y) / 2, max.z).applyMatrix4(
+      gun.matrixWorld,
+    );
+  };
+  const expectAtTip = (model: Tank) => {
+    // Asked first: it may not count on a picture that was drawn since the tank moved.
+    const { x, y, z } = model.muzzle?.() ?? { x: NaN, y: NaN, z: NaN };
+    const tip = tipOf(model);
+    expect([x, y, z]).toEqual(tip.toArray().map((value) => expect.closeTo(value, 6) as number));
+  };
+
+  it("leaves at the front end of the gun, in the direction of the hull", () => {
+    const model = ready({ x: 100, z: -40, heading: 0.7 }, () => 12);
+    const { x, y, z, heading } = model.muzzle?.() ?? { x: 0, y: 0, z: 0, heading: 0 };
+    expect(x).toBeCloseTo(100 + Math.sin(0.7) * GUN_REACH, 3);
+    expect(z).toBeCloseTo(-40 + Math.cos(0.7) * GUN_REACH, 3);
+    expect(y).toBeCloseTo(12 + 2.12, 1);
+    expect(heading).toBeCloseTo(0.7, 6);
+    expectAtTip(model);
+  });
+
+  it("follows the turret that has turned aside before a house", () => {
+    const { model, car } = drive(gridOf([[-20, 12, 20, 22]]), () => gas, { ticks: 300 });
+    const { angle } = gunOf(model);
+    expect(Math.abs(angle)).toBeGreaterThan(0.9);
+    expect(model.muzzle?.().heading).toBeCloseTo(car.heading + angle, 6);
+    expectAtTip(model);
+  });
+
+  it("rises with the hull on a slope", () => {
+    const model = ready({}, (_, z) => 0.2 * z);
+    expect(model.muzzle?.().y).toBeGreaterThan(2.12 + 0.2 * 6);
+    expect(model.muzzle?.().heading).toBeCloseTo(0, 6);
+    expectAtTip(model);
+  });
+
+  it("throws the gun back at once, and it slides out again within 0.15 s", () => {
+    const model = ready();
+    const before = model.muzzle?.().z ?? 0;
+    model.kick?.();
+    expect(gunOf(model).back).toBeCloseTo(0.35, 9);
+    expect(before - (model.muzzle?.().z ?? 0)).toBeCloseTo(0.35, 6);
+    expectAtTip(model);
+    const backs = Array.from({ length: 9 }, () => {
+      model.aim?.(pose(), open, DT);
+      return gunOf(model).back;
+    });
+    expect(backs[3]).toBeGreaterThan(0.1);
+    expect(backs[3]).toBeLessThan(0.25);
+    expect(backs[8]).toBe(0);
+  });
+
+  it("never slides the muzzle behind the bow, also with many shots at once", () => {
+    const model = ready();
+    for (let shot = 0; shot < 20; shot++) model.kick?.();
+    expect(gunOf(model).back).toBeCloseTo(GUN_REACH - tank.length / 2, 9);
+  });
+
+  it("keeps the gun out of the house while it slides out again", () => {
+    // Closed on all sides: the gun has no room to come out.
+    const yard: House[] = [
+      [-9, 4.2, 9, 12],
+      [-9, -4.2, -2.1, 4.2],
+      [2.1, -4.2, 9, 4.2],
+      [-9, -12, 9, -4.2],
+    ];
+    const model = ready();
+    model.aim?.(pose(), gridOf(yard), DT);
+    for (let step = 0; step < 30; step++) {
+      const { back } = gunOf(model);
+      if (step % 10 === 0) model.kick?.();
+      expect(gunOf(model).back).toBeGreaterThanOrEqual(back);
+      expect(depthIn(model, yard)).toBeLessThan(0.01);
+      model.aim?.(pose(), gridOf(yard), DT);
+      expect(depthIn(model, yard)).toBeLessThan(0.01);
+    }
   });
 });
 
