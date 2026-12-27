@@ -13,13 +13,13 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
+import { canopyAt, hangingBody, LANDING, LIES_ASIDE, RIM } from "./landingPose";
 
 const RADIUS = 1.3;
 /** The canopy is a flat cap: this share of a ball from the top, then squashed. */
 const CAP = 0.42 * Math.PI;
 const SQUASH = 0.7;
-/** Height of its rim above the feet, and of the shoulders, in metres. */
-const RIM = 2.5;
+/** Height of the shoulders above the feet, in metres. */
 const SHOULDERS = 1.4;
 const SHOULDER_HALF = 0.2;
 const PANELS = 12;
@@ -67,5 +67,44 @@ export function createChuteModel() {
   const group = new Group();
   group.name = "parachute";
   group.add(canopy, lines);
-  return { group, canopy, lines };
+
+  /** The canopy with its rim at a height, beside and behind the feet, and the lines below it. */
+  function place(x: number, back: number, rim: number, tall: number, wide: number) {
+    canopy.position.set(x, rim - RIM * tall, -back);
+    canopy.scale.set(wide, tall, wide);
+    // The shares of the heights are the same, so the lines keep to the rim.
+    lines.position.set(x, 0, -back);
+    lines.scale.set(wide, rim / RIM, wide);
+    canopy.rotation.z = lines.rotation.z = 0;
+  }
+
+  // The game does not call these two yet (REQ-071, CR-15): they wait for the module of the flight.
+  return {
+    group,
+    canopy,
+    lines,
+    /** Open over the figure of hangingPose, with the same lean and height above the ground. */
+    hang(lean: number, height: number) {
+      const body = hangingBody(lean, height);
+      group.rotation.z = body.lean;
+      group.visible = true;
+      place(0, body.back, RIM, 1, 1);
+    },
+    /**
+     * Falling and lying, `at` seconds after the landing. The group stays where the figure landed.
+     * `side`: 1 falls to its left, -1 to its right. `rise`: how much higher the ground is there,
+     * LIES_ASIDE metres beside that place.
+     */
+    fall(at: number, side: 1 | -1 = 1, rise = 0) {
+      const { aside, back, drop, tall, wide } = canopyAt(at);
+      const down = aside / LIES_ASIDE;
+      group.rotation.z = 0;
+      group.visible = at < LANDING.gone;
+      place(side * aside, back, RIM - drop, tall, wide);
+      for (const part of [canopy, lines]) {
+        part.position.y += down * rise;
+        part.rotation.z = side * down * Math.atan2(rise, LIES_ASIDE);
+      }
+    },
+  };
 }
