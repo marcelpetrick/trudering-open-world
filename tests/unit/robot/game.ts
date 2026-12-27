@@ -106,7 +106,7 @@ import { speechCanvas } from "../inside/fixtures";
 import { loadHouses } from "../inside/houses";
 import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
-/** The airplane may leave the circles of the world by this much (m), as in main.ts. */
+/** The airplane may leave the circles of the world by this much (m), as in plane/scene.ts. */
 export const FLY_MARGIN = 150;
 
 /** What the files of the world hold; nothing in it changes during a game. */

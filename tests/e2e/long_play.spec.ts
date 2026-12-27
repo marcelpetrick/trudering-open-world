@@ -229,7 +229,7 @@ test("REQ-080 random keys from a fixed seed bring no error and nobody out of the
       now.on.filter((one) => outside(one)),
       last,
     ).toEqual([]);
-    // The airplane turns back 150 m beyond the edge (FLY_MARGIN in src/main.ts).
+    // The airplane turns back 150 m beyond the edge (FLY_MARGIN in src/plane/scene.ts).
     if (now.flying) expect(outside(now.flying, 150), last).toBe(false);
   }
   expect([...seen].sort()).toEqual(["car", "fly", "walk"]);

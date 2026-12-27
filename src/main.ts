@@ -58,7 +58,7 @@ import { createPanelDebris } from "./fx/panelDebris";
 import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
-import { createBodies, figureFits, stepOut } from "./game/bodies";
+import { createBodies, stepOut } from "./game/bodies";
 import {
   ERRAND_KEY,
   FLY_KEY,
@@ -83,7 +83,7 @@ import { createFrame, type Moment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPostScene } from "./game/postScene";
-import { createPlay, figureOut, seatOf, type Flight } from "./game/play";
+import { createPlay, figureOut, seatOf } from "./game/play";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { stepAside } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
@@ -108,7 +108,6 @@ import {
   isStandable,
   keysOf,
   modeWords,
-  planeStart,
   pressFly,
   pressUse,
   type Mode,
@@ -119,7 +118,6 @@ import {
   RUN_SPEED,
   STEP,
   WALK_SPEED,
-  desiredVelocity,
   type MoveInput,
   type WalkerState,
   blendWalker,
@@ -168,26 +166,12 @@ import { createPieces } from "./street/pieces";
 import { collectPosts, createPostField } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
-import {
-  newPlaneCamera,
-  showsPlane,
-  turnPlaneCamera,
-  updatePlaneCamera,
-  zoomPlaneCamera,
-} from "./plane/camera";
-import {
-  blendPlane,
-  bumpStrength,
-  launchPlane,
-  stepPlane,
-  type PlaneInput,
-  type PlaneWorld,
-} from "./plane/flight";
+import { turnPlaneCamera, zoomPlaneCamera } from "./plane/camera";
 import { CALL, callProblem, createCarCaller, type Arrival, type CallAnswer } from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
-import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
+import { createPlaneScene } from "./plane/scene";
 import { createSolids } from "./plane/solids";
 import { createPogoModel, soleHeight } from "./pogo/model";
 import { blendPogo, mountPogo, stepPogo, type PogoFrame, type PogoInput } from "./pogo/physics";
@@ -236,11 +220,6 @@ import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "./viewport";
 const EYE_HEIGHT = 1.5;
 /** Far clip plane before the look sets its own (src/look/atmosphere.ts). */
 const FAR = 1400;
-/**
- * The airplane stays within 150 m of the playable circles. The terrain corners beyond were
- * filled with a flat base height and drop by up to 20.6 m at least 211 m from the edge (REQ-049).
- */
-const FLY_MARGIN = 150;
 /**
  * Longest frame time that is simulated, in seconds. Walker steps are cheap, so slow
  * frames (software WebGL draws a few per second) still move the player at real speed.
@@ -905,19 +884,10 @@ async function start() {
   markMovers(chuteModel.group);
   chuteModel.group.visible = false;
   scene.add(chuteModel.group);
-  /** The pogo stick went up in the airplane and comes back on the ground (REQ-047). */
-  let pogoInBag = false;
   // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
   // vehicle before the police car would compile one more when the police car first shows.
   scene.add(garage.group);
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
-  const planeWorld: PlaneWorld = {
-    solids,
-    limit(spot) {
-      if (world.area.contains(spot.x, spot.z)) return;
-      Object.assign(spot, world.area.clampFlyTarget(spot.x, spot.z, FLY_MARGIN));
-    },
-  };
   // What the parts of the game with files of their own share.
   const host = {
     ...{ guard, play, npcs, world, solids, bodiesNow, gameOptions, camera, effects, sight },
@@ -935,11 +905,17 @@ async function start() {
   const police = createPoliceScene(host, {
     ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
   });
-  function takeOff(from: { x: number; z: number }, heading: number): Flight {
-    const plane = launchPlane(from, heading, planeWorld);
-    const pose = { ...plane.last };
-    return { plane, pose, view: newPlaneCamera(heading) };
-  }
+  const home = { x: spawnX, z: spawnZ };
+  const showKeys = () => {
+    showControls(currentMode(play.mode));
+  };
+  const air = createPlaneScene(host, {
+    ...{ model: planeModel, chute: chuteModel, canStand, home, leavePogo, mountPogo: ontoPogo },
+    refuses: () => police.busy || porch?.refuse(),
+    stepErrands: () => {
+      stepMissions();
+    },
+  });
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
     play.pogo = undefined;
@@ -964,10 +940,7 @@ async function start() {
   const carEvents = createCarEvents(host, {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
     ...{ panelDebris, stunts, jumpNotice, phases, canStand, placeCar },
-    home: { x: spawnX, z: spawnZ },
-    showKeys() {
-      showControls(currentMode(play.mode));
-    },
+    ...{ home, showKeys },
   });
   /** Sets the field of view of the projection, and the particle size that depends on it. */
   function setFov(fov: number) {
@@ -1070,7 +1043,7 @@ async function start() {
           trees: world.trees,
           pitches,
           groundAt: world.heightAt,
-          solids: planeWorld.solids,
+          solids,
           breaks: () => breakables.breaks,
           leans: breakables.leans,
           compile: (group) => renderer.compileAsync(group, camera, scene),
@@ -1224,7 +1197,7 @@ async function start() {
           action === "callCar"
         ) {
           if (!pressed) return;
-          if (action === "fly") toggleFlight();
+          if (action === "fly") air.toggle();
           else if (action === "picnic") togglePicnic();
           else if (action === "pogo") togglePogo();
           else if (action === "errand") pressErrand();
@@ -1279,9 +1252,8 @@ async function start() {
     play.mode = next;
     const view = currentMode(play.mode);
     if (view !== "walk") play.picnic = endPicnic(play.picnic);
-    if (view !== "fly") play.flight = undefined;
+    air.show(view);
     audio.setMode(soundMode(playerNow()));
-    planeModel.group.visible = play.flight !== undefined;
     // The player sits in the plane.
     character.group.visible = figureOut(play);
     play.chase = undefined;
@@ -1290,90 +1262,12 @@ async function start() {
   function pressErrand() {
     if (!police.busy) errandPart.run(() => missions?.press(), undefined);
   }
-  /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
-  function toggleFlight() {
-    if (police.busy || play.chute) return;
-    if (porch?.refuse()) return;
-    const next = pressFly(play.mode);
-    if (next.flying) {
-      const driving = play.mode.ground === "car";
-      const from = driving ? planeStart(play.car, play.vehicle.spec) : (play.pogo ?? play.walker);
-      play.flight = takeOff(from, driving ? play.car.heading : play.orbit.yaw);
-    } else if (play.flight) {
-      leaveFlight(play.flight);
-    }
-    setMode(next);
-  }
-  /** What a figure in the air must not come down on, and what it must not glide through. */
-  function exitWorld(): ChuteWorld {
-    const fits = figureFits(bodiesNow);
-    return {
-      groundAt: world.heightAt,
-      touches: (x, y, z, radius) => planeWorld.solids.touch(x, y, z, radius) > 0,
-      canStand: (x, z) => canStand(x, z) && fits(x, z),
-    };
-  }
-  /** REQ-071: out of the airplane, on foot; the vehicle stays where it was left. */
-  function leaveFlight({ plane }: NonNullable<typeof play.flight>) {
-    pogoInBag = play.pogo !== undefined;
-    leavePogo();
-    planeWorld.solids.prepare(plane.x, plane.z);
-    const { x, z } = world.area.clampFlyTarget(plane.x, plane.z, 0);
-    const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, exitWorld());
-    if (!exit.chute) {
-      standAt(exit.spot ?? { x: spawnX, z: spawnZ }, plane.heading);
-      return;
-    }
-    play.chute = exit.chute;
-    hang(play.chute);
-    play.orbit = { ...play.orbit, yaw: plane.heading };
-  }
-  /** The figure on its own feet at a place, looking ahead. */
-  function standAt(spot: { x: number; z: number }, heading: number) {
-    placeWalker(spot, heading);
-    play.orbit = { ...play.orbit, yaw: heading };
-    if (!pogoInBag) return;
-    pogoInBag = false;
-    play.pogo = mountPogo(play.walker, walkerWorld);
-    play.previousPogo = play.pogo;
-    showControls(currentMode(play.mode));
-  }
-  /** The walker keeps its place under the parachute, so that everything sees the player there. */
-  function hang({ x, y, z, heading }: Chute) {
-    placeWalker({ x, z }, heading, y);
-    chuteModel.group.position.set(x, y, z);
-    chuteModel.group.rotation.y = heading;
-    chuteModel.group.visible = true;
-  }
-  /** Fixed steps under the parachute: it sinks and drifts, steered a little (REQ-071). */
-  function glide(steps: number, input: MoveInput) {
-    const bodies = exitWorld();
-    for (let step = 0; step < steps && play.chute; step++) {
-      planeWorld.solids.prepare(play.chute.x, play.chute.z);
-      const wish = desiredVelocity({ ...input, run: false }, play.orbit.yaw);
-      const next = stepChute(
-        play.chute,
-        { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED },
-        bodies,
-      );
-      play.chute = next.chute;
-      hang(play.chute);
-      stepMissions();
-      if (!next.landed) continue;
-      const { x, z, heading } = play.chute;
-      const yaw = play.orbit.yaw;
-      play.chute = undefined;
-      chuteModel.group.visible = false;
-      standAt({ x, z }, heading);
-      play.orbit = { ...play.orbit, yaw };
-    }
-  }
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
     if (!play.pogo) return;
     placeWalker(play.pogo, play.pogo.heading);
     leavePogo();
-    showControls(currentMode(play.mode));
+    showKeys();
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
@@ -1389,9 +1283,12 @@ async function start() {
       return;
     }
     if (play.pogo) return;
+    ontoPogo();
+  }
+  function ontoPogo() {
     play.pogo = mountPogo(play.walker, walkerWorld);
     play.previousPogo = play.pogo;
-    showControls(currentMode(play.mode));
+    showKeys();
   }
   function togglePicnic() {
     if (police.busy || play.chute) return;
@@ -1582,7 +1479,7 @@ async function start() {
       isUseKey(event.code)
     ) {
       if (event.repeat) return;
-      if (event.code === FLY_KEY) toggleFlight();
+      if (event.code === FLY_KEY) air.toggle();
       else if (event.code === PICNIC_KEY) togglePicnic();
       else if (event.code === POGO_KEY) togglePogo();
       else if (event.code === ERRAND_KEY) {
@@ -1908,23 +1805,6 @@ async function start() {
     stick.update(pogoFrame.spring);
   }
 
-  /** Fixed steps of the airplane, its model, sound and camera (REQ-057). */
-  function flyPlane({ seconds, steps, rest }: Moment, now: NonNullable<typeof play.flight>) {
-    const { plane, pose, view } = now;
-    const { forward, strafe, run } = moveInput(keys, touch);
-    const input: PlaneInput = { forward, turn: strafe, rise: flyRise(keys, touch), fast: run };
-    for (let step = 0; step < steps; step++) {
-      stepPlane(plane, input, planeWorld);
-      effects.bump(bumpStrength(plane.bump));
-    }
-    blendPlane(plane, rest / STEP, pose);
-    planeModel.update(pose, plane.power, seconds);
-    const steering = forward !== 0 || strafe !== 0 || input.rise !== 0;
-    updatePlaneCamera(view, pose, seconds, steering, planeWorld.solids);
-    planeModel.group.visible = showsPlane(view);
-    placeCamera(view);
-  }
-
   /** The player walks in a house (REQ-065). */
   function walkInside(
     house: NonNullable<NonNullable<typeof porch>["house"]>,
@@ -2011,8 +1891,8 @@ async function start() {
   function walk(now: Moment) {
     const { steps, rest } = now;
     setFov(CHASE_BASE_FOV);
-    if (play.chute) {
-      glide(steps, wish);
+    if (air.glide(steps, wish)) {
+      // Under the parachute the errands go on with it.
     } else if (play.pogo) {
       bounce(now, { ...wish, jump: jumpHeld(keys, touch) });
     } else {
@@ -2337,17 +2217,10 @@ async function start() {
       plane: {
         run(now) {
           setFov(CHASE_BASE_FOV);
-          if (play.flight) flyPlane(now, play.flight);
+          air.fly(now, moveInput(keys, touch), flyRise(keys, touch));
         },
       },
-      solids: {
-        // The houses and trees around are ready when V starts the airplane (REQ-057).
-        run({ view }) {
-          if (view === "fly") return;
-          const player = view === "car" ? play.car : play.walker;
-          planeWorld.solids.warmUp(player.x, player.z);
-        },
-      },
+      solids: { run: air.warmUp },
       car: { run: ({ steps, view }) => moveCar(steps, view) },
       rooms: { run: (now) => porch?.house && walkInside(porch.house, now) },
       chase: { run: ({ seconds }) => chaseCar(seconds) },

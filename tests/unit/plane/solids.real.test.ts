@@ -58,7 +58,7 @@ const bushes = createBushRecords(trees, (x, z, radius) => {
   ] as const;
   return rim.every(([px, pz]) => roads.surfaceAt(px, pz) === "other");
 });
-/** The edge of the world as main.ts sets it. */
+/** The edge of the world as src/plane/scene.ts sets it. */
 const limit = (spot: { x: number; z: number }) => {
   if (area.contains(spot.x, spot.z)) return;
   Object.assign(spot, area.clampFlyTarget(spot.x, spot.z, 150));
