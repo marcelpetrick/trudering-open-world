@@ -328,17 +328,31 @@ export const enMenus = {
     start: {
       when: "Chase starts",
       rule: ({ hits, seconds }: { hits: number; seconds: number }) =>
-        `${num(hits)} hits on cars, signs, lamps or traffic lights within ${num(seconds)} s`,
+        `${num(hits)} hits on cars, signs, lamps or traffic lights within ${num(seconds)} s, or a speeding ticket`,
     },
     cars: {
       when: "Police cars",
-      rule: ({ first, later }: { first: number; later: readonly number[] }) =>
-        `${num(first)} at once, more after ${list(later.map((after) => num(after)))} s`,
+      rule: ({
+        first,
+        later,
+        more,
+        most,
+      }: {
+        first: number;
+        later: readonly number[];
+        more: number;
+        most: number;
+      }) =>
+        `${num(first)} at once, more after ${list(later.map((after) => num(after)))} s; ${num(more)} more for each police car you ram, at most ${num(most)}`,
     },
     caught: {
       when: "Caught",
       rule: ({ metres, kmh, seconds }: { metres: number; kmh: number; seconds: number }) =>
         `police within ${num(metres)} m while you move slower than ${num(kmh)} km/h for ${num(seconds)} s, or you get out near them`,
+    },
+    tank: {
+      when: "In a tank",
+      rule: "stand still and an officer runs to you and pulls you out",
     },
     airplane: {
       when: "In the airplane",
@@ -352,14 +366,7 @@ export const enMenus = {
     escape: {
       when: "You escape",
       rule: ({ metres, seconds, minutes }: { metres: number; seconds: number; minutes: number }) =>
-        `more than ${num(metres)} m away from all of them for ${num(seconds)} s, or after ${num(minutes)} minutes`,
-    },
-    /** The rules of the next chase: the task that builds it puts them in place of those above. */
-    next: {
-      start: "Four hits within 30 seconds, or a speeding ticket",
-      cars: "One car, up to four with time. Two more for each police car you ram, at most ten",
-      end: "Two minutes after your last hit on a police car",
-      tank: "Stand still in the tank and an officer pulls you out",
+        `more than ${num(metres)} m away from all of them for ${num(seconds)} s, or ${num(minutes)} minutes after the start or your last hit on a police car`,
     },
   },
 };

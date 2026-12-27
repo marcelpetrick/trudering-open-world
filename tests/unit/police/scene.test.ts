@@ -3,19 +3,21 @@
 // free player, and an error in the middle of it.
 import { Group } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { createFigurePose } from "../../../src/character/pose";
 import { tank } from "../../../src/car/spec";
 import type { Body } from "../../../src/game/bodies";
 import { START_MODE } from "../../../src/game/mode";
 import type { Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
 import { RESTARTS } from "../../../src/guard/parts";
-import { SCENE } from "../../../src/police/arrest";
+import { SCENE, type Player3D } from "../../../src/police/arrest";
 import { VIEW } from "../../../src/police/arrestView";
 import type { PicnicSite } from "../../../src/picnic/placement";
 import type { CheckNews, ChecksView } from "../../../src/police/checks/checks";
 import type { PolicePose } from "../../../src/police/drive";
-import { createPoliceScene, type PoliceParts } from "../../../src/police/scene";
-import { flatGame, GROUND } from "../game/flatGame";
+import type { GrabState } from "../../../src/police/grab";
+import { createPoliceScene, type OfficerView, type PoliceParts } from "../../../src/police/scene";
+import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
 
 const AHEAD: PolicePose = { x: 0, z: 6.5, heading: 0, speed: 0, y: GROUND };
 const FAR: PolicePose = { x: 0, z: 30, heading: 0, speed: 0, y: GROUND };
@@ -330,6 +332,231 @@ describe("REQ-094 the speed checks in the chase", () => {
     police.step();
     expect([told.length, police.flash, police.patrol?.boxes]).toEqual([steps, 0, []]);
     expect(setup({ squad: false }).police.officer).toBeUndefined();
+  });
+});
+
+describe("REQ-095 an officer at a tank in the game", () => {
+  const TANK: Partial<Play> = { ...DRIVING, vehicle: asVehicle(fakeVehicle(tank)) };
+  const BESIDE: PolicePose = { x: 8, z: 0, heading: 0, speed: 0, y: GROUND };
+  /** An officer who does what the test wants, and notes what they are told. */
+  function withOfficer(of: Setup = {}) {
+    const all = setup({ start: TANK, poses: [undefined as never, BESIDE], ...of });
+    const at = { x: 2.3, z: 0.6, heading: -Math.PI / 2 };
+    const told: { view: OfficerView; chased: boolean }[] = [];
+    const officer = {
+      state: "watch" as GrabState,
+      from: 1 as number | undefined,
+      holds: undefined as number | undefined,
+      answer: "on" as "on" | "done" | undefined,
+      step: vi.fn((view: OfficerView, chased: boolean) => {
+        told.push({ view, chased });
+        return officer.answer;
+      }),
+      drawOfficer: vi.fn(() =>
+        officer.state === "watch"
+          ? undefined
+          : ({ ...at, y: GROUND, shown: true, pose: createFigurePose() } as unknown as Player3D),
+      ),
+      release: vi.fn(() => (officer.state = "back")),
+      reset: vi.fn(() => (officer.state = "watch")),
+    };
+    const detach = all.police.attachOfficer(officer);
+    /** The officer stands at the hull and has the player. */
+    const grab = () => {
+      officer.state = "pull";
+      officer.answer = "done";
+      all.police.step();
+      officer.answer = undefined;
+    };
+    const drive = (z: number, more: object = {}) => {
+      all.play.session = { ...all.play.session, car: { ...all.play.car, z, ...more } };
+    };
+    return { ...all, officer, told, at, detach, grab, drive };
+  }
+
+  it("hears of a tank in a chase only: its way on the ground, and who is around", () => {
+    const box = { x: 9, z: 9, heading: 0, halfLength: 2, halfWidth: 1, speed: 0 };
+    const { police, alert, told, officer, canSee, drive, cars } = withOfficer({
+      more: { bodies: { traffic: () => [box] } },
+    });
+    police.step();
+    expect([told, officer.reset.mock.calls.length > 0]).toEqual([[], true]);
+    expect(police.atTank).toBeUndefined();
+    alert();
+    police.step();
+    // The pedal is held against a wall: the tracks run at 5 m/s, and the tank turns a little.
+    drive(0.05, { speed: 5, heading: 0.01 });
+    police.step();
+    const { view, chased } = told.at(-1) as (typeof told)[number];
+    expect(chased).toBe(true);
+    expect(view).toMatchObject({ tank: { z: 0.05, speed: 5 }, canSee });
+    expect(view.yawRate).toBeCloseTo(0.6, 9);
+    expect(view.vehicles).toEqual([box]);
+    expect(view.cars).toEqual([undefined, BESIDE]);
+    // The police see the speed over the ground.
+    const [, seen] = cars.step.mock.lastCall as [string, { player: { speed: number } }];
+    expect(seen.player.speed).toBeCloseTo(3, 9);
+    drive(0.02, { speed: -5 });
+    police.step();
+    const [, back] = cars.step.mock.lastCall as [string, { player: { speed: number } }];
+    expect(back.player.speed).toBeCloseTo(-1.8, 9);
+  });
+
+  it("is not for the other vehicles, whose rule stays as it was", () => {
+    const { police, alert, officer, cars, drive } = withOfficer({ start: DRIVING });
+    alert();
+    drive(0, { speed: 5 });
+    police.step();
+    expect(officer.step).not.toHaveBeenCalled();
+    const [, seen] = cars.step.mock.lastCall as [string, { player: { speed: number } }];
+    expect(seen.player.speed).toBe(5);
+  });
+
+  it("a dead police car sends nobody, and the car of the officer waits", () => {
+    const dead: PolicePose = { ...BESIDE, x: -8, dead: true };
+    const { police, alert, officer, told, cars } = withOfficer({ poses: [dead, BESIDE] });
+    alert();
+    police.step();
+    officer.holds = 1;
+    police.step();
+    expect(told.at(-1)?.view.cars).toEqual([undefined, BESIDE]);
+    expect(cars.step.mock.lastCall?.[3]).toBe(1);
+  });
+
+  it("is seen on the way, and the police cars and the traffic mind them", () => {
+    const { police, alert, officer, stage, cars, at, figure } = withOfficer();
+    alert();
+    police.step();
+    figure.visible = false;
+    expect(police.show({ rest: 0, ticks: 1 })).toEqual([]);
+    expect(stage.update).not.toHaveBeenCalled();
+    officer.state = "run";
+    expect(police.atTank).toBe("run");
+    police.step();
+    const [, seen] = cars.step.mock.lastCall as [string, { people: readonly { x: number }[] }];
+    expect(seen.people).toHaveLength(2);
+    expect(seen.people.some(({ x }) => x === at.x)).toBe(true);
+    expect(police.show({ rest: STEP / 2, ticks: 6 })).toEqual([
+      { ...at, speed: 0, halfLength: 0.35, halfWidth: 0.35 },
+    ]);
+    expect(officer.drawOfficer).toHaveBeenLastCalledWith(0.5);
+    expect(stage.update.mock.lastCall).toMatchObject([[at], undefined, 6 * STEP]);
+    // The player still sits in the tank.
+    expect(figure.visible).toBe(false);
+    officer.state = "watch";
+    expect(police.show({ rest: 0, ticks: 7 })).toEqual([]);
+    expect(stage.update.mock.lastCall).toEqual([[], undefined, 7 * STEP]);
+    police.show({ rest: 0, ticks: 8 });
+    expect(stage.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("pulls the player out: one catch, and they are the first officer of the scene", () => {
+    const { police, alert, grab, officer, banner, at, until, play } = withOfficer();
+    alert();
+    police.step();
+    expect(police.patrol?.phase).toBe("chasing");
+    grab();
+    expect([police.patrol?.phase, police.arrest.running]).toEqual(["caught", true]);
+    expect(officer.reset).toHaveBeenCalled();
+    expect(officer.state).toBe("watch");
+    expect(police.arrest.officers[0]).toMatchObject({ x: at.x, z: at.z, shown: true });
+    const { x = 0, z = 0 } = police.custody?.place ?? {};
+    expect(Math.hypot(x - at.x, z - at.z)).toBeCloseTo(0.85, 9);
+    // The figure sits in the tank until they have pulled.
+    until(() => police.out);
+    expect(police.arrest.seconds).toBeCloseTo(SCENE.pull + STEP, 1);
+    police.draw({ ticks: 1 });
+    expect(banner.show).toHaveBeenLastCalledWith("caught", "tank");
+    until(() => police.arrest.seconds > 3.1);
+    police.draw({ ticks: 1 });
+    expect(banner.show).toHaveBeenLastCalledWith("caught", undefined);
+    until(() => police.patrol?.phase !== "caught");
+    expect([police.patrol?.phase, police.busy, play.mode.ground]).toEqual([
+      ...["leaving", false, "walk"],
+    ]);
+  });
+
+  it("without the scene they wait at the hull for the 5 s, and then go back", () => {
+    const { police, alert, grab, officer, options, told, until } = withOfficer();
+    options.arrestScene = false;
+    alert();
+    police.step();
+    grab();
+    const heard = told.length;
+    until(() => police.patrol?.phase === "leaving");
+    expect([told.length, officer.state, officer.release.mock.calls.length]).toEqual([
+      ...[heard, "pull", 0],
+    ]);
+    police.step();
+    expect([officer.release.mock.calls.length, told.at(-1)?.chased]).toEqual([1, false]);
+    officer.state = "watch";
+    police.step();
+    expect(told).toHaveLength(heard + 1);
+  });
+
+  it("says nothing of a pull when the chases go off in that step", () => {
+    const { police, alert, grab, options, banner } = withOfficer();
+    alert();
+    police.step();
+    options.policeChases = false;
+    grab();
+    police.draw({ ticks: 1 });
+    expect(banner.show).toHaveBeenLastCalledWith("idle", undefined);
+  });
+
+  it("they go back when the player is caught without them, or leaves", () => {
+    const { police, alert, officer, options, told, play, at } = withOfficer();
+    options.arrestScene = false;
+    alert();
+    police.step();
+    officer.state = "run";
+    play.mode = START_MODE;
+    police.step();
+    expect([police.patrol?.phase, told.at(-1)?.chased]).toEqual(["caught", false]);
+    police.step();
+    expect(told.at(-1)?.chased).toBe(false);
+    expect(officer.release).toHaveBeenCalled();
+    // With the scene the same officer takes part, and pulls nobody.
+    const other = withOfficer();
+    other.alert();
+    other.police.step();
+    other.officer.state = "run";
+    other.play.mode = START_MODE;
+    other.until(() => other.police.arrest.running);
+    expect(other.police.arrest.officers[0]).toMatchObject({ x: at.x, z: at.z });
+    other.police.step();
+    expect(other.officer.state).toBe("watch");
+  });
+
+  it("an officer still in the door is not outside yet", () => {
+    const car = { x: 8, z: 0, heading: 0, halfLength: 2.3, halfWidth: 0.9, speed: 0 };
+    const { police, alert, officer, at, play } = withOfficer({
+      more: { bodies: { police: () => [car] } },
+    });
+    alert();
+    police.step();
+    officer.state = "door";
+    officer.drawOfficer.mockReturnValue({ ...at, x: 7.5, shown: true } as unknown as Player3D);
+    play.mode = START_MODE;
+    play.walker = { ...play.walker, x: 5, z: 5 };
+    police.step();
+    expect(police.arrest.running).toBe(true);
+    expect(police.arrest.officers[0]?.shown).toBe(false);
+  });
+
+  it("is away after an error of the police, and can leave the game", () => {
+    const { police, alert, officer, parts, detach, told } = withOfficer();
+    alert();
+    police.step();
+    officer.state = "run";
+    parts.breakNext("police");
+    police.step();
+    expect(officer.state).toBe("watch");
+    detach();
+    const heard = told.length;
+    alert();
+    police.step();
+    expect([told.length, police.show({ rest: 0, ticks: 1 })]).toEqual([heard, []]);
   });
 });
 

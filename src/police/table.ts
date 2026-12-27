@@ -18,7 +18,9 @@ type Rules = Readonly<
     | "sceneMost"
     | "escapeRange"
     | "escapeTime"
-    | "chaseTime",
+    | "chaseTime"
+    | "perIncident"
+    | "most",
     number
   > & { readonly cars: readonly { readonly after: number }[] }
 >;
@@ -28,13 +30,20 @@ export function policeRows(
   rules: Rules = POLICE,
   texts = sayMenu().police,
 ): readonly (readonly [string, string])[] {
-  const { start, cars, caught, airplane, held, escape } = texts;
+  const { start, cars, caught, tank, airplane, held, escape } = texts;
   const kmh = Math.round(rules.catchSpeed * 3.6);
   const later = rules.cars.map(({ after }) => after).filter((after) => after > 0);
   return [
     [start.when, start.rule({ hits: rules.hitsToStart, seconds: rules.hitWindow })],
-    [cars.when, cars.rule({ first: rules.cars.length - later.length, later })],
+    [
+      cars.when,
+      cars.rule({
+        ...{ first: rules.cars.length - later.length, later },
+        ...{ more: rules.perIncident, most: rules.most },
+      }),
+    ],
     [caught.when, caught.rule({ metres: rules.catchRange, kmh, seconds: rules.catchTime })],
+    [tank.when, tank.rule],
     [airplane.when, airplane.rule],
     [held.when, held.rule({ most: rules.sceneMost, hold: rules.holdTime })],
     [

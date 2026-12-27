@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * One officer on foot outside the arrest scene (REQ-095): walks a way, steps aside when a vehicle
- * comes, and is never inside one. Who sends them, and where to, is up to grab.ts and later to the
- * speed checks (REQ-094). Pure. The game does not use this file yet: that comes when officers pull
- * the player out of a tank (REQ-095).
+ * comes, and is never inside one. Who sends them, and where to, is up to grab.ts. Pure.
  */
 import { circleExits, circleOutOfBox } from "../cars/collision";
 import {

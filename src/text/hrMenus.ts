@@ -299,17 +299,21 @@ export const hrMenus: MenuTexts = {
     start: {
       when: "Početak potjere",
       rule: ({ hits, seconds }) =>
-        `${plural(hits, { one: "# udarac", few: "# udarca", other: "# udaraca" })} u aute, znakove, lampe ili semafore u roku od ${num(seconds)} s`,
+        `${plural(hits, { one: "# udarac", few: "# udarca", other: "# udaraca" })} u aute, znakove, lampe ili semafore u roku od ${num(seconds)} s, ili kazna za brzinu`,
     },
     cars: {
       when: "Policijski auti",
-      rule: ({ first, later }) =>
-        `${num(first)} odmah, ostali nakon ${list(later.map((after) => num(after)))} s`,
+      rule: ({ first, later, more, most }) =>
+        `${num(first)} odmah, ostali nakon ${list(later.map((after) => num(after)))} s; još ${num(more)} za svaki policijski auto u koji se zabiješ, najviše ${num(most)}`,
     },
     caught: {
       when: "Uhićenje",
       rule: ({ metres, kmh, seconds }) =>
         `policija je najviše ${num(metres)} m od tebe dok se ${num(seconds)} s krećeš sporije od ${num(kmh)} km/h, ili izađeš blizu nje`,
+    },
+    tank: {
+      when: "U tenku",
+      rule: "stani, i policajac dotrči do tebe i izvuče te van",
     },
     airplane: {
       when: "U avionu",
@@ -323,13 +327,7 @@ export const hrMenus: MenuTexts = {
     escape: {
       when: "Kako pobjeći",
       rule: ({ metres, seconds, minutes }) =>
-        `${num(seconds)} s više od ${num(metres)} m daleko od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })}`,
-    },
-    next: {
-      start: "Četiri udarca u roku od 30 sekundi ili kazna za brzinu",
-      cars: "Jedan auto, s vremenom do četiri. Još dva za svaki policijski auto u koji se zabiješ, najviše deset",
-      end: "Dvije minute nakon tvog zadnjeg udarca u policijski auto",
-      tank: "Ako s tenkom staneš, policija te izvlači van",
+        `${num(seconds)} s više od ${num(metres)} m daleko od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })} od početka ili od tvog zadnjeg udarca u policijski auto`,
     },
   },
 };

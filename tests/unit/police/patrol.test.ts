@@ -26,6 +26,8 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   /** How many more cars the squad wants, and what it heard of rammed ones. */
   const wants = { cars: 2 };
   const counted: (number | undefined)[] = [];
+  /** The car that waits for its officer. */
+  const waited: (number | undefined)[] = [];
   /** The pile-up has room for a wreck; those that it got. */
   const pile = { room: true, wrecks: [] as PolicePose[] };
   /** The patrol car of a speed check, and what the squad got of it. */
@@ -33,9 +35,10 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   const begun: ParkedCar[] = [];
   const patrol = createPatrol(
     {
-      step(phase, view, incidents) {
+      step(phase, view, incidents, waits) {
         seen.push({ phase, view });
         counted.push(incidents);
+        waited.push(waits);
         const poses = [undefined, world.pose, ...more];
         return phase === "idle"
           ? [undefined]
@@ -94,7 +97,7 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   };
   return {
     ...{ patrol, seen, world, view, box, person, start, check, begun, asked: () => asked },
-    ...{ left, stalled, wants, counted, pile },
+    ...{ left, stalled, wants, counted, waited, pile },
   };
 }
 
@@ -450,6 +453,17 @@ describe("a hit on a police car (REQ-082)", () => {
     expect(knock?.dent).toEqual([expect.closeTo(0, 9), 0, expect.closeTo(1, 9)]);
     expect(knock?.z).toBeCloseTo(2.95, 1);
     expect(patrol.takeKnocks()).toEqual([]);
+  });
+});
+
+describe("an officer runs to a tank that stands (REQ-095)", () => {
+  it("their car waits, the plain rule waits, and the grab is the catch", () => {
+    const { patrol, view, waited } = chased();
+    expect(waited).toEqual([undefined]);
+    for (let i = 0; i < steps(3); i++) patrol.step({ ...view, grab: "on", waits: 1 });
+    expect([patrol.phase, waited.at(-1)]).toEqual(["chasing", 1]);
+    patrol.step({ ...view, grab: "done", waits: 1 });
+    expect([patrol.phase, patrol.held]).toEqual(["caught", true]);
   });
 });
 

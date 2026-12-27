@@ -14,7 +14,7 @@ import type * as arrest from "../../police/arrestLines";
 export type SpokenLine =
   | (typeof SHOUT_LINES)[number]
   | (typeof arrest)["OFFICER_LINES" | "EXCUSE_LINES" | "FIGURE_LINES" | "DIZZY_LINES"][number]
-  | typeof arrest.GOODBYE_LINE
+  | (typeof arrest)["PULL_LINE" | "GOODBYE_LINE"]
   | (typeof LINES)[keyof typeof LINES][number]
   | (typeof DRIVER_LINES)[number]
   | StreetLine
@@ -56,6 +56,7 @@ export const spoken: Spoken = {
   "Ned mit uns!": "Not with us!",
   "Hände hoch!": "Hands up!",
   "Schluss jetzt!": "That's enough!",
+  "Raus da, Freund!": "Out you come, friend!",
   // ... the excuses of the player, ...
   "I bin's Taxi!": "I'm the taxi!",
   "Kaffee, Chef?": "Coffee, boss?",

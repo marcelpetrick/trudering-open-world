@@ -18,6 +18,7 @@ describe("the police banner (REQ-051)", () => {
 
   it("shows a notice in place of it, in the language of the page (REQ-061)", () => {
     expect(bannerText("chasing", "more")).toBe(en.police.more);
+    expect(bannerText("caught", "tank")).toBe(en.police.tank);
     const body = new TestElement("body");
     const banner = createPoliceBanner(body as unknown as HTMLElement);
     const [element] = body.children;

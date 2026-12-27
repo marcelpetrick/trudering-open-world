@@ -8,7 +8,7 @@ import type { ChasePhase } from "../police/chase";
 import { say } from "../text/language";
 
 /** What the player reads for a moment in place of the text of the phase. */
-export type PoliceNotice = "more";
+export type PoliceNotice = "more" | "tank";
 
 export function bannerText(phase: ChasePhase, notice?: PoliceNotice): string {
   const { stop, caught, ...notices } = say().police;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * How an officer gets to a tank that stands (REQ-095): one gets out of a police car, runs to the hull
- * and grabs the player; when the tank drives on, they go back. It moves one officer at most. Pure.
- * The game does not use this file yet: that comes when officers pull the player out of a tank (REQ-095).
+ * and grabs the player; when the tank drives on, they go back. It moves one officer at most. Pure;
+ * tankOfficer.ts brings it into the game.
  *
  * watch -> door: the tank has stood for 2 s, and a police car that stands has a way of at most 13 m.
  * door -> run: after 0.5 s.
@@ -10,11 +10,12 @@
  * door, run -> back: the tank moved, or no way leads to the hull any more.
  * back -> run: the tank has stood for 2 s again, and there is a way.
  * back -> watch: in the car again, or taken away unseen because the car has gone.
+ * pull -> back: the player is free again, and there was no arrest scene.
  */
 import type { CarPose } from "../car/session";
 import { tank as TANK } from "../car/spec";
 import { createFigurePose } from "../character/pose";
-import { OFFICER_RADIUS, SCENE, type Player3D } from "./arrest";
+import { DOOR_GAP, DOORS, SCENE, SEAT_SIDE, WAY_MARGIN, type Player3D } from "./arrest";
 import { doorPose, smooth } from "./arrestPoses";
 import type { PolicePose, PoliceView } from "./drive";
 import { apart, findFootpath, lineIsOpen, LONGEST_WAY, type Spot, type Squares } from "./footpath";
@@ -47,17 +48,6 @@ export const GRAB = {
   retry: 0.5,
 } as const;
 
-/** The doors of a police car: to its left (1) or right (-1), and how far ahead, as in arrest.ts. */
-const DOORS = [
-  [1, 0.35],
-  [-1, 0.35],
-  [1, -0.6],
-  [-1, -0.6],
-] as const;
-const SEAT = 0.45;
-/** A way is planned with this much more room (m), as in arrest.ts. */
-const WAY_MARGIN = 0.1;
-const DOOR_GAP = OFFICER_RADIUS + WAY_MARGIN + 0.03;
 const HULL = { halfLength: TANK.length / 2, halfWidth: TANK.width / 2 };
 /** So near (m) the plain rule of the chase counts a police car. */
 const CLOSE = POLICE.catchRange + longerBy(TANK);
@@ -155,7 +145,7 @@ export function createGrab({ free, heightAt }: OnFootWorld) {
         DOORS.map(([side, ahead]) => ({
           slot,
           spot: beside(car, side * (HALF_WIDTH + DOOR_GAP), ahead),
-          seat: beside(car, side * SEAT, ahead),
+          seat: beside(car, side * SEAT_SIDE, ahead),
         })).filter(({ spot }) => clear(spot.x, spot.z)),
       );
 
@@ -387,7 +377,11 @@ export function createGrab({ free, heightAt }: OnFootWorld) {
       // The plain rule needs its own time to catch.
       return close >= steps(GRAB.plain - POLICE.catchTime) ? undefined : "on";
     },
-    /** The chase or the arrest scene is over, or the player has another vehicle: nobody is out. */
+    /** The player is free again without an arrest scene: the officer goes back from the hull. */
+    release(): void {
+      if (sent && state === "pull") turnBack(sent);
+    },
+    /** The arrest scene takes over, or the player has another vehicle: nobody is out. */
     reset,
   };
 }

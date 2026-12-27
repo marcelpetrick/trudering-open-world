@@ -3,14 +3,9 @@
 import { InstancedMesh, Matrix4, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createFigurePose } from "../../../src/character/pose";
-import type { Player3D } from "../../../src/police/arrest";
+import { MOST_OFFICERS, type Player3D } from "../../../src/police/arrest";
 import { ARREST_LINES } from "../../../src/police/arrestLines";
-import {
-  BUBBLE_LIFT,
-  createArrestStage,
-  MOST_OFFICERS,
-  STARS,
-} from "../../../src/police/arrestStage";
+import { BUBBLE_LIFT, createArrestStage, STARS } from "../../../src/police/arrestStage";
 import { fakeCanvas } from "../street/fakeCanvas";
 
 const somebody = (changes: Partial<Player3D> = {}): Player3D => {
@@ -63,6 +58,15 @@ describe("the stage of the arrest scene (REQ-061)", () => {
     expect(officers[0]?.rotation.y).toBe(0.5);
     stage.update([], undefined, 0);
     expect(stage.group.visible).toBe(false);
+  });
+
+  it("shows an officer who is out before the scene, without a figure (REQ-095)", () => {
+    const { stage, officers, stars } = setup();
+    stage.update([], somebody({ dizzy: true }), 0);
+    stage.update([somebody({ x: 8 })], undefined, 0);
+    expect([stage.group.visible, stars.visible]).toEqual([true, false]);
+    expect(officers.map(({ visible }) => visible)).toEqual([true, false, false, false]);
+    expect(officers[0]?.position.x).toBe(8);
   });
 
   it("lets stars fly round the head of a dizzy figure, also when it sits", () => {

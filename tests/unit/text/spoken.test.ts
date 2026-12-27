@@ -25,8 +25,8 @@ const same = (table: Spoken, from: Iterable<string> = lines) =>
 
 describe("REQ-084 the subtitles of the spoken lines", () => {
   it("says each spoken line, the old ones too, and no other one, in each language", () => {
-    // 24 shouts, 40 lines of the arrest, 48 in the houses, 87 and 6 in the street.
-    expect(lines.size).toBe(205);
+    // 24 shouts, 41 lines of the arrest, 48 in the houses, 87 and 6 in the street.
+    expect(lines.size).toBe(206);
     for (const [language, table] of Object.entries(LANGUAGES)) {
       expect(new Set(Object.keys(table)), language).toEqual(lines);
       for (const text of values(table)) {

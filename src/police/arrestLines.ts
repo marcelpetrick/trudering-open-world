@@ -15,6 +15,8 @@ export const OFFICER_LINES = [
   "Hände hoch!",
   "Schluss jetzt!",
 ] as const;
+/** What an officer says who pulls the player out of a tank (REQ-095). */
+export const PULL_LINE = "Raus da, Freund!";
 /** What the player tries before the officers are there. */
 export const EXCUSE_LINES = [
   "I bin's Taxi!",
@@ -61,6 +63,7 @@ export const GOODBYE_LINE = "Feierabend!";
 /** Each line is a row of 96 pixels in one picture: at most 42, so that it fits 4096 pixels. */
 export const ARREST_LINES: readonly string[] = [
   ...OFFICER_LINES,
+  PULL_LINE,
   ...EXCUSE_LINES,
   ...FIGURE_LINES,
   ...DIZZY_LINES,

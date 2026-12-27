@@ -4,7 +4,8 @@
  * of the player's car and stepChase once per fixed 60 Hz step; drive.ts moves the police car.
  *
  * idle -> chasing: the fourth counted hit within 30 s, or at once when a speed check calls (REQ-094).
- * chasing -> caught: stopped near the police car, or the player left the car close to it.
+ * chasing -> caught: stopped near the police car, or the player left the car close to it, or an
+ *   officer has pulled the player out of a tank (REQ-095).
  * chasing -> leaving: far away for 15 s, or after 120 s. In the airplane only this counts.
  *   The 120 s start again when the player rams a police car (REQ-061).
  *   Also: 20 s in a house with a police car near it (REQ-065, A-64).
@@ -62,6 +63,11 @@ export interface ChaseView {
   readonly police: { readonly x: number; readonly z: number } | undefined;
   /** How much farther out the front of the player's vehicle is than that of the red car (longerBy). */
   readonly longer?: number | undefined;
+  /**
+   * An officer on foot at a tank (REQ-095, grab.ts). "on": they may still get there, so the rule of the
+   * 1.5 s waits. "done": they have the player now.
+   */
+  readonly grab?: "on" | "done" | undefined;
   /** Without an arrest scene the hold lasts holdTime. */
   readonly scene?: SceneState | undefined;
 }
@@ -157,11 +163,12 @@ export function recordIncident(state: ChaseState): ChaseState {
 
 /** One step of a running chase: caught, escaped, or on it goes. */
 function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
-  const { player, police, longer = 0, flying = false } = view;
+  const { player, police, longer = 0, flying = false, grab } = view;
+  if (grab === "done") return enter(state, "caught");
   const distance = police && Math.hypot(player.x - police.x, player.z - police.z);
   let { close, far, hidden } = state;
   if (distance !== undefined) {
-    const slow = !flying && Math.abs(player.speed) < POLICE.catchSpeed;
+    const slow = !flying && grab !== "on" && Math.abs(player.speed) < POLICE.catchSpeed;
     close = slow && distance <= POLICE.catchRange + longer ? close + 1 : 0;
     far = distance > POLICE.escapeRange ? far + 1 : 0;
     hidden = view.hidden && distance <= POLICE.hideRange ? hidden + 1 : 0;

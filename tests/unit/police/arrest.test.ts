@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createArrest,
+  MOST_OFFICERS,
   OFFICER_RADIUS,
   SCENE,
   type ArrestCue,
@@ -13,6 +14,7 @@ import {
   EXCUSE_LINES,
   FIGURE_LINES,
   OFFICER_LINES,
+  PULL_LINE,
 } from "../../../src/police/arrestLines";
 import { arrestRoom } from "../../../src/police/arrestPlace";
 import { HALF_LENGTH, HALF_WIDTH } from "../../../src/police/space";
@@ -313,6 +315,122 @@ describe("the arrest scene (REQ-061)", () => {
       expect(new Set(said.slice(list.length, 2 * list.length)).size).toBe(list.length);
       said.forEach((line, i) => expect(said.slice(Math.max(0, i - 3), i)).not.toContain(line));
     }
+  });
+
+  describe("with an officer who is outside already (REQ-095)", () => {
+    /** Beside a tank at the origin; the player lands 0.85 m from them. */
+    const at = { x: 2.3, z: 0.6, heading: -Math.PI / 2 };
+    const figure = { x: 2.9, z: 1.2, heading: Math.PI / 2 };
+    const pulled = (changes: Partial<ArrestSetting> = {}): ArrestSetting => ({
+      ...{ figure, from: { x: 0.35, z: 0, height: 2.3 }, cars: [{ x: 9, z: 0, heading: 0 }] },
+      free: (x, z, margin) =>
+        !(Math.abs(x) < 1.85 + 0.3 + margin && Math.abs(z) < 3.85 + 0.3 + margin) &&
+        !(Math.abs(x - 9) < 0.9 + 0.3 + margin && Math.abs(z) < 2.05 + 0.3 + margin),
+      outside: { at, car: 0, pulls: true },
+      ...changes,
+    });
+    const started = (changes: Partial<ArrestSetting> = {}) => {
+      const arrest = createArrest({ heightAt: () => 2, seed: 1 });
+      expect(arrest.start(pulled(changes))).toBe(true);
+      return arrest;
+    };
+    const run = (arrest: ReturnType<typeof started>, seconds: number) => {
+      for (let i = 0; i < steps(seconds); i++) arrest.step();
+    };
+
+    it("they are the first officer from the first step on, and their car sends one more", () => {
+      const arrest = started();
+      const [first, second, ...more] = arrest.officers;
+      expect(first).toMatchObject({ x: at.x, z: at.z, shown: true });
+      expect([second?.shown, more]).toEqual([false, []]);
+      const single = createArrest({ heightAt: () => 2, seed: 1 });
+      single.start(pulled({ outside: undefined }));
+      expect(single.officers).toHaveLength(2);
+    });
+
+    it("the figure waits for the pull, then jumps from the top and lands beside them", () => {
+      const arrest = started();
+      run(arrest, SCENE.pull - STEP);
+      expect([arrest.out, arrest.figure(1)?.shown]).toEqual([false, false]);
+      const [officer] = arrest.officers;
+      // Both arms are up, they lean back, and they look at the tank.
+      expect(Math.min(...(officer?.pose.arms ?? []).map(({ pitch }) => pitch))).toBeGreaterThan(2);
+      expect(officer?.pose.spine.pitch).toBeCloseTo(-0.25, 2);
+      expect(Math.sin(officer?.heading ?? 0)).toBeLessThan(-0.7);
+      run(arrest, 0.1);
+      expect([arrest.out, arrest.figure(1)?.shown]).toEqual([true, true]);
+      expect(arrest.figure(1)?.y).toBeGreaterThan(4);
+      run(arrest, 0.35);
+      // On the way down the arms point ahead, to the officer who holds them.
+      for (const { pitch } of arrest.figure(1)?.pose.arms ?? []) expect(pitch).toBeGreaterThan(1);
+      run(arrest, 0.5);
+      expect(arrest.figure(1)).toMatchObject({ x: figure.x, y: 2, z: figure.z });
+      expect(
+        Math.max(...(arrest.officers[0]?.pose.arms ?? []).map(({ pitch }) => pitch)),
+      ).toBeLessThan(1.7);
+    });
+
+    it("without a scene of a pull the figure leaves at once, as from a car", () => {
+      const arrest = started({ outside: { at, car: 0, pulls: false } });
+      run(arrest, SCENE.figureOut + 0.1);
+      expect([arrest.out, arrest.figure(1)?.shown]).toEqual([true, true]);
+      expect(arrest.officers[0]?.pose.arms[0].pitch).toBeLessThan(1);
+    });
+
+    it("they beat, go back to their car and get in, and the scene ends in time", () => {
+      const at0 = pulled();
+      const { acts, seconds, walked, cues } = play(at0);
+      expect(acts).toEqual(["approach", "beat", "back", "undefined"]);
+      expect(seconds).toBeLessThanOrEqual(12);
+      expect(of(cues, "thump").length).toBeGreaterThan(5);
+      expect(of(cues, "shout")[0]).toMatchObject({ line: PULL_LINE });
+      // The last place that anybody sees is a seat of their car.
+      const last = walked.at(-1);
+      expect(Math.abs((last?.x ?? 0) - 9)).toBeLessThan(1.3);
+      const inDoor = ({ x, z }: { x: number; z: number }) =>
+        Math.abs(x - 9) < 1.4 && Math.abs(z) < 1;
+      expect(walked.filter((spot) => !inDoor(spot)).every(({ x, z }) => at0.free(x, z, 0))).toBe(
+        true,
+      );
+    });
+
+    it("they walk up to a figure that lands elsewhere", () => {
+      const far = { x: 3, z: -4.5, heading: 0 };
+      const arrest = started({ figure: far, outside: { at, car: 0, pulls: false } });
+      while (arrest.act !== "beat") arrest.step();
+      const [first] = arrest.officers;
+      expect(Math.hypot((first?.x ?? 0) - far.x, (first?.z ?? 0) - far.z)).toBeCloseTo(0.85, 1);
+    });
+
+    it("they get into another car when theirs has gone, and stay where nobody gets to a car", () => {
+      const other = started({ outside: { at, car: -1, pulls: true } });
+      while (other.running) {
+        other.step();
+        if (other.officers[0]?.shown) expect(other.officers[0].z).toBeGreaterThan(-2);
+      }
+      const none = pulled({ cars: [], outside: { at, car: -1, pulls: true } });
+      const { acts, seconds, walked } = play(none);
+      expect(acts.at(-2)).toBe("back");
+      expect(seconds).toBeLessThanOrEqual(12);
+      for (const spot of walked)
+        expect(Math.hypot(spot.x - at.x, spot.z - at.z)).toBeLessThan(0.01);
+    });
+
+    it("never sends more than four, whatever car they came from", () => {
+      const cars = [
+        { x: 9, z: 0, heading: 0 },
+        { x: 9, z: 6, heading: 0 },
+        { x: 9, z: -6, heading: 0 },
+      ];
+      const free = (x: number, z: number, margin: number) =>
+        !(Math.abs(x) < 1.85 + 0.3 + margin && Math.abs(z) < 3.85 + 0.3 + margin) &&
+        cars.every((car) => Math.abs(x - 9) > 1.2 + margin || Math.abs(z - car.z) > 2.35 + margin);
+      for (const car of [0, 1, 2]) {
+        const { officers } = started({ cars, free, outside: { at, car, pulls: true } });
+        expect(officers.length).toBeLessThanOrEqual(MOST_OFFICERS);
+        expect(officers.length).toBeGreaterThanOrEqual(3);
+      }
+    });
   });
 
   it("stops at once when it is broken off, and can start again", () => {

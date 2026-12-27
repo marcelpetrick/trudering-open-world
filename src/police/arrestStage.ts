@@ -21,11 +21,9 @@ import { applyPose } from "../character/ik";
 import { createRig, figureMaterial } from "../character/rig";
 import { OFFICER } from "../character/uniform";
 import { createBubbles, type BubbleCanvas } from "../npc/bubbles";
-import type { Player3D } from "./arrest";
+import { MOST_OFFICERS, type Player3D } from "./arrest";
 import { ARREST_LINES } from "./arrestLines";
 
-/** Two officers of the nearest police car and two of the second one. */
-export const MOST_OFFICERS = 4;
 /** Their heights, as shares of the player's figure. */
 const HEIGHTS = [1, 1.04, 0.97, 1.02] as const;
 export const STARS = 5;
@@ -99,10 +97,10 @@ export function createArrestStage(canvas: BubbleCanvas) {
     group,
     /** The figures of the officers; those that nobody sees are not visible. */
     officers: officers.map(({ mesh }) => mesh),
-    /** Shows the scene as it is now; without a figure nothing is drawn. */
+    /** Shows the scene as it is now, or officers without a figure (REQ-095); without both nothing. */
     update(cast: readonly Player3D[], figure: Player3D | undefined, seconds: number): void {
-      group.visible = figure !== undefined;
-      if (!figure) return;
+      group.visible = figure !== undefined || cast.length > 0;
+      if (!group.visible) return;
       officers.forEach((rig, index) => {
         const officer = cast[index];
         rig.mesh.visible = officer?.shown === true;
@@ -111,10 +109,10 @@ export function createArrestStage(canvas: BubbleCanvas) {
         rig.mesh.position.set(officer.x, officer.y, officer.z);
         rig.mesh.rotation.y = officer.heading;
       });
-      stars.visible = figure.dizzy && figure.shown;
-      if (stars.visible) showStars(figure, seconds);
+      stars.visible = figure !== undefined && figure.dizzy && figure.shown;
+      if (figure && stars.visible) showStars(figure, seconds);
       let count = 0;
-      for (const somebody of [...cast, figure]) {
+      for (const somebody of [...cast, ...(figure ? [figure] : [])]) {
         const { x, y, z, pose, line, shown } = somebody;
         if (line === undefined || !shown) continue;
         const lower = Math.min(0, pose.pelvis.y - STANDING);

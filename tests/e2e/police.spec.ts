@@ -353,6 +353,66 @@ test("REQ-082 the tank presses a police car flat, and the chase goes on with the
   expect(errors).toEqual([]);
 });
 
+/** What the test of the officer at a tank sees in the frames. */
+interface TankSeen {
+  readonly phases: string[];
+  readonly states: string[];
+  readonly texts: string[];
+  readonly programs: number[];
+}
+
+test("REQ-095 an officer pulls the player out of a tank that stands, and one arrest scene follows", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, "tank");
+  }, VEHICLE_STORAGE_KEY);
+  const errors = await load(page, "&npc=1");
+  await drive(page);
+  await startChase(page);
+  await page.evaluate(() => {
+    const seen: TankSeen = { phases: [], states: [], texts: [], programs: [] };
+    Object.assign(window, { seen });
+    const note = <T>(list: T[], value: T | undefined) => {
+      if (value !== undefined && list.at(-1) !== value) list.push(value);
+    };
+    const look = () => {
+      const game = window.__game;
+      note(seen.phases, game?.police?.phase);
+      note(seen.states, game?.police?.tank);
+      note(seen.texts, document.querySelector("#police-banner")?.textContent ?? "");
+      if (game?.police?.tank) note(seen.programs, game.shaderPrograms);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.waitForFunction(() => window.__game?.police?.tank === "run", null, {
+    timeout: 180_000,
+  });
+  await page.screenshot({ path: test.info().outputPath("run.png") });
+  await phase(page, "caught", 20);
+  // The figure comes out of the hatch, beside the officer.
+  await page.waitForFunction(() => window.__game?.police?.arrest?.figure.shown === true, null, {
+    timeout: 60_000,
+  });
+  await page.screenshot({ path: test.info().outputPath("pull.png") });
+  await phase(page, "leaving", 60);
+  const after = await page.evaluate(() => {
+    const game = window.__game;
+    const { seen } = window as unknown as { seen: TankSeen };
+    if (!game) throw new Error("window.__game is not set");
+    return { seen, mode: game.mode };
+  });
+  expect(after.seen.phases).toEqual(["chasing", "caught", "leaving"]);
+  expect(after.seen.states).not.toContain("back");
+  expect(after.seen.texts).toContain("An officer pulls you out of the tank.");
+  // The officers were compiled while the game loaded.
+  expect(new Set(after.seen.programs).size).toBe(1);
+  expect(after.mode).toBe("walk");
+  expect(errors).toEqual([]);
+});
+
 test("REQ-051 a chase ends in a catch although a queue stands between, and touches no car", async ({
   page,
 }) => {

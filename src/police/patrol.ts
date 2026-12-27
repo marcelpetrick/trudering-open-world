@@ -27,6 +27,7 @@ import {
   recordIncident,
   stepChase,
   type ChasePhase,
+  type ChaseView,
   type HitKind,
   type SceneState,
 } from "./chase";
@@ -55,6 +56,9 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   readonly traffic: () => readonly Box[];
   /** The arrest scene after a catch (custody.ts). */
   readonly scene?: SceneState | undefined;
+  /** The officer at a tank (REQ-095): what they do to the chase, and which car waits for them. */
+  readonly grab?: ChaseView["grab"];
+  readonly waits?: number | undefined;
 }
 
 /**
@@ -237,6 +241,7 @@ export function createPatrol(
             canSee,
           },
           incidents.count,
+          view.waits,
         ),
       );
       places.forEach((pose, slot) => {
@@ -254,6 +259,7 @@ export function createPatrol(
         // They are not gone before the last dead car is.
         police: chase.phase === "leaving" ? (nearest ?? poses[0]) : nearest,
         scene,
+        grab: view.grab,
       });
       const bodies = poses.map(bodyOf);
       if (bodies.length === 0) {

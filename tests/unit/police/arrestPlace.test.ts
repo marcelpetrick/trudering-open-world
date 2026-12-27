@@ -40,6 +40,49 @@ describe("the setting of the arrest scene (REQ-061)", () => {
     expect(SEAT.tank).toBeGreaterThan(2);
   });
 
+  describe("with an officer at the hull who pulls the figure out (REQ-095)", () => {
+    /** Beside the left side of a tank that faces +z. */
+    const at = { x: 10 + tank.width / 2 + 0.45, z: 20.6, heading: -Math.PI / 2 };
+    const vehicle = { car, spec: tank };
+    const outside = { at, car: 0, pulls: true };
+    const settingAt = (free: (x: number, z: number) => boolean, more = outside) =>
+      arrestSetting({ walker, vehicle, cars, free, outside: more });
+
+    it("is 0.85 m beside them, and the figure still comes from the top", () => {
+      const setting = settingAt(everywhere);
+      expect(setting?.outside).toBe(outside);
+      expect(setting?.from?.height).toBe(SEAT.tank);
+      const { x, z, heading } = setting?.figure ?? walker;
+      expect(Math.hypot(x - at.x, z - at.z)).toBeCloseTo(0.85, 9);
+      // Farther from the hull than they are, so they do not stand in the way of the camera only.
+      expect(x).toBeGreaterThan(at.x);
+      expect(heading).toBeCloseTo(Math.atan2(x - 10, z - 20), 9);
+    });
+
+    it("is on another side of them when the first one is blocked, at each end of the tank too", () => {
+      expect(settingAt((_, z) => z < at.z)?.figure.z).toBeLessThan(at.z);
+      const rear = { x: 10, z: 20 - tank.length / 2 - 0.45, heading: 0 };
+      const behind = settingAt(everywhere, { ...outside, at: rear })?.figure;
+      expect(behind?.z).toBeLessThan(rear.z);
+    });
+
+    it("is where the driver gets out when there is no room beside them, or when nobody pulls", () => {
+      const usual = settingAt(everywhere, { ...outside, pulls: false })?.figure;
+      expect(usual).toEqual(arrestSetting({ walker, vehicle, cars, free: everywhere })?.figure);
+      // Only the other side is free.
+      const other = settingAt((x) => x < 10)?.figure;
+      expect(other?.x).toBeLessThan(10 - tank.width / 2);
+    });
+
+    it("keeps the officer also when the player stands on foot", () => {
+      const setting = arrestSetting({
+        ...{ walker, cars, free: everywhere, vehicle: undefined },
+        outside: { ...outside, pulls: false },
+      });
+      expect(setting).toMatchObject({ figure: walker, outside: { car: 0 } });
+    });
+  });
+
   it("is undefined when all sides of the vehicle are blocked", () => {
     const vehicle = { car, spec: redHatchback };
     expect(arrestSetting({ walker, vehicle, cars, free: () => false })).toBeUndefined();

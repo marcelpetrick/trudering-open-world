@@ -93,12 +93,14 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
   return {
     /**
      * One fixed step in a phase of the chase. Each car keeps its slot in the list. `incidents` is how
-     * often the player has rammed a police car in this chase.
+     * often the player has rammed a police car in this chase, and the car in the slot `waits` stands
+     * for its officer (REQ-095).
      */
     step(
       phase: ChasePhase,
       view: Omit<PoliceView, "partners">,
       incidents = 0,
+      waits?: number,
     ): readonly (PolicePose | undefined)[] {
       if (phase === "idle") {
         chasing = nextAt = 0;
@@ -122,7 +124,9 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
         const partners = next.flatMap((pose, other) =>
           pose && !pose.dead && other !== index ? [bodyOf(pose)] : [],
         );
-        const pose = driver.step(drives ? phase : "idle", { ...view, boxes, partners });
+        // A car stands as while the police hold the player.
+        const task = index === waits ? "caught" : phase;
+        const pose = driver.step(drives ? task : "idle", { ...view, boxes, partners });
         next[index] = lies ? rest(index, view.canSee) : pose;
       });
       if (next[called]) nextAt = chasing + steps(POLICE.dispatchGap);

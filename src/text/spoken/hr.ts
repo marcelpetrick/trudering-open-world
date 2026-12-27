@@ -40,6 +40,7 @@ export const spoken: Spoken = {
   "Ned mit uns!": "Ne s nama!",
   "Hände hoch!": "Ruke uvis!",
   "Schluss jetzt!": "Dosta je!",
+  "Raus da, Freund!": "Van, prijatelju!",
   // ... the excuses of the player, ...
   "I bin's Taxi!": "Ja sam taksi!",
   "Kaffee, Chef?": "Kavica, šefe?",

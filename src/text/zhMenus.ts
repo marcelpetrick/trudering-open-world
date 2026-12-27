@@ -267,17 +267,21 @@ export const zhMenus: MenuTexts = {
     start: {
       when: "追捕开始",
       rule: ({ hits, seconds }) =>
-        `${num(seconds)} 秒内撞到汽车、标志牌、路灯或红绿灯 ${num(hits)} 次`,
+        `${num(seconds)} 秒内撞到汽车、标志牌、路灯或红绿灯 ${num(hits)} 次，或者收到超速罚单`,
     },
     cars: {
       when: "警车",
-      rule: ({ first, later }) =>
-        `马上来 ${num(first)} 辆，${list(later.map((after) => num(after)))} 秒后各增加一辆`,
+      rule: ({ first, later, more, most }) =>
+        `马上来 ${num(first)} 辆，${list(later.map((after) => num(after)))} 秒后各增加一辆；每撞一辆警车再来 ${num(more)} 辆，最多 ${num(most)} 辆`,
     },
     caught: {
       when: "被抓住",
       rule: ({ metres, kmh, seconds }) =>
         `警察在 ${num(metres)} m 以内，而你有 ${num(seconds)} 秒慢于 ${num(kmh)} km/h；或者你在警察附近下车`,
+    },
+    tank: {
+      when: "在坦克里",
+      rule: "停着不动，就会有一名警察跑过来把你拉出去",
     },
     airplane: {
       when: "在飞机上",
@@ -291,13 +295,7 @@ export const zhMenus: MenuTexts = {
     escape: {
       when: "成功逃脱",
       rule: ({ metres, seconds, minutes }) =>
-        `离所有警察超过 ${num(metres)} m 并保持 ${num(seconds)} 秒，或者过了 ${num(minutes)} 分钟`,
-    },
-    next: {
-      start: "30 秒内撞四次，或者收到超速罚单",
-      cars: "先来一辆，慢慢增加到四辆。每撞一辆警车再来两辆，最多十辆",
-      end: "最后一次撞到警车的两分钟以后",
-      tank: "坦克停着不动，警察就会把你拉出来",
+        `离所有警察超过 ${num(metres)} m 并保持 ${num(seconds)} 秒，或者从追捕开始或最后一次撞到警车算起过了 ${num(minutes)} 分钟`,
     },
   },
 };

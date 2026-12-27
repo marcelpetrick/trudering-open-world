@@ -85,6 +85,29 @@ export function doorPose(stand: FigurePose, share: number, out: FigurePose): Fig
   return lerpPose(CROUCH, stand, smooth(share), out);
 }
 
+/** Both arms up to the hatch and the weight on the heels (REQ-095); `share` from 0 to 1. */
+export function pullPose(stand: FigurePose, share: number, out: FigurePose): FigurePose {
+  lerpPose(stand, stand, 0, out);
+  for (const arm of out.arms) {
+    arm.pitch += (2.6 - arm.pitch) * share;
+    arm.elbow += (0.25 - arm.elbow) * share;
+  }
+  out.spine.pitch -= 0.25 * share;
+  out.head.pitch -= 0.2 * share;
+  return out;
+}
+
+/** Out of the hatch by the hands: the arms point ahead on the way, and are down at the end. */
+export function pulledPose(stand: FigurePose, share: number, out: FigurePose): FigurePose {
+  doorPose(stand, share, out);
+  const ahead = Math.sin(Math.PI * smooth(share));
+  for (const arm of out.arms) {
+    arm.pitch += (1.5 - arm.pitch) * ahead;
+    arm.elbow += (0.15 - arm.elbow) * ahead;
+  }
+  return out;
+}
+
 /** One swing of the baton: up until UP, down on the player at HIT, and back. Shares of the swing. */
 const UP = 0.42;
 export const HIT = 0.6;

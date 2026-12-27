@@ -23,7 +23,7 @@
 
 ## Highlights
 
-- 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds and up to four police cars come with blue lights and a recorded siren. If they stop you, officers get out and beat you up as in a cartoon. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases, the arrest scene or car damage off.
+- 🚓 **Police on your tail.** Hit four cars, signs or lamps within 30 seconds, or drive too fast past a speed check, and police cars come with blue lights and a recorded siren: up to four, and up to ten if you ram them. If they stop you, officers get out and beat you up as in a cartoon. [The rules](#controls) say how you get caught and how you escape. Press **O** to turn the chases, the arrest scene or car damage off.
 - 🥖 **Run errands against the clock.** Fetch bread from a real bakery nearby, or groceries or medicine, and hurry home on foot, on the pogo stick or by car. [Collect points](#controls) for your list of best results. Twelve car repair shops paint your car in ten colours.
 - 🦘 **Pogo stick.** Press **J** on foot and bounce along; hold **Space** for an 8 m leap over the lawn while the cats bound after you.
 - 🏠 **Houses with character.** Street-facing front doors, garage doors, brick, clinker, wood and plaster walls, shutters and balconies, and roofs with gutters, chimneys and dormers.
@@ -142,12 +142,13 @@ Crash too often and the police chase you, with blue lights and a siren. The blue
 
 | Police chase | Rule |
 |---|---|
-| Chase starts | 4 hits on cars, signs, lamps or traffic lights within 30 s |
-| Police cars | 1 at once, more after 4, 25 and 50 s |
+| Chase starts | 4 hits on cars, signs, lamps or traffic lights within 30 s, or a speeding ticket |
+| Police cars | 1 at once, more after 4, 25 and 50 s; 2 more for each police car you ram, at most 10 |
 | Caught | police within 7 m while you move slower than 10 km/h for 1.5 s, or you get out near them |
+| In a tank | stand still and an officer runs to you and pulls you out |
 | In the airplane | the police follow but cannot catch you; you escape as on the ground |
 | After a catch | officers get out and beat you up as in a cartoon, for at most 15 s; with the arrest scene off you are held for 5 s |
-| You escape | more than 250 m away from all of them for 15 s, or after 2 minutes |
+| You escape | more than 250 m away from all of them for 15 s, or 2 minutes after the start or your last hit on a police car |
 
 Press O and clear Police chases to turn the chases off, or Arrest scene to be held without officers.
 

@@ -235,6 +235,34 @@ describe("catch (REQ-051)", () => {
   });
 });
 
+describe("an officer at a tank that stands (REQ-095)", () => {
+  it("catches in the step in which they have the player, once", () => {
+    const caught = stepChase(chasing(), view(12, { ...slow, grab: "done" }));
+    expect(caught).toMatchObject({ phase: "caught", inPhase: 0 });
+    // Also when their car has gone.
+    expect(stepChase(chasing(), view(undefined, { grab: "done" })).phase).toBe("caught");
+    expect(run(caught, 9, view(12, { ...slow, grab: "done" }))).toMatchObject({
+      phase: "caught",
+      inPhase: 9,
+    });
+    for (const phase of ["idle", "leaving"] as const)
+      expect(stepChase({ ...NO_CHASE, phase }, view(12, { grab: "done" })).phase).toBe(phase);
+  });
+
+  it("holds back the rule of the 1.5 s, which starts when nobody comes", () => {
+    const waits = run(chasing(), steps(9), view(5, { ...slow, grab: "on" }));
+    expect(waits).toMatchObject({ phase: "chasing", close: 0 });
+    const almost = run(waits, steps(1.5) - 1, view(5, slow));
+    expect(almost.phase).toBe("chasing");
+    expect(stepChase(almost, view(5, slow)).phase).toBe("caught");
+  });
+
+  it("does not matter to a player who climbs out within 15 m", () => {
+    const driving = stepChase(chasing(), view(14, { grab: "on" }));
+    expect(stepChase(driving, view(14, { driving: false })).phase).toBe("caught");
+  });
+});
+
 describe("a chase of the airplane (REQ-057, A-56)", () => {
   const air = { ...slow, driving: false, flying: true };
 

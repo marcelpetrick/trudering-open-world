@@ -328,17 +328,21 @@ export const deMenus: MenuTexts = {
     start: {
       when: "Beginn der Jagd",
       rule: ({ hits, seconds }) =>
-        `${num(hits)} Treffer an Autos, Schildern, Laternen oder Ampeln innerhalb von ${num(seconds)} s`,
+        `${num(hits)} Treffer an Autos, Schildern, Laternen oder Ampeln innerhalb von ${num(seconds)} s, oder ein Strafzettel für zu hohes Tempo`,
     },
     cars: {
       when: "Polizeiautos",
-      rule: ({ first, later }) =>
-        `${num(first)} sofort, weitere nach ${list(later.map((after) => num(after)))} s`,
+      rule: ({ first, later, more, most }) =>
+        `${num(first)} sofort, weitere nach ${list(later.map((after) => num(after)))} s; dazu ${num(more)} weitere für jedes Polizeiauto, das du rammst, höchstens ${num(most)}`,
     },
     caught: {
       when: "Erwischt",
       rule: ({ metres, kmh, seconds }) =>
         `die Polizei ist höchstens ${num(metres)} m entfernt, während du ${num(seconds)} s lang langsamer als ${num(kmh)} km/h bist, oder du steigst in ihrer Nähe aus`,
+    },
+    tank: {
+      when: "Im Panzer",
+      rule: "bleib stehen, und ein Polizist läuft zu dir und zieht dich heraus",
     },
     airplane: {
       when: "Im Flugzeug",
@@ -352,13 +356,7 @@ export const deMenus: MenuTexts = {
     escape: {
       when: "Du entkommst",
       rule: ({ metres, seconds, minutes }) =>
-        `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt, oder nach ${num(minutes)} Minuten`,
-    },
-    next: {
-      start: "Vier Treffer innerhalb von 30 Sekunden oder ein Strafzettel für zu hohes Tempo",
-      cars: "Ein Auto, mit der Zeit bis zu vier. Zwei weitere für jedes Polizeiauto, das du rammst, höchstens zehn",
-      end: "Zwei Minuten nach deinem letzten Treffer an einem Polizeiauto",
-      tank: "Bleib mit dem Panzer stehen, und die Polizei holt dich heraus",
+        `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt, oder ${num(minutes)} Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto`,
     },
   },
 };

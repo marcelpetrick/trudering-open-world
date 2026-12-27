@@ -22,11 +22,23 @@ import {
   FIGURE_LINES,
   GOODBYE_LINE,
   OFFICER_LINES,
+  PULL_LINE,
 } from "./arrestLines";
-import { doorPose, HIT, recoverPose, smooth, staggerPose, swingPose } from "./arrestPoses";
+import {
+  doorPose,
+  HIT,
+  pulledPose,
+  pullPose,
+  recoverPose,
+  smooth,
+  staggerPose,
+  swingPose,
+} from "./arrestPoses";
 import { apart, findFootpath, lengthOf, type Spot } from "./footpath";
 import { HALF_WIDTH } from "./space";
 
+/** Two officers of the nearest police car and two of the second one. */
+export const MOST_OFFICERS = 4;
 /** Radius of an officer and the space that they keep around it (m). */
 export const OFFICER_RADIUS = 0.3;
 
@@ -35,6 +47,8 @@ export const SCENE = {
   /** The figure begins to get out, and takes this long; the officers the same. */
   figureOut: 0.2,
   outTime: 0.9,
+  /** An officer pulls so long before the figure comes out of a tank (REQ-095). */
+  pull: 0.6,
   doorTime: 0.5,
   /** Each officer gets out this much later than the one before. */
   apart: 0.15,
@@ -73,6 +87,15 @@ interface Pose extends Spot {
   readonly heading: number;
 }
 
+/** An officer who has run to a tank before the scene. */
+export interface Outside {
+  readonly at: Pose;
+  /** The place of their car in `cars`, or -1 when it has gone. */
+  readonly car: number;
+  /** They stand at the hull and pull the figure out. */
+  readonly pulls: boolean;
+}
+
 /** Where the scene takes place. */
 export interface ArrestSetting {
   /** Where the figure stands. */
@@ -83,6 +106,8 @@ export interface ArrestSetting {
   readonly cars: readonly Pose[];
   /** True where an officer has room now, with `margin` metres more around them than they need. */
   readonly free: (x: number, z: number, margin: number) => boolean;
+  /** An officer who is on foot already (REQ-095): the first one of the scene. */
+  readonly outside?: Outside | undefined;
   /** Where the camera stands: nobody blocks its view while there is another place. */
   readonly viewer?: Spot | undefined;
 }
@@ -124,7 +149,7 @@ interface Officer {
 }
 
 /** The doors of a police car: to its left (1) or right (-1), and how far ahead of its middle. */
-const DOORS = [
+export const DOORS = [
   [1, 0.35],
   [-1, 0.35],
   [1, -0.6],
@@ -133,10 +158,12 @@ const DOORS = [
 /** Places round the figure, and how far apart (rad) two officers stand at least. */
 const PLACES = 12;
 const ELBOW_ROOM = 0.95;
+/** The seats are this far (m) from the middle of the car. */
+export const SEAT_SIDE = 0.45;
 /** A way is planned with this much more room (m), so that nobody stops at a corner that they pass. */
-const WAY_MARGIN = 0.1;
+export const WAY_MARGIN = 0.1;
 /** An officer gets out this far from the side of the car: clear of the margin, not on its limit. */
-const DOOR_GAP = OFFICER_RADIUS + WAY_MARGIN + 0.03;
+export const DOOR_GAP = OFFICER_RADIUS + WAY_MARGIN + 0.03;
 /** Closer than this to the direction of the camera (a cosine), an officer hides the figure. */
 const IN_VIEW = 0.75;
 const BLOCKED_VIEW = 100;
@@ -144,6 +171,10 @@ const BLOCKED_VIEW = 100;
 const LENS = 0.9;
 /** Tries to find a way for one door. */
 const TRIES = 2;
+/** An officer who is outside looks for a seat in the nearest cars only. */
+const HOMES = 3;
+/** The arms of the officer who pulls go up in this time (s), and down after the figure is out. */
+const REACH = 0.25;
 
 const headingTo = (from: Spot, to: Spot) => Math.atan2(to.x - from.x, to.z - from.z);
 const between = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -200,7 +231,7 @@ export function createArrest({
   };
 
   /** The officers who have a free door, a free place beside the figure and a way in between. */
-  function callOut({ figure, cars, free, viewer }: ArrestSetting): Officer[] {
+  function callOut({ figure, cars, free, viewer, outside }: ArrestSetting): Officer[] {
     const squares = new Map<number, boolean>();
     const clear = (x: number, z: number) =>
       apart({ x, z }, figure) >= SCENE.reach - 0.15 &&
@@ -212,62 +243,119 @@ export function createArrest({
       viewer && Math.cos(turn - headingTo(figure, viewer)) > IN_VIEW ? BLOCKED_VIEW : 0;
     const taken: number[] = [];
     const found: Officer[] = [];
-    cars.forEach((car, index) => {
-      const away = apart(car, figure);
-      let wanted = 2;
-      if (index > 0) wanted = away <= SCENE.nearCar ? 2 : away <= SCENE.farCar ? 1 : 0;
-      if (index > 1) wanted = 0;
+    /** The doors of a car with room before them, and the seats behind them. */
+    const doorsOf = (car: Pose) => {
       const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
       const at = (side: number, ahead: number): Spot => ({
         x: car.x + side * cos + ahead * sin,
         z: car.z - side * sin + ahead * cos,
       });
-      for (const [side, ahead] of DOORS) {
-        if (wanted === 0) break;
-        const door = at(side * (HALF_WIDTH + DOOR_GAP), ahead);
-        if (!clear(door.x, door.z)) continue;
-        const places = turns
-          .filter((turn) => taken.every((other) => Math.cos(turn - other) < Math.cos(ELBOW_ROOM)))
-          .map((turn) => ({
-            turn,
-            x: figure.x + Math.sin(turn) * SCENE.reach,
-            z: figure.z + Math.cos(turn) * SCENE.reach,
-          }))
-          .filter(({ x, z, turn }) => clear(x, z) && (found.length < 2 || blocksView(turn) === 0))
-          .sort((a, b) => apart(door, a) + blocksView(a.turn) - apart(door, b) - blocksView(b.turn))
-          .slice(0, TRIES);
-        for (const place of places) {
-          const way = findFootpath(door, { x: place.x, z: place.z }, clear, squares);
-          if (!way) continue;
-          const length = lengthOf(way);
-          const heading = headingTo(car, door);
-          const walker = spawnWalker(door.x, door.z, heading, world);
-          found.push({
-            walker,
-            before: walker,
-            way,
-            length,
-            speed: Math.min(RUN_SPEED, Math.max(SCENE.slowest, length / SCENE.walkTime)),
-            along: 0,
-            seat: at(side * 0.45, ahead),
-            out: 0,
-            delay: found.length * SCENE.apart,
-            pose: createFigurePose(),
-            frame: undefined,
-            line: undefined,
-            lineUntil: 0,
-          });
-          taken.push(place.turn);
-          wanted -= 1;
-          break;
+      return DOORS.map(([side, ahead]) => ({
+        door: at(side * (HALF_WIDTH + DOOR_GAP), ahead),
+        seat: at(side * SEAT_SIDE, ahead),
+      })).filter(({ door }) => clear(door.x, door.z));
+    };
+    /** A way to a place beside the figure that nobody else has; it takes the place. */
+    function wayUp(from: Spot): Spot[] | undefined {
+      const places = turns
+        .filter((turn) => taken.every((other) => Math.cos(turn - other) < Math.cos(ELBOW_ROOM)))
+        .map((turn) => ({
+          turn,
+          x: figure.x + Math.sin(turn) * SCENE.reach,
+          z: figure.z + Math.cos(turn) * SCENE.reach,
+        }))
+        .filter(({ x, z, turn }) => clear(x, z) && (found.length < 2 || blocksView(turn) === 0))
+        .sort((a, b) => apart(from, a) + blocksView(a.turn) - apart(from, b) - blocksView(b.turn))
+        .slice(0, TRIES);
+      for (const { x, z, turn } of places) {
+        const way = findFootpath(from, { x, z }, clear, squares);
+        if (!way) continue;
+        taken.push(turn);
+        return way;
+      }
+      return undefined;
+    }
+    function join(
+      { x, z, heading }: Pose,
+      { way, seat, along, out, delay }: Pick<Officer, "way" | "seat" | "along" | "out" | "delay">,
+    ) {
+      const length = lengthOf(way);
+      const walker = spawnWalker(x, z, heading, world);
+      found.push({
+        walker,
+        before: walker,
+        way,
+        length,
+        speed: Math.min(RUN_SPEED, Math.max(SCENE.slowest, (length - along) / SCENE.walkTime)),
+        along,
+        seat,
+        out,
+        delay,
+        pose: createFigurePose(),
+        frame: undefined,
+        line: undefined,
+        lineUntil: 0,
+      });
+    }
+    /** The seat to which an officer on foot goes back in the end: in their own car, if they can. */
+    function homeFor({ at, car }: Outside) {
+      const own = cars[car];
+      const homes = [...(own ? [own] : []), ...cars.filter((other) => other !== own)];
+      for (const home of homes.slice(0, HOMES)) {
+        for (const { door, seat } of doorsOf(home)) {
+          const way = findFootpath(door, at, clear, squares);
+          if (way) return { car: home, seat, way };
         }
+      }
+      return undefined;
+    }
+    /** The officer who is on foot already: from their door to where they are, and on to the figure. */
+    function fetch(who: Outside) {
+      const { at } = who;
+      const home = homeFor(who);
+      const back = home?.way ?? [{ x: at.x, z: at.z }];
+      const beside = apart(at, figure) <= SCENE.reach + WAY_MARGIN;
+      if (beside) taken.push(headingTo(figure, at));
+      const on = beside ? undefined : wayUp(at);
+      // Without a car they stay where they are.
+      join(at, {
+        way: [...back, ...(on ?? []).slice(1)],
+        seat: home?.seat ?? at,
+        along: lengthOf(back),
+        out: 1,
+        delay: -SCENE.doorTime,
+      });
+      return home;
+    }
+
+    const home = outside && fetch(outside);
+    cars.slice(0, 2).forEach((car, index) => {
+      const away = apart(car, figure);
+      let wanted = index === 0 || away <= SCENE.nearCar ? 2 : away <= SCENE.farCar ? 1 : 0;
+      if (car === home?.car) wanted -= 1;
+      for (const { door, seat } of doorsOf(car)) {
+        if (wanted === 0 || found.length === MOST_OFFICERS) break;
+        if (home && apart(home.seat, seat) < SEAT_SIDE) continue;
+        const way = wayUp(door);
+        if (!way) continue;
+        const heading = headingTo(car, door);
+        join(
+          { ...door, heading },
+          { way, seat, along: 0, out: 0, delay: found.length * SCENE.apart },
+        );
+        wanted -= 1;
       }
     });
     return found;
   }
 
   /** Moves an officer along their way, forwards (1) or back (-1), or lets them face a place. */
-  function walk(officer: Officer, { figure, free }: ArrestSetting, towards: 1 | -1) {
+  function walk(
+    officer: Officer,
+    { figure, free }: ArrestSetting,
+    towards: 1 | -1,
+    face: Spot = figure,
+  ) {
     const { way, length, walker, speed } = officer;
     const goal = towards > 0 ? length : 0;
     const left = Math.abs(goal - officer.along);
@@ -277,7 +365,7 @@ export function createArrest({
     const spot = placeOn(way, next);
     const moves = left > 0 && free(spot.x, spot.z, 0);
     if (moves) officer.along = next;
-    const yaw = moves ? headingTo(walker, spot) : headingTo(walker, figure);
+    const yaw = moves ? headingTo(walker, spot) : headingTo(walker, face);
     officer.before = walker;
     // The walker's own step turns the body and sets the feet; the way gives the place.
     const input = { forward: moves ? speed / RUN_SPEED : 0.01, strafe: 0, run: true };
@@ -305,16 +393,25 @@ export function createArrest({
 
   const passed = (time: number) => inAct >= time && inAct - STEP < time;
 
+  /** The figure begins to get out: at once, or when the officer at the hull has pulled. */
+  const leaves = ({ outside }: ArrestSetting) => (outside?.pulls ? SCENE.pull : SCENE.figureOut);
+  /** How far the arms of the officer who pulls are up, from 0 to 1. */
+  const pullOf = (index: number, now: number) => {
+    if (index > 0 || act !== "approach" || !setting?.outside?.pulls) return 0;
+    return smooth(now / REACH) * (1 - smooth((now - SCENE.pull - SCENE.outTime / 2) / REACH));
+  };
+
   function approach(now: ArrestSetting) {
-    if (passed(0.5)) say(officers[0], pick(OFFICER_LINES), now);
+    if (passed(0.5)) say(officers[0], now.outside?.pulls ? PULL_LINE : pick(OFFICER_LINES), now);
     if (passed(SCENE.excuse)) say(undefined, pick(EXCUSE_LINES), now);
-    let there = inAct >= SCENE.figureOut + SCENE.outTime;
-    for (const officer of officers) {
+    let there = inAct >= leaves(now) + SCENE.outTime;
+    officers.forEach((officer, index) => {
       const since = inAct - officer.delay;
       officer.out = Math.min(1, Math.max(0, since / SCENE.doorTime));
-      if (officer.out === 1) walk(officer, now, 1);
+      const pulls = pullOf(index, inAct) > 0;
+      if (officer.out === 1) walk(officer, now, 1, pulls ? now.from : now.figure);
       if (officer.along < officer.length) there = false;
-    }
+    });
     if (there || inAct >= SCENE.approachMost) enter("beat");
   }
 
@@ -377,7 +474,9 @@ export function createArrest({
     officer.frame = blendWalker(before, walker, t, officer.frame);
     const { frame } = officer;
     const share = act === "beat" ? swingOf(index) : undefined;
+    const pull = pullOf(index, inAct + (t - 1) * STEP);
     if (share !== undefined && officer.along >= officer.length) swingPose(frame.pose, share, pose);
+    else if (pull > 0) pullPose(frame.pose, pull, pose);
     else doorPose(frame.pose, out, pose);
     const inward = smooth(out);
     const line = lineOf(officer.line, officer.lineUntil);
@@ -403,6 +502,10 @@ export function createArrest({
     /** Seconds since the start. */
     get seconds(): number {
       return clock;
+    },
+    /** The figure is out of its vehicle. */
+    get out(): boolean {
+      return setting !== undefined && (act !== "approach" || inAct > leaves(setting));
     },
     /** Begins the scene, unless no officer gets to the figure. */
     start(at: ArrestSetting): boolean {
@@ -446,7 +549,7 @@ export function createArrest({
       let shown = true;
       const pose = blendWalker(stand, stand, 0).pose;
       if (act === "approach") {
-        const share = from ? Math.min(1, Math.max(0, (now - SCENE.figureOut) / SCENE.outTime)) : 1;
+        const share = from ? Math.min(1, Math.max(0, (now - leaves(setting)) / SCENE.outTime)) : 1;
         if (from) {
           const way = smooth(share);
           // From a high vehicle it is a jump: over the edge first, then down.
@@ -458,7 +561,7 @@ export function createArrest({
           };
           shown = share > 0;
         }
-        doorPose(pose, share, figurePose);
+        (setting.outside?.pulls ? pulledPose : doorPose)(pose, share, figurePose);
       } else if (act === "beat") {
         const fall = (now - SCENE.beat + SCENE.fall) / (0.6 * SCENE.fall);
         staggerPose(pose, now, fall, figurePose);

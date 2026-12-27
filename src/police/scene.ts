@@ -24,7 +24,7 @@ import { endPicnic } from "../picnic/state";
 import type { Solids } from "../plane/solids";
 import type { PointXZ } from "../street/posts";
 import type { createPoliceBanner } from "../ui/policeBanner";
-import { createArrest, SCENE, type ArrestCue, type Player3D } from "./arrest";
+import { createArrest, type ArrestCue, type Outside, type Player3D } from "./arrest";
 import { arrestRoom, arrestSetting } from "./arrestPlace";
 import type { createArrestStage } from "./arrestStage";
 import { pickView } from "./arrestView";
@@ -32,10 +32,14 @@ import type { HitKind } from "./chase";
 import type { ChecksView, CheckNews } from "./checks/checks";
 import { createCustody, type Custody } from "./custody";
 import type { PolicePose } from "./drive";
+import type { Grab, GrabView } from "./grab";
 import type { createPoliceModel } from "./model";
 import { createPatrol, type Parked, type Patrol } from "./patrol";
+import { apart } from "./footpath";
+import { POLICE, steps } from "./rules";
 import { longerBy } from "./space";
 import { bodyOf, type Squad } from "./squad";
+import { wrapAngle } from "./steer";
 
 /** Half the width of somebody on foot, for the traffic that waits for them. */
 const HALF_BODY = 0.35;
@@ -97,6 +101,17 @@ export interface StreetChecks extends Parked {
   clear(): void;
 }
 
+export type OfficerView = Omit<GrabView, "still">;
+
+/** The officer who gets the player out of a tank (REQ-095); they load late (tankOfficer.ts). */
+export interface TankOfficer extends Pick<
+  Grab,
+  "state" | "from" | "holds" | "drawOfficer" | "release" | "reset"
+> {
+  /** One fixed step before that of the chase. Not `chased`: whoever is out goes back to their car. */
+  step(view: OfficerView, chased: boolean): ReturnType<Grab["step"]>;
+}
+
 export function createPoliceScene(game: PoliceGame, { squad, model, stage, banner }: PoliceParts) {
   const { play, player, npcs, world, bodiesNow, figure } = game;
   let patrol: Patrol | undefined;
@@ -107,6 +122,11 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   let view: View | undefined;
   let arrested: Player3D | undefined;
   let checks: StreetChecks | undefined;
+  let officer: TankOfficer | undefined;
+  /** The officer at the tank was in the last picture. */
+  let walking = false;
+  /** So many steps longer the player reads who got them out. */
+  let pulled = 0;
   /** The vehicle of the player at the end of the step before. */
   let before = play.car;
   /** The room for the officers of the checks is that of this step. */
@@ -118,8 +138,11 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       patrol = custody = undefined;
       drawn = [];
       arrested = view = undefined;
+      walking = false;
+      pulled = 0;
       arrest.stop();
       checks?.clear();
+      officer?.reset();
       game.audio.siren(undefined);
       banner?.show("idle");
       model?.clear();
@@ -193,6 +216,22 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     });
   }
 
+  /** The officer at the tank, if they are out of their car. */
+  const seen = (t: number): Player3D | undefined => {
+    if (!officer || officer.state === "watch") return undefined;
+    const drawn = officer.drawOfficer(t);
+    return drawn?.shown ? drawn : undefined;
+  };
+
+  /** The same officer for the arrest scene, which goes on with them where they stand. */
+  function outside(police: Patrol, cars: readonly PolicePose[]): Outside | undefined {
+    const at = seen(1);
+    if (!officer || !at || !room.free(at.x, at.z, 0)) return undefined;
+    const { from = -1, state } = officer;
+    const own = police.places[from];
+    return { at, car: cars.findIndex((pose) => pose === own), pulls: state === "pull" };
+  }
+
   /** The place of the scene; on foot the player leaves the pogo stick and the picnic. */
   function placeOf(police: Patrol) {
     const driving = play.mode.ground === "car";
@@ -201,11 +240,13 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       play.picnic = endPicnic(play.picnic);
     }
     room.refresh();
+    const cars = police.nearestTo(driving ? play.car : play.walker);
     const setting = arrestSetting({
       walker: play.walker,
       vehicle: driving ? { car: play.car, spec: play.vehicle.spec } : undefined,
-      cars: police.nearestTo(driving ? play.car : play.walker),
+      cars,
       free: room.free,
+      outside: outside(police, cars),
     });
     if (!setting) return undefined;
     const at = viewOf(setting.figure, police);
@@ -253,6 +294,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     }
     cues.forEach(playCue);
     const { place, busy, released } = now;
+    if (!before && place) officer?.reset();
     // The engine stops and the door opens.
     if (!before && place && play.mode.ground === "car") game.audio.setMode("walk");
     if (!arrest.running && !busy && !released) view = undefined;
@@ -264,12 +306,9 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   }
 
   /** One fixed step of the speed checks (REQ-094), after the vehicle has moved and before the chase. */
-  function runChecks(police: Patrol) {
-    const from = before;
-    const { car, session, vehicle } = play;
-    before = car;
-    fresh = false;
+  function runChecks(police: Patrol, from: Play["car"]) {
     if (!checks) return;
+    const { car, session, vehicle } = play;
     const drives = player().state === "car" && !car.flight && session.wreck === undefined;
     const { length, width } = vehicle.spec;
     const news = checks.step({
@@ -298,23 +337,72 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     if (news?.ticket) police.call();
   }
 
+  /** One fixed step of the officer at a tank (REQ-095): what they do to the chase. */
+  function runOfficer(police: Patrol, from: Play["car"]) {
+    if (!officer) return undefined;
+    const { car, session, vehicle } = play;
+    const chased =
+      police.phase === "chasing" &&
+      player().state === "car" &&
+      Boolean(vehicle.spec.tracks) &&
+      !car.flight &&
+      session.wreck === undefined;
+    if (!chased) {
+      // With the last police car they are gone too.
+      if (officer.state === "watch" || police.phase === "idle") {
+        officer.reset();
+        return undefined;
+      }
+      // The player is caught without an arrest scene: they stay at the hull until the end of it.
+      if (officer.state === "pull" && police.phase === "caught") return undefined;
+      officer.release();
+    }
+    const grab = officer.step(
+      {
+        tank: car,
+        yawRate: wrapAngle(car.heading - from.heading) * POLICE.stepsPerSecond,
+        vehicles: bodiesNow({ without: ["vehicle", "police", "people", "walker", "picnic"] }),
+        cars: police.places.map((pose) => (pose?.dead ? undefined : pose)),
+        canSee: game.sight.canSee,
+      },
+      chased,
+    );
+    if (grab === "done") pulled = steps(POLICE.noticeTime);
+    return grab;
+  }
+
+  /** The speed over the ground: the tracks of a tank also run while it pushes a wall. */
+  const overGround = (now: PlayerPlace, from: Play["car"]): PlayerPlace => {
+    const { car } = play;
+    const speed = Math.sign(car.speed) * apart(from, car) * POLICE.stepsPerSecond;
+    return { ...now, speed };
+  };
+
   function runPatrol(police: Patrol) {
-    runChecks(police);
+    const from = before;
+    before = play.car;
+    fresh = false;
+    pulled = Math.max(0, pulled - 1);
+    runChecks(police, from);
+    const grab = runOfficer(police, from);
     const now = player();
     const driving = now.state === "car";
+    const out = seen(1);
     police.step({
       driving,
-      player: now,
+      player: driving && play.vehicle.spec.tracks ? overGround(now, from) : now,
       longer: driving ? longerBy(play.vehicle.spec) : 0,
       afoot: onFoot(now),
       hidden: now.state === "inside",
       blanket: blanketOf(play.picnic),
       // The car grid has the parked cars; the people and the blanket come on their own.
       boxes: () => bodiesNow({ without: ["parked", "police", "people", "walker", "picnic"] }),
-      people: npcs.everybody,
+      people: () => (out ? [...npcs.everybody(), out] : npcs.everybody()),
       traffic: npcs.cars,
       canSee: game.sight.canSee,
       scene: custody?.scene,
+      grab,
+      waits: officer?.holds,
     });
     // The police cars knock posts over by the rules of the player's car (REQ-041).
     for (const pose of police.poses) {
@@ -347,6 +435,17 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
         checks = undefined;
       };
     },
+    /** Brings the officer who gets the player out of a tank; the result takes them out again. */
+    attachOfficer(late: TankOfficer): () => void {
+      officer = late;
+      return () => {
+        officer = undefined;
+      };
+    },
+    /** What the officer at a tank does, while one is out of their car. */
+    get atTank(): Exclude<TankOfficer["state"], "watch"> | undefined {
+      return !officer || officer.state === "watch" ? undefined : officer.state;
+    },
     /** How strong the red flash of a speed check on the screen is, 0 to 1. */
     get flash(): number {
       return checks?.flash() ?? 0;
@@ -369,7 +468,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     },
     /** The player's figure is out of the vehicle in the running scene. */
     get out(): boolean {
-      return arrest.running && arrest.seconds > SCENE.figureOut;
+      return arrest.out;
     },
     /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
     hit(kind: HitKind, id: number) {
@@ -390,7 +489,8 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       if (!patrol) return;
       drawn = patrol.nearestTo(player());
       model?.update(patrol.places, game.camera.position, patrol.flashing, ticks * STEP);
-      banner?.show(patrol.phase, patrol.more ? "more" : undefined);
+      const out = pulled > 0 && patrol.held;
+      banner?.show(patrol.phase, out ? "tank" : patrol.more ? "more" : undefined);
       game.audio.siren(...patrol.sirens(playerEar(player())));
     },
     /**
@@ -401,7 +501,8 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       const before = arrested;
       const share = rest / STEP;
       arrested = arrest.figure(share);
-      const officers = arrested ? arrest.drawOfficers(share) : [];
+      const walker = arrested ? undefined : seen(share);
+      const officers = arrested ? arrest.drawOfficers(share) : walker ? [walker] : [];
       if (arrested) {
         figure.visible = arrested.shown;
         figure.position.set(arrested.x, arrested.y, arrested.z);
@@ -409,8 +510,12 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       } else if (before) {
         figure.visible = figureOut(play);
       }
-      if (arrested ?? before) stage?.update(officers, arrested, ticks * STEP);
-      const people = arrested ? [...officers, arrested] : [];
+      // Also in the picture after they have gone.
+      if (arrested ?? before ?? (walker || walking)) {
+        stage?.update(officers, arrested, ticks * STEP);
+      }
+      walking = walker !== undefined;
+      const people = arrested ? [...officers, arrested] : officers;
       return people
         .filter(({ shown }) => shown)
         .map(({ x, z, heading }) => {

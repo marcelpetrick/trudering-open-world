@@ -37,6 +37,7 @@ export const spoken: Spoken = {
   "Ned mit uns!": "我们可不吃这一套！",
   "Hände hoch!": "举起手来！",
   "Schluss jetzt!": "够了！",
+  "Raus da, Freund!": "出来吧，朋友！",
   // ... the excuses of the player, ...
   "I bin's Taxi!": "我是出租车！",
   "Kaffee, Chef?": "来杯咖啡吗，长官？",

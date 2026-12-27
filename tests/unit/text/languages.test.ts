@@ -169,11 +169,11 @@ it("writes a part of one with the comma or the point of the language, and a list
     "最远一跳：12.3 m，1.5 s",
     "Weitester Sprung: 12,3 m in 1,5 s",
   ]);
-  const cars = { first: 1, later: [25, 50] };
+  const cars = { first: 1, later: [25, 50], more: 2, most: 10 };
   expect(ALL.map(({ menus }) => menus?.police.cars.rule(cars))).toEqual([
-    "1 at once, more after 25 and 50 s",
-    "1 odmah, ostali nakon 25 i 50 s",
-    "马上来 1 辆，25和50 秒后各增加一辆",
-    "1 sofort, weitere nach 25 und 50 s",
+    "1 at once, more after 25 and 50 s; 2 more for each police car you ram, at most 10",
+    "1 odmah, ostali nakon 25 i 50 s; još 2 za svaki policijski auto u koji se zabiješ, najviše 10",
+    "马上来 1 辆，25和50 秒后各增加一辆；每撞一辆警车再来 2 辆，最多 10 辆",
+    "1 sofort, weitere nach 25 und 50 s; dazu 2 weitere für jedes Polizeiauto, das du rammst, höchstens 10",
   ]);
 });

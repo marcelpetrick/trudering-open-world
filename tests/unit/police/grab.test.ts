@@ -491,6 +491,27 @@ describe("the police car of the officer (REQ-095)", () => {
   });
 });
 
+describe("after the catch without an arrest scene (REQ-095)", () => {
+  it("the officer waits at the hull until they may go, and gets into their car again", () => {
+    const { now, grab, play, inState } = scene();
+    // Without a catch there is nothing to let go.
+    grab.release();
+    play(200);
+    grab.release();
+    expect(grab.state).not.toBe("back");
+    play(600, inState("pull"));
+    play(60);
+    expect(grab.state).toBe("pull");
+    // The player is free and drives off.
+    now.drive = 6;
+    play(10);
+    grab.release();
+    expect([grab.state, grab.holds]).toEqual(["back", 0]);
+    play(600, inState("watch"));
+    expect(grab.officer).toBeUndefined();
+  });
+});
+
 describe("the plain rule when nobody gets to the hull (REQ-095)", () => {
   /** The chase with the answers of the grab: "on" stops the rule of the slow vehicle. */
   function caughtAt(

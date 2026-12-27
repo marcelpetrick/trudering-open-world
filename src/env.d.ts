@@ -358,6 +358,8 @@ interface Window {
           readonly incidents?: number | undefined;
           readonly wanted?: number | undefined;
           readonly slots?: readonly ("empty" | "car" | "dead")[] | undefined;
+          /** REQ-095: what the officer at a tank does, while one is out of their car. */
+          readonly tank?: "door" | "run" | "back" | "pull" | undefined;
           /** Only with ?teleport: as if the player had rammed the car with this place among them. */
           readonly ram?: (id: number) => void;
           /**

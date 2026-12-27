@@ -8,6 +8,7 @@ import {
   FIGURE_LINES,
   GOODBYE_LINE,
   OFFICER_LINES,
+  PULL_LINE,
 } from "../../../src/police/arrestLines";
 
 describe("the lines of the arrest scene (REQ-061)", () => {
@@ -20,6 +21,7 @@ describe("the lines of the arrest scene (REQ-061)", () => {
     expect(new Set(ARREST_LINES).size).toBe(ARREST_LINES.length);
     expect(ARREST_LINES).toEqual([
       ...OFFICER_LINES,
+      PULL_LINE,
       ...EXCUSE_LINES,
       ...FIGURE_LINES,
       ...DIZZY_LINES,

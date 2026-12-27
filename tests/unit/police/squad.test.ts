@@ -98,6 +98,20 @@ describe("the police cars of a chase (REQ-061)", () => {
     expect(first(again, 1)).toBeGreaterThanOrEqual(steps(4));
   });
 
+  it("a car waits for its officer, and drives on after that (REQ-095)", () => {
+    const { police } = chase(12);
+    const step = (phase: ChasePhase, waits?: number) =>
+      police.step(phase, view({ player: { ...PLAYER, z: 190 } }), 0, waits)[0] as PolicePose;
+    for (let i = 0; i < 240; i++) step("chasing", 0);
+    const stood = step("chasing", 0);
+    expect(stood.speed).toBe(0);
+    for (const phase of ["chasing", "leaving"] as const) {
+      for (let i = 0; i < 60; i++) expect(distance(step(phase, 0), stood)).toBeLessThan(0.01);
+    }
+    for (let i = 0; i < 120; i++) step("chasing");
+    expect(distance(step("chasing"), stood)).toBeGreaterThan(5);
+  });
+
   it("another car comes 3 s after one has gone, however many have (REQ-061)", () => {
     const { police } = chase(8);
     for (let lost = 0; lost < 6; lost++) {
