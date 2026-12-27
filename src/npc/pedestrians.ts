@@ -123,9 +123,12 @@ export interface PedestrianWorld {
   /** How busy each path is (A-59): people choose between paths in this proportion. */
   readonly busy?: ArrayLike<number> | undefined;
   /** The cars of the traffic. With a size, people keep out of them. */
-  readonly cars: readonly ({ readonly x: number; readonly z: number; readonly speed: number } & (
-    Box | { readonly halfLength?: undefined }
-  ))[];
+  readonly cars: readonly ({
+    readonly x: number;
+    readonly z: number;
+    readonly speed: number;
+    readonly asks?: boolean;
+  } & (Box | { readonly halfLength?: undefined }))[];
   /** The walker and others who push people aside. */
   readonly pushers: readonly Pusher[];
   /** The player's car, thrown cars and what lies on the street. */
@@ -409,7 +412,9 @@ function carsNear(walk: WalkGraph, edge: number, world: PedestrianWorld) {
   const { a = 0, b = 0 } = walk.edges[edge] ?? {};
   const [ax, az, bx, bz] = [walk.xs[a] ?? 0, walk.zs[a] ?? 0, walk.xs[b] ?? 0, walk.zs[b] ?? 0];
   return world.cars.some(
-    (car) => car.speed > 1 && distanceToSegment(car.x, car.z, ax, az, bx, bz) < CAR_NEAR,
+    (car) =>
+      (car.speed > 1 || car.asks === true) &&
+      distanceToSegment(car.x, car.z, ax, az, bx, bz) < CAR_NEAR,
   );
 }
 

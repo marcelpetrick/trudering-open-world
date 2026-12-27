@@ -64,6 +64,7 @@ import { createHorns, movingOf, type Honk } from "./horns";
 import {
   PERSON_RADIUS,
   createPedestrian,
+  pedestrianMoving,
   pedestrianPose,
   pedestrianState,
   stepPedestrians,
@@ -528,12 +529,17 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   }
 
   /** Everybody as an obstacle for cars, in objects that are used again in every step. */
-  const bodies: (Pose & { readonly radius: number })[] = [];
+  const bodies: (Pose & { readonly radius: number; pace: number; crosses: boolean })[] = [];
   const dogBodies: { x: number; z: number; readonly radius: number }[] = [];
   function peopleInTheWay(): Obstacle[] {
     const walkers: Obstacle[] = people.map((person, i) => {
-      const body = (bodies[i] ??= { x: 0, z: 0, heading: 0, radius: PERSON_RADIUS });
+      const body = (bodies[i] ??= {
+        ...{ x: 0, z: 0, heading: 0, radius: PERSON_RADIUS },
+        ...{ pace: 0, crosses: false },
+      });
       writePose(graph.walk, person, body);
+      body.pace = pedestrianMoving(person) ? person.speed : 0;
+      body.crosses = person.waited === 0 && graph.walk.edges[person.edge]?.crossing === true;
       return body;
     });
     // REQ-087: a car also waits for the place of a dog, whether its picture has loaded or not.
@@ -547,7 +553,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return walkers;
   }
 
-  function laneBox(car: TrafficCar, { x, z, heading }: Pose): CarBox & { speed: number } {
+  function laneBox(
+    car: TrafficCar,
+    { x, z, heading }: Pose,
+  ): CarBox & { speed: number; asks: boolean } {
     const shape = CAR_SHAPES[car.variant];
     return {
       x,
@@ -557,6 +566,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       halfWidth: (shape?.width ?? 0) / 2,
       height: shape?.height ?? 0,
       speed: car.speed,
+      asks: car.asks === true,
     };
   }
 
