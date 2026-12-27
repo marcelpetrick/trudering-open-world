@@ -29,7 +29,7 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
   page,
   allowed,
 }) => {
-  allowed.push(...FRAME_PARTS, "cats", "houses");
+  allowed.push(...FRAME_PARTS, "cats", "houses", "subtitles");
   await withoutPicture(page);
   await watchDraws(page);
   await playFast(page, 4);
@@ -191,7 +191,8 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     await expect(button).toHaveJSProperty("hidden", false);
     await breaks(page, "errands");
     expect(await page.evaluate(() => window.__game?.missions !== undefined)).toBe(true);
-    // The errands ask in every frame whether the touch buttons show; so does the hint at the doors.
+    // The errands ask in every frame whether the touch buttons show; so do the hint at the doors and
+    // the subtitles.
     await page.evaluate(() => {
       document.body.classList.contains = () => {
         throw new Error("broken on purpose");
