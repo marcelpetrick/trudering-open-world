@@ -5,11 +5,12 @@
  * use this file yet: that comes with the speed checks (REQ-094). Pure.
  */
 import type { CarCollisionGrid } from "../../car/collision";
-import type { Steps } from "../../guard/steps";
+import { allAtOnce, type Steps } from "../../guard/steps";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "../../npc/graph";
-import type { Slot } from "../../npc/spawn";
+import { createSlotGrid, slotsInRing, type Slot, type SlotGrid } from "../../npc/spawn";
 import type { Rng } from "../../rng";
 import { apart, type Spot } from "../footpath";
+import { LANE_SPACING } from "../route";
 import { clearOfBoxes, clearOfWalls } from "../space";
 import { wrapAngle } from "../steer";
 
@@ -45,6 +46,8 @@ const PERSON = { long: 0.35, wide: 0.35 };
 const MARGIN = { person: 0.1, car: 0.2, wayOut: 0.05 };
 /** The bend is measured in steps of this length. */
 const BEND_STEP = 4;
+/** The search rests after so many questions about a place on a lane: that takes about 1 ms. */
+const PER_STEP = 1000;
 /** Two lanes cross when the sine of their angle is above this; else they run side by side. */
 const CROSSES = 0.3;
 
@@ -127,13 +130,47 @@ function isStraight(lane: Lane, s: number, heading: number): boolean {
   return true;
 }
 
+/** Places on all lanes, in parts of PER_STEP. */
+type LaneGrids = readonly SlotGrid[];
+
+/** The places on the lanes, also inside junctions: createRoads (police/route.ts) leaves those out. */
+function* gridLanes(lanes: readonly Lane[]): Steps<LaneGrids> {
+  const grids: SlotGrid[] = [];
+  let slots: Slot[] = [];
+  for (const [ref, lane] of lanes.entries()) {
+    for (let at = 0; at <= lane.length; at += LANE_SPACING) {
+      const { x, z } = lanePose(lane, at);
+      slots.push({ x, z, ref, at });
+      if (slots.length < PER_STEP) continue;
+      grids.push(createSlotGrid(slots));
+      slots = [];
+      yield;
+    }
+  }
+  return [...grids, createSlotGrid(slots)];
+}
+
+/** All lanes within `reach` metres of a place, and a few more. */
+function lanesNear(grids: LaneGrids, { x, z }: Spot, reach: number): ReadonlySet<number> {
+  const max = reach + LANE_SPACING;
+  const ring = { min: 0, max, despawn: max, target: 0 };
+  return new Set(grids.flatMap((grid) => slotsInRing(grid, x, z, ring).map(({ ref }) => ref)));
+}
+
 /** True when no other lane crosses near the gate or passes where the car stands. */
-function awayFromLanes({ lanes }: RoadGraph, own: number, gate: Pose, car: Spot): boolean {
+function awayFromLanes(
+  { lanes }: RoadGraph,
+  grids: LaneGrids,
+  own: number,
+  gate: Pose,
+  car: Spot,
+): boolean {
   const reach = Math.max(CHECKS.crossLane, apart(gate, car) + CHECKS.carLane);
-  return lanes.every((lane, ref) => {
+  return [...lanesNear(grids, gate, reach)].every((ref) => {
     if (ref === own) return true;
+    const lane = lanes[ref] as Lane;
     const toGate = lanePose(lane, nearestOnLane(lane, gate.x, gate.z).s);
-    // Most lanes are so far from the gate that they are far from the car too.
+    // So far from the gate that it is far from the car too.
     if (apart(toGate, gate) > reach) return true;
     const crosses = Math.abs(Math.sin(toGate.heading - gate.heading)) > CROSSES;
     if (crosses && apart(toGate, gate) < CHECKS.crossLane) return false;
@@ -161,8 +198,16 @@ function awayFromPaths({ walk }: RoadGraph, gate: Spot, camera: Spot, officer: S
   });
 }
 
-/** The speed check with its gate `s` metres along a lane, or undefined when a rule forbids it. */
-export function siteAt(world: SiteWorld, ref: number, s: number): CheckSite | undefined {
+/**
+ * The speed check with its gate `s` metres along a lane, or undefined when a rule forbids it.
+ * Without `grids` it looks at all lanes first, which takes some ms: chooseSites passes them.
+ */
+export function siteAt(
+  world: SiteWorld,
+  ref: number,
+  s: number,
+  grids: LaneGrids = allAtOnce(gridLanes(world.graph.lanes)),
+): CheckSite | undefined {
   const { graph, contains, busStops, parked } = world;
   const lane = graph.lanes[ref] as Lane;
   const limit = limitOf(lane);
@@ -175,7 +220,7 @@ export function siteAt(world: SiteWorld, ref: number, s: number): CheckSite | un
   if (parked.some((other) => apart(other, car) < CHECKS.parked)) return undefined;
   const camera = beside(lane, s, CHECKS.camera.right);
   const officer = beside(lane, s + CHECKS.officer.ahead, CHECKS.officer.right);
-  if (!awayFromLanes(graph, ref, gate, car)) return undefined;
+  if (!awayFromLanes(graph, grids, ref, gate, car)) return undefined;
   if (!awayFromPaths(graph, gate, camera, officer)) return undefined;
   const at = s + CHECKS.car.ahead;
   const { x, z } = lanePose(lane, at);
@@ -193,7 +238,8 @@ export function siteAt(world: SiteWorld, ref: number, s: number): CheckSite | un
 
 /**
  * The places of one session. The first one is near the start of the player's car; the others are
- * anywhere. A step is one draw, which takes a few ms. A map with little room gives fewer places.
+ * anywhere. The first steps look at the lanes; then a step is one draw. A map with little room gives
+ * fewer places.
  */
 export function* chooseSites(
   world: SiteWorld,
@@ -204,18 +250,29 @@ export function* chooseSites(
   const { lane: ends, first } = CHECKS;
   const long = lanes.flatMap((lane, ref) => (limitOf(lane) ? [ref] : []));
   const isNear = (away: number) => away >= first.least && away <= first.most;
-  const near = long.filter((ref) => {
+  const grids = yield* gridLanes(lanes);
+  yield;
+  const near: number[] = [];
+  let asked = 0;
+  for (const ref of long) {
     const lane = lanes[ref] as Lane;
-    for (let s: number = ends.before; s <= lane.length - ends.behind; s += 10)
-      if (isNear(apart(lanePose(lane, s), start))) return true;
-    return false;
-  });
+    for (let s: number = ends.before; s <= lane.length - ends.behind; s += 10) {
+      asked += 1;
+      if (!isNear(apart(lanePose(lane, s), start))) continue;
+      near.push(ref);
+      break;
+    }
+    if (asked < PER_STEP) continue;
+    asked = 0;
+    yield;
+  }
+  yield;
   const sites: CheckSite[] = [];
   /** A random place on one of these lanes. */
   const draw = (refs: readonly number[]) => {
     const ref = refs[random.int(refs.length)] as number;
     const { length } = lanes[ref] as Lane;
-    return siteAt(world, ref, random.range(ends.before, length - ends.behind));
+    return siteAt(world, ref, random.range(ends.before, length - ends.behind), grids);
   };
   let draws = 0;
   for (; near.length > 0 && sites.length === 0 && draws < CHECKS.firstDraws; draws++) {

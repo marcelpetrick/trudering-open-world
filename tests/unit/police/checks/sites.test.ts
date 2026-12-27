@@ -251,6 +251,31 @@ describe("a place of a speed check (REQ-094)", () => {
   );
 
   it(
+    "keeps the same distance from the lanes inside a junction",
+    () => {
+      const turn = (points: Points) => {
+        const lanes = [lane(along, 50, [], { to: 0 }), lane(points, 30, [], { j: 0 })];
+        return siteAt(worldOf(graphOf(lanes)), 0, 100);
+      };
+      const across = (z: number) =>
+        turn([
+          [-5, z],
+          [5, z],
+        ]);
+      expect(across(114.1)).toBeDefined();
+      expect(across(113.9)).toBeUndefined();
+      const beside = (x: number) =>
+        turn([
+          [x, 90],
+          [x, 82],
+        ]);
+      expect(beside(-5.1)).toBeDefined();
+      expect(beside(-4.9)).toBeUndefined();
+    },
+    SLOW,
+  );
+
+  it(
     "lies in the playable area, with its car",
     () => {
       const inside = (least: number) =>
@@ -324,14 +349,14 @@ describe("the places of a session (REQ-094)", () => {
   it(
     "are fewer, or none, where nothing fits, after 600 draws",
     () => {
-      const none = worldOf(graphWith({}), { contains: () => false });
-      const search = chooseSites(none, createRng(1), start);
+      // Each draw on this street asks once whether its gate is in the area.
       let draws = 0;
-      let step = search.next();
-      for (; !step.done; step = search.next()) draws += 1;
-      expect(step.value).toEqual([]);
-      expect(draws).toBeLessThanOrEqual(CHECKS.draws);
-      expect(draws).toBeGreaterThan(CHECKS.draws / 2);
+      const contains = () => {
+        draws += 1;
+        return false;
+      };
+      expect(choose(worldOf(graphWith({}), { contains }), 1, start)).toEqual([]);
+      expect(draws).toBe(600);
       expect(choose(worldOf(graphWith({ kmh: 100 })), 1, start)).toEqual([]);
       // Only the street near the start is there: its place is the only one.
       expect(choose(worldOf(graphWith({})), 1, { x: 0, z: -150 })).toHaveLength(1);

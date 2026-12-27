@@ -64,6 +64,36 @@ describe("the speed checks of a session on the map (REQ-094)", () => {
   );
 });
 
+describe("the search on the map (REQ-073, REQ-094)", () => {
+  it(
+    "asks about few of the 6,000 lanes in each step, also in the first one",
+    () => {
+      // The shape of a lane is read once for each question about a place on it.
+      let asked = 0;
+      const lanes = graph.lanes.map((lane): Lane => ({
+        ...lane,
+        get xs() {
+          asked += 1;
+          return lane.xs;
+        },
+      }));
+      const watched = { ...world, graph: { ...graph, lanes } };
+      const search = chooseSites(watched, createRng(1), start);
+      let most = 0;
+      let step;
+      do {
+        asked = 0;
+        step = search.next();
+        most = Math.max(most, asked);
+      } while (!step.done);
+      expect(step.value).toEqual(sessions[0]);
+      expect(most).toBeGreaterThan(0);
+      expect(most).toBeLessThan(1200);
+    },
+    SLOW,
+  );
+});
+
 describe("each speed check on the map (REQ-094)", () => {
   it(
     "stands at a street with a limit of 30 or 50, inside the playable area",
