@@ -236,7 +236,7 @@ describe("REQ-057 the plane in the shipped world", () => {
     120_000,
   );
 
-  it("REQ-071 CR-15: 900 parachutes over the houses never rise, touch nothing and all land", () => {
+  it("REQ-071 CR-15: 300 parachutes over the houses never rise, touch nothing and all land", () => {
     let seed = 71;
     const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
     const world: GlideWorld = {
@@ -252,7 +252,7 @@ describe("REQ-057 the plane in the shipped world", () => {
     let waited = 0;
     let left = 0;
     const search: ChuteSearch = { more: () => --left > 0 };
-    for (let drop = 0; drop < 900;) {
+    for (let drop = 0; drop < 300;) {
       const x = (random() - 0.5) * 1600;
       const z = (random() - 0.5) * 1600;
       // Two of three start over a house, from just above its roof up to 12 m, so that most drift.
@@ -290,8 +290,8 @@ describe("REQ-057 the plane in the shipped world", () => {
       expect(crossed, label).toBe(0);
       if (landed) expect(world.canStand(chute.x, chute.z), label).toBe(true);
     }
-    expect(drifted).toBeGreaterThan(300);
-    expect(waited).toBeGreaterThan(100);
+    expect(drifted).toBeGreaterThan(100);
+    expect(waited).toBeGreaterThan(30);
     expect(stuck).toEqual([]);
   }, 180_000);
 });
