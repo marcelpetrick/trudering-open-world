@@ -1,19 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-067: the crowd that cheers a jump: its claps, its length, one crowd at a time, and the engine
 // that goes back meanwhile.
-import { describe, expect, it } from "vitest";
-import { CROWD_SECONDS, clapSamples, clapsOf, createApplause } from "../../../src/audio/applause";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as applauseCode from "../../../src/audio/applause";
 import { whiteNoise } from "../../../src/audio/buffers";
 import { createRandom } from "../../../src/audio/random";
 import { fakeContext } from "./fakeContext";
 import { levelOf, peakOf, renderContext } from "./renderContext";
 
+const { CROWD_SECONDS, clapsOf, createApplause } = applauseCode;
+
+/** All samples of the claps, without a pause. */
+function clapSamples(rate: number, random: () => number) {
+  const work = applauseCode.clapSamples(rate, random);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
 /** A crowd on a context, with the level of the engine that goes back for it. */
-function crowd(ctx: BaseAudioContext) {
+function crowd(ctx: BaseAudioContext, ready = true) {
   const noise = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
   noise.copyToChannel(whiteNoise(noise.length, createRandom(5)), 0);
   const ducked = ctx.createGain().gain;
   const applause = createApplause(ctx, ctx.destination, noise, createRandom(7), ducked);
+  if (ready) vi.runAllTimers();
   return { applause, ducked };
 }
 
@@ -65,7 +77,76 @@ describe("REQ-067 the claps of the crowd", () => {
   });
 });
 
+describe("REQ-067, REQ-073 the claps are made while the game runs", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout"] }));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("in slices of 2 ms and one clap more at the most, one slice in a picture", () => {
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 0.3));
+    const { ctx } = renderContext();
+    const buffers = vi.spyOn(ctx, "createBuffer");
+    crowd(ctx, false);
+    expect(clock).toBe(0);
+    const tape = buffers.mock.results[1]?.value as AudioBuffer;
+    const slices: number[] = [];
+    while (vi.getTimerCount() > 0) {
+      const before = clock;
+      // A picture takes 16.7 ms.
+      vi.advanceTimersByTime(17);
+      if (clock > before) slices.push(clock - before);
+      if (vi.getTimerCount() > 0) expect(peakOf(tape.getChannelData(0))).toBe(0);
+    }
+    expect(Math.max(...slices)).toBeLessThan(2 + 2 * 0.3 + 1e-9);
+    // About 290 claps, and seven of them in a slice.
+    expect(slices.length).toBeGreaterThan(30);
+    const seed = 2 ** 32 * createRandom(7)();
+    expect(tape.getChannelData(0)).toEqual(clapSamples(16_000, createRandom(seed)));
+  });
+
+  it("in slices of at most 20 steps where the browser shows only a coarse clock", () => {
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    crowd(renderContext().ctx, false);
+    let slices = 0;
+    for (; vi.getTimerCount() > 0; slices++) vi.advanceTimersByTime(17);
+    // About 290 claps and 46 blocks.
+    expect(slices).toBeGreaterThanOrEqual(15);
+  });
+
+  it("also the last work, after all claps, is cut into steps of at most 2,000 samples", () => {
+    const random = createRandom(3);
+    let drawn = 0;
+    const work = applauseCode.clapSamples(16_000, () => (drawn++, random()));
+    let [before, last] = [-1, 0];
+    // The steps in which no clap is made: they look for the loudest sample and divide by it.
+    while (!work.next().done) {
+      last = drawn === before ? last + 1 : 0;
+      before = drawn;
+    }
+    expect(last).toBeGreaterThanOrEqual((2 * 2.8 * 16_000) / 2000);
+  });
+
+  it("a crowd that comes earlier cheers without them", () => {
+    const cheer = (ready: boolean) => {
+      const { ctx, run, playing } = renderContext();
+      const { applause } = crowd(ctx, ready);
+      applause.play();
+      expect(playing()).toBe(8);
+      return levelOf(run(0.5));
+    };
+    const early = cheer(false);
+    expect(early).toBeGreaterThan(0.005);
+    expect(cheer(true)).toBeGreaterThan(1.1 * early);
+  });
+});
+
 describe("REQ-067 the crowd in the audio graph", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout"] }));
+  afterEach(() => void vi.useRealTimers());
+
   it("swells, stays below the master level, and is over after 2.8 s", () => {
     const { ctx, run, wait, joined, playing } = renderContext();
     const { applause } = crowd(ctx);

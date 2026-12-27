@@ -3,7 +3,7 @@
  * REQ-067: a crowd that claps and cheers, all made in code. It loads after the start.
  * The game does not call it yet: that comes with the take-off from a ramp (REQ-067).
  */
-import type { Random } from "./random";
+import { createRandom, type Random } from "./random";
 
 /** The crowd is silent again after so many seconds; it is at full level from SWELL to FULL. */
 export const CROWD_SECONDS = 2.8;
@@ -14,6 +14,16 @@ const LEVEL = 0.28;
 const PEOPLE = 24;
 /** Samples a second of the claps: they are dull, and fewer samples are ready sooner. */
 const CLAP_RATE = 16_000;
+/**
+ * REQ-073: the claps take 20 to 40 ms in all. So they are made in slices that end with the first step
+ * after so many ms, and the pause (ms) after a slice is longer than a picture.
+ */
+const SLICE = 2;
+const PAUSE = 17;
+/** So many steps at most in a slice: some browsers round their clock to a whole picture. */
+const STEPS = 20;
+/** So many samples at most are looked at in one step after the claps. */
+const BLOCK = 2000;
 /** Seconds in which a clap swells, and the width of its ring. */
 const CLAP_ATTACK = 0.001;
 const CLAP_Q = 2;
@@ -57,8 +67,11 @@ export function clapsOf(random: Random): Clap[] {
   return claps;
 }
 
-/** The claps as samples; the loudest one reaches 1. */
-export function clapSamples(rate: number, random: Random): Float32Array<ArrayBuffer> {
+/** The claps as samples; the loudest one reaches 1. Each step makes one clap or a block. */
+export function* clapSamples(
+  rate: number,
+  random: Random,
+): Generator<undefined, Float32Array<ArrayBuffer>> {
   const samples = new Float32Array(Math.round(CROWD_SECONDS * rate));
   for (const { at, hz, decay } of clapsOf(random)) {
     // A short noise through a resonator (a band-pass of the Audio EQ Cookbook).
@@ -71,7 +84,7 @@ export function clapSamples(rate: number, random: Random): Float32Array<ArrayBuf
     const swell = CLAP_ATTACK * rate;
     const fade = Math.exp(-1 / (decay * rate));
     const end = Math.min(samples.length, start + Math.round(4 * decay * rate));
-    // One variable for each value: this runs 300,000 times, and the game waits for it.
+    // One variable for each value: this runs 300,000 times.
     let [level, x1, x2, y1, y2] = [1, 0, 0, 0, 0];
     for (let i = start; i < end; i++) {
       const x = (2 * random() - 1) * level * Math.min(1, (i - start) / swell);
@@ -83,10 +96,17 @@ export function clapSamples(rate: number, random: Random): Float32Array<ArrayBuf
       y1 = y;
       (samples[i] as number) += y;
     }
+    yield;
   }
   let loudest = 1e-6;
-  for (const value of samples) loudest = Math.max(loudest, Math.abs(value));
-  for (let i = 0; i < samples.length; i++) (samples[i] as number) /= loudest;
+  for (let i = 0; i < samples.length; i++) {
+    if (i % BLOCK === 0) yield;
+    loudest = Math.max(loudest, Math.abs(samples[i] as number));
+  }
+  for (let i = 0; i < samples.length; i++) {
+    if (i % BLOCK === 0) yield;
+    (samples[i] as number) /= loudest;
+  }
   return samples;
 }
 
@@ -98,10 +118,19 @@ export function createApplause(
   random: Random,
   ducked: AudioParam,
 ) {
-  // Made once and ahead, so that the first jump does not wait for it.
-  const samples = clapSamples(CLAP_RATE, random);
-  const claps = ctx.createBuffer(1, samples.length, CLAP_RATE);
-  claps.copyToChannel(samples, 0);
+  // Silent until its samples are there, less than a second later: a crowd before that only cheers.
+  const claps = ctx.createBuffer(1, Math.round(CROWD_SECONDS * CLAP_RATE), CLAP_RATE);
+  // Its own chance, so that the other sounds between two slices do not change it.
+  const work = clapSamples(CLAP_RATE, createRandom(2 ** 32 * random()));
+  function slice() {
+    const until = performance.now() + SLICE;
+    let step = work.next();
+    for (let steps = 1; !step.done && steps < STEPS && performance.now() < until; steps++)
+      step = work.next();
+    if (step.done) claps.copyToChannel(step.value, 0);
+    else setTimeout(slice, PAUSE);
+  }
+  setTimeout(slice, PAUSE);
 
   interface Crowd {
     readonly fade: GainNode;
