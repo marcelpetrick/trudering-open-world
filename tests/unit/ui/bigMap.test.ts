@@ -8,8 +8,9 @@ import {
   type BigMapModel,
   type BigMapNow,
 } from "../../../src/ui/bigMap";
-import { CAR, ERRAND, OWN_GOAL, POLICE } from "../../../src/ui/mapInk";
+import { OWN_GOAL, PLACE, POLICE, STOP } from "../../../src/map/markPen";
 import type { Place, PlaceKind } from "../../../src/missions/places";
+import { CAR, ERRAND, OUTLINE, PLAYER } from "../../../src/ui/mapInk";
 import { MapElement, mapPart } from "./mapDom";
 import { all, button, textOf } from "./testDom";
 
@@ -28,6 +29,19 @@ const place = (kind: PlaceKind, x: number, z: number, name: string = kind): Plac
   return { id: `node/${x}`, kind, name, x, z, sign: { ...spot, heading: 0 }, visit: spot };
 };
 
+/** The middles of the marks in this colour, in the order in which they are drawn. */
+const marksOf = (canvas: MapElement, colour: string) =>
+  canvas.calls.flatMap(([name, ink], index) =>
+    name === "fill" && ink === colour
+      ? [
+          canvas.calls
+            .slice(0, index)
+            .findLast(([call]) => call === "setTransform")
+            ?.slice(5, 7) as [number, number],
+        ]
+      : [],
+  );
+
 function setup(over: Partial<BigMapModel> = {}, sharpAfter = 1) {
   const container = new MapElement("div");
   const chosen: { x: number; z: number; reach: number }[] = [];
@@ -44,7 +58,7 @@ function setup(over: Partial<BigMapModel> = {}, sharpAfter = 1) {
       },
     ],
     places: [],
-    lights: [],
+    ...{ lights: [], stops: [], now: () => 0, calm: () => false },
     backdrop: { draw: () => (draws += 1) >= sharpAfter },
     pixelRatio: () => 1,
     onChoose: ({ x, z }, reach) => {
@@ -117,7 +131,7 @@ describe("the dialog of the big map (REQ-063)", () => {
       "■ your vehicle",
       "● police",
       "◆ errand",
-      "◆ your goal",
+      "◇ your goal",
       "B bakery",
       "S supermarket",
       "P pharmacy",
@@ -127,6 +141,20 @@ describe("the dialog of the big map (REQ-063)", () => {
     expect(all(dialog, "small").map(textOf).join()).toContain(
       "© OpenStreetMap contributors (ODbL)",
     );
+    // The dark signs have a light background on the dark page.
+    const style = (sign: string) =>
+      all(dialog, "b")
+        .find(({ textContent }) => textContent === sign)
+        ?.attributes.get("style");
+    expect(style("▲")).toBe(`color: ${PLAYER}`);
+    expect(style("B")).toBe(
+      `color: ${OUTLINE}; background: ${PLACE}; padding: 0 0.25em; border-radius: 0.25em`,
+    );
+  });
+
+  it("explains the bus stops only when there are some", () => {
+    const { dialog } = setup({ stops: [{ x: 0, z: 0 }] });
+    expect(all(dialog, "li").map(textOf).at(-1)).toBe("H bus stop");
   });
 });
 
@@ -211,7 +239,7 @@ describe("what the big map shows", () => {
     expect(canvas.calls[names - 2]?.slice(0, 5)).toEqual(["setTransform", 2, 0, -0, 2]);
     pointer("down", 400, 300);
     pointer("up", 400, 300);
-    expect(chosen).toEqual([{ x: 0, z: 0, reach: 18 }]);
+    expect(chosen).toEqual([{ x: 0, z: 0, reach: 22 }]);
     factor = 1;
     canvas.calls.length = 0;
     map.draw(NOW);
@@ -269,17 +297,7 @@ describe("what the big map shows", () => {
 
   it("marks all three police cars of a chase, and draws again when any of them moves (REQ-061)", () => {
     const { map, open, canvas, draws } = setup();
-    const blue = () =>
-      canvas.calls.flatMap(([name, colour], index) =>
-        name === "fill" && colour === POLICE
-          ? [
-              canvas.calls
-                .slice(0, index)
-                .findLast(([call]) => call === "setTransform")
-                ?.slice(5, 7),
-            ]
-          : [],
-      );
+    const blue = () => marksOf(canvas, POLICE);
     const [first, second, third] = [pose(30, 0), pose(-60, 40), pose(0, -90)];
     open({ ...NOW, police: [first, second, third] });
     // One pixel per metre around the middle of 800 by 600 pixels.
@@ -344,6 +362,164 @@ describe("what the big map shows", () => {
   });
 });
 
+describe("the marks of the shops and the bus stops", () => {
+  // At one pixel per metre a plate is 26.3 pixels wide, so these two must part.
+  const near = [place("bakery", 0, 100), place("pharmacy", 10, 100)];
+  const plates = (canvas: MapElement) => marksOf(canvas, PLACE).filter(([, y]) => y > 350);
+
+  it("part when they are close together, with a line from the true place", () => {
+    const { open, canvas } = setup({ places: near });
+    open();
+    const [one, two] = plates(canvas) as [[number, number], [number, number]];
+    // The distance is the size of a plate and half a pixel; the middle between them stays.
+    expect(two[0] - one[0]).toBeCloseTo(26.8, 9);
+    expect((one[0] + two[0]) / 2).toBeCloseTo(405, 9);
+    expect([one[1], two[1]]).toEqual([400, 400]);
+    const lines = canvas.named("moveTo").map((args) => args.slice(0, 2));
+    expect(lines.filter(([, y]) => y === 400)).toEqual([
+      [400, 400],
+      [410, 400],
+    ]);
+  });
+
+  it("stay at their place without a line when there is room", () => {
+    const { open, canvas } = setup({ places: [place("bakery", 0, 100)] });
+    open();
+    expect(plates(canvas)).toEqual([[400, 400]]);
+    expect(canvas.named("moveTo").some(([x, y]) => x === 400 && y === 400)).toBe(false);
+  });
+
+  it("move with the ground while the map is dragged", () => {
+    const { open, canvas, map, key } = setup({ places: near });
+    open();
+    const before = plates(canvas);
+    key("ArrowRight");
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    expect(plates(canvas)).toEqual(
+      before.map(([x, y]) => [expect.closeTo(x - 80, 9) as number, y]),
+    );
+  });
+
+  it("leave the goal, the vehicle and the player at their true places", () => {
+    const { open, canvas } = setup({ places: near });
+    const [player, car, goal] = [pose(0, 100), pose(10, 100), { x: 5, z: 100 }];
+    open({ ...NOW, player, car, errand: { goal, route: undefined } });
+    // The view stands in the middle between the player and the goal.
+    expect(marksOf(canvas, ERRAND)).toEqual([[402.5, 300]]);
+    expect(marksOf(canvas, CAR)).toEqual([[407.5, 300]]);
+    expect(marksOf(canvas, PLAYER)).toEqual([[397.5, 300]]);
+    // The letter of a shop covers the goal; the vehicle and the player cover the shop.
+    const order = canvas.calls.flatMap(([name, what]) =>
+      (name === "fillText" && what === "P") ||
+      (name === "fill" && what !== PLACE && what !== OUTLINE)
+        ? [what]
+        : [],
+    );
+    expect(order).toEqual([ERRAND, "P", CAR, PLAYER]);
+  });
+
+  it("glide to their new places after a zoom, and then the map rests", () => {
+    let time = 0;
+    const { map, open, canvas, key, draws } = setup({ places: near, now: () => time });
+    open();
+    const gap = () => {
+      canvas.calls.length = 0;
+      map.draw(NOW);
+      const [one, two] = plates(canvas).slice(-2);
+      return one && two && two[0] - one[0];
+    };
+    map.draw(NOW);
+    const settled = draws();
+    key("+");
+    key("+");
+    key("+");
+    // 3.375 pixels per metre: the true places are 33.75 pixels apart, so the shifts go to zero.
+    expect(gap()).toBeCloseTo(33.75 + 16.8, 9);
+    time += 60;
+    expect(gap()).toBeCloseTo(33.75 + 16.8 / Math.E, 9);
+    time += 1000;
+    expect(gap()).toBeCloseTo(33.75, 9);
+    expect(draws()).toBe(settled + 3);
+    time += 1000;
+    map.draw(NOW);
+    expect(draws()).toBe(settled + 3);
+  });
+
+  it("jump to their new places for a player who wants less motion", () => {
+    const { map, open, canvas, key } = setup({ places: near, calm: () => true });
+    open();
+    key("+");
+    key("+");
+    key("+");
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    const [one, two] = plates(canvas).slice(-2) as [[number, number], [number, number]];
+    expect(two[0] - one[0]).toBeCloseTo(33.75, 9);
+  });
+
+  it("a tap on a plate means the place itself, and one beside it the ground", () => {
+    const visit = { x: 5, z: 130 };
+    const { open, pointer, chosen, texts } = setup({
+      places: [near[0] as Place, { ...(near[1] as Place), visit }],
+    });
+    open();
+    const tap = (x: number, y: number) => {
+      pointer("down", x, y);
+      pointer("up", x, y);
+      return chosen.pop();
+    };
+    // The plate of the pharmacy stands at 418.4, 8.4 pixels east of its place.
+    expect(tap(431, 400)).toEqual({ ...visit, reach: 1 });
+    expect(texts()[1]).toBe("Goal set.");
+    expect(tap(432, 400)).toEqual({ x: 32, z: 100, reach: 22 });
+    // Of two plates the nearer one counts.
+    expect(tap(404, 400)).toEqual({ x: 0, z: 100, reach: 1 });
+  });
+
+  it("show each bus stop at its place, or leave it out where there is no room", () => {
+    const stops = [
+      { x: 100, z: 100 },
+      { x: 110, z: 110 },
+      { x: 12, z: 100 },
+    ];
+    const { map, open, canvas, key } = setup({ places: near, stops });
+    open();
+    expect(marksOf(canvas, STOP)).toEqual([[500, 400]]);
+    expect(canvas.named("fillText").filter(([text]) => text === "H")).toHaveLength(1);
+    for (let k = 0; k < 4; k++) key("+");
+    canvas.calls.length = 0;
+    map.draw({ ...NOW, player: pose(100, 100) });
+    // Four pixels per metre: the second stop has room now, the one at the shop still has none.
+    expect(marksOf(canvas, STOP)).toEqual([
+      [800, 700],
+      [840, 740],
+    ]);
+  });
+
+  it("leave out crowded traffic lights in a wide view only", () => {
+    const lights = [
+      { x: 0, z: 0 },
+      { x: 15, z: 0 },
+    ];
+    const { map, open, canvas, key } = setup({ lights });
+    /** The green lamps, one for each light. */
+    const count = () => marksOf(canvas, "#4be38a").length;
+    const zoomOut = () => {
+      key("-");
+      canvas.calls.length = 0;
+      map.draw(NOW);
+    };
+    open();
+    expect(count()).toBe(2);
+    // 10 pixels apart is enough; from half a pixel per metre on all of them show anyway.
+    zoomOut();
+    expect(count()).toBe(2);
+    zoomOut();
+    expect(count()).toBe(1);
+  });
+});
+
 describe("moving and zooming the big map", () => {
   it("drags with one finger and stops choosing then", () => {
     const { open, view, pointer, chosen, canvas } = setup();
@@ -371,7 +547,7 @@ describe("moving and zooming the big map", () => {
     pointer("down", 460, 270);
     pointer("move", 463, 270);
     pointer("up", 463, 270);
-    expect(chosen).toEqual([{ x: 40, z: -20, reach: 12 }]);
+    expect(chosen).toEqual([{ x: 40, z: -20, reach: 22 / 1.5 }]);
     expect(texts()[1]).toBe("Goal set.");
     dialog.send("close");
     expect(texts()[1]).toBe("");
@@ -455,7 +631,7 @@ describe("moving and zooming the big map", () => {
     expect(key("ArrowRight", { target: canvas })).toBe(true);
     expect(cross()).toBe(true);
     expect(key("Enter", { target: canvas })).toBe(true);
-    expect(chosen).toEqual([{ x: 80, z: 0, reach: 18 }]);
+    expect(chosen).toEqual([{ x: 80, z: 0, reach: 22 }]);
     canvas.send("blur");
     expect(cross()).toBe(false);
     key("ArrowLeft", { target: canvas });

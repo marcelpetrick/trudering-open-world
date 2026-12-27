@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063, REQ-050: the goal of the route, what both maps show of it, and when it goes away.
 import { describe, expect, it } from "vitest";
+import { POLICE, STOP } from "../../../src/map/markPen";
 import type { MissionView } from "../../../src/missions/director";
-import { createMaps, wayText, type MapsFrame } from "../../../src/ui/maps";
-import { POLICE } from "../../../src/ui/mapInk";
+import { createMaps, wayText, type MapsFrame, type MapsOptions } from "../../../src/ui/maps";
 import type { Minimap } from "../../../src/ui/minimap";
 import { graphOf, lane } from "../npc/fixtures";
 import { MapElement, mapPart } from "./mapDom";
@@ -37,7 +37,7 @@ const mission = (phase: MissionView["phase"]) =>
     errand: { start: HOME, checkpoints: [checkpoint, { name: "Home", ...HOME }] },
   }) as unknown as MissionView;
 
-function setup(shown = true) {
+function setup(shown = true, over: Partial<MapsOptions> = {}) {
   const container = new MapElement("div");
   const updates: Parameters<Minimap["update"]>[] = [];
   const maps = createMaps({
@@ -78,6 +78,7 @@ function setup(shown = true) {
     lights: [],
     pixelRatio: () => 1,
     now: () => 0,
+    ...over,
   });
   const dialog = mapPart(container.children[0]);
   const canvas = mapPart(all(dialog, "canvas")[0]);
@@ -241,6 +242,21 @@ describe("the big map in the game", () => {
     expect(canvas.named("fill").filter(([colour]) => colour === POLICE)).toHaveLength(3);
   });
 
+  it("shows the bus stops of the street data, and asks for less motion", () => {
+    let asked = 0;
+    const { dialog, frame } = setup(true, {
+      stops: [{ x: -200, z: 50 }],
+      calm: () => (asked += 1) > 0,
+      textScale: () => 1,
+    });
+    dialog.open = true;
+    frame();
+    const canvas = mapPart(all(dialog, "canvas")[0]);
+    frame();
+    expect(canvas.named("fill").filter(([colour]) => colour === STOP)).toHaveLength(1);
+    expect(asked).toBeGreaterThan(0);
+  });
+
   it("makes its pictures when it opens, and shows both ends of the errand", () => {
     const { maps, dialog, container, frame } = setup();
     const canvases = () => container.made.filter(({ tag }) => tag === "canvas").length;
@@ -251,7 +267,7 @@ describe("the big map in the game", () => {
       const canvas = mapPart(all(dialog, "canvas")[0]);
       canvas.calls.length = 0;
       frame({ mission: mission(phase) });
-      return canvas.named("rect").filter(([x]) => x === -6).length;
+      return canvas.named("rect").filter(([x]) => x === -9.75).length;
     };
     expect(stops("offered")).toBe(2);
     expect(canvases()).toBeGreaterThan(before);

@@ -2,7 +2,12 @@
 // REQ-063: the street names on the big map run along their streets, upright and without overlap.
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { readWorldArea, type WorldShape } from "../../../src/game/worldArea";
 import { layoutLabels, type LabelOptions } from "../../../src/map/labels";
+import { plateSize, stopSize } from "../../../src/map/markPen";
+import { markFactor, spreadMarks, thinOut } from "../../../src/map/marks";
+import { parseShops } from "../../../src/missions/places";
+import { parseStreetLife } from "../../../src/street";
 
 const line = (name: string, ...points: [number, number][]) => ({ name, points });
 /** 7 pixels per letter, 12 pixels high. */
@@ -69,10 +74,85 @@ describe("the street names", () => {
   });
 
   it("gives the names of places room first, level and below their mark", () => {
-    const labels = layout([line("Weg", [0, 0], [100, 0])], 2, [{ name: "Bäckerei", x: 50, z: -8 }]);
-    expect(labels).toEqual([
-      { name: "Bäckerei", x: 50, z: expect.closeTo(-0.5, 0) as number, angle: 0 },
-    ]);
+    const labels = layout([line("Weg", [0, 0], [60, 0])], 2, [{ name: "Bäckerei", x: 30, z: -8 }]);
+    // 21 pixels below; the street name has no room beside it.
+    expect(labels).toEqual([{ name: "Bäckerei", x: 30, z: 2.5, angle: 0 }]);
+  });
+
+  it("moves a street name along its street when something is in the way", () => {
+    const street = [line("Weg", [0, 0], [200, 0])];
+    const marks = (...xs: number[]) => xs.map((x) => ({ x, z: 0, half: 13 }));
+    const xs = (...blocked: number[]) =>
+      layoutLabels({
+        ...{ streets: street, places: [], scale: 1, height: 12, measure: () => 21 },
+        marks: marks(...blocked),
+      }).map(({ x }) => x);
+    expect(xs()).toEqual([100]);
+    expect(xs(100)).toEqual([40]);
+    expect(xs(100, 40)).toEqual([160]);
+    // The next places lie beyond the ends of the street.
+    expect(xs(100, 40, 160)).toEqual([]);
+  });
+
+  it("puts the name of a place above or beside its mark when there is no room below", () => {
+    const place = { name: "Apotheke", x: 0, z: 0 };
+    const at = (...others: [x: number, z: number][]) =>
+      layoutLabels({
+        ...{ streets: [], places: [place], scale: 1, height: 12, measure: () => 56 },
+        marks: [[0, 0], ...others].map(([x = 0, z = 0]) => ({ x, z, half: 13 })),
+      }).map(({ x, z }) => [x, z]);
+    // Its own mark leaves room for it.
+    expect(at()).toEqual([[0, 21]]);
+    expect(at([0, 26])).toEqual([[0, -21]]);
+    // 21 pixels and half of the name.
+    expect(at([0, 26], [0, -26])).toEqual([[49, 0]]);
+    expect(at([0, 26], [0, -26], [49, 0])).toEqual([[-49, 0]]);
+    expect(at([0, 26], [0, -26], [49, 0], [-49, 0])).toEqual([]);
+  });
+
+  it("covers no mark of the shipped town", () => {
+    const world = (name: string): unknown =>
+      JSON.parse(
+        readFileSync(
+          new URL(`../../../web/public/world/turnerschule/${name}.json`, import.meta.url),
+          "utf8",
+        ),
+      );
+    const { streets } = world("signs") as Pick<LabelOptions, "streets">;
+    const places = parseShops(world("shops"));
+    const stops = parseStreetLife(world("streetlife")).busStops;
+    const { bounds } = readWorldArea(world("manifest") as WorldShape);
+    for (const scale of [0.8, 1, 2, 4]) {
+      const size = plateSize(markFactor(scale));
+      const plates = spreadMarks(places, scale, size + 0.5, bounds).map(([dx, dy], index) => {
+        const { x, z, name } = places[index] as (typeof places)[number];
+        return { name, x: x + dx / scale, z: z + dy / scale, half: size / 2 };
+      });
+      const shown = thinOut(stops, scale, size, plates);
+      const marks = [
+        ...plates,
+        ...shown.map(({ x, z }) => ({ x, z, half: stopSize(markFactor(scale)) / 2 })),
+      ];
+      const labels = layoutLabels({
+        ...{ streets, places: plates, marks, scale, height: 12 },
+        measure: (text) => 7 * text.length,
+      });
+      const names = new Set(places.map(({ name }) => name));
+      // Nearly every one of the 46 shops keeps its name.
+      expect(labels.filter(({ name }) => names.has(name)).length).toBeGreaterThanOrEqual(44);
+      for (const { name, x, z, angle } of labels) {
+        const [right, down] = [Math.cos(angle), Math.sin(angle)];
+        for (let along = -3.5 * name.length; along <= 3.5 * name.length; along++) {
+          const [px, py] = [x * scale + along * right, z * scale + along * down];
+          const covered = marks.some(
+            (mark) =>
+              Math.max(Math.abs(px - mark.x * scale), Math.abs(py - mark.z * scale)) <
+              mark.half + 3,
+          );
+          if (covered) throw new Error(`${name} covers a mark at ${scale} pixels per metre`);
+        }
+      }
+    }
   });
 
   it("sees a name just beside it at every place and text height, whatever the rounding", () => {
@@ -98,7 +178,9 @@ describe("the street names", () => {
               height,
               measure: () => 5,
             });
-            if (labels.length > 1) covered.push(`${height} px, row ${row}`);
+            const [one, two] = labels;
+            if (one && two && Math.abs(one.z - two.z) < gap)
+              covered.push(`${height} px, row ${row}`);
           }
         }
     }

@@ -3,6 +3,7 @@
 // big map. The game calls `frame` once per drawn frame.
 import type { WorldBounds } from "../game/worldArea";
 import { createBackdrop } from "../map/backdrop";
+import { MAP_TEXT } from "../map/mapText";
 import { createNavigator, type Guide, type Travel } from "../map/navigator";
 import { carNetwork, footNetwork, type Spot } from "../map/network";
 import type { MissionView } from "../missions/director";
@@ -30,11 +31,15 @@ export interface MapsOptions {
   readonly streets: readonly StreetLine[];
   readonly places: readonly Place[];
   readonly lights: readonly MapPoint[];
+  /** REQ-063: the bus stops of the street data; the game does not pass them yet. */
+  readonly stops?: readonly MapPoint[];
   readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option. */
   readonly textScale?: () => number;
   /** Milliseconds. */
   readonly now: () => number;
+  /** REQ-063: true when the player wants less motion; the game does not pass it yet. */
+  readonly calm?: () => boolean;
 }
 
 export interface MapsFrame {
@@ -86,11 +91,15 @@ function length(metres: number): string {
 
 /** The line about the way, for example "Bakery: 1.2 km · next: Truderinger Straße in 300 m". */
 export function wayText(name: string, guide: Guide | undefined): string {
-  if (!guide) return `${name}: looking for the way …`;
+  if (!guide) return MAP_TEXT.searching(name);
   const { next, metres } = guide;
+  const way = MAP_TEXT.way(name, length(metres));
+  if (!next) return way;
   const street =
-    next && `next: ${next.name} ${next.metres < NOW ? "now" : `in ${length(next.metres)}`}`;
-  return [`${name}: ${length(metres)}`, ...(street ? [street] : [])].join(" · ");
+    next.metres < NOW
+      ? MAP_TEXT.nextNow(next.name)
+      : MAP_TEXT.nextIn(next.name, length(next.metres));
+  return `${way} · ${street}`;
 }
 
 export function createMaps(options: MapsOptions): Maps {
@@ -112,7 +121,8 @@ export function createMaps(options: MapsOptions): Maps {
   let backdrop: ReturnType<typeof createBackdrop> | undefined;
   const bigMap = renderBigMap(options.container, {
     ...{ bounds, streets: options.streets, places: options.places, lights: options.lights },
-    pixelRatio: options.pixelRatio,
+    ...{ stops: options.stops ?? [], pixelRatio: options.pixelRatio, now },
+    calm: options.calm ?? (() => false),
     ...(options.textScale && { textScale: options.textScale }),
     backdrop: {
       draw(...view) {
@@ -126,22 +136,24 @@ export function createMaps(options: MapsOptions): Maps {
       },
     },
     onChoose(place, reach) {
-      if (running)
-        return "The next stop of the errand is the goal. Stop or finish the errand first.";
+      if (running) return MAP_TEXT.errandFirst;
       if (own && Math.hypot(own.x - place.x, own.z - place.z) <= reach) {
         own = undefined;
-        return "Goal taken away.";
+        return MAP_TEXT.goalAway;
       }
       const { x, z } = options.clamp(place.x, place.z);
       own = { x, z, reach: options.inHouse(x, z) ? ARRIVED_HOUSE : ARRIVED };
-      return "Goal set. Choose it again to take it away.";
+      return MAP_TEXT.goalSet;
     },
   });
 
   function describe(mission: MissionView | undefined): string {
-    if (!goal) return "Click or tap the map to set a goal.";
-    const line = wayText(running && mission?.target ? mission.target.name : "Your goal", guide);
-    return running && own ? `${line} · your own goal waits` : line;
+    if (!goal) return MAP_TEXT.choose;
+    const line = wayText(
+      running && mission?.target ? mission.target.name : MAP_TEXT.yourGoal,
+      guide,
+    );
+    return running && own ? `${line} · ${MAP_TEXT.ownWaits}` : line;
   }
 
   return {

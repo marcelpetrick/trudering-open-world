@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The big map (REQ-063, A-62): the whole world area north up, with the street names, the houses, the
-// shops and the route to the goal. M, the Map button in the help or a tap on the minimap opens it.
-// It is a dialog as the other overlays, so the game goes on behind it.
+// shops, the bus stops and the route to the goal. M, the Map button in the help or a tap on the
+// minimap opens it. It is a dialog as the other overlays, so the game goes on behind it.
 import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
 import { layoutLabels, type Label } from "../map/labels";
+import { OWN_GOAL, PLACE, POLICE, STOP, createMarkPen, plateSize, stopSize } from "../map/markPen";
+import { MAP_TEXT } from "../map/mapText";
+import { follow, markFactor, spreadMarks, thinOut } from "../map/marks";
 import {
   clampView,
   fitView,
@@ -15,19 +18,9 @@ import {
   type Size,
   type View,
 } from "../map/view";
-import type { Place, PlaceKind } from "../missions/places";
+import type { Place } from "../missions/places";
 import type { StreetLine } from "../signs/streetLookup";
-import {
-  CAR,
-  ERRAND,
-  OUTLINE,
-  OWN_GOAL,
-  PLAYER,
-  POLICE,
-  TEXT,
-  context2d,
-  createPen,
-} from "./mapInk";
+import { CAR, ERRAND, OUTLINE, PLAYER, TEXT, context2d, createPen } from "./mapInk";
 import { canvasAngle, type MapErrand, type MapPoint, type MapPose } from "./minimap";
 
 /** The key that shows or hides the big map (A-62). It is not a game key: the game never reads it. */
@@ -53,11 +46,17 @@ export interface BigMapModel {
   readonly places: readonly Place[];
   /** REQ-021: the junctions with traffic lights. */
   readonly lights: readonly MapPoint[];
+  /** The bus stops of the street data. */
+  readonly stops: readonly MapPoint[];
   readonly backdrop: ReturnType<typeof createBackdrop>;
   /** Device pixels per CSS pixel now; a zoom of the browser changes them. */
   readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option; names, marks and reach grow with it. */
   readonly textScale?: () => number;
+  /** Milliseconds. */
+  readonly now: () => number;
+  /** True when the player wants less motion: the marks then jump to their new places. */
+  readonly calm: () => boolean;
   /** The player chose a place; a goal within `reach` metres is meant. The answer is a message. */
   onChoose(place: MapPoint, reach: number): string;
 }
@@ -88,32 +87,45 @@ const MOVE_STEP = 80;
 /** A finger or the mouse that moves less than this chooses a place (CSS pixels). */
 const TAP_REACH = 8;
 /** A goal within this distance of the pointer is meant (CSS pixels). */
-const GOAL_REACH = 18;
+const GOAL_REACH = 22;
+/** Half a plate at its largest: a tap on it means the place, not the ground below. */
+const PLATE_REACH = 13;
+/** The goal at a place is only that place itself (metres). */
+const SAME_PLACE = 1;
+/** A plate that moved more than this shows its true place with a line (CSS pixels). */
+const LEADER = 4;
+/** Two traffic lights closer than this share one mark, up to this scale. */
+const LIGHTS_APART = 10;
+const ALL_LIGHTS = 0.5;
 const WHEEL_LINE = 16;
 const WHEEL_RATE = 0.0015;
 const LABEL_HEIGHT = 12;
 const FONT = `600 ${LABEL_HEIGHT}px system-ui, sans-serif`;
 /** The names of the shops show from this scale on (CSS pixels per metre). */
 const PLACE_NAMES = 0.8;
-const PLACE = "#e8e2d0";
-/** The letter and the word for each kind of place. */
-const KINDS: Readonly<Record<PlaceKind, readonly [letter: string, word: string]>> = {
-  bakery: ["B", "bakery"],
-  supermarket: ["S", "supermarket"],
-  pharmacy: ["P", "pharmacy"],
-  car_repair: ["R", "car repair"],
-  school: ["Sc", "school"],
-};
-const LEGEND: readonly (readonly [sign: string, colour: string, word: string])[] = [
-  ["▲", PLAYER, "you"],
-  ["■", CAR, "your vehicle"],
-  ["●", POLICE, "police"],
-  ["◆", ERRAND, "errand"],
-  ["◆", OWN_GOAL, "your goal"],
-  ...Object.values(KINDS).map(([letter, word]) => [letter, PLACE, word] as const),
+/** The sign and the word of each mark, its colour, and the light background of dark signs. */
+const LEGEND: readonly (readonly [sign: string, word: string, colour: string, back?: string])[] = [
+  ["▲", MAP_TEXT.you, PLAYER],
+  ["■", MAP_TEXT.vehicle, CAR],
+  ["●", MAP_TEXT.police, POLICE, TEXT],
+  ["◆", MAP_TEXT.errand, ERRAND],
+  ["◇", MAP_TEXT.own, OWN_GOAL],
+  ...Object.values(MAP_TEXT.kinds).map(([letter, word]) => [letter, word, OUTLINE, PLACE] as const),
 ];
-const CREDIT =
-  "Map data: © OpenStreetMap contributors (ODbL), Bayerische Vermessungsverwaltung (CC BY 4.0)";
+const STOP_LEGEND = [MAP_TEXT.stopLetter, MAP_TEXT.stop, TEXT, STOP] as const;
+
+/** How far a plate is from the true place of its shop (CSS pixels). */
+type Shift = readonly [dx: number, dy: number];
+
+/** What stands where at one scale. */
+interface Layout {
+  readonly scale: number;
+  readonly lights: readonly MapPoint[];
+  readonly stops: readonly MapPoint[];
+  /** One for each place. */
+  readonly shifts: readonly Shift[];
+  readonly labels: readonly Label[];
+}
 
 /** True for a plain press of M; Ctrl+M and the other shortcuts stay with the browser. */
 export function isBigMapToggle(key: {
@@ -124,6 +136,11 @@ export function isBigMapToggle(key: {
   readonly altKey: boolean;
 }): boolean {
   return key.code === BIG_MAP_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
+}
+
+/** A place moved by CSS pixels, in the world. */
+function moved({ x, z }: MapPoint, [dx, dy]: Shift, scale: number): MapPoint {
+  return { x: x + dx / scale, z: z + dy / scale };
 }
 
 /** Mounts a closed dialog in its container. Open it with showModal(), as the options. */
@@ -150,16 +167,16 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   };
 
   const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", "Map");
+  dialog.setAttribute("aria-label", MAP_TEXT.title);
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("class", "help map");
   const form = make("form", "", { method: "dialog" });
   form.append(
-    make("h2", "Map"),
-    button("−", "Zoom out", () => zoom(1 / ZOOM_STEP)),
-    button("+", "Zoom in", () => zoom(ZOOM_STEP)),
-    button("Centre on me", "Centre on me", centre),
-    make("button", "Close", { type: "submit", autofocus: "" }),
+    make("h2", MAP_TEXT.title),
+    button("−", MAP_TEXT.zoomOut, () => zoom(1 / ZOOM_STEP)),
+    button("+", MAP_TEXT.zoomIn, () => zoom(ZOOM_STEP)),
+    button(MAP_TEXT.centre, MAP_TEXT.centre, centre),
+    make("button", MAP_TEXT.close, { type: "submit", autofocus: "" }),
   );
   const way = make("p", "", { id: "map-way" });
   // Only a change that the player makes is read out, not every metre of the way.
@@ -168,24 +185,23 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   canvas.setAttribute("id", "big-map");
   canvas.setAttribute("tabindex", "0");
   canvas.setAttribute("role", "application");
-  canvas.setAttribute(
-    "aria-label",
-    "Map, north up. Arrow keys move it, plus and minus zoom, Home centres it on you, Enter sets a goal in the middle or takes it away.",
-  );
+  canvas.setAttribute("aria-label", MAP_TEXT.canvas);
   canvas.setAttribute("aria-describedby", "map-way");
   const legend = make("ul");
   legend.append(
-    ...LEGEND.map(([sign, colour, word]) => {
-      const item = make("li");
-      item.append(make("b", sign, { style: `color: ${colour}` }), make("span", ` ${word}`));
-      return item;
-    }),
+    ...[...LEGEND, ...(model.stops.length > 0 ? [STOP_LEGEND] : [])].map(
+      ([sign, word, colour, back]) => {
+        const item = make("li");
+        const box = back ? `; background: ${back}; padding: 0 0.25em; border-radius: 0.25em` : "";
+        item.append(make("b", sign, { style: `color: ${colour}${box}` }), make("span", ` ${word}`));
+        return item;
+      },
+    ),
   );
-  dialog.append(form, way, message, canvas, legend, make("small", CREDIT));
+  dialog.append(form, way, message, canvas, legend, make("small", MAP_TEXT.credit));
   container.replaceChildren(dialog);
 
   const context = context2d(canvas);
-  let pen = createPen(context, ratio);
   let view: View | undefined;
   let size: Size = { width: 0, height: 0 };
   let following = false;
@@ -195,7 +211,10 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   let paintedRoute: MapErrand["route"];
   /** The goal can be set with the keyboard; a cross then marks the middle. */
   let aiming = false;
-  let labels: { scale: number; list: Label[] } = { scale: 0, list: [] };
+  let layout: Layout = { scale: 0, lights: [], stops: [], shifts: [], labels: [] };
+  /** The plates of the places, on their way to the shifts of the layout. */
+  let plates = places.map((place): { place: Place; shift: Shift } => ({ place, shift: [0, 0] }));
+  let last = 0;
   const widths = new Map<string, number>();
 
   function measure(text: string): number {
@@ -207,15 +226,43 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     return width;
   }
 
-  function labelsAt(scale: number): Label[] {
-    if (labels.scale !== scale) {
-      const list = layoutLabels({
+  function layoutAt(scale: number): Layout {
+    const factor = markFactor(scale);
+    const size = plateSize(factor);
+    const shifts = spreadMarks(places, scale, size + 0.5, bounds);
+    const names = places.map((place, index) => ({
+      ...{ name: place.name, half: size / 2 },
+      ...moved(place, shifts[index] as Shift, scale),
+    }));
+    const stops = thinOut(model.stops, scale, size, names);
+    return {
+      ...{ scale, stops, shifts },
+      lights: scale >= ALL_LIGHTS ? lights : thinOut(lights, scale, LIGHTS_APART),
+      labels: layoutLabels({
         ...{ streets: model.streets, scale, height: LABEL_HEIGHT, measure },
-        places: scale >= PLACE_NAMES ? places : [],
-      });
-      labels = { scale, list };
-    }
-    return labels.list;
+        places: scale >= PLACE_NAMES ? names : [],
+        marks: [...names, ...stops.map(({ x, z }) => ({ x, z, half: stopSize(factor) / 2 }))],
+      }),
+    };
+  }
+
+  /** Lays out a new scale and moves the plates on their way; true while one of them moves. */
+  function arrange(scale: number, jump: boolean): boolean {
+    const time = model.now();
+    const seconds = (time - last) / 1000;
+    last = time;
+    if (layout.scale !== scale) layout = layoutAt(scale);
+    const jumps = jump || model.calm();
+    let moving = false;
+    plates = plates.map(({ place, shift: [x, y] }, index) => {
+      const wanted = layout.shifts[index] as Shift;
+      const shift: Shift = jumps
+        ? wanted
+        : [follow(x, wanted[0], seconds), follow(y, wanted[1], seconds)];
+      if (shift[0] !== x || shift[1] !== y) moving = true;
+      return { place, shift };
+    });
+    return moving;
   }
 
   function change(next: (view: View) => View) {
@@ -233,7 +280,18 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   }
   function choose(x: number, y: number) {
     if (!view) return;
-    message.textContent = model.onChoose(toWorld(view, size, x, y), GOAL_REACH / view.scale);
+    const now = view;
+    const [nearest] = plates
+      .map(({ place, shift }) => {
+        const [px, py] = toScreen(now, size, moved(place, shift, now.scale));
+        return { place, reach: Math.hypot(px - x, py - y) };
+      })
+      .sort((one, other) => one.reach - other.reach);
+    // A plate can stand far from the ground below it in the widest view, so it means its place.
+    message.textContent =
+      nearest && nearest.reach <= PLATE_REACH
+        ? model.onChoose(nearest.place.visit, SAME_PLACE)
+        : model.onChoose(toWorld(now, size, x, y), GOAL_REACH / now.scale);
   }
 
   /** The fingers on the map, or the mouse with its button down. */
@@ -332,7 +390,6 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     if (fits && width === size.width && height === size.height) return false;
     zoomed = factor;
     ratio = pixels * factor;
-    pen = createPen(context, ratio);
     size = { width, height };
     canvas.width = Math.round(clientWidth * pixels);
     canvas.height = Math.round(clientHeight * pixels);
@@ -347,7 +404,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     context.lineWidth = 3;
     context.strokeStyle = OUTLINE;
     context.fillStyle = TEXT;
-    for (const label of labelsAt(now.scale)) {
+    for (const label of layout.labels) {
       const [x, y] = toScreen(now, size, label);
       const reach = measure(label.name) / 2;
       if (x < -reach || y < -reach || x > size.width + reach || y > size.height + reach) continue;
@@ -360,30 +417,29 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   }
 
   function drawMarks(now: View, { player, car, police, ends, errand }: BigMapNow) {
+    const pen = createMarkPen(context, ratio, markFactor(now.scale));
     const at = (spot: MapPoint): [x: number, y: number] => {
       const [x, y] = toScreen(now, size, spot);
       return [x * ratio, y * ratio];
     };
-    for (const light of lights) pen.light(...at(light));
-    for (const one of places) {
-      pen.disc(...at(one), PLACE, 7.5);
-      context.font = `700 ${one.kind === "school" ? 8.5 : 10}px system-ui, sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillStyle = OUTLINE;
-      context.fillText(KINDS[one.kind][0], 0, 0.5);
+    // Lights and stops lie below the names, which leave the stops free.
+    for (const light of layout.lights) pen.light(...at(light));
+    for (const stop of layout.stops) pen.stop(...at(stop));
+    drawLabels(now);
+    for (const { place, shift } of plates) {
+      if (Math.hypot(...shift) > LEADER)
+        pen.leader(...at(place), ...at(moved(place, shift, now.scale)));
+    }
+    if (errand) pen.goal(...at(errand.goal), errand.own === true);
+    for (const { place, shift } of plates) {
+      pen.plate(...at(moved(place, shift, now.scale)), place.kind);
     }
     if (ends) {
-      pen.goal(...at(ends.start), OUTLINE, 6);
-      pen.goal(...at(ends.start), ERRAND, 3);
-      pen.goal(...at(ends.end), ERRAND, 6);
+      pen.start(...at(ends.start));
+      pen.end(...at(ends.end));
     }
-    if (errand) pen.goal(...at(errand.goal), errand.own ? OWN_GOAL : ERRAND, 7);
     pen.car(...at(car), canvasAngle(car.heading));
-    for (const one of police) pen.disc(...at(one), POLICE, 5);
-    // The player in a ring, so they are found at once.
-    pen.disc(...at(player), TEXT, 12);
-    pen.disc(...at(player), OUTLINE, 9.5);
+    for (const one of police) pen.police(...at(one));
     pen.player(...at(player), canvasAngle(player.heading));
   }
 
@@ -393,7 +449,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     if (errand?.route) {
       context.setTransform(1, 0, 0, 1, 0, 0);
       const { from, route } = errand;
-      pen.route(
+      createPen(context, ratio).route(
         (from ? [from, ...route] : route).map((spot) => {
           const [x, y] = toScreen(now, size, spot);
           return [x * ratio, y * ratio];
@@ -401,7 +457,6 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
         errand.own ? OWN_GOAL : ERRAND,
       );
     }
-    drawLabels(now);
     drawMarks(now, state);
     if (aiming) {
       const [x, y] = [(size.width / 2) * ratio, (size.height / 2) * ratio];
@@ -423,7 +478,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   return {
     dialog,
     get state() {
-      return { open: dialog.open, view, size, sharp, labels: labels.list.length };
+      return { open: dialog.open, view, size, sharp, labels: layout.labels.length };
     },
     draw(now) {
       if (!dialog.open) {
@@ -432,6 +487,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       }
       const { player, errand } = now;
       const fresh = resize();
+      const opens = !opened || !view;
       if (!opened || !view) {
         opened = true;
         following = false;
@@ -442,6 +498,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       if (way.textContent !== now.text) way.textContent = now.text;
 
       const { x, z, scale } = view;
+      const moving = arrange(scale, opens);
       // The police last: their number changes during a chase.
       const spots = [
         ...[player, now.car, now.ends?.start, now.ends?.end, errand?.goal],
@@ -455,7 +512,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
         ),
         ...[Math.round(player.heading * 20), Math.round(now.car.heading * 20)],
       ].join();
-      if (sharp && next === painted && errand?.route === paintedRoute) return;
+      if (sharp && !moving && next === painted && errand?.route === paintedRoute) return;
       painted = next;
       paintedRoute = errand?.route;
       paint(view, now);

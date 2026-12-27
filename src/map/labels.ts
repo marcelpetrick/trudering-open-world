@@ -12,8 +12,10 @@ export interface Label extends Spot {
 
 export interface LabelOptions {
   readonly streets: readonly StreetLine[];
-  /** Shops and schools: their names come first. */
+  /** Shops and schools, where their marks stand: their names come first. */
   readonly places: readonly (Spot & { readonly name: string })[];
+  /** Marks that no name may cover, with half of their size in pixels. */
+  readonly marks?: readonly (Spot & { readonly half: number })[];
   /** Pixels per metre. */
   readonly scale: number;
   /** The height of the text in pixels. */
@@ -28,8 +30,25 @@ const REPEAT = 700;
 const APART = 400;
 /** The straight line below a name is at least this share of the name; else the street is too bent. */
 const STRAIGHT = 0.94;
-/** The middle of a place name stands this many text heights below its mark. */
-const BELOW = 1.25;
+/**
+ * The middle of a place name stands this many text heights below its mark, or else above it. Where
+ * both are taken, it starts this far right of the middle of the mark, or ends this far left of it.
+ */
+const BESIDE = 1.75;
+const SIDES = [
+  [0, 1],
+  [0, -1],
+  [1, 0],
+  [-1, 0],
+] as const;
+/** A street name that has no room moves along its street by these distances (pixels). */
+const ALONG = [0, -60, 60, -120, 120] as const;
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
 
 /** The place on a line at a distance along it. */
 function placeAt(points: StreetLine["points"], along: readonly number[], s: number): Spot {
@@ -53,9 +72,24 @@ function lengths(points: StreetLine["points"]): number[] {
   return along;
 }
 
+/** The name in the middle of a stretch of its street, upright; undefined where the street bends. */
+function onStreet(
+  { name, points, along }: { name: string; points: StreetLine["points"]; along: number[] },
+  middle: number,
+  half: number,
+): Label | undefined {
+  const from = placeAt(points, along, middle - half);
+  const to = placeAt(points, along, middle + half);
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  if (Math.hypot(dx, dz) < 2 * half * STRAIGHT) return undefined;
+  const upright = dx < 0 || (dx === 0 && dz < 0) ? Math.PI : 0;
+  const angle = Math.atan2(dz, dx) + (dz < 0 ? upright : -upright);
+  return { name, x: (from.x + to.x) / 2, z: (from.z + to.z) / 2, angle };
+}
+
 /** All labels of the world at one scale. */
 export function layoutLabels(options: LabelOptions): Label[] {
-  const { streets, places, scale, height, measure } = options;
+  const { streets, places, marks = [], scale, height, measure } = options;
   const labels: Label[] = [];
   /** Two circles along labels keep this distance (pixels). */
   const gap = 1.2 * height;
@@ -77,50 +111,66 @@ export function layoutLabels(options: LabelOptions): Label[] {
     );
   };
 
-  function add(label: Label, width: number): void {
+  function take(circle: readonly [x: number, y: number]): void {
+    const key = square(...circle).join(" ");
+    const there = taken.get(key);
+    if (there) there.push(circle);
+    else taken.set(key, [circle]);
+  }
+
+  /** Adds the label when it covers nothing, and says if it did. */
+  function add(label: Label, width: number): boolean {
     const [cos, sin] = [Math.cos(label.angle), Math.sin(label.angle)];
     const steps = Math.ceil(width / height);
     const circles = Array.from({ length: steps + 1 }, (_, k) => {
       const along = (k / steps - 0.5) * width;
       return [label.x * scale + along * cos, label.z * scale + along * sin] as const;
     });
-    if (!circles.every(([x, y]) => isFree(x, y))) return;
+    if (!circles.every(([x, y]) => isFree(x, y))) return false;
     labels.push(label);
-    for (const circle of circles) {
-      const key = square(...circle).join(" ");
-      const there = taken.get(key);
-      if (there) there.push(circle);
-      else taken.set(key, [circle]);
-    }
+    circles.forEach(take);
+    return true;
   }
 
+  for (const { x, z, half } of marks) {
+    // Five circles cover a mark: one in the middle and one in each corner.
+    const corner = half - gap / 2;
+    take([x * scale, z * scale]);
+    for (const [right, below] of CORNERS) {
+      take([x * scale + right * corner, z * scale + below * corner]);
+    }
+  }
   for (const { name, x, z } of places) {
-    add({ name, x, z: z + (BELOW * height) / scale, angle: 0 }, measure(name));
+    const width = measure(name);
+    const beside = BESIDE * height;
+    SIDES.some(([right, below]) => {
+      const [dx, dy] = [right * (beside + width / 2), below * beside];
+      return add({ name, x: x + dx / scale, z: z + dy / scale, angle: 0 }, width);
+    });
   }
 
   const lines = streets
     .map(({ name, points }) => ({ name, points, along: lengths(points) }))
     .map((line) => ({ ...line, length: line.along.at(-1) as number }))
     .sort((one, other) => other.length - one.length);
-  for (const { name, points, along, length } of lines) {
+  for (const line of lines) {
+    const { name, length } = line;
     const width = measure(name);
     if (length * scale < width) continue;
+    const half = width / scale / 2;
     const count = Math.max(1, Math.floor((length * scale) / REPEAT));
     for (let k = 0; k < count; k++) {
-      const s = ((k + 0.5) / count) * length;
-      const half = width / scale / 2;
-      const from = placeAt(points, along, s - half);
-      const to = placeAt(points, along, s + half);
-      const [dx, dz] = [to.x - from.x, to.z - from.z];
-      if (Math.hypot(dx, dz) < 2 * half * STRAIGHT) continue;
-      const [x, z] = [(from.x + to.x) / 2, (from.z + to.z) / 2];
-      const near = labels.some(
-        (label) => label.name === name && Math.hypot(label.x - x, label.z - z) * scale < APART,
-      );
-      if (near) continue;
-      const upright = dx < 0 || (dx === 0 && dz < 0) ? Math.PI : 0;
-      const angle = Math.atan2(dz, dx) + (dz < 0 ? upright : -upright);
-      add({ name, x, z, angle }, width);
+      ALONG.some((shift) => {
+        const middle = ((k + 0.5) / count) * length + shift / scale;
+        if (shift !== 0 && (middle < half || middle > length - half)) return false;
+        const label = onStreet(line, middle, half);
+        if (!label) return false;
+        const near = labels.some(
+          ({ name: other, x, z }) =>
+            other === name && Math.hypot(label.x - x, label.z - z) * scale < APART,
+        );
+        return !near && add(label, width);
+      });
     }
   }
   return labels;

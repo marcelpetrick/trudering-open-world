@@ -2,6 +2,7 @@
 // REQ-063: M opens the big map over the game; a click sets a goal, and both maps show the route to
 // it. The next stop of a running errand goes first. On a phone a tap on the minimap opens the map.
 import { expect, test, type Locator, type Page } from "./helpers/test";
+import type { Place } from "../../src/missions/places";
 import type { MapsState } from "../../src/ui/maps";
 import { withoutPicture } from "./helpers/layout";
 import { drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
@@ -50,6 +51,23 @@ async function point(map: Locator, x: number, y: number) {
   const box = await map.boundingBox();
   if (!box) throw new Error("no map");
   return { x: box.x + x * box.width, y: box.y + y * box.height };
+}
+
+/** Saves the map as it is, in the widest view and in the closest one around the player. */
+async function pictures(page: Page, name: string) {
+  const save = async (view: string) => {
+    await drawnNow(page);
+    await expect.poll(async () => (await state(page)).sharp, SLOW).toBe(true);
+    await page.screenshot({ path: test.info().outputPath(`marks-${name}-${view}.png`) });
+  };
+  await save("open");
+  for (let step = 0; step < 8; step++) await page.keyboard.press("-");
+  await save("widest");
+  await page.keyboard.press("Home");
+  for (let step = 0; step < 12; step++) await page.keyboard.press("+");
+  await save("closest");
+  // The closest view of the map (src/map/view.ts).
+  expect((await viewOf(page)).scale).toBe(4);
 }
 
 // The maps are parts of the page of their own; the 3D picture behind them only takes time.
@@ -151,6 +169,33 @@ test("REQ-063 the wheel, the buttons and the keys zoom, drag and arrows move, a 
   expect((await viewOf(page)).x).toBeCloseTo(dragged.x - 80 / near.scale, 3);
   await dialogOf(page).getByRole("button", { name: "Centre on me" }).click();
   expect((await viewOf(page)).x).toBeCloseTo(player.x ?? NaN, 3);
+
+  // A click on the mark of a shop means the place in front of its door, not the ground below. A
+  // shop alone within 60 m stands at its true place on the map.
+  await page.keyboard.press("KeyM");
+  await openMap(page);
+  const { places } = (await (await page.request.get("./world/turnerschule/shops.json")).json()) as {
+    places: Place[];
+  };
+  const now = await viewOf(page);
+  const away = (one: Place, x: number, z: number) => Math.hypot(one.x - x, one.z - z);
+  const [shop] = places
+    .filter((one) => places.every((two) => two === one || away(two, one.x, one.z) > 60))
+    .sort((one, two) => away(one, now.x, now.z) - away(two, now.x, now.z));
+  if (!shop) throw new Error("no shop stands alone");
+  const share = (metres: number, pixels: number) => 0.5 + (metres * now.scale) / pixels;
+  const mark = await point(
+    map,
+    share(shop.x - now.x, size.width),
+    share(shop.z - now.z, size.height),
+  );
+  await page.mouse.click(mark.x + 6, mark.y + 6);
+  await drawnNow(page);
+  expect((await state(page)).goal).toMatchObject({ ...shop.visit });
+  await page.mouse.click(mark.x + 6, mark.y + 6);
+  await drawnNow(page);
+  expect((await state(page)).goal).toBeUndefined();
+  await pictures(page, "desktop");
   expect(errors).toEqual([]);
 });
 
@@ -320,6 +365,7 @@ for (const [name, viewport] of [
         .poll(async () => (await state(page)).guide?.points.length, SLOW)
         .toBeGreaterThan(1);
       await page.screenshot({ path: test.info().outputPath(`map-${name}.png`) });
+      await pictures(page, name);
       await map.getByRole("button", { name: "Close" }).tap();
       await expect(map).toBeHidden();
       // The stick still works after the map.
