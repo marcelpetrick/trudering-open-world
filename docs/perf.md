@@ -194,6 +194,29 @@ Outside a chase nothing is drawn and no step is taken, so a frame costs the same
 - **Step time:** four cars take about three times as long as one. In Node, on the shipped map at 90 km/h, two runs gave 0.27 and 0.48 ms per step on average for one car, and 0.82 and 1.47 ms for four. The slowest 1 % took 3.6 and 6.5 ms for one car, and 4.6 and 11.7 ms for four. The machine was busy in both runs, so this is a hint and not a proof. A step has 16.7 ms.
 - **Download:** the scripts are 19 kB larger without gzip. No file is loaded.
 
+### Up to ten police cars (REQ-061)
+
+Built, not in the game yet ([rules](tech.md#more-police-cars-req-061)). Measured on 2026-12-27 on the real map, with 12 starts for each speed (4 starts at 90 km/h). The player has rammed four police cars. The table counts the police cars within 80 m from second 60 to second 90.
+
+| Player | Mean | Worst start | Time with 8 or more |
+|---|---:|---:|---:|
+| 30 km/h | 9.3 | 6.7 | 89 % |
+| 40 km/h | 8.3 | 5.2 | 78 % |
+| 50 km/h | 7.4 | 5.2 | 52 % |
+| 90 km/h | 3.0 | 1.4 | not measured |
+
+- **Goal:** 8 cars at 50 km/h ([REQ-061](requirements.md#requirements)). It is missed by 0.6.
+- **Fair:** of 16 starts of a player who never rams, ten cars caught 1, 0 and 1 at 60, 90 and 140 km/h. Four cars caught 5, 1 and 1.
+- **Step time** at 50 km/h, with all cars on the road: 0.48 ms with four cars and 0.97 ms with ten; another run gave 0.52 and 1.36 ms. The machine was busy (load 15 to 25), so this is a hint and not a proof. In a browser it is not measured.
+- **Draw calls:** the same four meshes hold all ten cars.
+
+### Speed checks (REQ-094)
+
+Measured on 2026-12-27.
+
+- **Search for the places:** it has 1,637 steps, and the slowest took 0.77 ms (best of 10 runs for each step). Before the change, a typical slow step took 2.3 ms.
+- **Draw calls,** in a plain scene: 7 for a check near the player, and 8 while the lamp is lit. In the full game they are not measured.
+
 ## Damaged traffic cars (REQ-068)
 
 Five damaged cars in one view against the same five undamaged, in Chromium with SwiftShader (640 × 360, 2026-12-24):
@@ -205,8 +228,20 @@ Five damaged cars in one view against the same five undamaged, in Chromium with 
 | Step of the game | 0.3 ms | 0.5 ms |
 
 - **Frame time:** the new draw calls take 157 ms of 9,099 ms, or 1.7 % of the frame. SwiftShader draws on the processor, so only the share is of use. It is not measured on a graphics card.
-- **Limits:** at most 6 cars lie or slide, and 4 damaged ones drive in the traffic. All loose parts share one draw call (160 parts), as do the skid marks (480 pieces) and the steam (180 puffs). None of the three costs a draw call while it is empty.
+- **Limits:** at most 8 cars lie or slide (6 when this was measured, [the step with more](#more-wrecks-at-once-req-088)), and 4 damaged ones drive in the traffic. All loose parts share one draw call (160 parts), as do the skid marks (480 pieces) and the steam (180 puffs). None of the three costs a draw call while it is empty.
 - **Download:** the scripts are 21 kB larger without gzip. No file is loaded.
+
+### More wrecks at once (REQ-088)
+
+Step of the traffic in ms with 6 wrecks before the change, and with room for ten after it. Old and new code in turn, median of 3 runs each, on a busy machine on 2026-12-27:
+
+| Wrecks | Before | After |
+|---:|---:|---:|
+| 0 | 0.26 to 0.28 | 0.26 to 0.29 |
+| 6 | 0.54 to 0.55 | 0.53 to 0.56 |
+| 10 | 0.63 to 0.64 | 0.60 to 0.70 |
+
+In the test scene, without the shadow pass, 6, 8 and 10 wrecks take 11, 13 and 15 draw calls. The cigarette of a driver takes one more while it shows. The game has room for 8 ([D-048](decisions.md#decisions)).
 
 ### Traffic after a crash
 
@@ -1121,6 +1156,7 @@ Measured on 2026-12-25 in Node, on the shipped map, with the same scripts on the
 | Longest step of 250 calls, red car / tank | 24.5 / 25.1 | 21.1 / 13.9 |
 | The same in the calmest run | 5.8 / 6.1 | 1.8 / 1.4 |
 
+- **The search for a place under the parachute** ([REQ-071](requirements.md#requirements)), measured on 2026-12-27 in Node on a busy machine: it stops after 2 ms in a picture and goes on in the next one. Of 4,492 such pieces 99.9 % took at most 2.1 ms, one took 5.4 ms. The first searches of a visit had single peaks of 4.6 and 17 ms; with a limit by number of tests they took 12 to 30 ms.
 - **Three drives of 2 minutes against walls:** showing the damage took more than 8 ms in 287 steps before and in 16 now.
 - **Draw calls:** a scratch was a mesh of its own before too, so there are no more of them. Joining them was not needed.
 - **The called car comes from the same place.** 250 random places, with the red car and the tank, with a free and with a full view: the old and the new code gave the same 1,000 answers. Of these calls, 899 have the answer at once and the longest takes 16 steps (0.27 s).
@@ -1317,7 +1353,7 @@ call each.
 [REQ-026](requirements.md#requirements) · [A-59](requirements.md#assumptions-to-confirm) ·
 [How it works](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)
 
-Up to 100 people walk around the player on low quality and 200 on high. Before this change there
+Up to 100 people walk around the player on low quality and 200 on high (400 [since 0.32.31](#twice-the-people-and-the-cars-on-high-quality-req-091)). Before this change there
 were 16. The table shows the time of the traffic and people per frame in ms (median): one simulation
 step and the packing for the picture. It reads 0.21.0 → the same version with this change, with 10 cars.
 
@@ -1467,6 +1503,46 @@ So high quality has 400 people and 20 cars since 0.32.31. Low quality keeps 100 
 measured. The larger numbers wait for the part that watches the time of a picture (CR-20.3). The
 triangles stay within their limits (start 558,219 of 611,393). To measure other numbers, add
 `?profile&people=600&cars=30` to the address.
+
+### Cars and people at crossings (REQ-091)
+
+Cars pass people beside the lane slowly, use gaps at crossings and ask for their turn ([rules](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)). A grid finds the people near a lane. Measured on 2026-12-27: 3 places with 3 seeds each, 60 s, with traffic lights. "1x" is 200 people. The step is the median of 5 runs on a busy machine: old code / with the grid / with the grid and the rules.
+
+| People, cars | Cars that stand | Mean speed, km/h | Step of the traffic, ms |
+| --- | --- | --- | --- |
+| 1x, 10 | 8.9 → 5.4 % | 16.4 → 19.4 | 0.47 / 0.32 / 0.27 |
+| 1x, 20 | 16.3 → 12.5 % | 14.9 → 16.7 | not measured |
+| 1x, 30 | 22.7 → 21.5 % | 13.4 → 14.2 | not measured |
+| 2x, 10 | 18.1 → 8.2 % | 13.2 → 17.0 | not measured |
+| 2x, 20 (the game on high) | 21.8 → 12.5 % | 12.6 → 15.4 | 0.82 / 0.57 / 0.74 |
+| 2x, 30 | 27.8 → 22.1 % | 11.0 → 12.9 | not measured |
+| 3x, 10 | 21.7 → 9.8 % | 11.9 → 15.0 | not measured |
+| 3x, 20 | 24.3 → 15.4 % | 11.2 → 13.7 | not measured |
+| 3x, 30 | 25.4 → 20.1 % | 10.8 → 12.7 | 1.78 / 0.94 / 1.35 |
+
+With 30 cars and nobody in the way, 20.0 % still stand. A car stood for people for 28 s at most (48 s before), and people waited for 8.0 s at most.
+
+### People hit by water and paint (REQ-096)
+
+One step of the simulation in ms, median (lowest), on a busy machine on 2026-12-27:
+
+| People | Before | Nobody has a mark | Everybody has paint |
+| ---: | ---: | ---: | ---: |
+| 200 | 0.425 (0.219) | 0.253 (0.219) | 0.419 (0.229) |
+| 584 | 1.032 (0.693) | 0.843 (0.672) | 1.301 (0.725) |
+
+The marks add no draw call. Compare the lowest values: the medians are noisy.
+
+### Animals of the woods (REQ-092)
+
+Measured on 2026-12-27 in Node on the shipped map, with the most animals awake (24 fawns and 2 wolves), 6 visits of 3,300 steps each. The table shows the worst visit.
+
+| Load of the machine | Median | 95 % | 99 % | Steps over 0.3 ms | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 21 to 23, two runs | 0.08 ms | 0.12 ms | 0.20 ms | 0.1 to 0.7 % | 6.1 ms |
+| about 31, one run | 0.11 ms | 0.17 ms | 0.66 ms | 0.7 to 1.5 % | 10.1 ms |
+
+The limit of 0.3 ms holds for 95 of 100 steps, not for each one. In the first two runs 195 of 486 slow steps met a pause of the garbage collector. The way through the woods is not part of the [typical scenes](#typical-scenes-req-073) yet.
 
 ### Cold load with the Markgrafenschule area (REQ-049)
 
@@ -1650,7 +1726,7 @@ The other limits stay.
 
 ### Room in the start code (REQ-073)
 
-The code of the start may have 1,462,099 bytes ([budget](#check-a-performance-budget)). v0.29.0 had 1,457,686. Each candidate
+The code of the start may have 1,623,547 bytes ([limit](#the-limit-of-the-start-code-after-v0320-req-073)). The list below is from the time of the limit before, 1,462,099 bytes: v0.29.0 had 1,457,686. Each candidate
 below was left out of a build of its own, and the bytes that went are its weight. Measured on 2026-12-26 with the counter of the
 budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 

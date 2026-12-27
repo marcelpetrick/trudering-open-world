@@ -47,6 +47,7 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-045 | 2026-12-27 | **A feature gets the whole game as one object with flat names, `Game`,** and has one line in the list `FEATURES`. | A feature no longer edits `main.ts`, so several can be built side by side. The price is about 7 kB of start code. | REQ-045, [features.ts](../src/game/features.ts), [tech.md B11a](tech.md#b11a-architecture-c4) |
 | D-046 | 2026-12-27 | **Dogs follow the trail of their walker and are no walkers of their own.** The walker takes no path that a fence crosses, and flees also when only the dog is in danger. | One search for a path serves both, and no dog runs through a fence. | REQ-087, [dogs.ts](../src/npc/street/dogs.ts), [tech.md B23](tech.md#dogs-on-a-leash-req-087) |
 | D-047 | 2026-12-27 | **After the landing the canopy falls beside the figure,** not behind it. | The camera is behind the figure, so a canopy there would cover the view. | REQ-071, [landingPose.ts](../src/plane/landingPose.ts), [tech.md B47](tech.md#b47-leaving-the-airplane-and-calling-the-car-req-071) |
+| D-048 | 2026-12-27 | **At most 8 thrown cars lie or slide at once** (`MAX_WRECKS`), not 10 as planned. | Ten would break the limit of 8 own shapes for hit cars (REQ-082) and cost two more draw calls. Six were too few for a pile-up in which no wreck in view may disappear. | REQ-039, REQ-082, REQ-088, [pileup.ts](../src/cars/pileup.ts), [numbers](perf.md#more-wrecks-at-once-req-088) |
 
 ## D-003: Motorbike left out for now
 

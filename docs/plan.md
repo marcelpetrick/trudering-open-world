@@ -98,7 +98,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.32.0 is the next release.** It has the first parts of the [change requests](#change-requests-of-2026-12-26). The state of its parts on 2026-12-27:
+**v0.32.0 is the latest release** ([2026-12-27](timeline.md)). It has the first parts of the [change requests](#change-requests-of-2026-12-26). The state of its parts at the release:
 
 | Part of v0.32.0 | Versions | State |
 |---|---|---|
@@ -332,18 +332,18 @@ The owner gave 23 change requests ([the text](change-requests-2026-12-26.md)). E
 | 3 | Life in the streets, ten police cars, the riders of the bus, balloons, shots of paint and the bicycle | v0.34.0 |
 | 4 | More people and cars by the measured time, and the review of the whole | v0.34.0 |
 
-State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.32.0. *Not in the game yet* means: the game does not use the built parts, also in v0.32.0. *In work* means: a work branch for it exists, and nothing of it is in v0.32.0. All else is *open*.
+State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *Not in the game yet* means: the game does not use the built parts. *In work* means: a work branch for it exists. All else is *open*.
 
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
 | CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | in the game since 0.32.27 | T1 | – | – | v0.33.0 |
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | in the game since 0.32.37 | PO2, PO4 | – | – | v0.33.0 |
-| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45 | AU2 | PO1 | P3, PO5 | v0.34.0 |
+| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45 | AU2, PO1, P3 | – | PO5: count the rammed police cars | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47 | PO3 | – | PO6 | v0.34.0 |
-| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not in the game yet | T2 | – | B5, T3 | v0.33.0 |
+| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not in the game yet | T2, B5 | – | T3: the key, the gauge and the button | v0.33.0 |
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43 | B1, B3, B6, B7 | – | – | v0.33.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
-| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35; the scenes with the drivers are in work | P1, P2, P3, P6, P7, AU0 | P8 | P9 | v0.33.0 |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke | P1, P2, P3, P6, P7, P8, AU0 | – | P9 | v0.33.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not in the game yet | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
@@ -351,16 +351,16 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; its guests are in work | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |
-| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | part built, not in the game yet | A4, A5, AU1 | – | P2, SP, A7, A9 | v0.34.0 |
-| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | part built, not in the game yet | A4, A5, A6, AU1 | – | A8, A9 | v0.34.0 |
+| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.38, but no key drops a balloon yet | A4, A5, AU1, P2, SP, A7 | – | the keys and buttons, A9 | v0.34.0 |
+| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.39, but no key fires yet | A4, A5, A6, AU1, A8 | – | the key and the button, A9 | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
-| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; the rest is open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
+| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the rest is open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33, a coat that stands out from the leaves since 0.32.46 | W1 to W5, AU1 | W6 | – | v0.33.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; its checks in work | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
-v0.32.0 does not have all of wave 1. Since then the ground got B1, B3 and B5 (texts, notes and gauges) and the cuts C5, C6, C9, C11 and C12; B4 is open. A2 and A3 (parachute and landing) are in the game. These parts are built, not in the game yet: the rules P1, P4 and P5 (dogs), PO2, PO3, R1, T2, A4, A5, the models W4, R3 (bus) and R4 (bicycle), and the sounds T6 (crowd), S1 (horns), AU0 (talk), AU1 (balloons, leaves) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. S5 with the bus stops, the school yards (SC2 to SC8) and the 200 km/h of the airplane (A1) are in the game. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.
+All of wave 1 is built. v0.32.0 did not have all of it; since then came B1, B3 to B8 (texts, actions, notes and gauges, languages, subtitles, the tap of S) and the cuts C5, C6 and C9 to C12. Of wave 2 the boost (T3), the horns (S3) and the bus as a vehicle (R5) are open. These parts are built, and the game does not use them yet: PO1 (ten police cars), PO3 (the officer at the tank), R1 (stops), T2 (boost), R3 (bus), R4 and the riding rules of R2 (bicycle), and the sounds S1 (horns) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. A7 and A8 (balloons) are in the game, but only the tests can throw one: the keys and buttons are not joined to them yet.
 
 The letters: B and C the ground, T driving, P people, PO police, R bus and bicycle, SC schools, S horns and maps, A airplane and balloons, AU sounds, W animals, G numbers of people and cars, LC more places for the contact shade, SP people hit by water and paint.
 
@@ -368,7 +368,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 
 **Risks:** the start code, the draw calls and the triangles grow with each wave, so each wave is measured. Ten police cars and more traffic both cost processor time; the numbers of people and cars wait for that measurement. No native reader has checked Croatian, Chinese and Polish ([A-84](requirements.md#assumptions-to-confirm)). A phone is only simulated until the owner runs the benchmark on a real one.
 
-**Open:** v0.32.0 has none of the older steps 16 and 29 (night and sky) and none of CR-06 and CR-12. Their release is not decided. v0.33.0 and v0.34.0 are also planned for older steps (21, 22, 26, 27, 30 to 33 and 36). Which of them goes with which wave is not decided.
+**Open:** the release of the older steps 16 and 29 (night and sky) is not decided. v0.33.0 and v0.34.0 are also planned for older steps (21, 22, 26, 27, 30 to 33 and 36). Which of them goes with which wave is not decided.
 
 #### After v0.24.0
 

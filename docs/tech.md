@@ -164,16 +164,16 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | Module | What it does |
 |---|---|
 | `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
-| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features, which is still empty ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from; nobody asks for it yet |
+| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one for the bicycle, which is not in the game yet ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)). Not in the game yet: the rules of the boost ([boost.ts](../src/car/boost.ts), REQ-085), the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute with its landing ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
-| `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)); not in the game yet |
-| `wildlife/` | the shapes and poses of the fawns and wolves in the woods ([B58](#b58-the-animals-of-the-woods-req-092)); not in the game yet |
+| `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)); in the game, but no key throws one yet |
+| `wildlife/` | the fawns and wolves in the woods: where they live, what they do and how they look ([B58](#b58-the-animals-of-the-woods-req-092)) |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
-| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087); not in the game yet |
-| `police/` | the chase ([B39](#b39-police-chase-req-051)). Not in the game yet: the officer who runs to a standing tank ([rules](#an-officer-at-a-standing-tank-req-095)), and in `police/checks/` the places of the speed checks (REQ-094) |
+| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087) |
+| `police/` | the chase ([B39](#b39-police-chase-req-051)), and in `police/checks/` the [speed checks](#speed-checks-req-094). Not in the game yet: the officer who runs to a standing tank ([rules](#an-officer-at-a-standing-tank-req-095)) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)); not in the game yet |
@@ -183,8 +183,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `night/` | where the stars and the moon stand over Trudering, and the file of the stars (REQ-075); the game does not use it yet |
-| `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start, and the game does not play that part yet ([the later sounds](#the-later-sounds-req-086)) |
-| `text/` | All texts of the game by key; plurals and numbers by `Intl`; the menu texts load late. `spoken/` has the subtitle of each spoken line in four languages (REQ-084). |
+| `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
+| `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
 | `perf/` | the profile run with `?profile`, and the hooks of the scene tests, which the released game does not have ([hooks.ts](../src/perf/hooks.ts)) |
 
@@ -343,7 +343,7 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 
 **Tank.** One track runs faster than the other, so the hull turns at rest. The turn gets slower with the speed and costs speed. Fences, hedges, trees and street furniture break by [the one table](#only-houses-hold-req-059), as for every vehicle; at 60 t that takes 0.9 to 7.2 km/h. A fence costs the tank 0.1 % of its speed and a big tree 4 %. Only the tank also [rolls over](../src/car/crush.ts) posts (80 kg, 0.1 %) and parked cars (1,300 kg, 2 %), at any speed: the post falls and the car is [pressed down where the tank is over it](#b55-cars-that-crumple-and-get-pressed-flat-req-082). Each thing leaves the collision grid, so it breaks once. Slower than its limit a thing holds the tank at first. [After 1.5 s at full throttle](../src/car/crush.ts) it gives way as at the limit of a big tree, so a tree tips over slowly. Houses stop the tank, also when it pushes, and a police car does while the police hold the player. People jump aside as with the car (REQ-031).
 
-**Gun.** The gun reaches 3.1 m over the bow and has no collision shape. The [turret](../src/car/turret.ts) looks 1.1 s ahead on the way of the tank and turns the gun aside before a house or a tree, at most 86° per second, and back again behind it. Only houses and trees count; the gun passes over everything else. Where that is too slow or a wall is beside the turret, the gun slides back until its muzzle is at the bow. There it is inside the collision box, which never enters a house. Not used by the game yet (REQ-097): `muzzle()` of [tank.ts](../src/car/tank.ts) gives the place of the drawn muzzle and the compass direction of the gun, and `kick()` throws the gun back by 0.35 m, never farther than to the bow. It is out again after 0.14 s.
+**Gun.** The gun reaches 3.1 m over the bow and has no collision shape. The [turret](../src/car/turret.ts) looks 1.1 s ahead on the way of the tank and turns the gun aside before a house or a tree, at most 86° per second, and back again behind it. Only houses and trees count; the gun passes over everything else. Where that is too slow or a wall is beside the turret, the gun slides back until its muzzle is at the bow. There it is inside the collision box, which never enters a house. For a shot (REQ-097), `muzzle()` of [tank.ts](../src/car/tank.ts) gives the place of the drawn muzzle and the compass direction of the gun, and `kick()` throws the gun back by 0.35 m, never farther than to the bow. It is out again after 0.14 s.
 
 **Models.** Every shape is made in code. The counts are for the whole vehicle at the closest view.
 
@@ -355,7 +355,7 @@ On grass the buggy is ahead of the red car for the first 20 s. After that the re
 
 Only the chosen model is in the scene. The damage of the new vehicles is simpler: the buggy dents and the armour of the tank does not; both show soot, smoke and fire, and no part comes off (open in REQ-056). A new vehicle from the menu has no damage; [during a police chase](../src/car/swap.ts) it takes over the health of the old one.
 
-**Decals (REQ-083).** The player puts racing stripes, hearts or a number 7 on the vehicle where they choose the colour: in the vehicle menu and at a paint shop. "None" is the default ([A-80](requirements.md#assumptions-to-confirm)).
+**Decals (REQ-083).** The player puts racing stripes, hearts or a number 7 on the vehicle where they choose the colour: in the vehicle menu and at a paint shop. "None" is the default; only the red-car model in blue starts with two white stripes and stores a choice of its own ([A-80](requirements.md#assumptions-to-confirm)).
 
 | File | Job |
 |---|---|
@@ -767,7 +767,7 @@ flowchart TB
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
-    features["<b>Features</b><br/>[Component: game/features.ts]<br/>The list is still empty"]
+    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, animals, balloons, subtitles, crowd at the ramps"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
   end
   browser -->|"calls the loop once per picture"| frame
@@ -777,6 +777,7 @@ flowchart TB
   main -->|"makes, and reads and changes"| play
   main -->|"adds the menus and the torn bark to"| late
   main -->|"gives the whole game as one object to"| features
+  features -->|"add what loads late to"| late
   frame -->|"runs with no guard"| core
   frame -->|"runs through"| guard
   guard -->|"runs, logs an error, starts again or leaves out"| optional
@@ -792,8 +793,8 @@ flowchart TB
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
 - **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
 - **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)).
-- **Parts of the game with a file of their own:** the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
-- **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
+- **Parts of the game with a file of their own:** the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)), the drive of the vehicle ([game/driving.ts](../src/game/driving.ts)), the called car ([game/carCall.ts](../src/game/carCall.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
+- **Inside the driving** the order is not in the lists: `move` in [driving.ts](../src/game/driving.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
 - **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
 
 **Components of a ground.** Level 3; scope: the part of the game client that brings the sports ground and the school yards into the picture. Purpose: show why the page does not stop when the player comes near one.
@@ -1188,7 +1189,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 #### The later sounds (REQ-086)
 
-These sounds are built, but the game does not play them yet. All are made in code: no file, no library and no licence question. The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
+The game plays the crowd, the talk, the lighter, the balloons and the leaves. It does not play the own horns, the bus and the bell yet. All are made in code: no file, no library and no licence question. The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
 
 | File in `src/audio/` | Sound | Call |
 |---|---|---|
@@ -1276,6 +1277,7 @@ Each traffic car and each person runs a small state machine on top of the lane d
 - While a car passes, oncoming cars brake for it and for a point 12 m beyond where it turns back.
 - A car waiting at a red light or in a queue never passes. Nor does one behind a player who waits at a red light: its 3 s start when the light is green (REQ-078).
 - The walker is never passed. A car honks at a walker who stands on its lane, but not at one who crosses.
+- **People beside the lane and on crossings (REQ-091).** A car passes people who walk beside its lane at about 11 km/h. It drives over a crossing through a gap: nobody comes into its way until 0.5 s after its front has passed, or they are out of it 1 s before it comes. A car that has stood for people for 3 s asks for its turn; then people at the kerb let it go first. Numbers: [perf.md](perf.md#cars-and-people-at-crossings-req-091).
 
 **People** (`walk`, `wait`, `cross`, `flee`, `look`, `greet`). The first that applies wins, in this order:
 
@@ -1288,30 +1290,30 @@ Each traffic car and each person runs a small state machine on top of the lane d
 | cross | On a crossing. | |
 | walk | Otherwise. | |
 
-The wave uses the existing instanced figure. The walk attribute of a person (`instanceWalk`) holds the phase, the leg swing, the raise of the right arm and the fold of its elbow, so the draw calls do not change. The fold bends the arm of a driver who smokes. `instanceBlotch` is the paint or water on the top (REQ-096): the colour, and the share of the top that is covered. It is uploaded only while somebody has a mark. The rules are in [splash.ts](../src/npc/splash.ts): a mark lasts 60 s, and the person reacts for 2.4 s (water) or 3 s (paint). Nothing in the game throws balloons yet. A person uses 15 of the 16 attributes that WebGL 2 promises, so new values must share one.
+The wave uses the existing instanced figure. The walk attribute of a person (`instanceWalk`) holds the phase, the leg swing, the raise of the right arm and the fold of its elbow, so the draw calls do not change. The fold bends the arm of a driver who smokes. `instanceBlotch` is the paint or water on the top (REQ-096): the colour, and the share of the top that is covered. It is uploaded only while somebody has a mark. The rules are in [splash.ts](../src/npc/splash.ts): a mark lasts 60 s, and the person reacts for 2.4 s (water) or 3 s (paint). No key throws a balloon yet ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)). A person uses 15 of the 16 attributes that WebGL 2 promises, so new values must share one.
 
 **Never hit, and a shout (REQ-031).** The owner asked that people are never run over: they jump aside and yell at the driver. The rules are in `src/npc/pedestrians.ts`, the lines in `src/npc/shout.ts` and the bubbles in `src/npc/bubbles.ts`.
 
 - **Warning range.** `fleeRange(speed)` is the larger of 8 m and `speed × (0.4 s + 0.2 s) + 2.05 m + 0.3 m`. The 0.4 s is the jump, the 0.2 s is a lead for the frame step, 2.05 m is half the car length and 0.3 m is the person's radius. So the jump ends before the car's front arrives. At 50 km/h the range is 10.7 m; at 200 km/h it is 35.7 m.
 - **Clearance.** The jump lands 2.6 m from the car's line. The car body reaches 0.9 m from the line, so 1.4 m stay free.
 - **Safety net.** After every step, a person whose body would touch the player's car while it is faster than 1 m/s is moved to just past its nearest side that is not inside a building, with a 5 cm gap. Where every side is inside a building, the nearest side wins. In a narrow alley this pushes the person along in front of the car. Slower things only push people in small steps (see "What stands in the way" below). People never fall, are never hurt and never cause car damage: the car does not collide with people at all.
-- **Shout.** Each jump starts a shout. The line comes from a list of ten short German and Bavarian lines (for example "Hey!", "Pass doch auf!", "Obacht!"). `shoutLine(id, jump)` picks it from the person's ID and the count of their jumps, so the same seed gives the same lines. The bubble shows for 2 s.
+- **Shout.** Each jump starts a shout. The line comes from a list of 24 short German and Bavarian lines (for example "Hey!", "Pass doch auf!", "Obacht!"), or of 6 Polish ones: one person in six speaks Polish and keeps to it. A line has at most 16 graphemes. No line comes twice in a row. The same seed gives the same lines. The bubble shows for 2 s.
 - **Bubbles.** All lines are drawn once into a canvas atlas, one row per line. One instanced quad mesh shows every bubble 2.3 m above the feet, turned to the camera in the vertex shader. It is hidden while nobody shouts, so it costs one draw call and 2 triangles per bubble only then. Bubbles further than 90 m from the camera are not drawn. Only the bubbles that are shown are uploaded.
-- **Sound.** The simulation calls `onShout` with the place of the jump, and with the place of a driver who complains ([REQ-068](#b31-thrown-traffic-cars-req-039)). `main.ts` passes it to `audio.shout(level)` at the honk's distance level (`honkGain`). The sound is a short sawtooth voice (190 to 310 Hz, rising then falling over 0.38 s) through two band-pass formants at 800 Hz and 1200 Hz, like a shouted "a".
+- **Sound.** The simulation calls `onShout` with the place of the jump, and with the place of a driver who complains ([REQ-068](#b31-thrown-traffic-cars-req-039)). `main.ts` passes it to `audio.shout(level)` at the honk's distance level (`honkGain`). `gateShouts` in [startRules.ts](../src/npc/street/startRules.ts) lets at most one shout sound in 0.35 s and two in 1.5 s; the bubbles show in any case. The sound is a short sawtooth voice (190 to 310 Hz, rising then falling over 0.38 s) through two band-pass formants at 800 Hz and 1200 Hz, like a shouted "a".
 
 **How many people, and where (REQ-026, [A-59](requirements.md#assumptions-to-confirm)).** The code is in `src/npc/crowd.ts`.
 
 - **Shares.** Every 8 m of walking path has a slot with a share. A side street has 1, a main street (50 km/h or more, within 25 m) and a bus stop (20 m) have 3, a shop (40 m) and a school (70 m) have 4. The busiest reason counts, not the sum. The places come from `shops.json` (without car repair shops) and `streetlife.json`.
-- **Number.** The slots 60 m to 180 m from the player hold 0.4 people per share, at most the limit of the quality setting: 100 on low, 200 on high. The start point holds 180 people, Wasserburger Landstraße 116 and the Markgrafenschule 110.
+- **Number.** The slots 60 m to 180 m from the player hold 0.4 people per share for a limit of up to 200. With a larger limit every street is denser in the same share. The limit is 100 people and 10 cars on low quality, 400 people and 20 cars on high ([numbers](perf.md#twice-the-people-and-the-cars-on-high-quality-req-091)). For a limit of 200 the start point holds 180 people, Wasserburger Landstraße 116 and the Markgrafenschule 110.
 - **Start.** A new person starts at a random point of a slot. The slot is the nearer of two picks by share. Four times per second up to 12 tries fill the ring, so it keeps up with a fast car. Each start point itself is checked against the view and the 60 m. Only at the start and after a jump of the player of more than 60 m may people start in view.
 - **Ways.** At a corner people choose the next path in proportion to its mean share. Where that path is quieter, they turn round as often as it is quieter: at the end of a main street two of three. Without this rule a main street was soon as empty as a side street. A crossing never turns anybody round.
 - **Groups.** A start is one person (70 %), a pair (22 %) or three people (8 %). The others keep to the first of the group: they walk up to 30 % faster or slower until they are beside them, and take the same way at each corner. When the first one leaves the simulation, the others walk on alone.
 - **What stands in the way.** A tank, a shoved car, a trunk (all of its pieces, also beside the street), and the slow and standing cars of the traffic (up to 1 m/s). People see such a thing from 2.5 m, walk round it at walking pace on the nearer open side, and leave room for others who come towards them. They turn round when they would have to go more than 4 m aside, when houses close both sides, or when they have got nowhere for 6 s. A traffic car that drives past only stops them.
 - **The end of a step.** A step of a person counts only when it ends outside every house and thing and not closer than 0.35 m to somebody else, and nobody moves faster than 8.5 m/s (0.28 m in a step). Otherwise they stay where they were, which is always allowed. Exceptions: a jump away from a fast car, and a moving vehicle that touches them. In the last sweep of 108 runs that brought one pair to 0.29 m for one step. At a corner people drift to their new side of the path instead of hopping there.
 - **Own random numbers.** People draw from their own seeded numbers. So the cars start and turn the same on low and on high quality; only people in their way slow them down.
-- **Cost.** The neighbour check uses a 1 m hash grid, not every pair. What stands in the way is in a second grid of 8 m, in every cell from which somebody may see it, so a person looks into one cell. A car tests a rectangle around each lane before it measures the distance of a person to the lane. A step allocates no list or place per person. All people are still one draw call with 108 triangles each. A coarser far figure would save at most about 4,000 triangles and cost one more draw call, so there is none; people beyond 120 m do not swing their legs, as before. Numbers: [perf.md](perf.md#more-pedestrians-req-026).
-- **Room in the picture.** The buffers of the people and of their bubbles have one fixed size, `PERSON_PLACES` in [places.ts](../src/npc/places.ts): 600 people, a driver for each of the 6 wrecks and 90 guests at bus stops, so 696. The crowd itself stays at 100 and 200 people. Free places take memory once and no time per picture ([test](../tests/unit/npc/places.test.ts)). If there are more people than places, the last ones of the list are not drawn.
-- **Who must stay.** [protect.ts](../src/npc/protect.ts) collects tests of who may not leave when the crowd gets smaller: `npc.protection.protect(test)` adds one and returns the function that ends it. Nothing asks for them yet. After a restart of the people the new layer has none, so add them again.
+- **Cost.** The neighbour check uses a 1 m hash grid, not every pair. What stands in the way is in a second grid of 8 m, in every cell from which somebody may see it, so a person looks into one cell. A car looks for people only in the cells of 16 m along its lanes ([trafficGrid.ts](../src/npc/trafficGrid.ts)). A step allocates no list or place per person. All people are still one draw call with 108 triangles each. A coarser far figure would save at most about 4,000 triangles and cost one more draw call, so there is none; people beyond 120 m do not swing their legs, as before. Numbers: [perf.md](perf.md#more-pedestrians-req-026).
+- **Room in the picture.** The buffers of the people and of their bubbles have one fixed size, `PERSON_PLACES` in [places.ts](../src/npc/places.ts): 600 people, a driver for each of the 8 wrecks and 90 guests at bus stops, so 698. The game has no guests yet. Free places take memory once and no time per picture ([test](../tests/unit/npc/places.test.ts)). If there are more people than places, the last ones of the list are not drawn.
+- **Who must stay.** [protect.ts](../src/npc/protect.ts) collects tests of who may not leave when the crowd gets smaller: `npc.protection.protect(test)` adds one and returns the function that ends it. The voices of the street add those who still have to speak. Nothing asks the tests yet, because the crowd does not shrink while the game runs. After a restart of the people the new layer has none, so add them again.
 - **Cars at neighbouring junctions.** Up to version 0.22.10 cars could wait for each other for good. In 9 of 108 simulated runs of 30 minutes they did, mostly where links of 3 m to 9 m join two junctions. The rules now:
   - A car drives into a junction only when the link behind it has room for it: its length and 2.5 m. Cars that still roll there count as well.
   - Where that link is too short to stand on, the car claims the junctions on both ends and crosses them in one go. The first light on its way counts. A red light between the two does not stop it there.
@@ -1326,7 +1328,7 @@ The wave uses the existing instanced figure. The walk attribute of a person (`in
 
 #### Reactions in the street (REQ-088)
 
-The pure rules of who speaks about what the player does. The game does not use them yet. The numbers are first guesses ([A-88](requirements.md#assumptions-to-confirm)).
+Who speaks about what the player does. The rules are pure; `life.ts` puts them to work in the game. The scenes of the tests have none of it. The numbers are first guesses ([A-88](requirements.md#assumptions-to-confirm)).
 
 | File | Job |
 |---|---|
@@ -1335,18 +1337,24 @@ The pure rules of who speaks about what the player does. The game does not use t
 | [witness.ts](../src/npc/street/witness.ts) | Who saw the player break something. |
 | [voices.ts](../src/npc/street/voices.ts) | One long line at a time: who may speak, and which line. |
 | [startRules.ts](../src/npc/street/startRules.ts) | The small rules that the start code shares: when a crash is a new one, who speaks Polish, how often a short shout sounds. |
-| [longBubbles.ts](../src/npc/street/longBubbles.ts) | Up to 4 long speech bubbles with 3 rows of 22 columns, wrapped by word and grapheme, in one draw call. Loaded late, not in the game yet. |
+| [longBubbles.ts](../src/npc/street/longBubbles.ts) | Up to 4 long speech bubbles with 3 rows of 22 columns, wrapped by word and grapheme, in one draw call. |
+| [lines.ts](../src/npc/street/lines.ts) | The long lines in German and Polish, by occasion. |
+| [smokeBreak.ts](../src/npc/street/smokeBreak.ts) | The driver who smokes: the times, the arm, and the drawn cigarette with its smoke. |
+| [life.ts](../src/npc/street/life.ts) | Takes what happens in the traffic to the rules, and what is said to the bubbles, the subtitles and the sound. |
+| [open.ts](../src/npc/street/open.ts), [feature.ts](../src/npc/street/feature.ts) | Load all of this after the first picture, and make it new for each new layer of people. |
 
 - **Near miss.** Somebody jumped away from the player's vehicle at 15 km/h or more, its back passes them within 3.5 s, and the gap was at most 2.2 m. A player who gets as slow as 3.6 km/h before that has missed nobody.
 - **One incident.** Near misses up to 2 s after the last one belong together, and so do breaks up to 3 s after the last one and 25 m from it. The person with the smallest gap speaks; a line about damage fits the greatest one. Contacts with a car are one crash up to 8 s after the last one, and as long as its driver is outside. The log keeps 32 incidents. Water, paint and hits on police cars never enter it.
 - **Witness.** They see 35 m far and 100° to each side, with no house between. At most eight people are tested, the nearest first. There are 6 s between two witnesses, and somebody who spoke in the last 20 s comes last.
 - **Voices.** The order is: a yell; a witness; the dent and the cigarette; the afterthought; other complaints. A yell waits 6 s and cuts a lower voice off. The line of the cigarette waits without limit, a witness 6 s, the dent 3 s, the afterthought 4 s, other complaints 2 s; then the line is dropped. A witness who is cut off says the same line once more after the yell. When that is cut off too, they give up, so a row of yells does not hold them in the street. A line lasts 2 to 5 s by its length, then there is 0.5 s of silence. No line comes again before all lines of its list were used. One speaker in six is Polish; the line of the cigarette is always German.
+- **Sound.** A long line sounds as talk, the afterthought as muttering ([the later sounds](#the-later-sounds-req-086)).
+- **Not used yet.** `simulation.bump` opens the crash of the bicycle; nobody calls it.
 
-**Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass.
+**Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass. To see the cigarette after each crash, add `?smoke=1` to the address.
 
 #### Dogs on a leash (REQ-087)
 
-The rules and the look of the dogs. The game does not use them yet: nobody has a dog until `createNpcLayer` gets `fenceBetween`. The numbers are first guesses ([A-87](requirements.md#assumptions-to-confirm)).
+The rules and the look of the dogs. They come with the [life of the street](#reactions-in-the-street-req-088). Nobody has a dog in a layer of people without `fenceBetween`. The numbers are first guesses ([A-87](requirements.md#assumptions-to-confirm)).
 
 | File | Job |
 |---|---|
@@ -1569,7 +1577,9 @@ shelters and cameras reuse instanced geometry. Their visible matrices and lens c
 are packed into the same meshes as the camera moves. Fences, hedges and atlased traffic
 sign faces are batched. The lamp heads glow as part of the instanced lenses.
 
-The 50 km/h game cameras are on Turnerstraße and Wasserburger Landstraße. A camera
+**The two fixed cameras are only in the scenes of the tests** (`hasFixedCameras` in
+[speedTrap.ts](../src/street/speedTrap.ts)). The game has the [speed checks](#speed-checks-req-094)
+in their place. The fixed ones are on Turnerstraße and Wasserburger Landstraße. A camera
 measures the player's car when it crosses the gate within 10 m of its centre. Above
 50 km/h it flashes red for 0.4 s and shows the rounded speed in the HUD for 3 s. Drive
 more than 30 m from the gate before making another pass. A camera has a minimum 3 s interval between
@@ -1751,7 +1761,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 |---|---|
 | `src/cars/flight.ts` | One box per car: position, velocity, orientation (a quaternion) and spin. Fixed steps of 1/60 s. The lift and the roll of a hard side hit, the push of a parked car, the ground contact at the eight corners, walls, and the rest check. |
 | `src/cars/impact.ts` | The hit of a vehicle or of another thrown car: how far the car is pushed, how it turns, and what the hitter loses. |
-| `src/cars/pileup.ts` | The list of thrown cars (at most 6). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
+| `src/cars/pileup.ts` | The list of thrown cars (at most 8, `MAX_WRECKS`). Chain hits on traffic cars, hits between wrecks, and removal out of view. |
 | `src/npc/simulation.ts` | Takes a hit car off its lane into the pile-up, steps the flights, and gives the wrecks to traffic and people. |
 | `src/cars/wrecks.ts` | One mesh per wreck, the near body of [B54](#b54-bodies-of-the-traffic-cars-req-077). It follows the box, dents where it is hit or lands, [crumples and gets pressed](#b55-cars-that-crumple-and-get-pressed-flat-req-082), cracks and breaks its glass, and blinks its hazard lights. |
 | `src/npc/wreckGrid.ts` | What a wreck runs into, through the car collision grid. Houses and thick trees stop it. What a car can break gives way ([REQ-059](#only-houses-hold-req-059)). |
@@ -1790,7 +1800,7 @@ A traffic car that the player rams leaves its lane and flies as a box with rigid
 
 Undamaged traffic cars share their geometry. A car gets its own when it is hit, and then takes one draw call, with its glass ([B54](#b54-bodies-of-the-traffic-cars-req-077)).
 
-**After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out, walks to the side of the kerb and complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. A door behind a railing does not open, however near the railing is. When a car is pushed against the railing beside the driver, the driver slips past the end of the car and never goes over the railing ([test](../tests/unit/npc/drivers.test.ts)). Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When both doors are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. When the car is pressed or pushed while they walk back, they stay outside. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
+**After the crash.** The car blinks. Once it has stood for 1.2 s the driver gets out: on the left, else on the right, else at the rear or the front. If the player hit the car and is within 40 m, the driver first yells at them for 4 s. Then they walk to the side of the kerb and look at the damage. One driver in five smokes there for 14 s, or for 40 s when the car does not drive any more ([reactions](#reactions-in-the-street-req-088)). A driver whom the player did not hit complains. The complaint calls `onShout`, so it sounds like the [shout of a pedestrian](#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Houses, cars and the railings of bridges stop the driver. A door behind a railing does not open, however near the railing is. When a car is pushed against the railing beside the driver, the driver slips past the end of the car and never goes over the railing ([test](../tests/unit/npc/drivers.test.ts)). Somebody who does not get on for 1 s tries the way round the other end of the car. When that is shut too, they look at the car from where they stand. When all four ways out are blocked, they stay inside. After 9 s they get in again when the car still drives: the speeds of its hits add up to at most 80 km/h, and the steam is below 0.6. When the car is pressed or pushed while they walk back, they stay outside. The car steers to a lane within 9 m that has 14 m of road left, counted over the lanes that follow. It backs up where it must, and then it is a traffic car again, with its damage. At most four such cars drive at once. A car that cannot drive, or finds no way in 40 s, waits as before until nobody looks.
 
 **Walls.** After each step the footprint is swept from the last pose to the new one through the car collision grid. At a hit the car stops at the free place. The speed into the wall bounces back at 0.2, and the car keeps 0.7 of its speed along the wall and of its spin. The hit is reported where the car touches the wall, at the height of the bumper, so the lamps, the bumper and the glass there break. Below 1.5 m/s into the wall nothing is reported: a car that leans on a wall gets no new damage and no sparks ([test](../tests/unit/cars/flight.test.ts)).
 
@@ -1801,7 +1811,7 @@ Undamaged traffic cars share their geometry. A car gets its own when it is hit, 
 - A moving wreck is an obstacle that traffic waits behind. A wreck that lies still counts as a crashed car: after 3 s traffic passes it when the opposite lane is free ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
 - A low, moving wreck that touches a traffic car throws it too (chain hit). Without room in the list it bounces off.
 - People treat a moving wreck like the player's car, with the wider band of its footprint, and jump aside. A wreck at rest is a box they walk round.
-- A resting wreck that nobody has seen for 1 s is removed. A wreck that flies, or was hit in the last second, is never removed to make room.
+- A resting wreck that nobody has seen for 1 s is removed. A wreck that is in view, that flies or that was hit in the last second is never removed to make room. A traffic car that is hit without room stays on its lane and stops there.
 
 **Effects.** Hits throw sparks along the motion and play a metal crash. A ram plays one crash: the player's car impact voice and the crash of the car it throws or hits wait until the end of the game step, and only the louder one plays (impact level = speed / 30 m/s up to 1; crash level by speed and distance; a tie goes to the impact). The test hook `window.__game.audio` counts the requests in `crashes` and `impacts`, the played hits in `hits`, and names the winner in `lastHit`. Landings raise dust and play a thud. A sliding body throws sparks at the bumper rate of REQ-038. Hits from 15 km/h crack a pane, from 35 km/h break it into shards, and from 40 km/h knock off the lid at the end that is hit: the bonnet or the boot, each once. The player's hits from 30 km/h shake the camera for 0.35 s, at most 0.12 m.
 
@@ -1809,7 +1819,7 @@ Undamaged traffic cars share their geometry. A car gets its own when it is hit, 
 
 **Browser test.** [tests/e2e/scenes/traffic_crash.spec.ts](../tests/e2e/scenes/traffic_crash.spec.ts) replaces the road graph with one red-light lane in the open field east of the school (x = 220 to 290, z = −335). Traffic spawns while the camera looks away and the player's car stands 90 m off. The test then puts the player's car next to the waiting car with a speed and goes back to car mode. Two scenes add a signal: the player's car bends it and the waiting car crosses on red, and a thrown car is shoved into it. To keep the screenshots, set `TRAFFIC_CRASH_SCREENSHOTS` to a folder.
 
-**Budget** (reported, not reduced, D-025): car in the air 200 draw calls, 788,415 triangles; rolled car at rest 141 calls, 623,964 triangles; pile-up 182 calls, 609,884 triangles (2026-12-25). Since [REQ-077](requirements.md#requirements) each wreck adds one draw call and 7,530 triangles; it casts no shadow of its own but a dark ground. See the [numbers](perf.md#bodies-of-the-traffic-cars-req-077). The lids and doors that come off share the draw call of all [loose parts](#b55-cars-that-crumple-and-get-pressed-flat-req-082). The worst case (6 wrecks and 160 loose prisms in view) is not measured.
+**Budget** (reported, not reduced, D-025): car in the air 200 draw calls, 788,415 triangles; rolled car at rest 141 calls, 623,964 triangles; pile-up 182 calls, 609,884 triangles (2026-12-25). Since [REQ-077](requirements.md#requirements) each wreck adds one draw call and 7,530 triangles; it casts no shadow of its own but a dark ground. See the [numbers](perf.md#bodies-of-the-traffic-cars-req-077). The lids and doors that come off share the draw call of all [loose parts](#b55-cars-that-crumple-and-get-pressed-flat-req-082). The worst case (8 wrecks and 160 loose prisms in view) is not measured.
 
 ### B32. Linters and audits (REQ-046, D-027)
 
@@ -2144,7 +2154,7 @@ How it works:
 
 ### B39. Police chase (REQ-051)
 
-Four hits within 30 s start a police chase ([REQ-051](requirements.md#requirements), [A-50](requirements.md#assumptions-to-confirm)). The rules, the driving, the model and the siren each work without the scene and without the page, so the tests run them alone. [src/main.ts](../src/main.ts) connects them to the game.
+Four hits within 30 s start a police chase ([REQ-051](requirements.md#requirements), [A-50](requirements.md#assumptions-to-confirm)). The rules, the driving, the model and the siren each work without the scene and without the page, so the tests run them alone. [src/police/scene.ts](../src/police/scene.ts) connects them to the game.
 
 | File | Job |
 |---|---|
@@ -2153,7 +2163,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/route.ts](../src/police/route.ts) | The way along the lanes to a place, over the lane data of the traffic. |
 | [src/police/steer.ts](../src/police/steer.ts) | Steering and speed of the police car. |
 | [src/police/drive.ts](../src/police/drive.ts) | One police car: appears, follows its way, passes other cars, avoids walls, drives off. |
-| [src/police/squad.ts](../src/police/squad.ts) | The two to four cars of a chase ([below](#more-police-cars-req-061)). |
+| [src/police/squad.ts](../src/police/squad.ts) | The cars of a chase: four by time, and room for ten ([below](#more-police-cars-req-061)). |
 | [src/police/detour.ts](../src/police/detour.ts) | The search for a way off the lane, and steering along it. |
 | [src/police/space.ts](../src/police/space.ts) | Whether a car has room at a place: a quick yes or no against walls, cars and people. |
 | [src/police/model.ts](../src/police/model.ts) | The body, a saloon of [B54](#b54-bodies-of-the-traffic-cars-req-077) in the colours of the police, and the two blue lights. |
@@ -2161,12 +2171,12 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/sight.ts](../src/police/sight.ts) | Whether the camera sees a place, so the police car appears out of view. |
 | [src/police/table.ts](../src/police/table.ts) | The rules in words for the player: the table in Help and in the [README](../README.md#controls). |
 | [src/police/standstill.ts](../src/police/standstill.ts) | How long a vehicle has been standing on the ground. Not in the game yet. |
-| [src/police/onFoot.ts](../src/police/onFoot.ts) | One officer outside the arrest scene: walks a way, steps aside, is never inside a vehicle. Not in the game yet. |
+| [src/police/onFoot.ts](../src/police/onFoot.ts) | One officer outside the arrest scene: walks a way, steps aside, is never inside a vehicle. The [speed checks](#speed-checks-req-094) use it. |
 | [src/police/grab.ts](../src/police/grab.ts) | [The officer who runs to a standing tank](#an-officer-at-a-standing-tank-req-095): door, run, catch, way back. Not in the game yet. |
 | [src/audio/siren.ts](../src/audio/siren.ts) | The siren: the loop of the recording, or two generated tones without it. |
 | [src/audio/credits.ts](../src/audio/credits.ts) | The credits of the recordings for the Sources dialog. |
 | [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
-| [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner: "Polizei: Bitte anhalten!" during the chase, "Polizei: Angehalten!" during the hold. |
+| [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner in the chosen language, in English "Police: Please stop!" during the chase and "Police: Stopped!" during the hold. |
 | [index.html](../index.html) | The place of the banner: first in the lane of the notices ([B57](#b57-the-calm-display-req-079)). |
 | [src/police/scene.ts](../src/police/scene.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
 
@@ -2174,8 +2184,8 @@ The rules:
 
 | Rule | Value |
 |---|---|
-| Start | 4 counted hits within 30 s. The same object counts again after 5 s. |
-| What counts | Traffic cars, parked cars, signs, street names, lamps and traffic lights. Bollards do not count. |
+| Start | 4 counted hits within 30 s. The same object counts again after 5 s. A ticket of a [speed check](#speed-checks-req-094), a hit at its parked police car from 4 m/s on, or a tank that rolls over that car starts a chase at once, also in the 20 s after a catch. |
+| What counts | Traffic cars, parked cars, signs, street names, lamps, traffic lights and the camera of a speed check. Bollards do not count. |
 | Police car appears | 80 to 150 m away on a street, out of view where possible. |
 | Top speed | 90 km/h. |
 | Caught | Within 7 m (8.8 m from the middle of the tank) and slower than 10 km/h for 1.5 s, or the player leaves the car within 15 m. Never in the airplane. |
@@ -2227,12 +2237,13 @@ In the game:
 
 #### More police cars (REQ-061)
 
-[squad.ts](../src/police/squad.ts) steps one driver per car. The numbers are in [A-61](requirements.md#assumptions-to-confirm).
+[squad.ts](../src/police/squad.ts) steps one driver per car. It has ten slots, so there are never more than ten cars. The numbers are in [A-61](requirements.md#assumptions-to-confirm).
 
 - **One after the other.** The cars come 0, 4, 25 and 50 s after the start. A later car looks for a place on another side of the player than the cars before it. When there is none, any unseen place in the ring counts.
 - **No crash among them.** Each car plans round the others as round traffic. The cars step one after the other, so the later one sees where the earlier one is now.
 - **Shared work.** All cars share the lane data and the way field to the player. Only one car at a time searches a way of its own.
 - **Nearest car.** The rules, the siren and the escape look at the car nearest to the player.
+- **Up to ten cars: built, not in the game yet.** `squad.step` takes the number of police cars that the player has rammed. The game does not count them yet, so each chase has the four cars by time. From the first rammed car on, two more cars are wanted for each one, up to ten: one car in 1.5 s, and a new one 3 s after a loss. They appear out of view and behind a player who drives. They follow in one line without a time gap, do not overtake each other, and share one search for the way, renewed each second. A car that nobody sees drops out when it is farther than 160 m away, or when it has held up the others for 1.5 s. Tests: [crowd.test.ts](../tests/unit/police/crowd.test.ts) and [on the real map](../tests/unit/police/crowd.real.test.ts). Numbers: [perf.md](perf.md#up-to-ten-police-cars-req-061).
 - **Second siren.** Built, not in the game yet: [siren.ts](../src/audio/siren.ts) can play the two nearest cars. Pass both distances to `audio.siren`, the nearest first. The second one has 0.6 of the level, is 3 % lower and slower, and runs 0.7 s behind, so the two never go together. The game passes only the nearest distance.
 - **Measured (2026-12-23).** 40 seeded chases each on the real map with a player who follows the lanes, brakes in bends and steers round a single police car at walking pace ([pursuit.ts](../tests/unit/police/pursuit.ts)). "Caught" and "away" (farther than 250 m for 15 s) give the count and the median time. In all other chases the player got away when the 120 s ran out. No player was caught before 30 s, and no two police cars overlapped.
 
@@ -2299,6 +2310,27 @@ Police cars cannot stop a tank, so an officer gets out and pulls the player out 
 **Check it.** Run `npx vitest run tests/unit/police/standstill.test.ts tests/unit/police/officerOnFoot.test.ts tests/unit/police/grab.test.ts`. All tests pass.
 
 [checks/sites.ts](../src/police/checks/sites.ts) chooses the places of the speed checks (REQ-094): beside a straight lane with a limit of 30 or 50, at least 30 m from a bus stop and 15 m from a crossing. The game does not use it yet. Check: `npx vitest run tests/unit/police/checks`.
+
+#### Speed checks (REQ-094)
+
+A camera, an officer and a parked police car stand at the edge of a street, at other places in each visit ([A-94](requirements.md#assumptions-to-confirm)). They replace the two fixed cameras of [REQ-022](requirements.md#requirements).
+
+| File in `src/police/checks/` | Job |
+|---|---|
+| [sites.ts](../src/police/checks/sites.ts) | Finds the places, a little in each step, and tests a place again before it opens. |
+| [checks.ts](../src/police/checks/checks.ts) | The rules: which check is open, who gets a ticket, when a check goes. |
+| [officer.ts](../src/police/checks/officer.ts) | The officer: watches the traffic, steps aside, talks into the radio. |
+| [cameraModel.ts](../src/police/checks/cameraModel.ts) | The camera on its tripod, its lamp and the officer in the scene graph. |
+| [inGame.ts](../src/police/checks/inGame.ts), [feature.ts](../src/police/checks/feature.ts) | Bring the checks into the game after the first picture, with the ticket and the flash. |
+
+- **Open and closed.** One check is open at a time. It opens within 250 m of the camera of the game: from 200 m on also in view, nearer only unseen, and never nearer than 60 m. It goes beyond 260 m.
+- **Ticket.** The rounded speed of the dial counts against the limit of the street, 30 or 50 km/h. One pass gives one ticket: the screen flashes red, the lamp is lit for 0.1 s and the officer talks into the radio for 3 s. With police chases on, the chase starts at once.
+- **The parked police car** is slot 9 of the squad. In a chase it drives off as the first car.
+- **After a chase, or with a broken camera,** nobody is measured. The check goes when nobody has seen it for 2 s, and comes back only after the player has been farther than 260 m away.
+- **Tests.** Add `?checks=7` to the address for the same places each time. A browser test without it has no checks, and the scenes of the tests have none.
+- **Cost.** 7 draw calls, and 8 while the lamp is lit ([numbers](perf.md#speed-checks-req-094)).
+
+**Check it.** Run `npx vitest run tests/unit/police/checks`, then `npm run build` and `npx playwright test tests/e2e/checks.spec.ts`. All tests pass.
 
 ### B40. Missions: places and rules (REQ-050)
 
@@ -2593,6 +2625,7 @@ A round dial shows the speed while the player drives or flies ([REQ-064](require
 | [src/ui/speedoFace.ts](../src/ui/speedoFace.ts) | The picture as SVG text. |
 | [src/ui/speedometer.ts](../src/ui/speedometer.ts), [speedometer.css](../src/ui/speedometer.css) | The dial on the page: measures the other parts when something changed, writes what changed; its colours. |
 | [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The mode as text, with the speed and a note such as "Repairing" in elements of their own. |
+| [src/ui/gauges.ts](../src/ui/gauges.ts), [gauges.css](../src/ui/gauges.css) | The bars beside the dial. The game shows the reload of the tank; the bar for the boost ([REQ-085](requirements.md#requirements)) is not used yet. |
 
 How it works:
 
@@ -2671,18 +2704,19 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 | File | Job |
 |---|---|
 | [src/plane/chute.ts](../src/plane/chute.ts) | The exit and the parachute. |
-| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The landing and the falling canopy over time. Not in the game yet. |
+| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The landing and the falling canopy over time. |
 | [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
 | [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street, the drive and the free place. |
+| [src/game/carCall.ts](../src/game/carCall.ts) | The called car in the game: moves the vehicle, honks and shows the notes. |
 | [src/game/shortTap.ts](../src/game/shortTap.ts) | The short tap of a key that also walks, and which elements take text. |
 | [src/ui/notes.ts](../src/ui/notes.ts) | The short notes on the screen, in one lane. At most three show, two on touch and in a low window. Order: police, ticket, car call, door, jump, load, bus. The lane keeps its height while it is empty. |
 | [src/ui/gauges.ts](../src/ui/gauges.ts) | The bars beside the dial. |
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/shortTap.test.ts`. All tests pass.
+1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/carCall.test.ts tests/unit/game/shortTap.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts`. All tests pass.
-3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** twice. The car drives up.
+3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** once. The car drives up.
 
 ### B48. Walk-in houses (REQ-065)
 
@@ -3124,7 +3158,7 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 
 How it works:
 
-- **One lane for notices.** The banner of the police, the note of the called car, the hint at a door, a jump and the speed trap stand in `#notices`, below each other. So no notice covers another one. On a desktop the lane is in the middle at the top, between the errand and the right corner; on a touch screen it is at the left edge. The police banner is the first child of the lane. A window lower than 36 rem shows only the first two notices that have a text; the style hides the others from the eye, not from screen readers. A status region without a text stays in the page, so a screen reader announces the next one.
+- **One lane for notices.** The banner of the police, the note of the called car, the hint at a door, a jump and the ticket of a speed check stand in `#notices`, below each other. So no notice covers another one. On a desktop the lane is in the middle at the top, between the errand and the right corner; on a touch screen it is at the left edge. The police banner is the first child of the lane. A window lower than 36 rem shows only the first two notices that have a text; the style hides the others from the eye, not from screen readers. A status region without a text stays in the page, so a screen reader announces the next one.
 - **The first keys.** [keyHint.ts](../src/ui/keyHint.ts) takes its entries from the [table of the controls](../src/ui/controls.ts). It counts the pressed keys and hides the line by one class; the fade is a CSS transition. `trudering-open-world.keys-seen` in the browser storage holds the states that the player has seen.
 - **No work per picture.** The display writes to the page only when a text changes, as before.
 - **Fonts.** The street name uses the fonts of the plates on the map. Write `font-stretch` as a property of its own: the build turns `condensed` in the short form `font` into `75%`, and then the browser drops the whole line.
@@ -3137,7 +3171,7 @@ How it works:
 
 ### B58. The animals of the woods (REQ-092)
 
-**Purpose.** The shapes and the poses of the fawns and the wolves. The game does not load them yet; their places and their behaviour follow ([A-92](requirements.md#assumptions-to-confirm)).
+**Purpose.** Fawns, and now and then a wolf, live in the woods of the map ([A-92](requirements.md#assumptions-to-confirm)). They load after the first picture; the scenes of the tests have none.
 
 | File | Job |
 |---|---|
@@ -3145,17 +3179,31 @@ How it works:
 | [src/wildlife/poses.ts](../src/wildlife/poses.ts) | The five poses (stand, graze, walk, run, look) as numbers, and the angles from them. |
 | [src/wildlife/shader.ts](../src/wildlife/shader.ts) | The shader code (GLSL) that turns the parts. |
 | [src/wildlife/model.ts](../src/wildlife/model.ts) | The mesh, and what of it is drawn. |
+| [src/wildlife/places.ts](../src/wildlife/places.ts) | Reads the forest grid: where an animal may stand. |
+| [src/wildlife/homes.ts](../src/wildlife/homes.ts) | Where the herds and the wolves live in one visit. |
+| [src/wildlife/fear.ts](../src/wildlife/fear.ts) | What frightens an animal, from how far, and which way it runs. |
+| [src/wildlife/herd.ts](../src/wildlife/herd.ts) | What the animals do in each step: graze, look, flee, wait. |
+| [src/wildlife/between.ts](../src/wildlife/between.ts), [noises.ts](../src/wildlife/noises.ts) | The place of an animal between two steps; where it was loud since the last step. |
+| [src/wildlife/near.ts](../src/wildlife/near.ts), [forest.ts](../src/wildlife/forest.ts) | Bring the animals into the game: the small part of the start, and the rest that loads late. |
+| [pipeline/wildlife.py](../pipeline/wildlife.py) | Makes the forest grid `wildlife.bin.gz`. |
 
 - **One mesh.** One instanced mesh holds all fawns and wolves: one draw call while one is in view, and 432 triangles per animal. Each corner knows its animal, and the shader folds the other one to a point. The backs are 0.68 m and 0.75 m high. Animals farther than 250 m are not drawn. They cast no shadow into the shadow map.
 - **Poses.** `gaitOf` gives four numbers for a pose: swing, head, lift and stride. `mixGaits` goes softly from one pose to another. Each animal keeps one phase, its place in the step, and `nextPhase` takes it on with the way. `limbsOf` makes the angles from the phase and the gait.
 - **Moves.** A walking foot does not slide, because the step length follows from the leg. The fawn flees in bounds of 2.2 m, 0.35 m high; pass 0.1 m for reduced motion. The wolf trots.
+- **Forest grid.** The file has one bit for each cell of 4 m. A set bit means: a whole animal stands there on forest ground, clear of streets, houses, fences and hedges. It holds the word `WLD1`, the columns, the rows, the north-west corner and the size of a cell, and then the bits row by row, the lowest bit first. The grid of today has 53,910 places, 86.3 ha in 11 pieces of wood, in 3,126 bytes. Trunks are not in it, because trees can fall; the collider has them.
+- **Homes.** Up to 90 herds of 1 to 3 fawns, at least 85 m apart, and up to 5 homes of a wolf, at least 400 m apart and 60 m from the fawns. In each visit a wolf is at home at about half of its homes. All homes come from the seed of the visit, so no animal appears because the player comes.
+- **Awake.** Homes within 160 m wake up (110 m on low quality), at most 24 fawns and 2 wolves. They sleep again beyond 200 m.
+- **Flight.** A fawn runs off from a walker at 14 m, a runner at 26 m, a vehicle at 40 m and a noise at 60 m; a wolf at 25, 32, 45 and 60 m. After about 40 s of peace it is calm again. The leaves rustle when a herd runs off. No vehicle touches an animal, and a wolf hunts nobody.
+- **Not used yet.** `herd.limit` allows fewer animals when time is short. Nothing calls it until the crowd has its governor ([REQ-091](requirements.md#requirements)).
 - **Use.** `update` draws only the first animals of the list, as many as the mesh was made for. Compile the mesh before it joins the scene ([B46](#b46-work-only-for-what-changes-req-073)).
 
-**Check it.** Run `npx vitest run tests/unit/wildlife`. All tests pass.
+**Make the grid again.** After a change of the land classes, houses, lanes or street life, run `python -m pipeline wildlife --out web/public/world/turnerschule`. It is done when `wildlife.bin.gz` stands in `manifest.json` with its new size.
+
+**Check it.** Run `npx vitest run tests/unit/wildlife`. All tests pass. For the same homes in each visit add `?seed=7` to the address. Numbers: [perf.md](perf.md#animals-of-the-woods-req-092).
 
 ### B59. Balloons and marks of paint (REQ-096 and REQ-097)
 
-**Purpose.** The airplane drops balloons with water or paint, and the tank fires paint. The game does not use these parts yet. The choices are in [A-96 and A-97](requirements.md#assumptions-to-confirm).
+**Purpose.** The airplane drops balloons with water or paint, and the tank fires paint. All of it is in the game, but no key and no touch button throws yet: only the test view does, with `window.__game.throws.actions`. The rows `drop`, `load` and `fire` of [actionTable.ts](../src/game/actionTable.ts) are marked `coming`. The choices are in [A-96 and A-97](requirements.md#assumptions-to-confirm).
 
 | File | Job |
 |---|---|
@@ -3165,14 +3213,21 @@ How it works:
 | [src/throws/burst.ts](../src/throws/burst.ts) | The drops of a burst, the place of its mark, its reach and its loudness; the smoke at the gun. |
 | [src/throws/marks.ts](../src/throws/marks.ts) | The splats of paint and the wet patches. |
 | [src/throws/balloons.ts](../src/throws/balloons.ts) | The drawn balloons. |
+| [src/throws/broken.ts](../src/throws/broken.ts) | Tells where something has broken, fallen or bent, so that the marks there go. |
+| [src/throws/scene.ts](../src/throws/scene.ts) | What the start code knows: who may throw, the reload and its bar. It loads the rest. |
+| [src/throws/open.ts](../src/throws/open.ts) | The balloons in the game: flight, burst, marks, people, drops and sound. |
+| [src/npc/splash.ts](../src/npc/splash.ts) | What people do who are hit ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)). |
+
+- **Loading.** `open.ts` loads when the player first takes off or first sits in the tank. If that fails, the next press loads it again and a note says so.
+- **People.** Water reaches 2.5 m and paint 1.5 m around the burst. A burst 2.5 m or more above the ground reaches nobody. People step 0.5 m aside, but never nearer to a lane. The six colours of paint take turns.
 
 - **Flight.** Balls with a radius of 0.25 m fall without drag in steps of 1/60 s, cut into moves of at most 0.2 m, so they pass through nothing. The first contact bursts them. A ball that hits nothing goes after 10 s.
 - **Start.** A drop leaves 0.6 m below the airplane with its speed, and 14 m/s ahead and 3 m/s down on top. A shot leaves the muzzle at 26 m/s, 12° above the horizon, plus the speed of the tank. It takes only the compass direction of the gun.
 - **What stops it.** The ground, houses and plants come from the solids of the airplane. Fences, hedges, walls and street furniture come from the car grid, so what is broken stops no ball. Posts, cars and people count too.
 - **Reload.** 2 s for the tank, 0.5 s for the airplane, in fixed steps. A press in that time is lost.
-- **Marks.** All marks are one mesh with 64 places of 49 points; the newest one takes the oldest place. A mark is 2.4 m wide. Where no surface lies below a point nothing shows, so no mark hangs over an edge. Trees, posts and furniture get a few small blobs. Below a car or a person that was hit, a mark of 1.4 m lies on the ground; the paint on clothes is not built yet. Water dries in 12 s. Paint fades from 120 s on and is gone after 130 s.
+- **Marks.** All marks are one mesh with 64 places of 49 points; the newest one takes the oldest place. A mark is 2.4 m wide. Where no surface lies below a point nothing shows, so no mark hangs over an edge. Trees, posts and furniture get a few small blobs. Below a car or a person that was hit, a mark of 1.4 m lies on the ground. Water dries in 12 s. Paint fades from 120 s on and is gone after 130 s.
 - **Drawing.** A shader (GLSL) in the Lambert material draws the splats, so nothing is downloaded ([D-041](decisions.md#decisions)). All balloons are one instanced mesh with 21 places and 336 triangles each. Compile both meshes before they join the scene.
-- **What breaks.** Call `recheck` with the place and the reach when something breaks, falls or bends. It takes away the parts of the marks there that have no surface below them any more.
+- **What breaks.** When something breaks, falls or bends, `open.ts` calls `recheck` with the place and the reach from `broken.ts`. It takes away the parts of the marks there that have no surface below them any more.
 
 **Use it.** Pass `bodies` without the own vehicle, the people, the walker and the picnic blanket. For a shot, read `muzzle()` first, then call `kick()`. Send each burst through `markOf`.
 
@@ -3192,3 +3247,29 @@ Pure rules; the game does not use them yet.
 A stop without a way back to the paths has no guests: `wayOut` is false there, and the doors stay shut. On the map of today these are 7 of 80 stops.
 
 Check: `npx vitest run tests/unit/riders`.
+
+### B61. Languages and subtitles (REQ-084)
+
+**Purpose.** The game speaks English, Croatian, Chinese and German ([REQ-084](requirements.md#requirements), [A-84](requirements.md#assumptions-to-confirm)). Subtitles say in this language what people shout.
+
+| File | Job |
+|---|---|
+| [src/text/en.ts](../src/text/en.ts), [enMenus.ts](../src/text/enMenus.ts) | The English texts by key: those of the start, and those of the dialogs, which load with them. Each other language has the same two files (`de`, `hr`, `zh`). |
+| [src/text/language.ts](../src/text/language.ts), [sayMenu.ts](../src/text/sayMenu.ts) | `say()` and `sayMenu()` give the texts in the language of now. |
+| [src/text/choice.ts](../src/text/choice.ts) | The language of the start, the choice in the options, and the loading. |
+| [src/text/page.ts](../src/text/page.ts) | Fills the texts of the markup by `data-text` and `data-label`. |
+| [src/text/words.ts](../src/text/words.ts) | Numbers and plural forms, by `Intl` of the browser. |
+| [src/text/spoken/](../src/text/spoken/) | The subtitle of each spoken line, one file for each language. |
+| [src/ui/speech.ts](../src/ui/speech.ts) | The way of a spoken line to its subtitle. |
+| [src/ui/subtitles.ts](../src/ui/subtitles.ts), [subtitles.css](../src/ui/subtitles.css) | Which line shows, and for how long. |
+| [src/ui/subtitlesOpen.ts](../src/ui/subtitlesOpen.ts), [subtitlesFeature.ts](../src/ui/subtitlesFeature.ts) | Bring the subtitles into the game after the first picture. |
+
+- **Ask, do not keep.** Ask for a text at the moment it shows, for example `say().door.stuck`. Then a new choice counts at once.
+- **Loading.** Only English is in the start code. Another language is a file of its own. The start waits for it for 3 s at most, then the game starts in English and the texts change when they come. If a file does not load, the old language stays and the options say so.
+- **The choice** is in the browser storage under `trudering-open-world.language`. The language of the browser does not count.
+- **A new text.** Add its key to `en.ts` or `enMenus.ts`, then to the three other languages. The type check fails while one is missing.
+- **What the subtitles hear:** the long lines of the street, the short shouts of people and drivers, the arrest scene and the people in the houses.
+- **What shows.** A short shout shows up to 12 m from the player and in front of the camera, a long line up to 40 m in any direction. A long line goes first. A line stays for at least 1 s. A subtitle with the same words as the spoken line is hidden, except that of the cigarette.
+- **Place.** Above the key hint; on a touch screen last in the lane of the notices.
+
+**Check it.** Run `npx vitest run tests/unit/text tests/unit/ui`, then `npm run build` and `npx playwright test tests/e2e/languages.spec.ts`. All tests pass.
