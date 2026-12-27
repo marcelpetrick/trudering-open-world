@@ -1610,6 +1610,13 @@ Node.js, the same engine as Chromium, four runs each, without the warm-up of a s
 coordinates by at most 8 mm. 14 of 142,833 walls get one more window, because their width lies on the limit. 74 door steps stood
 up to 26 cm beside their wall in v0.28.0; now they touch it, because the direction of a wall comes from all its triangles.
 
+### The limit of the start code after v0.32.0 (REQ-073)
+
+The owner lets the limit follow the features ([D-040](decisions.md#decisions)): the measured value and 10 %. Measured on 2026-12-27 on
+0.32.22 with `codeBytes` in [metrics.ts](../tests/perf/metrics.ts): 1,475,952 bytes. So the limit goes from 1,462,099 to 1,623,547 bytes.
+The new bytes are mostly the texts by key, the notes and gauges, the parts that `main.ts` was split into, and the drivers who get out.
+The other limits stay.
+
 ### Room in the start code (REQ-073)
 
 The code of the start may have 1,462,099 bytes ([budget](#check-a-performance-budget)). v0.29.0 had 1,457,686. Each candidate
