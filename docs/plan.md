@@ -320,35 +320,35 @@ The owner gave 23 change requests ([the text](change-requests-2026-12-26.md)). E
 | 3 | Life in the streets, ten police cars, the riders of the bus, balloons, shots of paint and the bicycle | v0.34.0 |
 | 4 | More people and cars by the measured time, and the review of the whole | v0.34.0 |
 
-State on 2026-12-27. *Built* means: committed with its tests on a work branch; of all these only the light is on `main`. *In work* means: a work branch for it exists, without a commit for it. All else is *open*.
+State on 2026-12-27. *Built* means: committed with its tests on a work branch; of all these only the light is on `main`. *Not yet in the game* means: the game does not use the built parts, also after the merge. *In work* means: a work branch for it exists, without a commit for it. All else is *open*.
 
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
 | CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | open | – | – | T1 | v0.33.0 |
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | open | – | – | PO2, PO4 | v0.33.0 |
-| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in work | – | AU2, PO1 | P3, PO5 | v0.34.0 |
-| CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built | PO3 | – | PO6 | v0.34.0 |
-| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built | T2 | – | B5, T3 | v0.33.0 |
+| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | part built, part in work | AU2 | PO1 | P3, PO5 | v0.34.0 |
+| CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built, not yet in the game | PO3 | – | PO6 | v0.34.0 |
+| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not yet in the game | T2 | – | B5, T3 | v0.33.0 |
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | open | – | – | B1, B3, B6, B7 | v0.32.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | open | – | – | P4, P5, P8, P9 | v0.34.0 |
-| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, part in work | P1 | AU0 | P2, P3, P6, P7, P8, P9 | v0.34.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | part built, part in work | SC2, SC3, SC6, SC7 | SC4, SC5 | SC1, SC8, SC9 | v0.32.0 |
-| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in work | – | S1 | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, not yet in the game | P1, AU0 | – | P2, P3, P6, P7, P8, P9 | v0.34.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | part built | SC2 to SC7 | – | SC1, SC8, SC9 | v0.32.0 |
+| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not yet in the game | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | v0.32.0 |
-| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | in work | – | AU3, R3 | R1, R5, R6, R8 | v0.34.0 |
+| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | part built, not yet in the game | AU3, R3 | – | R1, R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | part built | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | open | – | – | A2, A3 | v0.33.0 |
-| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | part built, part in work | A4, A5 | AU1 | P2, SP, A7, A9 | v0.34.0 |
-| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | part built, part in work | A4, A5, A6 | AU1 | A8, A9 | v0.34.0 |
-| CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in work | – | S5 | S6 | v0.33.0 |
+| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | part built, not yet in the game | A4, A5, AU1 | – | P2, SP, A7, A9 | v0.34.0 |
+| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | part built, not yet in the game | A4, A5, A6, AU1 | – | A8, A9 | v0.34.0 |
+| CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | part built | S5 | – | S6 | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | open | – | – | A1 | v0.33.0 |
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | part built | N0 | – | G1 to G6, LC | v0.34.0 |
-| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | part built, part in work | W4 | AU1 | W1, W2, W3, W5 | v0.33.0 |
-| CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | part built, part in work | T5 | T6 | T7 | v0.32.0; the crowd in v0.33.0 |
-| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | part built, part in work | R2 | AU3, R4 | R7, R8 | v0.34.0 |
+| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | part built, not yet in the game | W4, AU1 | – | W1, W2, W3, W5 | v0.33.0 |
+| CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | part built | T5, T6 | – | T7 | v0.32.0; the crowd in v0.33.0 |
+| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | part built, not yet in the game | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
-Of the ground, B2 is in work, and all other parts are open. The game does not use P1, PO3, A4, A5 and W4 yet. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.
+Of the ground, B2 is in work, and all other parts are open. These parts are built, not yet in the game: the rules P1, PO3, T2, A4 and A5, the models W4, R3 (bus) and R4 (bicycle), and the sounds T6 (crowd), S1 (horns), AU0 (talk), AU1 (balloons, leaves) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. S5 is on the big map; the bus stops and the choice of less motion each wait there for a line in `main.ts`. The game can read play equipment (SC4) and school yards (SC5), but the shipped world files have none before SC8. It draws the changed models of A6 (tank) and R2 (cats), but nothing fires, and nobody rides the bicycle. Of N0 it uses the larger buffers; nobody has paint on their clothes or a bent elbow yet.
 
 The letters: B and C the ground, T driving, P people, PO police, R bus and bicycle, SC schools, S horns and maps, A airplane and balloons, AU sounds, W animals, G numbers of people and cars, LC more places for the contact shade, SP people hit by water and paint.
 

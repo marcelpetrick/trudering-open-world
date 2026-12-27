@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The model of the school bus: its size, doors, seats, passengers, decals and damage.
+// REQ-090: the model of the school bus: its size, doors, seats, passengers, decals and damage.
 import {
   Box3,
   DoubleSide,

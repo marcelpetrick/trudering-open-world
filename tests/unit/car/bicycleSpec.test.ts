@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the kids' bicycle drives: the numbers of the design, measured with the real physics.
+// REQ-093: how the kids' bicycle drives: the numbers of the design, measured with the real physics.
 import { describe, expect, it } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import {

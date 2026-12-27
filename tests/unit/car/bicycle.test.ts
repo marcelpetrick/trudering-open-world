@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The model of the kids' bicycle: its parts, the places of the rider and the cat, and how it moves.
+// REQ-093: the model of the kids' bicycle: its parts, the places of the rider and the cat, and how
+// it moves.
 import {
   Box3,
   DoubleSide,
