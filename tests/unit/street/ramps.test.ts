@@ -6,9 +6,12 @@ import type { CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { redHatchback } from "../../../src/car/spec";
 import {
+  APRON,
+  apronOf,
   nearWalk,
   placeRamps,
   rampAt,
+  rampGround,
   rampObstacle,
   RAMP_COUNT,
   RAMP_SIZES,
@@ -45,6 +48,40 @@ describe("the shape", () => {
   });
 });
 
+describe("the earth over a hole before a ramp", () => {
+  /** A hole 8 m wide and 40 cm deep, in the middle 4 m before the low end. */
+  const hole = (x: number) => 1 - 0.4 * Math.max(0, 1 - Math.abs(x - 6) / 4);
+  const apron = apronOf(ramp, hole);
+  const filled: Ramp = { ...ramp, ...(apron && { apron }) };
+  const height = withRamps(hole, [filled]);
+
+  test("only a hole deeper than 10 cm gets it", () => {
+    expect(apron).toEqual([1, 1]);
+    expect(apronOf(ramp, () => 1)).toBeUndefined();
+    expect(apronOf(ramp, (x) => 1 + (hole(x) - 1) * 0.24)).toBeUndefined();
+    expect(apronOf(ramp, (x) => 1 + (hole(x) - 1) * 0.26)).toBeDefined();
+    // A hump is no hole.
+    expect(apronOf(ramp, (x) => 2 - hole(x))).toBeUndefined();
+  });
+
+  test("it is level up to the ramp and under it, thins out at its sides, and leaves a hump", () => {
+    for (let x = 2; x <= 10; x += 0.5) expect(height(x, 20)).toBeCloseTo(1, 9);
+    expect(height(13, 20)).toBeCloseTo(1.225, 9);
+    const side = 20 + RAMP_WIDTH / 2;
+    expect(height(6, side)).toBeCloseTo(1, 9);
+    expect(height(6, side + APRON.fade / 2)).toBeCloseTo(0.8, 9);
+    expect(height(6, side + APRON.fade)).toBeCloseTo(0.6, 9);
+    expect(rampGround(filled, -6, 0, 1.3)).toBe(1.3);
+  });
+
+  test("it begins without a step, also where the ground beside the middle is lower", () => {
+    expect(rampGround(filled, -APRON.length - 0.01, 2, 0.5)).toBe(0.5);
+    expect(rampGround(filled, -APRON.length, 2, 0.5)).toBe(0.5);
+    expect(rampGround(filled, -APRON.length + APRON.fade / 2, 2, 0.5)).toBeCloseTo(0.75, 9);
+    expect(rampGround(filled, -APRON.length + APRON.fade, 2, 0.5)).toBeCloseTo(1, 9);
+  });
+});
+
 describe("a car at a ramp", () => {
   const { ring, passing } = rampObstacle(ramp);
   const grid = createCarCollisionGrid([ring], [], 12, "fence", passing);
@@ -74,6 +111,17 @@ describe("a car at a ramp", () => {
     expect(meets(22, 20, -Math.PI / 2)).toBe("fence");
     expect(meets(15, 14, 0)).toBe("fence");
     expect(meets(15, 26, Math.PI)).toBe("fence");
+  });
+
+  test("a vehicle of 12 m gets on it and off it without a hit", () => {
+    const long = { ...redHatchback, length: 12, width: 2.5 };
+    const at = (step: number): CarState => ({
+      ...{ x: step * 0.4, z: 20, heading: Math.PI / 2, speed: 24, steerAngle: 0 },
+    });
+    for (let step = 0; step < 80; step++) {
+      const { contact } = collideCar(grid, at(step), at(step + 1), undefined, undefined, long);
+      expect(contact).toBeUndefined();
+    }
   });
 
   test("a vehicle put into its high part has no room, but one that stands there is not moved", () => {
@@ -163,6 +211,20 @@ describe("the rule", () => {
     const [first] = ramps as [Ramp];
     expect(Math.hypot(first.x, first.z)).toBeGreaterThan(50);
     expect(Math.hypot(first.x, first.z)).toBeLessThan(120);
+  });
+
+  test("gives earth to a ramp behind a hole, and to no other one", () => {
+    const [first] = placeRamps(meadow) as [Ramp];
+    expect(first).not.toHaveProperty("apron");
+    const groundAt = (x: number, z: number) => {
+      const along =
+        (x - first.x) * Math.sin(first.heading) + (z - first.z) * Math.cos(first.heading);
+      return -0.3 * Math.max(0, 1 - Math.hypot(along + 5, x - first.x, z - first.z) / 9);
+    };
+    const ramps = placeRamps({ ...meadow, groundAt });
+    expect(ramps.filter(({ apron }) => apron).map(({ x, z }) => [x, z])).toEqual([
+      [first.x, first.z],
+    ]);
   });
 
   test("keeps the way clear: no street, no slope, nothing solid, no path, inside the world", () => {

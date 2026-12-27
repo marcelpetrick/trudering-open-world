@@ -255,7 +255,7 @@ describe("the called car", () => {
     const grid = createCarCollisionGrid([outline], [], 12, "fence", passing);
     const [sin, cos] = [Math.sin(ramp.heading), Math.cos(ramp.heading)];
     const along = (metres: number) => ({ x: ramp.x + metres * sin, z: ramp.z + metres * cos });
-    const from = 0.42 * ramp.length;
+    const from = 0.36 * ramp.length;
     const high = {
       ...{ ...along((from + ramp.length) / 2), heading: ramp.heading },
       ...{ halfLength: (ramp.length - from) / 2, halfWidth: RAMP_WIDTH / 2 },

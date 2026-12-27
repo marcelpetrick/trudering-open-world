@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-067: the look of the wooden ramps: planks, sides, posts and a red and white edge.
+// REQ-067: the look of the wooden ramps: planks, sides, posts and a red and white edge,
+// and the earth over a hole before one.
 import { Vector3 } from "three";
 import { expect, test } from "vitest";
 import { rampGeometry } from "../../../src/street/rampMesh";
-import { RAMP_WIDTH, withRamps, type Ramp } from "../../../src/street/ramps";
+import { APRON, RAMP_WIDTH, withRamps, type Ramp } from "../../../src/street/ramps";
 
 const ramp: Ramp = { x: 10, z: 20, heading: Math.PI / 2, length: 6, height: 0.9 };
 const ground = (x: number) => 2 + x / 100;
@@ -47,4 +48,33 @@ test("red and white boards mark the edge, and more ramps make one longer geometr
   for (const { at } of [...red, ...white]) expect(at.x).toBeGreaterThan(15.5);
   const two = rampGeometry([ramp, { ...ramp, x: 100 }], ground);
   expect(two.getAttribute("position").count).toBe(2 * position.count);
+});
+
+test("the earth over a hole lies just above the ground that carries the wheels, and ends in it", () => {
+  // It falls 2 cm per metre beside the way too, so the sides are filled as well.
+  const hole = (x: number, z: number) => 2 - 0.5 * Math.max(0, 1 - Math.hypot(x - 5, z - 20) / 9);
+  const filled: Ramp = { ...ramp, apron: [2, 2] };
+  const height = withRamps(hole, [filled]);
+  const points = rampGeometry([filled], hole).getAttribute("position");
+  const tones = rampGeometry([filled], hole).getAttribute("color");
+  const earth = Array.from({ length: points.count }, (_, i) => i)
+    .filter((i) => Math.abs(tones.getX(i) - 0.16) < 1e-3)
+    .map((i) => new Vector3().fromBufferAttribute(points, i));
+  // 12 rows of 8 parts before the ramp, and one part on each side along its 6 m; two triangles each.
+  expect(earth).toHaveLength((12 * 8 + 6 * 2) * 6);
+  let inner = 0;
+  for (const { x, y, z } of earth) {
+    const across = Math.abs(z - 20);
+    const edge = across > RAMP_WIDTH / 2 + APRON.fade - 0.01 || x < 10 - APRON.length + 0.01;
+    if (edge) expect(y).toBeCloseTo(hole(x, z) - 0.03, 4);
+    else if (x < 9.99) {
+      expect(y).toBeCloseTo(height(x, z) + 0.03, 4);
+      inner += 1;
+    }
+  }
+  expect(inner).toBeGreaterThan(300);
+  // Without a hole there is none.
+  expect(rampGeometry([ramp], hole).getAttribute("position").count).toBe(
+    points.count - earth.length,
+  );
 });

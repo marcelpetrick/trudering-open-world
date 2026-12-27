@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** REQ-067: the picture of the wooden ramps: planks, side boards and a red and white edge. */
+/**
+ * REQ-067: the picture of the wooden ramps: planks, side boards and a red and white edge, and the
+ * earth that fills a hole before one.
+ */
 import { BufferGeometry, Float32BufferAttribute } from "three";
-import { deckHeight, RAMP_WIDTH, type Ramp } from "./ramps";
+import { APRON, RAMP_WIDTH, rampGround, type Ramp } from "./ramps";
 
 type Point = readonly [x: number, y: number, z: number];
 type Tone = readonly [r: number, g: number, b: number];
@@ -16,9 +19,13 @@ const WOOD: readonly Tone[] = [
 const SIDE: Tone = [0.2, 0.12, 0.06];
 const RED: Tone = [0.6, 0.02, 0.02];
 const WHITE: Tone = [0.8, 0.8, 0.78];
+const EARTH: Tone = [0.16, 0.11, 0.06];
 /** Width of a plank along the ramp, and the parts across it that follow the ground. */
 const PLANK = 0.25;
 const PARTS = 10;
+/** The earth has rows of this length (m), and so many parts between its thin sides. */
+const ROW = 1;
+const EARTH_PARTS = 6;
 /** The planks lie so far (m) above the height that carries the wheels, and the sides reach into the ground. */
 const LIFT = 0.03;
 const SUNK = 0.12;
@@ -44,7 +51,7 @@ export function rampGeometry(
     const point = (along: number, across: number, up: (ground: number, deck: number) => number) => {
       const [px, pz] = [x + along * sin + across * cos, z + along * cos - across * sin];
       const ground = groundAt(px, pz);
-      return [px, up(ground, ground + deckHeight(ramp, along) + LIFT), pz] as const;
+      return [px, up(ground, rampGround(ramp, along, across, ground) + LIFT), pz] as const;
     };
     const top = (_: number, deck: number) => deck;
     const low = (ground: number) => ground - SUNK;
@@ -88,6 +95,30 @@ export function rampGeometry(
         );
       back(low, board, WOOD[part % WOOD.length] as Tone);
       back(board, top, painted(part));
+    }
+    if (!ramp.apron) continue;
+    const bare = { ...ramp, height: 0 };
+    const [first, side] = [-APRON.length, half + APRON.fade];
+    /** The earth without the deck; its outer edge goes into the ground. */
+    const earth = (along: number, across: number): Point => {
+      const [px, pz] = [x + along * sin + across * cos, z + along * cos - across * sin];
+      const ground = groundAt(px, pz);
+      const edge = along === first || Math.abs(across) === side;
+      return [px, edge ? ground - LIFT : rampGround(bare, along, across, ground) + LIFT, pz];
+    };
+    const cuts = Array.from(
+      { length: EARTH_PARTS + 1 },
+      (_, part) => -half + (part * RAMP_WIDTH) / EARTH_PARTS,
+    );
+    const all = [-side, ...cuts, side];
+    for (let from = first; from < length; from += ROW) {
+      const to = from + ROW;
+      for (let part = 0; part < all.length - 1; part++) {
+        // Under the deck nobody sees it.
+        if (from >= 0 && part > 0 && part < all.length - 2) continue;
+        const [a, b] = [all[part] as number, all[part + 1] as number];
+        face(earth(from, a), earth(to, a), earth(to, b), earth(from, b), EARTH);
+      }
     }
   }
   const geometry = new BufferGeometry();

@@ -8,16 +8,16 @@ const ANGLE = Math.PI / 12;
 const [ALONG, ACROSS] = [5, -0.3];
 
 /**
- * Where the car starts: metres along the way of the ramp and across it, its turn and speed. The speed
- * has little margin: at 140 and at 144 km/h the car hits the side of a van.
+ * Where the car starts: metres along the way of the ramp and across it, its turn and speed. Every
+ * type of parked car is hit from above at 104 to 112 km/h.
  */
 export const JUMP = {
   along: ALONG - 20 * Math.cos(ANGLE),
   across: ACROSS - 20 * Math.sin(ANGLE),
   turn: ANGLE,
-  kmh: 142,
+  kmh: 108,
 } as const;
 
 /** How far (m) along the way of the ramp the parked car stands, in the way of the jump. */
-const PARKED = 46.2;
+const PARKED = 35.5;
 export const PARKED_AT = { along: PARKED, across: ACROSS + (PARKED - ALONG) * Math.tan(ANGLE) };

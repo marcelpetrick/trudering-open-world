@@ -14,27 +14,44 @@ export interface Ramp {
   readonly heading: number;
   readonly length: number;
   readonly height: number;
+  /** Earth over a hole before the ramp and under it, where there is one. */
+  readonly apron?: Apron;
 }
+
+/** World heights of the straight line up to which the earth fills, at its low and its high end. */
+export type Apron = readonly [from: number, to: number];
 
 type HeightAt = (x: number, z: number) => number;
 
 /** Wide enough for the tank (3.7 m). */
 export const RAMP_WIDTH = 4.6;
-/** Small, middle and big; the edge is 24 to 26 % steep. */
+/**
+ * Small, middle and big; the edge is 30 to 32 % steep. From higher ones a jump at 140 km/h would
+ * end behind the free way (LANDING).
+ */
 export const RAMP_SIZES = [
-  { length: 5, height: 0.6 },
-  { length: 6, height: 0.75 },
-  { length: 7, height: 0.9 },
+  { length: 5, height: 0.8 },
+  { length: 6, height: 0.9 },
+  { length: 7, height: 1.05 },
 ] as const;
 export const RAMP_COUNT = 10;
 /** Least distance (m) between two ramps. */
 export const RAMP_SPACING = 220;
 
 /** The solid part begins at this share of the length: before it a ramp is as low as a kerb. */
-const SOLID_FROM = 0.42;
-/** A car drives onto it from so far (m) before its low end, and rolls so far over its edge. */
-const APPROACH = 3;
-const LEAVE = 4.5;
+const SOLID_FROM = 0.36;
+/**
+ * The middle of a vehicle comes onto it from so far (m) before its low end, and rolls so far over its
+ * edge: enough for one that is 12 m long.
+ */
+const APPROACH = 6;
+const LEAVE = 7;
+/**
+ * The earth begins so far (m) before the low end and ends under the edge. It thins out over `fade`
+ * beside the ramp and where it begins. A ramp gets it only when a hole under the line is deeper
+ * than `least`.
+ */
+export const APRON = { length: 12, fade: 1.5, least: 0.1, step: 0.5 } as const;
 /** A car in the air is over it from this share of its height on. */
 const OVER = 0.8;
 
@@ -49,13 +66,51 @@ export function deckHeight({ length, height }: Ramp, along: number): number {
   return height * (along / length) ** 2;
 }
 
-/** No point of a ramp is so far (m) from its low end. */
+/** No point of a ramp is so far (m) from its low end, and none of its earth. */
 const REACH = 8;
+const APRON_REACH = 14;
+
+/** Whether a point is within this square around the low end: the quick test for every wheel. */
+const isNear = ({ x, z }: Ramp, px: number, pz: number, reach: number) =>
+  Math.abs(px - x) <= reach && Math.abs(pz - z) <= reach;
+
+/**
+ * Height of what carries the wheels at a place along and across a ramp, over this bare ground: the
+ * earth before it and under it, and the deck.
+ */
+export function rampGround(ramp: Ramp, along: number, across: number, ground: number): number {
+  const { length, apron } = ramp;
+  if (along > length) return ground;
+  const side = Math.abs(across) - RAMP_WIDTH / 2;
+  let height = ground;
+  if (apron && along >= -APRON.length && side < APRON.fade) {
+    const [from, to] = apron;
+    const run = along + APRON.length;
+    const line = from + ((to - from) * run) / (APRON.length + length);
+    const share = Math.min(1, 1 - side / APRON.fade, run / APRON.fade);
+    height += Math.max(0, line - ground) * share;
+  }
+  return along >= 0 && side <= 0 ? height + deckHeight(ramp, along) : height;
+}
+
+/** The earth that a ramp needs, so that a vehicle does not jump out of a hole before it. */
+export function apronOf(ramp: Ramp, groundAt: HeightAt): Apron | undefined {
+  const { x, z, heading, length } = ramp;
+  const at = (along: number) =>
+    groundAt(x + along * Math.sin(heading), z + along * Math.cos(heading));
+  const apron: Apron = [at(-APRON.length), at(length)];
+  for (let along = -APRON.length; along <= length; along += APRON.step) {
+    const ground = at(along);
+    if (rampGround({ ...ramp, height: 0, apron }, along, 0, ground) - ground > APRON.least)
+      return apron;
+  }
+  return undefined;
+}
 
 /** The ramp under a point. */
 export function rampAt(ramps: readonly Ramp[], x: number, z: number): Ramp | undefined {
   return ramps.find((ramp) => {
-    if (Math.abs(x - ramp.x) > REACH || Math.abs(z - ramp.z) > REACH) return false;
+    if (!isNear(ramp, x, z, REACH)) return false;
     const [along, across] = onRamp(ramp, x, z);
     return along >= 0 && along <= ramp.length && Math.abs(across) <= RAMP_WIDTH / 2;
   });
@@ -64,8 +119,9 @@ export function rampAt(ramps: readonly Ramp[], x: number, z: number): Ramp | und
 /** The ground with the ramps on it; a ramp that joins the list later counts from then on. */
 export function withRamps(groundAt: HeightAt, ramps: readonly Ramp[]): HeightAt {
   return (x, z) => {
-    const ramp = rampAt(ramps, x, z);
-    return groundAt(x, z) + (ramp ? deckHeight(ramp, onRamp(ramp, x, z)[0]) : 0);
+    const ground = groundAt(x, z);
+    const ramp = ramps.find((one) => isNear(one, x, z, one.apron ? APRON_REACH : REACH));
+    return ramp ? rampGround(ramp, ...onRamp(ramp, x, z), ground) : ground;
   };
 }
 
@@ -196,7 +252,7 @@ function hasWay(ramp: Ramp, sites: RampSites, isOpen: ReturnType<typeof openGrou
 
 /** The ramps of a world: from the start outwards, wherever there is room for a jump. */
 export function placeRamps(sites: RampSites): Ramp[] {
-  const { start, bounds, surfaceAt, nearPath } = sites;
+  const { start, bounds, surfaceAt, groundAt, nearPath } = sites;
   const points: { x: number; z: number; far: number }[] = [];
   for (let x = bounds.xMin + SEARCH / 2; x < bounds.xMax; x += SEARCH) {
     for (let z = bounds.zMin + SEARCH / 2; z < bounds.zMax; z += SEARCH) {
@@ -215,7 +271,10 @@ export function placeRamps(sites: RampSites): Ramp[] {
     for (let turn = 0; turn < HEADINGS; turn++) {
       const ramp = { x, z, heading: (turn * 2 * Math.PI) / HEADINGS, ...size };
       if (!hasWay(ramp, sites, isOpen)) continue;
-      if (!nearPath(x, z, PATH_ROOM)) ramps.push(ramp);
+      if (!nearPath(x, z, PATH_ROOM)) {
+        const apron = apronOf(ramp, groundAt);
+        ramps.push(apron ? { ...ramp, apron } : ramp);
+      }
       break;
     }
   }
