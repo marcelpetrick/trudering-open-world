@@ -71,12 +71,15 @@ async function choose(page: Page, name: string) {
   await expect(menu).toBeHidden();
 }
 
+/** The keys of the flight in each round: fast, ahead and up. */
+const FLIGHT = ["ShiftLeft", "KeyW", "Space"] as const;
+
 async function fly(page: Page) {
   await page.keyboard.press("KeyV");
   await expect.poll(() => mode(page)).toBe("fly");
-  for (const key of ["ShiftLeft", "KeyW", "Space"]) await page.keyboard.down(key);
+  for (const key of FLIGHT) await page.keyboard.down(key);
   await wait(page, 10);
-  for (const key of ["ShiftLeft", "KeyW", "Space"]) await page.keyboard.up(key);
+  for (const key of FLIGHT) await page.keyboard.up(key);
   await page.keyboard.press("KeyV");
   await expect.poll(() => page.evaluate(() => window.__game?.chute)).toBeUndefined();
 }
@@ -84,20 +87,26 @@ async function fly(page: Page) {
 /**
  * three.js counts a geometry from its first picture on. A look all round from above draws every
  * square of the town once, so what the flight of a round happens to see adds nothing.
+ * It looks at the start and again where a flight of a round ends, more than 500 m away.
  */
 async function lookAround(page: Page) {
   await page.keyboard.press("KeyV");
   await expect.poll(() => mode(page)).toBe("fly");
-  await page.keyboard.down("Space");
-  await wait(page, 5);
-  await page.keyboard.up("Space");
-  for (let turn = 0; turn < 8; turn++) {
-    await page.mouse.move(900, 360);
-    await page.mouse.down();
-    await page.mouse.move(650, 360, { steps: 5 });
-    await page.mouse.up();
-    await drawnNow(page);
-    await wait(page, 1);
+  for (const [keys, seconds] of [
+    [["Space"], 5],
+    [FLIGHT, 10],
+  ] as const) {
+    for (const key of keys) await page.keyboard.down(key);
+    await wait(page, seconds);
+    for (const key of keys) await page.keyboard.up(key);
+    for (let turn = 0; turn < 8; turn++) {
+      await page.mouse.move(900, 360);
+      await page.mouse.down();
+      await page.mouse.move(650, 360, { steps: 5 });
+      await page.mouse.up();
+      await drawnNow(page);
+      await wait(page, 1);
+    }
   }
   await page.keyboard.press("KeyV");
   await expect.poll(() => page.evaluate(() => window.__game?.chute)).toBeUndefined();
