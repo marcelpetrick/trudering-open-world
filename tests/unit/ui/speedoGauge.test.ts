@@ -36,7 +36,7 @@ describe("the scales (REQ-064)", () => {
   });
 
   it("has one of its own for the airplane, without a town limit and an engine", () => {
-    expect(PLANE_SCALE).toEqual({ max: 180, step: 20 });
+    expect(PLANE_SCALE).toEqual({ max: 220, step: 20 });
     // The fastest climb at full speed.
     expect(Math.hypot(FAST_SPEED, 18) * 3.6).toBeLessThan(PLANE_SCALE.max);
   });
@@ -95,7 +95,7 @@ describe("the marks (REQ-064)", () => {
   it("has no red mark for the airplane", () => {
     const marks = dialMarks(PLANE_SCALE, 1, 15);
     expect(marks.some(({ red }) => red)).toBe(false);
-    expect(labels(marks)).toEqual([0, 20, 40, 60, 80, 100, 120, 140, 160, 180]);
+    expect(labels(marks)).toEqual([0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220]);
   });
 });
 

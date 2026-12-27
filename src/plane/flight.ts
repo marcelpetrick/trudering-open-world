@@ -15,9 +15,9 @@ import type { Solids } from "./solids";
 
 /** The ball around the model, in metres (the model test keeps every part inside it). */
 export const PLANE_RADIUS = 1.05;
-/** Full speed ahead without and with Shift, and backwards, in m/s. */
+/** Full speed ahead without and with Shift (200 km/h, REQ-057), and backwards, in m/s. */
 export const SPEED = 22;
-export const FAST_SPEED = 45;
+export const FAST_SPEED = 200 / 3.6;
 const BACK_SPEED = 8;
 /** Climb and sink speed without and with Shift, in m/s. */
 const CLIMB = 10;

@@ -47,6 +47,29 @@ describe("REQ-057 flying", () => {
     expect(run({ ...IDLE, forward: 2 }, 600).vz).toBeCloseTo(SPEED, 2);
   });
 
+  it("REQ-057 CR-19 reaches 200 km/h with Shift and covers 500 m in 9 s", () => {
+    const plane = newPlane(0, 50, 0, 0);
+    const kmh = () => speedOf(plane) * 3.6;
+    const go = (steps: number) => {
+      for (let step = 0; step < steps; step++) stepPlane(plane, FULL, open);
+    };
+    // 199 km/h after 3.32 s and 150 m.
+    go(198);
+    expect(kmh()).toBeLessThan(199);
+    go(3);
+    expect(kmh()).toBeGreaterThan(199);
+    expect(plane.z).toBeGreaterThan(145);
+    expect(plane.z).toBeLessThan(155);
+    go(39);
+    const { z } = plane;
+    go(540);
+    expect(Math.abs(plane.z - z - 500)).toBeLessThan(1);
+    expect(kmh()).toBeCloseTo(200, 1);
+    // Level flight, and never faster.
+    expect(plane.y).toBe(50);
+    expect(kmh()).toBeLessThanOrEqual(200);
+  });
+
   it("turns right with D and left with A, and banks into the turn", () => {
     const right = run({ ...FULL, turn: 1 }, 30);
     // Seen from above with north up, heading 0 is south, so right is west (-x).

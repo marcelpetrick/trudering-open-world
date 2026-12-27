@@ -266,7 +266,7 @@ describe("createSpeedometer (REQ-064)", () => {
   it("follows the airplane without a gear and an engine", () => {
     const { speedometer, shown } = page();
     speedometer.update(frame({ scale: PLANE_SCALE, speed: 90 }));
-    expect(shown()).toEqual({ needle: "0deg", speed: "90" });
+    expect(shown()).toEqual({ needle: "-24.5deg", speed: "90" });
   });
 
   it("leaves out the odometer on a very small dial", () => {
