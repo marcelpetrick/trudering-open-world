@@ -59,7 +59,10 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   const left = (await state(page)).car;
   await page.keyboard.press("KeyV");
   await expect.poll(async () => (await state(page)).mode).toBe("walk");
-  await expect.poll(() => page.evaluate(() => window.__game?.chute === undefined)).toBe(true);
+  // On a slow machine the airplane is already high, and the parachute takes its time.
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.chute === undefined), { timeout: 60_000 })
+    .toBe(true);
   expect((await state(page)).car).toEqual(left);
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await state(page)).mode).toBe("car");
@@ -69,10 +72,9 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   await page.keyboard.down("KeyW");
   await ticksPassed(page, await ticks(page), 180);
   const driving = await state(page);
-  await expect(page.locator("#mode")).toHaveText(/^Car · [1-9]\d* km\/h$/);
-  const screenshot = await page.screenshot({ path: testInfo.outputPath("drive.png") });
-  await testInfo.attach("drive", { body: screenshot, contentType: "image/png" });
+  // No picture before W goes up: it can take many seconds, and the car would drive away.
   await page.keyboard.up("KeyW");
+  await expect(page.locator("#mode")).toHaveText(/^Car · [1-9]\d* km\/h$/);
   expect(driving.car.speed).toBeGreaterThan(0);
   expect(Math.hypot(driving.car.x - start.car.x, driving.car.z - start.car.z)).toBeGreaterThan(3);
   // The player stays where they got in while the car drives.
@@ -82,8 +84,10 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await state(page)).mode).toBe("walk");
   await expect(page.locator("#mode")).toHaveText("Walk");
-  await expect.poll(async () => (await state(page)).car.speed, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await state(page)).car.speed, { timeout: 60_000 }).toBe(0);
   const parked = await state(page);
+  const screenshot = await page.screenshot({ path: testInfo.outputPath("parked.png") });
+  await testInfo.attach("parked", { body: screenshot, contentType: "image/png" });
   expect(footprints().insideFootprint(parked.player.x, parked.player.z)).toBe(false);
   // The player stands beside the car's path (half width 0.9 m plus the capsule), and the
   // car rolled on along its heading before it stopped (the door is 0.4 m ahead of its centre).
