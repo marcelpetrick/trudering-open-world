@@ -6,9 +6,9 @@
  * calls `installFeatures` once, when the frame is there and before the first picture.
  *
  * Still to come, each with the part that brings it: the actions of the keys and the touch buttons,
- * the subtitles, and `splash`, the drops of a burst balloon (REQ-096).
+ * and `splash`, the drops of a burst balloon (REQ-096).
  */
-import type { Object3D, Scene } from "three";
+import type { Camera, Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
 import { installRampCheers } from "../car/cheers";
 import type { CarCollisionGrid } from "../car/collision";
@@ -24,6 +24,8 @@ import type { Ramp } from "../street/ramps";
 import type { Gauges } from "../ui/gauges";
 import type { Notes } from "../ui/notes";
 import { wildlife } from "../wildlife/near";
+import type { Speaker } from "../ui/speech";
+import { subtitles } from "../ui/subtitlesFeature";
 import type { BodiesNow } from "./bodies";
 import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
@@ -55,7 +57,12 @@ export interface Game {
   readonly notes: Notes;
   readonly gauges: Gauges;
 
+  /** Who says something in a bubble of their own: in the arrest scene and in a house (REQ-084). */
+  speakers(): readonly Speaker[];
+
   readonly scene: Scene;
+  /** The camera of the world outside. */
+  readonly camera: Camera;
   /** Builds the shaders of a group beside the game. It ends also when the graphics card is gone. */
   compile(group: Object3D): Promise<void>;
   /** Adds a late group to the scene once its shaders are built; the result takes it out. */
@@ -106,7 +113,7 @@ export interface Game {
 export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
-export const FEATURES: readonly Feature[] = [installRampCheers, wildlife];
+export const FEATURES: readonly Feature[] = [installRampCheers, wildlife, subtitles];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
   for (const install of features) install(game);

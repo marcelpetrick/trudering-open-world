@@ -157,8 +157,8 @@ export interface NpcEvent extends Partial<Honk> {
   readonly time: number;
   readonly x: number;
   readonly z: number;
-  /** What a person shouts (REQ-031, REQ-096): the key of its subtitle. */
-  readonly line?: Shout;
+  /** What the bubble of a person or a driver says (REQ-031, REQ-068): the key of its subtitle. */
+  readonly line?: Shout | (typeof DRIVER_LINES)[number] | undefined;
 }
 
 /** REQ-090: somebody who waits for the bus, gets on or off, or walks away from it. */
@@ -396,9 +396,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   // REQ-068: the damage, the drivers and the way back into the traffic.
   const aftermath = createAftermath(graph, flightWorld, inside, (cue) => {
     const { driver } = cue;
-    const event = record("complain", driver.id, driver.x, driver.z);
-    if (hear?.(cue)) driver.shouting = 0;
-    else options.onShout?.(event);
+    const { id, x, z } = driver;
+    if (hear?.(cue)) {
+      driver.shouting = 0;
+      record("complain", id, x, z);
+    } else options.onShout?.(record("complain", id, x, z, { line: DRIVER_LINES[driver.line] }));
   });
   /** REQ-088: whoever speaks the lines of the drivers in place of the short ones. */
   let hear: ((cue: DriverCue) => boolean) | undefined;

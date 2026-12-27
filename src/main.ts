@@ -206,6 +206,7 @@ import { LONG_NOTE_MS, createNotes } from "./ui/notes";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { showMode } from "./ui/modeLabel";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
+import { speakersOf } from "./ui/speech";
 import { readGauge } from "./ui/speedoGauge";
 import { createSpeedometer } from "./ui/speedometer";
 import "./ui/speedometer.css";
@@ -2407,7 +2408,7 @@ async function start() {
     ...{ gauges, notes },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
-    ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile) },
+    ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile), camera },
     ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     get audio() {
       return audio;
@@ -2415,6 +2416,7 @@ async function start() {
     player: playerNow,
     seat: () => seatOf(playerNow().state, play.vehicle.spec.id),
     held: () => police.holds,
+    speakers: () => speakersOf(police, porch?.house),
     ear: () => earPoint(playerNow(), world.heightAt),
     grid: () => breakables.grid,
     people: () => npcs.now?.simulation,

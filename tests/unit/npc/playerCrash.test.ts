@@ -359,7 +359,9 @@ describe("REQ-088 whoever speaks the lines of the drivers", () => {
     expect(scene.driver()).toMatchObject({ stage: "yell", shout: null });
     expect(scene.npc.aftermath.drivers[0]?.waving).toBeGreaterThan(0);
     // The log of the reactions knows it all the same.
-    expect(scene.npc.events.at(-1)?.kind).toBe("complain");
+    expect(scene.npc.events.at(-1)).toMatchObject({ kind: "complain", id: scene.id });
+    // Its subtitle is that of the long line, and not of a short one (REQ-084).
+    expect(scene.npc.events.at(-1)?.line).toBeUndefined();
     scene.run(8);
     expect(heard).toEqual(["yell", "look"]);
     expect(onShout).toHaveBeenCalledTimes(1);

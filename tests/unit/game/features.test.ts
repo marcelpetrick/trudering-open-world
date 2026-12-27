@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { installRampCheers } from "../../../src/car/cheers";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";
 import { wildlife } from "../../../src/wildlife/near";
+import { subtitles } from "../../../src/ui/subtitlesFeature";
 
 it("gives the same game to each feature, once and in the order of the list", () => {
   const game = {} as Game;
@@ -17,7 +18,7 @@ it("gives the same game to each feature, once and in the order of the list", () 
 });
 
 it("takes the list of the game when it gets no other", () => {
-  expect(FEATURES).toEqual([installRampCheers, wildlife]);
+  expect(FEATURES).toEqual([installRampCheers, wildlife, subtitles]);
   // In the scenes of the tests none of them does anything.
   expect(() => installFeatures({ scenes: true } as Game)).not.toThrow();
 });

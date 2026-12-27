@@ -55,6 +55,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const heard: number[] = [];
     // A complaint sounds like the shout of any other person.
     const { npc, id, run, hit, graph } = oneCar({ onShout: (event) => heard.push(event.id) });
+    const complaint = () => npc.events.find(({ kind }) => kind === "complain");
     hit(20);
     expect(npc.cars).toEqual([]);
     expect(npc.aftermath.waits(id)).toBe(true);
@@ -62,6 +63,8 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const [driver] = npc.states().drivers;
     expect(driver).toMatchObject({ id });
     expect(DRIVER_LINES).toContain(driver?.shout);
+    // The key of its subtitle (REQ-084).
+    expect(complaint()?.line).toBe(driver?.shout);
     run(3);
     expect(npc.states().drivers[0]?.shout).toBeNull();
     run(35);

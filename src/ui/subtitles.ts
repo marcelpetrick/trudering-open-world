@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-084, REQ-088: the subtitle, one line in the page with the meaning of what somebody says. It
- * loads after the start. The rule is pure; the part for the page is small. REQ-084: not used by the
- * game until the subtitles open.
+ * loads after the start. The rule is pure; the part for the page is small. subtitlesOpen.ts brings
+ * both into the game.
  */
 import type { XZ } from "../npc/street/nearMiss";
 import { ROUNDING } from "../npc/street/startRules";
@@ -106,6 +106,8 @@ export function createSubtitles<Language extends string>(
   let texts: Spoken | undefined;
   let chosen: Language | undefined;
   return {
+    /** For who puts it into another place of the page. */
+    element,
     say,
     hush,
     /** Call it once for each picture. */

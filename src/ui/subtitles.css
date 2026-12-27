@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The subtitle (subtitles.ts): above the key hint, or the last note of the lane on a touch screen. */
+.hud #subtitle {
+  box-sizing: border-box;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+
+.hud #subtitle:empty {
+  display: none;
+}
+
+/* It stays beside the middle third of the window, which belongs to the picture (A-82). */
+.hud > #subtitle {
+  max-width: max(var(--side), 14rem);
+  padding: 0.4rem 0.75rem;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* The result of an errand takes the lower left corner (index.html); the subtitle stands beside it. */
+.hud:has(#mission-result:not([hidden])) > #subtitle {
+  position: fixed;
+  left: calc(var(--pad) + 21.5rem);
+  bottom: calc(var(--pad) + 4.5rem);
+}
