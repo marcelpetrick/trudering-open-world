@@ -46,6 +46,8 @@ const street: Partial<Record<BreakKind, Partial<StreetLifeData>>> = {
   camera: {
     speedTraps: [{ x: 9, z: 9, heading: 0, limit: 50, reach: 5, camera: [0, 0] }],
   },
+  play: { play: [[0, 0, 0, "beam"]] },
+  mat: { play: [[0, 0, 0, "matWhite"]] },
 };
 const LIMITS: readonly (readonly [BreakKind, number])[] = [
   ["fence", 15],
@@ -56,6 +58,8 @@ const LIMITS: readonly (readonly [BreakKind, number])[] = [
   ["bikeStand", 25],
   ["postBox", 25],
   ["camera", 35],
+  ["play", 35],
+  ["mat", 10],
   ["smallTree", 35],
   ["bigTree", 50],
 ];

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-059: the street furniture that stops a car until it breaks: benches, bins, bus shelters,
- * bicycle stands, post boxes, speed cameras and what stands on a sports ground. The sizes are those of the drawn shapes
- * (furniture.ts). A name such as "bench:3" is the one of its instance (instances.ts).
+ * bicycle stands, post boxes, speed cameras and what stands on a sports ground or in a school yard.
+ * The sizes are those of the drawn shapes (furniture.ts, play.ts). A name such as "bench:3" is the
+ * one of its instance (instances.ts).
  */
 import type { PointXZ } from "../car/collision";
 import type { BreakKind } from "./breakRules";
 import { FLOODLIGHT, goalSize, HOOP, TABLE, type StreetLifeData } from "./furniture";
+import { FRAME_LIFT, PLAY, type PlaySite } from "./play";
 
 export interface Thing {
   readonly kind: BreakKind;
@@ -19,6 +21,8 @@ export interface Thing {
   readonly lift: number;
   /** Heading of its front (radians from +x toward +z), so it falls on its front or back. */
   readonly face?: number;
+  /** 0 for what does not fall over: it only slides away. */
+  readonly lying?: 0;
   /** Its outline on the ground: a circle or a ring. */
   readonly footprint: number | readonly PointXZ[];
 }
@@ -60,6 +64,22 @@ function roundThing(
   rest: { lift: number; face?: number } = { lift: radius },
 ): Thing {
   return { kind, name, x, z, height, footprint: radius, ...rest };
+}
+
+/** REQ-018: play equipment falls on its side, never on its end; a mat stays flat. */
+function playThing([x, z, heading, kind]: PlaySite, index: number): Thing {
+  const name = `play:${index}`;
+  const { length, width, height, breaks } = PLAY[kind];
+  if (kind === "frame") {
+    const rest = { lift: FRAME_LIFT, face: heading + Math.PI / 6 };
+    return roundThing(breaks, name, height, [x, z], length / 2, rest);
+  }
+  const face = heading + Math.PI / 2;
+  const box = boxThing(breaks, name, height, { x, z, face, depth: width / 2, width: length / 2 });
+  if (breaks === "play") return box;
+  // Without a face it does not turn while it slides.
+  const { footprint } = box;
+  return { kind: breaks, name, x, z, height, lift: 0, lying: 0, footprint };
 }
 
 /** Every breakable piece of street furniture, by the names of its instances. */
@@ -114,5 +134,6 @@ export function collectThings(street: StreetLifeData): Thing[] {
       const box = { x, z, face, depth: TABLE.length / 2, width: TABLE.width / 2 };
       return boxThing("table", `table:${i}`, TABLE.height, box);
     }),
+    ...(street.play ?? []).map(playThing),
   ];
 }

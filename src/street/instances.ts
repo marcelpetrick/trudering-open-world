@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { InstancedMesh, Matrix4, Vector3, type MeshStandardMaterial, type Sphere } from "three";
+import {
+  InstancedMesh,
+  Matrix4,
+  Vector3,
+  type BufferAttribute,
+  type BufferGeometry,
+  type MeshStandardMaterial,
+  type Sphere,
+} from "three";
 import {
   buildFurniture,
   emptyStreetLife,
@@ -9,6 +17,7 @@ import {
 import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
 import { createPacking, type Packed, type StreetVisibility } from "./packing";
+import { PLAY, playGeometry, type PlayKind } from "./play";
 import type { Point2 } from "./speedTrap";
 
 /** `post` names what can break, such as "lamp:3" (REQ-041) or "bench:3" (REQ-059). */
@@ -22,6 +31,12 @@ interface Batch {
   mesh: InstancedMesh;
   packing: ReturnType<typeof createPacking<Placed>>;
   bounds: Sphere;
+}
+/** One shape around the origin. */
+interface Template {
+  readonly geometry: BufferGeometry;
+  readonly triangles: number;
+  readonly lenses: readonly LensRecord[];
 }
 const POINT = new Vector3();
 
@@ -37,9 +52,16 @@ export function instanceFurniture(
   let triangles = 0;
 
   function add(name: string, shape: Partial<StreetLifeData>, sites: readonly Site[]) {
+    place(name, sites, () => {
+      const { solid, lenses } = buildFurniture({ ...emptyStreetLife(), ...shape }, () => 0);
+      return { geometry: solid.geometry(), triangles: solid.triangles, lenses };
+    });
+  }
+
+  function place(name: string, sites: readonly Site[], build: () => Template) {
     if (sites.length === 0) return;
-    const template = buildFurniture({ ...emptyStreetLife(), ...shape }, () => 0);
-    const mesh = new InstancedMesh(template.solid.geometry(), material, sites.length);
+    const template = build();
+    const mesh = new InstancedMesh(template.geometry, material, sites.length);
     mesh.name = name;
     mesh.frustumCulled = false;
     mesh.geometry.computeBoundingSphere();
@@ -65,7 +87,7 @@ export function instanceFurniture(
       const center = bounds.center.clone().applyMatrix4(matrix);
       return { site, matrix, placed: matrix.clone(), center, radius: bounds.radius };
     });
-    triangles += template.solid.triangles * sites.length;
+    triangles += template.triangles * sites.length;
     const packing = createPacking(mesh, instances, [mesh.instanceMatrix], ({ placed }, slot) => {
       mesh.setMatrixAt(slot, placed);
     });
@@ -165,6 +187,22 @@ export function instanceFurniture(
   add("Floodlights", { floodlights: [[0, 0, 0]] }, sites("floodlight", data.floodlights));
   add("Basketball hoops", { hoops: [[0, 0, 0]] }, sites("hoop", data.hoops));
   add("Table tennis tables", { tables: [[0, 0, 0]] }, sites("table", data.tables));
+  // REQ-018: the school yards. The number of a piece counts through all kinds, as in things.ts.
+  const play = (data.play ?? []).map(([x, z, heading, kind], i) => ({
+    ...{ x, z, heading, kind },
+    post: `play:${i}`,
+  }));
+  for (const kind of Object.keys(PLAY) as PlayKind[]) {
+    place(
+      `Play (${kind})`,
+      play.filter((site) => site.kind === kind),
+      () => {
+        const geometry = playGeometry(kind);
+        const { count } = geometry.getIndex() as BufferAttribute;
+        return { geometry, triangles: count / 3, lenses: [] };
+      },
+    );
+  }
 
   return {
     lenses,

@@ -33,6 +33,8 @@ const LIMITS: Record<BreakKind, number> = {
   floodlight: 50,
   hoop: 35,
   table: 35,
+  play: 35,
+  mat: 10,
   parkedCar: 25,
 };
 const kinds = Object.entries(LIMITS) as [BreakKind, number][];
@@ -73,6 +75,8 @@ describe("break rules (A-57)", () => {
     floodlight: [50, 64.1, 7.2],
     hoop: [35, 44.9, 5.1],
     table: [35, 44.9, 5.1],
+    play: [35, 44.9, 5.1],
+    mat: [10, 12.8, 1.4],
     parkedCar: [25, 32.1, 3.6],
   };
   it.each(Object.entries(TABLE) as [BreakKind, readonly number[]][])(
@@ -113,6 +117,12 @@ describe("break rules (A-57)", () => {
 
   it("calls a tree big from 9 m", () => {
     expect([8.99, 9].map(treeKind)).toEqual(["smallTree", "bigTree"]);
+  });
+
+  it("costs no health at a soft mat, and at play equipment as much as at a hoop", () => {
+    for (const { mass } of [redHatchback, buggy, tank]) expect(softened("mat", 50, mass)).toBe(0);
+    expect(BREAK_RULES.mat).toMatchObject({ keep: 0.6, sound: "ground" });
+    expect(BREAK_RULES.play).toEqual({ kmh: 35, keep: 0.7, harm: 0.8, sound: "metal" });
   });
 
   it("costs little speed and health at a hedge or fence and a lot at a big tree", () => {

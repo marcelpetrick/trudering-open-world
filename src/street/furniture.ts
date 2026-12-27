@@ -5,6 +5,7 @@ import { MeshBuilder, yawFor } from "./geometry";
 import type { Rgb, Vec3 } from "./geometry";
 import type { LensKind, LensRecord } from "./lights";
 import type { HeightAt, MarkingRecord, XZ } from "./markings";
+import type { PlaySite } from "./play";
 import { signSize, signUv } from "./signFaces";
 import type { SpeedTrapRecord } from "./speedTrap";
 
@@ -68,6 +69,8 @@ export interface StreetLifeData {
   hoops: OrientedSite[];
   /** Table tennis tables; the heading is that of the long side. */
   tables: OrientedSite[];
+  /** The play equipment of the school yards (play.ts); an older world file has no such list. */
+  play?: PlaySite[] | undefined;
 }
 
 /**
@@ -114,6 +117,7 @@ export function emptyStreetLife(): StreetLifeData {
     floodlights: [],
     hoops: [],
     tables: [],
+    play: [],
   };
 }
 

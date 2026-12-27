@@ -23,6 +23,8 @@ export type BreakKind =
   | "floodlight"
   | "hoop"
   | "table"
+  | "play"
+  | "mat"
   | "parkedCar";
 
 export interface BreakRule {
@@ -63,6 +65,9 @@ export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
   floodlight: { kmh: 50, keep: 0.35, harm: 1, sound: "metal" },
   hoop: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
   table: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
+  play: { kmh: 35, keep: 0.7, harm: 0.8, sound: "metal" },
+  // Soft: it takes speed, but it does not harm the car.
+  mat: { kmh: 10, keep: 0.6, harm: 0, sound: "ground" },
   // What the vehicle keeps comes from the hit of the two cars (shoved.ts); this is a hit in the middle.
   parkedCar: { kmh: 25, keep: 0.35, harm: 0.6, sound: "metal" },
 };
