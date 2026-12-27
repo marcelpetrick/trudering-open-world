@@ -149,6 +149,36 @@ describe("REQ-086 how long a horn sounds", () => {
     expect(4.02 + lengthOf(now)).toBeCloseTo(4.045, 1);
   });
 
+  it.each(["hatchback", "bus", "tank"] as const)(
+    "%s: only the first release counts, also while it falls silent",
+    (id) => {
+      /** What sounds after a press of 1 s, with more releases before some of the steps of 10 ms. */
+      const fall = (again: (step: number) => boolean) => {
+        const { horn, wait, run } = honk(id);
+        wait(1);
+        horn.release();
+        return Array.from({ length: 20 }, (_, step) => {
+          if (again(step)) horn.release();
+          return peakOf(run(0.01));
+        });
+      };
+      const once = fall(() => false);
+      expect(once.at(-1)).toBe(0);
+      expect(fall((step) => step === 3)).toEqual(once);
+      expect(fall(() => true)).toEqual(once);
+    },
+  );
+
+  it("each new press has a release of its own", () => {
+    const now = honk("hatchback");
+    now.wait(1);
+    now.horn.release();
+    now.horn.play("hatchback");
+    now.wait(1);
+    now.horn.release();
+    expect(lengthOf(now)).toBeCloseTo(0.045, 1);
+  });
+
   it("the called car honks for the time that it is told", () => {
     const called = honk("hatchback", 0.5);
     called.horn.release();

@@ -76,9 +76,13 @@ export function createOwnHorn(ctx: BaseAudioContext, output: AudioNode) {
     press.gain.setValueAtTime(0, from);
     press.gain.linearRampToValueAtTime(level, from + attack);
     until(from + most);
+    let held = true;
     return {
       sources,
       release() {
+        // Only the first one counts: a second one in the fade would make the horn loud again.
+        if (!held) return;
+        held = false;
         const end = Math.max(ctx.currentTime, from + shortest);
         if (end >= from + most) return;
         press.gain.cancelScheduledValues(end);
