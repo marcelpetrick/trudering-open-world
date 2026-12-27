@@ -509,6 +509,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-26 | "Maybe we raise the limit" (of the start code). "We shall allow more pedestrians and cars. It is my wish." | measured on the owner's laptop while it is idle, then the limits follow |
 | 2026-12-26 | "Go back to four subagents max." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project) |
 | 2026-12-27 | "Use up to eight subagents, and plan ahead. Get all done." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); the change requests of 2026-12-26 are built side by side |
+| 2026-12-27 | "Put that clip into the repo." | the clip of the police chase, with its credits, is in [docs/media](media/README.md) |
 
 ## Risks
 

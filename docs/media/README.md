@@ -1,4 +1,15 @@
-# Teaser clips
+# Clips of the game
+
+## The police chase, v0.30.36
+
+[trudering-police-chase-v0.30.36-4x5.mp4](trudering-police-chase-v0.30.36-4x5.mp4) shows the police, the buggy and the damage to trees, for LinkedIn, made on 2026-12-27. The buggy flees through Reiherweg from a police car and rams a tree. Then the officers get out and arrest the player, and the picture fades. All parts of the display are in view, and the address of the game stands below the picture.
+
+- **Format:** 1080 × 1350 (4:5), 18 seconds, 30 frames per second, H.264 with sound (AAC), 24 MB.
+- **First picture for a post:** [trudering-police-chase-v0.30.36-4x5-poster.png](trudering-police-chase-v0.30.36-4x5-poster.png).
+- **Credits:** the credit of the map data is in every frame. Keep it when you crop the clip. The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled. Name it when you publish the clip. The other recordings are free of conditions (CC0), see [assets.md](../assets.md).
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. That command makes the teaser clips below.
+
+## Teaser clips, v0.5.0
 
 Two 10-second teaser videos of the game at release v0.5.0, made for LinkedIn on
 2026-12-15. Each clip shows the same story: the whole slice from high above,
@@ -23,7 +34,7 @@ Bayerische Vermessungsverwaltung (CC BY 4.0, modified) and
 
 The file names carry the game version the clips were recorded from (here v0.5.0). A new run writes new files named after the current `VERSION`.
 
-## How the clips are made
+### How the teaser clips are made
 
 [tools/capture_clip.ts](../../tools/capture_clip.ts) renders each frame on its
 own. It does not record the screen, so every run gives the same pictures.
@@ -40,7 +51,7 @@ The timeline (keys, camera shots, fog, text fades) is in
 [tools/clipTimeline.ts](../../tools/clipTimeline.ts). Its unit test is
 [tests/unit/clipTimeline.test.ts](../../tests/unit/clipTimeline.test.ts).
 
-## Make the clips again
+### Make the teaser clips again
 
 You need Node.js 24.2 or later and ffmpeg with `libx264` on the `PATH`.
 
@@ -55,7 +66,7 @@ To render one clip only, run `npm run clip -- --only a` (4:5) or
 `npm run clip -- --every 10`. It saves every 10th frame as PNG to
 `docs/media/preview/` (not tracked by git) and makes no video.
 
-## Check a clip
+### Check a teaser clip
 
 Run `ffprobe -v error -show_streams docs/media/trudering-teaser-v0.5.0-4x5.mp4`. The
 check passes when it lists exactly one stream, `codec_name=h264`, the

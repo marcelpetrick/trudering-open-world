@@ -174,7 +174,7 @@ The **Sources** button lists every dataset, sound and code credit. The box at th
 
 ## Current state
 
-**v0.31 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [teaser clips](docs/media/README.md).
+**v0.31 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [clips](docs/media/README.md).
 
 ![The first circle: 1 km around the Turnerschule](docs/img/turnerschule-slice-map.png)
 
