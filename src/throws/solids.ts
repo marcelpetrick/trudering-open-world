@@ -4,7 +4,7 @@
  * the airplane (src/plane/solids.ts). Fences, hedges, garden walls and street furniture come from the
  * grid of the cars, so what a car has broken stops no balloon either. Posts lean and break by their
  * own state. The cars and the people are no part of it (flight.ts).
- * The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * It loads with the balloons (open.ts).
  */
 import type { CarCollisionGrid, PointXZ } from "../car/collision";
 import { TRUNK_RADIUS } from "../game/collision";
@@ -112,7 +112,9 @@ function sorted<T extends { readonly x: number; readonly z: number }>(
   const cell = (metres: number) => Math.floor(metres / size);
   for (const one of all) {
     const key = cellKey(cell(one.x), cell(one.z));
-    cells.set(key, [...(cells.get(key) ?? []), one]);
+    const known = cells.get(key);
+    if (known) known.push(one);
+    else cells.set(key, [one]);
   }
   const AROUND = [-1, 0, 1];
   return (x: number, z: number) =>

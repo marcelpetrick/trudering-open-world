@@ -2420,6 +2420,7 @@ async function start() {
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, camera },
     ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
+    ...{ posts, breaks: breakables.breaks },
     get audio() {
       return audio;
     },

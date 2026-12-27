@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-097: the time between two shots, in fixed steps of 1/60 s, so a hidden tab stops it too. A press
- * while it runs is lost. Pure. The game does not use it before the paint shots join it (REQ-097).
+ * while it runs is lost. Pure.
  */
 
 /** Two seconds for the tank, and half a second between two balloons of the airplane (REQ-096). */

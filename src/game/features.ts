@@ -24,6 +24,9 @@ import { speedChecks } from "../police/checks/feature";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
+import type { Breakables } from "../street/breakables";
+import type { PostField } from "../street/posts";
+import { installThrows } from "../throws/scene";
 import type { Gauges } from "../ui/gauges";
 import type { Notes } from "../ui/notes";
 import { wildlife } from "../wildlife/near";
@@ -108,10 +111,13 @@ export interface Game {
   readonly ramps: readonly Ramp[];
   /** Bus stops, parked cars and all other things of the streets. */
   readonly street: StreetLifeData;
+  /** The posts and how they stand, and everything broken so far, in order. */
+  readonly posts: Pick<PostField, "posts" | "state" | "knocked">;
+  readonly breaks: Breakables["breaks"];
   /** The files of the world, for what a late part reads, and the area that belongs to the game. */
   readonly world: Pick<
     Awaited<ReturnType<typeof loadWorld>>,
-    "area" | "files" | "manifestUrl" | "fetchFile" | "trees"
+    "area" | "files" | "manifestUrl" | "fetchFile" | "trees" | "solids"
   >;
 }
 
@@ -124,6 +130,7 @@ export const FEATURES: readonly Feature[] = [
   subtitles,
   streetLife,
   speedChecks,
+  installThrows,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

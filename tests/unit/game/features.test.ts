@@ -7,6 +7,7 @@ import { wildlife } from "../../../src/wildlife/near";
 import { streetLife } from "../../../src/npc/street/feature";
 import { subtitles } from "../../../src/ui/subtitlesFeature";
 import { speedChecks } from "../../../src/police/checks/feature";
+import { installThrows } from "../../../src/throws/scene";
 
 it("gives the same game to each feature, once and in the order of the list", () => {
   const game = {} as Game;
@@ -20,7 +21,7 @@ it("gives the same game to each feature, once and in the order of the list", () 
 });
 
 it("takes the list of the game when it gets no other, each feature once", () => {
-  const all = [installRampCheers, wildlife, subtitles, streetLife, speedChecks];
+  const all = [installRampCheers, wildlife, subtitles, streetLife, speedChecks, installThrows];
   expect(FEATURES).toEqual(expect.arrayContaining(all));
   expect(FEATURES).toHaveLength(all.length);
   expect(new Set(FEATURES).size).toBe(FEATURES.length);

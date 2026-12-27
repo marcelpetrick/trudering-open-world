@@ -202,6 +202,24 @@ interface Window {
           readonly level: number;
         })
       | undefined;
+    /**
+     * REQ-096: the balloons in the air, the marks that show, the bursts and the people hit so far, and
+     * the last burst. `ready`: the late part is there. `actions` is what the keys do.
+     */
+    readonly throws?:
+      | {
+          readonly balls: number;
+          readonly marks: number;
+          readonly bursts: number;
+          readonly hit: number;
+          readonly last: import("./throws/flight").Burst | undefined;
+          readonly ready: boolean;
+          readonly load: import("./throws/flight").Load;
+          readonly actions: Readonly<
+            Record<"drop" | "load", { allowed(): boolean; press(): void }>
+          >;
+        }
+      | undefined;
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     /**

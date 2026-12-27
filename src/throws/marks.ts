@@ -4,7 +4,7 @@
  * the ground, a house, a fence or a wall is a grid of points on the surface. Where there is no surface
  * below a point, nothing shows, so no mark hangs over an edge. A tree, a post or a bench gets a few
  * small blobs instead.
- * The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * It loads with the balloons (open.ts).
  */
 import {
   BufferAttribute,

@@ -2,7 +2,7 @@
 /**
  * REQ-096, REQ-097: the balloons in the air, and the one that hangs below the airplane, as one mesh
  * with one draw call. It throws no shadow.
- * The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * It loads with the balloons (open.ts).
  */
 import {
   Color,

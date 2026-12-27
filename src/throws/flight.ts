@@ -3,7 +3,7 @@
  * REQ-096, REQ-097: balloons in the air. They fall without drag in fixed steps of 1/60 s. Each step is
  * cut into moves that are shorter than the radius of the ball, so it passes through nothing, and the
  * first thing that it touches bursts it. Pure.
- * The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * It loads with the balloons (open.ts).
  */
 import type { Body } from "../game/bodies";
 import { STEP } from "../game/walker";

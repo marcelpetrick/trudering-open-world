@@ -33,12 +33,14 @@ export function yardOf({ houses = [], trees = [], bushes = [], ...rest }: Yard =
     ...{ street, trees, groundAt },
   });
   const source = { houses: houses.map(house), plants: [...trees, ...bushes], groundAt };
+  /** Those of the airplane. */
+  const air = solidsOf(source);
   /** What the balloons read instead of the grid of the breakables, after a test has set it. */
   const now: { grid?: CarCollisionGrid } = {};
   const solids = createThrowSolids({
-    ...{ solids: solidsOf(source), source, street, posts },
+    ...{ solids: air, source, street, posts },
     grid: () => now.grid ?? breakables.grid,
   });
   solids.prepare(0, 0);
-  return { solids, breakables, posts, now, groundAt };
+  return { solids, breakables, posts, now, groundAt, source, street, air };
 }

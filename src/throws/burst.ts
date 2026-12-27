@@ -2,7 +2,7 @@
 /**
  * REQ-096, REQ-097: what a burst looks and sounds like: its drops, the place of its mark, how far it
  * reaches people and how loud it is. Pure.
- * The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * It loads with the balloons (open.ts).
  */
 import type { Particle } from "../fx/particles";
 import { between, type Random } from "../fx/random";
@@ -20,6 +20,7 @@ export const REACH: Readonly<Record<Load, number>> = { water: 2.5, paint: 1.5 };
 const MARK = { wide: 2.4, below: 1.4 };
 
 type Range = readonly [number, number];
+/** They are so big that the pilot sees them from 35 m above. */
 const DROPS: Readonly<
   Record<
     Load,
@@ -32,9 +33,11 @@ const DROPS: Readonly<
     }
   >
 > = {
-  water: { count: 36, speed: [3, 7], life: [0.5, 0.9], size: [0.1, 0.03], mist: 6 },
-  paint: { count: 28, speed: [2, 5], life: [0.4, 0.7], size: [0.14, 0.05], mist: 4 },
+  water: { count: 36, speed: [3, 7], life: [0.5, 0.9], size: [0.3, 0.1], mist: 6 },
+  paint: { count: 28, speed: [2, 5], life: [0.4, 0.7], size: [0.34, 0.12], mist: 4 },
 };
+/** A puff of mist grows from the first to the second size (m). */
+const MIST: Range = [0.6, 2.4];
 /** The drops fly out at most so far off the normal (rad). */
 const SPREAD = Math.PI / 3;
 const SMOKE = 8;
@@ -79,8 +82,8 @@ export function spray(burst: Burst, floor: number, random: Random): Particle[] {
       ...{ x, y, z, floor, age: 0, glow: false, ...shares },
       ...{ vx: way[0] * fast, vy: way[1] * fast, vz: way[2] * fast },
       life: between(random, ...life),
-      size0: heavy ? size[0] : 0.3,
-      size1: heavy ? size[1] : 1.1,
+      size0: heavy ? size[0] : MIST[0],
+      size1: heavy ? size[1] : MIST[1],
       alpha0: heavy ? 0.95 : 0.3,
       alpha1: heavy ? 0.7 : 0,
       rise: heavy ? -9.81 : 0,
@@ -88,6 +91,25 @@ export function spray(burst: Burst, floor: number, random: Random): Particle[] {
     };
   };
   return Array.from({ length: count + mist }, (_, index) => particle(index));
+}
+
+/** Two drops that somebody who is wet shakes off; `floor` is the height of the ground there. */
+export function shakenDrops(
+  { x, z }: Pick<Particle, "x" | "z">,
+  floor: number,
+  random: Random,
+): Particle[] {
+  return Array.from({ length: 2 }, (): Particle => {
+    const turn = between(random, 0, 2 * Math.PI);
+    const fast = between(random, 1, 2.2);
+    return {
+      ...{ x, y: floor + between(random, 1.1, 1.7), z, floor, age: 0, glow: false },
+      ...{ vx: Math.sin(turn) * fast, vy: between(random, 0.3, 1.2), vz: Math.cos(turn) * fast },
+      ...sharesOf(WATER),
+      life: between(random, 0.4, 0.6),
+      ...{ size0: 0.07, size1: 0.03, alpha0: 0.95, alpha1: 0.7, rise: -9.81, drag: 0 },
+    };
+  });
 }
 
 /** The grey puffs in front of the gun. */

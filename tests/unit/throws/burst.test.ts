@@ -9,6 +9,7 @@ import {
   PAINTS,
   paintOf,
   REACH,
+  shakenDrops,
   spray,
   WATER,
 } from "../../../src/throws/burst";
@@ -22,8 +23,8 @@ const range = (values: readonly number[]) => [Math.min(...values), Math.max(...v
 
 describe("the drops", () => {
   it.each([
-    ["water", 36, 6, [3, 7], [0.5, 0.9], [0.1, 0.03]],
-    ["paint", 28, 4, [2, 5], [0.4, 0.7], [0.14, 0.05]],
+    ["water", 36, 6, [3, 7], [0.5, 0.9], [0.3, 0.1]],
+    ["paint", 28, 4, [2, 5], [0.4, 0.7], [0.34, 0.12]],
   ] as const)("of %s fly outwards and fall", (load, drops, mist, speeds, lives, sizes) => {
     for (const [nx, ny, nz] of [
       [0, 0, -1],
@@ -52,6 +53,7 @@ describe("the drops", () => {
       );
       // The mist grows and stands in the air.
       for (const puff of all.slice(drops)) {
+        expect(puff.size1).toBeGreaterThan(2);
         expect(puff.size1).toBeGreaterThan(puff.size0);
         expect([puff.rise, puff.alpha1]).toEqual([0, 0]);
       }
@@ -82,6 +84,24 @@ it("a shot leaves 8 grey puffs that fly ahead of the muzzle", () => {
     expect([g, b]).toEqual([r, r]);
     expect(rise).toBeGreaterThan(0);
   }
+});
+
+it("somebody who is wet shakes two drops off, from the chest to the head and to the sides", () => {
+  const random = createRandom(4);
+  const all = Array.from({ length: 40 }, () => shakenDrops({ x: 2, z: 3 }, 10, random)).flat();
+  expect(all).toHaveLength(80);
+  for (const { x, z, floor, vx, vy, vz, rise } of all) {
+    expect([x, z, floor, rise]).toEqual([2, 3, 10, -9.81]);
+    const level = Math.hypot(vx, vz);
+    expect(level).toBeGreaterThanOrEqual(1);
+    expect(level).toBeLessThanOrEqual(2.2);
+    expect(vy).toBeGreaterThan(0);
+  }
+  const [low, high] = range(all.map(({ y }) => y));
+  expect(low).toBeGreaterThanOrEqual(11.1);
+  expect(high).toBeLessThanOrEqual(11.7);
+  expect(high - low).toBeGreaterThan(0.4);
+  expect(new Set(all.map(({ vx, vz }) => `${vx > 0} ${vz > 0}`)).size).toBe(4);
 });
 
 describe("the mark", () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-096, REQ-097: upright shapes with a flat top (boxes and poles), and the shortest way out of them.
- * Pure. The game loads it with the balloons (REQ-096); until then only the tests use it.
+ * Pure. It loads with the balloons (open.ts).
  */
 
 /** An upright box from above: its middle, the unit direction of its length and its half sizes (m). */
