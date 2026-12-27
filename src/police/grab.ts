@@ -61,6 +61,8 @@ const DOOR_GAP = OFFICER_RADIUS + WAY_MARGIN + 0.03;
 const HULL = { halfLength: TANK.length / 2, halfWidth: TANK.width / 2 };
 /** So near (m) the plain rule of the chase counts a police car. */
 const CLOSE = POLICE.catchRange + longerBy(TANK);
+/** So far (m) a tank gets in one step at the speed from which on the plain rule lets it go. */
+const SLOW_STEP = POLICE.catchSpeed / POLICE.stepsPerSecond;
 /** The hull moved or turned so far (m, rad) that the officer needs a new place beside it. */
 const SHIFTED = 0.1;
 const TURNED = 0.05;
@@ -132,8 +134,10 @@ export function createGrab({ free, heightAt }: OnFootWorld) {
   let pause = 0;
   /** Which places are free, kept for one round: a tank that nobody can reach costs less so. */
   let squares: Squares = new Map();
-  /** Steps in a row in which the tank stood with a police car close to it. */
+  /** Steps in a row in which the plain rule could catch: the tank slow, a police car close to it. */
   let close = 0;
+  /** Where the tank was one step before. Its speed over the ground counts, not that of the tracks. */
+  let before: Spot | undefined;
   /** Steps on the way back, and those in a row in which nobody saw the officer without a car. */
   let returning = 0;
   let unseen = 0;
@@ -302,6 +306,7 @@ export function createGrab({ free, heightAt }: OnFootWorld) {
   function reset() {
     leave();
     turn = pause = close = 0;
+    before = undefined;
   }
 
   function draw(t: number): Player3D | undefined {
@@ -353,8 +358,10 @@ export function createGrab({ free, heightAt }: OnFootWorld) {
       const { cars, still, tank } = view;
       const stands = still >= GRAB.still;
       if (!stands) turn = pause = 0;
-      const isClose = still > 0 && cars.some((car) => car && apart(car, tank) <= CLOSE);
-      close = isClose ? close + 1 : 0;
+      // Not `still`: a tank that creeps or rocks never stands, and nobody could catch it.
+      const slow = before !== undefined && apart(before, tank) < SLOW_STEP;
+      close = slow && cars.some((car) => car && apart(car, tank) <= CLOSE) ? close + 1 : 0;
+      before = { x: tank.x, z: tank.z };
       if (sent) {
         const car = cars[sent.slot];
         sent.left ||= !car || apart(car, sent.parked) > CAR_LEFT;

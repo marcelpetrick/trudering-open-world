@@ -493,9 +493,14 @@ describe("the police car of the officer (REQ-095)", () => {
 
 describe("the plain rule when nobody gets to the hull (REQ-095)", () => {
   /** The chase with the answers of the grab: "on" stops the rule of the slow vehicle. */
-  function caughtAt(all: ReturnType<typeof scene>, seconds: number) {
+  function caughtAt(
+    all: ReturnType<typeof scene>,
+    seconds: number,
+    before = (): unknown => undefined,
+  ) {
     let chase: ChaseState = { ...NO_CHASE, phase: "chasing", driving: true };
     for (let i = 0; i < seconds * 60; i++) {
+      before();
       all.play(1);
       const speed = all.answers.at(-1) === "on" ? 20 : 0;
       chase = stepChase(chase, {
@@ -532,7 +537,7 @@ describe("the plain rule when nobody gets to the hull (REQ-095)", () => {
   it("counts from the start again when the tank moves or the police car leaves", () => {
     const all = scene({ standable: (x, z) => !walledIn(x, z) });
     all.play(480);
-    all.now.drive = 2;
+    all.now.drive = 2.8;
     all.play(20);
     all.now.drive = 0;
     all.play(400);
@@ -542,6 +547,28 @@ describe("the plain rule when nobody gets to the hull (REQ-095)", () => {
     all.now.cars = [undefined];
     all.play(1);
     expect(all.answers.at(-1)).toBe("on");
+  });
+
+  it("catches a tank that creeps along beside a police car after 10 s", () => {
+    const caught = (kmh: number) => {
+      const one = scene();
+      one.now.drive = kmh / 3.6;
+      // The police car keeps beside it.
+      const beside = () => (one.now.cars = [police(8, one.now.tank.z)]);
+      return [caughtAt(one, 20, beside), one.done()];
+    };
+    expect(caught(1.8)).toEqual([expect.closeTo(10, 1), 0]);
+    expect(caught(-9.9)).toEqual([expect.closeTo(10, 1), 0]);
+    // From 10 km/h on it gets away, as from the plain rule.
+    expect(caught(10.1)).toEqual([undefined, 0]);
+  });
+
+  it("catches a tank that rocks to and fro after 10 s", () => {
+    const all = scene();
+    let step = 0;
+    const rock = () => (all.now.drive = step++ % 144 < 72 ? 0.6 : -0.6);
+    expect(caughtAt(all, 20, rock)).toBeCloseTo(10, 1);
+    expect(all.done()).toBe(0);
   });
 
   it("looks for a way again every half second, and finds it when it opens", () => {
