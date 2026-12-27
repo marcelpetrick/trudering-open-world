@@ -124,6 +124,51 @@ describe("the places for people in the picture", () => {
   });
 });
 
+describe("more people than places", () => {
+  /** The town with these many people at one place and three at another, and a driver who yells there. */
+  function full(elsewhere: number, here: number) {
+    const all = crowd();
+    all.look(true);
+    const { simulation } = all.layer;
+    const placeOf = (person: (typeof simulation.pedestrians)[number]) =>
+      pedestrianPose(town().walk, person);
+    const [near] = simulation.pedestrians;
+    if (!near) throw new Error("no people");
+    const { x, z } = placeOf(near);
+    const away = simulation.pedestrians.find((person) => {
+      const at = placeOf(person);
+      return Math.hypot(at.x - x, at.z - z) > 60;
+    });
+    if (!away) throw new Error("nobody is far away");
+    const people = [
+      ...Array.from({ length: elsewhere }, () => away),
+      ...Array.from({ length: here }, () => near),
+    ];
+    const driver = { id: 5, x: x + 2, z, heading: 0, phase: 0, pace: 0, shouting: 1, line: 0 };
+    vi.spyOn(simulation, "pedestrians", "get").mockReturnValue(people);
+    vi.spyOn(simulation.aftermath, "drivers", "get").mockReturnValue([driver as never]);
+    // 60 m above the driver: it sees 35 m to each side.
+    const view = camera(true);
+    view.position.set(x, 60, z);
+    view.lookAt(x, 0, z);
+    view.updateMatrixWorld();
+    all.layer.update(0, { x: 0, z: 0 }, view);
+    const matrices = all.people.instanceMatrix.array;
+    const drawnAt = Array.from({ length: all.people.count }, (_, slot) => matrices[slot * 16 + 12]);
+    return { ...all, driver: drawnAt.filter((at) => at === Math.fround(driver.x)).length };
+  }
+
+  it("those out of view take no place from those in view", () => {
+    const { people, bubbles, driver } = full(PERSON_PLACES, 3);
+    expect([people.count, driver, bubbles.count]).toEqual([4, 1, 1]);
+  });
+
+  it("a driver who yells is drawn in any case", () => {
+    const { people, bubbles, driver } = full(0, PERSON_PLACES + 20);
+    expect([people.count, driver, bubbles.count]).toEqual([PERSON_PLACES, 1, 1]);
+  });
+});
+
 describe("the numbers of a person", () => {
   it("fit into the 16 attributes that every graphics card has", () => {
     const { people } = crowd();

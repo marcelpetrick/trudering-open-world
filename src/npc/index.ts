@@ -266,7 +266,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   // Walk phase, leg swing, the raise of the right arm (a wave, REQ-028) and the fold of its elbow
   // (rad). The fold is always 0 and not drawn yet: the arm has no elbow (REQ-068).
   const walks = perPerson("instanceWalk", 4);
-  // Paint or water on the top (REQ-031): its colour (for water a darker shade of the top) and how
+  // Paint or water on the top (REQ-096): its colour (for water a darker shade of the top) and how
   // much of the top it covers, 0 to 1. Nobody has one yet, so it is neither drawn nor uploaded.
   // It is the last one: with it a person has 15 of the 16 attributes that WebGL promises.
   perPerson("instanceBlotch", 4);
@@ -360,8 +360,20 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     cars.end();
     const personMatrices = people.instanceMatrix.array as Float32Array;
     const { pedestrians, aftermath } = simulation;
-    const personItems = pedestrians.map((person, i) => {
+    // The drivers who yell, and the guests once there are any (MOST_GUESTS), come before the crowd:
+    // when more people are in view than there are places, the end of the list has none.
+    const personItems = aftermath.drivers.map((driver, i) => {
+      const { id, x, z, heading, phase, pace, shouting, line } = driver;
+      const [up, swing, rate] = WAVE;
       const item = itemAt(i);
+      Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z), moving: pace > 0 });
+      item.arm = shouting > 0 ? up + swing * Math.sin(rate * shouting) : 0;
+      item.look = driverLook(id);
+      item.row = shouting > 0 ? SHOUT_LINES.length + line : -1;
+      return item;
+    });
+    for (const person of pedestrians) {
+      const item = itemAt(personItems.length);
       writePose(graph.walk, person, item);
       item.y = options.heightAt(item.x, item.z);
       item.phase = person.phase;
@@ -369,21 +381,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.arm = armRaise(person);
       item.look = person.look;
       item.row = person.shouting > 0 ? person.line : -1;
-      return item;
-    });
-    for (const driver of aftermath.drivers) {
-      const { id, x, z, heading, phase, pace, shouting, line } = driver;
-      const [up, swing, rate] = WAVE;
-      const item = itemAt(personItems.length);
-      Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z), moving: pace > 0 });
-      item.arm = shouting > 0 ? up + swing * Math.sin(rate * shouting) : 0;
-      item.look = driverLook(id);
-      item.row = shouting > 0 ? SHOUT_LINES.length + line : -1;
       personItems.push(item);
     }
-    // More than the buffers hold would draw nobody.
-    if (personItems.length > PERSON_PLACES) personItems.length = PERSON_PLACES;
-    people.count = packInstances(personItems, eye, frustum, DRAW_DISTANCE, 1.2, (item, slot) => {
+    const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
       walks.setXYZW(slot, item.phase, near && item.moving ? SWING : 0, item.arm, 0);
@@ -391,13 +391,17 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       setColour(legs, slot, LEGS, item.look >>> 4);
       setColour(skins, slot, SKINS, item.look >>> 8);
       setColour(hairs, slot, HAIRS, item.look >>> 12);
-    });
+    };
+    people.count = packInstances(
+      personItems,
+      ...([eye, frustum, DRAW_DISTANCE, 1.2, writePerson, PERSON_PLACES] as const),
+    );
     if (bubbles) {
       const shouting = personItems.filter(({ row }) => row >= 0);
-      const count = packInstances(shouting, eye, frustum, BUBBLE_DISTANCE, 1, (item, slot) =>
-        bubbles.write(slot, item.x, item.y, item.z, item.row),
-      );
-      bubbles.show(count);
+      const write = (item: PersonItem, slot: number) =>
+        bubbles.write(slot, item.x, item.y, item.z, item.row);
+      const most = PERSON_PLACES;
+      bubbles.show(packInstances(shouting, eye, frustum, BUBBLE_DISTANCE, 1, write, most));
     }
     for (const attribute of personAttributes) uploadSlots(attribute, 0, people.count);
   }

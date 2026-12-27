@@ -33,4 +33,17 @@ describe("NPC instance packing", () => {
     expect(written).toEqual([0, 0, 3, 1]);
     expect(packInstances(items, camera.position, undefined, 250, 3, () => undefined)).toBe(3);
   });
+
+  it("stops when all places are taken, and what is out of reach takes none", () => {
+    const items = [400, 1, 2, 3].map((x) => ({ x, y: 0, z: 0 }));
+    const packed = (most: number) => {
+      const written: number[] = [];
+      const write = ({ x }: { x: number }) => written.push(x);
+      expect(packInstances(items, { x: 0, z: 0 }, undefined, 250, 3, write, most)).toBe(
+        written.length,
+      );
+      return written;
+    };
+    expect([0, 2, 3, 4].map(packed)).toEqual([[], [1, 2], [1, 2, 3], [1, 2, 3]]);
+  });
 });

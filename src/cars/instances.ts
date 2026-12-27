@@ -35,7 +35,8 @@ const sphere = new Sphere();
 
 /**
  * Calls `write` for each item within `maxDistance` (on the ground plane) of the eye whose
- * bounding sphere of `radius` lies in the frustum; returns how many were written.
+ * bounding sphere of `radius` lies in the frustum; returns how many were written. It stops after
+ * `most`: the first items in the list have a place before the others.
  */
 export function packInstances<
   T extends { readonly x: number; readonly y: number; readonly z: number },
@@ -46,9 +47,11 @@ export function packInstances<
   maxDistance: number,
   radius: number,
   write: (item: T, slot: number) => void,
+  most = Infinity,
 ): number {
   let count = 0;
   for (const item of items) {
+    if (count === most) break;
     if (Math.hypot(item.x - eye.x, item.z - eye.z) > maxDistance) continue;
     sphere.center.set(item.x, item.y + 1, item.z);
     sphere.radius = radius;
