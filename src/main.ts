@@ -1360,7 +1360,7 @@ async function start() {
     if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    // A key that would walk ends the picnic first; its repeats do not walk either.
+    // A key that would walk ends the picnic; S calls no car then, and no repeat of a key walks.
     const picnic = isMoveKey(event.code) && play.picnic.phase !== "idle";
     if (picnic && event.repeat) return;
     actions.down(event.code, event.repeat, typing(event.target) ? undefined : event.timeStamp);

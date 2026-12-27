@@ -356,7 +356,7 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; the rest is open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
-| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33; open: a coat that stands out from the leaves | W1 to W5, AU1 | W6 | – | v0.33.0 |
+| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33, a coat that stands out from the leaves since 0.32.46 | W1 to W5, AU1 | W6 | – | v0.33.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | part built, not in the game yet | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 

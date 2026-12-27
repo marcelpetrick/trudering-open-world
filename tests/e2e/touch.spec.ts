@@ -216,7 +216,7 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   await touch.end();
   expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(80 / 40, 6);
 
-  // Car: the car button gets in within 3 m; gas and the stick to the right drive a curve.
+  // Car: the car button gets in within 4 m; gas and the stick to the right drive a curve.
   await page.getByRole("button", { name: "Get in the car" }).tap();
   await expect.poll(async () => (await game(page)).mode).toBe("car");
   await expect(page.getByRole("button", { name: "Gas pedal" })).toBeVisible();

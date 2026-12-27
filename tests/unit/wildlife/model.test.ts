@@ -50,6 +50,26 @@ const corners = (kind: AnimalKind): Corner[] => {
         .join(" "),
     }));
 };
+type Colour = readonly number[];
+const numbers = (colour: string): Colour => colour.split(" ").map(Number);
+/** The colours of the boxes of a part, in their order (linear). */
+const coloursOf = (kind: AnimalKind, joint: number) => [
+  ...corners(kind)
+    .filter((corner) => corner.joint === joint)
+    .filter((_, i) => i % 24 === 0)
+    .map(({ colour }) => numbers(colour)),
+];
+const luminance = ([red = NaN, green = NaN, blue = NaN]: Colour = []) =>
+  0.2126 * red + 0.7152 * green + 0.0722 * blue;
+/** The contrast of WCAG 2: 1 is none. */
+const contrast = (one: Colour | undefined, other: Colour) => {
+  const [low, high] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return ((high ?? NaN) + 0.05) / ((low ?? NaN) + 0.05);
+};
+/** The mean colour of forest-floor.webp as groundMaterial.ts shows it near the camera (linear). */
+const LEAVES: Colour = [0.408, 0.214, 0.083];
+/** The bark of a common trunk (src/trees/variants.ts) times its texture (linear). */
+const TRUNK: Colour = [0.22, 0.18, 0.15];
 const LEGS: number[] = [JOINT.frontLeft, JOINT.frontRight, JOINT.hindLeft, JOINT.hindRight];
 const HEAD: number[] = [JOINT.head, JOINT.ear];
 const range = (all: readonly Vector3[], axis: "x" | "y" | "z") => {
@@ -93,20 +113,20 @@ function posed(kind: AnimalKind, moving: Moving, joints?: number[]) {
 
 describe("the shape of the animals (REQ-092)", () => {
   it.each([
-    ["fawn", 21],
-    ["wolf", 15],
+    ["fawn", 23],
+    ["wolf", 17],
   ] as const)("a %s has %i boxes of 12 triangles", (kind, boxes) => {
     // A box has 24 corners.
     expect(corners(kind)).toHaveLength(boxes * 24);
   });
 
-  it("draws 432 triangles for both", () => {
-    expect(geometry.getIndex()?.count).toBe(432 * 3);
+  it("draws 480 triangles for both", () => {
+    expect(geometry.getIndex()?.count).toBe(480 * 3);
   });
 
   it.each([
-    ["fawn", 0.68, 1.04],
-    ["wolf", 0.75, 0.97],
+    ["fawn", 0.782, 1.2],
+    ["wolf", 0.775, 1.07],
   ] as const)("a %s stands on y = 0, %d m high at the back", (kind, back, top) => {
     const all = corners(kind);
     const of = (...joints: number[]) =>
@@ -140,32 +160,74 @@ describe("the shape of the animals (REQ-092)", () => {
     }
   });
 
-  it("gives the fawn 8 white spots, 4 on each side, that show on its coat", () => {
+  it("gives the fawn 8 white spots, 4 on each side, wide enough for two pixels at 15 m", () => {
     const all = corners("fawn").filter(({ joint }) => joint === JOINT.body);
     const white = corners("fawn").find(({ joint }) => joint === JOINT.tail)?.colour;
     const spots = all.filter(({ colour }) => colour === white);
     expect(spots).toHaveLength(8 * 24);
     expect(spots.filter(({ at }) => at.x > 0)).toHaveLength(4 * 24);
-    // Each one stands out of the coat.
     for (let i = 0; i < spots.length; i += 24) {
       const own = spots.slice(i, i + 24).map(({ at }) => at);
+      // Each one stands out of the coat.
       const outside = Math.max(...own.map(({ x }) => Math.abs(x)));
-      expect(outside).toBeGreaterThan(0.09);
-      expect(outside).toBeLessThan(0.13);
+      expect(outside).toBeGreaterThan(0.1);
+      expect(outside).toBeLessThan(0.135);
+      // In a window 540 pixels high, 6 cm at 15 m are 2 pixels.
+      for (const axis of ["y", "z"] as const) {
+        const [from, to] = range(own, axis);
+        expect(to - from).toBeGreaterThan(0.06);
+      }
     }
   });
 
-  it("has a red-brown fawn and a grey wolf", () => {
-    const coat = (kind: AnimalKind) =>
-      corners(kind)
-        .find(({ joint }) => joint === JOINT.body)
-        ?.colour.split(" ")
-        .map(Number) as [number, number, number];
-    const [red, green, blue] = coat("fawn");
-    expect(red).toBeGreaterThan(2 * green);
+  it("has a red-brown fawn that is much darker than the leaves on the ground", () => {
+    const [red, green, blue] = coloursOf("fawn", JOINT.body)[0] ?? [NaN, NaN, NaN];
+    // Less red would look black in the shade of the trees.
+    expect(red).toBeGreaterThan(4 * green);
     expect(green).toBeGreaterThan(2 * blue);
-    const grey = coat("wolf");
-    expect(Math.max(...grey) - Math.min(...grey)).toBeLessThan(0.03);
+    const dark = [JOINT.body, JOINT.neck, JOINT.head, JOINT.ear, ...LEGS];
+    for (const joint of dark) {
+      expect(contrast(coloursOf("fawn", joint)[0], LEAVES)).toBeGreaterThan(2.3);
+    }
+    // Legs, ears and muzzle are darker still than the coat.
+    const coat = luminance([red, green, blue]);
+    for (const joint of [JOINT.ear, ...LEGS]) {
+      expect(luminance(coloursOf("fawn", joint)[0])).toBeLessThan(0.6 * coat);
+    }
+    expect(luminance(coloursOf("fawn", JOINT.head)[1])).toBeLessThan(0.6 * coat);
+  });
+
+  it("has a pale belly under the fawn and a pale rump behind it", () => {
+    const pale = corners("fawn").filter(
+      ({ joint, colour }) => joint === JOINT.body && luminance(numbers(colour)) > 0.5,
+    );
+    const places = pale.map(({ at }) => at);
+    const all = corners("fawn")
+      .filter(({ joint }) => joint === JOINT.body)
+      .map(({ at }) => at);
+    expect(range(places, "y")[0]).toBe(range(all, "y")[0]);
+    expect(range(places, "z")[0]).toBe(range(all, "z")[0]);
+  });
+
+  it("has a grey wolf: pale before the trunks, with a dark back before the leaves", () => {
+    const [flank] = coloursOf("wolf", JOINT.body);
+    expect(Math.max(...(flank ?? [NaN])) - Math.min(...(flank ?? [NaN]))).toBeLessThan(0.05);
+    for (const pale of [flank, ...LEGS.map((leg) => coloursOf("wolf", leg)[0])]) {
+      expect(contrast(pale, TRUNK)).toBeGreaterThan(1.5);
+      expect(luminance(pale)).toBeGreaterThan(luminance(TRUNK));
+    }
+    const back = corners("wolf")
+      .filter(({ joint }) => joint === JOINT.body)
+      .sort((a, b) => b.at.y - a.at.y)[0];
+    expect(contrast(numbers(back?.colour ?? ""), LEAVES)).toBeGreaterThan(3);
+  });
+
+  it("lets the head of the wolf stand clear above its back", () => {
+    const of = (joint: number) =>
+      corners("wolf")
+        .filter((corner) => corner.joint === joint)
+        .map(({ at }) => at);
+    expect(range(of(JOINT.head), "y")[1]).toBeGreaterThan(range(of(JOINT.body), "y")[1] + 0.1);
   });
 
   it("turns the outside of every face to the light", () => {

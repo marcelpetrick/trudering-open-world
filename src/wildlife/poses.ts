@@ -51,7 +51,7 @@ const MOVES = {
 /** Turns of neck and head with the mouth down and with the head up, of the ears, and of the tail. */
 const BENDS = {
   fawn: { down: [2.15, -0.85], up: [-0.35, 0.2], ear: 0.4, tail: 1.9 },
-  wolf: { down: [0.9, 0.1], up: [-0.7, 0.6], ear: 0.1, tail: 0.6 },
+  wolf: { down: [1.1, 0.1], up: [-0.7, 0.6], ear: 0.1, tail: 0.6 },
 } as const;
 
 /** The numbers of a pose. `leap` is the height of a bound (m). */
