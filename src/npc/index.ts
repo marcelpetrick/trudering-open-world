@@ -63,6 +63,7 @@ import { CAR_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
 import { createLooseParts, type Scatter } from "../cars/looseParts";
 import { SHOUTS } from "./shout";
+import { coverOf, splashPose, type Splash } from "./splash";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
 import type { TrafficCar } from "./traffic";
@@ -189,18 +190,50 @@ vec3 npcColour() {
 }
 `;
 
-function patch(header: string, steps: readonly [string, string][]): Material["onBeforeCompile"] {
+// REQ-096: paint or water on the top, front and back alike: a splat about the chest with an uneven
+// edge. The rest of the clothes, and everybody without a mark, stay as they are.
+const MARK_VARYINGS = `
+varying vec4 vBlotch;
+varying vec2 vChest;
+`;
+const MARK_FRAGMENT = `
+${MARK_VARYINGS}
+float npcBlotch() {
+  if (vBlotch.a <= 0.0) return 0.0;
+  float turn = atan(vChest.y, vChest.x);
+  float uneven = 0.06 * sin(3.0 * turn + 1.0) + 0.04 * sin(7.0 * turn + 2.0);
+  return step(length(vChest), vBlotch.a * (0.34 + uneven));
+}
+`;
+
+function patch(
+  header: string,
+  steps: readonly [string, string][],
+  fragment?: string,
+): Material["onBeforeCompile"] {
   return (shader) => {
     let source = shader.vertexShader.replace("#include <common>", `#include <common>${header}`);
     for (const [chunk, code] of steps) source = source.replace(chunk, `${chunk}\n${code}`);
     shader.vertexShader = source;
+    if (fragment === undefined) return;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>${fragment}`)
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vBlotch.rgb, npcBlotch());",
+      );
   };
 }
 
 const figureSteps: [string, string][] = [
   ["#include <beginnormal_vertex>", "objectNormal = npcSwingNormal(objectNormal);"],
   ["#include <begin_vertex>", "transformed = npcSwing(transformed);"],
-  ["#include <color_vertex>", "vColor.rgb = npcColour();"],
+  [
+    "#include <color_vertex>",
+    `vColor.rgb = npcColour();
+vBlotch = part > 0.5 && part < 1.5 ? instanceBlotch : vec4(0.0);
+vChest = position.xy - vec2(0.03, 1.2);`,
+  ],
 ];
 
 function instanced(geometry: BufferGeometry, name: string, size: number, count: number) {
@@ -222,7 +255,7 @@ function createMesh(
     roughness: 0.6,
     metalness: 0.05,
   });
-  material.onBeforeCompile = patch(header, steps);
+  material.onBeforeCompile = patch(MARK_VARYINGS + header, steps, MARK_FRAGMENT);
   // three.js caches programs by onBeforeCompile.toString(), which is the same
   // for every patch() closure, so each material needs its own key.
   material.customProgramCacheKey = () => name;
@@ -264,7 +297,12 @@ interface PersonItem extends Pose {
   look: number;
   /** The row of their line in the bubble atlas; -1 while they say nothing. */
   row: number;
+  /** REQ-096: the water or paint on their clothes. */
+  splash: Splash | undefined;
 }
+
+/** REQ-096: wet clothes have this share of the light of dry ones. */
+const WET = 0.45;
 
 /** How a driver who complains waves an arm (rad), and how fast. */
 const WAVE = [0.9, 0.5, 9] as const;
@@ -289,9 +327,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   // (rad), which only a driver with a cigarette has (REQ-088).
   const walks = perPerson("instanceWalk", 4);
   // Paint or water on the top (REQ-096): its colour (for water a darker shade of the top) and how
-  // much of the top it covers, 0 to 1. Nobody has one yet, so it is neither drawn nor uploaded.
+  // much of the top it covers, 0 to 1. It is uploaded only while somebody has a mark.
   // It is the last one: with it a person has 15 of the 16 attributes that WebGL promises.
-  perPerson("instanceBlotch", 4);
+  const blotches = perPerson("instanceBlotch", 4);
+  /** True while the graphics card has a mark of somebody. */
+  let marked = false;
+  const paint = new Color();
   const tops = perPerson("instanceTop", 3);
   const legs = perPerson("instanceLegs", 3);
   const skins = perPerson("instanceSkin", 3);
@@ -360,8 +401,40 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const itemAt = (i: number): PersonItem =>
     (drawn[i] ??= {
       ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, moving: false },
-      ...{ arm: 0, fold: 0, look: 0, row: -1 },
+      ...{ arm: 0, fold: 0, look: 0, row: -1, splash: undefined },
     });
+
+  /** REQ-096: gives somebody their mark, and moves them while they shake it off or look at it. */
+  function wear(item: PersonItem, splash: Splash | undefined) {
+    item.splash = splash;
+    const pose = splashPose(splash);
+    if (!pose) return;
+    item.heading += pose.turn;
+    // An arm that waves goes on waving.
+    if (item.arm !== 0) return;
+    item.arm = pose.arm;
+    item.fold = pose.fold;
+  }
+
+  function writeBlotch(slot: number, { splash, look }: PersonItem) {
+    if (!splash) {
+      blotches.setW(slot, 0);
+      return;
+    }
+    if (splash.load === "paint") paint.setHex(splash.colour);
+    else paint.copy(TOPS[look % TOPS.length] as Color).multiplyScalar(WET);
+    blotches.setXYZW(slot, paint.r, paint.g, paint.b, coverOf(splash));
+  }
+
+  /** Uploads the marks of those in the picture, and wipes all once after the last one is gone. */
+  function showBlotches(marks: boolean) {
+    if (marks) uploadSlots(blotches, 0, people.count);
+    else if (marked) {
+      blotches.array.fill(0);
+      uploadSlots(blotches, 0, PERSON_PLACES);
+    }
+    marked = marks;
+  }
 
   function draw(camera: Camera, seconds: number) {
     const eye = camera.position;
@@ -393,6 +466,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.fold = driver.fold;
       item.look = driverLook(id);
       item.row = shouting > 0 ? SHOUTS.length + line : -1;
+      wear(item, simulation.splashOf("driver", id));
       return item;
     });
     for (const person of pedestrians) {
@@ -405,8 +479,10 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.fold = 0;
       item.look = person.look;
       item.row = person.shouting > 0 ? person.line : -1;
+      wear(item, person.splash);
       personItems.push(item);
     }
+    const marks = personItems.some(({ splash }) => splash !== undefined);
     const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
@@ -415,6 +491,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       setColour(legs, slot, LEGS, item.look >>> 4);
       setColour(skins, slot, SKINS, item.look >>> 8);
       setColour(hairs, slot, HAIRS, item.look >>> 12);
+      if (marks) writeBlotch(slot, item);
     };
     people.count = packInstances(
       personItems,
@@ -428,6 +505,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       bubbles.show(packInstances(shouting, eye, frustum, BUBBLE_DISTANCE, 1, write, most));
     }
     for (const attribute of personAttributes) uploadSlots(attribute, 0, people.count);
+    showBlotches(marks);
   }
 
   function reportCrash(crash: NpcCrash) {

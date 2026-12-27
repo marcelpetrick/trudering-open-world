@@ -1287,7 +1287,7 @@ Each traffic car and each person runs a small state machine on top of the lane d
 | cross | On a crossing. | |
 | walk | Otherwise. | |
 
-The wave uses the existing instanced figure. The walk attribute of a person (`instanceWalk`) holds the phase, the leg swing, the raise of the right arm and the fold of its elbow, so the draw calls do not change. The fold is always 0 and is not drawn yet. `instanceBlotch` has room for paint or water on the top (REQ-096): the colour, and the share of the top that is covered. It is all 0, and neither drawn nor uploaded yet. A person uses 15 of the 16 attributes that WebGL 2 promises, so new values must share one.
+The wave uses the existing instanced figure. The walk attribute of a person (`instanceWalk`) holds the phase, the leg swing, the raise of the right arm and the fold of its elbow, so the draw calls do not change. The fold bends the arm of a driver who smokes. `instanceBlotch` is the paint or water on the top (REQ-096): the colour, and the share of the top that is covered. It is uploaded only while somebody has a mark. The rules are in [splash.ts](../src/npc/splash.ts): a mark lasts 60 s, and the person reacts for 2.4 s (water) or 3 s (paint). Nothing in the game throws balloons yet. A person uses 15 of the 16 attributes that WebGL 2 promises, so new values must share one.
 
 **Never hit, and a shout (REQ-031).** The owner asked that people are never run over: they jump aside and yell at the driver. The rules are in `src/npc/pedestrians.ts`, the lines in `src/npc/shout.ts` and the bubbles in `src/npc/bubbles.ts`.
 

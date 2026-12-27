@@ -47,6 +47,7 @@ export type PolishShout = (typeof POLISH_SHOUTS)[number];
 
 /** All of them, in the order of the first rows of the speech bubbles. */
 export const SHOUTS = [...SHOUT_LINES, ...POLISH_SHOUTS] as const;
+export type Shout = (typeof SHOUTS)[number];
 
 /** A bubble with the line stays this long, in seconds. */
 export const SHOUT_SECONDS = 2;

@@ -5,7 +5,8 @@
  * and never stand inside a building. Each person has a small state machine (REQ-028): they
  * jump away from the player's car, look at a crash and greet the walker. The player's car
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver. Those who
- * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts).
+ * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts). Who is hit
+ * by water or paint (REQ-096) stands for a moment (splash.ts).
  */
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
 import {
@@ -28,14 +29,25 @@ import {
 } from "./dogWalkers";
 import type { Pose, WalkEdge, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
+import {
+  ASIDE,
+  ASIDE_SECONDS,
+  LANE_ROOM,
+  REACT_SECONDS,
+  isReacting,
+  reacts,
+  splashLine,
+  splashRow,
+  type Splash,
+} from "./splash";
 
 /** What a person does (REQ-028). Only people with a dog pause and jog (REQ-087). */
 export type PedestrianState =
-  "walk" | "wait" | "cross" | "flee" | "look" | "greet" | "pause" | "jog";
+  "walk" | "wait" | "cross" | "flee" | "splashed" | "look" | "greet" | "pause" | "jog";
 
 /** A reaction that has just started. */
 export interface PedestrianEvent {
-  readonly kind: "flee" | "look" | "greet";
+  readonly kind: "flee" | "splash" | "look" | "greet";
   readonly id: number;
 }
 
@@ -60,7 +72,7 @@ export interface Pedestrian {
   /** Seed of the clothing colours. */
   readonly look: number;
   heading: number;
-  /** Seconds left in the flee state, and the jump velocity in m/s. */
+  /** Seconds left in the flee state, and the velocity (m/s) of the jump or of a step aside. */
   fleeing: number;
   jumpX: number;
   jumpZ: number;
@@ -92,6 +104,8 @@ export interface Pedestrian {
   /** Seconds left of the pause, and true while they jog. */
   resting: number;
   jogging: boolean;
+  /** REQ-096: the water or paint on their clothes, and what they do about it. */
+  splash?: Splash | undefined;
 }
 
 interface Place {
@@ -150,6 +164,8 @@ export interface PedestrianWorld {
   readonly closed?: ((edge: number) => boolean) | undefined;
   /** REQ-087: people with a dog jump and walk round things on a side without a fence. */
   readonly fenceBetween?: FenceBetween | undefined;
+  /** REQ-096: how far (m) a place is from the middle of a lane, at most LANE_ROOM (splash.ts). */
+  readonly laneRoom?: ((x: number, z: number) => number) | undefined;
   /** Called when a reaction starts. */
   onEvent?(event: PedestrianEvent): void;
 }
@@ -279,6 +295,8 @@ export function createPedestrian(
     cycle: 0,
     resting: 0,
     jogging: false,
+    // Here from the start: a person who changes their shape later makes every step slower.
+    splash: undefined,
   };
 }
 
@@ -294,6 +312,7 @@ export function fleeRange(speed: number, halfLength = CAR_LENGTH / 2): number {
 /** What the person does now (REQ-028). */
 export function pedestrianState(walk: WalkGraph, person: Pedestrian): PedestrianState {
   if (person.fleeing > 0) return "flee";
+  if (isReacting(person.splash)) return "splashed";
   if (person.looking > 0) return "look";
   if (person.greeting > 0) return "greet";
   if (person.resting > 0) return "pause";
@@ -304,7 +323,8 @@ export function pedestrianState(walk: WalkGraph, person: Pedestrian): Pedestrian
 
 /** True while the person walks along the path (the legs swing). */
 export function pedestrianMoving(person: Pedestrian): boolean {
-  const busy = person.fleeing > 0 || person.looking > 0 || person.greeting > 0;
+  const busy =
+    person.fleeing > 0 || person.looking > 0 || person.greeting > 0 || isReacting(person.splash);
   return !busy && person.resting === 0 && person.waited === 0 && person.speed > 0;
 }
 
@@ -768,6 +788,77 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boo
   return true;
 }
 
+/** The people of this step. */
+let everybody: readonly Pedestrian[] = [];
+/** The place of somebody else. */
+const theirs: Pose = { x: 0, z: 0, heading: 0 };
+
+/** True when nobody is so near to a place that they would push somebody away who steps there. */
+function hasSpace(walk: WalkGraph, person: Pedestrian, from: Place, to: Place): boolean {
+  return everybody.every((other) => {
+    if (other === person) return true;
+    const { x, z } = writePose(walk, other, theirs);
+    const after = Math.hypot(to.x - x, to.z - z);
+    return after >= PERSONAL_SPACE || after >= Math.hypot(from.x - x, from.z - z);
+  });
+}
+
+/**
+ * REQ-096: the first way away from the burst, straight or to a side, that leads into no house, not
+ * nearer to a lane or to somebody else and, with a dog, through no fence. Without one they stay where
+ * they are.
+ */
+function stepAside(walk: WalkGraph, person: Pedestrian, splash: Splash, world: PedestrianWorld) {
+  const { x, z } = writePose(walk, person, spot);
+  const { laneRoom = () => LANE_ROOM } = world;
+  const [dx, dz] = [x - splash.x, z - splash.z];
+  // From a balloon on the head they step to their right.
+  const away = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : person.heading - Math.PI / 2;
+  const dog = { x: 0, z: 0 };
+  writeDogHome(walk, person, dog);
+  const feet = person.dog > 0 ? [{ x, z }, dog] : [{ x, z }];
+  const way = [away, away - Math.PI / 2, away + Math.PI / 2]
+    .map((angle) => [ASIDE * Math.sin(angle), ASIDE * Math.cos(angle)] as const)
+    .find(
+      ([wx, wz]) =>
+        !world.insideFootprint(x + wx, z + wz) &&
+        !fenced(person, world, x, z, x + wx, z + wz) &&
+        hasSpace(walk, person, { x, z }, { x: x + wx, z: z + wz }) &&
+        feet.every((at) => laneRoom(at.x + wx, at.z + wz) >= laneRoom(at.x, at.z) - 1e-6),
+    );
+  person.jumpX = (way?.[0] ?? 0) / ASIDE_SECONDS;
+  person.jumpZ = (way?.[1] ?? 0) / ASIDE_SECONDS;
+}
+
+/** REQ-096: one step of somebody with a mark; true while they stand because of it. */
+function shakesOff(
+  walk: WalkGraph,
+  person: Pedestrian,
+  splash: Splash,
+  dt: number,
+  world: PedestrianWorld,
+): boolean {
+  // They stand on no crossing: first they get to the other side. Who waits at one stands already.
+  const crosses = person.waited === 0 && walk.edges[person.edge]?.crossing === true;
+  const starts = !splash.begun && splash.react > 0 && !crosses;
+  if (starts) {
+    stepAside(walk, person, splash, world);
+    person.looking = 0;
+    person.greeting = 0;
+    person.shouts += 1;
+    person.shouting = SHOUT_SECONDS;
+    person.line = splashRow(splashLine(splash.load, person.id, person.shouts));
+    world.onEvent?.({ kind: "splash", id: person.id });
+  }
+  const before = splash.react;
+  if (!starts && !isReacting(splash)) return false;
+  const moving = Math.min(dt, Math.max(0, before - (REACT_SECONDS[splash.load] - ASIDE_SECONDS)));
+  person.dodgeX += person.jumpX * moving;
+  person.dodgeZ += person.jumpZ * moving;
+  reacts(splash, dt, "now");
+  return true;
+}
+
 /** Starts or stops the reactions of REQ-028; returns true while the person stands still. */
 function react(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   const emit = (kind: PedestrianEvent["kind"]) => world.onEvent?.({ kind, id: person.id });
@@ -790,8 +881,10 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     }
     person.looking = 0;
     person.greeting = 0;
+    if (person.splash) reacts(person.splash, dt, "never");
     return true;
   }
+  if (person.splash && shakesOff(walk, person, person.splash, dt, world)) return true;
   const fade = person.detour ? 1 : Math.exp(-DODGE_FADE * dt);
   person.dodgeX *= fade;
   person.dodgeZ *= fade;
@@ -1080,6 +1173,7 @@ export function stepPedestrians(
   world: PedestrianWorld,
 ): void {
   makeRoom(people.length);
+  everybody = people;
   const fast = placeSolids(world);
   const fade = Math.exp(-PUSH_FADE * dt);
   for (const [i, person] of people.entries()) {

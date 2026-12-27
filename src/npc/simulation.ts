@@ -56,7 +56,13 @@ import {
   dogPlaces,
   type Dog,
 } from "./dogWalkers";
-import { DRIVER_LINES, DRIVER_RADIUS, type DriverCue, type DriverStage } from "./drivers";
+import {
+  DRIVER_LINES,
+  DRIVER_RADIUS,
+  type Driver,
+  type DriverCue,
+  type DriverStage,
+} from "./drivers";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
@@ -82,7 +88,8 @@ import {
 } from "../cars/pileup";
 import { createRng, mixSeed } from "../rng";
 import type { FenceBetween } from "../street/fenceBetween";
-import { SHOUTS } from "./shout";
+import type { Load } from "../throws/flight";
+import { SHOUTS, type Shout } from "./shout";
 import {
   CAR_RING,
   PEDESTRIAN_RING,
@@ -93,6 +100,7 @@ import {
   slotsInRing,
   type Ring,
 } from "./spawn";
+import { createLaneRoom, keepsMark, newSplash, reacts, type Splash } from "./splash";
 import {
   carPose,
   createCar,
@@ -118,8 +126,9 @@ export interface NpcOptions {
   /** Called when a traffic car honks (REQ-078), for the sound. */
   readonly onHonk?: (event: HonkEvent) => void;
   /**
-   * Called when a person jumps aside from the player's car and shouts (REQ-031), and when the driver
-   * of a hit car (REQ-068) or one who has honked in vain (REQ-078) complains, for the sound.
+   * Called when a person jumps aside from the player's car and shouts (REQ-031) or is hit by water or
+   * paint (REQ-096), and when the driver of a hit car (REQ-068) or one who has honked in vain
+   * (REQ-078) complains, for the sound.
    */
   readonly onShout?: (event: NpcEvent) => void;
   /** REQ-039: ground height under thrown cars (0 without it). */
@@ -148,6 +157,17 @@ export interface NpcEvent extends Partial<Honk> {
   readonly time: number;
   readonly x: number;
   readonly z: number;
+  /** What a person shouts (REQ-031, REQ-096): the key of its subtitle. */
+  readonly line?: Shout;
+}
+
+/** REQ-090: somebody who waits for the bus, gets on or off, or walks away from it. */
+export interface Guest {
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  /** m/s; 0 while they stand. */
+  readonly pace: number;
 }
 
 export type HonkEvent = NpcEvent & Honk;
@@ -230,6 +250,8 @@ export interface NpcView {
   readonly dentedPolice?: number | undefined;
   /** REQ-059: what lies on the street: pieces of a felled trunk and shoved parked cars. */
   readonly lying?: readonly Lying[] | undefined;
+  /** REQ-090: the guests of the bus who are outside. Water and paint hit them, too (REQ-096). */
+  readonly guests?: readonly Guest[] | undefined;
   /** The exposed picnic blanket (REQ-035), as a square in the ground plane. */
   readonly picnic?:
     | { readonly x: number; readonly z: number; readonly yaw: number; readonly halfSize: number }
@@ -304,6 +326,12 @@ function threatOf(box: Box & { readonly vx: number; readonly vz: number }) {
 
 const onRoad = ({ offStreet }: Lying) => !offStreet;
 
+/** REQ-096: a driver goes on with what they do; they shake off the water where they stand. */
+function mayReact({ stage, fleeing, pace }: Driver) {
+  if (fleeing || stage === "smoke" || stage === "in" || stage === "ready") return "never";
+  return pace > 0 ? "later" : "now";
+}
+
 /** The place of the person at hand. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
 
@@ -331,6 +359,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let policeTaken = 0;
   let people: Pedestrian[] = [];
   let nextId = 1;
+  /** REQ-096: the marks of those who are no pedestrians, by their number. */
+  const marks = { driver: new Map<number, Splash>(), guest: new Map<number, Splash>() };
+  let guests: readonly Guest[] = [];
+  const laneRoom = createLaneRoom(graph.lanes);
   let clock = SPAWN_PERIOD;
   /** Where the player was at the last spawn check. */
   let checked = { x: Infinity, z: Infinity };
@@ -389,8 +421,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
   });
 
-  function record(kind: NpcEvent["kind"], id: number, x: number, z: number, honk?: Honk) {
-    const event: NpcEvent = { kind, id, time, x, z, ...honk };
+  function record(
+    kind: NpcEvent["kind"],
+    id: number,
+    x: number,
+    z: number,
+    more?: Honk | Pick<NpcEvent, "line">,
+  ) {
+    const event: NpcEvent = { kind, id, time, x, z, ...more };
     events.push(event);
     if (events.length > MAX_EVENTS) events.shift();
     return event;
@@ -664,6 +702,30 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     }
   }
 
+  /** REQ-096: one step of the water and paint on people. */
+  function stepMarks(dt: number) {
+    for (const person of people)
+      if (person.splash && !keepsMark(person.splash, dt)) person.splash = undefined;
+    const step = (
+      kind: keyof typeof marks,
+      when: (id: number) => Parameters<typeof reacts>[2] | undefined,
+    ) => {
+      for (const [id, splash] of marks[kind]) {
+        const now = when(id);
+        if (now && keepsMark(splash, dt)) reacts(splash, dt, now);
+        else marks[kind].delete(id);
+      }
+    };
+    step("driver", (id) => {
+      const driver = aftermath.driverOf(id);
+      return driver && mayReact(driver);
+    });
+    step("guest", (id) => {
+      const guest = guests.find((one) => one.id === id);
+      return guest && (guest.pace > 0 ? "later" : "now");
+    });
+  }
+
   /** Thrown cars low enough to touch: obstacles for traffic, boxes and threats for people. */
   function lowWrecks() {
     return pileup.boxes().filter(({ low }) => low);
@@ -673,6 +735,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   const wrecksInWay = () => lowWrecks().filter(({ flat }) => !flat);
 
   function step(seconds: number, view: NpcView) {
+    guests = view.guests ?? [];
     clock += seconds;
     if (clock >= SPAWN_PERIOD) {
       clock = 0;
@@ -724,8 +787,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const onEvent = (event: PedestrianEvent) => {
       const person = people.find(({ id }) => id === event.id) as Pedestrian;
       const { x, z } = pedestrianPose(graph.walk, person);
-      const recorded = record(event.kind, event.id, x, z);
-      if (event.kind === "flee") options.onShout?.(recorded);
+      const shouts = event.kind === "flee" || event.kind === "splash";
+      const line = shouts ? SHOUTS[person.line] : undefined;
+      const recorded = record(event.kind, event.id, x, z, line && { line });
+      if (line) options.onShout?.(recorded);
     };
     for (let k = 0; k < steps; k++) {
       time += dt;
@@ -735,6 +800,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         stepWrecks();
       }
       const walkers = peopleInTheWay();
+      stepMarks(dt);
       stepAftermath(dt, {
         boxes: [
           ...carBoxes(),
@@ -799,6 +865,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         insideFootprint: inside,
         closed,
         fenceBetween,
+        laneRoom,
         cars: carBoxes(),
         pushers: [...(view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : []), ...drivers],
         boxes: [...(playerBox ? [playerBox] : []), ...police, ...wrecks, ...around],
@@ -889,10 +956,33 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         if (hear === next) hear = undefined;
       };
     },
-    /** Where everybody outside is now: the people, and the drivers of hit cars (REQ-068). */
+    /**
+     * REQ-096, REQ-097: a balloon with water or paint (`colour`: sRGB hex) bursts near the ground at
+     * (x, z). Everybody outside within `reach` m gets a mark and shakes it off or looks at it: people,
+     * the drivers of hit cars and the guests of the bus. Nobody is hurt. Returns how many it hits.
+     */
+    splash(x: number, z: number, reach: number, load: Load, colour: number): number {
+      const near = (at: { readonly x: number; readonly z: number }) =>
+        Math.hypot(at.x - x, at.z - z) <= reach;
+      const wet = people.filter((person) => near(writePose(graph.walk, person, spot)));
+      for (const person of wet) person.splash = newSplash(load, colour, x, z);
+      const others = [
+        [marks.driver, aftermath.drivers.filter(near)],
+        [marks.guest, guests.filter(near)],
+      ] as const;
+      for (const [list, hit] of others)
+        for (const { id } of hit) list.set(id, newSplash(load, colour, x, z));
+      return wet.length + others[0][1].length + others[1][1].length;
+    },
+    /** REQ-096: the mark on a driver or a guest; the one on a person is in `splash` of theirs. */
+    splashOf: (kind: "driver" | "guest", id: number): Splash | undefined => marks[kind].get(id),
+    /**
+     * Where everybody outside is now: the people, the drivers of hit cars (REQ-068) and the guests
+     * of the bus (REQ-090).
+     */
     everybody(): { x: number; z: number }[] {
       const walking = people.map((one) => pedestrianPose(graph.walk, one));
-      return [...walking, ...aftermath.drivers].map(({ x, z }) => ({ x, z }));
+      return [...walking, ...aftermath.drivers, ...guests].map(({ x, z }) => ({ x, z }));
     },
     /** The latest reactions (REQ-028), oldest first. */
     get events(): readonly NpcEvent[] {
