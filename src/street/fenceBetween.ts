@@ -2,7 +2,7 @@
 /**
  * REQ-087: is a fence or a hedge between two places? Fences stop dogs, and people with a dog take no
  * way through one; they do not stop other people (A-7). Pure.
- * REQ-087: not used by the game until the street life opens; then it goes into the NpcOptions.
+ * It goes into the NpcOptions.
  */
 import { cellKey } from "../worldPositions";
 import { barrierPieces, type BarrierPiece, type Stretch } from "./barriers";

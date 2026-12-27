@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createShoutGate,
+  gateShouts,
   isPolish,
   otherLine,
   sameCrash,
@@ -50,5 +51,17 @@ describe("REQ-088 short shouts", () => {
   it("sound again after a pause, whatever came before", () => {
     const sounds = createShoutGate();
     expect([0, 0.1, 10, 10.35, 10.4].map(sounds)).toEqual([true, false, true, true, false]);
+  });
+});
+
+describe("REQ-088 the sound of the short shouts", () => {
+  it("plays those that the gate lets through, by the time of the event", () => {
+    const played: number[] = [];
+    const heard = gateShouts<{ readonly time: number }>(({ time }) => played.push(time));
+    for (const time of [0, 0.1, 0.35, 0.8, 1.5]) heard({ time });
+    expect(played).toEqual([0, 0.35, 1.5]);
+    // Each layer of people has a clock of its own, and so a gate of its own.
+    gateShouts<{ readonly time: number }>(({ time }) => played.push(time))({ time: 0 });
+    expect(played).toHaveLength(4);
   });
 });

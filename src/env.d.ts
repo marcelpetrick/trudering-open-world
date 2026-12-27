@@ -376,6 +376,8 @@ interface Window {
            * flee is a jump aside with a shout (REQ-031).
            */
           readonly events: readonly import("./npc").NpcEvent[];
+          /** REQ-087, REQ-088: the life of the streets; null until it is there, and without it. */
+          readonly street?: import("./npc/street/life").LifeStates | null;
         }
       | undefined;
     /**

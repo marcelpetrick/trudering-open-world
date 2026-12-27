@@ -2,7 +2,7 @@
 /**
  * REQ-088: when the player has narrowly missed somebody (A-88). A person who jumps away from the
  * player's vehicle is watched until its back has passed them. A player who stops or turns back
- * before that has missed nobody. Pure. REQ-088: not used by the game until the street life opens.
+ * before that has missed nobody. Pure.
  */
 import { wayOf, type Box, type MovingCar } from "../../cars/collision";
 import { FLEE_SPEED, PERSON_RADIUS } from "../pedestrians";

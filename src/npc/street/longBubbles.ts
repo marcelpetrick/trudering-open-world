@@ -3,8 +3,7 @@
  * REQ-088: the speech bubbles for the long lines of the street (lines.ts), which are too long for the
  * small bubbles of the shouts. A line is drawn once, when it starts, into one of four places of a
  * small picture. Wrapped at words, it has at most three rows. One mesh shows all of them: one draw
- * call, and none while nobody speaks. REQ-088: not used by the game until the street life opens.
- */
+ * call, and none while nobody speaks. */
 import {
   BUBBLE_EDGE,
   BUBBLE_LIFT,

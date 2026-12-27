@@ -115,7 +115,7 @@ export function createBreakScene(options: BreakSceneOptions) {
   }
 
   /** The rule for the player's car (stepCarSession): breaks an obstacle or lets it hold. */
-  const breaks: Breaks = (obstacle, contact, car, earlier, { mass, width }) => {
+  const breaks = ((obstacle, contact, car, earlier, { mass, width }) => {
     const done = breakables.strike(obstacle, contact, { ...car, mass, width }, earlier);
     for (const wounded of breakables.takeWounds()) {
       options.setTreeWounds(wounded.tree);
@@ -123,7 +123,7 @@ export function createBreakScene(options: BreakSceneOptions) {
     }
     if (done) show(done);
     return done;
-  };
+  }) satisfies Breaks;
 
   return {
     breaks,

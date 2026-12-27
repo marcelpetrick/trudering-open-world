@@ -3,7 +3,8 @@
  * People on the walking paths: they keep to the right, turn at corners, sometimes take a
  * crossing (after waiting for cars), keep apart from each other, step aside for the player
  * and never stand inside a building. Each person has a small state machine (REQ-028): they
- * jump away from the player's car, look at a crash and greet the walker. The player's car
+ * jump away from the player's car, look at a crash, greet the walker and scold whoever breaks something
+ * (REQ-088). The player's car
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver. Those who
  * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts). Who is hit
  * by water or paint (REQ-096) stands for a moment (splash.ts).
@@ -43,12 +44,14 @@ import {
 
 /** What a person does (REQ-028). Only people with a dog pause and jog (REQ-087). */
 export type PedestrianState =
-  "walk" | "wait" | "cross" | "flee" | "splashed" | "look" | "greet" | "pause" | "jog";
+  "walk" | "wait" | "cross" | "flee" | "splashed" | "scold" | "look" | "greet" | "pause" | "jog";
 
 /** A reaction that has just started. */
 export interface PedestrianEvent {
   readonly kind: "flee" | "splash" | "look" | "greet";
   readonly id: number;
+  /** REQ-088: the player's vehicle or something else, only for a flee. */
+  readonly by?: "player" | "other";
 }
 
 export interface Pedestrian {
@@ -88,6 +91,8 @@ export interface Pedestrian {
   /** Seconds left greeting the walker; `greeted` stays true until the walker has gone. */
   greeting: number;
   greeted: boolean;
+  /** REQ-088: seconds left scolding the player. */
+  scolding: number;
   /** Seconds left of the speech bubble, the index of its line and the jumps so far (REQ-031). */
   shouting: number;
   line: number;
@@ -156,6 +161,8 @@ export interface PedestrianWorld {
   readonly threats?: readonly Threat[];
   /** The walker, when the player is on foot. */
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
+  /** REQ-088: where the player is, at whom people scold. */
+  readonly player?: Place | undefined;
   /** Crashes since the last step. */
   readonly crashes?: readonly { readonly x: number; readonly z: number }[];
   /** The centre of the exposed picnic blanket (REQ-035). */
@@ -247,6 +254,11 @@ const GREET_RESET = 4;
 /** The highest arm raise of a wave in radians, and the wave swing on top of it. */
 const RAISE = 2.5;
 const WAVE = 0.3;
+/** REQ-088 (A-88): who saw the player break something scolds for so long (s) ... */
+export const SCOLD_SECONDS = 3.5;
+/** ... with an arm that goes up and down in this time (s), and shakes so fast (rad/s). */
+const SCOLD_EASE = 0.4;
+const SHAKE = 11;
 
 /** The place of the person at hand. Read it before the next writePose into it. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
@@ -286,6 +298,7 @@ export function createPedestrian(
     sawPicnic: false,
     greeting: 0,
     greeted: false,
+    scolding: 0,
     shouting: 0,
     line: 0,
     shouts: 0,
@@ -313,6 +326,7 @@ export function fleeRange(speed: number, halfLength = CAR_LENGTH / 2): number {
 export function pedestrianState(walk: WalkGraph, person: Pedestrian): PedestrianState {
   if (person.fleeing > 0) return "flee";
   if (isReacting(person.splash)) return "splashed";
+  if (person.scolding > 0) return "scold";
   if (person.looking > 0) return "look";
   if (person.greeting > 0) return "greet";
   if (person.resting > 0) return "pause";
@@ -324,7 +338,11 @@ export function pedestrianState(walk: WalkGraph, person: Pedestrian): Pedestrian
 /** True while the person walks along the path (the legs swing). */
 export function pedestrianMoving(person: Pedestrian): boolean {
   const busy =
-    person.fleeing > 0 || person.looking > 0 || person.greeting > 0 || isReacting(person.splash);
+    person.fleeing > 0 ||
+    person.scolding > 0 ||
+    person.looking > 0 ||
+    person.greeting > 0 ||
+    isReacting(person.splash);
   return !busy && person.resting === 0 && person.waited === 0 && person.speed > 0;
 }
 
@@ -334,8 +352,21 @@ export function legSwing(person: Pedestrian): number {
   return person.jogging ? JOG_SWING : WALK_SWING;
 }
 
-/** How far the right arm is raised in radians: a wave while greeting, else 0. */
+/** How far the arm of somebody who scolds is up, 0 to 1. */
+const scoldLift = ({ scolding }: Pedestrian): number =>
+  Math.min(1, scolding / SCOLD_EASE, (SCOLD_SECONDS - scolding) / SCOLD_EASE);
+
+/** REQ-088: they begin to scold the player, or go on with it; the arm stays where it is. */
+export function startScold(person: Pedestrian): void {
+  const lift = person.scolding > 0 ? scoldLift(person) : 0;
+  person.scolding = SCOLD_SECONDS - lift * SCOLD_EASE;
+}
+
+/** How far the right arm is raised in radians: a wave while greeting or scolding, else 0. */
 export function armRaise(person: Pedestrian): number {
+  if (person.scolding > 0) {
+    return scoldLift(person) * (0.9 * RAISE + WAVE * Math.sin(SHAKE * person.scolding));
+  }
   if (person.greeting <= 0) return 0;
   const done = 1 - person.greeting / GREET_SECONDS;
   return RAISE * Math.sin(Math.PI * done) + WAVE * Math.sin(6 * Math.PI * done);
@@ -726,10 +757,11 @@ function threat(
 ) {
   const { playerCar, threats } = world;
   const danger = playerCar && threatOf(playerCar, walk, person, band, passing);
-  if (danger || !threats) return danger;
+  if (danger) return { ...danger, by: "player" as const };
+  if (!threats) return undefined;
   for (const car of threats) {
     const other = threatOf(car, walk, person, band, passing);
-    if (other) return other;
+    if (other) return { ...other, by: "other" as const };
   }
   return undefined;
 }
@@ -769,11 +801,11 @@ function threatOf(
   return { x, z, fx, fz, left: leftOf({ x, z }), wider };
 }
 
-/** Starts a jump away from the line of the player's car, if it comes at the person. */
-function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
+/** Starts a jump away from a car that comes at the person; returns whose car it is. */
+function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld) {
   const danger = threat(walk, person, world, FLEE_PATH, false);
-  if (!danger) return false;
-  const { x, z, fx, fz, left, wider } = danger;
+  if (!danger) return undefined;
+  const { x, z, fx, fz, left, wider, by } = danger;
   // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls
   // stand on both sides, they stay put: the car pushes them along (keepClear).
   const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
@@ -785,7 +817,7 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boo
   person.resting = 0;
   person.jumpX = side === undefined ? 0 : (fz * jump(side)) / JUMP_SECONDS;
   person.jumpZ = side === undefined ? 0 : (-fx * jump(side)) / JUMP_SECONDS;
-  return true;
+  return by;
 }
 
 /** The people of this step. */
@@ -845,6 +877,7 @@ function shakesOff(
     stepAside(walk, person, splash, world);
     person.looking = 0;
     person.greeting = 0;
+    person.scolding = 0;
     person.shouts += 1;
     person.shouting = SHOUT_SECONDS;
     person.line = splashRow(splashLine(splash.load, person.id, person.shouts));
@@ -859,16 +892,19 @@ function shakesOff(
   return true;
 }
 
+const facing = (from: Place, to: Place) => Math.atan2(to.x - from.x, to.z - from.z);
+
 /** Starts or stops the reactions of REQ-028; returns true while the person stands still. */
 function react(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   const emit = (kind: PedestrianEvent["kind"]) => world.onEvent?.({ kind, id: person.id });
   if (!world.picnic) person.sawPicnic = false;
   person.shouting = Math.max(0, person.shouting - dt);
-  if (person.fleeing <= 0 && scare(walk, person, world)) {
+  const by = person.fleeing <= 0 ? scare(walk, person, world) : undefined;
+  if (by) {
     person.shouts += 1;
     person.shouting = SHOUT_SECONDS;
     person.line = shoutLine(person.id, person.shouts);
-    emit("flee");
+    world.onEvent?.({ kind: "flee", id: person.id, by });
   }
   if (person.fleeing > 0) {
     const moving = Math.min(dt, Math.max(0, person.fleeing - (FLEE_SECONDS - JUMP_SECONDS)));
@@ -881,6 +917,7 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     }
     person.looking = 0;
     person.greeting = 0;
+    person.scolding = 0;
     if (person.splash) reacts(person.splash, dt, "never");
     return true;
   }
@@ -889,6 +926,13 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
   person.dodgeX *= fade;
   person.dodgeZ *= fade;
   const pose = writePose(walk, person, spot);
+  if (person.scolding > 0) {
+    if (world.player) person.heading = facing(pose, world.player);
+    person.scolding = Math.max(0, person.scolding - dt);
+    person.looking = 0;
+    person.greeting = 0;
+    return true;
+  }
   const crash = world.crashes?.find(({ x, z }) => Math.hypot(x - pose.x, z - pose.z) <= LOOK_RANGE);
   const picnic = world.picnic;
   const noticePicnic =
@@ -907,7 +951,7 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     emit("look");
   }
   if (person.looking > 0) {
-    person.heading = Math.atan2(person.lookX - pose.x, person.lookZ - pose.z);
+    person.heading = facing(pose, { x: person.lookX, z: person.lookZ });
     person.looking = Math.max(0, person.looking - dt);
     return true;
   }
@@ -920,7 +964,7 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     emit("greet");
   }
   if (person.greeting > 0) {
-    if (walker) person.heading = Math.atan2(walker.x - pose.x, walker.z - pose.z);
+    if (walker) person.heading = facing(pose, walker);
     person.greeting = Math.max(0, person.greeting - dt);
     return true;
   }

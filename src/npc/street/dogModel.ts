@@ -3,7 +3,6 @@
  * REQ-087: all dogs with their collars and leashes in one instanced mesh, so in one draw call. Each
  * instance holds the three breeds and folds two of them to a point. The poses are calculated here, and
  * the shader turns the limbs. They cast no shadow into the shadow map, as the people.
- * REQ-087: not used by the game until the street life opens.
  */
 import {
   BoxGeometry,

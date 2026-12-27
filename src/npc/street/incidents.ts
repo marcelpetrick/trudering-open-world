@@ -4,7 +4,6 @@
  * causes one. These never come here: water and paint (REQ-096, REQ-097), a harmless touch, a hit on a
  * police car, which has rules of its own, and whatever other cars break. A crash needs only the
  * cue of the driver and no thrown car, so the bicycle can cause one, too (REQ-093). Pure.
- * REQ-088: not used by the game until the street life opens.
  */
 import type { BreakKind } from "../../street/breakRules";
 import type { PostKind } from "../../street/posts";

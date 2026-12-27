@@ -9,7 +9,6 @@ import type { CrashContact } from "../car/collision";
 import type { CarEffects } from "../fx";
 import type { createScrapeEffects } from "../fx/sparks";
 import type { createJunctionLights } from "../npc/lights";
-import type { HitKind } from "../police/chase";
 import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
 import { postMatrix, postTip } from "../street/postPose";
@@ -74,7 +73,7 @@ export function createPostScene(options: PostSceneOptions) {
     knockByCar(
       { point, normal, impactSpeed }: Pick<CrashContact, "point" | "normal" | "impactSpeed">,
       travel: PointXZ,
-    ): { readonly kind: HitKind; readonly id: number } | undefined {
+    ): { readonly kind: Post["kind"]; readonly id: number } | undefined {
       const index = field.find(point);
       const outcome = knock(point, normal, impactSpeed, travel);
       if (index === undefined || outcome === "none") return undefined;

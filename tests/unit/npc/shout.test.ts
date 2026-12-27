@@ -6,6 +6,7 @@ import {
   SHOUTS,
   SHOUT_LINES,
   SHOUT_SECONDS,
+  freshShout,
   shoutLine,
 } from "../../../src/npc/shout";
 import { isPolish } from "../../../src/npc/street/startRules";
@@ -52,6 +53,17 @@ describe("shout lines (REQ-031)", () => {
     expect([shoutLine(1, 1), shoutLine(1, 2), shoutLine(3, 1)]).toEqual([19, 13, 6]);
     // Person 2 speaks Polish.
     expect([isPolish(2), SHOUTS[shoutLine(2, 1)]]).toEqual([true, "Gdzie się pali?!"]);
+  });
+
+  it("never come twice in a row, and a person keeps their language (REQ-088)", () => {
+    expect(freshShout(3, 4)).toBe(3);
+    expect(freshShout(3, 3)).toBe(4);
+    const [last, polish] = [SHOUT_LINES.length - 1, SHOUT_LINES.length];
+    expect(freshShout(last, last)).toBe(0);
+    expect([freshShout(polish, last), freshShout(polish, polish)]).toEqual([polish, polish + 1]);
+    expect(freshShout(SHOUTS.length - 1, SHOUTS.length - 1)).toBe(polish);
+    // Nobody has shouted yet.
+    expect([freshShout(0, -1), freshShout(polish, -1)]).toEqual([0, polish]);
   });
 
   it("are Polish from the one speaker in six who is, and only from them (REQ-088)", () => {

@@ -2,7 +2,7 @@
 /**
  * REQ-088: one voice at a time (A-88). Who wants to say a long line asks for the floor. The most
  * important voice gets it, the others wait or give up. No line comes twice before all lines of its
- * pool were used. Pure. REQ-088: not used by the game until the street life opens.
+ * pool were used. Pure.
  */
 import { createRng, mixSeed, type Rng } from "../../rng";
 import type { Damage } from "./incidents";

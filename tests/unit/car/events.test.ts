@@ -29,7 +29,8 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
   const vehicle = fakeVehicle();
   const game = flatGame({}, { mode: DRIVING, vehicle: asVehicle(vehicle), ...start });
   const order: string[] = [];
-  const landOn = vi.fn();
+  const [landOn, harm] = [vi.fn(), vi.fn()];
+  const breaks = vi.fn((): unknown => undefined);
   const custody = { breakOff: vi.fn() };
   const posts = {
     at: vi.fn((): Partial<Post> | undefined => ({ radius: 0.5 })),
@@ -42,7 +43,7 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
       parkedCars: () => [PARKED],
       shoved: () => ["shoved"],
     },
-    ...{ posts, breaking: { press: vi.fn() }, streetLife: { showShoved: vi.fn() } },
+    ...{ posts, breaking: { press: vi.fn(), breaks }, streetLife: { showShoved: vi.fn() } },
     ...{ panelDebris: { detach: vi.fn(), shatter: vi.fn() }, stunts: { land: vi.fn(() => 0.6) } },
     ...{ jumpNotice: { land: vi.fn() }, phases: [1, 2, 3, 4], home: HOME },
     ...{ otherShapes: () => 2, canStand: vi.fn(() => true) },
@@ -51,14 +52,14 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
     page: { dispatchEvent: vi.fn((event: Event) => (order.push(event.type), true)) },
   };
   const events = createCarEvents(
-    { ...game, npcs: { now: { landOn } }, gameOptions: { current: { carDamage } } } as never,
+    { ...game, npcs: { now: { landOn, harm } }, gameOptions: { current: { carDamage } } } as never,
     { ...parts, ...options } as unknown as EventOptions,
   );
   const { play } = game;
   const send = (...sent: CarEvent[]) => {
     events.apply({ session: play.session, events: sent });
   };
-  return { ...game, ...parts, vehicle, events, send, order, landOn, custody };
+  return { ...game, ...parts, vehicle, events, send, order, landOn, harm, breaks, custody };
 }
 
 type Crash = Extract<CarEvent, { type: "crash" }>["crash"];
@@ -287,6 +288,59 @@ describe("a jump (REQ-067)", () => {
     const quiet = setup({ options: { stunts: undefined } });
     quiet.send(land);
     expect(quiet.audio.wheelThump).toHaveBeenCalledExactlyOnceWith(0);
+  });
+});
+
+describe("what the player breaks, for those who see it (REQ-088)", () => {
+  const strike = ({ events }: ReturnType<typeof setup>) =>
+    events.breaks({}, { point: [1, 2] } as never, {} as never, 0, { mass: 1, width: 2 });
+
+  it("is told with its kind and place when something gives way to the vehicle", () => {
+    const all = setup();
+    expect(strike(all)).toBeUndefined();
+    expect(all.harm).not.toHaveBeenCalled();
+    const done = { kind: "hedge", point: [3, 4], share: 0.9 };
+    all.breaks.mockReturnValue(done);
+    expect(strike(all)).toBe(done);
+    expect(all.breaks.mock.calls[1]).toEqual([{}, { point: [1, 2] }, {}, 0, { mass: 1, width: 2 }]);
+    expect(all.harm.mock.calls).toEqual([[{ kind: "hedge", x: 3, z: 4, by: "vehicle" }]]);
+  });
+
+  it("is not theirs when nobody is at the wheel: a car that rolls on", () => {
+    const rolling = setup({ start: { mode: START_MODE } });
+    rolling.breaks.mockReturnValue({ kind: "hedge", point: [3, 4] });
+    strike(rolling);
+    expect(rolling.harm).not.toHaveBeenCalled();
+  });
+
+  it("is a post that falls, a car under the tank and a parked car under the jump", () => {
+    const all = setup();
+    const { send, harm, posts } = all;
+    send(crashOf({ kind: "post", point: [5, 6] }));
+    posts.knockByCar.mockReturnValue(undefined);
+    send(crashOf({ kind: "post" }));
+    const crushed = { type: "crush", kind: "parked", x: 1, z: 5, speed: 6, obstacle: {} };
+    send(crushed as unknown as CarEvent);
+    all.breakables.drop.mockReturnValue(undefined);
+    send(crushed as unknown as CarEvent);
+    const roof = (kind: string) =>
+      ({ type: "roof", roof: { kind, id: 9 }, point: [1, 2], speed: 7 }) as unknown as CarEvent;
+    send(roof("parked"), roof("traffic"), roof("police"));
+    expect(harm.mock.calls).toEqual([
+      [{ kind: "lamp", x: 5, z: 6, by: "vehicle" }],
+      [{ kind: "parkedCar", x: 1, z: 5, by: "vehicle" }],
+      [{ kind: "parkedCar", x: 1, z: 2, by: "vehicle" }],
+    ]);
+  });
+
+  it("is told to nobody when there are no people", () => {
+    const events = createCarEvents(
+      { ...setup(), npcs: { now: undefined } } as never,
+      { breaking: { breaks: () => ({ kind: "hedge", point: [3, 4] }) } } as never,
+    );
+    expect(() =>
+      events.breaks({}, {} as never, {} as never, 0, { mass: 1, width: 2 }),
+    ).not.toThrow();
   });
 });
 

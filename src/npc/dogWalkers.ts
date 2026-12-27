@@ -3,7 +3,7 @@
  * REQ-087: who walks a dog, when they stop for it or jog with it, and which paths they take (A-87).
  * The start code holds these rules, so that people and traffic are the same whether the picture of the
  * dogs (street/dogs.ts) has loaded or not. They draw no random number of the crowd. Pure.
- * REQ-087: not used by the game until the street life opens; NpcOptions.fenceBetween turns them on.
+ * NpcOptions.fenceBetween turns them on.
  */
 import { createRng, mixSeed } from "../rng";
 import type { FenceBetween } from "../street/fenceBetween";

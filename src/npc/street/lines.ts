@@ -3,8 +3,7 @@
  * REQ-088: the lines that people say after a near miss, a crash, a broken thing and a second
  * meeting (A-88), in German and Polish, for all ages. The first line of the lists M, D, R and T, the
  * first one about a hedge and the one of the cigarette are the owner's words (CR-08): they stay as
- * they are, letter by letter. What each line means is in src/text/spoken. REQ-088: not used by the
- * game until the street life opens.
+ * they are, letter by letter. What each line means is in src/text/spoken.
  */
 import type { Damage } from "./incidents";
 import { lineSeconds, type Line, type Pools } from "./voices";

@@ -49,7 +49,7 @@ import {
   SHOULDER_HEIGHT,
   createFigureGeometry,
 } from "./look";
-import { armRaise, pedestrianMoving, writePose } from "./pedestrians";
+import { armRaise, legSwing, writePose } from "./pedestrians";
 import {
   createNpcSimulation,
   type NpcOptions,
@@ -57,9 +57,11 @@ import {
   type PlayerVehicle,
 } from "./simulation";
 import type { WreckEvent } from "../cars/pileup";
+import type { BreakKind } from "../street/breakRules";
+import type { PostKind } from "../street/posts";
 import { PERSON_PLACES } from "./places";
 import { createProtection } from "./protect";
-import { CAR_RING } from "./spawn";
+import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
 import { createLooseParts, type Scatter } from "../cars/looseParts";
 import { SHOUTS } from "./shout";
@@ -113,13 +115,38 @@ export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"
   readonly onWreck?: (fx: WreckFx) => void;
 }
 
+/** REQ-088: something that the player broke or knocked down. */
+export interface Broken {
+  readonly kind: BreakKind | PostKind;
+  readonly x: number;
+  readonly z: number;
+  /** In a vehicle or on foot (the pogo stick). */
+  readonly by: "vehicle" | "foot";
+}
+
+/** A step of the layer, for what hangs on it. */
+export interface LayerStep {
+  readonly seconds: number;
+  readonly view: NpcView;
+  readonly eye: { readonly x: number; readonly y: number; readonly z: number };
+  readonly frustum: Frustum;
+  readonly canSee: (x: number, z: number) => boolean;
+}
+
+/** REQ-088: the part of the street life that loads late (src/npc/street). */
+export interface LayerLife {
+  /** After the step of the simulation and before the picture. */
+  readonly step: (now: LayerStep) => void;
+  readonly harm: (broken: Broken) => void;
+}
+
 /** Cars and people further than this from the camera are not drawn. */
 const DRAW_DISTANCE = 250;
 /** Speech bubbles further than this from the camera are not drawn. */
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
 const ANIMATE_DISTANCE = 120;
-/** Leg swing in radians at walking pace. */
+/** Leg swing in radians of a driver who walks. */
 const SWING = 0.45;
 /** Impacts below this speed (m/s) are touches, not crashes, as in the player's damage model. */
 export const CRASH_SPEED = 5 / 3.6;
@@ -291,7 +318,8 @@ function setColour(
 interface PersonItem extends Pose {
   y: number;
   phase: number;
-  moving: boolean;
+  /** How far the legs swing (rad); 0 while they stand. */
+  swing: number;
   arm: number;
   fold: number;
   look: number;
@@ -400,7 +428,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const drawn: PersonItem[] = [];
   const itemAt = (i: number): PersonItem =>
     (drawn[i] ??= {
-      ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, moving: false },
+      ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, swing: 0 },
       ...{ arm: 0, fold: 0, look: 0, row: -1, splash: undefined },
     });
 
@@ -447,9 +475,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         car: simulation.cars[i] as TrafficCar,
       }))
       .filter(({ car }) => !simulation.aftermath.battered.has(car.id));
+    // REQ-088: whoever stands beside their car is not in it, too.
+    const outside = new Set(simulation.aftermath.drivers.map(({ id }) => id));
     cars.begin();
     drawnCars = packInstances(carItems, eye, frustum, DRAW_DISTANCE, 3.2, (item) => {
-      const pose = motion.of(item.car.id) ?? STILL;
+      const driven = motion.of(item.car.id) ?? STILL;
+      const pose = outside.has(item.car.id) ? { ...driven, driver: 0 } : driven;
       cars.put(item.car, item, pose, Math.hypot(item.x - eye.x, item.y - eye.y, item.z - eye.z));
     });
     cars.end();
@@ -461,7 +492,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const { id, x, z, heading, phase, pace, shouting, waving, line } = driver;
       const [up, swing, rate] = WAVE;
       const item = itemAt(i);
-      Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z), moving: pace > 0 });
+      Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z) });
+      item.swing = pace > 0 ? SWING : 0;
       item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
       item.fold = driver.fold;
       item.look = driverLook(id);
@@ -474,7 +506,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       writePose(graph.walk, person, item);
       item.y = options.heightAt(item.x, item.z);
       item.phase = person.phase;
-      item.moving = pedestrianMoving(person);
+      item.swing = legSwing(person);
       item.arm = armRaise(person);
       item.fold = 0;
       item.look = person.look;
@@ -486,7 +518,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
-      walks.setXYZW(slot, item.phase, near && item.moving ? SWING : 0, item.arm, item.fold);
+      walks.setXYZW(slot, item.phase, near ? item.swing : 0, item.arm, item.fold);
       setColour(tops, slot, TOPS, item.look);
       setColour(legs, slot, LEGS, item.look >>> 4);
       setColour(skins, slot, SKINS, item.look >>> 8);
@@ -507,6 +539,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     for (const attribute of personAttributes) uploadSlots(attribute, 0, people.count);
     showBlotches(marks);
   }
+
+  let life: LayerLife | undefined;
 
   function reportCrash(crash: NpcCrash) {
     // People nearby stop and look (REQ-028).
@@ -533,6 +567,18 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     simulation,
     /** REQ-026: who must stay when the crowd gets smaller. A new layer asks for the tests again. */
     protection: createProtection(),
+    /** REQ-088: hangs the late part of the street life on the layer, or takes it off. */
+    attach(next: LayerLife | undefined) {
+      life = next;
+    },
+    /** REQ-088: the player broke something; whoever saw it may say so. */
+    harm(broken: Broken) {
+      life?.harm(broken);
+    },
+    /** REQ-087: the fences and hedges of the dogs; undefined where nobody has a dog. */
+    fenceBetween: options.fenceBetween,
+    /** REQ-026: the most people at once. */
+    most: (options.pedestrianRing ?? PEDESTRIAN_RING).target,
     /** REQ-073: draws each kind of car once unseen, until the returned function runs. */
     rehearse(): () => void {
       const undo = [cars.rehearse(), wrecks.rehearse()];
@@ -566,6 +612,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       };
       simulation.step(seconds, { ...view, canSee });
       stepMs = performance.now() - start;
+      life?.step({ seconds, view, eye, frustum, canSee });
       const { aftermath } = simulation;
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
       const own = ownMeshes();

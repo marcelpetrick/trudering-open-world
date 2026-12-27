@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-088: who saw the player break something, in a vehicle or on foot (A-88). Without anybody in
- * sight nobody speaks. Pure. REQ-088: not used by the game until the street life opens.
+ * sight nobody speaks. Pure.
  */
 import type { PedestrianState } from "../pedestrians";
 import type { Incident } from "./incidents";

@@ -3,7 +3,6 @@
  * REQ-088: one driver in five smokes a cigarette while they look at the damage. The scene moves their
  * right arm (npc/look.ts) and draws the cigarette, the lighter, its flame and the smoke in one instanced
  * mesh: one draw call, and only while somebody smokes. The flame lights nothing.
- * REQ-088: not used by the game until the street life opens.
  */
 import {
   BoxGeometry,

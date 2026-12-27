@@ -8,6 +8,7 @@ import { redHatchback, type VehicleSpec } from "../car/spec";
 import { CAR_MIX, CAR_SHAPES, PAINTS, POLICE_VARIANT, paintOf, variantOf } from "../cars/carShapes";
 import {
   boxContact,
+  circleOutOfBox,
   nearestOnBox,
   resolveCarAgainstBoxes,
   touchPoint,
@@ -68,11 +69,13 @@ import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
 import {
+  PERSONAL_SPACE,
   PERSON_RADIUS,
   createPedestrian,
   pedestrianMoving,
   pedestrianPose,
   pedestrianState,
+  startScold,
   stepPedestrians,
   writeDogHome,
   writePose,
@@ -89,7 +92,7 @@ import {
 import { createRng, mixSeed } from "../rng";
 import type { FenceBetween } from "../street/fenceBetween";
 import type { Load } from "../throws/flight";
-import { SHOUTS, type Shout } from "./shout";
+import { SHOUTS, freshShout, type Shout } from "./shout";
 import {
   CAR_RING,
   PEDESTRIAN_RING,
@@ -150,7 +153,7 @@ export interface NpcOptions {
 }
 
 /** A reaction of an NPC that has just started (REQ-028); a honk tells more (REQ-078). */
-export interface NpcEvent extends Partial<Honk> {
+export interface NpcEvent extends Partial<Honk>, Pick<PedestrianEvent, "by"> {
   readonly kind: "honk" | "pass" | "complain" | "driveOn" | PedestrianEvent["kind"];
   readonly id: number;
   /** Simulated seconds since the start. */
@@ -297,6 +300,8 @@ const PERSON_TRIES = 12;
 /** A new car keeps this far from other cars, a new person from other people. */
 const CAR_SPACING = 25;
 const PERSON_SPACING = 3;
+/** A new person keeps so much room (m) between their body and what stands there. */
+const START_ROOM = 0.1;
 /** Metres of lane that a new car needs ahead of it. */
 const STOP_ROOM = 15;
 /** The walker as an obstacle for cars. */
@@ -368,6 +373,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let checked = { x: Infinity, z: Infinity };
   let time = 0;
   const events: NpcEvent[] = [];
+  /** The row of the last short shout of a jump. */
+  let lastShout = -1;
   /** Crashes reported since the last step. */
   let crashes: { x: number; z: number }[] = [];
   /** The cars that were passing after the last step. */
@@ -428,7 +435,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     id: number,
     x: number,
     z: number,
-    more?: Honk | Pick<NpcEvent, "line">,
+    more?: Honk | Pick<NpcEvent, "line" | "by">,
   ) {
     const event: NpcEvent = { kind, id, time, x, z, ...more };
     events.push(event);
@@ -474,7 +481,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
    * Starts one person or a small group somewhere along one of the slots, at most `room` people.
    * They start out of view and outside the near edge of the ring; after a jump also in view.
    */
-  function spawnPeople(slots: readonly CrowdSlot[], view: NpcView, room: number, jumped: boolean) {
+  function spawnPeople(
+    slots: readonly CrowdSlot[],
+    view: NpcView,
+    room: number,
+    jumped: boolean,
+    taken: readonly Box[],
+  ) {
     const slot = pickCrowdSlot(slots, view.x, view.z, crowdRng.next);
     if (!slot) return;
     const forward = crowdRng.next() < 0.5;
@@ -493,11 +506,15 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const { x, z } = pedestrianPose(graph.walk, person);
       const seen = !jumped && (view.canSee?.(x, z) ?? false);
       if (seen || inside(x, z) || Math.hypot(x - view.x, z - view.z) < personRing.min) continue;
+      if (taken.some((box) => circleOutOfBox(x, z, PERSON_RADIUS + START_ROOM, box))) continue;
       if (first) {
+        const group = first;
+        const own = (other: Pedestrian) => other === group || other.mate === group;
+        if (crowded(x, z, PERSONAL_SPACE, own)) continue;
         person.mate = first;
         person.back = place.back;
       } else {
-        if (crowded(x, z)) return;
+        if (crowded(x, z, PERSON_SPACING)) return;
         first = person;
       }
       nextId++;
@@ -520,12 +537,26 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     person.cycle = cycleOf(person.look);
   }
 
-  /** True when somebody is within PERSON_SPACING m of (x, z). */
-  function crowded(x: number, z: number) {
+  /** True when somebody who does not belong to them is nearer than `space` m to (x, z). */
+  function crowded(
+    x: number,
+    z: number,
+    space: number,
+    own: (other: Pedestrian) => boolean = () => false,
+  ) {
     return people.some((other) => {
+      if (own(other)) return false;
       const there = writePose(graph.walk, other, spot);
-      return Math.hypot(there.x - x, there.z - z) < PERSON_SPACING;
+      return Math.hypot(there.x - x, there.z - z) < space;
     });
+  }
+
+  /** All vehicles, and what lies around: nobody starts in it. */
+  function takenPlaces(view: NpcView): Box[] {
+    const { length, width } = view.vehicle ?? redHatchback;
+    const own = view.car && { ...view.car, halfLength: length / 2, halfWidth: width / 2 };
+    const others = [...carBoxes(), ...lowWrecks(), ...(view.police ?? []), ...(view.lying ?? [])];
+    return own ? [own, ...others] : others;
   }
 
   /** Fills the ring with as many people as its streets hold (A-59). */
@@ -536,9 +567,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     checked = { x: view.x, z: view.z };
     const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
     const target = crowdSize(ring, personRing.target);
+    if (people.length >= target) return;
+    const taken = takenPlaces(view);
     const tries = jumped ? 4 * target : PERSON_TRIES;
     for (let i = 0; i < tries && people.length < target; i++) {
-      spawnPeople(ring, view, target - people.length, jumped);
+      spawnPeople(ring, view, target - people.length, jumped, taken);
     }
   }
 
@@ -789,9 +822,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const onEvent = (event: PedestrianEvent) => {
       const person = people.find(({ id }) => id === event.id) as Pedestrian;
       const { x, z } = pedestrianPose(graph.walk, person);
-      const shouts = event.kind === "flee" || event.kind === "splash";
-      const line = shouts ? SHOUTS[person.line] : undefined;
-      const recorded = record(event.kind, event.id, x, z, line && { line });
+      const { kind, id, by } = event;
+      if (kind === "flee") lastShout = person.line = freshShout(person.line, lastShout);
+      const line = kind === "flee" || kind === "splash" ? SHOUTS[person.line] : undefined;
+      const recorded = record(kind, id, x, z, { ...(line && { line }), ...(by && { by }) });
       if (line) options.onShout?.(recorded);
     };
     for (let k = 0; k < steps; k++) {
@@ -874,6 +908,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         threats: [...police, ...wrecks.map(threatOf)],
         playerCar: playerBox,
         walker: picnic ? undefined : view.walker,
+        player: view,
         picnic,
         crashes,
         onEvent,
@@ -938,6 +973,15 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     step,
     carBoxes,
     states,
+    /** Simulated seconds since the start, as in the events. */
+    get time(): number {
+      return time;
+    },
+    /** REQ-088: this person stops, turns to the player and scolds them, or goes on with it. */
+    scold(id: number) {
+      const person = people.find((one) => one.id === id);
+      if (person) startScold(person);
+    },
     /** REQ-078: where a traffic car is and how it moves (m/s); undefined once it is off its lane. */
     carAt(id: number) {
       const car = cars.find((one) => one.id === id);

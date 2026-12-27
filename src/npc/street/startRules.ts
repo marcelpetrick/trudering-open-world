@@ -2,7 +2,7 @@
 /**
  * REQ-088: the small rules of the street life that the start code needs too: when a crash is a new
  * one, who speaks Polish, and how often a short shout sounds. They stand apart, so that the start
- * code does not load the rest (A-88). Pure. REQ-088: not used by the game until the drivers yell.
+ * code does not load the rest (A-88). Pure.
  */
 import { createRng, mixSeed } from "../../rng";
 
@@ -38,5 +38,15 @@ export function createShoutGate(): (time: number) => boolean {
     before = last;
     last = time;
     return true;
+  };
+}
+
+/** Plays the sound of a short shout, unless there were too many just now. One for each layer. */
+export function gateShouts<Event extends { readonly time: number }>(
+  play: (event: Event) => void,
+): (event: Event) => void {
+  const open = createShoutGate();
+  return (event) => {
+    if (open(event.time)) play(event);
   };
 }

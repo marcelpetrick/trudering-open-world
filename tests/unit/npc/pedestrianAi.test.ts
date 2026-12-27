@@ -83,7 +83,7 @@ describe("pedestrian states (REQ-028)", () => {
     });
     run([someone], DT, given);
     expect(pedestrianState(walk, someone)).toBe("flee");
-    expect(events).toEqual([{ kind: "flee", id: 1 }]);
+    expect(events).toEqual([{ kind: "flee", id: 1, by: "player" }]);
     expect(pedestrianMoving(someone)).toBe(false);
     const t = someone.t;
     // The car is gone after the first step; the jump goes on to its end.

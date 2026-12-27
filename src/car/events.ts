@@ -14,6 +14,7 @@ import { distanceToCar, START_MODE, type ModeState } from "../game/mode";
 import type { Play } from "../game/play";
 import type { PostScene } from "../game/postScene";
 import { RADIUS } from "../game/walker";
+import type { Broken } from "../npc";
 import type { PeopleScene } from "../npc/scene";
 import { parkedCarAt } from "../police/chase";
 import type { PoliceScene } from "../police/scene";
@@ -21,6 +22,7 @@ import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
 import type { createBreakScene } from "../street/breakScene";
 import type { createJumpNotice } from "../ui/jumpNotice";
+import type { Breaks } from "./breakThrough";
 import type { CrashContact } from "./collision";
 import { crushPush } from "./crush";
 import type { CarState } from "./physics";
@@ -47,7 +49,7 @@ export interface EventOptions {
   readonly police: Pick<PoliceScene, "hit" | "busy" | "custody">;
   readonly posts: Pick<PostScene, "at" | "knockByCar">;
   readonly breakables: Pick<Breakables, "drop" | "parkedCars" | "shoved">;
-  readonly breaking: Pick<ReturnType<typeof createBreakScene>, "press">;
+  readonly breaking: Pick<ReturnType<typeof createBreakScene>, "press" | "breaks">;
   readonly streetLife: Pick<StreetLife, "showShoved"> | undefined;
   /** How many damaged cars have a shape of their own beside the parked ones (REQ-082). */
   readonly otherShapes: () => number;
@@ -81,8 +83,23 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
 
   function knockPost(contact: Pick<CrashContact, "point" | "normal" | "impactSpeed">) {
     const hit = posts.knockByCar(contact, travelOf(before ?? play.car));
-    if (hit) police.hit(hit.kind, hit.id);
+    if (!hit) return;
+    police.hit(hit.kind, hit.id);
+    harm(hit.kind, contact.point);
   }
+
+  /** REQ-088: tells the people in the street what the player has broken. */
+  function harm(kind: Broken["kind"], [x, z]: readonly [number, number]) {
+    game.npcs.now?.harm({ kind, x, z, by: "vehicle" });
+  }
+
+  /** The rule for the vehicle of the player: breaks an obstacle or lets it hold (stepCarSession). */
+  const breaks = ((...hit) => {
+    const done = options.breaking.breaks(...hit);
+    // Nobody blames the player for a car that rolls on without them.
+    if (done && play.mode.ground === "car") harm(done.kind, done.point);
+    return done;
+  }) satisfies Breaks;
 
   /** Doors and glass that come off; the model of the vehicle asks for them. */
   const separation: NonNullable<Parameters<VehicleModel["showDamage"]>[2]> = {
@@ -128,14 +145,17 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       if (index === undefined) return;
       options.streetLife?.showShoved(breakables.shoved(), options.otherShapes());
       police.hit("parked", index);
+      harm("parkedCar", [x, z]);
     },
     /** REQ-067: it came down on another car; its own share of the hit is a crash event. */
     roof({ roof: { kind, id }, point, speed }) {
       effects.bump(crashStrength(speed));
       if (kind === "police") return;
       const { spec } = play.vehicle;
-      if (kind === "parked") options.breaking.press(id, point, speed, spec.mass);
-      else game.npcs.now?.landOn(id, point, speed, spec);
+      if (kind === "parked") {
+        options.breaking.press(id, point, speed, spec.mass);
+        harm("parkedCar", point);
+      } else game.npcs.now?.landOn(id, point, speed, spec);
       police.hit(kind, id);
     },
     land(event) {
@@ -196,6 +216,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
   return {
     apply,
     mark,
+    breaks,
     separation,
     get explosions() {
       return explosions;

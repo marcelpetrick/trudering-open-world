@@ -148,6 +148,7 @@ import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
 import { collideCar, withPosts } from "./car/collision";
 import { createRng } from "./rng";
+import { gateShouts } from "./npc/street/startRules";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
 import { createArrestStage } from "./police/arrestStage";
@@ -161,6 +162,7 @@ import { rampAt, type Ramp } from "./street/ramps";
 import { barrierPieces } from "./street/barriers";
 import { createBreakables } from "./street/breakables";
 import { createBreakScene } from "./street/breakScene";
+import { createFenceBetween } from "./street/fenceBetween";
 import { emptyStreetLife } from "./street/furniture";
 import { createPieces } from "./street/pieces";
 import { collectPosts, createPostField } from "./street/posts";
@@ -692,13 +694,15 @@ async function start() {
       onCrash: (crash) => window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),
       // REQ-078 honk and REQ-031 shout: quieter the farther from the player.
       onHonk: honk,
-      onShout: ({ x, z }) => audio.shout(honkGain(earDistance(x, z))),
+      onShout: gateShouts(({ x, z }) => audio.shout(honkGain(earDistance(x, z)))),
       // REQ-031: the speech bubble atlas.
       canvas: document.createElement("canvas"),
       // REQ-039: thrown cars stop at houses, walls, trunks and posts, and crash loudly. What the
       // player's car can break gives way to them too (REQ-068).
       wall: wreckGrid(() => breakables.grid, breaking.breaks, world.heightAt),
       railings: breakables.railings,
+      // REQ-087: with the fences some people walk a dog; the scenes stay as they are.
+      fenceBetween: manual ? undefined : createFenceBetween(streetObjects, () => breakables.breaks),
       // REQ-041: they knock posts over by the same rules as the player's car.
       knock: ({ point, normal, speed, travel }) => postScene.knock(point, normal, speed, travel),
       onWreck: (fx) => {
@@ -1674,7 +1678,7 @@ async function start() {
         carEvents.mark();
         carEvents.apply(
           stepCarSession(play.session, input, breakables.grid, {
-            breaks: breaking.breaks,
+            breaks: carEvents.breaks,
             spawn: carSpawn,
             // The new car appears only when the player does not stand on its spot.
             canRespawn: distanceToCar(play.walker, carSpawn, play.vehicle.spec) > RADIUS,

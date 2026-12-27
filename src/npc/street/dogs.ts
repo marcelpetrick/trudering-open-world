@@ -3,7 +3,7 @@
  * REQ-087: the dogs of the people who walk one. A dog only follows: it pushes nobody, stops no car and
  * draws no random number, so the people are the same with and without this part (dogWalkers.ts). It
  * takes the way of its walker, never one through a house, a fence or a car. Pure; the picture is in
- * dogModel.ts. REQ-087: not used by the game until the street life opens.
+ * dogModel.ts.
  */
 import { circleExits, circleOutOfBox, type Box } from "../../cars/collision";
 import type { FenceBetween } from "../../street/fenceBetween";

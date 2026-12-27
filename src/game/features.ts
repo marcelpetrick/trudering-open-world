@@ -18,6 +18,7 @@ import type { loadWorld } from "../loadWorld";
 import type { RoadGraph } from "../npc";
 import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
+import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
@@ -113,7 +114,7 @@ export interface Game {
 export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
-export const FEATURES: readonly Feature[] = [installRampCheers, wildlife, subtitles];
+export const FEATURES: readonly Feature[] = [installRampCheers, wildlife, subtitles, streetLife];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
   for (const install of features) install(game);
