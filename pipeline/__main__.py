@@ -53,6 +53,8 @@ from .street_ground import lift_streets, railings, without_decks
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
 from .trees import fit_trees, read_trees
+from .wildlife import update_world as update_wildlife
+from .wildlife import wildlife_products
 from .world_files import MANIFEST, file_checks, manifest_bytes, unpacked
 from .yards import houses, school_life, yard_files, yard_middles, yards
 from .yards import update_world as update_sports
@@ -231,7 +233,7 @@ def build(raw: Path, out: Path, tables: Path | None = None) -> None:
     shops, shop_places, left_out = build_shops(
         elements, {key: unpacked(*products[key]) for key in SHOP_SOURCES}, (player_x, player_z)
     )
-    products["shops"] = (SHOPS_FILENAME, shops)
+    products |= {"shops": (SHOPS_FILENAME, shops)} | wildlife_products(products)
     height, width = ground.grid.shape
     x_min, z_min, x_max, z_max = area_bounds()
     tile_x, tile_z = tile_origin()
@@ -313,11 +315,15 @@ def main() -> None:
     )
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
+    command = subcommands.add_parser("wildlife", help="build only the forest grid of the animals")
+    command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
     args = parser.parse_args()
     if args.command == "shops":
         print(update_world(args.raw, args.out))
     elif args.command == "sports":
         print(update_sports(args.raw, args.out))
+    elif args.command == "wildlife":
+        print(update_wildlife(args.out))
     else:
         build(args.raw, args.out, args.tables)
 

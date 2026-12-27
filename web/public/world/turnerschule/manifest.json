@@ -54,7 +54,8 @@
     "shops": "shops.json",
     "yardTurner": "yard-turner.bin",
     "yardMarkgraf": "yard-markgraf.bin",
-    "yardFeldberg": "yard-feldberg.bin"
+    "yardFeldberg": "yard-feldberg.bin",
+    "wildlife": "wildlife.bin.gz"
   },
   "buildingAppearance": {
     "profiles": {
@@ -544,6 +545,11 @@
     "trees.bin": {
       "bytes": 186612,
       "sha256": "1ced57c356d7ec0105bf92d4fe9dfcaf50d82c3df8d43ec49b003354dd35b473"
+    },
+    "wildlife.bin.gz": {
+      "bytes": 3126,
+      "sha256": "b66b55b6f197dabd5ddaed24b1ef3491209b06659bebf5cdf2b238397e3d9adb",
+      "unpacked": 20829
     },
     "yard-feldberg.bin": {
       "bytes": 524,

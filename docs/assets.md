@@ -57,6 +57,7 @@ All of them are in [web/public/world/turnerschule/](../web/public/world/turnersc
 | `roadgraph.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `signs.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
 | `streetlife.json` | OpenStreetMap, ALKIS, LoD2 (to keep clear of houses) |
+| `wildlife.bin.gz` | OpenStreetMap, ALKIS, LoD2: where an animal of the wood can stand, from the land classes, houses, lanes and street life |
 | `shops.json` | OpenStreetMap (names and places of the shops, ODbL), LoD2 (walls for the signs) |
 
 ## Textures

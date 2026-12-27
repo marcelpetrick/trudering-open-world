@@ -155,6 +155,7 @@ files = [
   "world/turnerschule/roadgraph.json",
   "world/turnerschule/signs.json",
   "world/turnerschule/streetlife.json",
+  "world/turnerschule/wildlife.bin.gz",
   "world/turnerschule/shops.json",
 ]
 
@@ -195,6 +196,7 @@ files = [
   "world/turnerschule/roadgraph.json",
   "world/turnerschule/signs.json",
   "world/turnerschule/streetlife.json",
+  "world/turnerschule/wildlife.bin.gz",
 ]
 
 [source."Roads, sidewalks, kerbs, street spawn points, tree placement and species, land-class mask, street names and sign positions, street life, the sports ground, and the lane and footpath graph"]
@@ -214,6 +216,7 @@ files = [
   "world/turnerschule/roadgraph.json",
   "world/turnerschule/signs.json",
   "world/turnerschule/streetlife.json",
+  "world/turnerschule/wildlife.bin.gz",
   "world/turnerschule/shops.json",
 ]
 
