@@ -181,7 +181,7 @@ describe("the shape of the animals (REQ-092)", () => {
   });
 
   it("has a red-brown fawn that is much darker than the leaves on the ground", () => {
-    const [red, green, blue] = coloursOf("fawn", JOINT.body)[0] ?? [NaN, NaN, NaN];
+    const [red = NaN, green = NaN, blue = NaN] = coloursOf("fawn", JOINT.body)[0] ?? [];
     // Less red would look black in the shade of the trees.
     expect(red).toBeGreaterThan(4 * green);
     expect(green).toBeGreaterThan(2 * blue);
