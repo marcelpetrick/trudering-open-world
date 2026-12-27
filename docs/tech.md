@@ -1334,6 +1334,7 @@ The pure rules of who speaks about what the player does. The game does not use t
 | [witness.ts](../src/npc/street/witness.ts) | Who saw the player break something. |
 | [voices.ts](../src/npc/street/voices.ts) | One long line at a time: who may speak, and which line. |
 | [startRules.ts](../src/npc/street/startRules.ts) | The small rules that the start code shares: when a crash is a new one, who speaks Polish, how often a short shout sounds. |
+| [longBubbles.ts](../src/npc/street/longBubbles.ts) | Up to 4 long speech bubbles with 3 rows of 22 columns, wrapped by word and grapheme, in one draw call. Loaded late, not in the game yet. |
 
 - **Near miss.** Somebody jumped away from the player's vehicle at 15 km/h or more, its back passes them within 3.5 s, and the gap was at most 2.2 m. A player who gets as slow as 3.6 km/h before that has missed nobody.
 - **One incident.** Near misses up to 2 s after the last one belong together, and so do breaks up to 3 s after the last one and 25 m from it. The person with the smallest gap speaks; a line about damage fits the greatest one. Contacts with a car are one crash up to 8 s after the last one, and as long as its driver is outside. The log keeps 32 incidents. Water, paint and hits on police cars never enter it.

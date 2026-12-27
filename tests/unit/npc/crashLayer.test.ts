@@ -15,7 +15,7 @@ import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { closingFor } from "../../../src/cars/collision";
 import { DRIVER_LINES } from "../../../src/npc/drivers";
 import { ELBOW_HEIGHT } from "../../../src/npc/look";
-import { SHOUT_LINES } from "../../../src/npc/shout";
+import { SHOUTS } from "../../../src/npc/shout";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { hitAt, instanceValues, straight } from "./fixtures";
 
@@ -75,7 +75,7 @@ describe("REQ-068 a crash in the layer", () => {
     const bubbles = named("Speech bubbles") as InstancedMesh;
     expect([layer.stats.drawnPedestrians, layer.stats.drawnBubbles]).toEqual([1, 1]);
     const row = bubbles.geometry.getAttribute("bubbleRow").getX(0);
-    expect(DRIVER_LINES[row - SHOUT_LINES.length]).toBe(driver.shout);
+    expect(DRIVER_LINES[row - SHOUTS.length]).toBe(driver.shout);
     const matrix = people.instanceMatrix.array;
     expect([matrix[12], matrix[14]]).toEqual([Math.fround(driver.x), Math.fround(driver.z)]);
     const walk = people.geometry.getAttribute("instanceWalk");

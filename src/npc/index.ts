@@ -62,7 +62,7 @@ import { createProtection } from "./protect";
 import { CAR_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
 import { createLooseParts, type Scatter } from "../cars/looseParts";
-import { SHOUT_LINES } from "./shout";
+import { SHOUTS } from "./shout";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
 import type { TrafficCar } from "./traffic";
@@ -304,8 +304,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   object3d.name = "NPCs";
   object3d.add(...cars.meshes, people);
   const bubbles =
-    options.canvas &&
-    createBubbles(options.canvas, PERSON_PLACES, [...SHOUT_LINES, ...DRIVER_LINES]);
+    options.canvas && createBubbles(options.canvas, PERSON_PLACES, [...SHOUTS, ...DRIVER_LINES]);
   if (bubbles) object3d.add(bubbles.mesh);
   // REQ-068: what lies on the road after a crash, the marks of the tyres, and steam.
   const looseParts = createLooseParts(object3d, options.heightAt);
@@ -393,7 +392,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
       item.fold = driver.fold;
       item.look = driverLook(id);
-      item.row = shouting > 0 ? SHOUT_LINES.length + line : -1;
+      item.row = shouting > 0 ? SHOUTS.length + line : -1;
       return item;
     });
     for (const person of pedestrians) {

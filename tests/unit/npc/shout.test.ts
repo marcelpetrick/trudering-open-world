@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-031: the short line a person shouts at the driver, chosen per person and event.
+// REQ-031, REQ-088: the short line a person shouts at the driver, chosen per person and event.
 import { describe, expect, it } from "vitest";
-import { SHOUT_LINES, SHOUT_SECONDS, shoutLine } from "../../../src/npc/shout";
+import {
+  POLISH_SHOUTS,
+  SHOUTS,
+  SHOUT_LINES,
+  SHOUT_SECONDS,
+  shoutLine,
+} from "../../../src/npc/shout";
+import { isPolish } from "../../../src/npc/street/startRules";
 
 const graphemes = (text: string) => [...new Intl.Segmenter("de").segment(text)].length;
 
@@ -30,11 +37,11 @@ describe("shout lines (REQ-031)", () => {
         const line = shoutLine(id, event);
         expect(Number.isInteger(line)).toBe(true);
         expect(line).toBeGreaterThanOrEqual(0);
-        expect(line).toBeLessThan(SHOUT_LINES.length);
+        expect(line).toBeLessThan(SHOUTS.length);
         lines.add(line);
       }
     }
-    expect(lines.size).toBe(SHOUT_LINES.length);
+    expect(lines.size).toBe(SHOUTS.length);
     // The second shout of a person need not repeat the first.
     expect([1, 2, 3, 4].map((event) => shoutLine(5, event))).not.toEqual(
       Array(4).fill(shoutLine(5, 1)),
@@ -42,8 +49,25 @@ describe("shout lines (REQ-031)", () => {
   });
 
   it("gives known lines for known inputs", () => {
-    expect([shoutLine(1, 1), shoutLine(2, 1), shoutLine(1, 2), shoutLine(3, 1)]).toEqual([
-      19, 22, 13, 6,
-    ]);
+    expect([shoutLine(1, 1), shoutLine(1, 2), shoutLine(3, 1)]).toEqual([19, 13, 6]);
+    // Person 2 speaks Polish.
+    expect([isPolish(2), SHOUTS[shoutLine(2, 1)]]).toEqual([true, "Gdzie się pali?!"]);
+  });
+
+  it("are Polish from the one speaker in six who is, and only from them (REQ-088)", () => {
+    expect(SHOUTS).toEqual([...SHOUT_LINES, ...POLISH_SHOUTS]);
+    const heard = new Set<string | undefined>();
+    let polish = 0;
+    for (let id = 1; id <= 600; id++) {
+      if (isPolish(id)) polish += 1;
+      for (let event = 1; event <= 3; event++) {
+        const words = SHOUTS[shoutLine(id, event)];
+        expect(POLISH_SHOUTS.some((line) => line === words)).toBe(isPolish(id));
+        heard.add(words);
+      }
+    }
+    expect(polish).toBeGreaterThan(70);
+    expect(polish).toBeLessThan(130);
+    expect(heard.size).toBe(SHOUTS.length);
   });
 });

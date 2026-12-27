@@ -199,13 +199,5 @@ export type StreetLine =
   | (typeof STREET_LINES)[Exclude<keyof Pools, "W">][number]["de"]
   | Witnessed[keyof Witnessed][number]["de"];
 
-/** What Polish speakers shout when they jump aside, for the small bubbles of REQ-031. */
-export const POLISH_SHOUTS = [
-  "Ej!",
-  "Uważaj!",
-  "Powoli!",
-  "Ojej!",
-  "Gdzie się pali?!",
-  "No halo?!",
-] as const;
-export type PolishShout = (typeof POLISH_SHOUTS)[number];
+// What Polish speakers shout when they jump aside, for the small bubbles of REQ-031.
+export { POLISH_SHOUTS, type PolishShout } from "../shout";

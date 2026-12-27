@@ -16,7 +16,8 @@ import {
   createBubbles,
   drawBubbleAtlas,
 } from "../../../src/npc/bubbles";
-import { SHOUT_LINES } from "../../../src/npc/shout";
+import { DRIVER_LINES } from "../../../src/npc/drivers";
+import { SHOUTS } from "../../../src/npc/shout";
 import { fakeCanvas, fakeContext } from "../street/fakeCanvas";
 
 describe("speech bubbles (REQ-031)", () => {
@@ -47,7 +48,7 @@ describe("speech bubbles (REQ-031)", () => {
     const bubbles = createBubbles(canvas, 8);
     expect([canvas.width, canvas.height]).toEqual([
       BUBBLE_CELL.width,
-      SHOUT_LINES.length * BUBBLE_CELL.height,
+      SHOUTS.length * BUBBLE_CELL.height,
     ]);
     const { mesh } = bubbles;
     expect(mesh).toBeInstanceOf(InstancedMesh);
@@ -65,7 +66,7 @@ describe("speech bubbles (REQ-031)", () => {
     expect(material.uniforms.grow).toBe(worldText);
     expect(worldText.value).toBe(1);
     expect(material.fragmentShader).toContain("if (colour.a < 0.5) discard;");
-    expect(material.uniforms.rows?.value).toBe(SHOUT_LINES.length);
+    expect(material.uniforms.rows?.value).toBe(SHOUTS.length);
     const map = material.uniforms.map?.value as CanvasTexture;
     expect(map).toBeInstanceOf(CanvasTexture);
     expect(map.colorSpace).toBe(SRGBColorSpace);
@@ -101,6 +102,19 @@ describe("speech bubbles (REQ-031)", () => {
     const { mesh } = createBubbles(canvas, 2, ["Zack!", "Aua!"]);
     expect(canvas.height).toBe(2 * BUBBLE_CELL.height);
     expect(mesh.material.uniforms.rows?.value).toBe(2);
+  });
+
+  it("have room for the lines of everybody in a picture of at most 4,096 px", () => {
+    // The graphics cards that the game is made for take 4,096 px. New lines go to the long bubbles (REQ-088).
+    const canvas = fakeCanvas();
+    createBubbles(canvas, 1, [...SHOUTS, ...DRIVER_LINES]);
+    expect(canvas.height).toBe(42 * 96);
+    expect(canvas.height).toBeLessThanOrEqual(4096);
+  });
+
+  it("take their size from the matrix, so that a quiet one is smaller (REQ-088)", () => {
+    const { vertexShader } = createBubbles(fakeCanvas(), 1).mesh.material;
+    expect(vertexShader).toContain("float size = instanceMatrix[0][0];");
   });
 
   it("free their picture with their material (REQ-080)", () => {

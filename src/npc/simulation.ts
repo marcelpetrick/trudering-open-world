@@ -82,7 +82,7 @@ import {
 } from "../cars/pileup";
 import { createRng, mixSeed } from "../rng";
 import type { FenceBetween } from "../street/fenceBetween";
-import { SHOUT_LINES } from "./shout";
+import { SHOUTS } from "./shout";
 import {
   CAR_RING,
   PEDESTRIAN_RING,
@@ -831,7 +831,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       pedestrians: people.map((person) => {
         const { x, z, heading } = pedestrianPose(graph.walk, person);
         const state = pedestrianState(graph.walk, person);
-        const shout = person.shouting > 0 ? (SHOUT_LINES[person.line] ?? null) : null;
+        const shout = person.shouting > 0 ? (SHOUTS[person.line] ?? null) : null;
         const dog = person.dog > 0 && { dog: DOG_NAMES[person.dog] };
         return { id: person.id, state, x, z, heading, shout, ...dog };
       }),
