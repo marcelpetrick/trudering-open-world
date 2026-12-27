@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.31.0",
+    changes: [
+      "A clear summer day: sharper shadows, richer colours, and shade below cars and trees.",
+      "A calm display: the street name in a small sign, and the keys in the help (H).",
+      "Drivers honk for a reason. Each type of car has its own horn, and some flash their lights.",
+      "Put stripes, hearts or a racing number on the car, the buggy and the tank.",
+      "Fewer short stops, roofs with eaves and gutters, and a sharp picture after a zoom.",
+    ],
+  },
+  {
     version: "0.30.0",
     released: "2026-12-26T13:36:14Z",
     changes: [
