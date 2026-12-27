@@ -7,7 +7,6 @@ import {
   flashOpacity,
   MAX_TICK_DISTANCE,
   REARM_DISTANCE,
-  speedMessage,
 } from "../../../src/street/speedTrap";
 
 // A camera at the origin that measures traffic driving toward +x on a 7.5 m wide gate.
@@ -21,7 +20,6 @@ describe("speed trap", () => {
       index: 0,
       kmh: 50,
       limit: 50,
-      message: "Blitzer: 50 km/h",
     });
   });
 
@@ -82,7 +80,6 @@ describe("speed trap", () => {
       index: 0,
       kmh: 50,
       limit: 50,
-      message: "Blitzer: 50 km/h",
     });
   });
 
@@ -116,7 +113,6 @@ describe("speed trap", () => {
     expect(FLASH_MS).toBe(400);
     expect([-1, 0, 200, 400].map((ms) => flashOpacity(ms))).toEqual([0, 0.6, 0.3, 0]);
     expect(flashOpacity(399)).toBeCloseTo(0.0015, 9);
-    expect(speedMessage(63.54)).toBe("Blitzer: 64 km/h");
   });
 
   it("measures passes within 10 m in either direction and waits 3 s after a flash", () => {
@@ -125,7 +121,7 @@ describe("speed trap", () => {
       watch.observe({ x: 0.2, z }, { x: -0.1, z }, kmh(120), now);
     const leave = (now: number) => watch.observe({ x: -31, z: 0 }, { x: -31, z: 0 }, 0, now);
     expect(pass(10.1, 0)).toBeNull();
-    expect(pass(9.9, 0)?.message).toBe("Blitzer: 120 km/h");
+    expect(pass(9.9, 0)?.kmh).toBe(120);
     leave(1000);
     expect(pass(9.9, 2999)).toBeNull();
     expect(pass(9.9, 3000)?.kmh).toBe(120);

@@ -15,12 +15,6 @@ const NEEDLE_STEP = 0.25;
 const ARC_STEP = 0.5;
 /** The engine needle is on its value when it is this near, in rpm. */
 const NEAR_RPM = 5;
-/**
- * The lane of the notices keeps this height, in CSS px, also while it is empty. In a low window two
- * notices of one line fit in it, so the dial does not jump when the second one comes.
- */
-const NOTICES = 72;
-
 export interface SpeedometerFrame {
   /** Simulated time since the last frame. */
   readonly seconds: number;
@@ -43,10 +37,18 @@ export interface SpeedometerState {
   readonly writes: number;
 }
 
+/** Where the dial stands, and whether it shows there: the player can switch it off. */
+export interface DialRoom {
+  readonly place: Place | undefined;
+  readonly shown: boolean;
+}
+
 export interface Speedometer {
   readonly state: SpeedometerState;
   /** Call it once per drawn frame. */
   update(frame: SpeedometerFrame): void;
+  /** Draws what stands beside the dial (gauges.ts); it moves no other part of the page. */
+  beside(draw: (room: DialRoom) => void): void;
 }
 
 declare global {
@@ -84,12 +86,9 @@ export function measureSpace(document: Document, scale = 1): DialSpace | undefin
       return box && box.width > 0 && box.height > 0 ? [box] : [];
     });
   const above = boxes("header", "#mission", "#fps", ".touch-rotate");
-  // The lane is as wide as its notices can get, so the dial stays when one comes or goes.
-  const lane = boxOf("#notices");
-  if (lane) {
-    const { left, top, right, bottom } = lane;
-    above.push({ left, top, right, bottom: Math.max(bottom, top + NOTICES) } as DOMRect);
-  }
+  // The lane is as wide and as high as its notes can get (index.html), also while it is empty: so
+  // the dial stays where it is when one comes or goes.
+  above.push(...boxes("#notices"));
   const style = view.getComputedStyle(document.querySelector(".hud") as Element);
   const pad = (value: string) => parseFloat(value) / scale;
   const space = {
@@ -116,12 +115,13 @@ export function measureSpace(document: Document, scale = 1): DialSpace | undefin
 
 /**
  * Adds the hidden speedometer to the page. The storage keeps the odometer; `textScale` is the
- * factor of the text size option.
+ * factor of the text size option, and `bars` counts the bars that stand beside the dial now.
  */
 export function createSpeedometer(
   document: Document,
   storage: () => Pick<Storage, "getItem" | "setItem">,
   textScale: () => number = () => 1,
+  bars: () => number = () => 0,
 ): Speedometer {
   const { body } = document;
   const view = document.defaultView as Window & typeof globalThis;
@@ -147,6 +147,8 @@ export function createSpeedometer(
 
   let scale: DialScale | undefined;
   let place: Place | undefined;
+  /** So many bars have their room beside that place. */
+  let room = 0;
   let speed = 0;
   let rpm = 0;
   let writes = 0;
@@ -194,14 +196,15 @@ export function createSpeedometer(
     }
   }
 
-  /** Where the dial has room now. */
-  function findPlace() {
+  /** Where the dial and the bars have room now. */
+  function findPlace(wanted: number) {
     // The records are the changes of this very task: the observer hears of them only after it.
-    if (!watch.takeRecords().length && !moved) return;
+    if (!watch.takeRecords().length && !moved && wanted === room) return;
     moved = false;
+    room = wanted;
     const zoom = textScale();
     const space = measureSpace(document, zoom);
-    const found = space && placeDial(space);
+    const found = space && placeDial(space, room);
     // Whole pixels keep the thin marks sharp.
     const whole = (value: number) => Math.floor(value * zoom);
     place = found && {
@@ -220,15 +223,18 @@ export function createSpeedometer(
     },
     update({ seconds, driven, gauge, on }) {
       if (driven > 0) odometer.drive(driven);
+      const wanted = bars();
       if (!gauge || !on) {
         scale = undefined;
         show(false);
+        // The bars stand where the dial would.
+        if (wanted) findPlace(wanted);
         return;
       }
       const fresh = gauge.scale !== scale;
       scale = gauge.scale;
       // Before the picture is drawn, so the dial never stays on a part that has moved.
-      findPlace();
+      findPlace(wanted);
       // The needle starts at the speed of a vehicle that rolls already.
       speed = fresh ? gauge.speed : approach(speed, gauge.speed, seconds);
       const engine = gauge.rpm ?? 0;
@@ -246,6 +252,11 @@ export function createSpeedometer(
       put("total", say().dial.total({ km: kilometres(odometer.total) }));
       put("trip", say().dial.trip({ km: kilometres(odometer.trip) }));
       // What the dial wrote on itself moves nothing else.
+      watch.takeRecords();
+    },
+    beside(draw) {
+      if (watch.takeRecords().length) moved = true;
+      draw({ place, shown: !element.hidden });
       watch.takeRecords();
     },
   };

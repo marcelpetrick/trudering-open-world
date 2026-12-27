@@ -211,7 +211,6 @@ import {
 } from "./plane/flight";
 import { CALL, callProblem, createCarCaller, type Arrival, type CallAnswer } from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
-import { createCallHint, LONG_HINT_MS } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
@@ -233,16 +232,19 @@ import {
 import { MOVER_LAYER, createSun, installShadowPatch, markMovers } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
-import { createSpeedOverlay, parseStreetLife } from "./street";
+import { createSpeedFlash, parseStreetLife } from "./street";
 import { soundToggles } from "./touch/core";
 import { mountTouchControls, type TouchControls } from "./touch/dom";
 import { takeAway } from "./takeAway";
 import { update as updateTrees } from "./trees";
 import { createHealthBar } from "./ui/healthBar";
+import { createGauges } from "./ui/gauges";
+import "./ui/gauges.css";
 import { createJumpNotice } from "./ui/jumpNotice";
 import { createMenus } from "./ui/menus";
 import { isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
+import { LONG_NOTE_MS, createNotes } from "./ui/notes";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { showMode } from "./ui/modeLabel";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
@@ -520,16 +522,15 @@ async function start() {
   // The car just before the latest crash, and that crash: a torn-off door flies with both.
   let beforeCrash: CarState | undefined;
   let tearHit: PanelHit | undefined;
-  const speedOverlay =
+  const speedFlash =
     streetLife &&
-    createSpeedOverlay(
+    createSpeedFlash(
       () => document.createElement("div"),
-      (element) => (element.id === "speed-trap-notice" ? notices : document.body).append(element),
+      (element) => document.body.append(element),
     );
-  const jumpNotice = createJumpNotice(
-    () => document.createElement("div"),
-    (element) => notices.append(element),
-  );
+  // The clock of the browser, which goes on without a picture; a scene turns its own by hand.
+  const notes = createNotes(notices, () => (manual ? streetNow : performance.now()));
+  const jumpNotice = createJumpNotice((text) => notes.show("jump", text));
   // REQ-081: the map of the soft ground is read when the player first gets in.
   let softGround: SoftGround | undefined;
   let softGroundAsked = false;
@@ -1166,7 +1167,7 @@ async function start() {
         now: () => performance.now(),
         warn: (error) => guard.missing(`A house has a problem: ${messageOf(error)}`),
       });
-  const porchView = porch && createPorchView(document.body, notices);
+  const porchView = porch && createPorchView(document.body, notes.door);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
   function leaveHouse({ heading }: { readonly heading: number }) {
     placeWalker(stepOut(play.walker, bodiesNow, canStand), heading + Math.PI);
@@ -1240,7 +1241,6 @@ async function start() {
     held: new Set(),
   };
   // REQ-071: S twice on foot, or the touch button, calls the car. Scene mode has no call.
-  const callHint = createCallHint(notices);
   const callTap = createDoubleTap("KeyS");
   /** The walker before the first tap, so that the double tap makes no step back. */
   let beforeTap: WalkerState | undefined;
@@ -1297,7 +1297,7 @@ async function start() {
       distance: distanceToCar(play.walker, play.car, play.vehicle.spec),
     });
     if (problem) {
-      callHint.show(say().call[problem]);
+      notes.show("call", say().call[problem]);
       return;
     }
     answerCall(caller.call(play.walker));
@@ -1306,7 +1306,7 @@ async function start() {
   function answerCall(answer: CallAnswer | undefined) {
     if (!answer) return;
     if (answer === "nowhere") {
-      callHint.show(say().call.nowhere);
+      notes.show("call", say().call.nowhere);
       return;
     }
     // It leaves its old place at once.
@@ -1605,7 +1605,7 @@ async function start() {
         landOnCar(event);
       } else if (event.type === "land") {
         audio.wheelThump(stunts?.land(play.car, play.vehicle.spec, event.speed) ?? 0);
-        jumpNotice.land(event, streetNow);
+        jumpNotice.land(event);
       } else if (event.type === "explode") {
         explosions += 1;
         play.vehicle.burn();
@@ -1806,7 +1806,7 @@ async function start() {
     },
     mayChangeVehicle: () => !porch?.refuse(),
     atWorkshop: () => missions?.state.workshop !== undefined,
-    hint: (text) => callHint.show(text),
+    hint: (text) => notes.show("call", text),
     maps:
       world.roads && lanes && !manual
         ? {
@@ -1836,10 +1836,12 @@ async function start() {
   const dialPart = guard.part("speedometer", {
     off() {
       document.querySelector("#speedometer")?.remove();
+      document.querySelector("#gauges")?.remove();
       document.body.classList.remove("speedometer-shown");
       speedometer = undefined;
     },
   });
+  const gauges = createGauges(document);
   let speedometer =
     manual || profile
       ? undefined
@@ -1847,6 +1849,7 @@ async function start() {
           document,
           () => window.localStorage,
           () => textScale.factor,
+          gauges.count,
         );
   /** What the speedometer has not seen yet: simulated seconds and driven metres. */
   const undialed = { seconds: 0, driven: 0 };
@@ -2244,7 +2247,7 @@ async function start() {
             streetNow,
             play.car.speed,
           );
-          if (hit) speedOverlay?.show(hit.message, streetNow);
+          if (hit) notes.show("ticket", say().ticket.speed({ speed: hit.kmh, limit: hit.limit }));
         }
         // Traffic cars are solid; a crash into one goes to the "traffic-crash" listener. In the air
         // the car passes over those that are lower (REQ-067).
@@ -2596,8 +2599,7 @@ async function start() {
       performance.now(),
     );
     streetLife?.update(streetSeconds, streetNow);
-    speedOverlay?.update(streetLife?.flashOpacity(streetNow) ?? 0, streetNow);
-    jumpNotice.update(streetNow);
+    speedFlash?.update(streetLife?.flashOpacity(streetNow) ?? 0);
   }
 
   function stepPeople({ seconds }: Moment) {
@@ -2634,7 +2636,7 @@ async function start() {
     progress.done();
     keyHint?.start();
     guard.started();
-    guard.tellNewRelease((text) => callHint.show(text, LONG_HINT_MS));
+    guard.tellNewRelease((text) => notes.show("call", text, LONG_NOTE_MS));
     performance.mark("world-ready");
     window.__ready = true;
   }
@@ -2776,6 +2778,7 @@ async function start() {
           streetSeconds += seconds;
           streetNow = manual ? ticks * STEP * 1000 : performance.now();
           effectSeconds += seconds;
+          notes.update();
         },
       },
       sight: { run: () => sight.refresh() },
@@ -2976,7 +2979,13 @@ async function start() {
   });
   late.add("menus", () => menus.ahead());
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
+  // Beside the dial, so it goes with the dial when that one fails.
+  frame.give("picture", "gauges", {
+    guard: dialPart,
+    run: () => speedometer?.beside(gauges.draw),
+  });
   installFeatures({
+    ...{ gauges, notes },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, join: createJoin(scene, compile) },

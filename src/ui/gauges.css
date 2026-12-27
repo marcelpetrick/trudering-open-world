@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The bars beside the dial (gauges.ts). The box ends at the left edge of the dial, or on top of it. */
+#gauges {
+  position: fixed;
+  display: flex;
+  gap: 0.375rem;
+  padding-right: 0.375rem;
+  pointer-events: none;
+  color: #f5f4ed;
+  transform: translateX(-100%);
+}
+
+#gauges.alone {
+  padding-right: 0;
+}
+
+#gauges.flat {
+  flex-direction: column;
+  padding: 0 0 0.375rem;
+  transform: translateY(-100%);
+}
+
+#gauges.flat.alone {
+  padding: 0;
+}
+
+#gauges[hidden],
+#gauges > [hidden] {
+  display: none;
+}
+
+#gauges > * {
+  position: relative;
+  width: 1rem;
+  height: 100%;
+  overflow: hidden;
+  background: var(--glass);
+  border-radius: 0.3rem;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+#gauges.flat > * {
+  width: 100%;
+  height: 0.375rem;
+}
+
+/* What is there, from the foot of the bar up. */
+#gauges span {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--share);
+  background: #9fd8c4;
+}
+
+#gauges.flat span {
+  inset: 0 auto 0 0;
+  width: var(--share);
+  height: auto;
+}
+
+#gauges [data-state="active"] span {
+  background: #2f6f5c;
+}
+
+#gauges [data-state="busy"] span {
+  background: #7a5a12;
+}
+
+/* The word stands along the bar. A flat bar has no room for it; a screen reader has it there. */
+#gauges b {
+  position: absolute;
+  inset: 0;
+  font-size: 0.7rem;
+  line-height: 1rem;
+  text-align: center;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+#gauges.flat b {
+  display: none;
+}

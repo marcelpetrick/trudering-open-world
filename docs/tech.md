@@ -2673,7 +2673,8 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 | [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
 | [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street, the drive and the free place. |
 | [src/game/doubleTap.ts](../src/game/doubleTap.ts) | The double tap, and which elements take text. |
-| [src/ui/callHint.ts](../src/ui/callHint.ts) | The short hint on the screen. |
+| [src/ui/notes.ts](../src/ui/notes.ts) | The short notes on the screen, in one lane. At most three show, two on touch and in a low window. Order: police, ticket, car call, door, jump, load, bus. The lane keeps its height while it is empty. |
+| [src/ui/gauges.ts](../src/ui/gauges.ts) | The bars beside the dial. |
 
 **Check it.**
 
@@ -2838,7 +2839,7 @@ flowchart LR
   parts -->|"count per part"| hook["window.__guard<br/>browser tests expect 0"]
   files -->|"count"| hook
   files -->|"a file did not load"| release["newRelease.ts<br/>is a newer release out?"]
-  release -->|"yes, once"| hint["callHint.ts<br/>short hint: load again"]
+  release -->|"yes, once"| hint["notes.ts<br/>short note: load again"]
   watch -->|"count"| hook
 ```
 

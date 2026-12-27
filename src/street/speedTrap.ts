@@ -23,7 +23,6 @@ export interface SpeedTrapHit {
   index: number;
   kmh: number;
   limit: number;
-  message: string;
 }
 
 /** A camera fires again only after the car has been farther than this from its gate. */
@@ -33,10 +32,6 @@ export const MAX_TICK_DISTANCE = 20;
 export const FLASH_MS = 400;
 const COOLDOWN_MS = 3000;
 const FLASH_PEAK = 0.6;
-
-export function speedMessage(kmh: number): string {
-  return `Blitzer: ${Math.round(kmh)} km/h`;
-}
 
 /** Opacity of the red full-screen flash, `elapsed` ms after the camera fired. */
 export function flashOpacity(elapsed: number): number {
@@ -79,7 +74,7 @@ export function createSpeedTrapWatch(traps: readonly SpeedTrapRecord[]) {
           const kmh = Math.round(speed * 3.6);
           armed[index] = false;
           firedAt[index] = now;
-          hit ??= { index, kmh, limit: trap.limit, message: speedMessage(kmh) };
+          hit ??= { index, kmh, limit: trap.limit };
         }
       });
       return hit;

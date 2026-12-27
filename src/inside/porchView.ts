@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-type Holder = Pick<HTMLElement, "append" | "ownerDocument">;
+interface Holder {
+  readonly ownerDocument: Document;
+  append(child: HTMLElement): void;
+}
 
 /**
  * REQ-065: the hint at a door and the dark picture while the player goes through it. The hint stands

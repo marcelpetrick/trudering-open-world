@@ -36,6 +36,8 @@ export interface DialSpace {
 /** Between the speedometer and the next part, in CSS px. */
 export const GAP = 8;
 export const COMPACT = { width: 76, height: 48 } as const;
+/** What a bar of gauges.ts takes with its gap: beside the dial, and above the number alone. */
+export const BAR = { beside: 22, above: 12 } as const;
 /** As wide as the minimap. */
 const LARGEST = 200;
 /** On a phone the dial takes at most this share of the short side. */
@@ -62,10 +64,6 @@ function freeBox(
   };
 }
 
-/** The size of the largest dial that fits, in whole pixels. */
-const roomIn = ({ left, top, right, bottom }: Box) =>
-  Math.floor(Math.min(right - left, bottom - top));
-
 const overlap = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
@@ -79,9 +77,17 @@ const corner = (kind: DialKind, { right, bottom }: Box, width: number, height: n
   height,
 });
 
-/** Undefined when nothing fits; the HUD box then shows the speed as text. */
-export function placeDial(space: DialSpace): Place | undefined {
+/**
+ * Undefined when nothing fits; the HUD box then shows the speed as text. There is room for so many
+ * `bars` left of the dial, or above the number alone.
+ */
+export function placeDial(space: DialSpace, bars = 0): Place | undefined {
   const { width, height, pad, buttons, pedals } = space;
+  const beside = bars * BAR.beside;
+  const over = bars * BAR.above;
+  /** The size of the largest dial that fits, in whole pixels. */
+  const roomIn = ({ left, top, right, bottom }: Box) =>
+    Math.floor(Math.min(right - left - beside, bottom - top));
   // REQ-079: the middle third of the window, across and down, belongs to the picture.
   const middle = {
     ...{ left: width / 3, right: (2 * width) / 3 },
@@ -97,14 +103,14 @@ export function placeDial(space: DialSpace): Place | undefined {
     [start, ...above.map((box) => box.right + GAP)]
       .filter((left) => left >= start && left < end)
       .map((left) => freeBox(space, above, floor, left, end));
-  const free = lane(right - largest, right, below);
+  const free = lane(right - largest - beside, right, below);
   const sideways = pedals && width > height;
   if (pedals) {
     // Between the reach of the stick and the pedals, and beside the vehicle in the middle: on a
     // phone held sideways that one fills a tenth of the height to each side.
     const end = pedals.left - GAP;
     const edge = sideways ? width / 2 + height / 10 : width * MOVE_SHARE + GAP;
-    free.push(...lane(Math.max(end - largest, edge), end, space.below));
+    free.push(...lane(Math.max(end - largest - beside, edge), end, space.below));
   }
   // The first one wins when both have the same room.
   const best = free.reduce((a, b) => (roomIn(b) > roomIn(a) ? b : a));
@@ -113,19 +119,20 @@ export function placeDial(space: DialSpace): Place | undefined {
     return corner(size >= FULL ? "full" : size >= SMALL ? "small" : "tiny", best, size, size);
 
   const fits = ({ left, top, right: end, bottom }: Box) =>
-    end - left >= COMPACT.width && bottom - top >= COMPACT.height;
+    end - left >= COMPACT.width && bottom - top >= COMPACT.height + over;
   if (sideways) {
     // The number is low and stands under the vehicle, so only the stick limits it.
     const end = pedals.left - GAP;
     const start = Math.max(end - COMPACT.width, width * MOVE_SHARE);
-    const beside = freeBox(space, above, space.below, start, end);
-    if (fits(beside)) return corner("compact", beside, COMPACT.width, COMPACT.height);
+    const under = freeBox(space, above, space.below, start, end);
+    if (fits(under)) return corner("compact", under, COMPACT.width, COMPACT.height);
   }
   if (buttons) {
-    const place = { kind: "compact", left: pad.left, top: buttons.top, ...COMPACT } as const;
+    const top = buttons.top + over;
+    const place = { kind: "compact", left: pad.left, top, ...COMPACT } as const;
     const box = {
       left: place.left,
-      top: place.top,
+      top: buttons.top,
       right: place.left + place.width + GAP,
       bottom: place.top + place.height,
     };

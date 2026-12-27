@@ -147,7 +147,7 @@ test("REQ-067 the car flies over a ramp, lands unhurt, and the HUD names the lon
   await page.waitForFunction(
     () =>
       window.__game?.jumps.longest !== undefined &&
-      document.getElementById("jump-notice")?.style.display === "block",
+      document.getElementById("jump-notice")?.textContent !== "",
     null,
     { timeout: 60_000 },
   );

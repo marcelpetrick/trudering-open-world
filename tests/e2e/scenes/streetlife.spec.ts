@@ -160,7 +160,7 @@ for (const kmh of [40, 80]) {
     expect(
       (crossed.x - x) * Math.cos(heading) + (crossed.z - z) * Math.sin(heading),
     ).toBeGreaterThan(0);
-    const notice = page.locator("#speed-trap-notice");
+    const notice = page.locator("#ticket");
     const flash = page.locator("#speed-trap-flash");
     if (kmh === 80) {
       await expect(notice).toHaveText("Blitzer: 80 km/h");

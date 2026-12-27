@@ -318,7 +318,7 @@ describe("street life", () => {
     life.update(0, 0);
     expect(life.observeCar({ x: -0.1, z: 0 }, { x: 0.1, z: 0 }, 10, 500)).toBeNull();
     const hit = life.observeCar({ x: -0.1, z: 0 }, { x: 0.1, z: 0 }, 15, 1000);
-    expect(hit?.message).toBe("Blitzer: 54 km/h");
+    expect(hit?.kmh).toBe(54);
     expect(life.flashOpacity(1000)).toBe(0.6);
     life.update(1, 1000);
     const lights = life.group.children[3] as InstancedMesh;

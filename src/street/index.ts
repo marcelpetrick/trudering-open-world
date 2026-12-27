@@ -49,7 +49,7 @@ import type { Point2, SpeedTrapHit } from "./speedTrap";
 export type { StreetLifeData } from "./furniture";
 export type { SpeedTrapHit } from "./speedTrap";
 export type { RoadHeight, StreetGround } from "./markings";
-export { createSpeedOverlay } from "./overlay";
+export { createSpeedFlash } from "./overlay";
 
 /** The posts of the street life that can be knocked over (REQ-041). */
 export type StreetPostKind = Exclude<PostKind, "streetName">;

@@ -2,7 +2,14 @@
 // REQ-064, A-63: the place of the speedometer. The boxes are those of the game, measured in
 // Chromium on 2026-12-23 at each window size.
 import { describe, expect, it } from "vitest";
-import { COMPACT, GAP, placeDial, type DialSpace, type Place } from "../../../src/ui/speedoLayout";
+import {
+  BAR,
+  COMPACT,
+  GAP,
+  placeDial,
+  type DialSpace,
+  type Place,
+} from "../../../src/ui/speedoLayout";
 
 const box = (left: number, top: number, right: number, bottom: number) => ({
   left,
@@ -156,6 +163,69 @@ const sideways = (width: number, height: number, pedals: NonNullable<DialSpace["
     box(width - 260, 117, width - 12, 165),
     pedals,
   );
+
+/** The dial with its bars: left of it, or above the number alone (gauges.ts). */
+function withBars(place: Place, bars: number): Place {
+  const { left, top, width, height } = place;
+  if (place.kind === "compact") {
+    const over = bars * BAR.above;
+    return { ...place, top: top - over, height: height + over };
+  }
+  const beside = bars * BAR.beside;
+  return { ...place, left: left - beside, width: width + beside };
+}
+
+describe("the room for the bars beside the dial (REQ-084)", () => {
+  it("keeps the dial in its place where a wide window has the room", () => {
+    const space = desktop();
+    for (const bars of [1, 2]) {
+      const place = placeDial(space, bars) as Place;
+      expect(place).toEqual(placeDial(space));
+      expectClear(space, withBars(place, bars));
+    }
+  });
+
+  it("makes the dial smaller beside the middle of a narrow window", () => {
+    const space = desktop({
+      ...{ width: 640, height: 480, pad: pad(19) },
+      above: [box(19, 19, 163, 170)],
+      below: [box(427, 267, 621, 461)],
+    });
+    // 186 px without a bar.
+    expect([1, 2].map((bars) => placeDial(space, bars)?.width)).toEqual([164, 142]);
+    for (const bars of [1, 2]) expectClear(space, withBars(placeDial(space, bars) as Place, bars));
+  });
+
+  it("stands above the number alone, on a phone held sideways and beside the round buttons", () => {
+    const phone = sideways(750, 340, box(487, 188, 738, 328));
+    const flat = placeDial(phone, 2) as Place;
+    // Two bars and the number have exactly the room below the middle, which ends at 226.
+    expect(flat).toEqual(placeDial(phone));
+    expect(withBars(flat, 2)).toMatchObject({ top: 256, height: 72 });
+    expectClear(phone, withBars(flat, 2));
+    const upright = touch(
+      360,
+      640,
+      [box(12, 12, 348, 239)],
+      box(100, 331, 348, 379),
+      box(165, 420, 348, 628),
+    );
+    expect(placeDial(upright, 1)).toEqual({ kind: "compact", left: 12, top: 343, ...COMPACT });
+    expectClear(upright, withBars(placeDial(upright, 1) as Place, 1));
+  });
+
+  it("hides the number where the bars above it would cover something", () => {
+    const room = (height: number) =>
+      desktop({
+        above: [box(28, 28, 1252, 178)],
+        below: [box(1052, 178 + 2 * GAP + height, 1252, 692)],
+      });
+    expect(placeDial(room(60), 1)).toMatchObject({ kind: "compact" });
+    expect(placeDial(room(59), 1)).toBeUndefined();
+    expect(placeDial(room(71), 1)).toMatchObject({ kind: "compact" });
+    expect(placeDial(room(71), 2)).toBeUndefined();
+  });
+});
 
 describe("the place on touch screens (REQ-064)", () => {
   it("is above the pedals on a long phone and on a tablet, also with the map open", () => {

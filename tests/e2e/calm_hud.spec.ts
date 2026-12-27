@@ -15,7 +15,7 @@ test.beforeEach(({ page }) => withoutPicture(page));
 /** Every part that can stand over the picture. */
 const PARTS =
   "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #fps, #key-hint, footer, " +
-  "#police-banner, #call-hint, #jump-notice, #speed-trap-notice, #door-hint, " +
+  "#police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
   ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
 
 async function load(page: Page, details?: "small" | "large") {
@@ -87,22 +87,24 @@ const EVERYWHERE = {
 };
 const ON_FOOT = {
   ...EVERYWHERE,
-  "#speed-trap-notice": "",
+  "#ticket": "",
   "#jump-notice": "",
   "#door-hint": "Press E to go into the house",
   "#call-hint": "The car cannot come while you are in a building.",
 };
 const IN_CAR = {
   ...EVERYWHERE,
-  "#speed-trap-notice": "Blitzer: 157 km/h",
+  "#ticket": "Blitzer: 157 km/h",
   "#jump-notice": "Jump: 12.3 m in 1.5 s · longest: 23.4 m in 2.1 s",
+  "#load-notice": "Paint balloons",
+  "#bus-notice": "Stop completely to let people on.",
   "#door-hint": "",
   "#call-hint": "",
 };
-/** The notices that show, from the top. */
+/** The notes that show, from the top. */
 const notices = async (page: Page) =>
   (await seenParts(page))
-    .filter(({ name }) => /-(banner|notice|hint)$/.test(name) && name !== "key-hint")
+    .filter(({ name }) => /^ticket$|-(banner|notice|hint)$/.test(name) && name !== "key-hint")
     .sort((a, b) => a.box.y - b.box.y)
     .map(({ name }) => name);
 
@@ -133,10 +135,11 @@ async function expectCalm(
           { message: `${what}, ${width} x ${height} at ${text} %`, timeout: 20_000 },
         )
         .toEqual({ pairs: [], outside: [], middle: [] });
-      // The police always stay, and at least one more notice.
+      // The police always stay, and the next notes: at most three, and two for fingers.
       const lane = await notices(page);
       expect(lane[0]).toBe("police-banner");
       expect(lane.length).toBeGreaterThanOrEqual(2);
+      expect(lane.length).toBeLessThanOrEqual(touch ? 2 : 3);
     }
   }
 }
@@ -178,13 +181,11 @@ test("REQ-079 on a desktop no part covers the middle or another part, at 100 to 
   // Two lines, or three in the wide letters of some systems.
   expect(rows).toBeGreaterThan(1);
   expect(height).toBeLessThan(rows + 1);
-  // A window with the room shows all three, a low one the police and one more.
+  // A window with the room shows three of the five, a low one the police and one more.
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect
-    .poll(() => notices(page))
-    .toEqual(["police-banner", "speed-trap-notice", "jump-notice"]);
+  await expect.poll(() => notices(page)).toEqual(["police-banner", "ticket", "jump-notice"]);
   await page.setViewportSize({ width: 640, height: 360 });
-  await expect.poll(() => notices(page)).toEqual(["police-banner", "speed-trap-notice"]);
+  await expect.poll(() => notices(page)).toEqual(["police-banner", "ticket"]);
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(await names(page)).toEqual(
     expect.arrayContaining(["street", "car-health", "minimap", "speedometer", "fps", "footer"]),

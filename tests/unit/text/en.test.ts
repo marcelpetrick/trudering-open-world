@@ -26,6 +26,10 @@ it.each([
   }
 });
 
+it("names the measured speed on the ticket (REQ-022)", () => {
+  expect(en.ticket.speed({ speed: 64, limit: 50 })).toBe("Blitzer: 64 km/h");
+});
+
 it("counts points and passengers in words", () => {
   expect([0, 1, 2].map((points) => en.mission.points({ points }))).toEqual([
     "0 points",

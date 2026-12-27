@@ -271,24 +271,21 @@ test("REQ-064 the airplane shows its airspeed on a scale of its own", async ({ p
 /** Everything on the page that the dial must not cover, with the banners that come and go. */
 const PARTS = [
   ...["header", "footer", "#minimap", "#mission", "#mission-result", "#police-banner"],
-  ...["#speed-trap-notice", ".touch-controls :is(button, summary)"],
+  ...["#ticket", "#jump-notice", ".touch-controls :is(button, summary)"],
 ].join(", ");
 
-/** Shows or hides the banner of a police chase and the notice of a speed camera. */
+/** Fills the lane of the notes, or empties it. The game writes there only when a note is new. */
 async function banners(page: Page, shown: boolean) {
   await page.evaluate((on) => {
-    const banner = document.querySelector("#police-banner");
-    const notice = document.querySelector("#speed-trap-notice");
-    if (!banner || !notice) throw new Error("no banners");
-    banner.textContent = on ? "Polizei: Bitte anhalten!" : "";
-    notice.textContent = "Blitzer: 157 km/h";
-    // The game hides the notice in each frame, so a rule of the page has to win.
-    document.querySelector("#test-notice")?.remove();
-    if (!on) return;
-    const style = document.createElement("style");
-    style.id = "test-notice";
-    style.textContent = "#speed-trap-notice { display: block !important; }";
-    document.head.append(style);
+    for (const [selector, text] of [
+      ["#police-banner", "Polizei: Bitte anhalten!"],
+      ["#ticket", "Blitzer: 157 km/h"],
+      ["#jump-notice", "Longest jump: 23.4 m in 2.1 s"],
+    ] as const) {
+      const note = document.querySelector(selector);
+      if (!note) throw new Error(`no ${selector}`);
+      note.textContent = on ? text : "";
+    }
   }, shown);
 }
 
@@ -305,7 +302,7 @@ async function expectClear(page: Page, label: string) {
   await banners(page, false);
   const names = parts.map(({ name }) => name);
   expect(names, label).toEqual(
-    expect.arrayContaining(["header", "footer", "police-banner", "speed-trap-notice"]),
+    expect.arrayContaining(["header", "footer", "police-banner", "ticket"]),
   );
   const pairs = overlappingPairs(parts).filter((pair) => pair.includes("speedometer"));
   expect(pairs, label).toEqual([]);

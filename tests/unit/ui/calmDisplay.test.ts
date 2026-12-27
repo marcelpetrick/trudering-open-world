@@ -12,6 +12,7 @@ const read = (path: string) =>
 const page = read("index.html");
 const fps = read("src/ui/fpsBox.css");
 const dial = read("src/ui/speedometer.css");
+const gauges = read("src/ui/gauges.css");
 const touch = read("src/touch/touch.css");
 
 type Colour = readonly [red: number, green: number, blue: number, alpha: number];
@@ -85,17 +86,24 @@ describe("the text over the picture (REQ-079)", () => {
       valueOf(page, "#police-banner", "color"),
       valueOf(page, "#police-banner", "background"),
     ],
-    [
-      "the speed trap",
-      valueOf(page, "#speed-trap-notice", "color"),
-      valueOf(page, "#speed-trap-notice", "background"),
-    ],
+    ["the speed trap", valueOf(page, "#ticket", "color"), valueOf(page, "#ticket", "background")],
     ["a touch button", valueOf(touch, ".touch-controls", "color"), buttonGlass()],
     ["a smooth frame rate", valueOf(fps, '#fps[data-level="smooth"]', "--level"), GLASS],
     ["a fair frame rate", valueOf(fps, '#fps[data-level="fair"]', "--level"), GLASS],
     ["a slow frame rate", valueOf(fps, '#fps[data-level="slow"]', "--level"), GLASS],
     ["the gear", valueOf(dial, "#speedometer .gear", "fill"), GLASS],
     ["the red numbers of the dial", valueOf(dial, "#speedometer .number.limit", "fill"), GLASS],
+    ["an empty bar", valueOf(gauges, "#gauges", "color"), GLASS],
+    [
+      "a bar that is active",
+      valueOf(gauges, "#gauges", "color"),
+      valueOf(gauges, '#gauges [data-state="active"] span', "background"),
+    ],
+    [
+      "a bar that is busy",
+      valueOf(gauges, "#gauges", "color"),
+      valueOf(gauges, '#gauges [data-state="busy"] span', "background"),
+    ],
   ])("is at least 4.5 : 1 on the sky and on the street: %s", (_name, text, box) => {
     expect(contrast(text, box, SKY)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(text, box, STREET)).toBeGreaterThanOrEqual(4.5);
@@ -105,7 +113,7 @@ describe("the text over the picture (REQ-079)", () => {
 describe("the boxes over the picture (REQ-079)", () => {
   it("have one colour, one edge and one radius", () => {
     // The dialogs are no boxes over the picture: they cover it.
-    const looks = [page.slice(0, page.indexOf("dialog {")), fps, dial].join("\n");
+    const looks = [page.slice(0, page.indexOf("dialog {")), fps, dial, gauges].join("\n");
     expect(looks.match(/rgb\(18 27 30 \/ \d+%\)/g)).toEqual([
       GLASS,
       // The dark edge of the numbers of the dial, and the label in the graph.
@@ -114,6 +122,7 @@ describe("the boxes over the picture (REQ-079)", () => {
       "rgb(18 27 30 / 85%)",
     ]);
     expect(valueOf(dial, "#speedometer .glass", "fill")).toBe("var(--glass)");
+    expect(valueOf(gauges, "#gauges > *", "background")).toBe("var(--glass)");
     expect(valueOf(fps, "#fps", "background")).toBe("var(--glass)");
     expect(valueOf(fps, "#fps", "border-radius")).toBe("var(--radius)");
   });

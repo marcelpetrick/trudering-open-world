@@ -16,12 +16,13 @@ import { createKeyHint } from "../../../src/ui/keyHint";
 import { createMissionResult } from "../../../src/ui/missionResult";
 import { announcement, hintText, missionText } from "../../../src/ui/missionText";
 import { bannerText } from "../../../src/ui/policeBanner";
+import { createNotes } from "../../../src/ui/notes";
 import { createSoundLabel } from "../../../src/ui/soundLabel";
 import { faceMarkup } from "../../../src/ui/speedoFace";
 import { breadErrand, place } from "../missions/fixtures";
 import { TestElement, textOf } from "../ui/testDom";
 import { modeText } from "./lines";
-import { MARKED, unmarked } from "./marked";
+import { MARKED, strays, unmarked } from "./marked";
 
 /** Some parts set their look themselves. */
 class Styled extends TestElement {
@@ -29,14 +30,6 @@ class Styled extends TestElement {
   override readonly ownerDocument = { createElement: (tag: string) => new Styled(tag) };
 }
 const html = (element: TestElement) => element as unknown as HTMLElement;
-/** Every word of the element and of its labels that stands in no text of the language. */
-function strays(element: TestElement, known: readonly string[] = []): string[] {
-  const own = [element.textContent, element.attributes.get("aria-label") ?? ""];
-  return [
-    ...own.flatMap((text) => unmarked(text, known)),
-    ...element.children.flatMap((child) => strays(child, known)),
-  ];
-}
 
 beforeEach(() => setLanguage());
 afterEach(() => setLanguage());
@@ -149,13 +142,11 @@ describe("the parts that stay on the page (REQ-084)", () => {
   });
 
   it("a jump, in the language of the moment", () => {
-    const body = new TestElement("body");
-    const notice = createJumpNotice(
-      () => new Styled("div") as unknown as HTMLElement,
-      (element) => body.append(element as unknown as TestElement),
-    );
-    notice.land({ length: 12, seconds: 2 }, 0);
-    const text = change(body, [], () => notice.land({ length: 5, seconds: 1 }, 1));
+    const lane = new TestElement("div");
+    const notes = createNotes(html(lane), () => 0);
+    const notice = createJumpNotice((text) => notes.show("jump", text));
+    notice.land({ length: 12, seconds: 2 });
+    const text = change(lane, [], () => notice.land({ length: 5, seconds: 1 }));
     expect(text).toBe("⟦Jump: 5.0 m in 1.0 s · longest: 12.0 m in 2.0 s⟧");
   });
 

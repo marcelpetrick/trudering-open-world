@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ODOMETER_STORAGE_KEY } from "../../../src/ui/odometer";
 import { LIVE_PARTS, livePart, type LivePart } from "../../../src/ui/speedoFace";
 import { PLANE_SCALE, vehicleScale, type Gauge } from "../../../src/ui/speedoGauge";
-import { createSpeedometer, measureSpace } from "../../../src/ui/speedometer";
+import { createSpeedometer, measureSpace, type DialRoom } from "../../../src/ui/speedometer";
 
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
@@ -55,6 +55,7 @@ function page(
     rects?: Record<string, Rect>;
     touch?: boolean;
     textScale?: () => number;
+    bars?: () => number;
   } = {},
 ) {
   const rects = new Rects(
@@ -129,6 +130,7 @@ function page(
     document as unknown as Document,
     () => storage,
     start.textScale,
+    start.bars,
   );
   const [element] = added;
   if (!element) throw new Error("no speedometer");
@@ -365,11 +367,64 @@ describe("createSpeedometer (REQ-064)", () => {
   });
 });
 
+describe("the bars beside the dial (REQ-084)", () => {
+  /** What the bars are told in this picture; they write to the page themselves. */
+  function roomOf({ speedometer, rects }: ReturnType<typeof page>) {
+    let room: DialRoom | undefined;
+    speedometer.beside((now) => {
+      room = now;
+      rects.written();
+    });
+    return room;
+  }
+
+  it("get the place of the dial, which makes room for them", () => {
+    let bars = 0;
+    const game = page({ size: [640, 480], rects: {}, bars: () => bars });
+    const still = () => game.speedometer.update(frame(gauge(50), { seconds: 0 }));
+    still();
+    const alone = game.speedometer.state.place;
+    expect(roomOf(game)).toEqual({ place: alone, shown: true });
+    bars = 2;
+    still();
+    expect(game.speedometer.state.place?.width).toBeLessThan(alone?.width ?? 0);
+    expect(roomOf(game)?.place).toEqual(game.speedometer.state.place);
+  });
+
+  it("stand where the dial would, while the player has switched it off", () => {
+    let bars = 1;
+    const game = page({ bars: () => bars });
+    game.speedometer.update(frame(gauge(50), { on: false }));
+    expect(game.element.hidden).toBe(true);
+    expect(roomOf(game)).toMatchObject({ place: { kind: "full" }, shown: false });
+    expect(game.measured()).toBe(1);
+    bars = 0;
+    game.rects.written();
+    game.speedometer.update(frame(gauge(50), { on: false }));
+    expect(game.measured()).toBe(1);
+  });
+
+  it("measure nothing by what they write, but what else changed counts (REQ-073)", () => {
+    const game = page({ bars: () => 1 });
+    const still = () => game.speedometer.update(frame(gauge(50), { seconds: 0 }));
+    still();
+    still();
+    const before = game.measured();
+    roomOf(game);
+    still();
+    expect(game.measured()).toBe(before);
+    game.rects.put("#mission", [28, 200, 300, 260]);
+    roomOf(game);
+    still();
+    expect(game.measured()).toBe(before + 1);
+  });
+});
+
 describe("measureSpace (REQ-064)", () => {
   const box = ([left, top, right, bottom]: Rect) =>
     expect.objectContaining({ left, top, right, bottom }) as unknown;
 
-  it("takes the shown parts of a desktop and room for the notices while there is none", () => {
+  it("takes the shown parts of a desktop and the whole lane of the notes", () => {
     const { document } = page({
       rects: {
         header: [28, 28, 817, 178],
@@ -377,8 +432,8 @@ describe("measureSpace (REQ-064)", () => {
         "#mission": [29, 185, 365, 262],
         "#minimap": [1052, 492, 1252, 692],
         "#mission-result": [0, 0, 0, 0],
-        // The lane of the notices is as wide as they can get.
-        "#notices": [372, 28, 908, 28],
+        // As wide and as high as its notes can get (index.html).
+        "#notices": [372, 28, 908, 152],
         ".touch-top": [0, 0, 0, 0],
       },
     });
@@ -386,26 +441,15 @@ describe("measureSpace (REQ-064)", () => {
       width: 1280,
       height: 720,
       pad: { top: 28, right: 27, bottom: 26, left: 25 },
-      above: [box([28, 28, 817, 178]), box([29, 185, 365, 262]), box([372, 28, 908, 100])],
+      above: [box([28, 28, 817, 178]), box([29, 185, 365, 262]), box([372, 28, 908, 152])],
       below: [box([28, 652, 841, 692]), box([1052, 492, 1252, 692])],
     });
   });
 
-  it("keeps the same room for one and for two notices, and more for high ones", () => {
-    for (const [bottom, room] of [
-      [64, 100],
-      // Two notices in a low window.
-      [96, 100],
-      [131, 131],
-    ] as const) {
-      const { document } = page({
-        rects: { header: [28, 28, 817, 178], "#notices": [372, 28, 908, bottom] },
-      });
-      expect(measureSpace(document)?.above).toEqual([
-        box([28, 28, 817, 178]),
-        box([372, 28, 908, room]),
-      ]);
-    }
+  it("gives the lane more room when long notes make it higher", () => {
+    const { document, rects } = page({ rects: { "#notices": [372, 28, 908, 152] } });
+    rects.put("#notices", [372, 28, 908, 190]);
+    expect(measureSpace(document)?.above).toEqual([box([372, 28, 908, 190])]);
   });
 
   it("takes the minimap, which turns inside its own square (REQ-062), and has no place beside the big map (REQ-063)", () => {
@@ -423,7 +467,7 @@ describe("measureSpace (REQ-064)", () => {
         header: [12, 12, 364, 221],
         footer: [12, 318, 700, 336],
         "#minimap": [233, 23, 353, 143],
-        "#notices": [12, 229, 250, 229],
+        "#notices": [12, 229, 250, 301],
         ".touch-top": [490, 89, 738, 137],
         ".touch-arc:not([hidden])": [487, 188, 738, 328],
       },
@@ -472,11 +516,11 @@ describe("the speedometer and the text size (REQ-072)", () => {
       height: 360,
       pad: { top: 14, right: 13.5, bottom: 13, left: 12.5 },
     });
-    // The notices keep room for their text at this size, too: 72 units.
+
     expect(space?.above).toEqual([
       box(14, 14, 300, 90),
       box(500, 14, 626, 90),
-      box(170, 100, 470, 172),
+      box(170, 100, 470, 130),
     ]);
   });
 });

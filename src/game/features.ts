@@ -6,7 +6,7 @@
  * calls `installFeatures` once, when the frame is there and before the first picture.
  *
  * Still to come, each with the part that brings it: the actions of the keys and the touch buttons,
- * the gauges and the notes of the display, and the subtitles.
+ * and the subtitles.
  */
 import type { Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
@@ -18,6 +18,8 @@ import type { RoadGraph } from "../npc";
 import type { NpcSimulation } from "../npc/simulation";
 import type { Solids } from "../plane/solids";
 import type { StreetLifeData } from "../street/furniture";
+import type { Gauges } from "../ui/gauges";
+import type { Notes } from "../ui/notes";
 import type { BodiesNow } from "./bodies";
 import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
@@ -44,6 +46,10 @@ export interface Game {
   readonly guard: Pick<ReturnType<typeof createGuard>, "part" | "missing">;
   /** Loads parts after the first picture, one per idle turn. */
   readonly late: LateQueue;
+
+  /** The short notes at the top of the page, and the bars beside the dial (REQ-084). */
+  readonly notes: Notes;
+  readonly gauges: Gauges;
 
   readonly scene: Scene;
   /** Builds the shaders of a group beside the game. It ends also when the graphics card is gone. */

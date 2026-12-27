@@ -152,7 +152,7 @@ export const en = {
   },
   /** What the next vehicles can do; nothing shows it yet (REQ-090, REQ-093, REQ-094, REQ-097). */
   boost: { name: "Boost", active: "Boost!", empty: "Empty", charge: "Boost charge" },
-  reload: { busy: "Reloading …", ready: "Ready" },
+  reload: { name: "Reload", busy: "Reloading …", ready: "Ready" },
   honk: "Horn",
   bell: "Bell",
   fire: "Fire",
